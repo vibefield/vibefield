@@ -30,7 +30,13 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ensureElectronBinary } from "./electron-binary.mjs";
-import { launchMetrics, roundOrder, sceneRows, sceneTable } from "./perf-gpu-pieces-method.mjs";
+import {
+  detailRates,
+  launchMetrics,
+  roundOrder,
+  sceneRows,
+  sceneTable,
+} from "./perf-gpu-pieces-method.mjs";
 
 const HERE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const MAIN = join(HERE, "scripts", "perf-gpu-pieces-main.cjs");
@@ -156,7 +162,14 @@ function launch(arm, scene, round) {
   console.log(
     `  ${scene} round ${round} ${arm}: task ${metrics.taskMs.toFixed(1)} ms/s · renderer ${metrics.rendererCpu.toFixed(2)}% · gpu ${metrics.gpuCpu.toFixed(2)}% · ${metrics.framesPerSecond.toFixed(1)} fps · ${metrics.canvases} canvases ${metrics.canvasMegapixels.toFixed(2)} MP · load ${at}`,
   );
-  return { ...line, electron: raw.electron, chrome: raw.chrome, canvases: raw.canvases, metrics };
+  return {
+    ...line,
+    electron: raw.electron,
+    chrome: raw.chrome,
+    canvases: raw.canvases,
+    metrics,
+    detail: detailRates(raw),
+  };
 }
 
 const runs = [];

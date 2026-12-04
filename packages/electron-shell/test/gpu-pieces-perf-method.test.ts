@@ -23,6 +23,7 @@ interface Method {
   sceneRows(rounds: { a?: Arm | null; b?: Arm | null; a2?: Arm | null }[]): Row[];
   sceneTable(scene: string, rows: Row[]): string;
   launchMetrics(raw: unknown): Arm;
+  detailRates(raw: unknown): Record<string, number>;
 }
 
 let method: Method;
@@ -73,6 +74,24 @@ describe("a scene's own counts become rates over the span (GP-9)", () => {
     });
     expect(partial["deskFrames"]).toBeCloseTo(60);
     expect(partial["keptFrames"]).toBeNull();
+  });
+
+  it("says a scene's further counts by name, each a rate, for the run's own lines (never the table)", () => {
+    const rates = method.detailRates({
+      ...raw,
+      counts: {
+        before: {
+          deskFrames: 0,
+          detail: { "wake.host": 10, "marks.touches": 4, "loop.sleeps": 1 },
+        },
+        after: {
+          deskFrames: 0,
+          detail: { "wake.host": 160, "marks.touches": 4, "wake.input": 50 },
+        },
+      },
+    });
+    expect(rates).toEqual({ "wake.host": 30, "marks.touches": 0, "wake.input": 10 });
+    expect(method.detailRates(raw)).toEqual({});
   });
 
   it("names the four among the metrics, after the frames and before the canvases", () => {

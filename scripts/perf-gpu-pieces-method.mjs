@@ -96,6 +96,19 @@ export function sceneTable(scene, rows) {
   return lines.join("\n");
 }
 
+/** A scene's further counts (GP-9): every name its `detail` holds at the span's end, as a rate over the span; a name
+ * the first read lacks counts from zero. For the run's own lines: what woke a desk, by reason. */
+export function detailRates(raw) {
+  const from = raw.counts?.before?.detail ?? {};
+  const to = raw.counts?.after?.detail ?? {};
+  const rates = {};
+  for (const [name, value] of Object.entries(to)) {
+    const first = Number.isFinite(from[name]) ? from[name] : 0;
+    if (Number.isFinite(value)) rates[name] = (value - first) / raw.seconds;
+  }
+  return rates;
+}
+
 /** What a launch's raw reads come to: per-second and per-core figures over the measured span. */
 export function launchMetrics(raw) {
   const seconds = raw.seconds;

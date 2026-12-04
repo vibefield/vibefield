@@ -500,6 +500,9 @@ export interface AtWorkDeskCounts {
   readonly keptFrames: number | null;
   readonly marksDraws: number;
   readonly loopSteps: number;
+  /** more of the same, by name, for the run's own lines: the loop's wakes by their reason (`wake.<reason>`), its
+   * sleeps and the steps its timer started, and the marks' layer's own record (`marks.<count>`) */
+  readonly detail: Readonly<Record<string, number>>;
 }
 
 /** GP-9 (2026-12-04): where the lab's further notes lie, world units: 20 a row, 66 by 44, across a 1440-wide window
@@ -629,11 +632,24 @@ function AtWorkLiveDesk({
       const off = desk.attach();
       onCounts?.(() => {
         const perf: { readonly frames: number; readonly kept?: number } = handle.perf();
+        const loop = engine.engine.frame.sleepStats();
+        const marks = layer.record();
+        const detail: Record<string, number> = {
+          "loop.sleeps": loop.sleeps,
+          "loop.timed": loop.timed,
+          "marks.frames": marks.frames,
+          "marks.steps": marks.steps,
+          "marks.touches": marks.touches,
+          "marks.writes": marks.writes,
+          "marks.renders": marks.renders,
+        };
+        for (const [reason, count] of Object.entries(loop.wakes)) detail[`wake.${reason}`] = count;
         return {
           deskFrames: perf.frames,
           keptFrames: perf.kept ?? null,
           marksDraws: atWorkDraws(),
-          loopSteps: engine.engine.frame.sleepStats().steps,
+          loopSteps: loop.steps,
+          detail,
         };
       });
       const timers = changes.map((change, index, all) =>
