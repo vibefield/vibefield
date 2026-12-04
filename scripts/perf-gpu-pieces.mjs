@@ -9,11 +9,13 @@
 //
 //   node scripts/perf-gpu-pieces.mjs [--a <root>] [--b <root>] [--scenes "chat?state=thread,chat,chrome"]
 //     [--rounds 5] [--seconds 8] [--warm 3] [--size 1440x900] [--window offscreen|shown] [--fps 60] [--scale 2]
-//     [--out <dir>] [--label <text>] [--no-build]
+//     [--out <dir>] [--label <text>] [--no-build] [--electron <binary>]
 //
 // One root (the default: this checkout as both arms) is the A/A: the run IS the null arm. Each root is built first
 // (`pnpm --filter @vibefield/electron-shell build:design` in that checkout, the catalog's own build); `--no-build`
-// reads the builds as they stand. Both arms run on THIS checkout's Electron, so only the page differs.
+// reads the builds as they stand. Both arms run on THIS checkout's Electron, so only the page differs; `--electron`
+// names another by its binary's path, for a host where the lab is laid as files with no install of its own (GP-9: the
+// scripts, and each arm's built catalog under `<root>/.vibefield/studio/catalog-renderer`).
 //
 // The window is offscreen by default (never on the display, never focused; its frames pinned at `--fps`, its pixel
 // density at `--scale`): there the main thread's rows and the canvas rows are true and the compositor's are not the
@@ -97,7 +99,7 @@ for (const root of new Set([rootA, rootB])) {
     throw new Error(`${join(root, CATALOG)} is not built: run without --no-build`);
 }
 
-const electron = ensureElectronBinary(HERE).binary;
+const electron = option("electron", undefined) ?? ensureElectronBinary(HERE).binary;
 mkdirSync(out, { recursive: true });
 const work = mkdtempSync(join(tmpdir(), "vf-gpu-pieces-"));
 let launches = 0;
@@ -197,7 +199,7 @@ const summary = [
   "",
   `- base (A): \`${rootA}\` @ ${head(rootA)}`,
   `- change (B): \`${rootB}\` @ ${head(rootB)}`,
-  `- Electron ${versions?.electron ?? "?"} (Chromium ${versions?.chrome ?? "?"}), this checkout's, for both arms`,
+  `- Electron ${versions?.electron ?? "?"} (Chromium ${versions?.chrome ?? "?"}), ${option("electron", undefined) === undefined ? "this checkout's" : "the one named by --electron"}, for both arms`,
   `- window: ${windowMode} ${width}×${height}${windowMode === "offscreen" ? ` at ${fps} fps and ${scale} px a point (the compositor's rows are not the display's)` : " on the display, never focused, at the display's rate"}`,
   `- ${rounds} rounds a scene, each A · B · A′ (order turned each round); ${warm} s warm, ${seconds} s read; a fresh process a launch`,
   "- the effect is the median over rounds of B − A; it reads only where it stands clear of the largest |A′ − A|",
