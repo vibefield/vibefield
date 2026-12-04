@@ -112,7 +112,12 @@ app.whenReady().then(async () => {
   });
   if (offscreen) contents.setFrameRate(job.fps);
   await window.loadFile(job.page, { search: job.search });
-  if (!offscreen) window.showInactive();
+  if (!offscreen) {
+    window.showInactive();
+    // GP-9 (2026-12-04): a shown window takes no pointer. The person's pointer passing over it never reaches the
+    // scene (a desk wakes for a pointer), and a click meant for the window behind goes to that window.
+    window.setIgnoreMouseEvents(true);
+  }
   contents.debugger.attach("1.3");
   if (offscreen)
     await contents.debugger.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });

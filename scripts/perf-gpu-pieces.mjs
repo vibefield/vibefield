@@ -20,7 +20,9 @@
 // display's. `--window shown` puts the window on the display, never focused, at the display's own rate: the rows to
 // read for what the GPU process and the compositor do. Say so before a shown run on a Mac someone is using.
 //
-// A scene is `name` or `name?query` (the lab's own: `state=` for Chat's plate, `theme=dark`, `faces=flat`).
+// A scene is `name` or `name?query` (the lab's own: `state=` for Chat's plate, `theme=dark`, `faces=flat`, the desk's
+// `marks=` and `load=`). Every launch's line in `runs.jsonl` says how long before it the person last touched the Mac
+// (`idleS`, and `idleEndS` after it): a shown window takes no pointer, and the line says whether anyone was there.
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -61,6 +63,13 @@ const out = resolve(
 
 const load = () =>
   spawnSync("sysctl", ["-n", "vm.loadavg"], { encoding: "utf8" }).stdout.trim() || "unknown";
+/** Seconds since the person's last input (the HID system's idle time), or null where it cannot be read. GP-9
+ * (2026-12-04): a shown run on a Mac someone is using is read beside this, launch by launch. */
+const idleSeconds = () => {
+  const out = spawnSync("ioreg", ["-c", "IOHIDSystem"], { encoding: "utf8" }).stdout ?? "";
+  const nanos = /"HIDIdleTime" = (\d+)/.exec(out)?.[1];
+  return nanos === undefined ? null : Math.round(Number(nanos) / 1e9);
+};
 const head = (root) =>
   spawnSync("git", ["-C", root, "rev-parse", "--short", "HEAD"], {
     encoding: "utf8",
@@ -113,6 +122,7 @@ function launch(arm, scene, round) {
     }),
   );
   const at = load();
+  const idleAt = idleSeconds();
   // Electron as itself, whatever the shell that runs this says
   const { ELECTRON_RUN_AS_NODE: _asNode, ...env } = process.env;
   const ran = spawnSync(electron, [MAIN], {
@@ -129,7 +139,15 @@ function launch(arm, scene, round) {
           error: `the page ${read.mounted === false ? "lost its scene" : "logged an error"}: ${read.errors?.[0] ?? "nothing in its console"}`,
         }
       : read;
-  const line = { scene, round, arm, load: at, exit: ran.status };
+  const line = {
+    scene,
+    round,
+    arm,
+    load: at,
+    idleS: idleAt,
+    idleEndS: idleSeconds(),
+    exit: ran.status,
+  };
   if (raw.error !== undefined) {
     console.log(`  ${scene} round ${round} ${arm}: NO ANSWER (${raw.error})`);
     return { ...line, error: raw.error, metrics: null };

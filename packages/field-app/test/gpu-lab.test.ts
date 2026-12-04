@@ -2,7 +2,12 @@
 
 import { describe, expect, it } from "vitest";
 import { CHAT_STATES } from "../src/design-system/chat-fixtures";
-import { GPU_LAB_MARKS, GPU_LAB_SCENES, gpuLabAskOf } from "../src/design-system/GpuLab";
+import {
+  GPU_LAB_MARKS,
+  GPU_LAB_MOST_LOAD,
+  GPU_LAB_SCENES,
+  gpuLabAskOf,
+} from "../src/design-system/GpuLab";
 
 // THE GPU PIECES' LAB (GP-0, 2026-12-03): the catalog's page mounts one scene alone where its address asks for the
 // lab, and the catalog everywhere else. What an address asks is read here; the scenes themselves are the catalog's own
@@ -23,6 +28,7 @@ describe("the GPU pieces' lab reads what a page's address asks of it", () => {
         dark: false,
         flatFaces: false,
         marks: "all",
+        load: 0,
       });
       expect(gpuLabAskOf(`?lab=${scene}&theme=dark`)?.dark).toBe(true);
       expect(gpuLabAskOf(`?lab=${scene}&faces=flat`)?.flatFaces).toBe(true);
@@ -38,7 +44,18 @@ describe("the GPU pieces' lab reads what a page's address asks of it", () => {
       dark: true,
       flatFaces: false,
       marks: "all",
+      load: 0,
     });
+  });
+
+  it("lays a heavier desk by a count: more notes under the marked ones, none for a word that is no count, 400 at most (GP-9)", () => {
+    expect(gpuLabAskOf("?lab=desk&load=120")?.load).toBe(120);
+    expect(gpuLabAskOf("?lab=desk&marks=one&load=40")).toMatchObject({ marks: "one", load: 40 });
+    expect(gpuLabAskOf("?lab=desk&load=many")?.load).toBe(0);
+    expect(gpuLabAskOf("?lab=desk&load=-3")?.load).toBe(0);
+    expect(gpuLabAskOf("?lab=desk&load=2.5")?.load).toBe(0);
+    expect(gpuLabAskOf("?lab=desk&load=9000")?.load).toBe(GPU_LAB_MOST_LOAD);
+    expect(GPU_LAB_MOST_LOAD).toBe(400);
   });
 
   it("reads the desk's marks apart: none, one moving mark, a waiting ring, a spark's own, the DOM form, and all for a word it does not know (GP-6g, GP-8)", () => {

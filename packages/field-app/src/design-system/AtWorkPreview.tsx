@@ -492,6 +492,10 @@ const NOTE_AT = {
   h: OBJECT.hy * 2,
 } as const;
 
+/** GP-9 (2026-12-04): where the lab's further notes lie, world units: 20 a row, 66 by 44, across a 1440-wide window
+ * from under its head down. At the most (400) they fill twenty rows. */
+const LOAD_GRID = { columns: 20, x: 24, y: 96, dx: 70, dy: 38, w: 66, h: 44 } as const;
+
 /** The live desk: the shipping layer, its keeper and its pass over notes laid on a desk of the catalog's own, each
  * pick a fresh desk whose marks arrive. `changes` move the first note's rows (and Chat's statuses) in time. */
 function AtWorkLiveDesk({
@@ -506,6 +510,7 @@ function AtWorkLiveDesk({
   onForm,
   bare = false,
   passDeclined = false,
+  load = 0,
 }: {
   readonly notes: readonly LiveNote[];
   readonly statuses: Statuses;
@@ -520,6 +525,8 @@ function AtWorkLiveDesk({
   readonly bare?: boolean;
   /** the lab's (GP-6g): no desk asked for the pass, as the product's `?atWorkPass=0`: the marks in their DOM form */
   readonly passDeclined?: boolean;
+  /** the lab's (GP-9): this many more notes laid on the desk, unmarked, under and around the marked ones */
+  readonly load?: number;
 }): ReactElement {
   /** Chat's statuses as the fixture holds them now: the layer reads them as the marks step */
   const statusesNow = useRef(statuses);
@@ -552,6 +559,18 @@ function AtWorkLiveDesk({
         if (!made.ok) continue;
         const key = store?.keyOf(made.e);
         if (typeof key === "string") laid.push({ note, e: made.e, key });
+      }
+      // the lab's heavier desk: small notes in rows across the window, on no board
+      for (let at = 0; at < load; at += 1) {
+        const column = at % LOAD_GRID.columns;
+        const line = Math.floor(at / LOAD_GRID.columns);
+        makeHere(engine, NOTE_TYPE, {
+          x: LOAD_GRID.x + column * LOAD_GRID.dx,
+          y: LOAD_GRID.y + line * LOAD_GRID.dy,
+          w: LOAD_GRID.w,
+          h: LOAD_GRID.h,
+          undoable: false,
+        });
       }
       const first = laid[0];
       if (first !== undefined && selected === true) engine.ops.setSelection([first.e]);
@@ -609,7 +628,7 @@ function AtWorkLiveDesk({
         off();
       };
     },
-    [layer, notes, statuses, changes, zoom, selected, bare, passDeclined],
+    [layer, notes, statuses, changes, zoom, selected, bare, passDeclined, load],
   );
   const sources = sourcesOf(statuses);
   return (
@@ -715,9 +734,12 @@ const LAB_NOTES_ALONE = {
 export function AtWorkDeskScene({
   dark,
   marks = "all",
+  load = 0,
 }: {
   dark: boolean;
   marks?: "all" | "one" | "ring" | "spark" | "none" | "dom";
+  /** GP-9: this many more notes on the desk, unmarked */
+  load?: number;
 }): ReactElement {
   const alone = marks === "one" || marks === "ring" || marks === "spark";
   return (
@@ -729,6 +751,7 @@ export function AtWorkDeskScene({
       label="At work on a desk"
       bare={marks === "none"}
       passDeclined={marks === "dom"}
+      load={load}
     />
   );
 }
