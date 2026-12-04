@@ -9,7 +9,7 @@
 //
 //   node scripts/perf-gpu-pieces.mjs [--a <root>] [--b <root>] [--scenes "chat?state=thread,chat,chrome"]
 //     [--rounds 5] [--seconds 8] [--warm 3] [--size 1440x900] [--window offscreen|shown] [--fps 60] [--scale 2]
-//     [--out <dir>] [--label <text>] [--no-build] [--electron <binary>]
+//     [--out <dir>] [--label <text>] [--no-build] [--electron <binary>] [--profile]
 //
 // One root (the default: this checkout as both arms) is the A/A: the run IS the null arm. Each root is built first
 // (`pnpm --filter @vibefield/electron-shell build:design` in that checkout, the catalog's own build); `--no-build`
@@ -21,6 +21,10 @@
 // density at `--scale`): there the main thread's rows and the canvas rows are true and the compositor's are not the
 // display's. `--window shown` puts the window on the display, never focused, at the display's own rate: the rows to
 // read for what the GPU process and the compositor do. Say so before a shown run on a Mac someone is using.
+//
+// `--profile` (GP-9) records a CPU profile of each A and B launch's span beside the run (`<scene>-<arm>-r<round>
+// .cpuprofile`): where the main thread's time goes. Such a run is for the profiles; its table is slower by the
+// sampling and is no verdict.
 //
 // A scene is `name` or `name?query` (the lab's own: `state=` for Chat's plate, `theme=dark`, `faces=flat`, the desk's
 // `marks=` and `load=`). Every launch's line in `runs.jsonl` says how long before it the person last touched the Mac
@@ -127,6 +131,9 @@ function launch(arm, scene, round) {
       result,
       // the first round's picture of each arm, so a reader sees what was measured
       ...(round === 1 && arm !== "a2" ? { capture: join(out, `${name}-${arm}.png`) } : {}),
+      ...(flag("profile") && arm !== "a2"
+        ? { cpuProfile: join(out, `${name}-${arm}-r${round}.cpuprofile`) }
+        : {}),
     }),
   );
   const at = load();

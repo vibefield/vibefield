@@ -4,7 +4,7 @@
 //
 // The job (written by the runner): `$VF_GPU_PIECES_JOB` names a JSON file — { page, search, profile, window:
 // "offscreen" | "shown", width, height, fps, scale, warmMs, measureMs, watchdogMs, result, capture? (a PNG of the window at
-// the span's end) }. The answer, at `result`:
+// the span's end), cpuProfile? (a CPU profile of the span, GP-9) }. The answer, at `result`:
 // { electron, chrome, window, seconds, before, after (CDP `Performance.getMetrics`, seconds), cpu: { renderer, gpu }
 // (% of a core over the span, from `app.getAppMetrics`), frameIntervals (ms, the page's own animation frames),
 // canvases: [{ width, height, cssWidth, cssHeight, shown, name }], mounted, errors }.
@@ -128,6 +128,13 @@ app.whenReady().then(async () => {
   // a scene's own counts, where it keeps any (GP-9): read at both ends of the span
   const counts = () => contents.executeJavaScript("globalThis.__vfGpuLab?.counts?.() ?? null");
   const countsBefore = await counts();
+  // GP-9 (2026-12-04): a CPU profile of the span where the job asks for one. A launch that is profiled is slower by
+  // the sampling; its figures are for reading the profile beside, never for a verdict.
+  if (job.cpuProfile) {
+    await contents.debugger.sendCommand("Profiler.enable");
+    await contents.debugger.sendCommand("Profiler.setSamplingInterval", { interval: 200 });
+    await contents.debugger.sendCommand("Profiler.start");
+  }
   const before = metricsOf(await contents.debugger.sendCommand("Performance.getMetrics"));
   const cpuBefore = cpuSeconds();
   const started = process.hrtime.bigint();
@@ -135,6 +142,10 @@ app.whenReady().then(async () => {
   const after = metricsOf(await contents.debugger.sendCommand("Performance.getMetrics"));
   const cpuAfter = cpuSeconds();
   const seconds = Number(process.hrtime.bigint() - started) / 1e9;
+  if (job.cpuProfile) {
+    const { profile } = await contents.debugger.sendCommand("Profiler.stop");
+    writeFileSync(job.cpuProfile, JSON.stringify(profile));
+  }
   const countsAfter = await counts();
   const page = await contents.executeJavaScript(`(${readPage})()`);
   if (job.capture) writeFileSync(job.capture, (await contents.capturePage()).toPNG());
