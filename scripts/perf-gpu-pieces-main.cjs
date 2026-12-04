@@ -125,6 +125,9 @@ app.whenReady().then(async () => {
   await sleep(job.warmMs);
 
   await contents.executeJavaScript(`(${countFrames})()`);
+  // a scene's own counts, where it keeps any (GP-9): read at both ends of the span
+  const counts = () => contents.executeJavaScript("globalThis.__vfGpuLab?.counts?.() ?? null");
+  const countsBefore = await counts();
   const before = metricsOf(await contents.debugger.sendCommand("Performance.getMetrics"));
   const cpuBefore = cpuSeconds();
   const started = process.hrtime.bigint();
@@ -132,6 +135,7 @@ app.whenReady().then(async () => {
   const after = metricsOf(await contents.debugger.sendCommand("Performance.getMetrics"));
   const cpuAfter = cpuSeconds();
   const seconds = Number(process.hrtime.bigint() - started) / 1e9;
+  const countsAfter = await counts();
   const page = await contents.executeJavaScript(`(${readPage})()`);
   if (job.capture) writeFileSync(job.capture, (await contents.capturePage()).toPNG());
 
@@ -147,6 +151,7 @@ app.whenReady().then(async () => {
       gpu: ((cpuAfter.gpu - cpuBefore.gpu) / seconds) * 100,
     },
     ...page,
+    counts: { before: countsBefore, after: countsAfter },
     errors,
   });
   app.exit(0);

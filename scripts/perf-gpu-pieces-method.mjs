@@ -16,6 +16,12 @@ export const GPU_PIECES_METRICS = [
   ["gpuCpu", "GPU process", "% of a core", 2],
   ["framesPerSecond", "frames a second", "", 1],
   ["frameP95Ms", "frame interval, p95", "ms", 1],
+  // GP-9 (2026-12-04): a scene's own counts, where it keeps any (the desk scene's): what it DREW in the span, beside
+  // what the drawing cost. A scene that counts nothing says "—".
+  ["deskFrames", "the desk's frames a second", "", 1],
+  ["keptFrames", "of them from its kept copy", "", 1],
+  ["marksDraws", "the marks' draws a second", "", 1],
+  ["loopSteps", "the loop's steps a second", "", 1],
   ["canvases", "canvases shown", "", 0],
   ["canvasMegapixels", "canvas backing store", "megapixels", 2],
 ];
@@ -97,6 +103,12 @@ export function launchMetrics(raw) {
   const intervals = [...raw.frameIntervals].sort((a, b) => a - b);
   const p95 = intervals.length === 0 ? null : intervals[Math.floor(0.95 * (intervals.length - 1))];
   const shown = raw.canvases.filter((canvas) => canvas.shown);
+  // a scene's own counts (GP-9): a rate where both reads hold a number, else nothing
+  const counted = (key) => {
+    const from = raw.counts?.before?.[key];
+    const to = raw.counts?.after?.[key];
+    return Number.isFinite(from) && Number.isFinite(to) ? (to - from) / seconds : null;
+  };
   return {
     taskMs: perSecond("TaskDuration"),
     scriptMs: perSecond("ScriptDuration"),
@@ -105,6 +117,10 @@ export function launchMetrics(raw) {
     gpuCpu: raw.cpu.gpu,
     framesPerSecond: raw.frameIntervals.length / seconds,
     frameP95Ms: p95,
+    deskFrames: counted("deskFrames"),
+    keptFrames: counted("keptFrames"),
+    marksDraws: counted("marksDraws"),
+    loopSteps: counted("loopSteps"),
     canvases: shown.length,
     canvasMegapixels: shown.reduce((sum, canvas) => sum + canvas.width * canvas.height, 0) / 1e6,
   };

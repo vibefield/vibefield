@@ -15,7 +15,7 @@ import {
 import { AtWorkView } from "../field/desk/at-work/AtWorkView";
 import { createAtWorkDesk } from "../field/desk/at-work/at-work-desk";
 import { type AtWorkInks, readAtWorkInks } from "../field/desk/at-work/at-work-ink";
-import { AT_WORK_FOCUS, createAtWorkLayer } from "../field/desk/at-work/at-work-layer";
+import { AT_WORK_FOCUS, atWorkDraws, createAtWorkLayer } from "../field/desk/at-work/at-work-layer";
 import {
   type AtWorkCamera,
   type AtWorkObjectState,
@@ -492,6 +492,16 @@ const NOTE_AT = {
   h: OBJECT.hy * 2,
 } as const;
 
+/** GP-9 (2026-12-04): what the lab reads of a live desk beside its cost: the desk's frames since its mount (ICE's
+ * `perf().frames`), those of them drawn from its kept copy (null on an engine that keeps none), the marks' draws,
+ * and the loop's steps. */
+export interface AtWorkDeskCounts {
+  readonly deskFrames: number;
+  readonly keptFrames: number | null;
+  readonly marksDraws: number;
+  readonly loopSteps: number;
+}
+
 /** GP-9 (2026-12-04): where the lab's further notes lie, world units: 20 a row, 66 by 44, across a 1440-wide window
  * from under its head down. At the most (400) they fill twenty rows. */
 const LOAD_GRID = { columns: 20, x: 24, y: 96, dx: 70, dy: 38, w: 66, h: 44 } as const;
@@ -511,6 +521,7 @@ function AtWorkLiveDesk({
   bare = false,
   passDeclined = false,
   load = 0,
+  onCounts,
 }: {
   readonly notes: readonly LiveNote[];
   readonly statuses: Statuses;
@@ -527,6 +538,8 @@ function AtWorkLiveDesk({
   readonly passDeclined?: boolean;
   /** the lab's (GP-9): this many more notes laid on the desk, unmarked, under and around the marked ones */
   readonly load?: number;
+  /** the lab's (GP-9): handed the desk's counts' reader while the desk stands, null when it goes */
+  readonly onCounts?: ((read: (() => AtWorkDeskCounts) | null) => void) | undefined;
 }): ReactElement {
   /** Chat's statuses as the fixture holds them now: the layer reads them as the marks step */
   const statusesNow = useRef(statuses);
@@ -614,6 +627,15 @@ function AtWorkLiveDesk({
         declined: () => passDeclined,
       });
       const off = desk.attach();
+      onCounts?.(() => {
+        const perf: { readonly frames: number; readonly kept?: number } = handle.perf();
+        return {
+          deskFrames: perf.frames,
+          keptFrames: perf.kept ?? null,
+          marksDraws: atWorkDraws(),
+          loopSteps: engine.engine.frame.sleepStats().steps,
+        };
+      });
       const timers = changes.map((change, index, all) =>
         setTimeout(
           () => {
@@ -624,11 +646,12 @@ function AtWorkLiveDesk({
         ),
       );
       return () => {
+        onCounts?.(null);
         for (const timer of timers) clearTimeout(timer);
         off();
       };
     },
-    [layer, notes, statuses, changes, zoom, selected, bare, passDeclined, load],
+    [layer, notes, statuses, changes, zoom, selected, bare, passDeclined, load, onCounts],
   );
   const sources = sourcesOf(statuses);
   return (
@@ -735,11 +758,14 @@ export function AtWorkDeskScene({
   dark,
   marks = "all",
   load = 0,
+  onCounts,
 }: {
   dark: boolean;
   marks?: "all" | "one" | "ring" | "spark" | "none" | "dom";
   /** GP-9: this many more notes on the desk, unmarked */
   load?: number;
+  /** GP-9: the desk's counts' reader while it stands */
+  onCounts?: (read: (() => AtWorkDeskCounts) | null) => void;
 }): ReactElement {
   const alone = marks === "one" || marks === "ring" || marks === "spark";
   return (
@@ -752,6 +778,7 @@ export function AtWorkDeskScene({
       bare={marks === "none"}
       passDeclined={marks === "dom"}
       load={load}
+      onCounts={onCounts}
     />
   );
 }

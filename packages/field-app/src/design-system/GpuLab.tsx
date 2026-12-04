@@ -1,6 +1,6 @@
 import { SparkFaceRenderer } from "@vibefield/design-kit/spark-face";
 import { type ReactElement, useEffect } from "react";
-import { AtWorkDeskScene } from "./AtWorkPreview";
+import { type AtWorkDeskCounts, AtWorkDeskScene } from "./AtWorkPreview";
 import { ChatPreview } from "./ChatPreview";
 import { ComposerLinePlate } from "./ComposerLinePreview";
 import { CHAT_STATES, type ChatState } from "./chat-fixtures";
@@ -77,6 +77,14 @@ export function gpuLabAskOf(search: string): GpuLabAsk | null {
   };
 }
 
+/** GP-9 (2026-12-04): the desk scene's counts on the page's own door, `globalThis.__vfGpuLab.counts()`, which the
+ * runner's main reads at both ends of its span (`scripts/perf-gpu-pieces-main.cjs`); gone with the desk. */
+function publishDeskCounts(read: (() => AtWorkDeskCounts) | null): void {
+  const page = globalThis as { __vfGpuLab?: { counts: () => AtWorkDeskCounts } };
+  if (read === null) delete page.__vfGpuLab;
+  else page.__vfGpuLab = { counts: read };
+}
+
 export function GpuLab({ ask }: { ask: GpuLabAsk }): ReactElement {
   useEffect(() => {
     const root = document.documentElement;
@@ -104,7 +112,12 @@ function GpuLabScene({ ask }: { ask: GpuLabAsk }): ReactElement {
           <ComposerLinePlate state="rest" />
         </>
       ) : ask.scene === "desk" ? (
-        <AtWorkDeskScene dark={ask.dark} marks={ask.marks} load={ask.load} />
+        <AtWorkDeskScene
+          dark={ask.dark}
+          marks={ask.marks}
+          load={ask.load}
+          onCounts={publishDeskCounts}
+        />
       ) : null}
     </div>
   );

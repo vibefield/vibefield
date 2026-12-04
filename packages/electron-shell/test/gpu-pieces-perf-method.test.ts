@@ -6,7 +6,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { script } from "./godview-perf-runs";
 
-type Arm = Record<string, number>;
+type Arm = Record<string, number | null>;
 interface Row {
   key: string;
   base: number | null;
@@ -35,6 +35,56 @@ const rowOf = (rows: Row[], key: string): Row => {
   if (row === undefined) throw new Error(`no row ${key}`);
   return row;
 };
+
+describe("a scene's own counts become rates over the span (GP-9)", () => {
+  const raw = {
+    seconds: 5,
+    before: { TaskDuration: 0, ScriptDuration: 0, LayoutDuration: 0, RecalcStyleDuration: 0 },
+    after: { TaskDuration: 0, ScriptDuration: 0, LayoutDuration: 0, RecalcStyleDuration: 0 },
+    cpu: { renderer: 1, gpu: 1 },
+    frameIntervals: [],
+    canvases: [],
+  };
+
+  it("says the desk's frames, those from its kept copy, the marks' draws and the loop's steps, each a second", () => {
+    const metrics = method.launchMetrics({
+      ...raw,
+      counts: {
+        before: { deskFrames: 100, keptFrames: 10, marksDraws: 90, loopSteps: 1_000 },
+        after: { deskFrames: 250, keptFrames: 150, marksDraws: 240, loopSteps: 1_600 },
+      },
+    });
+    expect(metrics["deskFrames"]).toBeCloseTo(30);
+    expect(metrics["keptFrames"]).toBeCloseTo(28);
+    expect(metrics["marksDraws"]).toBeCloseTo(30);
+    expect(metrics["loopSteps"]).toBeCloseTo(120);
+  });
+
+  it("says nothing for a scene that counts nothing, and nothing for a count one side lacks (an engine with no kept copy)", () => {
+    const none = method.launchMetrics(raw);
+    for (const key of ["deskFrames", "keptFrames", "marksDraws", "loopSteps"])
+      expect(none[key], key).toBeNull();
+    const partial = method.launchMetrics({
+      ...raw,
+      counts: {
+        before: { deskFrames: 0, keptFrames: null, marksDraws: 0, loopSteps: 0 },
+        after: { deskFrames: 300, keptFrames: null, marksDraws: 300, loopSteps: 600 },
+      },
+    });
+    expect(partial["deskFrames"]).toBeCloseTo(60);
+    expect(partial["keptFrames"]).toBeNull();
+  });
+
+  it("names the four among the metrics, after the frames and before the canvases", () => {
+    const keys = method.GPU_PIECES_METRICS.map(([key]) => key);
+    expect(keys.slice(keys.indexOf("frameP95Ms") + 1, keys.indexOf("canvases"))).toEqual([
+      "deskFrames",
+      "keptFrames",
+      "marksDraws",
+      "loopSteps",
+    ]);
+  });
+});
 
 describe("a launch's raw reads become figures over its span", () => {
   it("says the main thread's work a second, the frames a second, and only the canvases that are shown", () => {
