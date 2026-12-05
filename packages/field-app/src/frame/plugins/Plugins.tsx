@@ -217,6 +217,10 @@ import { RemoveView } from "./RemoveQuestion";
 // offer shows All, and so does a list held with none. Typed words search every
 // set, and the category comes back once they are gone. A press on the row by
 // the pointer gives the keyboard back to the field, as a tile's press does.
+// BD-4 (2026-12-05; BD-D9 (a)): an opening may also start searching the words
+// its door carried (`initialQuery`: the pegboard's empty search offers Plugins
+// its words, and its More in Plugins carries a standing search's); every other
+// door carries none.
 // N18 (the MK inventory's A2 at its lean): the switches and the settings above
 // stand for every plugin, whatever its source, but one held while community
 // plugins are off (`controlsHere`): a plugin from the plugin list and a
@@ -258,6 +262,8 @@ export interface PluginsProps {
   initialTab?: PluginsTab;
   /** Item 433: the category Discover starts on each opening, `""` All (More in Plugins… hands the board's). */
   initialCategory?: string;
+  /** BD-4: the words each opening starts searching, `""` none (the pegboard's search hands its own). */
+  initialQuery?: string;
   /** Over Godview the stage holds its keys while the popup stands (QL-D2). */
   holdKeys?: (() => () => void) | undefined;
   /** Every answer the popup takes, in the order it takes them (MK-4b: the Me row's count). A plate passes none. */
@@ -319,6 +325,7 @@ export function Plugins({
   takeFocus = true,
   initialTab = "discover",
   initialCategory = "",
+  initialQuery = "",
   holdKeys,
   onCatalog,
   updates = null,
@@ -340,7 +347,7 @@ export function Plugins({
   // BP-S6: a settings row's door, by its server alone: the plugin's own method over the port, or the host's
   const doors = useMemo(() => rowDoors(port, hostRows ?? NO_HOST_ROWS), [port, hostRows]);
   const [tab, setTab] = useState<PluginsTab>(initialTab);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   // item 433: the category Discover's shelf was asked to show, `""` All; it shows All while Discover
   // offers no such category (below)
   const [category, setCategory] = useState(initialCategory);
@@ -415,14 +422,15 @@ export function Plugins({
     [onSurfaceChange, surface],
   );
 
-  // Each opening starts on its first tab with no words, where the keyboard
-  // was read BEFORE this render commits (the field goes inert under it).
+  // Each opening starts on its first tab with its door's words (none but the
+  // pegboard's), where the keyboard was read BEFORE this render commits (the
+  // field goes inert under it).
   const [wasOpen, setWasOpen] = useState(open);
   if (wasOpen !== open) {
     setWasOpen(open);
     if (open) {
       setTab(initialTab);
-      setQuery("");
+      setQuery(initialQuery);
       setCategory(initialCategory);
       setPage(pageAt(initialPage, initialTab));
       setHot(0);
@@ -1623,13 +1631,16 @@ function RuntimeRead({ onRead }: { onRead: (failed: ReadonlySet<string>) => void
  * (`browserSignIns`, ChromeLayer's read of the desktop's state, BP-1c), as it
  * feeds Discover's tile its doors. BP mend 2 (2026-11-28): and on the page its
  * door names (`openPage`: a pane's badge's Browser settings… names the
- * Browser's), from the tab it opens on; every other door names none. */
+ * Browser's), from the tab it opens on; every other door names none. BD-4
+ * (2026-12-05): and searching the words its door carried (`openQuery`: the
+ * pegboard's search's); every other door carries none. */
 export function FramePlugins({
   view,
   surface,
   onSurfaceChange,
   openOn = "discover",
   openCategory = "",
+  openQuery = "",
   openPage = null,
   onMac = false,
   browserSignIns,
@@ -1639,6 +1650,8 @@ export function FramePlugins({
   onSurfaceChange: (next: FrameSurface | null) => void;
   openOn?: PluginsTab;
   openCategory?: string;
+  /** BD-4: the words the opening starts searching (the pegboard's search's; none: no words) */
+  openQuery?: string;
   /** BP mend 2: the plugin whose page the opening starts on (a door's; none: the tab's list) */
   openPage?: string | null;
   onMac?: boolean;
@@ -1698,6 +1711,7 @@ export function FramePlugins({
         failed={failed}
         initialTab={carried === null ? openOn : (carried.page?.from ?? "updates")}
         initialCategory={carried === null ? openCategory : ""}
+        initialQuery={carried === null ? openQuery : ""}
         initialPage={carried === null ? openPage : (carried.page?.id ?? null)}
         resume={carried}
         holdKeys={view === "godview" ? godview?.holdKeys : undefined}

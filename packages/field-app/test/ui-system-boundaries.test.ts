@@ -984,7 +984,11 @@ describe("UI system ownership boundaries", () => {
     expect(chrome).toMatch(/openOn=\{pluginsOpenOn\}/u);
     expect(chrome).toMatch(/openCategory=\{pluginsCategory\}/u);
     expect(chrome).toMatch(/<Pegboard\s[^>]*onMorePlugins=\{openPluginsFromBoard\}/u);
-    expect(chrome).toMatch(/\(category: string\) => openPlugins\("discover", category\)/u);
+    // BD-4 (2026-12-05; BD-D9 (a)): and the board's search's words, which Discover opens searching (`openQuery`)
+    expect(chrome).toMatch(
+      /\(category: string, words = ""\) => openPlugins\("discover", category, null, words\)/u,
+    );
+    expect(chrome).toMatch(/openQuery=\{pluginsQuery\}/u);
     // BP mend 2 (2026-11-28): the badge's Browser settings… — the desk's way in is the door the frame publishes
     // (frame/plugin-page-door.ts), which opens through `openPlugins` on the page it names, from Installed, and hands the
     // popup that page; the desk names no surface and spells no plugin's id (CanvasStage asks the registry whose kind
@@ -2553,11 +2557,22 @@ describe("UI system ownership boundaries", () => {
     expect(css).toMatch(
       /@media \(prefers-reduced-motion: reduce\) \{[^@]*\.vf-pegboard-track \.vf-ui-segmented-thumb,\s*\.vf-pegboard-track\.vf-ui-segmented button \{\s*transition: none;/su,
     );
-    // More in Plugins: at the band's right end, 12.5/600 filled whole, its glyph 7 from its words, no glass
+    // More in Plugins: at the band's right end, 12.5/600 filled whole, its glyph 7 from its words, no glass — and an
+    // empty search's offer drawn as it is (BD-4)
+    expect(css).toMatch(/\.vf-pegboard-more \{\s*justify-self: end;\s*\}/u);
     expect(css).toMatch(
-      /\.vf-pegboard-more \{[^}]*justify-self: end;[^}]*gap: 7px;[^}]*color: var\(--vf-board-ink\);[^}]*background: transparent;[^}]*font-size: 12\.5px;[^}]*font-weight: 600;/su,
+      /\.vf-pegboard-more,\s*\.vf-pegboard-offer \{[^}]*gap: 7px;[^}]*color: var\(--vf-board-ink\);[^}]*background: transparent;[^}]*font-size: 12\.5px;[^}]*font-weight: 600;/su,
     );
-    expect(css).not.toMatch(/\.vf-pegboard-more \{[^}]*backdrop-filter/su);
+    expect(css).not.toMatch(/\.vf-pegboard-more,\s*\.vf-pegboard-offer \{[^}]*backdrop-filter/su);
+    // an empty search's sentence: 13/600 half filled on a 16 line, the offer 10 under that line (its centre 34 under
+    // the sentence's); carved as the band's words are
+    expect(css).toMatch(
+      /\.vf-pegboard-empty \{[^}]*flex-direction: column;[^}]*align-items: center;[^}]*gap: 10px;/su,
+    );
+    expect(css).toMatch(
+      /\.vf-pegboard-empty-said \{[^}]*color: var\(--vf-board-ink-half\);[^}]*font: 600 13px \/ 16px var\(--vf-font-sans\);/su,
+    );
+    expect(css).toMatch(/\.vf-pegboard-empty-said,\s*\.vf-pegboard-offer \{\s*text-shadow:/su);
     // the field: Search filled whole at rest; in use the slot routed under it (248 × 32 from 12 left, corners 16), the
     // words 13/600, the placeholder half filled, the caret in the names' bone
     expect(css).toMatch(

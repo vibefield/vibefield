@@ -6759,7 +6759,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   *Status 2026-12-05: ruled; the chrome built at BD-2…BD-5, behind one port (`board-port.ts`) on ICE 0.24.0's
   doors until I64's release, which brings the board itself (its wood, holes, carved names and bleed), the held
   empty set, the clear rects and the hovered specimen. Until then an empty search lays every object (0.24.0 drops an
-  empty set), its words keep no hole clear and the pointer's chip has no specimen to name. A search reads each
+  empty set), so its sentence and its offer are never laid over the specimens — the status line says the sentence,
+  and ⏎ in the field and More in Plugins… still carry the words to Discover (BD-4) — and the pointer's chip has no
+  specimen to name. A search reads each
   object's own description, never yet its plugin's: the window's plugin record (fieldd's `plugins.subscribe`) carries
   the plugin's title and its objects' descriptions, and no description of the plugin's own (BD-3).*
   *This said, before BD (DK-13; MK-4d, 2026-11-14; item 433, 2026-11-17):* the board was ICE's tempered hardboard in

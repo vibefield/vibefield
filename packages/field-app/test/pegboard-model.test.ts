@@ -4,7 +4,8 @@
  * board's header band stands (BD-2: the board's clear header, its ends 28 in from the board's, fading over the slide's
  * last 40 %), and where the specimens hang (reading order; the row above and below for ↑ ↓). Since DK-17b (ICE I37) the
  * walk ← →, the focus itself and the scroll that shows it are ICE's (`tray.focus`), tested in ICE's tray-focus suite.
- * MK-4d: where a set shown after an install lands and what a showing does next (MK-D8's fallback B, MK-E14).
+ * MK-4d: where a set shown after an install lands and what a showing does next (MK-D8's fallback B, MK-E14). BD-4: where
+ * an empty search's words stand, and the rects the board keeps clear of holes under them.
  */
 import { specimenFit } from "@vibecook/ice/kernel";
 import { describe, expect, it } from "vitest";
@@ -12,11 +13,13 @@ import {
   type BoardSpecimen,
   bandOpacity,
   boardSpecimens,
+  emptyClearRects,
   filterOptions,
   type LaidSpecimen,
   offeredCategories,
   PEGBOARD,
   placeBand,
+  placeEmpty,
   type RevealFacts,
   revealPlan,
   revealStep,
@@ -168,6 +171,38 @@ describe("↑ ↓ — the row above or below (R14; ← → are ICE's walk in the
   it("says nothing with nothing focused, nor on an empty board — the controller then asks ICE for the first", () => {
     expect(rowStep(board, -1, "ArrowDown")).toBeNull();
     expect(rowStep([], -1, "ArrowUp")).toBeNull();
+  });
+});
+
+describe("an empty search's words (BD-4; BD-D9 (a))", () => {
+  /** Edge to edge in a 1180 window, its header from its top. */
+  const BLEED = { x: 0, y: 437, w: 1180, p: 1, header: { y: 437, h: 48 } };
+
+  it("stand on the board's centre line, the sentence's line 66 under the face's top, sliding with the drawer", () => {
+    expect(placeEmpty(BLEED)).toEqual({ x: 590, y: 437 + 48 + 66, opacity: 1 });
+    // today's drawer, an arris above its header: the face's top is the header's foot
+    const drawer = { x: 30, y: 437, w: 1120, p: 0.8, header: { y: 438.5, h: 48 } };
+    const place = placeEmpty(drawer);
+    expect(place?.x).toBe(590);
+    expect(place?.y).toBe(438.5 + 48 + 66);
+    expect(place?.opacity).toBeCloseTo(bandOpacity(0.8), 6);
+    expect(placeEmpty(null)).toBeNull();
+  });
+
+  it("hand the board what they stand on as inked, from the drawer's top-left: the sentence 16 tall, the offer's contents 18, 34 under it", () => {
+    expect(emptyClearRects(BLEED, 300, 210)).toEqual([
+      { x0: 440, y0: 106, x1: 740, y1: 122 },
+      { x0: 485, y0: 139, x1: 695, y1: 157 },
+    ]);
+    // fixed to the drawer: a slide moves none of them, a header under an arris moves both
+    expect(emptyClearRects({ ...BLEED, y: 600, header: { y: 600, h: 48 } }, 300, 210)).toEqual(
+      emptyClearRects(BLEED, 300, 210),
+    );
+    expect(
+      emptyClearRects({ x: 30, y: 437, w: 1120, p: 1, header: { y: 438.5, h: 48 } }, 300, 0),
+    ).toEqual([{ x0: 410, y0: 107.5, x1: 710, y1: 123.5 }]);
+    // nothing measured: no rect
+    expect(emptyClearRects(BLEED, 0, 0)).toEqual([]);
   });
 });
 

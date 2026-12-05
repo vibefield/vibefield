@@ -1339,6 +1339,39 @@ describe("Discover's categories: their door, typed words and the board they foll
     }
   });
 
+  it("opens searching the words its door carried — the pegboard's search's (BD-D9) — and with none the next opening", async () => {
+    const board = mountBoard(NAMING_BOARD);
+    try {
+      const port = pluginsFixturePort(SHELF);
+      const render = (surface: FrameSurface | null, initialQuery: string): void =>
+        act(() =>
+          root.render(
+            <Plugins
+              surface={surface}
+              onSurfaceChange={() => undefined}
+              port={port}
+              snapshot={PLUGINS_FIXTURE_SNAPSHOT}
+              initialQuery={initialQuery}
+              now={() => PLUGINS_FIXTURE_NOW}
+            />,
+          ),
+        );
+      render("plugins", "ruler");
+      await settle();
+      expect(field()?.value).toBe("ruler");
+      // typed words search every set: no category row while they stand
+      expect(categoriesSaid().ids).toEqual([]);
+      expect(tileTitles()).toEqual(["Desk things"]);
+      render(null, "");
+      render("plugins", "");
+      await settle();
+      expect(field()?.value).toBe("");
+      expect(tileTitles()).toEqual(["Brass & Glass", "Burndown", "Desk things"]);
+    } finally {
+      board.unmount();
+    }
+  });
+
   it("searches every set while words are typed, its row gone, and the category comes back with it", async () => {
     const board = mountBoard(NAMING_BOARD);
     try {
@@ -1404,6 +1437,33 @@ describe("Discover's categories: their door, typed words and the board they foll
       await settle();
       expect(categoriesSaid().chosen).toBe("devices");
       expect(tileTitles()).toEqual(["Brass & Glass"]);
+    } finally {
+      board.unmount();
+      resetPluginUpdates();
+    }
+  });
+
+  it("in the frame, opens Discover searching the words its door carried (the pegboard's search, BD-D9)", async () => {
+    const board = mountBoard(NAMING_BOARD);
+    resetPluginUpdates();
+    try {
+      const { client } = fielddAnswering(async () => CATALOG_SHELF);
+      const frame = (surface: FrameSurface | null): ReactElement => (
+        <FielddProvider client={client}>
+          <FramePlugins
+            view="canvas"
+            surface={surface}
+            onSurfaceChange={() => undefined}
+            openQuery="ruler"
+          />
+        </FielddProvider>
+      );
+      act(() => root.render(frame(null)));
+      await settle();
+      act(() => root.render(frame("plugins")));
+      await settle();
+      expect(field()?.value).toBe("ruler");
+      expect(tileTitles()).toEqual(["Desk things"]);
     } finally {
       board.unmount();
       resetPluginUpdates();

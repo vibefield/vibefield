@@ -7,7 +7,8 @@ import { specimenFit } from "@vibecook/ice/kernel";
 // options, and the row above or below for ↑ ↓). The keyboard's focus, its ← → walk, its scroll into view and its ring
 // are ICE's since desk.6 (I37 — `handle.tray.focus`, `anchor().focused`; DK-17b). No DOM, no engine: the controller
 // hands it the desk's facts (the tray's anchor, the specimens core laid) and writes what it answers. MK-4d: what a
-// showing of a set after an install does next (MK-D8's fallback B, MK-E14).
+// showing of a set after an install does next (MK-D8's fallback B, MK-E14). BD-4: where an empty search's words stand
+// on the face, and the rects the board keeps them clear of holes by.
 
 /** The canon's numbers (§8 "The pegboard"). */
 export const PEGBOARD = {
@@ -15,6 +16,12 @@ export const PEGBOARD = {
   end: 28,
   /** The band fades in over the slide's last 40 % (ICE's own bar: `smoothstep(0.6, 1, p)`). */
   fadeFrom: 0.6,
+  /** An empty search (BD-D9 (a)): its sentence centred this far under the face's top, 16 tall as inked… */
+  emptyFrom: 66,
+  emptyLine: 16,
+  /** …and the offer's centre line this far under the sentence's, its contents 18 tall as inked. */
+  offerStep: 34,
+  offerLine: 18,
 } as const;
 
 /** One filter: its id (`tray.category(id)`; `""` is All) and what it shows. */
@@ -84,6 +91,51 @@ export function placeBand(drawer: DrawnDrawer | null): BandPlace | null {
     h: drawer.header.h,
     opacity: bandOpacity(drawer.p),
   };
+}
+
+/** Where an empty search's words stand: the centre of its sentence's line, on the board's centre line (CSS px). */
+export interface EmptyPlace {
+  readonly x: number;
+  readonly y: number;
+  readonly opacity: number;
+}
+
+/**
+ * An empty search's words (BD-4; §8 "An empty search"): the sentence centred on the board's centre line 66 under the
+ * face's top — under the header band — sliding with the drawer, its opacity the band's; null with no drawer drawn.
+ */
+export function placeEmpty(drawer: DrawnDrawer | null): EmptyPlace | null {
+  if (drawer === null) return null;
+  return {
+    x: drawer.x + drawer.w / 2,
+    y: drawer.header.y + drawer.header.h + PEGBOARD.emptyFrom,
+    opacity: bandOpacity(drawer.p),
+  };
+}
+
+/**
+ * The rects an empty search's words stand on, as inked — the sentence `sentence` wide and 16 tall, the offer's
+ * contents `offer` wide and 18 tall — in CSS px from the drawer's top-left (`tray.clear`, I64: fixed to the drawer, so
+ * they slide with it): the board drills no hole under them, keeping its hole's reach and air off each as it does a
+ * name's. None for no width (nothing measured).
+ */
+export function emptyClearRects(
+  drawer: DrawnDrawer,
+  sentence: number,
+  offer: number,
+): ScreenRect[] {
+  const cx = drawer.w / 2;
+  const line = drawer.header.y - drawer.y + drawer.header.h + PEGBOARD.emptyFrom;
+  const box = (w: number, y: number, h: number): ScreenRect => ({
+    x0: cx - w / 2,
+    y0: y - h / 2,
+    x1: cx + w / 2,
+    y1: y + h / 2,
+  });
+  const rects: ScreenRect[] = [];
+  if (sentence > 0) rects.push(box(sentence, line, PEGBOARD.emptyLine));
+  if (offer > 0) rects.push(box(offer, line + PEGBOARD.offerStep, PEGBOARD.offerLine));
+  return rects;
 }
 
 /** Where a showing of a set lands (MK-D8's fallback B): the category the board shows, and the object focused there. */

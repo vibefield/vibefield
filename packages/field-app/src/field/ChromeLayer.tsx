@@ -222,14 +222,19 @@ export function ChromeLayer({
   // hands the frame `plugins`. BP mend 2 (2026-11-28): a door may name a
   // plugin's page, which the popup opens on, from its tab: a pane's badge's
   // Browser settings… opens the Browser's page from Installed, through the
-  // door published below. Every other door names none.
+  // door published below. Every other door names none. BD-4 (2026-12-05;
+  // BD-D9 (a)): a door may carry words Discover opens searching — the
+  // pegboard's empty search's offer and its More in Plugins while a search
+  // stands. Every other door carries none.
   const [pluginsOpenOn, setPluginsOpenOn] = useState<PluginsTab>("discover");
   const [pluginsCategory, setPluginsCategory] = useState("");
+  const [pluginsQuery, setPluginsQuery] = useState("");
   const [pluginsPage, setPluginsPage] = useState<string | null>(null);
   const openPlugins = useCallback(
-    (tab: PluginsTab, category = "", page: string | null = null) => {
+    (tab: PluginsTab, category = "", page: string | null = null, words = "") => {
       setPluginsOpenOn(tab);
       setPluginsCategory(category);
+      setPluginsQuery(words);
       setPluginsPage(page);
       onSurfaceChange("plugins");
     },
@@ -241,7 +246,7 @@ export function ChromeLayer({
   const openDevices = useCallback(() => onSurfaceChange("devices"), [onSurfaceChange]);
   const openDevicesSettings = useCallback(() => openSettings("devices"), [openSettings]);
   const openPluginsFromBoard = useCallback(
-    (category: string) => openPlugins("discover", category),
+    (category: string, words = "") => openPlugins("discover", category, null, words),
     [openPlugins],
   );
   // BP mend 2: the desk's way in, for a page its host names (the badge's Browser
@@ -526,6 +531,7 @@ export function ChromeLayer({
         onSurfaceChange={onSurfaceChange}
         openOn={pluginsOpenOn}
         openCategory={pluginsCategory}
+        openQuery={pluginsQuery}
         openPage={pluginsPage}
         onMac={getHost().platform === "darwin"}
         browserSignIns={desktopState?.browser?.signIns}
@@ -692,16 +698,19 @@ export function ChromeLayer({
 
       {/* THE PEGBOARD'S CHROME (DK-13; DESIGN.md §8 "The pegboard — Objects,
           behind the line"): the board is the desk's own drawer, risen behind
-          the line by its create or B; over it, the filters in its clear header
-          band and the board's keyboard stop (⏎ lays a specimen at the view's
-          centre). Over the desk, under the frame (§10) — after the bar in the
-          document, so Tab reaches the filters, then the board. While the board
+          the line by its create or B; over it, its clear header band (the
+          search field, the filters, More in Plugins) and the board's keyboard
+          stop (⏎ lays a specimen at the view's centre). Over the desk, under
+          the frame (§10) — after the bar in the document, so Tab reaches the
+          band, then the board. While the board
           is out the selection bar hides (the desk is inert under it, plan
           addendum 47); the selection persists, and the bar returns as the
-          board folds. MK-4d: its foot's More in Plugins… opens the Plugins
-          popup on Discover through `openPlugins`, as the Me menu's row does,
-          on the board's chosen category (item 433), and a set shown on it
-          after an install goes to Canvas first over a covered view (MK-E14). */}
+          board folds. MK-4d: its More in Plugins… opens the Plugins popup on
+          Discover through `openPlugins`, as the Me menu's row does, on the
+          board's chosen category (item 433) — since BD-2 from its header
+          band's right end, and since BD-4 searching a standing search's words,
+          as an empty search's offer does — and a set shown on it after an
+          install goes to Canvas first over a covered view (MK-E14). */}
       <Pegboard
         surface={surface}
         onSurfaceChange={onSurfaceChange}

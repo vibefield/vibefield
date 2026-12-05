@@ -43,15 +43,18 @@ import {
 import { boardPort } from "./board-port";
 import { boardItemsOf, objectWordsOf, searchBoard, searchWords } from "./board-search";
 import { boardStats } from "./board-stats";
-import { bandStyle, PegboardView, ringStyle } from "./PegboardView";
+import { bandStyle, emptyStyle, PegboardView, ringStyle } from "./PegboardView";
 import {
   type BoardSpecimen,
   boardSpecimens,
+  type DrawnDrawer,
+  emptyClearRects,
   filterOptions,
   type HungType,
   type LaidSpecimen,
   offeredCategories,
   placeBand,
+  placeEmpty,
   revealPlan,
   revealStep,
   rowStep,
@@ -84,6 +87,12 @@ import { foundWords, nothingWords } from "./pegboard-words";
 //    printable key but a space starts a search (B too: the line's B only raises the board), ⌘F puts the caret in the
 //    field; there ← → ↑ ↓ walk the board, ⏎ lays the focused object, Esc clears the words and then folds the board. A
 //    filter pressed, or the board folding, ends the search; no word is chosen while one stands.
+//  - AN EMPTY SEARCH (BD-4, 2026-12-05; BD-D9 (a)): once the board's port holds an empty set (ICE I64), the face shows
+//    its wood and holes and the chrome says so over it — its sentence and an offer of Plugins carrying the words,
+//    placed per publish as the band is — the rects they stand on handed to the board (`boardPort().clear`), so it
+//    drills no hole under them. The offer, ⏎ in the field while nothing matches, and More in Plugins… while a search
+//    stands open Plugins on Discover searching the words. On ICE 0.24.0 an empty set cannot stand: the board lays every
+//    object, so the words are said (the status line) but never laid over the specimens.
 //  - A SET SHOWN AFTER AN INSTALL (MK-D8's fallback B, MK-E14; MK-4d): the popup's act asks it (`showOnBoard`); over
 //    a covered view Canvas first, then the board raised holding the keyboard, on the set's first category in the
 //    board's order with its first object focused, asked again on each publish until the board hangs the set. A view
@@ -217,12 +226,17 @@ export function Pegboard({
   /**
    * More in Plugins… pressed (MK-D1): the frame opens the Plugins popup on Discover. It is handed the board's
    * category ("" All), which Discover opens on, its categories being the pegboard's (item 433; DESIGN.md §8 "The
-   * pegboard").
+   * pegboard"). While a search stands it is handed the search's words too, which Discover opens searching (BD-D9); an
+   * empty search's offer hands them with All.
    */
-  onMorePlugins: (category: string) => void;
+  onMorePlugins: (category: string, words?: string) => void;
 }): ReactElement {
   const state = useSyncExternalStore(subscribeCounted, boardState, () => NO_BOARD);
   const bandRef = useRef<HTMLDivElement | null>(null);
+  const emptyRef = useRef<HTMLDivElement | null>(null);
+  /** What an empty search's words span as inked (BD-4), and the clear the board was last handed (a key; "" none). */
+  const inked = useRef<{ sentence: number; offer: number }>({ sentence: 0, offer: 0 });
+  const clearSent = useRef("");
   const boardRef = useRef<HTMLDivElement | null>(null);
   const ringRef = useRef<HTMLDivElement | null>(null);
   const fieldRef = useRef<HTMLInputElement | null>(null);
@@ -363,6 +377,26 @@ export function Pegboard({
     });
   }, []);
 
+  // BD-4 — the rects an empty search's words stand on, handed to the board when they change: fixed to the drawer, so a
+  // slide moves none of them; a new width (a resize) or new words move them; none once the words go
+  const sendClear = useCallback((drawer: DrawnDrawer | null): void => {
+    const { sentence, offer } = inked.current;
+    const rects = drawer === null ? [] : emptyClearRects(drawer, sentence, offer);
+    const key = rects.length === 0 ? "" : JSON.stringify(rects);
+    if (key === clearSent.current) return;
+    clearSent.current = key;
+    boardPort()?.clear(rects.length === 0 ? null : rects);
+  }, []);
+  /** An empty search's words placed where the drawer was drawn, and their rects handed on. */
+  const placeEmptyWords = useCallback(
+    (drawer: DrawnDrawer | null): void => {
+      const empty = emptyRef.current;
+      if (empty !== null) Object.assign(empty.style, emptyStyle(placeEmpty(drawer)));
+      sendClear(drawer);
+    },
+    [sendClear],
+  );
+
   const place = useCallback((): void => {
     const band = bandRef.current;
     const anchor = boardDoor()?.anchor() ?? null;
@@ -372,6 +406,8 @@ export function Pegboard({
       Object.assign(band.style, bandStyle(placeBand(drawer)));
       boardStats.placements += 1;
     }
+    // an empty search's words on the face, and the rects the board keeps clear under them
+    placeEmptyWords(drawer);
     // the list the board hangs (a lay: the board out, a category, a remount, a resize) — re-set only when it changes,
     // and kept while no drawer is drawn (shut, its specimens still hang)
     if (anchor?.drawer !== null && anchor?.drawer !== undefined) {
@@ -412,7 +448,7 @@ export function Pegboard({
     }
     askLay();
     placeRing();
-  }, [placeRing, askLay, askBest]);
+  }, [placeRing, askLay, askBest, placeEmptyWords]);
 
   useLayoutEffect(() => {
     place();
@@ -655,8 +691,27 @@ export function Pegboard({
     };
   }, [state.open, placeRing]);
 
-  // ── MK-4d: More in Plugins… (MK-D1) — the board's category to the frame, whose popup folds the board ───────────
-  const onMore = useCallback(() => onMorePlugins(category), [onMorePlugins, category]);
+  // ── MK-4d: More in Plugins… (MK-D1) — the board's category to the frame, whose popup folds the board; while a search
+  // stands, on All with its words (BD-D9) ───────────────────────────────────────────────────────────────────────
+  const onMore = useCallback(
+    () => onMorePlugins(searching ? "" : category, words),
+    [onMorePlugins, searching, category, words],
+  );
+  // ── BD-4: an empty search's offer — Plugins on Discover, searching its words ─────────────────────────────────────
+  const onOffer = useCallback(() => onMorePlugins("", words), [onMorePlugins, words]);
+  /** An empty search's words show on the face only where the board can stand empty (ICE I64). */
+  const showEmpty = nothing && boardPort()?.holdsEmpty === true;
+  // placed as they come, before the next publish (an empty set held may change no frame)
+  useLayoutEffect(() => {
+    if (showEmpty) placeEmptyWords(boardDoor()?.anchor().drawer ?? null);
+  }, [showEmpty, placeEmptyWords]);
+  const onEmptyInked = useCallback(
+    (sentence: number, offer: number): void => {
+      inked.current = { sentence, offer };
+      sendClear(boardDoor()?.anchor().drawer ?? null);
+    },
+    [sendClear],
+  );
 
   // ── the search field (BD-D6 (a)): in use while it holds the caret or words ─────────────────────────────────────
   const fieldInUse = fieldFocused || query !== "";
@@ -731,7 +786,9 @@ export function Pegboard({
     if (event.shiftKey) return;
     if (event.key === "Enter") {
       event.preventDefault();
-      layFocused(bestWanted.current);
+      // nothing matches: ⏎ is the offer's (BD-D9)
+      if (nothing) onOffer();
+      else layFocused(bestWanted.current);
       return;
     }
     if (walk(event.key)) event.preventDefault();
@@ -790,6 +847,10 @@ export function Pegboard({
         fieldRef.current?.focus({ preventScroll: true });
       }}
       said={searching ? (nothing ? nothingWords(words) : foundWords(matches.length)) : ""}
+      empty={showEmpty ? words : ""}
+      emptyRef={emptyRef}
+      onOffer={onOffer}
+      onEmptyInked={onEmptyInked}
       specimens={hung}
       focused={focused}
       boardRef={boardRef}

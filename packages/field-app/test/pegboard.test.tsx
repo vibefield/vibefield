@@ -20,6 +20,9 @@
  *     door's core `only`), the best focused and ringed once it hangs; a letter anywhere but a field and ⌘F bring the
  *     caret to the field; the field's arrows walk the board and its ⏎ lays; Esc clears, then folds; a filter pressed
  *     and the board folding end it; what it finds said to assistive tech;
+ *   AN EMPTY SEARCH (BD-4; BD-D9 (a)) — over a port that holds an empty set (the fixture's, as I64's will): its sentence
+ *     and its offer on the face, placed from the anchor, the rects they stand on handed to the board; the offer, ⏎ and
+ *     More in Plugins carrying the words to Discover;
  *   A SET SHOWN AFTER AN INSTALL (MK-4d; MK-D8's fallback B, MK-E14) — Canvas first over a covered view, the board
  *     raised on the set's first category in the board's order with its first object focused, across an install's
  *     remount.
@@ -87,7 +90,11 @@ import {
   PegboardView,
   specimenOptionId,
 } from "../src/field/desk/pegboard/PegboardView";
-import { boardSpecimens, placeBand } from "../src/field/desk/pegboard/pegboard-model";
+import {
+  boardSpecimens,
+  emptyClearRects,
+  placeBand,
+} from "../src/field/desk/pegboard/pegboard-model";
 import { buildRegistry, createFieldEngine, seedField } from "../src/field-engine";
 import type { FrameSurface } from "../src/frame/frame-surface";
 import { type FieldHost, setHost } from "../src/host";
@@ -116,8 +123,10 @@ let surfaceNow: FrameSurface | null;
 let setSurfaceNow: (next: FrameSurface | null) => void;
 /** Whether a view covers the desk, as ChromeLayer hands it (MK-E14). */
 let setCoveredNow: (next: boolean) => void;
-/** The categories More in Plugins… handed the frame, press by press (MK-4d). */
+/** The categories More in Plugins… handed the frame, press by press (MK-4d)… */
 let mores: string[];
+/** …and the words each press carried (BD-4: a search's; "" none). */
+let moreWords: string[];
 let clock = 0;
 let p = 1;
 /** A stand-in for ICE's keymap on the window's bubble phase: what reached it un-taken (its gate 1). */
@@ -252,8 +261,9 @@ function Harness(): ReactElement {
     onSurfaceChange: setSurface,
     covered,
     // the frame's door, as ChromeLayer's `openPlugins` is: the popup is the frame's one open surface
-    onMorePlugins: (category: string) => {
+    onMorePlugins: (category: string, words = "") => {
       mores.push(category);
+      moreWords.push(words);
       setSurface("plugins");
     },
   });
@@ -351,6 +361,7 @@ beforeEach(async () => {
   resetBoardStatsForTest();
   resetBoardRevealForTest();
   mores = [];
+  moreWords = [];
   keymapHeard = [];
   clock = 0;
   p = 1;
@@ -827,6 +838,7 @@ describe("More in Plugins… (MK-4d; MK-D1; BD-D5 (a))", () => {
     openBoard();
     act(() => more().click());
     expect(mores).toEqual([""]);
+    expect(moreWords).toEqual([""]);
     expect(surfaceNow).toBe("plugins");
     expect(trayOpen(ce.world)).toBe(false);
     // a category chosen: Discover's categories are the pegboard's own (MK-D2)
@@ -1081,6 +1093,133 @@ describe("the search (BD-3; BD-D6, BD-D7, BD-D8 (a))", () => {
     expect(boardReveal()).toBeNull();
     await settle();
     expect(trayFocus(ce.world)).toBe("desk.board");
+  });
+
+  it("hands More in Plugins the search's words while one stands — on All, its category the search's (BD-D9)", async () => {
+    openBoard();
+    typeInField("no");
+    await settle();
+    act(() => q<HTMLButtonElement>(".vf-pegboard-more").click());
+    expect(mores).toEqual([""]);
+    expect(moreWords).toEqual(["no"]);
+    expect(surfaceNow).toBe("plugins");
+    expect(trayOpen(ce.world)).toBe(false);
+  });
+
+  it("offers Plugins with ⏎ in the field while nothing matches — on today's ICE too, which lays every object", async () => {
+    openBoard();
+    typeInField("synth");
+    await settle();
+    // 0.24.0 holds no empty set: the board lays every object, so no words are laid over them
+    expect(host.querySelector(".vf-pegboard-empty")).toBeNull();
+    expect(key("Enter", field()).defaultPrevented).toBe(true);
+    expect(mores).toEqual([""]);
+    expect(moreWords).toEqual(["synth"]);
+    expect(surfaceNow).toBe("plugins");
+  });
+});
+
+describe("an empty search (BD-4; BD-D9 (a)) — once the board can stand empty (ICE I64)", () => {
+  const field = (): HTMLInputElement => q<HTMLInputElement>(".vf-pegboard-field-input");
+  const typeInField = (text: string): void => {
+    const input = field();
+    act(() => {
+      input.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  /** What the sentence and the offer span as the window inks them (this page lays nothing out). */
+  const inks = (): void => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const width = this.matches(".vf-pegboard-empty-said > span")
+        ? 300
+        : this.matches(".vf-pegboard-offer")
+          ? 210
+          : 0;
+      return { x: 0, y: 0, top: 0, left: 0, right: width, bottom: 0, width, height: 0 } as DOMRect;
+    });
+  };
+  let port: ReturnType<typeof fixturePort>;
+  beforeEach(() => {
+    port = fixturePort();
+    setBoardPortForTest(() => port);
+  });
+  afterEach(() => setBoardPortForTest(null));
+
+  it("says so on the face, under the band, and offers Plugins carrying the words — drawn as More in Plugins… is", () => {
+    openBoard();
+    typeInField("synth");
+    expect(port.held.at(-1)).toEqual([]);
+    const empty = q(".vf-pegboard-empty");
+    expect(empty.querySelector(".vf-pegboard-empty-said")?.textContent).toBe(
+      "Nothing on your board matches “synth”.",
+    );
+    // said by the status line to assistive tech; the face's sentence is not said twice
+    expect(empty.querySelector(".vf-pegboard-empty-said")?.getAttribute("aria-hidden")).toBe(
+      "true",
+    );
+    expect(q(".vf-pegboard-said").textContent).toBe("Nothing on your board matches “synth”.");
+    const offer = q<HTMLButtonElement>(".vf-pegboard-offer");
+    expect(offer.textContent).toBe("Search Plugins for “synth”");
+    expect([...offer.querySelectorAll("svg")].map((g) => g.getAttribute("data-glyph"))).toEqual([
+      "plugin",
+      "chevron",
+    ]);
+    // placed from the anchor: its sentence's line 66 under the face's top, on the board's centre line
+    const drawer = door.anchor().drawer;
+    if (drawer === null) throw new Error("no drawer");
+    expect(empty.style.transform).toBe(
+      `translate(${drawer.x + drawer.w / 2}px, ${drawer.header.y + drawer.header.h + 66 - 8}px) translateX(-50%)`,
+    );
+    // the last stop of Tab: after the board
+    expect((board().compareDocumentPosition(offer) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(
+      true,
+    );
+    // the words go: so do the sentence and the offer
+    typeInField("");
+    expect(host.querySelector(".vf-pegboard-empty")).toBeNull();
+  });
+
+  it("hands the board the rects its words stand on, fixed to the drawer — and none once they go", () => {
+    inks();
+    openBoard();
+    typeInField("synth");
+    const drawer = door.anchor().drawer;
+    if (drawer === null) throw new Error("no drawer");
+    expect(port.cleared.at(-1)).toEqual(emptyClearRects(drawer, 300, 210));
+    // a slide's frames move no rect: nothing more is handed
+    const handed = port.cleared.length;
+    door.publish({ p: 0.9 });
+    door.publish({ p: 1 });
+    expect(port.cleared).toHaveLength(handed);
+    // a narrower board moves them
+    drawerWidth = 900;
+    door.publish();
+    const narrow = door.anchor().drawer;
+    if (narrow === null) throw new Error("no drawer");
+    expect(port.cleared.at(-1)).toEqual(emptyClearRects(narrow, 300, 210));
+    typeInField("synthe");
+    typeInField("no");
+    expect(port.cleared.at(-1)).toBeNull();
+  });
+
+  it("opens Plugins on Discover searching the words — the offer, and ⏎ in the field", () => {
+    openBoard();
+    typeInField("synth");
+    act(() => q<HTMLButtonElement>(".vf-pegboard-offer").click());
+    expect(mores).toEqual([""]);
+    expect(moreWords).toEqual(["synth"]);
+    expect(surfaceNow).toBe("plugins");
+    expect(trayOpen(ce.world)).toBe(false);
+    // folded, the search ended: the board hands no rect any more
+    expect(port.cleared.at(-1) ?? null).toBeNull();
+    openBoard();
+    typeInField("synth");
+    key("Enter", field());
+    expect(moreWords).toEqual(["synth", "synth"]);
   });
 });
 

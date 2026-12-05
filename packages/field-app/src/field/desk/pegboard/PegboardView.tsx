@@ -12,8 +12,8 @@ import {
 } from "react";
 import { PLUGINS_DOOR } from "../../../frame/plugins/plugins-words";
 import { boardStats } from "./board-stats";
-import type { BandPlace, FilterOption } from "./pegboard-model";
-import { BOARD_WORDS } from "./pegboard-words";
+import { type BandPlace, type EmptyPlace, type FilterOption, PEGBOARD } from "./pegboard-model";
+import { BOARD_WORDS, nothingWords } from "./pegboard-words";
 import "./pegboard.css";
 
 // THE PEGBOARD'S CHROME, controller-free (DK-13; DESIGN.md §8 "The pegboard — Objects, behind the line"; UI_SYSTEM's
@@ -24,8 +24,11 @@ import "./pegboard.css";
 // is in use; THE FILTERS centred (the kit's segmented control, cut for the wood: carved words, the chosen one filled
 // whole over a brass bar, the kit's thumb); and MORE IN PLUGINS… at its right end (MK-D1), which opens the Plugins
 // popup on Discover. Under the band, the BOARD's keyboard stop — a listbox naming the specimens, its focused one
-// ringed in the select ink over where the desk draws it. The controller (`Pegboard.tsx`) places the band and the ring
-// imperatively each time the tray publishes; the catalog hands a fixture place.
+// ringed in the select ink over where the desk draws it. BD-4: AN EMPTY SEARCH's words on the face, under the band —
+// its sentence half filled, and under it the offer of Plugins carrying the words, drawn as More in Plugins… is — the
+// last stop of Tab; what they stand on as inked is reported to the controller, which keeps the board's holes off it.
+// The controller (`Pegboard.tsx`) places the band, the empty words and the ring imperatively each time the tray
+// publishes; the catalog hands a fixture place.
 
 /** The board's listbox, which the field's combobox controls. */
 export const BOARD_LISTBOX_ID = "vf-pegboard-objects";
@@ -71,6 +74,15 @@ export interface PegboardViewProps {
   readonly onMore?: () => void;
   /** What a search finds, said to assistive tech as its words change (§9 "The pegboard's words"); "" says nothing. */
   readonly said?: string;
+  /** The words of an empty search shown on the face (BD-D9 (a)), or "" for none. */
+  readonly empty?: string;
+  /** Where the empty search's words stand — the catalog's fixture; the product writes it through `emptyRef`. */
+  readonly emptyPlace?: EmptyPlace | null;
+  readonly emptyRef?: Ref<HTMLDivElement>;
+  /** The offer pressed: the controller opens Plugins on Discover searching the words; the catalog's does nothing. */
+  readonly onOffer?: () => void;
+  /** What the empty search's sentence and its offer's contents span as inked, widths in CSS px (0, 0 for none). */
+  readonly onEmptyInked?: (sentence: number, offer: number) => void;
 }
 
 /** The listbox option's id for a specimen's type. */
@@ -85,6 +97,16 @@ export function bandStyle(place: BandPlace | null | undefined): CSSProperties {
     transform: `translate(${place.x}px, ${place.y}px)`,
     width: `${place.w}px`,
     height: `${place.h}px`,
+    opacity: place.opacity,
+    visibility: place.opacity > 0 ? "visible" : "hidden",
+  };
+}
+
+/** An empty search's place as a style: its sentence's line centred on the place, the offer under it. */
+export function emptyStyle(place: EmptyPlace | null | undefined): CSSProperties {
+  if (place === null || place === undefined) return { opacity: 0, visibility: "hidden" };
+  return {
+    transform: `translate(${place.x}px, ${place.y - PEGBOARD.emptyLine / 2}px) translateX(-50%)`,
     opacity: place.opacity,
     visibility: place.opacity > 0 ? "visible" : "hidden",
   };
@@ -141,6 +163,11 @@ export function PegboardView({
   onBoardBlur,
   onMore,
   said = "",
+  empty = "",
+  emptyPlace,
+  emptyRef,
+  onOffer,
+  onEmptyInked,
 }: PegboardViewProps): ReactElement {
   boardStats.renders += 1;
   const active = specimens.some((s) => s.type === focused) ? focused : null;
@@ -163,6 +190,24 @@ export function PegboardView({
       resize?.disconnect();
     };
   }, []);
+  // an empty search's words as inked, measured as they show and again as they reflow (a face loading, a theme)
+  const sentenceRef = useRef<HTMLSpanElement | null>(null);
+  const offerRef = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    const sentence = sentenceRef.current;
+    const offer = offerRef.current;
+    if (empty === "" || sentence === null || offer === null) {
+      onEmptyInked?.(0, 0);
+      return;
+    }
+    const measure = (): void =>
+      onEmptyInked?.(sentence.getBoundingClientRect().width, offer.getBoundingClientRect().width);
+    measure();
+    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    resize?.observe(sentence);
+    resize?.observe(offer);
+    return () => resize?.disconnect();
+  }, [empty, onEmptyInked]);
   return (
     <div className="vf-pegboard" data-open={open ? "true" : "false"} inert={!open}>
       {/* THE HEADER BAND (BD-2): the field, the filters, More in Plugins… — in the order Tab reaches them */}
@@ -260,6 +305,20 @@ export function PegboardView({
         {...(ring === undefined || ring === null ? {} : { "data-shown": "true" })}
         style={ringStyle(ring)}
       />
+      {/* AN EMPTY SEARCH (BD-4; BD-D9 (a)): its sentence — the status line below says it to assistive tech — and the
+          offer of Plugins carrying its words, after the board in Tab's order */}
+      {empty !== "" && (
+        <div ref={emptyRef} className="vf-pegboard-empty" style={emptyStyle(emptyPlace)}>
+          <p className="vf-pegboard-empty-said" aria-hidden="true">
+            <span ref={sentenceRef}>{nothingWords(empty)}</span>
+          </p>
+          <button ref={offerRef} type="button" className="vf-pegboard-offer" onClick={onOffer}>
+            <FieldGlyph name="plugin" size={15} />
+            <span>{PLUGINS_DOOR.searchFor(empty)}</span>
+            <FieldGlyph name="chevron" size={9} className="vf-pegboard-chevron" />
+          </button>
+        </div>
+      )}
       {/* what a search finds, said as its words change (BD-3); unseen */}
       <p className="vf-pegboard-said" role="status">
         {said}

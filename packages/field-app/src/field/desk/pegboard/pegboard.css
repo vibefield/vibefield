@@ -35,7 +35,9 @@
 /* the carving: the cut's wall in shade up and left, the wall the lamp lights down and right */
 .vf-pegboard-field-input,
 .vf-pegboard-track.vf-ui-segmented button,
-.vf-pegboard-more {
+.vf-pegboard-more,
+.vf-pegboard-empty-said,
+.vf-pegboard-offer {
   text-shadow:
     -0.5px -0.5px 0 var(--vf-board-cut),
     0.5px 0.5px 0 var(--vf-board-lip);
@@ -43,7 +45,8 @@
 
 .vf-pegboard-field-glyph,
 .vf-pegboard-field-clear .vf-glyph,
-.vf-pegboard-more .vf-glyph {
+.vf-pegboard-more .vf-glyph,
+.vf-pegboard-offer .vf-glyph {
   filter: drop-shadow(-0.5px -0.5px 0 var(--vf-board-cut))
     drop-shadow(0.5px 0.5px 0 var(--vf-board-lip));
 }
@@ -226,11 +229,15 @@
 }
 
 /* ── MORE IN PLUGINS… (MK-D1; BD-D5 (a)): at the band's right end — `plugin` 15, 7, its words 12.5/600, 6, a chevron
-   9 — carved and filled whole ──────────────────────────────────────────────────────────────────────────────────── */
+   9 — carved and filled whole; an empty search's offer is drawn as it is (BD-D9 (a)) ───────────────────────────── */
 
 .vf-pegboard-more {
-  display: inline-flex;
   justify-self: end;
+}
+
+.vf-pegboard-more,
+.vf-pegboard-offer {
+  display: inline-flex;
   height: 32px;
   align-items: center;
   gap: 7px;
@@ -247,11 +254,13 @@
   user-select: none;
 }
 
-.vf-pegboard-more .vf-pegboard-chevron {
+.vf-pegboard-more .vf-pegboard-chevron,
+.vf-pegboard-offer .vf-pegboard-chevron {
   margin-left: -1px;
 }
 
-.vf-pegboard-more:focus-visible {
+.vf-pegboard-more:focus-visible,
+.vf-pegboard-offer:focus-visible {
   outline: 2px solid var(--vf-select);
   outline-offset: 2px;
 }
@@ -276,6 +285,34 @@
   clip-path: inset(50%);
   outline: none;
   pointer-events: none;
+}
+
+/* ── AN EMPTY SEARCH (BD-D9 (a)): on the face, centred on the board's centre line — its sentence 13/600 half filled
+   on a 16 line centred 66 under the face's top, and 10 under that line the offer, its centre 34 under the sentence's
+   (the controller places the sentence's line; the board drills no hole under either) ──────────────────────────── */
+
+.vf-pegboard-empty {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.vf-pegboard-empty-said {
+  margin: 0;
+  color: var(--vf-board-ink-half);
+  font: 600 13px / 16px var(--vf-font-sans);
+}
+
+/* a box of its own, so what it spans is measured as inked */
+.vf-pegboard-empty-said > span {
+  display: inline-block;
 }
 
 /* what a search finds, said to assistive tech (BD-3): read, never seen */
