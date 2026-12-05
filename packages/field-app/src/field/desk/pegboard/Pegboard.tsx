@@ -22,8 +22,13 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { isField } from "../../../frame/cards/caret";
 import { type FrameSurface, foldSurface } from "../../../frame/frame-surface";
 import { requestView } from "../../../frame/view-state";
+import { viewKeysOf } from "../../../frame/views";
+import { getHost } from "../../../host";
+import { usePluginRegistrySnapshot } from "../../../plugin-host/plugin-registry-store";
+import { isSearchChord } from "../../product-chords";
 import { currentDesk } from "../desk-door";
 import {
   boardDoor,
@@ -35,6 +40,8 @@ import {
   subscribeBoardReveal,
   takeBoardFocusRequest,
 } from "./board-door";
+import { boardPort } from "./board-port";
+import { boardItemsOf, objectWordsOf, searchBoard, searchWords } from "./board-search";
 import { boardStats } from "./board-stats";
 import { bandStyle, PegboardView, ringStyle } from "./PegboardView";
 import {
@@ -49,6 +56,7 @@ import {
   revealStep,
   rowStep,
 } from "./pegboard-model";
+import { foundWords, nothingWords } from "./pegboard-words";
 
 // THE PEGBOARD'S CONTROLLER (DK-13; DESIGN.md §8 "The pegboard — Objects, behind the line"; R14, R19, R21, P3c). The
 // board rises behind the line — the DESK's own drawer, `handle.tray` — and the line's create is its door (the create
@@ -70,10 +78,19 @@ import {
 //    centre, one undo step, selected, the board folding as a handed take's does; Esc closes the board.
 //  - MORE IN PLUGINS… (MK-D1; BD-D5 (a)): at the band's right end; a press hands the frame the board's category
 //    (`onMorePlugins`): the frame opens the Plugins popup, which folds the board.
+//  - THE SEARCH (BD-3, 2026-12-05; BD-D7, BD-D8 (a)): the field's words matched against what the board hangs
+//    (`searchBoard`: names, categories, plugins' names and descriptions), the matches laid together as a held set
+//    through the board's port (`boardPort().only`), the best focused and ringed once ICE hangs it. With the board out any
+//    printable key but a space starts a search (B too: the line's B only raises the board), ⌘F puts the caret in the
+//    field; there ← → ↑ ↓ walk the board, ⏎ lays the focused object, Esc clears the words and then folds the board. A
+//    filter pressed, or the board folding, ends the search; no word is chosen while one stands.
 //  - A SET SHOWN AFTER AN INSTALL (MK-D8's fallback B, MK-E14; MK-4d): the popup's act asks it (`showOnBoard`); over
 //    a covered view Canvas first, then the board raised holding the keyboard, on the set's first category in the
 //    board's order with its first object focused, asked again on each publish until the board hangs the set. A view
 //    that covers the desk once the showing stood on Canvas is the person's move: the showing goes, Canvas not asked.
+
+/** A set's key: its types in any order, so a set asked again in another order asks ICE nothing. */
+const setKey = (types: readonly string[]): string => [...types].sort().join("\n");
 
 const isEditable = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement &&
@@ -212,6 +229,14 @@ export function Pegboard({
   /** The search field's words, as typed (BD-D6 (a)), and whether it holds the caret: in use, its slot is routed. */
   const [query, setQuery] = useState("");
   const [fieldFocused, setFieldFocused] = useState(false);
+  /** The set the board was last asked to hold for a search (`setKey`), or null with none asked (BD-3). */
+  const laidSet = useRef<string | null>(null);
+  /** A search's best match, to be focused once the board hangs it (ICE focuses only what it hangs), and whether that
+   * focus is asked of ICE already (a microtask after a publish, one at a time). */
+  const bestWanted = useRef<string | null>(null);
+  const bestAsked = useRef(false);
+  /** A letter typed into the field from outside it: its caret goes to the words' end once React has written them. */
+  const caretToEnd = useRef(false);
   /** The specimen the keyboard is on — ICE's (`anchor().focused`, I37), followed for the listbox's words — and whether
    * the ring shows (the board focused, by the keyboard). */
   const [focused, setFocused] = useState<string | null>(null);
@@ -236,6 +261,27 @@ export function Pegboard({
     );
   }, [state]);
   const category = options.some((o) => o.id === state.category) ? state.category : "";
+
+  // BD-3 — what a search reads of each object the board hangs (its name, its category's name, its plugin's name and
+  // descriptions, the window's plugin records), and what the field's words find: best first, then the lay's order
+  const snapshot = usePluginRegistrySnapshot();
+  const items = useMemo(() => {
+    const desk = currentDesk();
+    if (!state.ready || desk === null) return [];
+    const hung = hungTypes(desk.engine.world).flatMap((w) =>
+      w.tray === undefined ? [] : [{ type: w.type, tray: w.tray }],
+    );
+    return boardItemsOf(hung, state.categories, desk.off ?? new Set(), objectWordsOf(snapshot));
+  }, [state, snapshot]);
+  const matches = useMemo(() => searchBoard(query, items), [query, items]);
+  /** The words a search stands on (trimmed, as typed), "" while the field holds none. */
+  const words = searchWords(query);
+  const searching = words !== "";
+  /** An empty search: words that find nothing on the board (BD-D9). */
+  const nothing = searching && matches.length === 0;
+  /** The matches as a key — their types, best first — or null with no search: what the board is asked to hold changes
+   * only when it does (a lay that moves the board's facts finds the same matches again). */
+  const matchKey = searching ? matches.map((m) => m.type).join("\n") : null;
 
   // a category whose every kind's plugin went off is no longer offered: the board shows All
   useEffect(() => {
@@ -298,6 +344,25 @@ export function Pegboard({
     });
   }, []);
 
+  // BD-3 — a search's best, focused and ringed once the board hangs it: ICE lays a held set from the step after it is
+  // asked, and focuses only what its lay hangs. A WRITE, and a publish runs inside the desk's frame, so asked a
+  // microtask after the call, one at a time, on each publish until it lands
+  const askBest = useCallback((): void => {
+    const best = bestWanted.current;
+    const engine = currentDesk()?.engine;
+    if (best === null || bestAsked.current || engine === undefined) return;
+    if (boardDoor()?.anchor().drawer == null || !trayHung(engine.world).includes(best)) return;
+    bestAsked.current = true;
+    queueMicrotask(() => {
+      bestAsked.current = false;
+      if (bestWanted.current !== best) return;
+      if (boardDoor()?.focus(best) !== best) return;
+      bestWanted.current = null;
+      ringOn.current = true;
+      setFocused(best);
+    });
+  }, []);
+
   const place = useCallback((): void => {
     const band = bandRef.current;
     const anchor = boardDoor()?.anchor() ?? null;
@@ -318,6 +383,7 @@ export function Pegboard({
     // ICE's focus, followed (a render only when it moved to another specimen)
     const id = anchor?.focused?.id ?? null;
     setFocused((prev) => (prev === id ? prev : id));
+    askBest();
     // the board holds the keyboard. Taken with no focus event this open (B raised it while the window was not the key
     // window, so the event waits; DK-13's path) it is this open's first stop: ringed, on ICE's first specimen. And while
     // ICE holds no focus — B raised the board before its first lay was laid (the focus comes as the drawer starts to
@@ -346,7 +412,7 @@ export function Pegboard({
     }
     askLay();
     placeRing();
-  }, [placeRing, askLay]);
+  }, [placeRing, askLay, askBest]);
 
   useLayoutEffect(() => {
     place();
@@ -449,8 +515,51 @@ export function Pegboard({
     takeFocus();
     return subscribeBoardFocusRequest(takeFocus);
   }, [takeFocus]);
+  // ── the search (BD-3): its matches laid as the board's held set, its best focused once the board hangs it ──────
+  /** Ask the board to hold `types` (a search's matches), or every object again (null) — once per set. */
+  const holdSet = useCallback((types: readonly string[] | null): void => {
+    const key = types === null ? null : setKey(types);
+    if (key === laidSet.current) return;
+    laidSet.current = key;
+    boardPort()?.only(types);
+  }, []);
+  /** The search ends: no words, no set, no best wanted (a filter pressed, the board folded). */
+  const endSearch = useCallback((): void => {
+    setQuery("");
+    bestWanted.current = null;
+    holdSet(null);
+  }, [holdSet]);
+  // a remount brings a new world, which holds no set: the next search asks again
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the desk mounted is what this runs on
+  useEffect(() => {
+    laidSet.current = null;
+  }, [state.desk]);
+  // the matches as they change: the board asked to hold them, their best wanted — at once when the board already
+  // hangs it (the same set, its order moved), else on the publish after the set is laid
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a remount (`state.desk`) holds the set again
+  useEffect(() => {
+    if (!state.open) return;
+    const types = matchKey === null ? null : matchKey === "" ? [] : matchKey.split("\n");
+    holdSet(types);
+    bestWanted.current = types?.[0] ?? null;
+    if (bestWanted.current === null) return;
+    ringOn.current = true;
+    askBest();
+  }, [state.open, state.desk, matchKey, holdSet, askBest]);
+  // a letter typed into the field from outside it: the caret at the end of the words React wrote
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the words change
+  useLayoutEffect(() => {
+    if (!caretToEnd.current) return;
+    caretToEnd.current = false;
+    const field = fieldRef.current;
+    if (field === null) return;
+    field.setSelectionRange(field.value.length, field.value.length);
+  }, [query]);
+
   useEffect(() => {
     if (state.open) return;
+    // folding ends a search (BD-D8)
+    endSearch();
     // the board folded: the chrome over it lets go of the focus — back where it was, or to the desk's window
     const active = document.activeElement;
     if (active instanceof HTMLElement && active.closest(".vf-pegboard") !== null) {
@@ -461,7 +570,7 @@ export function Pegboard({
     returnFocus.current = null;
     ringOn.current = false;
     focusedThisOpen.current = false;
-  }, [state.open]);
+  }, [state.open, endSearch]);
 
   // ── Esc closes the board (taken before the desk's own Esc ladder, which would also shut it — once is the board's) ─
   useEffect(() => {
@@ -476,6 +585,59 @@ export function Pegboard({
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [state.open, surface, onSurfaceChange]);
+
+  // ── BD-D8 (a): with the board out, any printable key but a space starts a search with that letter — B included —
+  // wherever the keyboard is but in a field; ⌘F (Ctrl+F off the Mac) puts the caret in the field, and inside it selects
+  // its words. Taken on the window's capture phase and stopped there, so the line's B and the desk's keymap never hear
+  // a letter while the board is out; with the board shut nothing is taken (⌘F is History's and Godview's, §10)
+  /** The caret into the field — the keyboard's place remembered, as the board's is, to go back to when it folds — with
+   * `letter` typed at the end of its words ("" for ⌘F). */
+  const takeField = useCallback((letter: string): void => {
+    const field = fieldRef.current;
+    if (field === null) return;
+    movedOn();
+    const active = document.activeElement;
+    if (active !== field) {
+      if (
+        returnFocus.current === null &&
+        active instanceof HTMLElement &&
+        active !== document.body &&
+        active.closest(".vf-pegboard") === null
+      )
+        returnFocus.current = active;
+      field.focus({ preventScroll: true });
+    }
+    if (letter === "") {
+      field.setSelectionRange(field.value.length, field.value.length);
+      return;
+    }
+    caretToEnd.current = true;
+    setQuery((was) => was + letter);
+  }, []);
+  useEffect(() => {
+    if (!state.open) return;
+    const keys = viewKeysOf(getHost().platform);
+    const onKey = (event: globalThis.KeyboardEvent): void => {
+      if (event.defaultPrevented || event.isComposing) return;
+      const field = fieldRef.current;
+      if (field === null) return;
+      if (isSearchChord(event, keys)) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (document.activeElement === field) field.select();
+        else takeField("");
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      // a field keeps its letters (the frame's one test, `cards/caret.ts`), the board's own field among them
+      if (event.key.length !== 1 || event.key === " " || isField(event.target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      takeField(event.key);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [state.open, takeField]);
 
   // the pointer takes over: the ring is the keyboard's, and a wheel or a press moves the board under it
   useEffect(() => {
@@ -499,43 +661,80 @@ export function Pegboard({
   // ── the search field (BD-D6 (a)): in use while it holds the caret or words ─────────────────────────────────────
   const fieldInUse = fieldFocused || query !== "";
 
-  // ── the board's keys (R14), on ICE's doors (I37) ──────────────────────────────────────────────────────────────
-  const onBoardKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  // ── the board's keys (R14), on ICE's doors (I37) — from its listbox, and since BD-3 from its search field ────────
+  /**
+   * ⏎: the tray's OWN take of the focused specimen — or of `want`, a search's best whose focus has not landed yet — at
+   * the view's centre: one undo step, selected; and ICE folds the board as a handed take's does (refused — undefined —
+   * with nothing focused or a type the board no longer hangs).
+   */
+  const layFocused = (want: string | null): void => {
+    const door = boardDoor();
+    if (door === null) return;
+    let made: Entity | undefined;
+    try {
+      made = want === null ? door.lay() : door.lay(want);
+    } catch {
+      return; // a document that takes no write (read-only) refuses the spawn, as ⏎ always did
+    }
+    if (made === undefined) return;
+    boardStats.inserts += 1;
+    onSurfaceChange(foldSurface(surface, "objects"));
+  };
+  /** ← → ↑ ↓ on the board: ICE's walk in the lay's order, or the row above or below; false for any other key. */
+  const walk = (key: string): boolean => {
     const door = boardDoor();
     const desk = currentDesk();
-    if (door === null || desk === null) return;
-    if (event.key === "Enter") {
-      event.preventDefault();
-      // the tray's OWN take of the focused specimen, at the view's centre: one undo step, selected — and ICE folds the
-      // board as a handed take's does (refused — undefined — with nothing focused or a type the board no longer hangs)
-      let made: Entity | undefined;
-      try {
-        made = door.lay();
-      } catch {
-        return; // a document that takes no write (read-only) refuses the spawn, as ⏎ always did
-      }
-      if (made === undefined) return;
-      boardStats.inserts += 1;
-      onSurfaceChange(foldSurface(surface, "objects"));
-      return;
-    }
+    if (door === null || desk === null) return false;
     let to: string;
-    if (event.key === "ArrowLeft") to = door.focus("prev");
-    else if (event.key === "ArrowRight") to = door.focus("next");
-    else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+    if (key === "ArrowLeft") to = door.focus("prev");
+    else if (key === "ArrowRight") to = door.focus("next");
+    else if (key === "ArrowUp" || key === "ArrowDown") {
       // ICE's walk is linear; the row above or below is this board's geometry — focused by its id
       const specimens = drawnSpecimens();
       const index = specimens.findIndex((s) => s.type === trayFocus(desk.engine.world));
-      const next = rowStep(specimens, index, event.key);
+      const next = rowStep(specimens, index, key);
       const type = next === null ? undefined : specimens[next]?.type;
       to = type === undefined ? door.focus("first") : door.focus(type);
-    } else return;
-    event.preventDefault();
+    } else return false;
     movedOn();
+    // the person walks: a search's best is theirs to leave
+    bestWanted.current = null;
     ringOn.current = true;
     setFocused(to === "" ? null : to);
     // the ring follows the frame this focus move asks for (ICE scrolls the specimen into the face in it)
+    return true;
+  };
+  const onBoardKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      layFocused(null);
+      return;
+    }
+    if (walk(event.key)) event.preventDefault();
+  };
+  // the field's keys (BD-D8 (a)): Esc clears its words, then folds the board; ⏎ lays the focused object (the best,
+  // until you walk); the arrows walk the board while the caret stays in the field, a launcher's
+  const onFieldKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (query !== "") {
+        setQuery("");
+        return;
+      }
+      boardDoor()?.close();
+      onSurfaceChange(foldSurface(surface, "objects"));
+      return;
+    }
+    if (event.shiftKey) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      layFocused(bestWanted.current);
+      return;
+    }
+    if (walk(event.key)) event.preventDefault();
   };
   const onBoardFocus = (_event: FocusEvent<HTMLDivElement>): void => {
     ringOn.current = true;
@@ -559,19 +758,38 @@ export function Pegboard({
     <PegboardView
       open={state.open}
       options={options}
-      category={category}
+      category={searching ? null : category}
       onCategory={(id) => {
         movedOn();
+        // a filter pressed ends a search — its set first: while one stands, ICE writes a category asked back to All
+        if (searching || laidSet.current !== null) endSearch();
         boardDoor()?.category(id);
       }}
       bandRef={bandRef}
       query={query}
       fieldInUse={fieldInUse}
       fieldRef={fieldRef}
-      onQuery={setQuery}
-      onFieldFocus={() => setFieldFocused(true)}
-      onFieldBlur={() => setFieldFocused(false)}
-      onClearQuery={() => setQuery("")}
+      onQuery={(next) => {
+        movedOn();
+        setQuery(next);
+      }}
+      onFieldKeyDown={onFieldKeyDown}
+      onFieldFocus={() => {
+        setFieldFocused(true);
+        ringOn.current = true;
+        placeRing();
+      }}
+      onFieldBlur={(event) => {
+        setFieldFocused(false);
+        if (event.relatedTarget === boardRef.current) return;
+        ringOn.current = false;
+        placeRing();
+      }}
+      onClearQuery={() => {
+        setQuery("");
+        fieldRef.current?.focus({ preventScroll: true });
+      }}
+      said={searching ? (nothing ? nothingWords(words) : foundWords(matches.length)) : ""}
       specimens={hung}
       focused={focused}
       boardRef={boardRef}

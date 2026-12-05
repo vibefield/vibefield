@@ -69,6 +69,8 @@ export interface PegboardViewProps {
   readonly onBoardBlur?: (event: FocusEvent<HTMLDivElement>) => void;
   /** More in Plugins… pressed: the controller opens the Plugins popup on Discover; the catalog's does nothing. */
   readonly onMore?: () => void;
+  /** What a search finds, said to assistive tech as its words change (§9 "The pegboard's words"); "" says nothing. */
+  readonly said?: string;
 }
 
 /** The listbox option's id for a specimen's type. */
@@ -138,6 +140,7 @@ export function PegboardView({
   onBoardFocus,
   onBoardBlur,
   onMore,
+  said = "",
 }: PegboardViewProps): ReactElement {
   boardStats.renders += 1;
   const active = specimens.some((s) => s.type === focused) ? focused : null;
@@ -257,6 +260,10 @@ export function PegboardView({
         {...(ring === undefined || ring === null ? {} : { "data-shown": "true" })}
         style={ringStyle(ring)}
       />
+      {/* what a search finds, said as its words change (BD-3); unseen */}
+      <p className="vf-pegboard-said" role="status">
+        {said}
+      </p>
     </div>
   );
 }

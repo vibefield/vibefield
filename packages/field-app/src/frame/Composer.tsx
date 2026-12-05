@@ -284,7 +284,10 @@ export function Composer({
   // "The pegboard", §10), and refused while an object is in hand (R14). Heard
   // on the window's bubble phase, so a focused pane or a note being typed in
   // keeps its own b. A board B raises takes the focus (the keyboard asked for
-  // it): its specimens are the arrows' at once.
+  // it): its specimens are the arrows' at once. B only RAISES (BD-3,
+  // 2026-12-05; BD-D8 (a)): with the board out its letters are the board's
+  // search's, taken on the capture phase before the line hears them, and a B
+  // that reaches the line anyway folds nothing and says nothing.
   useEffect(() => {
     if (!bindKeys) return;
     const onKey = (event: globalThis.KeyboardEvent): void => {
@@ -295,9 +298,10 @@ export function Composer({
         emitLineKeyMarker({ key: "B", view, outcome: "refused" });
         return;
       }
-      const wasOpen = board === null ? surface === "objects" : board.open;
+      const out = board === null ? surface === "objects" : board.open;
+      if (out) return;
       create(true);
-      emitLineKeyMarker({ key: "B", view, outcome: wasOpen ? "closed" : "opened" });
+      emitLineKeyMarker({ key: "B", view, outcome: "opened" });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

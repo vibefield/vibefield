@@ -278,6 +278,17 @@
   pointer-events: none;
 }
 
+/* what a search finds, said to assistive tech (BD-3): read, never seen */
+.vf-pegboard-said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* the focused specimen ringed where the desk draws it: focus is the select ink, the pencil's twin (MC-4) — the 2px
    ring, offset 2 */
 .vf-pegboard-ring {

@@ -16,6 +16,10 @@
  *     `ops.layFromTray`), the scroll into view core's lay's own;
  *   MORE IN PLUGINS… (MK-4d, MK-D1; BD-D5 (a)) — at the band's right end, after the filters in Tab's order; a press
  *     hands the frame the board's category;
+ *   THE SEARCH (BD-3; BD-D6…D8 (a)) — the field's words laid as the board's set through its port (today's, over this
+ *     door's core `only`), the best focused and ringed once it hangs; a letter anywhere but a field and ⌘F bring the
+ *     caret to the field; the field's arrows walk the board and its ⏎ lays; Esc clears, then folds; a filter pressed
+ *     and the board folding end it; what it finds said to assistive tech;
  *   A SET SHOWN AFTER AN INSTALL (MK-4d; MK-D8's fallback B, MK-E14) — Canvas first over a covered view, the board
  *     raised on the set's first category in the board's order with its first object focused, across an install's
  *     remount.
@@ -74,9 +78,15 @@ import {
   useBoardLineDoor,
   useBoardNames,
 } from "../src/field/desk/pegboard/board-door";
+import { fixturePort, setBoardPortForTest } from "../src/field/desk/pegboard/board-port";
 import { readBoardStats, resetBoardStatsForTest } from "../src/field/desk/pegboard/board-stats";
 import { Pegboard } from "../src/field/desk/pegboard/Pegboard";
-import { moreOf, PegboardView } from "../src/field/desk/pegboard/PegboardView";
+import {
+  BOARD_LISTBOX_ID,
+  moreOf,
+  PegboardView,
+  specimenOptionId,
+} from "../src/field/desk/pegboard/PegboardView";
 import { boardSpecimens, placeBand } from "../src/field/desk/pegboard/pegboard-model";
 import { buildRegistry, createFieldEngine, seedField } from "../src/field-engine";
 import type { FrameSurface } from "../src/frame/frame-surface";
@@ -336,6 +346,8 @@ async function mountDesk(off: ReadonlySet<string> = new Set(), mount = 0): Promi
 }
 
 beforeEach(async () => {
+  // the window's host, as mountFieldApp wires it before anything runs: the board's ⌘F reads its platform (BD-3)
+  setHost({ platform: "darwin" } as unknown as FieldHost);
   resetBoardStatsForTest();
   resetBoardRevealForTest();
   mores = [];
@@ -825,6 +837,250 @@ describe("More in Plugins… (MK-4d; MK-D1; BD-D5 (a))", () => {
     door.publish();
     act(() => more().click());
     expect(mores).toEqual(["", second.id]);
+  });
+});
+
+describe("the search (BD-3; BD-D6, BD-D7, BD-D8 (a))", () => {
+  // The first board hangs Note (Paper), Browser (Portals), Mini mat and Whiteboard (Surfaces), in that lay order.
+  const field = (): HTMLInputElement => q<HTMLInputElement>(".vf-pegboard-field-input");
+  const said = (): string => q(".vf-pegboard-said").textContent ?? "";
+  /** Words typed into the field as a person types them: the field's own input event. */
+  const typeInField = (text: string): void => {
+    const input = field();
+    act(() => {
+      input.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  /** The frame that lays the asked set, the best's focus asked after it, and the frame that draws that focus. */
+  const settle = async (): Promise<void> => {
+    door.publish();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    door.publish();
+  };
+  const chord = (k: string, target: EventTarget = document.body): KeyboardEvent => {
+    const event = new KeyboardEvent("keydown", {
+      key: k,
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      target.dispatchEvent(event);
+    });
+    return event;
+  };
+  afterEach(() => setBoardPortForTest(null));
+
+  it("lays only what the words find, as the board's set — the best focused and ringed, no filter chosen", async () => {
+    openBoard();
+    typeInField("no");
+    await settle();
+    expect(trayOnly(ce.world)).toEqual(["desk.note"]);
+    expect(trayHung(ce.world)).toEqual(["desk.note"]);
+    // the board reads All while a set stands (ICE I54), and no filter is chosen: no word pressed, no bar
+    expect(trayCategory(ce.world)).toBe("");
+    expect(host.querySelector('.vf-pegboard-track > button[aria-pressed="true"]')).toBeNull();
+    expect(host.querySelector(".vf-pegboard-track .vf-ui-segmented-thumb[data-thumb]")).toBeNull();
+    // the best, ICE's focus — the listbox and the combobox say it, and the ring stands over it
+    expect(trayFocus(ce.world)).toBe("desk.note");
+    expect(focusedType()).toBe("desk.note");
+    expect(field().getAttribute("aria-activedescendant")).toBe(specimenOptionId("desk.note"));
+    expect(ringRect()).not.toBeNull();
+    expect(said()).toBe("1 object matches");
+    // more words: the set follows them, best first, ties in the lay's order
+    typeInField("s");
+    await settle();
+    expect(trayOnly(ce.world)).toEqual(["desk.board", "desk.minimat"]);
+    expect(trayHung(ce.world)).toEqual(["desk.minimat", "desk.board"]);
+    expect(trayFocus(ce.world)).toBe("desk.minimat");
+    expect(said()).toBe("2 objects match");
+  });
+
+  it("is a combobox over the board's listbox, in use while it holds the caret or words — Search at rest, Search objects in use", () => {
+    openBoard();
+    const input = field();
+    expect(input.getAttribute("role")).toBe("combobox");
+    expect(input.getAttribute("aria-label")).toBe("Search objects");
+    expect(input.getAttribute("aria-controls")).toBe(BOARD_LISTBOX_ID);
+    expect(board().id).toBe(BOARD_LISTBOX_ID);
+    expect(input.getAttribute("aria-expanded")).toBe("true");
+    expect(input.placeholder).toBe("Search");
+    expect(q(".vf-pegboard-field").dataset.inUse).toBe("false");
+    act(() => input.focus());
+    expect(q(".vf-pegboard-field").dataset.inUse).toBe("true");
+    expect(input.placeholder).toBe("Search objects");
+    expect(host.querySelector(".vf-pegboard-field-clear")).toBeNull();
+    typeInField("mat");
+    act(() => input.blur());
+    // words keep it in use; the × clears them and gives the caret back
+    expect(q(".vf-pegboard-field").dataset.inUse).toBe("true");
+    const clear = q<HTMLButtonElement>(".vf-pegboard-field-clear");
+    expect(clear.getAttribute("aria-label")).toBe("Clear the search");
+    act(() => clear.click());
+    expect(input.value).toBe("");
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("starts a search with any printable key but a space while the board is out — B too — before the line or the desk's keymap hears it", async () => {
+    // raised from the keyboard: the board holds it
+    act(() => {
+      requestBoardFocus();
+      door.toggle();
+    });
+    door.publish({ p: 1 });
+    expect(document.activeElement).toBe(board());
+    const b = key("b");
+    expect(b.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(field());
+    expect(field().value).toBe("b");
+    expect(field().selectionStart).toBe(1);
+    await settle();
+    expect(trayOnly(ce.world)).toEqual(["vibefield.browser-pane"]);
+    expect(trayFocus(ce.world)).toBe("vibefield.browser-pane");
+    // in the field its letters are its own (no claim): the field types them
+    expect(key("r", field()).defaultPrevented).toBe(false);
+    // a space, a chord, a key with no letter: not the search's
+    expect(key(" ", document.body).defaultPrevented).toBe(false);
+    expect(key("Tab", document.body).defaultPrevented).toBe(false);
+    expect(keymapHeard).toEqual(["r", " ", "Tab"]);
+    // shut, the board takes no letter
+    act(() => door.close());
+    door.publish();
+    expect(key("n", document.body).defaultPrevented).toBe(false);
+    expect(field().value).toBe("");
+  });
+
+  it("puts the caret in the field on ⌘F while the board is out, and there selects its words — and takes no ⌘F shut", () => {
+    openBoard();
+    const asked = chord("f");
+    expect(asked.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(field());
+    typeInField("note");
+    chord("f", field());
+    expect([field().selectionStart, field().selectionEnd]).toEqual([0, 4]);
+    act(() => door.close());
+    door.publish();
+    expect(chord("f").defaultPrevented).toBe(false);
+  });
+
+  it("walks the board from the field — the arrows ICE's — and ⏎ lays the focused one: the best, until you walk", async () => {
+    openBoard();
+    typeInField("s");
+    await settle();
+    expect(trayFocus(ce.world)).toBe("desk.minimat");
+    const right = key("ArrowRight", field());
+    expect(right.defaultPrevented).toBe(true);
+    expect(trayFocus(ce.world)).toBe("desk.board");
+    expect(document.activeElement).toBe(field());
+    const lays = vi.spyOn(door, "lay");
+    const before = deskCensus(ce)["desk.board"] ?? 0;
+    expect(key("Enter", field()).defaultPrevented).toBe(true);
+    expect(lays).toHaveBeenCalledWith();
+    act(() => step());
+    expect(deskCensus(ce)["desk.board"]).toBe(before + 1);
+    expect(trayOpen(ce.world)).toBe(false);
+    door.publish();
+    expect(surfaceNow).toBeNull();
+    expect(keymapHeard).toEqual([]);
+  });
+
+  it("lays the best with ⏎ before its focus lands — the frame that lays the set not yet drawn", () => {
+    openBoard();
+    act(() => {
+      focusTray(ce.world, "first");
+    });
+    expect(trayFocus(ce.world)).toBe("desk.note");
+    typeInField("w");
+    const lays = vi.spyOn(door, "lay");
+    key("Enter", field());
+    expect(lays).toHaveBeenCalledWith("desk.board");
+  });
+
+  it("clears its words with Esc and folds the board with a second — the desk's keymap hearing neither", async () => {
+    openBoard();
+    typeInField("no");
+    await settle();
+    const first = key("Escape", field());
+    expect(first.defaultPrevented).toBe(true);
+    expect(field().value).toBe("");
+    expect(trayOnly(ce.world)).toBeNull();
+    expect(trayOpen(ce.world)).toBe(true);
+    door.publish();
+    expect(trayHung(ce.world)).toHaveLength(4);
+    key("Escape", field());
+    expect(trayOpen(ce.world)).toBe(false);
+    door.publish();
+    expect(surfaceNow).toBeNull();
+    expect(keymapHeard).toEqual([]);
+  });
+
+  it("ends when a filter is pressed — its set let go before the category is asked, so the category stands", async () => {
+    openBoard();
+    typeInField("no");
+    await settle();
+    act(() => q<HTMLButtonElement>('.vf-pegboard-track > button[data-id="surfaces"]').click());
+    expect(field().value).toBe("");
+    expect(trayOnly(ce.world)).toBeNull();
+    door.publish();
+    expect(trayCategory(ce.world)).toBe("surfaces");
+    expect(q('.vf-pegboard-track > button[aria-pressed="true"]').textContent).toBe("Surfaces");
+  });
+
+  it("ends when the board folds: the field empty and the set let go, the board on All when it rises again", async () => {
+    openBoard();
+    typeInField("mat");
+    await settle();
+    expect(trayOnly(ce.world)).toEqual(["desk.minimat"]);
+    act(() => door.close());
+    door.publish();
+    expect(field().value).toBe("");
+    expect(trayOnly(ce.world)).toBeNull();
+    expect(said()).toBe("");
+    openBoard();
+    expect(trayHung(ce.world)).toHaveLength(4);
+  });
+
+  it("says an empty search, and lays every object on today's ICE, which holds no empty set (0.24.0)", async () => {
+    openBoard();
+    typeInField("synth");
+    await settle();
+    expect(said()).toBe("Nothing on your board matches “synth”.");
+    expect(trayOnly(ce.world)).toBeNull();
+    expect(trayHung(ce.world)).toHaveLength(4);
+  });
+
+  it("asks the board's port for the set — an empty one held as asked once the port holds one (ICE I64)", async () => {
+    const port = fixturePort();
+    setBoardPortForTest(() => port);
+    openBoard();
+    typeInField("synth");
+    typeInField("no");
+    typeInField("");
+    expect(port.held).toEqual([[], ["desk.note"], null]);
+    // the same set again (its order moved, or a lay that changed nothing it finds) asks nothing more
+    typeInField("note");
+    typeInField("not");
+    expect(port.held).toEqual([[], ["desk.note"], null, ["desk.note"]]);
+    // the best's focus, asked a microtask after
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(trayFocus(ce.world)).toBe("desk.note");
+  });
+
+  it("drops a showing still standing when the person types (MK-4d: their move) — a showing and a search never stand together", async () => {
+    // the showing raised the board; its lay has not landed yet
+    act(() => showOnBoard(["desk.note"]));
+    expect(trayOpen(ce.world)).toBe(true);
+    expect(boardReveal()).not.toBeNull();
+    typeInField("w");
+    expect(boardReveal()).toBeNull();
+    await settle();
+    expect(trayFocus(ce.world)).toBe("desk.board");
   });
 });
 

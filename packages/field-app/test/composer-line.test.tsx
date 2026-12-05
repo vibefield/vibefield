@@ -724,11 +724,20 @@ describe("the create's over, which Chat's night hears (track ES, ES-3a; DESIGN.m
 });
 
 describe("the create's keys (DESIGN.md §10; One Frame §11)", () => {
-  it("B toggles Objects on Canvas — never while typing, never under a cover", () => {
+  it("B raises Objects on Canvas — never while typing, never under a cover; out, B is the board's search's (BD-D8 (a))", () => {
     mount("canvas");
+    /** The create pressed by the pointer (detail 1): it still folds the board. */
+    const fold = (): void => {
+      act(() => {
+        create().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      });
+    };
     press(document.body, { key: "b" });
     expect(surfaceNow).toBe("objects");
+    // out, B folds nothing: the board's search takes its letters (on the capture phase, before the line)
     press(document.body, { key: "b" });
+    expect(surfaceNow).toBe("objects");
+    fold();
     expect(surfaceNow).toBeNull();
     // a field anywhere in the window keeps its b (the palette's, a note's)
     const field = document.createElement("input");
@@ -745,7 +754,7 @@ describe("the create's keys (DESIGN.md §10; One Frame §11)", () => {
     box.focus();
     press(box, { key: "b" });
     expect(surfaceNow).toBe("objects");
-    press(box, { key: "b" });
+    fold();
     expect(surfaceNow).toBeNull();
     box.remove();
     act(() => setViewNow?.("godview"));
@@ -985,13 +994,25 @@ describe('the create is the pegboard\'s door (DK-13; DESIGN.md §8 "The pegboard
 
   it("asks the board for the focus when the keyboard raised it — B, or the create's own keys", () => {
     mount("canvas", { board: { held: false } });
+    const said = vi.spyOn(console, "log").mockImplementation(() => undefined);
     press(document.body, { key: "b" });
     expect(toggles).toEqual([true]);
     expect(surfaceNow).toBe("objects");
+    // out, B asks the board nothing (BD-D8 (a)): its letters are the board's search's, and the line says no LINE_KEY
+    const saidOut = said.mock.calls.length;
     press(document.body, { key: "b" });
+    expect(toggles).toEqual([true]);
+    expect(surfaceNow).toBe("objects");
+    expect(
+      said.mock.calls.slice(saidOut).filter((c) => String(c[0]).startsWith("LINE_KEY ")),
+    ).toEqual([]);
+    said.mockRestore();
+    // a click with no pointer behind it (Enter or Space on the create): detail 0 — it folds the board, and raises it
+    act(() => {
+      create().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    });
     expect(toggles).toEqual([true, true]);
     expect(surfaceNow).toBeNull();
-    // a click with no pointer behind it (Enter or Space on the create): detail 0
     act(() => {
       create().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
     });
