@@ -1939,6 +1939,12 @@ stylesheet said 200ms, its constants table 180, and the table is the authority) 
 home, the pop's reverse (M4). Leaving things never wait out an entrance's reveal delay. *Added 2026-11-19 (track
 SH):* its token is `--vf-ease-retract`, because a tutorial's Leave wears it ("A tutorial's beats", below).
 
+One more curve, with its reason — **the drawer's** (track BD, BD-D5 (a); *added 2026-12-05*):
+`cubic-bezier(0.32, 0.72, 0, 1)`, the curve ICE's pegboard drawer rises and folds on (340ms, its `slideEase`). The
+pegboard's brass bar slides on it in 240ms, and its filters' fills cross on it, so what moves in the board's header
+moves as the board does (§8 "The pegboard"). It is the curve the file pill alone carried until FR-3 (below); its token
+is `--vf-ease-drawer`, and nothing off the board wears it.
+
 One more interval, with its reason — **the arrival** (track TS, TS-D8 ruled 2026-10-27; §8 "The Connect
 pane"). When a link lands, the account's devices arrive around your face **90ms apart**, not 26: each is a
 wire drawn from the face on the island curve (560ms) and an OS mark popped at its end on `--vf-ease-pop`
@@ -2783,6 +2789,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   active full-opacity, rest `/50`. A **small** size (26px thumb, 11px labels) for a switch that
   sits inside a composition rather than heading a section — the face's Sticker / Coin in Setup,
   and the Me menu's Theme, Light · Dark · Auto (FR-4).
+  *Amended 2026-12-05 (track BD, BD-2):* a control may choose none — no thumb, its first segment the stop of Tab —
+  which the pegboard's filters do while the board's search stands (§8 "The pegboard").
 - **The views track** (One Frame FR-1; FC-D2, FC-D4, FC-D11, FC-D17 ruled 2026-10-01; built
   2026-10-03): the frame's way to each view (§10), the segmented control at the line's left end.
   Four cells — Canvas (`canvas`), Godview (`session`; *amended 2026-12-01, SG-D1 A: it wore `panes`*), History (`history`), and Assistant (`message`),
@@ -6208,7 +6216,13 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   screen-space chrome, lit by nothing and following the theme; they stand over the desk and under
   the frame (§10) — the head, the line, the hand and the
   corner are above them (and the edges, until HN-8). A control never dresses as a mark and a mark never becomes a control
-  (MC-1), so the desk's ink leaves the bar and the label tape leaves the filters. Every bar is the
+  (MC-1), so the desk's ink leaves the bar and the label tape leaves the filters.
+  *Amended 2026-12-05 (track BD; BD-D5 (a) and BD-D6 (a), picked on the page The Pegboard, Redrawn):* the pegboard's
+  header band is the one place a control takes the board's look: its search field, its filters and its More in
+  Plugins… are carved into the wood and filled with the names' bone (§8 "The pegboard"), for there the board's words
+  and its controls are one material. They stay VibeField's DOM over ICE's clear band, lit by nothing but the theme
+  (the wood's inks are tokens), and the name chip and the ring over the board stay the line's glass and the select
+  ink. Every bar is the
   line's glass and a menu grown from it the same piece, firmed to solid (MC-2, FR-7); colour is
   content or state only — the mode in hand inverts, a pen's ink is its own dot, Delete arms in §2.5
   red, focus is `--vf-select`, the pencil's twin (MC-4); the bar is one element through every role,
@@ -6611,34 +6625,109 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   popup", "Its settings", the Browser's rows). This said that the card's Clear browsing data stands only where a pane
   is. *Ruled, to be built (BP-S6): until then the card stands as it is.*
 - **The pegboard — Objects, behind the line** (Chrome on the Mat §3.4–§3.5; MC-D7 ⊕ Objects, B,
-  ruled through One Frame's lock; MC-D3 ruled 2026-10-01: segmented; One Frame §7; ICE I21; R14,
-  R19, R21; DK-13): **the door is the line's create on Canvas** (§8, the line): Objects, B, calling
+  ruled through One Frame's lock; MC-D3 ruled 2026-10-01: segmented; One Frame §7; ICE I21, I37, I54, I64; R14,
+  R19, R21; DK-13; *rewritten 2026-12-05, track BD: BD-D2…D9 picked 2026-12-05 on the page The Pegboard, Redrawn,
+  and BD-D1, which its store holds no pick for, built at its lean, (a) walnut, the wood being one table of numbers
+  should another be picked*): **the door is the line's create on Canvas** (§8, the line): Objects, B, calling
   `handle.tray.toggle()` and mirroring the tray's `open` — the plus turned 135° into ✕ while the
   board is out. While an object is in hand the desk refuses the board (`open()` answers false), and
   the create is **faint by ink** with the tooltip **"Put it down first"** (R14). ICE's Objects pill,
-  its ✕ and its ride on the drawer's edge are its demo's: here the drawer's handle is the line.
-  **The board rises behind the line** — the desk's own pegboard, its specimens arranged by category
-  over their label tape, without hooks, clips, shelves or rails (2026-11-02). **The bottom strip is
-  20 px**: a 16 px fade above a 4 px border (`deskLayer({ tray: { foot: 4, footFade: 16 } })`). The
-  controls float above the board, and its scroll still reaches the last row. **The stage behind it neither recedes nor dims** — the desk dims under the board
-  itself (design-017), so the old sheet's backdrop, recede and stage hold do not come with it (R14).
-  It hangs only the kinds whose plugin is on: the install set's disabled list filters the entries
-  `tray.categories()` offers (P3c — the old sheet's filter, now the board's). **The filters are
-  segmented** (MC-D3): the kit's `SegmentedControl` **extended** — a thumb element, ids distinct
-  from labels, ← → Home End (R19; a kit change, UI_SYSTEM — today the primitive renders each
-  option's string as both its id and its label, with no thumb and no keys) — cut for the wood,
-  centred in the board's clear **header band** (`TrayAnchor.drawer.header`, 48 tall), 12 in from
-  its sides, following the drawer every frame of its slide and fading in over its last 40%. The
-  track is the chrome's solid at 55% over a 12px blur, **sunk** — an inset `0 1px 3px` black/16
-  inside the hairline — padded 3; the thumb is solid chrome with the hairline (by night the line's
-  edge, the strong hairline — R19) and `0 2px 6px` black/12, **sliding 300ms on the island curve**
-  across widths; segments 30 tall, padded 0 15, 13/500 sentence case, in tertiary ink at rest and
-  primary on the one chosen. **All** first, then `tray.categories()` in the lay's order — the
-  creatable built-ins' Paper and Surfaces, the example clock's Things, and whatever a plugin's kind declares —
-  **no counts**. Past the band's width
-  they scroll inside it, the far end fading under the tray's mask; a click, or ← → Home End,
-  chooses (`tray.category(id)`). **Chrome does not dim by night**: the anchor's `night` is not read
-  here. **Inserting by keyboard** (R14), on ICE's own doors (petition I37): in the board the arrows
+  its ✕ and its ride on the drawer's edge are its demo's: here the drawer's handle is the line. **B raises the
+  board**; while it is out B is a letter like any other and starts a search (BD-D8, below), so the board folds by
+  the line's ✕, Esc, a click on the dimmed desk or a lay.
+
+  **The board rises behind the line** — the desk's own pegboard, its specimens hung by category, without hooks,
+  clips, shelves or rails (2026-11-02). **It is walnut, oiled and matte** (BD-D1 (a)): earlywood `#6B4D3A`, latewood
+  `#4B3426` at a share of 0.55 and pores `#2E1F17` at 0.32, as short dashes along the grain; its rings 12 apart at an
+  uneven pitch, each its own strength, wandering slowly, with streaks along the grain and no rays; lit through the
+  desk's colour law — by day the configured bytes, by night the Moon's — and never with a glint. **It runs edge to
+  edge** (BD-D3 (a)): the window's whole width with no top corners, its edge an eased quarter-round 2 wide in its
+  own wood that catches the lamp only faintly — no rim, no inner shadow and no unholed band down its sides — and its
+  shadows the room's (σ 10 at 16 %) and the lamp's (σ 16 at 10 %, pushed 3). The LAY stays where it lays, the
+  middle at most 1120 wide in whole pitches, and the holes run off both sides evenly. **Its holes are round and
+  drilled blind** (BD-D2 (a)): one per 40 pitch on a square grid centred on the board's centre line, Ø 7.6 with a
+  1.4 chamfer that catches the lamp, 5 deep, each floor lit where the lamp's ray clears the rim and in the board's
+  shade elsewhere, so no desk shows through; none in the header band and its fade, none under a name and none
+  under the board's own words (an empty search's, below). **Its names are carved and filled** (BD-D4 (d)), always:
+  each specimen's label as given, in sentence case, in the desk's sans at 600 10.5 px tracked 0.25 px, centred where
+  the label tape stood; the cut's walls catch the board's lamp and its fill is bone, `#EEE5D5` at 0.92, taking the
+  grain's tone a little, so by night the names are moonlit with the wood. The name chip says a name again under the
+  keyboard's ring or the pointer (below). **All of this is ICE's** (petition I64), a host's choice read at the
+  mount beside I21's foot — `deskLayer({ tray: { board: "walnut", bleed: true, nameFont } })`; with none ICE draws
+  the hardboard, its slots and its label tape as before. **The bottom strip is 20 px**: a 16 px fade above a 4 px
+  border (`deskLayer({ tray: { foot: 4, footFade: 16 } })`). The controls float above the board, and its scroll
+  still reaches the last row. **The stage behind it neither recedes nor dims** — the desk dims under the board
+  itself (design-017), so the old sheet's backdrop, recede and stage hold do not come with it (R14). It hangs only
+  the kinds whose plugin is on: the install set's disabled list filters the entries `tray.categories()` offers (P3c
+  — the old sheet's filter, now the board's).
+
+  **The header band** (BD-D5, BD-D6) is the board's clear header (`TrayAnchor.drawer.header`, 48 tall), its centre
+  line `hy`; edge to edge, its ends stand 28 in from the board's. It holds **the search field** at its left end,
+  **the filters** centred on the board's centre line and **More in Plugins…** at its right end, each carved into the
+  wood and filled, and each VibeField's DOM over ICE's clear band (§8 "The desk's chrome", as amended): they follow
+  the drawer every frame of its slide and fade in over its last 40 %. **The carving, in the DOM**: the words take the
+  wood's inks (the table below: the bytes the ruled page's own renders reach) — a word **filled whole** is the names'
+  bone as the board lights it, a word **half filled** the bone at 0.41 of its cover — and each wears the cut's two
+  walls, a hair of shade on its upper left and a hair of the lamp's light on its lower right, so it reads as the
+  names do, carved into the same wood, by day and by night. A glyph is carved the same way. **Chrome follows the
+  theme**: the anchor's `night` is not read, and the theme's night is the desk's.
+  - **The filters** (BD-D5 (a); MC-D3): the kit's `SegmentedControl` cut for the wood, its track and its thumb
+    carved away — **All**, then `tray.categories()` in the lay's order (the creatable built-ins' Paper and Surfaces,
+    the example clock's Things, whatever a plugin's kind declares), **no counts** — one row of words at 600 13 px,
+    tracked 0.15 px and 30 apart, centred on the board's centre line. At rest each word is **half filled**; the
+    chosen one is **filled whole**, with **a brass bar** under it (`--vf-board-brass`: 2 tall, corners 1, the word's
+    width) 10 under the centre line — the kit's thumb, cut to the bar. When the choice moves the bar slides and the
+    two words' fills cross over **240ms on the drawer's curve** (§6, `--vf-ease-drawer`); under reduced motion both
+    change at once. Past the band's room they scroll inside it, the far end fading over 36. They are **one stop of
+    Tab**; ← → Home End choose (`tray.category(id)`, R19), and keyboard focus keeps the select ring. **While a search
+    stands no word is chosen and no bar is drawn** (the board reads All, ICE I54), and a press on a filter ends it.
+  - **More in Plugins…** (MK-D1; BD-D5 (a)): the board's door to more objects, **at the band's right end**: the
+    `plugin` glyph at 15, then 7, its words at 600 12.5 px, then 6, a `chevron` at 9, carved and filled whole. A press
+    **opens the Plugins popup on Discover** (§8 "Plugins — the frame's second popup") on the board's chosen category
+    (`tray.category()`; Discover's categories are the pegboard's, MK-D2), or on All, at Discover's top, when the
+    board's is All or one Discover does not offer — and **while a search stands, already searching its words**
+    (BD-D9). The board folds as the popup opens (one surface at a time, below). Keyboard focus keeps the select
+    ring. *Its words are §9 "The plugins' words".*
+  - **The search field** (BD-D6 (a)): at rest the kit's `search` glyph at 14 and **Search** at 600 12.5 px, 7 apart,
+    carved and filled whole at the band's left end. **In use** — while it holds the caret or words — **a slot is
+    routed into the wood under it**: 248 × 32 from 12 left of the band's left end, corners 16, its floor
+    `--vf-board-slot`, its wall in shade 1 along its top and left (`--vf-board-slot-lip`) and 2 along its foot and
+    right (`--vf-board-slot-wall`); the glyph at the slot's 13 and the words at its 35, at 600 13 px, filled whole,
+    with **Search objects** half filled while it holds none, the caret in the names' bone (`--vf-board-caret`) and a
+    long entry keeping its end in view; while it holds words **a ×** (the kit's `close` at 11, half filled) stands 18
+    from the slot's end and clears them. **It is a real input**: a combobox over the board's listbox, its active
+    descendant the focused specimen's option. Its words are §9 "The pegboard's words".
+
+  **A search** (BD-D7 (a)) lays **only the objects that match**, together, in the lay's order — the board holds the
+  set (ICE I54's `only`, held by I64 so that a set that hangs nothing still stands), its category reading All — with
+  **the best focused and ringed** and the board at its top. **The match**: every word typed must match, folded (lower
+  case, accents off). A word scores **6** when the object's name starts with it, **5** when a word of the name does,
+  **4** a word of its category's name, **3** a word of its plugin's name; from three letters on, **2** inside a word
+  of the name and **1** inside the descriptions — the object's and its plugin's, as its manifest gives them. ICE's own
+  objects (the note, the mini mat, the whiteboard and the rest) are found by their names and categories alone. Best
+  first, then the lay's order. A search ends when its words are cleared, a filter is pressed or the board folds.
+  **Its keys** (BD-D8 (a)): with the board out **any printable key but a space starts a search with that letter**, B
+  included, wherever the keyboard is but in a field; **⌘F** (Ctrl+F off the Mac) puts the caret in the field, and
+  inside it selects its words. While the field holds the caret **← → ↑ ↓ walk the board** as its listbox does (below)
+  and **⏎ lays the focused object** — the best, until you walk — and folds the board; **Esc clears the words, and a
+  second Esc, the field empty, folds the board**. ⌘F with the board shut is left alone: it is a chord only in History
+  and Godview (§10).
+  **An empty search** (BD-D9 (a)): the board lays nothing — the held set hangs nothing, so the face shows its wood and
+  its holes — and says, **half filled, centred 66 under the face's top**, "Nothing on your board matches “‹words›”.";
+  **34 under it, filled whole, a button**: the `plugin` glyph, **Search Plugins for “‹words›”** and a chevron, drawn as
+  More in Plugins… is. A press, or ⏎ in the field while nothing is laid, **opens Plugins on Discover already
+  searching those words** (§8 "Plugins — the frame's second popup", Discover's search). No hole is drilled under
+  either: the chrome hands ICE their boxes, fixed to the drawer (`tray.clear(rects)`, I64).
+
+  **The name chip** (BD-D4 (d), the chrome's half): under the keyboard's ring the focused object's name, centred 10
+  under its fit; else under the pointer the name of the specimen the pointer is over (ICE's `anchor().hovered`, I64),
+  centred 4 right of the pointer and 24 under it. It is 24 tall, padded 0 10, corners 12, on the line's glass (solid
+  at 92 % over a 24 blur, the strong hairline, the island's shadow and the top light, §5), its words at 500 12 px in
+  the primary ink, showing over 90ms (ease-out). None while an object is in hand, while the board slides or under a
+  cover. It is chrome over the board, never in it, as the ring is, and it reads the pointer from the window's own
+  pointer events, never from ICE's canvas.
+
+  **Inserting by keyboard** (R14), on ICE's own doors (petition I37): in the board the arrows
   move between the specimens — the focus is ICE's, `handle.tray.focus("first")` as the board takes
   the keyboard, ← → its walk in the lay's order (`"prev"` / `"next"`, never wrapping), ↑ ↓ the
   specimen nearest by centre in the row above or below, focused by its id and read back from
@@ -6646,42 +6735,38 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   header and the foot, and the **ring** stands 2 out from `focused.rect` — the object's fit in its
   hang as the last frame drew it, what a press there grabs — never the hang box. ⏎ lays the focused
   one at the view's centre — `handle.tray.lay()`, the tray's own take: one undo step, selected, the
-  board folding as a handed take's does; Esc closes the board; the filters, the board and
-  "More in Plugins…" (below), while it stands, are three stops of Tab (*amended 2026-11-11, MK-D1*).
+  board folding as a handed take's does; Esc closes the board. While the board is out Tab's stops are the field, the
+  filters, More in Plugins…, the board and an empty search's offer (*amended 2026-12-05, BD-2: they were the filters,
+  the board and the pill at its foot, MK-D1*).
 
-  **More in Plugins…** (MK-D1, ruled by James 2026-11-11): the board's door to more objects, one
-  glass pill at its foot — VibeField chrome like the filters, lit by nothing and following the
-  theme. It is **32 tall, corners 16**, padded 0 14, gap 8, on the line's glass (§5) with its
-  hairline and the island shadow: `plugin` at 15, then "More in Plugins…" at 12.5/600, the glyph
-  and the words in primary ink; it hovers and presses as §7's buttons do. Once the board is out its
-  foot stands **100** above the window's foot — the reserve a held object keeps there, the line's
-  88 + 12 (§10; `DESK_HOLD.band`), so y 648…680 at 1180 × 780, 28 clear of the line's top (708) —
-  centred on the filters' centre line (the drawer's); it follows the drawer every frame of its
-  slide, as the filters do, and fades in with them over its last 40%. It is drawn only while the
-  drawer is, and it **steps aside** as ICE's own bar does: while an object is in hand (the anchor's
-  `held`) and while the board hangs nothing (`entries` 0), two facts the filters do not read today.
-  It floats over the board as the board's controls do (above), so the board's last row, scrolled to
-  the end, can stand under it. A press on it is the chrome's, as a press on the filters is, never a
-  click on the dimmed desk. **It opens the Plugins popup on Discover** (§8 "Plugins — the frame's
-  second popup") on the board's chosen category (`tray.category()`; Discover's categories are the
-  pegboard's own, MK-D2) — from All, on Discover's top — and the board folds as the popup opens
-  (one surface at a time, below). *Status 2026-11-11: ruled, to be built; built 2026-11-14 (MK-4d),
-  as drawn below.* Its words, and the act's below, are §9 "The plugins' words".
-  *Drawn and built 2026-11-14 (MK-4d), for James's eye on screen; no new word:* stepping aside it fades
-  out over 90ms and back over 180ms (ease-out), as ICE's bar does, and while aside it takes no press
-  and no stop of Tab. Under the pointer it grows to 1.03 and pressed to 0.95 (§7), each over 200ms
-  on the pop curve, the line's create's (§8 "The line"); under reduced
-  motion neither, and its fades halve (M6). By night its glass is the line's (94%, the strong
-  hairline, the 6% top light; §5). It rides the drawer's slide by the drawer's own frames: the anchor
-  says where the drawer's top is and how far it has slid, so two frames of a slide say how far it
-  travels, and the pill stands below its place by the part of that travel still to go. The press hands the
-  frame the board's category, but Discover draws no categories yet (its shelf waits, §8 "Plugins —
-  the frame's second popup"), so until it does the pill opens Discover where the Me menu's
-  **Plugins…** does.
-  *Built 2026-11-17 (item 433):* Discover draws its categories (§8 "Plugins — the frame's second popup",
-  Discover), so "until it does" above no longer holds: the press opens Discover on the board's chosen category,
-  or on All, at Discover's top, when the board's is All or one Discover's categories do not offer (no set it
-  shows hangs there). Every other door opens Discover on All.
+  **The wood's inks** (BD-1; this table first, `tokens.css` after): the bytes the chrome carves with, read from the
+  ruled page's own renders at 1180 × 780, by day and by night; `.dark` holds the night's.
+
+  | Token | By day | By night | What |
+  |---|---|---|---|
+  | `--vf-board-wood` | `#6B4D3A` | `#3A3C40` | the wood round the words as lit: the catalog's stand-in for the board, where nothing draws it |
+  | `--vf-board-ink` | `#EEE5D5` | `#959EA0` | a word filled whole: the names' bone as the board lights it |
+  | `--vf-board-ink-half` | `#9B8776` | `#5E6366` | a word half filled: a filter at rest, the placeholder, the empty board's sentence, the × |
+  | `--vf-board-cut` | `rgb(36 23 15 / 35%)` | `rgb(12 15 19 / 45%)` | the cut's wall in shade, a hair on a carved word's upper left (by day the walnut's burn, `#24170F`) |
+  | `--vf-board-lip` | `rgb(255 249 237 / 55%)` | `rgb(176 192 196 / 40%)` | the cut's wall the lamp lights, a hair on its lower right |
+  | `--vf-board-brass` | `#B8975F` | `#6E6A62` | the chosen filter's bar |
+  | `--vf-board-slot` | `#583F30` | `#30343A` | the routed slot's floor |
+  | `--vf-board-slot-lip` | `#3C2C23` | `#262D33` | its wall in shade along its top and left, 1 px |
+  | `--vf-board-slot-wall` | `#3E2D22` | `#242B31` | its wall along its foot and right, 2 px |
+  | `--vf-board-caret` | `#EEE5D5` | `#EEE5D5` | the field's caret, the names' bone in both |
+
+  *Status 2026-12-05: ruled; the chrome built at BD-2…BD-5, behind one port (`board-port.ts`) on ICE 0.24.0's
+  doors until I64's release, which brings the board itself (its wood, holes, carved names and bleed), the held
+  empty set, the clear rects and the hovered specimen. Until then an empty search lays every object (0.24.0 drops an
+  empty set), its words keep no hole clear and the pointer's chip has no specimen to name.*
+  *This said, before BD (DK-13; MK-4d, 2026-11-14; item 433, 2026-11-17):* the board was ICE's tempered hardboard in
+  its 1120 drawer, its stadium slots cut through to the desk, with a rim, an inner shadow and a label tape under each
+  specimen; the filters were the kit's segmented control on a sunk glass track (the chrome's solid at 55 % over a 12
+  blur, an inset `0 1px 3px` black/16 inside the hairline, padded 3; segments 30 tall, padded 0 15, 13/500 in
+  tertiary ink and primary on the chosen, under a solid thumb sliding 300ms on the island curve), centred in the
+  band 12 in from its sides; More in Plugins… was one glass pill at the board's foot, 32 tall, corners 16, its foot
+  100 above the window's (a held object's reserve), riding the drawer's slide, stepping aside in hand and over a board
+  that hung nothing, and growing to 1.03 under the pointer; and B toggled the board.
 
   **After an install** (MK-D8, ruled A by James 2026-11-11; VF-PM's MK-E2 of the same day builds the
   plugin market page's fallback B): the popup's **Show them on the pegboard** folds the popup and
@@ -6729,6 +6814,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   plugins are off) is offered none, for the board does not hang its kinds (P3c); nor is one whose
   objects all hang nowhere. "For a set of one" counts the objects it hands the board: a plugin that
   adds three, one of which hangs, says "Show on the pegboard".
+  *Amended 2026-12-05 (track BD, BD-3):* a showing and a search each ask the board to show a set, and they never
+  stand together. A search started while a showing waits ends the showing (you chose on the board yourself, above),
+  and a showing never meets a search: the board folds as the popup opens, and folding ends a search. A showing still
+  lands on its category and its focus, never on ICE's held set, which is the search's alone.
 
   **One object at a time waits** (MK-D9, ruled A by James 2026-11-11: each object its own pegboard
   switch; not buildable on ICE 0.17.0, VF-PM's MK-E2): until ICE's door, a plugin's objects hang
@@ -6751,8 +6840,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   **One surface at a time:** Objects is one of the frame's open surfaces (§10) — it folds the pill's
   sheet on either shelf (Artifacts' was the right edge's drawer until HN-8), the menus, the cards,
   the palette and the Plugins popup (§8 "Plugins — the frame's second popup"; *amended 2026-11-11,
-  MK-D2*), and they fold it; Esc closes it ("Close  Esc"); B toggles it, never while typing and
-  never under a cover. **The tray island and its state are gone** (R21) — the pegboard replaced
+  MK-D2*), and they fold it; Esc closes it ("Close  Esc"); B raises it, never while typing and
+  never under a cover, and while it is out B is a letter of its search (BD-D8; *amended 2026-12-05: B toggled it*).
+  Folding it ends a search. **The tray island and its state are gone** (R21) — the pegboard replaced
   them.
   *History:* DK-13 (2026-10-06) built the board and deleted the tray island and its state (R21); its
   keyboard path ran on its own walk and scroll and ringed the hang box. *Amended 2026-10-07 (DK-17b,
@@ -10371,7 +10461,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   - **Its doors** (MK-D1): **Plugins…** in the Me menu, directly above Settings… (§8 "The Me menu"); in the palette,
     **Plugins…** and **Check plugins for updates**, which opens it on Updates (MK-E7; §8 "The head", the palette); and
     **More in Plugins…**, a glass pill at the pegboard's foot, which opens Discover on the board's category (§8
-    "The pegboard"). *Added 2026-11-28 (BP mend 3; BP mend 2 built it):* and a fourth, **Browser settings…**, at the
+    "The pegboard"). *Amended 2026-12-05 (track BD, BD-D5 and BD-D9 (a)):* More in Plugins… is carved at the right
+    end of the board's header band, and while the board's search stands it opens Discover already searching its
+    words; and the board's empty search offers a door of its own, **Search Plugins for “‹words›”**, which opens
+    Discover searching them. *Added 2026-11-28 (BP mend 3; BP mend 2 built it):* and a fourth, **Browser settings…**, at the
     foot of a pane's badge's list and of the bar's Browser profile list, which opens the Browser's own page from
     Installed (§8 "A pane's browser profile"). Opening it is the read (MK-D5, below). Once a read found an update the Me menu's row ends in
     "1 update" ("2 updates") in its secondary ink (MK-D11); the face never carries it (I-5), and no plugin update is
@@ -10496,6 +10589,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
         stand, as the featured row does not, and the category chosen comes back with the row once they are gone.
       - **Its door**: each opening starts on All, but **More in Plugins…** opens Discover on the board's chosen
         category (§8 "The pegboard"), or on All when the board's is All or one the row does not offer.
+        *Amended 2026-12-05 (track BD, BD-D9 (a)):* and each opening starts with no words but the board's: while the
+        board's search stands, More in Plugins… opens Discover with its words in the field, and the empty board's
+        **Search Plugins for “‹words›”** does the same, so Discover searches them as typed words do (above), the
+        caret at their end and the category row folded until they are gone. Every other door opens with none.
       - *Not here:* a tile's categories among its facts, a listed set's What it adds by its listing's categories,
         and a catalog plate with the row (the Plugins plates mount no desk, so nothing is named there); each waits
         for a part of its own.
@@ -15179,6 +15276,21 @@ Failed as a spark's (§2.10), so an agent's chip and a spark's speak one vocabul
 - **Never on screen:** a run's id or handle, `since`, "presence", custody, the state ids, "agent kind" and fieldd; they
   stay in the log, Diagnostics and the code (this section's first law, item 280).
 
+**The pegboard's words** (track BD, BD-D4…D9 picked 2026-12-05 on the page *The Pegboard, Redrawn*; where each stands
+is §8 "The pegboard"). ‹object› is a specimen's label as the board carves it (`tray.label`, as given, never upper-cased),
+‹category› the board's own name for a category, and “‹words›” what was typed in its field, trimmed and never folded.
+- **The field.** At rest it says **Search**; in use its placeholder says **Search objects**, which is its name to
+  assistive tech too, a combobox over the board's listbox, "Objects on the pegboard". Its × is said **Clear the
+  search**.
+- **What it finds**, said to assistive tech as the words change: "1 object matches" or "‹n› objects match"; with none,
+  the board's own sentence.
+- **An empty search.** The board says "Nothing on your board matches “‹words›”." and offers **Search Plugins for
+  “‹words›”**, its button's own name, which opens Discover searching them.
+- **The filters** say **All**, then each ‹category›, with no counts; to assistive tech the group is "Objects". **More in
+  Plugins…** is §9 "The plugins' words".
+- **The name chip** says ‹object›, the name the board carves under it, and nothing more.
+- **Never on screen:** a score, a type id, "specimen" or "tray"; the match's rules stay in this file and the code.
+
 **The meters' words** (track UM, ruled 2026-11-06 from the page *The Bands Meter*; where each word stands is §8 "The
 Bands circle", "Godview's profiles column", "The moments", "The phone's corner" and "The phone's profile token").
 They are the agents' words above: a **plan** by its product name, a **profile** by its name. ‹plan› is a plan as
@@ -15730,6 +15842,9 @@ plugins a new VibeField would leave incompatible); and "consent" is never on scr
   category. *Built 2026-11-14 (MK-4d), in the ruled words: until Discover draws its categories it opens Discover
   where Plugins… does (§8 "The pegboard").*
   *Built 2026-11-17 (item 433): Discover draws its categories, and the pill opens it on the board's.*
+  *Amended 2026-12-05 (track BD, BD-D5 and BD-D9 (a)):* **More in Plugins…** stands at the right end of the board's
+  header band, in the same words, and carries the board's search's words while one stands; an empty search on the
+  board says **Search Plugins for “‹words›”**, a door of its own (§9 "The pegboard's words").
 - **The popup** (MK-D2, MK-D4). Its field says "Search plugins and objects…", with **Discover** · **Installed** ·
   **Updates** at its end, Updates carrying the Me row's count. A set's picture says how many objects it holds, "3
   objects"; a set of more than six shows its first six and "+‹n›" ("+4" for a set of ten). A set found by one of its
@@ -16507,8 +16622,10 @@ VibeField and open it again." (§8 "The status line").
   nothing else switches views (FC-D4) — they are the product's own chords, taken on the window's
   capture phase before a focused pane can see them, printed on the views track's cells (§8) and
   said in the View menu. **The line's own keys** (One Frame §11) belong to its create and are SAID,
-  never printed (FR-5): **B** toggles Objects on Canvas — never while typing (a note, any field) and never
-  under a cover; **⌘T** (Ctrl+T) is New terminal in Godview and in History (HN-7: there, in the
+  never printed (FR-5): **B** raises Objects on Canvas — never while typing (a note, any field) and never
+  under a cover; while the board is out B is the board's, a letter that starts its search as any printable key
+  but a space does, and the board folds by the line's ✕ and Esc (*amended 2026-12-05, BD-D8 (a): B toggled
+  Objects*); **⌘T** (Ctrl+T) is New terminal in Godview and in History (HN-7: there, in the
   project it shows), a product chord taken on the capture phase in those two views so a focused pane
   never sees it (ghostty's new_tab). **⇧⌘V** raises the hand in
   every view (§8 "The hand"), a product chord taken on the capture phase; **⌘C** on Canvas is the
@@ -16519,7 +16636,9 @@ VibeField and open it again." (§8 "The status line").
   2026-10-08) is PRINTED under the frame's search button: **⌘F** (Ctrl+F) opens the Peek, a product
   chord taken on the capture phase while Godview or History is the view (Godview's own Find left
   with P2, 2026-10-09) — so Settings → Terminal → Keyboard says Ghostty's find never reaches a pane
-  while Godview or History is the view (the track's order, as ⌘T's row says it; HN-7). **⌥0–⌥9 are nobody's** (docket PK4 (a), 2026-10-09): they
+  while Godview or History is the view (the track's order, as ⌘T's row says it; HN-7). On Canvas ⌘F is the
+  pegboard's while the board is out, the caret into its search field, and nobody's while it is shut (BD-D8 (a);
+  *added 2026-12-05*): a pane is never on the desk, so the keyboard page says nothing of it. **⌥0–⌥9 are nobody's** (docket PK4 (a), 2026-10-09): they
   chose Godview's profile tabs, and the tabs left the bar for search's scope row (GV-D3; the row's filters
   became the field's tokens and + Filter at SE-D1, 2026-11-06, which take no ⌥ key either), so ⌥ and
   every digit reach the pane — a fresh pane's launcher keeps its own ⌥n there (QL-D2); nothing
@@ -16753,6 +16872,9 @@ and the pegboard's **More in Plugins…** pill (15; §8 "The pegboard"), and the
 MK-D10, when that page leaves Settings; the agents' Extensions in Settings → Agent Profiles keep
 wearing it. *To be built in track MK.* *Built 2026-11-11: the popup's field at MK-4a, and the Me menu's and the
 palette's doors at MK-4b; the pegboard's pill is MK-4d's.* *Built 2026-11-14: the pegboard's pill at MK-4d.*
+*Amended 2026-12-05 (track BD, BD-D5, BD-D6 and BD-D9 (a)):* the pegboard's More in Plugins… left its foot for the
+right end of its header band, carved, still `plugin` at 15 and ending in `chevron` at 9; the empty board's **Search
+Plugins for “‹words›”** wears the same two; the band's search field wears `search` at 14 and its × `close` at 11.
 **`package`** is Artifacts' (PL-D1, PL-D2; built at HN-8; *amended 2026-11-05, MA-D13 (a): the shelf it opens
 says Apps, and the glyph stays, below*): the pill's button and the covered views'
 circle (§8 "The head"), folded into the terminals' title bar with search. It was the right notch's

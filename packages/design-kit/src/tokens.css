@@ -568,6 +568,23 @@
   --vf-ease-pop: cubic-bezier(0.34, 1.45, 0.64, 1);
   /* §6 the retract (M4): it goes back the way it came; a tutorial's Leave wears it (track SH) */
   --vf-ease-retract: cubic-bezier(0.4, 0, 1, 1);
+  /* §6 the drawer's curve (track BD): ICE's pegboard drawer rises on it, and the brass bar under the board's chosen
+     filter slides on it, so what moves in the board's header moves as the board does */
+  --vf-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* §8 the pegboard's wood (track BD, BD-1): the inks the chrome carves its header band with — the field, the
+     filters and More in Plugins… — read from the ruled page's own renders by day; `.dark` holds the night's. The
+     board itself is ICE's; the wood here is only its colour round the words, for the catalog's stand-in. */
+  --vf-board-wood: #6b4d3a;
+  --vf-board-ink: #eee5d5;
+  --vf-board-ink-half: #9b8776;
+  --vf-board-cut: rgb(36 23 15 / 35%);
+  --vf-board-lip: rgb(255 249 237 / 55%);
+  --vf-board-brass: #b8975f;
+  --vf-board-slot: #583f30;
+  --vf-board-slot-lip: #3c2c23;
+  --vf-board-slot-wall: #3e2d22;
+  --vf-board-caret: #eee5d5;
 
   /* §8 the app's window on the Mac (IN-2, 2026-12-03; AW-D2 (a)): its strip, 38 tall (main's APP_WINDOW.STRIP_HEIGHT
      is its projection), the room the Mac's lights take at its left, the window's own ground before the page paints,
@@ -673,6 +690,17 @@
      a deeper shadow */
   --vf-card-dim: 0.86;
   --vf-card-shade: 1.7;
+
+  /* §8 the pegboard's wood by night (track BD, BD-1): the walnut moonlit, the bone with it; the caret keeps its bone */
+  --vf-board-wood: #3a3c40;
+  --vf-board-ink: #959ea0;
+  --vf-board-ink-half: #5e6366;
+  --vf-board-cut: rgb(12 15 19 / 45%);
+  --vf-board-lip: rgb(176 192 196 / 40%);
+  --vf-board-brass: #6e6a62;
+  --vf-board-slot: #30343a;
+  --vf-board-slot-lip: #262d33;
+  --vf-board-slot-wall: #242b31;
 
   /* §8 the shelf by night (A3): the islands dark on near-black, their ring white, no shadow */
   --vf-shelf-ground: rgb(12 12 14 / 94%);
