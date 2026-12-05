@@ -5,6 +5,7 @@
       "id": "vibefield.comment-pad",
       "version": "0.1.0",
       "title": "Comment pad",
+      "description": "A pad of comments lying on the desk — tap it and write in the desk's hand; its lines are the document's, undoable, shared with every peer",
       "source": "bundled",
       "manifestHash": "sha256:9f2b1c8d3e4a5f60718293a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4",
       "installRevision": "9f2b1c8d3e4a",

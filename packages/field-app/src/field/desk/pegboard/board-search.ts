@@ -122,14 +122,16 @@ export interface ObjectWords {
 
 /**
  * The words the window holds of each plugin's objects (fieldd's records: `plugins.subscribe`), by object type: the
- * plugin's title as its name, and the object's own description. A record carries no plugin description, so none is
- * read here; ICE's own objects have no record.
+ * plugin's title as its name, and the descriptions — the object's own and its plugin's (BD-7: the manifest's, on the
+ * record since 2026-12-05). ICE's own objects have no record.
  */
 export function objectWordsOf(snapshot: PluginRegistrySnapshot | null): Map<string, ObjectWords> {
   const out = new Map<string, ObjectWords>();
   for (const record of snapshot?.plugins ?? []) {
     for (const object of record.contributions.objects) {
-      const about = object.description === undefined ? [] : [object.description];
+      const about = [object.description, record.description].filter(
+        (words): words is string => words !== undefined && words !== "",
+      );
       out.set(object.type, { plugin: record.title, about });
     }
   }

@@ -6764,9 +6764,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   empty set, the clear rects and the hovered specimen. Until then an empty search lays every object (0.24.0 drops an
   empty set), so its sentence and its offer are never laid over the specimens — the status line says the sentence,
   and ⏎ in the field and More in Plugins… still carry the words to Discover (BD-4) — and the pointer's chip has no
-  specimen to name. A search reads each
-  object's own description, never yet its plugin's: the window's plugin record (fieldd's `plugins.subscribe`) carries
-  the plugin's title and its objects' descriptions, and no description of the plugin's own (BD-3).*
+  specimen to name.*
   *This said, before BD (DK-13; MK-4d, 2026-11-14; item 433, 2026-11-17):* the board was ICE's tempered hardboard in
   its 1120 drawer, its stadium slots cut through to the desk, with a rim, an inner shadow and a label tape under each
   specimen; the filters were the kit's segmented control on a sunk glass track (the chrome's solid at 55 % over a 12

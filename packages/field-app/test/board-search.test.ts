@@ -3,12 +3,16 @@
  * the words folded, the points a word scores and where, every word needed, best first then the lay's order, and what a
  * search reads of each object the board hangs — its name, its category's name, its plugin's name and descriptions.
  */
-import type { PluginRegistrySnapshot } from "@vibefield/contracts";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { PluginRegistrySnapshot } from "@vibefield/contracts";
 import { describe, expect, it } from "vitest";
 import {
   type BoardItem,
   boardItemsOf,
   fold,
+  type HungEntry,
   MATCH,
   objectWordsOf,
   searchBoard,
@@ -130,26 +134,32 @@ describe("the match (BD-D7 (a))", () => {
 });
 
 describe("what a search reads of the board (BD-3)", () => {
-  /** Two plugins' records as fieldd's `plugins.subscribe` hands them: titles and their objects' descriptions. */
+  /** Two plugins' records as fieldd's `plugins.subscribe` hands them: titles, their own descriptions (BD-7) and
+   * their objects'. */
   const SNAPSHOT = {
     generation: 3,
     problems: [],
     plugins: [
       {
         title: "Clockwork",
+        description: "Clocks and timers for the desk",
         contributions: {
           objects: [{ type: "clock.face", description: "A round clock" }, { type: "clock.timer" }],
         },
       },
-      { title: "Sketchbook", contributions: { objects: [] } },
+      { title: "Sketchbook", contributions: { objects: [{ type: "sketch.pad" }] } },
     ],
   } as unknown as PluginRegistrySnapshot;
 
-  it("takes each plugin object's plugin name and description from the window's records", () => {
+  it("takes each plugin object's plugin name and descriptions — its own and its plugin's — from the window's records", () => {
     const words = objectWordsOf(SNAPSHOT);
     expect([...words.entries()]).toEqual([
-      ["clock.face", { plugin: "Clockwork", about: ["A round clock"] }],
-      ["clock.timer", { plugin: "Clockwork", about: [] }],
+      [
+        "clock.face",
+        { plugin: "Clockwork", about: ["A round clock", "Clocks and timers for the desk"] },
+      ],
+      ["clock.timer", { plugin: "Clockwork", about: ["Clocks and timers for the desk"] }],
+      ["sketch.pad", { plugin: "Sketchbook", about: [] }],
     ]);
     expect(objectWordsOf(null).size).toBe(0);
   });
@@ -183,8 +193,88 @@ describe("what a search reads of the board (BD-3)", () => {
         label: "Desk clock",
         categoryLabel: "Things",
         plugin: "Clockwork",
-        about: ["A round clock"],
+        about: ["A round clock", "Clocks and timers for the desk"],
       },
     ]);
+  });
+});
+
+describe("“web” finds the Browser (BD-7: the ruled page's sentence)", () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  /** The Browser plugin's own manifest, as it ships. */
+  const manifest = JSON.parse(
+    readFileSync(join(here, "../../../plugins/browser-pane/vibefield.plugin.json"), "utf8"),
+  ) as {
+    id: string;
+    title: string;
+    description: string;
+    contributes: { objects: { type: string; tray: unknown }[] };
+  };
+  /** A snapshot carrying the Browser's record, on the contracts' own fixture row, read through the contract. */
+  const snapshotWith = (description: string | undefined): PluginRegistrySnapshot => {
+    const fixture = JSON.parse(
+      readFileSync(
+        join(here, "../../contracts/fixtures/plugin-registry-snapshot.valid.json"),
+        "utf8",
+      ),
+    ) as { plugins: Record<string, unknown>[] };
+    const { description: _theirs, ...row } = fixture.plugins[0] ?? {};
+    return PluginRegistrySnapshot.parse({
+      generation: 1,
+      problems: [],
+      plugins: [
+        {
+          ...row,
+          id: manifest.id,
+          title: manifest.title,
+          ...(description === undefined ? {} : { description }),
+          contributions: {
+            ...(row["contributions"] as object),
+            objects: manifest.contributes.objects,
+          },
+        },
+      ],
+    });
+  };
+  /** The board hanging the Browser's one object, as its manifest's tray entry says. */
+  const items = (snapshot: PluginRegistrySnapshot): BoardItem[] =>
+    boardItemsOf(
+      manifest.contributes.objects.map((o) => ({
+        type: o.type,
+        tray: o.tray as HungEntry["tray"],
+      })),
+      [{ id: "portals", label: "Portals", count: 1 }],
+      new Set(),
+      objectWordsOf(snapshot),
+    );
+
+  it("finds it inside its plugin's description, the record's since BD-7 — the one place the word stands", () => {
+    expect(manifest.description).toContain("web pages");
+    const snapshot = snapshotWith(manifest.description);
+    expect(snapshot.plugins[0]?.description).toBe(manifest.description);
+    expect(searchBoard("web", items(snapshot))).toEqual([
+      { type: "vibefield.browser-pane", score: MATCH.inAbout },
+    ]);
+  });
+
+  it("finds nothing by it through a record that carries no description — neither the Browser's name nor its object's words say it", () => {
+    expect(searchBoard("web", items(snapshotWith(undefined)))).toEqual([]);
+  });
+
+  it("reads the contracts' own fixture row as the window gets it: the comment pad's words, its object's and its plugin's", () => {
+    const fixture = PluginRegistrySnapshot.parse(
+      JSON.parse(
+        readFileSync(
+          join(here, "../../contracts/fixtures/plugin-registry-snapshot.valid.json"),
+          "utf8",
+        ),
+      ),
+    );
+    const pad = fixture.plugins[0];
+    expect(pad?.description).toBeDefined();
+    expect(objectWordsOf(fixture).get("vibefield.comment-pad")).toEqual({
+      plugin: "Comment pad",
+      about: [pad?.contributions.objects[0]?.description, pad?.description],
+    });
   });
 });

@@ -22,7 +22,7 @@ import {
   pluginOwnPowerLine,
   pluginPowerWords,
 } from "../src/plugin-words";
-import { PLUGIN_CAPABILITY_ELIGIBILITY } from "../src/plugins";
+import { PLUGIN_CAPABILITY_ELIGIBILITY, PLUGIN_LIMITS } from "../src/plugins";
 import {
   APP_PREFERENCE_KEYS,
   APP_PREFERENCES_NEVER_UNDONE,
@@ -317,5 +317,33 @@ describe("a held row says why it is off, and the reason decides nothing (MK-O3, 
     const { held: _held, ...older } = snapshot().plugins[0]!;
     const parsed = PluginRecord.parse(older);
     expect(parsed.held).toBeUndefined();
+  });
+});
+
+describe("a row carries its manifest's own description, as its title (BD-7)", () => {
+  type Snapshot = { plugins: Array<Record<string, unknown>> };
+  const valid = (): Snapshot => clone(fixture("plugin-registry-snapshot.valid.json")) as Snapshot;
+
+  it("the comment pad's row says its manifest's words; a row whose manifest has none carries none", () => {
+    const [pad, broken] = PluginRegistrySnapshot.parse(valid()).plugins;
+    expect(pad?.description).toBe(
+      "A pad of comments lying on the desk — tap it and write in the desk's hand; its lines are the document's, undoable, shared with every peer",
+    );
+    expect(broken?.description).toBeUndefined();
+  });
+
+  it("a description this build cannot read is absent, and the row still parses — never a refused row", () => {
+    const pad = valid().plugins[0];
+    for (const description of [42, "x".repeat(PLUGIN_LIMITS.TEXT_MAX + 1)]) {
+      const parsed = PluginRecord.safeParse({ ...pad, description });
+      expect(parsed.success).toBe(true);
+      expect(parsed.success && parsed.data.description).toBeUndefined();
+      expect(parsed.success && parsed.data.title).toBe("Comment pad");
+    }
+  });
+
+  it("an older daemon's row, with no description, parses as before", () => {
+    const { description: _description, ...older } = valid().plugins[0]!;
+    expect(PluginRecord.parse(older).description).toBeUndefined();
   });
 });

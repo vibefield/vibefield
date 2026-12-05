@@ -462,6 +462,38 @@ describe("PluginRegistryService — real repo canary", () => {
     expect(pad?.state).toBe("enabled");
     expect(pad?.compatible).toBe(true);
   });
+
+  it("BD-7: a row carries its manifest's own description, as its title — the Browser's, which the board's search reads", async () => {
+    const svc = newService({ bundled: [REPO_PLUGINS], devLinked: [] });
+    await svc.refresh();
+    const manifest = JSON.parse(
+      readFileSync(join(REPO_PLUGINS, "browser-pane", "vibefield.plugin.json"), "utf8"),
+    ) as { title: string; description: string };
+    const browser = svc.get("vibefield.browser-pane");
+    expect(browser?.title).toBe(manifest.title);
+    expect(browser?.description).toBe(manifest.description);
+    expect(browser?.description).toContain("web pages");
+    expect(PluginRegistrySnapshot.safeParse(svc.snapshot()).success).toBe(true);
+  });
+
+  it("BD-7: a manifest with no description gives a row with none, and an invalid one's row carries none", async () => {
+    const valid = newService({ bundled: [scenario("ok")], devLinked: [] });
+    await valid.refresh();
+    expect(valid.get("vibefield.fixture.alpha")).not.toHaveProperty("description");
+    // an invalid manifest's words are not the row's: its title is kept, sanitized, and nothing more
+    const root = mkdtempSync(join(tmpdir(), "plugreg-description-"));
+    cleanup.push(() => rmSync(root, { recursive: true, force: true }));
+    writePluginDir(root, "bad-entries", {
+      ...validManifest("vibefield.fixture.baddesc"),
+      description: "Words an invalid manifest says",
+      entries: { renderer: 7 },
+    });
+    const invalid = newService({ bundled: [root], devLinked: [] });
+    await invalid.refresh();
+    const row = invalid.get("vibefield.fixture.baddesc");
+    expect(row?.state).toBe("invalid");
+    expect(row).not.toHaveProperty("description");
+  });
 });
 
 describe("PluginRegistryService — snapshot sanitization", () => {

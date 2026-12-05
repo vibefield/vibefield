@@ -6,6 +6,7 @@ import {
   BehaviorContribution,
   CommandContribution,
   ObjectContribution,
+  PLUGIN_LIMITS,
   PluginCapabilityContribution,
   PluginId,
   SettingsContribution,
@@ -143,6 +144,10 @@ export const PluginRecord = z
     id: PluginId,
     version: SemverString,
     title: z.string().min(1),
+    /** BD-7 (2026-12-05): the manifest's own description, as `title` is the manifest's: public words the window
+     * reads (the pegboard's search finds a plugin's objects by them). A valid manifest's alone: an invalid one's row
+     * carries none. Tolerant: a value this build cannot read is absent, never a refused row. */
+    description: z.string().max(PLUGIN_LIMITS.TEXT_MAX).optional().catch(undefined),
     source: PluginSource,
     /** sha256 of the canonical manifest JSON — the §9.2 identity. */
     manifestHash: z.string().regex(/^sha256:[0-9a-f]{64}$/),

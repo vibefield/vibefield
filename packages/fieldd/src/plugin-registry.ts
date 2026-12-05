@@ -842,6 +842,9 @@ export class PluginRegistryService extends EventEmitter {
       id: m.id,
       version: m.version,
       title: m.title,
+      // BD-7 (2026-12-05): the manifest's own description, public as its title is (the pegboard's search reads it);
+      // an invalid manifest's row (above) carries none
+      ...(m.description !== undefined ? { description: m.description } : {}),
       source,
       manifestHash: hash,
       installRevision: hash.slice(7, 19),
