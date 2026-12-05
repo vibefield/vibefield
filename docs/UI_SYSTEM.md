@@ -357,12 +357,16 @@ The catalog currently mounts these shipping views directly:
   calendar (‹ › · today · the pen, "September") and the example clock (its own five drawings, its
   time) — the held object's stand-in in the reading fit's band (116 under the top, 100 over the
   foot); its cells read by the product's own model (`handCells`)
-- the pegboard's chrome (DK-13): `PegboardView` over a fixture tray — a plain board standing in where
-  the desk draws its own drawer behind the line — a plate per state: out (All), a category chosen,
-  the filters past the band's width (the end where more lies fading), rising at 80 % of the slide
-  (fading in), and a specimen in the keyboard's focus (ringed); the filters placed and filled by
-  the product's own model (`placeFilters`, `filterOptions`); and the line's create in hand, faint,
-  "Put it down first"
+- the pegboard's chrome (DK-13; redrawn at BD-2…BD-6, 2026-12-05): `PegboardView` over a fixture
+  tray — a plain board in the wood's colour standing in where the desk draws its own drawer behind
+  the line, edge to edge — a plate per state: out (All, the field at rest), a category chosen, the
+  filters past the band's room (the end where more lies fading), rising at 80 % of the slide (fading
+  in), a specimen in the keyboard's focus (ringed, its name chip under the ring), a word typed (the
+  matches laid, the best ringed and named, no filter chosen), an empty search (its sentence and
+  offer on the empty face) and a plate by night (a `.dark` plate, whatever the page's theme); the
+  band, the empty words and the chip placed by the product's own model (`placeBand`, `placeEmpty`,
+  `chipUnderFit`, `filterOptions`), the stand-ins searched by its own match (`searchBoard`); and
+  the line's create in hand, faint, "Put it down first"
 - Make a card (CS-D11 A; it was Copy, HN-3, which replaced Send to…, DK-14): the selection bar's
   Make a card on the shipping `SelectionBarView` (its plates read the product's model), and the
   cards it deals — a note's words as a text card, two objects as a picture card — on the shipping

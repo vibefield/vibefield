@@ -13,37 +13,37 @@ import {
 } from "../src/testing/smoke-pegboard";
 
 const drawer = { x: 30, y: 419, w: 1120, p: 1, header: { y: 420.5, h: 48 } };
-/** The track where the canon puts it: centred on the drawer, its top 6 under the band's (36 in the 48). */
+/** The filters' row where the canon puts it (BD-2): centred on the drawer, 32 tall centred in the band's 48. */
 const track = (w = 382, dx = 0, dy = 0) => ({
   x0: 590 - w / 2 + dx,
-  y0: 426.5 + dy,
+  y0: 428.5 + dy,
   x1: 590 + w / 2 + dx,
-  y1: 462.5 + dy,
+  y1: 460.5 + dy,
 });
-const segment = (h = 30) => ({ x0: 0, y0: 0, x1: 60, y1: h });
+const segment = (h = 32) => ({ x0: 0, y0: 0, x1: 60, y1: h });
 
-describe("the filters' place (§8)", () => {
+describe("the filters' place (§8; BD-2)", () => {
   it("passes the canon's place", () => {
     expect(judgeFiltersPlace(drawer, track(), [segment(), segment()])).toEqual([]);
-    expect(BOARD_PLACE).toEqual({ foot: 4, inset: 12, track: 36, segment: 30 });
+    expect(BOARD_PLACE).toEqual({ foot: 4, end: 28, track: 32, segment: 32 });
   });
 
-  it("names a track off the drawer's centre, out of the band, the wrong height, or a segment not 30", () => {
+  it("names a row off the drawer's centre, past the band's ends, the wrong height, or a segment not 32", () => {
     expect(judgeFiltersPlace(drawer, track(382, 12), [])).toEqual([
       "the filters' centre is 602, not the drawer's 590",
     ]);
     expect(judgeFiltersPlace(drawer, track(382, 0, 9), [])).toEqual([
-      "the track's top is 435.5, not 426.5 (centred in the header band)",
-      "the track's foot 471.5 leaves the header band",
+      "the track's top is 437.5, not 428.5 (centred in the header band)",
+      "the track's foot 469.5 leaves the header band",
     ]);
     expect(judgeFiltersPlace(drawer, track(1110), [])).toEqual([
-      "the filters leave the 12 in from the band's sides (35…1145)",
+      "the filters leave the band's ends, 28 in from the board's (35…1145)",
     ]);
-    expect(judgeFiltersPlace(drawer, { ...track(), y1: 466.5 }, [])).toEqual([
-      "the track is 40 tall, not 36",
+    expect(judgeFiltersPlace(drawer, { ...track(), y1: 468.5 }, [])).toEqual([
+      "the track is 40 tall, not 32",
     ]);
-    expect(judgeFiltersPlace(drawer, track(), [segment(34)])).toEqual([
-      "a segment is 34 tall, not 30",
+    expect(judgeFiltersPlace(drawer, track(), [segment(36)])).toEqual([
+      "a segment is 36 tall, not 32",
     ]);
     expect(judgeFiltersPlace(null, track(), [])).toEqual(["the tray drew no drawer"]);
     expect(judgeFiltersPlace(drawer, null, [])).toEqual(["no filters were drawn"]);

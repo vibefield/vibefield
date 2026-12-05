@@ -3,24 +3,24 @@
 // frame's second popup"). Read back off the DOM the chrome drew and off the desk's door
 // (`window.__vfDesk`: the tray's anchor, ICE's focus, the census), as DK-13's rows are
 // (smoke-pegboard.ts):
-//   MORE — smoke:canvas, after DK-13. The board raised by the create, the pill at its foot is
-//          drawn whole: 32 tall, corners 16, centred on the filters' centre line (the drawer's),
-//          its foot 100 above the window's (the reserve a held object keeps there, §10's
-//          88 + 12). Tab from the board reaches it, the third stop; ↵ on it opens the Plugins
-//          popup on Discover and the board folds; a press on it does the same from a chosen
-//          category. With no plugin list (smoke:canvas configures none) Discover says "Nothing
-//          to discover yet". It steps aside while an object is in hand: read mid-take where
-//          the board still stands; when no take holds the board out, the row says so and
-//          judges nothing there (not traced: whether ICE keeps the drawer drawn under a take's
-//          drag before its release). Until MK-4d draws the pill, MORE is one red that names
-//          the slice it waits on (MORE_WAITS) and reads no further: with no pill, Tab, ↵ and a
-//          press would land on whatever else holds the focus.
+//   MORE — smoke:canvas, after DK-13. The board raised by the create, More in Plugins is drawn
+//          whole at its header band's right end (BD-2, 2026-12-05; BD-D5 (a)): 32 tall, its right
+//          edge 28 in from the board's, its centre on the band's centre line, wearing `plugin`
+//          and a chevron. ⇧Tab from the board reaches it, the stop before the board's; ↵ on it
+//          opens the Plugins popup on Discover and the board folds; a press on it does the same
+//          from a chosen category. With no plugin list (smoke:canvas configures none) Discover
+//          says "Nothing to discover yet". If it is not drawn, MORE is one red and reads no
+//          further: with none, ⇧Tab, ↵ and a press would land on whatever else holds the focus.
+//          *Before BD-2 it was a glass pill at the board's foot, 32 tall, corners 16, its foot
+//          100 above the window's, the third stop of Tab, stepping aside while an object was in
+//          hand; the IN HAND part that read the step aside mid-take retired with it, for More
+//          no longer steps aside.*
 //   RISE — smoke:market, after an install (MK-D8's fallback B, MK-E2). The page's Show on the
 //          pegboard ("Show them on the pegboard" for a set of more) folds the popup, and the
 //          board rises on the set's first category with its first object ICE's focus
 //          (`anchor.focused`) and ringed, the board holding the keyboard; ↵ lays it. Over
 //          Godview the frame goes to Canvas first (MK-E14).
-// Words are §9's ("The plugins' words"). The pill and every act are found by their words,
+// Words are §9's ("The plugins' words"). More in Plugins and every act are found by their words,
 // never by a class, so the rows read what a person reads. Every press is `sendInputEvent`, and
 // no window is made the key window (smoke-window.test.ts).
 
@@ -42,14 +42,13 @@ export interface Rect {
   readonly y1: number;
 }
 
-/** §8 "The pegboard", More in Plugins…: the pill's own numbers. */
-export const PILL = {
-  /** "More in Plugins…" (§9 "The doors") */
-  words: "More in Plugins…",
+/** §8 "The pegboard", More in Plugins… (BD-D5 (a)): at the header band's right end. */
+export const MORE = {
+  /** "More in Plugins", its chevron standing for the "…" (§9 "The doors"; "The '…'", as amended) */
+  words: "More in Plugins",
   height: 32,
-  radius: 16,
-  /** its foot above the window's foot: the line's 88 + 12 (§10; `DESK_HOLD.band`) */
-  foot: 100,
+  /** its right edge at the band's right end, 28 in from the board's */
+  end: 28,
 } as const;
 
 /** §9 "Installing, and after": the act after an install, for a set of one and of more. */
@@ -68,49 +67,38 @@ export interface DrawerAt {
   readonly x: number;
   readonly w: number;
   readonly p: number;
+  readonly header: { readonly y: number; readonly h: number };
 }
 
-/** Is the pill where §8 puts it, with its own size and corners? What is wrong, in words. */
-export function judgePill(
-  pill: { readonly rect: Rect; readonly radius: string } | null,
-  drawer: DrawerAt | null,
-  view: { readonly height: number },
-): string[] {
+/** Is More in Plugins where §8 puts it (BD-2)? At the header band's right end — its right edge 28 in from the board's —
+ * on the band's centre line, 32 tall. What is wrong, in words. */
+export function judgeMore(more: { readonly rect: Rect } | null, drawer: DrawerAt | null): string[] {
   if (drawer === null) return ["the tray drew no drawer"];
-  if (pill === null) return [`no "${PILL.words}" stood at the board's foot`];
+  if (more === null) return [`no "${MORE.words}" stood at the header band's right end`];
   const problems: string[] = [];
-  const { rect } = pill;
-  if (!near(rect.y1 - rect.y0, PILL.height, 1))
-    problems.push(`the pill is ${rect.y1 - rect.y0} tall, not ${PILL.height}`);
-  const centre = drawer.x + drawer.w / 2;
-  if (!near((rect.x0 + rect.x1) / 2, centre))
-    problems.push(`the pill's centre is ${(rect.x0 + rect.x1) / 2}, not the drawer's ${centre}`);
-  const foot = view.height - PILL.foot;
-  if (!near(rect.y1, foot, 1))
+  const { rect } = more;
+  if (!near(rect.y1 - rect.y0, MORE.height, 1))
+    problems.push(`More in Plugins is ${rect.y1 - rect.y0} tall, not ${MORE.height}`);
+  const end = drawer.x + drawer.w - MORE.end;
+  if (!near(rect.x1, end))
     problems.push(
-      `the pill's foot is at ${rect.y1}, not ${foot} (${PILL.foot} above the window's)`,
+      `More in Plugins ends at ${rect.x1}, not ${end} (${MORE.end} in from the board's end)`,
     );
-  if (pill.radius !== `${PILL.radius}px`)
-    problems.push(`the pill's corners are ${pill.radius}, not ${PILL.radius}px`);
+  const line = drawer.header.y + drawer.header.h / 2;
+  if (!near((rect.y0 + rect.y1) / 2, line, 1))
+    problems.push(
+      `More in Plugins' centre line is at ${(rect.y0 + rect.y1) / 2}, not the band's ${line}`,
+    );
   return problems;
 }
 
-/** A7 — MORE's tag while no pill stands at the board's foot: its red names the slice it waits on,
- * as smoke:market's waiting rows name theirs (`MarketRow.needs`). */
-export const MORE_WAITS = "MORE (waits on MK-4d's pill)";
-
-/** PLACE: the pill's place, size and corners, shown and wearing its glyph, each red tagged MORE,
- * or MORE_WAITS while no pill is drawn over a drawn drawer. */
-export function judgePlace(
-  pill: PillSeen | null,
-  drawer: DrawerAt | null,
-  view: { readonly height: number },
-): string[] {
-  const tag = pill === null && drawer !== null ? MORE_WAITS : "MORE";
-  const problems = judgePill(pill, drawer, view).map((p) => `${tag}: ${p}`);
-  if (pill === null) return problems;
-  if (!pill.shown) problems.push("MORE: the pill stood hidden with the board out");
-  if (!pill.glyph) problems.push("MORE: the pill wears no `plugin` glyph");
+/** PLACE: More in Plugins' place and size, shown and wearing its two glyphs, each red tagged MORE. */
+export function judgePlace(more: MoreSeen | null, drawer: DrawerAt | null): string[] {
+  const problems = judgeMore(more, drawer).map((p) => `MORE: ${p}`);
+  if (more === null) return problems;
+  if (!more.shown) problems.push("MORE: More in Plugins stood hidden with the board out");
+  if (!more.glyph) problems.push("MORE: More in Plugins wears no `plugin` glyph");
+  if (!more.chevron) problems.push('MORE: More in Plugins wears no chevron for its "…"');
   return problems;
 }
 
@@ -280,32 +268,38 @@ export function wordsAt(scope: string, words: readonly string[]): string {
   })()`;
 }
 
-/** The pill as drawn, found by its words inside the pegboard; null while none shows. */
-const PILL_READ = `(() => {
+/** More in Plugins as drawn, found by its words inside the pegboard; null while none shows. Shown is read up its
+ * band (the band fades with the slide), its own box and its own visibility. */
+const MORE_READ = `(() => {
   const board = document.querySelector(".vf-pegboard");
   if (board === null) return null;
-  const words = ${JSON.stringify(PILL.words)};
-  const pill = [...board.querySelectorAll("button")].find(
+  const words = ${JSON.stringify(MORE.words)};
+  const more = [...board.querySelectorAll("button")].find(
     (b) => (b.textContent ?? "").replace(/\\s+/gu, " ").trim() === words,
   );
-  if (pill === undefined) return null;
-  const style = getComputedStyle(pill);
-  const r = pill.getBoundingClientRect();
+  if (more === undefined) return null;
+  const style = getComputedStyle(more);
+  const band = more.closest(".vf-pegboard-band");
+  const bandStyle = band === null ? null : getComputedStyle(band);
+  const r = more.getBoundingClientRect();
   return {
     rect: { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom },
-    radius: style.borderTopLeftRadius,
-    shown: style.visibility !== "hidden" && Number(style.opacity) > 0.01 && r.height > 0,
-    focused: document.activeElement === pill,
-    glyph: pill.querySelector('[data-glyph="plugin"]') !== null,
+    shown:
+      style.visibility !== "hidden" &&
+      (bandStyle === null || Number(bandStyle.opacity) > 0.01) &&
+      r.height > 0,
+    focused: document.activeElement === more,
+    glyph: more.querySelector('[data-glyph="plugin"]') !== null,
+    chevron: more.querySelector('[data-glyph="chevron"]') !== null,
   };
 })()`;
 
-export interface PillSeen {
+export interface MoreSeen {
   readonly rect: Rect;
-  readonly radius: string;
   readonly shown: boolean;
   readonly focused: boolean;
   readonly glyph: boolean;
+  readonly chevron: boolean;
 }
 
 /** The popup as MORE reads it: open, its chosen tab, its body's words. */
@@ -327,7 +321,7 @@ interface PopupBrief {
 }
 
 const BOARD_OPEN = "globalThis.__vfDesk.pegboard()?.anchor.open === true";
-/** The board out and its slide done (the drawer whole): its filters and its pill take a press only
+/** The board out and its slide done (the drawer whole): its filters and More in Plugins take a press only
  * then (smoke:market's CARRY waits on it too, item 433). */
 export const BOARD_SETTLED = `(() => {
   const b = globalThis.__vfDesk.pegboard();
@@ -355,38 +349,6 @@ const BOARD_FACTS = `(() => {
   });
 })()`;
 
-/** The first specimen's centre and a drop where nothing picks, both in the window's px: the desk's
- * door says them in the desk's own, which starts at the desk element's corner (smoke-desk-rig.ts's
- * TAKE does the same sum). The drop is sought above the board's half. */
-const TAKE_AT = `(() => {
-  const d = globalThis.__vfDesk;
-  const s = d.pegboard()?.specimens?.[0];
-  const el = document.querySelector("[data-desk]");
-  if (s === undefined || el === null) return null;
-  const desk = el.getBoundingClientRect();
-  for (let y = 140; y < desk.height / 2; y += 24) {
-    for (let x = 80; x < desk.width - 80; x += 24) {
-      if (d.pick({ x, y }) !== null) continue;
-      const under = document.elementFromPoint(desk.left + x, desk.top + y);
-      if (under === null || !el.contains(under)) continue;
-      return {
-        type: s.type,
-        from: {
-          x: Math.round(desk.left + (s.object.x0 + s.object.x1) / 2),
-          y: Math.round(desk.top + (s.object.y0 + s.object.y1) / 2),
-        },
-        to: { x: Math.round(desk.left + x), y: Math.round(desk.top + y) },
-      };
-    }
-  }
-  return null;
-})()`;
-
-const IN_HAND = `(() => {
-  const a = globalThis.__vfDesk.pegboard()?.anchor;
-  return { held: a?.held === true, drawer: a?.open === true && a?.drawer != null, pill: ${PILL_READ} };
-})()`;
-
 export interface MoreRowsDriver {
   readonly win: BrowserWindow;
   readonly shotDir: string | undefined;
@@ -399,9 +361,9 @@ export async function moreRows(d: MoreRowsDriver): Promise<string[]> {
   const { js, until, key } = hands;
   const problems: string[] = [];
   // MK-6 (2026-11-21): the part running now, said in a wait's words when it runs out, so a red names
-  // which of the four board openings it was (PLACE, TAB, PRESS, IN HAND)
+  // which of the board openings it was (PLACE, TAB, PRESS)
   let part = "PLACE";
-  const pill = (): Promise<PillSeen | null> => js<PillSeen | null>(PILL_READ);
+  const more = (): Promise<MoreSeen | null> => js<MoreSeen | null>(MORE_READ);
   const settled = async (): Promise<void> => {
     try {
       await until(`the board out (${part})`, 5_000, BOARD_OPEN);
@@ -410,7 +372,7 @@ export async function moreRows(d: MoreRowsDriver): Promise<string[]> {
       const facts = await js<string>(BOARD_FACTS).catch(() => "unread");
       throw new Error(`${error instanceof Error ? error.message : String(error)} (board ${facts})`);
     }
-    await sleep(350); // the filters' fade, the thumb's 300 ms
+    await sleep(350); // the band's fade, the bar's 240 ms
   };
   const theme = async (name: "light" | "dark"): Promise<void> => {
     await js(`globalThis.vibefield.theme.set(${JSON.stringify(name)})`);
@@ -420,14 +382,14 @@ export async function moreRows(d: MoreRowsDriver): Promise<string[]> {
       `globalThis.__vfDesk.theme() === ${JSON.stringify(name)}`,
     );
   };
-  /** Plugins opened from the pill: open on Discover, the board folded, its words for no list */
+  /** Plugins opened from More in Plugins: open on Discover, the board folded, its words for no list */
   const opened = async (how: string): Promise<PopupBrief> => {
     let seen: PopupBrief = { open: false, tab: null, body: "" };
     try {
-      await until(`Plugins open from the pill's ${how}`, 5_000, POPUP_OPEN);
+      await until(`Plugins open from More's ${how}`, 5_000, POPUP_OPEN);
       // an opening's first read says "Reading the plugin list…" until fieldd answers, so the body is
       // judged once the read has answered, never on the popup's first frame (item 650, 2026-11-21)
-      await until(`Plugins' read answered after the pill's ${how}`, 10_000, BODY_READ);
+      await until(`Plugins' read answered after More's ${how}`, 10_000, BODY_READ);
       seen = await js<PopupBrief>(POPUP_BRIEF);
     } catch (error) {
       problems.push(`MORE: ${error instanceof Error ? error.message : String(error)}`);
@@ -445,9 +407,9 @@ export async function moreRows(d: MoreRowsDriver): Promise<string[]> {
       return seen;
     }
     if (seen.tab !== "Discover")
-      problems.push(`MORE: the pill's ${how} opened Plugins on ${seen.tab}, not Discover`);
+      problems.push(`MORE: More's ${how} opened Plugins on ${seen.tab}, not Discover`);
     if (!(await js<boolean>(BOARD_SHUT)))
-      problems.push(`MORE: the board did not fold as the pill's ${how} opened Plugins`);
+      problems.push(`MORE: the board did not fold as More's ${how} opened Plugins`);
     if (!seen.body.includes(NOTHING_TO_DISCOVER))
       problems.push(`MORE: with no plugin list Discover said "${seen.body.slice(0, 120)}"`);
     await key("Escape");
@@ -457,23 +419,17 @@ export async function moreRows(d: MoreRowsDriver): Promise<string[]> {
 
   // A wait run out in a part keeps the problems the parts before it found (MK-6, 2026-11-21)
   try {
-    // ── PLACE: the board raised by the create, the pill read whole at its foot ───────────────────
+    // ── PLACE: the board raised by the create, More in Plugins read whole at its band's right end ───
     await hands.pressAt(".vf-line-create");
     await settled();
-    const drawn = await pill();
+    const drawn = await more();
     const anchor = await js<{ drawer: DrawerAt | null }>("globalThis.__vfDesk.pegboard().anchor");
-    const view = await js<{ width: number; height: number }>(
-      "({ width: innerWidth, height: innerHeight })",
-    );
-    problems.push(...judgePlace(drawn, anchor.drawer, view));
-    d.say(
-      `SMOKE_CANVAS_MORE_PLACE ${JSON.stringify({ pill: drawn, drawer: anchor.drawer, view })}`,
-    );
+    problems.push(...judgePlace(drawn, anchor.drawer));
+    d.say(`SMOKE_CANVAS_MORE_PLACE ${JSON.stringify({ more: drawn, drawer: anchor.drawer })}`);
     if (drawn === null) {
-      // A7 — no pill until MK-4d draws it: Tab, ↵ and a press would land on whatever else holds
-      // the focus, so MORE stops at its one red, which names the slice it waits on
+      // with no More in Plugins, ⇧Tab, ↵ and a press would land on whatever else holds the focus: MORE stops at its red
       d.say(
-        "SMOKE_CANVAS_MORE_WAITS MK-4d: no pill at the board's foot, so Tab, ↵, the press and the step aside were not read",
+        "SMOKE_CANVAS_MORE_STOP no More in Plugins in the band, so ⇧Tab, ↵ and the press were not read",
       );
       await key("Escape");
       await until("the board shut", 5_000, BOARD_SHUT);
@@ -486,7 +442,7 @@ export async function moreRows(d: MoreRowsDriver): Promise<string[]> {
     await key("Escape");
     await until("the board shut", 5_000, BOARD_SHUT);
 
-    // ── TAB + ↵: B raises the board with the keyboard; Tab reaches the pill, the third stop ───────
+    // ── TAB + ↵: B raises the board with the keyboard; ⇧Tab reaches More, the stop before the board's ──
     part = "TAB";
     await key("B", [], true);
     await settled();
@@ -495,11 +451,12 @@ export async function moreRows(d: MoreRowsDriver): Promise<string[]> {
       5_000,
       `document.activeElement?.classList.contains("vf-pegboard-board") === true`,
     );
-    await key("Tab");
-    const tabbed = await pill();
-    if (tabbed?.focused !== true) problems.push("MORE: Tab from the board did not reach the pill");
+    await key("Tab", ["shift"]);
+    const tabbed = await more();
+    if (tabbed?.focused !== true)
+      problems.push("MORE: ⇧Tab from the board did not reach More in Plugins");
     // ↵ as a person's Enter reaches a focused button: its key down, its character and its key up. A
-    // key down alone is no press to a button (the browser clicks one on the character), so the pill
+    // key down alone is no press to a button (the browser clicks one on the character), so More
     // took none and Plugins never opened (item 649, 2026-11-21)
     d.win.webContents.sendInputEvent({ type: "keyDown", keyCode: "Return" });
     d.win.webContents.sendInputEvent({ type: "char", keyCode: "\r" });
@@ -507,7 +464,7 @@ export async function moreRows(d: MoreRowsDriver): Promise<string[]> {
     await sleep(80);
     const keyed = await opened("↵");
 
-    // ── PRESS from a chosen category: the board on Surfaces, the pill pressed ───────────────────
+    // ── PRESS from a chosen category: the board on Surfaces, More in Plugins pressed ────────────
     part = "PRESS";
     await hands.pressAt(".vf-line-create");
     await settled();
@@ -518,66 +475,10 @@ export async function moreRows(d: MoreRowsDriver): Promise<string[]> {
       `globalThis.__vfDesk.pegboard()?.anchor.category === "surfaces"`,
     );
     let clicked: PopupBrief | null = null;
-    if (await hands.pressWords(".vf-pegboard", [PILL.words])) clicked = await opened("press");
-    else problems.push("MORE: no pill to press on Surfaces");
-
-    // ── IN HAND: mid-take, where the board still stands, the pill steps aside ───────────────────
-    part = "IN HAND";
-    // A specimen pressed where the desk draws it and dragged up; read before the release, then
-    // dropped where nothing picks and taken back by ⌘Z.
-    await hands.pressAt(".vf-line-create");
-    await settled();
-    const take = await js<{ type: string; from: Point; to: Point } | null>(TAKE_AT);
-    let inHand: { held: boolean; drawer: boolean; pill: PillSeen | null } | null = null;
-    if (take === null)
-      problems.push("MORE: the board hung no specimen to take, or the desk no place to drop it");
-    else {
-      const census0 = await js<Record<string, number>>("globalThis.__vfDesk.census()");
-      const move = (x: number, y: number): void =>
-        d.win.webContents.sendInputEvent({ type: "mouseMove", x: Math.round(x), y: Math.round(y) });
-      move(take.from.x, take.from.y);
-      await sleep(40);
-      d.win.webContents.sendInputEvent({
-        type: "mouseDown",
-        x: take.from.x,
-        y: take.from.y,
-        button: "left",
-        clickCount: 1,
-      });
-      // up off the board, a third of the way, then read: the board may still stand with it in hand
-      for (let step = 1; step <= 6; step += 1) {
-        await sleep(16);
-        move(take.from.x, take.from.y - ((take.from.y - take.to.y) * step) / 18);
-      }
-      inHand = await js<{ held: boolean; drawer: boolean; pill: PillSeen | null }>(IN_HAND);
-      for (let step = 1; step <= 12; step += 1) {
-        await sleep(16);
-        move(
-          take.from.x + ((take.to.x - take.from.x) * step) / 12,
-          take.from.y + ((take.to.y - take.from.y) * step) / 12,
-        );
-      }
-      d.win.webContents.sendInputEvent({
-        type: "mouseUp",
-        x: take.to.x,
-        y: take.to.y,
-        button: "left",
-        clickCount: 1,
-      });
-      await sleep(400);
-      const census1 = await js<Record<string, number>>("globalThis.__vfDesk.census()");
-      if ((census1[take.type] ?? 0) > (census0[take.type] ?? 0)) await hands.chord("z");
-      if (inHand.held && inHand.drawer && inHand.pill?.shown === true)
-        problems.push("MORE: the pill stood while an object was in hand");
-      if (!inHand.held || !inHand.drawer)
-        d.say(
-          `SMOKE_CANVAS_MORE_SKIP in hand: no take held the board out to read (held ${inHand.held}, drawer ${inHand.drawer}); the step-aside is MK-4d's unit row's`,
-        );
-      await key("Escape");
-      await key("Escape");
-    }
+    if (await hands.pressWords(".vf-pegboard", [MORE.words])) clicked = await opened("press");
+    else problems.push("MORE: no More in Plugins to press on Surfaces");
     d.say(
-      `SMOKE_CANVAS_MORE ${JSON.stringify({ tabbed: tabbed?.focused ?? null, keyed, clicked, inHand })}`,
+      `SMOKE_CANVAS_MORE ${JSON.stringify({ tabbed: tabbed?.focused ?? null, keyed, clicked })}`,
     );
   } catch (error) {
     problems.push(`MORE (${part}): ${error instanceof Error ? error.message : String(error)}`);

@@ -1,11 +1,15 @@
-import { type ReactElement, useLayoutEffect, useRef, useState } from "react";
+import { type ReactElement, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type BoardItem, searchBoard, searchWords } from "../field/desk/pegboard/board-search";
 import { PegboardView } from "../field/desk/pegboard/PegboardView";
 import {
+  chipUnderFit,
   type DrawnDrawer,
   filterOptions,
   placeBand,
+  placeEmpty,
   type ScreenRect,
 } from "../field/desk/pegboard/pegboard-model";
+import { foundWords, nothingWords } from "../field/desk/pegboard/pegboard-words";
 
 // THE PEGBOARD'S CHROME IN THE CATALOG (DK-13; DESIGN.md §8 "The pegboard — Objects, behind the line"; UI_SYSTEM's
 // catalog fidelity): the shipping view (`PegboardView`) over a fixture TRAY — the drawer where the desk would draw it,
@@ -13,7 +17,9 @@ import {
 // `filterOptions`). The board itself is the desk's, drawn on the GPU behind the line; here a plain stand-in in the
 // wood's colour (`--vf-board-wood`) shows where it lies, edge to edge (BD-D3 (a)), as the selection bar's plates stand
 // an object in for the desk's (DK-11). BD-2 (2026-12-05): the band carved into it — the field at rest, the filters with
-// their brass bar, More in Plugins… at its right end.
+// their brass bar, More in Plugins… at its right end. BD-6: the search over the fixture's objects by the product's own
+// match (`searchBoard`), its matches laid together, the best ringed with its name chip (`chipUnderFit`); an empty
+// search's words on the face (`placeEmpty`), the fixture's board standing empty as I64's will; and a plate by night.
 
 /** The categories the first board's lay offers: VibeField's comment pad, ICE's six built-ins, the example clock. */
 const CATEGORIES = [
@@ -29,19 +35,34 @@ export const PEGBOARD_STATES = [
   "Past the band's room — the far end fading",
   "Rising — 80 % of the slide",
   "A specimen in the keyboard's focus",
+  "A word typed — no",
+  "An empty search — synth",
+  "By night — Paper chosen",
 ] as const;
 export type PegboardState = (typeof PEGBOARD_STATES)[number];
 
-/** A plate the default window's band fits in: the field in use, the five filters and More in Plugins… side by side. */
-const PLATE = { width: 960, height: 300 } as const;
+/** A plate the catalog's column holds whole (840 of a 1200 page's 842): the field in use, the five filters and More in
+ * Plugins… side by side in its band. */
+const PLATE = { width: 840, height: 300 } as const;
+
+/** A stand-in specimen: where the board would draw it (screen rect in the plate), its name and its category. */
+type StandIn = ScreenRect & {
+  readonly type: string;
+  readonly label: string;
+  readonly category: string;
+};
 
 interface BoardFixture {
   readonly width: number;
   readonly drawer: DrawnDrawer & { readonly h: number };
   readonly category: string;
   /** stand-in specimens on the board (screen rects in the plate) */
-  readonly specimens: readonly (ScreenRect & { readonly type: string; readonly label: string })[];
+  readonly specimens: readonly StandIn[];
   readonly focused: string | null;
+  /** words in the field as the plate opens */
+  readonly query?: string;
+  /** drawn by night whatever the page's theme */
+  readonly night?: boolean;
 }
 
 /** The drawer out at slide `p` in a plate `width` wide: the board edge to edge, 220 tall, its foot flush with the
@@ -52,37 +73,56 @@ const drawerAt = (p: number, width: number = PLATE.width): BoardFixture["drawer"
   return { x: 0, y, w: width, h, p, header: { y, h: 48 } };
 };
 
-const SPECIMENS = (drawer: BoardFixture["drawer"]): BoardFixture["specimens"] => {
+/** The objects the fixture board hangs: their names, categories and sizes, in the lay's order. */
+const HUNG = [
+  {
+    type: "vibefield.comment-pad",
+    label: "Comment pad",
+    category: "comments",
+    w: 70,
+    h: 90,
+    dy: 0,
+  },
+  { type: "desk.note", label: "Note", category: "paper", w: 80, h: 80, dy: 0 },
+  { type: "desk.notebook", label: "Notebook", category: "paper", w: 90, h: 110, dy: 0 },
+  { type: "desk.photo", label: "Print", category: "paper", w: 110, h: 76, dy: 6 },
+] as const;
+
+/** Stand-ins for `types` (the lay's order), laid together from the board's left as its lay lays them, 30 apart. */
+const layOut = (drawer: BoardFixture["drawer"], types: readonly string[]): StandIn[] => {
   const top = drawer.header.y + drawer.header.h + 34;
-  const left = drawer.x + (drawer.w - 520) / 2;
-  return [
-    {
-      type: "vibefield.comment-pad",
-      label: "Comment pad",
-      x0: left + 34,
-      y0: top,
-      x1: left + 104,
-      y1: top + 90,
-    },
-    { type: "desk.note", label: "Note", x0: left + 134, y0: top, x1: left + 214, y1: top + 80 },
-    {
-      type: "desk.photo",
-      label: "Print",
-      x0: left + 244,
-      y0: top + 6,
-      x1: left + 354,
-      y1: top + 82,
-    },
-    {
-      type: "desk.notebook",
-      label: "Notebook",
-      x0: left + 384,
-      y0: top,
-      x1: left + 474,
-      y1: top + 110,
-    },
-  ];
+  let x = drawer.x + (drawer.w - 520) / 2 + 34;
+  return HUNG.filter((h) => types.includes(h.type)).map((h) => {
+    const at = x;
+    x += h.w + 30;
+    return {
+      type: h.type,
+      label: h.label,
+      category: h.category,
+      x0: at,
+      y0: top + h.dy,
+      x1: at + h.w,
+      y1: top + h.dy + h.h,
+    };
+  });
 };
+
+const SPECIMENS = (drawer: BoardFixture["drawer"]): StandIn[] =>
+  layOut(
+    drawer,
+    HUNG.map((h) => h.type),
+  );
+
+/** What the product's match reads of a stand-in: ICE's own objects and the comment pad, no plugin words. */
+const itemOf = (s: StandIn): BoardItem => ({
+  type: s.type,
+  hang: { w: s.x1 - s.x0, h: s.y1 - s.y0, pegs: [[0, 0]], accessory: "hook" },
+  category: s.category,
+  label: s.label,
+  categoryLabel: CATEGORIES.find((c) => c.id === s.category)?.label ?? s.category,
+  plugin: "",
+  about: [],
+});
 
 const FIXTURES: Record<PegboardState, () => BoardFixture> = {
   "Out — All": () => {
@@ -123,24 +163,79 @@ const FIXTURES: Record<PegboardState, () => BoardFixture> = {
       focused: "desk.note",
     };
   },
+  "A word typed — no": () => {
+    const drawer = drawerAt(1);
+    return {
+      width: PLATE.width,
+      drawer,
+      category: "",
+      specimens: SPECIMENS(drawer),
+      focused: null,
+      query: "no",
+    };
+  },
+  "An empty search — synth": () => {
+    const drawer = drawerAt(1);
+    return {
+      width: PLATE.width,
+      drawer,
+      category: "",
+      specimens: SPECIMENS(drawer),
+      focused: null,
+      query: "synth",
+    };
+  },
+  "By night — Paper chosen": () => {
+    const drawer = drawerAt(1);
+    return {
+      width: PLATE.width,
+      drawer,
+      category: "paper",
+      specimens: layOut(drawer, ["desk.note", "desk.notebook", "desk.photo"]),
+      focused: null,
+      night: true,
+    };
+  },
 };
 
-/** The board's stand-in and the shipping chrome over it, placed from a fixture drawer. */
+/**
+ * The board's stand-in and the shipping chrome over it, placed from a fixture drawer. Words in its field search the
+ * fixture's objects by the product's own match: the matches laid together, the best ringed with its name under the ring,
+ * no filter chosen; words that find nothing leave the board standing empty, its sentence and offer on the face; a
+ * filter pressed ends the search, as the board's own does.
+ */
 export function BoardStandIn({
   drawer,
   category,
   onCategory,
   specimens = [],
   focused = null,
+  initialQuery = "",
 }: {
   drawer: DrawnDrawer & { readonly h: number };
   category: string;
   onCategory: (id: string) => void;
-  specimens?: BoardFixture["specimens"];
+  specimens?: readonly StandIn[];
   focused?: string | null;
+  initialQuery?: string;
 }): ReactElement {
-  const [query, setQuery] = useState("");
-  const ring = specimens.find((s) => s.type === focused) ?? null;
+  const [query, setQuery] = useState(initialQuery);
+  const [fieldFocused, setFieldFocused] = useState(false);
+  const words = searchWords(query);
+  const searching = words !== "";
+  const matches = useMemo(
+    () => (searching ? searchBoard(query, specimens.map(itemOf)) : []),
+    [searching, query, specimens],
+  );
+  const shown = searching
+    ? layOut(
+        drawer,
+        matches.map((m) => m.type),
+      )
+    : specimens;
+  const best = searching ? (matches[0]?.type ?? null) : focused;
+  const ring = shown.find((s) => s.type === best) ?? null;
+  const nothing = searching && matches.length === 0;
   return (
     <>
       <div
@@ -148,7 +243,7 @@ export function BoardStandIn({
         style={{ left: drawer.x, top: drawer.y, width: drawer.w, height: drawer.h }}
         aria-hidden
       />
-      {specimens.map((s) => (
+      {shown.map((s) => (
         <div
           key={s.type}
           className="vf-ds-board-specimen"
@@ -159,28 +254,38 @@ export function BoardStandIn({
       <PegboardView
         open
         options={filterOptions(CATEGORIES)}
-        category={category}
-        onCategory={onCategory}
+        category={searching ? null : category}
+        onCategory={(id) => {
+          setQuery("");
+          onCategory(id);
+        }}
         band={placeBand(drawer)}
         query={query}
-        fieldInUse={query !== ""}
+        fieldInUse={fieldFocused || query !== ""}
         onQuery={setQuery}
+        onFieldFocus={() => setFieldFocused(true)}
+        onFieldBlur={() => setFieldFocused(false)}
         onClearQuery={() => setQuery("")}
-        specimens={specimens.map((s) => ({ type: s.type, label: s.label }))}
-        focused={focused}
+        specimens={shown.map((s) => ({ type: s.type, label: s.label }))}
+        focused={best}
         ring={ring}
+        said={searching ? (nothing ? nothingWords(words) : foundWords(matches.length)) : ""}
+        empty={nothing ? words : ""}
+        emptyPlace={nothing ? placeEmpty(drawer) : null}
+        chip={ring?.label ?? null}
+        chipPlace={ring === null ? null : chipUnderFit(ring)}
       />
     </>
   );
 }
 
-/** One plate: the pegboard's chrome over a fixture tray. */
+/** One plate: the pegboard's chrome over a fixture tray — by night where its fixture says, whatever the page's. */
 export function PegboardPlate({ state }: { state: PegboardState }): ReactElement {
   const fixture = FIXTURES[state]();
   const [category, setCategory] = useState(fixture.category);
   return (
     <div
-      className="vf-ds-board-plate"
+      className={fixture.night === true ? "vf-ds-board-plate dark" : "vf-ds-board-plate"}
       data-state={state}
       style={{ width: fixture.width, height: PLATE.height }}
     >
@@ -190,6 +295,7 @@ export function PegboardPlate({ state }: { state: PegboardState }): ReactElement
         onCategory={setCategory}
         specimens={fixture.specimens}
         focused={fixture.focused}
+        initialQuery={fixture.query ?? ""}
       />
       <span className="vf-ds-board-caption">{state}</span>
     </div>

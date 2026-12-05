@@ -1672,9 +1672,8 @@ export async function runSmokeCanvas(opts: {
         } catch (error) {
           problems.push(`DK-13: ${error instanceof Error ? error.message : String(error)}`);
         }
-        // MK-6: More in Plugins… at the board's foot — its place, the third stop of Tab, ↵ and a press opening the
-        // Plugins popup on Discover with the board folded, and its step aside with an object in hand
-        // (testing/smoke-more.ts)
+        // MK-6: More in Plugins… at the header band's right end since BD-2 — its place, the stop before the board's
+        // (⇧Tab), ↵ and a press opening the Plugins popup on Discover with the board folded (testing/smoke-more.ts)
         try {
           problems.push(...(await moreRows({ win, shotDir, say: (line) => console.log(line) })));
         } catch (error) {
@@ -11873,7 +11872,10 @@ export async function runSmokeGodview(opts: {
     //      presses it. ⌘T is the line's in Godview: the LINE asked the deck, the
     //      PANE never heard it (ghostty's new_tab), and the deck shows a session
     //      it did not before. Then B on the canvas with nothing focused raises
-    //      Objects behind the line, and B puts it away.
+    //      Objects behind the line; B again folds nothing and the line takes
+    //      nothing (BD-3, 2026-12-05: with the board out B is its search's,
+    //      BD-D8 (a); it put Objects away before), and the create's own press
+    //      puts it away.
     const lineKeys: Record<string, string> = {};
     const lineTaken: string[] = [];
     const hearLine = (...args: unknown[]): void => {
@@ -12057,11 +12059,45 @@ export async function runSmokeGodview(opts: {
         `${objectsNow} === "open" ? "ok" : "shut"`,
         5_000,
       );
-      const closed = waitForConsole(win, "LINE_KEY ", 10_000);
+      // B only raises (BD-D8 (a)): out, a letter is the board's search's, so B again folds nothing and the line takes
+      // nothing — an absence, watched for a while as the pane's B is (GPU-less, no board takes it either)
+      const takenBeforeAgain = lineTaken.length;
       pressKey("b");
-      const closeFacts = JSON.parse(await closed) as { outcome: string };
-      if (closeFacts.outcome !== "closed")
-        throw new Error(`B again: ${JSON.stringify(closeFacts)}`);
+      await sleep(1_500);
+      if (lineTaken.length !== takenBeforeAgain)
+        throw new Error(
+          `B again: the line took it (${lineTaken.slice(takenBeforeAgain).join(" · ")})`,
+        );
+      if ((await win.webContents.executeJavaScript(objectsNow)) !== "open")
+        throw new Error("B again put Objects away");
+      // the create's own press puts it away
+      const createAt = (await win.webContents.executeJavaScript(
+        `(() => {
+          const el = document.querySelector(".vf-line-create");
+          if (el === null) return null;
+          const r = el.getBoundingClientRect();
+          return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+        })()`,
+        true,
+      )) as { x: number; y: number } | null;
+      if (createAt === null) throw new Error("no create on the line to put Objects away");
+      win.webContents.sendInputEvent({ type: "mouseMove", x: createAt.x, y: createAt.y });
+      await sleep(40);
+      win.webContents.sendInputEvent({
+        type: "mouseDown",
+        x: createAt.x,
+        y: createAt.y,
+        button: "left",
+        clickCount: 1,
+      });
+      await sleep(50);
+      win.webContents.sendInputEvent({
+        type: "mouseUp",
+        x: createAt.x,
+        y: createAt.y,
+        button: "left",
+        clickCount: 1,
+      });
       await untilRenderer(
         win,
         "Objects put away",
@@ -12069,7 +12105,7 @@ export async function runSmokeGodview(opts: {
         5_000,
       );
       lineKeys["B on the canvas"] =
-        "nothing focused: Objects rose behind the line; B again put it away";
+        "nothing focused: Objects rose behind the line; B again folded nothing and the line took nothing (the board's search's, BD-D8); the create put it away";
       pressViewKey(win, "godview");
       await deck.until((facts) => facts.active, "⌘2 back to the deck", 30_000);
     } catch (cause) {

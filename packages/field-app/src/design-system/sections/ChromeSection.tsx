@@ -401,8 +401,12 @@ export function ChromeSection({
           band's room the filters scroll, the end where more lies fading. The band follows the
           drawer every frame of its slide and fades in over its last 40 %. From the keyboard the
           board is a stop of Tab after them: the arrows ring the specimen in focus where the desk
-          draws it, ⏎ lays it at the view's centre, Esc closes. The plates stand a plain board in
-          the wood's colour in for the desk's.
+          draws it, its name on a chip under the ring, ⏎ lays it at the view's centre, Esc closes.
+          Words in the field lay only what they find, the best ringed, no filter chosen; words that
+          find nothing leave the board empty, saying so on its face and offering Plugins on Discover
+          searching them. By night the words take the wood's moonlit inks. The plates stand a plain
+          board in the wood's colour in for the desk's, and search its stand-ins by the product's
+          own match.
         </p>
       </Specimen>
 

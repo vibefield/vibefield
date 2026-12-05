@@ -6663,7 +6663,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
 
   **The header band** (BD-D5, BD-D6) is the board's clear header (`TrayAnchor.drawer.header`, 48 tall), its centre
   line `hy`; edge to edge, its ends stand 28 in from the board's. It holds **the search field** at its left end,
-  **the filters** centred on the board's centre line and **More in Plugins…** at its right end, each carved into the
+  **the filters** centred on the board's centre line and **More in Plugins…** at its right end, at least 30 apart —
+  the filters' own gap, counted from the slot's end while the field is in use — so that past the band's room the
+  filters scroll between the two (*added 2026-12-05, BD-6:
+  seen in the catalog's narrow plate, where the filters ran into the field*), each carved into the
   wood and filled, and each VibeField's DOM over ICE's clear band (§8 "The desk's chrome", as amended): they follow
   the drawer every frame of its slide and fade in over its last 40 %. **The carving, in the DOM**: the words take the
   wood's inks (the table below: the bytes the ruled page's own renders reach) — a word **filled whole** is the names'

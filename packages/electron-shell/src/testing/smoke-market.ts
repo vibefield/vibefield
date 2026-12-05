@@ -43,6 +43,7 @@ import type { BrowserWindow } from "electron";
 import {
   BOARD_SETTLED,
   handsOver,
+  MORE,
   openInstalledPage,
   type Point,
   riseRows,
@@ -907,10 +908,12 @@ export async function marketRunRows(
       await until("the desk dressed light", 10_000, `globalThis.__vfDesk.theme() === "light"`);
     },
     // More in Plugins… opens Discover on the board's chosen category (item 433): the board raised
-    // and its slide done (its filters fade in over the slide's last 40 %, so a press before then
+    // and its slide done (its header band fades in over the slide's last 40 %, so a press before then
     // lands on the dimmed desk), then on All and then on the installed clock's category, each press
     // waited on (RISE left the board on that category, so a press on it alone would prove nothing),
-    // the pill pressed, and Discover's categories read once the read on open is done (they are
+    // More in Plugins pressed at the band's right end (BD-2, 2026-12-05; it was the pill at the
+    // board's foot, "More in Plugins…" — its chevron stands for the "…" now), and Discover's
+    // categories read once the read on open is done (they are
     // drawn from the list it holds); the set on the shelf is the clock's, with no featured row
     // (the featured set stands under All alone), and the board folded as the popup opened
     CARRY: async () => {
@@ -918,14 +921,14 @@ export async function marketRunRows(
         `globalThis.__vfDesk.pegboard()?.anchor.category === ${JSON.stringify(category)}`;
       await hands.pressAt(".vf-line-create");
       await until("the board's slide done", 10_000, BOARD_SETTLED);
-      await sleep(350); // the filters' fade, the thumb's 300 ms (MORE's settled)
+      await sleep(350); // the band's fade, the bar's 240 ms (MORE's settled)
       await hands.pressAt('.vf-pegboard-track button[data-id=""]');
       await until("the board on All", 5_000, boardOn(""));
       await hands.pressAt(`.vf-pegboard-track button[data-id="${firstObject.category}"]`);
       await until(`the board on ${firstObject.category}`, 5_000, boardOn(firstObject.category));
-      if (!(await hands.pressWords(".vf-pegboard", ["More in Plugins…"])))
-        throw new Error("no More in Plugins… at the board's foot");
-      await until("Plugins open from the pill", 5_000, POPUP_OPEN);
+      if (!(await hands.pressWords(".vf-pegboard", [MORE.words])))
+        throw new Error("no More in Plugins at the header band's right end");
+      await until("Plugins open from More in Plugins", 5_000, POPUP_OPEN);
       await until("the read on open done", 25_000, READ_DONE);
       await until("Discover's categories drawn", 5_000, `(${CATEGORY_CHOSEN}) !== null`);
       const chosen = await js<string | null>(CATEGORY_CHOSEN);
@@ -941,7 +944,7 @@ export async function marketRunRows(
       );
       if (featured) problems.push("CARRY: the featured row stood under a category");
       const folded = await js<boolean>("globalThis.__vfDesk.pegboard()?.anchor.open !== true");
-      if (!folded) problems.push("CARRY: the board did not fold as the pill opened Plugins");
+      if (!folded) problems.push("CARRY: the board did not fold as More in Plugins opened Plugins");
       facts["CARRY"] = { chosen, sets: seen.shelf.sets, featured, folded };
       await hands.shoot("mk-6-market-carry.png");
       await fold();

@@ -2529,7 +2529,7 @@ describe("UI system ownership boundaries", () => {
     const css = source("field/desk/pegboard/pegboard.css");
     // the band: the field, the filters in the middle column (on the board's centre line while both ends have room), More
     expect(css).toMatch(
-      /\.vf-pegboard-band \{[^}]*grid-template-columns: minmax\(max-content, 1fr\) minmax\(0, max-content\) minmax\(max-content, 1fr\);/su,
+      /\.vf-pegboard-band \{[^}]*grid-template-columns: minmax\(max-content, 1fr\) minmax\(0, max-content\) minmax\(max-content, 1fr\);\s*column-gap: 30px;/su,
     );
     // the carving: the cut's wall in shade up and left, the lamp's wall down and right, on every word and glyph
     expect(css).toMatch(
@@ -2579,6 +2579,8 @@ describe("UI system ownership boundaries", () => {
       /\.vf-pegboard-slot \{[^}]*left: -12px;[^}]*width: 248px;[^}]*height: 32px;[^}]*border-radius: 16px;[^}]*background: var\(--vf-board-slot\);[^}]*inset 1px 1px 0 var\(--vf-board-slot-lip\),\s*inset -2px -2px 0 var\(--vf-board-slot-wall\);/su,
     );
     expect(css).toMatch(/caret-color: var\(--vf-board-caret\);/u);
+    // in use the field's box reaches the slot's end, so the band's 30 is kept from the slot
+    expect(css).toMatch(/\.vf-pegboard-field\[data-in-use="true"\] \{\s*width: 236px;\s*\}/u);
     expect(css).toMatch(
       /\.vf-pegboard-field\[data-in-use="true"\] \.vf-pegboard-field-input::placeholder \{\s*color: var\(--vf-board-ink-half\);/u,
     );

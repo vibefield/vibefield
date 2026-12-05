@@ -7,13 +7,16 @@
 //               dimmed by the chrome (no backdrop, no recede), Objects the frame's open surface;
 //   BAR       — scope 5: a selection made first, the selection bar HIDDEN while the board is out (ICE's anchor answers no
 //               box under it), back over the same selection once the board folds;
-//   FILTERS   — All first, then `tray.categories()` in the lay's order, no counts; centred in the header band, 12 in, its
-//               top 6 under the band's (36 in the 48); a category chosen by a click and by → ← Home End (the tray's
-//               category follows; the board hangs only that category's specimens; the thumb under the chosen);
+//   FILTERS   — All first, then `tray.categories()` in the lay's order, no counts; centred on the board's centre line in
+//               its header band, between the band's ends 28 in from the board's, the row 32 tall centred in the 48
+//               (BD-2, 2026-12-05: carved, no track; it was a 36 track 12 in); a category chosen by a click and by
+//               → ← Home End (the tray's category follows; the board hangs only that category's specimens; the
+//               kit's thumb — the brass bar since BD-2 — under the chosen);
 //   KEYS      — B raises the board WITH the focus: the board's stop focused, the first specimen ringed where the desk
 //               draws it; → and ↓ move the ring; ⏎ lays the focused specimen at the view's centre — one object more, the
 //               selection, its box centred on the view — the board folds; ⌘Z takes it back (ONE undo step); Esc closes;
-//               the filters and the board two stops of Tab. Since DK-17b the focus is ICE's (I37 — `tray.focus`, read
+//               Tab's stops the band's field, its filters and More in Plugins, then the board (BD-2: from the filters
+//               Tab reaches More, and a second the board; they were two stops). Since DK-17b the focus is ICE's (I37 — `tray.focus`, read
 //               back from `anchor().focused`): the listbox says ICE's focused id and the ring stands 2 out from ICE's
 //               `focused.rect` — where the last frame drew the object;
 //   REFUSED   — B while typing in the palette's field types a b (the board stays shut); B under a cover (Godview) does
@@ -41,12 +44,12 @@ export interface Rect {
 export const BOARD_PLACE = {
   /** the narrow bottom border (desk-layer.ts DESK_TRAY; I21) */
   foot: 4,
-  /** the filters 12 in from the band's sides */
-  inset: 12,
-  /** the track 36 tall (segments 30 + padding 3), centred in the band's 48 */
-  track: 36,
-  /** segments 30 tall */
-  segment: 30,
+  /** the header band's ends 28 in from the board's (BD-2): the filters stand between them */
+  end: 28,
+  /** the filters' row 32 tall (carved: no track, no padding), centred in the band's 48 */
+  track: 32,
+  /** each word's segment 32 tall */
+  segment: 32,
 } as const;
 
 const near = (a: number, b: number, eps = 1.5): boolean => Math.abs(a - b) <= eps;
@@ -60,8 +63,8 @@ export interface DrawerSeen {
   readonly header: { readonly y: number; readonly h: number };
 }
 
-/** Are the filters where the canon puts them? Centred on the drawer, inside the header band 12 in from its sides, the
- * track 36 tall centred in the band, its segments 30 tall. Returns what is wrong, in words. */
+/** Are the filters where the canon puts them? Centred on the drawer, between the header band's ends 28 in from the
+ * board's, the row 32 tall centred in the band, its segments 32 tall. Returns what is wrong, in words. */
 export function judgeFiltersPlace(
   drawer: DrawerSeen | null,
   track: Rect | null,
@@ -74,12 +77,14 @@ export function judgeFiltersPlace(
   if (!near((track.x0 + track.x1) / 2, cx))
     problems.push(`the filters' centre is ${(track.x0 + track.x1) / 2}, not the drawer's ${cx}`);
   if (
-    track.x0 < drawer.x + BOARD_PLACE.inset - 0.5 ||
-    track.x1 > drawer.x + drawer.w - BOARD_PLACE.inset + 0.5
+    track.x0 < drawer.x + BOARD_PLACE.end - 0.5 ||
+    track.x1 > drawer.x + drawer.w - BOARD_PLACE.end + 0.5
   )
-    problems.push(`the filters leave the 12 in from the band's sides (${track.x0}…${track.x1})`);
+    problems.push(
+      `the filters leave the band's ends, 28 in from the board's (${track.x0}…${track.x1})`,
+    );
   if (!near(track.y1 - track.y0, BOARD_PLACE.track, 1))
-    problems.push(`the track is ${track.y1 - track.y0} tall, not 36`);
+    problems.push(`the track is ${track.y1 - track.y0} tall, not ${BOARD_PLACE.track}`);
   const top = drawer.header.y + (drawer.header.h - BOARD_PLACE.track) / 2;
   if (!near(track.y0, top, 1))
     problems.push(`the track's top is ${track.y0}, not ${top} (centred in the header band)`);
@@ -87,7 +92,7 @@ export function judgeFiltersPlace(
     problems.push(`the track's foot ${track.y1} leaves the header band`);
   for (const s of segments)
     if (!near(s.y1 - s.y0, BOARD_PLACE.segment, 1)) {
-      problems.push(`a segment is ${s.y1 - s.y0} tall, not 30`);
+      problems.push(`a segment is ${s.y1 - s.y0} tall, not ${BOARD_PLACE.segment}`);
       break;
     }
   return problems;
@@ -172,6 +177,8 @@ const READ = `(() => {
   const filters = board?.querySelector(".vf-pegboard-filters");
   const ring = board?.querySelector(".vf-pegboard-ring");
   const listbox = board?.querySelector(".vf-pegboard-board");
+  const field = board?.querySelector(".vf-pegboard-field-input");
+  const more = board?.querySelector(".vf-pegboard-more");
   const thumb = track?.querySelector(".vf-ui-segmented-thumb");
   const segs = [...(track?.querySelectorAll(":scope > button") ?? [])];
   return {
@@ -193,7 +200,7 @@ const READ = `(() => {
     ring: ring?.hasAttribute("data-shown") ? rect(ring) : null,
     focused: listbox?.querySelector('[aria-selected="true"]')?.getAttribute("data-type") ?? null,
     options: [...(listbox?.querySelectorAll('[role="option"]') ?? [])].map((o) => o.getAttribute("data-type")),
-    active: document.activeElement === listbox ? "board" : track?.contains(document.activeElement) ? "filters" : document.activeElement?.className ?? null,
+    active: document.activeElement === listbox ? "board" : track?.contains(document.activeElement) ? "filters" : document.activeElement === field ? "field" : document.activeElement === more ? "more" : document.activeElement?.className ?? null,
     sheet: document.querySelector(".field-scene")?.getAttribute("data-sheet-open") ?? null,
     backdrop: document.querySelector(".vf-ui-backdrop") !== null,
     bar: document.querySelector("[data-selection-bar]")?.getAttribute("data-shown") ?? null,
@@ -360,7 +367,7 @@ export async function pegboardRows(d: BoardRowsDriver): Promise<string[]> {
       5_000,
       `(() => { const b = globalThis.__vfDesk.pegboard(); return b !== null && b.anchor.open && b.anchor.drawer !== null && b.anchor.drawer.p >= 0.999; })()`,
     );
-    await sleep(350); // the thumb's 300 ms, the ring's 160
+    await sleep(350); // the bar's 240 ms, the ring's 160
   };
   const shut = (): Promise<void> =>
     until(
@@ -528,13 +535,17 @@ export async function pegboardRows(d: BoardRowsDriver): Promise<string[]> {
   const filtersFocused = (await seen()).active;
   if (filtersFocused !== "filters")
     problems.push(`FILTERS: the keys left the focus off the filters (${filtersFocused})`);
-  // Tab: the filters, then the board — two stops
+  // Tab: the filters, More in Plugins, then the board (BD-2: the band's field, filters and More, then the board)
+  await key("Tab");
+  const toMore = (await seen()).active;
+  if (toMore !== "more")
+    problems.push(`KEYS: Tab from the filters reached ${toMore}, not More in Plugins`);
   await key("Tab");
   const tabbed = (await seen()).active;
   if (tabbed !== "board")
-    problems.push(`KEYS: Tab from the filters reached ${tabbed}, not the board`);
+    problems.push(`KEYS: Tab from More in Plugins reached ${tabbed}, not the board`);
   say(
-    `SMOKE_CANVAS_BOARD_FILTERS ${JSON.stringify({ labels, track: out.track, header: board.anchor.drawer?.header, keys: keysSeen, surfaces: onSurfaces, tab: tabbed })}`,
+    `SMOKE_CANVAS_BOARD_FILTERS ${JSON.stringify({ labels, track: out.track, header: board.anchor.drawer?.header, keys: keysSeen, surfaces: onSurfaces, tab: [toMore, tabbed] })}`,
   );
   // back to All, then Esc closes
   await js(

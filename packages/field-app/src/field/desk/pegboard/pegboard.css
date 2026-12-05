@@ -27,6 +27,7 @@
   left: 0;
   display: grid;
   grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) minmax(max-content, 1fr);
+  column-gap: 30px;
   align-items: center;
   will-change: transform, opacity;
   pointer-events: none;
@@ -83,6 +84,12 @@
 
 .vf-pegboard-field[data-in-use="true"] .vf-pegboard-slot {
   opacity: 1;
+}
+
+/* in use the field's box reaches the slot's end (248 less the 12 it stands left of the band's end), so the band keeps
+   its 30 from the slot, the ×'s end */
+.vf-pegboard-field[data-in-use="true"] {
+  width: 236px;
 }
 
 .vf-pegboard-field-glyph {
