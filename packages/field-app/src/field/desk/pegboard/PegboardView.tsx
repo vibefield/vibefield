@@ -1,6 +1,7 @@
 import { FieldGlyph } from "@vibefield/design-kit/glyphs";
 import { SegmentedControl } from "@vibefield/design-kit/primitives";
 import {
+  type ChangeEvent,
   type CSSProperties,
   type FocusEvent,
   type KeyboardEvent,
@@ -11,28 +12,45 @@ import {
 } from "react";
 import { PLUGINS_DOOR } from "../../../frame/plugins/plugins-words";
 import { boardStats } from "./board-stats";
-import type { FilterOption, FiltersPlace, PillPlace } from "./pegboard-model";
+import type { BandPlace, FilterOption } from "./pegboard-model";
+import { BOARD_WORDS } from "./pegboard-words";
 import "./pegboard.css";
 
 // THE PEGBOARD'S CHROME, controller-free (DK-13; DESIGN.md §8 "The pegboard — Objects, behind the line"; UI_SYSTEM's
-// controller/view split): the board itself is the DESK's — its specimens hung by category over their label tape,
-// drawn on the GPU behind the line — and what VibeField draws over it is screen-space chrome, lit by nothing and
-// following the theme: THE FILTERS (the kit's segmented control, cut for the wood) in the board's clear header band,
-// the BOARD's keyboard stop — a listbox naming the specimens, its focused one ringed in the select ink over where
-// the desk draws it — and MORE IN PLUGINS… (MK-D1, MK-4d), a glass pill at the board's foot that opens the Plugins
-// popup on Discover. The controller (`Pegboard.tsx`) places them imperatively each time the tray publishes; the catalog
-// hands a fixture place.
+// controller/view split): the board itself is the DESK's — drawn on the GPU behind the line, its specimens hung by
+// category over their names — and what VibeField draws over it is screen-space chrome. BD-2 (2026-12-05): the board's
+// clear HEADER BAND holds three things carved into the wood and filled with the names' bone (the wood's inks are
+// tokens, §8 "The wood's inks"): the SEARCH FIELD at its left end, a real input whose slot is routed under it while it
+// is in use; THE FILTERS centred (the kit's segmented control, cut for the wood: carved words, the chosen one filled
+// whole over a brass bar, the kit's thumb); and MORE IN PLUGINS… at its right end (MK-D1), which opens the Plugins
+// popup on Discover. Under the band, the BOARD's keyboard stop — a listbox naming the specimens, its focused one
+// ringed in the select ink over where the desk draws it. The controller (`Pegboard.tsx`) places the band and the ring
+// imperatively each time the tray publishes; the catalog hands a fixture place.
+
+/** The board's listbox, which the field's combobox controls. */
+export const BOARD_LISTBOX_ID = "vf-pegboard-objects";
 
 export interface PegboardViewProps {
   /** The board is out (the tray's `open`): the chrome is reachable; shut, it is inert. */
   readonly open: boolean;
   readonly options: readonly FilterOption[];
-  /** The category the board shows (`""` All). */
-  readonly category: string;
+  /** The category the board shows (`""` All), or null while a search stands: no word chosen, no bar. */
+  readonly category: string | null;
   readonly onCategory: (id: string) => void;
-  /** Where the filters stand — the catalog's fixture; the product writes it imperatively through `filtersRef`. */
-  readonly place?: FiltersPlace | null;
-  readonly filtersRef?: Ref<HTMLDivElement>;
+  /** Where the header band stands — the catalog's fixture; the product writes it imperatively through `bandRef`. */
+  readonly band?: BandPlace | null;
+  readonly bandRef?: Ref<HTMLDivElement>;
+  /** The search field's words, as typed. */
+  readonly query: string;
+  /** The field is in use — it holds the caret or words — and its slot is routed (BD-D6 (a)). */
+  readonly fieldInUse: boolean;
+  readonly fieldRef?: Ref<HTMLInputElement>;
+  readonly onQuery?: (words: string) => void;
+  readonly onFieldKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
+  readonly onFieldFocus?: (event: FocusEvent<HTMLInputElement>) => void;
+  readonly onFieldBlur?: (event: FocusEvent<HTMLInputElement>) => void;
+  /** The field's ×: its words cleared. */
+  readonly onClearQuery?: () => void;
   /** The specimens the board hangs now, in reading order: the listbox's options. */
   readonly specimens: readonly { readonly type: string; readonly label: string }[];
   /** The specimen the keyboard is on (its type), or null. */
@@ -49,12 +67,7 @@ export interface PegboardViewProps {
   readonly onBoardKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
   readonly onBoardFocus?: (event: FocusEvent<HTMLDivElement>) => void;
   readonly onBoardBlur?: (event: FocusEvent<HTMLDivElement>) => void;
-  /** Where More in Plugins… stands — the catalog's fixture; the product writes it imperatively through `pillRef`. */
-  readonly pill?: PillPlace | null;
-  readonly pillRef?: Ref<HTMLDivElement>;
-  /** It steps aside: an object in hand, or a board that hangs nothing (the anchor's `held`, its `entries` 0). */
-  readonly pillAside?: boolean;
-  /** A press on it: the controller opens the Plugins popup on Discover; the catalog's does nothing. */
+  /** More in Plugins… pressed: the controller opens the Plugins popup on Discover; the catalog's does nothing. */
   readonly onMore?: () => void;
 }
 
@@ -62,23 +75,14 @@ export interface PegboardViewProps {
 export const specimenOptionId = (type: string): string =>
   `vf-pegboard-${type.replace(/[^\w-]/gu, "_")}`;
 
-/** The filters' place as a style (their centre at `cx`) — lengths as CSS strings, so the controller can write it to the
- * element's own style as it is (a bare number written there is no length at all). */
-export function filtersStyle(place: FiltersPlace | null | undefined): CSSProperties {
+/** The header band's place as a style — lengths as CSS strings, so the controller can write it to the element's own
+ * style as it is (a bare number written there is no length at all). */
+export function bandStyle(place: BandPlace | null | undefined): CSSProperties {
   if (place === null || place === undefined) return { opacity: 0, visibility: "hidden" };
   return {
-    transform: `translate(${place.cx}px, ${place.y}px) translateX(-50%)`,
-    maxWidth: `${place.maxWidth}px`,
-    opacity: place.opacity,
-    visibility: place.opacity > 0 ? "visible" : "hidden",
-  };
-}
-
-/** More in Plugins…'s place as a style (its centre at `cx`), lengths as CSS strings, as the filters' are. */
-export function pillStyle(place: PillPlace | null | undefined): CSSProperties {
-  if (place === null || place === undefined) return { opacity: 0, visibility: "hidden" };
-  return {
-    transform: `translate(${place.cx}px, ${place.y}px) translateX(-50%)`,
+    transform: `translate(${place.x}px, ${place.y}px)`,
+    width: `${place.w}px`,
+    height: `${place.h}px`,
     opacity: place.opacity,
     visibility: place.opacity > 0 ? "visible" : "hidden",
   };
@@ -115,8 +119,16 @@ export function PegboardView({
   options,
   category,
   onCategory,
-  place,
-  filtersRef,
+  band,
+  bandRef,
+  query,
+  fieldInUse,
+  fieldRef,
+  onQuery,
+  onFieldKeyDown,
+  onFieldFocus,
+  onFieldBlur,
+  onClearQuery,
   specimens,
   focused,
   boardRef,
@@ -125,14 +137,11 @@ export function PegboardView({
   onBoardKeyDown,
   onBoardFocus,
   onBoardBlur,
-  pill,
-  pillRef,
-  pillAside = false,
   onMore,
 }: PegboardViewProps): ReactElement {
   boardStats.renders += 1;
   const active = specimens.some((s) => s.type === focused) ? focused : null;
-  // past the band's width the filters scroll inside it, the end where more lies fading (the track's own measure)
+  // past the band's room the filters scroll inside it, the end where more lies fading (the track's own measure)
   const trackRef = useRef<HTMLFieldSetElement | null>(null);
   useLayoutEffect(() => {
     const track = trackRef.current;
@@ -153,22 +162,74 @@ export function PegboardView({
   }, []);
   return (
     <div className="vf-pegboard" data-open={open ? "true" : "false"} inert={!open}>
-      <div ref={filtersRef} className="vf-pegboard-filters" style={filtersStyle(place)}>
-        <SegmentedControl
-          ref={trackRef}
-          className="vf-pegboard-track"
-          options={options}
-          value={category}
-          onChange={onCategory}
-          label="Objects"
-        />
+      {/* THE HEADER BAND (BD-2): the field, the filters, More in Plugins… — in the order Tab reaches them */}
+      <div ref={bandRef} className="vf-pegboard-band" style={bandStyle(band)}>
+        <div className="vf-pegboard-field" data-in-use={fieldInUse ? "true" : "false"}>
+          {/* the slot routed into the wood under the field while it is in use (BD-D6 (a)) */}
+          <span className="vf-pegboard-slot" aria-hidden="true" />
+          <FieldGlyph name="search" size={14} className="vf-pegboard-field-glyph" />
+          <input
+            ref={fieldRef}
+            className="vf-pegboard-field-input"
+            type="text"
+            role="combobox"
+            aria-label={BOARD_WORDS.field}
+            aria-controls={BOARD_LISTBOX_ID}
+            aria-expanded={open}
+            aria-autocomplete="list"
+            {...(fieldInUse && active !== null
+              ? { "aria-activedescendant": specimenOptionId(active) }
+              : {})}
+            placeholder={fieldInUse ? BOARD_WORDS.field : BOARD_WORDS.search}
+            value={query}
+            onChange={(event: ChangeEvent<HTMLInputElement>) =>
+              onQuery?.(event.currentTarget.value)
+            }
+            onKeyDown={onFieldKeyDown}
+            onFocus={onFieldFocus}
+            onBlur={onFieldBlur}
+            autoComplete="off"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="go"
+          />
+          {query !== "" && (
+            <button
+              type="button"
+              className="vf-pegboard-field-clear"
+              aria-label={BOARD_WORDS.clear}
+              tabIndex={-1}
+              onClick={onClearQuery}
+            >
+              <FieldGlyph name="close" size={11} />
+            </button>
+          )}
+        </div>
+        <div className="vf-pegboard-filters">
+          <SegmentedControl
+            ref={trackRef}
+            className="vf-pegboard-track"
+            options={options}
+            value={category}
+            onChange={onCategory}
+            label={BOARD_WORDS.filters}
+          />
+        </div>
+        {/* MORE IN PLUGINS… (MK-D1; BD-D5 (a)): the board's door to more objects, at the band's right end */}
+        <button type="button" className="vf-pegboard-more" onClick={onMore}>
+          <FieldGlyph name="plugin" size={15} />
+          <span>{PLUGINS_DOOR.more}</span>
+          <FieldGlyph name="chevron" size={9} className="vf-pegboard-chevron" />
+        </button>
       </div>
       {/* the board's keyboard stop: a listbox of the specimens the DESK draws (no native select can stand for them) */}
       <div
         ref={boardRef}
+        id={BOARD_LISTBOX_ID}
         className="vf-pegboard-board"
         role="listbox"
-        aria-label="Objects on the pegboard"
+        aria-label={BOARD_WORDS.board}
         tabIndex={0}
         {...(active === null ? {} : { "aria-activedescendant": specimenOptionId(active) })}
         onKeyDown={onBoardKeyDown}
@@ -196,25 +257,6 @@ export function PegboardView({
         {...(ring === undefined || ring === null ? {} : { "data-shown": "true" })}
         style={ringStyle(ring)}
       />
-      {/* MORE IN PLUGINS… (MK-D1): the board's door to more objects, floating over its foot as its
-          filters float over its head — the third stop of Tab, after the board; aside, it takes no
-          press and no stop */}
-      <div
-        ref={pillRef}
-        className="vf-pegboard-more-place"
-        style={pillStyle(pill)}
-        inert={pillAside}
-      >
-        <button
-          type="button"
-          className="vf-pegboard-more"
-          {...(pillAside ? { "data-aside": "true" } : {})}
-          onClick={onMore}
-        >
-          <FieldGlyph name="plugin" size={15} />
-          <span>{PLUGINS_DOOR.more}</span>
-        </button>
-      </div>
     </div>
   );
 }

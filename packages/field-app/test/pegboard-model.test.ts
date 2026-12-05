@@ -1,29 +1,23 @@
 /**
  * DK-13 — THE PEGBOARD'S MODEL (field/desk/pegboard/pegboard-model.ts; DESIGN.md §8 "The pegboard — Objects, behind the
- * line"; R14, R19, P3c): what the filters offer (All, then the categories whose plugin is on, no counts), where they
- * stand in the board's clear header band (centred, 12 in, the 36 track in the 48 band, fading over the slide's last
- * 40 %), and where the specimens hang (reading order; the row above and below for ↑ ↓). Since DK-17b (ICE I37) the walk
- * ← →, the focus itself and the scroll that shows it are ICE's (`tray.focus`), tested in ICE's tray-focus suite. MK-4d:
- * where More in Plugins… stands and when it steps aside (MK-D1), and where a set shown after an install lands and what
- * a showing does next (MK-D8's fallback B, MK-E14).
+ * line"; R14, R19, P3c): what the filters offer (All, then the categories whose plugin is on, no counts), where the
+ * board's header band stands (BD-2: the board's clear header, its ends 28 in from the board's, fading over the slide's
+ * last 40 %), and where the specimens hang (reading order; the row above and below for ↑ ↓). Since DK-17b (ICE I37) the
+ * walk ← →, the focus itself and the scroll that shows it are ICE's (`tray.focus`), tested in ICE's tray-focus suite.
+ * MK-4d: where a set shown after an install lands and what a showing does next (MK-D8's fallback B, MK-E14).
  */
 import { specimenFit } from "@vibecook/ice/kernel";
 import { describe, expect, it } from "vitest";
-import { DESK_HOLD } from "../src/field/desk/desk-layer";
 import {
   type BoardSpecimen,
+  bandOpacity,
   boardSpecimens,
   filterOptions,
-  filtersOpacity,
   type LaidSpecimen,
-  NO_SLIDE,
   offeredCategories,
   PEGBOARD,
-  pillAside,
-  placeFilters,
-  placePill,
+  placeBand,
   type RevealFacts,
-  readSlide,
   revealPlan,
   revealStep,
   rowStep,
@@ -74,24 +68,36 @@ describe("the filters (R19, P3c)", () => {
     expect(filterOptions([])).toEqual([{ id: "", label: "All" }]);
   });
 
-  it("fades the filters in over the slide's last 40 %, eased", () => {
-    expect(filtersOpacity(0)).toBe(0);
-    expect(filtersOpacity(0.6)).toBe(0);
-    expect(filtersOpacity(0.8)).toBeCloseTo(0.5, 6);
-    expect(filtersOpacity(0.7)).toBeCloseTo(0.15625, 6);
-    expect(filtersOpacity(1)).toBe(1);
-    expect(filtersOpacity(1.2)).toBe(1);
+  it("fades the header band in over the slide's last 40 %, eased", () => {
+    expect(bandOpacity(0)).toBe(0);
+    expect(bandOpacity(0.6)).toBe(0);
+    expect(bandOpacity(0.8)).toBeCloseTo(0.5, 6);
+    expect(bandOpacity(0.7)).toBeCloseTo(0.15625, 6);
+    expect(bandOpacity(1)).toBe(1);
+    expect(bandOpacity(1.2)).toBe(1);
+  });
+});
+
+describe("the header band (BD-2; BD-D3 (a), BD-D5, BD-D6)", () => {
+  it("is the board's clear header, its ends 28 in from the board's: edge to edge, the window's", () => {
+    expect(PEGBOARD.end).toBe(28);
+    // the board edge to edge in a 1180 window (ICE I64's bleed): the band from 28 to 1152, its middle the window's
+    const bleed = { x: 0, y: 437, w: 1180, p: 1, header: { y: 437, h: 48 } };
+    expect(placeBand(bleed)).toEqual({ x: 28, y: 437, w: 1124, h: 48, opacity: 1 });
+    // today's drawer (ICE 0.24.0: the lay's 1120, an arris of 1.5): the same rule on the board it draws
+    const drawer = { x: 30, y: 437, w: 1120, p: 1, header: { y: 438.5, h: 48 } };
+    const band = placeBand(drawer);
+    expect(band).toEqual({ x: 58, y: 438.5, w: 1064, h: 48, opacity: 1 });
+    expect((band?.x ?? 0) + (band?.w ?? 0) / 2).toBe(drawer.x + drawer.w / 2);
   });
 
-  it("stands centred in the header band, 12 in from its sides, the 36 track in the 48 band", () => {
-    const drawer = { x: 30, y: 437, w: 1120, p: 1, header: { y: 438.5, h: 48 } };
-    expect(placeFilters(drawer)).toEqual({ cx: 590, y: 444.5, maxWidth: 1096, opacity: 1 });
-    expect(PEGBOARD.track).toBe(36);
-    // following the drawer mid-slide: its y moves with it, its opacity with the slide
-    const mid = placeFilters({ ...drawer, y: 600, p: 0.8, header: { y: 601.5, h: 48 } });
-    expect(mid?.y).toBe(607.5);
+  it("follows the drawer every frame of its slide — its y with it, its opacity with the slide — and is nothing with no drawer", () => {
+    const mid = placeBand({ x: 0, y: 600, w: 1180, p: 0.8, header: { y: 600, h: 48 } });
+    expect(mid?.y).toBe(600);
     expect(mid?.opacity).toBeCloseTo(0.5, 6);
-    expect(placeFilters(null)).toBeNull();
+    expect(placeBand(null)).toBeNull();
+    // a board narrower than its two ends: no band to lay out, never a negative one
+    expect(placeBand({ x: 0, y: 0, w: 40, p: 1, header: { y: 0, h: 48 } })?.w).toBe(0);
   });
 });
 
@@ -162,59 +168,6 @@ describe("↑ ↓ — the row above or below (R14; ← → are ICE's walk in the
   it("says nothing with nothing focused, nor on an empty board — the controller then asks ICE for the first", () => {
     expect(rowStep(board, -1, "ArrowDown")).toBeNull();
     expect(rowStep([], -1, "ArrowUp")).toBeNull();
-  });
-});
-
-/** A drawer as ICE 0.17.0 slides it in a 1180 × 780 view: its top shut at the view's foot and its shadow's reach (62),
- * out at the foot less its height (343), running straight between them with the slide. */
-const slid = (p: number) => ({
-  x: 30,
-  y: 780 + 62 - (343 + 62) * p,
-  w: 1120,
-  p,
-  header: { y: 780 + 62 - (343 + 62) * p + 1.5, h: 48 },
-});
-
-describe("More in Plugins… (MK-4d; MK-D1)", () => {
-  it("stands its foot 100 above the view's foot — a held object's reserve, DESK_HOLD's band — on the drawer's centre line", () => {
-    expect(PEGBOARD.pill).toEqual({ height: 32, foot: 100 });
-    expect(PEGBOARD.pill.foot).toBe(DESK_HOLD.band);
-    // at 1180 × 780: y 648…680, 28 clear of the line's top (708)
-    expect(placePill(slid(1), { height: 780 }, 405)).toEqual({ cx: 590, y: 648, opacity: 1 });
-    expect(placePill(null, { height: 780 }, 405)).toBeNull();
-  });
-
-  it("rides the drawer every frame of its slide, below its place by the travel still to go, fading in with the filters", () => {
-    for (const p of [0.62, 0.7, 0.8, 0.9]) {
-      const at = placePill(slid(p), { height: 780 }, 405);
-      expect(at?.y).toBeCloseTo(648 + 405 * (1 - p), 6);
-      // the pill and the drawer's top move together
-      expect((at?.y ?? 0) - slid(p).y).toBeCloseTo(648 - slid(1).y, 6);
-      expect(at?.opacity).toBe(filtersOpacity(p));
-    }
-    // before a travel is read it stands at its place, unseen until the slide's last 40 %
-    expect(placePill(slid(0.1), { height: 780 }, null)).toEqual({ cx: 590, y: 648, opacity: 0 });
-  });
-
-  it("reads the drawer's travel from two frames at different slides, and reads again in a view of another height", () => {
-    let read = readSlide(NO_SLIDE, slid(0.1), 780);
-    expect(read.travel).toBeNull();
-    read = readSlide(read, slid(0.3), 780);
-    expect(read.travel).toBeCloseTo(405, 6);
-    // a frame that moved no slide (at rest, the rubber band) keeps it
-    read = readSlide(read, slid(0.3), 780);
-    expect(read.travel).toBeCloseTo(405, 6);
-    // out, the pill stands at its place on the travel read
-    expect(placePill(slid(1), { height: 780 }, read.travel)?.y).toBeCloseTo(648, 6);
-    // a resize: read again
-    read = readSlide(read, { y: 500, p: 1 }, 700);
-    expect(read).toEqual({ height: 700, last: { y: 500, p: 1 }, travel: null });
-  });
-
-  it("steps aside while an object is in hand and while the board hangs nothing, as ICE's own bar does", () => {
-    expect(pillAside({ held: false, entries: 6 })).toBe(false);
-    expect(pillAside({ held: true, entries: 6 })).toBe(true);
-    expect(pillAside({ held: false, entries: 0 })).toBe(true);
   });
 });
 

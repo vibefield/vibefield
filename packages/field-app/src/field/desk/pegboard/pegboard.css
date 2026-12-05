@@ -1,10 +1,13 @@
 /* THE PEGBOARD'S CHROME (DK-13; DESIGN.md §8 "The pegboard — Objects, behind the line"; R14, R19; §5, §10). Tokens only.
  * The board is the DESK's (drawn on the GPU behind the line, its lay running under the line to 4 above the view's
- * foot, under a 16 px fade: §10 "The mat's places"); over it VibeField draws screen-space chrome, lit by nothing and
- * following the theme — it stands over the desk and under the frame (§10): above the canvas, with the selection bar
- * (30), below the head (50), the cover (60), the status line (61) and the line and the corner (62). Where the filters,
- * the ring and More in Plugins… stand is written by the controller on each publish of the tray (a transform, a width,
- * an opacity); everything they look like is here. Chrome does not dim by night: the anchor's `night` is never read. */
+ * foot, under a 16 px fade: §10 "The mat's places"); over it VibeField draws screen-space chrome — it stands over the
+ * desk and under the frame (§10): above the canvas, with the selection bar (30), below the head (50), the cover (60),
+ * the status line (61) and the line and the corner (62). Where the header band and the ring stand is written by the
+ * controller on each publish of the tray (a transform, a width, an opacity); everything they look like is here.
+ * BD-2 (2026-12-05): the header band's field, filters and More in Plugins… are CARVED into the wood — the wood's inks
+ * (§8 "The wood's inks": a word filled whole in the names' bone, half filled at 0.41 of it, each with the cut's two
+ * walls, a hair of shade on its upper left and of the lamp's light on its lower right). Chrome follows the theme: the
+ * anchor's `night` is never read; `.dark` is the desk's night. */
 
 .vf-pegboard {
   position: absolute;
@@ -14,33 +17,149 @@
   -webkit-app-region: no-drag;
 }
 
-/* ── THE FILTERS: the kit's segmented control, cut for the wood, centred in the board's clear header band ──────── */
+/* ── THE HEADER BAND: the board's clear header, its ends 28 in from the board's ─────────────────────────────────── */
 
-.vf-pegboard-filters {
+/* its place, written by the controller; the filters in the middle column stand on the board's centre line while both
+   ends have room, and scroll inside it when they do not */
+.vf-pegboard-band {
   position: absolute;
   top: 0;
   left: 0;
-  display: flex;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) minmax(max-content, 1fr);
+  align-items: center;
   will-change: transform, opacity;
   pointer-events: none;
 }
 
-/* the track: the chrome's solid at 55 % over a 12 px blur, SUNK — an inset 0 1px 3px black/16 inside the hairline —
-   padded 3; its segments at their own widths (never stretched), scrolling inside the band past its width */
+/* the carving: the cut's wall in shade up and left, the wall the lamp lights down and right */
+.vf-pegboard-field-input,
+.vf-pegboard-track.vf-ui-segmented button,
+.vf-pegboard-more {
+  text-shadow:
+    -0.5px -0.5px 0 var(--vf-board-cut),
+    0.5px 0.5px 0 var(--vf-board-lip);
+}
+
+.vf-pegboard-field-glyph,
+.vf-pegboard-field-clear .vf-glyph,
+.vf-pegboard-more .vf-glyph {
+  filter: drop-shadow(-0.5px -0.5px 0 var(--vf-board-cut))
+    drop-shadow(0.5px 0.5px 0 var(--vf-board-lip));
+}
+
+/* ── THE SEARCH FIELD (BD-D6 (a)): at rest `search` 14 and Search 12.5/600, 7 apart, filled whole at the band's left
+   end; in use a slot routed under it — 248 × 32 from 12 left of the end, corners 16 — the glyph at its 13, the words
+   at its 35 at 13/600 filled whole, the placeholder half filled, a × 18 from its end while it holds words ────────── */
+
+.vf-pegboard-field {
+  position: relative;
+  display: flex;
+  justify-self: start;
+  height: 32px;
+  align-items: center;
+  color: var(--vf-board-ink);
+  pointer-events: auto;
+}
+
+.vf-pegboard-slot {
+  position: absolute;
+  top: 0;
+  left: -12px;
+  width: 248px;
+  height: 32px;
+  border-radius: 16px;
+  background: var(--vf-board-slot);
+  box-shadow:
+    inset 1px 1px 0 var(--vf-board-slot-lip),
+    inset -2px -2px 0 var(--vf-board-slot-wall);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease-out;
+}
+
+.vf-pegboard-field[data-in-use="true"] .vf-pegboard-slot {
+  opacity: 1;
+}
+
+.vf-pegboard-field-glyph {
+  position: relative;
+  margin-right: 7px;
+}
+
+.vf-pegboard-field[data-in-use="true"] .vf-pegboard-field-glyph {
+  margin-left: 1px;
+  margin-right: 8px;
+}
+
+.vf-pegboard-field-input {
+  position: relative;
+  min-width: 1ch;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  color: var(--vf-board-ink);
+  background: transparent;
+  caret-color: var(--vf-board-caret);
+  font: 600 12.5px / 32px var(--vf-font-sans);
+  field-sizing: content;
+}
+
+.vf-pegboard-field-input::placeholder {
+  color: var(--vf-board-ink);
+  opacity: 1;
+}
+
+.vf-pegboard-field[data-in-use="true"] .vf-pegboard-field-input {
+  width: 181px;
+  font-size: 13px;
+  field-sizing: fixed;
+}
+
+.vf-pegboard-field[data-in-use="true"] .vf-pegboard-field-input::placeholder {
+  color: var(--vf-board-ink-half);
+}
+
+/* the ×: the kit's `close` at 11, half filled, its centre 18 from the slot's end */
+.vf-pegboard-field-clear {
+  position: absolute;
+  top: 0;
+  left: 201px;
+  display: grid;
+  width: 34px;
+  height: 32px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  color: var(--vf-board-ink-half);
+  background: transparent;
+  cursor: pointer;
+}
+
+/* ── THE FILTERS (BD-D5 (a)): the kit's segmented control cut for the wood — its track carved away, each word 13/600
+   tracked 0.15 and 30 apart, half filled at rest and filled whole when chosen; the kit's thumb cut to a brass bar, 2
+   tall, corners 1, the word's width, 10 under the centre line; the bar slides and the fills cross over 240 ms on the
+   drawer's curve ──────────────────────────────────────────────────────────────────────────────────────────────── */
+
+.vf-pegboard-filters {
+  display: flex;
+  min-width: 0;
+  justify-content: center;
+  pointer-events: none;
+}
+
 .vf-pegboard-track.vf-ui-segmented {
   display: flex;
-  gap: 0;
+  gap: 30px;
   max-width: 100%;
-  padding: 3px;
+  padding: 0;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
-  background: color-mix(in srgb, var(--vf-chrome-solid) 55%, transparent);
-  backdrop-filter: blur(12px);
-  box-shadow:
-    inset 0 0 0 1px var(--vf-hairline),
-    inset 0 1px 3px rgb(0 0 0 / 16%);
+  border-radius: 0;
+  background: none;
   pointer-events: auto;
   user-select: none;
 }
@@ -49,7 +168,7 @@
   display: none;
 }
 
-/* past the band's width the far end fades — each end where more lies beyond (the controller says which) */
+/* past the band's room the far end fades — each end where more lies beyond (the controller says which) */
 .vf-pegboard-track.vf-ui-segmented[data-more="end"] {
   mask-image: linear-gradient(to right, black calc(100% - 36px), transparent);
 }
@@ -68,32 +187,81 @@
   );
 }
 
-/* segments 30 tall, padded 0 15, 13/500 sentence case — tertiary ink at rest, primary on the one chosen */
 .vf-pegboard-track.vf-ui-segmented button {
   flex: none;
-  height: 30px;
-  min-height: 30px;
-  padding: 0 15px;
-  color: var(--vf-text-tertiary);
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  color: var(--vf-board-ink-half);
+  background: transparent;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: 0.15px;
   white-space: nowrap;
+  transition: color 240ms var(--vf-ease-drawer);
 }
 
+/* the chosen word filled whole — never the kit's solid look, which the bar replaces */
 .vf-pegboard-track.vf-ui-segmented button[aria-pressed="true"] {
-  color: var(--vf-text-primary);
+  border-color: transparent;
+  color: var(--vf-board-ink);
+  background: transparent;
+  box-shadow: none;
 }
 
-/* the thumb: solid chrome with the hairline — by night the line's edge, the strong hairline (R19) — and 0 2px 6px
-   black/12; it slides 300 ms on the island curve (the kit's) */
+/* the kit's thumb, cut to the brass bar: its height held to 2 and its top 26 down the 32 row (the centre line 16,
+   then 10) */
 .vf-pegboard-track .vf-ui-segmented-thumb {
-  border-color: var(--vf-hairline);
-  background: var(--vf-chrome-solid);
-  box-shadow: 0 2px 6px rgb(0 0 0 / 12%);
+  max-height: 2px;
+  margin-top: 26px;
+  border: 0;
+  border-radius: 1px;
+  background: var(--vf-board-brass);
+  box-shadow: none;
+  transition:
+    transform 240ms var(--vf-ease-drawer),
+    width 240ms var(--vf-ease-drawer);
 }
 
-.dark .vf-pegboard-track .vf-ui-segmented-thumb {
-  border-color: var(--vf-hairline-strong);
+/* ── MORE IN PLUGINS… (MK-D1; BD-D5 (a)): at the band's right end — `plugin` 15, 7, its words 12.5/600, 6, a chevron
+   9 — carved and filled whole ──────────────────────────────────────────────────────────────────────────────────── */
+
+.vf-pegboard-more {
+  display: inline-flex;
+  justify-self: end;
+  height: 32px;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  color: var(--vf-board-ink);
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  user-select: none;
+}
+
+.vf-pegboard-more .vf-pegboard-chevron {
+  margin-left: -1px;
+}
+
+.vf-pegboard-more:focus-visible {
+  outline: 2px solid var(--vf-select);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* the bar stands under the new choice at once, and the fills change at once (M6) */
+  .vf-pegboard-track .vf-ui-segmented-thumb,
+  .vf-pegboard-track.vf-ui-segmented button {
+    transition: none;
+  }
 }
 
 /* ── THE BOARD'S KEYBOARD STOP: a listbox naming the specimens the desk draws; it shows nothing itself ─────────── */
@@ -138,96 +306,4 @@
   .vf-pegboard-ring {
     transition: opacity 60ms ease-out;
   }
-}
-
-/* ── MORE IN PLUGINS… (MK-D1, MK-4d): one glass pill at the board's foot, the board's door to more objects ─────── */
-
-/* its place, written by the controller (a transform centring it on the drawer's centre line, an opacity) */
-.vf-pegboard-more-place {
-  position: absolute;
-  top: 0;
-  left: 0;
-  display: flex;
-  will-change: transform, opacity;
-  pointer-events: none;
-}
-
-/* 32 tall, corners 16, padded 0 14, gap 8, on the line's glass (§5) with its hairline and the island shadow:
-   `plugin` at 15, then its words at 12.5/600, both in primary ink */
-.vf-pegboard-more {
-  display: inline-flex;
-  height: 32px;
-  align-items: center;
-  gap: 8px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 16px;
-  color: var(--vf-text-primary);
-  background: color-mix(in srgb, var(--vf-chrome-solid) 88%, transparent);
-  backdrop-filter: blur(24px);
-  box-shadow:
-    0 0 0 1px var(--vf-hairline),
-    var(--vf-shadow-island);
-  font-size: 12.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  opacity: 1;
-  pointer-events: auto;
-  user-select: none;
-  transition:
-    opacity 180ms ease-out,
-    transform 200ms var(--vf-ease-pop);
-}
-
-/* it hovers and presses as §7's buttons do */
-.vf-pegboard-more:hover {
-  transform: scale(1.03);
-}
-
-.vf-pegboard-more:active {
-  transform: scale(0.95);
-}
-
-.vf-pegboard-more:focus-visible {
-  outline: 2px solid var(--vf-select);
-  outline-offset: 2px;
-}
-
-/* it steps aside as ICE's own bar does — out over 90 ms, back over 180 ms — while an object is in hand and while
-   the board hangs nothing */
-.vf-pegboard-more[data-aside] {
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition:
-    opacity 90ms ease-out,
-    visibility 0s linear 90ms;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  /* no scale under the pointer, and its fades halved (M6) */
-  .vf-pegboard-more {
-    transition: opacity 90ms ease-out;
-  }
-
-  .vf-pegboard-more:hover,
-  .vf-pegboard-more:active {
-    transform: none;
-  }
-
-  .vf-pegboard-more[data-aside] {
-    transition:
-      opacity 45ms ease-out,
-      visibility 0s linear 45ms;
-  }
-}
-
-/* by night the line's glass at 94 %, ringed by the strong hairline, with its 6 % top light (§5) */
-.dark .vf-pegboard-more {
-  background: color-mix(in srgb, var(--vf-chrome-solid) 94%, transparent);
-  box-shadow:
-    0 0 0 1px var(--vf-hairline-strong),
-    var(--vf-shadow-island),
-    inset 0 1px 0 rgb(255 255 255 / 6%);
 }

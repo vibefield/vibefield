@@ -177,6 +177,8 @@ export function segmentForKey(key: string, index: number, count: number): number
  * reduced motion); options whose ids are distinct from their labels; ← → Home End choosing, the chosen segment the
  * group's one stop of Tab. Until the thumb has been placed (it measures the chosen segment — no layout, no
  * measure) the chosen segment wears the thumb's look itself, so a control is never drawn without its choice.
+ * A `value` of null chooses none (BD-2, 2026-12-05: the pegboard's filters while the board's search stands): no
+ * segment is pressed, no thumb is drawn, and the first segment is the stop of Tab.
  */
 export function SegmentedControl<T extends string>({
   options,
@@ -189,7 +191,7 @@ export function SegmentedControl<T extends string>({
   ref,
 }: {
   options: readonly SegmentedEntry<T>[];
-  value: T;
+  value: T | null;
   onChange: (value: T) => void;
   label: string;
   /** `small` (DESIGN.md §8): a switch inside a composition, not heading one. */

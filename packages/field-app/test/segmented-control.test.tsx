@@ -242,4 +242,31 @@ describe("SegmentedControl, extended (R19)", () => {
     expect(track().dataset["thumb"]).toBeUndefined();
     expect(buttons()[1]?.getAttribute("aria-pressed")).toBe("true");
   });
+
+  it("chooses none for a null value: nothing pressed, no thumb, the first the stop of Tab — and the keys choose from there (BD-2)", () => {
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(70);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(30);
+    const onChange = vi.fn();
+    render(
+      <SegmentedControl<Filter>
+        options={FILTERS}
+        value={null}
+        onChange={onChange}
+        label="Objects"
+      />,
+    );
+    expect(buttons().map((b) => b.getAttribute("aria-pressed"))).toEqual([
+      "false",
+      "false",
+      "false",
+      "false",
+    ]);
+    expect(track().dataset["thumb"]).toBeUndefined();
+    expect(buttons().map((b) => b.tabIndex)).toEqual([0, -1, -1, -1]);
+    keyDown(buttons()[0] as HTMLElement, "ArrowRight");
+    expect(onChange).toHaveBeenCalledWith("paper");
+    // a press chooses even the first: none was chosen
+    act(() => buttons()[0]?.click());
+    expect(onChange).toHaveBeenLastCalledWith("");
+  });
 });

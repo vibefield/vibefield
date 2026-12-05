@@ -6682,7 +6682,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     Tab**; ← → Home End choose (`tray.category(id)`, R19), and keyboard focus keeps the select ring. **While a search
     stands no word is chosen and no bar is drawn** (the board reads All, ICE I54), and a press on a filter ends it.
   - **More in Plugins…** (MK-D1; BD-D5 (a)): the board's door to more objects, **at the band's right end**: the
-    `plugin` glyph at 15, then 7, its words at 600 12.5 px, then 6, a `chevron` at 9, carved and filled whole. A press
+    `plugin` glyph at 15, then 7, its words, **More in Plugins**, at 600 12.5 px, then 6, a `chevron` at 9 standing
+    for the "…" of its name (§9 "The '…'", as amended), carved and filled whole. A press
     **opens the Plugins popup on Discover** (§8 "Plugins — the frame's second popup") on the board's chosen category
     (`tray.category()`; Discover's categories are the pegboard's, MK-D2), or on All, at Discover's top, when the
     board's is All or one Discover does not offer — and **while a search stands, already searching its words**
@@ -6750,9 +6751,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   | `--vf-board-cut` | `rgb(36 23 15 / 35%)` | `rgb(12 15 19 / 45%)` | the cut's wall in shade, a hair on a carved word's upper left (by day the walnut's burn, `#24170F`) |
   | `--vf-board-lip` | `rgb(255 249 237 / 55%)` | `rgb(176 192 196 / 40%)` | the cut's wall the lamp lights, a hair on its lower right |
   | `--vf-board-brass` | `#B8975F` | `#6E6A62` | the chosen filter's bar |
-  | `--vf-board-slot` | `#583F30` | `#30343A` | the routed slot's floor |
-  | `--vf-board-slot-lip` | `#3C2C23` | `#262D33` | its wall in shade along its top and left, 1 px |
-  | `--vf-board-slot-wall` | `#3E2D22` | `#242B31` | its wall along its foot and right, 2 px |
+  | `--vf-board-slot` | `rgb(0 0 0 / 18%)` | `rgb(18 30 38 / 25%)` | the routed slot's floor, a shade over the wood, so its grain shows through: the measured `#583F30` and `#30343A` over the wood's |
+  | `--vf-board-slot-lip` | `rgb(0 0 0 / 32%)` | `rgb(18 30 38 / 33%)` | its wall in shade along its top and left, 1 px, over the floor: `#3C2C23` and `#262D33` |
+  | `--vf-board-slot-wall` | `rgb(0 0 0 / 29%)` | `rgb(18 30 38 / 42%)` | its wall along its foot and right, 2 px, over the floor: `#3E2D22` and `#242B31` |
   | `--vf-board-caret` | `#EEE5D5` | `#EEE5D5` | the field's caret, the names' bone in both |
 
   *Status 2026-12-05: ruled; the chrome built at BD-2…BD-5, behind one port (`board-port.ts`) on ICE 0.24.0's
@@ -16439,6 +16440,9 @@ plugins a new VibeField would leave incompatible); and "consent" is never on scr
   **Update…** and **Update all…** ask only while an update removes an object. **Show them on the pegboard**,
   **Update**, **Update all**, **Check again**, **Show installed**, **Try again** and the cards' own **Install**,
   **Remove** and **Turn on community plugins** complete as pressed and wear none.
+  *Amended 2026-12-05 (track BD, BD-D5 and BD-D9 (a), the words as the ruled page drew them):* carved on the
+  pegboard, More in Plugins and **Search Plugins for “‹words›”** each end in a chevron, which stands for the "…" the
+  rule gives them; More in Plugins… keeps the "…" as its name wherever this file names the door.
 - **Never on screen** (the insides rule, above). Where the list comes from (`vibefield/registry`, a URL), "signed", a
   hash or "sha256", "Built from ‹repo› at ‹commit›", a rung (R0, R1, R2), "worker-hosted" or "sandboxed" (TD-6: the UI
   never calls a community plugin sandboxed), a plugin's id or a power's id, a plugin's controllers, workers or

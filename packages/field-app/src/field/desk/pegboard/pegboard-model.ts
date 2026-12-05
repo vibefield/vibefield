@@ -2,26 +2,19 @@ import type { TrayCategory } from "@vibecook/ice";
 import { specimenFit } from "@vibecook/ice/kernel";
 
 // THE PEGBOARD'S MODEL (DK-13; DESIGN.md §8 "The pegboard — Objects, behind the line"; R14, R19, P3c) — pure: what the
-// filters offer and where they stand in the board's clear header band, and where the specimens hang (the listbox's
-// options, and the row above or below for ↑ ↓). The keyboard's focus, its ← → walk, its scroll into view and its ring are
-// ICE's since desk.6 (I37 — `handle.tray.focus`, `anchor().focused`; DK-17b). No DOM, no engine: the controller hands it
-// the desk's facts (the tray's anchor, the specimens core laid) and writes what it answers. MK-4d: where More in
-// Plugins… stands at the board's foot (MK-D1), and what a showing of a set after an install does next (MK-D8's fallback
-// B, MK-E14).
+// filters offer, where the board's header band stands (BD-2, 2026-12-05: the search field at its left end, the filters
+// centred, More in Plugins… at its right end, carved into the wood), and where the specimens hang (the listbox's
+// options, and the row above or below for ↑ ↓). The keyboard's focus, its ← → walk, its scroll into view and its ring
+// are ICE's since desk.6 (I37 — `handle.tray.focus`, `anchor().focused`; DK-17b). No DOM, no engine: the controller
+// hands it the desk's facts (the tray's anchor, the specimens core laid) and writes what it answers. MK-4d: what a
+// showing of a set after an install does next (MK-D8's fallback B, MK-E14).
 
-/** The canon's numbers (§8; §10 "The mat's places"). */
+/** The canon's numbers (§8 "The pegboard"). */
 export const PEGBOARD = {
-  /** The filters stand this far in from the header band's sides. */
-  inset: 12,
-  /** The track: segments 30 tall in a padding of 3 — 36 in all, centred in the band's 48. */
-  track: 36,
-  /** The filters fade in over the slide's last 40 % (ICE's own bar: `smoothstep(0.6, 1, p)`). */
+  /** The header band's ends stand this far in from the board's (BD-D3 (a): edge to edge, the band is the board's). */
+  end: 28,
+  /** The band fades in over the slide's last 40 % (ICE's own bar: `smoothstep(0.6, 1, p)`). */
   fadeFrom: 0.6,
-  /**
-   * MORE IN PLUGINS… (MK-D1): 32 tall, its foot `foot` above the view's — a held object's reserve there, the line's 88
-   * and 12 (`DESK_HOLD.band`, `desk-layer.ts`; the model suite holds the two spellings together).
-   */
-  pill: { height: 32, foot: 100 },
 } as const;
 
 /** One filter: its id (`tray.category(id)`; `""` is All) and what it shows. */
@@ -53,8 +46,8 @@ export function filterOptions(offered: readonly TrayCategory[]): FilterOption[] 
   return [{ id: "", label: "All" }, ...offered.map((c) => ({ id: c.id, label: c.label }))];
 }
 
-/** The filters' opacity over the slide `p` (0 shut … 1 out): nothing until 60 %, whole at 100 %, eased. */
-export function filtersOpacity(p: number): number {
+/** The band's opacity over the slide `p` (0 shut … 1 out): nothing until 60 %, whole at 100 %, eased. */
+export function bandOpacity(p: number): number {
   const t = Math.min(Math.max((p - PEGBOARD.fadeFrom) / (1 - PEGBOARD.fadeFrom), 0), 1);
   return t * t * (3 - 2 * t);
 }
@@ -68,95 +61,29 @@ export interface DrawnDrawer {
   readonly header: { readonly y: number; readonly h: number };
 }
 
-/** Where the filters stand: their centre's x, their top, the widest they may be, and their opacity. */
-export interface FiltersPlace {
-  readonly cx: number;
+/** Where the header band stands: its left end, its top, its width between its two ends, its height, its opacity. */
+export interface BandPlace {
+  readonly x: number;
   readonly y: number;
-  readonly maxWidth: number;
+  readonly w: number;
+  readonly h: number;
   readonly opacity: number;
 }
 
 /**
- * The filters centred in the board's clear header band, 12 in from its sides, following the drawer every frame of its
- * slide (its `y` moves with it) and fading in over the last 40 %; null with no drawer drawn.
+ * The header band (BD-2; §8 "The pegboard", "The header band"): the board's clear header, its ends 28 in from the
+ * board's — so its middle is the board's centre line, where the filters stand — following the drawer every frame of
+ * its slide (its `y` moves with it) and fading in over the last 40 %; null with no drawer drawn.
  */
-export function placeFilters(drawer: DrawnDrawer | null): FiltersPlace | null {
+export function placeBand(drawer: DrawnDrawer | null): BandPlace | null {
   if (drawer === null) return null;
   return {
-    cx: drawer.x + drawer.w / 2,
-    y: drawer.header.y + (drawer.header.h - PEGBOARD.track) / 2,
-    maxWidth: Math.max(0, drawer.w - 2 * PEGBOARD.inset),
-    opacity: filtersOpacity(drawer.p),
+    x: drawer.x + PEGBOARD.end,
+    y: drawer.header.y,
+    w: Math.max(0, drawer.w - 2 * PEGBOARD.end),
+    h: drawer.header.h,
+    opacity: bandOpacity(drawer.p),
   };
-}
-
-/**
- * The drawer's slide as the controller has read it from the frames it saw (MK-4d): the view's height it was read in,
- * the last frame's top and slide, and the TRAVEL — how far the drawer's top moves between shut and out — once two
- * frames at different slides gave it. The anchor carries the drawer's top and its slide, never its resting top, and its
- * top runs straight with its slide (ICE 0.17.0's `drawerRect`), so two frames of any slide say the travel exactly. It
- * holds for one view height: a resize starts it again.
- */
-export interface SlideRead {
-  readonly height: number;
-  readonly last: { readonly y: number; readonly p: number } | null;
-  readonly travel: number | null;
-}
-
-export const NO_SLIDE: SlideRead = { height: -1, last: null, travel: null };
-
-/** Two slides this close say nothing of the travel (a frame at rest, or the rubber band's, moves no slide). */
-const SLIDE_APART = 0.01;
-
-/** The read after one more frame of the drawer (`drawer`) in a view `height` tall. */
-export function readSlide(
-  was: SlideRead,
-  drawer: { readonly y: number; readonly p: number },
-  height: number,
-): SlideRead {
-  const same = was.height === height;
-  const last = same ? was.last : null;
-  const travel = same ? was.travel : null;
-  const now = { y: drawer.y, p: drawer.p };
-  if (last === null || Math.abs(now.p - last.p) < SLIDE_APART) {
-    return { height, last: now, travel };
-  }
-  const read = (last.y - now.y) / (now.p - last.p);
-  return { height, last: now, travel: read > 0 ? read : travel };
-}
-
-/** Where More in Plugins… stands: its centre's x, its top, and its opacity. */
-export interface PillPlace {
-  readonly cx: number;
-  readonly y: number;
-  readonly opacity: number;
-}
-
-/**
- * MORE IN PLUGINS… (MK-D1; §8 "The pegboard"): once the board is out its foot stands 100 above the view's foot,
- * centred on the drawer's centre line, as the filters are; it rides the drawer every frame of its slide — below its
- * place by the part of the travel still to go — and fades in with the filters over the slide's last 40 %. Before a
- * travel is read (the first frame of a view's first slide, which the fade keeps unseen) it stands at its place. Null
- * with no drawer drawn: it is drawn only while the drawer is.
- */
-export function placePill(
-  drawer: DrawnDrawer | null,
-  view: { readonly height: number },
-  travel: number | null,
-): PillPlace | null {
-  if (drawer === null) return null;
-  const rest = view.height - PEGBOARD.pill.foot - PEGBOARD.pill.height;
-  const left = 1 - Math.min(Math.max(drawer.p, 0), 1);
-  return {
-    cx: drawer.x + drawer.w / 2,
-    y: rest + (travel ?? 0) * left,
-    opacity: filtersOpacity(drawer.p),
-  };
-}
-
-/** The pill steps aside as ICE's own bar does: while an object is in hand, and while the board hangs nothing. */
-export function pillAside(anchor: { readonly held: boolean; readonly entries: number }): boolean {
-  return anchor.held || anchor.entries === 0;
 }
 
 /** Where a showing of a set lands (MK-D8's fallback B): the category the board shows, and the object focused there. */

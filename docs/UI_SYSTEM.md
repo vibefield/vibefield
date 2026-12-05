@@ -31,7 +31,10 @@ code and how the design catalog stays identical to the product.
    the app gained the thumb and the keys at once (Settings, the Me menu's Theme, Setup's face); the
    Me menu leaves Theme's arrows and Home End to the control. A composition may CUT the kit's
    anatomy (the pegboard's filters, cut for the wood, `field/desk/pegboard/pegboard.css`) but never
-   grows a thumb of its own — `ui-system-boundaries.test.ts` holds it.
+   grows a thumb of its own — `ui-system-boundaries.test.ts` holds it. *Since BD-2 (2026-12-05)* the
+   pegboard's cut carves the track away and keeps the thumb as a 2 px brass bar under the chosen word,
+   and a `value` of null chooses none: no segment pressed, no thumb, the first segment the stop of Tab
+   (the filters while the board's search stands; `segmented-control.test.tsx`).
    *The unavailable state, extended (R18, built at DK-3, recorded and held at DK-16 — a kit change):*
    beside its compact and in-place shapes it has a CARD — `card`, the 380-wide variant a whole view
    shows when it cannot draw (the desk in the Canvas stage, DESIGN.md §8 "When the desk can't draw"):

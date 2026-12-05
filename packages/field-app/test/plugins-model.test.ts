@@ -1251,6 +1251,8 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   releaseDay: [[PLUGINS_FIXTURE_READ_AT]],
   // MK-4d: the act that shows a set on the pegboard
   showWords: [[1], [3]],
+  // BD-D9: an empty search on the pegboard offers Discover searching its words
+  "PLUGINS_DOOR.searchFor": [["synth"]],
   // BP-S6: an item's ask naming its item; the Browser's rows' outcomes and a name already on its list
   "ROW_WORDS.asked": [["This signs {name} out of every site.", "Work"]],
   "BROWSER_ROW_WORDS.cleared": [
@@ -1313,14 +1315,17 @@ describe("the popup's words (§9; James 2026-11-10 00:46Z: no insides)", () => {
     expect(all).not.toMatch(/registry|signature|\bkeys?\b|hash|daemon|worker|restart|reload/i);
   });
 
-  it("says the doors as §9 holds them, and a count only once a read found one (MK-4b, MK-4d)", () => {
-    expect(words.PLUGINS_DOOR).toEqual({
+  it("says the doors as §9 holds them, and a count only once a read found one (MK-4b, MK-4d, BD-D5, BD-D9)", () => {
+    const { searchFor, ...said } = words.PLUGINS_DOOR;
+    expect(said).toEqual({
       name: "Plugins…",
       check: "Check plugins for updates",
       nameWhere: "Me menu",
       checkWhere: "Plugins",
-      more: "More in Plugins…",
+      // carved on the pegboard, its chevron standing for the "…" (§9 "The '…'", as amended)
+      more: "More in Plugins",
     });
+    expect(searchFor("synth")).toBe("Search Plugins for “synth”");
     expect(words.updatesWords(0)).toBeNull();
     expect(words.updatesWords(1)).toBe("1 update");
     expect(words.updatesWords(2)).toBe("2 updates");

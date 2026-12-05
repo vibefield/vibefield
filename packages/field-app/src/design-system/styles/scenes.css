@@ -1495,11 +1495,13 @@
 }
 
 /* DK-13 — the pegboard's plates: the shipping chrome (`PegboardView`) over a stand-in for the desk's own drawer, which
-   the desk draws on the GPU behind the line (its board, its specimens, their label tape) — a plain board where it lies,
-   its specimens plain stand-ins, as the selection bar's plates stand an object in. */
+   the desk draws on the GPU behind the line (its board, its specimens, their carved names) — a plain board where it
+   lies, in the wood's colour and edge to edge since BD-2, its specimens plain stand-ins, as the selection bar's plates
+   stand an object in. Each plate is as wide as its fixture says, so they stack. */
 .vf-ds-board-plates {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(560px, 1fr));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 12px;
 }
 
@@ -1515,11 +1517,8 @@
 
 .vf-ds-board-standin {
   position: absolute;
-  border-radius: 10px 10px 0 0;
-  background: color-mix(in srgb, var(--vf-foreground) 9%, var(--vf-canvas-bg));
-  box-shadow:
-    0 0 0 1px var(--vf-hairline-strong),
-    0 -6px 28px var(--vf-hairline-strong);
+  background: var(--vf-board-wood);
+  box-shadow: 0 -6px 28px var(--vf-hairline-strong);
 }
 
 .vf-ds-board-specimen {

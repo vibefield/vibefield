@@ -392,16 +392,17 @@ export function ChromeSection({
           ))}
         </div>
         <p className="vf-ds-stage-caption">
-          The board is the desk's own drawer, risen behind the line by its create or B (its lay
-          keeps 88 at the foot, so the last row clears the line); the stage behind it neither
-          recedes nor dims. Over it VibeField draws the filters — the kit's segmented control cut
-          for the wood, centred in the board's clear header band 12 in from its sides, the track
-          sunk at 55 % over a 12 px blur, the thumb sliding 300 ms — All, then the categories the
-          lay offers whose plugin is on, no counts; past the band's width they scroll, the end where
-          more lies fading. They follow the drawer every frame of its slide and fade in over its
-          last 40 %. From the keyboard the board is a stop of Tab after them: the arrows ring the
-          specimen in focus where the desk draws it, ⏎ lays it at the view's centre, Esc closes. The
-          plates stand a plain board in for the desk's.
+          The board is the desk's own drawer, walnut and edge to edge, risen behind the line by its
+          create or B; the stage behind it neither recedes nor dims. Carved into its clear header
+          band VibeField draws the search field at its left end, the filters centred — the kit's
+          segmented control cut for the wood, each word half filled and the chosen one filled whole
+          over a brass bar that slides 240 ms on the drawer's curve, All, then the categories the
+          lay offers whose plugin is on, no counts — and More in Plugins at its right end. Past the
+          band's room the filters scroll, the end where more lies fading. The band follows the
+          drawer every frame of its slide and fades in over its last 40 %. From the keyboard the
+          board is a stop of Tab after them: the arrows ring the specimen in focus where the desk
+          draws it, ⏎ lays it at the view's centre, Esc closes. The plates stand a plain board in
+          the wood's colour in for the desk's.
         </p>
       </Specimen>
 

@@ -581,9 +581,9 @@
   --vf-board-cut: rgb(36 23 15 / 35%);
   --vf-board-lip: rgb(255 249 237 / 55%);
   --vf-board-brass: #b8975f;
-  --vf-board-slot: #583f30;
-  --vf-board-slot-lip: #3c2c23;
-  --vf-board-slot-wall: #3e2d22;
+  --vf-board-slot: rgb(0 0 0 / 18%);
+  --vf-board-slot-lip: rgb(0 0 0 / 32%);
+  --vf-board-slot-wall: rgb(0 0 0 / 29%);
   --vf-board-caret: #eee5d5;
 
   /* §8 the app's window on the Mac (IN-2, 2026-12-03; AW-D2 (a)): its strip, 38 tall (main's APP_WINDOW.STRIP_HEIGHT
@@ -698,9 +698,9 @@
   --vf-board-cut: rgb(12 15 19 / 45%);
   --vf-board-lip: rgb(176 192 196 / 40%);
   --vf-board-brass: #6e6a62;
-  --vf-board-slot: #30343a;
-  --vf-board-slot-lip: #262d33;
-  --vf-board-slot-wall: #242b31;
+  --vf-board-slot: rgb(18 30 38 / 25%);
+  --vf-board-slot-lip: rgb(18 30 38 / 33%);
+  --vf-board-slot-wall: rgb(18 30 38 / 42%);
 
   /* §8 the shelf by night (A3): the islands dark on near-black, their ring white, no shadow */
   --vf-shelf-ground: rgb(12 12 14 / 94%);

@@ -64,8 +64,9 @@ export const NO_LIST = {
   refused: "VibeField couldn't use the plugin list · Diagnostics has the details",
 } as const;
 
-/** The popup's doors (MK-4b; DESIGN.md §9 "The doors", James's ruled page): the Me menu's row, the palette's two
- * acts and the pegboard's pill (MK-4d) say these, and import them from here rather than spell them. */
+/** The popup's doors (MK-4b; DESIGN.md §9 "The doors", the ruled page): the Me menu's row, the palette's two acts and
+ * the pegboard's two (More in Plugins, MK-4d; an empty search's offer, BD-D9) say these, and import them from here
+ * rather than spell them. */
 export const PLUGINS_DOOR = {
   /** The Me menu's row and the palette's act. */
   name: "Plugins…",
@@ -75,8 +76,11 @@ export const PLUGINS_DOOR = {
   nameWhere: "Me menu",
   /** The palette's small line under Check plugins for updates. */
   checkWhere: "Plugins",
-  /** The pill at the pegboard's foot, which opens Discover (MK-D1, ruled by James 2026-11-11). */
-  more: "More in Plugins…",
+  /** At the right end of the pegboard's header band, which opens Discover (MK-D1; BD-D5 (a), 2026-12-05): carved, a
+   * chevron after it standing for the "…" of its name, as the ruled page draws it (§9 "The '…'", as amended). */
+  more: "More in Plugins",
+  /** An empty search on the pegboard, its offer: Discover searching the same words (BD-D9 (a)), its chevron after it. */
+  searchFor: (words: string) => `Search Plugins for “${words}”`,
 } as const;
 
 /** The Me menu row's end once a read found updates: "1 update", "2 updates" (§9 "The doors"); none at 0. */

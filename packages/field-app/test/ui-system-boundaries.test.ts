@@ -1525,9 +1525,8 @@ describe("UI system ownership boundaries", () => {
     // classes, never a stylesheet, never the desk's doors or the controller.
     const fixture = source("design-system/PegboardPreview.tsx");
     expect(fixture).toMatch(/<PegboardView\s/u);
-    // MK-4d: More in Plugins… placed by the product's own model too
-    for (const model of ["placeFilters(", "filterOptions(", "placePill("])
-      expect(fixture).toContain(model);
+    // BD-2: the header band placed by the product's own model
+    for (const model of ["placeBand(", "filterOptions("]) expect(fixture).toContain(model);
     expect(fixture).not.toMatch(/className="vf-pegboard/u);
     expect(fixture).not.toContain("<style");
     for (const door of [/\bgetHost\b/u, /\bcurrentDesk\b/u, /\bpublishDesk\b/u, /<Pegboard\s/u])
@@ -1772,7 +1771,7 @@ describe("UI system ownership boundaries", () => {
       // DK-13 — the pegboard's chrome over a fixture tray, placed by the product's own model
       "PegboardPlate",
       "PegboardView",
-      "placeFilters",
+      "placeBand",
       "filterOptions",
       // DK-16 — the peers on the mat over fixture peers, placed by the product's own model
       "PeersPlate",
@@ -2496,8 +2495,9 @@ describe("UI system ownership boundaries", () => {
     const chrome = source("field/ChromeLayer.tsx");
     const field = source("field.tsx");
     const css = source("field/desk/pegboard/pegboard.css");
-    // the pegboard's chrome over the desk, after the bar in the document (Tab: the filters, the board, then More in
-    // Plugins…); since MK-4d it is told whether a view covers the desk (MK-E14) and handed the popup's door
+    // the pegboard's chrome over the desk, after the bar in the document (Tab: the band's field, filters and More in
+    // Plugins, then the board, BD-2); since MK-4d it is told whether a view covers the desk (MK-E14) and handed the
+    // popup's door
     // (since item 433 the board's own door, which opens Discover on the board's category)
     expect(chrome).toMatch(
       /<Pegboard\s+surface=\{surface\}\s+onSurfaceChange=\{onSurfaceChange\}\s+covered=\{covered\}\s+onMorePlugins=\{openPluginsFromBoard\}\s*\/>/u,
@@ -2516,44 +2516,60 @@ describe("UI system ownership boundaries", () => {
     // chrome does not dim by night: the anchor's night is never read, nor the night's dimming
     expect(source("field/desk/pegboard/Pegboard.tsx")).not.toMatch(/\.night\b/u);
     expect(css).not.toContain("backdrop-dim");
-    // the track sunk at 55 % over a 12 px blur; segments 30 tall, padded 0 15, 13/500; the thumb's night hairline
-    expect(css).toContain(
-      "background: color-mix(in srgb, var(--vf-chrome-solid) 55%, transparent);",
-    );
-    expect(css).toContain("backdrop-filter: blur(12px);");
-    expect(css).toContain("inset 0 1px 3px rgb(0 0 0 / 16%)");
-    expect(css).toMatch(
-      /height: 30px;[^}]*padding: 0 15px;[^}]*font-size: 13px;[^}]*font-weight: 500;/su,
-    );
-    expect(css).toMatch(
-      /\.dark \.vf-pegboard-track \.vf-ui-segmented-thumb \{\s*border-color: var\(--vf-hairline-strong\);/u,
-    );
-    expect(css).toContain("box-shadow: 0 2px 6px rgb(0 0 0 / 12%);");
     // reduced motion: the ring does not travel
     expect(css).toMatch(
       /@media \(prefers-reduced-motion: reduce\) \{[^@]*\.vf-pegboard-ring \{\s*transition: opacity 60ms ease-out;/su,
     );
   });
-  it("draws More in Plugins… on the line's glass at the board's foot, stepping aside as ICE's own bar does (MK-4d, MK-D1)", () => {
+  it("carves the header band into the wood — the filters' words, their brass bar, More in Plugins and the field, in the wood's inks (BD-2; BD-D5, BD-D6 (a))", () => {
     const css = source("field/desk/pegboard/pegboard.css");
-    // 32 tall, corners 16, padded 0 14, gap 8, on the line's glass with its hairline and the island shadow; 12.5/600
-    // in primary ink
+    // the band: the field, the filters in the middle column (on the board's centre line while both ends have room), More
     expect(css).toMatch(
-      /\.vf-pegboard-more \{[^}]*height: 32px;[^}]*gap: 8px;[^}]*padding: 0 14px;[^}]*border-radius: 16px;[^}]*color: var\(--vf-text-primary\);[^}]*background: color-mix\(in srgb, var\(--vf-chrome-solid\) 88%, transparent\);[^}]*backdrop-filter: blur\(24px\);[^}]*var\(--vf-shadow-island\);[^}]*font-size: 12\.5px;[^}]*font-weight: 600;/su,
+      /\.vf-pegboard-band \{[^}]*grid-template-columns: minmax\(max-content, 1fr\) minmax\(0, max-content\) minmax\(max-content, 1fr\);/su,
     );
-    expect(css).toMatch(/\.dark \.vf-pegboard-more \{[^}]*94%[^}]*var\(--vf-hairline-strong\)/su);
-    // §7's hover and press
-    expect(css).toMatch(/\.vf-pegboard-more:hover \{\s*transform: scale\(1\.03\);/u);
-    expect(css).toMatch(/\.vf-pegboard-more:active \{\s*transform: scale\(0\.95\);/u);
-    // aside: out over 90 ms, back over 180 ms (ICE's bar's), taking no press
+    // the carving: the cut's wall in shade up and left, the lamp's wall down and right, on every word and glyph
     expect(css).toMatch(
-      /\.vf-pegboard-more\[data-aside\] \{[^}]*opacity: 0;[^}]*visibility: hidden;[^}]*pointer-events: none;[^}]*opacity 90ms ease-out/su,
+      /text-shadow:\s*-0\.5px -0\.5px 0 var\(--vf-board-cut\),\s*0\.5px 0\.5px 0 var\(--vf-board-lip\);/su,
     );
-    expect(css).toMatch(/\.vf-pegboard-more \{[^}]*opacity 180ms ease-out/su);
-    // reduced motion: no scale, its fades halved (M6)
     expect(css).toMatch(
-      /@media \(prefers-reduced-motion: reduce\) \{[^@]*\.vf-pegboard-more:hover,\s*\.vf-pegboard-more:active \{\s*transform: none;/su,
+      /filter: drop-shadow\(-0\.5px -0\.5px 0 var\(--vf-board-cut\)\)\s+drop-shadow\(0\.5px 0\.5px 0 var\(--vf-board-lip\)\);/u,
     );
+    // the filters: the kit's track carved away, 13/600 tracked 0.15 and 30 apart, half filled at rest, filled whole
+    // chosen, the fills crossing over 240 ms on the drawer's curve
+    expect(css).toMatch(
+      /\.vf-pegboard-track\.vf-ui-segmented \{[^}]*gap: 30px;[^}]*background: none;/su,
+    );
+    expect(css).toMatch(
+      /\.vf-pegboard-track\.vf-ui-segmented button \{[^}]*color: var\(--vf-board-ink-half\);[^}]*font-size: 13px;[^}]*font-weight: 600;[^}]*letter-spacing: 0\.15px;[^}]*transition: color 240ms var\(--vf-ease-drawer\);/su,
+    );
+    expect(css).toMatch(
+      /\.vf-pegboard-track\.vf-ui-segmented button\[aria-pressed="true"\] \{[^}]*color: var\(--vf-board-ink\);[^}]*background: transparent;[^}]*box-shadow: none;/su,
+    );
+    // the kit's thumb cut to the brass bar: 2 tall, corners 1, 10 under the centre line, sliding 240 ms on the drawer's
+    // curve — and at once under reduced motion, the fills too
+    expect(css).toMatch(
+      /\.vf-pegboard-track \.vf-ui-segmented-thumb \{[^}]*max-height: 2px;[^}]*margin-top: 26px;[^}]*border-radius: 1px;[^}]*background: var\(--vf-board-brass\);[^}]*transform 240ms var\(--vf-ease-drawer\)/su,
+    );
+    expect(css).toMatch(
+      /@media \(prefers-reduced-motion: reduce\) \{[^@]*\.vf-pegboard-track \.vf-ui-segmented-thumb,\s*\.vf-pegboard-track\.vf-ui-segmented button \{\s*transition: none;/su,
+    );
+    // More in Plugins: at the band's right end, 12.5/600 filled whole, its glyph 7 from its words, no glass
+    expect(css).toMatch(
+      /\.vf-pegboard-more \{[^}]*justify-self: end;[^}]*gap: 7px;[^}]*color: var\(--vf-board-ink\);[^}]*background: transparent;[^}]*font-size: 12\.5px;[^}]*font-weight: 600;/su,
+    );
+    expect(css).not.toMatch(/\.vf-pegboard-more \{[^}]*backdrop-filter/su);
+    // the field: Search filled whole at rest; in use the slot routed under it (248 × 32 from 12 left, corners 16), the
+    // words 13/600, the placeholder half filled, the caret in the names' bone
+    expect(css).toMatch(
+      /\.vf-pegboard-slot \{[^}]*left: -12px;[^}]*width: 248px;[^}]*height: 32px;[^}]*border-radius: 16px;[^}]*background: var\(--vf-board-slot\);[^}]*inset 1px 1px 0 var\(--vf-board-slot-lip\),\s*inset -2px -2px 0 var\(--vf-board-slot-wall\);/su,
+    );
+    expect(css).toMatch(/caret-color: var\(--vf-board-caret\);/u);
+    expect(css).toMatch(
+      /\.vf-pegboard-field\[data-in-use="true"\] \.vf-pegboard-field-input::placeholder \{\s*color: var\(--vf-board-ink-half\);/u,
+    );
+    // never the old glass: no sunk track, no glass pill at the foot
+    expect(css).not.toContain("color-mix(in srgb, var(--vf-chrome-solid) 55%, transparent)");
+    expect(css).not.toContain("vf-pegboard-more-place");
   });
   it("keeps the old Objects sheet, its tray island's state, its tile list and its preview silhouettes gone (DK-13, R21) — the pegboard replaced them", () => {
     const exists = (relativePath: string): boolean => {

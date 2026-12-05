@@ -6,15 +6,16 @@
  * `handle.tray` contract over that world (core's tray ops; the anchor publishing as the desk would after a frame):
  *   ONE SURFACE AT A TIME — the board out is the frame's "objects"; another surface shuts it; the desk shutting it folds
  *     "objects"; "objects" asked of the owner opens it, and a refusal (in hand) folds the ask;
- *   THE FILTERS — All, then the categories in the lay's order (P3c: none whose every kind's plugin is off), placed
- *     imperatively per publish in the header band, never a render per frame; a click chooses (`tray.category`);
+ *   THE HEADER BAND (BD-2) — placed imperatively per publish over the board's clear header, never a render per frame:
+ *     THE FILTERS — All, then the categories in the lay's order (P3c: none whose every kind's plugin is off); a click
+ *     chooses (`tray.category`) — between the search field and More in Plugins…;
  *   THE KEYS — a keyboard open takes the focus: the first specimen ringed where the board draws it, → ↓ move, ⏎ lays it at
  *     the view's centre (one undo step, selected; the board folds), Esc closes (before the desk's keymap), the pointer
  *     takes the ring away, the focus goes back where it was. Since DK-17b (ICE I37) the keys drive ICE's own doors — the
  *     door here keeps `tray.focus` / `anchor().focused` / `tray.lay` over core's real ops (`focusTray`, `trayFocus`,
  *     `ops.layFromTray`), the scroll into view core's lay's own;
- *   MORE IN PLUGINS… (MK-4d, MK-D1) — the pill at the board's foot, placed with the filters and riding the slide, aside
- *     in hand or over an empty board, the third stop of Tab; a press hands the frame the board's category;
+ *   MORE IN PLUGINS… (MK-4d, MK-D1; BD-D5 (a)) — at the band's right end, after the filters in Tab's order; a press
+ *     hands the frame the board's category;
  *   A SET SHOWN AFTER AN INSTALL (MK-4d; MK-D8's fallback B, MK-E14) — Canvas first over a covered view, the board
  *     raised on the set's first category in the board's order with its first object focused, across an install's
  *     remount.
@@ -76,7 +77,7 @@ import {
 import { readBoardStats, resetBoardStatsForTest } from "../src/field/desk/pegboard/board-stats";
 import { Pegboard } from "../src/field/desk/pegboard/Pegboard";
 import { moreOf, PegboardView } from "../src/field/desk/pegboard/PegboardView";
-import { boardSpecimens, PEGBOARD, placeFilters } from "../src/field/desk/pegboard/pegboard-model";
+import { boardSpecimens, placeBand } from "../src/field/desk/pegboard/pegboard-model";
 import { buildRegistry, createFieldEngine, seedField } from "../src/field-engine";
 import type { FrameSurface } from "../src/frame/frame-surface";
 import { type FieldHost, setHost } from "../src/host";
@@ -446,11 +447,12 @@ describe("the filters (R19, P3c)", () => {
     const renders = readBoardStats().renders;
     for (const slide of [0.62, 0.7, 0.8, 0.9, 1]) {
       door.publish({ p: slide });
-      const place = placeFilters(door.anchor().drawer);
-      const el = q(".vf-pegboard-filters");
-      expect(el.style.transform).toBe(`translate(${place?.cx}px, ${place?.y}px) translateX(-50%)`);
-      expect(el.style.maxWidth).toBe(`${place?.maxWidth}px`);
+      const place = placeBand(door.anchor().drawer);
+      const el = q(".vf-pegboard-band");
+      expect(el.style.transform).toBe(`translate(${place?.x}px, ${place?.y}px)`);
+      expect(el.style.width).toBe(`${place?.w}px`);
       expect(Number(el.style.opacity)).toBeCloseTo(place?.opacity ?? -1, 6);
+      expect(el.contains(q(".vf-pegboard-filters"))).toBe(true);
     }
     expect(readBoardStats().renders).toBe(renders);
     const stats = readBoardStats();
@@ -760,6 +762,8 @@ describe("past the band's width (R19)", () => {
           ],
           category: "",
           onCategory: () => undefined,
+          query: "",
+          fieldInUse: false,
           specimens: [],
           focused: null,
         }),
@@ -777,76 +781,39 @@ describe("past the band's width (R19)", () => {
   });
 });
 
-/** More in Plugins… as the controller placed it: its centre's x, its top and its opacity. */
-function pillAt(): { cx: number; y: number; opacity: number } | null {
-  const place = q(".vf-pegboard-more-place");
-  const m = /^translate\(([-\d.e]+)px, ([-\d.e]+)px\) translateX\(-50%\)$/u.exec(
-    place.style.transform,
-  );
-  if (m === null) return null;
-  return { cx: Number(m[1]), y: Number(m[2]), opacity: Number(place.style.opacity) };
-}
+describe("More in Plugins… (MK-4d; MK-D1; BD-D5 (a))", () => {
+  const more = (): HTMLButtonElement => q<HTMLButtonElement>(".vf-pegboard-more");
 
-describe("More in Plugins… (MK-4d; MK-D1)", () => {
-  const pill = (): HTMLButtonElement => q<HTMLButtonElement>(".vf-pegboard-more");
-
-  it("says More in Plugins… wearing `plugin` at 15 — the third stop of Tab, after the filters and the board", () => {
+  it("says More in Plugins at the band's right end, `plugin` at 15 before it and a chevron at 9 after it — after the filters in Tab's order", () => {
     openBoard();
-    expect(pill().textContent).toBe("More in Plugins…");
-    const glyph = pill().querySelector("svg");
-    expect(glyph?.getAttribute("data-glyph")).toBe("plugin");
-    expect(glyph?.getAttribute("width")).toBe("15");
-    expect(glyph?.getAttribute("aria-hidden")).toBe("true");
-    // the document's order is Tab's: the filters' track, the board, then the pill
+    expect(more().textContent).toBe("More in Plugins");
+    const glyphs = [...more().querySelectorAll("svg")];
+    expect(glyphs.map((g) => g.getAttribute("data-glyph"))).toEqual(["plugin", "chevron"]);
+    expect(glyphs.map((g) => g.getAttribute("width"))).toEqual(["15", "9"]);
+    expect(glyphs.every((g) => g.getAttribute("aria-hidden") === "true")).toBe(true);
+    // in the band, after the field and the filters; the board's listbox after them all — the document's order is Tab's
+    const band = q(".vf-pegboard-band");
+    expect(band.lastElementChild).toBe(more());
     const before = (a: Node, b: Node): boolean =>
       (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-    expect(before(q(".vf-pegboard-track"), board())).toBe(true);
-    expect(before(board(), pill())).toBe(true);
-    expect(q(".vf-pegboard-more-place").hasAttribute("inert")).toBe(false);
+    expect(before(q(".vf-pegboard-field-input"), q(".vf-pegboard-track"))).toBe(true);
+    expect(before(q(".vf-pegboard-track"), more())).toBe(true);
+    expect(before(more(), board())).toBe(true);
   });
 
-  it("stands its foot 100 above the view's foot on the drawer's centre line, riding its slide — placed, never rendered, per frame", () => {
+  it("stands while the board hangs nothing — it is the door to more objects, and no longer steps aside (MK-4d's pill did)", () => {
     openBoard();
-    const renders = readBoardStats().renders;
-    const rest = VIEW.height - PEGBOARD.pill.foot - PEGBOARD.pill.height;
-    for (const slide of [0.62, 0.7, 0.8, 0.9, 1]) {
-      door.publish({ p: slide });
-      const at = pillAt();
-      const drawer = door.anchor().drawer;
-      expect(at?.cx).toBe(DRAWER_OUT.x + DRAWER_OUT.w / 2);
-      // this drawer slides its whole height (its top VIEW.height − h·p), so the frames say a travel of h
-      expect(at?.y).toBeCloseTo(rest + DRAWER_OUT.h * (1 - slide), 6);
-      // the pill and the drawer's top move together, and it fades in with the filters
-      expect((at?.y ?? 0) - (drawer?.y ?? 0)).toBeCloseTo(rest - (VIEW.height - DRAWER_OUT.h), 6);
-      expect(at?.opacity).toBeCloseTo(Number(q(".vf-pegboard-filters").style.opacity), 6);
-    }
-    // out: 1180 × 748's 616…648, its foot 100 above the view's
-    expect(pillAt()?.y).toBeCloseTo(616, 6);
-    expect(readBoardStats().renders).toBe(renders);
-    const stats = readBoardStats();
-    expect(stats.placements).toBeLessThanOrEqual(2 * stats.publishes);
-  });
-
-  it("steps aside while an object is in hand and while the board hangs nothing — taking no press and no stop", () => {
-    openBoard();
-    expect(pill().hasAttribute("data-aside")).toBe(false);
     const anchor = door.anchor.bind(door);
-    door.anchor = () => ({ ...anchor(), held: true });
-    door.publish();
-    expect(pill().getAttribute("data-aside")).toBe("true");
-    expect(q(".vf-pegboard-more-place").hasAttribute("inert")).toBe(true);
     door.anchor = () => ({ ...anchor(), entries: 0 });
     door.publish();
-    expect(pill().getAttribute("data-aside")).toBe("true");
+    expect(more().hasAttribute("data-aside")).toBe(false);
+    expect(more().closest("[inert]")).toBeNull();
     door.anchor = anchor;
-    door.publish();
-    expect(pill().hasAttribute("data-aside")).toBe(false);
-    expect(q(".vf-pegboard-more-place").hasAttribute("inert")).toBe(false);
   });
 
   it("hands the frame the board's category — All as the empty id — and the board folds as the popup opens", () => {
     openBoard();
-    act(() => pill().click());
+    act(() => more().click());
     expect(mores).toEqual([""]);
     expect(surfaceNow).toBe("plugins");
     expect(trayOpen(ce.world)).toBe(false);
@@ -856,7 +823,7 @@ describe("More in Plugins… (MK-4d; MK-D1)", () => {
     if (second === undefined) throw new Error("one category");
     act(() => q<HTMLButtonElement>(`.vf-pegboard-track > button[data-id="${second.id}"]`).click());
     door.publish();
-    act(() => pill().click());
+    act(() => more().click());
     expect(mores).toEqual(["", second.id]);
   });
 });

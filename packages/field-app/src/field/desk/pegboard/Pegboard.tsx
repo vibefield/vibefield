@@ -36,23 +36,18 @@ import {
   takeBoardFocusRequest,
 } from "./board-door";
 import { boardStats } from "./board-stats";
-import { filtersStyle, PegboardView, pillStyle, ringStyle } from "./PegboardView";
+import { bandStyle, PegboardView, ringStyle } from "./PegboardView";
 import {
   type BoardSpecimen,
   boardSpecimens,
   filterOptions,
   type HungType,
   type LaidSpecimen,
-  NO_SLIDE,
   offeredCategories,
-  pillAside,
-  placeFilters,
-  placePill,
-  readSlide,
+  placeBand,
   revealPlan,
   revealStep,
   rowStep,
-  type SlideRead,
 } from "./pegboard-model";
 
 // THE PEGBOARD'S CONTROLLER (DK-13; DESIGN.md §8 "The pegboard — Objects, behind the line"; R14, R19, R21, P3c). The
@@ -63,19 +58,18 @@ import {
 //    out) folds "objects"; another surface opening (the hand raised, the pill's sheet, a menu, the palette, a
 //    change of view) shuts the board; "objects" asked of the owner with the board shut opens it, and a refusal (in hand)
 //    folds it.
-//  - THE FILTERS, placed imperatively each time the tray publishes — following the drawer every frame of its slide,
-//    fading in over its last 40 % — never a render per frame; All, then the categories the board hangs whose plugin is
-//    on (P3c), chosen by a click or ← → Home End (`tray.category(id)`).
+//  - THE HEADER BAND (BD-2, 2026-12-05), placed imperatively each time the tray publishes — following the drawer every
+//    frame of its slide, fading in over its last 40 % — never a render per frame: the search field at its left end,
+//    THE FILTERS centred — All, then the categories the board hangs whose plugin is on (P3c), chosen by a click or ← →
+//    Home End (`tray.category(id)`) — and More in Plugins… at its right end, all three carved into the wood.
 //  - INSERTING BY KEYBOARD (R14), on ICE's own doors since desk.6 (I37; DK-17b retired DK-13's re-derived focus, take
 //    and scroll): the board a stop of Tab after the filters, its first specimen focused as it takes the keyboard
 //    (`tray.focus("first")`); ← → ICE's walk in the lay's order (`focus("prev" | "next")`), ↑ ↓ the specimen nearest in
 //    the row above or below, focused by its id — ICE scrolls the least that shows it; the RING over the focused object
 //    where the last frame drew it (`anchor().focused.rect`, 2 out); ⏎ `tray.lay()` — the tray's own take at the view's
 //    centre, one undo step, selected, the board folding as a handed take's does; Esc closes the board.
-//  - MORE IN PLUGINS… (MK-D1, MK-4d): the pill at the board's foot, placed with the filters on each publish and
-//    riding the drawer's slide; it steps aside while an object is in hand and while the board hangs nothing, and a
-//    press hands the frame the board's category (`onMorePlugins`): the frame opens the Plugins popup, which folds the
-//    board.
+//  - MORE IN PLUGINS… (MK-D1; BD-D5 (a)): at the band's right end; a press hands the frame the board's category
+//    (`onMorePlugins`): the frame opens the Plugins popup, which folds the board.
 //  - A SET SHOWN AFTER AN INSTALL (MK-D8's fallback B, MK-E14; MK-4d): the popup's act asks it (`showOnBoard`); over
 //    a covered view Canvas first, then the board raised holding the keyboard, on the set's first category in the
 //    board's order with its first object focused, asked again on each publish until the board hangs the set. A view
@@ -92,8 +86,6 @@ const isEditable = (target: EventTarget | null): boolean =>
 interface BoardState {
   readonly ready: boolean;
   readonly open: boolean;
-  /** More in Plugins… steps aside: an object in hand, or a board that hangs nothing (MK-4d). */
-  readonly aside: boolean;
   readonly category: string;
   readonly categories: readonly {
     readonly id: string;
@@ -107,7 +99,6 @@ interface BoardState {
 const NO_BOARD: BoardState = {
   ready: false,
   open: false,
-  aside: true,
   category: "",
   categories: [],
   desk: "",
@@ -126,7 +117,6 @@ function boardState(): BoardState {
   const next: BoardState = {
     ready: true,
     open: a.open,
-    aside: pillAside(a),
     category: a.category,
     categories: a.categories.map((c) => ({ id: c.id, label: c.label, count: c.count })),
     desk: `${desk.generation}.${desk.mount}`,
@@ -215,12 +205,13 @@ export function Pegboard({
   onMorePlugins: (category: string) => void;
 }): ReactElement {
   const state = useSyncExternalStore(subscribeCounted, boardState, () => NO_BOARD);
-  const filtersRef = useRef<HTMLDivElement | null>(null);
+  const bandRef = useRef<HTMLDivElement | null>(null);
   const boardRef = useRef<HTMLDivElement | null>(null);
   const ringRef = useRef<HTMLDivElement | null>(null);
-  const pillRef = useRef<HTMLDivElement | null>(null);
-  /** The drawer's slide as read from the frames it drew, so More in Plugins… rides it (MK-4d). */
-  const slide = useRef<SlideRead>(NO_SLIDE);
+  const fieldRef = useRef<HTMLInputElement | null>(null);
+  /** The search field's words, as typed (BD-D6 (a)), and whether it holds the caret: in use, its slot is routed. */
+  const [query, setQuery] = useState("");
+  const [fieldFocused, setFieldFocused] = useState(false);
   /** The specimen the keyboard is on — ICE's (`anchor().focused`, I37), followed for the listbox's words — and whether
    * the ring shows (the board focused, by the keyboard). */
   const [focused, setFocused] = useState<string | null>(null);
@@ -252,7 +243,7 @@ export function Pegboard({
       boardDoor()?.category("");
   }, [state.category, options]);
 
-  // ── the imperative placements: the filters in the header band, the ring over the focused specimen ───────────────
+  // ── the imperative placements: the header band, the ring over the focused specimen ─────────────────────────────
   // The ring stands where the LAST FRAME drew the focused object (ICE's `anchor().focused.rect` — the fit inside its
   // hang, what a press grabs; null while the drawer is not drawn): a focus move is a frame, and the scroll ICE takes to
   // show it is drawn in it, so the ring never stands where a specimen was.
@@ -308,22 +299,12 @@ export function Pegboard({
   }, []);
 
   const place = useCallback((): void => {
-    const filters = filtersRef.current;
-    const pill = pillRef.current;
+    const band = bandRef.current;
     const anchor = boardDoor()?.anchor() ?? null;
     const drawer = anchor?.drawer ?? null;
-    // the drawer's slide, read from the frames it drew: More in Plugins… rides it (MK-4d)
-    if (anchor !== null && drawer !== null) {
-      slide.current = readSlide(slide.current, drawer, anchor.view.height);
-    }
-    // the board's controls — the filters in its header band, More in Plugins… at its foot — written together, one
-    // placement a publish
-    if (filters !== null || pill !== null) {
-      if (filters !== null) Object.assign(filters.style, filtersStyle(placeFilters(drawer)));
-      if (pill !== null) {
-        const at = anchor === null ? null : placePill(drawer, anchor.view, slide.current.travel);
-        Object.assign(pill.style, pillStyle(at));
-      }
+    // the board's header band — the field, the filters, More in Plugins… — one placement a publish
+    if (band !== null) {
+      Object.assign(band.style, bandStyle(placeBand(drawer)));
       boardStats.placements += 1;
     }
     // the list the board hangs (a lay: the board out, a category, a remount, a resize) — re-set only when it changes,
@@ -515,6 +496,9 @@ export function Pegboard({
   // ── MK-4d: More in Plugins… (MK-D1) — the board's category to the frame, whose popup folds the board ───────────
   const onMore = useCallback(() => onMorePlugins(category), [onMorePlugins, category]);
 
+  // ── the search field (BD-D6 (a)): in use while it holds the caret or words ─────────────────────────────────────
+  const fieldInUse = fieldFocused || query !== "";
+
   // ── the board's keys (R14), on ICE's doors (I37) ──────────────────────────────────────────────────────────────
   const onBoardKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -580,7 +564,14 @@ export function Pegboard({
         movedOn();
         boardDoor()?.category(id);
       }}
-      filtersRef={filtersRef}
+      bandRef={bandRef}
+      query={query}
+      fieldInUse={fieldInUse}
+      fieldRef={fieldRef}
+      onQuery={setQuery}
+      onFieldFocus={() => setFieldFocused(true)}
+      onFieldBlur={() => setFieldFocused(false)}
+      onClearQuery={() => setQuery("")}
       specimens={hung}
       focused={focused}
       boardRef={boardRef}
@@ -588,8 +579,6 @@ export function Pegboard({
       onBoardKeyDown={onBoardKeyDown}
       onBoardFocus={onBoardFocus}
       onBoardBlur={onBoardBlur}
-      pillRef={pillRef}
-      pillAside={state.aside}
       onMore={onMore}
     />
   );

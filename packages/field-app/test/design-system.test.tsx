@@ -297,34 +297,28 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
     const lineCaption = plate("hx")?.parentElement?.nextElementSibling?.textContent ?? "";
     expect(lineCaption).toContain("History's New terminal in the project the room shows");
     expect(lineCaption).not.toContain("History's Resume");
-    // DK-13 — the pegboard: a plate per state over a fixture tray, the shipping filters placed by the product's model
+    // DK-13 — the pegboard: a plate per state over a fixture tray, the shipping band placed by the product's model
     const boardPlates = [...(container?.querySelectorAll<HTMLElement>(".vf-ds-board-plate") ?? [])];
     expect(boardPlates.map((p) => p.dataset.state)).toEqual([
       "Out — All",
       "A category chosen — Surfaces",
-      "Past the band's width — the far end fading",
+      "Past the band's room — the far end fading",
       "Rising — 80 % of the slide",
       "A specimen in the keyboard's focus",
-      "An object in hand — More in Plugins… steps aside",
     ]);
     const boardPlate = (state: string): HTMLElement | undefined =>
       boardPlates.find((p) => p.dataset.state === state);
-    // MK-4d — More in Plugins… at the board's foot: standing on the board out on All, aside on the last plate
-    expect(boardPlate("Out — All")?.querySelector(".vf-pegboard-more")?.textContent).toBe(
-      "More in Plugins…",
+    // BD-2 — the band carved into the board's stand-in: the field at rest, the filters, More in Plugins at its end
+    const out = boardPlate("Out — All");
+    expect(out?.querySelector(".vf-pegboard-band .vf-pegboard-more")?.textContent).toBe(
+      "More in Plugins",
+    );
+    expect(out?.querySelector(".vf-pegboard-field")?.getAttribute("data-in-use")).toBe("false");
+    expect(out?.querySelector<HTMLInputElement>(".vf-pegboard-field-input")?.placeholder).toBe(
+      "Search",
     );
     expect(
-      boardPlate("Out — All")?.querySelector(".vf-pegboard-more")?.hasAttribute("data-aside"),
-    ).toBe(false);
-    expect(
-      boardPlate("An object in hand — More in Plugins… steps aside")
-        ?.querySelector(".vf-pegboard-more")
-        ?.getAttribute("data-aside"),
-    ).toBe("true");
-    expect(
-      [...(boardPlate("Out — All")?.querySelectorAll(".vf-pegboard-track > button") ?? [])].map(
-        (b) => b.textContent,
-      ),
+      [...(out?.querySelectorAll(".vf-pegboard-track > button") ?? [])].map((b) => b.textContent),
     ).toEqual(["All", "Comments", "Paper", "Surfaces", "Things"]);
     expect(
       boardPlate("A category chosen — Surfaces")?.querySelector(
@@ -338,7 +332,7 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
     ).not.toBeNull();
     expect(
       Number(
-        boardPlate("Rising — 80 % of the slide")?.querySelector<HTMLElement>(".vf-pegboard-filters")
+        boardPlate("Rising — 80 % of the slide")?.querySelector<HTMLElement>(".vf-pegboard-band")
           ?.style.opacity,
       ),
     ).toBeCloseTo(0.5, 6);
