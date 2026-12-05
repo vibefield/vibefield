@@ -8,7 +8,7 @@ import { specimenFit } from "@vibecook/ice/kernel";
 // are ICE's since desk.6 (I37 — `handle.tray.focus`, `anchor().focused`; DK-17b). No DOM, no engine: the controller
 // hands it the desk's facts (the tray's anchor, the specimens core laid) and writes what it answers. MK-4d: what a
 // showing of a set after an install does next (MK-D8's fallback B, MK-E14). BD-4: where an empty search's words stand
-// on the face, and the rects the board keeps them clear of holes by.
+// on the face, and the rects the board keeps them clear of holes by. BD-5: where the name chip stands.
 
 /** The canon's numbers (§8 "The pegboard"). */
 export const PEGBOARD = {
@@ -22,6 +22,11 @@ export const PEGBOARD = {
   /** …and the offer's centre line this far under the sentence's, its contents 18 tall as inked. */
   offerStep: 34,
   offerLine: 18,
+  /** The name chip (BD-D4 (d)): its top this far under the focused object's fit… */
+  chipUnder: 10,
+  /** …or this far right of and under the pointer. */
+  chipRight: 4,
+  chipBelow: 24,
 } as const;
 
 /** One filter: its id (`tray.category(id)`; `""` is All) and what it shows. */
@@ -136,6 +141,22 @@ export function emptyClearRects(
   if (sentence > 0) rects.push(box(sentence, line, PEGBOARD.emptyLine));
   if (offer > 0) rects.push(box(offer, line + PEGBOARD.offerStep, PEGBOARD.offerLine));
   return rects;
+}
+
+/** Where the name chip stands: the centre of its top edge, CSS px. */
+export interface ChipPlace {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** The chip under the keyboard's ring (BD-5): its top edge centred 10 under the focused object's fit. */
+export function chipUnderFit(fit: ScreenRect): ChipPlace {
+  return { x: (fit.x0 + fit.x1) / 2, y: fit.y1 + PEGBOARD.chipUnder };
+}
+
+/** The chip under the pointer (BD-5): its top edge's centre 4 right of the pointer and 24 under it. */
+export function chipUnderPointer(at: { readonly x: number; readonly y: number }): ChipPlace {
+  return { x: at.x + PEGBOARD.chipRight, y: at.y + PEGBOARD.chipBelow };
 }
 
 /** Where a showing of a set lands (MK-D8's fallback B): the category the board shows, and the object focused there. */

@@ -12,7 +12,13 @@ import {
 } from "react";
 import { PLUGINS_DOOR } from "../../../frame/plugins/plugins-words";
 import { boardStats } from "./board-stats";
-import { type BandPlace, type EmptyPlace, type FilterOption, PEGBOARD } from "./pegboard-model";
+import {
+  type BandPlace,
+  type ChipPlace,
+  type EmptyPlace,
+  type FilterOption,
+  PEGBOARD,
+} from "./pegboard-model";
 import { BOARD_WORDS, nothingWords } from "./pegboard-words";
 import "./pegboard.css";
 
@@ -27,8 +33,10 @@ import "./pegboard.css";
 // ringed in the select ink over where the desk draws it. BD-4: AN EMPTY SEARCH's words on the face, under the band —
 // its sentence half filled, and under it the offer of Plugins carrying the words, drawn as More in Plugins… is — the
 // last stop of Tab; what they stand on as inked is reported to the controller, which keeps the board's holes off it.
-// The controller (`Pegboard.tsx`) places the band, the empty words and the ring imperatively each time the tray
-// publishes; the catalog hands a fixture place.
+// BD-5: THE NAME CHIP, on the line's glass — the focused object's name under the ring, or the name of the specimen
+// under the pointer. The controller (`Pegboard.tsx`) places the band, the empty words, the ring and the chip
+// imperatively each time the tray publishes (the chip under the pointer as it moves, too); the catalog hands a fixture
+// place.
 
 /** The board's listbox, which the field's combobox controls. */
 export const BOARD_LISTBOX_ID = "vf-pegboard-objects";
@@ -83,6 +91,17 @@ export interface PegboardViewProps {
   readonly onOffer?: () => void;
   /** What the empty search's sentence and its offer's contents span as inked, widths in CSS px (0, 0 for none). */
   readonly onEmptyInked?: (sentence: number, offer: number) => void;
+  /** The name the chip says and where it stands (BD-5) — the catalog's fixture; the product writes both, and whether
+   * it shows, through `chipRef`, so this view never renders its words there. */
+  readonly chip?: string | null;
+  readonly chipPlace?: ChipPlace | null;
+  readonly chipRef?: Ref<HTMLDivElement>;
+}
+
+/** The chip's place as a style: its top edge centred on the place. */
+export function chipStyle(place: ChipPlace | null | undefined): CSSProperties {
+  if (place === null || place === undefined) return {};
+  return { transform: `translate(${place.x}px, ${place.y}px) translateX(-50%)` };
 }
 
 /** The listbox option's id for a specimen's type. */
@@ -168,6 +187,9 @@ export function PegboardView({
   emptyRef,
   onOffer,
   onEmptyInked,
+  chip,
+  chipPlace,
+  chipRef,
 }: PegboardViewProps): ReactElement {
   boardStats.renders += 1;
   const active = specimens.some((s) => s.type === focused) ? focused : null;
@@ -305,6 +327,19 @@ export function PegboardView({
         {...(ring === undefined || ring === null ? {} : { "data-shown": "true" })}
         style={ringStyle(ring)}
       />
+      {/* THE NAME CHIP (BD-5; BD-D4 (d)): chrome over the board, never in it, as the ring is; the listbox says the
+          focused one's name, so the chip is not said again */}
+      <div
+        ref={chipRef}
+        className="vf-pegboard-chip"
+        aria-hidden="true"
+        {...(chip === null || chip === undefined || chipPlace === null || chipPlace === undefined
+          ? {}
+          : { "data-shown": "true" })}
+        style={chipStyle(chipPlace)}
+      >
+        {chip ?? undefined}
+      </div>
       {/* AN EMPTY SEARCH (BD-4; BD-D9 (a)): its sentence — the status line below says it to assistive tech — and the
           offer of Plugins carrying its words, after the board in Tab's order */}
       {empty !== "" && (

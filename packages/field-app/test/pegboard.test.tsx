@@ -23,6 +23,8 @@
  *   AN EMPTY SEARCH (BD-4; BD-D9 (a)) — over a port that holds an empty set (the fixture's, as I64's will): its sentence
  *     and its offer on the face, placed from the anchor, the rects they stand on handed to the board; the offer, ⏎ and
  *     More in Plugins carrying the words to Discover;
+ *   THE NAME CHIP (BD-5; BD-D4 (d)) — the focused object's name under the ring, or the hovered specimen's (the port's,
+ *     a fixture's here) under the pointer the window heard; none while the board slides, in hand or under a cover;
  *   A SET SHOWN AFTER AN INSTALL (MK-4d; MK-D8's fallback B, MK-E14) — Canvas first over a covered view, the board
  *     raised on the set's first category in the board's order with its first object focused, across an install's
  *     remount.
@@ -1220,6 +1222,101 @@ describe("an empty search (BD-4; BD-D9 (a)) — once the board can stand empty (
     typeInField("synth");
     key("Enter", field());
     expect(moreWords).toEqual(["synth", "synth"]);
+  });
+});
+
+describe("the name chip (BD-5; BD-D4 (d))", () => {
+  const chip = (): HTMLElement => q(".vf-pegboard-chip");
+  const shown = (): boolean => chip().dataset.shown === "true";
+  const raise = (): void => {
+    act(() => {
+      requestBoardFocus();
+      door.toggle();
+    });
+    door.publish({ p: 1 });
+    door.publish();
+  };
+  const moveTo = (x: number, y: number): void => {
+    act(() => {
+      window.dispatchEvent(new MouseEvent("pointermove", { clientX: x, clientY: y }));
+    });
+  };
+  afterEach(() => setBoardPortForTest(null));
+
+  it("says the focused object's name under the keyboard's ring, its top centred 10 under the object's fit", () => {
+    raise();
+    const fit = door.anchor().focused?.rect;
+    if (fit === null || fit === undefined) throw new Error("nothing focused");
+    expect(chip().textContent).toBe("Note");
+    expect(shown()).toBe(true);
+    expect(chip().style.transform).toBe(
+      `translate(${(fit.x0 + fit.x1) / 2}px, ${fit.y1 + 10}px) translateX(-50%)`,
+    );
+    // the walk moves it with the ring, its name with it
+    key("ArrowRight");
+    door.publish();
+    expect(chip().textContent).toBe("Browser");
+    expect(chip().getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("stands none while the board slides, while an object is in hand or under a cover, nor once the pointer takes the ring", () => {
+    raise();
+    expect(shown()).toBe(true);
+    door.publish({ p: 0.9 });
+    expect(shown()).toBe(false);
+    door.publish({ p: 1 });
+    expect(shown()).toBe(true);
+    const anchor = door.anchor.bind(door);
+    door.anchor = () => ({ ...anchor(), held: true });
+    door.publish();
+    expect(shown()).toBe(false);
+    door.anchor = anchor;
+    door.publish();
+    expect(shown()).toBe(true);
+    act(() => setCoveredNow(true));
+    expect(shown()).toBe(false);
+    act(() => setCoveredNow(false));
+    expect(shown()).toBe(true);
+    // the pointer takes the ring away; on today's ICE no specimen is under it
+    act(() => {
+      window.dispatchEvent(new Event("pointerdown"));
+    });
+    expect(shown()).toBe(false);
+  });
+
+  it("says the name of the specimen under the pointer (the board's hovered, I64), 4 right of it and 24 under — from the window's own pointer", () => {
+    const port = fixturePort();
+    setBoardPortForTest(() => port);
+    openBoard();
+    // the pointer over the face, the board drawing the whiteboard under it
+    port.hover = { id: "desk.board", rect: { x0: 260, y0: 560, x1: 380, y1: 660 } };
+    moveTo(300, 600);
+    expect(chip().textContent).toBe("Whiteboard");
+    expect(shown()).toBe(true);
+    expect(chip().style.transform).toBe("translate(304px, 624px) translateX(-50%)");
+    moveTo(310, 640);
+    expect(chip().style.transform).toBe("translate(314px, 664px) translateX(-50%)");
+    // the board's next frame: no specimen under it
+    port.hover = null;
+    door.publish();
+    expect(shown()).toBe(false);
+    // off the window, the pointer is nowhere
+    port.hover = { id: "desk.board", rect: null };
+    moveTo(300, 600);
+    expect(shown()).toBe(true);
+    act(() => {
+      document.documentElement.dispatchEvent(new Event("pointerleave"));
+    });
+    expect(shown()).toBe(false);
+  });
+
+  it("follows the keyboard's ring before the pointer's specimen", () => {
+    const port = fixturePort();
+    setBoardPortForTest(() => port);
+    raise();
+    port.hover = { id: "desk.board", rect: null };
+    moveTo(300, 600);
+    expect(chip().textContent).toBe("Note");
   });
 });
 

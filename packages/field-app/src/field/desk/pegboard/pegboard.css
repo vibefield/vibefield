@@ -326,6 +326,37 @@
   white-space: nowrap;
 }
 
+/* ── THE NAME CHIP (BD-D4 (d)): on the line's glass — 24 tall, padded 0 10, corners 12, the chrome's solid at 92 % over
+   a 24 blur, the strong hairline, the island's shadow and the top light; its words 500 12 in the primary ink; its top
+   edge centred where the controller places it, showing over 90ms ─────────────────────────────────────────────────── */
+
+.vf-pegboard-chip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  height: 24px;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: 12px;
+  color: var(--vf-text-primary);
+  background: color-mix(in srgb, var(--vf-chrome-solid) 92%, transparent);
+  backdrop-filter: blur(24px);
+  box-shadow:
+    0 0 0 1px var(--vf-hairline-strong),
+    var(--vf-shadow-island),
+    inset 0 1px 0 var(--vf-glass-top-light);
+  font: 500 12px / 1 var(--vf-font-sans);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 90ms ease-out;
+}
+
+.vf-pegboard-chip[data-shown] {
+  opacity: 1;
+}
+
 /* the focused specimen ringed where the desk draws it: focus is the select ink, the pencil's twin (MC-4) — the 2px
    ring, offset 2 */
 .vf-pegboard-ring {

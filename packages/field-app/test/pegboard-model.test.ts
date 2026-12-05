@@ -5,7 +5,8 @@
  * last 40 %), and where the specimens hang (reading order; the row above and below for ↑ ↓). Since DK-17b (ICE I37) the
  * walk ← →, the focus itself and the scroll that shows it are ICE's (`tray.focus`), tested in ICE's tray-focus suite.
  * MK-4d: where a set shown after an install lands and what a showing does next (MK-D8's fallback B, MK-E14). BD-4: where
- * an empty search's words stand, and the rects the board keeps clear of holes under them.
+ * an empty search's words stand, and the rects the board keeps clear of holes under them. BD-5: where the name chip
+ * stands.
  */
 import { specimenFit } from "@vibecook/ice/kernel";
 import { describe, expect, it } from "vitest";
@@ -13,6 +14,8 @@ import {
   type BoardSpecimen,
   bandOpacity,
   boardSpecimens,
+  chipUnderFit,
+  chipUnderPointer,
   emptyClearRects,
   filterOptions,
   type LaidSpecimen,
@@ -203,6 +206,14 @@ describe("an empty search's words (BD-4; BD-D9 (a))", () => {
     ).toEqual([{ x0: 410, y0: 107.5, x1: 710, y1: 123.5 }]);
     // nothing measured: no rect
     expect(emptyClearRects(BLEED, 0, 0)).toEqual([]);
+  });
+});
+
+describe("the name chip (BD-5; BD-D4 (d))", () => {
+  it("stands its top edge centred 10 under the focused object's fit, or 4 right of the pointer and 24 under it", () => {
+    expect(chipUnderFit({ x0: 100, y0: 500, x1: 220, y1: 580 })).toEqual({ x: 160, y: 590 });
+    expect(chipUnderPointer({ x: 300, y: 600 })).toEqual({ x: 304, y: 624 });
+    expect([PEGBOARD.chipUnder, PEGBOARD.chipRight, PEGBOARD.chipBelow]).toEqual([10, 4, 24]);
   });
 });
 

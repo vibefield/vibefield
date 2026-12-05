@@ -43,10 +43,13 @@ import {
 import { boardPort } from "./board-port";
 import { boardItemsOf, objectWordsOf, searchBoard, searchWords } from "./board-search";
 import { boardStats } from "./board-stats";
-import { bandStyle, emptyStyle, PegboardView, ringStyle } from "./PegboardView";
+import { bandStyle, chipStyle, emptyStyle, PegboardView, ringStyle } from "./PegboardView";
 import {
   type BoardSpecimen,
   boardSpecimens,
+  type ChipPlace,
+  chipUnderFit,
+  chipUnderPointer,
   type DrawnDrawer,
   emptyClearRects,
   filterOptions,
@@ -93,6 +96,10 @@ import { foundWords, nothingWords } from "./pegboard-words";
 //    drills no hole under them. The offer, ⏎ in the field while nothing matches, and More in Plugins… while a search
 //    stands open Plugins on Discover searching the words. On ICE 0.24.0 an empty set cannot stand: the board lays every
 //    object, so the words are said (the status line) but never laid over the specimens.
+//  - THE NAME CHIP (BD-5, 2026-12-05; BD-D4 (d)): under the keyboard's ring the focused object's name, centred 10 under
+//    its fit; else under the pointer the name of the specimen it is over (the port's `hovered`, ICE I64: none on
+//    0.24.0), 4 right of the pointer and 24 under it — the pointer read from the window's own pointer events, never
+//    from ICE's canvas. None while the board slides, while an object is in hand or under a cover.
 //  - A SET SHOWN AFTER AN INSTALL (MK-D8's fallback B, MK-E14; MK-4d): the popup's act asks it (`showOnBoard`); over
 //    a covered view Canvas first, then the board raised holding the keyboard, on the set's first category in the
 //    board's order with its first object focused, asked again on each publish until the board hangs the set. A view
@@ -234,6 +241,12 @@ export function Pegboard({
   const state = useSyncExternalStore(subscribeCounted, boardState, () => NO_BOARD);
   const bandRef = useRef<HTMLDivElement | null>(null);
   const emptyRef = useRef<HTMLDivElement | null>(null);
+  const chipRef = useRef<HTMLDivElement | null>(null);
+  /** The pointer where the window last heard it, in the chrome's own box (CSS px), or null off the window (BD-5). */
+  const pointer = useRef<{ x: number; y: number } | null>(null);
+  /** A view covers the desk (every view but Canvas): no chip under it. */
+  const coveredRef = useRef(covered);
+  coveredRef.current = covered;
   /** What an empty search's words span as inked (BD-4), and the clear the board was last handed (a key; "" none). */
   const inked = useRef<{ sentence: number; offer: number }>({ sentence: 0, offer: 0 });
   const clearSent = useRef("");
@@ -307,10 +320,49 @@ export function Pegboard({
   // The ring stands where the LAST FRAME drew the focused object (ICE's `anchor().focused.rect` — the fit inside its
   // hang, what a press grabs; null while the drawer is not drawn): a focus move is a frame, and the scroll ICE takes to
   // show it is drawn in it, so the ring never stands where a specimen was.
+  // BD-5 — the name chip, with the ring and as the pointer moves: its words, its place and whether it shows, written to
+  // the element (its words with it, so a chip never stands a frame where its last name was)
+  const placeChip = useCallback((): void => {
+    const chip = chipRef.current;
+    if (chip === null) return;
+    const anchor = boardDoor()?.anchor() ?? null;
+    const catalog = currentDesk()?.engine.catalog;
+    let id: string | null = null;
+    let at: ChipPlace | null = null;
+    if (
+      anchor?.open === true &&
+      anchor.drawer !== null &&
+      anchor.drawer.p >= 1 &&
+      !anchor.held &&
+      !coveredRef.current
+    ) {
+      const focus = ringOn.current ? anchor.focused : null;
+      if (focus?.rect != null) {
+        id = focus.id;
+        at = chipUnderFit(focus.rect);
+      } else if (pointer.current !== null) {
+        const hovered = boardPort()?.hovered() ?? null;
+        if (hovered !== null) {
+          id = hovered.id;
+          at = chipUnderPointer(pointer.current);
+        }
+      }
+    }
+    const said = id === null ? undefined : catalog?.widget(id)?.tray?.label;
+    if (said === undefined || at === null) {
+      delete chip.dataset["shown"];
+      return;
+    }
+    if (chip.textContent !== said) chip.textContent = said;
+    Object.assign(chip.style, chipStyle(at));
+    chip.dataset["shown"] = "true";
+  }, []);
+
   const placeRing = useCallback((): void => {
     const ring = ringRef.current;
     if (ring === null) return;
     const rect = ringOn.current ? (boardDoor()?.anchor().focused?.rect ?? null) : null;
+    placeChip();
     if (rect === null) {
       delete ring.dataset["shown"];
       return;
@@ -318,7 +370,7 @@ export function Pegboard({
     Object.assign(ring.style, ringStyle(rect));
     ring.dataset["shown"] = "true";
     boardStats.placements += 1;
-  }, []);
+  }, [placeChip]);
 
   // MK-4d — a showing's LAY, once the board is out and hangs the set: the set's first category in the board's order,
   // then its first object there focused, the board holding the keyboard (so ⏎ lays it). WRITES, so asked a microtask
@@ -691,6 +743,36 @@ export function Pegboard({
     };
   }, [state.open, placeRing]);
 
+  // BD-5 — the pointer, for the chip under it: the window's own pointer events, never ICE's canvas, read while the board
+  // is out; off the window it is nowhere. Placed in the chrome's own box (its offset in the window).
+  useEffect(() => {
+    if (!state.open) return;
+    const move = (event: PointerEvent): void => {
+      const box = chipRef.current?.offsetParent?.getBoundingClientRect();
+      pointer.current = {
+        x: event.clientX - (box?.left ?? 0),
+        y: event.clientY - (box?.top ?? 0),
+      };
+      placeChip();
+    };
+    const leave = (): void => {
+      pointer.current = null;
+      placeChip();
+    };
+    window.addEventListener("pointermove", move, { capture: true, passive: true });
+    document.documentElement.addEventListener("pointerleave", leave);
+    return () => {
+      window.removeEventListener("pointermove", move, { capture: true });
+      document.documentElement.removeEventListener("pointerleave", leave);
+      pointer.current = null;
+    };
+  }, [state.open, placeChip]);
+  // a cover coming or going: the chip follows at once
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the cover is read through its ref
+  useLayoutEffect(() => {
+    placeChip();
+  }, [covered, placeChip]);
+
   // ── MK-4d: More in Plugins… (MK-D1) — the board's category to the frame, whose popup folds the board; while a search
   // stands, on All with its words (BD-D9) ───────────────────────────────────────────────────────────────────────
   const onMore = useCallback(
@@ -851,6 +933,7 @@ export function Pegboard({
       emptyRef={emptyRef}
       onOffer={onOffer}
       onEmptyInked={onEmptyInked}
+      chipRef={chipRef}
       specimens={hung}
       focused={focused}
       boardRef={boardRef}

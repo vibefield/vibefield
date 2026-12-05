@@ -2586,6 +2586,19 @@ describe("UI system ownership boundaries", () => {
     expect(css).not.toContain("color-mix(in srgb, var(--vf-chrome-solid) 55%, transparent)");
     expect(css).not.toContain("vf-pegboard-more-place");
   });
+  it("stands the name chip on the line's glass, and reads its pointer from the window's own events, never ICE's canvas (BD-5; BD-D4 (d))", () => {
+    const css = source("field/desk/pegboard/pegboard.css");
+    // 24 tall, padded 0 10, corners 12, the chrome's solid at 92 % over a 24 blur, the strong hairline, the island's
+    // shadow and the top light; 500 12 in the primary ink; showing over 90ms
+    expect(css).toMatch(
+      /\.vf-pegboard-chip \{[^}]*height: 24px;[^}]*padding: 0 10px;[^}]*border-radius: 12px;[^}]*color: var\(--vf-text-primary\);[^}]*background: color-mix\(in srgb, var\(--vf-chrome-solid\) 92%, transparent\);[^}]*backdrop-filter: blur\(24px\);[^}]*0 0 0 1px var\(--vf-hairline-strong\),\s*var\(--vf-shadow-island\),\s*inset 0 1px 0 var\(--vf-glass-top-light\);[^}]*font: 500 12px \/ 1 var\(--vf-font-sans\);[^}]*transition: opacity 90ms ease-out;/su,
+    );
+    const controller = source("field/desk/pegboard/Pegboard.tsx");
+    expect(controller).toContain(
+      'window.addEventListener("pointermove", move, { capture: true, passive: true });',
+    );
+    expect(controller).not.toMatch(/canvas\S*\.addEventListener/u);
+  });
   it("keeps the old Objects sheet, its tray island's state, its tile list and its preview silhouettes gone (DK-13, R21) — the pegboard replaced them", () => {
     const exists = (relativePath: string): boolean => {
       try {
