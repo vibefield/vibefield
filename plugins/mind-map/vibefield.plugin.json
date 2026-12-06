@@ -1,0 +1,433 @@
+{
+  "activation": [
+    "onObject:vibefield.mind-map"
+  ],
+  "capabilities": [],
+  "contributes": {
+    "objects": [
+      {
+        "agent": {
+          "concurrency": "many",
+          "faces": [
+            {
+              "id": "live",
+              "label": "Live",
+              "type": "ref"
+            },
+            {
+              "id": "picture",
+              "label": "Picture",
+              "type": "image"
+            },
+            {
+              "format": "markdown",
+              "id": "outline",
+              "label": "Outline",
+              "type": "text"
+            }
+          ],
+          "guide": "./assets/agent/guide.md",
+          "summary": "A mind map: ideas written on one sheet, each under another, round one centre. Read it as an outline; each idea has an id.",
+          "tools": [
+            {
+              "description": "Read this map: its outline (a Markdown list, a keeper in bold) and its ideas, each with its id and the id of the idea it stands under.",
+              "input": {
+                "additionalProperties": false,
+                "properties": {},
+                "type": "object"
+              },
+              "name": "read_map",
+              "output": {
+                "properties": {
+                  "centre": {
+                    "type": "integer"
+                  },
+                  "ideas": {
+                    "items": {
+                      "properties": {
+                        "depth": {
+                          "type": "integer"
+                        },
+                        "folded": {
+                          "type": "integer"
+                        },
+                        "id": {
+                          "type": "integer"
+                        },
+                        "ring": {
+                          "type": "boolean"
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "under": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "text",
+                        "depth"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "more": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "outline": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "outline",
+                  "centre",
+                  "ideas"
+                ],
+                "type": "object"
+              },
+              "readOnly": true
+            },
+            {
+              "description": "Write new ideas under an idea (the centre when `under` is left out). Give them as an outline: a line an idea, indented under the idea it belongs to; a Markdown list works. The user can undo it.",
+              "input": {
+                "additionalProperties": false,
+                "properties": {
+                  "outline": {
+                    "maxLength": 20000,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "under": {
+                    "description": "An idea's id, as read_map lists them.",
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "outline"
+                ],
+                "type": "object"
+              },
+              "name": "add_ideas",
+              "output": {
+                "properties": {
+                  "added": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "ids": {
+                    "items": {
+                      "type": "integer"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "added",
+                  "ids"
+                ],
+                "type": "object"
+              },
+              "readOnly": false
+            },
+            {
+              "description": "Change one idea's words. The user can undo it.",
+              "input": {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "description": "An idea's id, as read_map lists them.",
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "text": {
+                    "maxLength": 400,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "text"
+                ],
+                "type": "object"
+              },
+              "name": "edit_idea",
+              "output": {
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "text"
+                ],
+                "type": "object"
+              },
+              "readOnly": false
+            },
+            {
+              "description": "Mark ideas: ring them as keepers, or highlight, strike through or underline their words. Each is true to mark and false to unmark. The user can undo it.",
+              "input": {
+                "additionalProperties": false,
+                "properties": {
+                  "highlight": {
+                    "type": "boolean"
+                  },
+                  "ids": {
+                    "items": {
+                      "description": "An idea's id, as read_map lists them.",
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "ring": {
+                    "type": "boolean"
+                  },
+                  "strike": {
+                    "type": "boolean"
+                  },
+                  "underline": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "ids"
+                ],
+                "type": "object"
+              },
+              "name": "mark_ideas",
+              "output": {
+                "properties": {
+                  "marked": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "marked"
+                ],
+                "type": "object"
+              },
+              "readOnly": false
+            },
+            {
+              "description": "Move ideas, with everything under them, under another idea: last, or before one of its ideas (`before`). The user can undo it.",
+              "input": {
+                "additionalProperties": false,
+                "properties": {
+                  "before": {
+                    "description": "An idea's id, as read_map lists them.",
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "ids": {
+                    "items": {
+                      "description": "An idea's id, as read_map lists them.",
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "under": {
+                    "description": "An idea's id, as read_map lists them.",
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "ids",
+                  "under"
+                ],
+                "type": "object"
+              },
+              "name": "move_ideas",
+              "output": {
+                "properties": {
+                  "moved": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "moved"
+                ],
+                "type": "object"
+              },
+              "readOnly": false
+            },
+            {
+              "description": "Take ideas away, with everything under them. The centre stays. The user can undo it.",
+              "destructive": true,
+              "input": {
+                "additionalProperties": false,
+                "properties": {
+                  "ids": {
+                    "items": {
+                      "description": "An idea's id, as read_map lists them.",
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "maxItems": 200,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "ids"
+                ],
+                "type": "object"
+              },
+              "name": "remove_ideas",
+              "output": {
+                "properties": {
+                  "removed": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "removed"
+                ],
+                "type": "object"
+              },
+              "readOnly": false
+            }
+          ]
+        },
+        "binding": {
+          "kind": "mindMap"
+        },
+        "description": "A map of ideas on one sheet: pick it up and write — Tab an idea under, Enter one after — and the paper grows with it",
+        "groups": {
+          "fit": [
+            "ax",
+            "ay"
+          ],
+          "words": [
+            "map"
+          ]
+        },
+        "interaction": {
+          "movable": true,
+          "resizable": false,
+          "selectable": true,
+          "snap": "both"
+        },
+        "props": {
+          "ax": {
+            "default": 84,
+            "kind": "number"
+          },
+          "ay": {
+            "default": 77,
+            "kind": "number"
+          },
+          "colour": {
+            "default": "branch",
+            "kind": "enum",
+            "options": [
+              "branch",
+              "ink"
+            ]
+          },
+          "leaves": {
+            "default": "list",
+            "kind": "enum",
+            "options": [
+              "list",
+              "each"
+            ]
+          },
+          "map": {
+            "default": "",
+            "kind": "string",
+            "maxLength": 400000
+          },
+          "pen": {
+            "default": "ball",
+            "kind": "enum",
+            "options": [
+              "felt",
+              "ball",
+              "fountain",
+              "red"
+            ]
+          },
+          "seed": {
+            "default": 0,
+            "kind": "number"
+          },
+          "shape": {
+            "default": "tree",
+            "kind": "enum",
+            "options": [
+              "tree",
+              "web"
+            ]
+          }
+        },
+        "provides": [
+          "vibefield.mind-map",
+          "desk.object",
+          "desk.containable"
+        ],
+        "schemaVersion": 1,
+        "size": {
+          "h": 154,
+          "w": 168
+        },
+        "sticker": {
+          "art": "./assets/sticker.svg",
+          "radius": 3
+        },
+        "title": "Mind map",
+        "tray": {
+          "category": "paper",
+          "hang": {
+            "accessory": "clip",
+            "h": 110,
+            "pegs": [
+              [
+                0,
+                -0.5
+              ]
+            ],
+            "w": 120
+          },
+          "label": "Mind map",
+          "local": true,
+          "order": 30,
+          "props": {
+            "map": "{\"v\":1,\"n\":2,\"i\":[[1,0,0,0,\"ideas\"]]}",
+            "shape": "web"
+          }
+        },
+        "type": "vibefield.mind-map"
+      }
+    ]
+  },
+  "description": "A map of ideas written in the desk's hand on one sheet of paper that grows with the map: a tree of long curves or a web of words, a colour a branch, keepers ringed in red",
+  "engines": {
+    "app": ">=0.0.0",
+    "contracts": "^0.1.0"
+  },
+  "entries": {
+    "renderer": "./dist/renderer.js"
+  },
+  "id": "vibefield.mind-map",
+  "manifestVersion": 1,
+  "title": "Mind map",
+  "version": "0.1.0"
+}

@@ -1,0 +1,55 @@
+{
+  "host": "Metal driver on macOS Version 26.7.2 (Build 25G332) (apple metal-3) · darwin-arm64 · webgpu 0.4.0",
+  "stills": {
+    "vibefield.mind-map:default:day": {
+      "width": 3048,
+      "height": 3020,
+      "sha256": "92a08502838b553cd4549c8991d8767be51317743dc17009e6d6fcfd969e9999"
+    },
+    "vibefield.mind-map:default:night": {
+      "width": 3048,
+      "height": 3020,
+      "sha256": "435e987b2b7709dbac990873e34cceebc4d7bb38930da7883216134b3e6a3f33"
+    },
+    "vibefield.mind-map:folded:day": {
+      "width": 3048,
+      "height": 3020,
+      "sha256": "a6438a92f9e508ee1b909eb80fe769c568f2ae2640a915d09b726c5cacff797c"
+    },
+    "vibefield.mind-map:folded:night": {
+      "width": 3048,
+      "height": 3020,
+      "sha256": "27aac9cc7841e7be7204dfa84bc5f5745b3d0b5f62f80b5a8105059e76b8ff01"
+    },
+    "vibefield.mind-map:ink:day": {
+      "width": 3048,
+      "height": 3020,
+      "sha256": "b035f8f85e61d706a121efed91ca99e68fef13f60f36b130a4f664032745d7af"
+    },
+    "vibefield.mind-map:ink:night": {
+      "width": 3048,
+      "height": 3020,
+      "sha256": "b48ab16f4f1e87f635d0fce7e9d1711702d45e01b82c715a8b1b17f44b644ee5"
+    },
+    "vibefield.mind-map:tree:day": {
+      "width": 3048,
+      "height": 3020,
+      "sha256": "e2e01f7a47877a67df623533c6b9a527b50ed90d1c3223bc32b6b0eed7275e61"
+    },
+    "vibefield.mind-map:tree:night": {
+      "width": 3048,
+      "height": 3020,
+      "sha256": "fcc3795f18b961a0f9dc241a29855babf4a4b04fd08c286fa32b664f3e095342"
+    },
+    "vibefield.mind-map:web:day": {
+      "width": 3048,
+      "height": 3020,
+      "sha256": "98b72087ae7be54b1eb67c47c4907fe416f04dc3bd7fa350a7099df41b91b129"
+    },
+    "vibefield.mind-map:web:night": {
+      "width": 3048,
+      "height": 3020,
+      "sha256": "8d54bd5b64d7ba96e9e93fa6c2aad30f80619c9c6db691917c4a1bd7ac0bbe7d"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 32">
+  <title>Mind map</title>
+  <rect width="40" height="32" fill="#f3ebdc"/>
+  <g fill="none" stroke-linecap="round" stroke-width="1.1">
+    <path d="M17 16 C11 16 12 8 6 8" stroke="#1f8a8c"/>
+    <path d="M17 16 C11 16 12 24 6 24" stroke="#7a5cc2"/>
+    <path d="M23 16 C29 16 28 8 34 8" stroke="#c2703d"/>
+    <path d="M23 16 C29 16 28 24 34 24" stroke="#4f8f3a"/>
+  </g>
+  <rect x="15" y="14.4" width="10" height="3.2" rx="1.6" fill="#3b3a44"/>
+  <rect x="2.5" y="6.8" width="6" height="2.4" rx="1.2" fill="#1f8a8c"/>
+  <rect x="2.5" y="22.8" width="6" height="2.4" rx="1.2" fill="#7a5cc2"/>
+  <rect x="31.5" y="6.8" width="6" height="2.4" rx="1.2" fill="#c2703d"/>
+  <rect x="31.5" y="22.8" width="6" height="2.4" rx="1.2" fill="#4f8f3a"/>
+  <ellipse cx="34.5" cy="24" rx="4.6" ry="2.6" fill="none" stroke="#d2443f" stroke-width="0.8"/>
+</svg>
