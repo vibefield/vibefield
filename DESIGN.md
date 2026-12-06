@@ -1389,8 +1389,8 @@ exception again.
 | Tier | Recipe | Use |
 |---|---|---|
 | Island | surface `/80` + `backdrop-blur-xl` (hover `/90`) | the file tree's context menu (§8 "The file tree"); the closed pill and its toolbars retired with the island (FR-2, DK-13) |
-| Line (MC-D2, ruled 2026-10-01) | `--vf-chrome-solid` at 88% (94% by night) + a 24px blur, ringed by the hairline (`--vf-hairline-strong` by night), the island shadow, and by night a 6% top light (`inset 0 1px 0` white/6) | the line (§8), and Chat's composer without the blur, on the panel's solid ground (§8 "Chat's composer") *(corrected 2026-10-31, SP-1d: this said "the composer line", which stopped being a composer at HN-2)*; the views track at its left end on the same pane of glass — the track's own pill folded into it 2026-10-03 (FR-2); the head's name pill and zoom readout, the frame's floating controls at the top (FR-3, 2026-10-03); on the desk, the selection bar and the tools in hand (§8; MC-D2, R20); Godview's profiles column, WITH its 24 blur, over the stage and in Godview's own mode (§2.7 "The app's chrome in Godview's mode"; §8 "Godview's profiles column"; *added 2026-11-06, UM-D21*). *Since LG-1 (2026-12-03):* the line, the name pill, the package circle and the Peek's circle wear it only while they move, and the liquid glass (below) once they stand still |
-| Liquid glass (LG-1, 2026-12-03, the look is the owner's to tune) | the Line tier while the piece's size moves; settled, the backdrop bent by a lens made for its size (`backdrop-filter: url(#…)` — the rim's band pushes what is behind it inward, softened at `--vf-glass-lens-blur` 3, displaced at `--vf-glass-scale` 40, saturated `--vf-glass-saturate` 1.4) under `--vf-chrome-solid` at `--vf-glass-tint` (46%; 52% by night), a lit rim (`--vf-glass-rim`), the hairline (`--vf-hairline-strong` by night) and the island shadow; under reduced transparency the solid chrome with no backdrop filter | the four floating pieces: the line, the package circle, the head's name pill while it is closed, and the Peek's circle ("The liquid glass", below) |
+| Line (MC-D2, ruled 2026-10-01) | `--vf-chrome-solid` at 88% (94% by night) + a 24px blur, ringed by the hairline (`--vf-hairline-strong` by night), the island shadow, and by night a 6% top light (`inset 0 1px 0` white/6) | the line (§8), and Chat's composer without the blur, on the panel's solid ground (§8 "Chat's composer") *(corrected 2026-10-31, SP-1d: this said "the composer line", which stopped being a composer at HN-2)*; the views track at its left end on the same pane of glass — the track's own pill folded into it 2026-10-03 (FR-2); the head's name pill and zoom readout, the frame's floating controls at the top (FR-3, 2026-10-03); on the desk, the selection bar and the tools in hand (§8; MC-D2, R20); Godview's profiles column, WITH its 24 blur, over the stage and in Godview's own mode (§2.7 "The app's chrome in Godview's mode"; §8 "Godview's profiles column"; *added 2026-11-06, UM-D21*). *Since LG-1 (2026-12-03):* the line, the name pill, the package circle and the Peek's circle wear it only while they move, and the liquid glass (below) once they stand still. *Since LG-2a (2026-12-06):* those four wear it only with no script, or where the browser cannot take an SVG filter as a backdrop filter; while they move they wear the liquid glass's plain form (below) |
+| Liquid glass (LG-1, 2026-12-03; rebuilt on a lens model at LG-2a, 2026-12-06; every number the owner's to tune) | settled, the backdrop bent by a lens made for its size from one model of a slab of glass (`backdrop-filter: url(#…)` — the rim shows what lies deeper under the piece, never what is outside it), guarded, frosted at `--vf-glass-blur` 4, coloured at `--vf-glass-saturate` 1.5 and `--vf-glass-brightness` (1.04; 0.9 by night), under the rim's light (a picture made for its size) and `--vf-chrome-solid` at `--vf-glass-tint` (16%; 30% by night), shadowed by `--vf-glass-shadow`; while its size moves the plain glass (the tint, the shadow, a plain backdrop blur and colour, no lens); under reduced transparency the solid chrome with no backdrop filter | the four floating pieces: the line, the package circle, the head's name pill while it is closed, and the Peek's circle ("The liquid glass", below) |
 | Sheet | surface `/90` + `backdrop-blur-3xl` | the pill's sheet — its Fields shelf (the fields explorer) and its Artifacts shelf — grown from the head's pill (FR-3) or, under a cover, the package circle (HN-8, §8 "The head"); the open tray left at DK-13 |
 | Overlay chip | surface `/90–95` + `backdrop-blur-xl` | no wearer today: the put-back affordance and the HUD's toasts retired (DK-13, DK-17); the peers' chips wear the line's glass and the status line solid chrome (§8) |
 | Backdrop dim | `black/10` light · `black/40` dark | behind open sheets; canvas recedes to `scale(0.98)` |
@@ -1440,38 +1440,94 @@ grows upward from your face's column and stands 8 above the line with the face b
 bar's own, and it is placed from its own row — the bar's row stays where the bar stood and the rows
 grow away from it — rather than grown from a control in the frame.
 
-**The liquid glass** (track LG, LG-1, 2026-12-03, the look is the owner's to tune; the design kit's `glass/`). The
-frame's four floating pieces bend what is behind them: **the line** (§8 "The line"), **the package circle** (§8 "The
-head"; never its form in the terminals' title bar, which has no glass), **the head's name pill** while it is closed (§8
-"The head") and **the Peek's circle** (§8 "Search — the Peek"; never its form in the bar). Every other wearer of the
-line's glass keeps the Line tier. Electron has no glass of its own, and a native glass view would stand above all of
-the page, so the lens is made in CSS.
-- **What it is.** The backdrop is filtered through an SVG filter made for the piece's exact size: a displacement map,
-  drawn once on a 2D canvas, in which a band inside the rim pushes what is behind it inward — the band is
-  `--vf-glass-band` (14) or the piece's corner radius where that is smaller, its push the square of how near the rim a
-  point stands, and nothing at the flat middle. The backdrop is softened (`--vf-glass-lens-blur`, a standard deviation
-  of 3), displaced through the map (`--vf-glass-scale`, 40) and saturated (`--vf-glass-saturate`, 1.4). Over it: a thin
-  tint, `--vf-chrome-solid` at `--vf-glass-tint` (46% by day, 52% by night); a lit rim, `--vf-glass-rim`, three inset
-  lights (white at 90% along the top, 35% along the foot and 30% all round by day; 28, 10 and 8% by night); the
-  piece's own hairline (`--vf-hairline-strong` by night) and the island shadow. The lens's four numbers are one set in
-  both lights and only the tint and the rim change with the theme, so a change of theme never remakes a lens.
-- **Made once per size.** A lens is made for a width × height × corner and kept: the pieces of one size share it, and
-  it is let go when its last wearer lets go, so a pill that passes through many sizes leaves no pile. It is never
-  remade per frame. Measured on the owner's Mac (Electron 45.6.0, five pieces over a desk redrawing at 120 Hz): the GPU
-  process at 2.5% of a core against 2.8% for the Line tier's 24 blur, and five maps made in 21 ms, once.
+**The liquid glass** (track LG; LG-1, 2026-12-03; rebuilt on a lens model at LG-2a, 2026-12-06; every number here is
+the owner's to tune; the design kit's `glass/`). The frame's four floating pieces bend what is behind them: **the
+line** (§8 "The line"), **the package circle** (§8 "The head"; never its form in the terminals' title bar, which has
+no glass), **the head's name pill** while it is closed (§8 "The head") and **the Peek's circle** (§8 "Search — the
+Peek"; never its form in the bar). Every other wearer of the line's glass keeps the Line tier. Electron has no glass
+of its own, and a native glass view would stand above all of the page, so the lens is made in CSS: an SVG filter as
+the piece's backdrop filter.
+*Rebuilt 2026-12-06 (LG-2a; the owner, that day, on LG-1 in the running catalog: "this does not look quite as good as
+the real liquid glass ui"):* LG-1's map read the backdrop from OUTSIDE the rim, where a backdrop filter has no pixels
+(the dark crescents at its rims), and the wrong way round; its 46% tint read as milky plastic; its rim, three inset
+shadows, as a flat white outline. Its tokens `--vf-glass-band`, `--vf-glass-scale` and `--vf-glass-rim` retired, and
+`--vf-glass-lens-blur` became `--vf-glass-blur`, which the plain glass reads too.
+- **The model.** A piece is a slab of glass `--vf-glass-thickness` high whose top falls to nothing across a bezel along
+  its rim — `--vf-glass-bezel`, or the piece's corner radius where that is smaller — on a convex squircle: at depth d in
+  from the rim the bezel stands (1 − (1 − t)⁴)^¼ of the slab's height, t = d / bezel. Seen from straight above, a ray
+  entering the bezel bends at its slope by Snell's law (glass's index, 1.5) and lands further IN. So the rim shows,
+  folded and magnified, what lies deeper under the piece; from the bezel's inner edge in, the flat middle shows what is
+  under it unmoved; and nothing outside the piece is ever read. At the starting numbers the largest shift is 10.7, half
+  a pixel in from the rim.
+- **The lens.** That shift, drawn once for the piece's size as a displacement map at one pixel to the CSS pixel (red
+  the x read, green the y, 128 none; every read points toward the piece's middle), displacing at twice the largest
+  shift, so the map's channels span it. The filter is ONE chain: the guard (below) reading the backdrop, the map's
+  image, the guarded backdrop frosted (`--vf-glass-blur`, a standard deviation), ONE displacement through the map, and
+  ONE colour matrix — the colour brought up (`--vf-glass-saturate`) with the brightness folded in
+  (`--vf-glass-brightness`).
+- **The light.** The rim's light is the same geometry, drawn once for the piece's size as a picture at two pixels to
+  the CSS pixel — white where lit, black where shaded, straight alpha — and laid over the tint as the piece's own
+  background: a highlight where the rim faces the lamp, at the upper left (toward (−0.55, −0.84)), and one 55% as
+  strong where it faces away; a hairline at the very rim, with a soft glow inside it across 45% of the bezel; and a soft
+  inner shade across 90% of the bezel, heavier facing away. `--vf-glass-highlight` and `--vf-glass-shade` are their
+  strengths.
+- **The tint and the shadow.** Over the bent backdrop, `--vf-chrome-solid` at `--vf-glass-tint`: clear glass, never
+  milk. Under the piece `--vf-glass-shadow`, a far shadow, a near one and a half-pixel ring.
+- **The guard.** The words on a piece must read over a black pane by day and over a white page by night without the
+  tint doing it everywhere. So the lens guards the backdrop by its luminance, before it is frosted, so a strong colour
+  keeps its strength: by day what is darker than `--vf-glass-guard-floor` is lifted 85% of the way to it (the lift
+  added to each channel); by night what is brighter than `--vf-glass-guard-ceiling` is multiplied by one less 85% of its
+  excess (white, over a ceiling of 0.4, falls to 0.49). Each is `none` in the other light. One rule reads both tokens:
+  no code asks which theme it is, and with both `none` the lens has no guard at all.
+- **The numbers** (the starting numbers are the bench's, LG-2, 2026-12-06):
+
+  | Token | Day | Night | What it is |
+  |---|---|---|---|
+  | `--vf-glass-tint` | 16% | 30% | the solid chrome's share over the bent backdrop |
+  | `--vf-glass-blur` | 4px | 4px | the frost: the blur's standard deviation, in the lens and the plain glass |
+  | `--vf-glass-thickness` | 22px | 22px | the slab's height |
+  | `--vf-glass-bezel` | 16px | 16px | the bezel's width, or the corner radius where smaller |
+  | `--vf-glass-saturate` | 1.5 | 1.5 | the colour brought up |
+  | `--vf-glass-brightness` | 1.04 | 0.9 | the backdrop's brightness, folded into the colour's matrix |
+  | `--vf-glass-guard-floor` | 0.38 | `none` | the luminance the guard lifts toward |
+  | `--vf-glass-guard-ceiling` | `none` | 0.4 | the luminance the guard dims toward |
+  | `--vf-glass-highlight` | 1 | 0.55 | the rim's light |
+  | `--vf-glass-shade` | 0.12 | 0.28 | the inner shade |
+  | `--vf-glass-shadow` | `0 8px 30px` black 10%, `0 1.5px 4px` 10%, a 0.5px ring 7% | 42%, 30%, ring 30% | the piece's shadow and ring |
+  | `--vf-glass-top-light` | white 6% | white 6% | the Line tier's night top light, which the material's base wears |
+
+  The lamp's direction, glass's index and the guard's 85% are the model's, written here and named in the kit's code;
+  they are the owner's to tune as the tokens are, this paragraph first.
+- **Made once per size and numbers.** A lens is made for a width × height × corner and the numbers it read, and kept;
+  so is a light. Pieces of one size share them, and each is let go when its last wearer lets go, so a pill that passes
+  through many sizes leaves no pile. Neither is remade per frame. **A change of theme re-reads the tokens:** every
+  wearer wears the lens and the light of the new theme in the frame the theme changes, from one watcher per document.
 - **A piece that is moving is not bent.** While its size changes (the name pill's 600ms growth into its sheet and back,
-  a path that changes width) a piece wears the Line tier, and the lens for its settled size goes on once that size has
-  held still for 120ms. A piece wears its lens from its first frame, at the size it mounts at; the settle is for a piece
-  whose size has moved (LG-1g). The name pill's open sheet keeps the sheet tier: an open panel is rows to be read, not
-  a lens.
+  a path that changes width) a piece wears the plain glass: the tint, the shadow, and a plain backdrop blur, colour and
+  brightness at the lens's numbers — no map and no light, so a moving piece keeps its glass and never falls back to the
+  Line tier. The lens and the light for its settled size go on once that size has held still for 120ms. A piece wears
+  its lens from its first frame, at the size it mounts at; the settle is for a piece whose size has moved (LG-1g). The
+  name pill's open sheet keeps the sheet tier: an open panel is rows to be read, not a lens.
+- **The cost law.** A filter reaches the compositor as a tree: a result read twice is worked twice. So no result but
+  the backdrop itself is read by more than one step of a lens, and a lens bends ONCE (`liquid-glass.test.tsx` walks
+  every lens and fails on a second reader). So no colour fringe in the browser's lens: three bendings, one per colour,
+  cost +15.6 points of a core in the GPU process where one costs +9.4, in the same run. Measured 2026-12-06 on an M4,
+  offscreen, at 60 frames a second, the ground moving every frame, the four pieces; in % of one core above the same
+  ground with no material, the page's process / the GPU process:
+  - over a WebGPU canvas: LG-1 +0.5 / +6.9 · this lens +0.7 / +9.4 · with the fringe +2.0 / +15.6;
+  - over the page's own picture: LG-1 +0.3 / +4.2 · this lens +0.6 / +5.2;
+  - at rest: nothing, every arm.
+  *(LG-1's figure, the GPU process at 2.5% of a core for five pieces over a desk at 120 Hz, was another run's and
+  retired with its lens.)*
 - **No glass on glass.** A wearer inside another wearer keeps the Line tier.
 - **Three fallbacks, in CSS, needing no script.** The material's base is the Line tier (its night top light the token
-  `--vf-glass-top-light`, white at 6%), so a piece with no lens yet, or
-  in a browser that cannot take an SVG filter as a backdrop filter (`CSS.supports("backdrop-filter", "url(#a)")`),
-  reads as it did. Under reduced transparency (`prefers-reduced-transparency: reduce`) the piece is the solid chrome,
-  `--vf-chrome-solid`, with no backdrop filter at all, ringed and shadowed as the Line tier.
-- **The words come first.** The words and glyphs on a piece stay readable over a busy or a dark desk (§2.4): the tint
-  is the number that holds them, and the first to raise when a desk takes them.
+  `--vf-glass-top-light`), so a piece with no script, or in a browser that cannot take an SVG filter as a backdrop
+  filter (`CSS.supports("backdrop-filter", "url(#a)")`), reads as the line's glass always did, and nowhere else does
+  a wearer stand in it. Under reduced transparency (`prefers-reduced-transparency: reduce`) the piece is the solid
+  chrome, `--vf-chrome-solid`, with no backdrop filter at all, ringed and shadowed as the Line tier.
+- **The words come first.** The words and glyphs on a piece stay readable over a busy or a dark desk (§2.4): the guard
+  holds them where the desk is darkest by day and brightest by night, then the tint; those are the first numbers to
+  raise when a desk takes them.
 
 **On the desk each object draws its own material** (DK-D2; *rewritten 2026-10-07, DK-17* — this
 paragraph read "the composited profile draws the card's material on the ground", ICE design-013 Q8,
@@ -2763,8 +2819,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   *shortened by Cards in Hand — LN-D1 and LN-D3 ruled by James 2026-10-29, the leans; built at HN-2*):
   the frame's foot (§10), the same in every view — `[views] snapshot create`: the views, the snapshot
   and the view's one act. It is no longer the composer: typing lives where it is read, in a pane or
-  in Chat's thread (HN-L6). **300 × 52** on the line's glass (§5; the liquid glass once it stands still, LG-1,
-  2026-12-03), padding 5 × 6, corners 26, its
+  in Chat's thread (HN-L6). **300 × 52** on the liquid glass (§5; LG-1, 2026-12-03, its lens
+  once it stands still and since LG-2a, 2026-12-06, its plain glass while it moves), padding 5 × 6, corners 26, its
   pieces 6 apart and centred on the foot axis, standing **76 from the window's left** — never nearer,
   so it never meets the corner's face — on y 734 (x 76–376, y 708–760 at the default 1180 × 780); the
   hand takes the middle of the foot (§8 "The hand"). From the left:
@@ -4328,7 +4384,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   62), so the pill shows dimmed past the sheet's edge and takes no press while the sheet is out; the field recedes
   under it as under the pill's sheet. Where the entries below say the package sits in the pill, that the circle
   stands only under a cover, or that the pill's sheet turns to Artifacts, this stands in their place.
-  - **The name pill** — the line's glass (§5; closed and still, the liquid glass, LG-1, 2026-12-03), corners 20,
+  - **The name pill** — closed, the liquid glass (§5; LG-1, 2026-12-03; its lens once still, its plain glass while its
+    width moves since LG-2a, 2026-12-06), corners 20,
     padded 0 6 0 16: the field's name at
     13/500 in primary ink, then **the chevron** — a 28 round button, `chevron` 12 turned down in
     tertiary ink (the ready fill and primary under the pointer) — which grows the pill's sheet on its
@@ -4391,7 +4448,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   - **The package circle** (PL-D2 — "Agents start their servers in Godview. Publishing one shouldn't
     need a trip to the desk."; built at HN-8): under a cover — Godview, History and, once it is
     built, Chat (the Assistant's cell; *built since SP-1b, 2026-10-31*) — **a lone package circle** stands at the head's left: a 40
-    glass circle (the line's glass, §5; the liquid glass once it stands still, LG-1, 2026-12-03) **at x 96**,
+    glass circle (the liquid glass, §5; LG-1, 2026-12-03, rebuilt at LG-2a, 2026-12-06) **at x 96**,
     `top-2`, on the lights' axis — the left slot's
     start, mirroring search's circle at the right end (§8 "Search — the Peek") — holding `package`
     18 in secondary ink (primary under the pointer), above the cover with the line and the corner
@@ -10025,8 +10082,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   switch, a typed name's offer, a live row's profile and the live peek's head; the scope row and its dropdowns are
   gone from the code too.* *(Corrected the same day, the M-desk stack: this said "Nothing is drawn yet: SE-1 draws
   it, and until then the scope row stands.")*
-  - **The button** is the frame's: a 40 glass circle (the line's glass, §5; the liquid glass once it stands still,
-    LG-1, 2026-12-03) at the head's right end —
+  - **The button** is the frame's: a 40 glass circle (the liquid glass, §5; LG-1, 2026-12-03, rebuilt at LG-2a,
+    2026-12-06) at the head's right end —
     16 in, `top-2`, on the lights' axis — holding `search` 15 in secondary ink (primary under the
     pointer), lifted 8 so **its key is printed under it**, as the views track prints its keys: ⌘F at
     9/600 in secondary ink, the ⌘ at 8.5/500 in tertiary (Ctrl F off the Mac). It stands above the
