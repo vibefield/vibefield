@@ -1,12 +1,16 @@
-/* The liquid glass (DESIGN.md §5 "The liquid glass"; LG-1, 2026-12-03, the look is the owner's to tune): the
-   material of the frame's four floating pieces. Tokens only.
+/* The liquid glass (DESIGN.md §5 "The liquid glass"; LG-1, 2026-12-03, rebuilt on a lens model at LG-2a, 2026-12-06;
+   every number the owner's to tune): the material of the frame's four floating pieces. Tokens only.
 
-   Its base is the Line tier (§5), so a wearer with no lens — while its size moves, before a moved size settles, where
-   the browser cannot take an SVG filter as a backdrop filter, or with no script at all — reads as the line's glass
-   always did. From its first frame at the size it mounts at, and again once a moved size holds still,
-   `use-glass-lens.ts` sets `data-glass-lens` and `--vf-glass-lens` (the `url(#id)` of the lens made for its size):
-   the backdrop bent, a thin tint, the lit rim. A wearer keeps its own geometry, transitions and states; the material
-   is only its ground, ring and shadow. */
+   Its base is the Line tier (§5), so a wearer with no script, or where the browser cannot take an SVG filter as a
+   backdrop filter, reads as the line's glass always did; nowhere else does a wearer stand in it. `use-glass-lens.ts`
+   sets one of two attributes on a wearer:
+   - `data-glass-plain` while its size moves: the thin tint, the glass's shadow, and a plain backdrop blur, colour and
+     brightness at the lens's numbers — no map, no light;
+   - `data-glass-lens` from its first frame at the size it mounts at, and again once a moved size holds still, with
+     `--vf-glass-lens` (the `url(#id)` of the lens made for its size) and `--vf-glass-light` (the picture of its rim's
+     light made for its size), laid over the tint as its own background.
+   A wearer keeps its own geometry, transitions and states; the material is only its ground, its backdrop and its
+   shadow. */
 .vf-glass {
   background: color-mix(in srgb, var(--vf-chrome-solid) 88%, transparent);
   backdrop-filter: blur(24px);
@@ -23,27 +27,34 @@
     inset 0 1px 0 var(--vf-glass-top-light);
 }
 
-/* Settled: the lens, under the thin tint, ringed by the hairline and lit at the rim. */
+/* The glass, moving or bent: the thin tint and its shadow, the theme's by its tokens. These stand after the base's
+   rules, whose `.dark .vf-glass` weighs the same. */
+.vf-glass[data-glass-plain],
 .vf-glass[data-glass-lens] {
   background: color-mix(in srgb, var(--vf-chrome-solid) var(--vf-glass-tint), transparent);
-  backdrop-filter: var(--vf-glass-lens, blur(24px));
-  box-shadow:
-    0 0 0 1px var(--vf-hairline),
-    var(--vf-shadow-island),
-    var(--vf-glass-rim);
+  box-shadow: var(--vf-glass-shadow);
 }
 
-.dark .vf-glass[data-glass-lens] {
-  box-shadow:
-    0 0 0 1px var(--vf-hairline-strong),
-    var(--vf-shadow-island),
-    var(--vf-glass-rim);
+/* While its size moves: the backdrop frosted, coloured and brightened as the lens does it, but not bent, and no light
+   (a picture made for another size). */
+.vf-glass[data-glass-plain] {
+  backdrop-filter: blur(var(--vf-glass-blur)) saturate(var(--vf-glass-saturate))
+    brightness(var(--vf-glass-brightness));
 }
 
-/* Reduced transparency: the solid chrome, with no backdrop filter at all — lens or not — ringed and shadowed as the
-   Line tier. */
+/* Settled: the lens made for its size, and the light made for it laid over the tint. */
+.vf-glass[data-glass-lens] {
+  background:
+    var(--vf-glass-light, none) 0 0 / 100% 100% no-repeat,
+    color-mix(in srgb, var(--vf-chrome-solid) var(--vf-glass-tint), transparent);
+  backdrop-filter: var(--vf-glass-lens, blur(var(--vf-glass-blur)));
+}
+
+/* Reduced transparency: the solid chrome, with no backdrop filter at all — moving, bent or neither — ringed and
+   shadowed as the Line tier. */
 @media (prefers-reduced-transparency: reduce) {
   .vf-glass,
+  .vf-glass[data-glass-plain],
   .vf-glass[data-glass-lens] {
     background: var(--vf-chrome-solid);
     backdrop-filter: none;
@@ -53,6 +64,7 @@
   }
 
   .dark .vf-glass,
+  .dark .vf-glass[data-glass-plain],
   .dark .vf-glass[data-glass-lens] {
     background: var(--vf-chrome-solid);
     box-shadow:
