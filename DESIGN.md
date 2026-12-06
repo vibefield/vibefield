@@ -1529,6 +1529,49 @@ shadows, as a flat white outline. Its tokens `--vf-glass-band`, `--vf-glass-scal
   holds them where the desk is darkest by day and brightest by night, then the tint; those are the first numbers to
   raise when a desk takes them.
 
+**The glass in the desk's frame** (LG-2b, 2026-12-06; the owner, that day: "try your best to make a cheap webgpu liquid
+glass for our ui purpose, it should look good and authentic, but cost almost like this css svg version you made"). Where
+the desk is what lies under a piece, the desk draws the piece's glass in its own frame, and the browser's lens stands
+everywhere else. A canvas cannot read the page behind it, so this glass stands only over the desk.
+- **What it is.** ICE hands a host's over pass the frame it has just drawn, as a texture (petition I65). The app's over
+  pass, `glass`, softens the places the pieces stand into an atlas in two small passes: across, then down, at half the
+  frame's pixels each way, keeping 16 CSS px of the desk round each piece. Then it draws each piece over the frame as one
+  quad covering the piece and its shadow's reach: the shadow outside the piece and the glass inside it. Nothing is
+  drawn across the whole frame. The piece in the page keeps its words and glyphs and wears no material: no ground, no
+  backdrop filter, no shadow. It wears `data-glass-carried`, and the frame draws all three.
+- **The same model, the same tokens, the same picture.** It is the lens's model (above), its sums done on the frame's
+  own values as the lens does them on the page's. In order: the guard, the frost, the slab's shift read inward, the one
+  colour matrix, the tint and the rim's light. Then the shadow, `--vf-glass-shadow`'s layers drawn as CSS draws a box's
+  shadow. Every number is read off the piece's own tokens, and read again at a theme's turn. So a piece passes from the
+  lens to the frame and back with nothing seen. Like the lens, it has no colour fringe. It has no new number of its own.
+- **When a piece wears it.** All of these must hold:
+  - Canvas is the view that shows, with no cover up, rising or falling.
+  - The desk is drawing, and the pass's door says it is ready.
+  - The piece's border box lies wholly inside the desk's canvas.
+  - The window does not ask for reduced transparency.
+  - The piece is one of the first eight.
+  Otherwise the piece wears the lens, in the same task as the fact that turned. If the pass is refused or struck or
+  ends, the device is lost or the desk cannot draw, the pieces wear the lens until the desk is mounted again. A piece
+  in the frame has no plain glass and no settle: the frame reads its box in every frame the desk draws, while its size
+  or its place moves.
+- **What lies under a piece.** The glass is in the canvas, so anything the page draws over the canvas would stand on it.
+  Every object's face is the desk's own. Three full-size page layers follow things on the desk and can pass under a
+  piece: the at-work marks' (`.vf-atwork`), the peers' (`.vf-peers`) and the pegboard's chrome (`.vf-pegboard`). While
+  pieces stand in the frame, each of the three is clipped with a hole in each piece's shape. So what those layers draw
+  under a piece is not seen through it. Under the lens it is seen, bent. That is the one difference, and it is said
+  here. The selection bar and the profile menu keep clear of the pieces by their own geometry.
+- **The fallbacks** are the lens's own: the lens everywhere else; the Line tier with no script or where the browser cannot
+  take an SVG filter as a backdrop filter; the solid chrome under reduced transparency. No glass on glass.
+- **What it costs.** It was measured on 2026-12-06 on an M4, offscreen, at 60 frames a second, with the four pieces over a
+  ground that moved every frame. Each figure is the % of one core above the same ground with no material, in the
+  page's process / the GPU process:
+  - the browser's lens over a WebGPU canvas: LG-1 +0.4 / +6.9 and LG-2a's lens +0.7 / +8.7;
+  - the same glass drawn inside the ground's own frame, with the pieces' places softened in two small passes:
+    +0.0 / +0.2, inside the run's spread.
+  The lens costs that on every frame the canvas under it presents, whatever moved on it: a mark at work at 30 frames a
+  second is enough. The frame's glass costs two small passes and a quad for each piece, and only in the frames the desk
+  draws.
+
 **On the desk each object draws its own material** (DK-D2; *rewritten 2026-10-07, DK-17* — this
 paragraph read "the composited profile draws the card's material on the ground", ICE design-013 Q8,
 2026-09-07: ICE deleted its presentation profiles, the composited and the stratified, with the ground
