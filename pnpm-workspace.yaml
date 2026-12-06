@@ -642,13 +642,6 @@ verifyDepsBeforeRun: prompt
 minimumReleaseAgeStrict: true
 minimumReleaseAgeExclude:
   - '@vibecook/strata-ecs@0.13.0'
-  # EL8 2026-12-04: reviewed ICE 0.24.0 (published 2026-12-04T05:56:30Z, inside the release-age window, which ends
-  # 2026-12-05T05:56:30Z; a one-row commit drops this row then). 0.23.0's row was dropped before this event.
-  - '@vibecook/ice@0.24.0'
-  # EL8 2026-12-04: rosetta 0.1.13, published this day (npm-v0.1.13 = a9f256ac8), inside pnpm's default window of
-  # 1,440 minutes. The two rows may be dropped once the registry dates them a day old, in a commit of their own.
-  - '@vibefield/rosetta-protocol@0.1.13'
-  - '@vibefield/rosetta-room@0.1.13'
   # EL8 2026-11-17: reviewed mille 0.3.6 (tag v0.3.6 = 85c35e7d, published 2026-11-12). (Corrected 2026-11-18,
   # item 531: this said "inside the window". The registry dates 0.3.6 at 2026-11-12T06:40:04Z, read 2026-11-18:
   # five days before the EL8, and this file sets no minimumReleaseAge, so pnpm 11.13.1's default of 1440 minutes

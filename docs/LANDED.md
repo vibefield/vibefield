@@ -71984,6 +71984,8 @@ eight Opus builders built the slices, a worktree each, joined by cherry-pick.
   fixtures regenerated, ROADMAP's ICE rows. `pnpm check:deps` one copy each; `pnpm still` 20 of 20 byte for byte.
   **Owed: a one-row commit that drops `'@vibecook/ice@0.24.0'` from `minimumReleaseAgeExclude` after
   2026-12-05T05:56:30Z.**
+  *Added 2026-12-06:* paid. The row and its note are out, by the commit that adds this line (the registry dates 0.24.0
+  2026-12-04T05:56:30.216Z; rosetta 0.1.13's two rows go with it, M618).
 - **GP-5, the spark's faces on WebGPU** (DESIGN.md §2.10, amended first). The engine's shader translated to WGSL
   function for function (`packages/design-kit/src/spark-face/gpu/`), a renderer that draws any number of faces from
   one buffer of rows, and ONE worker with ONE low-power device a window, made at the first face that needs it: each
@@ -72825,6 +72827,10 @@ from it and, for the first start, from the source.
   *Corrected 2026-12-04 (the re-base):* on the main this commit landed on, the Electron rows already carried the
   suffix (M606's own install wrote it), so the lock moves by rosetta's fifteen lines alone, +15 −15, as the
   commit's amended body says; the install on the re-based tree leaves the lock exactly as committed.
+  *Added 2026-12-06:* the two release-age rows and their note are out, by the commit that adds this line, with ICE
+  0.24.0's (M606). The registry dates `@vibefield/rosetta-protocol@0.1.13` 2026-12-04T06:56:29.234Z and
+  `@vibefield/rosetta-room@0.1.13` 2026-12-04T07:02:45.420Z (read 2026-12-05T05:01Z), so pnpm's window admits both
+  without a row from 2026-12-05T07:02:46Z on.
 - **Ran (the commit's body, each through the lane's gate, in the committed shape):** rosetta's own read-back of the
   published pair into a clean consumer (`check-packages.mjs --published`); the install (the supply-chain policy check
   passing all 669 entries) and a frozen offline install after it; `siblings.mjs render --prod --check`;
@@ -72974,6 +72980,8 @@ VF-PM's line gives vitest 22,952 / 0 / 22 and cargo 727 / 0 / 15), without waiti
 of 2026-11-30). VF-PM pushed it as push 178, 00:38:06Z. The test Mac's kit at the tip (`kit-push178-tip`): 3,436 rows,
 3,433 passed, 3 skipped, none failed. GitHub's verify at it was running when VF-PM wrote, and its verdict is not read
 here.
+*Added 2026-12-06:* GitHub's verify at `d995aa0217f4` succeeded on its first attempt (run 47455792846,
+2026-12-05T01:26:51Z; VF-PM's line).
 
 - **What a person sees (nothing of it seen on a screen):** only an app wears a dealt icon and a glyph. A page wears
   its card and nothing else: no row of `index.apps.*` carries an icon, and `artifact.icon.deal` refuses a page with a
@@ -73139,6 +73147,17 @@ phone's. James's ruling of 2026-12-04 on an app and a page; AP-D1, AP-D4…AP-D6
   and its correction).
   *Added 2026-12-05 (at M624's records):* still not run. Their person was at this Mac through the third line's build
   as well; the watcher that waits for fifteen minutes without input had not fired.
+  *Added 2026-12-06:* RUN, once, after both lands: `pnpm gate:landing` at `10e9ac8c800f` (the third line's landing
+  tip, which holds the second's), on this Mac, 2026-12-05T04:40:59Z to 05:12:41Z, started by that watcher (952 s after
+  the last input, the screen unlocked; the screen was locked when the run ended, and when it locked was not read).
+  Sixteen of nineteen green: `still`, `smoke`, the two GPU-less canvas modes, `kind-faults`, `plugin-restart`,
+  `plugin`, `godview`, `godview:no-record`, `chat-night`, `first-run`, `terminal-door`, `terminal-direct`, `bundled`,
+  `market` and `capture-webrtc`. Three red. `smoke:canvas` at three problems, each among the ones ROADMAP §6 names as
+  main's own: "DK-11: the press on desk.note took no selection: count 0, not 1", "MORE: Plugins open from the pill's ↵
+  did not happen within 5000ms" and "NOTE: a still was taken for a note's words". `smoke:pages` blind in one second
+  (no engine source build named, as in the lane's earlier runs). `smoke:studio`: "Studio's native show notification
+  timed out after 45000ms", the row's class on a locked screen (M617 and its correction); it was not run again awake.
+  No control was run. Logs: the lane's `logs/landing/l3-1`.
 
 ## PB-9 — the app's tools are app_publish and app_update, and a URL page's card is ruled as drawn (M624)
 
@@ -73159,6 +73178,12 @@ for a page (AT-D5 (a)), M625. **Nothing of M624 or M625 was seen in the running 
 proof is the whole `pnpm verify` on the test Mac at the landing tip, ordered by the PM: the commit after
 `676f17d03`, which fills these hashes and cannot name itself. What this Mac said before it, none of it the
 proof, is in M625.
+*Added 2026-12-06:* it landed on James's local main 2026-12-05T04:59:37Z as `10e9ac8c800f`, a fast-forward of
+`d995aa0217f4` (8 commits), on the test Mac's whole `pnpm verify` at that tip, exit 0 (`v-at625`; VF-PM's line gives
+vitest 22,952 / 0 / 22 and cargo 727 / 0 / 15), without waiting for the landing gates (James's word of 2026-11-30).
+VF-PM pushed it as push 179, 05:00:17Z. The test Mac's kit at the tip (`kit-push179-tip`): 3,445 rows, 3,442 passed, 3
+skipped, none failed. GitHub's verify at it (run 47481540689) was running when VF-PM wrote, and its verdict is not
+read here.
 
 - **What a person can do (through an agent):** the same as before, by other names. An agent publishes an app with
   `app_publish` and changes it with `app_update`, as it publishes a page with `page_publish` and changes it with
@@ -73219,3 +73244,5 @@ page is a small card off the shelf too — the strip, the pour, the drop and the
   `check:bundled-plugins`; cargo fmt, clippy and `cargo test` (727 passed, none failed, 15 ignored); `pnpm test` in
   every project (vitest: 1,457 files and 22,892 tests passed, 82 skipped, none failed; node's runner: 571 passed). The
   landing gates were not run (M623's note).
+  *Added 2026-12-06:* run since, once, at this line's landing tip, after the land: sixteen of nineteen green (M623's
+  note of the same day).

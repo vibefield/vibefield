@@ -5,7 +5,10 @@
 > append-only ledger, one entry per landed slice · `docs/DECISIONS.md` is the decision index (status flips there;
 > definitions stay in their owning docs) · `draft/petitions/README.md` holds petition status. Law stays in the design
 > docs, the specs and `DESIGN.md`. A falsified claim gets a dated correction at its source, never only here.
-> Last rewritten: 2026-12-05, on `676f17d03`, after M625: track AT's lines alone for its third line (James's picks
+> Last rewritten: 2026-12-06, by the commit that drops ICE 0.24.0's and rosetta 0.1.13's release-age rows: §6's lines
+> on those rows, on the landing gates and on smoke:canvas, and track AT's third line in §2 and §8 (landed and
+> pushed), made from that commit, the gates' logs and VF-PM's land line. Nothing else was read again. The rewrite
+> before it: 2026-12-05, on `676f17d03`, after M625: track AT's lines alone for its third line (James's picks
 > of 2026-12-05 on the page The Page Questions: §1's live program and a dated mark on its heads, the AT block in §2,
 > its lines in §5 and §6, its row in §8, its questions in §9), made from that line's own ledger entries (M624, M625),
 > its commits and their builders' reports. Nothing else was read again. The rewrite before it: 2026-12-05, on
@@ -2109,16 +2112,16 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
   `draft/apps-track/rulings/RULING-1b-james-app-and-page-2026-12-04.md`). It overturned the lead's ruling 1 where they
   differ, and unbuilt what line 1 built on it: a page's Install as App, its deal at install and its glyph. Landed on
   local main 2026-12-05 00:37Z as `d995aa0217f4` on the test Mac's whole `pnpm verify` (`v-at623`), pushed as push 178
-  (00:38Z); the test Mac's kit green at it. Nothing of it was seen running, and its landing gates were not run (§6).
-- **Line 3 (M624, M625), on James's picks of 2026-12-05:** the page *The Page Questions* put what his ruling left
-  unsaid as eight marks, AT-D4…AT-D11, and he picked all eight ("all picked"; DECISIONS' AT row). Six keep what line 2
-  built. Two were new work, built the same hour: the app's tools renamed `app_publish` and `app_update` (AT-D9 (b),
-  against the lean), and on the phone a page drawn as a small card in search's strip, the pull's pour, the drop and
-  the frame (AT-D5 (a)). Landed as M624 on, at the commit after `676f17d03`. Nothing of it was seen running.
-  On this Mac before the land, none of it the proof: every stage of `pnpm verify` green at the code tip, each alone
-  (cargo 727 passed; vitest 22,892 passed, none failed); the phone's whole kit green but SparkStar's stills, this
-  Mac's standing red; the landing gates not run (§6). The proof is the test Mac's whole `pnpm verify` at the landing
-  tip, ordered by the PM.
+  (00:38Z); the test Mac's kit green at it. Nothing of it was seen running; its landing gates ran with the third
+  line's, after both lands (§6).
+- **Line 3 (M624, M625), landed and pushed, on James's picks of 2026-12-05:** the page *The Page Questions* put what
+  his ruling left unsaid as eight marks, AT-D4…AT-D11, and he picked all eight ("all picked"; DECISIONS' AT row). Six
+  keep what line 2 built. Two were new work, built the same hour: the app's tools renamed `app_publish` and
+  `app_update` (AT-D9 (b), against the lean), and on the phone a page drawn as a small card in search's strip, the
+  pull's pour, the drop and the frame (AT-D5 (a)). Landed on local main 2026-12-05 04:59Z as `10e9ac8c800f` on the
+  test Mac's whole `pnpm verify` (`v-at625`), pushed as push 179 (05:00Z); the test Mac's kit green at it. Nothing of
+  it was seen running. The landing gates ran on this Mac after the land, at that tip: sixteen of nineteen green, the
+  three reds main's own or this Mac's state (§6).
 - **Built:** PB-1 publish (an agent's built folder kept as a version, its versions doors); PB-2 Share (one public door
   per Mac, Share's four doors); PB-3 the data service, its door and `vf.js`, carried on a published app's private
   serve when its version declares data (the previous boot's serve retired first; a private call with no login is
@@ -2689,7 +2692,7 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
 **Gates (to the fixer's docket, each re-checked)**
 - `pnpm siblings:pin` writes a lock layout biome refuses · a fresh-lane smoke exits 1 in 22 s with no reason line · the smoke shot directory is shared by every lane · `capture:godview` timed out once in four.
 - The sibling 5 s waits need a read now that item 77 placed its own: AttachmentOverTheDoorTests :618 and :352, AttachLogTests :203, LanesOverTheDoorTests :262 (`apps/ios/VibeFieldKit/Tests/FieldTerminalTests/`) — item 77's review.
-- smoke:canvas is red at main on a desktop: MORE in every run on two Macs (2026-11-30: a test Mac with its screen unlocked and its display held on; James's Mac unlocked with the display on for the control, locked with it off for the later runs), NOTE and HN-3 coming and going; DK-11 once, on WO's line, claimed by nobody — LANDED "WO (mend C)". **AT WORK's eight closed at M606 (2026-12-04):** their cause was a colour reader that refused the built stylesheet's eight hex digits (GP-6f); green in the lane's gates since. HN-3 was red in 3 of the lane's 4 canvas runs of 2026-12-04. **The Apps Track's runs of 2026-12-04 met the same reds** and wrongly called them unknown (LANDED M617, corrected): with the screen locked, on its tip and on main `43661303e`, MORE and NOTE, and on main two more (a press that took no selection, a dropped note's place); awake at the landed tip `6de23a5d801d`, MORE and HN-3 alone.
+- smoke:canvas is red at main on a desktop: MORE in every run on two Macs (2026-11-30: a test Mac with its screen unlocked and its display held on; James's Mac unlocked with the display on for the control, locked with it off for the later runs), NOTE and HN-3 coming and going; DK-11 once, on WO's line, claimed by nobody — LANDED "WO (mend C)". **AT WORK's eight closed at M606 (2026-12-04):** their cause was a colour reader that refused the built stylesheet's eight hex digits (GP-6f); green in the lane's gates since. HN-3 was red in 3 of the lane's 4 canvas runs of 2026-12-04. **The Apps Track's runs of 2026-12-04 met the same reds** and wrongly called them unknown (LANDED M617, corrected): with the screen locked, on its tip and on main `43661303e`, MORE and NOTE, and on main two more (a press that took no selection, a dropped note's place); awake at the landed tip `6de23a5d801d`, MORE and HN-3 alone. **Its run of 2026-12-05 at `10e9ac8c800f`** (unlocked at the start, locked by the end): MORE, NOTE and DK-11's press on a note that took no selection.
 - DOWN-GONE read another document across a window's reload once (a test Mac, WO's tip before C4): not found; the row reads `across` since C5 — LANDED "WO (mend C)".
 - DROP (smoke:canvas) reads the desk's pick once, before the tick that fills its spatial index: on James's Mac seen only with the display off (3 of 3 runs: WO's tip once, BP's line twice, 2026-11-30), never with it on (0 of 2: WO's line once, main once); once on a test Mac before WO mend C; the mend is a wait for the pick to answer the note, and with it a `?.` in DOWN-GONE's reading (two uncaught lines in the smoke's own log) — LANDED "WO (mend C)".
 - smoke:phone (row 33) and smoke:profile's seed (row 31) are changed by WO mend C and not run — LANDED "WO (mend C)".
@@ -2715,7 +2718,6 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
   branch `gp/scratch-overlay-lab`, never landed). ICE's loop steps on every display frame while a host pass is due
   within a pace (120 steps for 60 draws on this display). The at-work stills on Dawn are drawn and not blessed. The
   cards' printed stock and lamp, on in a build since GP-6f, have not been looked at by eye in a build.
-  `minimumReleaseAgeExclude` keeps `'@vibecook/ice@0.24.0'` until 2026-12-05T05:56:30Z: a one-row commit drops it.
   GP-7's mend of GitHub's `verify` is proven only by GitHub's own run after the push.
 - LG: a wearer snaps from the Line tier to its lens when a size change settles (the name pill eases its tint, the
   line and the circles do not); `docs/UI_SYSTEM.md`'s catalog list names the liquid glass's plates since LG-1g.
@@ -2758,7 +2760,6 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
   window host quitting, so a later ⌘W destroys rather than hides until the next launch — LANDED M615.
 - rosetta 0.1.13's first start rebuilds History's index from its ledgers (schema 30 → 31): read in the source, never
   run over a data root 0.1.12 wrote, and how long History is away on a real root is NOT measured — LANDED M618.
-- The two rosetta 0.1.13 release-age rows go once a day old, in a commit of their own — LANDED M618.
 - An app's glyph is worn only when the icon word its publish names is one of DESIGN.md §13's 73 glyph names, and the
   Artifact tool's own example words ("chart", "calendar", "recipe", "map") name none: a word-to-glyph table, or new
   drawings, is a design question. No app has been published with a word, and no Mac icon with a glyph was drawn in a
@@ -2784,9 +2785,11 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
   LANDED M623, M625.
 - `history-glass.test.tsx`'s "leaves in one 120ms fade under reduced motion" was red once in a whole `pnpm test` under
   load on the Apps Track's second line and green alone on the same tip (item 267's class: a timed wait) — LANDED M623.
-- The landing gates (`pnpm gate:landing`) were not run on the Apps Track's second or third line before their lands:
-  they open windows on this Mac for about half an hour and its person was at it. Held until he is away or says go;
-  their verdicts are owed in a follow-up — LANDED M623, M625.
+- The landing gates (`pnpm gate:landing`) ran on the Apps Track's second and third lines once, after both lands
+  (2026-12-05, at `10e9ac8c800f`, this Mac unlocked at the start and locked by the end): sixteen of nineteen green;
+  `smoke:canvas` red at three of main's own (the line on it above); `smoke:pages` blind (no engine source build
+  named); `smoke:studio` red at its window's native show, the row's class on a locked screen. Not run again with the
+  screen held unlocked — LANDED M623's note of 2026-12-06.
 - The record's seal has never run under a real custody root (no packaged, team-signed build ran it); custody's root
   locked at start has no test row of its own — LANDED M616.
 - A development build's installed app, opened while dev VibeField is not running, starts bare Electron's default app;
@@ -2916,7 +2919,7 @@ Petition status lives in `draft/petitions/README.md`. Still open or owed there:
 | DV — where agents live | LANDED 2026-12-01 (DV-D1…DV-D4 A, ruled on the page *Where Agents Live*): DV-1…DV-6, M603 | DESIGN.md §8 "The Devices map — the frame's third popup", "By machine", "The phone's corner"; DECISIONS DV | the two-desktop run · *The Device Mark*'s forms through the `machine` seam · the column's pills past the room · the phone's sheet map (§6) |
 | GP — the GPU pieces | ACTIVE; GP-0, GP-1 landed 12-03 (M605); GP-5, GP-6, GP-7 landed 12-04 (M606); GP-8 landed 12-04 (M620) | DESIGN.md §2.10, §6, §8; `scripts/perf-gpu-pieces.mjs`; DECISIONS GP | GP-9, ICE's kept copy (I63-d): measure, release, EL8 · the night's and the hatch's engine |
 | LG — the liquid glass | BUILT; LG-1 landed 12-03 (M605) | DESIGN.md §5 "The liquid glass"; DECISIONS LG | James's eye on it in the app; the tint and the settle's snap |
-| AT — the Apps Track (PB, AP of *Apps and Pages*, AW, IN) | ACTIVE; ruled 12-03, built 12-04: PB-1…PB-3, AP-2, AP-3, AP-4, AP-6, DS-9, IN-1…IN-4 and the late wiring (the phone reads apps, publish meets data, the window meets its doors, the copy follows its thing, the record sealed, a published app's session and project) (M607…M617); rosetta 0.1.13's EL8 (M618, M619); landed and pushed 12-04 (push 176). **Line 2, on James's ruling of 12-04 (an app and a page are two kinds, declared at publish): PB-8 and AP-7a…AP-7d (M621…M623)**, which unbuild a page's install, deal and glyph (M610, M616); landed and pushed 12-05 (push 178). **Line 3, on his picks of 12-05 (AT-D4…AT-D11): PB-9, the app's tools renamed, and AP-8, the phone's small card for a page (M624, M625)**; PB-4…PB-7 DEFERRED | DESIGN.md §8/§9 (the shelf, the dealt icon, a session's stack, the app's window, the phone's Apps, Share's and Install as App's words); DECISIONS PB, AP, AW, IN, AT, the lead's rulings 1 and 2 and James's ruling on an app and a page | his eye on the phone's small card and its sizes (§9) → glyphs for the words makers name ("chart", "calendar": a design question) → a person's own publish of a page → the Keep → Favorites rename → PB-3's public route → a tombstone for another desktop's removal |
+| AT — the Apps Track (PB, AP of *Apps and Pages*, AW, IN) | ACTIVE; ruled 12-03, built 12-04: PB-1…PB-3, AP-2, AP-3, AP-4, AP-6, DS-9, IN-1…IN-4 and the late wiring (the phone reads apps, publish meets data, the window meets its doors, the copy follows its thing, the record sealed, a published app's session and project) (M607…M617); rosetta 0.1.13's EL8 (M618, M619); landed and pushed 12-04 (push 176). **Line 2, on James's ruling of 12-04 (an app and a page are two kinds, declared at publish): PB-8 and AP-7a…AP-7d (M621…M623)**, which unbuild a page's install, deal and glyph (M610, M616); landed and pushed 12-05 (push 178). **Line 3, on his picks of 12-05 (AT-D4…AT-D11): PB-9, the app's tools renamed, and AP-8, the phone's small card for a page (M624, M625)**, landed and pushed 12-05 (push 179); PB-4…PB-7 DEFERRED | DESIGN.md §8/§9 (the shelf, the dealt icon, a session's stack, the app's window, the phone's Apps, Share's and Install as App's words); DECISIONS PB, AP, AW, IN, AT, the lead's rulings 1 and 2 and James's ruling on an app and a page | his eye on the phone's small card and its sizes (§9) → glyphs for the words makers name ("chart", "calendar": a design question) → a person's own publish of a page → the Keep → Favorites rename → PB-3's public route → a tombstone for another desktop's removal |
 | History (AR-8) / PJ | PARKED; PJ-1…4, 6, 7 landed; DS-7 hands the room another desktop's sessions | `build-hf.md`, `thinking-ar-history-room.md`, `thinking-project-places.md` | R8/R9; B-D4/B-D5; PJ-5 re-judged; PJ-8 (unblocked) |
 | DS / SP — sync planes (was C — mesh) | PARKED; waves 1–3 and DS-7 landed | design-04, `design-06-sync-planes.md`, `thinking-desktop-sync-plane.md`, `thinking-sync-planes.md`, `thinking-c6-meshdata.md` | the two-desktop run (James); DS-9; SP-7 (opened 11-06; 7a's M-b, M-a and M-b2 LANDED; the device run next) |
 | FW — the freeway | PARKED; F1 landed 10-20, packaging 10-27, F1b's desktop half 10-31 (M63 `599998fdd`), its kit half 11-01 (M93 `284e4af9d`) | `thinking-freeway.md` | James's device round (the flag-off); FD1/FD2's owner |
