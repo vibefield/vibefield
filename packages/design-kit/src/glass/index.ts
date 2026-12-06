@@ -3,7 +3,23 @@
 // use-glass-lens.ts, the module that defines the class, never here: under the kit's `sideEffects` a bundler reaches a
 // re-exported name past this file, and an import here was dropped from the catalog's bundle (LG-1's first capture).
 
-export { LENS_FLAT, lensMap } from "./lens-map";
+export {
+  bezelOf,
+  GLASS_INDEX,
+  GLASS_LAMP,
+  LENS_DENSITY,
+  LENS_FLAT,
+  type LensMap,
+  LIGHT_DENSITY,
+  type LightMap,
+  type LightStrengths,
+  largestShift,
+  lensMap,
+  lightMap,
+  refractShift,
+  rimLight,
+  roundRectEdge,
+} from "./glass-optics";
 export { acquireLens, LENS_SVG_CLASS, type LensHandle, type LensSpec } from "./lens-registry";
 export {
   GLASS_CLASS,

@@ -15,14 +15,24 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   acquireLens,
+  bezelOf,
   GLASS_CLASS,
+  GLASS_INDEX,
+  GLASS_LAMP,
   GLASS_LENS_ATTRIBUTE,
   GLASS_LENS_PROPERTY,
   GLASS_SETTLE_MS,
+  LENS_DENSITY,
   LENS_FLAT,
   LENS_SVG_CLASS,
   type LensSpec,
+  LIGHT_DENSITY,
+  type LightStrengths,
+  largestShift,
   lensMap,
+  lightMap,
+  refractShift,
+  rimLight,
   useGlassLens,
 } from "@vibefield/design-kit/glass";
 import { act, type CSSProperties, type ReactElement, type ReactNode, useRef } from "react";
@@ -45,80 +55,202 @@ const pixel = (map: Uint8ClampedArray, width: number, x: number, y: number): num
   return [map[at] ?? -1, map[at + 1] ?? -1, map[at + 2] ?? -1, map[at + 3] ?? -1];
 };
 
-describe("the lens's map (lens-map.ts, pure)", () => {
-  it("is width × height RGBA, flat (128, 128, 128, opaque) in the middle", () => {
-    const map = lensMap(300, 52, 26, 14);
-    expect(map).toHaveLength(300 * 52 * 4);
-    expect(pixel(map, 300, 150, 26)).toEqual([LENS_FLAT, LENS_FLAT, LENS_FLAT, 255]);
-    // blue and alpha are the same everywhere
-    for (let at = 0; at < map.length; at += 4) {
-      expect(map[at + 2]).toBe(128);
-      expect(map[at + 3]).toBe(255);
+/** The starting numbers (DESIGN.md §5): the slab and its bezel, and the light's two strengths by day. */
+const SLAB = { thickness: 22, bezel: 16 } as const;
+const DAY_LIGHT: LightStrengths = { highlight: 1, shade: 0.12 };
+
+/** A rounded rectangle's signed distance (negative inside), written apart from the kit's, p from its top left. */
+const outside = (w: number, h: number, r: number, x: number, y: number): number => {
+  const qx = Math.abs(x - w / 2) - (w / 2 - r);
+  const qy = Math.abs(y - h / 2) - (h / 2 - r);
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+};
+/** Its outward normal by central differences. */
+const normal = (w: number, h: number, r: number, x: number, y: number): [number, number] => {
+  const e = 1e-3;
+  const gx = (outside(w, h, r, x + e, y) - outside(w, h, r, x - e, y)) / (2 * e);
+  const gy = (outside(w, h, r, x, y + e) - outside(w, h, r, x, y - e)) / (2 * e);
+  const length = Math.hypot(gx, gy) || 1;
+  return [gx / length, gy / length];
+};
+
+/** The four pieces' shapes, and a rounded rectangle: [width, height, radius]. */
+const SHAPES = [
+  ["circle", 40, 40, 20],
+  ["pill", 132, 40, 20],
+  ["line", 300, 52, 26],
+  ["rounded rectangle", 200, 100, 22],
+] as const;
+
+describe("the optics (glass-optics.ts, pure): one slab of glass, read only inward", () => {
+  it("shifts nothing at or outside the rim, nothing from the bezel's inner edge in, and something between", () => {
+    const { thickness, bezel } = SLAB;
+    for (const depth of [-20, -1, -0.01, 0]) expect(refractShift(depth, bezel, thickness)).toBe(0);
+    for (const depth of [bezel, bezel + 0.01, bezel + 5, 400]) {
+      expect(refractShift(depth, bezel, thickness)).toBe(0);
     }
+    for (let depth = 0.25; depth < bezel; depth += 0.25) {
+      expect(refractShift(depth, bezel, thickness), String(depth)).toBeGreaterThan(0);
+    }
+    // the most is half a pixel in, 10.7 at the starting numbers (DESIGN.md §5)
+    expect(largestShift(bezel, thickness)).toBeCloseTo(10.71, 2);
+    expect(refractShift(0.5, bezel, thickness)).toBeGreaterThan(refractShift(4, bezel, thickness));
+    expect(refractShift(4, bezel, thickness)).toBeGreaterThan(refractShift(12, bezel, thickness));
+    // glass's index and the lamp are the model's
+    expect(GLASS_INDEX).toBe(1.5);
+    expect(Math.hypot(GLASS_LAMP.x, GLASS_LAMP.y)).toBeCloseTo(1, 12);
+    expect(GLASS_LAMP.x).toBeLessThan(0);
+    expect(GLASS_LAMP.y).toBeLessThan(0);
   });
 
-  it("pushes out of the piece at its rim, along the rim's normal — the rim draws what is behind it inward", () => {
-    // a 200 × 100 card, corners 20, band 14: the middle of each straight edge
-    const map = lensMap(200, 100, 20, 14);
-    const atRim = Math.round(128 - (1 - 0.5 / 14) ** 2 * 127);
-    expect(pixel(map, 200, 0, 50)).toEqual([atRim, 128, 128, 255]); // left: read from further left
-    expect(pixel(map, 200, 199, 50)).toEqual([256 - atRim, 128, 128, 255]); // right: further right
-    expect(pixel(map, 200, 100, 0)).toEqual([128, atRim, 128, 255]); // top: further up
-    expect(pixel(map, 200, 100, 99)).toEqual([128, 256 - atRim, 128, 255]); // foot: further down
-  });
-
-  it("eases the push as the square of the depth, and pushes nothing from the band's inner edge in", () => {
-    const map = lensMap(200, 100, 20, 14);
-    const red = (x: number): number => pixel(map, 200, x, 50)[0] ?? -1;
-    // depth 7.5 into a band of 14: (1 − 7.5/14)² of the full push
-    expect(red(7)).toBe(Math.round(128 - (1 - 7.5 / 14) ** 2 * 127));
-    // pixels 0…13 push, every one less than the last; from 14 (depth 14.5) on, nothing
-    for (let x = 1; x < 14; x++) expect(red(x)).toBeGreaterThanOrEqual(red(x - 1));
-    expect(red(12)).toBeLessThan(128);
-    for (let x = 14; x <= 100; x++) expect(red(x)).toBe(128);
-  });
-
-  it("pushes nothing outside a rounded corner, and along the corner's own normal on its arc", () => {
-    const map = lensMap(300, 52, 26, 14);
-    // the very corner pixel lies outside the 26 arc
-    expect(pixel(map, 300, 0, 0)).toEqual([128, 128, 128, 255]);
-    expect(pixel(map, 300, 299, 51)).toEqual([128, 128, 128, 255]);
-    // on the diagonal just inside the arc, the push is up and to the left alike
-    const [r, g] = pixel(map, 300, 8, 8);
-    expect(r).toBeLessThan(128);
-    expect(r).toBe(g);
-  });
-
-  it("is symmetric: left against right and top against foot, to the rounding of a byte", () => {
-    for (const [w, h, radius] of [
-      [300, 52, 26],
-      [40, 40, 20],
-      [221, 40, 20],
-    ] as const) {
-      const map = lensMap(w, h, radius, 14);
+  for (const [name, w, h, r] of SHAPES) {
+    it(`maps a ${name} (${w} × ${h}, corners ${r}) at a pixel to the CSS pixel, every read inward and inside it`, () => {
+      const map = lensMap(w, h, r, SLAB.bezel, SLAB.thickness);
+      expect([map.width, map.height, map.bytes.length]).toEqual([w, h, w * h * 4]);
+      const bezel = Math.min(SLAB.bezel, r);
+      // scale is twice the largest shift, and the channels span it
+      expect(map.scale).toBeCloseTo(2 * largestShift(bezel, SLAB.thickness), 12);
+      let widest = 0;
+      let bent = 0;
       for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
-          const [r = 0, g = 0] = pixel(map, w, x, y);
-          const [mirrorR = 0, sameG = 0] = pixel(map, w, w - 1 - x, y);
-          expect(Math.abs(r - 128 + (mirrorR - 128))).toBeLessThanOrEqual(1);
-          expect(Math.abs(g - sameG)).toBeLessThanOrEqual(1);
-          const [sameR = 0, mirrorG = 0] = pixel(map, w, x, h - 1 - y);
-          expect(Math.abs(g - 128 + (mirrorG - 128))).toBeLessThanOrEqual(1);
-          expect(Math.abs(r - sameR)).toBeLessThanOrEqual(1);
+          const [red = 0, green = 0, blue, alpha] = pixel(map.bytes, w, x, y);
+          expect([blue, alpha]).toEqual([LENS_FLAT, 255]);
+          const vx = red - LENS_FLAT;
+          const vy = green - LENS_FLAT;
+          widest = Math.max(widest, Math.abs(vx), Math.abs(vy));
+          const px = x + 0.5;
+          const py = y + 0.5;
+          const depth = -outside(w, h, r, px, py);
+          // outside the piece, and from the bezel's inner edge in, nothing is read
+          if (depth <= 0 || depth >= bezel) {
+            expect([vx, vy], `${x},${y}`).toEqual([0, 0]);
+            continue;
+          }
+          if (vx === 0 && vy === 0) continue;
+          bent += 1;
+          // inward: against the rim's outward normal
+          const [nx, ny] = normal(w, h, r, px, py);
+          expect(vx * nx + vy * ny, `${x},${y}`).toBeLessThanOrEqual(0);
+          // and what is read lies inside the piece, where the backdrop has pixels
+          const readX = px + (vx / 255) * map.scale;
+          const readY = py + (vy / 255) * map.scale;
+          expect(outside(w, h, r, readX, readY), `${x},${y}`).toBeLessThan(0);
+        }
+      }
+      expect(widest).toBe(127);
+      expect(bent).toBeGreaterThan(0);
+      // the flat middle reads nothing
+      expect(pixel(map.bytes, w, Math.floor(w / 2), Math.floor(h / 2))).toEqual([
+        128, 128, 128, 255,
+      ]);
+    });
+  }
+
+  it("is symmetric: left against right and top against foot, to the rounding of a byte", () => {
+    for (const [, w, h, r] of SHAPES) {
+      const { bytes } = lensMap(w, h, r, SLAB.bezel, SLAB.thickness);
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const [red = 0, green = 0] = pixel(bytes, w, x, y);
+          const [mirrorRed = 0, sameGreen = 0] = pixel(bytes, w, w - 1 - x, y);
+          expect(Math.abs(red - 128 + (mirrorRed - 128))).toBeLessThanOrEqual(1);
+          expect(Math.abs(green - sameGreen)).toBeLessThanOrEqual(1);
         }
       }
     }
   });
 
-  it("takes the band as the radius where the radius is smaller, holds the radius to half the shorter side, rounds the box, and bends nothing with square corners", () => {
-    expect(lensMap(40, 40, 20, 40)).toEqual(lensMap(40, 40, 20, 20));
-    expect(lensMap(40, 40, 99, 14)).toEqual(lensMap(40, 40, 20, 14));
-    expect(lensMap(39.6, 40.4, 20, 14)).toEqual(lensMap(40, 40, 20, 14));
-    expect(lensMap(80, 40, 0, 14).every((byte, at) => byte === (at % 4 === 3 ? 255 : 128))).toBe(
-      true,
-    );
-    expect(lensMap(0, 40, 20, 14)).toHaveLength(0);
+  it("takes the bezel as the corner's radius where that is smaller, holds the radius to half the shorter side, and bends nothing with square corners", () => {
+    const corner = (radius: number, bezel: number) =>
+      lensMap(80, 40, radius, bezel, SLAB.thickness);
+    expect(corner(8, 16)).toEqual(corner(8, 8));
+    expect(corner(8, 16).scale).toBeCloseTo(2 * largestShift(8, SLAB.thickness), 12);
+    expect(bezelOf(8, 16)).toBe(8);
+    expect(bezelOf(26, 16)).toBe(16);
+    expect(lensMap(40, 40, 99, 16, 22)).toEqual(lensMap(40, 40, 20, 16, 22));
+    const square = corner(0, 16);
+    expect(square.scale).toBe(0);
+    expect(square.bytes.every((byte, at) => byte === (at % 4 === 3 ? 255 : 128))).toBe(true);
+    expect(lensMap(0, 40, 20, 16, 22).bytes).toHaveLength(0);
   });
+});
+
+/** How lit a pixel of the light's picture is: its white share of its alpha (straight alpha). */
+const litAt = (map: Uint8ClampedArray, width: number, x: number, y: number): number => {
+  const [value = 0, , , alpha = 0] = pixel(map, width, x, y);
+  return (value / 255) * (alpha / 255);
+};
+
+describe("the light's picture (glass-optics.ts, pure): the same slab, lit from the upper left", () => {
+  it("is drawn at two pixels to the CSS pixel, white where lit and black where shaded", () => {
+    const light = lightMap(300, 52, 26, SLAB.bezel, DAY_LIGHT);
+    expect(LIGHT_DENSITY).toBe(2);
+    expect(LENS_DENSITY).toBe(1);
+    expect([light.width, light.height, light.bytes.length]).toEqual([600, 104, 600 * 104 * 4]);
+    for (let at = 0; at < light.bytes.length; at += 4) {
+      expect(light.bytes[at]).toBe(light.bytes[at + 1]);
+      expect(light.bytes[at + 1]).toBe(light.bytes[at + 2]);
+    }
+  });
+
+  it("is lit most where the rim faces the lamp, less where it faces away, least side-on", () => {
+    // a 40 circle at 2 px to the CSS px: the rim's pixels a quarter of a CSS px in, toward, away from and across the lamp
+    const light = lightMap(40, 40, 20, SLAB.bezel, DAY_LIGHT);
+    const at = (dx: number, dy: number): number =>
+      litAt(light.bytes, 80, Math.floor(40 + dx * 39.5), Math.floor(40 + dy * 39.5));
+    const toward = at(GLASS_LAMP.x, GLASS_LAMP.y);
+    const away = at(-GLASS_LAMP.x, -GLASS_LAMP.y);
+    const across = at(-GLASS_LAMP.y, GLASS_LAMP.x);
+    expect(toward).toBeGreaterThan(0.9);
+    expect(away).toBeLessThan(toward);
+    expect(away).toBeGreaterThan(0.3);
+    expect(across).toBeLessThan(away);
+    expect(across).toBeGreaterThan(0);
+    // the same at the light's own sums: a hairline toward the lamp at full strength, a weaker one away
+    const rim = (nx: number, ny: number) => rimLight(0, nx, ny, 16, DAY_LIGHT).lit;
+    expect(rim(GLASS_LAMP.x, GLASS_LAMP.y)).toBe(1);
+    expect(rim(-GLASS_LAMP.x, -GLASS_LAMP.y)).toBeLessThan(1);
+    expect(rim(-GLASS_LAMP.x, -GLASS_LAMP.y)).toBeGreaterThan(rim(-GLASS_LAMP.y, GLASS_LAMP.x));
+  });
+
+  it("shades softly inside the rim, more facing away, and scales with its two strengths", () => {
+    const inside = (nx: number, ny: number, strengths = DAY_LIGHT) =>
+      rimLight(8, nx, ny, 16, strengths);
+    expect(inside(GLASS_LAMP.x, GLASS_LAMP.y).shaded).toBeGreaterThan(0);
+    expect(inside(-GLASS_LAMP.x, -GLASS_LAMP.y).shaded).toBeGreaterThan(
+      inside(GLASS_LAMP.x, GLASS_LAMP.y).shaded,
+    );
+    expect(inside(-1, 0, { highlight: 1, shade: 0.24 }).shaded).toBeCloseTo(
+      2 * inside(-1, 0).shaded,
+      12,
+    );
+    expect(rimLight(3, 0, -1, 16, { highlight: 0.5, shade: 0 }).lit).toBeCloseTo(
+      rimLight(3, 0, -1, 16, { highlight: 1, shade: 0 }).lit / 2,
+      12,
+    );
+  });
+
+  for (const [name, w, h, r] of SHAPES) {
+    it(`leaves the flat middle of a ${name} and everything past its rim untouched`, () => {
+      const light = lightMap(w, h, r, SLAB.bezel, DAY_LIGHT);
+      const bezel = Math.min(SLAB.bezel, r);
+      let drawn = 0;
+      for (let y = 0; y < light.height; y++) {
+        for (let x = 0; x < light.width; x++) {
+          const alpha = pixel(light.bytes, light.width, x, y)[3] ?? -1;
+          const depth = -outside(w, h, r, (x + 0.5) / 2, (y + 0.5) / 2);
+          // past the rim by more than ¾ of a CSS px, or in from 90% of the bezel: nothing
+          if (depth < -0.75 || depth >= 0.9 * bezel) expect(alpha, `${x},${y}`).toBe(0);
+          if (alpha > 0) drawn += 1;
+        }
+      }
+      expect(drawn).toBeGreaterThan(0);
+      // the very corner of the box lies outside every rounded shape
+      expect(pixel(light.bytes, light.width, 0, 0)[3]).toBe(0);
+      expect(pixel(light.bytes, light.width, light.width >> 1, light.height >> 1)[3]).toBe(0);
+    });
+  }
 });
 
 /** The tokens' numbers (DESIGN.md §5), as a wearer reads them. */
