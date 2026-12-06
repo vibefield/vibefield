@@ -10,8 +10,9 @@
    fans to its right. The four numbers are `frame-geometry.ts`'s LINE_* (the
    suite holds the two spellings together). Above the cover (60), below
    Settings (65), the palette (70) and the veil (80). Its material is the kit's
-   `.vf-glass` (LG-1, 2026-12-03): the Line tier, and the lens once it stands
-   still; this rule keeps only its geometry. */
+   `.vf-glass` (LG-1, 2026-12-03; LG-2a, 2026-12-06): the plain glass while it
+   moves, and the lens once it stands still; this rule keeps only its
+   geometry. */
 .vf-line {
   position: absolute;
   z-index: 62;

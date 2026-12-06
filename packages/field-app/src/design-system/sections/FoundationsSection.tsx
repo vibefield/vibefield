@@ -260,7 +260,7 @@ export function FoundationsSection(): ReactElement {
         </Specimen>
       </div>
 
-      <Specimen title="Liquid glass" source="design-kit/glass · DESIGN.md §5 (LG-1)">
+      <Specimen title="Liquid glass" source="design-kit/glass · DESIGN.md §5 (LG-1, LG-2a)">
         <div className="vf-ds-glass-plates">
           <GlassTierPlate />
           <GlassFramePlate view="canvas" />
@@ -269,9 +269,9 @@ export function FoundationsSection(): ReactElement {
         <p className="vf-ds-specimen-note">
           The frame's four floating pieces over a busy desk: the kit's primitive at their sizes,
           then the shipping line and closed name pill on Canvas, and the package circle and the
-          Peek's circle under a cover. Each wears the Line tier while its size moves and the lens
-          made for its size once it has held still for 120ms; under reduced transparency, the solid
-          chrome.
+          Peek's circle under a cover. Each wears the plain glass while its size moves, and the lens
+          and the rim's light made for its size once it has held still for 120ms; under reduced
+          transparency, the solid chrome.
         </p>
       </Specimen>
 

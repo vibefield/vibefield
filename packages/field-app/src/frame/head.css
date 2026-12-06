@@ -43,10 +43,10 @@
    cover opens from the package circle does (below), and keeps 62 until its
    fold ends — only then the canvas's 50 again — so a status line (61) never
    pops over a sheet still folding (§10).
-   Closed, its material is the kit's `.vf-glass` (LG-1, 2026-12-03), which the
-   view puts on it only while it is closed: the Line tier while its width
-   moves, the lens once it stands still. Open, the sheet tier below is its
-   own. */
+   Closed, its material is the kit's `.vf-glass` (LG-1, 2026-12-03; LG-2a,
+   2026-12-06), which the view puts on it only while it is closed: the plain
+   glass while its width moves, the lens once it stands still. Open, the sheet
+   tier below is its own. */
 .vf-head-place {
   position: absolute;
   z-index: 50;

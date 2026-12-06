@@ -14,9 +14,9 @@
    drag strip. With a filter on (GV-D3, Godview's) the glass grows a token
    after the circle, right-anchored, so the circle steps left by the token's
    width and the glass is one pill. Its material is the kit's `.vf-glass`
-   (LG-1, 2026-12-03; §5 the liquid glass), which the view puts on it
-   everywhere but the bar: the Line tier while its width moves, the lens once
-   it stands still. */
+   (LG-1, 2026-12-03; §5 the liquid glass, LG-2a, 2026-12-06), which the view
+   puts on it everywhere but the bar: the plain glass while its width moves,
+   the lens once it stands still. */
 .vf-peek-find {
   position: absolute;
   z-index: 62;

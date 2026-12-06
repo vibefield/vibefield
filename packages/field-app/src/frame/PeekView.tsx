@@ -123,9 +123,9 @@ export function PeekButtonView({
         ]
           .filter((part) => part !== undefined)
           .join(" · ");
-  // LG-1 (2026-12-03; DESIGN.md §5 "The liquid glass") — the circle wears the kit's liquid glass, the Line tier while
-  // its width moves (a token grown or cleared) and the lens once it stands still; folded into the terminals' title
-  // bar it wears no glass at all, so it leaves the class there and its lens goes with it
+  // LG-1 (2026-12-03; DESIGN.md §5 "The liquid glass"; LG-2a, 2026-12-06) — the circle wears the kit's liquid glass,
+  // the plain glass while its width moves (a token grown or cleared) and the lens once it stands still; folded into
+  // the terminals' title bar it wears no glass at all, so it leaves the class there and its lens goes with it
   const ownRef = useRef<HTMLDivElement>(null);
   const glassRef = findRef ?? ownRef;
   useGlassLens(glassRef);

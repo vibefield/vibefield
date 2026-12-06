@@ -9,8 +9,8 @@
    cover with the line and the corner (62); no-drag, as it stands in the
    window's drag strip. The pill's sheet grows from it and stands in its place
    while it shows (§8 "The head"; at the foot). Its material is the kit's
-   `.vf-glass` (LG-1, 2026-12-03), which the view puts on it everywhere but
-   the bar: the Line tier, and the lens once it stands still. */
+   `.vf-glass` (LG-1, 2026-12-03; LG-2a, 2026-12-06), which the view puts on
+   it everywhere but the bar: the lens once it stands still. */
 .vf-package-circle {
   position: absolute;
   z-index: 62;

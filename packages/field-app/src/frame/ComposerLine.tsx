@@ -109,8 +109,8 @@ export function ComposerLineView({
 }: ComposerLineViewProps): ReactElement {
   // ES-3a — the create's over: the pointer and the keyboard's focus held apart, said as one, once per change
   const holding = useRef({ pointer: false, focus: false, over: false });
-  // LG-1 (2026-12-03; DESIGN.md §5 "The liquid glass") — the line wears the kit's liquid glass: the Line tier while
-  // its size moves, the lens made for its size once it stands still
+  // LG-1 (2026-12-03; DESIGN.md §5 "The liquid glass"; LG-2a, 2026-12-06) — the line wears the kit's liquid glass:
+  // the plain glass while its size moves, the lens and the light made for its size once it stands still
   const ownRef = useRef<HTMLDivElement>(null);
   const glassRef = lineRef ?? ownRef;
   useGlassLens(glassRef);
