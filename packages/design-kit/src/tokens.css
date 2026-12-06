@@ -113,20 +113,25 @@
   --vf-night-glass-ring: rgb(255 255 255 / 14%);
   --vf-night-glass-blur: 16px;
   --vf-night-hush: color-mix(in srgb, var(--vf-spark-night) 58%, transparent);
-  /* §5 the liquid glass (track LG, LG-1, 2026-12-03; the look is the owner's to tune): the frame's four floating
-     pieces, settled. The tint is the solid chrome's share over the bent backdrop and the rim its three inset lights
-     (top, foot, all round), both by theme. The lens's four numbers are one set in both lights, read off the piece by
-     the kit's glass/ when it makes a lens for a size: the blur's standard deviation, the saturation, the displacement's
-     scale and the rim's band (or the piece's radius where that is smaller). The top light is the Line tier's by night,
-     which the material's base wears. */
-  --vf-glass-tint: 46%;
-  --vf-glass-rim:
-    inset 0 1px 1px rgb(255 255 255 / 90%), inset 0 -1px 1px rgb(255 255 255 / 35%),
-    inset 0 0 0 1px rgb(255 255 255 / 30%);
-  --vf-glass-lens-blur: 3px;
-  --vf-glass-saturate: 1.4;
-  --vf-glass-scale: 40px;
-  --vf-glass-band: 14px;
+  /* §5 the liquid glass (track LG; LG-1, 2026-12-03, rebuilt on a lens model at LG-2a, 2026-12-06; every number the
+     owner's to tune): the frame's four floating pieces. The tint is the solid chrome's share over the bent backdrop and
+     the shadow its far shadow, near shadow and half-pixel ring. The kit's glass/ reads the rest off the piece when it
+     makes a lens and a light for a size: the frost (the blur's standard deviation, which the plain glass a moving piece
+     wears reads too), the slab's thickness and bezel, the colour and the brightness, the guard's floor and ceiling (a
+     luminance, or `none`), and the light's highlight and shade. The top light is the Line tier's by night, which the
+     material's base wears. */
+  --vf-glass-tint: 16%;
+  --vf-glass-blur: 4px;
+  --vf-glass-thickness: 22px;
+  --vf-glass-bezel: 16px;
+  --vf-glass-saturate: 1.5;
+  --vf-glass-brightness: 1.04;
+  --vf-glass-guard-floor: 0.38;
+  --vf-glass-guard-ceiling: none;
+  --vf-glass-highlight: 1;
+  --vf-glass-shade: 0.12;
+  --vf-glass-shadow:
+    0 8px 30px rgb(0 0 0 / 10%), 0 1.5px 4px rgb(0 0 0 / 10%), 0 0 0 0.5px rgb(0 0 0 / 7%);
   --vf-glass-top-light: rgb(255 255 255 / 6%);
 
   /* §2.5 State & system color */
@@ -653,11 +658,16 @@
   --vf-shadow-dialog: 0 48px 120px rgb(0 0 0 / 48%), 0 14px 40px rgb(0 0 0 / 30%);
   --vf-shadow-wizard: 0 8px 30px rgb(0 0 0 / 40%);
   --vf-shadow-search: 0 40px 100px rgb(0 0 0 / 60%), inset 0 1px 0 rgb(255 255 255 / 6%);
-  /* §5 the liquid glass by night (LG-1): a thicker tint, and the rim's lights dimmed so they never glare */
-  --vf-glass-tint: 52%;
-  --vf-glass-rim:
-    inset 0 1px 1px rgb(255 255 255 / 28%), inset 0 -1px 1px rgb(255 255 255 / 10%),
-    inset 0 0 0 1px rgb(255 255 255 / 8%);
+  /* §5 the liquid glass by night (LG-2a, 2026-12-06): a deeper tint, the backdrop dimmed, the guard's ceiling in place
+     of its floor, the rim's light softer and its shade heavier, and a deeper shadow */
+  --vf-glass-tint: 30%;
+  --vf-glass-brightness: 0.9;
+  --vf-glass-guard-floor: none;
+  --vf-glass-guard-ceiling: 0.4;
+  --vf-glass-highlight: 0.55;
+  --vf-glass-shade: 0.28;
+  --vf-glass-shadow:
+    0 8px 30px rgb(0 0 0 / 42%), 0 1.5px 4px rgb(0 0 0 / 30%), 0 0 0 0.5px rgb(0 0 0 / 30%);
 
   /* §5 the hand's cards by night: the stock keeps its white, read at 86% of its day, and casts
      a deeper shadow */
