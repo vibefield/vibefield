@@ -2793,7 +2793,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   46 × 36 on a 48 pitch (the track 196: padding 3, gap 2), the glyph 15 (the views' glyphs at rest
   tertiary, secondary under the pointer, primary on the cell that is on), the key 3 below it at 9 —
   the digit 600 in secondary ink, the ⌘ 500 a step lighter in tertiary, both a step darker on the
-  cell that is on or hovered. The track is `--vf-fill` (by night the foreground at 9%); the thumb is
+  cell that is on or hovered. The track is the foreground at 7% (by night at 9%), a wash the line's
+  glass shows through *(amended 2026-12-06, LG-2a: by day it was `--vf-fill`, an opaque plate over two
+  thirds of a line whose glass is now clear; the number is the owner's to tune)*; the thumb is
   the segmented thumb (`--vf-chrome-solid`, the hairline and `0 2px 6px` black/8; by night the
   foreground at 20%, no shadow) wearing a key's skirt — a 1.5px black/10 lower edge, and by night a
   0.5px white/10 top light over a black/55 skirt — because the button is the key. It slides 300ms

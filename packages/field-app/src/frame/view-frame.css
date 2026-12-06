@@ -86,7 +86,8 @@
   gap: 2px;
   padding: 3px;
   border-radius: 999px;
-  background: var(--vf-fill);
+  /* LG-2a (2026-12-06): a wash, not `--vf-fill`'s opaque plate: the line's glass is clear now and shows through it */
+  background: color-mix(in srgb, var(--vf-foreground) 7%, transparent);
 }
 
 .dark .vf-views {
