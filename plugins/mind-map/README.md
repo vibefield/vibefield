@@ -77,6 +77,11 @@ pnpm plugin try plugins/mind-map                        # one laid on a fresh bo
   (the most a map holds) is laid in a noticeable moment at each landing.
 - **The raster's road is plain.** Words drawn by the host's text raster carry no marks (a highlighter, a line) and
   are not written letter by letter: those are the pen's.
+- **Its stills are wide.** A still frames an object and its reach, and the map's reach holds the room its paper may
+  grow into while an idea is written and its size has not landed (600 units: a press there is still the map's). So a
+  map is small in the middle of its still; crop it to look at it.
+- **By night the colours are the day's.** The night is the desk's light, as for every kind; the branches' hues are
+  not lifted for it, and read close to one dark ink.
 - **Not in the app's lineup.** The plugin is not among the bundled plugins, so nothing a person does lays one yet;
   `pnpm plugin try` and a dev link do.
 - **Checked** with no desk: the model, both layouts (no word on a word, no stroke through a word or across another),

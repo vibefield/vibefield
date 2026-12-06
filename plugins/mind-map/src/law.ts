@@ -82,8 +82,6 @@ export const HUE = {
   /** A leaf's: a darker, quieter shade of its hue. */
   leaf: [0.4, 0.07],
   centre: [0.5, 0.17],
-  /** By night the same hues are lifted so they read on dark paper. */
-  night: { lift: 0.24, chroma: 0.82 },
 } as const;
 
 // ------------------------------------------------------------------------------------------------------ the sheet
