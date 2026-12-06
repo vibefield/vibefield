@@ -72882,6 +72882,8 @@ name one revision.
 **2026-12-04 · on local main: `8eae9ad7b` and `352f8f9ed` (the two paces), `29d95d99e` and `572cb6ff4` (a ring out),
 `46fc8a720` (the lab's two arms), `dcd4534de` and `7875d1788` (the ink's own easing) and these records, a
 fast-forward of `6de23a5d801d` (M619). The push is VF-PM's.**
+*Added 2026-12-06 (the lane, at its next records):* it was pushed. `origin/main` holds these records' commit
+`cb3bdbf3890d` (read off the checkout's remote-tracking ref, no fetch made, 2026-12-06); the push's number and time are VF-PM's.
 James, 2026-12-04, in the lane's session, after M606's measurement that one mark at work held about 28% of a core
 (DECISIONS GP-D5): he asked to be walked through the open items, then "how ink animation works? why does it cost
 CPU?", "can we move most computation to gpu instead?", and on the lead's recommendation (ICE keeps a picture of the
@@ -73246,3 +73248,88 @@ page is a small card off the shelf too — the strip, the pour, the drop and the
   landing gates were not run (M623's note).
   *Added 2026-12-06:* run since, once, at this line's landing tip, after the land: sixteen of nineteen green (M623's
   note of the same day).
+
+## LG-2a — the liquid glass rebuilt on a lens model: a slab of glass whose rim shows what lies deeper under it (M626)
+
+**2026-12-06 · on local main: `f735adc70` (DESIGN.md §5 first), `5140301f5` (the tokens), `7eff01777` (the optics),
+`902f99e26` (the lens, its light, the plain glass), `a2e981c28` (the wearers and the catalog), `fa2195a25` (the views
+track), the lane's five lab commits `12bd39d78`…`b35c7be0f` (GP-9's tooling, below) and these records, a fast-forward
+of `31c274132`. The push is VF-PM's.**
+James, 2026-12-06, in the lane's session, with LG-1's glass on his screen in the catalog's plates: **"this does not
+look quite as good as the real liquid glass ui, now try your best to make a cheap webgpu liquid glass for our ui
+purpose, it should look good and authentic, but cost almost like this css svg version you made"**. This is the half
+of the answer that works over everything the window shows; the other half, the same glass drawn by WebGPU inside the
+desk's own frame, is in build (below).
+
+- **What LG-1 got wrong** (read from its captures and its code). Its map read the backdrop from OUTSIDE the rim,
+  where a backdrop filter has no pixels (the dark crescents at a rim over a dark card), and the wrong way round: a
+  real piece of glass shows at its rim what lies deeper under it. Its tint was 46% by day and 52% by night, so a
+  piece read as milky plastic. Its rim's light was three inset shadows: a flat white outline.
+- **What changed** (DESIGN.md §5 "The liquid glass", rewritten first; `packages/design-kit/src/glass/`). The piece is
+  one model: a slab of glass 22 px high whose top falls to nothing across a 16 px bezel (the corner's radius where
+  that is smaller) on a convex squircle. A ray entering the bezel bends by Snell's law (index 1.5) and lands further
+  IN, so the lens's map reads only inward, nothing outside the piece, and the flat middle reads nothing
+  (`glass-optics.ts`, pure). The rim's light is the same geometry: a highlight where the rim faces the lamp (upper
+  left) and a weaker one facing away, a hairline at the very rim over a soft glow, a soft inner shade; a picture laid
+  over the tint. The tint is 16% by day and 30% by night. THE GUARD keeps the ink readable without the tint doing it
+  everywhere: by luminance, by day what is darker than a floor (0.38) is lifted 85% of the way to it, by night what is
+  brighter than a ceiling (0.4) is dimmed by 85% of its excess; a strong colour keeps its strength. A theme's turn
+  re-reads the tokens in its own frame (LG-1 had one lens for both lights). While a piece's size moves it wears the
+  plain glass (the tint, the shadow, a plain blur, colour and brightness; no map, no light), not the Line tier, which
+  against a 16% tint would flash; the Line tier stays the base with no script and where the browser cannot take an SVG
+  filter as a backdrop filter. LG-1's `--vf-glass-band`, `--vf-glass-scale` and `--vf-glass-rim` are gone;
+  `--vf-glass-lens-blur` is `--vf-glass-blur`. The views track in the line is the foreground at 7% by day (it was
+  `--vf-fill`, an opaque plate over two thirds of the line; DESIGN.md §8 amended in place).
+- **The cost law, held by a row.** A filter reaches the compositor as a tree: a result read twice is worked twice. The
+  lead's first rebuilt lens read the softened backdrop three times (a colour fringe) and the toned result twice (the
+  guard) and cost four times LG-1. So: no result but `SourceGraphic` is read by more than one primitive, there is one
+  displacement, the guard reads the backdrop itself, and the browser's lens has no colour fringe. A row in
+  `liquid-glass.test.tsx` walks every filter the registry makes and fails on a second reader.
+- **Measured.** No window on the owner's Mac: every run on the old test Mac (an M4), offscreen, 60 frames a second.
+  - *The bench* (a test page outside the repository: the four pieces at their shipping sizes over a capture of the
+    desk moving every frame; a launch an arm, five or six rounds; % of ONE core above the same ground with no
+    material; the page's process / the GPU process). Over a WebGPU canvas: LG-1 +0.4 / +6.9 · this lens +0.7 / +8.7
+    (+9.4 in the run before) · the first rebuilt lens +11.0 / +26.3 · the lens with a fringe +2.0 / +15.6 · the same
+    glass drawn by a shader inside the ground's own frame, the frame handed to it as a texture and the pieces' places
+    softened in two small passes: +0.0 / +0.2 (inside the spread). Over the page's own picture: LG-1 +0.3 / +4.2 ·
+    this lens +0.6 / +5.2. At rest every arm is nothing.
+  - *The product's lab* (`pnpm perf:gpu-pieces`, the `chrome` scene: the shipping head and line over a ground that
+    moves; A = LG-1's catalog at `b35c7be0f`, B = this one at `fa2195a25`; paired, five rounds; `perf/mini-r3`). By day: the main thread 33.6 to 32.4 ms a second, the
+    renderer 7.89% to 7.87% of a core, the GPU process 32.4% to 30.8%, every row inside the null arm (the GPU
+    process's is 4.05). By night: 33.1 to 31.0 ms, the renderer 7.97% to 7.36% and the GPU process 33.0% to 29.0%,
+    both clear of the null arm (0.38 and 2.48). The lab's blank window: 8.7 ms, 1.9%, 0.8%. So the rebuilt glass
+    costs what LG-1 did by day and a little less by night; most of that scene's cost, with either, is the ground
+    moving under a backdrop filter.
+- **Ran at the landed tip `fa2195a25`,** on James's Mac, under other lanes' load. `pnpm verify` whole
+  (`logs/verify-lg2a-2.log`: exit 0 in 259 s; the run before it, `verify-lg2a-1.log`, was RED at two electron-shell
+  rows with the Mac's 1-minute load at 537: `browser-profiles-delete.test.ts` "Clear all … within its bound" timed
+  out at 5000 ms and `installed-apps-follow.test.ts` "a retitle renames the installed copy" read the old title; both
+  files green alone three times of three straight after, neither near this slice). The landing gates
+  (`pnpm gate:landing`, `logs/gate-lg2a-1`, 23:11–23:46Z, the Mac idle 461 s at its start and in use at its end): 16
+  of 19 ok (`still`, `smoke`, `smoke:canvas:no-gpu`, `smoke:canvas:no-webgpu`, `smoke:kind-faults`,
+  `smoke:plugin-restart`, `smoke:plugin`, `smoke:godview`, `smoke:godview:no-record`, `smoke:chat-night`,
+  `smoke:first-run`, `smoke:terminal-door`, `smoke:terminal-direct`, `smoke:bundled`, `smoke:market`,
+  `smoke:capture-webrtc`). `smoke:pages` BLIND (no engine source set, as in every run of this lane's). `smoke:canvas`
+  RED at four problems, each among the ones ROADMAP §6 names as main's own: "DK-11: the press on desk.note took no
+  selection: count 0, not 1", "MORE: Plugins open from the pill's ↵ did not happen within 5000ms", "NOTE: a still was
+  taken for a note's words", "DROP: the note is not where the card was let go (null)"; every AT WORK row green.
+  `smoke:studio` RED at a timeout, twice, a different one each time ("the product to apply Studio's canvas ground
+  timed out after 20000ms"; alone again with a person at the Mac, `logs/gate-lg2a-studio-2`: "the real product field
+  to become ready timed out after 45000ms"): the class this gate has shown at every landing on this Mac since M606,
+  where main's own code gave it too. No control was run today. The catalog's plates were captured offscreen by day
+  and by night beside LG-1's (the lane's `handoff/lg2a-glass/`), a theme's turn read in its own frame in Chromium.
+  Per slice: the named rows in each commit's own message.
+- **The lab's five commits** (GP-9's tooling, carried since 12-04, re-based on `31c274132`): the lab takes no pointer
+  and says who was at the Mac, can lay a heavier desk (`&load=N`), says what a desk DREW beside what the drawing cost
+  (its frames, those from the kept copy, the marks' draws, the loop's steps), says what woke a desk, runs on an
+  Electron named by its path (`--electron`), and can profile its span (`--profile`).
+- **Owed.** James's eye on the glass in the running app; every number is a token and his to tune (DECISIONS LG-D2).
+  A moving piece's plain glass has no guard (CSS cannot do one), so a piece steps a little at the settle over a very
+  dark or very bright ground. By day a tertiary ink over a black pane reads at about 2:1 by the builder's estimate,
+  about where LG-1 stood; the floor is the first number to raise. The package dot's ring was not seen on the clear
+  glass (no plate shows the dot).
+- **In build on the same track, not landed:** GP-10a, ICE's over pass (a host's pass drawn last and handed the frame
+  beneath it, the lane's proposed petition I65, on the kept copy's branch), and after it the app's glass drawn there
+  over the desk, a piece falling back to this lens wherever the page's own content lies under it. GP-9's kept copy
+  (I63-d) stands built on ICE 0.25.0 (`gp/rest-copy-026`, ICE's seven checks green); its release waits on James's
+  word.

@@ -2094,6 +2094,17 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
   the release ask to VF-PM, the EL8, and the read again on main. It is what makes a spark's own mark cheap too.
   After it, if the window still says so: a loop that does not step on display frames where nothing is due (core's
   sleep tail; proposed by the builder, not built).
+- Landed 12-06 (M626): LG-2a, the liquid glass rebuilt on a lens model (a slab of glass whose rim shows what lies
+  deeper under it, a 16% tint, the rim's light as a picture, a guard that keeps the ink readable by luminance) at
+  LG-1's cost, and the lab's five GP-9 commits (a desk's own counts, what woke it, a heavier desk, another Electron, a
+  profile).
+- **In build (GP-10a, the lead's proposal, not ruled):** the same glass drawn by WebGPU inside the desk's own frame.
+  A bench on the old test Mac read it at nothing above the desk's own frame, where a backdrop filter costs about 7
+  points of a core's GPU process on every frame the canvas under it presents. It needs ICE to hand its frame to a
+  pass drawn last (an over pass, the lane's proposed petition I65, building on the kept copy's branch), then the
+  app's glass host there, a piece falling back to LG-2a's lens wherever the page's own content lies under it (a
+  cover; the at-work chips and peers' cursors are clipped under a piece). GP-9's kept copy stands re-based on ICE
+  0.25.0 (`gp/rest-copy-026`); one ICE release would carry both, on James's word.
 - After it: the marks in ICE's copy and hand targets; the night's and the hatch's engine (`star-spark.js`) and the
   desk's at-work star onto the WebGPU engine; the phone's Metal port takes the precise hash.
 
@@ -2918,7 +2929,7 @@ Petition status lives in `draft/petitions/README.md`. Still open or owed there:
 | SG — the session mark | LANDED 2026-12-01 (SG-D1 A, SG-D2 (a), SG-D3 (a), ruled on the page *The Session Mark*): SG-1…SG-5, M602 | DESIGN.md §13 "The session family", "The session act"; DECISIONS SG | the empty pane launcher's resume from the host (puppeteer-views, then its EL8) · the phone's video play disc (§6) |
 | DV — where agents live | LANDED 2026-12-01 (DV-D1…DV-D4 A, ruled on the page *Where Agents Live*): DV-1…DV-6, M603 | DESIGN.md §8 "The Devices map — the frame's third popup", "By machine", "The phone's corner"; DECISIONS DV | the two-desktop run · *The Device Mark*'s forms through the `machine` seam · the column's pills past the room · the phone's sheet map (§6) |
 | GP — the GPU pieces | ACTIVE; GP-0, GP-1 landed 12-03 (M605); GP-5, GP-6, GP-7 landed 12-04 (M606); GP-8 landed 12-04 (M620) | DESIGN.md §2.10, §6, §8; `scripts/perf-gpu-pieces.mjs`; DECISIONS GP | GP-9, ICE's kept copy (I63-d): measure, release, EL8 · the night's and the hatch's engine |
-| LG — the liquid glass | BUILT; LG-1 landed 12-03 (M605) | DESIGN.md §5 "The liquid glass"; DECISIONS LG | James's eye on it in the app; the tint and the settle's snap |
+| LG — the liquid glass | BUILT; LG-1 landed 12-03 (M605), rebuilt on a lens model at LG-2a 12-06 (M626) | DESIGN.md §5 "The liquid glass"; DECISIONS LG | James's eye on it in the app (every number is a token); the same glass by WebGPU in the desk's frame (GP-10a, in build) |
 | AT — the Apps Track (PB, AP of *Apps and Pages*, AW, IN) | ACTIVE; ruled 12-03, built 12-04: PB-1…PB-3, AP-2, AP-3, AP-4, AP-6, DS-9, IN-1…IN-4 and the late wiring (the phone reads apps, publish meets data, the window meets its doors, the copy follows its thing, the record sealed, a published app's session and project) (M607…M617); rosetta 0.1.13's EL8 (M618, M619); landed and pushed 12-04 (push 176). **Line 2, on James's ruling of 12-04 (an app and a page are two kinds, declared at publish): PB-8 and AP-7a…AP-7d (M621…M623)**, which unbuild a page's install, deal and glyph (M610, M616); landed and pushed 12-05 (push 178). **Line 3, on his picks of 12-05 (AT-D4…AT-D11): PB-9, the app's tools renamed, and AP-8, the phone's small card for a page (M624, M625)**, landed and pushed 12-05 (push 179); PB-4…PB-7 DEFERRED | DESIGN.md §8/§9 (the shelf, the dealt icon, a session's stack, the app's window, the phone's Apps, Share's and Install as App's words); DECISIONS PB, AP, AW, IN, AT, the lead's rulings 1 and 2 and James's ruling on an app and a page | his eye on the phone's small card and its sizes (§9) → glyphs for the words makers name ("chart", "calendar": a design question) → a person's own publish of a page → the Keep → Favorites rename → PB-3's public route → a tombstone for another desktop's removal |
 | History (AR-8) / PJ | PARKED; PJ-1…4, 6, 7 landed; DS-7 hands the room another desktop's sessions | `build-hf.md`, `thinking-ar-history-room.md`, `thinking-project-places.md` | R8/R9; B-D4/B-D5; PJ-5 re-judged; PJ-8 (unblocked) |
 | DS / SP — sync planes (was C — mesh) | PARKED; waves 1–3 and DS-7 landed | design-04, `design-06-sync-planes.md`, `thinking-desktop-sync-plane.md`, `thinking-sync-planes.md`, `thinking-c6-meshdata.md` | the two-desktop run (James); DS-9; SP-7 (opened 11-06; 7a's M-b, M-a and M-b2 LANDED; the device run next) |
@@ -3051,9 +3062,12 @@ D-1 and D-10, he ruled A the same morning (DECISIONS' compact row). What stays o
    placed in the build): where no ruling gave words, the build wrote them in James's voice, among them "Reading…",
    "Couldn't read these steps.", "Earlier steps", "Couldn't load this picture.", "Play video", and "Couldn't
    read spark history." for an older service. The words were told to James on 2026-11-27; not ruled. Lean: as built.
-16. **The liquid glass's look (LG-1, M605).** Built at starting numbers: the tint 46% by day and 52% by night, the lens's
-   blur 3, saturation 1.4, a 14 px rim. By night much more colour comes through than the Line tier's 94% let. Lean: look
-   at it in the app over a real desk, then move the two tints; nothing else.
+16. **The liquid glass's look (LG-2a, M626; it was LG-1's, M605).** James on LG-1, 12-06: "this does not look quite as good as
+   the real liquid glass ui". Rebuilt at starting numbers: the tint 16% by day and 30% by night, the frost 4, the
+   colour 1.5, a 22 px slab with a 16 px bezel, the guard's floor 0.38 by day and ceiling 0.4 by night, the views
+   track a 7% wash by day. Lean: look at it in the app over a real desk and over a black pane by day; the guard's
+   floor is the first number to raise if a small ink reads thin there. And whether the glass over the desk goes to
+   WebGPU in the desk's own frame (DECISIONS LG-D2, open): it needs an ICE release.
 17. **A face at rest (GP-1, M605; GP-5, M606).** A thread's head keeps one live face drawing 60 times a second for as
    long as the thread stands, the spark asleep or not. Since GP-5 that is the worker's work: the main thread is nearly
    free of it, and the GPU process still holds about 9% of a core for it. Lean: a face whose status is at rest draws
