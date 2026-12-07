@@ -33,19 +33,20 @@
   }
 }
 
-/* the head at the window's top and the line at its foot, each plate's own ground set aside for the moving one */
-.vf-ds-gpu-lab[data-scene="chrome"] > .vf-ds-head-plate,
-.vf-ds-gpu-lab[data-scene="chrome"] > .vf-ds-line-plate {
+/* the head at the window's top and the line at its foot, each plate's own ground set aside for the moving one — the
+   chrome scene's ground, and the glass scene's desk (LG-2b) */
+.vf-ds-gpu-lab:is([data-scene="chrome"], [data-scene="glass"]) > .vf-ds-head-plate,
+.vf-ds-gpu-lab:is([data-scene="chrome"], [data-scene="glass"]) > .vf-ds-line-plate {
   position: absolute;
   inset-inline: 0;
   border-radius: 0;
   background: none;
 }
 
-.vf-ds-gpu-lab[data-scene="chrome"] > .vf-ds-head-plate {
+.vf-ds-gpu-lab:is([data-scene="chrome"], [data-scene="glass"]) > .vf-ds-head-plate {
   inset-block-start: 0;
 }
 
-.vf-ds-gpu-lab[data-scene="chrome"] > .vf-ds-line-plate {
+.vf-ds-gpu-lab:is([data-scene="chrome"], [data-scene="glass"]) > .vf-ds-line-plate {
   inset-block-end: 0;
 }

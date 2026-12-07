@@ -20,6 +20,7 @@ interface Method {
   GPU_PIECES_METRICS: readonly (readonly [string, string, string, number])[];
   median(values: number[]): number | null;
   roundOrder(round: number): string[];
+  launchSearch(scene: string, arm: string, bQuery?: string): string;
   sceneRows(rounds: { a?: Arm | null; b?: Arm | null; a2?: Arm | null }[]): Row[];
   sceneTable(scene: string, rows: Row[]): string;
   launchMetrics(raw: unknown): Arm;
@@ -137,6 +138,25 @@ describe("a launch's raw reads become figures over its span", () => {
     expect(metrics["frameP95Ms"]).toBeCloseTo(16.7);
     expect(metrics["canvases"]).toBe(1);
     expect(metrics["canvasMegapixels"]).toBe(2);
+  });
+});
+
+describe("a launch's page query: the scene's, and the runner's --b-query in the change's arm alone (LG-2b)", () => {
+  it("names the scene and its own query in every arm", () => {
+    for (const arm of ["a", "b", "a2"]) {
+      expect(method.launchSearch("chrome", arm)).toBe("lab=chrome");
+      expect(method.launchSearch("chat?state=thread", arm)).toBe("lab=chat&state=thread");
+    }
+  });
+
+  it("appends --b-query to the change's launches only, however it is spelled, so one build is read against itself", () => {
+    const scene = "glass?pan=1&by=lens";
+    expect(method.launchSearch(scene, "a", "&by=frame")).toBe("lab=glass&pan=1&by=lens");
+    expect(method.launchSearch(scene, "a2", "&by=frame")).toBe("lab=glass&pan=1&by=lens");
+    expect(method.launchSearch(scene, "b", "&by=frame")).toBe("lab=glass&pan=1&by=lens&by=frame");
+    expect(method.launchSearch(scene, "b", "by=frame")).toBe("lab=glass&pan=1&by=lens&by=frame");
+    expect(method.launchSearch("glass", "b", "?by=none")).toBe("lab=glass&by=none");
+    expect(method.launchSearch(scene, "b", "")).toBe("lab=glass&pan=1&by=lens");
   });
 });
 

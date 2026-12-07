@@ -525,6 +525,7 @@ function AtWorkLiveDesk({
   passDeclined = false,
   load = 0,
   onCounts,
+  onLaid,
 }: {
   readonly notes: readonly LiveNote[];
   readonly statuses: Statuses;
@@ -543,6 +544,8 @@ function AtWorkLiveDesk({
   readonly load?: number;
   /** the lab's (GP-9): handed the desk's counts' reader while the desk stands, null when it goes */
   readonly onCounts?: ((read: (() => AtWorkDeskCounts) | null) => void) | undefined;
+  /** the lab's (LG-2b, 2026-12-06): handed the desk once its notes are laid; what it returns is undone with the desk */
+  readonly onLaid?: ((desk: PreviewDesk) => () => void) | undefined;
 }): ReactElement {
   /** Chat's statuses as the fixture holds them now: the layer reads them as the marks step */
   const statusesNow = useRef(statuses);
@@ -661,13 +664,15 @@ function AtWorkLiveDesk({
           900 + all.slice(0, index + 1).reduce((sum, c) => sum + c.afterMs, 0),
         ),
       );
+      const undoLaid = onLaid?.({ engine, handle });
       return () => {
+        undoLaid?.();
         onCounts?.(null);
         for (const timer of timers) clearTimeout(timer);
         off();
       };
     },
-    [layer, notes, statuses, changes, zoom, selected, bare, passDeclined, load, onCounts],
+    [layer, notes, statuses, changes, zoom, selected, bare, passDeclined, load, onCounts, onLaid],
   );
   const sources = sourcesOf(statuses);
   return (
@@ -775,6 +780,7 @@ export function AtWorkDeskScene({
   marks = "all",
   load = 0,
   onCounts,
+  onLaid,
 }: {
   dark: boolean;
   marks?: "all" | "one" | "ring" | "spark" | "none" | "dom";
@@ -782,6 +788,8 @@ export function AtWorkDeskScene({
   load?: number;
   /** GP-9: the desk's counts' reader while it stands */
   onCounts?: (read: (() => AtWorkDeskCounts) | null) => void;
+  /** LG-2b: the desk, once its notes are laid (the glass scene's carrier and pan); its undo goes with the desk */
+  onLaid?: (desk: PreviewDesk) => () => void;
 }): ReactElement {
   const alone = marks === "one" || marks === "ring" || marks === "spark";
   return (
@@ -795,6 +803,7 @@ export function AtWorkDeskScene({
       passDeclined={marks === "dom"}
       load={load}
       onCounts={onCounts}
+      onLaid={onLaid}
     />
   );
 }

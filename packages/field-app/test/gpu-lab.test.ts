@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { CHAT_STATES } from "../src/design-system/chat-fixtures";
 import {
+  GPU_LAB_GLASS_BY,
   GPU_LAB_MARKS,
   GPU_LAB_MOST_LOAD,
   GPU_LAB_SCENES,
@@ -29,6 +30,8 @@ describe("the GPU pieces' lab reads what a page's address asks of it", () => {
         flatFaces: false,
         marks: "all",
         load: 0,
+        pan: false,
+        by: "frame",
       });
       expect(gpuLabAskOf(`?lab=${scene}&theme=dark`)?.dark).toBe(true);
       expect(gpuLabAskOf(`?lab=${scene}&faces=flat`)?.flatFaces).toBe(true);
@@ -45,6 +48,8 @@ describe("the GPU pieces' lab reads what a page's address asks of it", () => {
       flatFaces: false,
       marks: "all",
       load: 0,
+      pan: false,
+      by: "frame",
     });
   });
 
@@ -63,6 +68,24 @@ describe("the GPU pieces' lab reads what a page's address asks of it", () => {
     for (const marks of GPU_LAB_MARKS)
       expect(gpuLabAskOf(`?lab=desk&marks=${marks}`)?.marks).toBe(marks);
     expect(gpuLabAskOf("?lab=desk&marks=some")?.marks).toBe("all");
+  });
+
+  it("asks for the glass scene: the desk under a steady pan, its glass drawn by the frame, the lens or nobody (LG-2b)", () => {
+    expect(GPU_LAB_SCENES).toContain("glass");
+    expect(GPU_LAB_GLASS_BY).toEqual(["frame", "lens", "none"]);
+    expect(gpuLabAskOf("?lab=glass&pan=1&load=120")).toMatchObject({
+      scene: "glass",
+      pan: true,
+      by: "frame",
+      load: 120,
+    });
+    for (const by of GPU_LAB_GLASS_BY) expect(gpuLabAskOf(`?lab=glass&by=${by}`)?.by).toBe(by);
+    // the runner's B arm appends its query to the scene's: the last word for a name is the one read
+    expect(gpuLabAskOf("?lab=glass&pan=1&by=lens&by=frame")?.by).toBe("frame");
+    expect(gpuLabAskOf("?lab=glass&by=frame&by=lens")?.by).toBe("lens");
+    expect(gpuLabAskOf("?lab=desk&marks=one&marks=ring")?.marks).toBe("ring");
+    expect(gpuLabAskOf("?lab=glass&by=glass")?.by).toBe("frame");
+    expect(gpuLabAskOf("?lab=glass&pan=yes")?.pan).toBe(false);
   });
 
   it("gives Chat any of its plates' states, and the list for a state it does not know", () => {

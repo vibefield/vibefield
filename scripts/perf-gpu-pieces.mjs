@@ -9,9 +9,12 @@
 //
 //   node scripts/perf-gpu-pieces.mjs [--a <root>] [--b <root>] [--scenes "chat?state=thread,chat,chrome"]
 //     [--rounds 5] [--seconds 8] [--warm 3] [--size 1440x900] [--window offscreen|shown] [--fps 60] [--scale 2]
-//     [--out <dir>] [--label <text>] [--no-build] [--electron <binary>] [--profile]
+//     [--out <dir>] [--label <text>] [--no-build] [--electron <binary>] [--profile] [--b-query <text>]
 //
-// One root (the default: this checkout as both arms) is the A/A: the run IS the null arm. Each root is built first
+// One root (the default: this checkout as both arms) is the A/A: the run IS the null arm. `--b-query` (LG-2b,
+// 2026-12-06) appends its text to every scene's query in the change's (B) launches alone, so one build is read against
+// itself: `--scenes "glass?pan=1&by=lens" --b-query "&by=frame"` reads the glass drawn by the desk's frame against the
+// browser's lens over the same desk, the base's launches (A and A′) the lens's. Each root is built first
 // (`pnpm --filter @vibefield/electron-shell build:design` in that checkout, the catalog's own build); `--no-build`
 // reads the builds as they stand. Both arms run on THIS checkout's Electron, so only the page differs; `--electron`
 // names another by its binary's path, for a host where the lab is laid as files with no install of its own (GP-9: the
@@ -27,8 +30,9 @@
 // sampling and is no verdict.
 //
 // A scene is `name` or `name?query` (the lab's own: `state=` for Chat's plate, `theme=dark`, `faces=flat`, the desk's
-// `marks=` and `load=`). Every launch's line in `runs.jsonl` says how long before it the person last touched the Mac
-// (`idleS`, and `idleEndS` after it): a shown window takes no pointer, and the line says whether anyone was there.
+// `marks=` and `load=`, the glass scene's `pan=1` and `by=`). Every launch's line in `runs.jsonl` says how long before
+// it the person last touched the Mac (`idleS`, and `idleEndS` after it): a shown window takes no pointer, and the line
+// says whether anyone was there.
 
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -39,6 +43,7 @@ import { ensureElectronBinary } from "./electron-binary.mjs";
 import {
   detailRates,
   launchMetrics,
+  launchSearch,
   roundOrder,
   sceneRows,
   sceneTable,
@@ -66,6 +71,7 @@ const windowMode = option("window", "offscreen") === "shown" ? "shown" : "offscr
 const fps = Number(option("fps", "60"));
 const scale = Number(option("scale", "2"));
 const label = option("label", "");
+const bQuery = option("b-query", "");
 const out = resolve(
   option(
     "out",
@@ -111,14 +117,14 @@ let launches = 0;
 /** One launch of one scene in one arm: its metrics, or null where it gave no answer. */
 function launch(arm, scene, round) {
   launches += 1;
-  const [name, query = ""] = scene.split("?");
+  const [name] = scene.split("?");
   const job = join(work, `job-${launches}.json`);
   const result = join(work, `result-${launches}.json`);
   writeFileSync(
     job,
     JSON.stringify({
       page: join(roots[arm], CATALOG),
-      search: `lab=${name}${query === "" ? "" : `&${query}`}`,
+      search: launchSearch(scene, arm, bQuery),
       profile: join(work, `profile-${launches}`),
       window: windowMode,
       width,
@@ -184,7 +190,7 @@ function launch(arm, scene, round) {
 const runs = [];
 const tables = [];
 console.log(
-  `gpu pieces: A ${rootA} @ ${head(rootA)} · B ${rootB} @ ${head(rootB)} · ${rounds} rounds · window ${windowMode}`,
+  `gpu pieces: A ${rootA} @ ${head(rootA)} · B ${rootB} @ ${head(rootB)}${bQuery === "" ? "" : ` + ${bQuery}`} · ${rounds} rounds · window ${windowMode}`,
 );
 for (const scene of scenes) {
   const byRound = [];
@@ -202,10 +208,10 @@ for (const scene of scenes) {
 
 const versions = runs.find((run) => run.electron !== undefined);
 const summary = [
-  `# GPU pieces — ${rootA === rootB ? "A/A (the null arm alone)" : "base against change"}${label === "" ? "" : ` — ${label}`}`,
+  `# GPU pieces — ${rootA === rootB && bQuery === "" ? "A/A (the null arm alone)" : "base against change"}${label === "" ? "" : ` — ${label}`}`,
   "",
   `- base (A): \`${rootA}\` @ ${head(rootA)}`,
-  `- change (B): \`${rootB}\` @ ${head(rootB)}`,
+  `- change (B): \`${rootB}\` @ ${head(rootB)}${bQuery === "" ? "" : `, each scene's query and \`${bQuery}\``}`,
   `- Electron ${versions?.electron ?? "?"} (Chromium ${versions?.chrome ?? "?"}), ${option("electron", undefined) === undefined ? "this checkout's" : "the one named by --electron"}, for both arms`,
   `- window: ${windowMode} ${width}×${height}${windowMode === "offscreen" ? ` at ${fps} fps and ${scale} px a point (the compositor's rows are not the display's)` : " on the display, never focused, at the display's rate"}`,
   `- ${rounds} rounds a scene, each A · B · A′ (order turned each round); ${warm} s warm, ${seconds} s read; a fresh process a launch`,

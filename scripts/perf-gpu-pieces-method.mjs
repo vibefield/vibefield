@@ -34,6 +34,17 @@ export function median(values) {
   return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
+/** A launch's page query: the lab's scene by name, the scene's own query, and in the change's arm alone (B) the
+ * runner's `--b-query` appended to it (LG-2b, 2026-12-06: one build read against itself — the lab reads a name given
+ * twice at its last). `scene` is `name` or `name?query`. */
+export function launchSearch(scene, arm, bQuery = "") {
+  const at = scene.indexOf("?");
+  const name = at === -1 ? scene : scene.slice(0, at);
+  const query = at === -1 ? "" : scene.slice(at + 1);
+  const extra = arm === "b" ? bQuery.replace(/^[?&]+/u, "") : "";
+  return [`lab=${name}`, query, extra].filter((part) => part !== "").join("&");
+}
+
 /** The order a round launches its arms in: B always between two launches of its base (L14). */
 export function roundOrder(round) {
   return round % 2 === 1 ? ["a", "b", "a2"] : ["a2", "b", "a"];

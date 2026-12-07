@@ -1,9 +1,13 @@
+import { Camera, type CanvasEngine } from "@vibecook/ice";
 import { SparkFaceRenderer } from "@vibefield/design-kit/spark-face";
-import { type ReactElement, useEffect } from "react";
+import { type ReactElement, useCallback, useEffect } from "react";
+import { DESK_GLASS_LAYERS } from "../field/desk/glass/DeskGlassInTheFrame";
+import { createDeskGlass } from "../field/desk/glass/desk-glass-carrier";
 import { type AtWorkDeskCounts, AtWorkDeskScene } from "./AtWorkPreview";
 import { ChatPreview } from "./ChatPreview";
 import { ComposerLinePlate } from "./ComposerLinePreview";
 import { CHAT_STATES, type ChatState } from "./chat-fixtures";
+import type { PreviewDesk } from "./DeskPreview";
 import { HeadPlate } from "./HeadPreview";
 
 // THE GPU PIECES' LAB (GP-0, 2026-12-03; docs/UI_SYSTEM.md). The catalog's page with `?lab=<scene>` in its address
@@ -24,6 +28,14 @@ import { HeadPlate } from "./HeadPreview";
 //             its live star; GP-8), `dom` all three in their DOM form (no desk asked for the pass). `&load=N` lays N
 //             more notes on the desk, unmarked, in rows across the window (GP-9): a desk whose own picture costs
 //             something to draw, where a frame that redraws it and one that does not can be told apart.
+//   glass     the desk scene's live desk (its marks and `&load=N` as it takes them) with the shipping head and line over
+//             it as the chrome scene mounts them, their liquid glass drawn by the desk's own frame (LG-2b, 2026-12-06;
+//             DESIGN.md §5 "The glass in the desk's frame"). `&pan=1` moves the desk's camera steadily by the door a
+//             host moves it with (`ops.panTo`), so the desk redraws every frame. `&by=` says who draws the glass:
+//             `frame` (the default) gives the page the carrier, so the desk's over pass draws it; `lens` never gives
+//             one, so the browser's lens bends the canvas under each piece (LG-2a's); `none` mounts no piece at all.
+//             The runner's `--b-query` reads one build against itself: `--scenes "glass?pan=1&by=lens" --b-query
+//             "&by=frame"`.
 //   blank     nothing at all: what the lab's own window and its frame count cost, the floor under every other scene.
 //
 // A scene is the catalog's own plate, so it is the product's markup and CSS by the catalog's law; the lab adds only
@@ -31,7 +43,7 @@ import { HeadPlate } from "./HeadPreview";
 // as the flat star (the face's own adapter), so a scene can be read without the star engine: what is left is what
 // everything else on the plate costs.
 
-export const GPU_LAB_SCENES = ["chat", "chrome", "desk", "blank"] as const;
+export const GPU_LAB_SCENES = ["chat", "chrome", "desk", "glass", "blank"] as const;
 export type GpuLabScene = (typeof GPU_LAB_SCENES)[number];
 
 /** The desk scene's marks (GP-6g, GP-8, 2026-12-04): all three, each of the three alone (the reading one, the one
@@ -41,6 +53,15 @@ export type GpuLabMarks = (typeof GPU_LAB_MARKS)[number];
 
 /** The most notes `&load=` lays (GP-9). */
 export const GPU_LAB_MOST_LOAD = 400;
+
+/** Who draws the glass scene's glass (LG-2b): the desk's frame (the carrier given), the browser's lens (none given), or
+ * nobody (no piece mounted). */
+export const GPU_LAB_GLASS_BY = ["frame", "lens", "none"] as const;
+export type GpuLabGlassBy = (typeof GPU_LAB_GLASS_BY)[number];
+
+/** The glass scene's pan (LG-2b): the camera swung across this many world units each way, once in this many ms — a
+ * move every frame, the notes kept in view. */
+export const GPU_LAB_PAN = { reach: 160, periodMs: 6_000 } as const;
 
 export interface GpuLabAsk {
   readonly scene: GpuLabScene;
@@ -53,6 +74,10 @@ export interface GpuLabAsk {
   readonly marks: GpuLabMarks;
   /** the desk scene's further notes, unmarked (GP-9); none where the address names no count */
   readonly load: number;
+  /** the glass scene's camera moves every frame (`&pan=1`) */
+  readonly pan: boolean;
+  /** who draws the glass scene's glass; the frame where the address names none it knows */
+  readonly by: GpuLabGlassBy;
 }
 
 /** `&load=`'s count: a whole number from 0 to the most, 0 for anything else. PURE. */
@@ -61,19 +86,23 @@ function loadOf(word: string | null): number {
   return Math.min(Number(word), GPU_LAB_MOST_LOAD);
 }
 
-/** What a page's query asks of the lab, or null where it asks for the catalog. PURE. */
+/** What a page's query asks of the lab, or null where it asks for the catalog. A name given twice is read at its last
+ * (LG-2b: the runner's `--b-query` appends to a scene's query in its B arm alone, and must win). PURE. */
 export function gpuLabAskOf(search: string): GpuLabAsk | null {
   const query = new URLSearchParams(search);
-  const scene = GPU_LAB_SCENES.find((each) => each === query.get("lab"));
+  const get = (name: string): string | null => query.getAll(name).at(-1) ?? null;
+  const scene = GPU_LAB_SCENES.find((each) => each === get("lab"));
   if (scene === undefined) return null;
-  const chat = CHAT_STATES.find((each) => each === query.get("state")) ?? "list";
+  const chat = CHAT_STATES.find((each) => each === get("state")) ?? "list";
   return {
     scene,
     chat,
-    dark: query.get("theme") === "dark",
-    flatFaces: query.get("faces") === "flat",
-    marks: GPU_LAB_MARKS.find((each) => each === query.get("marks")) ?? "all",
-    load: loadOf(query.get("load")),
+    dark: get("theme") === "dark",
+    flatFaces: get("faces") === "flat",
+    marks: GPU_LAB_MARKS.find((each) => each === get("marks")) ?? "all",
+    load: loadOf(get("load")),
+    pan: get("pan") === "1",
+    by: GPU_LAB_GLASS_BY.find((each) => each === get("by")) ?? "frame",
   };
 }
 
@@ -118,7 +147,67 @@ function GpuLabScene({ ask }: { ask: GpuLabAsk }): ReactElement {
           load={ask.load}
           onCounts={publishDeskCounts}
         />
+      ) : ask.scene === "glass" ? (
+        <GlassScene ask={ask} />
       ) : null}
     </div>
+  );
+}
+
+/** LG-2b (2026-12-06): the camera swung steadily by the host's own door, a step each animation frame. Returns the stop. */
+function panSteadily(engine: CanvasEngine): () => void {
+  const camera = engine.world.getResource(Camera);
+  const x = camera?.x ?? 0;
+  const y = camera?.y ?? 0;
+  const start = performance.now();
+  let frame = 0;
+  const step = (now: number): void => {
+    const turn = ((now - start) / GPU_LAB_PAN.periodMs) * 2 * Math.PI;
+    engine.ops.panTo(x + GPU_LAB_PAN.reach * Math.sin(turn), y);
+    frame = requestAnimationFrame(step);
+  };
+  frame = requestAnimationFrame(step);
+  return () => cancelAnimationFrame(frame);
+}
+
+/** THE GLASS SCENE (LG-2b): the desk scene's desk, the head and the line over it, and — by the frame — the page's one
+ * glass carrier on that desk, as the Canvas stage gives the product's. */
+function GlassScene({ ask }: { ask: GpuLabAsk }): ReactElement {
+  const { pan, by } = ask;
+  const onLaid = useCallback(
+    (desk: PreviewDesk): (() => void) => {
+      const stopPan = pan ? panSteadily(desk.engine) : () => undefined;
+      const takeGlass =
+        by === "frame"
+          ? createDeskGlass({
+              document,
+              current: () => desk,
+              subscribe: () => () => undefined,
+              layers: () => document.querySelectorAll<HTMLElement>(DESK_GLASS_LAYERS),
+            }).attach()
+          : () => undefined;
+      return () => {
+        takeGlass();
+        stopPan();
+      };
+    },
+    [pan, by],
+  );
+  return (
+    <>
+      <AtWorkDeskScene
+        dark={ask.dark}
+        marks={ask.marks}
+        load={ask.load}
+        onCounts={publishDeskCounts}
+        onLaid={onLaid}
+      />
+      {by === "none" ? null : (
+        <>
+          <HeadPlate state="top" />
+          <ComposerLinePlate state="rest" />
+        </>
+      )}
+    </>
   );
 }

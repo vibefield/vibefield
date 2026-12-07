@@ -3,7 +3,7 @@
 // is made here on Node's WebGPU (the `webgpu` package, this CLI's devDependency), its WGSL compiled on a real device, and
 // driven as ICE drives an over pass: its `prepare` records into an encoder with a `beneath` of known texels, the frame is
 // laid whole into a target and its `draw` drawn over it, one submit. One piece, 100 × 60 at corners 30, read back and
-// held to the kit's optics (`@vibefield/design-kit/glass`), the lens's own model:
+// held to the kit's optics (the design kit's `glass/`), the lens's own model:
 //  - the shift: over a ground whose red says its column, a pixel in the piece's left rim reads the column the kit's
 //    `refractShift` says (inward), and the flat middle reads its own;
 //  - the guard's two forms: a dark ground lifted toward the floor by day, a white ground dimmed toward the ceiling by
@@ -11,14 +11,15 @@
 //  - the rim's light: over a grey ground, the kit's `rimLight` laid over it at the top rim;
 //  - the shadow: outside the piece, under it, the ground darkens; inside, no shadow.
 // Host-bound and out of CI, as every still here: `pnpm still` runs it. Nothing is written to disk.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+// the kit's optics by path, as the at-work row reaches field-app's pass (this CLI does not depend on the kit)
 import {
   GLASS_LAMP,
-  GUARD_STRENGTH,
   type LightStrengths,
   refractShift,
   rimLight,
-} from "@vibefield/design-kit/glass";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+} from "../../../packages/design-kit/src/glass/glass-optics";
+import { GUARD_STRENGTH } from "../../../packages/design-kit/src/glass/lens-registry";
 import type {
   DeskGlassPiece,
   DeskGlassTokens,
