@@ -1553,6 +1553,9 @@ everywhere else. A canvas cannot read the page behind it, so this glass stands o
     2026-12-06 (LG-2b):* a recede moves a piece against the canvas with no change of its size, and the desk may be
     asleep through it.
   - The piece's border box lies wholly inside the desk's canvas.
+  - Nothing of the page stands under the piece. *Added 2026-12-06 (LG-2b), in place of the holes (below):* no item a
+    page layer has placed over the canvas lies within the piece's box grown by the 16 CSS px the frost reads round it.
+    The piece leaves the frame for as long as one does, and comes back once none has for 250 ms.
   - The window does not ask for reduced transparency.
   - The piece is one of the first eight.
   Otherwise the piece wears the lens, in the same task as the fact that turned. If the pass is refused or struck or
@@ -1565,13 +1568,25 @@ everywhere else. A canvas cannot read the page behind it, so this glass stands o
   frame only once every stamp is at rest and that box's own transitions have ended. Under reduced motion a stamp still
   counts, even where it moves nothing.
 - **What lies under a piece.** The glass is in the canvas, so anything the page draws over the canvas would stand on it.
-  Every object's face is the desk's own. Three full-size page layers follow things on the desk and can pass under a
-  piece: the at-work marks' (`.vf-atwork`), the peers' (`.vf-peers`) and the pegboard's chrome (`.vf-pegboard`). While
-  pieces stand in the frame, each of the three is clipped with a hole in each piece's shape. So what those layers draw
-  under a piece is not seen through it. Under the lens it is seen, bent. That is the one difference, and it is said
-  here. The selection bar and the profile menu keep clear of the pieces by their own geometry. The sheets' dim (the
-  backdrop dim, full-size between the canvas and the pieces) is not clipped: it only shows while a sheet is open, and
-  then the canvas recedes, so the pieces wear the lens and the dim meets them as it always has.
+  Every object's face is the desk's own. Three full-size page layers place things over the canvas that follow things
+  on the desk and can pass under a piece: the at-work marks (their chips, their stars, still or live, and in the DOM
+  form their frames and stickers), the peers (their arrows and labels) and the pegboard's chrome (the filters, the ring,
+  More in Plugins…). No layer wears a clip for it. Each reports the boxes of what it places, as it places them, to one
+  registry beside the glass, and a layer that places nothing reports nothing. A piece under which an item stands wears
+  the lens for as long as it does. The lens bends and softens page content and canvas alike, and it is the same
+  picture, so nothing is seen at the pass over. The piece goes in the frame that finds the item under it, or in the task
+  of the report while the desk sleeps. It comes back to the frame once nothing has stood under it for 250 ms. That is
+  about fifteen frames: enough that a chip crossing a rim in a pan does not flap the piece between the two, and short
+  enough that the cheaper glass is back a quarter of a second after. The selection bar and the profile menu keep clear
+  of the pieces by their own geometry. The sheets' dim (the backdrop dim, full-size between the canvas and the pieces)
+  reports nothing: it only shows while a sheet is open, and then the canvas recedes, so the pieces wear the lens and the
+  dim meets them as it always has.
+  *Rewritten 2026-12-06 (LG-2b):* this said that while pieces stood in the frame each of the three layers was clipped
+  with a hole in each piece's shape. Measured on the old test Mac (the lab's glass scene, the desk panning at 60 frames
+  a second, eight rounds; the GPU process's % of one core above the pieces with no material): the lens +5.5; the glass
+  in the frame with the holes +2.2; the same with the layers' clip off +0.3; ICE's seam alone (a pass handed the frame
+  that draws nothing) +0.3. So the pass is free, and the standing clip cost two to three points: a clip path on a
+  full-size layer that holds a live canvas (the at-work layer's star stage) is a mask worked every frame.
 - **The fallbacks** are the lens's own: the lens everywhere else; the Line tier with no script or where the browser cannot
   take an SVG filter as a backdrop filter; the solid chrome under reduced transparency. No glass on glass.
 - **What it costs.** It was measured on 2026-12-06 on an M4, offscreen, at 60 frames a second, with the four pieces over a
