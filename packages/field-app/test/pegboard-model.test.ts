@@ -5,7 +5,8 @@
  * 40 %), and where the specimens hang (reading order; the row above and below for ↑ ↓). Since DK-17b (ICE I37) the walk
  * ← →, the focus itself and the scroll that shows it are ICE's (`tray.focus`), tested in ICE's tray-focus suite. MK-4d:
  * where More in Plugins… stands and when it steps aside (MK-D1), and where a set shown after an install lands and what
- * a showing does next (MK-D8's fallback B, MK-E14).
+ * a showing does next (MK-D8's fallback B, MK-E14). LG-2b (2026-12-06): the boxes the board's chrome stands in over the
+ * canvas, each only while it is seen.
  */
 import { specimenFit } from "@vibecook/ice/kernel";
 import { describe, expect, it } from "vitest";
@@ -19,6 +20,7 @@ import {
   NO_SLIDE,
   offeredCategories,
   PEGBOARD,
+  pegboardPlacedBoxes,
   pillAside,
   placeFilters,
   placePill,
@@ -299,5 +301,37 @@ describe("what a showing does next (MK-4d; MK-E14)", () => {
     expect(revealStep({ ...asked, surface: null, shownOn: "1.0", desk: "1.1" })).toBe("raise");
     // …unless the person opened another surface meanwhile
     expect(revealStep({ ...asked, surface: "palette", shownOn: "1.0", desk: "1.1" })).toBe("drop");
+  });
+});
+
+describe("the boxes the board's chrome stands in over the canvas (LG-2b, 2026-12-06)", () => {
+  const FILTERS = { cx: 640, y: 412, maxWidth: 776, opacity: 1 };
+  const PILL = { cx: 640, y: 768, opacity: 1 };
+  const RING = { x0: 100, y0: 480, x1: 180, y1: 560 };
+  const MEASURED = { filters: { width: 300, height: 36 }, pill: { width: 168, height: 32 } };
+  const UNMEASURED = { filters: { width: 0, height: 0 }, pill: { width: 0, height: 0 } };
+
+  it("centres the filters and More in Plugins… on their places at their observed sizes, the ring 2 out and its 2 px", () => {
+    expect(pegboardPlacedBoxes({ filters: FILTERS, pill: PILL, ring: RING }, MEASURED)).toEqual([
+      { x: 490, y: 412, width: 300, height: 36 },
+      { x: 556, y: 768, width: 168, height: 32 },
+      { x: 96, y: 476, width: 88, height: 88 },
+    ]);
+  });
+
+  it("takes the filters' band before their size is observed, and leaves out a pill not yet measured", () => {
+    expect(pegboardPlacedBoxes({ filters: FILTERS, pill: PILL, ring: null }, UNMEASURED)).toEqual([
+      { x: 640 - 388, y: 412, width: 776, height: PEGBOARD.track },
+    ]);
+  });
+
+  it("reports nothing unseen: at no opacity, unplaced, or no ring", () => {
+    expect(
+      pegboardPlacedBoxes(
+        { filters: { ...FILTERS, opacity: 0 }, pill: { ...PILL, opacity: 0 }, ring: null },
+        MEASURED,
+      ),
+    ).toEqual([]);
+    expect(pegboardPlacedBoxes({ filters: null, pill: null, ring: null }, MEASURED)).toEqual([]);
   });
 });

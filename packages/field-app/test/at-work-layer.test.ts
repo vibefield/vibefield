@@ -31,7 +31,10 @@
  *     lent seed;
  *   THE PACK: each named texel where the shader reads it, for one object with three strokes and three seats; a star
  *     seat whose face is not dealt packs no opacity, so throws no shadow; the objects capped; the pass's one buffer
- *     written in place; the cover packed.
+ *     written in place; the cover packed;
+ *   WHAT IT PLACES (LG-2b, 2026-12-06): each frame reports the boxes its elements stand in at an opacity over the canvas
+ *     — a still star's face, a chip's whole width, a live star on its stage in place of its still — and none while
+ *     hidden or once disposed.
  * Red first: the switch's commit makes these hold.
  */
 import { readdirSync, readFileSync } from "node:fs";
@@ -92,6 +95,7 @@ import { AT_WORK_ROWS } from "../src/field/desk/at-work/at-work-shader";
 import { atWorkIds, atWorkPlacementsOf } from "../src/field/desk/at-work/at-work-shape";
 import type { AtWorkBoard } from "../src/field/desk/at-work/at-work-store";
 import { AT_WORK_WGSL } from "../src/field/desk/at-work/at-work-wgsl";
+import { createDeskGlassItems } from "../src/field/desk/glass/desk-glass-items";
 
 const PACKAGE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -1507,5 +1511,150 @@ describe("the pack lays each named texel where the shader reads it (the shader's
     // the rows it holds are cleared first (a texel it does not write reads 0); past them it writes nothing
     expect(texelOf(into, 0, 9)).toEqual([0, 0, 0, 0]);
     expect(texelOf(into, one.height, 0)).toEqual([9, 9, 9, 9]);
+  });
+});
+
+// ———————————————————————————————————————————————————————————————— what it places over the canvas
+
+describe("what the layer places over the canvas is reported, frame by frame (LG-2b, 2026-12-06)", () => {
+  const run = "s1";
+  const starId = atWorkIds.seat(KEY, run, "star");
+  const chipId = atWorkIds.chip(KEY, run);
+  const board = boardOf({ [KEY]: [row(run, "open", 1, { spark: SPARK })] });
+
+  it("reports a still star's face and a chip's whole width where they stand, and none while hidden or disposed", () => {
+    // a chip's size as its observer says it: its content 60 wide, its border box 76 by 22
+    const sized: ResizeObserverCallback[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          sized.push(callback);
+        }
+        observe(): void {}
+        disconnect(): void {}
+      },
+    );
+    const items = createDeskGlassItems();
+    const { c, seams } = harness({ sparkSeed: () => 7, sparkStatus: () => "asking", items });
+    const layer = createAtWorkLayer(seams);
+    mounted(layer);
+    layer.bind(starId, document.createElement("div"));
+    layer.bind(chipId, document.createElement("div"));
+    sized.at(-1)?.(
+      [
+        {
+          contentRect: { width: 60 },
+          borderBoxSize: [{ inlineSize: 76, blockSize: 22 }],
+        } as unknown as ResizeObserverEntry,
+      ],
+      {} as ResizeObserver,
+    );
+    const { drawn } = passFrame(layer, sceneOf(board), c.now);
+    const marks = drawn[0]?.marks;
+    const star = marks?.seats[0]?.star;
+    const chip = marks?.chips[0];
+    if (star === null || star === undefined || chip === undefined)
+      throw new Error("no star or chip");
+    // the chip stands 7 past its seat's rim (it has room to the right), centred on its height
+    const chipX = chip.x + chip.r + AT_WORK.chip.beside;
+    expect(items.boxes()).toEqual([
+      { x: star.x - star.size / 2, y: star.y - star.size / 2, width: star.size, height: star.size },
+      { x: chipX, y: chip.y - AT_WORK.chip.above, width: 76, height: 22 },
+    ]);
+    layer.setHidden("cover");
+    expect(items.boxes()).toEqual([]);
+    layer.setHidden(null);
+    passFrame(layer, sceneOf(board), c.now);
+    expect(items.boxes()).toHaveLength(2);
+    layer.dispose();
+    expect(items.boxes()).toEqual([]);
+  });
+
+  it("reports a live star on its stage in place of its still, which stands aside", async () => {
+    const { kit, made } = stageKit();
+    const items = createDeskGlassItems();
+    const { c, seams, advance } = harness({
+      stage: kit,
+      sparkSeed: () => 7,
+      sparkStatus: () => "reviewing",
+      items,
+    });
+    const layer = createAtWorkLayer(seams);
+    mounted(layer);
+    layer.bind(starId, document.createElement("div"));
+    const reading = sceneOf(boardOf({ [KEY]: [row(run, "reading", 1, { spark: SPARK })] }));
+    passFrame(layer, reading, c.now);
+    await settle();
+    passFrame(layer, reading, c.now);
+    advance(100);
+    expect(made).toHaveLength(1);
+    const { drawn } = passFrame(layer, reading, c.now);
+    const face = made[0]?.placed.get(starId);
+    if (face === undefined) throw new Error("no live star");
+    expect(drawn[0]?.marks.chips).toEqual([]);
+    expect(items.boxes()).toEqual([
+      { x: face.x - face.size / 2, y: face.y - face.size / 2, width: face.size, height: face.size },
+    ]);
+    layer.dispose();
+  });
+
+  it("gives the DOM form's frame its turned box grown by its marks' reach and a sticker its paper; none at no opacity", () => {
+    const TURNED: ScreenFrame = { ...FRAME, angle: Math.PI / 6 };
+    const marks = stepAtWork(undefined, {
+      rows: [row("a1", "reading")],
+      frame: TURNED,
+      zoom: 1,
+      now: 0,
+      reducedMotion: true,
+      heldByYou: false,
+      inks: INKS,
+      sparkStatus: () => null,
+      landed: new Set(["a1"]),
+      fade: 1,
+    }).marks;
+    const placed = atWorkPlacementsOf(
+      [{ key: KEY, frame: TURNED, marks }],
+      "dom",
+      () => 0,
+      VIEW.width,
+    );
+    const object = placed.find((place) => place.id === atWorkIds.object(KEY));
+    const grow = marks.reach * marks.inkScale;
+    const [c, n] = [Math.cos(TURNED.angle), Math.sin(TURNED.angle)];
+    const hx = (TURNED.hx + grow) * c + (TURNED.hy + grow) * n;
+    const hy = (TURNED.hx + grow) * n + (TURNED.hy + grow) * c;
+    near(
+      [object?.box?.x ?? 0, object?.box?.y ?? 0, object?.box?.width ?? 0, object?.box?.height ?? 0],
+      [TURNED.cx - hx, TURNED.cy - hy, 2 * hx, 2 * hy],
+    );
+    const seat = marks.seats[0];
+    const sticker = placed.find((place) => place.id === atWorkIds.seat(KEY, "a1", "sticker"));
+    if (seat === undefined || sticker?.box === null || sticker === undefined)
+      throw new Error("no sticker");
+    const half = AT_WORK.seat.sticker * marks.inkScale;
+    near(
+      [sticker.box.x, sticker.box.y, sticker.box.width],
+      [seat.x - half, seat.y - half, 2 * half],
+    );
+    // the pass form places no frame and no sticker; an element at no opacity stands in no box
+    expect(
+      atWorkPlacementsOf([{ key: KEY, frame: TURNED, marks }], "pass", () => 0, VIEW.width).map(
+        (place) => place.id,
+      ),
+    ).not.toContain(atWorkIds.object(KEY));
+    const gone = atWorkPlacementsOf(
+      [
+        {
+          key: KEY,
+          frame: TURNED,
+          marks: { ...marks, seats: marks.seats.map((x) => ({ ...x, opacity: 0 })) },
+        },
+      ],
+      "dom",
+      () => 0,
+      VIEW.width,
+    );
+    expect(gone.find((place) => place.id === sticker.id)?.box).toBeNull();
   });
 });

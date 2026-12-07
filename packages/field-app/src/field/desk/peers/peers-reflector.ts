@@ -11,9 +11,11 @@ import {
   type World,
 } from "@vibecook/ice";
 import type { CameraState } from "@vibecook/ice/kernel";
+import { type DeskGlassItems, deskGlassItems } from "../glass/desk-glass-items";
 import {
   arrowBoxAt,
   nextIdleAt,
+  PEERS,
   type PeerCursor,
   type PeerHidden,
   type PeersHidden,
@@ -28,7 +30,9 @@ import {
 // the world now that ICE draws no remote cursors (I26: their reflector was the host's one observing reflector). An idle
 // verdict falls due with no frame at all (a peer that stopped moving sends nothing), so it is a timer of this window's
 // clock, which writes the DOM and wakes nothing. Under a cover the loop is parked and nothing flushes; the layer stands
-// hidden by its own verdict anyway.
+// hidden by its own verdict anyway. What it places over the canvas (LG-2b, 2026-12-06): each drawn peer's arrow and its
+// label chip (its size observed, never read in a frame), reported to the window's registry (`deskGlassItems`) at each
+// placement; none while the layer stands hidden.
 
 const cursorsQ = defineQuery([PresencePeer, PresenceCursor, Not(Local)]);
 
@@ -71,6 +75,9 @@ export interface PeersSeams {
   readonly now: () => number;
   readonly setTimer: (fn: () => void, ms: number) => unknown;
   readonly clearTimer: (timer: unknown) => void;
+  /** where the controller reports the boxes of what it places over the canvas (LG-2b, 2026-12-06): the window's
+   * registry (`deskGlassItems`), a test's own */
+  readonly items?: Pick<DeskGlassItems, "report" | "clear">;
 }
 
 export interface PeersController {
@@ -113,6 +120,47 @@ export function createPeersController(seams: PeersSeams): PeersController {
   let canvas = "";
   let camera: CameraState | null = null;
   let seen: PeerSeen[] = [];
+  const items = seams.items ?? deskGlassItems;
+  /** each peer's label chip, its border box's size as observed (never read in a frame) */
+  const labels = new Map<Entity, { width: number; height: number; stop: () => void }>();
+
+  /** What the layer places over the canvas now (LG-2b): each drawn peer's arrow and its label; nothing while hidden. */
+  const report = (): void => {
+    if (layer !== null) {
+      items.clear(controller);
+      return;
+    }
+    const boxes: { x: number; y: number; width: number; height: number }[] = [];
+    for (const one of seen) {
+      if (one.hidden !== null || one.box === null) continue;
+      const { x, y } = one.box;
+      boxes.push({ x, y, width: PEERS.arrow.width, height: PEERS.arrow.height });
+      const label = labels.get(one.entity as Entity);
+      if (label !== undefined && label.width > 0)
+        boxes.push({ x: x + PEERS.label.left, y: y + PEERS.label.top, ...label });
+    }
+    items.report(controller, boxes);
+  };
+  /** A peer's label chip followed for its size, once React has rendered one (a query, never a layout read). */
+  const watchLabel = (entity: Entity, el: HTMLElement): void => {
+    if (labels.has(entity) || typeof ResizeObserver === "undefined") return;
+    const chip = el.querySelector(".vf-peer__chip");
+    if (chip === null) return;
+    const watch = new ResizeObserver((entries) => {
+      const size = entries[0]?.borderBoxSize?.[0];
+      const label = labels.get(entity);
+      if (size === undefined || label === undefined) return;
+      label.width = size.inlineSize;
+      label.height = size.blockSize;
+      report();
+    });
+    labels.set(entity, { width: 0, height: 0, stop: () => watch.disconnect() });
+    watch.observe(chip);
+  };
+  const unwatchLabel = (entity: Entity): void => {
+    labels.get(entity)?.stop();
+    labels.delete(entity);
+  };
 
   const cameraOf = (world: World): CameraState => {
     const cam = world.getResource(Camera);
@@ -126,6 +174,7 @@ export function createPeersController(seams: PeersSeams): PeersController {
     canvas = canvasHere(ce);
     const next: PeerSeen[] = [];
     for (const [entity, el] of els) {
+      watchLabel(entity, el);
       const cursor = world.isAlive(entity) ? (world.get(entity, PresenceCursor) ?? null) : null;
       let p = placed.get(entity);
       if (p === undefined) {
@@ -169,6 +218,7 @@ export function createPeersController(seams: PeersSeams): PeersController {
       });
     }
     seen = next;
+    report();
     schedule(now);
   };
 
@@ -211,6 +261,8 @@ export function createPeersController(seams: PeersSeams): PeersController {
         off();
         if (timer !== null) seams.clearTimer(timer);
         timer = null;
+        for (const entity of [...labels.keys()]) unwatchLabel(entity);
+        items.clear(controller);
         if (latest === controller) latest = null;
       };
     },
@@ -222,6 +274,7 @@ export function createPeersController(seams: PeersSeams): PeersController {
           p.transform = "";
           p.hidden = UNWRITTEN;
         }
+        unwatchLabel(entity);
       }
       els.set(entity, el);
       place(ce.world);
@@ -229,10 +282,14 @@ export function createPeersController(seams: PeersSeams): PeersController {
         if (els.get(entity) !== el) return;
         els.delete(entity);
         placed.delete(entity);
+        unwatchLabel(entity);
+        seen = seen.filter((one) => one.entity !== (entity as number));
+        report();
       };
     },
     setLayer(hidden) {
       layer = hidden;
+      report();
     },
     record: () => ({ layer, canvas, camera, peers: seen, flushes, writes, idles }),
   };

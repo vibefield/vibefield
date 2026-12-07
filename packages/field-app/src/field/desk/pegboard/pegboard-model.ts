@@ -154,6 +154,60 @@ export function placePill(
   };
 }
 
+/** A box over the desk's canvas, its CSS px. */
+export interface PegboardBox {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** What the controller placed last: the filters, More in Plugins… and the ring's focused rect (null: not placed). */
+export interface PegboardPlaced {
+  filters: FiltersPlace | null;
+  pill: PillPlace | null;
+  ring: {
+    readonly x0: number;
+    readonly y0: number;
+    readonly x1: number;
+    readonly y1: number;
+  } | null;
+}
+
+/** The filters' and the pill's border boxes as observed (0 before the first observation). */
+export interface PegboardSizes {
+  filters: { width: number; height: number };
+  pill: { width: number; height: number };
+}
+
+/**
+ * LG-2b (2026-12-06; DESIGN.md §5 "The glass in the desk's frame"): the boxes the board's chrome stands in over the
+ * canvas, each only while it is seen — the filters centred on their place (their observed size; before one, their
+ * band's whole width and the track's height), More in Plugins… centred on its (its observed size), the ring 2 out from
+ * the focused object and its 2 px of ring past that. PURE.
+ */
+export function pegboardPlacedBoxes(placed: PegboardPlaced, sizes: PegboardSizes): PegboardBox[] {
+  const out: PegboardBox[] = [];
+  const { filters, pill, ring } = placed;
+  if (filters !== null && filters.opacity > 0) {
+    const width = sizes.filters.width > 0 ? sizes.filters.width : filters.maxWidth;
+    const height = sizes.filters.height > 0 ? sizes.filters.height : PEGBOARD.track;
+    out.push({ x: filters.cx - width / 2, y: filters.y, width, height });
+  }
+  if (pill !== null && pill.opacity > 0 && sizes.pill.width > 0) {
+    const { width, height } = sizes.pill;
+    out.push({ x: pill.cx - width / 2, y: pill.y, width, height });
+  }
+  if (ring !== null)
+    out.push({
+      x: ring.x0 - 4,
+      y: ring.y0 - 4,
+      width: ring.x1 - ring.x0 + 8,
+      height: ring.y1 - ring.y0 + 8,
+    });
+  return out;
+}
+
 /** The pill steps aside as ICE's own bar does: while an object is in hand, and while the board hangs nothing. */
 export function pillAside(anchor: { readonly held: boolean; readonly entries: number }): boolean {
   return anchor.held || anchor.entries === 0;

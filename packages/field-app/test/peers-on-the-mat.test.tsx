@@ -11,6 +11,8 @@
  * DK-17b (desk.6, ICE I42): the away and the canvas are ICE's own words on the cursor — `PresenceCursor.away` (the pointer
  * left the desk's host with nowhere to go, or the host said so) and `.canvas` (`presenceCanvasOf`) — and VibeField says
  * only its cover, through ICE's `setAway("cover")` at the presence's attach; the interim `vibefield.PeerWhere` facet is gone.
+ * LG-2b (2026-12-06): what the controller places over the canvas — each drawn peer's arrow and its label chip at its
+ * observed size — reported at each placement, and none while the layer stands hidden, a peer unbound or the reflector gone.
  */
 
 import { readFileSync } from "node:fs";
@@ -37,8 +39,9 @@ import { EngineProvider } from "@vibecook/ice/react";
 import type { DocLaneClient } from "@vibefield/fieldd-client/doclane";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDeskBlobStore } from "../src/field/desk/desk-blobs";
+import { createDeskGlassItems } from "../src/field/desk/glass/desk-glass-items";
 import { PeersOnTheMat, peersRenders } from "../src/field/desk/peers/PeersOnTheMat";
 import {
   arrowBoxAt,
@@ -528,6 +531,66 @@ describe("the controller — each peer placed through the camera in a reflector,
     expect(second.style.transform).toBe("translate(7px, 7px)");
     advance(3_000);
     expect(second.dataset["hidden"]).toBe("idle");
+  });
+
+  it("reports each drawn peer's arrow and its label to the registry; none while the layer is hidden, unbound or detached (LG-2b)", async () => {
+    // the label's size as its observer says it
+    const sized: ResizeObserverCallback[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          sized.push(callback);
+        }
+        observe(): void {}
+        disconnect(): void {}
+      },
+    );
+    cleanups.push(() => vi.unstubAllGlobals());
+    const ce = await host();
+    const ada = peer("🦊 Ada");
+    ada.session.eph.addComponent(ada.session.localPeer, PresenceCursor, {
+      x: 300,
+      y: 200,
+      device: "mouse",
+      away: false,
+      canvas: "",
+    });
+    await converge(ce, [ada], () => remotes(ce).some((e) => cursorOf(ce, e) !== undefined));
+    const items = createDeskGlassItems();
+    const ctl = createPeersController({
+      ce,
+      now: () => 1_000,
+      setTimer: () => 0,
+      clearTimer: () => undefined,
+      items,
+    });
+    const detach = ctl.attach();
+    const [them] = remotes(ce);
+    const el = document.createElement("div");
+    const label = document.createElement("span");
+    label.className = "vf-peer__chip";
+    el.append(label);
+    const unbind = ctl.bind(them as Entity, el);
+    const arrow = { x: 298, y: 198, width: PEERS.arrow.width, height: PEERS.arrow.height };
+    // the label not yet measured: the arrow alone
+    expect(items.boxes()).toEqual([arrow]);
+    sized.at(-1)?.(
+      [{ borderBoxSize: [{ inlineSize: 64, blockSize: 22 }] } as unknown as ResizeObserverEntry],
+      {} as ResizeObserver,
+    );
+    const chip = { x: 298 + PEERS.label.left, y: 198 + PEERS.label.top, width: 64, height: 22 };
+    expect(items.boxes()).toEqual([arrow, chip]);
+    ctl.setLayer("cover");
+    expect(items.boxes()).toEqual([]);
+    ctl.setLayer(null);
+    expect(items.boxes()).toEqual([arrow, chip]);
+    unbind();
+    expect(items.boxes()).toEqual([]);
+    cleanups.push(ctl.bind(them as Entity, el));
+    expect(items.boxes()).toHaveLength(1);
+    detach();
+    expect(items.boxes()).toEqual([]);
   });
 });
 

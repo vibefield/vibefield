@@ -132,6 +132,14 @@ export function atWorkShapeOf(
   return { form, hidden, objects };
 }
 
+/** An element's box over the desk's canvas, the layer's px (the canvas's own CSS px). */
+export interface AtWorkBox {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 /** Where one element stands: its transform, and its opacity and its box's numbers where it has them. */
 export interface AtWorkPlacement {
   readonly id: string;
@@ -139,7 +147,26 @@ export interface AtWorkPlacement {
   readonly opacity: string | null;
   /** the DOM form's object box: its half extents, its corner and the marks' scale (CSS custom properties) */
   readonly vars: Readonly<Record<string, string>> | null;
+  /** LG-2b (2026-12-06): the box it stands in over the canvas, or null at no opacity — what the layer reports placed */
+  readonly box: AtWorkBox | null;
 }
+
+/** A box `half` each way round a centre. */
+const around = (x: number, y: number, hx: number, hy: number = hx): AtWorkBox => ({
+  x: x - hx,
+  y: y - hy,
+  width: 2 * hx,
+  height: 2 * hy,
+});
+
+/** A turned frame's upright box, grown by `grow` each side. */
+const uprightOf = (frame: ScreenFrame, grow: number): AtWorkBox => {
+  const c = Math.abs(Math.cos(frame.angle));
+  const n = Math.abs(Math.sin(frame.angle));
+  const hx = frame.hx + grow;
+  const hy = frame.hy + grow;
+  return around(frame.cx, frame.cy, hx * c + hy * n, hx * n + hy * c);
+};
 
 /** No star is on a live stage. */
 const NONE_STAGED: ReadonlySet<string> = new Set();
@@ -150,7 +177,9 @@ const NONE_STAGED: ReadonlySet<string> = new Set();
  * width; `staged` the ids of the stars the layer's live stage draws this frame, whose stills stand at no opacity, so a
  * star is never drawn twice. `hand` (2026-11-24): the silhouette of the object in hand; an object that lies under it
  * has each seat, star and chip whose centre it covers at no opacity, and in the DOM form, which cannot mask by the
- * pixel, its frame at none whole where its marks' reach meets it (else at one). PURE. */
+ * pixel, its frame at none whole where its marks' reach meets it (else at one). Each with the box it stands in (LG-2b,
+ * 2026-12-06): a frame's turned box grown by its marks' reach, a sticker's paper, a star's face, a chip's whole width
+ * (`outerOf`, its border box; its content's width where none is measured). PURE. */
 export function atWorkPlacementsOf(
   drawn: readonly AtWorkDrawnObject[],
   form: AtWorkForm,
@@ -158,6 +187,7 @@ export function atWorkPlacementsOf(
   viewWidth: number,
   staged: ReadonlySet<string> = NONE_STAGED,
   hand: ScreenFrame | null = null,
+  outerOf: (id: string) => number = widthOf,
 ): AtWorkPlacement[] {
   const out: AtWorkPlacement[] = [];
   const at = (x: number, y: number): string => `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px)`;
@@ -176,6 +206,7 @@ export function atWorkPlacementsOf(
           "--vf-atwork-r": frame.r.toFixed(2),
           "--vf-atwork-zs": zs.toFixed(4),
         },
+        box: hidden ? null : uprightOf(frame, marks.reach * zs),
       });
     }
     for (const seat of marks.seats) {
@@ -187,21 +218,29 @@ export function atWorkPlacementsOf(
       const scale = star === null ? zs : star.size / AT_WORK.freeStar.size;
       let opacity = star === null ? Math.min(seat.opacity, 1) : star.alpha;
       if (staged.has(id) || covered(star?.x ?? seat.x, star?.y ?? seat.y)) opacity = 0;
+      const half = star === null ? AT_WORK.seat.sticker * zs : star.size / 2;
       out.push({
         id,
         transform: `${at(star?.x ?? seat.x, star?.y ?? seat.y)} scale(${scale.toFixed(4)})`,
         opacity: opacity.toFixed(3),
         vars: null,
+        box: opacity > 0 ? around(star?.x ?? seat.x, star?.y ?? seat.y, half) : null,
       });
     }
     for (const chip of marks.chips) {
       const id = atWorkIds.chip(key, chip.run);
       const place = atWorkChipAt(chip, widthOf(id), viewWidth);
+      const opacity = covered(chip.x, chip.y) ? 0 : chip.opacity;
       out.push({
         id,
         transform: at(place.x, place.y),
-        opacity: (covered(chip.x, chip.y) ? 0 : chip.opacity).toFixed(3),
+        opacity: opacity.toFixed(3),
         vars: null,
+        // the chip stands centred on its seat's height, `above` over it: 22 tall (peers.css)
+        box:
+          opacity > 0
+            ? { x: place.x, y: place.y, width: outerOf(id), height: 2 * AT_WORK.chip.above }
+            : null,
       });
     }
   }

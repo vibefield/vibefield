@@ -63,6 +63,7 @@ import {
   type MountedDesk,
   publishDesk,
 } from "../src/field/desk/desk-door";
+import { deskGlassItems } from "../src/field/desk/glass/desk-glass-items";
 import {
   boardReveal,
   requestBoardFocus,
@@ -483,6 +484,33 @@ describe("inserting by keyboard (R14) — on ICE's own doors (I37)", () => {
     for (const k of ["x0", "y0", "x1", "y1"] as const)
       expect(ring?.[k]).toBeCloseTo(want?.[k] ?? 0, 5);
   };
+
+  it("reports the boxes the filters and the ring stand in as each is placed, and none once the board's chrome is gone (LG-2b)", () => {
+    expect(deskGlassItems.boxes()).toEqual([]);
+    raise();
+    const place = placeFilters(door.anchor().drawer);
+    const ring = ringRect();
+    if (place === null || ring === null) throw new Error("the filters or the ring are not placed");
+    // the filters before their size is observed: their band's whole width, the track's height
+    expect(deskGlassItems.boxes()).toEqual([
+      {
+        x: place.cx - place.maxWidth / 2,
+        y: place.y,
+        width: place.maxWidth,
+        height: PEGBOARD.track,
+      },
+      {
+        x: ring.x0 - 2,
+        y: ring.y0 - 2,
+        width: ring.x1 - ring.x0 + 4,
+        height: ring.y1 - ring.y0 + 4,
+      },
+    ]);
+    act(() => root.unmount());
+    expect(deskGlassItems.boxes()).toEqual([]);
+    root = createRoot(host);
+    act(() => root.render(createElement(Harness)));
+  });
 
   it("takes the focus when the keyboard raised the board, the first specimen ringed where the board draws it", () => {
     raise();

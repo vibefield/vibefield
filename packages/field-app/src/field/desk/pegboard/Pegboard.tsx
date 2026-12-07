@@ -25,6 +25,7 @@ import {
 import { type FrameSurface, foldSurface } from "../../../frame/frame-surface";
 import { requestView } from "../../../frame/view-state";
 import { currentDesk } from "../desk-door";
+import { deskGlassItems } from "../glass/desk-glass-items";
 import {
   boardDoor,
   boardReveal,
@@ -45,6 +46,9 @@ import {
   type LaidSpecimen,
   NO_SLIDE,
   offeredCategories,
+  type PegboardPlaced,
+  type PegboardSizes,
+  pegboardPlacedBoxes,
   pillAside,
   placeFilters,
   placePill,
@@ -76,6 +80,8 @@ import {
 //    riding the drawer's slide; it steps aside while an object is in hand and while the board hangs nothing, and a
 //    press hands the frame the board's category (`onMorePlugins`): the frame opens the Plugins popup, which folds the
 //    board.
+//  - WHAT IT PLACES OVER THE CANVAS (LG-2b, 2026-12-06): the boxes the filters, More in Plugins… and the ring stand in,
+//    reported to the window's registry each time one is placed (`pegboardPlacedBoxes`, `deskGlassItems`).
 //  - A SET SHOWN AFTER AN INSTALL (MK-D8's fallback B, MK-E14; MK-4d): the popup's act asks it (`showOnBoard`); over
 //    a covered view Canvas first, then the board raised holding the keyboard, on the set's first category in the
 //    board's order with its first object focused, asked again on each publish until the board hangs the set. A view
@@ -219,6 +225,16 @@ export function Pegboard({
   const boardRef = useRef<HTMLDivElement | null>(null);
   const ringRef = useRef<HTMLDivElement | null>(null);
   const pillRef = useRef<HTMLDivElement | null>(null);
+  /** LG-2b (2026-12-06): what was placed last and the controls' observed sizes — reported as the boxes it stands in */
+  const placed = useRef<PegboardPlaced>({ filters: null, pill: null, ring: null });
+  const sizes = useRef<PegboardSizes>({
+    filters: { width: 0, height: 0 },
+    pill: { width: 0, height: 0 },
+  });
+  const report = useCallback(
+    () => deskGlassItems.report(placed, pegboardPlacedBoxes(placed.current, sizes.current)),
+    [],
+  );
   /** The drawer's slide as read from the frames it drew, so More in Plugins… rides it (MK-4d). */
   const slide = useRef<SlideRead>(NO_SLIDE);
   /** The specimen the keyboard is on — ICE's (`anchor().focused`, I37), followed for the listbox's words — and whether
@@ -260,6 +276,8 @@ export function Pegboard({
     const ring = ringRef.current;
     if (ring === null) return;
     const rect = ringOn.current ? (boardDoor()?.anchor().focused?.rect ?? null) : null;
+    placed.current.ring = rect;
+    report();
     if (rect === null) {
       delete ring.dataset["shown"];
       return;
@@ -267,7 +285,7 @@ export function Pegboard({
     Object.assign(ring.style, ringStyle(rect));
     ring.dataset["shown"] = "true";
     boardStats.placements += 1;
-  }, []);
+  }, [report]);
 
   // MK-4d — a showing's LAY, once the board is out and hangs the set: the set's first category in the board's order,
   // then its first object there focused, the board holding the keyboard (so ⏎ lays it). WRITES, so asked a microtask
@@ -319,9 +337,13 @@ export function Pegboard({
     // the board's controls — the filters in its header band, More in Plugins… at its foot — written together, one
     // placement a publish
     if (filters !== null || pill !== null) {
-      if (filters !== null) Object.assign(filters.style, filtersStyle(placeFilters(drawer)));
+      if (filters !== null) {
+        placed.current.filters = placeFilters(drawer);
+        Object.assign(filters.style, filtersStyle(placed.current.filters));
+      }
       if (pill !== null) {
         const at = anchor === null ? null : placePill(drawer, anchor.view, slide.current.travel);
+        placed.current.pill = at;
         Object.assign(pill.style, pillStyle(at));
       }
       boardStats.placements += 1;
@@ -371,6 +393,31 @@ export function Pegboard({
     place();
     return subscribeBoard(place);
   }, [place]);
+
+  // the controls' sizes, observed outside any frame; the board's chrome reports nothing once it is gone (LG-2b)
+  useEffect(() => {
+    const watched: [HTMLElement | null, "filters" | "pill"][] = [
+      [filtersRef.current, "filters"],
+      [pillRef.current, "pill"],
+    ];
+    const watch =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver((entries) => {
+            for (const entry of entries) {
+              const size = entry.borderBoxSize?.[0];
+              const which = watched.find(([el]) => el === entry.target)?.[1];
+              if (size === undefined || which === undefined) continue;
+              sizes.current[which] = { width: size.inlineSize, height: size.blockSize };
+            }
+            report();
+          });
+    for (const [el] of watched) if (el !== null) watch?.observe(el);
+    return () => {
+      watch?.disconnect();
+      deskGlassItems.clear(placed);
+    };
+  }, [report]);
 
   useLayoutEffect(() => {
     placeRing();

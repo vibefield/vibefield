@@ -7,6 +7,7 @@ import {
   type Sparklings,
   type SparkStatus,
 } from "@vibefield/design-kit/spark-face";
+import { type DeskGlassItems, deskGlassItems } from "../glass/desk-glass-items";
 import type { PeersHidden } from "../peers/peers-model";
 import { type AtWorkAtlas, type AtWorkPrintedStar, createAtWorkAtlas } from "./at-work-atlas";
 import { atWorkCovers } from "./at-work-hand";
@@ -32,6 +33,7 @@ import {
 import { AT_WORK_ROWS, type AtWorkShaderColours, atWorkShaderColours } from "./at-work-shader";
 import {
   AT_WORK_DOM_INKS,
+  type AtWorkBox,
   type AtWorkDrawnObject,
   type AtWorkForm,
   type AtWorkShape,
@@ -83,6 +85,10 @@ import type { AtWorkBoard } from "./at-work-store";
 // sticker, a count) out of the silhouette by the pixel, a live star or a still or a chip whose centre it covers stands
 // at none, and the DOM form hides such an object's frame whole where its reach meets the silhouette
 // (`atWorkPlacementsOf`). A hand that moves is a new frame, as a camera move is.
+//
+// WHAT IT PLACES OVER THE CANVAS (LG-2b, 2026-12-06). Each frame that shows the marks reports the boxes its elements
+// stand in at an opacity — the live stars, the stills, the chips and, in the DOM form, the frames and stickers — to the
+// window's registry (`deskGlassItems`); hidden or dropped, it reports none.
 //
 // NO COLOUR IS WRITTEN HERE: every colour is a root token (the shader's `atWorkShaderColours`, the ink's
 // `readAtWorkInks`), the toolkit's colour for a project, or a printed star's palette (the atlas). The tokens are read
@@ -664,6 +670,9 @@ export interface AtWorkLayerSeams {
   readonly atlas?: () => AtWorkAtlas;
   /** the live star's stage (a test's stand-ins) */
   readonly stage?: AtWorkStageSeams;
+  /** where the layer reports the boxes of what it places over the canvas (LG-2b, 2026-12-06): the window's registry
+   * (`deskGlassItems`), a test's own */
+  readonly items?: Pick<DeskGlassItems, "report" | "clear">;
 }
 
 /** The desk the layer is on (GP-6e): the marks' pass asked of it, and the desk's own wake. */
@@ -821,6 +830,9 @@ export function createAtWorkLayer(seams: AtWorkLayerSeams): AtWorkLayer {
   const els = new Map<string, HTMLElement>();
   const written = new Map<string, string>();
   const widths = new Map<string, number>();
+  /** a chip's whole width, its border box: the box it stands in (LG-2b) */
+  const outers = new Map<string, number>();
+  const items = seams.items ?? deskGlassItems;
   const refs = new Map<string, (el: HTMLElement | null) => (() => void) | undefined>();
   const listeners = new Set<() => void>();
   let host: HTMLElement | null = null;
@@ -917,9 +929,20 @@ export function createAtWorkLayer(seams: AtWorkLayerSeams): AtWorkLayer {
     viewWidth: number,
     staged: ReadonlySet<string>,
     hand: ScreenFrame | null,
+    placed: AtWorkBox[],
   ): void => {
     const widthOf = (id: string): number => widths.get(id) ?? 0;
-    for (const place of atWorkPlacementsOf(drawn, form, widthOf, viewWidth, staged, hand)) {
+    const outerOf = (id: string): number => outers.get(id) ?? widthOf(id);
+    for (const place of atWorkPlacementsOf(
+      drawn,
+      form,
+      widthOf,
+      viewWidth,
+      staged,
+      hand,
+      outerOf,
+    )) {
+      if (place.box !== null) placed.push(place.box);
       const el = els.get(place.id);
       if (el === undefined) continue;
       const said = `${place.transform}|${place.opacity ?? ""}|${JSON.stringify(place.vars)}`;
@@ -1037,6 +1060,7 @@ export function createAtWorkLayer(seams: AtWorkLayerSeams): AtWorkLayer {
     view: AtWorkViewSize,
     now: number,
     hand: ScreenFrame | null,
+    placed: AtWorkBox[],
   ): ReadonlySet<string> => {
     const live: {
       readonly id: string;
@@ -1086,6 +1110,7 @@ export function createAtWorkLayer(seams: AtWorkLayerSeams): AtWorkLayer {
       const props = AT_WORK_STAR_PROPS;
       open.driven.place(one.id, { seed: one.seed, status: one.status, size, x, y, alpha, props });
       staged.add(one.id);
+      if (alpha > 0) placed.push({ x: x - size / 2, y: y - size / 2, width: size, height: size });
     }
     for (const id of open.faces) if (!staged.has(id)) open.driven.drop(id);
     open.faces = staged;
@@ -1108,9 +1133,12 @@ export function createAtWorkLayer(seams: AtWorkLayerSeams): AtWorkLayer {
     onScreen = shown.length;
     counts.frames += 1;
     counts.steps += drawn.length;
-    const staged = driveStage(shown, view, now, hand);
+    // what this frame places over the canvas: the live stars, then each element at an opacity (LG-2b)
+    const placed: AtWorkBox[] = [];
+    const staged = driveStage(shown, view, now, hand, placed);
     reshape(drawn, form);
-    placeDom(drawn, form, view.width, staged, hand);
+    placeDom(drawn, form, view.width, staged, hand, placed);
+    items.report(layer, placed);
     return shown;
   };
 
@@ -1211,6 +1239,7 @@ export function createAtWorkLayer(seams: AtWorkLayerSeams): AtWorkLayer {
       domDue = Number.POSITIVE_INFINITY;
       releaseStage();
       reshape([], formNow());
+      items.clear(layer);
       // the pass's next frame draws none of the marks
       const door = desk?.door ?? null;
       if (door !== null && formNow() === "pass") door.wake();
@@ -1247,6 +1276,7 @@ export function createAtWorkLayer(seams: AtWorkLayerSeams): AtWorkLayer {
       onScreen = 0;
       domDue = Number.POSITIVE_INFINITY;
       reshape([], formNow());
+      items.clear(layer);
     },
     bind(id, el) {
       els.set(id, el);
@@ -1258,6 +1288,8 @@ export function createAtWorkLayer(seams: AtWorkLayerSeams): AtWorkLayer {
         watch = new ResizeObserver((entries) => {
           const width = entries[0]?.contentRect.width;
           if (width !== undefined) widths.set(id, width);
+          const outer = entries[0]?.borderBoxSize?.[0]?.inlineSize;
+          if (outer !== undefined) outers.set(id, outer);
         });
         watch.observe(el);
       }
@@ -1266,6 +1298,7 @@ export function createAtWorkLayer(seams: AtWorkLayerSeams): AtWorkLayer {
         if (els.get(id) !== el) return;
         els.delete(id);
         widths.delete(id);
+        outers.delete(id);
       };
     },
     ref(id) {
@@ -1303,6 +1336,7 @@ export function createAtWorkLayer(seams: AtWorkLayerSeams): AtWorkLayer {
     }),
     dispose() {
       releaseStage();
+      items.clear(layer);
       followDoor(null);
       desk = null;
       offAtlas?.();
