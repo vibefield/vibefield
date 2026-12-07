@@ -8,7 +8,9 @@
  *   THE DOOR is asked of the desk once a wearer is offered, once a desk; a piece is carried once it says `ready`, and the
  *     door is woken when a piece is taken or let go, when a carried box may have moved, at a theme's turn;
  *   RULE 3: each fact turning lets every piece go to its lens in that task, and turning back carries it again — the view,
- *     the cover up and the cover moving, the desk's status, reduced transparency; a box outside the canvas lets that
+ *     the cover up and the cover moving, a recede (LG-2b's ruling: each stamp field.tsx sets on the scene and the frame's
+ *     box, the lens by the end of the task that sets it, the frame again only once the box's own way back has ended),
+ *     the desk's status, reduced transparency; a box outside the canvas lets that
  *     piece alone go; a ninth piece stays on its lens; a door `refused`, `struck` or `ended`, or a desk `failed`: the
  *     lens for good, until the next desk, which is asked again;
  *   EACH FRAME (`pieces`): every carried box read anew against the canvas, in the canvas's own CSS px through a recede's
@@ -250,6 +252,23 @@ function harness(opts: { cover?: boolean } = {}) {
     cover.getAnimations = () => running;
     document.body.append(cover);
   }
+  // the boxes the field recedes, at rest as field.tsx stamps them: the scene (the canvas's) and the frame's box
+  const scene = document.createElement("div");
+  scene.className = "field-scene";
+  for (const name of ["data-sheet-open", "data-popup-recede", "data-doc-loading"])
+    scene.setAttribute(name, "false");
+  const frameBox = document.createElement("div");
+  frameBox.className = "field-recede";
+  frameBox.setAttribute("data-peek-recede", "false");
+  /** each box's own running transitions, as `getAnimations` answers them */
+  const moving = new Map<Element, Animation[]>([
+    [scene, []],
+    [frameBox, []],
+  ]);
+  for (const box of [scene, frameBox]) {
+    box.getAnimations = () => moving.get(box) ?? [];
+    document.body.append(box);
+  }
   const layered = layers();
   const glass: DeskGlass = createDeskGlass({
     document,
@@ -264,6 +283,7 @@ function harness(opts: { cover?: boolean } = {}) {
       return () => world.viewListeners.delete(fn);
     },
     cover: () => cover,
+    recedes: () => [scene, frameBox],
     layers: () => layered,
     program: (seams) => {
       world.pass = seams;
@@ -287,7 +307,21 @@ function harness(opts: { cover?: boolean } = {}) {
       view: { camX: 0, camY: 0, zoom: 1, width, height, dpr: 2 },
       size: { w: width * 2, h: height * 2 },
     }) ?? [];
-  return { glass, world, first, cover, running, layered, attach, publish, viewTo, frame };
+  return {
+    glass,
+    world,
+    first,
+    cover,
+    running,
+    scene,
+    frameBox,
+    moving,
+    layered,
+    attach,
+    publish,
+    viewTo,
+    frame,
+  };
 }
 
 const LINE = [470, 828, 500, 52] as const;
@@ -368,6 +402,64 @@ describe("rule 3: a fact turning lets every piece go to its lens in that task, a
     const end = new Event("transitionend");
     cover.dispatchEvent(end);
     expect([carried(h.line), carried(h.circle)]).toEqual([true, true]);
+  });
+
+  // LG-2b's ruling: a recede is a fact — the lens in the task its stamp is set, back only once its own way back ends
+  for (const [which, stamp] of [
+    ["a sheet's 0.98 on the canvas (the scene)", "data-sheet-open"],
+    ["Plugins over Canvas (the scene)", "data-popup-recede"],
+    ["a document loading's 0.992 and fade (the scene)", "data-doc-loading"],
+    ["the Peek's 0.98 on the frame's pieces (the frame's box)", "data-peek-recede"],
+  ] as const) {
+    it(`a recede — ${which}: the lens in the task its stamp is set, the frame again only once its way back has ended`, async () => {
+      const h = carrying();
+      const box = stamp === "data-peek-recede" ? h.frameBox : h.scene;
+      const wakes = h.door.wakes;
+      // the stamp is set (field.tsx's commit): by the end of that task, before any frame, every piece wears its lens
+      box.setAttribute(stamp, "true");
+      await Promise.resolve();
+      expect([onLens(h.line), onLens(h.circle)]).toEqual([true, true]);
+      expect(h.glass.record().verdict).toBe("lens");
+      expect(h.door.wakes).toBe(wakes + 1);
+      expect(h.frame()).toEqual([]);
+      // its transition out ends: still receded, still the lens
+      box.dispatchEvent(new Event("transitionend"));
+      expect(onLens(h.line)).toBe(true);
+      // the way back: the stamp at rest, the box's own transition running — the lens still
+      h.moving.set(box, [{} as Animation]);
+      box.setAttribute(stamp, "false");
+      await Promise.resolve();
+      expect(onLens(h.line)).toBe(true);
+      // a child's transition ending is not the box's
+      const child = document.createElement("span");
+      box.append(child);
+      child.dispatchEvent(new Event("transitionend", { bubbles: true }));
+      expect(onLens(h.line)).toBe(true);
+      // the box's own last transition ends: carried again
+      h.moving.set(box, []);
+      box.dispatchEvent(new Event("transitionend"));
+      expect([carried(h.line), carried(h.circle)]).toEqual([true, true]);
+    });
+  }
+
+  it("a recede cancelled on its way back ends there too, and a stamp at rest with no transition (reduced motion) carries at once", async () => {
+    const h = carrying();
+    h.scene.setAttribute("data-sheet-open", "true");
+    await Promise.resolve();
+    h.moving.set(h.scene, [{} as Animation]);
+    h.scene.setAttribute("data-sheet-open", "false");
+    await Promise.resolve();
+    expect(onLens(h.line)).toBe(true);
+    h.moving.set(h.scene, []);
+    h.scene.dispatchEvent(new Event("transitioncancel"));
+    expect(carried(h.line)).toBe(true);
+    // reduced motion: nothing runs, so the stamp alone says
+    h.frameBox.setAttribute("data-peek-recede", "true");
+    await Promise.resolve();
+    expect(onLens(h.line)).toBe(true);
+    h.frameBox.setAttribute("data-peek-recede", "false");
+    await Promise.resolve();
+    expect(carried(h.line)).toBe(true);
   });
 
   it("the desk's status: not drawing, then drawing again — degraded still draws", () => {

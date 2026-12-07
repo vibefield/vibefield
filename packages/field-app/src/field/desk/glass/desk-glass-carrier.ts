@@ -2,6 +2,7 @@ import type { DeskLayerHandle, HostPassDoor, OverPassProgram } from "@vibecook/i
 import { type GlassCarrier, type GlassWearer, giveGlassCarrier } from "@vibefield/design-kit/glass";
 import {
   DESK_GLASS,
+  DESK_GLASS_RECEDES,
   type DeskGlassBox,
   type DeskGlassFacts,
   type DeskGlassPiece,
@@ -10,6 +11,7 @@ import {
   deskGlassHoles,
   deskGlassInside,
   deskGlassRadiusOf,
+  deskGlassRecedeAway,
   deskGlassTokensOf,
   deskGlassVerdict,
 } from "./desk-glass-model";
@@ -22,7 +24,13 @@ import { type DeskGlassPassSeams, deskGlassPass } from "./desk-glass-pass";
 //
 // THE FACTS (`deskGlassVerdict`, `deskGlassInside`): Canvas is the view that shows (the frame's view store); no cover
 //   stands up, rising or falling (the cover's own element: `data-cover` is "up" while it stands, and its transitions run
-//   while it rises or falls — view-frame.css; ViewCover.tsx sets the attribute); the desk mounted now is drawing (its
+//   while it rises or falls — view-frame.css; ViewCover.tsx sets the attribute); nothing recedes or scales the field or
+//   the frame's pieces (`deskGlassRecedeAway`: the stamps field.tsx sets on the scene and the frame's box, which the
+//   sheets recede by, read in the task they are set — a MutationObserver's delivery comes before the next frame, so the
+//   lens is on before the first moved one — and the way back over only when that box's own transitions have ended:
+//   read through `getAnimations()`, which brings style up to date first, so the transition a stamp just turned back is
+//   already running when it is read, and again at each of that box's `transitionend` and `transitioncancel`); the desk
+//   mounted now is drawing (its
 //   layer's status) and the pass's door says `ready`; the piece's border box lies wholly inside the desk's canvas; the
 //   window does not ask for reduced transparency; and it is one of the first eight offered. A door that says `refused`,
 //   `struck` or `ended` (a lost device ends it), or a desk that cannot draw: the lens for good, until the next desk.
@@ -35,10 +43,8 @@ import { type DeskGlassPassSeams, deskGlassPass } from "./desk-glass-pass";
 // THE HOLES (rule 6): the page's layers over the canvas that follow things on the desk (the at-work marks', the peers',
 //   the pegboard's chrome: each the canvas's own box) would stand ON a carried piece's glass, so while pieces are
 //   carried each wears a clip with a hole in each piece's shape (`deskGlassHoles`), taken off with the last piece.
-// A recede (the scene's under a sheet or Plugins, the frame's under the Peek) moves a piece against the canvas with no
-//   resize: the boxes are read in the canvas's own CSS px through its scale, so a frame the desk draws places the glass
-//   right, but nothing here wakes the desk for it — rule 3 names no recede, and a sleeping desk keeps the glass where it
-//   last drew it until the recede is a fact of its own or a wake (LG-2b, open, 2026-12-06).
+// A RECEDE moves a piece against the canvas with no resize and the desk may sleep through it, so it is a fact of rule 3
+//   (above; LG-2b's ruling, 2026-12-06), never a wake: the pieces wear the lens through it.
 
 /** The desk as the carrier reads it: its handle's canvas, status and over pass door. */
 export interface DeskGlassMountedDesk {
@@ -55,6 +61,8 @@ export interface DeskGlassSeams {
   readonly subscribeView?: (fn: () => void) => () => void;
   /** the cover's element, or null where the document has none */
   readonly cover?: () => Element | null;
+  /** the boxes the field recedes — the scene and the frame's box, which carry `DESK_GLASS_RECEDES`; absent: none */
+  readonly recedes?: () => Iterable<Element>;
   /** the page's layers over the canvas that a carried piece's holes are cut in */
   readonly layers?: () => Iterable<HTMLElement>;
   /** the over pass over its seams (`deskGlassPass`; a test's stand-in) */
@@ -89,7 +97,12 @@ interface Held {
 }
 
 const REDUCED_TRANSPARENCY = "(prefers-reduced-transparency: reduce)";
-const COVER_MOTION = ["transitionrun", "transitionend", "transitioncancel"] as const;
+/** A followed box's own motion: its transitions starting and ending. */
+const MOTION = ["transitionrun", "transitionend", "transitioncancel"] as const;
+
+/** A transition or animation of the element's own runs (`getAnimations` brings style up to date first). */
+const running = (element: Element): boolean =>
+  typeof element.getAnimations === "function" && element.getAnimations().length > 0;
 
 export function createDeskGlass(seams: DeskGlassSeams): DeskGlass {
   const { document } = seams;
@@ -105,7 +118,7 @@ export function createDeskGlass(seams: DeskGlassSeams): DeskGlass {
   /** rule 3's "for good": a refused, struck or ended door, a desk that cannot draw — until the next desk */
   let gaveUp = false;
   let cover: Element | null = null;
-  let offCover: (() => void) | null = null;
+  let receding: readonly Element[] = [];
   let holes: string | null = null;
   let verdict: DeskGlassVerdict = "lens";
   const counts = { asked: 0, wakes: 0 };
@@ -196,30 +209,51 @@ export function createDeskGlass(seams: DeskGlassSeams): DeskGlass {
     held.wearer.release();
   };
 
-  /** The cover followed: its attribute and its transitions re-read the facts. */
-  const watchCover = (): void => {
-    const next = seams.cover?.() ?? null;
-    if (next === cover) return;
-    offCover?.();
-    offCover = null;
-    cover = next;
-    if (next === null || view === null) return;
-    const onMotion = (event: Event): void => {
-      if (event.target === next) sync();
+  /** Boxes followed by these attributes and by their own transitions: each change reads the facts again. */
+  const follower = (attributeFilter: readonly string[]) => {
+    const watched = new Map<Element, () => void>();
+    return {
+      follow(next: readonly Element[]): void {
+        for (const [element, stop] of watched) {
+          if (next.includes(element)) continue;
+          stop();
+          watched.delete(element);
+        }
+        if (view === null) return;
+        for (const element of next) {
+          if (watched.has(element)) continue;
+          const onMotion = (event: Event): void => {
+            if (event.target === element) sync();
+          };
+          const attribute = new view.MutationObserver(() => sync());
+          attribute.observe(element, { attributes: true, attributeFilter: [...attributeFilter] });
+          for (const name of MOTION) element.addEventListener(name, onMotion);
+          watched.set(element, () => {
+            attribute.disconnect();
+            for (const name of MOTION) element.removeEventListener(name, onMotion);
+          });
+        }
+      },
+      stop(): void {
+        for (const stop of watched.values()) stop();
+        watched.clear();
+      },
     };
-    const attribute = new view.MutationObserver(() => sync());
-    attribute.observe(next, { attributes: true, attributeFilter: ["data-cover"] });
-    for (const name of COVER_MOTION) next.addEventListener(name, onMotion);
-    offCover = () => {
-      attribute.disconnect();
-      for (const name of COVER_MOTION) next.removeEventListener(name, onMotion);
-    };
+  };
+  const covers = follower(["data-cover"]);
+  const recedes = follower(DESK_GLASS_RECEDES);
+  /** The cover and the receding boxes as they stand now, followed. */
+  const watchBoxes = (): void => {
+    cover = seams.cover?.() ?? null;
+    covers.follow(cover === null ? [] : [cover]);
+    receding = [...(seams.recedes?.() ?? [])];
+    recedes.follow(receding);
   };
   /** No cover stands up, rising or falling. */
   const coverAway = (): boolean => {
     if (cover === null) return true;
     if (cover.getAttribute("data-cover") === "up") return false;
-    return typeof cover.getAnimations !== "function" || cover.getAnimations().length === 0;
+    return !running(cover);
   };
 
   /** Let go of the desk followed: its door and its status. */
@@ -245,6 +279,9 @@ export function createDeskGlass(seams: DeskGlassSeams): DeskGlass {
   const facts = (): DeskGlassFacts => ({
     canvasShown: seams.canvasShown?.() ?? true,
     coverAway: coverAway(),
+    recedeAway: deskGlassRecedeAway(
+      receding.map((box) => ({ stamp: (name) => box.getAttribute(name), moving: running(box) })),
+    ),
     desk: desk === null ? null : desk.handle.status().state,
     door: door === null ? null : door.status(),
     reducedTransparency: reduced?.matches === true,
@@ -254,7 +291,7 @@ export function createDeskGlass(seams: DeskGlassSeams): DeskGlass {
   const sync = (): void => {
     if (!attached || quiet) return;
     followDesk();
-    watchCover();
+    watchBoxes();
     if (door === null && desk !== null && !gaveUp && offered.size > 0) {
       const asked = desk.handle.overPass(program({ pieces: piecesNow }));
       door = asked;
@@ -370,9 +407,10 @@ export function createDeskGlass(seams: DeskGlassSeams): DeskGlass {
         takeAway();
         offered.clear();
         writeHoles([], { width: 0, height: 0 });
-        offCover?.();
-        offCover = null;
+        covers.stop();
+        recedes.stop();
         cover = null;
+        receding = [];
         leaveDesk();
         sizes?.disconnect();
         attached = false;

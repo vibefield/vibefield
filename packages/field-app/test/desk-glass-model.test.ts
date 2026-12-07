@@ -9,7 +9,8 @@
  *   THE BLOCK for one, four and eight pieces at a dpr of 1 and of 2: the view, the atlas, the count, and each piece's box,
  *     cell, shape, tone, guard, tint and shadows where the shader reads them; a ninth left out;
  *   THE HOLES for a circle, a pill, two pieces and none;
- *   RULE 3 over each of its facts, and a box inside the canvas.
+ *   RULE 3 over each of its facts, and a box inside the canvas; its recede fact (LG-2b's ruling) over each stamp the field
+ *     sets on the scene and the frame's box, and their own transitions.
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -20,6 +21,7 @@ import {
   DESK_GLASS_FLOATS,
   DESK_GLASS_HEAD,
   DESK_GLASS_PIECE,
+  DESK_GLASS_RECEDES,
   type DeskGlassBox,
   type DeskGlassFacts,
   type DeskGlassPiece,
@@ -29,6 +31,7 @@ import {
   deskGlassInside,
   deskGlassRadiusOf,
   deskGlassReach,
+  deskGlassRecedeAway,
   deskGlassShadowsOf,
   deskGlassTokensOf,
   deskGlassVerdict,
@@ -354,6 +357,7 @@ describe("rule 3: when a piece is carried (DESIGN.md §5 'When a piece wears it'
   const ALL: DeskGlassFacts = {
     canvasShown: true,
     coverAway: true,
+    recedeAway: true,
     desk: "ready",
     door: "ready",
     reducedTransparency: false,
@@ -368,6 +372,7 @@ describe("rule 3: when a piece is carried (DESIGN.md §5 'When a piece wears it'
     for (const turned of [
       { canvasShown: false },
       { coverAway: false },
+      { recedeAway: false },
       { reducedTransparency: true },
       { desk: "pending" as const },
       { desk: null },
@@ -388,6 +393,44 @@ describe("rule 3: when a piece is carried (DESIGN.md §5 'When a piece wears it'
     ]) {
       expect(deskGlassVerdict({ ...ALL, ...turned }), JSON.stringify(turned)).toBe("never");
     }
+  });
+
+  it("reads the recede from the field's stamps on the scene and the frame's box, and their own transitions", () => {
+    const box = (stamps: Record<string, string>, moving = false) => ({
+      stamp: (name: string) => stamps[name] ?? null,
+      moving,
+    });
+    // the scene and the frame's box at rest, as field.tsx stamps them
+    const scene = {
+      "data-sheet-open": "false",
+      "data-popup-recede": "false",
+      "data-doc-loading": "false",
+    };
+    const frame = { "data-peek-recede": "false" };
+    expect(deskGlassRecedeAway([box(scene), box(frame)])).toBe(true);
+    expect(deskGlassRecedeAway([])).toBe(true);
+    // the scene's recede: a sheet, Plugins over Canvas, a document loading — each stamp alone turns the fact off
+    for (const name of ["data-sheet-open", "data-popup-recede", "data-doc-loading"]) {
+      expect(deskGlassRecedeAway([box({ ...scene, [name]: "true" }), box(frame)]), name).toBe(
+        false,
+      );
+    }
+    // the frame's pieces' recede: the Peek, the New spark sheet, Plugins, the Devices map
+    expect(deskGlassRecedeAway([box(scene), box({ "data-peek-recede": "true" })])).toBe(false);
+    // on the way back: every stamp at rest, but the box's own transition still runs
+    expect(deskGlassRecedeAway([box(scene, true), box(frame)])).toBe(false);
+    expect(deskGlassRecedeAway([box(scene), box(frame, true)])).toBe(false);
+    expect(DESK_GLASS_RECEDES).toEqual([
+      "data-sheet-open",
+      "data-popup-recede",
+      "data-doc-loading",
+      "data-peek-recede",
+    ]);
+  });
+
+  it("wears the lens while a recede stands or moves, and carries again once it is away", () => {
+    expect(deskGlassVerdict({ ...ALL, recedeAway: false })).toBe("lens");
+    expect(deskGlassVerdict({ ...ALL, recedeAway: true })).toBe("carry");
   });
 
   it("carries a piece only while its border box lies wholly inside the canvas", () => {

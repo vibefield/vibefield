@@ -375,12 +375,44 @@ export function deskGlassHoles(
 
 // ———————————————————————————————————————————————————————————————— when a piece is carried
 
+/** The stamps the field sets on the scene (`.field-scene`) and the frame's box (`.field-recede`) that recede one of them
+ * (styles/base.css, frame/peek.css; field.tsx stamps them): a sheet's 0.98 on the canvas (`data-sheet-open`; Plugins and
+ * the Devices map over Canvas with it, `data-popup-recede`), a document loading's 0.992 and fade on it
+ * (`data-doc-loading`), and the frame's pieces' 0.98 under the Peek, the New spark sheet, Plugins and the Devices map
+ * (`data-peek-recede`). "true" stands; any other value is at rest. LG-2b (2026-12-06). */
+export const DESK_GLASS_RECEDES = [
+  "data-sheet-open",
+  "data-popup-recede",
+  "data-doc-loading",
+  "data-peek-recede",
+] as const;
+
+/** A box that recedes the field or the frame's pieces, as the carrier reads it: its stamps, and whether a transition
+ * or animation of its own is running. */
+export interface DeskGlassRecedeBox {
+  readonly stamp: (name: string) => string | null;
+  readonly moving: boolean;
+}
+
+/** Nothing recedes or scales the field or the frame's pieces: every box's stamps at rest AND none of its own transitions
+ * running — so the way out counts from the stamp (set in the task that starts it) and the way back ends only with the
+ * box's last transition. PURE but for `stamp`. */
+export function deskGlassRecedeAway(boxes: Iterable<DeskGlassRecedeBox>): boolean {
+  for (const box of boxes) {
+    if (box.moving) return false;
+    if (DESK_GLASS_RECEDES.some((name) => box.stamp(name) === "true")) return false;
+  }
+  return true;
+}
+
 /** The facts a piece's carry is decided by (DESIGN.md §5 "When a piece wears it"). */
 export interface DeskGlassFacts {
   /** Canvas is the view that shows */
   readonly canvasShown: boolean;
   /** no cover stands up, rising or falling */
   readonly coverAway: boolean;
+  /** nothing recedes or scales the field or the frame's pieces, standing or on its way out or back (`deskGlassRecedeAway`) */
+  readonly recedeAway: boolean;
   /** the desk mounted now, by its layer's status; null with none */
   readonly desk: "pending" | "ready" | "degraded" | "failed" | null;
   /** the pass's door; null before it is asked */
@@ -398,7 +430,9 @@ export function deskGlassVerdict(facts: DeskGlassFacts): DeskGlassVerdict {
   const { door, desk } = facts;
   if (door === "refused" || door === "struck" || door === "ended" || desk === "failed")
     return "never";
-  if (!facts.canvasShown || !facts.coverAway || facts.reducedTransparency) return "lens";
+  if (!facts.canvasShown || !facts.coverAway || !facts.recedeAway || facts.reducedTransparency) {
+    return "lens";
+  }
   if (desk !== "ready" && desk !== "degraded") return "lens";
   return door === "ready" ? "carry" : "lens";
 }
