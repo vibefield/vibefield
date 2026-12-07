@@ -1,5 +1,11 @@
 import { type RefObject, useLayoutEffect } from "react";
 import {
+  GLASS_CARRIED_ATTRIBUTE,
+  type GlassWearer,
+  glassThemeTurned,
+  standGlassWearer,
+} from "./glass-carrier";
+import {
   acquireLens,
   acquireLight,
   type LensHandle,
@@ -25,7 +31,11 @@ import "./glass.css";
 // - lenses and lights are the registry's, made once per size and numbers and shared; the wearer only holds them, and
 //   lets them go when it moves, stops wearing the class, or unmounts;
 // - no glass on glass: an element inside another wearer gets neither lens nor plain glass, and keeps the Line tier;
-// - where the browser cannot take an SVG filter as a backdrop filter, nothing is done at all.
+// - where the browser cannot take an SVG filter as a backdrop filter, nothing is done at all;
+// - LG-2b (2026-12-06): a wearer is offered to its document's carrier (glass-carrier.ts) before it wears the lens or
+//   the plain glass; carried, it wears `data-glass-carried` and nothing else of the material, and its size moving puts
+//   on no plain glass (the carrier reads its box itself); let go, it wears the lens for the size it stands at, in that
+//   task, with no settle. A nested wearer, and every wearer where nothing is done at all, is never offered.
 // The lens is said on the element as `--vf-glass-lens` (the filter's `url(#id)`) and the light as `--vf-glass-light`
 // (its picture's `url("…")`) beside the `data-glass-lens` attribute, which is what the class's lens rule matches.
 
@@ -120,6 +130,8 @@ function watchTheme(
     const wearers = new Set<() => void>();
     const observer = new view.MutationObserver(() => {
       for (const each of [...wearers]) each();
+      // LG-2b: the carrier, once a turn, after the wearers' own
+      glassThemeTurned(document);
     });
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
     watch = { observer, wearers };
@@ -147,6 +159,9 @@ export function wearGlass(element: HTMLElement): () => void {
   let timer: number | null = null;
   let width = element.offsetWidth;
   let height = element.offsetHeight;
+  // LG-2b: whether the document's carrier draws its glass now, and the call that withdraws its offer
+  let carried = false;
+  let withdraw: (() => void) | null = null;
 
   const isWearer = (): boolean =>
     element.classList.contains(GLASS_CLASS) &&
@@ -165,10 +180,15 @@ export function wearGlass(element: HTMLElement): () => void {
     light = null;
     madeFor = null;
   };
+  const settleNoMore = (): void => {
+    if (timer !== null) view.clearTimeout(timer);
+    timer = null;
+  };
   // the lens and the light for the size it stands at, from the tokens as they stand now; what it wore is let go only
   // after the new is held, so a lens both share (the same theme, the same size) is never remade
   const wear = (): void => {
     timer = null;
+    if (carried) return;
     if (!isWearer()) {
       takeOff();
       plain(false);
@@ -194,20 +214,62 @@ export function wearGlass(element: HTMLElement): () => void {
     plain(false);
     for (const held of was) held?.release();
   };
+  /** Mounted at a size, or let go by the carrier: the lens for the size it stands at, with no settle. */
+  const wearNow = (): void => {
+    if (width >= 1 && height >= 1) wear();
+  };
   const moved = (): void => {
     takeOff();
     plain(isWearer());
-    if (timer !== null) view.clearTimeout(timer);
+    settleNoMore();
     timer = view.setTimeout(wear, GLASS_SETTLE_MS);
   };
 
-  // mounted at a size, it is not moving: the lens for that size from its first frame, with no settle
-  if (width >= 1 && height >= 1) wear();
+  // LG-2b: the wearer as the carrier moves it
+  const wearer: GlassWearer = {
+    element,
+    carry() {
+      if (carried || !isWearer()) return;
+      carried = true;
+      settleNoMore();
+      takeOff();
+      plain(false);
+      element.setAttribute(GLASS_CARRIED_ATTRIBUTE, "");
+    },
+    release() {
+      if (!carried) return;
+      carried = false;
+      element.removeAttribute(GLASS_CARRIED_ATTRIBUTE);
+      // the size it stands at now: the observer's last report may be behind the layout
+      width = element.offsetWidth;
+      height = element.offsetHeight;
+      wearNow();
+    },
+  };
+  /** Offered to the document's carrier, once, while it is a wearer. */
+  const stand = (): void => {
+    if (withdraw === null && isWearer()) withdraw = standGlassWearer(element.ownerDocument, wearer);
+  };
+  /** Its offer withdrawn, and out of the carried state. */
+  const leave = (): void => {
+    const was = withdraw;
+    withdraw = null;
+    was?.();
+    if (!carried) return;
+    carried = false;
+    element.removeAttribute(GLASS_CARRIED_ATTRIBUTE);
+  };
+
+  // offered first; mounted at a size and not carried, it is not moving: the lens for that size from its first frame
+  stand();
+  if (!carried) wearNow();
 
   const sizes = new view.ResizeObserver((entries) => {
     const box = entries.at(-1)?.borderBoxSize?.[0];
     width = box?.inlineSize ?? element.offsetWidth;
     height = box?.blockSize ?? element.offsetHeight;
+    // carried: no plain glass and no settle — the carrier reads its box in its own frame
+    if (carried) return;
     // the size the lens on it was made for (the observer's first report of the size it mounted at): nothing moved
     if (lens !== null && madeFor?.[0] === Math.round(width) && madeFor[1] === Math.round(height)) {
       return;
@@ -215,8 +277,13 @@ export function wearGlass(element: HTMLElement): () => void {
     moved();
   });
   sizes.observe(element);
-  // the class it wears is what makes it a wearer: a change there is read again, as a move is
-  const classes = new view.MutationObserver(moved);
+  // the class it wears is what makes it a wearer: a change there is read again, as a move is (a wearer no more
+  // withdraws its offer; one again is offered)
+  const classes = new view.MutationObserver(() => {
+    if (!isWearer()) leave();
+    else stand();
+    if (!carried) moved();
+  });
   classes.observe(element, { attributes: true, attributeFilter: ["class"] });
   // a turn of the theme: a lens it wears is re-made from the new tokens at once; a moving wearer reads them as it settles
   const unwatch = watchTheme(element.ownerDocument, view, () => {
@@ -227,8 +294,8 @@ export function wearGlass(element: HTMLElement): () => void {
     sizes.disconnect();
     classes.disconnect();
     unwatch();
-    if (timer !== null) view.clearTimeout(timer);
-    timer = null;
+    settleNoMore();
+    leave();
     takeOff();
     plain(false);
   };

@@ -9,6 +9,8 @@
    - `data-glass-lens` from its first frame at the size it mounts at, and again once a moved size holds still, with
      `--vf-glass-lens` (the `url(#id)` of the lens made for its size) and `--vf-glass-light` (the picture of its rim's
      light made for its size), laid over the tint as its own background.
+   - `data-glass-carried` (LG-2b, 2026-12-06) while the document's carrier draws its glass in a frame of its own (§5
+     "The glass in the desk's frame"): the frame draws its ground, its backdrop and its shadow, so it wears none here.
    A wearer keeps its own geometry, transitions and states; the material is only its ground, its backdrop and its
    shadow. */
 .vf-glass {
@@ -50,12 +52,20 @@
   backdrop-filter: var(--vf-glass-lens, blur(var(--vf-glass-blur)));
 }
 
-/* Reduced transparency: the solid chrome, with no backdrop filter at all — moving, bent or neither — ringed and
-   shadowed as the Line tier. */
+/* Carried: the frame it stands over draws all three — no ground, no backdrop filter, no shadow here. */
+.vf-glass[data-glass-carried] {
+  background: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+/* Reduced transparency: the solid chrome, with no backdrop filter at all — moving, bent, carried or neither — ringed
+   and shadowed as the Line tier (a carrier carries nothing then; this holds if one ever did). */
 @media (prefers-reduced-transparency: reduce) {
   .vf-glass,
   .vf-glass[data-glass-plain],
-  .vf-glass[data-glass-lens] {
+  .vf-glass[data-glass-lens],
+  .vf-glass[data-glass-carried] {
     background: var(--vf-chrome-solid);
     backdrop-filter: none;
     box-shadow:
@@ -65,7 +75,8 @@
 
   .dark .vf-glass,
   .dark .vf-glass[data-glass-plain],
-  .dark .vf-glass[data-glass-lens] {
+  .dark .vf-glass[data-glass-lens],
+  .dark .vf-glass[data-glass-carried] {
     background: var(--vf-chrome-solid);
     box-shadow:
       0 0 0 1px var(--vf-hairline-strong),

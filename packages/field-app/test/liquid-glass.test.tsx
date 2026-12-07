@@ -6,8 +6,10 @@
  * `<filter>` per size and numbers — the guard, the map, the frost, ONE displacement, ONE colour — and the cost law's
  * walk; the lights, shared and counted); the wearer's rules with a fake ResizeObserver (the plain glass while it moves,
  * the lens and the light once still or from its first frame, a theme's turn re-worn from one watcher, no glass on
- * glass, nothing where the lens cannot be worn, a wearer that leaves lets both go); and the material's sheet and
- * tokens, held to DESIGN.md's numbers.
+ * glass, nothing where the lens cannot be worn, a wearer that leaves lets both go); the document's carrier (LG-2b,
+ * 2026-12-06: a carried wearer wears the carried attribute and nothing of the lens's, let go it wears its lens in that
+ * task, a carrier taken lets every wearer go, a nested wearer is never offered, a theme's turn reaches the carrier);
+ * and the material's sheet and tokens, held to DESIGN.md's numbers.
  *
  * happy-dom draws no 2D canvas and computes no tokens, so the rows hand the registry a canvas that encodes nothing
  * and stand the tokens on the wearer's own style, as the root's cascade stands them in the app.
@@ -19,6 +21,7 @@ import {
   acquireLens,
   acquireLight,
   bezelOf,
+  GLASS_CARRIED_ATTRIBUTE,
   GLASS_CLASS,
   GLASS_INDEX,
   GLASS_LAMP,
@@ -27,6 +30,9 @@ import {
   GLASS_LIGHT_PROPERTY,
   GLASS_PLAIN_ATTRIBUTE,
   GLASS_SETTLE_MS,
+  type GlassCarrier,
+  type GlassWearer,
+  giveGlassCarrier,
   LENS_DENSITY,
   LENS_FLAT,
   LENS_SVG_CLASS,
@@ -764,34 +770,38 @@ function standLayout(): void {
   });
 }
 
-describe("a wearer (use-glass-lens.ts): the plain glass while it moves, the lens and the light once still", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    standInCanvas();
-    supports = true;
-    rootWatchers = 0;
-    rootWatching = 0;
-    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
-    vi.stubGlobal("MutationObserver", CountingMutationObserver);
-    vi.stubGlobal("CSS", {
-      supports: (property: string, value?: string) =>
-        supports && property === "backdrop-filter" && value === "url(#a)",
-    });
-    standLayout();
-    host = document.createElement("div");
-    document.body.append(host);
+/** A window a wearer stands in: fake timers and observers, the browser's support, the layout the rows give. */
+function standWearerWindow(): void {
+  vi.useFakeTimers();
+  standInCanvas();
+  supports = true;
+  rootWatchers = 0;
+  rootWatching = 0;
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+  vi.stubGlobal("MutationObserver", CountingMutationObserver);
+  vi.stubGlobal("CSS", {
+    supports: (property: string, value?: string) =>
+      supports && property === "backdrop-filter" && value === "url(#a)",
   });
+  standLayout();
+  host = document.createElement("div");
+  document.body.append(host);
+}
 
-  afterEach(() => {
-    act(() => root?.unmount());
-    root = null;
-    observed.clear();
-    document.documentElement.classList.remove("dark");
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-    document.body.innerHTML = "";
-  });
+function clearWearerWindow(): void {
+  act(() => root?.unmount());
+  root = null;
+  observed.clear();
+  document.documentElement.classList.remove("dark");
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  document.body.innerHTML = "";
+}
+
+describe("a wearer (use-glass-lens.ts): the plain glass while it moves, the lens and the light once still", () => {
+  beforeEach(standWearerWindow);
+  afterEach(clearWearerWindow);
 
   // LG-1g — a piece that mounts at a size is not moving: it wears its lens from its first frame
   it("wears the lens and the light for the size it mounts at from its first frame, before any timer runs", () => {
@@ -994,6 +1004,201 @@ describe("a wearer (use-glass-lens.ts): the plain glass while it moves, the lens
   });
 });
 
+// ── the carrier ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** A carrier that records what it is offered, withdrawn and told, and carries a wearer at its offer when `takes` says
+ * so; the row moves a wearer in or out by the calls it was handed. */
+function fakeCarrier(takes: (element: HTMLElement) => boolean = () => true) {
+  const offered = new Map<string, GlassWearer>();
+  const record = { offers: [] as string[], withdrawn: [] as string[], turns: 0 };
+  const carrier: GlassCarrier = {
+    offer(wearer) {
+      record.offers.push(wearer.element.id);
+      offered.set(wearer.element.id, wearer);
+      if (takes(wearer.element)) wearer.carry();
+      return () => {
+        offered.delete(wearer.element.id);
+        record.withdrawn.push(wearer.element.id);
+      };
+    },
+    themeTurned() {
+      record.turns += 1;
+    },
+  };
+  return { carrier, offered, record };
+}
+
+const carriedOn = (id: string): boolean => $(id).hasAttribute(GLASS_CARRIED_ATTRIBUTE);
+/** Nothing of the lens, the light or the plain glass on the element: no attribute, no property. */
+const bare = (id: string): boolean =>
+  !$(id).hasAttribute(GLASS_LENS_ATTRIBUTE) &&
+  !plainOn(id) &&
+  $(id).style.getPropertyValue(GLASS_LENS_PROPERTY) === "" &&
+  $(id).style.getPropertyValue(GLASS_LIGHT_PROPERTY) === "";
+
+describe("the carrier (glass-carrier.ts, LG-2b): a document's one carrier draws a wearer's glass in a frame of its own", () => {
+  let takeAway: (() => void) | null = null;
+  beforeEach(standWearerWindow);
+  afterEach(() => {
+    takeAway?.();
+    takeAway = null;
+    clearWearerWindow();
+  });
+
+  it("carries a wearer it is offered: the carried attribute on, nothing of the lens, the light or the plain glass, and no lens made", () => {
+    const { carrier, record } = fakeCarrier();
+    takeAway = giveGlassCarrier(document, carrier);
+    laidOut.set("line", [300, 52]);
+    mount(<Wearer id="line" />);
+    expect(record.offers).toEqual(["line"]);
+    expect(carriedOn("line")).toBe(true);
+    expect(bare("line")).toBe(true);
+    expect(filters()).toEqual([]);
+    expect(encodedSizes).toEqual([]);
+    // its size moving puts on no plain glass and arms no settle: the carrier reads its box itself
+    resize($("line"), 320, 52);
+    expect(carriedOn("line")).toBe(true);
+    expect(bare("line")).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("lets a carried wearer go into the lens for the size it stands at, in the same task: no settle, no timer", () => {
+    const { carrier, offered } = fakeCarrier();
+    takeAway = giveGlassCarrier(document, carrier);
+    laidOut.set("pill", [120, 40]);
+    mount(<Wearer id="pill" />);
+    // it grew while carried; the layout says so before any observer has
+    laidOut.set("pill", [150, 40]);
+    act(() => offered.get("pill")?.release());
+    expect(carriedOn("pill")).toBe(false);
+    expect(lensOn("pill")).toBe(lensUrl("150x40r20"));
+    expect(lightOn("pill")).toBe(lightUrl(150, 40));
+    expect(plainOn("pill")).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+    // let go twice is once; carried again, the lens it wore is let go
+    act(() => offered.get("pill")?.release());
+    act(() => offered.get("pill")?.carry());
+    expect(carriedOn("pill")).toBe(true);
+    expect(bare("pill")).toBe(true);
+    expect(filters()).toEqual([]);
+    act(() => offered.get("pill")?.carry());
+    expect(carriedOn("pill")).toBe(true);
+  });
+
+  it("is offered every wearer that stands when it is given, and lets every one go into its lens when it is taken", () => {
+    laidOut.set("left", [40, 40]);
+    laidOut.set("line", [300, 52]);
+    mount(
+      <>
+        <Wearer id="left" />
+        <Wearer id="line" />
+      </>,
+    );
+    expect(lensOn("left")).toBe(lensUrl("40x40r20"));
+    const { carrier, record } = fakeCarrier();
+    let take: () => void = () => undefined;
+    act(() => {
+      take = giveGlassCarrier(document, carrier);
+    });
+    expect(record.offers).toEqual(["left", "line"]);
+    expect([carriedOn("left"), carriedOn("line")]).toEqual([true, true]);
+    expect([bare("left"), bare("line")]).toEqual([true, true]);
+    // the lenses they wore are let go
+    expect(filters()).toEqual([]);
+    act(() => take());
+    expect(record.withdrawn).toEqual(["left", "line"]);
+    expect([carriedOn("left"), carriedOn("line")]).toEqual([false, false]);
+    expect(lensOn("left")).toBe(lensUrl("40x40r20"));
+    expect(lensOn("line")).toBe(lensUrl("300x52r20"));
+    expect(vi.getTimerCount()).toBe(0);
+    // taken twice is once; a new carrier may then be given
+    act(() => take());
+    const next = fakeCarrier();
+    takeAway = giveGlassCarrier(document, next.carrier);
+    expect(next.record.offers).toEqual(["left", "line"]);
+  });
+
+  it("is one a document: a second carrier while one stands throws", () => {
+    takeAway = giveGlassCarrier(document, fakeCarrier().carrier);
+    expect(() => giveGlassCarrier(document, fakeCarrier().carrier)).toThrow(/carrier already/u);
+  });
+
+  it("is never offered a wearer inside another wearer — no glass on glass", () => {
+    const { carrier, record } = fakeCarrier();
+    takeAway = giveGlassCarrier(document, carrier);
+    laidOut.set("outer", [300, 52]);
+    laidOut.set("inner", [40, 40]);
+    mount(
+      <Wearer id="outer">
+        <Wearer id="inner" />
+      </Wearer>,
+    );
+    expect(record.offers).toEqual(["outer"]);
+    expect(carriedOn("inner")).toBe(false);
+    expect(bare("inner")).toBe(true);
+  });
+
+  it("is offered nothing where the browser cannot take an SVG filter as a backdrop filter: as today, nothing is done", () => {
+    supports = false;
+    const { carrier, record } = fakeCarrier();
+    takeAway = giveGlassCarrier(document, carrier);
+    laidOut.set("line", [300, 52]);
+    mount(<Wearer id="line" />);
+    expect(record.offers).toEqual([]);
+    expect(
+      $("line")
+        .getAttributeNames()
+        .filter((name) => name.startsWith("data-")),
+    ).toEqual([]);
+  });
+
+  it("hears a theme's turn once, after the wearers' own: a wearer it carries stays carried, one it does not wears the night's lens", async () => {
+    const { carrier, record } = fakeCarrier((element) => element.id === "line");
+    takeAway = giveGlassCarrier(document, carrier);
+    laidOut.set("left", [40, 40]);
+    laidOut.set("line", [300, 52]);
+    mount(
+      <>
+        <Wearer id="left" />
+        <Wearer id="line" />
+      </>,
+    );
+    expect(record.turns).toBe(0);
+    await turnTheme(true, "left", "line");
+    expect(record.turns).toBe(1);
+    expect(lensOn("left")).toBe(lensUrl("40x40r20", NIGHT_ID));
+    expect(carriedOn("line")).toBe(true);
+    expect(bare("line")).toBe(true);
+  });
+
+  it("is withdrawn from by a wearer that stops being one, which leaves the carried state; worn again, it is offered again", async () => {
+    const { carrier, record } = fakeCarrier();
+    takeAway = giveGlassCarrier(document, carrier);
+    laidOut.set("circle", [40, 40]);
+    mount(<Wearer id="circle" />);
+    expect(carriedOn("circle")).toBe(true);
+    $("circle").classList.remove(GLASS_CLASS);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(record.withdrawn).toEqual(["circle"]);
+    expect(carriedOn("circle")).toBe(false);
+    wait(GLASS_SETTLE_MS);
+    expect(bare("circle")).toBe(true);
+    $("circle").classList.add(GLASS_CLASS);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(record.offers).toEqual(["circle", "circle"]);
+    expect(carriedOn("circle")).toBe(true);
+    expect(bare("circle")).toBe(true);
+    // unmounted, it withdraws again
+    act(() => root?.unmount());
+    root = null;
+    expect(record.withdrawn).toEqual(["circle", "circle"]);
+  });
+});
+
 // ── the material's sheet and tokens ──────────────────────────────────────────────────────────────────────────────
 
 const escaped = (selector: string): string => selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -1063,21 +1268,31 @@ describe("the material's sheet (glass.css) and its tokens, held to DESIGN.md §5
     );
   });
 
-  it("is the solid chrome with no backdrop filter at all under reduced transparency, moving, bent or neither", () => {
+  it("is the solid chrome with no backdrop filter at all under reduced transparency, moving, bent, carried or neither", () => {
     const at = GLASS_CSS.indexOf("@media (prefers-reduced-transparency: reduce) {");
     expect(at).toBeGreaterThan(-1);
     const reduced = GLASS_CSS.slice(at);
     const day = reduced.match(
-      /\.vf-glass,\s*\.vf-glass\[data-glass-plain\],\s*\.vf-glass\[data-glass-lens\] \{([^}]*)\}/,
+      /\.vf-glass,\s*\.vf-glass\[data-glass-plain\],\s*\.vf-glass\[data-glass-lens\],\s*\.vf-glass\[data-glass-carried\] \{([^}]*)\}/,
     )?.[1];
     expect(day?.replace(/\s+/g, " ")).toBe(
       " background: var(--vf-chrome-solid); backdrop-filter: none; box-shadow: 0 0 0 1px var(--vf-hairline), var(--vf-shadow-island); ",
     );
     const night = reduced.match(
-      /\.dark \.vf-glass,\s*\.dark \.vf-glass\[data-glass-plain\],\s*\.dark \.vf-glass\[data-glass-lens\] \{([^}]*)\}/,
+      /\.dark \.vf-glass,\s*\.dark \.vf-glass\[data-glass-plain\],\s*\.dark \.vf-glass\[data-glass-lens\],\s*\.dark \.vf-glass\[data-glass-carried\] \{([^}]*)\}/,
     )?.[1];
     expect(night).toContain("background: var(--vf-chrome-solid);");
     expect(night).not.toContain("--vf-glass-shadow");
+  });
+
+  it("carried: no ground, no backdrop filter and no shadow — the frame draws all three (LG-2b)", () => {
+    expect(ruleIn(GLASS_CSS, `.vf-glass[${GLASS_CARRIED_ATTRIBUTE}]`)).toBe(
+      " background: none; backdrop-filter: none; box-shadow: none; ",
+    );
+    // the same specificity as `.dark .vf-glass` and the lens's rule, so it stands after them
+    expect(GLASS_CSS.indexOf(`.vf-glass[${GLASS_CARRIED_ATTRIBUTE}] {`)).toBeGreaterThan(
+      GLASS_CSS.indexOf(`.vf-glass[${GLASS_LENS_ATTRIBUTE}] {`),
+    );
   });
 
   it("travels with its class: the module that defines GLASS_CLASS imports the sheet, and the leaf's index imports nothing", () => {
