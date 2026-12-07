@@ -15,8 +15,11 @@
  *     lens for good, until the next desk, which is asked again;
  *   EACH FRAME (`pieces`): every carried box read anew against the canvas, in the canvas's own CSS px through a recede's
  *     scale; one gone outside it let go in that call;
- *   THE HOLES: the three layers clipped while pieces are carried, a hole a piece, and not after;
- *   DETACHED: every wearer back to its lens, the door removed, the holes gone.
+ *   NOTHING OF THE PAGE UNDER A PIECE (LG-2b's second ruling, which took the holes out): an item the page's layers report
+ *     under a piece sends that piece alone to its lens — in the frame's own call when the piece came over it, in the task
+ *     of the report while the desk sleeps (the door woken) — and it is carried again only once clear for the wait, a
+ *     crossing back and forth inside it never flapping;
+ *   DETACHED: every wearer back to its lens, the door removed, the reports no longer heard, the wait's timer stopped.
  */
 import type { HostPassState, OverPassProgram } from "@vibecook/ice/desk";
 import {
@@ -31,6 +34,8 @@ import {
   type DeskGlass,
   type DeskGlassMountedDesk,
 } from "../src/field/desk/glass/desk-glass-carrier";
+import { createDeskGlassItems } from "../src/field/desk/glass/desk-glass-items";
+import { DESK_GLASS } from "../src/field/desk/glass/desk-glass-model";
 import type { DeskGlassPassSeams } from "../src/field/desk/glass/desk-glass-pass";
 
 /** The tokens as the root's cascade stands them by day (tokens.css), on each wearer's own style. */
@@ -220,14 +225,35 @@ function wearer(id: string, box: readonly [number, number, number, number]): HTM
   return element;
 }
 
-/** The three layers over the canvas. */
-function layers(): HTMLElement[] {
-  return ["vf-atwork", "vf-peers", "vf-pegboard"].map((name) => {
-    const layer = document.createElement("div");
-    layer.className = name;
-    document.body.append(layer);
-    return layer;
-  });
+/** A clock and its timers the row moves (`advance`), for the wait for a clear page. */
+function fakeClock() {
+  const clock = {
+    now: 0,
+    next: 1,
+    timers: new Map<number, { readonly at: number; readonly fn: () => void }>(),
+    setTimer(fn: () => void, ms: number): unknown {
+      const id = clock.next++;
+      clock.timers.set(id, { at: clock.now + ms, fn });
+      return id;
+    },
+    clearTimer(id: unknown): void {
+      clock.timers.delete(id as number);
+    },
+    /** Time moves to `to`; each timer due by then fires, in its order. */
+    advance(to: number): void {
+      for (;;) {
+        const due = [...clock.timers.entries()]
+          .filter(([, t]) => t.at <= to)
+          .sort((a, b) => a[1].at - b[1].at)[0];
+        if (due === undefined) break;
+        clock.timers.delete(due[0]);
+        clock.now = due[1].at;
+        due[1].fn();
+      }
+      clock.now = to;
+    },
+  };
+  return clock;
 }
 
 const carried = (element: HTMLElement): boolean => element.hasAttribute(GLASS_CARRIED_ATTRIBUTE);
@@ -269,7 +295,8 @@ function harness(opts: { cover?: boolean } = {}) {
     box.getAnimations = () => moving.get(box) ?? [];
     document.body.append(box);
   }
-  const layered = layers();
+  const items = createDeskGlassItems();
+  const clock = fakeClock();
   const glass: DeskGlass = createDeskGlass({
     document,
     current: () => world.current,
@@ -284,7 +311,10 @@ function harness(opts: { cover?: boolean } = {}) {
     },
     cover: () => cover,
     recedes: () => [scene, frameBox],
-    layers: () => layered,
+    items,
+    now: () => clock.now,
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
     program: (seams) => {
       world.pass = seams;
       return { name: "glass", create: async () => ({}) as never };
@@ -316,7 +346,8 @@ function harness(opts: { cover?: boolean } = {}) {
     scene,
     frameBox,
     moving,
-    layered,
+    items,
+    clock,
     attach,
     publish,
     viewTo,
@@ -591,36 +622,121 @@ describe("each frame: the carried boxes read anew, in the canvas's own CSS px", 
   });
 });
 
-describe("the holes: the layers over the canvas clipped while pieces are carried, and not after", () => {
-  it("cuts a hole a carried piece in each of the three layers, and takes the clip off with the last", () => {
+describe("nothing of the page under a piece: an item a layer reports there sends that piece to its lens", () => {
+  /** The at-work marks' layer, as the registry hears it. */
+  const MARKS = {};
+  /** A chip on the line's glass, and one well clear of every piece. */
+  const ON_LINE = { x: 600, y: 840, width: 80, height: 22 };
+  const CLEAR = { x: 700, y: 400, width: 80, height: 22 };
+
+  it("lets the piece that came over an item go in that frame's own call: it alone is not drawn, the others are", () => {
+    const h = carrying();
+    h.items.report(MARKS, [CLEAR]);
+    expect(h.frame()).toHaveLength(2);
+    // the line moved over the item between frames: this frame's call reads it there
+    boxes.set("line", [650, 380, 500, 52]);
+    const pieces = h.frame();
+    expect(pieces.map((p) => p.x)).toEqual([96]);
+    expect(onLens(h.line)).toBe(true);
+    expect(carried(h.circle)).toBe(true);
+    expect(h.glass.record().paged).toBe(1);
+  });
+
+  it("lets a carried piece go in the task of the report that put an item under it, and wakes a sleeping desk", () => {
     const h = carrying();
     h.frame();
-    const clip = h.layered.map((layer) => layer.style.getPropertyValue("clip-path"));
-    expect(new Set(clip).size).toBe(1);
-    expect(clip[0]).toMatch(
-      /^path\(evenodd, "M-1440 -900H2880V1800H-1440Z M496 828H944A26 26 0 0 1 970 854/u,
-    );
-    expect(clip[0]?.match(/M/gu)).toHaveLength(3);
-    // one let go: one hole
-    boxes.set("circle", [1420, 16, 40, 40]);
-    window.dispatchEvent(new Event("resize"));
-    expect(h.layered[0]?.style.getPropertyValue("clip-path").match(/M/gu)).toHaveLength(2);
-    // none carried: no clip
-    h.viewTo(false);
-    for (const layer of h.layered) expect(layer.style.getPropertyValue("clip-path")).toBe("");
-    expect(h.glass.record().holes).toBeNull();
+    const before = h.door.wakes;
+    h.items.report(MARKS, [ON_LINE]);
+    expect(onLens(h.line)).toBe(true);
+    expect(carried(h.circle)).toBe(true);
+    expect(h.door.wakes).toBe(before + 1);
+    expect(h.frame().map((p) => p.x)).toEqual([96]);
+    // a report that moves nothing under a carried piece wakes nothing
+    h.items.report(MARKS, [ON_LINE, CLEAR]);
+    h.items.report({}, [{ x: 0, y: 300, width: 10, height: 10 }]);
+    expect(h.door.wakes).toBe(before + 1);
+  });
+
+  it("counts an item inside the frost's reach round the piece as under it, and one past it as clear", () => {
+    const h = carrying();
+    h.frame();
+    const m = DESK_GLASS.margin;
+    h.items.report(MARKS, [{ x: 470 - m - 10, y: 840, width: 10, height: 22 }]);
+    expect(carried(h.line)).toBe(true);
+    h.items.report(MARKS, [{ x: 470 - m - 9, y: 840, width: 10, height: 22 }]);
+    expect(onLens(h.line)).toBe(true);
+  });
+
+  it("carries it again only once the page has been clear of it for the wait, and wakes the door then", () => {
+    const h = carrying();
+    h.frame();
+    h.clock.advance(1_000);
+    h.items.report(MARKS, [ON_LINE]);
+    expect(onLens(h.line)).toBe(true);
+    const before = h.door.wakes;
+    // the chip leaves at 1 100: the wait counts from then
+    h.clock.advance(1_100);
+    h.items.report(MARKS, [CLEAR]);
+    expect(onLens(h.line)).toBe(true);
+    expect(h.glass.record().paged).toBe(1);
+    h.clock.advance(1_100 + DESK_GLASS.clearMs - 1);
+    expect(onLens(h.line)).toBe(true);
+    h.clock.advance(1_100 + DESK_GLASS.clearMs);
+    expect(carried(h.line)).toBe(true);
+    expect(h.door.wakes).toBe(before + 1);
+    expect(h.glass.record().paged).toBe(0);
+    expect(h.frame().map((p) => p.x)).toEqual([470, 96]);
+  });
+
+  it("does not flap while a chip crosses the rim back and forth inside the wait", () => {
+    const h = carrying();
+    h.frame();
+    const before = h.door.wakes;
+    for (const [at, item] of [
+      [0, ON_LINE],
+      [50, CLEAR],
+      [100, ON_LINE],
+      [150, CLEAR],
+    ] as const) {
+      h.clock.advance(at);
+      h.items.report(MARKS, [item]);
+    }
+    h.clock.advance(150 + DESK_GLASS.clearMs - 1);
+    expect(onLens(h.line)).toBe(true);
+    // one let go, one carry: two wakes over the whole crossing
+    h.clock.advance(150 + DESK_GLASS.clearMs);
+    expect(carried(h.line)).toBe(true);
+    expect(h.door.wakes).toBe(before + 2);
+  });
+
+  it("holds a piece offered over an item on its lens from its offer, and takes it once the item is gone and the wait over", () => {
+    const h = carrying();
+    h.items.report(MARKS, [{ x: 250, y: 20, width: 40, height: 22 }]);
+    const pill = wearer("pill", [152, 16, 180, 40]);
+    expect(onLens(pill)).toBe(true);
+    h.items.clear(MARKS);
+    h.clock.advance(DESK_GLASS.clearMs);
+    expect(carried(pill)).toBe(true);
   });
 });
 
 describe("detached", () => {
-  it("lets every wearer go to its lens, removes the door, takes the holes off, and can be given again", () => {
+  it("lets every wearer go to its lens, removes the door, hears no report, stops the wait, and can be given again", () => {
     const h = carrying();
     h.frame();
+    // the line under a chip, then clear of it: its wait runs
+    const marks = {};
+    h.items.report(marks, [{ x: 600, y: 840, width: 80, height: 22 }]);
+    h.items.report(marks, []);
+    expect(h.clock.timers.size).toBe(1);
     undo?.();
     undo = null;
     expect([onLens(h.line), onLens(h.circle)]).toEqual([true, true]);
     expect(h.door.removed).toBe(true);
-    for (const layer of h.layered) expect(layer.style.getPropertyValue("clip-path")).toBe("");
+    expect(h.clock.timers.size).toBe(0);
+    const wakes = h.door.wakes;
+    h.items.report({}, [{ x: 96, y: 16, width: 40, height: 40 }]);
+    expect(h.door.wakes).toBe(wakes);
     // the kit holds no carrier now: another may be given
     const again = harness();
     again.attach();

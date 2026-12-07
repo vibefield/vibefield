@@ -1,18 +1,23 @@
 import type { DeskLayerHandle, HostPassDoor, OverPassProgram } from "@vibecook/ice/desk";
 import { type GlassCarrier, type GlassWearer, giveGlassCarrier } from "@vibefield/design-kit/glass";
+import { type DeskGlassItems, deskGlassItems } from "./desk-glass-items";
 import {
   DESK_GLASS,
+  DESK_GLASS_CLEAR,
   DESK_GLASS_RECEDES,
   type DeskGlassBox,
+  type DeskGlassClear,
   type DeskGlassFacts,
   type DeskGlassPiece,
   type DeskGlassTokens,
   type DeskGlassVerdict,
-  deskGlassHoles,
+  deskGlassClearOf,
   deskGlassInside,
   deskGlassRadiusOf,
   deskGlassRecedeAway,
+  deskGlassStepClear,
   deskGlassTokensOf,
+  deskGlassUnder,
   deskGlassVerdict,
 } from "./desk-glass-model";
 import { type DeskGlassPassSeams, deskGlassPass } from "./desk-glass-pass";
@@ -32,17 +37,21 @@ import { type DeskGlassPassSeams, deskGlassPass } from "./desk-glass-pass";
 //   already running when it is read, and again at each of that box's `transitionend` and `transitioncancel`); the desk
 //   mounted now is drawing (its
 //   layer's status) and the pass's door says `ready`; the piece's border box lies wholly inside the desk's canvas; the
-//   window does not ask for reduced transparency; and it is one of the first eight offered. A door that says `refused`,
+//   window does not ask for reduced transparency; nothing of the page stands under it (below); and it is one of the
+//   first eight offered. A door that says `refused`,
 //   `struck` or `ended` (a lost device ends it), or a desk that cannot draw: the lens for good, until the next desk.
 // THE DOOR is asked of a desk once a wearer is offered (never before: a desk with no glass on it carries no pass), and
 //   woken — the pass has no `due` — when a piece is taken or let go, when a carried piece's box may have moved (its
 //   ResizeObserver, a window's resize) or its tokens (a theme's turn), and for nothing else.
 // EACH FRAME the pass asks for the pieces (`pieces`): each carried piece's border box read NOW against the canvas's
-//   (a forced layout in the desk's own frame: the glass stands where the element stands in this frame), a piece no longer
-//   wholly inside let go in this task, and the holes written when the set or a box moved.
-// THE HOLES (rule 6): the page's layers over the canvas that follow things on the desk (the at-work marks', the peers',
-//   the pegboard's chrome: each the canvas's own box) would stand ON a carried piece's glass, so while pieces are
-//   carried each wears a clip with a hole in each piece's shape (`deskGlassHoles`), taken off with the last piece.
+//   (a forced layout in the desk's own frame: the glass stands where the element stands in this frame), and a piece no
+//   longer wholly inside, or with something of the page under it, let go in this task: the frame draws without it.
+// NOTHING OF THE PAGE UNDER A PIECE (LG-2b's ruling, 2026-12-06: no layer wears a standing clip, which is a mask worked
+//   every frame): the layers that place things over the canvas report the boxes of what they place to the window's
+//   registry (`desk-glass-items.ts`), and a piece whose box, grown by the atlas's margin, meets one wears its lens for as
+//   long as it does — let go in the frame's `prepare`, or in the task a report says so (the door woken, so a sleeping
+//   desk draws a frame without it) — and is carried again once nothing has stood under it for `DESK_GLASS.clearMs`
+//   (a timer reads the facts again then).
 // A RECEDE moves a piece against the canvas with no resize and the desk may sleep through it, so it is a fact of rule 3
 //   (above; LG-2b's ruling, 2026-12-06), never a wake: the pieces wear the lens through it.
 
@@ -63,8 +72,12 @@ export interface DeskGlassSeams {
   readonly cover?: () => Element | null;
   /** the boxes the field recedes — the scene and the frame's box, which carry `DESK_GLASS_RECEDES`; absent: none */
   readonly recedes?: () => Iterable<Element>;
-  /** the page's layers over the canvas that a carried piece's holes are cut in */
-  readonly layers?: () => Iterable<HTMLElement>;
+  /** what the page's layers place over the canvas (`deskGlassItems`, the window's; a test's own) */
+  readonly items?: Pick<DeskGlassItems, "boxes" | "subscribe">;
+  /** the clock and the timer the wait for a clear page runs on (a test's stand-ins; absent: the window's) */
+  readonly now?: () => number;
+  readonly setTimer?: (fn: () => void, ms: number) => unknown;
+  readonly clearTimer?: (timer: unknown) => void;
   /** the over pass over its seams (`deskGlassPass`; a test's stand-in) */
   readonly program?: (seams: DeskGlassPassSeams) => OverPassProgram;
 }
@@ -78,8 +91,8 @@ export interface DeskGlassRecord {
   readonly asked: number;
   /** the door's wakes asked */
   readonly wakes: number;
-  /** the clip the layers wear now, or null */
-  readonly holes: string | null;
+  /** the pieces held on their lens by the page now: something stands under each, or its wait is not over */
+  readonly paged: number;
 }
 
 export interface DeskGlass {
@@ -94,6 +107,10 @@ interface Held {
   carried: boolean;
   tokens: DeskGlassTokens | null;
   radius: number;
+  /** its box as last read (CSS px of the canvas), or null before one */
+  box: DeskGlassBox | null;
+  /** the page's fact at its last look */
+  clear: DeskGlassClear;
 }
 
 const REDUCED_TRANSPARENCY = "(prefers-reduced-transparency: reduce)";
@@ -119,8 +136,15 @@ export function createDeskGlass(seams: DeskGlassSeams): DeskGlass {
   let gaveUp = false;
   let cover: Element | null = null;
   let receding: readonly Element[] = [];
-  let holes: string | null = null;
   let verdict: DeskGlassVerdict = "lens";
+  const items = seams.items ?? deskGlassItems;
+  const clock = seams.now ?? (() => performance.now());
+  const setTimer = seams.setTimer ?? ((fn: () => void, ms: number): unknown => setTimeout(fn, ms));
+  const clearTimer =
+    seams.clearTimer ?? ((timer: unknown) => clearTimeout(timer as ReturnType<typeof setTimeout>));
+  /** the one timer that reads the facts again when a piece's wait ends, and when */
+  let waitTimer: unknown = null;
+  let waitAt = Number.POSITIVE_INFINITY;
   const counts = { asked: 0, wakes: 0 };
   const reduced = view?.matchMedia?.(REDUCED_TRANSPARENCY) ?? null;
   const sizes =
@@ -167,31 +191,33 @@ export function createDeskGlass(seams: DeskGlassSeams): DeskGlass {
     held.radius = style === undefined ? 0 : deskGlassRadiusOf(style.borderTopLeftRadius);
   };
 
-  /** The holes the layers wear for these pieces (none: the clip comes off), written when they changed. */
-  const writeHoles = (
-    pieces: readonly (DeskGlassBox & { readonly radius: number })[],
-    size: { readonly width: number; readonly height: number },
-  ): void => {
-    const next = deskGlassHoles(pieces, size);
-    if (next === holes) return;
-    holes = next;
-    for (const layer of seams.layers?.() ?? []) {
-      if (next === null) layer.style.removeProperty("clip-path");
-      else layer.style.setProperty("clip-path", next);
-    }
-  };
-  /** The holes for the pieces carried now, their boxes read now. */
-  const holesNow = (): void => {
-    const canvas = canvasFrame();
-    const carried = [...offered.values()].filter((held) => held.carried);
-    if (canvas === null || carried.length === 0) {
-      writeHoles([], { width: 0, height: 0 });
-      return;
-    }
-    writeHoles(
-      carried.map((held) => ({ ...boxOf(held.wearer.element, canvas), radius: held.radius })),
-      canvas,
+  /** The facts read again at `at`, when a piece's wait for a clear page ends: one timer, at the earliest asked. */
+  const askAgainAt = (at: number): void => {
+    if (at >= waitAt) return;
+    if (waitTimer !== null) clearTimer(waitTimer);
+    waitAt = at;
+    waitTimer = setTimer(
+      () => {
+        waitTimer = null;
+        waitAt = Number.POSITIVE_INFINITY;
+        sync();
+      },
+      Math.max(0, at - clock()),
     );
+  };
+  const stopWaiting = (): void => {
+    if (waitTimer !== null) clearTimer(waitTimer);
+    waitTimer = null;
+    waitAt = Number.POSITIVE_INFINITY;
+  };
+  /** The page's fact for a piece at this box now (`deskGlassUnder`, `deskGlassClearOf`): whether it may be carried;
+   * a wait not over asks for the facts again when it ends. */
+  const pageFree = (held: Held, box: DeskGlassBox, now: number): boolean => {
+    held.box = box;
+    held.clear = deskGlassStepClear(held.clear, deskGlassUnder(box, items.boxes()), now);
+    const { free, askAt } = deskGlassClearOf(held.clear, now);
+    if (askAt !== null) askAgainAt(askAt);
+    return free;
   };
 
   const carry = (held: Held): boolean => {
@@ -287,7 +313,7 @@ export function createDeskGlass(seams: DeskGlassSeams): DeskGlass {
     reducedTransparency: reduced?.matches === true,
   });
 
-  /** Every fact read again: each offered wearer carried or let go, the door asked or woken, the holes written. */
+  /** Every fact read again: each offered wearer carried or let go, the door asked or woken. */
   const sync = (): void => {
     if (!attached || quiet) return;
     followDesk();
@@ -301,13 +327,17 @@ export function createDeskGlass(seams: DeskGlassSeams): DeskGlass {
     verdict = gaveUp ? "never" : deskGlassVerdict(facts());
     if (verdict === "never") gaveUp = true;
     const canvas = verdict === "carry" ? canvasFrame() : null;
+    const now = clock();
     let changed = false;
     let carried = 0;
     for (const held of offered.values()) {
+      const box = canvas === null ? null : boxOf(held.wearer.element, canvas);
       const wanted =
+        box !== null &&
         canvas !== null &&
         carried < DESK_GLASS.most &&
-        deskGlassInside(boxOf(held.wearer.element, canvas), canvas);
+        deskGlassInside(box, canvas) &&
+        pageFree(held, box, now);
       if (wanted) {
         const was = held.carried;
         // a piece whose tokens cannot be read stays on the lens
@@ -319,11 +349,23 @@ export function createDeskGlass(seams: DeskGlassSeams): DeskGlass {
         changed = true;
       }
     }
-    // a piece taken or let go: the holes follow, and the frame
-    if (changed) {
-      holesNow();
-      wake();
+    // a piece taken or let go: a frame
+    if (changed) wake();
+  };
+
+  /** A report changed what the page places (`items`): each piece's fact at its last box; a carried piece something now
+   * stands under let go in this task, and the door woken so a sleeping desk draws without it; one the page left
+   * waits (`pageFree` asks for the facts again when the wait ends). Reads no layout. */
+  const itemsMoved = (): void => {
+    if (!attached || quiet) return;
+    const now = clock();
+    let letGo = false;
+    for (const held of offered.values()) {
+      if (held.box === null || pageFree(held, held.box, now) || !held.carried) continue;
+      release(held);
+      letGo = true;
     }
+    if (letGo) wake();
   };
 
   /** Some carried piece's box may have moved (its ResizeObserver, the window's resize): read again, and a frame. */
@@ -332,39 +374,51 @@ export function createDeskGlass(seams: DeskGlassSeams): DeskGlass {
     if ([...offered.values()].some((held) => held.carried)) wake();
   };
 
-  /** The pass's question each frame: the carried pieces where they stand now; one no longer inside let go. */
+  /** The pass's question each frame: the carried pieces where they stand now; one no longer inside, or with something
+   * of the page under it, let go. */
   function piecesNow(
     frame: Parameters<DeskGlassPassSeams["pieces"]>[0],
   ): readonly DeskGlassPiece[] {
     const canvas = canvasFrame();
+    const now = clock();
     const pieces: DeskGlassPiece[] = [];
     for (const held of offered.values()) {
       if (!held.carried) continue;
       const box = canvas === null ? null : boxOf(held.wearer.element, canvas);
       // let go here, it wears its lens from this task: this frame draws without it, and asks no other
-      if (box === null || held.tokens === null || !deskGlassInside(box, frame.view)) {
+      if (
+        box === null ||
+        held.tokens === null ||
+        !deskGlassInside(box, frame.view) ||
+        !pageFree(held, box, now)
+      ) {
         release(held);
         continue;
       }
       pieces.push({ ...box, radius: held.radius, tokens: held.tokens });
     }
-    writeHoles(pieces, frame.view);
     return pieces;
   }
 
   const carrier: GlassCarrier = {
     offer(wearer) {
-      const held: Held = { wearer, carried: false, tokens: null, radius: 0 };
+      const held: Held = {
+        wearer,
+        carried: false,
+        tokens: null,
+        radius: 0,
+        box: null,
+        clear: DESK_GLASS_CLEAR,
+      };
       offered.set(wearer.element, held);
       sync();
       return () => {
         if (offered.get(wearer.element) !== held) return;
         offered.delete(wearer.element);
-        // the wearer leaves the carried state itself; the frame and the holes follow
+        // the wearer leaves the carried state itself; the frame follows
         if (!held.carried) return;
         held.carried = false;
         sizes?.unobserve(wearer.element);
-        holesNow();
         wake();
       };
     },
@@ -389,6 +443,7 @@ export function createDeskGlass(seams: DeskGlassSeams): DeskGlass {
       reduced?.addEventListener("change", onReduced);
       const onResize = (): void => moved();
       view?.addEventListener("resize", onResize);
+      const offItems = items.subscribe(itemsMoved);
       // the wearers standing now are offered as one, then the facts read once
       quiet = true;
       const takeAway = giveGlassCarrier(document, carrier);
@@ -397,6 +452,8 @@ export function createDeskGlass(seams: DeskGlassSeams): DeskGlass {
       return () => {
         offDesk();
         offView();
+        offItems();
+        stopWaiting();
         reduced?.removeEventListener("change", onReduced);
         view?.removeEventListener("resize", onResize);
         // every wearer back to its lens, in this task, and forgotten
@@ -406,7 +463,6 @@ export function createDeskGlass(seams: DeskGlassSeams): DeskGlass {
         }
         takeAway();
         offered.clear();
-        writeHoles([], { width: 0, height: 0 });
         covers.stop();
         recedes.stop();
         cover = null;
@@ -422,7 +478,8 @@ export function createDeskGlass(seams: DeskGlassSeams): DeskGlass {
       verdict,
       asked: counts.asked,
       wakes: counts.wakes,
-      holes,
+      paged: [...offered.values()].filter((held) => !deskGlassClearOf(held.clear, clock()).free)
+        .length,
     }),
   };
 }

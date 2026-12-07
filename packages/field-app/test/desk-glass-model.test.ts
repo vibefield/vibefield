@@ -8,9 +8,10 @@
  *     atlas, on shelves when the pieces are wide;
  *   THE BLOCK for one, four and eight pieces at a dpr of 1 and of 2: the view, the atlas, the count, and each piece's box,
  *     cell, shape, tone, guard, tint and shadows where the shader reads them; a ninth left out;
- *   THE HOLES for a circle, a pill, two pieces and none;
  *   RULE 3 over each of its facts, and a box inside the canvas; its recede fact (LG-2b's ruling) over each stamp the field
- *     sets on the scene and the frame's box, and their own transitions.
+ *     sets on the scene and the frame's box, and their own transitions; its page fact (LG-2b's second ruling, which took
+ *     the holes out): an item of the page under a piece, its box grown by the atlas's margin, and the wait once it is
+ *     clear.
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -18,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   DESK_GLASS,
+  DESK_GLASS_CLEAR,
   DESK_GLASS_FLOATS,
   DESK_GLASS_HEAD,
   DESK_GLASS_PIECE,
@@ -27,13 +29,15 @@ import {
   type DeskGlassPiece,
   type DeskGlassTokens,
   deskGlassCells,
-  deskGlassHoles,
+  deskGlassClearOf,
   deskGlassInside,
   deskGlassRadiusOf,
   deskGlassReach,
   deskGlassRecedeAway,
   deskGlassShadowsOf,
+  deskGlassStepClear,
   deskGlassTokensOf,
+  deskGlassUnder,
   deskGlassVerdict,
   packDeskGlass,
 } from "../src/field/desk/glass/desk-glass-model";
@@ -319,40 +323,6 @@ describe("the block the shader reads", () => {
   });
 });
 
-describe("the holes the page's layers wear over the carried pieces (even-odd: a hole a piece)", () => {
-  const SIZE = { width: 1440, height: 900 } as const;
-  const OUTER = "M-1440 -900H2880V1800H-1440Z";
-
-  it("cuts a circle as four quarter arcs", () => {
-    expect(deskGlassHoles([{ x: 96, y: 16, width: 40, height: 40, radius: 20 }], SIZE)).toBe(
-      `path(evenodd, "${OUTER} M116 16H116A20 20 0 0 1 136 36V36A20 20 0 0 1 116 56H116A20 20 0 0 1 96 36V36A20 20 0 0 1 116 16Z")`,
-    );
-  });
-
-  it("cuts a pill as two half rounds joined by its sides", () => {
-    expect(deskGlassHoles([{ x: 152, y: 16, width: 180, height: 40, radius: 20 }], SIZE)).toBe(
-      `path(evenodd, "${OUTER} M172 16H312A20 20 0 0 1 332 36V36A20 20 0 0 1 312 56H172A20 20 0 0 1 152 36V36A20 20 0 0 1 172 16Z")`,
-    );
-  });
-
-  it("cuts one hole for each of two pieces, a corner larger than the box held to its half", () => {
-    const holes = deskGlassHoles(
-      [
-        { x: 470.5, y: 828.25, width: 500, height: 52, radius: 26 },
-        { x: 10, y: 10, width: 30, height: 10, radius: 99 },
-      ],
-      SIZE,
-    );
-    expect(holes).toBe(
-      `path(evenodd, "${OUTER} M496.5 828.25H944.5A26 26 0 0 1 970.5 854.25V854.25A26 26 0 0 1 944.5 880.25H496.5A26 26 0 0 1 470.5 854.25V854.25A26 26 0 0 1 496.5 828.25Z M15 10H35A5 5 0 0 1 40 15V15A5 5 0 0 1 35 20H15A5 5 0 0 1 10 15V15A5 5 0 0 1 15 10Z")`,
-    );
-  });
-
-  it("is none with no piece: the clip comes off", () => {
-    expect(deskGlassHoles([], SIZE)).toBeNull();
-  });
-});
-
 describe("rule 3: when a piece is carried (DESIGN.md §5 'When a piece wears it')", () => {
   const ALL: DeskGlassFacts = {
     canvasShown: true,
@@ -446,5 +416,68 @@ describe("rule 3: when a piece is carried (DESIGN.md §5 'When a piece wears it'
     ]) {
       expect(deskGlassInside(box, canvas), JSON.stringify(box)).toBe(false);
     }
+  });
+
+  it("holds a piece off while an item of the page stands under it, its box grown by the atlas's margin", () => {
+    const piece = { x: 470, y: 828, width: 500, height: 52 };
+    const m = DESK_GLASS.margin;
+    expect(m).toBe(16);
+    expect(deskGlassUnder(piece, [])).toBe(false);
+    // a chip on the glass, one touching its rim, one inside the margin on each side: under
+    for (const item of [
+      { x: 600, y: 840, width: 80, height: 22 },
+      { x: 400, y: 840, width: 70, height: 22 },
+      { x: 470 - m - 10 + 0.5, y: 840, width: 10, height: 22 },
+      { x: 970 + m - 0.5, y: 840, width: 10, height: 22 },
+      { x: 600, y: 828 - m - 22 + 0.5, width: 80, height: 22 },
+      { x: 600, y: 880 + m - 0.5, width: 80, height: 22 },
+    ]) {
+      expect(deskGlassUnder(piece, [item]), JSON.stringify(item)).toBe(true);
+    }
+    // just past the margin, or an empty box: clear
+    for (const item of [
+      { x: 470 - m - 10, y: 840, width: 10, height: 22 },
+      { x: 970 + m, y: 840, width: 10, height: 22 },
+      { x: 600, y: 828 - m - 22, width: 80, height: 22 },
+      { x: 600, y: 880 + m, width: 80, height: 22 },
+      { x: 600, y: 840, width: 0, height: 22 },
+    ]) {
+      expect(deskGlassUnder(piece, [item]), JSON.stringify(item)).toBe(false);
+    }
+    // any one item of several is enough
+    expect(
+      deskGlassUnder(piece, [
+        { x: 0, y: 0, width: 10, height: 10 },
+        { x: 960, y: 870, width: 30, height: 30 },
+      ]),
+    ).toBe(true);
+    // a grow of nothing is the piece's own box
+    expect(deskGlassUnder(piece, [{ x: 460, y: 840, width: 10, height: 22 }], 0)).toBe(false);
+  });
+
+  it("carries a piece again only once nothing has stood under it for the wait, counted from when it left", () => {
+    const wait = DESK_GLASS.clearMs;
+    expect(wait).toBe(250);
+    // never under: free at once
+    expect(deskGlassClearOf(DESK_GLASS_CLEAR, 0)).toEqual({ free: true, askAt: null });
+    expect(deskGlassStepClear(DESK_GLASS_CLEAR, false, 1_000)).toBe(DESK_GLASS_CLEAR);
+    // under: held, no time to ask again (a report asks)
+    const under = deskGlassStepClear(DESK_GLASS_CLEAR, true, 1_000);
+    expect(under).toEqual({ under: true, metAt: 1_000 });
+    expect(deskGlassClearOf(under, 5_000)).toEqual({ free: false, askAt: null });
+    // still under later: the time moves with it
+    const still = deskGlassStepClear(under, true, 1_400);
+    expect(still).toEqual({ under: true, metAt: 1_400 });
+    // left at 1 500: the wait counts from then, never from the last sighting under
+    const left = deskGlassStepClear(still, false, 1_500);
+    expect(left).toEqual({ under: false, metAt: 1_500 });
+    expect(deskGlassClearOf(left, 1_500)).toEqual({ free: false, askAt: 1_500 + wait });
+    expect(deskGlassClearOf(left, 1_500 + wait - 1)).toEqual({ free: false, askAt: 1_500 + wait });
+    // looked at again while clear: the date is kept
+    expect(deskGlassStepClear(left, false, 1_600)).toBe(left);
+    expect(deskGlassClearOf(left, 1_500 + wait)).toEqual({ free: true, askAt: null });
+    // back under within the wait: held again, and the wait starts over when it leaves again
+    const back = deskGlassStepClear(deskGlassStepClear(left, true, 1_600), false, 1_700);
+    expect(deskGlassClearOf(back, 1_500 + wait)).toEqual({ free: false, askAt: 1_700 + wait });
   });
 });

@@ -1,7 +1,6 @@
 import { Camera, type CanvasEngine } from "@vibecook/ice";
 import { SparkFaceRenderer } from "@vibefield/design-kit/spark-face";
 import { type ReactElement, useCallback, useEffect } from "react";
-import { DESK_GLASS_LAYERS } from "../field/desk/glass/DeskGlassInTheFrame";
 import { createDeskGlass } from "../field/desk/glass/desk-glass-carrier";
 import { type AtWorkDeskCounts, AtWorkDeskScene } from "./AtWorkPreview";
 import { ChatPreview } from "./ChatPreview";
@@ -195,7 +194,6 @@ function GlassScene({ ask }: { ask: GpuLabAsk }): ReactElement {
               document,
               current: () => desk,
               subscribe: () => () => undefined,
-              layers: () => document.querySelectorAll<HTMLElement>(DESK_GLASS_LAYERS),
             }).attach()
           : by === "seam"
             ? seamAlone(desk)

@@ -5,8 +5,8 @@ import { colourOf } from "../../../frame/cards/press/press-colours";
 
 // THE GLASS IN THE DESK'S FRAME, ITS PURE PARTS (LG-2b, 2026-12-06; DESIGN.md §5 "The glass in the desk's frame"). What
 // the pass and the carrier decide without a device or a document, so rows can hold each: the tokens a piece is read in
-// (the lens's own, off the piece), the atlas's cells, the block the shader reads, the holes the page's layers wear over
-// the pieces, and when a piece is carried at all.
+// (the lens's own, off the piece), the atlas's cells, the block the shader reads, and when a piece is carried at all —
+// its facts, the page's items under it among them.
 
 /** LG-2b (2026-12-06): the pass's own numbers. */
 export const DESK_GLASS = {
@@ -28,6 +28,11 @@ export const DESK_GLASS = {
   grain: 64,
   /** the layers of the piece's shadow the shader draws (`--vf-glass-shadow` has three) */
   shadows: 4,
+  /** how long a piece stays on its lens once nothing of the page stands under it any more, ms (LG-2b's ruling of
+   * 2026-12-06): fifteen frames at 60 a second — a mark's chip grazing a piece's rim under a pan leaves and comes back
+   * within a few frames, and each crossing back to the frame costs a lens let go and a desk frame, so it does not flap;
+   * short enough that a piece is back in the frame (the cheaper glass) a quarter second after the page clears it */
+  clearMs: 250,
 } as const;
 
 /** The floats of the block's head (the view, the atlas, the count) and of each piece. */
@@ -336,43 +341,6 @@ export function packDeskGlass(
   return out;
 }
 
-// ———————————————————————————————————————————————————————————————— the holes
-
-/** Numbers written short for a path: two places at most. */
-const n = (value: number): string => String(Math.round(value * 100) / 100);
-
-/** One piece's rounded box as a closed subpath, clockwise from the top of its left corner. PURE. */
-function roundBox(piece: DeskGlassBox & { readonly radius: number }): string {
-  const { x, y, width: w, height: h } = piece;
-  const r = cornerOf(piece);
-  const arc = (toX: number, toY: number): string => `A${n(r)} ${n(r)} 0 0 1 ${n(toX)} ${n(toY)}`;
-  return [
-    `M${n(x + r)} ${n(y)}`,
-    `H${n(x + w - r)}`,
-    arc(x + w, y + r),
-    `V${n(y + h - r)}`,
-    arc(x + w - r, y + h),
-    `H${n(x + r)}`,
-    arc(x, y + h - r),
-    `V${n(y + r)}`,
-    arc(x + r, y),
-    "Z",
-  ].join("");
-}
-
-/** The clip a page layer the canvas's size wears while pieces are carried: everything, less a hole in each piece's
- * shape (even-odd), its outer edge a canvas's width and height past each side, so nothing the layer draws past its box
- * is clipped by it. None with no piece: the clip comes off. PURE. */
-export function deskGlassHoles(
-  pieces: readonly (DeskGlassBox & { readonly radius: number })[],
-  size: { readonly width: number; readonly height: number },
-): string | null {
-  if (pieces.length === 0) return null;
-  const { width: w, height: h } = size;
-  const outer = `M${n(-w)} ${n(-h)}H${n(2 * w)}V${n(2 * h)}H${n(-w)}Z`;
-  return `path(evenodd, "${[outer, ...pieces.map(roundBox)].join(" ")}")`;
-}
-
 // ———————————————————————————————————————————————————————————————— when a piece is carried
 
 /** The stamps the field sets on the scene (`.field-scene`) and the frame's box (`.field-recede`) that recede one of them
@@ -435,6 +403,59 @@ export function deskGlassVerdict(facts: DeskGlassFacts): DeskGlassVerdict {
   }
   if (desk !== "ready" && desk !== "degraded") return "lens";
   return door === "ready" ? "carry" : "lens";
+}
+
+/** Something the page's layers placed over the canvas stands under the piece: its box, grown by the atlas's margin
+ * (the frost's reach past the farthest read), meets a reported item's box. PURE. */
+export function deskGlassUnder(
+  box: DeskGlassBox,
+  items: readonly DeskGlassBox[],
+  grow: number = DESK_GLASS.margin,
+): boolean {
+  const x0 = box.x - grow;
+  const y0 = box.y - grow;
+  const x1 = box.x + box.width + grow;
+  const y1 = box.y + box.height + grow;
+  for (const item of items) {
+    if (item.width <= 0 || item.height <= 0) continue;
+    if (item.x < x1 && item.x + item.width > x0 && item.y < y1 && item.y + item.height > y0)
+      return true;
+  }
+  return false;
+}
+
+/** One piece's page fact as last looked at: whether the page stood under it then, and the last time it was seen under
+ * (or seen clear for the first time after). */
+export interface DeskGlassClear {
+  readonly under: boolean;
+  readonly metAt: number;
+}
+
+/** A piece never yet under the page: clear since ever. */
+export const DESK_GLASS_CLEAR: DeskGlassClear = { under: false, metAt: Number.NEGATIVE_INFINITY };
+
+/** A look at a piece at `now`: under the page now (`deskGlassUnder`) or not. Under: the time is kept; clear after being
+ * under: the clearing is dated now, so the wait counts from when it left, never from a stale sighting. PURE. */
+export function deskGlassStepClear(
+  was: DeskGlassClear,
+  under: boolean,
+  now: number,
+): DeskGlassClear {
+  if (under) return { under: true, metAt: now };
+  if (was.under) return { under: false, metAt: now };
+  return was;
+}
+
+/** Rule 3's page fact for a piece (LG-2b's ruling): nothing of the page under it, and nothing for `DESK_GLASS.clearMs`.
+ * `askAt` is when it may be carried, while it waits; null when it is free now, or under the page (a report asks
+ * again). PURE. */
+export function deskGlassClearOf(
+  clear: DeskGlassClear,
+  now: number,
+): { readonly free: boolean; readonly askAt: number | null } {
+  if (clear.under) return { free: false, askAt: null };
+  const at = clear.metAt + DESK_GLASS.clearMs;
+  return now >= at ? { free: true, askAt: null } : { free: false, askAt: at };
 }
 
 /** A piece's border box lies wholly inside the desk's canvas. PURE. */

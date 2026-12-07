@@ -7,12 +7,8 @@ import { createDeskGlass } from "./desk-glass-carrier";
 // `<Desk>`'s child in the Canvas stage, beside the at-work marks and the peers, it gives the document the glass's one
 // carrier (`desk-glass-carrier.ts`) for as long as the stage stands, over the product's own facts: the desk the stage
 // publishes (the desk door), the window's view (the frame's view store), the cover's element, the boxes the field
-// recedes, and the page's layers over the canvas that follow things on the desk. It draws nothing of its own.
-
-/** The page's layers over the desk's canvas that follow things on it (DESIGN.md §5 "What lies under a piece"): the
- * at-work marks' (at-work.css), the peers' (peers.css) and the pegboard's chrome (pegboard.css) — each `position:
- * absolute; inset: 0` in a box the canvas's own size. A carried piece's hole is cut in each. */
-export const DESK_GLASS_LAYERS = ".vf-atwork, .vf-peers, .vf-pegboard";
+// recedes, and what the page's layers report placing over the canvas (the window's registry, the carrier's default).
+// It draws nothing of its own.
 
 /** The cover the covered views live in (view-frame.css; ViewCover.tsx stamps its `data-cover`). */
 const COVER = ".vf-cover";
@@ -32,7 +28,6 @@ export function DeskGlassInTheFrame(): null {
         subscribeView: subscribeActiveView,
         cover: () => document.querySelector(COVER),
         recedes: () => document.querySelectorAll(RECEDES),
-        layers: () => document.querySelectorAll<HTMLElement>(DESK_GLASS_LAYERS),
       }).attach(),
     [],
   );
