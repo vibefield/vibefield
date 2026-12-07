@@ -61,8 +61,10 @@ export const GUARD_STRENGTH = 0.85;
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-/** A colour's luminance, as the saturation's matrix weighs it (the CSS filter's Rec. 709 weights). */
-const LUMINANCE = [0.213, 0.715, 0.072] as const;
+/** A colour's luminance, as the saturation's matrix weighs it (the CSS filter's Rec. 709 weights); the guard and the
+ * colour weigh by these, in the lens and in the desk's frame (LG-2b). */
+export const GLASS_LUMINANCE = [0.213, 0.715, 0.072] as const;
+const LUMINANCE = GLASS_LUMINANCE;
 
 interface Kept<T> {
   readonly made: T;

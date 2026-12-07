@@ -158,6 +158,24 @@ const smoothstep = (from: number, to: number, value: number): number => {
   return t * t * (3 - 2 * t);
 };
 
+/** The rim's light's own numbers (DESIGN.md §5 "The light"), named so the desk's frame draws the same light from them
+ * (LG-2b, 2026-12-06: its WGSL is written from these): how sharply the rim's facing gathers the light toward the lamp
+ * and away from it, the share away, the hairline's width (CSS px), the glow's and the shade's reach (shares of the
+ * bezel), their weights, and the faint even line under them. */
+export const GLASS_RIM = {
+  toward: 2.2,
+  away: 2.6,
+  awayShare: 0.55,
+  line: 1.5,
+  lineWeight: 0.95,
+  glowReach: 0.45,
+  glowWeight: 0.3,
+  even: 0.22,
+  shadeReach: 0.9,
+  shadeBase: 0.45,
+  shadeAway: 0.55,
+} as const;
+
 /** The rim's light at `depth` px in from the rim, where the rim's outward normal is (nx, ny): how lit (0…1) and how
  * shaded (0…1). A highlight where the rim faces the lamp and one 55% as strong where it faces away, each a hairline
  * at the very rim with a soft glow inside it across 45% of the bezel; under them a faint even line; and a soft inner
@@ -169,15 +187,17 @@ export function rimLight(
   bezel: number,
   strengths: LightStrengths,
 ): { readonly lit: number; readonly shaded: number } {
+  const R = GLASS_RIM;
   const facing = nx * GLASS_LAMP.x + ny * GLASS_LAMP.y;
-  const toward = Math.max(facing, 0) ** 2.2;
-  const away = Math.max(-facing, 0) ** 2.6;
-  const line = 1 - smoothstep(0, 1.5, depth);
-  const glow = bezel > 0 ? (1 - clamp01(depth / (bezel * 0.45))) ** 2 : 0;
+  const toward = Math.max(facing, 0) ** R.toward;
+  const away = Math.max(-facing, 0) ** R.away;
+  const line = 1 - smoothstep(0, R.line, depth);
+  const glow = bezel > 0 ? (1 - clamp01(depth / (bezel * R.glowReach))) ** 2 : 0;
   const lit =
-    strengths.highlight * ((toward + 0.55 * away) * (0.95 * line + 0.3 * glow) + 0.22 * line);
-  const wide = bezel > 0 ? (1 - clamp01(depth / (bezel * 0.9))) ** 2 : 0;
-  const shaded = strengths.shade * wide * (0.45 + 0.55 * Math.max(-facing, 0));
+    strengths.highlight *
+    ((toward + R.awayShare * away) * (R.lineWeight * line + R.glowWeight * glow) + R.even * line);
+  const wide = bezel > 0 ? (1 - clamp01(depth / (bezel * R.shadeReach))) ** 2 : 0;
+  const shaded = strengths.shade * wide * (R.shadeBase + R.shadeAway * Math.max(-facing, 0));
   return { lit: clamp01(lit), shaded: clamp01(shaded) };
 }
 

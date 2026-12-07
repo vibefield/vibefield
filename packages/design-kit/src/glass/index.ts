@@ -15,6 +15,7 @@ export {
   bezelOf,
   GLASS_INDEX,
   GLASS_LAMP,
+  GLASS_RIM,
   LENS_DENSITY,
   LENS_FLAT,
   type LensMap,
@@ -31,6 +32,7 @@ export {
 export {
   acquireLens,
   acquireLight,
+  GLASS_LUMINANCE,
   GUARD_STRENGTH,
   LENS_SVG_CLASS,
   type LensHandle,
