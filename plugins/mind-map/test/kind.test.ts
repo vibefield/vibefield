@@ -1,7 +1,3 @@
-import { execFile } from "node:child_process";
-import { createRequire } from "node:module";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   DEFAULT_GRID,
   type Entity,
@@ -23,7 +19,9 @@ import { type MindMapPalette, mapLook } from "../src/theme";
 // and `vibefield-plugin check` run, with no GPU and no DOM: the map's code half against its durable half — its
 // declaration, its program (`create` on a recording device: its WGSL arrives as text and READS, never compiled), every
 // state in playground/states.ts in every mode the kind declares at every zoom the desk's LOD names, and its dispose.
-// Then what the harness cannot know: where the sheet lies, what a press picks, and its stills on Dawn.
+// Then what the harness cannot know: where the sheet lies and what a press picks. Its STILLS — each state compiled and
+// drawn on Dawn, held to test/still.golden.json — are the playground's (`pnpm still`, its still.dawn.test.ts): a golden
+// is Dawn's bytes on the host that blessed it, so they stay out of this suite, which every host runs.
 
 const row = manifest.contributes?.objects?.[0];
 if (row === undefined) throw new Error("the manifest declares no object");
@@ -116,9 +114,11 @@ describe("the mind map's kind, judged by the kind-conformance harness", () => {
     expect(small.scale).toBe(0.5);
   });
 
-  it("its reach covers its shadow and the paper grown under the pen before its size lands", () => {
+  it("its reach is its shadow's and no more: the widest kind's reach pads every pick on the desk", () => {
     expect(mindMapKind().reach).toBe(sheetReach());
-    expect(sheetReach()).toBeGreaterThan(SHEET.overhang);
+    // the shadow at full lift, in the range the desk's other papers reach
+    expect(sheetReach()).toBeGreaterThan(SHEET.shadow.sigma);
+    expect(sheetReach()).toBeLessThan(120);
   });
 
   it("needs the host's pens: a palette that names none is said, never drawn in a made-up ink", () => {
@@ -126,60 +126,4 @@ describe("the mind map's kind, judged by the kind-conformance harness", () => {
     const ctx = at({}, { look: mapLook({} as MindMapPalette) });
     expect(() => kind.record(kind.resolve(ctx), ctx)).toThrow("the palette names no `pens`");
   });
-
-  // Its STILL — `plugin-playground <this directory> --still`, the kit's own Dawn (Node's WebGPU), with no window: each
-  // state above drawn as ONE object on a bare mat, by day and by night — its WGSL COMPILED on a real device, drawn at all,
-  // nothing past its `reach`, the same bytes twice — and held to this plugin's golden, test/still.golden.json. A golden is
-  // Dawn's bytes on the host that blessed it: another machine re-blesses locally and never commits over it.
-  it("its STILL — each state drawn on Dawn by day and by night: compiled, drawn, inside its reach, steady", async () => {
-    const plugin = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-    const playground = createRequire(import.meta.url).resolve("@vibefield/plugin-playground/bin");
-    const ran = await new Promise<{ code: number; stdout: string; stderr: string }>((done) => {
-      execFile(
-        process.execPath,
-        [playground, plugin, "--still", "--json"],
-        { maxBuffer: 64 * 1024 * 1024 },
-        (error, stdout, stderr) =>
-          done({
-            code: error === null ? 0 : Number((error as { code?: unknown }).code ?? 1),
-            stdout,
-            stderr,
-          }),
-      );
-    });
-    const rows = ran.stdout
-      .trim()
-      .split("\n")
-      .filter((line) => line.startsWith("{"))
-      .map(
-        (line) =>
-          JSON.parse(line) as {
-            kind: string;
-            status?: string;
-            code?: string;
-            state?: string;
-            theme?: string;
-            detail?: string;
-          },
-      );
-    const stills = rows.filter((r) => r.kind === "still");
-    expect(
-      stills
-        .filter((s) => s.status === "refused")
-        .map((s) => `${s.state} · ${s.theme}: ${s.code} — ${s.detail}`),
-    ).toEqual([]);
-    expect(stills.map((s) => `${s.state} · ${s.theme}`)).toEqual([
-      "default · day",
-      "tree · day",
-      "web · day",
-      "ink · day",
-      "folded · day",
-      "default · night",
-      "tree · night",
-      "web · night",
-      "ink · night",
-      "folded · night",
-    ]);
-    expect(ran.code, ran.stderr).toBe(0);
-  }, 240_000);
 });

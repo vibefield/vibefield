@@ -717,6 +717,17 @@
       "bytes": 58008,
       "installedBytes": 61440
     },
+    "plugins/mind-map": {
+      "name": "@vibefield/plugin-mind-map",
+      "files": {
+        "dist/renderer.js": {
+          "count": 1,
+          "bytes": [222828]
+        }
+      },
+      "bytes": 222828,
+      "installedBytes": 225280
+    },
     "plugins/simulator": {
       "name": "@vibefield/plugin-simulator",
       "files": {
@@ -730,8 +741,8 @@
     }
   },
   "totals": {
-    "files": 178,
-    "bytes": 65733595,
-    "installedBytes": 66121728
+    "files": 179,
+    "bytes": 65956423,
+    "installedBytes": 66347008
   }
 }

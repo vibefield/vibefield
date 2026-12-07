@@ -19,6 +19,10 @@
 //    blessed once by the named flag — its dress AND its writing (DK-17b; ICE I35): a still lends the desk's hand
 //    (`TEXT_RASTER`, the product's faces on a Node canvas) and the pad reads it, so `written` and `long` carry their
 //    comments, each inside the pad's own box;
+//  - the mind map (plugins/mind-map — WW-1, 2026-12-06): held to ITS golden over its five playground states, blessed once
+//    by the named flag — a still lends the desk's text raster and no hand's face, so every idea goes the raster's road:
+//    the written states differ from the blank sheet and from each other (a tree is not a web, one ink is not a colour
+//    a branch, a fold is not the whole);
 //  - the browser pane (plugins/browser-pane — PORTALS' first kind, PT-1): held to ITS golden over its seven playground states (PT-2's
 //    `live` a web page's face, filled by `stillLive` over the pane's own playground/live.ts — one that READS what was lent; WO-5's
 //    `covered` a pane on a desktop it does not live on, lent the desk's homes, and BP-S5a's `badge` a pane in a browser
@@ -59,6 +63,7 @@ const FIXTURE = join(HERE, "fixtures", "still-kinds");
 const CLOCK = join(REPO, "examples", "plugins", "desk-clock");
 const PAD = join(REPO, "plugins", "comment-pad");
 const PANE = join(REPO, "plugins", "browser-pane");
+const MAP = join(REPO, "plugins", "mind-map");
 const SIMULATOR = join(REPO, "plugins", "simulator");
 
 interface Ran {
@@ -326,6 +331,43 @@ describe("the desk clock — ICE's kind as VibeField's plugin", () => {
     } finally {
       await gpu.destroy();
     }
+  });
+});
+
+describe("the mind map — ideas in the desk's hand on one sheet (WW-1)", () => {
+  let ran: Ran;
+  beforeAll(async () => {
+    ran = await still(MAP);
+  });
+
+  it("is held to its golden: its five playground states by day and by night, blessed once by the named flag", () => {
+    expect(ran.code).toBe(0);
+    expect(ran.stills.map((s) => `${s.state} · ${s.theme}: ${s.code}`)).toEqual([
+      "default · day: ok",
+      "tree · day: ok",
+      "web · day: ok",
+      "ink · day: ok",
+      "folded · day: ok",
+      "default · night: ok",
+      "tree · night: ok",
+      "web · night: ok",
+      "ink · night: ok",
+      "folded · night: ok",
+    ]);
+  });
+
+  it("draws its paper AND its ideas: it reads the text raster a still lends, so each state is its own", () => {
+    const sha = (state: string, theme: string) =>
+      ran.stills.find((s) => s.state === state && s.theme === theme)?.sha256;
+    for (const theme of ["day", "night"]) {
+      const all = ["default", "tree", "web", "ink", "folded"].map((state) => sha(state, theme));
+      expect(
+        all.every((h) => h !== undefined),
+        theme,
+      ).toBe(true);
+      expect(new Set(all).size, theme).toBe(5);
+    }
+    for (const s of ran.stills) expect(s.lent, `${s.state} · ${s.theme}`).toEqual(["text"]);
   });
 });
 

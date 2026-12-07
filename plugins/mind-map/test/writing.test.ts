@@ -6,6 +6,7 @@ import {
   type Entity,
   HAND_FACES,
   type HandAtlas,
+  type HandFaces,
   handFacesOf,
   type KindHost,
   type KindPass,
@@ -54,7 +55,7 @@ const RASTER: TextRaster = {
   },
 };
 
-function desk(lend: { hand?: boolean; raster?: boolean }) {
+function desk(lend: { hand?: boolean; raster?: boolean; late?: boolean }) {
   const runs = new Map<string | number, number>();
   const parts = new Map<string | number, { data: Float32Array; count: number }>();
   const rasters = new Map<string | number, { w: number; h: number }>();
@@ -99,18 +100,67 @@ function desk(lend: { hand?: boolean; raster?: boolean }) {
     rasterVersion: () => 0,
     rasterFull: () => false,
   };
-  const faces = handFacesOf({ caveat: ATLAS });
+  // `late`: the product's order — the faces are lent from the start and LAND later (the first ask starts the load)
+  let landed = lend.late !== true;
+  let inked = lend.late !== true;
+  let version = 0;
+  let textVersion = 0;
+  let asked = 0;
+  let woken = 0;
+  const told: (() => void)[] = [];
+  const held = handFacesOf({ caveat: ATLAS });
+  const faces: HandFaces =
+    lend.late !== true
+      ? held
+      : {
+          face: (name) => {
+            asked += 1;
+            return landed ? held.face(name) : undefined;
+          },
+          loading: () => !landed,
+          version: () => version,
+          onVersion: (fn) => {
+            told.push(fn);
+            return () => {};
+          },
+        };
+  const raster: TextRaster =
+    lend.late !== true
+      ? RASTER
+      : {
+          ...RASTER,
+          metrics: () => (inked ? MONO : undefined),
+          version: () => textVersion,
+          onVersion: (fn) => {
+            told.push(fn);
+            return () => {};
+          },
+        };
+  /** The hand's face lands, the text raster's, or both. */
+  const land = (which: "hand" | "raster" | "both" = "both"): void => {
+    if (which !== "raster") {
+      landed = true;
+      version += 1;
+    }
+    if (which !== "hand") {
+      inked = true;
+      textVersion += 1;
+    }
+    for (const fn of told) fn();
+  };
   const host: KindHost = {
     pass: () => ({ room: () => room }) as unknown as KindPass,
     use: <T>(key: ServiceKey<T>): T | undefined => {
       if (key.name === HAND_FACES.name && lend.hand === true) return faces as unknown as T;
-      if (key.name === TEXT_RASTER.name && lend.raster === true) return RASTER as unknown as T;
+      if (key.name === TEXT_RASTER.name && lend.raster === true) return raster as unknown as T;
       return undefined;
     },
     remake: (e) => {
       remade.push(e);
     },
-    wake() {},
+    wake() {
+      woken += 1;
+    },
     redraw() {},
   };
   const writing = createMapWriting(host);
@@ -120,7 +170,18 @@ function desk(lend: { hand?: boolean; raster?: boolean }) {
     return Array.from({ length: p.count }, (_, i) => p.data[i * PART_FLOATS + 16] as number);
   };
   const count = (kind: number): number => kinds().filter((k) => k === kind).length;
-  return { writing, runs, parts, rasters, remade, kinds, count };
+  return {
+    writing,
+    runs,
+    parts,
+    rasters,
+    remade,
+    kinds,
+    count,
+    land,
+    asked: () => asked,
+    woken: () => woken,
+  };
 }
 
 const propsOf = (map: MindMap, more: Record<string, unknown> = {}) => ({
@@ -162,6 +223,53 @@ describe("the map's writing on a desk that lends its hand", () => {
     d.writing.draw(E, { ...props, shape: "web", colour: "ink" }, MAP_SIZE, LOOK);
     expect([d.writing.stats().runs, d.writing.stats().layouts]).toEqual([web.runs, web.layouts]);
     expect(d.writing.stats().parts).toBe(web.parts + 1);
+  });
+
+  it("waits blank while its faces load, and is laid and written when they land (the product's order)", () => {
+    for (const lend of [{ hand: true }, { raster: true }, { hand: true, raster: true }]) {
+      const d = desk({ ...lend, late: true });
+      const props = propsOf(fromOutline(WATER, 7));
+      // the first frame: ticked, then recorded — nothing can be laid, the paper alone, and no size is owed yet
+      expect(d.writing.tick?.(0)).toBe(false);
+      d.writing.draw(E, props, MAP_SIZE, LOOK);
+      expect(d.parts.has(E)).toBe(false);
+      expect(d.writing.misfits().size).toBe(0);
+      if (lend.hand === true) expect(d.asked()).toBeGreaterThan(0); // the first ask starts the load
+      // at rest it is due never
+      expect(d.writing.due?.(16)).toBe(Number.POSITIVE_INFINITY);
+      expect(d.writing.tick?.(16)).toBe(false);
+      // the faces land between frames: the desk is woken, the kind is due now, and its tick asks every record again
+      const before = d.woken();
+      d.land();
+      expect(d.woken()).toBeGreaterThan(before);
+      expect(d.writing.due?.(500)).toBeLessThanOrEqual(500);
+      expect(d.writing.tick?.(500)).toBe(true);
+      d.writing.draw(E, props, MAP_SIZE, LOOK);
+      expect(d.count(PART.paper)).toBe(1);
+      expect(d.count(PART.words) + d.count(PART.raster)).toBe(42);
+      expect(d.writing.misfits().get(E)?.w).toBeGreaterThan(600);
+    }
+  });
+
+  it("never writes by the raster while the hand's face is on its way: it waits, then the pen writes it once", () => {
+    const d = desk({ hand: true, raster: true, late: true });
+    const props = propsOf(fromOutline(WATER, 7));
+    d.writing.tick?.(0);
+    d.writing.draw(E, props, MAP_SIZE, LOOK);
+    // the raster's face lands first: the hand's is still loading, so the sheet still waits
+    d.land("raster");
+    expect(d.writing.tick?.(100)).toBe(true);
+    d.writing.draw(E, props, MAP_SIZE, LOOK);
+    expect(d.parts.has(E)).toBe(false);
+    expect(d.rasters.size).toBe(0);
+    // the hand's lands: every idea by the pen, shown at once (a first sight, not an arrival)
+    d.land("hand");
+    expect(d.writing.tick?.(200)).toBe(true);
+    d.writing.draw(E, props, MAP_SIZE, LOOK);
+    expect([d.count(PART.words), d.count(PART.raster), d.rasters.size]).toEqual([42, 0, 0]);
+    expect(d.runs.size).toBe(42);
+    // nothing is being written: the pen's time has nowhere to go
+    expect(d.writing.due?.(260)).toBe(Number.POSITIVE_INFINITY);
   });
 
   it("a map in a rect that is not its sheet's is drawn smaller inside it, and its sheet's size is owed", () => {
@@ -220,6 +328,52 @@ describe("the map's writing on a desk that lends its hand", () => {
     d.writing.draw(E, props, MAP_SIZE, LOOK);
     expect(d.writing.stats().runs).toBe(runs + 1);
     expect(d.remade).toContain(E);
+  });
+
+  it("says the sheet as it is drawn: the rect at rest, inside it while a size is owed, past it while an idea is written", () => {
+    const d = desk({ hand: true });
+    const map = fromOutline(WATER, 7);
+    const props = propsOf(map);
+    // in a rect too small for it: drawn smaller, inside the rect
+    d.writing.draw(E, props, MAP_SIZE, LOOK);
+    const small = d.writing.drawnBox(E);
+    if (small === undefined) throw new Error("nothing drawn");
+    expect(small.x0).toBeGreaterThanOrEqual(-MAP_SIZE.w / 2 - 1e-6);
+    expect(small.x1).toBeLessThanOrEqual(MAP_SIZE.w / 2 + 1e-6);
+    expect(small.y0).toBeGreaterThanOrEqual(-MAP_SIZE.h / 2 - 1e-6);
+    expect(small.y1).toBeLessThanOrEqual(MAP_SIZE.h / 2 + 1e-6);
+    // at its sheet's size: the rect itself
+    const fit = d.writing.misfits().get(E);
+    if (fit === undefined) throw new Error("no size owed");
+    const at = fitted(fit);
+    const sized = { ...props, ...at.anchor };
+    d.writing.draw(E, sized, at.rect, LOOK);
+    expect(d.writing.drawnBox(E)).toEqual({
+      x0: -fit.w / 2,
+      y0: -fit.h / 2,
+      x1: fit.w / 2,
+      y1: fit.h / 2,
+    });
+    // an idea written at the end of a branch: the paper grows under the pen, past the rect, until its size lands
+    d.writing.editor.attach({
+      commit: () => true,
+      undo: () => false,
+      redo: () => false,
+      field() {},
+      fresh: seeder(3),
+      ended() {},
+    });
+    expect(d.writing.editor.begin(E)).toBe(true);
+    d.writing.editor.select(6);
+    expect(d.writing.editor.addUnder()).toBe(true);
+    d.writing.editor.input("a long idea that reaches past the paper's edge", 46);
+    d.writing.draw(E, sized, at.rect, LOOK);
+    const grown = d.writing.drawnBox(E);
+    if (grown === undefined) throw new Error("nothing drawn");
+    expect(grown.x1 - grown.x0).toBeGreaterThanOrEqual(fit.w);
+    expect((grown.x1 - grown.x0) * (grown.y1 - grown.y0)).toBeGreaterThan(fit.w * fit.h);
+    expect(grown.x0).toBeLessThanOrEqual(-fit.w / 2);
+    expect(grown.x1).toBeGreaterThanOrEqual(fit.w / 2);
   });
 
   it("ideas added glide the others to their new places", () => {

@@ -7373,8 +7373,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
 - **The mind map** (track WW, WW-1, 2026-12-06; the page *Pen & Sheet*. Picked there by James: WW-D1 (a), WW-D2 (b),
   WW-D11 (a), WW-D12 (b); WW-D3, WW-D9 and WW-D10 settled by his word of 2026-12-04 as each map's own options. Every
   other choice below is the page's lean and is not ruled: WW-D4…D8, WW-D13, WW-D14): **a map of ideas written in the
-  desk's hand on one sheet of paper that is as big as the map.** A plugin kind (`plugins/mind-map`), not yet in the
-  lineup.
+  desk's hand on one sheet of paper that is as big as the map.** A plugin kind (`plugins/mind-map`). A run from a
+  checkout loads it and hangs it on the pegboard, clipped among the papers, one word at its centre (one lifted off is
+  blank); the packaged app's lineup does not carry it until that is ruled.
   **The sheet** is the comment pad's writing paper (ICE's notebook ivory; a content surface, §2.2), lying square, no
   rules and no binding. It
   fits its map with a margin of one and a half ems and is never smaller than seven ems by four and a half. It grows

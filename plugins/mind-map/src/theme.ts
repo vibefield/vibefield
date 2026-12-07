@@ -12,11 +12,11 @@
 // The same colours by day and by night: the LIGHT changes (the Moon, the night's chain — the kit's).
 
 import {
+  rgb as colourOf,
   HIGHLIGHTERS,
   type Palette,
   PENS,
   type RGB,
-  rgb,
   type TokenRef,
 } from "@vibefield/plugin-sdk/desk";
 
@@ -75,7 +75,7 @@ export function mapLook(palette: MindMapPalette): MapLook {
   const pens: Record<string, RGB> = {};
   const swatches: Record<string, string> = {};
   for (const [name, token] of Object.entries(palette.pens ?? {})) {
-    pens[name] = rgb(token.css);
+    pens[name] = colourOf(token.css);
     if ((PENS as readonly string[]).includes(name)) swatches[`pen.${name}`] = token.css;
   }
   const highlighters: Record<string, RGB> = {};
@@ -83,12 +83,12 @@ export function mapLook(palette: MindMapPalette): MapLook {
   for (const name of HIGHLIGHTERS) {
     const token = named[name];
     if (token === undefined) continue;
-    highlighters[name] = rgb(token.css);
+    highlighters[name] = colourOf(token.css);
     swatches[`highlight.${name}`] = token.css;
   }
   return {
-    paper: rgb(own.paper.css),
-    pencil: rgb(own.pencil.css),
+    paper: colourOf(own.paper.css),
+    pencil: colourOf(own.pencil.css),
     washAlpha: own.washAlpha,
     pencilAlpha: own.pencilAlpha,
     pens,

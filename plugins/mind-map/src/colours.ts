@@ -9,7 +9,7 @@ import { HUE } from "./law";
 import { ideaOf, type MindMap } from "./model";
 
 /** OKLCH to sRGB (0..1), its chroma lowered until sRGB has the colour. */
-export function oklch(L: number, chroma: number, deg: number): RGB {
+export function fromOklch(L: number, chroma: number, deg: number): RGB {
   const h = (deg * Math.PI) / 180;
   const enc = (x: number): number => {
     const v = Math.min(1, Math.max(0, x));
@@ -44,7 +44,7 @@ export function branchColours(map: MindMap): BranchColours {
   const line = new Map<number, RGB>();
   const root = map.root;
   const [cl, cc] = pair(HUE.centre);
-  const plain = oklch(cl, cc, HUE.start);
+  const plain = fromOklch(cl, cc, HUE.start);
   if (root === 0 || !map.ideas.has(root))
     return { word, line, centre: [plain, plain, plain, plain] };
   const kids = ideaOf(map, root).kids;
@@ -59,8 +59,8 @@ export function branchColours(map: MindMap): BranchColours {
     const ks = ideaOf(map, id).kids;
     const [bl, bc] = pair(HUE.word[Math.min(3, depth - 1)] as readonly number[]);
     const [ll, lc] = pair(HUE.leaf);
-    word.set(id, ks.length === 0 && depth > 1 ? oklch(ll, lc, h) : oklch(bl, bc, h));
-    line.set(id, oklch(bl, bc, h));
+    word.set(id, ks.length === 0 && depth > 1 ? fromOklch(ll, lc, h) : fromOklch(bl, bc, h));
+    line.set(id, fromOklch(bl, bc, h));
     if (depth === 1) hues.push(h);
     const w = (hi - lo) * HUE.inner;
     const a = h - w / 2;
@@ -74,6 +74,6 @@ export function branchColours(map: MindMap): BranchColours {
   });
   const h0 = hues[0] ?? HUE.start;
   const h1 = hues[hues.length - 1] ?? h0;
-  const stop = (t: number): RGB => oklch(cl, cc, h0 + (h1 - h0) * t);
+  const stop = (t: number): RGB => fromOklch(cl, cc, h0 + (h1 - h0) * t);
   return { word, line, centre: [stop(0), stop(1 / 3), stop(2 / 3), stop(1)] };
 }

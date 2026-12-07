@@ -5,6 +5,7 @@
 // ideas selected, the same the keys do; each says its key in its tip.
 
 import type { ActChoice, HeldToolDef, MenuActionDef, World } from "@vibefield/plugin-sdk/desk";
+import { cellOf } from "./cells";
 import type { MapEditor } from "./editor";
 import { MAP_COLOURS, MAP_LEAVES, MAP_SHAPES } from "./ids";
 
@@ -62,8 +63,15 @@ const option = (
   choices: choicesOf(id, values, fallback) as NonNullable<MenuActionDef["choices"]>,
   run: (api, taken) => {
     if (taken === undefined || !values.includes(taken.id)) return;
-    api.transact(() => {
-      for (const e of api.entities) api.setProps(e, { [id]: taken.id });
+    const cell = cellOf(id);
+    if (cell === undefined) return;
+    // the maps not on it already, written in ONE transaction: one undo step however many are selected (a map's
+    // `setProps` is a transaction of its own, and a transaction does not nest)
+    const writes = api.entities.filter((e) => api.props(e)[id] !== taken.id);
+    if (writes.length === 0) return;
+    api.transact((tx) => {
+      for (const e of writes)
+        tx.edit(e).set(cell, { ...(api.world.get(e, cell) ?? {}), [id]: taken.id });
     });
   },
 });

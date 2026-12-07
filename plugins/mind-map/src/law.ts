@@ -108,11 +108,6 @@ export const SHEET = {
   slot: { hw: 0.03, pad: 0.12, h: 0.16 },
   /** The selection box drawn on the paper: its pencil line, world units. */
   box: { hw: 0.6 },
-  /**
-   * How far a sheet may be drawn past its written size, world units: while words are being written the paper grows under
-   * the pen before its size lands with them (a new idea at the end of its curve), and a press there is still the map's.
-   */
-  overhang: 600,
 } as const;
 export type SheetLaw = typeof SHEET;
 
@@ -153,10 +148,12 @@ export function strokeMs(em: number): number {
 
 /**
  * How far the map's drawing reaches past its rect, world units: its shadow at full lift (cast along the lamp's capped
- * slope and blurred by its height), and the paper grown under the pen before its size lands.
+ * slope and blurred by its height), and no more. While an idea is written the paper is drawn AHEAD of its size, which
+ * lands with the words a moment later: that paper is not counted here. A kind's reach is the desk's reach (the widest
+ * kind's pads every pick on the desk), so the map does not widen it for a moment's paper; a press on that paper in
+ * that moment is off the object.
  */
 export function sheetReach(law: SheetLaw = SHEET): number {
   const h = law.thickness + law.lift.height;
-  const shadow = law.shadow.slopeMax * h + 2.5 * (law.shadow.sigma + law.shadow.sigmaPerUnit * h);
-  return shadow + law.overhang;
+  return law.shadow.slopeMax * h + 2.5 * (law.shadow.sigma + law.shadow.sigmaPerUnit * h);
 }

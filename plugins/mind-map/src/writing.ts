@@ -144,6 +144,11 @@ export interface MapWriting extends KindLocal {
   toExtent(e: Entity, x: number, y: number): Pt | undefined;
   /** The object's size as map `e` was last resolved. */
   rectOf(e: Entity): { readonly w: number; readonly h: number } | undefined;
+  /**
+   * The sheet as map `e` is DRAWN now, in the open extent's units, centred as its rect is: the rect itself at rest, and
+   * while an idea is written the paper grown past it (its size lands with the words).
+   */
+  drawnBox(e: Entity): Extent | undefined;
   /** The hand's commit landed: `map` is the document's from now, its cell `cell` (no read of it is owed). */
   adopt(e: Entity, cell: string, map: MindMap): void;
   /** The sheet a map would take, laid as map `e` is (the hand writes it with the map); undefined with no face. */
@@ -323,11 +328,15 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
     return miss;
   };
   /**
-   * The face each idea is laid in, by its road — or undefined: this desk lends neither a hand nor a text raster (or
-   * neither has landed), and nothing can be laid.
+   * The face each idea is laid in, by its road — or undefined: this desk lends neither a hand nor a text raster, neither
+   * has landed, or the hand's face is still loading, and nothing is laid yet.
    */
   const faceFor = (): ((idea: Idea) => Face) | undefined => {
-    const atlas = face();
+    const lender = faces();
+    const atlas = lender?.face(MAP_FACE);
+    // the hand's face is on its way: the sheet waits blank, as a sheet waits for its font — never written by the raster
+    // and written again by the pen a moment later
+    if (atlas === undefined && lender?.loading?.(MAP_FACE) === true) return undefined;
     const raster = text()?.metrics(MAP_FACE);
     if (atlas === undefined && raster === undefined) return undefined;
     const pen: Face | undefined =
@@ -1121,6 +1130,14 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
           ];
     },
     rectOf: (e) => stateOf(e)?.rect,
+    drawnBox: (e) => {
+      const st = stateOf(e);
+      if (st === undefined) return undefined;
+      // the centre's word stands at the anchor in the rect; the sheet is drawn about it, at its scale
+      const x0 = st.anchor[0] + st.sheet.x * st.scale - st.rect.w / 2;
+      const y0 = st.anchor[1] + st.sheet.y * st.scale - st.rect.h / 2;
+      return { x0, y0, x1: x0 + st.sheet.w * st.scale, y1: y0 + st.sheet.h * st.scale };
+    },
     adopt(e, cell, map) {
       const st = stateOf(e);
       if (st === undefined) return;

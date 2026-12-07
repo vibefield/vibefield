@@ -14,7 +14,7 @@
 //   stay the desk's. In a hand the desk tells the map its presses (`KindLocal.held`); the keys held with a press (⌘,
 //   ⇧, ⌥) are read here, where the browser says them.
 
-import { getWidgetType, Position, Size } from "@vibefield/plugin-sdk/canvas";
+import { Position, Size } from "@vibefield/plugin-sdk/canvas";
 import {
   Camera,
   DESK_HOLD,
@@ -33,9 +33,10 @@ import {
   writable,
 } from "@vibefield/plugin-sdk/desk";
 import { setEditor } from "./acts";
+import { type Cell, cellOf } from "./cells";
 import type { EditorPorts, Mods } from "./editor";
-import { MAP_ANCHOR, MAP_CELL_MAX, MIND_MAP_PART, MIND_MAP_TYPE } from "./ids";
-import { EM, MAP_FACE, SHEET } from "./law";
+import { MAP_ANCHOR, MAP_CELL_MAX, MIND_MAP_PART } from "./ids";
+import { EM, MAP_FACE } from "./law";
 import { encodeMap, type MindMap } from "./model";
 import { readClipPiece } from "./outline";
 import type { SheetGeometry } from "./record";
@@ -59,7 +60,6 @@ export interface MapHandStats {
 type Tx = Parameters<Parameters<WritableSession["store"]["transaction"]>[0]>[0];
 
 /** A group's component of the map's type: the cell a prop lives in. */
-type Cell = NonNullable<ReturnType<typeof getWidgetType>>["groups"][number]["component"];
 
 const isMac = (): boolean =>
   typeof navigator !== "undefined" &&
@@ -88,11 +88,6 @@ export function mapHand(h: KindDriverHost): MapHand {
   const fitKey = (fit: Fit): string => `${fit.w}|${fit.h}|${fit.ax}|${fit.ay}`;
   const counts = { commits: 0, fits: 0, leases: 0 };
 
-  const cellOf = (prop: string): Cell | undefined => {
-    const type = getWidgetType(MIND_MAP_TYPE);
-    const group = type?.propToGroup[prop];
-    return group === undefined ? undefined : type?.groups.find((g) => g.name === group)?.component;
-  };
   const propsIn = (e: Entity, cell: Cell): Readonly<Record<string, unknown>> =>
     (h.world.get(e, cell) ?? {}) as Readonly<Record<string, unknown>>;
 
@@ -384,15 +379,13 @@ export function mapHand(h: KindDriverHost): MapHand {
     )
       return;
     if (ev.target === dom.editor.element) return;
-    const rect = writing.rectOf(e);
-    if (rect === undefined) return;
+    // the sheet as drawn (the open extent, and the paper grown past it under the pen) at the hand's frame
+    const box = writing.drawnBox(e);
+    if (box === undefined) return;
     const r = dom.container.getBoundingClientRect();
-    // the object's rect (the open extent) at the hand's frame, and the paper grown past it under the pen
-    const grown = editor?.open() === true ? SHEET.overhang : 0;
-    if (
-      Math.abs(ev.clientX - r.left - hand.frame.cx) <= (rect.w / 2 + grown) * hand.frame.s &&
-      Math.abs(ev.clientY - r.top - hand.frame.cy) <= (rect.h / 2 + grown) * hand.frame.s
-    ) {
+    const x = (ev.clientX - r.left - hand.frame.cx) / hand.frame.s;
+    const y = (ev.clientY - r.top - hand.frame.cy) / hand.frame.s;
+    if (x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1) {
       if (!holds()) lend(e);
       ev.preventDefault();
     }

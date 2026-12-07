@@ -501,6 +501,9 @@ importers:
       '@vibefield/plugin-example-desk-clock':
         specifier: workspace:*
         version: link:../../examples/plugins/desk-clock
+      '@vibefield/plugin-mind-map':
+        specifier: workspace:*
+        version: link:../../plugins/mind-map
       '@vibefield/plugin-simulator':
         specifier: workspace:*
         version: link:../../plugins/simulator
