@@ -53,6 +53,7 @@ import { useDeskLight } from "./desk/desk-light-live";
 import { announceMissing } from "./desk/desk-notices";
 import { objectWords, stagedTitles } from "./desk/desk-object-words";
 import { type DeskUnavailableWords, degradedNotice, unavailableWords } from "./desk/desk-words";
+import { DeskGlassInTheFrame } from "./desk/glass/DeskGlassInTheFrame";
 import { deskHomesService, livesHereOf } from "./desk/homes/home-service";
 import { homesFor, subscribeHomes } from "./desk/homes/homes";
 import { PeersOnTheMat } from "./desk/peers/PeersOnTheMat";
@@ -582,6 +583,7 @@ export function CanvasStage({
       <Desk engine={ce} layer={layer} onReady={onReady} keymapOverrides={DESK_KEYMAP}>
         <AtWorkOnTheMat drawing={drawing} docId={docId} />
         <PeersOnTheMat drawing={drawing} />
+        <DeskGlassInTheFrame />
       </Desk>
       {words === null ? null : <DeskUnavailableView words={words} onReload={remount} />}
     </div>

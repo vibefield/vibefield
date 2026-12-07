@@ -1888,9 +1888,10 @@ describe("UI system ownership boundaries", () => {
     expect(stage).toMatch(/<Desk\s+engine=\{ce\}\s+layer=\{layer\}/u);
     expect(stage).toContain("fieldDeskLayer(");
     // DK-16: the room's other people are the desk's child — in its own box, under its engine — while it draws;
-    // item 550: and before them, who is at work on the board's objects
+    // item 550: and before them, who is at work on the board's objects; LG-2b (2026-12-06): and after them the frame's
+    // glass carrier, which draws nothing of its own
     expect(stage).toMatch(
-      /<Desk[^>]*>\s*<AtWorkOnTheMat\s+drawing=\{drawing\}\s+docId=\{docId\}\s*\/>\s*<PeersOnTheMat\s+drawing=\{drawing\}\s*\/>\s*<\/Desk>/u,
+      /<Desk[^>]*>\s*<AtWorkOnTheMat\s+drawing=\{drawing\}\s+docId=\{docId\}\s*\/>\s*<PeersOnTheMat\s+drawing=\{drawing\}\s*\/>\s*<DeskGlassInTheFrame\s*\/>\s*<\/Desk>/u,
     );
     expect(field).not.toContain("canvasGridConfig(");
     expect(workbench).toContain("ProductAppearance");
