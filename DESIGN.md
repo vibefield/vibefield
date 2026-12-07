@@ -1547,6 +1547,11 @@ everywhere else. A canvas cannot read the page behind it, so this glass stands o
 - **When a piece wears it.** All of these must hold:
   - Canvas is the view that shows, with no cover up, rising or falling.
   - The desk is drawing, and the pass's door says it is ready.
+  - Nothing recedes or scales the field or the frame's pieces, standing or on its way out or back. That is no sheet's
+    0.98 on the canvas (a shelf, Settings, or Plugins and the Devices map over Canvas), no document loading's 0.992 and
+    fade on it, and no 0.98 on the frame's pieces (the Peek, the New spark sheet, Plugins, the Devices map). *Added
+    2026-12-06 (LG-2b):* a recede moves a piece against the canvas with no change of its size, and the desk may be
+    asleep through it.
   - The piece's border box lies wholly inside the desk's canvas.
   - The window does not ask for reduced transparency.
   - The piece is one of the first eight.
@@ -1554,12 +1559,19 @@ everywhere else. A canvas cannot read the page behind it, so this glass stands o
   ends, the device is lost or the desk cannot draw, the pieces wear the lens until the desk is mounted again. A piece
   in the frame has no plain glass and no settle: the frame reads its box in every frame the desk draws, while its size
   or its place moves.
+  The recede is read from what drives it: the field stamps it on the scene and the frame's box (`data-sheet-open`,
+  `data-popup-recede`, `data-doc-loading`, `data-peek-recede`), and those attributes are what the sheets recede by. The
+  pieces wear the lens in the task in which a stamp is set, before the first frame that moves. They come back to the
+  frame only once every stamp is at rest and that box's own transitions have ended. Under reduced motion a stamp still
+  counts, even where it moves nothing.
 - **What lies under a piece.** The glass is in the canvas, so anything the page draws over the canvas would stand on it.
   Every object's face is the desk's own. Three full-size page layers follow things on the desk and can pass under a
   piece: the at-work marks' (`.vf-atwork`), the peers' (`.vf-peers`) and the pegboard's chrome (`.vf-pegboard`). While
   pieces stand in the frame, each of the three is clipped with a hole in each piece's shape. So what those layers draw
   under a piece is not seen through it. Under the lens it is seen, bent. That is the one difference, and it is said
-  here. The selection bar and the profile menu keep clear of the pieces by their own geometry.
+  here. The selection bar and the profile menu keep clear of the pieces by their own geometry. The sheets' dim (the
+  backdrop dim, full-size between the canvas and the pieces) is not clipped: it only shows while a sheet is open, and
+  then the canvas recedes, so the pieces wear the lens and the dim meets them as it always has.
 - **The fallbacks** are the lens's own: the lens everywhere else; the Line tier with no script or where the browser cannot
   take an SVG filter as a backdrop filter; the solid chrome under reduced transparency. No glass on glass.
 - **What it costs.** It was measured on 2026-12-06 on an M4, offscreen, at 60 frames a second, with the four pieces over a
