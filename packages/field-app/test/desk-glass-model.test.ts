@@ -1,0 +1,407 @@
+// @vitest-environment node
+/**
+ * LG-2b (2026-12-06) — THE GLASS IN THE DESK'S FRAME, ITS PURE PARTS (`desk-glass-model.ts`; DESIGN.md §5 "The glass in
+ * the desk's frame"). What holds:
+ *   THE TOKENS: a piece's tokens as tokens.css spells them by day and by night, and as a minified sheet does, read into
+ *     the lens's own numbers; a guard of `none`; a token that cannot be read, an inset shadow or a fifth layer: none;
+ *   THE CELLS: one a piece at half the device pixels each way with the margin round it, never overlapping, inside the
+ *     atlas, on shelves when the pieces are wide;
+ *   THE BLOCK for one, four and eight pieces at a dpr of 1 and of 2: the view, the atlas, the count, and each piece's box,
+ *     cell, shape, tone, guard, tint and shadows where the shader reads them; a ninth left out;
+ *   THE HOLES for a circle, a pill, two pieces and none;
+ *   RULE 3 over each of its facts, and a box inside the canvas.
+ */
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import {
+  DESK_GLASS,
+  DESK_GLASS_FLOATS,
+  DESK_GLASS_HEAD,
+  DESK_GLASS_PIECE,
+  type DeskGlassBox,
+  type DeskGlassFacts,
+  type DeskGlassPiece,
+  type DeskGlassTokens,
+  deskGlassCells,
+  deskGlassHoles,
+  deskGlassInside,
+  deskGlassRadiusOf,
+  deskGlassReach,
+  deskGlassShadowsOf,
+  deskGlassTokensOf,
+  deskGlassVerdict,
+  packDeskGlass,
+} from "../src/field/desk/glass/desk-glass-model";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const TOKENS = readFileSync(join(HERE, "..", "..", "design-kit", "src", "tokens.css"), "utf8");
+
+/** A token as tokens.css holds it in a block (`:root` or `.dark`), whitespace folded; the night's falls to the day's. */
+function tokenIn(block: ":root" | ".dark", name: string): string {
+  const at = TOKENS.indexOf(`\n${block} {`);
+  const body = TOKENS.slice(at, TOKENS.indexOf("\n}", at));
+  return (body.match(new RegExp(`\\n\\s*${name}:\\s*([^;]*);`))?.[1] ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+const dayToken = (name: string): string => tokenIn(":root", name);
+const nightToken = (name: string): string => tokenIn(".dark", name) || tokenIn(":root", name);
+
+function must<T>(value: T | null): T {
+  if (value === null) throw new Error("did not read");
+  return value;
+}
+
+const DAY = must(deskGlassTokensOf(dayToken));
+const NIGHT = must(deskGlassTokensOf(nightToken));
+
+describe("a piece's tokens (DESIGN.md §5 'The numbers'), read as the lens reads them", () => {
+  it("reads the day's from tokens.css: the solid chrome at 16%, the slab, the frost, the colour, the floor and the shadow", () => {
+    expect(DAY).toEqual({
+      tint: [1, 1, 1, 0.16],
+      blur: 4,
+      thickness: 22,
+      bezel: 16,
+      saturate: 1.5,
+      brightness: 1.04,
+      floor: 0.38,
+      ceiling: null,
+      highlight: 1,
+      shade: 0.12,
+      shadows: [
+        { color: [0, 0, 0, 0.1], x: 0, y: 8, blur: 30, spread: 0 },
+        { color: [0, 0, 0, 0.1], x: 0, y: 1.5, blur: 4, spread: 0 },
+        { color: [0, 0, 0, 0.07], x: 0, y: 0, blur: 0, spread: 0.5 },
+      ],
+    } satisfies DeskGlassTokens);
+  });
+
+  it("reads the night's: the chrome at 30%, the ceiling in place of the floor, the softer light and the deeper shadow", () => {
+    expect(NIGHT.tint[3]).toBeCloseTo(0.3, 12);
+    expect(NIGHT.tint.slice(0, 3).map((c) => Math.round(c * 255))).toEqual([28, 28, 30]);
+    expect([NIGHT.floor, NIGHT.ceiling, NIGHT.brightness]).toEqual([null, 0.4, 0.9]);
+    expect([NIGHT.highlight, NIGHT.shade]).toEqual([0.55, 0.28]);
+    expect(NIGHT.shadows.map((s) => s.color[3])).toEqual([0.42, 0.3, 0.3]);
+  });
+
+  it("reads a minified sheet's spellings: eight hex digits, a leading point, a bare zero", () => {
+    expect(
+      deskGlassShadowsOf("0 8px 30px #0000001a,0 1.5px 4px #0000001a,0 0 0 .5px #00000012"),
+    ).toEqual([
+      { color: [0, 0, 0, 0x1a / 255], x: 0, y: 8, blur: 30, spread: 0 },
+      { color: [0, 0, 0, 0x1a / 255], x: 0, y: 1.5, blur: 4, spread: 0 },
+      { color: [0, 0, 0, 0x12 / 255], x: 0, y: 0, blur: 0, spread: 0.5 },
+    ]);
+    // the colour may come first, as CSS allows
+    expect(deskGlassShadowsOf("rgb(0 0 0 / 10%) 0 8px 30px")).toEqual([
+      { color: [0, 0, 0, 0.1], x: 0, y: 8, blur: 30, spread: 0 },
+    ]);
+    const minified = must(
+      deskGlassTokensOf((name) => (name === "--vf-glass-guard-floor" ? ".38" : dayToken(name))),
+    );
+    expect(minified.floor).toBe(0.38);
+    expect(deskGlassShadowsOf("none")).toEqual([]);
+  });
+
+  it("reads none where a token cannot be: missing, an inset, a layer with no colour, a fifth layer, a tint not a percentage", () => {
+    for (const name of [
+      "--vf-chrome-solid",
+      "--vf-glass-tint",
+      "--vf-glass-blur",
+      "--vf-glass-thickness",
+      "--vf-glass-bezel",
+      "--vf-glass-saturate",
+      "--vf-glass-brightness",
+      "--vf-glass-guard-floor",
+      "--vf-glass-highlight",
+      "--vf-glass-shade",
+      "--vf-glass-shadow",
+    ]) {
+      expect(
+        deskGlassTokensOf((each) => (each === name ? "" : dayToken(each))),
+        name,
+      ).toBeNull();
+    }
+    expect(deskGlassShadowsOf("inset 0 1px 0 #fff")).toBeNull();
+    expect(deskGlassShadowsOf("0 8px 30px")).toBeNull();
+    expect(
+      deskGlassShadowsOf("0 1px #000, 0 2px #000, 0 3px #000, 0 4px #000, 0 5px #000"),
+    ).toBeNull();
+    expect(
+      deskGlassTokensOf((name) => (name === "--vf-glass-tint" ? "0.16" : dayToken(name))),
+    ).toBeNull();
+  });
+
+  it("reads a corner as the page computes it", () => {
+    expect(deskGlassRadiusOf("20px")).toBe(20);
+    expect(deskGlassRadiusOf("26px 26px")).toBe(26);
+    expect(deskGlassRadiusOf("")).toBe(0);
+  });
+});
+
+/** The four pieces of the frame as they stand on a 1440 × 900 desk, and four more to make eight. */
+const BOXES: readonly (DeskGlassBox & { readonly radius: number })[] = [
+  { x: 470, y: 828, width: 500, height: 52, radius: 26 },
+  { x: 96, y: 16, width: 40, height: 40, radius: 20 },
+  { x: 152, y: 16, width: 180, height: 40, radius: 20 },
+  { x: 1384, y: 16, width: 40, height: 40, radius: 20 },
+  { x: 20, y: 300, width: 200, height: 100, radius: 22 },
+  { x: 260, y: 300, width: 300, height: 52, radius: 26 },
+  { x: 600, y: 300, width: 132, height: 40, radius: 20 },
+  { x: 800, y: 300, width: 40, height: 40, radius: 20 },
+];
+const piecesOf = (count: number, tokens = DAY): DeskGlassPiece[] =>
+  BOXES.slice(0, count).map((box) => ({ ...box, tokens }));
+
+const overlaps = (
+  a: { x: number; y: number; width: number; height: number },
+  b: typeof a,
+): boolean =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+describe("the atlas's cells: half the pixels each way, the margin round each piece", () => {
+  for (const dpr of [1, 2]) {
+    it(`gives each of eight pieces a cell at a dpr of ${dpr}, never overlapping, inside the atlas`, () => {
+      const { cells, width, height } = deskGlassCells(BOXES, dpr);
+      expect(cells).toHaveLength(BOXES.length);
+      for (const [i, cell] of cells.entries()) {
+        const box = BOXES[i];
+        if (box === undefined) throw new Error("no box");
+        const z = dpr * DESK_GLASS.atlasScale;
+        expect(cell.width).toBe(Math.ceil((box.width + 2 * DESK_GLASS.margin) * z));
+        expect(cell.height).toBe(Math.ceil((box.height + 2 * DESK_GLASS.margin) * z));
+        expect(cell.x).toBeGreaterThanOrEqual(0);
+        expect(cell.y).toBeGreaterThanOrEqual(0);
+        expect(cell.x + cell.width).toBeLessThanOrEqual(width);
+        expect(cell.y + cell.height).toBeLessThanOrEqual(height);
+        for (const other of cells.slice(i + 1)) expect(overlaps(cell, other)).toBe(false);
+      }
+      expect(width % DESK_GLASS.grain).toBe(0);
+      expect(height % DESK_GLASS.grain).toBe(0);
+    });
+  }
+
+  it("lays wide pieces on shelves, a gap between cells, and never a shelf wider than its widest cell needs", () => {
+    const wide = Array.from({ length: 8 }, (_, i) => ({
+      x: 0,
+      y: i * 60,
+      width: 1400,
+      height: 52,
+    }));
+    const { cells, width, height } = deskGlassCells(wide, 2);
+    // 1432 texels a cell at a dpr of 2: one a shelf
+    expect(new Set(cells.map((cell) => cell.y)).size).toBe(8);
+    expect(width).toBe(1472);
+    for (const [i, cell] of cells.entries()) {
+      for (const other of cells.slice(i + 1)) expect(overlaps(cell, other)).toBe(false);
+      expect(cell.y + cell.height).toBeLessThanOrEqual(height);
+    }
+    expect((cells[1]?.y ?? 0) - (cells[0]?.y ?? 0)).toBe(84 + DESK_GLASS.gap);
+  });
+});
+
+/** One piece's floats in a block. */
+const pieceIn = (block: Float32Array, i: number): Float32Array =>
+  block.subarray(
+    DESK_GLASS_HEAD + i * DESK_GLASS_PIECE,
+    DESK_GLASS_HEAD + (i + 1) * DESK_GLASS_PIECE,
+  );
+const near = (got: ArrayLike<number>, want: readonly number[]): void => {
+  expect(got.length).toBe(want.length);
+  for (const [i, value] of want.entries()) expect(got[i], `at ${i}`).toBeCloseTo(value, 5);
+};
+
+describe("the block the shader reads", () => {
+  for (const count of [1, 4, 8]) {
+    for (const dpr of [1, 2]) {
+      it(`packs ${count} piece${count === 1 ? "" : "s"} at a dpr of ${dpr}`, () => {
+        const pieces = piecesOf(count);
+        const view = { width: 1440, height: 900, pixelWidth: 1440 * dpr, pixelHeight: 900 * dpr };
+        const atlas = deskGlassCells(pieces, dpr);
+        const block = packDeskGlass(pieces, atlas.cells, view, atlas);
+        expect(block.length).toBe(DESK_GLASS_FLOATS);
+        near(block.subarray(0, 12), [
+          1440,
+          900,
+          dpr,
+          dpr,
+          atlas.width,
+          atlas.height,
+          dpr / 2,
+          DESK_GLASS.margin,
+          count,
+          0,
+          0,
+          0,
+        ]);
+        for (const [i, piece] of pieces.entries()) {
+          const at = pieceIn(block, i);
+          const cell = atlas.cells[i];
+          const corner = Math.min(piece.radius, piece.width / 2, piece.height / 2);
+          near(at.subarray(0, 24), [
+            piece.x + piece.width / 2,
+            piece.y + piece.height / 2,
+            piece.width / 2,
+            piece.height / 2,
+            cell?.x ?? -1,
+            cell?.y ?? -1,
+            cell?.width ?? -1,
+            cell?.height ?? -1,
+            corner,
+            Math.min(16, corner),
+            22,
+            4,
+            1.5,
+            1.04,
+            1,
+            0.12,
+            0.38,
+            -1,
+            deskGlassReach(DAY),
+            3,
+            1,
+            1,
+            1,
+            0.16,
+          ]);
+          // the shadows: offset, σ (half the blur), spread, then each one's ink
+          near(at.subarray(24, 40), [0, 8, 15, 0, 0, 1.5, 2, 0, 0, 0, 0, 0.5, 0, 0, 0, 0]);
+          near(at.subarray(40, 56), [0, 0, 0, 0.1, 0, 0, 0, 0.1, 0, 0, 0, 0.07, 0, 0, 0, 0]);
+        }
+        // past the count, nothing
+        for (let i = count; i < DESK_GLASS.most; i++)
+          expect([...pieceIn(block, i)].every((v) => v === 0)).toBe(true);
+      });
+    }
+  }
+
+  it("reaches as far as the far shadow does — its offset and three of its σ — and packs the night's ceiling", () => {
+    expect(deskGlassReach(DAY)).toBe(8 + 45 + 1);
+    const block = packDeskGlass(
+      piecesOf(1, NIGHT),
+      deskGlassCells(BOXES.slice(0, 1), 2).cells,
+      { width: 1440, height: 900, pixelWidth: 2880, pixelHeight: 1800 },
+      { width: 512, height: 64 },
+    );
+    near(pieceIn(block, 0).subarray(16, 18), [-1, 0.4]);
+  });
+
+  it("leaves a ninth piece out, and holds the corner to half the shorter side", () => {
+    const nine = [...piecesOf(8), { x: 0, y: 0, width: 30, height: 10, radius: 40, tokens: DAY }];
+    const cells = deskGlassCells(nine, 1).cells;
+    const block = packDeskGlass(
+      nine,
+      cells,
+      { width: 100, height: 100, pixelWidth: 100, pixelHeight: 100 },
+      {
+        width: 4096,
+        height: 512,
+      },
+    );
+    expect(block[8]).toBe(DESK_GLASS.most);
+    const odd = packDeskGlass(
+      nine.slice(8),
+      cells.slice(8),
+      {
+        width: 100,
+        height: 100,
+        pixelWidth: 100,
+        pixelHeight: 100,
+      },
+      { width: 64, height: 64 },
+    );
+    near(pieceIn(odd, 0).subarray(8, 10), [5, 5]);
+  });
+});
+
+describe("the holes the page's layers wear over the carried pieces (even-odd: a hole a piece)", () => {
+  const SIZE = { width: 1440, height: 900 } as const;
+  const OUTER = "M-1440 -900H2880V1800H-1440Z";
+
+  it("cuts a circle as four quarter arcs", () => {
+    expect(deskGlassHoles([{ x: 96, y: 16, width: 40, height: 40, radius: 20 }], SIZE)).toBe(
+      `path(evenodd, "${OUTER} M116 16H116A20 20 0 0 1 136 36V36A20 20 0 0 1 116 56H116A20 20 0 0 1 96 36V36A20 20 0 0 1 116 16Z")`,
+    );
+  });
+
+  it("cuts a pill as two half rounds joined by its sides", () => {
+    expect(deskGlassHoles([{ x: 152, y: 16, width: 180, height: 40, radius: 20 }], SIZE)).toBe(
+      `path(evenodd, "${OUTER} M172 16H312A20 20 0 0 1 332 36V36A20 20 0 0 1 312 56H172A20 20 0 0 1 152 36V36A20 20 0 0 1 172 16Z")`,
+    );
+  });
+
+  it("cuts one hole for each of two pieces, a corner larger than the box held to its half", () => {
+    const holes = deskGlassHoles(
+      [
+        { x: 470.5, y: 828.25, width: 500, height: 52, radius: 26 },
+        { x: 10, y: 10, width: 30, height: 10, radius: 99 },
+      ],
+      SIZE,
+    );
+    expect(holes).toBe(
+      `path(evenodd, "${OUTER} M496.5 828.25H944.5A26 26 0 0 1 970.5 854.25V854.25A26 26 0 0 1 944.5 880.25H496.5A26 26 0 0 1 470.5 854.25V854.25A26 26 0 0 1 496.5 828.25Z M15 10H35A5 5 0 0 1 40 15V15A5 5 0 0 1 35 20H15A5 5 0 0 1 10 15V15A5 5 0 0 1 15 10Z")`,
+    );
+  });
+
+  it("is none with no piece: the clip comes off", () => {
+    expect(deskGlassHoles([], SIZE)).toBeNull();
+  });
+});
+
+describe("rule 3: when a piece is carried (DESIGN.md §5 'When a piece wears it')", () => {
+  const ALL: DeskGlassFacts = {
+    canvasShown: true,
+    coverAway: true,
+    desk: "ready",
+    door: "ready",
+    reducedTransparency: false,
+  };
+
+  it("carries when every fact holds, on a desk ready or degraded (it still draws)", () => {
+    expect(deskGlassVerdict(ALL)).toBe("carry");
+    expect(deskGlassVerdict({ ...ALL, desk: "degraded" })).toBe("carry");
+  });
+
+  it("wears the lens for now when any one fact turns", () => {
+    for (const turned of [
+      { canvasShown: false },
+      { coverAway: false },
+      { reducedTransparency: true },
+      { desk: "pending" as const },
+      { desk: null },
+      { door: "pending" as const },
+      { door: null },
+    ]) {
+      expect(deskGlassVerdict({ ...ALL, ...turned }), JSON.stringify(turned)).toBe("lens");
+    }
+  });
+
+  it("wears the lens for good on a door refused, struck or ended, or a desk that cannot draw — whatever else holds", () => {
+    for (const turned of [
+      { door: "refused" as const },
+      { door: "struck" as const },
+      { door: "ended" as const },
+      { desk: "failed" as const },
+      { door: "ended" as const, canvasShown: false },
+    ]) {
+      expect(deskGlassVerdict({ ...ALL, ...turned }), JSON.stringify(turned)).toBe("never");
+    }
+  });
+
+  it("carries a piece only while its border box lies wholly inside the canvas", () => {
+    const canvas = { width: 1440, height: 900 };
+    expect(deskGlassInside({ x: 0, y: 0, width: 1440, height: 900 }, canvas)).toBe(true);
+    expect(deskGlassInside({ x: 470, y: 828, width: 500, height: 52 }, canvas)).toBe(true);
+    for (const box of [
+      { x: -0.5, y: 10, width: 40, height: 40 },
+      { x: 10, y: -1, width: 40, height: 40 },
+      { x: 1401, y: 10, width: 40, height: 40 },
+      { x: 10, y: 870, width: 40, height: 40 },
+      { x: 10, y: 10, width: 0, height: 40 },
+    ]) {
+      expect(deskGlassInside(box, canvas), JSON.stringify(box)).toBe(false);
+    }
+  });
+});
