@@ -36,6 +36,8 @@ import { HeadPlate } from "./HeadPreview";
 //             one, so the browser's lens bends the canvas under each piece (LG-2a's); `none` mounts no piece at all.
 //             The runner's `--b-query` reads one build against itself: `--scenes "glass?pan=1&by=lens" --b-query
 //             "&by=frame"`.
+//             `&by=seam` (LG-2b, 2026-12-07): the pieces in the lens and, on the desk, an over pass that asks for
+//             the frame and draws nothing: what handing the frame costs, apart from what the glass draws with it.
 //   blank     nothing at all: what the lab's own window and its frame count cost, the floor under every other scene.
 //
 // A scene is the catalog's own plate, so it is the product's markup and CSS by the catalog's law; the lab adds only
@@ -56,7 +58,7 @@ export const GPU_LAB_MOST_LOAD = 400;
 
 /** Who draws the glass scene's glass (LG-2b): the desk's frame (the carrier given), the browser's lens (none given), or
  * nobody (no piece mounted). */
-export const GPU_LAB_GLASS_BY = ["frame", "lens", "none"] as const;
+export const GPU_LAB_GLASS_BY = ["frame", "lens", "none", "seam"] as const;
 export type GpuLabGlassBy = (typeof GPU_LAB_GLASS_BY)[number];
 
 /** The glass scene's pan (LG-2b): the camera swung across this many world units each way, once in this many ms — a
@@ -170,6 +172,16 @@ function panSteadily(engine: CanvasEngine): () => void {
   return () => cancelAnimationFrame(frame);
 }
 
+/** LG-2b (2026-12-07): the desk's over-pass seam ALONE — a pass that asks for the frame and draws nothing — so the lab
+ * can read what handing the frame costs apart from what the glass draws with it (`&by=seam`; the pieces wear the lens). */
+function seamAlone(desk: PreviewDesk): () => void {
+  const door = desk.handle.overPass({
+    name: "lab-seam",
+    create: async () => ({ prepare: () => 1, draw: () => undefined, dispose: () => undefined }),
+  });
+  return () => door.remove();
+}
+
 /** THE GLASS SCENE (LG-2b): the desk scene's desk, the head and the line over it, and — by the frame — the page's one
  * glass carrier on that desk, as the Canvas stage gives the product's. */
 function GlassScene({ ask }: { ask: GpuLabAsk }): ReactElement {
@@ -185,7 +197,9 @@ function GlassScene({ ask }: { ask: GpuLabAsk }): ReactElement {
               subscribe: () => () => undefined,
               layers: () => document.querySelectorAll<HTMLElement>(DESK_GLASS_LAYERS),
             }).attach()
-          : () => undefined;
+          : by === "seam"
+            ? seamAlone(desk)
+            : () => undefined;
       return () => {
         takeGlass();
         stopPan();

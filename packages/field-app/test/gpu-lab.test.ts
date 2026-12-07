@@ -72,7 +72,8 @@ describe("the GPU pieces' lab reads what a page's address asks of it", () => {
 
   it("asks for the glass scene: the desk under a steady pan, its glass drawn by the frame, the lens or nobody (LG-2b)", () => {
     expect(GPU_LAB_SCENES).toContain("glass");
-    expect(GPU_LAB_GLASS_BY).toEqual(["frame", "lens", "none"]);
+    // `seam` (2026-12-07): the over pass's seam alone, a pass that asks for the frame and draws nothing
+    expect(GPU_LAB_GLASS_BY).toEqual(["frame", "lens", "none", "seam"]);
     expect(gpuLabAskOf("?lab=glass&pan=1&load=120")).toMatchObject({
       scene: "glass",
       pan: true,
