@@ -277,8 +277,8 @@ const cornerOf = (piece: DeskGlassBox & { readonly radius: number }): number =>
  * an atlas `atlas.width × atlas.height` texels: the view (CSS px, and device px per CSS px each way), the atlas (its
  * size, texels per CSS px, the margin) and the count; then per piece its box (centre and half size), its cell, its shape
  * (the corner, the bezel it wears, the slab, the frost's σ), its tone (saturate, brightness, highlight, shade), its
- * guard (floor and ceiling, −1 for none; the quad's reach; the shadows' count), its tint, and each shadow's cast
- * (offset, σ = half its blur, spread) and ink. Written into `out` and returned. PURE.
+ * guard (floor and ceiling, −1 for none; the quad's reach; the shadows' count), its tint, and each shadow's fall
+ * (offset, σ = half its blur, spread; `cast` is a word WGSL keeps) and ink. Written into `out` and returned. PURE.
  */
 export function packDeskGlass(
   pieces: readonly DeskGlassPiece[],

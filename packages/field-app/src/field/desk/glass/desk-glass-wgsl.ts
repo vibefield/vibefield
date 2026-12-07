@@ -61,7 +61,7 @@ struct Piece {
   tone: vec4f,    // saturate, brightness, highlight, shade
   guard: vec4f,   // the floor and the ceiling (-1: none), the quad's reach (CSS px), the shadows' count
   tint: vec4f,    // --vf-chrome-solid, its alpha times --vf-glass-tint
-  cast: array<vec4f, ${DESK_GLASS.shadows}>,  // each shadow: offset x, y, sigma, spread (CSS px)
+  fall: array<vec4f, ${DESK_GLASS.shadows}>,  // each shadow's fall: offset x, y, sigma, spread (CSS px)
   ink: array<vec4f, ${DESK_GLASS.shadows}>,   // each shadow's colour, straight alpha
 };
 struct Glass {
@@ -282,7 +282,7 @@ fn pieceFs(q: Quad) -> @location(0) vec4f {
   var shadow = vec4f(0.0);
   let least = 0.5 / g.view.z;
   for (var k = min(i32(g.pieces[i].guard.w), SHADOWS) - 1; k >= 0; k--) {
-    let s = g.pieces[i].cast[k];
+    let s = g.pieces[i].fall[k];
     let ink = g.pieces[i].ink[k];
     let a = ink.a * boxShadow(c - s.xy, max(box.zw + vec2f(s.w), vec2f(0.0)), max(s.z, least), max(corner + s.w, 0.0));
     shadow = vec4f(ink.rgb * a, a) + shadow * (1.0 - a);
