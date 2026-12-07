@@ -37,7 +37,8 @@ import { type DeskGlassPassSeams, deskGlassPass } from "./desk-glass-pass";
 //   carried each wears a clip with a hole in each piece's shape (`deskGlassHoles`), taken off with the last piece.
 // A recede (the scene's under a sheet or Plugins, the frame's under the Peek) moves a piece against the canvas with no
 //   resize: the boxes are read in the canvas's own CSS px through its scale, so a frame the desk draws places the glass
-//   right, but nothing here wakes the desk for it (the hand-off's open question).
+//   right, but nothing here wakes the desk for it — rule 3 names no recede, and a sleeping desk keeps the glass where it
+//   last drew it until the recede is a fact of its own or a wake (LG-2b, open, 2026-12-06).
 
 /** The desk as the carrier reads it: its handle's canvas, status and over pass door. */
 export interface DeskGlassMountedDesk {
