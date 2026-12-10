@@ -73,7 +73,10 @@ async function snapshotOf(client: WsRpc): Promise<VitalsSnapshotV1> {
   return VitalsSnapshotV1.parse(result.snapshot);
 }
 
-const T0 = 1_795_478_530_000;
+// The reports' time, an hour before the run, so it stays inside the keeper's 14 days (`VITALS.INCIDENT_KEEP_MS`,
+// pruned at every write) on any day. It was a fixed 2026-11-24T00:02:10Z, which the keeper aged out at its own
+// write from 2026-12-08 (VT-4b's clock, 2026-12-10).
+const T0 = Date.now() - 3_600_000;
 
 describe("VT-4b — incidents on a real fieldd", () => {
   it("keeps the previous fieldd's crash as an incident at boot, beside the log line VT-4a says", async () => {
