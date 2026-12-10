@@ -89,6 +89,8 @@
   the ledger's last entry there (M623), are that land's: the commit after `8b3d7a13e`.*
   *Marked 2026-12-05, at the Apps Track's third line: these heads were not read again. Main's tip at that land, and
   the ledger's last entry there (M625), are that land's: the commit after `676f17d03`.*
+  *Marked 2026-12-10, at track BD's land: these heads were not read again. Main's tip at that land, and the
+  ledger's last entry there (M628), are that land's: the commit after `049cca6aa`.*
 - **The live program.** §2: TS, AO, FG, AL, **AU (updates that wait)**, **PG (the phone's Godview)**, **WI (the
   phone's way in)**, **IOS-12 (the phone's Chat, since 11-04)**, **SD (the sound identity, since 11-05)**, **UM + SE
   (the profile meters and one search, since 11-06)**, **HN (Cards in Hand: the line, the hand, Artifacts in the head)**,
@@ -2108,6 +2110,16 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
 - After it: the marks in ICE's copy and hand targets; the night's and the hatch's engine (`star-spark.js`) and the
   desk's at-work star onto the WebGPU engine; the phone's Metal port takes the precise hash.
 
+**BD — the pegboard, redrawn** · lane `/Volumes/SamsungRed/lanes/bd` · law DESIGN.md §8 "The pegboard", DECISIONS BD-D1…BD-D9 (the page *The Pegboard, Redrawn*), ICE petition I64
+- Landed 12-10 (M627), on James's picks of 12-05: ICE 0.25.0's EL8 (petition I64: the walnut board, its round holes
+  drilled blind, edge to edge, the names carved; a held set, the hovered specimen, the host's clear rects), then
+  BD-1…BD-8: the header band carved into the board (the search field, the filters over a brass bar, More in Plugins),
+  the search (any letter or ⌘F; the matches as ICE's held set; an empty board that says so and offers Discover with the
+  words), the name chip, a plugin's own description on its record (so "web" finds the Browser), and the board on I64's
+  doors.
+- Open: BD-D1 has no pick (walnut, its lean, is built; §9 item 23); the landing gates at this land, the first look at
+  the board in a window (§6); two WebKit faults in ICE's kinds, outside I64 (§6).
+
 **AT — the Apps Track (Publish and Share, Apps and Pages, The App Window, Install as App)** · lane `/Volumes/SamsungRed/lanes/at` · law DESIGN.md §8 "Artifacts — the Artifacts shelf's contents", "The dealt icon", "What a session made, in the pane's other corner", "The app's window", "The phone's Apps", §9 "The shelf's islands", "Share's words", "The app's window", "Install as App"; DECISIONS PB, AP of *Apps and Pages*, AW, IN, AT and the lead's rulings 1 and 2
 - **Line 1 (M607…M619), landed and pushed.** Ruled by 2026-12-03 (James, on the five pages; "all ruled, check"); built
   2026-12-04 by seven builders in parallel with the lead's wiring where slices met; landed on local main 2026-12-04
@@ -2801,6 +2813,13 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
   `smoke:canvas` red at three of main's own (the line on it above); `smoke:pages` blind (no engine source build
   named); `smoke:studio` red at its window's native show, the row's class on a locked screen. Not run again with the
   screen held unlocked — LANDED M623's note of 2026-12-06.
+- The landing gates (`pnpm gate:landing`) have not run at track BD's land: the rewritten rungs (smoke-pegboard FILTERS
+  and Tab, smoke-more MORE, smoke-market CARRY, smoke:godview 11h) are unrun, and the walnut board has not been seen in
+  a window (ICE's stills on Dawn, ICE's desk and the catalog's plates offscreen in WebKit are its looks so far) — LANDED
+  M627.
+- ICE, outside I64: under WebKit the notebook's and the calendar's layer passes set viewports outside their targets (the
+  device refuses the pass and the desk degrades), and the paper and photo kinds' vertex shaders fail to compile;
+  Electron hits neither, a WKWebView would — LANDED M627.
 - The record's seal has never run under a real custody root (no packaged, team-signed build ran it); custody's root
   locked at start has no test row of its own — LANDED M616.
 - A development build's installed app, opened while dev VibeField is not running, starts bare Electron's default app;
@@ -2932,6 +2951,7 @@ Petition status lives in `draft/petitions/README.md`. Still open or owed there:
 | DV — where agents live | LANDED 2026-12-01 (DV-D1…DV-D4 A, ruled on the page *Where Agents Live*): DV-1…DV-6, M603 | DESIGN.md §8 "The Devices map — the frame's third popup", "By machine", "The phone's corner"; DECISIONS DV | the two-desktop run · *The Device Mark*'s forms through the `machine` seam · the column's pills past the room · the phone's sheet map (§6) |
 | GP — the GPU pieces | ACTIVE; GP-0, GP-1 landed 12-03 (M605); GP-5, GP-6, GP-7 landed 12-04 (M606); GP-8 landed 12-04 (M620) | DESIGN.md §2.10, §6, §8; `scripts/perf-gpu-pieces.mjs`; DECISIONS GP | GP-9, ICE's kept copy (I63-d): measure, release, EL8 · the night's and the hatch's engine |
 | LG — the liquid glass | BUILT; LG-1 landed 12-03 (M605), rebuilt on a lens model at LG-2a 12-06 (M626) | DESIGN.md §5 "The liquid glass"; DECISIONS LG | James's eye on it in the app (every number is a token); the same glass by WebGPU in the desk's frame (GP-10a, in build) |
+| BD — the pegboard, redrawn | LANDED 2026-12-10 (BD-D2…BD-D9 ruled on the page *The Pegboard, Redrawn*, 12-03 and 12-05; BD-D1 unpicked, built at its lean): ICE 0.25.0's EL8 and BD-1…BD-8, M627 | DESIGN.md §8 "The pegboard"; DECISIONS BD; ICE petition I64 | BD-D1's pick (§9 item 23); the landing gates' look at the board (§6) |
 | AT — the Apps Track (PB, AP of *Apps and Pages*, AW, IN) | ACTIVE; ruled 12-03, built 12-04: PB-1…PB-3, AP-2, AP-3, AP-4, AP-6, DS-9, IN-1…IN-4 and the late wiring (the phone reads apps, publish meets data, the window meets its doors, the copy follows its thing, the record sealed, a published app's session and project) (M607…M617); rosetta 0.1.13's EL8 (M618, M619); landed and pushed 12-04 (push 176). **Line 2, on James's ruling of 12-04 (an app and a page are two kinds, declared at publish): PB-8 and AP-7a…AP-7d (M621…M623)**, which unbuild a page's install, deal and glyph (M610, M616); landed and pushed 12-05 (push 178). **Line 3, on his picks of 12-05 (AT-D4…AT-D11): PB-9, the app's tools renamed, and AP-8, the phone's small card for a page (M624, M625)**, landed and pushed 12-05 (push 179); PB-4…PB-7 DEFERRED | DESIGN.md §8/§9 (the shelf, the dealt icon, a session's stack, the app's window, the phone's Apps, Share's and Install as App's words); DECISIONS PB, AP, AW, IN, AT, the lead's rulings 1 and 2 and James's ruling on an app and a page | his eye on the phone's small card and its sizes (§9) → glyphs for the words makers name ("chart", "calendar": a design question) → a person's own publish of a page → the Keep → Favorites rename → PB-3's public route → a tombstone for another desktop's removal |
 | History (AR-8) / PJ | PARKED; PJ-1…4, 6, 7 landed; DS-7 hands the room another desktop's sessions | `build-hf.md`, `thinking-ar-history-room.md`, `thinking-project-places.md` | R8/R9; B-D4/B-D5; PJ-5 re-judged; PJ-8 (unblocked) |
 | DS / SP — sync planes (was C — mesh) | PARKED; waves 1–3 and DS-7 landed | design-04, `design-06-sync-planes.md`, `thinking-desktop-sync-plane.md`, `thinking-sync-planes.md`, `thinking-c6-meshdata.md` | the two-desktop run (James); DS-9; SP-7 (opened 11-06; 7a's M-b, M-a and M-b2 LANDED; the device run next) |
@@ -3097,3 +3117,6 @@ D-1 and D-10, he ruled A the same morning (DECISIONS' compact row). What stays o
    capsule, 64 in the app's card, 148 on the honest screen, 40 in typed search. The drop's words for a burst are the
    builder's too: "‹n› new pages", "‹n› new apps", "‹n› new apps and pages". Lean: keep them, after his eye on a
    phone.
+23. **The pegboard's wood (BD-D1; track BD, M627).** The page's store holds no pick for BD-D1; the build follows its
+   lean, (a) oiled walnut, matte, and he was told so at the build. Another of the page's woods is one table of numbers
+   in ICE and a release. Lean: walnut, as built, after his eye on it in the app.

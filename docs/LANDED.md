@@ -73333,3 +73333,84 @@ desk's own frame, is in build (below).
   over the desk, a piece falling back to this lens wherever the page's own content lies under it. GP-9's kept copy
   (I63-d) stands built on ICE 0.25.0 (`gp/rest-copy-026`, ICE's seven checks green); its release waits on James's
   word.
+
+## BD — the pegboard, redrawn: walnut edge to edge, its names carved, its chrome carved into the board, a search (M627)
+
+**2026-12-10 · on local main `adeb63e5f`: `ec4e502d4` (the EL8 to ICE 0.25.0), `cc4a7ef63` (BD-1, DESIGN.md §8 first),
+`c7cc72eaf` (BD-2), `589e1323f` (BD-3), `e057e0e2d` (BD-4), `054a18958` (BD-5), `da63e4e1f` (BD-6), `0d9123c95` (BD-7),
+`eaa4326a3` (BD-8) and these records (`049cca6aa`, between them, is M628). BD-1…BD-7 were built on 2026-12-05 on
+`10e9ac8c8` and re-based here with no conflict. The push is VF-PM's.**
+James, 2026-12-05, in the lane's session, after his picks on the page *The Pegboard, Redrawn* (made on 2026-12-03, when
+the pegboard looked cheap to him): **"all picked, now build thia"**. ICE's half is petition I64, released as ICE 0.25.0
+on 2026-12-05 and published to npm by him on 2026-12-10 (00:47:45Z), the registry's integrity read back equal to the
+packed tarball's.
+
+- **The board, ICE's (petition I64; the EL8 below BD-1).** The drawer's board in oiled walnut, matte, lit through the
+  desk's colour law; round holes drilled blind on a 40 px pitch (Ø 7.6, a 1.4 chamfer), no rim, inner shadow or side
+  bands; edge to edge (`tray.bleed`: the board spans the window, the lay stays in the middle 1120); every specimen's
+  name carved into the wood and filled, in the product's sans (`tray.nameFont`, read off `--vf-font-sans`), no hole
+  within 7.2 px of a name. At the tray's door: a set held while a search stands, which may stand empty (`only(types, {
+  hold: true })`), the specimen under the pointer (`anchor().hovered`) and the host's clear rects, where no hole is
+  drilled (`clear(rects)`). A desk that asks for none of it draws the hardboard as before, byte for byte. Built in the
+  lane's ICE clone (nineteen commits, ICE #20), ICE's own checks green and the oracle's 135 scenes untouched; ICE's gate
+  on a test Mac, 27 stages in both trees, none differing from ICE main.
+- **The chrome (BD-1…BD-5; DESIGN.md §8 "The pegboard" rewritten first, tokens `--vf-board-*`).** The header band is
+  carved into the board, in the measured inks with a wall and a lip for each cut: the search field at its left end
+  ("Search" at rest; a slot routed under it while in use), the filters centred (carved words, half filled; the chosen
+  filled whole over a brass bar sliding 240 ms on the drawer's curve; the kit's segmented control takes a null value,
+  which chooses none) and More in Plugins at its right end (it folds with the board and no longer steps aside). The
+  band's three parts keep at least 30 px apart.
+- **The search (BD-3, BD-4).** With the board out any letter (B included) starts a search, ⌘F too; every word typed must
+  match, folded; only the matches are laid, together, as ICE's held set, the best focused, ringed and named; ← → ↑ ↓
+  walk, ⏎ lays the focused object, Esc clears the words and a second Esc folds the board. An empty search leaves the
+  board bare and says so on its face, with the offer "Search Plugins for “…”", which opens Discover already searching
+  those words (so do ⏎ in the field and More while a search stands). B now only raises the board.
+- **The name chip (BD-5).** Under the keyboard's ring the focused object's name; else, under the pointer, the specimen
+  ICE says is under it.
+- **A plugin's own description (BD-7).** `PluginRecord` gains the manifest's `description` (contracts first, tolerant,
+  TypeScript only), so "web" finds the Browser, as the page promised.
+- **The proofs (BD-6) and the doors (BD-8).** The catalog mounts the shipping board's plates (at rest, typed, empty, by
+  night) over a fixture port. The smokes' rungs are brought true: smoke-pegboard FILTERS and Tab, smoke-more MORE,
+  smoke-market CARRY, smoke:godview 11h; desk-gates rows 17 and 23 carry dated amendments. BD-1…BD-7 were built on
+  0.24.0's doors through one port, `board-port.ts`; BD-8 moves the port and the mount to I64's (`DESK_TRAY` gains
+  `board: "walnut"` and `bleed: true`, `deskTray()` lends the names the product's sans), and an empty search's words
+  stand on the face.
+- **The picks.** BD-D2 (a) on 2026-12-03; BD-D3 (a), BD-D4 (d) and BD-D5…BD-D9 (a) on 2026-12-05 (DECISIONS BD). BD-D1,
+  the wood, has no pick in the page's store: its lean, (a) walnut, is built, and he was told so at the build; another
+  wood is one table of numbers in ICE and a release (ROADMAP §9).
+- **Ran at the code tip `049cca6aa`** (BD-8 and, on it, VT-4b's test clock, M628), on James's Mac, each heavy step under
+  the lanes' shared lock: `pnpm verify` whole at `049cca6aa` (`logs/heavy/land-verify-3.log`, its end `HEAVY-DONE exit=0
+  secs=402`, no sleep inside it; under `NX_PARALLEL=1`, so each project's typecheck and tests ran alone): preflight OK
+  with R23's standing `acp` warning; the walls; check:deps, one copy each of ICE 0.25.0, strata 0.13.0 and loro 1.13.8;
+  the typecheck of 28 projects; biome over 4,856 files; cargo fmt and clippy; the bundle, its production UI boundary OK;
+  `pnpm test` in 28 projects (field-app's suite run alone, 519 files and 7,409 tests passed, 3 skipped; the other 27
+  projects' results Nx's cache of the run before it at the same tip, where they passed); `cargo test`, 727 passed, none
+  failed, 15 ignored; and `gen:check`, nothing moved. The two runs before it: at `eaa4326a3`, void (the Mac idle-slept
+  43 s inside it) and red only at VT-4b's test (M628, main's own); at `049cca6aa`, red only at eight of field-app's
+  tests timed out under that run's own load (5,000 ms waits in liquid-glass, phone-parity, history-glass, needs-card and
+  thread-flow), the suite green alone at the same code before it and in the run above. Also at the code: `pnpm still`,
+  22 of 22 byte for byte, nothing re-blessed (at `eaa4326a3`; the commit after it changes one fieldd test). The EL8's
+  own checks are in its commit.
+- **NOT run: the landing gates (`pnpm gate:landing`).** They open windows on this Mac's display for about half an hour,
+  and its person was at it; they are held until he is away or says go, and their verdicts are owed (ROADMAP §6). So the
+  rewritten rungs are unrun, and the walnut board has not yet been seen in a window: its looks so far are ICE's stills
+  on Dawn, ICE's desk and the catalog's plates offscreen in WebKit.
+- **Found, for their owners.** In ICE, outside I64 and before it: under WebKit the notebook's and the calendar's layer
+  passes set viewports outside their targets (the device refuses the pass and the desk degrades) and the paper and photo
+  kinds' vertex shaders fail to compile; Electron, which is Chromium, hits neither, a WKWebView would. Here:
+  electron-shell's sound-player row needs the addon built, so the suite run alone in a fresh tree is red at it; `pnpm
+  verify` builds it first.
+
+## VT-4b's test clock — the incidents test reports an hour before its run, inside the keeper's 14 days (M628)
+
+**2026-12-10 · `049cca6aa`, carried on track BD's land line at VF-PM's word (01:38Z): main's own red, found by that
+line's whole verify.**
+
+- `packages/fieldd/test/vitals-incidents-doors.test.ts` › "keeps what main reports, reads it back whole, and answers the
+  shell alone" was red on main from 2026-12-08T00:02:10Z. Its reports carried a fixed `T0` (2026-11-24T00:02:10Z), and
+  fieldd keeps incidents for `VITALS.INCIDENT_KEEP_MS` (14 days), pruned against the clock at every write: the incident
+  at `T0` was pruned at its own write, and the report that closes it was refused (`{ accepted: false }`). `T0` is now an
+  hour before the run; fieldd and the keeper are unchanged. The file was byte-identical at main `adeb63e5f`, whose last
+  green CI (2026-12-07) came before the day.
+- Ran: the file alone, 2 of 2 passed (red alone before the change, at every run); the whole verify at the code tip,
+  M627's.
