@@ -73414,3 +73414,75 @@ line's whole verify.**
   green CI (2026-12-07) came before the day.
 - Ran: the file alone, 2 of 2 passed (red alone before the change, at every run); the whole verify at the code tip,
   M627's.
+
+## LG-3 — the liquid glass taken off main: the frame's four floating pieces wear the line's glass again (M629)
+
+**2026-12-10 · on local main `6860c64c7`: `8ffc13af6` (DESIGN.md §5 first), `f8bcb52d6` (the code), `51c206527` (GP-11, the
+lab's scratch) and these records. The push is VF-PM's.**
+James, 2026-12-10, in the lane's session. Of the bench's WebGPU glass, early that day: "i like this webgpu version, and
+how much does it cost?"; then "ok, before we go further and also doing the ice release, can i see a integrated
+vibefield version with this i can interact?"; and after some hours in the product built from the lane's branch (the
+glass drawn in the desk's own frame over the desk, the browser's lens everywhere else, one picture): **"emmm, i dont
+like this anymore, let's drop it, keep this liquid glass stuff as a branch in ICE and we dont do it in main, by the way
+after push this branch, clear local cache, my disk is full"**. The lead then put three open points to him (the CSS
+glass still on main; the kept copy shipped on its own; the product's branch pushed too) and he answered **"1. take it
+back 2. yes 3. yes"**.
+
+- **What left main (LG-3).** The liquid glass, whole: LG-1's tier (M605) and LG-2a's rebuild on a lens model (M626).
+  The line, the package circle, the closed name pill and the Peek's circle wear the line's glass again (the Line tier:
+  the solid chrome at 88% over a 24 blur, the hairline and the island shadow; by night 94%, the strong hairline and a
+  6% top light), each sheet holding its own copy of it exactly as before LG-1d, and the views track in the line is
+  `--vf-fill` by day again. The design kit's `glass/` (the optics, the lens registry, the hook, the material's sheet),
+  its `./glass` export, every `--vf-glass-*` token of the material, the catalog's "Liquid glass" plates and
+  `liquid-glass.test.tsx` left with it. DESIGN.md §5 first: the tier's row and the subsection leave and one paragraph,
+  "The liquid glass is withdrawn", says what it was, his words and where its text is kept; §8's four entries read as
+  before 2026-12-03. Made by reverting LG-2a's six commits and LG-1's eight, newest first, and read against the trees
+  before each: four conflicts, each the Apps Track's A3 text beside an LG line, A3's words kept.
+- **How far, and whose reading.** "take it back" answered a sentence about "the CSS/SVG glass rebuilt on 12-06". The
+  lead read it, with his "we dont do it in main", as ALL of the liquid glass, LG-1's as well as LG-2a's; asked him
+  which in the session; said it would take all of it off if no other word came; and none came before the land. The
+  narrower reading (LG-2a's rebuild alone, LG-1's glass on main again) is the lane's branch `gp/unglass-a`
+  (`0d9f87356`: the tree after LG-2a's six reverts, its glass files byte for byte LG-1's; local, not pushed).
+- **What stays.** One token, `--vf-glass-top-light` (white at 6%, the Line tier's night top light): the pegboard's
+  name chip reads it since BD-5, and tokens.css keeps it under the line's glass. The GPU pieces' lab and everything
+  else of track GP (the stage, the star on WebGPU, the at-work marks in the desk's frame at about 30 a second).
+- **Kept, never merged.** The WebGPU glass (LG-2b: the app's glass drawn as an over pass in the desk's own frame, a
+  carrier seam in the kit, a piece falling back to the lens wherever the page's own content lies under it) and ICE's
+  over pass under it (the lane's proposed petition I65, never filed or released): ICE's branch `gp/over-pass`
+  (`045b6a45b99c`, nine commits on ICE main `dedcfe3775d4`: the kept copy's three and the over pass's six) and the
+  product's branch `gp/lg2b` (`00789e872b1f`, fourteen commits on `fa2195a25`), each pushed to its remote by VF-PM on
+  2026-12-10 as a branch only: no pull request, no merge, no tag.
+- **What was measured before he dropped it** (the old test Mac, an M4, offscreen, 60 frames a second, the desk panning
+  every frame; never on a display). The product's lab scene, eight rounds, the GPU process in % of one core above the
+  pieces with no material: the browser's lens +5.5; the glass in the desk's frame +2.2 as first built, with a clip
+  path standing on the page's layers, and +0.3 with that clip off, which is how it was then built. And his question
+  of that morning, the same glass on Settings, the Apps sheet, the
+  Fields sheet and Search: a piece grown to those sizes, three to four rounds, in points of the GPU's own utilisation
+  above a floor of 38: at 544 × 600 the frame's glass +1.3, the lens +1.8, today's sheet (a 64 blur) +4.6; at 1080 ×
+  760 the frame's glass +0.4, the lens +6, today's Settings (a blurred backdrop under a blurred panel) +8; today's
+  Search (a blurred scrim under a solid popup) +6; the spread about 2. So the cost was never why it left: he did not
+  like it in the product.
+- **The kept copy ships on its own (his "2. yes").** GP-9, ICE's kept copy of the resting desk (petition I63-d), is the
+  first three commits of that ICE branch. VF-PM opened it alone as ICE pull request #22 on 2026-12-10 (branch
+  `gp/kept-copy`, `ec3e61752447`); its gate, its merge and the release (ICE 0.26.0) are VF-PM's, the npm publish
+  James's own hand, and the EL8 to it is this lane's next land.
+- **GP-11, the lab's scratch.** `scripts/perf-gpu-pieces.mjs` left a scratch folder a run under the OS temp, an
+  Electron profile for every launch inside it, and removed none: 21 folders and about 3.2 GB on James's Mac, found
+  when his disk was full. A launch's profile now goes once its Electron has exited and the folder with the run.
+- **Ran at the code tip `51c206527`,** on James's Mac beside other lanes' work. `pnpm verify` whole (the lane's
+  `logs/verify-lg3-1.log`: exit 0 in 777 s, 08:32:05Z to 08:45:02Z, no sleep inside it, on a cargo target built from
+  nothing, the lane's having been cleared that morning): preflight, the walls and the checks, the typecheck of 28
+  projects, biome, rustfmt and clippy, the bundle, every project's tests, `cargo test` (727 passed, none failed, 15
+  ignored) and `gen:check`. Before it, at the same code: the nineteen files the code commit names (439 passed) and the
+  kit's and field-app's typecheck. Seen: the catalog built and the lab's `chrome` scene captured offscreen by day and
+  by night (the lane's `shot/b1`): the line, the name pill and the package circle each compute the Line tier (white
+  at 88% by day and the night chrome at 94%, a 24 blur, the ring and the island shadow, by night the 6% top light),
+  no `.vf-glass` and no lens stand in the page, and it logged no error. The Peek's circle is not in that scene: its
+  sheet is held by its rows alone.
+- **NOT run: the landing gates (`pnpm gate:landing`).** They open windows on this Mac's display for about half an hour
+  and its person was at it (idle 0 s when the verify ended), as at track BD's land the day before. They run from the
+  lane once he has been away from the Mac, or at the EL8's land, whichever comes first; their verdicts are owed
+  (ROADMAP §6).
+- **Owed.** The landing gates' verdicts. James's word on how much "take it back" meant (ROADMAP §9 item 16). The
+  petition rows in the design corpus (I63-d's release once it is out; I65, built and never filed) are not written: the
+  lane does not commit `draft/`.
