@@ -3,12 +3,10 @@ import { boardDoor } from "./board-door";
 import type { ScreenRect } from "./pegboard-model";
 
 // THE BOARD'S PORT (track BD, BD-3…BD-5, 2026-12-05; DESIGN.md §8 "The pegboard"): the three doors the redrawn board's
-// chrome asks of ICE beyond its 0.24.0 tray door — a search's matches laid as a HELD set that may stand empty, the
-// rects on the face where the board's own words stand and no hole is drilled, and the specimen under the pointer — in
-// one small shape, so the chrome is written once against the seam ICE's petition I64 adds. Its adapters: TODAY's, over
-// 0.24.0 (a non-empty set by `only`; no hold, no clear rects, no hovered specimen); the RELEASE's, over I64's doors;
-// and a FIXTURE for tests, which keeps what it is asked. The pegboard reads the mounted desk's port here alone
-// (`boardPort`), today's until the pin moves to I64's release, where `portOver` becomes `releasePort`.
+// chrome asks of ICE beyond the tray door it always had — a search's matches laid as a HELD set that may stand empty,
+// the rects on the face where the board's own words stand and no hole is drilled, and the specimen under the pointer
+// (petition I64, ICE 0.25.0) — in one small shape: the mounted desk's tray door behind it in the product (`doorPort`),
+// a FIXTURE in tests, which keeps what it is asked. The pegboard reads the mounted desk's port here alone (`boardPort`).
 
 /** A specimen under the pointer as the last frame drew it: its type and its object's rect on screen (CSS px). */
 export interface HoveredSpecimen {
@@ -17,9 +15,7 @@ export interface HoveredSpecimen {
 }
 
 export interface BoardPort {
-  /** Whether a held set may stand empty (I64): without it an empty search lays every object. */
-  readonly holdsEmpty: boolean;
-  /** Lay only `types` — a search's matches, in any order — as a held set; null lays every object again. */
+  /** Lay only `types` — a search's matches, in any order — as a held set, an empty one too; null lays every object. */
   only(types: readonly string[] | null): void;
   /** The rects on the face where no hole is drilled — CSS px from the drawer's top-left, sliding with it — or none. */
   clear(rects: readonly ScreenRect[] | null): void;
@@ -27,32 +23,9 @@ export interface BoardPort {
   hovered(): HoveredSpecimen | null;
 }
 
-/**
- * TODAY's port, over ICE 0.24.0's tray door: a non-empty set by `only` (I54); an empty one cannot stand (0.24.0 reads an
- * empty list as no set), so it lays every object; no clear rects are kept and no specimen is hovered.
- */
-export function todayPort(door: DeskTrayDoor): BoardPort {
+/** The port over a desk's tray door (ICE I64): the set held, so an empty one stands; the host's clear rects; the hovered. */
+export function doorPort(door: DeskTrayDoor): BoardPort {
   return {
-    holdsEmpty: false,
-    only(types) {
-      door.only(types === null || types.length === 0 ? null : types);
-    },
-    clear: () => undefined,
-    hovered: () => null,
-  };
-}
-
-/** The doors ICE's release adds to the tray's (petition I64), as the seam writes them. */
-export interface HoldingTrayDoor {
-  only(types: readonly string[] | null, opts?: { readonly hold?: boolean }): unknown;
-  clear(rects: readonly ScreenRect[] | null): void;
-  anchor(): { readonly hovered: HoveredSpecimen | null };
-}
-
-/** The RELEASE's port, over I64's doors: the set held (so an empty one stands), the host's clear rects, the hovered. */
-export function releasePort(door: HoldingTrayDoor): BoardPort {
-  return {
-    holdsEmpty: true,
     only(types) {
       if (types === null) door.only(null);
       else door.only(types, { hold: true });
@@ -74,10 +47,9 @@ export interface FixtureBoardPort extends BoardPort {
   hover: HoveredSpecimen | null;
 }
 
-/** A fixture port that holds what it is asked as I64 does (an empty set too), drawing nothing. */
+/** A fixture port that holds what it is asked as the desk's door does (an empty set too), drawing nothing. */
 export function fixturePort(): FixtureBoardPort {
   const port: FixtureBoardPort = {
-    holdsEmpty: true,
     held: [],
     cleared: [],
     hover: null,
@@ -92,8 +64,8 @@ export function fixturePort(): FixtureBoardPort {
   return port;
 }
 
-/** The port over a door: today's, until the pin moves to ICE's I64 release. */
-let portOver: (door: DeskTrayDoor) => BoardPort = todayPort;
+/** The port over a door: the desk's own, or a test's. */
+let portOver: (door: DeskTrayDoor) => BoardPort = doorPort;
 
 /** The port of the desk mounted now, or null with no desk. */
 export function boardPort(): BoardPort | null {
@@ -101,7 +73,7 @@ export function boardPort(): BoardPort | null {
   return door === null ? null : portOver(door);
 }
 
-/** Test seam: the port over a door (a fixture's); null puts today's back. */
+/** Test seam: the port over a door (a fixture's); null puts the desk's own back. */
 export function setBoardPortForTest(over: ((door: DeskTrayDoor) => BoardPort) | null): void {
-  portOver = over ?? todayPort;
+  portOver = over ?? doorPort;
 }

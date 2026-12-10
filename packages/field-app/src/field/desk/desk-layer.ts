@@ -53,10 +53,19 @@ import { PEERS } from "./peers/peers-model";
 export const DESK_HOLD = { top: 116, band: 100, travelMs: 560 } as const;
 
 /**
- * The pegboard's bottom edge: a 16 px fade into a 4 px border. The content reaches the narrow strip
- * at the bottom of the board; the controls float above it.
+ * The pegboard (DESIGN.md §8 "The pegboard"; ICE I21, I64): its bottom edge a 16 px fade into a 4 px border — the
+ * content reaches the narrow strip at the bottom of the board, the controls float above it — and, picked on the page
+ * The Pegboard, Redrawn (track BD, 2026-12-05), the walnut board, its holes round and drilled blind (BD-D1 (a), BD-D2
+ * (a)), edge to edge (BD-D3 (a)), its names carved into it and filled (BD-D4 (d)) in the product's sans (`deskTray`).
  */
-export const DESK_TRAY = { foot: 4, footFade: 16 } as const;
+export const DESK_TRAY = { foot: 4, footFade: 16, board: "walnut", bleed: true } as const;
+
+/** The board's options as the mount hands them: `DESK_TRAY`, and the names' face — the product's sans token, read off
+ * the root, never a literal here; with none (a test's DOM) ICE cuts them in its own sans. */
+export function deskTray(): typeof DESK_TRAY & { readonly nameFont?: string } {
+  const sans = getComputedStyle(document.documentElement).getPropertyValue("--vf-font-sans").trim();
+  return sans === "" ? DESK_TRAY : { ...DESK_TRAY, nameFont: sans };
+}
 
 /**
  * THE WIND'S WINDOW (DESIGN.md §6 M5; Q4, James 2026-10-28, the housekeeping page): how long after the last touch the mat's wind
@@ -233,7 +242,7 @@ export function fieldDeskLayer(opts: FieldDeskLayerOptions): DeskLayerFactory {
     blobs: deskBlobs(),
     grid: deskGrid(light),
     hold: DESK_HOLD,
-    tray: DESK_TRAY,
+    tray: deskTray(),
     ambientIdleMs: DESK_WIND_IDLE_MS,
     // Wind at Still (item 583): the desk's ambient never blows. Any other wind keeps ICE's `idle` policy unasked.
     ...(deskLightLook(light).ambient === "still" ? { ambient: "still" as const } : {}),

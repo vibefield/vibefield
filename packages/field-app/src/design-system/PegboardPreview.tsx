@@ -19,7 +19,7 @@ import { foundWords, nothingWords } from "../field/desk/pegboard/pegboard-words"
 // an object in for the desk's (DK-11). BD-2 (2026-12-05): the band carved into it — the field at rest, the filters with
 // their brass bar, More in Plugins… at its right end. BD-6: the search over the fixture's objects by the product's own
 // match (`searchBoard`), its matches laid together, the best ringed with its name chip (`chipUnderFit`); an empty
-// search's words on the face (`placeEmpty`), the fixture's board standing empty as I64's will; and a plate by night.
+// search's words on the face (`placeEmpty`), the fixture's board standing empty as I64's does; and a plate by night.
 
 /** The categories the first board's lay offers: VibeField's comment pad, ICE's six built-ins, the example clock. */
 const CATEGORIES = [

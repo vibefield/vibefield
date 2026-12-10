@@ -90,16 +90,15 @@ import { foundWords, nothingWords } from "./pegboard-words";
 //    printable key but a space starts a search (B too: the line's B only raises the board), ⌘F puts the caret in the
 //    field; there ← → ↑ ↓ walk the board, ⏎ lays the focused object, Esc clears the words and then folds the board. A
 //    filter pressed, or the board folding, ends the search; no word is chosen while one stands.
-//  - AN EMPTY SEARCH (BD-4, 2026-12-05; BD-D9 (a)): once the board's port holds an empty set (ICE I64), the face shows
+//  - AN EMPTY SEARCH (BD-4, 2026-12-05; BD-D9 (a)): the board's port holds the empty set (ICE I64), so the face shows
 //    its wood and holes and the chrome says so over it — its sentence and an offer of Plugins carrying the words,
 //    placed per publish as the band is — the rects they stand on handed to the board (`boardPort().clear`), so it
 //    drills no hole under them. The offer, ⏎ in the field while nothing matches, and More in Plugins… while a search
-//    stands open Plugins on Discover searching the words. On ICE 0.24.0 an empty set cannot stand: the board lays every
-//    object, so the words are said (the status line) but never laid over the specimens.
+//    stands open Plugins on Discover searching the words; the status line says it too.
 //  - THE NAME CHIP (BD-5, 2026-12-05; BD-D4 (d)): under the keyboard's ring the focused object's name, centred 10 under
-//    its fit; else under the pointer the name of the specimen it is over (the port's `hovered`, ICE I64: none on
-//    0.24.0), 4 right of the pointer and 24 under it — the pointer read from the window's own pointer events, never
-//    from ICE's canvas. None while the board slides, while an object is in hand or under a cover.
+//    its fit; else under the pointer the name of the specimen it is over (the port's `hovered`, ICE I64), 4 right of
+//    the pointer and 24 under it — the pointer read from the window's own pointer events, never from ICE's canvas.
+//    None while the board slides, while an object is in hand or under a cover.
 //  - A SET SHOWN AFTER AN INSTALL (MK-D8's fallback B, MK-E14; MK-4d): the popup's act asks it (`showOnBoard`); over
 //    a covered view Canvas first, then the board raised holding the keyboard, on the set's first category in the
 //    board's order with its first object focused, asked again on each publish until the board hangs the set. A view
@@ -781,8 +780,8 @@ export function Pegboard({
   );
   // ── BD-4: an empty search's offer — Plugins on Discover, searching its words ─────────────────────────────────────
   const onOffer = useCallback(() => onMorePlugins("", words), [onMorePlugins, words]);
-  /** An empty search's words show on the face only where the board can stand empty (ICE I64). */
-  const showEmpty = nothing && boardPort()?.holdsEmpty === true;
+  /** An empty search's words show on the face, which the held empty set leaves bare (ICE I64), on a mounted desk. */
+  const showEmpty = nothing && boardPort() !== null;
   // placed as they come, before the next publish (an empty set held may change no frame)
   useLayoutEffect(() => {
     if (showEmpty) placeEmptyWords(boardDoor()?.anchor().drawer ?? null);

@@ -90,7 +90,7 @@ describe("the header band (BD-2; BD-D3 (a), BD-D5, BD-D6)", () => {
     // the board edge to edge in a 1180 window (ICE I64's bleed): the band from 28 to 1152, its middle the window's
     const bleed = { x: 0, y: 437, w: 1180, p: 1, header: { y: 437, h: 48 } };
     expect(placeBand(bleed)).toEqual({ x: 28, y: 437, w: 1124, h: 48, opacity: 1 });
-    // today's drawer (ICE 0.24.0: the lay's 1120, an arris of 1.5): the same rule on the board it draws
+    // a drawer not laid edge to edge (ICE's lay without `bleed`: 1120 wide, an arris of 1.5): the same rule on its board
     const drawer = { x: 30, y: 437, w: 1120, p: 1, header: { y: 438.5, h: 48 } };
     const band = placeBand(drawer);
     expect(band).toEqual({ x: 58, y: 438.5, w: 1064, h: 48, opacity: 1 });

@@ -20,7 +20,7 @@
  *     door's core `only`), the best focused and ringed once it hangs; a letter anywhere but a field and ⌘F bring the
  *     caret to the field; the field's arrows walk the board and its ⏎ lays; Esc clears, then folds; a filter pressed
  *     and the board folding end it; what it finds said to assistive tech;
- *   AN EMPTY SEARCH (BD-4; BD-D9 (a)) — over a port that holds an empty set (the fixture's, as I64's will): its sentence
+ *   AN EMPTY SEARCH (BD-4; BD-D9 (a)) — over a port that holds an empty set (the fixture's, as I64's does): its sentence
  *     and its offer on the face, placed from the anchor, the rects they stand on handed to the board; the offer, ⏎ and
  *     More in Plugins carrying the words to Discover;
  *   THE NAME CHIP (BD-5; BD-D4 (d)) — the focused object's name under the ring, or the hovered specimen's (the port's,
@@ -153,6 +153,8 @@ function trayDoor(engine: CanvasEngine): TestDoor {
   let drawnScroll = 0;
   /** The focus as the last frame drew it (I37's `anchor().focused`): its type and its object where the board drew it. */
   let drawnFocus: TrayAnchor["focused"] = null;
+  /** The host's clear rects as they stand (I64's `clear`): no row draws the board, so they are kept and returned. */
+  let cleared: ReturnType<DeskTrayDoor["clear"]> = [];
   const frame = () => {
     const scroll = drawnScroll;
     return {
@@ -187,11 +189,15 @@ function trayDoor(engine: CanvasEngine): TestDoor {
       return trayCategory(w);
     },
     categories: () => trayCategories(w),
-    // ICE 0.18.0's set and hidden types (I54), written as the desk's own door writes them,
-    // less the publish its `only` asks, which no row here reads (MK-7, 2026-11-19)
-    only(types) {
-      if (types !== undefined) setTrayOnly(w, types);
+    // ICE 0.18.0's set and hidden types (I54) and I64's hold, written as the desk's own door writes them,
+    // less the publish its `only` asks, which no row here reads (MK-7, 2026-11-19; BD, 2026-12-05)
+    only(types, opts) {
+      if (types !== undefined) setTrayOnly(w, types, opts);
       return trayOnly(w);
+    },
+    clear(rects) {
+      if (rects !== undefined) cleared = rects ?? [];
+      return cleared;
     },
     hide(types) {
       if (types !== undefined) setTrayHidden(w, types);
@@ -213,6 +219,8 @@ function trayDoor(engine: CanvasEngine): TestDoor {
         categories: trayCategories(w),
         only: trayOnly(w),
         focused: drawnFocus,
+        // no row draws the board, so no specimen is under a pointer here: the chip's pointer rows use the fixture's
+        hovered: null,
       };
     },
     focus: (to) => focusTray(w, to),
@@ -1058,16 +1066,16 @@ describe("the search (BD-3; BD-D6, BD-D7, BD-D8 (a))", () => {
     expect(trayHung(ce.world)).toHaveLength(4);
   });
 
-  it("says an empty search, and lays every object on today's ICE, which holds no empty set (0.24.0)", async () => {
+  it("says an empty search, and holds the board empty — ICE's held set laying nothing (I64)", async () => {
     openBoard();
     typeInField("synth");
     await settle();
     expect(said()).toBe("Nothing on your board matches “synth”.");
-    expect(trayOnly(ce.world)).toBeNull();
-    expect(trayHung(ce.world)).toHaveLength(4);
+    expect(trayOnly(ce.world)).toEqual([]);
+    expect(trayHung(ce.world)).toEqual([]);
   });
 
-  it("asks the board's port for the set — an empty one held as asked once the port holds one (ICE I64)", async () => {
+  it("asks the board's port for the set — an empty one held as asked (ICE I64)", async () => {
     const port = fixturePort();
     setBoardPortForTest(() => port);
     openBoard();
@@ -1108,12 +1116,12 @@ describe("the search (BD-3; BD-D6, BD-D7, BD-D8 (a))", () => {
     expect(trayOpen(ce.world)).toBe(false);
   });
 
-  it("offers Plugins with ⏎ in the field while nothing matches — on today's ICE too, which lays every object", async () => {
+  it("offers Plugins with ⏎ in the field while nothing matches, its words on the board ICE holds empty (I64)", async () => {
     openBoard();
     typeInField("synth");
     await settle();
-    // 0.24.0 holds no empty set: the board lays every object, so no words are laid over them
-    expect(host.querySelector(".vf-pegboard-empty")).toBeNull();
+    // the held empty set lays nothing, so the words stand on the bare face
+    expect(host.querySelector(".vf-pegboard-empty")).not.toBeNull();
     expect(key("Enter", field()).defaultPrevented).toBe(true);
     expect(mores).toEqual([""]);
     expect(moreWords).toEqual(["synth"]);
@@ -1121,7 +1129,7 @@ describe("the search (BD-3; BD-D6, BD-D7, BD-D8 (a))", () => {
   });
 });
 
-describe("an empty search (BD-4; BD-D9 (a)) — once the board can stand empty (ICE I64)", () => {
+describe("an empty search (BD-4; BD-D9 (a)) — the board standing empty (ICE I64)", () => {
   const field = (): HTMLInputElement => q<HTMLInputElement>(".vf-pegboard-field-input");
   const typeInField = (text: string): void => {
     const input = field();

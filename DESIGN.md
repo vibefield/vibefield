@@ -6759,12 +6759,11 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   | `--vf-board-slot-wall` | `rgb(0 0 0 / 29%)` | `rgb(18 30 38 / 42%)` | its wall along its foot and right, 2 px, over the floor: `#3E2D22` and `#242B31` |
   | `--vf-board-caret` | `#EEE5D5` | `#EEE5D5` | the field's caret, the names' bone in both |
 
-  *Status 2026-12-05: ruled; the chrome built at BD-2…BD-5, behind one port (`board-port.ts`) on ICE 0.24.0's
-  doors until I64's release, which brings the board itself (its wood, holes, carved names and bleed), the held
-  empty set, the clear rects and the hovered specimen. Until then an empty search lays every object (0.24.0 drops an
-  empty set), so its sentence and its offer are never laid over the specimens — the status line says the sentence,
-  and ⏎ in the field and More in Plugins… still carry the words to Discover (BD-4) — and the pointer's chip has no
-  specimen to name.*
+  *Status 2026-12-10: built, on ICE 0.25.0 (petition I64), through one port (`board-port.ts`). ICE draws the board
+  itself (its wood, its holes, the carved names and the bleed) and keeps a search's matches as a held set, so an
+  empty search leaves the board bare and its sentence and its offer stand on the face (BD-4); the band's words are
+  the host's clear rects, where no hole is drilled; and the pointer's chip names the specimen ICE says is under it
+  (BD-5). BD-2…BD-5 were built on 0.24.0's doors, through the same port, before I64's release.*
   *This said, before BD (DK-13; MK-4d, 2026-11-14; item 433, 2026-11-17):* the board was ICE's tempered hardboard in
   its 1120 drawer, its stadium slots cut through to the desk, with a rim, an inner shadow and a label tape under each
   specimen; the filters were the kit's segmented control on a sunk glass track (the chrome's solid at 55 % over a 12
