@@ -73483,6 +73483,29 @@ back 2. yes 3. yes"**.
   and its person was at it (idle 0 s when the verify ended), as at track BD's land the day before. They run from the
   lane once he has been away from the Mac, or at the EL8's land, whichever comes first; their verdicts are owed
   (ROADMAP §6).
+  *Added 2026-12-10:* RUN, once, after the land: `pnpm gate:landing` at `778510eb2` (this land's tip, which holds track
+  BD's land: the first run of the gates since it), on this Mac, 2026-12-10T09:55:41Z to 10:26:33Z, started by the
+  lane's waiter 325 s after the last input, the display held awake for the run; an input came 64 s before its end.
+  Sixteen of nineteen green: `still`, `smoke`, the two GPU-less canvas modes, `kind-faults`, `plugin-restart`,
+  `plugin`, `godview`, `godview:no-record`, `chat-night`, `terminal-door`, `terminal-direct`, `studio`, `bundled`,
+  `market` and `capture-webrtc`. Three red. `smoke:canvas` at two problems, both among main's own (ROADMAP §6):
+  "MORE: Plugins open from More's ↵ did not happen within 5000ms" (track BD's words for the rung since `da63e4e1f`;
+  its record reads as before them: the key opened nothing, the click opened Plugins) and "HN-3: the press on
+  desk.board took no selection: count 0, not 1", at the point of the lane's runs of 2026-12-04 (532,612).
+  `smoke:pages` blind in one second (no engine source build named). `smoke:first-run` red in its fourth walk, the
+  catalog's, by night; its day, night and no-webgpu walks green. Seventeen problems: the Text ramp's sixteen chips
+  ("by night t1 on --vf-chrome-solid reads 1.3:1 ([35,37,54] → [11,11,23]), under its floor 4.5:1 (DESIGN.md §2.4)"
+  and fifteen like it) and "on night A3 setting-up-second-user "Opening your field…" reads 1.1:1 ([38,42,66] →
+  [43,49,73]) in rgba(245, 245, 247, 0.7), under 4.5:1". The walk's kept stills place both as one class, a capture
+  one scroll behind: the still named for the night ramp shows a Setup Assistant frame's glass (by the walk's order,
+  where the document stood before it scrolled to the ramp), and the still named for A3 shows A2's "Welcome back."
+  (ROADMAP §6 has the walk's part in it). **Run again alone at the same tip** (`--only smoke:first-run`, 10:31:19Z
+  to 10:34:56Z, the Mac's load at 31 as it began): GREEN in 217 s, its four walks green, 118 stills, 58 faces by day
+  and 58 by night, and the two stills show what they name. No control was run on main before this land, so the one
+  red is not placed between this land, main and chance. This run was also the first of track BD's rewritten rungs:
+  the board's rungs in `smoke:canvas` said their lines and are in neither of its problems, `smoke:market`'s CARRY
+  row read ok, and `smoke:godview` was green whole (11h is its last rung). Logs: the lane's `logs/gate-lg3-1` and
+  `logs/gate-lg3-1b`; the first run's stills, its `logs/gate-lg3-1-first-run-shots`.
 - **Owed.** The landing gates' verdicts. James's word on how much "take it back" meant (ROADMAP §9 item 16). The
   petition rows in the design corpus (I63-d's release once it is out; I65, built and never filed) are not written: the
   lane does not commit `draft/`.

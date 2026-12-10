@@ -2716,7 +2716,7 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
 **Gates (to the fixer's docket, each re-checked)**
 - `pnpm siblings:pin` writes a lock layout biome refuses · a fresh-lane smoke exits 1 in 22 s with no reason line · the smoke shot directory is shared by every lane · `capture:godview` timed out once in four.
 - The sibling 5 s waits need a read now that item 77 placed its own: AttachmentOverTheDoorTests :618 and :352, AttachLogTests :203, LanesOverTheDoorTests :262 (`apps/ios/VibeFieldKit/Tests/FieldTerminalTests/`) — item 77's review.
-- smoke:canvas is red at main on a desktop: MORE in every run on two Macs (2026-11-30: a test Mac with its screen unlocked and its display held on; James's Mac unlocked with the display on for the control, locked with it off for the later runs), NOTE and HN-3 coming and going; DK-11 once, on WO's line, claimed by nobody — LANDED "WO (mend C)". **AT WORK's eight closed at M606 (2026-12-04):** their cause was a colour reader that refused the built stylesheet's eight hex digits (GP-6f); green in the lane's gates since. HN-3 was red in 3 of the lane's 4 canvas runs of 2026-12-04. **The Apps Track's runs of 2026-12-04 met the same reds** and wrongly called them unknown (LANDED M617, corrected): with the screen locked, on its tip and on main `43661303e`, MORE and NOTE, and on main two more (a press that took no selection, a dropped note's place); awake at the landed tip `6de23a5d801d`, MORE and HN-3 alone. **Its run of 2026-12-05 at `10e9ac8c800f`** (unlocked at the start, locked by the end): MORE, NOTE and DK-11's press on a note that took no selection.
+- smoke:canvas is red at main on a desktop: MORE in every run on two Macs (2026-11-30: a test Mac with its screen unlocked and its display held on; James's Mac unlocked with the display on for the control, locked with it off for the later runs), NOTE and HN-3 coming and going; DK-11 once, on WO's line, claimed by nobody — LANDED "WO (mend C)". **AT WORK's eight closed at M606 (2026-12-04):** their cause was a colour reader that refused the built stylesheet's eight hex digits (GP-6f); green in the lane's gates since. HN-3 was red in 3 of the lane's 4 canvas runs of 2026-12-04. **The Apps Track's runs of 2026-12-04 met the same reds** and wrongly called them unknown (LANDED M617, corrected): with the screen locked, on its tip and on main `43661303e`, MORE and NOTE, and on main two more (a press that took no selection, a dropped note's place); awake at the landed tip `6de23a5d801d`, MORE and HN-3 alone. **Its run of 2026-12-05 at `10e9ac8c800f`** (unlocked at the start, locked by the end): MORE, NOTE and DK-11's press on a note that took no selection. **The run of 2026-12-10 at `778510eb2`** (LG-3's tip, the first on track BD's rungs; the display held awake, the screen's lock not read): MORE and HN-3 alone, MORE in BD's words for the rung ("Plugins open from More's ↵ did not happen within 5000ms"; the key opens nothing and the click opens Plugins, as before them).
 - DOWN-GONE read another document across a window's reload once (a test Mac, WO's tip before C4): not found; the row reads `across` since C5 — LANDED "WO (mend C)".
 - DROP (smoke:canvas) reads the desk's pick once, before the tick that fills its spatial index: on James's Mac seen only with the display off (3 of 3 runs: WO's tip once, BP's line twice, 2026-11-30), never with it on (0 of 2: WO's line once, main once); once on a test Mac before WO mend C; the mend is a wait for the pick to answer the note, and with it a `?.` in DOWN-GONE's reading (two uncaught lines in the smoke's own log) — LANDED "WO (mend C)".
 - smoke:phone (row 33) and smoke:profile's seed (row 31) are changed by WO mend C and not run — LANDED "WO (mend C)".
@@ -2812,13 +2812,28 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
   `smoke:canvas` red at three of main's own (the line on it above); `smoke:pages` blind (no engine source build
   named); `smoke:studio` red at its window's native show, the row's class on a locked screen. Not run again with the
   screen held unlocked — LANDED M623's note of 2026-12-06.
-- The landing gates (`pnpm gate:landing`) have not run at track BD's land: the rewritten rungs (smoke-pegboard FILTERS
-  and Tab, smoke-more MORE, smoke-market CARRY, smoke:godview 11h) are unrun, and the walnut board has not been seen in
-  a window (ICE's stills on Dawn, ICE's desk and the catalog's plates offscreen in WebKit are its looks so far) — LANDED
-  M627.
-- The landing gates (`pnpm gate:landing`) have not run at LG-3's land either (the person was at the Mac): the line, the
-  name pill and the package circle on the line's glass were looked at offscreen alone, in the catalog's lab by day and
-  by night, their computed material read; the Peek's circle by its rows alone — LANDED M629.
+- The landing gates (`pnpm gate:landing`) ran on track BD's rewritten rungs once, a land later (2026-12-10, at LG-3's
+  tip `778510eb2`): the board's rungs in smoke:canvas said their lines and are in neither of its problems (FILTERS with
+  its keys and Tab's order among them); MORE's place was read and its ↵ is red as it was before BD (the line on
+  smoke:canvas above); smoke:market's CARRY row read ok; smoke:godview was green whole, 11h its last rung. The walnut
+  board has been seen in a window by no person (ICE's stills on Dawn, ICE's desk and the catalog's plates offscreen in
+  WebKit, and these smokes' own reads, are its looks so far) — LANDED M627, and M629's note of 2026-12-10.
+- The landing gates (`pnpm gate:landing`) ran once at LG-3's land, after it (2026-12-10, at `778510eb2`, this Mac's
+  display held awake and the screen's lock not read): sixteen of nineteen green, among them `smoke:studio`, the row a
+  locked screen reddens; `smoke:canvas` red at two of main's own (the line on it above); `smoke:pages` blind (no
+  engine source build named); `smoke:first-run` red once in its catalog walk by night, on two captures one scroll
+  behind (the next line), and green on its one re-run at the same tip. The line, the name pill and the package circle
+  on the line's glass have been seen in a window by no person (the lab's offscreen captures by day and by night, and
+  these smokes' own reads, are their looks so far); the Peek's circle is held by its rows alone — LANDED M629 and its
+  note of 2026-12-10.
+- `smoke:first-run`'s catalog walk can take a capture one scroll behind. It centres a face or the Text ramp by an
+  instant scroll, waits (`CATALOG.swapMs`, the face's settle, `CATALOG.settleMs`), captures, and holds the capture to
+  the document's position before and after it. Seen 2026-12-10 at `778510eb2`, twice in one night walk: the ramp's
+  still showed a Setup Assistant frame and A3's showed A2's face, so in both the position had moved and the pixels
+  had not; sixteen ramp lines and one word were red from them. Not in that walk by day, nor in its re-run
+  minutes later. Not placed between this Mac's state, the catalog's weight (track BD's plates joined it at M627, and
+  no gates had run since) and chance. The mend is the walk's: a wait for the frame the scroll made, or a read-back
+  that the capture is of the box asked for (each chip's ground is known) — LANDED M629's note of 2026-12-10.
 - ICE, outside I64: under WebKit the notebook's and the calendar's layer passes set viewports outside their targets (the
   device refuses the pass and the desk degrades), and the paper and photo kinds' vertex shaders fail to compile;
   Electron hits neither, a WKWebView would — LANDED M627.
