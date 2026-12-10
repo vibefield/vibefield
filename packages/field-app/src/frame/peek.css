@@ -8,15 +8,12 @@
    once (M6 needs no form of them). */
 
 /* ── THE BUTTON — the frame's, at the head's right end ─────────────────────
-   A 40 glass circle, 16 in at `top-2`, on the lights' axis; the glyph lifted
-   8 so its key is printed under it (9/600, the ⌘ at 8.5/500 in tertiary ink).
-   Above the cover with the line (62); no-drag, as it stands in the window's
-   drag strip. With a filter on (GV-D3, Godview's) the glass grows a token
-   after the circle, right-anchored, so the circle steps left by the token's
-   width and the glass is one pill. Its material is the kit's `.vf-glass`
-   (LG-1, 2026-12-03; §5 the liquid glass, LG-2a, 2026-12-06), which the view
-   puts on it everywhere but the bar: the plain glass while its width moves,
-   the lens once it stands still. */
+   A 40 glass circle (the line's glass), 16 in at `top-2`, on the lights'
+   axis; the glyph lifted 8 so its key is printed under it (9/600, the ⌘ at
+   8.5/500 in tertiary ink). Above the cover with the line (62); no-drag, as it
+   stands in the window's drag strip. With a filter on (GV-D3, Godview's) the
+   glass grows a token after the circle, right-anchored, so the circle steps
+   left by the token's width and the glass is one pill. */
 .vf-peek-find {
   position: absolute;
   z-index: 62;
@@ -27,6 +24,19 @@
   height: 40px;
   align-items: center;
   border-radius: 20px;
+  background: color-mix(in srgb, var(--vf-chrome-solid) 88%, transparent);
+  backdrop-filter: blur(24px);
+  box-shadow:
+    0 0 0 1px var(--vf-hairline),
+    var(--vf-shadow-island);
+}
+
+.dark .vf-peek-find {
+  background: color-mix(in srgb, var(--vf-chrome-solid) 94%, transparent);
+  box-shadow:
+    0 0 0 1px var(--vf-hairline-strong),
+    var(--vf-shadow-island),
+    inset 0 1px 0 rgb(255 255 255 / 6%);
 }
 
 .vf-peek-button {
@@ -146,8 +156,7 @@
    0 8 0 7, `search` 13 with ⌘F BESIDE it, 6 from it (10.5/600, the ⌘ at 500
    and 72%) — in the terminal's ink at 64%, the full ink on a 10% fill under
    the pointer, as the bar's other controls are. No glass: it stands on the
-   bar, wearing no `.vf-glass` there (LG-1). The ink is the deck's, lent on the
-   document by Godview's stage. */
+   bar. The ink is the deck's, lent on the document by Godview's stage. */
 .vf-peek-find[data-bar] {
   top: 3px;
   right: calc(8px + 2 * var(--vf-godview-deck-control-width) + 3 * 4px + 9px);
@@ -156,6 +165,11 @@
   border-radius: var(--vf-godview-deck-control-radius);
   background: transparent;
   backdrop-filter: none;
+  box-shadow: none;
+}
+
+.dark .vf-peek-find[data-bar] {
+  background: transparent;
   box-shadow: none;
 }
 

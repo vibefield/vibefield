@@ -8,14 +8,6 @@ export {
   type UserFaceViewProps,
 } from "./face";
 export {
-  GLASS_CLASS,
-  GLASS_SETTLE_MS,
-  glassLensSupported,
-  lensMap,
-  useGlassLens,
-  wearGlass,
-} from "./glass";
-export {
   EmptyState,
   InlineNotice,
   PlaceholderFace,

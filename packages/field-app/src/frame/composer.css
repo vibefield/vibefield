@@ -1,18 +1,15 @@
 /* The line (One Frame FR-2; LN-D1): `[views] snapshot create` at the frame's
    foot, and the note the frame speaks in over it. Every number is DESIGN.md's —
-   §8 the line, §5 the liquid glass, §10 the place. Tokens only; the ready fill
+   §8 the line, §5 the line's glass, §10 the place. Tokens only; the ready fill
    is the foreground at the doc's percentages, mixed here as the views track
    mixes its own. */
 
-/* ── THE LINE (§8, §10) on the liquid glass (§5) ──────────────────────────
+/* ── THE LINE (§8, §10) on the line's glass (§5) ──────────────────────────
    300 × 52 at 76 from the left — never nearer, so it never meets the corner —
    and 20 from the foot: its centre on the foot axis (y 734 at 780). The hand
    fans to its right. The four numbers are `frame-geometry.ts`'s LINE_* (the
    suite holds the two spellings together). Above the cover (60), below
-   Settings (65), the palette (70) and the veil (80). Its material is the kit's
-   `.vf-glass` (LG-1, 2026-12-03; LG-2a, 2026-12-06): the plain glass while it
-   moves, and the lens once it stands still; this rule keeps only its
-   geometry. */
+   Settings (65), the palette (70) and the veil (80). */
 .vf-line {
   position: absolute;
   z-index: 62;
@@ -25,6 +22,19 @@
   gap: 6px;
   padding: 5px 6px;
   border-radius: 26px;
+  background: color-mix(in srgb, var(--vf-chrome-solid) 88%, transparent);
+  backdrop-filter: blur(24px);
+  box-shadow:
+    0 0 0 1px var(--vf-hairline),
+    var(--vf-shadow-island);
+}
+
+.dark .vf-line {
+  background: color-mix(in srgb, var(--vf-chrome-solid) 94%, transparent);
+  box-shadow:
+    0 0 0 1px var(--vf-hairline-strong),
+    var(--vf-shadow-island),
+    inset 0 1px 0 rgb(255 255 255 / 6%);
 }
 
 /* ── THE SNAPSHOT (HN-D2): SNAP's door, 40 round, 6 after the track ──────

@@ -1,7 +1,6 @@
 import type { FrameView } from "@vibefield/contracts";
-import { GLASS_CLASS, useGlassLens } from "@vibefield/design-kit/glass";
 import { FieldGlyph } from "@vibefield/design-kit/glyphs";
-import { type ReactElement, type ReactNode, type RefObject, useRef } from "react";
+import { type ReactElement, type ReactNode, type Ref, useRef } from "react";
 import type { NoteStand } from "./line-door";
 import { ariaKeys, type CreateAct, createActOf, SNAPSHOT, snapshotKey } from "./line-model";
 import type { ViewKeys } from "./views";
@@ -57,8 +56,7 @@ export interface ComposerLineViewProps {
   /** The catalog's plate of the snapshot under the pointer; the product's pointer is CSS's own `:hover`. */
   readonly snapshotHot?: boolean;
   readonly note?: LineNote | null;
-  /** The line itself, for a host that measures it; the line's own ref when none is given (its glass needs one). */
-  readonly lineRef?: RefObject<HTMLDivElement | null>;
+  readonly lineRef?: Ref<HTMLDivElement>;
   /** The create was pressed — `keyboard`: by its keys (Enter or Space on it), not the pointer. */
   readonly onCreate?: (keyboard: boolean) => void;
   /** Track ES (ES-3a) — whether the create is over: the pointer on it or the keyboard's focus, the two one over, said
@@ -109,11 +107,6 @@ export function ComposerLineView({
 }: ComposerLineViewProps): ReactElement {
   // ES-3a — the create's over: the pointer and the keyboard's focus held apart, said as one, once per change
   const holding = useRef({ pointer: false, focus: false, over: false });
-  // LG-1 (2026-12-03; DESIGN.md §5 "The liquid glass"; LG-2a, 2026-12-06) — the line wears the kit's liquid glass:
-  // the plain glass while its size moves, the lens and the light made for its size once it stands still
-  const ownRef = useRef<HTMLDivElement>(null);
-  const glassRef = lineRef ?? ownRef;
-  useGlassLens(glassRef);
   const hold = (by: "pointer" | "focus", held: boolean): void => {
     const now = holding.current;
     now[by] = held;
@@ -133,13 +126,7 @@ export function ComposerLineView({
   const snapTitle = snapSays === null ? `${SNAPSHOT}  ${snapKey}` : `${SNAPSHOT} — ${snapSays}`;
   return (
     // biome-ignore lint/a11y/useSemanticElements: the line is a row of controls, not a fieldset of form inputs
-    <div
-      ref={glassRef}
-      className={`vf-line ${GLASS_CLASS}`}
-      role="group"
-      aria-label="The line"
-      data-view={view}
-    >
+    <div ref={lineRef} className="vf-line" role="group" aria-label="The line" data-view={view}>
       {track}
       <button
         type="button"

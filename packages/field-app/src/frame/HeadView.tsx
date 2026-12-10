@@ -1,5 +1,4 @@
 import type { DocRegistryEntry } from "@vibefield/contracts";
-import { GLASS_CLASS, useGlassLens } from "@vibefield/design-kit/glass";
 import { FieldGlyph } from "@vibefield/design-kit/glyphs";
 import {
   type CSSProperties,
@@ -261,11 +260,6 @@ export function HeadPlaceView({
   const pathRef = useRef<HTMLDivElement>(null);
   // The pill grows on Fields alone (A3, 2026-12-03): Apps is the circle's sheet in every view.
   const open = shelf === "fields";
-  // LG-1 (2026-12-03; DESIGN.md §5 "The liquid glass"; LG-2a, 2026-12-06) — the closed pill wears the kit's liquid
-  // glass: the plain glass while its width moves, the lens once it stands still. Open it is the sheet, rows to be read
-  // and never a lens, so it leaves the class while it is open and its lens goes with it.
-  const glassRef = useRef<HTMLDivElement>(null);
-  useGlassLens(glassRef);
   // Folded, once it shuts: reduced motion fades the sheet out at its size before it is the pill
   // again (M6), which a pill that was never a sheet — the first paint — must not do. (Until A3 the
   // sheet also TURNED between Fields and Apps in place; it has one shelf now.)
@@ -351,8 +345,7 @@ export function HeadPlaceView({
   return (
     // biome-ignore lint/a11y/useSemanticElements: the pill is a row of controls that grows into a sheet, not a fieldset of form inputs
     <div
-      ref={glassRef}
-      className={open ? "vf-head-place no-drag" : `vf-head-place ${GLASS_CLASS} no-drag`}
+      className="vf-head-place no-drag"
       data-head-place=""
       data-head-sheet=""
       data-open={open ? "true" : "false"}

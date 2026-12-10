@@ -19,7 +19,6 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { FrameView } from "@vibefield/contracts";
-import { GLASS_CLASS } from "@vibefield/design-kit/glass";
 import { act, type ReactElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -240,16 +239,9 @@ describe("the package circle (PL-D2; DESIGN.md §8, the head)", () => {
         return place;
       };
       expect(now()).toEqual([null, null]);
-      // LG-1 — at the head both wear the liquid glass; in the bar neither does (it has no glass)
-      const glass = (): boolean[] =>
-        [".vf-package-circle", ".vf-peek-find"].map(
-          (selector) => host?.querySelector(selector)?.classList.contains(GLASS_CLASS) ?? false,
-        );
-      expect(glass()).toEqual([true, true]);
       // into the bar: at once, no step
       act(() => publishGodviewDeck("maximized"));
       expect(now()).toEqual(["true", null]);
-      expect(glass()).toEqual([false, false]);
       expect(button()).toBe(before);
       expect(host?.querySelectorAll(".vf-package-button")).toHaveLength(1);
       // from the bar it grows the same sheet
@@ -269,7 +261,6 @@ describe("the package circle (PL-D2; DESIGN.md §8, the head)", () => {
       expect(now()).toEqual([null, "in"]);
       act(() => vi.advanceTimersByTime(1));
       expect(now()).toEqual([null, null]);
-      expect(glass()).toEqual([true, true]);
       expect(button()).toBe(before);
       // maximized again mid-step: back in the bar at once
       act(() => publishGodviewDeck("maximized"));
@@ -351,7 +342,7 @@ describe("the package circle (PL-D2; DESIGN.md §8, the head)", () => {
 });
 
 describe("the circle's stylesheet, held to DESIGN.md's entry", () => {
-  it("stands it at the head's left — 40 at x 96, top 8, on the liquid glass — above the cover with the line (62)", () => {
+  it("stands it at the head's left — 40 at x 96, top 8, on the line's glass — above the cover with the line (62)", () => {
     const at = rule(".vf-package-circle");
     expect(at).toContain("position: absolute;");
     expect(at).toContain("z-index: 62;");
@@ -360,13 +351,18 @@ describe("the circle's stylesheet, held to DESIGN.md's entry", () => {
     expect(at).toContain("width: 40px;");
     expect(at).toContain("height: 40px;");
     expect(at).toContain("border-radius: 20px;");
-    // LG-1 (2026-12-03) — its material is the kit's liquid glass (§5), which the view puts on it: the sheet keeps
-    // only its geometry, by day and by night (the material's own rows are liquid-glass.test.tsx's)
-    for (const property of ["background", "backdrop-filter", "box-shadow"]) {
-      expect(at, property).not.toContain(`${property}:`);
-    }
-    expect(sheet).not.toContain(".dark .vf-package-circle");
-    expect(sheet).not.toMatch(/#[\da-f]{3,8}\b|rgba?\(/iu);
+    // the line's glass (§5), by day and by night
+    expect(at).toContain(
+      "background: color-mix(in srgb, var(--vf-chrome-solid) 88%, transparent);",
+    );
+    expect(at).toContain("backdrop-filter: blur(24px);");
+    expect(at.replace(/\s+/g, " ")).toContain(
+      "box-shadow: 0 0 0 1px var(--vf-hairline), var(--vf-shadow-island);",
+    );
+    const night = rule(".dark .vf-package-circle");
+    expect(night).toContain("color-mix(in srgb, var(--vf-chrome-solid) 94%, transparent)");
+    expect(night).toContain("0 0 0 1px var(--vf-hairline-strong)");
+    expect(night).toContain("inset 0 1px 0 rgb(255 255 255 / 6%)");
     // `package` in secondary ink, primary under the pointer and while its sheet shows
     expect(rule(".vf-package-button")).toContain("color: var(--vf-text-secondary);");
     expect(sheet).toContain(

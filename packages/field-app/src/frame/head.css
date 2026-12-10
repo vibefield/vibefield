@@ -1,7 +1,7 @@
 /* The head (One Frame FR-2, FR-6, §4, §6, §7; FC-D8, FC-D9): the frame's top
    row on the lights' axis — every control 40 tall at top 8, centred on y 28.
-   Every number is DESIGN.md's — §8 "The head", §5 the line's glass, the liquid
-   glass, the sheet tier and the solid menu, §6 the island curve and the sheet's shelves, §10
+   Every number is DESIGN.md's — §8 "The head", §5 the line's glass, the sheet
+   tier and the solid menu, §6 the island curve and the sheet's shelves, §10
    the place. Tokens only; the ready fill is the foreground at 8% (14% where it
    is pressed), as the line mixes it. The menus' rows are menu.css's. Since
    HN-8 (PL-D1, PL-D2) the pill's sheet holds two shelves, Fields and
@@ -42,11 +42,7 @@
    the desk under one; its sheet stands with the frame (62), as the sheet a
    cover opens from the package circle does (below), and keeps 62 until its
    fold ends — only then the canvas's 50 again — so a status line (61) never
-   pops over a sheet still folding (§10).
-   Closed, its material is the kit's `.vf-glass` (LG-1, 2026-12-03; LG-2a,
-   2026-12-06), which the view puts on it only while it is closed: the plain
-   glass while its width moves, the lens once it stands still. Open, the sheet
-   tier below is its own. */
+   pops over a sheet still folding (§10). */
 .vf-head-place {
   position: absolute;
   z-index: 50;
@@ -60,6 +56,11 @@
   overflow: hidden;
   isolation: isolate;
   border-radius: 20px;
+  background: color-mix(in srgb, var(--vf-chrome-solid) 88%, transparent);
+  backdrop-filter: blur(24px);
+  box-shadow:
+    0 0 0 1px var(--vf-hairline),
+    var(--vf-shadow-island);
   transform: translateX(-50%);
   interpolate-size: allow-keywords;
   transition:
@@ -71,6 +72,14 @@
     box-shadow 600ms var(--vf-ease-island),
     backdrop-filter 600ms var(--vf-ease-island),
     z-index 0s linear 600ms;
+}
+
+.dark .vf-head-place {
+  background: color-mix(in srgb, var(--vf-chrome-solid) 94%, transparent);
+  box-shadow:
+    0 0 0 1px var(--vf-hairline-strong),
+    var(--vf-shadow-island),
+    inset 0 1px 0 rgb(255 255 255 / 6%);
 }
 
 /* Open: the sheet tier, the top sheet's shadow cast down, corners 22 at the

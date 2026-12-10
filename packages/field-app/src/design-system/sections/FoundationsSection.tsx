@@ -11,7 +11,6 @@ import {
 import type { CSSProperties, ReactElement } from "react";
 import { FACE_LADDER, FIXTURE_ME, FIXTURE_OTHERS } from "../account-fixtures";
 import { Section, Specimen } from "../catalog-ui";
-import { GlassFramePlate, GlassTierPlate } from "../GlassPreview";
 import {
   FIXTURE_SPARKS,
   LIVE_SPARKS,
@@ -259,21 +258,6 @@ export function FoundationsSection(): ReactElement {
           </div>
         </Specimen>
       </div>
-
-      <Specimen title="Liquid glass" source="design-kit/glass · DESIGN.md §5 (LG-1, LG-2a)">
-        <div className="vf-ds-glass-plates">
-          <GlassTierPlate />
-          <GlassFramePlate view="canvas" />
-          <GlassFramePlate view="covered" />
-        </div>
-        <p className="vf-ds-specimen-note">
-          The frame's four floating pieces over a busy desk: the kit's primitive at their sizes,
-          then the shipping line and closed name pill on Canvas, and the package circle and the
-          Peek's circle under a cover. Each wears the plain glass while its size moves, and the lens
-          and the rim's light made for its size once it has held still for 120ms; under reduced
-          transparency, the solid chrome.
-        </p>
-      </Specimen>
 
       <Specimen title="Motion vocabulary" source="design-kit/tokens.css">
         <div className="vf-ds-motion-grid">

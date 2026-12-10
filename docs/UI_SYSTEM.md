@@ -264,11 +264,6 @@ The catalog currently mounts these shipping views directly:
   gap from it; over History's band with a source unavailable, its dot on; and in the terminals'
   title bar while they are maximized, folded there as search is — its dot's words the head's own
   (`artifactsDotWords`). The sheet it grows is the pill's, drawn by the head's plates
-- *added 2026-12-03 (LG-1; DESIGN.md §5 "The liquid glass"):* the liquid glass, in Foundations
-  (`GlassPreview.tsx`), over a busy fixture desk: the kit's primitive itself (`GLASS_CLASS` and
-  `useGlassLens` on the plate's own specimens) at the four pieces' sizes; the shipping `HeadPlaceView`
-  closed and `ComposerLineView` on Canvas; and the shipping `PackageCircleView`, `PeekButtonView` and
-  the line under a cover. The catalog's CSS owns no `.vf-glass` or piece rule (`liquid-glass.test.tsx`)
 - the corner (One Frame FR-4): `MeMenuView` open above the line over fixture account and theme
   state, a plate per Theme it holds — Light, Dark, and Auto following the page's own theme — and
   Settings → Appearance (`AppearanceSectionView`) in the shipping dialog, the same setting; the

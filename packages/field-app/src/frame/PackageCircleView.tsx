@@ -1,6 +1,5 @@
-import { GLASS_CLASS, useGlassLens } from "@vibefield/design-kit/glass";
 import { FieldGlyph } from "@vibefield/design-kit/glyphs";
-import { type ReactElement, type Ref, useRef } from "react";
+import type { ReactElement, Ref } from "react";
 import { ARTIFACTS } from "./head-artifacts";
 import type { PeekStep } from "./PeekView";
 import "./package-circle.css";
@@ -34,7 +33,7 @@ export interface PackageCircleViewProps {
   readonly step?: PeekStep | null;
 }
 
-/** The package circle: `package` 18 on the liquid glass at x 96, which grows
+/** The package circle: `package` 18 on the line's glass at x 96, which grows
  * the Apps sheet in every view (A3). While the sheet
  * shows, the sheet stands in its place, its head row the circle's own, so the
  * circle steps aside — unseen, but where the keyboard comes back to — and its
@@ -49,14 +48,9 @@ export function PackageCircleView({
   step = null,
 }: PackageCircleViewProps): ReactElement {
   const name = dot ?? ARTIFACTS;
-  // LG-1 (2026-12-03; DESIGN.md §5 "The liquid glass") — the circle wears the kit's liquid glass; folded into the
-  // terminals' title bar it wears no glass at all, so it leaves the class there and its lens goes with it
-  const glassRef = useRef<HTMLDivElement>(null);
-  useGlassLens(glassRef);
   return (
     <div
-      ref={glassRef}
-      className={bar ? "vf-package-circle no-drag" : `vf-package-circle ${GLASS_CLASS} no-drag`}
+      className="vf-package-circle no-drag"
       data-open={open ? "true" : undefined}
       data-bar={bar ? "true" : undefined}
       data-step={step ?? undefined}

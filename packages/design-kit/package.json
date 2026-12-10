@@ -13,7 +13,6 @@
     "./spark-face": "./src/spark-face/index.ts",
     "./glyphs": "./src/glyphs/index.ts",
     "./glyphs/svg": "./src/glyphs/svg.ts",
-    "./glass": "./src/glass/index.ts",
     "./living-mark": "./src/living-mark/LivingMark.tsx"
   },
   "sideEffects": [
