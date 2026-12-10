@@ -341,11 +341,15 @@ describe("the walk captures a still document (item 264)", () => {
     const wait = loop.indexOf("await untilStill(theme)");
     expect(wait).toBeGreaterThan(-1);
     expect(wait).toBeLessThan(loop.indexOf('page<boolean>("showRamp()")'));
-    // one capture in the walk, and it is the bracketed one: from a face's settled read (its own `top`, VF-PM's (b)) or
-    // from just before the ramp's capture, to just after it
-    expect(source.match(/webContents\.capturePage\(/gu)?.length).toBe(1);
+    // two captures in the walk, the mark's corner and the still's (2026-12-10), and the still's is the bracketed one:
+    // from a face's settled read (its own `top`, item 264's (b)) or from just before the ramp's capture, through the
+    // frame that read made, to just after it
+    expect(source.match(/webContents\.capturePage\(/gu)?.length).toBe(2);
     expect(source).toMatch(
-      /const capture = async[\s\S]*?scrollTop\(\)[\s\S]*?capturePage\([\s\S]*?scrollTop\(\)/u,
+      /const capture = async[\s\S]*?scrollTop\(\)[\s\S]*?await presented\(\);[\s\S]*?capturePage\(rect\)[\s\S]*?scrollTop\(\)/u,
+    );
+    expect(source).toMatch(
+      /const presented = async[\s\S]*?page<number>\("mark\(\)"\)[\s\S]*?capturePage\(CATALOG\.mark\)/u,
     );
     expect(CATALOG_PAGE).toContain("scrollTop: () =>");
     expect((CATALOG as unknown as Record<string, unknown>)["stillMs"]).toBe(1000);
@@ -364,7 +368,8 @@ interface Capturing {
 /** The page held here, beyond its load: when it first stands (`ready()`, `readyAt` ms into its load), how each capture
  * moves the document (`capturing`, in the walk's order: each theme's ramp, then its face), a mover right after the
  * walk's first read of a face, its settled read (`afterFirstFace` px, as one the walk's own choice sets off), and the
- * Text ramp's box. */
+ * Text ramp's box. Its window shows the page as it stood `frameLagMs` before (0: at once), or never shows a frame the
+ * page made (`noFrames`). */
 interface HeldPage {
   readonly readyAt?: number;
   readonly capturing?: readonly Capturing[];
@@ -375,12 +380,29 @@ interface HeldPage {
     readonly width: number;
     readonly height: number;
   };
+  readonly frameLagMs?: number;
+  readonly noFrames?: boolean;
 }
+
+/** A corner of the window as the page held here shows it (BGRA): every pixel the tone's own colour, or grey where the
+ * window shows no tone. */
+const cornerOf = (tone: number | null): Buffer => {
+  const bgra = [
+    [0, 0, 255, 255],
+    [0, 255, 0, 255],
+    [255, 0, 0, 255],
+  ];
+  const px = Buffer.alloc(16 * 16 * 4);
+  for (let i = 0; i < px.length; i += 4)
+    px.set(tone === null ? [128, 128, 128, 255] : (bgra[tone] ?? []), i);
+  return px;
+};
 
 /** The walk itself over a page held here, no Electron (item 264): one frame (01 welcome, no controls), a Text ramp of
  * no chips, the theme's toggle, and the document's position as `scroll` gives it by ms into the page's load. A frame's
  * read carries the document's position, read with its box. Its facts and problems, the position each capture met as
- * it began, and the lines the walk said. */
+ * it began, the lines the walk said, and each still of a frame the window had made before the walk's last read of
+ * what it captures (`stale`, by the still's place in the walk). */
 const walkOver = async (
   scroll: (elapsed: number) => number | null,
   held: HeldPage = {},
@@ -389,15 +411,27 @@ const walkOver = async (
   problems: string[];
   met: Reading[];
   said: string[];
+  stale: number[];
 }> => {
-  const { readyAt = 0, capturing = [], afterFirstFace = 0 } = held;
+  const {
+    readyAt = 0,
+    capturing = [],
+    afterFirstFace = 0,
+    frameLagMs = 0,
+    noFrames = false,
+  } = held;
   const rampBox = held.rampBox ?? { x: 312, y: 300, width: 976, height: 240 };
   const start = Date.now();
   const met: Reading[] = [];
   const said: string[] = [];
+  const stale: number[] = [];
   let moved = 0;
   let dark = false;
   let faceReads = 0;
+  // the walk's mark as the page holds it (each call its next tone), and when the walk last read what it captures
+  const tones: { at: number; tone: number }[] = [];
+  let readAt = 0;
+  const mark = (CATALOG as unknown as Record<string, unknown>)["mark"];
   const top = (): number | null => {
     const at = scroll(Date.now() - start);
     return at === null ? null : at + moved;
@@ -426,12 +460,21 @@ const walkOver = async (
     show: () => true,
     face: () => {
       const seen = { ...read, top: top() };
+      readAt = Date.now() - start;
       if (faceReads++ === 0) moved += afterFirstFace;
       return seen;
     },
     showRamp: () => true,
-    ramp: () => ({ view, box: rampBox, top: top(), chips: [] }),
+    ramp: () => {
+      readAt = Date.now() - start;
+      return { view, box: rampBox, top: top(), chips: [] };
+    },
     scrollTop: () => top(),
+    mark: () => {
+      const tone = ((tones.at(-1)?.tone ?? -1) + 1) % 3;
+      tones.push({ at: Date.now() - start, tone });
+      return tone;
+    },
   };
   const win = {
     webContents: {
@@ -443,8 +486,18 @@ const walkOver = async (
           throw new Error(`not one of the walk's calls: ${script.slice(0, 80)}`);
         return new Function("page", `return page.${call};`)(answers) ?? null;
       },
-      capturePage: async () => {
+      capturePage: async (rect?: unknown) => {
+        // the window shows the page as it stood `frameLagMs` ago
+        const shown = Date.now() - start - frameLagMs;
+        // the mark's corner: the tone the page had turned it to by the frame the window shows
+        if (mark !== undefined && JSON.stringify(rect) === JSON.stringify(mark)) {
+          const tone = noFrames
+            ? null
+            : (tones.filter((turn) => turn.at <= shown).at(-1)?.tone ?? null);
+          return { toJPEG: () => Buffer.alloc(0), toBitmap: () => cornerOf(tone) };
+        }
         const capture = capturing[met.length] ?? {};
+        if (noFrames || shown < readAt) stale.push(met.length);
         met.push({ at: Date.now() - start, top: top() });
         moved += capture.move ?? 0;
         if (capture.fails === true) throw new Error("UnknownVizError");
@@ -459,7 +512,7 @@ const walkOver = async (
     say: (line) => said.push(line),
   });
   await vi.runAllTimersAsync();
-  return { ...(await walk), met, said };
+  return { ...(await walk), met, said, stale };
 };
 
 describe("the walk over a page held here, no Electron (item 264)", () => {
@@ -571,6 +624,105 @@ describe("the walk over a page held here, no Electron (item 264)", () => {
     expect(met).toEqual([]);
     expect(problems.at(-1)).toMatch(
       /^the walk stopped: by day the catalog's document never stood still for 1000ms within 30000ms \(its last positions: [0-9., ]+\)$/u,
+    );
+  });
+});
+
+// The gates of 2026-12-10 — a still of the frame its read made. `capturePage` copies the frame the window last showed,
+// and a scroll or a pane's swap stands in the document a frame or more before it stands in that frame. At that run the
+// night ramp's still held the frame the walk had scrolled from and A3's held A2's face: sixteen ramp lines and one word
+// red from them, the document's position the same on both sides of each, so item 264's bracket saw neither. The walk's
+// own mark, a corner of the window, turns to its next tone as each capture begins, and the still waits until a capture
+// of that corner reads it.
+type MarkTone = (bgra: Uint8Array) => number | null;
+
+/** A capture's pixels (BGRA), every one the colour given. */
+const allOf = (r: number, g: number, b: number): Uint8Array => {
+  const px = new Uint8Array(16 * 16 * 4);
+  for (let i = 0; i < px.length; i += 4) px.set([b, g, r, 255], i);
+  return px;
+};
+
+describe("the walk takes a still of the frame its read made (the gates of 2026-12-10)", () => {
+  it("reads the mark's tone off its corner's capture, through a capture's colour management, and none where no channel leads", () => {
+    const markTone = exported<MarkTone>("markTone");
+    expect(typeof markTone).toBe("function");
+    expect(markTone(allOf(255, 0, 0))).toBe(0);
+    expect(markTone(allOf(0, 255, 0))).toBe(1);
+    expect(markTone(allOf(0, 0, 255))).toBe(2);
+    // the three as a wide display's capture may give them
+    expect(markTone(allOf(234, 51, 35))).toBe(0);
+    expect(markTone(allOf(117, 251, 76))).toBe(1);
+    expect(markTone(allOf(0, 0, 245))).toBe(2);
+    // the page where no mark stands yet (the catalog's ground by day and by night), a lead under the margin, and a
+    // capture of no pixel
+    expect(markTone(allOf(250, 250, 248))).toBeNull();
+    expect(markTone(allOf(28, 28, 30))).toBeNull();
+    expect(markTone(allOf(200, 120, 110))).toBeNull();
+    expect(markTone(new Uint8Array(0))).toBeNull();
+  });
+
+  it("names the mark's three tones, each one channel whole, and its corner in the page's half", () => {
+    const tones = exported<readonly { name: string; css: string }[] | undefined>("MARK_TONES");
+    expect(tones?.map((tone) => tone.name)).toEqual(["red", "green", "blue"]);
+    expect(tones?.map((tone) => tone.css)).toEqual([
+      "rgb(255 0 0)",
+      "rgb(0 255 0)",
+      "rgb(0 0 255)",
+    ]);
+    const numbers = CATALOG as unknown as Record<string, unknown>;
+    expect(numbers["mark"]).toEqual({ x: 0, y: 0, width: 16, height: 16 });
+    expect(numbers["frameMs"]).toBe(5000);
+    expect(numbers["framePollMs"]).toBe(16);
+    expect(CATALOG_PAGE).toContain("mark: () =>");
+    expect(CATALOG_PAGE).toContain('["rgb(255 0 0)","rgb(0 255 0)","rgb(0 0 255)"]');
+    expect(CATALOG_PAGE).toContain("position:fixed;left:0px;top:0px;width:16px;height:16px");
+  });
+});
+
+describe("the walk over a window behind its page, no Electron (the gates of 2026-12-10)", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+  const NO_FRAME =
+    "the window showed no frame made after the walk's read within 5000ms (its mark reads no tone, not red)";
+
+  it("takes every still at once on a window that shows its page at once, and says how long the frames took", async () => {
+    const { facts, met, stale } = await walkOver(() => 0);
+    expect(met).toHaveLength(4);
+    expect(stale).toEqual([]);
+    // each still met its frame at the first capture of the mark's corner
+    expect(facts["frameWait"]).toEqual({ stills: 4, polls: 4, longestMs: 0 });
+  });
+
+  it("takes no still of a frame the window made before its read, on a window 400 ms behind its page", async () => {
+    // without the wait each still is of the page as it stood before the walk read it: the ramp's of where the walk
+    // scrolled from, a face's of the face before
+    const { facts, met, problems, stale } = await walkOver(() => 0, { frameLagMs: 400 });
+    expect(met).toHaveLength(4);
+    expect(stale).toEqual([]);
+    expect(facts["recaptured"]).toEqual([]);
+    expect(facts["captureFailures"]).toEqual([]);
+    expect(problems.filter((problem) => problem.startsWith("the walk stopped"))).toEqual([]);
+    // the mark's corner captured every 16 ms from the turn until the window shows it: 26 captures a still
+    expect(facts["frameWait"]).toEqual({ stills: 4, polls: 104, longestMs: 400 });
+  });
+
+  it("stops in its own words, no still taken, on a window that never shows a frame its page made", async () => {
+    const { facts, met, problems } = await walkOver(() => 0, { noFrames: true });
+    expect(met).toEqual([]);
+    expect(facts["captureFailures"]).toEqual([
+      { at: "day text ramp", before: 0, after: 0, error: NO_FRAME },
+    ]);
+    expect(problems.at(-1)).toBe(`the walk stopped: ${NO_FRAME}`);
+  });
+
+  it("stops on a still whose box holds the walk's own mark", async () => {
+    const { met, problems } = await walkOver(() => 0, {
+      rampBox: { x: 0, y: 0, width: 976, height: 240 },
+    });
+    expect(met).toEqual([]);
+    expect(problems.at(-1)).toBe(
+      'the walk stopped: the walk\'s mark stands in the capture\'s box {"x":0,"y":0,"width":976,"height":240}',
     );
   });
 });

@@ -24,6 +24,15 @@
 // document moved during is walked again once, after the document rests again, and named in the facts' `recaptured`;
 // a second move is red. Every capture that failed is kept in the facts' `captureFailures`, and one that failed on a
 // still document stops the walk. Each theme's wait says what it read, its margin line (`CATALOG_STILL`).
+//
+// A still of the frame its read made (the gates of 2026-12-10): `capturePage` copies the frame the window last showed,
+// and a scroll or a pane's swap stands in the document a frame or more before it stands in that frame. The document's
+// position reads the same on both sides of such a capture, so the bracket cannot see it: at that run the night ramp's
+// still held the frame the walk had scrolled from and A3's held A2's face, sixteen ramp lines and one word red from
+// them. So the page keeps the walk's own mark, a corner of the window no still may hold, and turns it to its next tone
+// as each capture begins; the still is taken once a capture of that corner reads the tone, which only a frame made
+// after every read before it can show. A window that never shows it within `CATALOG.frameMs` is a capture that
+// failed, in its own words, and the facts' `frameWait` says how long the frames took.
 
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -61,9 +70,56 @@ export const CATALOG = {
   stillMs: 1_000,
   /** the document's position read this often while the walk waits for it to rest */
   stillPollMs: 100,
+  /** the walk's own mark (2026-12-10): a corner of the window, in its CSS px, that no still may hold */
+  mark: { x: 0, y: 0, width: 16, height: 16 },
+  /** the window shows a frame made after a capture began within this, or the capture failed */
+  frameMs: 5_000,
+  /** the mark's corner is captured this often while a still waits for that frame */
+  framePollMs: 16,
   /** the kept stills, for the eye */
   jpegQuality: 82,
 } as const;
+
+/** The mark's tones, by name and as the page sets them: one channel whole and the other two off, so no capture's
+ * colour management turns one into another. */
+export const MARK_TONES = [
+  { name: "red", css: "rgb(255 0 0)" },
+  { name: "green", css: "rgb(0 255 0)" },
+  { name: "blue", css: "rgb(0 0 255)" },
+] as const;
+
+/** The mark's own style: fixed at its corner, over everything, under no pointer. */
+const MARK_STYLE = [
+  "position:fixed",
+  `left:${CATALOG.mark.x}px`,
+  `top:${CATALOG.mark.y}px`,
+  `width:${CATALOG.mark.width}px`,
+  `height:${CATALOG.mark.height}px`,
+  "z-index:2147483647",
+  "pointer-events:none",
+].join(";");
+
+/** How far a tone's channel leads the other two, of 255, in a capture of the mark. */
+const MARK_LEAD = 96;
+
+/** Which of `MARK_TONES` a capture of the mark's corner reads (BGRA, Electron's `toBitmap`), by its channels' means:
+ * the one whose channel leads both others by `MARK_LEAD` or more. Null where none does (the page before its mark
+ * stands), or the capture holds no pixel. */
+export function markTone(bgra: Uint8Array): number | null {
+  const pixels = Math.floor(bgra.length / 4);
+  if (pixels === 0) return null;
+  const sum: [number, number, number] = [0, 0, 0];
+  for (let i = 0; i + 3 < bgra.length; i += 4) {
+    sum[0] += bgra[i + 2] as number;
+    sum[1] += bgra[i + 1] as number;
+    sum[2] += bgra[i] as number;
+  }
+  const mean = sum.map((channel) => channel / pixels);
+  const lead = mean.findIndex((channel, c) =>
+    mean.every((other, o) => o === c || channel - other >= MARK_LEAD),
+  );
+  return lead === -1 ? null : lead;
+}
 
 /** Where the launcher names the design build (`build:design`'s out dir). */
 export const CATALOG_RENDERER_ENV = "VF_CATALOG_RENDERER";
@@ -305,6 +361,9 @@ ${PAGE_WORDS}
     animation.playState === "running" && animation.effect?.getTiming().iterations !== Infinity;
   const meets = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
   const centre = (el) => el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+  // the walk's own mark (the gates of 2026-12-10): a corner of the window, over everything and under no pointer
+  const TONES = ${JSON.stringify(MARK_TONES.map((tone) => tone.css))};
+  let tone = -1;
   globalThis.__vfCatalog = {
     ready: () =>
       document.readyState === "complete" &&
@@ -313,6 +372,20 @@ ${PAGE_WORDS}
     dark: () => document.documentElement.classList.contains("dark"),
     /** the document's position (item 264): the document is the catalog's scroller, and it animates every scroll */
     scrollTop: () => document.scrollingElement?.scrollTop ?? null,
+    /** the walk's mark turned to its next tone (made on its first call): a frame that shows the tone was made after
+     * this call, so after every read before it */
+    mark: () => {
+      let mark = document.getElementById("vf-catalog-walk-mark");
+      if (mark === null) {
+        mark = document.createElement("div");
+        mark.id = "vf-catalog-walk-mark";
+        mark.style.cssText = "${MARK_STYLE}";
+        document.body.append(mark);
+      }
+      tone = (tone + 1) % TONES.length;
+      mark.style.background = TONES[tone];
+      return tone;
+    },
     turn: () => {
       const toggle = document.querySelector(".vf-ds-theme-toggle");
       toggle?.click();
@@ -507,15 +580,53 @@ export async function catalogRows(
   const recaptured: string[] = [];
   const captureFailures: CaptureFailure[] = [];
   let lowestFit: number | null = null;
+  // the frames' margin (the gates of 2026-12-10): how many stills waited for their frame, how many captures of the
+  // mark's corner that took, and the longest wait
+  const frameWait = { stills: 0, polls: 0, longestMs: 0 };
+  // the window showing a frame made after this moment (the gates of 2026-12-10): the page turns the walk's mark to
+  // its next tone, and this waits until a capture of the mark's corner reads that tone. The frame that shows it was
+  // made after the turn, so after every read before it, and a later capture is of that frame or a later one. A window
+  // that never shows it (covered, asleep, its compositor stopped) is said, with what the corner read last
+  const presented = async (): Promise<void> => {
+    const tone = await page<number>("mark()");
+    const want = tone === null ? undefined : MARK_TONES[tone];
+    if (want === undefined) throw new Error("the walk's mark could not be turned");
+    const start = Date.now();
+    for (;;) {
+      const corner = await d.win.webContents.capturePage(CATALOG.mark);
+      frameWait.polls += 1;
+      const read = markTone(new Uint8Array(corner.toBitmap()));
+      if (read === tone) break;
+      if (Date.now() - start > CATALOG.frameMs) {
+        const reads = read === null ? "no tone" : (MARK_TONES[read]?.name ?? "no tone");
+        throw new Error(
+          `the window showed no frame made after the walk's read within ${CATALOG.frameMs}ms (its mark reads ${reads}, not ${want.name})`,
+        );
+      }
+      await sleep(CATALOG.framePollMs);
+    }
+    frameWait.stills += 1;
+    frameWait.longestMs = Math.max(frameWait.longestMs, Date.now() - start);
+  };
+  /** Whether a box holds any of the mark's corner. */
+  const holdsMark = (b: Box): boolean =>
+    b.x < CATALOG.mark.x + CATALOG.mark.width &&
+    CATALOG.mark.x < b.x + b.width &&
+    b.y < CATALOG.mark.y + CATALOG.mark.height &&
+    CATALOG.mark.y < b.y + b.height;
   // one capture, bracketed by the document's position (item 264): from `since`, the position its caller read with the
   // geometry it captures (a face's settled read, so the settle stands inside), or else from just before it, to just
   // after it. A capture the document moved during is not of what the walk read, and one that failed while it moved is
-  // the same move; what a failure threw is kept, never dropped
+  // the same move; what a failure threw is kept, never dropped. Inside the bracket the still waits for the frame that
+  // read made (`presented`), and a box that holds the walk's mark is no still of the catalog
   const capture = async (rect: Box, since?: number | null): Promise<Captured> => {
     const before = since === undefined ? await page<number>("scrollTop()") : since;
     let image: NativeImage | null = null;
     let failure: unknown = null;
     try {
+      if (holdsMark(rect))
+        throw new Error(`the walk's mark stands in the capture's box ${JSON.stringify(rect)}`);
+      await presented();
       image = await d.win.webContents.capturePage(rect);
     } catch (e) {
       failure = e;
@@ -733,6 +844,7 @@ export async function catalogRows(
   facts["unsettled"] = unsettled;
   facts["recaptured"] = recaptured;
   facts["captureFailures"] = captureFailures;
+  facts["frameWait"] = frameWait;
   facts["errors"] = faces.filter((f) => f.alert !== null).map((f) => [f.at, f.alert]);
   facts["ramp"] = readings.map((r) => [`${r.theme} ${r.tier} ${r.ground}`, r.ratio, r.floor]);
   facts["contrast"] = contrast;
