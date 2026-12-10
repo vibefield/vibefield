@@ -31,7 +31,7 @@
 // (`idleS`, and `idleEndS` after it): a shown window takes no pointer, and the line says whether anyone was there.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -105,7 +105,12 @@ for (const root of new Set([rootA, rootB])) {
 
 const electron = option("electron", undefined) ?? ensureElectronBinary(HERE).binary;
 mkdirSync(out, { recursive: true });
+// The run's scratch: each launch's job, its result and its Electron profile. GP-11 (2026-12-10): a launch's profile
+// goes once its Electron has exited, and the rest goes with the run however it ends. Until then every launch left its
+// profile under the OS temp and nothing removed one.
 const work = mkdtempSync(join(tmpdir(), "vf-gpu-pieces-"));
+process.on("exit", () => rmSync(work, { recursive: true, force: true }));
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => process.exit(1));
 let launches = 0;
 
 /** One launch of one scene in one arm: its metrics, or null where it gave no answer. */
@@ -114,12 +119,13 @@ function launch(arm, scene, round) {
   const [name, query = ""] = scene.split("?");
   const job = join(work, `job-${launches}.json`);
   const result = join(work, `result-${launches}.json`);
+  const profile = join(work, `profile-${launches}`);
   writeFileSync(
     job,
     JSON.stringify({
       page: join(roots[arm], CATALOG),
       search: `lab=${name}${query === "" ? "" : `&${query}`}`,
-      profile: join(work, `profile-${launches}`),
+      profile,
       window: windowMode,
       width,
       height,
@@ -144,6 +150,7 @@ function launch(arm, scene, round) {
     env: { ...env, VF_GPU_PIECES_JOB: job },
     encoding: "utf8",
   });
+  rmSync(profile, { recursive: true, force: true });
   const read = existsSync(result)
     ? JSON.parse(readFileSync(result, "utf8"))
     : { error: "no result" };
