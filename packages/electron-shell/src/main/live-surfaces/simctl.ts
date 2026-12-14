@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, join } from "node:path/posix";
 import {
   CoreSimulatorDeviceTypeIdV1,
   CoreSimulatorRuntimeIdV1,

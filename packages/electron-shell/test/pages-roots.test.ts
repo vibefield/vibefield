@@ -5,7 +5,6 @@ import {
   mkdirSync,
   mkdtempSync,
   rmSync,
-  symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -19,10 +18,16 @@ import {
   socketAnswers,
   sweepStalePagesRoots,
 } from "../src/main/pages/broker/roots";
+import { directoryLink } from "./link-fixtures";
 
 // EY-1 (2026-11-19): the engine roots' end. Every row's parent is a folder of the test's own
 // under its TMPDIR, given as a parameter: no row reaches the account's /tmp. Nothing is
 // signalled, and the only connect is to a socket path nothing listens on.
+
+vi.mock("node:fs", async (original) => {
+  const { pagesPosixModes } = await import("./pages-posix-modes");
+  return pagesPosixModes(await original<typeof import("node:fs")>());
+});
 
 const UID = process.getuid?.() ?? 0;
 const BOUND = 4 * 60_000;
@@ -115,7 +120,7 @@ describe("the start sweep", () => {
     const { parent, folder } = parentWithFolder();
     const elsewhere = temp();
     writeFileSync(join(elsewhere, "keep.txt"), "keep");
-    symlinkSync(elsewhere, join(folder, "pg-0000aaaa"));
+    directoryLink(elsewhere, join(folder, "pg-0000aaaa"));
     writeFileSync(join(folder, "pg-0000bbbb"), "a file");
     const other = root(folder, "other-folder", 10 * 60_000);
     const notHex = root(folder, "pg-0000zzzz", 10 * 60_000);
@@ -138,7 +143,7 @@ describe("the start sweep", () => {
     writeFileSync(join(outside, "elsewhere.sock"), "");
     const linked = join(folder, "pg-0000aaaa");
     mkdirSync(join(linked, "sock", "namespaces", "pages"), { recursive: true });
-    symlinkSync(outside, join(linked, "sock", "namespaces", "pages", "run"));
+    directoryLink(outside, join(linked, "sock", "namespaces", "pages", "run"));
     const at = (NOW - 10 * 60_000) / 1000;
     lutimesSync(join(linked, "sock", "namespaces", "pages", "run"), at, at);
     for (const sub of ["sock/namespaces/pages", "sock/namespaces", "sock", ""]) {
@@ -202,7 +207,7 @@ describe("the start sweep", () => {
     const victim = temp();
     writeFileSync(join(victim, "keep.txt"), "keep");
     const old = root(folder, "pg-0000aaaa", 10 * 60_000);
-    symlinkSync(victim, join(old, "home", "out"));
+    directoryLink(victim, join(old, "home", "out"));
     // the link's own time (lutimes: utimes would age its target), then its folder's
     const at = (NOW - 10 * 60_000) / 1000;
     lutimesSync(join(old, "home", "out"), at, at);
@@ -227,7 +232,7 @@ describe("the start sweep", () => {
     const target = temp();
     chmodSync(target, 0o700);
     const kept = root(target, "pg-0000aaaa", 10 * 60_000);
-    symlinkSync(target, pagesUidFolderFor(linked, UID));
+    directoryLink(target, pagesUidFolderFor(linked, UID));
     expect(await sweepStalePagesRoots({ parent: linked, ...options })).toMatchObject({
       skipped: "not-ours",
     });
@@ -260,7 +265,7 @@ describe("an instance's own root", () => {
     const named = root(folder, "keep-me", 0);
     expect(removePagesRoot(named, { parent })).toBe(false);
     const elsewhere = temp();
-    symlinkSync(elsewhere, join(folder, "pg-0000cccc"));
+    directoryLink(elsewhere, join(folder, "pg-0000cccc"));
     expect(removePagesRoot(join(folder, "pg-0000cccc"), { parent })).toBe(false);
     expect(existsSync(elsewhere)).toBe(true);
   });

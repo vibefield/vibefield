@@ -1,10 +1,8 @@
 import {
-  chmodSync,
   existsSync,
   linkSync,
   lstatSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   rmSync,
   statSync,
@@ -17,6 +15,14 @@ import { join } from "node:path";
 import { PAGES_STILLS_MAX_AGE_MS } from "@vibefield/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { PagesStills, type PagesStillsRemoval } from "../src/tool-plane/rooms/pages/stills";
+import { windowsAcl } from "../src/windows-record-acl";
+import {
+  expectPrivatePath,
+  exposeFile,
+  linkDirectory,
+  privateTempDir,
+  restrictFileRead,
+} from "./native-fs";
 
 // EY-2 (2b, 2026-11-19) — the stills keeper on a real disk: a private folder per run, 0700 and fieldd's own, named by a
 // hash of the run; a link where a folder should be is refused and never followed; the run's total is what its folder
@@ -31,7 +37,7 @@ afterEach(() => {
 const uid = process.getuid?.();
 
 function keeper(opts: { audit?: "fails" } = {}) {
-  const place = mkdtempSync(join(tmpdir(), "vf-stills-"));
+  const place = privateTempDir(join(tmpdir(), "vf-stills-"));
   places.push(place);
   const root = join(place, "stills");
   const removals: PagesStillsRemoval[] = [];
@@ -48,11 +54,28 @@ function keeper(opts: { audit?: "fails" } = {}) {
   /** a folder outside the root that nothing may touch */
   const decoy = join(place, "decoy");
   mkdirSync(decoy, { mode: 0o755 });
+  exposeFile(decoy, 0o755);
   writeFileSync(join(decoy, "keep.txt"), "the person's own");
   return { place, root, stills, removals, decoy };
 }
 
-const modeOf = (path: string) => statSync(path).mode & 0o777;
+function expectExposed(path: string): void {
+  if (process.platform === "win32") {
+    expect(windowsAcl(path)).toContainEqual(
+      expect.objectContaining({ type: "A", sid: "WD", rights: "FR" }),
+    );
+  } else expect(statSync(path).mode & 0o777).toBe(0o755);
+}
+
+// Creating a file symlink needs privileges on Windows. A real junction to
+// the containing directory exposes the same outside bytes if followed.
+function linkOutside(dir: string, file: string, path: string): void {
+  if (process.platform === "win32") {
+    linkDirectory(dir, path);
+    expect(statSync(join(path, file)).ino).toBe(statSync(join(dir, file)).ino);
+  } else symlinkSync(join(dir, file), path);
+  expect(lstatSync(path).isSymbolicLink()).toBe(true);
+}
 const OLD = (Date.now() - PAGES_STILLS_MAX_AGE_MS - 60_000) / 1000;
 
 describe("EY-2: a run's private folder", () => {
@@ -62,8 +85,8 @@ describe("EY-2: a run's private folder", () => {
     expect(folder).toBe(join(root, PagesStills.nameOf("run-a")));
     expect(PagesStills.nameOf("run-a")).toMatch(/^[0-9a-f]{32}$/);
     expect(folder).not.toContain("run-a");
-    expect(modeOf(root)).toBe(0o700);
-    expect(modeOf(folder)).toBe(0o700);
+    expectPrivatePath(root, 0o700);
+    expectPrivatePath(folder, 0o700);
     expect(stills.folderFor("run-a")).toBe(folder);
     expect(stills.folderFor("run-b")).not.toBe(folder);
   });
@@ -71,28 +94,31 @@ describe("EY-2: a run's private folder", () => {
   it("a folder made wider is kept 0700", () => {
     const { root, stills } = keeper();
     const folder = stills.folderFor("run-a");
-    chmodSync(folder, 0o755);
-    chmodSync(root, 0o755);
+    exposeFile(folder, 0o755);
+    exposeFile(root, 0o755);
+    expectExposed(root);
+    expectExposed(folder);
     stills.folderFor("run-a");
-    expect(modeOf(root)).toBe(0o700);
-    expect(modeOf(folder)).toBe(0o700);
+    expectPrivatePath(root, 0o700);
+    expectPrivatePath(folder, 0o700);
   });
 
   it("a link where the run's folder should be is refused, never followed", () => {
     const { root, stills, decoy } = keeper();
     mkdirSync(root, { mode: 0o700 });
-    symlinkSync(decoy, join(root, PagesStills.nameOf("run-a")));
+    linkDirectory(decoy, join(root, PagesStills.nameOf("run-a")));
     expect(() => stills.folderFor("run-a")).toThrow(/not a real directory/);
-    expect(modeOf(decoy)).toBe(0o755);
+    expectExposed(decoy);
+    expect(stills.used("run-a")).toBe(0);
     expect(readdirSync(decoy)).toEqual(["keep.txt"]);
   });
 
   it("a root that is a link is refused, never followed", () => {
     const { root, stills, decoy } = keeper();
-    symlinkSync(decoy, root);
+    linkDirectory(decoy, root);
     expect(() => stills.folderFor("run-a")).toThrow(/not a real directory/);
     expect(readdirSync(decoy)).toEqual(["keep.txt"]);
-    expect(modeOf(decoy)).toBe(0o755);
+    expectExposed(decoy);
   });
 });
 
@@ -106,12 +132,12 @@ describe("EY-2: the still the room answers is the run's own, and readable", () =
     // every part, up to the root, is a real directory of the uid's, 0700, and the file is the uid's to read
     for (const part of [root, folder]) {
       expect(lstatSync(part).isDirectory()).toBe(true);
-      expect(modeOf(part)).toBe(0o700);
+      expectPrivatePath(part, 0o700);
       if (uid !== undefined) expect(lstatSync(part).uid).toBe(uid);
     }
     expect(lstatSync(still).isFile()).toBe(true);
     if (uid !== undefined) expect(lstatSync(still).uid).toBe(uid);
-    expect(statSync(still).mode & 0o400).toBe(0o400);
+    expectPrivatePath(still, 0o600);
   });
 
   it("is never another run's, a link, a second name, a file below the folder, or one the uid cannot read", () => {
@@ -124,15 +150,21 @@ describe("EY-2: the still the room answers is the run's own, and readable", () =
     // a path through `..` is judged as written, never resolved into the run's folder
     const around = `${mine}/../${PagesStills.nameOf("run-b")}/still-1.png`;
     expect(stills.holds("run-a", around)).toBe(false);
-    symlinkSync(join(decoy, "keep.txt"), join(mine, "link.png"));
+    linkOutside(decoy, "keep.txt", join(mine, "link.png"));
     expect(stills.holds("run-a", join(mine, "link.png"))).toBe(false);
     linkSync(other, join(mine, "second.png"));
     expect(stills.holds("run-a", join(mine, "second.png"))).toBe(false);
     mkdirSync(join(mine, "below"), { mode: 0o700 });
     writeFileSync(join(mine, "below", "still.png"), Buffer.alloc(10), { mode: 0o600 });
     expect(stills.holds("run-a", join(mine, "below", "still.png"))).toBe(false);
-    writeFileSync(join(mine, "unreadable.png"), Buffer.alloc(10), { mode: 0o200 });
-    expect(stills.holds("run-a", join(mine, "unreadable.png"))).toBe(false);
+    const unreadable = join(mine, "unreadable.png");
+    writeFileSync(unreadable, Buffer.alloc(10), { mode: 0o200 });
+    const restore = process.platform === "win32" ? restrictFileRead(unreadable) : undefined;
+    try {
+      expect(stills.holds("run-a", unreadable)).toBe(false);
+    } finally {
+      restore?.();
+    }
     expect(stills.holds("run-a", join(mine, "absent.png"))).toBe(false);
     expect(stills.holds("run-a", mine)).toBe(false);
   });
@@ -142,13 +174,14 @@ describe("EY-2: the still the room answers is the run's own, and readable", () =
     const folder = stills.folderFor("run-a");
     const still = join(folder, "still-1.png");
     writeFileSync(still, Buffer.alloc(10), { mode: 0o600 });
-    chmodSync(folder, 0o755);
+    const restore = exposeFile(folder, 0o755);
     expect(stills.holds("run-a", still)).toBe(false);
-    expect(modeOf(folder)).toBe(0o755);
-    chmodSync(folder, 0o700);
-    chmodSync(root, 0o755);
+    expect(stills.used("run-a")).toBe(10);
+    expectExposed(folder);
+    restore();
+    exposeFile(root, 0o755);
     expect(stills.holds("run-a", still)).toBe(false);
-    expect(modeOf(root)).toBe(0o755);
+    expectExposed(root);
   });
 });
 
@@ -160,7 +193,7 @@ describe("EY-2: what a run's stills hold", () => {
     writeFileSync(join(folder, "a.png"), Buffer.alloc(100));
     writeFileSync(join(folder, "b.png"), Buffer.alloc(23));
     writeFileSync(join(decoy, "big.bin"), Buffer.alloc(10_000));
-    symlinkSync(join(decoy, "big.bin"), join(folder, "c.png"));
+    linkOutside(decoy, "big.bin", join(folder, "c.png"));
     expect(stills.used("run-a")).toBe(123);
   });
 });
@@ -170,7 +203,7 @@ describe("EY-2: a folder goes, and nothing outside the root", () => {
     const { stills, removals, decoy } = keeper();
     const folder = stills.folderFor("run-a");
     writeFileSync(join(folder, "a.png"), Buffer.alloc(100));
-    symlinkSync(decoy, join(folder, "into-decoy"));
+    linkDirectory(decoy, join(folder, "into-decoy"));
     await stills.forget("run-a");
     expect(existsSync(folder)).toBe(false);
     expect(readdirSync(decoy)).toEqual(["keep.txt"]);
@@ -197,7 +230,7 @@ describe("EY-2: a folder goes, and nothing outside the root", () => {
     const { root, stills, removals, decoy } = keeper();
     mkdirSync(root, { mode: 0o700 });
     const link = join(root, PagesStills.nameOf("run-a"));
-    symlinkSync(decoy, link);
+    linkDirectory(decoy, link);
     await stills.forget("run-a");
     expect(() => lstatSync(link)).toThrow();
     expect(readdirSync(decoy)).toEqual(["keep.txt"]);
@@ -237,7 +270,7 @@ describe("EY-2: a folder goes, and nothing outside the root", () => {
     mkdirSync(root, { mode: 0o700 });
     utimesSync(join(decoy, "keep.txt"), OLD, OLD);
     utimesSync(decoy, OLD, OLD);
-    symlinkSync(decoy, join(root, PagesStills.nameOf("run-a")));
+    linkDirectory(decoy, join(root, PagesStills.nameOf("run-a")));
     await stills.sweep();
     expect(readdirSync(decoy)).toEqual(["keep.txt"]);
     expect(removals).toEqual([]);

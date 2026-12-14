@@ -66,6 +66,7 @@ import { verifyReleaseDir } from "../../../../scripts/release-verify.mjs";
 // The release workflow's scripts (WP12 L3a, build-wp12-updater.md D4–D8, D11), driven against THE CLIENT'S OWN CHAIN:
 // what `release-sign` writes must be exactly what `verifyUpdateChain` accepts, and `release-verify` is that chain run
 // over a directory. DEV keys minted per run; no secret leaves the test.
+import { testBash } from "../../../../scripts/test-bash.mjs";
 import * as keygen from "../../../../scripts/trust-keygen.mjs";
 import { machO } from "./macho-fixture";
 
@@ -1890,7 +1891,7 @@ describe("release.yml's shape — the permissions table, as a test", () => {
       const dir = scratch();
       mkdirSync(join(dir, "release-out"));
       writeFileSync(join(dir, "release-out", "VibeField-0.9.0-arm64.dmg"), "the stapled DMG");
-      execFileSync("bash", ["-euc", runnable], {
+      execFileSync(testBash(), ["-euc", runnable], {
         cwd: dir,
         encoding: "utf8",
         env: { ...process.env, CHANNEL: channel, VERSION: "0.9.0" },
@@ -1960,7 +1961,7 @@ exit 0
         },
       );
       const shell = step!.text.split("        run: |\n")[1]!.replace(/^ {10}/gm, "");
-      const result = spawnSync("bash", ["-euc", shell], {
+      const result = spawnSync(testBash(), ["-euc", shell], {
         cwd: dir,
         encoding: "utf8",
         env: {
@@ -2027,7 +2028,7 @@ exit 0
       );
       expect(step).toBeDefined();
       const shell = step!.text.split("        run: |\n")[1]!.replace(/^ {10}/gm, "");
-      execFileSync("bash", ["-euc", shell], {
+      execFileSync(testBash(), ["-euc", shell], {
         cwd: dir,
         env: {
           ...process.env,
@@ -2102,7 +2103,7 @@ esac
         { mode: 0o755 },
       );
       const shell = action.split("      run: |\n")[1]!.replace(/^ {8}/gm, "");
-      const result = spawnSync("bash", ["-euc", shell], {
+      const result = spawnSync(testBash(), ["-euc", shell], {
         cwd: dir,
         encoding: "utf8",
         env: {
@@ -2165,7 +2166,7 @@ esac
         mode: 0o755,
       });
       const shell = step!.text.split("        run: |\n")[1]!.replace(/^ {10}/gm, "");
-      execFileSync("bash", ["-euc", shell], {
+      execFileSync(testBash(), ["-euc", shell], {
         cwd: dir,
         env: {
           ...process.env,
@@ -2218,9 +2219,9 @@ esac
       git("tag", tag);
     const command = /last=\$\((git tag [^\n]+)\)/.exec(jobs.get("plan") ?? "")?.[1];
     expect(command).toBeDefined();
-    expect(execFileSync("bash", ["-euc", command!], { cwd: dir, encoding: "utf8" }).trim()).toBe(
-      "nightly-20261103.10",
-    );
+    expect(
+      execFileSync(testBash(), ["-euc", command!], { cwd: dir, encoding: "utf8" }).trim(),
+    ).toBe("nightly-20261103.10");
   });
 
   it("puts ONLY the build and sign jobs in release-signing", () => {

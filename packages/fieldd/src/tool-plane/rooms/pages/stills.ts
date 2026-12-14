@@ -15,6 +15,11 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { PAGES_STILLS_MAX_AGE_MS } from "@vibefield/contracts";
+import {
+  replaceWindowsDirectoryAcl,
+  windowsAcl,
+  windowsUserSid,
+} from "../../../windows-record-acl";
 
 // EY-2 (2b, 2026-11-19) — where a run's stills rest: a PRIVATE folder per run, under fieldd's own state, never the run's
 // working folder. The root and each run's folder are real directories of fieldd's own: read without following a link,
@@ -66,9 +71,29 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const notOwn = (): Error => new Error("the stills folder is not a real directory of fieldd's own");
 
-/** A folder of fieldd's own: a real directory (a link at its name is never followed), its uid's, and 0700. Read by
- * its name without following, then opened without following and held to be the same folder, so a link put in its place
- * between the two is refused, never followed; the mode is set on what was opened. */
+// A still inherits the run directory's one full-control grant. Inherit-only
+// and non-propagating grants do not protect the whole tree.
+function privateAcl(acl: ReturnType<typeof windowsAcl>, directory: boolean): boolean {
+  const [grant] = acl;
+  return (
+    acl.length === 1 &&
+    grant !== undefined &&
+    grant.type === "A" &&
+    grant.sid === windowsUserSid() &&
+    grant.rights === "FA" &&
+    !grant.flags.includes("IO") &&
+    (!directory ||
+      (grant.flags.includes("OI") && grant.flags.includes("CI") && !grant.flags.includes("NP")))
+  );
+}
+
+function sameEntry(seen: Stats, checked: Stats): boolean {
+  return checked.dev === seen.dev && checked.ino === seen.ino && !checked.isSymbolicLink();
+}
+
+/** A private directory. Unix sets 0700 on an open directory descriptor. Windows
+ * applies the ACL without following links and checks the directory identity
+ * again before handing it out. */
 function ownFolder(path: string, uid: number | undefined): void {
   let seen: Stats;
   try {
@@ -77,8 +102,26 @@ function ownFolder(path: string, uid: number | undefined): void {
     throw notOwn();
   }
   if (!seen.isDirectory() || (uid !== undefined && seen.uid !== uid)) throw notOwn();
-  // Windows keeps no POSIX mode: the folder's place in the user's own profile is its guard there
-  if (process.platform === "win32") return;
+  if (process.platform === "win32") {
+    try {
+      const acl = windowsAcl(path);
+      if (!privateAcl(acl, true)) {
+        // Cutting inheritance alone leaves explicit grants in place. Remove
+        // those in the same operation. /L acts on a swapped link itself.
+        const others = acl.filter(
+          (entry) =>
+            entry.type === "A" && !entry.flags.includes("ID") && entry.sid !== windowsUserSid(),
+        );
+        if (!sameEntry(seen, lstatSync(path))) throw notOwn();
+        replaceWindowsDirectoryAcl(path, [...new Set(others.map((entry) => entry.sid))]);
+        if (!privateAcl(windowsAcl(path), true)) throw notOwn();
+      }
+      if (!sameEntry(seen, lstatSync(path))) throw notOwn();
+      return;
+    } catch {
+      throw notOwn();
+    }
+  }
   let fd: number;
   try {
     fd = openSync(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
@@ -94,16 +137,17 @@ function ownFolder(path: string, uid: number | undefined): void {
   }
 }
 
-/** Read only, never set: a real directory (not a link) of the uid's, and 0700 (Windows keeps no POSIX mode). */
+/** Read only, never set: a real directory with private native permissions. */
 function isOwnFolder(path: string, uid: number | undefined): boolean {
-  let seen: Stats;
   try {
-    seen = lstatSync(path);
+    const seen = lstatSync(path);
+    if (!seen.isDirectory() || (uid !== undefined && seen.uid !== uid)) return false;
+    if (process.platform === "win32")
+      return privateAcl(windowsAcl(path), true) && sameEntry(seen, lstatSync(path));
+    return (seen.mode & 0o777) === PRIVATE;
   } catch {
     return false;
   }
-  if (!seen.isDirectory() || (uid !== undefined && seen.uid !== uid)) return false;
-  return process.platform === "win32" || (seen.mode & 0o777) === PRIVATE;
 }
 
 /** A folder's regular files, each by its lstat (a link inside is never followed, and never counted). */
@@ -118,7 +162,8 @@ function filesIn(path: string): Stats[] {
   for (const entry of entries) {
     if (!entry.isFile()) continue;
     try {
-      files.push(lstatSync(join(path, entry.name)));
+      const file = lstatSync(join(path, entry.name));
+      if (file.isFile()) files.push(file);
     } catch {
       // gone since the listing
     }
@@ -158,10 +203,15 @@ export class PagesStills implements PagesStillsPort {
   }
 
   used(run: string): number {
-    return filesIn(join(this.#root, PagesStills.nameOf(run))).reduce(
-      (sum, file) => sum + file.size,
-      0,
-    );
+    const folder = join(this.#root, PagesStills.nameOf(run));
+    // Usage is checked before folderFor repairs permissions. Existing
+    // pictures still count in a widened folder, but never follow a link.
+    try {
+      if (!lstatSync(this.#root).isDirectory() || !lstatSync(folder).isDirectory()) return 0;
+    } catch {
+      return 0;
+    }
+    return filesIn(folder).reduce((sum, file) => sum + file.size, 0);
   }
 
   /** A regular file (never a link, with one name) of fieldd's uid that the uid can read, directly in the run's folder,
@@ -178,7 +228,19 @@ export class PagesStills implements PagesStillsPort {
     }
     if (!seen.isFile() || seen.nlink !== 1) return false;
     if (this.#uid !== undefined && seen.uid !== this.#uid) return false;
-    return process.platform === "win32" || (seen.mode & 0o400) !== 0;
+    if (process.platform !== "win32") return (seen.mode & 0o400) !== 0;
+    try {
+      if (!privateAcl(windowsAcl(file), false)) return false;
+      const fd = openSync(file, "r");
+      try {
+        const opened = fstatSync(fd);
+        return opened.isFile() && opened.nlink === 1 && sameEntry(seen, opened);
+      } finally {
+        closeSync(fd);
+      }
+    } catch {
+      return false;
+    }
   }
 
   /** The run's record is forgotten: so is its folder. */

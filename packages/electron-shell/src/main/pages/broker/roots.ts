@@ -20,7 +20,7 @@
 
 import { lstatSync, readdirSync, rmdirSync, type Stats, unlinkSync } from "node:fs";
 import { createConnection } from "node:net";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, sep } from "node:path";
 import { PAGES_ENGINE_NAMESPACE } from "./surroundings";
 
 const ROOT_NAME = /^pg-[0-9a-f]{8}$/u;
@@ -65,7 +65,7 @@ function removeTree(path: string, within: string): void {
   const stack = [path];
   let next = stack.pop();
   while (next !== undefined) {
-    if (!next.startsWith(`${within}/`)) throw new Error("a removal stays inside its folder");
+    if (!next.startsWith(within + sep)) throw new Error("a removal stays inside its folder");
     if (found.length >= ROOT_WALK_MAX_ENTRIES) throw new Error("a removal walks a bounded tree");
     const folder = lstatSync(next).isDirectory();
     found.push({ path: next, folder });

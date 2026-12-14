@@ -51,7 +51,11 @@ async function scaffoldTemplate(root: string, name: string, installed = true): P
     ["plugin-build", "tooling/plugin-build"],
     ["plugin-playground", "apps/plugin-playground"],
   ] as const)
-    symlinkSync(join(REPO, path), join(dir, "node_modules", "@vibefield", name), "dir");
+    symlinkSync(
+      join(REPO, path),
+      join(dir, "node_modules", "@vibefield", name),
+      process.platform === "win32" ? "junction" : "dir",
+    );
   return dir;
 }
 

@@ -8,6 +8,7 @@ import {
   HandPictureWriteRequest,
   SCREENSHOT_LIMITS,
 } from "@vibefield/contracts";
+import { createPrivateDir } from "@vibefield/logging";
 
 // A PICTURE BECOMES A FILE AT THE PLAY (OB-D10 A; `draft/thinking-objects-at-work.md` §4.4). A desk object's picture
 // lives in the window as bytes, and what an agent's pane takes is a path, so when such a card is played main writes it
@@ -51,7 +52,18 @@ export class HandPictures {
   }
 
   async #folder(): Promise<string> {
-    this.#dir ??= mkdtemp(join(this.#parent, "vibefield-hand-"));
+    this.#dir ??= mkdtemp(join(this.#parent, "vibefield-hand-")).then(async (folder) => {
+      // Windows ignores mode bits. Restrict the inheritable DACL before writing.
+      if (process.platform === "win32") {
+        try {
+          await createPrivateDir(folder);
+        } catch (error) {
+          rmSync(folder, { recursive: true, force: true });
+          throw error;
+        }
+      }
+      return folder;
+    });
     const dir = await this.#dir;
     this.#path = dir;
     return dir;

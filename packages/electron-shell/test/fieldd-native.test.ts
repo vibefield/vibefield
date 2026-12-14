@@ -48,7 +48,15 @@ function devTree(withNative: boolean) {
   writeFileSync(join(repoRoot, "packages", "fieldd", "dist", "bin.cjs"), "");
   if (withNative) {
     mkdirSync(join(repoRoot, "target", "debug"), { recursive: true });
-    writeFileSync(join(repoRoot, "target", "debug", "field-native"), "");
+    writeFileSync(
+      join(
+        repoRoot,
+        "target",
+        "debug",
+        process.platform === "win32" ? "field-native.exe" : "field-native",
+      ),
+      "",
+    );
   }
   return resolveDevelopmentResources({ repoRoot, electronExecPath: "/electron" });
 }

@@ -130,9 +130,11 @@ function isoOf(ms: number | null | undefined): string | undefined {
 
 /** Whether `path` is `folder` or lies inside it, on component boundaries. */
 function under(path: string, folder: string): boolean {
-  if (path === folder) return true;
-  const outer = folder.endsWith("/") ? folder : `${folder}/`;
-  return path.startsWith(outer);
+  // Rosetta may use / for a Windows cwd while the native home uses backslashes.
+  const child = process.platform === "win32" ? path.replaceAll("\\", "/") : path;
+  const parent = process.platform === "win32" ? folder.replaceAll("\\", "/") : folder;
+  if (child === parent) return true;
+  return child.startsWith(parent.endsWith("/") ? parent : `${parent}/`);
 }
 
 /** The folder as spelled and as the disk resolves it: rosetta keeps the agent's own spelling of its cwd. */

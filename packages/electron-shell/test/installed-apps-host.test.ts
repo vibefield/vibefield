@@ -363,7 +363,7 @@ describe("AP-7b: a page is never installed as an app", () => {
       state: APP_INSTALL_PAGE_STATE,
     });
     expect(await door.openInstalled(page)).toBe(false);
-    door.appChanged(page);
+    await door.appChanged(page);
     await s.writer.settled();
     expect(s.signer.signed, "nothing written or signed").toEqual([]);
     expect(existsSync(s.r.folder) ? readdirSync(s.r.folder) : []).toEqual([]);

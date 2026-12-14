@@ -1,3 +1,4 @@
+import { setImmediate as nextTurn } from "node:timers/promises";
 import {
   type CanvasEngine,
   type DocSession,
@@ -266,6 +267,27 @@ export function link(desktops: readonly Desktop[]) {
  * rows' one helper for a peer's import, flagged as the window's own importers flag theirs (home-guard.ts `importPeer`). */
 export function peerImport(d: Desktop, bytes: Uint8Array): void {
   importPeer(d.session, bytes);
+}
+
+/** Give peer changes a full event-loop turn. The store emits
+ * committed updates synchronously and peer clocks are manual, so waiting
+ * for the OS timer tick adds no synchronization to these schedules. */
+export async function peerTurn(): Promise<void> {
+  await microtasks();
+  await nextTurn();
+}
+
+/** Deliver each peer batch on its own turn. */
+export async function rounds(
+  carry: (group: Desktop[]) => void,
+  group: Desktop[],
+  n = 6,
+): Promise<void> {
+  for (let i = 0; i < n; i += 1) {
+    await peerTurn();
+    carry(group);
+    await microtasks();
+  }
 }
 
 /** Let the microtasks queued now (and those they queue) run. */

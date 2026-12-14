@@ -1,9 +1,10 @@
-import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createNoopLogger } from "@vibefield/logging";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { appBundleOf, fileRelaunchLog, type RelaunchLog, ShellAbsence } from "../src/shell-absence";
+import { expectPrivatePath, privateTempDir } from "./native-fs";
 
 // AL-5 (`draft/thinking-app-lifecycle.md` §8.2; AL-D4, AL-D8) — the orphan bound, over fake timers: an empty pair
 // with no shell ends itself after the idle span (never on a count it cannot read); an unplanned exit that left
@@ -279,14 +280,14 @@ describe("the relaunch log on disk (AL-11, LAYOUT.SHELL_RELAUNCHES)", () => {
   beforeEach(() => vi.useRealTimers());
 
   it("reads none before the first relaunch, then what was written, owner-only; a garbled one is refused", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "al11-"));
+    const dir = privateTempDir(join(tmpdir(), "al11-"));
     try {
       const path = join(dir, "fieldd", "shell-relaunches.json");
       const log = fileRelaunchLog(path);
       expect(await log.read()).toEqual([]);
       await log.write([1_000, 2_000]);
       expect(await log.read()).toEqual([1_000, 2_000]);
-      expect((await stat(path)).mode & 0o777).toBe(0o600);
+      expectPrivatePath(path, 0o600);
       await writeFile(path, JSON.stringify({ at: ["soon"] }));
       await expect(log.read()).rejects.toThrow("not a relaunch log");
     } finally {

@@ -9,5 +9,8 @@ export default defineConfig({
   test: {
     include: ["test/**/*.test.ts"],
     environment: "node",
+    // Each logging fixture starts Windows ACL tools for its private files.
+    // Bound concurrent process creation when Nx also runs the daemon and renderer.
+    ...(process.platform === "win32" ? { minWorkers: 1, maxWorkers: 4 } : {}),
   },
 });

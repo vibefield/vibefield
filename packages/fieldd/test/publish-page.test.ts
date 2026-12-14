@@ -4,6 +4,7 @@
 // process over real files under the OS temp, the artifact service over a scripted serve bridge and a scripted catalog,
 // and the tool room over the real publish service. The live floor, a real files worker process, a real listener and a
 // shell that opens the browser are NOT here.
+
 import {
   existsSync,
   mkdirSync,
@@ -36,6 +37,7 @@ import type { ObservedServe, ServeSpec, ServeState } from "../src/mesh-client";
 import { PublishService, publishedPageId } from "../src/publish-service";
 import { createArtifactsVerbs } from "../src/tool-plane/rooms/artifacts/verbs";
 import { keepVersion } from "../src/workspace/host/keep-version";
+import { linkDirectory } from "./native-fs";
 
 let cleanup: Array<() => void> = [];
 afterEach(() => {
@@ -223,7 +225,8 @@ describe("PB-8 — the files worker keeps one HTML file", () => {
       "abs.html": '<link rel="stylesheet" href="/site.css">',
       "real.html": PAGE,
     });
-    symlinkSync(join(folder, "real.html"), join(folder, "via.html"));
+    if (process.platform === "win32") linkDirectory(folder, join(folder, "via.html"));
+    else symlinkSync(join(folder, "real.html"), join(folder, "via.html"));
     const ask = (source: string) =>
       keepVersion({ source, root: store, artifactId: "01ARZ3NDEKTSV4RRFFQ69G5FAV", single: true });
     expect((await ask(join(folder, "report.md"))).problems).toEqual([

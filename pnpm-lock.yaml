@@ -61,6 +61,7 @@ overrides:
   '@vibecook/mille-ui': 0.3.6
 
 patchedDependencies:
+  '@vibefield/puppeteer-runtime@0.4.17': 4800ea55df22a89b639b3640075433112d6881233e9cac430082810200495532
   '@vibefield/puppeteer-views@0.4.17': bfa4081684fb25f23f33ce65d11882ac70d61c66300f392931f751131f6e191c
 
 importers:
@@ -562,7 +563,7 @@ importers:
         version: 0.4.17
       '@vibefield/puppeteer-runtime':
         specifier: 0.4.17
-        version: 0.4.17
+        version: 0.4.17(patch_hash=4800ea55df22a89b639b3640075433112d6881233e9cac430082810200495532)
       '@vibefield/puppeteer-view-sdk':
         specifier: 0.4.17
         version: 0.4.17(react-dom@19.2.7(react@19.2.7))(react@19.2.7)(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(happy-dom@20.11.0)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.1)(yaml@2.9.0))
@@ -5541,7 +5542,7 @@ snapshots:
       '@vibefield/puppeteer-adapter-opencode': 0.4.17
       '@vibefield/puppeteer-adapter-pi': 0.4.17
       '@vibefield/puppeteer-core': 0.4.17
-      '@vibefield/puppeteer-runtime': 0.4.17
+      '@vibefield/puppeteer-runtime': 0.4.17(patch_hash=4800ea55df22a89b639b3640075433112d6881233e9cac430082810200495532)
     transitivePeerDependencies:
       - zod
 
@@ -5573,7 +5574,7 @@ snapshots:
     dependencies:
       '@vibefield/puppeteer-core': 0.4.17
 
-  '@vibefield/puppeteer-runtime@0.4.17':
+  '@vibefield/puppeteer-runtime@0.4.17(patch_hash=4800ea55df22a89b639b3640075433112d6881233e9cac430082810200495532)':
     dependencies:
       '@vibefield/puppeteer-core': 0.4.17
       '@vibefield/puppeteer-record': 0.4.17

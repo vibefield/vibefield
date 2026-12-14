@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import {
   RECORD_STORES,
@@ -9,6 +9,7 @@ import {
 } from "@vibefield/contracts";
 import { createNoopLogger, durableRenameSync, type Logger } from "@vibefield/logging";
 import {
+  ensureRecordDirectory,
   RecordSigner,
   recordsUnreadable,
   type SetAsideWhy,
@@ -115,10 +116,10 @@ export class SparkKeptStore {
     // the re-read above may have found a newer VibeField's record
     this.#guard.writable(spark);
     const signature = this.#signer.sign(next);
-    mkdirSync(this.opts.dir, { recursive: true, mode: 0o700 });
+    ensureRecordDirectory(this.opts.dir);
     chmodSync(this.opts.dir, 0o700);
     const folder = join(this.opts.dir, spark);
-    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    ensureRecordDirectory(folder);
     chmodSync(folder, 0o700);
     const path = join(folder, SPARK_KEPT_FILE);
     const temp = `${path}.${process.pid}.tmp`;

@@ -2,7 +2,6 @@ import {
   appendFileSync,
   chmodSync,
   closeSync,
-  mkdirSync,
   openSync,
   readFileSync,
   readSync,
@@ -26,7 +25,9 @@ import { markedText, type QueuedInput } from "./agent-input-queue";
 import { RpcCallError } from "./native-link";
 import { ownLive, type RunEntered, type RunEnteredAgent } from "./run-entry";
 import {
+  ensureRecordDirectory,
   RecordSigner,
+  recordExposed,
   recordsUnreadable,
   type SetAsideWhy,
   StoreGuard,
@@ -175,8 +176,7 @@ function readTried(path: string, bytes?: number): FileRead {
     try {
       const stat = statSync(path);
       if (!stat.isFile()) return { why: "unreadable" };
-      // the mode bits say nothing on win32 (signed-record.ts's rule)
-      if (process.platform !== "win32" && (stat.mode & 0o077) !== 0) return { why: "exposed" };
+      if (recordExposed(path)) return { why: "exposed" };
       if (bytes === undefined) return { text: readFileSync(path, "utf8") };
       const fd = openSync(path, "r");
       try {
@@ -349,9 +349,9 @@ export class SparkTranscripts {
       );
       return undefined;
     }
-    mkdirSync(this.opts.dir, { recursive: true, mode: 0o700 });
+    ensureRecordDirectory(this.opts.dir);
     const folder = this.folderOf(spark);
-    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    ensureRecordDirectory(folder);
     chmodSync(folder, 0o700);
     appendFileSync(path, `${JSON.stringify(line)}\n`, { mode: 0o600 });
     this.#next.set(key, seq + 1);
@@ -930,7 +930,7 @@ export class SparkTranscriptRecorder {
     const recording = this.#runs.get(runtimeRunId);
     if (recording === undefined) return false;
     const words = promptWords(prompt);
-    const at = recording.prompts.findIndex((each) => each === words);
+    const at = recording.prompts.indexOf(words);
     if (at < 0) return false;
     recording.prompts.splice(at, 1);
     return true;

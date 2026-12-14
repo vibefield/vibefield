@@ -26,8 +26,13 @@ export function scriptedProfiles(): ProfileService {
     observationRoot: (profile: AgentProfile) => profile.dataRoot,
     // returns at once, unless a row asks for a login that stays open
     loginInvocation: (_profile, options) => ({
-      command: "/bin/sh",
-      args: ["-c", process.env["SCRIPTED_LOGIN"] ?? "exit 0"],
+      command: process.execPath,
+      args: [
+        "-e",
+        process.env["SCRIPTED_LOGIN"] === "hold"
+          ? "setTimeout(() => {}, 60000)"
+          : "process.exit(0)",
+      ],
       cwd: options.cwd,
     }),
     async verify() {

@@ -11,12 +11,10 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   openSync,
   readdirSync,
   readFileSync,
   rmSync,
-  statSync,
   writeFileSync,
   writeSync,
 } from "node:fs";
@@ -45,6 +43,7 @@ import {
   rosettadAllowOrigins,
   rosettadUnconfigured,
 } from "../src/rosettad-supervisor";
+import { expectPrivatePath, privateTempDir } from "./native-fs";
 import { killDaemonTree } from "./native-harness";
 
 const FAKE = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "fake-rosettad.mjs");
@@ -91,18 +90,27 @@ afterEach(async () => {
 });
 
 function tmp(): string {
-  const d = mkdtempSync(join(tmpdir(), "vf-rosettad-"));
+  const d = privateTempDir(join(tmpdir(), "vf-rosettad-"));
   dirs.push(d);
   return d;
+}
+
+// The fixture's stderr is part of the protocol being tested. Nx adds
+// FORCE_COLOR even under NO_COLOR, which makes Node print a startup warning
+// before the fake daemon has spoken. Keep the child independent of Nx's UI.
+function fakeEnvironment(overrides: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const env = { ...process.env, ...overrides };
+  delete env["FORCE_COLOR"];
+  return env;
 }
 
 /** The fake speaks through the spawn seam: `bin` stays the honest "what would
  * be spawned" string while the child is node running the script. */
 function fakeSpawner(mode: string, extraEnv: Record<string, string> = {}): typeof spawn {
-  return ((_bin: string, args: readonly string[], options: object) =>
+  return ((_bin: string, args: readonly string[], options: SpawnOptions) =>
     spawn(process.execPath, [FAKE, ...args], {
       ...options,
-      env: { ...process.env, FAKE_ROSETTAD_MODE: mode, ...extraEnv },
+      env: fakeEnvironment({ ...options.env, FAKE_ROSETTAD_MODE: mode, ...extraEnv }),
     })) as unknown as typeof spawn;
 }
 
@@ -179,7 +187,7 @@ async function orphan(
   mkdirSync(join(root, "index"), { recursive: true });
   const proc =
     bin === FAKE
-      ? spawn(process.execPath, [FAKE, ...args], { env: { ...process.env, ...env } })
+      ? spawn(process.execPath, [FAKE, ...args], { env: fakeEnvironment(env) })
       : spawn(bin, args, { env: { ...process.env, ...env } });
   strays.push(proc);
   return new Promise((resolve, reject) => {
@@ -202,7 +210,7 @@ async function orphan(
 }
 
 describe("RosettadSupervisor — the index daemon's kill matrix (AR-0 S2)", () => {
-  it("ready → announce file present → stop() SIGINTs, awaits the exit, the file is gone", async () => {
+  it("ready → announce file present → stop() requests shutdown, awaits the exit, the file is gone", async () => {
     const { sup, root } = rig("ok");
     const origin = await sup.start();
     expect(origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
@@ -233,7 +241,7 @@ describe("RosettadSupervisor — the index daemon's kill matrix (AR-0 S2)", () =
     await sup.stop();
     expect(sup.state().phase).toBe("stopped");
     expect(alive(pid)).toBe(false); // stop() resolved AFTER the real exit
-    expect(readdirSync(join(root, "index", "daemons"))).toEqual([]); // SIGINT ran the guard
+    expect(readdirSync(join(root, "index", "daemons"))).toEqual([]); // the shutdown guard ran
     expect(sup.state().origin).toBeNull();
   });
 
@@ -564,9 +572,6 @@ interface Handed {
   grantKeyFile: string;
   token: string;
   key: Buffer;
-  tokenMode: number;
-  keyMode: number;
-  dirMode: number;
 }
 
 function handingSpawner(
@@ -574,23 +579,27 @@ function handingSpawner(
   handed: Handed[],
   extraEnv: Record<string, string> = {},
 ): typeof spawn {
-  return ((_bin: string, args: readonly string[], options: object) => {
+  return ((_bin: string, args: readonly string[], options: SpawnOptions) => {
     const value = (flag: string): string => args[args.indexOf(flag) + 1] as string;
     const tokenFile = value("--token-file");
     const grantKeyFile = value("--grant-key-file");
+    expectPrivatePath(tokenFile, 0o600);
+    expectPrivatePath(grantKeyFile, 0o600);
+    expectPrivatePath(dirname(tokenFile), 0o700);
+    if (process.platform === "win32") {
+      expect(options.env?.["ROSETTAD_STOP_ON_STDIN_EOF"]).toBe("1");
+      expect(options.stdio).toEqual(["pipe", "pipe", "pipe"]);
+    }
     handed.push({
       args: [...args],
       tokenFile,
       grantKeyFile,
       token: readFileSync(tokenFile, "latin1"),
       key: readFileSync(grantKeyFile),
-      tokenMode: statSync(tokenFile).mode & 0o777,
-      keyMode: statSync(grantKeyFile).mode & 0o777,
-      dirMode: statSync(dirname(tokenFile)).mode & 0o777,
     });
     return spawn(process.execPath, [FAKE, ...args], {
       ...options,
-      env: { ...process.env, FAKE_ROSETTAD_MODE: mode, ...extraEnv },
+      env: fakeEnvironment({ ...options.env, FAKE_ROSETTAD_MODE: mode, ...extraEnv }),
     });
   }) as unknown as typeof spawn;
 }
@@ -661,12 +670,9 @@ describe("RosettadSupervisor — every generation behind a credential (AR-8b)", 
       "vibefield-app://shell",
       "http://localhost:5173",
     ]);
-    // AUTH.md §4's bounds and modes, as rosetta reads them
+    // AUTH.md §4's bounds (access checked at the spawn before the files go away)
     expect(first.token).toMatch(/^[\x21-\x7e]{32,1024}$/);
     expect(first.key.length).toBeGreaterThanOrEqual(32);
-    expect(first.tokenMode).toBe(0o600);
-    expect(first.keyMode).toBe(0o600);
-    expect(first.dirMode).toBe(0o700);
     // read once before it bound: gone once it is ready (AUTH.md §7)
     expect(existsSync(first.tokenFile)).toBe(false);
     expect(existsSync(first.grantKeyFile)).toBe(false);

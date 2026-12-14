@@ -7,7 +7,7 @@ import type {
 } from "@vibefield/contracts";
 import { WORKSPACE_GIT, WORKSPACE_TREE_SIZE } from "@vibefield/contracts/registries";
 import { parseRelativePath } from "../paths";
-import { measureWithDu, TreeSizes } from "./tree-size";
+import { measureTree, TreeSizes } from "./tree-size";
 
 // FS-1a — the INTERIM git service under the files worker (FS-D8 RULED (a):
 // M5 is mille's own git spec, `GitService`; until its PR 8 lands, this is a
@@ -755,14 +755,14 @@ export function serveGitPort(port: GitPortLike, service: GitService): void {
   port.start?.();
 }
 
-/** HD-3 — the worker's one measurer of worktree folders (`tree-size.ts`): its walks run with the git
+/** HD-3 — the worker's one measurer of worktree folders (`tree-size.ts`): its Unix walks run with the git
  * runner's own allowlisted environment. Opened once, at the worker's `init`, with the file its figures
  * are kept in; before that (and in a test that never opens it) figures live in memory. */
 function treeSizesOver(file: string | null): TreeSizes {
   return new TreeSizes({
     file,
     measure: (folder, options) =>
-      measureWithDu(folder, { ...options, env: scrubbedEnvironment(process.env) }),
+      measureTree(folder, { ...options, env: scrubbedEnvironment(process.env) }),
   });
 }
 let treeSizes = treeSizesOver(null);
@@ -889,7 +889,12 @@ export function parseWorktreeList(raw: string): WorktreeEntry[] {
       .replace("refs/heads/", "");
     const head = lines.find((line) => line.startsWith("HEAD "))?.slice(5) ?? "";
     entries.push({
-      path,
+      // Git for Windows spells worktree paths with forward slashes. Use the
+      // native spelling for both the inventory and its exact size allow-list.
+      path:
+        process.platform === "win32" && /^(?:[a-z]:\/|\/\/)/i.test(path)
+          ? path.replaceAll("/", "\\")
+          : path,
       branch: named && named.length > 0 ? named : null,
       head: /^[0-9a-f]{4,64}$/.test(head) ? head : null,
       bare: lines.includes("bare"),

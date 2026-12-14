@@ -26,7 +26,7 @@ function stagedPlugins(): { dir: string; name: string; renderer: boolean }[] {
   const out: { dir: string; name: string; renderer: boolean }[] = [];
   for (const root of ["plugins", "examples/plugins"]) {
     for (const entry of readdirSync(join(REPO, root), { withFileTypes: true })) {
-      const dir = join(root, entry.name);
+      const dir = `${root}/${entry.name}`;
       const manifest = join(REPO, dir, "vibefield.plugin.json");
       if (!entry.isDirectory() || !existsSync(manifest)) continue;
       const m = readJson<{ entries?: { renderer?: string } }>(manifest);

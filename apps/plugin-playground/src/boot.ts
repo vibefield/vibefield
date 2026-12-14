@@ -16,7 +16,7 @@
 // Everything after this point is loaded THROUGH the server, so bare specifiers in
 // those modules resolve exactly as they do in the app.
 import { existsSync, statSync } from "node:fs";
-import { dirname, resolve, sep } from "node:path";
+import { dirname, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { holdMutationObserverCallbacks } from "@vibefield/test-env/happy-dom";
 import { holdLocalStorage } from "@vibefield/test-env/local-storage";
@@ -147,7 +147,9 @@ export function hostSingletons(specifiers: readonly string[]): {
       filter: { id },
       async handler(source, importer, options) {
         if (!id.test(source) || importer === undefined) return null;
-        if (importer.startsWith(`${WORKSPACE_ROOT}${sep}`)) return null; // a workspace module keeps its own resolution
+        // Vite uses slash-separated module IDs even on Windows. A workspace
+        // module keeps its own resolution.
+        if (normalize(importer).startsWith(`${WORKSPACE_ROOT}${sep}`)) return null;
         return this.resolve(source, kit, { ...options, skipSelf: true });
       },
     },
@@ -163,7 +165,7 @@ export function hostSingletons(specifiers: readonly string[]): {
  * of places it will do that from should be a decision, not a default.
  */
 export async function createHarness(extraRoots: readonly string[] = []): Promise<Harness> {
-  const { createServer } = await import("vite");
+  const { createServer, normalizePath } = await import("vite");
   // DK-6: a kind ships its shaders as `.wgsl` files, which plugin-build inlines as their TEXT — the
   // harness loads them the same way, or every object plugin's renderer fails to import here.
   const { wgsl } = await import("@vibefield/plugin-build/wgsl");
@@ -193,9 +195,10 @@ export async function createHarness(extraRoots: readonly string[] = []): Promise
     ],
   });
   return {
-    load: (absolutePath) => server.ssrLoadModule(absolutePath) as Promise<Record<string, unknown>>,
+    load: (absolutePath) =>
+      server.ssrLoadModule(normalizePath(absolutePath)) as Promise<Record<string, unknown>>,
     instancesOf: (absolutePath) =>
-      server.environments.ssr.moduleGraph.getModulesByFile(absolutePath)?.size ?? 0,
+      server.environments.ssr.moduleGraph.getModulesByFile(normalizePath(absolutePath))?.size ?? 0,
     close: () => server.close(),
   };
 }

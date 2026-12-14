@@ -33,7 +33,7 @@ export interface InstalledApps {
   /** True: the app is installed and was opened in its own tile. False: open it as any app opens. */
   openInstalled(ref: AppInstallRefType): Promise<boolean>;
   /** The app as the person sees it now (its title moved, say): an installed copy follows it. */
-  appChanged(ref: AppInstallRefType): void;
+  appChanged(ref: AppInstallRefType): Promise<void>;
   /** The app itself is gone (removed: this desktop unpublished its own app): its installed copy goes to the Trash.
    * fieldd says it (`shell.apps.gone`, IN-3 2026-12-04), carried here by `toldByFieldd`. */
   appRemoved(key: string): Promise<void>;
@@ -88,7 +88,7 @@ export function toldByFieldd(door: () => InstalledApps): {
 } {
   return {
     retitled: async ({ target, title }) => {
-      door().appChanged({ target, title });
+      await door().appChanged({ target, title });
       return { heard: true };
     },
     gone: async ({ target }) => {
@@ -140,7 +140,7 @@ export function unavailableInstalledApps(reason: "platform" | "build"): Installe
     removeApp: async (raw) =>
       namesPage(raw) ? PAGE_REFUSED : { ok: false, refusal: "unavailable", state },
     openInstalled: async () => false,
-    appChanged: () => undefined,
+    appChanged: async () => undefined,
     appRemoved: async () => undefined,
     onChanged: () => () => undefined,
     dispose: () => undefined,
@@ -237,9 +237,9 @@ export function composeInstalledApps<S extends AppShim>(
       if (!ref.success) return false;
       return host.open(ref.data);
     },
-    appChanged(raw) {
+    async appChanged(raw) {
       const ref = AppInstallRef.safeParse(raw);
-      if (ref.success) void writer.sync(ref.data);
+      if (ref.success) await writer.sync(ref.data);
     },
     async appRemoved(key) {
       if (writer.record(key) === undefined) return;

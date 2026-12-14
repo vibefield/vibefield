@@ -2,6 +2,7 @@
 // from the folder's check to the serve. The files worker's module runs in this process over real folders under the
 // OS temp (its own root per test), the artifact service over a scripted serve bridge, and the tool room over the
 // real publish service. The live floor, a real files worker process and a real listener are NOT here.
+
 import {
   existsSync,
   mkdirSync,
@@ -38,6 +39,7 @@ import {
 import { createArtifactsVerbs } from "../src/tool-plane/rooms/artifacts/verbs";
 import { isRootAbsolute, rootAbsoluteUrls } from "../src/workspace/host/absolute-urls";
 import { keepVersion } from "../src/workspace/host/keep-version";
+import { linkDirectory } from "./native-fs";
 
 let cleanup: Array<() => void> = [];
 afterEach(() => {
@@ -141,7 +143,8 @@ describe("PB-1 — the files worker keeps a version", () => {
       "page.html": '<script src="/assets/app.js"></script>',
       "assets/app.css": ".a{background:url(/bg.png)}",
     });
-    symlinkSync("/etc/hosts", join(source, "hosts"));
+    if (process.platform === "win32") linkDirectory(store, join(source, "hosts"));
+    else symlinkSync("/etc/hosts", join(source, "hosts"));
     const checked = await keepVersion({ source, root: store, artifactId: ID });
     expect(checked.ok).toBe(false);
     expect(checked.problems).toEqual(

@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { STILL_BYTES_CAP } from "../src/main/screenshot-still-bytes";
+import { plantLeafLink } from "./link-fixtures";
 
 // The still scheme (SNAP-3) — pure resolution driven with hostile URLs, then
 // the serve path with injected filesystem seams. `electron` is stubbed the
@@ -196,7 +197,7 @@ describe("serveStillRequest — the still judged by the handle it opened (LC-17)
     const decoy = join(s.path, "..", "decoy.png");
     writeFileSync(decoy, PNG);
     rmSync(s.path);
-    symlinkSync(decoy, s.path);
+    plantLeafLink(decoy, s.path);
     expect(await s.serve()).toEqual([404, ["not-a-file"]]);
   });
 

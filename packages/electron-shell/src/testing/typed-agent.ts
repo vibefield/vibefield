@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -405,7 +406,7 @@ export function typedAgentStubSource(
       } catch {}
       kept = {
         session: sessionId,
-        file: found ?? join(projects, process.cwd().replace(${String(PROJECT_FOLDER_UNSAFE)}, "-"), sessionId + ".jsonl"),
+        file: found ?? join(projects, realpathSync(process.cwd()).replace(${String(PROJECT_FOLDER_UNSAFE)}, "-"), sessionId + ".jsonl"),
         parent: found === undefined ? null : lastOf(found),
       };
     }
@@ -675,7 +676,7 @@ ${keeping}${sending}  // A line answered: its turn runs a moment, as the agent's
     if (sends) send(promptId);
     const answered =
       sends || (prompt && answers !== undefined && line.includes(answers)) ? await answer(line) : {};${recordLine}
-    if (line === "exit") process.exit(0);
+    if (line === "exit") process.stdin.destroy();
   };
 ${atBoot}  const restart = ${records.forwards === undefined ? "async () => {}" : "(source) => boot(source).catch(() => {})"};
   // What it runs as it starts comes before any line it takes (RV #1, item 203).
@@ -687,9 +688,13 @@ ${atBoot}  const restart = ${records.forwards === undefined ? "async () => {}" :
       const typed = pending.slice(0, at).replace(/\\r$/, "");
       pending = pending.slice(at + 1);
       taken = taken.then(() => take(typed));
+      if (typed.trim() === "exit") {
+        process.stdin.pause();
+        break;
+      }
     }
   });
-  process.stdin.on("end", () => taken.then(() => process.exit(0)));
+  // Let the outstanding hooks and libuv pipe callbacks drain before shutdown.
 }
 `;
 }
@@ -1230,7 +1235,8 @@ function stagePerson(
   const work = join(base, "work");
   const calls = join(base, "calls.jsonl");
   const ran = join(person, "ran");
-  const stub = join(bin, "typed-agent");
+  const stub = join(bin, process.platform === "win32" ? "typed-agent.exe" : "typed-agent");
+  const source = process.platform === "win32" ? join(base, "typed-agent.cjs") : stub;
   const record = join(opts.vibefieldRoot, ...LAYOUT.MACHINE_DISTRIBUTION_FILE);
   if (existsSync(record)) {
     throw new Error(
@@ -1244,7 +1250,7 @@ function stagePerson(
   const forwards = shape.records?.forwards === true ? join(base, "forwards.jsonl") : undefined;
   const mark = shape.records?.media;
   writeFileSync(
-    stub,
+    source,
     typedAgentStubSource(calls, shape.atATerminal, {
       ...(shape.records?.signedIn === true ? { signedIn: true } : {}),
       ...(lines === undefined ? {} : { lines }),
@@ -1256,7 +1262,21 @@ function stagePerson(
       ...(mark === undefined ? {} : { media: { mark, ...typedAgentMediaFiles({ work }) } }),
     }),
   );
-  chmodSync(stub, 0o755);
+  if (process.platform === "win32") {
+    // CreateProcess needs an executable. Package the actual stub with Node
+    // so the inventory, direct probes and PTY all run the same argument vector.
+    const config = join(base, "stub-sea.json");
+    writeFileSync(
+      config,
+      JSON.stringify({ main: source, output: stub, disableExperimentalSEAWarning: true }),
+    );
+    const node = process.versions["electron"]
+      ? process.env["npm_node_execpath"] || "node.exe"
+      : process.execPath;
+    execFileSync(node, ["--build-sea", config], { windowsHide: true });
+  } else {
+    chmodSync(stub, 0o755);
+  }
   writePersonFiles(person, ran);
   const history = writePersonTranscript(person, work, row);
   // Every agent the stub does not stand for names an install that is never

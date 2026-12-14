@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
@@ -29,7 +29,8 @@ const templateOptions = (): ts.CompilerOptions => {
 
 /** One probe's diagnostics. The probe is held in memory only, never on disk, so no tsc of this package reads it. */
 const diagnose = (name: string, text: string): string[] => {
-  const file = join(PROBE_DIR, name);
+  // TypeScript passes slash-separated file names to its compiler host, including on Windows.
+  const file = join(PROBE_DIR, name).split(sep).join("/");
   const options = templateOptions();
   const host = ts.createCompilerHost(options);
   const fileExists = host.fileExists.bind(host);

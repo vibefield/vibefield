@@ -8,7 +8,6 @@ import {
   readFileSync,
   renameSync,
   statSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -33,6 +32,7 @@ import {
   readBrowserProfiles,
 } from "../src/main/live-surfaces/browser-profiles";
 import { sweepRemovedBrowserProfiles } from "../src/main/live-surfaces/browser-profiles-sweep";
+import { directoryLink, plantLeafLink } from "./link-fixtures";
 import { tempDir } from "./temp-dir";
 
 // BP-S3 (2026-11-27) — main keeps the person's browser profiles on this Mac in ONE file beside the profiles' folders
@@ -760,7 +760,7 @@ describe("BP mend 3 — an oversize file is a named state; the list's leftover t
     writeFileSync(join(folder, mine), "{");
     const outside = join(tempDir("vf-bp-mend3-outside-"), "keep.txt");
     writeFileSync(outside, "the person's own\n");
-    symlinkSync(outside, join(folder, "profiles.json.tmp-77-bbbbbbbbbbbb"));
+    plantLeafLink(outside, join(folder, "profiles.json.tmp-77-bbbbbbbbbbbb"));
     writeFileSync(join(folder, "profiles.json.tmp-12-notours"), "{");
     writeFileSync(join(folder, "notes.txt"), "kept\n");
     const { store, lines } = open(file);
@@ -843,7 +843,7 @@ describe("BP mend 4 — the list's temporary, in the profiles root", () => {
     const outside = join(tempDir("vf-bp-mend4-outside-"), "keep.txt");
     writeFileSync(outside, "the person's own\n");
     const link = `profiles.json.tmp-${DEAD}-bbbbbbbbbbbb`;
-    symlinkSync(outside, join(root, link));
+    plantLeafLink(outside, join(root, link));
     const off = [
       `profiles.json.tmp-${DEAD}-0123456789a`,
       `profiles.json.tmp-${DEAD}-0123456789abc`,
@@ -869,7 +869,7 @@ describe("BP mend 4 — the list's temporary, in the profiles root", () => {
     const elsewhere = tempDir("vf-bp-mend4-elsewhere-");
     const left = `profiles.json.tmp-${DEAD}-0123456789ab`;
     writeFileSync(join(elsewhere, left), "{");
-    symlinkSync(elsewhere, profilesRootOf(file));
+    directoryLink(elsewhere, profilesRootOf(file));
     expect(open(file).store.sweepLeftovers(userRoot, LATER)).toBe(0);
     expect(existsSync(join(elsewhere, left))).toBe(true);
   });

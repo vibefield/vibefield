@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { realpath } from "node:fs/promises";
-import { join, relative, sep } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 import type { SessionExitedEvent } from "@vibecook/ghosttea-client";
 import {
   AGENT_OPERATION_OUTPUT_BYTES,
@@ -212,9 +212,15 @@ const ORIGIN_RANK: Record<ExtensionOrigin, number> = {
 };
 
 export function abbreviateHome(path: string, home: string): string {
-  if (path === home) return "~";
-  const prefix = home.endsWith(sep) ? home : `${home}${sep}`;
-  return path.startsWith(prefix) ? `~${sep}${path.slice(prefix.length)}` : path;
+  // An inventory may spell a Windows directory with either separator.
+  // Compare its components and preserve the agent's spelling in the lens.
+  if (!home) return path;
+  const windows = /^(?:[a-z]:[\\/]|\\\\)/i.test(home);
+  const root = windows ? home.replaceAll("\\", "/") : home;
+  const place = windows ? path.replaceAll("\\", "/") : path;
+  if (place === root) return "~";
+  const prefix = root.endsWith("/") ? root : `${root}/`;
+  return place.startsWith(prefix) ? `~${path.slice(prefix.length - 1)}` : path;
 }
 
 const byName = (a: { name: string }, b: { name: string }): number =>
@@ -246,7 +252,7 @@ function skillDefinition(canonical: ReadonlyMap<string, string>) {
 /** Whether a path is a folder's own or anything below it. */
 function within(folder: string, path: string): boolean {
   const inside = relative(folder, path);
-  return inside === "" || (!inside.startsWith("..") && !inside.startsWith(sep));
+  return inside !== ".." && !inside.startsWith(`..${sep}`) && !isAbsolute(inside);
 }
 
 /** Where a skill's one copy is, and what another agent is given a link to. */
@@ -900,7 +906,7 @@ export function projectCatalog(input: {
   }
   // a folder a catalog comes from crosses home-abbreviated, like every place
   const sourceOf = (source: string) =>
-    source.startsWith("/") ? abbreviateHome(source, input.home) : source;
+    isAbsolute(source) ? abbreviateHome(source, input.home) : source;
   const marketplaces = input.catalog.marketplaces.map((market) => ({
     id: market.id,
     name: market.name,

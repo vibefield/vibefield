@@ -510,6 +510,19 @@ if (args.includes("--update")) {
     ),
     totals: { files: grandFiles, bytes: grandBytes, installedBytes: grandInstalled },
   };
+  // Keep the other hosts' baselines on refresh. A platform-only artifact
+  // must be present on that platform and must remain unexpected elsewhere.
+  const acl = "dist/vf_record_acl.node";
+  const fieldd = manifest.packages["packages/fieldd"]?.files;
+  if (fieldd) {
+    if (process.platform === "win32" && fieldd[acl]) {
+      fieldd[acl] = { platform: "win32", ...fieldd[acl] };
+    } else if (existsSync(manifestPath)) {
+      const previous = JSON.parse(readFileSync(manifestPath, "utf8"));
+      const saved = previous.packages?.["packages/fieldd"]?.files?.[acl];
+      if (saved?.platform === "win32") fieldd[acl] = saved;
+    }
+  }
   mkdirSync(dirname(manifestPath), { recursive: true });
   writeFileSync(manifestPath, `${collapseShortArrays(JSON.stringify(manifest, null, 2))}\n`);
   console.log(`\nwrote ${manifestRel} — ${grandFiles} files, ${n(grandBytes)} bytes`);
@@ -540,6 +553,7 @@ if (args.includes("--assert")) {
   const expected = new Map();
   for (const [pkgRel, pkg] of Object.entries(manifest.packages ?? {})) {
     for (const [shape, rec] of Object.entries(pkg.files ?? {})) {
+      if (rec.platform !== undefined && rec.platform !== process.platform) continue;
       expected.set(`${pkgRel}/${shape}`, rec);
     }
   }

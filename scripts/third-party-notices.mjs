@@ -1958,6 +1958,13 @@ export function sidecarNoticesProblems(ledger, sidecars) {
     ) {
       problems.push(`${s.stage}: its notices are ${n.npm}'s, and the notices hold no ${n.npm}`);
     }
+    if (n.engine === "vf-record-acl") {
+      for (const name of ["windows-sys", "windows-link"]) {
+        if (!components.some((c) => c.ecosystem === "crate" && c.name === name)) {
+          problems.push(`${s.stage}: missing notices for ${name}`);
+        }
+      }
+    }
     if (
       n.engine === "mille" &&
       !components.some((c) => c.roles.some((role) => role.startsWith(MILLE_ENGINE_ROLE)))
@@ -2213,7 +2220,7 @@ export async function desktopInputs(repoRoot, { sidecarPath = null, env = proces
       {
         lockFile: join(repoRoot, "Cargo.lock"),
         workspaceRoot: repoRoot,
-        roots: ["field-native"],
+        roots: process.platform === "win32" ? ["field-native", "vf-record-acl"] : ["field-native"],
         role: "field-native, the terminal cell and the freeway host",
       },
       ...(rosetta && rosettadBuilt

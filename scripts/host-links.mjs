@@ -54,7 +54,7 @@
 import { spawnSync } from "node:child_process";
 import { closeSync, lstatSync, openSync, readdirSync, readFileSync, readSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FLOOR_BINARIES } from "./native-floor.mjs";
 
@@ -215,12 +215,12 @@ export function auditHostLinks(root, commandsOf = dependencyCommandsOf) {
       commands = commandsOf(file);
     } catch (error) {
       problems.push(
-        `UNREADABLE  ${relative(root, file)}: ${error instanceof Error ? error.message : String(error)}`,
+        `UNREADABLE  ${relative(root, file).split(sep).join("/")}: ${error instanceof Error ? error.message : String(error)}`,
       );
       continue;
     }
     for (const c of hostLinks(commands))
-      problems.push(`HOST LINK  ${relative(root, file)}: ${c.cmd} ${c.name}`);
+      problems.push(`HOST LINK  ${relative(root, file).split(sep).join("/")}: ${c.cmd} ${c.name}`);
   }
   return problems;
 }
@@ -324,9 +324,10 @@ export function hostTargetMarkers({
   };
   add(env.CARGO_TARGET_DIR);
   add(env.CARGO_BUILD_TARGET_DIR);
-  const cargoHome = env.CARGO_HOME || join(home, ".cargo");
+  const cargoHome = env.CARGO_HOME || (home.startsWith("/") ? posix.join : join)(home, ".cargo");
+  const configPath = cargoHome.startsWith("/") ? posix.join : join;
   for (const name of ["config.toml", "config"]) {
-    const text = read(join(cargoHome, name));
+    const text = read(configPath(cargoHome, name));
     if (text === null) continue;
     for (const m of text.matchAll(/^\s*(?:build\.)?target-dir\s*=\s*["']([^"']+)["']/gmu))
       add(m[1]);
@@ -412,7 +413,7 @@ export function auditBuilderPaths(
   const notes = [];
   const exceptionFiles = new Map();
   for (const file of [...machOFiles(root), ...wasmFiles(root)].sort()) {
-    const rel = relative(root, file);
+    const rel = relative(root, file).split(sep).join("/");
     const name = basename(file).replace(/\.exe$/u, "");
     const row = Object.hasOwn(exceptions, name) ? exceptions[name] : undefined;
     const reported = (row?.reported ?? []).filter((m) => !failing.includes(m));

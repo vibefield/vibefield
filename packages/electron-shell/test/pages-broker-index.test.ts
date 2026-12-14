@@ -8,7 +8,6 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
-  symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -37,11 +36,17 @@ import {
   type SpawnLike,
 } from "../src/main/pages/broker/index";
 import { resolvePackagedResources } from "../src/main/resources";
+import { plantLeafLink } from "./link-fixtures";
 
 // EY-1 (2026-11-19): the broker as main makes it. The spawn and the runner are fakes: nothing here
 // starts a process. Every build's socket parent is the test's own temp folder, never /tmp.
 
 const env = { PATH: "/usr/bin:/bin", HOME: "/r/home" };
+vi.mock("node:fs", async (original) => {
+  const { pagesPosixModes } = await import("./pages-posix-modes");
+  return pagesPosixModes(await original<typeof import("node:fs")>());
+});
+
 const UID = process.getuid?.() ?? 0;
 const cleanup: string[] = [];
 
@@ -153,9 +158,12 @@ describe("a still's disk, as the product reads it (2026-11-24)", () => {
     const stills = productionStills();
     const dir = realpathSync(parent());
     writeFileSync(join(dir, "file.png"), PNG);
-    symlinkSync(join(dir, "file.png"), join(dir, "link.png"));
-    expect(stills.uid).toBe(UID);
-    expect(await stills.lstat(dir)).toEqual({ kind: "directory", uid: UID, mode: 0o700 });
+    plantLeafLink(join(dir, "file.png"), join(dir, "link.png"));
+    // productionStills deliberately takes no POSIX still on a host without a uid.
+    expect(stills.uid).toBe(process.getuid?.() ?? -1);
+    const disk = await vi.importActual<typeof import("node:fs")>("node:fs");
+    const mode = process.platform === "win32" ? disk.statSync(dir).mode & 0o7777 : 0o700;
+    expect(await stills.lstat(dir)).toEqual({ kind: "directory", uid: UID, mode });
     expect(await stills.lstat(join(dir, "file.png"))).toMatchObject({ kind: "file", uid: UID });
     expect(await stills.lstat(join(dir, "link.png"))).toMatchObject({ kind: "link" });
     expect(await stills.lstat(join(dir, "none.png"))).toBeNull();
@@ -176,7 +184,7 @@ describe("a still's disk, as the product reads it (2026-11-24)", () => {
     linkSync(file, join(dir, "again.png"));
     expect((await stills.opened(file, 24))?.facts.nlink).toBe(2);
     // a link at the name opens nothing, whatever it points at; nor does nothing, nor a folder's bytes
-    symlinkSync(file, join(dir, "link.png"));
+    plantLeafLink(file, join(dir, "link.png"));
     expect(await stills.opened(join(dir, "link.png"), 24)).toBeNull();
     expect(await stills.opened(join(dir, "none.png"), 24)).toBeNull();
     mkdirSync(join(dir, "sub"));
@@ -191,7 +199,7 @@ describe("a still's disk, as the product reads it (2026-11-24)", () => {
     const dir = realpathSync(parent());
     const kept = join(dir, "kept.png");
     writeFileSync(kept, PNG);
-    symlinkSync(kept, join(dir, "link.png"));
+    plantLeafLink(kept, join(dir, "link.png"));
     await stills.remove(join(dir, "link.png"));
     await stills.remove(join(dir, "none.png"));
     expect(existsSync(kept)).toBe(true);

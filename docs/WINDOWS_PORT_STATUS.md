@@ -12,6 +12,22 @@ The audit started at `adeb63e5f` and used a local NTFS checkout, Node 26, pnpm 1
 pinned Rust MSVC toolchain. The signed Windows release remains open. The older notes
 below describe past runs and decisions.
 
+## Running without elevation
+
+The Windows app targets a standard account with Developer Mode off. It uses named pipes
+for local connections and directory junctions for local skill folders. The skill
+importer keeps links as links. If Windows cannot preserve a file or relative link,
+the import fails and removes its staging copy. It never copies the target's contents
+in place of the link.
+
+A Windows fieldd build includes `vf_record_acl.node` next to the executable. The
+binding reads the owner and access rules of signed records through Windows handles.
+Ship it with the matching fieldd build. The Windows user profile and the data
+directory must support ACLs. New record directories get private inheritable
+permissions before a key or a record is written. An existing store with untrusted
+permissions and data in it needs review. Startup must preserve the files and
+must not mint a replacement key over them.
+
 ## Set up a Windows development machine
 
 Use Git for Windows, Visual Studio Build Tools with **Desktop development with C++**
@@ -51,11 +67,17 @@ The [Windows workflow](../.github/workflows/windows.yml) runs `pnpm.cmd verify:w
 on pull requests and on demand. The command checks the workspace, builds the desktop
 and runs the Rust workspace, screenshot helper, Windows dev-runner and selected Node
 tests. It ends with a desktop smoke test. Studio and Godview are separate interactive
-checks. The general `pnpm verify` and the macOS release workflow remain separate.
+checks. Run `pnpm.cmd verify` as well for the full workspace. Its daemon tests
+run one file at a time on Windows because they start real native processes.
+The macOS release checks still need a Mac.
 
 | Area | Failure found and adaptation | Evidence to check |
 |---|---|---|
 | Installation and builds | Drive letters broke dynamic worker imports. Several tools assumed POSIX separators, Unix executable names, or a fixed Cargo target. Use file URLs for Node imports and native paths for filesystem operations. | Preflight, fixture mirrors, typecheck, lint, dev-runner tests, build and smoke |
+| Plugin tests | The SDK compiler host uses TypeScript's slash-separated probe paths. The runtime test yields on event-loop turns to exercise the same seeded changes independently of the Windows timer resolution. | Both plugin suites run in the Windows workflow and full workspace verification. |
+| Account files | A reader could reopen `users.json` while every asynchronous replacement was in progress. After a sharing error, the writer retries the atomic rename between synchronous reads. | The 500-update test checks intermediate versions, complete JSON and the final value. |
+| Agent sessions | The local bridge uses a current-user named pipe. The native daemon checks the client's token user, creation time and live process handle, then resolves its ancestry. | Native door tests and `packages/fieldd/test/agent-session.test.ts` |
+| Skill installation | The local patch to Puppeteer runtime 0.4.17 discovers Windows executables and uses junctions for absolute local skill directories, including rollback. | Frozen pnpm install, agent runtime and extension tests |
 | Freeway | The Windows host always refused its listener. The parent now uses [WSADuplicateSocketW](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsaduplicatesocketw) for the spawned PID. Its private stdin carries a fixed-size record before the JSON bootstrap. The child validates a listening loopback TCP socket. | `cargo test --locked --test freeway_host` covers a real host, a truncated record, and a queued connection across replacement |
 | Daemon startup | A child that never read its stdin could stall the supervisor. The write now observes cancellation and a deadline. A failed Windows startup under `stop-owned` also stops the newly spawned process tree so descendants release their executable files. | `@vibefield/fieldd-supervisor` tests and the fieldd native harness |
 | Terminals | Saved local drive paths and file URLs now restore on Windows. The renderer rejects remote, UNC and device paths. Shell probes use Windows commands. | Godview reached a live `cmd.exe`, echoed a marker, split a pane and restored sessions. A shell without OSC 7 cannot report later directory changes. |
@@ -71,16 +93,16 @@ checks. The general `pnpm verify` and the macOS release workflow remain separate
 
 | Priority | Area | What still needs proof or implementation |
 |---|---|---|
-| Before release | Peer identity and custody | The local MCP door in `services/door` and its bridge rely on Unix peer and process facts. Keep it closed until an authenticated Windows pipe client and its process can be verified. A unit name in the smoke output gives no assurance of access. Review packaged child verification and private directory ACLs separately. |
+| Before release | Peer identity and custody | Exercise the current-user pipe across separate Windows accounts and sessions with the packaged app. Verify signed child identity, handoff refusal and private directory permissions after installation and upgrades. |
 | Before release | Installation and updates | Exercise the complete Windows stage, NSIS install, upgrade, rollback and uninstall in a clean VM. Verify publisher identity, Azure signing, executable and helper signatures, pinned updates and the Windows update path. The release jobs and some SEA probes still use macOS signing tools, Unix signals and process lookup. |
 | High | History durability | Exercise sudden power loss during publication on a disposable Windows VM. Rosetta flushes staged files and keeps the Unix directory sync on Unix. The Windows path has no equivalent directory barrier. |
-| High | Typed agents | Godview reaches the typed-agent step after the History and terminal checks. The [agent gateway](../packages/fieldd/src/agent-gateway.ts) deliberately offers no launcher on Windows. A Windows launcher needs to preserve argument boundaries, process identity, cancellation and exit status. Port the test stub and shell commands alongside it. Never type an agent name before verifying that its launcher points to the stub. |
+| High | Typed agents | Godview reaches the typed-agent step after the History and terminal checks. The [agent gateway](../packages/fieldd/src/agent-gateway.ts) deliberately offers no launcher on Windows. A Windows launcher needs to preserve argument boundaries, process identity, cancellation and exit status. The Electron typed-agent tests use a native Windows stub. Godview still needs a verified interactive launcher. Never type an agent name before verifying that its launcher points to the stub. |
 | High | Terminal links | Godview records a Ctrl-click on a web link and verifies that the desktop ignores the click on a short local file path. A longer drive path in a narrow split pane failed to highlight. Check wrapped paths and file URLs separately. |
-| High | Processes and files | Test orphan cleanup after abrupt parent exit, process trees under Windows Job Objects, case-insensitive environment filtering, locked-file retries in snapshot pruning and filesystem watches. The smoke's post-exit process census reports `skipped: win32`. Some supervision tests depend on Unix suspension signals. |
+| High | Processes and files | Test orphan cleanup after abrupt parent exit, process trees under Windows Job Objects, case-insensitive environment filtering, locked-file retries in snapshot pruning and filesystem watches. The smoke's post-exit process census reports `skipped: win32`. Check recovery from suspension on a real desktop. |
 | High | Network and documents | Test sign-in and coexistence with installed Tailscale, reconnection, a second device, remote terminals and concurrent document edits with an authorized test tailnet. The offline run leaves credential-dependent probes ignored. |
 | High | Renderer and input | Check titlebar and system menu behavior, focus, keyboard shortcuts, shell working directories, high contrast, scaling and multiple monitors on a physical console. Verify GPU rendering and recovery from a remote session. Exercise live Windows Graphics Capture, the GDI fallback and all overlay actions with a test display. |
 | Feature parity | Pages and live surfaces | The current agent-browser record lacks a pinned Windows x64 engine. Preflight warns about this. Validate Pages, capture and screen sharing separately. ScreenCaptureKit and the Apple Simulator integration are platform-specific. |
-| Feature parity | Support tools and tests | Platform-specific sound, haptics, app installation and release tooling need individual Windows decisions. The [Windows test runner](../scripts/test-windows-runner.mjs) excludes only the three dev-runner files for Mach-O, Xcode Simulator and TestFlight. The general suite still runs them. |
+| Feature parity | Support tools and tests | Platform-specific sound, haptics, app installation and release tooling need individual Windows decisions. The [Windows test runner](../scripts/test-windows-runner.mjs) includes the Mach-O, Xcode Simulator and TestFlight fixture tests. These exercise the scripts with fixtures and Git Bash. Live Apple tools require a Mac. |
 
 ## Check History in isolation
 

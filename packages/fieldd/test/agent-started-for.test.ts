@@ -37,6 +37,7 @@ import {
 } from "./agent-gateway-floor";
 import { bundleAgentShim } from "./agent-shim-bundle";
 import { HANDED } from "./custody-harness";
+import { expectNoLaunchers, windowsCommand } from "./windows-gateway";
 
 /** A loaded host takes seconds to start a process: no row here asserts speed. */
 const PROCESS_BUDGET_MS = 60_000;
@@ -83,11 +84,19 @@ async function endedAtItsPrompt(box: Box, pane: Pane, runtimeRunId: string): Pro
 
 describe("OB custody §8.1 — a typed run and the floor's started-for table (the real floor)", () => {
   it(
-    "sealed, through the real daemon: an adopted run is remembered PLAIN and said to the floor with the process that proves it; when it ends with its shell living on, the floor's entry is cleared",
+    process.platform === "win32"
+      ? "sealed Windows: a direct shell command creates no started-for entry"
+      : "sealed, through the real daemon: an adopted run is remembered PLAIN and said to the floor with the process that proves it; when it ends with its shell living on, the floor's entry is cleared",
     async () => {
       const box = await floor({ bundle: shimScript, custody: HANDED });
       // WATCHED, never replaced: this is the link daemon.ts handed the runtime, and every answer is the floor's own
       const said = vi.spyOn(box.daemon.native, "setStartedFor");
+      if (process.platform === "win32") {
+        await windowsCommand(box);
+        expect(said).not.toHaveBeenCalled();
+        expect(box.daemon.agents.list().sessions).toEqual([]);
+        return;
+      }
       const { pane, row, record } = await typedIn(box);
       const runId = row.runtimeRunId;
 
@@ -127,12 +136,21 @@ describe("OB custody §8.1 — a typed run and the floor's started-for table (th
   );
 
   it(
-    "files, through the real daemon: an adopted run is remembered plain all the same, and the floor is never told, at its adoption or at its end",
+    process.platform === "win32"
+      ? "files Windows: a direct shell command creates no started-for entry or native update"
+      : "files, through the real daemon: an adopted run is remembered plain all the same, and the floor is never told, at its adoption or at its end",
     async () => {
       const box = await floor({ bundle: shimScript });
       const said = vi.spyOn(box.daemon.native, "setStartedFor");
       // and by no other road either: every request this fieldd makes of its floor
       const asked = vi.spyOn(box.daemon.native, "request");
+      if (process.platform === "win32") {
+        await windowsCommand(box);
+        expect(asked.mock.calls.map(([method]) => method)).not.toContain(VERB);
+        expect(said).not.toHaveBeenCalled();
+        expect(box.daemon.agents.list().sessions).toEqual([]);
+        return;
+      }
       const { pane, row } = await typedIn(box);
       expect(box.daemon.agents.bornFor(row.runtimeRunId)).toEqual({});
 
@@ -146,10 +164,27 @@ describe("OB custody §8.1 — a typed run and the floor's started-for table (th
   );
 
   it(
-    "sealed, through the real daemon: after a fieldd restart a typed run is vouched by the process its ENTRY names, plain, on the real process table; and its helper root is named again",
+    process.platform === "win32"
+      ? "sealed Windows: no direct shell command is vouched across a restart"
+      : "sealed, through the real daemon: after a fieldd restart a typed run is vouched by the process its ENTRY names, plain, on the real process table; and its helper root is named again",
     async () => {
       const first = await floor({ bundle: shimScript, custody: HANDED, attach: true });
       const said = vi.spyOn(first.daemon.native, "setStartedFor");
+      if (process.platform === "win32") {
+        const pane = await windowsCommand(first);
+        expect(said).not.toHaveBeenCalled();
+        await first.daemon.stop();
+        const second = await floor({
+          bundle: shimScript,
+          custody: HANDED,
+          attach: true,
+          restartOf: first,
+        });
+        await expectNoLaunchers(second);
+        expect(isAlive(pane.pid)).toBe(true);
+        expect(second.daemon.agents.list().sessions).toEqual([]);
+        return;
+      }
       const { pane, row, record } = await typedIn(first);
       const runId = row.runtimeRunId;
       // the floor has the entry before this fieldd goes

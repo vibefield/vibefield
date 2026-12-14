@@ -1,10 +1,11 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PLUGIN_MODULE_SCHEME } from "@vibefield/contracts";
 import { PluginModuleAuthority, PluginRegistryService } from "@vibefield/fieldd";
 import { afterEach, describe, expect, it } from "vitest";
 import { type AuthorizedModule, servePluginRequest } from "../src/main/plugin-protocol";
+import { plantLeafLink } from "./link-fixtures";
 
 // P8b-3e — the seam the two P8b suites never met at (ESP §8.4).
 //
@@ -256,7 +257,7 @@ describe("staged serving, authority → protocol (ESP §8.4)", () => {
     const secret = join(secretDir, "id_ed25519");
     writeFileSync(secret, SECRET_BYTES);
     rmSync(modulePath, { force: true });
-    symlinkSync(secret, modulePath);
+    plantLeafLink(secret, modulePath);
 
     const { response, refusals } = await serve(row.moduleUrl);
     expect(response.status).toBe(404);

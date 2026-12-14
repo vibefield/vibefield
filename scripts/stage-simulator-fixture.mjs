@@ -85,10 +85,14 @@ import {
 } from "node:fs";
 import { createServer } from "node:http";
 import { constants, cpus, homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
+import path, { basename, dirname, isAbsolute, posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const ROOT = resolve(import.meta.dirname, "..");
+// Simulator paths belong to macOS even when the fixture is exercised on
+// Windows. Keep native paths for files in the local checkout.
+const pathsFor = (root) => (root.startsWith("/") ? posix : path);
+const join = (root, ...rest) => pathsFor(root).join(root, ...rest);
 
 export const MODES = ["none", "devices", "cost"];
 export const RUN_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/u;
@@ -1130,7 +1134,8 @@ export function shotPath(file, run, fs) {
     !file.endsWith(".png")
   )
     return null;
-  const full = resolve(run.shotDir, file);
+  const paths = pathsFor(run.shotDir);
+  const full = paths.resolve(run.shotDir, file);
   let root;
   let dir;
   try {
@@ -1139,7 +1144,7 @@ export function shotPath(file, run, fs) {
   } catch {
     return null;
   }
-  if (dir !== root && !dir.startsWith(`${root}${sep}`)) return null;
+  if (dir !== root && !dir.startsWith(`${root}${paths.sep}`)) return null;
   const target = join(dir, basename(full));
   return fs.exists(target) ? null : target;
 }

@@ -193,6 +193,12 @@ describe("the socket alias parent's seam (item 345, the seam slice)", () => {
     }
   });
 
+  it("accepts drive-qualified paths only on Windows and rejects drive-relative names", () => {
+    expect(socketAliasParentFrom("D:\\tmp\\alias", "win32")).toBe("D:\\tmp\\alias");
+    expect(() => socketAliasParentFrom("D:\\tmp\\alias", "darwin")).toThrow(/absolute/u);
+    expect(() => socketAliasParentFrom("D:tmp", "win32")).toThrow(/absolute/u);
+  });
+
   it("moves a long root's alias under the harness's folder, and never a root that fits", () => {
     const parent = socketAliasParentFrom("/tmp/vfa-abc123");
     const long = `/Users/${"a".repeat(40)}/Library/Application Support/VibeField/users/1`;

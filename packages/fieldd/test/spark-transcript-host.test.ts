@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SparkTranscriptServerFrame } from "@vibefield/contracts";
@@ -14,6 +14,7 @@ import {
   TRANSCRIPT_HOST_BUNDLE,
   TRANSCRIPT_HOST_ROLE_ARG,
 } from "../src/transcripts/launch";
+import { privateTempDir, restrictFileRead } from "./native-fs";
 
 // TH-1 (TH0-Q5 (b); step0-th §4.4, §8 "the ticket") — the transcript worker's listener, in this process: one loopback
 // socket a window opens with its ticket, then the spark's runs it names, verified line by line under the folder's
@@ -32,7 +33,7 @@ afterEach(async () => {
 
 /** A spark folder written by fieldd's own store, and a listener over it with the store's key. */
 async function world(opts: { allowedOrigins?: string[] } = {}) {
-  const root = mkdtempSync(join(tmpdir(), "vf-transcript-host-"));
+  const root = privateTempDir(join(tmpdir(), "vf-transcript-host-"));
   cleanup.push(() => rmSync(root, { recursive: true, force: true }));
   const dir = join(root, "spark-files");
   let clock = Date.parse(AT);
@@ -399,16 +400,19 @@ describe("the transcript worker's listener (TH-1)", () => {
     const w = await world();
     expect(existsSync(w.file(VELA, RUN)), "the run's file is kept").toBe(true);
     // the disk will not hand it over (EACCES, every one of RECORD_STORES.READ_TRIES tries)
-    chmodSync(w.file(VELA, RUN), 0o000);
-    const window = await dial(w.listener.port);
-    window.open(w.ticket(), [{ run: RUN }]);
-    expect(
-      await window.closedWithin(),
-      `the socket's close code, waited for at most ${WAIT_MS} ms`,
-    ).toBe(1011);
-    chmodSync(w.file(VELA, RUN), 0o600);
-    // ready came, no line and never caught-up: the window asks again, and fieldd's door says what it cannot read
-    expect(window.frames.map((frame) => frame.type)).toEqual(["ready"]);
+    const restore = restrictFileRead(w.file(VELA, RUN));
+    try {
+      const window = await dial(w.listener.port);
+      window.open(w.ticket(), [{ run: RUN }]);
+      expect(
+        await window.closedWithin(),
+        `the socket's close code, waited for at most ${WAIT_MS} ms`,
+      ).toBe(1011);
+      // The window receives ready, no line and no caught-up.
+      expect(window.frames.map((frame) => frame.type)).toEqual(["ready"]);
+    } finally {
+      restore();
+    }
   });
 });
 
@@ -428,35 +432,45 @@ describe("the transcript worker's role and launch (TH-1; roles.ts, transcripts/l
       (...present: string[]) =>
       (path: string) =>
         present.includes(path);
+    const app = process.platform === "win32" ? "C:\\app" : "/app";
+    const executable = join(app, process.platform === "win32" ? "fieldd.exe" : "fieldd");
+    const node =
+      process.platform === "win32" ? "C:\\Program Files\\nodejs\\node.exe" : "/usr/local/bin/node";
+    const dist = join(
+      process.platform === "win32" ? "D:\\repo" : "/repo",
+      "packages",
+      "fieldd",
+      "dist",
+    );
     expect(
       chooseTranscriptHostLaunch({
         sea: true,
-        execPath: "/app/fieldd",
+        execPath: executable,
         bundleDir: undefined,
-        exists: beside("/app/transcript-host.cjs"),
+        exists: beside(join(app, "transcript-host.cjs")),
       }),
     ).toEqual({
       kind: "launch",
-      launch: { command: "/app/fieldd", args: [TRANSCRIPT_HOST_ROLE_ARG] },
+      launch: { command: executable, args: [TRANSCRIPT_HOST_ROLE_ARG] },
     });
     expect(
       chooseTranscriptHostLaunch({
         sea: false,
-        execPath: "/usr/local/bin/node",
-        bundleDir: "/repo/packages/fieldd/dist",
-        exists: beside("/repo/packages/fieldd/dist/transcript-host.cjs"),
+        execPath: node,
+        bundleDir: dist,
+        exists: beside(join(dist, "transcript-host.cjs")),
       }),
     ).toEqual({
       kind: "launch",
       launch: {
-        command: "/usr/local/bin/node",
-        args: ["/repo/packages/fieldd/dist/transcript-host.cjs"],
+        command: node,
+        args: [join(dist, "transcript-host.cjs")],
       },
     });
     expect(
       chooseTranscriptHostLaunch({
         sea: true,
-        execPath: "/app/fieldd",
+        execPath: executable,
         bundleDir: undefined,
         exists: beside(),
       }).kind,
@@ -464,7 +478,7 @@ describe("the transcript worker's role and launch (TH-1; roles.ts, transcripts/l
     expect(
       chooseTranscriptHostLaunch({
         sea: false,
-        execPath: "/usr/local/bin/node",
+        execPath: node,
         bundleDir: undefined,
         exists: beside(),
       }).kind,

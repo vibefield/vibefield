@@ -1,14 +1,5 @@
 import { EventEmitter } from "node:events";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CallerContext, VITALS } from "@vibefield/contracts";
@@ -24,6 +15,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { NativeLink } from "../src/native-link";
 import { type IncidentRecorder, VitalsIncidents } from "../src/vitals-incidents";
 import { type VitalsKept, VitalsService } from "../src/vitals-service";
+import { expectPrivatePath, privateTempDir, shareRecordParent } from "./native-fs";
 
 // VT-4b (track VT, 2026-11-24; VT-D11 A) — the incident keeper: its folder (bounds, expiry, a broken file, 0600, whole
 // writes), each source, a loop held as one episode, the doors and who may knock, and the recorder carrying the
@@ -35,9 +27,10 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-function folder(): string {
-  const root = mkdtempSync(join(tmpdir(), "vf-incidents-"));
+function folder({ sharedParent = false } = {}): string {
+  const root = privateTempDir(join(tmpdir(), "vf-incidents-"));
   dirs.push(root);
+  if (sharedParent) shareRecordParent(root);
   return join(root, "fieldd", "vitals", "incidents");
 }
 
@@ -126,7 +119,7 @@ const raiseExit = (at: number, role = "rosettad") => ({
 
 describe("VT-4b — the incident folder", () => {
   it("writes each incident whole, 0600, beside no temporary file, and reads it back at the next boot", () => {
-    const dir = folder();
+    const dir = folder({ sharedParent: true });
     const incidents = keeper(dir);
     const recorder = fakeRecorder();
     recorder.ring = ringOf(T0 - 40_000, T0 + 40_000);
@@ -136,7 +129,8 @@ describe("VT-4b — the incident folder", () => {
     expect(id).not.toBeNull();
     const files = readdirSync(dir);
     expect(files).toEqual([`${id}.json`]);
-    expect(statSync(join(dir, `${id}.json`)).mode & 0o777).toBe(0o600);
+    expectPrivatePath(dir, 0o700);
+    expectPrivatePath(join(dir, `${id}.json`), 0o600);
     const kept = VitalsIncidentV1.parse(JSON.parse(readFileSync(join(dir, `${id}.json`), "utf8")));
     // the ring already held the half minute after: it is complete at once
     expect(kept.complete).toBe(true);
@@ -174,14 +168,30 @@ describe("VT-4b — the incident folder", () => {
 
   it("forgets an incident older than 14 days at boot, file and all", () => {
     const dir = folder();
-    const then = keeper(dir, () => T0);
+    const then = keeper(dir, () => T0 - 2 * DAY);
     then.attach(fakeRecorder());
     const old = then.raise(raiseExit(T0 - 15 * DAY));
     const recent = then.raise(raiseExit(T0 - 13 * DAY));
+    expect(existsSync(join(dir, `${old}.json`))).toBe(true);
     const later = keeper(dir, () => T0);
     later.load();
     expect(later.summaries().map((summary) => summary.id)).toEqual([recent]);
     expect(existsSync(join(dir, `${old}.json`))).toBe(false);
+  });
+
+  it("does not acknowledge an already expired report or match it to a recovery", () => {
+    const dir = folder();
+    const incidents = keeper(dir, () => T0);
+    incidents.attach(fakeRecorder());
+    const window = { role: "window", pid: 3911 };
+    expect(
+      incidents.report({ ...window, kind: "unresponsive", at: T0 - VITALS.INCIDENT_KEEP_MS - 1 }),
+    ).toEqual({ accepted: false });
+    expect(incidents.report({ ...window, kind: "responsive", at: T0 })).toEqual({
+      accepted: false,
+    });
+    expect(incidents.summaries()).toEqual([]);
+    expect(readdirSync(dir)).toEqual([]);
   });
 
   it("sets a file that does not read aside by a rename, never deletes it, and lists the rest", () => {

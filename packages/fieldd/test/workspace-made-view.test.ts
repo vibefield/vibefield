@@ -18,6 +18,7 @@
 //   · MA-D16 (2026-11-24), the LOCAL view: written as MADE_APP_VIEW.LOCAL_FILE under the head the
 //     contracts' local vector pins (the page's policy in its head), the served view beside it
 //     untouched; a policy that head cannot compose refused, with nothing written.
+
 import { execFileSync } from "node:child_process";
 import {
   existsSync,
@@ -50,6 +51,7 @@ import type { FilesHostLaunch } from "../src/workspace/launch";
 import type { MadeViewRoots } from "../src/workspace/protocol";
 import { FilesHostRefusal, FilesHostSupervisor } from "../src/workspace/supervisor";
 import { filesHostLaunch } from "./files-host-bundle";
+import { linkDirectory } from "./native-fs";
 import { until } from "./ws-rpc";
 
 interface ViewVector {
@@ -300,10 +302,15 @@ describe("a made app's view (DR-1b), built by the real files worker", () => {
     writeFileSync(join(outside, "secret.html"), "<p>not a page of any app</p>");
     const app = join(roots.sourceRoot, APP);
     // a link to a page, within the root and out of it; a link on the way, within it and out of it
-    symlinkSync(source, join(app, "linked.html"));
-    symlinkSync(join(outside, "secret.html"), join(app, "escape.html"));
-    symlinkSync(app, join(roots.sourceRoot, "app-alias"));
-    symlinkSync(outside, join(roots.sourceRoot, "outside-alias"));
+    if (process.platform === "win32") {
+      linkDirectory(join(app, DIGEST), join(app, "linked.html"));
+      linkDirectory(outside, join(app, "escape.html"));
+    } else {
+      symlinkSync(source, join(app, "linked.html"));
+      symlinkSync(join(outside, "secret.html"), join(app, "escape.html"));
+    }
+    linkDirectory(app, join(roots.sourceRoot, "app-alias"));
+    linkDirectory(outside, join(roots.sourceRoot, "outside-alias"));
     const supervisor = await ready(roots);
     for (const page of [
       join(app, "linked.html"),
@@ -386,8 +393,8 @@ describe("a made app's view (DR-1b), built by the real files worker", () => {
     const { base, roots, source } = layout();
     const exported = dirname(source);
     // links on the way below the served root: one into the export's own folder, one out of the root
-    symlinkSync(join(roots.sourceRoot, APP), join(roots.servedRoot, "into-export"));
-    symlinkSync(base, join(roots.servedRoot, "out"));
+    linkDirectory(join(roots.sourceRoot, APP), join(roots.servedRoot, "into-export"));
+    linkDirectory(base, join(roots.servedRoot, "out"));
     writeFileSync(join(roots.servedRoot, "a-file"), "");
     const supervisor = await ready(roots);
     const cases: Array<[string, string]> = [
@@ -442,7 +449,7 @@ describe("a made app's view (DR-1b), built by the real files worker", () => {
     // could land in an export's folder, so neither worker builds one, and the trouble is the
     // worker's configuration, never the ask
     const nested = join(roots.sourceRoot, APP);
-    symlinkSync(nested, join(base, "made-alias"));
+    linkDirectory(nested, join(base, "made-alias"));
     for (const servedRoot of [nested, join(base, "made-alias")]) {
       const overlapping = await ready({ sourceRoot: roots.sourceRoot, servedRoot });
       const target = join(servedRoot, "view");
@@ -461,7 +468,7 @@ describe("a made app's view (DR-1b), built by the real files worker", () => {
     // export: fieldd makes the roots, never the worker, so nothing lands in the export's tree
     rmSync(roots.servedRoot, { recursive: true });
     const into = join(base, "into-export");
-    symlinkSync(join(roots.sourceRoot, APP), into);
+    linkDirectory(join(roots.sourceRoot, APP), into);
     for (const servedRoot of [roots.servedRoot, join(into, "made")]) {
       const missing = await ready({ sourceRoot: roots.sourceRoot, servedRoot });
       const target = join(servedRoot, APP, DIGEST);
@@ -476,7 +483,7 @@ describe("a made app's view (DR-1b), built by the real files worker", () => {
     // a root the disk refuses for any other reason (a link loop) is the worker's own trouble:
     // internal, its errno named, never root-missing
     const loop = join(base, "made-loop");
-    symlinkSync(loop, loop);
+    linkDirectory(loop, loop);
     const looped = await ready({ sourceRoot: roots.sourceRoot, servedRoot: loop });
     const loopFolder = join(loop, APP, DIGEST);
     const trouble = await refusal(build(looped, source, loopFolder, VECTOR.embed.theme));

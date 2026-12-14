@@ -56,6 +56,7 @@ import type { FilesHostLaunch } from "../src/workspace/launch";
 import { rootIdFor } from "../src/workspace/paths";
 import { filesHostLaunch } from "./files-host-bundle";
 import { productDoorPath, TEST_LOGIN, writeLinkFixture } from "./link-fixture";
+import { linkDirectory } from "./native-fs";
 import { nativeEndpoint } from "./native-harness";
 import { helloAs, type RpcErrorShape, until, WsRpc } from "./ws-rpc";
 
@@ -124,7 +125,7 @@ function homeTree(): { home: string; outside: string } {
   git("add", ".");
   git("commit", "-q", "-m", "first");
   writeFileSync(join(home, "Projects", "repo", "src", "a.ts"), "two\n");
-  symlinkSync(outside, join(home, "escape"));
+  linkDirectory(outside, join(home, "escape"));
   return { home, outside };
 }
 
@@ -140,7 +141,7 @@ function browseOf(home: string): () => BrowseFacts {
       readdir: () => [],
       realpath: (path) => path.replace(/^\/private\//, "/"),
       isDirectory: (path) => existsSync(path),
-      exists: existsSync,
+      exists: (path) => path === home && existsSync(path),
     },
   });
 }
@@ -761,7 +762,7 @@ it("the native choice outside browse roots becomes a persistent, confined, read-
   const provider = await pickerShell(w.daemon);
   writeFileSync(join(w.outside, "chosen.txt"), "picked bytes through the real worker");
   mkdirSync(join(w.outside, "subfolder"));
-  symlinkSync(w.home, join(w.outside, "escape"), "dir");
+  linkDirectory(w.home, join(w.outside, "escape"));
   const answer = win.call("workspace.pickFolder", { path: w.home });
   await until(() => provider.calls().length === 1);
   expect(provider.calls()[0]).toMatchObject({

@@ -24,7 +24,7 @@
 // spelling (PR #8's Linux), naming a packaged app's helpers too. This file keeps the teardown's policy alone.
 
 import { existsSync, rmSync } from "node:fs";
-import { dirname } from "node:path";
+import { basename, dirname } from "node:path";
 import { handedAsUserData, sameDirectory } from "../main/smoke-profile";
 import {
   goneByKernel,
@@ -165,8 +165,8 @@ export async function stopRunDaemons(
 export function smokeHome(userRoot: string): string | null {
   const users = dirname(userRoot);
   const home = dirname(users);
-  const name = home.slice(home.lastIndexOf("/") + 1);
-  return users.endsWith("/users") &&
+  const name = basename(home);
+  return basename(users) === "users" &&
     name.startsWith("vf-smoke-") &&
     !name.startsWith("vf-smoke-profile-")
     ? home

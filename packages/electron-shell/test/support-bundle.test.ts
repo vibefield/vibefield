@@ -5,16 +5,10 @@ import { gunzipSync } from "node:zlib";
 import { AuditLedgerWriter } from "@vibefield/audit";
 import { LAYOUT, LOG_STREAMS, PORTS } from "@vibefield/contracts";
 import { createNodeLogging, createNoopLogger, pairLogRoot } from "@vibefield/logging";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { CrashArtifactManager } from "../src/main/crash-artifacts";
 import { createElectronLogging } from "../src/main/logging";
 import { SupportBundleService } from "../src/main/support-bundle";
-
-const roots: string[] = [];
-
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
 
 function unpackTarGz(raw: Buffer): Map<string, Buffer> {
   const tar = gunzipSync(raw);
@@ -35,9 +29,8 @@ function unpackTarGz(raw: Buffer): Map<string, Buffer> {
 
 async function fixture(extra: { doctor?: () => Record<string, unknown> } = {}) {
   const root = await mkdtemp(join(tmpdir(), "vibefield-support-"));
-  roots.push(root);
   const logRoot = join(root, "logs");
-  const logging = await createElectronLogging({
+  const streams = createElectronLogging({
     logRoot,
     dataRoot: root,
     bootId: "desktop-support-test",
@@ -49,7 +42,6 @@ async function fixture(extra: { doctor?: () => Record<string, unknown> } = {}) {
     appVersion: "1.2.3",
     logger: createNoopLogger(),
   });
-  await crashes.initialize();
   const service = new SupportBundleService({
     dataRoot: root,
     logRoot,
@@ -79,22 +71,37 @@ async function fixture(extra: { doctor?: () => Record<string, unknown> } = {}) {
       root,
     }),
   });
-  await service.initialize();
+  // The streams, crash directory and staging directory are independent.
+  // Own each stream's file and lock even if setup or an assertion fails.
+  const starting = [streams, crashes.initialize(), service.initialize()] as const;
+  onTestFinished(async () => {
+    // A rejected startup can leave its siblings still opening files.
+    const [opened] = await Promise.allSettled(starting);
+    try {
+      if (opened.status === "fulfilled") await opened.value.close();
+      await crashes.markClean();
+    } finally {
+      await rm(root, { recursive: true, force: true, maxRetries: 3 });
+    }
+  });
+  const [logging] = await Promise.all(starting);
   return { root, logRoot, logging, crashes, service };
 }
 
 describe("previewed support bundles", () => {
   it("BP (R6): a bundle never carries a browser profile — no file under browser/profiles, no byte of its cookies — however the profile sits in the data root", async () => {
     const { root, logging, service } = await fixture();
-    const now = Date.now();
     const profile = join(root, "users", "u-1", ...LAYOUT.BROWSER_PROFILES_DIR, "a".repeat(40));
     await mkdir(profile, { recursive: true });
-    await writeFile(join(profile, "Cookies"), "VF_BROWSER_COOKIE_CANARY session=abc");
-    await writeFile(join(profile, "Local Storage"), "VF_BROWSER_COOKIE_CANARY token=xyz");
+    const now = Date.now();
     logging.logger.info("desktop.support.normal", "a record that names the profile's place", {
       location: profile,
     });
-    await logging.desktop.flush();
+    await Promise.all([
+      logging.desktop.flush(),
+      writeFile(join(profile, "Cookies"), "VF_BROWSER_COOKIE_CANARY session=abc"),
+      writeFile(join(profile, "Local Storage"), "VF_BROWSER_COOKIE_CANARY token=xyz"),
+    ]);
     const preview = await service.preview({
       range: { from: now - 60_000, to: now + 1_000 },
       sources: [LOG_STREAMS.SYSTEM_DESKTOP],
@@ -106,15 +113,17 @@ describe("previewed support bundles", () => {
     await service.export(preview.previewId, destination);
     const files = unpackTarGz(await readFile(destination));
     expect(files.size).toBeGreaterThan(0);
+    expect(files.get("logs/system/desktop.ndjson")?.toString("utf8")).toContain(
+      "desktop.support.normal",
+    );
     for (const [name, bytes] of files) {
       expect(name).not.toMatch(/browser\/profiles|Cookies|Local Storage/);
       expect(bytes.includes("VF_BROWSER_COOKIE_CANARY"), name).toBe(false);
     }
-    await logging.close();
   });
 
   it("exports a second-scrubbed default bundle with no plugin, audit, crash, or canary data", async () => {
-    const { root, logging, crashes, service } = await fixture();
+    const { root, logging, service } = await fixture();
     const now = Date.now();
     logging.logger.info("desktop.support.normal", "normal record", {
       docId: "real-document-id",
@@ -180,9 +189,6 @@ describe("previewed support bundles", () => {
     expect(allText).not.toContain("private-material");
     expect(allText).not.toContain("SHOULD_NOT");
     expect(allText).not.toContain(root);
-
-    await crashes.markClean();
-    await logging.close();
   });
 
   // POSIX mode bits do not exist on win32: `chmod` there flips only the
@@ -194,7 +200,7 @@ describe("previewed support bundles", () => {
   it.skipIf(process.platform === "win32")(
     "writes the exported archive private to its owner (0600)",
     async () => {
-      const { root, logging, crashes, service } = await fixture();
+      const { root, logging, service } = await fixture();
       const now = Date.now();
       logging.logger.info("desktop.support.normal", "normal record", {});
       await logging.desktop.flush();
@@ -209,9 +215,6 @@ describe("previewed support bundles", () => {
       const destination = join(root, "support-modes.tar.gz");
       await service.export(preview.previewId, destination);
       expect((await stat(destination)).mode & 0o777).toBe(0o600);
-
-      await crashes.markClean();
-      await logging.close();
     },
   );
 
@@ -259,13 +262,10 @@ describe("previewed support bundles", () => {
     expect(allText).not.toContain(pluginId);
     expect(allText).not.toContain("revision-selected");
     expect((await crashes.refresh()).artifacts[0]?.exported).toBe(true);
-
-    await crashes.markClean();
-    await logging.close();
   });
 
   it("rejects unavailable audit data and detects a crash artifact changed after preview", async () => {
-    const { root, logging, crashes, service } = await fixture();
+    const { root, crashes, service } = await fixture();
     const now = Date.now();
     await expect(
       service.preview({
@@ -293,37 +293,37 @@ describe("previewed support bundles", () => {
     );
     await expect(access(destination)).rejects.toMatchObject({ code: "ENOENT" });
     expect((await crashes.refresh()).artifacts[0]?.exported).toBe(false);
-
-    await crashes.markClean();
-    await logging.close();
   });
 
   it("includes only explicitly selected, verified, second-scrubbed audit projections", async () => {
-    const { root, logging, crashes, service } = await fixture();
+    const { root, service } = await fixture();
     const now = Date.now();
     const writer = new AuditLedgerWriter({
       dataDir: root,
       bootId: "fieldd-support-audit",
       now: () => now,
     });
-    await writer.initialize();
-    await writer.append({
-      v: 1,
-      eventId: "audit_support_raw",
-      time: now,
-      actor: { kind: "shell-main", id: "tk_sensitive_actor" },
-      action: "support.bundle.export",
-      target: { kind: "support-bundle", id: "real-bundle-id" },
-      phase: "outcome",
-      outcome: "succeeded",
-      operationId: "real-operation-id",
-      transportProvenance: "ws-loopback",
-      attrs: {
-        token: "tok_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        note: "VIBEFIELD_SUPPORT_CANARY_audit_second_scrub",
-      },
-    });
-    await writer.close();
+    try {
+      await writer.initialize();
+      await writer.append({
+        v: 1,
+        eventId: "audit_support_raw",
+        time: now,
+        actor: { kind: "shell-main", id: "tk_sensitive_actor" },
+        action: "support.bundle.export",
+        target: { kind: "support-bundle", id: "real-bundle-id" },
+        phase: "outcome",
+        outcome: "succeeded",
+        operationId: "real-operation-id",
+        transportProvenance: "ws-loopback",
+        attrs: {
+          token: "tok_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          note: "VIBEFIELD_SUPPORT_CANARY_audit_second_scrub",
+        },
+      });
+    } finally {
+      await writer.close();
+    }
 
     const preview = await service.preview({
       range: { from: now - 1_000, to: now + 1_000 },
@@ -347,13 +347,10 @@ describe("previewed support bundles", () => {
     expect(audit).not.toContain("tok_aaaaaaaa");
     expect(audit).not.toContain("VIBEFIELD_SUPPORT_CANARY");
     expect(audit).not.toContain("integrity");
-
-    await crashes.markClean();
-    await logging.close();
   });
 
   it("rejects ambiguous duplicate selections and releases a cancelled preview", async () => {
-    const { root, logging, crashes, service } = await fixture();
+    const { root, service } = await fixture();
     const now = Date.now();
     await expect(
       service.preview({
@@ -373,9 +370,6 @@ describe("previewed support bundles", () => {
     await expect(
       service.export(preview.previewId, join(root, "never-written.tar.gz")),
     ).rejects.toMatchObject({ kind: "NOT_FOUND" });
-
-    await crashes.markClean();
-    await logging.close();
   });
 });
 
@@ -383,27 +377,21 @@ describe("previewed support bundles", () => {
 describe("the doctor surface in a support bundle", () => {
   async function doctorOf(extra: { doctor?: () => Record<string, unknown> }) {
     const { root, logging, service } = await fixture(extra);
-    try {
-      const now = Date.now();
-      logging.logger.info("desktop.support.doctor", "a record so the bundle has a log");
-      await logging.desktop.flush();
-      const preview = await service.preview({
-        range: { from: now - 60_000, to: now + 1_000 },
-        sources: [LOG_STREAMS.SYSTEM_DESKTOP],
-        pluginIds: [],
-        includeAudit: false,
-        crashArtifactIds: [],
-      });
-      const destination = join(root, "support-doctor.tar.gz");
-      await service.export(preview.previewId, destination);
-      const files = unpackTarGz(await readFile(destination));
-      const status = files.get("doctor/status.json")!.toString("utf8");
-      return JSON.parse(status) as Record<string, unknown>;
-    } finally {
-      // the fixture's logging holds eight file handles (each stream's ndjson and its lock): closed here, as
-      // every other test in this file closes its own, never left to the garbage collector (item 54)
-      await logging.close();
-    }
+    const now = Date.now();
+    logging.logger.info("desktop.support.doctor", "a record so the bundle has a log");
+    await logging.desktop.flush();
+    const preview = await service.preview({
+      range: { from: now - 60_000, to: now + 1_000 },
+      sources: [LOG_STREAMS.SYSTEM_DESKTOP],
+      pluginIds: [],
+      includeAudit: false,
+      crashArtifactIds: [],
+    });
+    const destination = join(root, "support-doctor.tar.gz");
+    await service.export(preview.previewId, destination);
+    const files = unpackTarGz(await readFile(destination));
+    const status = files.get("doctor/status.json")!.toString("utf8");
+    return JSON.parse(status) as Record<string, unknown>;
   }
 
   it("carries the updater's lines when a doctor surface is registered", async () => {
@@ -441,7 +429,7 @@ describe("the doctor surface in a support bundle", () => {
 // `logs/users/<fuid>/`, and still from the platform root, where the pair wrote before the move.
 describe("a pair stream in a support bundle", () => {
   it("is collected from every user's pair root, each under logs/users/<fuid>/", async () => {
-    const { root, logRoot, logging, service } = await fixture();
+    const { root, logRoot, service } = await fixture();
     const now = Date.now();
     for (const fuid of ["1", "2"]) {
       const pair = await createNodeLogging({
@@ -453,8 +441,11 @@ describe("a pair stream in a support bundle", () => {
         instanceId: `fieldd-user${fuid}`,
         component: "bootstrap",
       });
-      pair.logger.info(`fieldd.support.user_${fuid}`, `user ${fuid}'s fieldd`);
-      await pair.close();
+      try {
+        pair.logger.info(`fieldd.support.user_${fuid}`, `user ${fuid}'s fieldd`);
+      } finally {
+        await pair.close();
+      }
     }
     const preview = await service.preview({
       range: { from: now - 60_000, to: now + 60_000 },
@@ -481,6 +472,5 @@ describe("a pair stream in a support bundle", () => {
     expect(files.get("logs/users/1/system/fieldd.ndjson")?.toString("utf8")).not.toContain(
       "fieldd.support.user_2",
     );
-    await logging.close();
   });
 });

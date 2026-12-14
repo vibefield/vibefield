@@ -686,6 +686,11 @@
         "dist/transcript-host.cjs": {
           "count": 1,
           "bytes": [1350161]
+        },
+        "dist/vf_record_acl.node": {
+          "platform": "win32",
+          "count": 1,
+          "bytes": [129024]
         }
       },
       "bytes": 29161182,

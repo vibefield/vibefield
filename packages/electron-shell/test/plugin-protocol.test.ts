@@ -1,6 +1,6 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { PLUGIN_MODULE_SCHEME } from "@vibefield/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -9,6 +9,7 @@ import {
   resolvePluginUrl,
   servePluginRequest,
 } from "../src/main/plugin-protocol";
+import { directoryLink } from "./link-fixtures";
 
 // P8b-2 — the plugin module origin (ESP §8.4). The suite is shaped like the app
 // scheme's: the parse is pure and each refusal CLASS gets a row, because the
@@ -154,8 +155,9 @@ describe("servePluginRequest", () => {
     const secret = fixtureFile("secret.txt", "SECRET\n");
     const dir = mkdtempSync(join(tmpdir(), "plugproto-link-"));
     cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
-    const link = join(dir, "renderer.js");
-    symlinkSync(secret, link);
+    const linked = join(dir, "linked");
+    directoryLink(dirname(secret), linked);
+    const link = join(linked, basename(secret));
     const response = await servePluginRequest(url(TOKEN), {
       authorize: async () => ({ path: link, contentType: "text/javascript" }),
     });

@@ -6,7 +6,6 @@ import {
   fstatSync,
   fsyncSync,
   ftruncateSync,
-  mkdirSync,
   openSync,
   readFileSync,
   rmSync,
@@ -34,6 +33,7 @@ import {
 } from "@vibefield/contracts";
 import { createNoopLogger, durableRenameSync, type Logger } from "@vibefield/logging";
 import {
+  ensureRecordDirectory,
   RecordSigner,
   recordsUnreadable,
   type SetAsideWhy,
@@ -408,13 +408,32 @@ export class FlowRecords {
     // J1: its bytes, never its characters (a two-byte character counts twice); the bound itself is kept (`>`)
     if (known.kind !== "end" && tail.bytes + bytes > this.#journalMax)
       throw new FlowJournalFull(run, tail.bytes, bytes, this.#journalMax);
-    const fd = openSync(this.#journalPath(run), "a", 0o600);
+    const path = this.#journalPath(run);
+    const fd = openSync(path, "a", 0o600);
     try {
       const size = fstatSync(fd).size;
       if (size < tail.bytes)
         throw new Error(`the journal under ${run} is shorter than fieldd left it`);
       if (size > tail.bytes) {
-        ftruncateSync(fd, tail.bytes);
+        // A Windows append handle lacks FILE_WRITE_DATA. Only a torn tail needs
+        // an update handle; keep atomic append for all journal writes.
+        if (process.platform === "win32") {
+          const repair = openSync(path, "r+");
+          try {
+            // NTFS file IDs can be wider than Number's exact integer range.
+            const original = fstatSync(fd, { bigint: true });
+            const current = fstatSync(repair, { bigint: true });
+            if (
+              current.dev !== original.dev ||
+              current.ino !== original.ino ||
+              current.size !== BigInt(size)
+            )
+              throw new Error(`the journal under ${run} changed during recovery`);
+            ftruncateSync(repair, tail.bytes);
+          } finally {
+            closeSync(repair);
+          }
+        } else ftruncateSync(fd, tail.bytes);
         this.#logger.warn(
           "fieldd.flows.journal_piece",
           "A run's journal held a piece past its last line; dropped before the next",
@@ -557,7 +576,9 @@ export class FlowRecords {
   /** CP-4a2b (D13) — a park: the run's journal synced as it stands, its log lines with it. */
   syncRun(run: FlowRunId): void {
     const tail = this.#tailOf(run);
-    const fd = openSync(this.#journalPath(run), "r");
+    // Windows FlushFileBuffers needs write access. Never create a missing
+    // journal or truncate the lines whose MACs the tail just verified.
+    const fd = openSync(this.#journalPath(run), process.platform === "win32" ? "r+" : "r");
     try {
       this.#sync(fd);
     } finally {
@@ -781,10 +802,10 @@ export class FlowRecords {
 
   /** One of the records' directories, made 0700 under a 0700 FLOWS_DIR. */
   #dir(sub: string): string {
-    mkdirSync(this.opts.dir, { recursive: true, mode: 0o700 });
+    ensureRecordDirectory(this.opts.dir);
     chmodSync(this.opts.dir, 0o700);
     const dir = join(this.opts.dir, sub);
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    ensureRecordDirectory(dir);
     chmodSync(dir, 0o700);
     return dir;
   }

@@ -1,15 +1,5 @@
 import { createHash } from "node:crypto";
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FLOW_RECORD_FORMAT, type FlowJournalHead, RECORD_STORES } from "@vibefield/contracts";
@@ -18,6 +8,7 @@ import { JOURNAL_SUFFIX, RUNS_DIR } from "../src/flows/journal";
 import { FlowRecords, RUN_RECORDS_DIR } from "../src/flows/records";
 import { RecordSigner, UNREADABLE_WORDS } from "../src/signed-record";
 import { beganRun, RUN_START } from "./flows-run-records";
+import { expectPrivatePath, exposeFile, privateTempDir } from "./native-fs";
 
 // CP-4a2a (step0-cp4a2.md §12 commit 8; CP4-S15, CP-D9; 4A2-Q10 (a), ruled by VF-PM 2026-11-05 08:51Z) — a run's
 // journal, kept by the flows store (FlowRecords) beside the approvals: lines that chain, a line that is not VibeField's
@@ -36,7 +27,7 @@ afterEach(() => {
 });
 
 function store(opts: { key?: string; readFile?: (path: string) => string } = {}) {
-  const root = mkdtempSync(join(tmpdir(), "vf-flows-journal-"));
+  const root = privateTempDir(join(tmpdir(), "vf-flows-journal-"));
   roots.push(root);
   const dir = join(root, "fieldd", "flows");
   const keyPath = join(root, "fieldd", "flows.key");
@@ -292,10 +283,9 @@ describe("CP-4a2a — a run's journal, kept by the flows store (CP4-S15)", () =>
   it("J6c: every journal is 0600 in a 0700 folder, and one open to other users is not VibeField's", () => {
     const s = written();
     expect(readFileSync(s.file, "utf8").length).toBeGreaterThan(0);
-    const mode = (path: string) => statSync(path).mode & 0o777;
-    expect(mode(s.file)).toBe(0o600);
-    expect(mode(join(s.dir, RUNS_DIR))).toBe(0o700);
-    chmodSync(s.file, 0o644);
+    expectPrivatePath(s.file, 0o600);
+    expectPrivatePath(join(s.dir, RUNS_DIR), 0o700);
+    exposeFile(s.file);
     expect(s.records.readRun(RUN)).toMatchObject({ kind: "lost", why: "exposed" });
   });
 

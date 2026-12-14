@@ -80,13 +80,16 @@ describe("mint + mutate (§3.3 publish modes)", () => {
   it("a 500-mutation storm never exposes a torn read", { timeout: 30_000 }, async () => {
     const r = root();
     mintLockedUsersFile(r, { name: "base" });
+    const snapshots = new Set<string>();
     let torn = 0;
     let reads = 0;
     let done = false;
     const reader = (async () => {
       while (!done) {
         try {
-          UsersFile.parse(JSON.parse(readFileSync(usersFilePath(r), "utf8")));
+          const snapshot = UsersFile.parse(JSON.parse(readFileSync(usersFilePath(r), "utf8")));
+          const current = snapshot.users[0];
+          if (current) snapshots.add(current.name);
           reads++;
         } catch {
           torn++;
@@ -94,16 +97,21 @@ describe("mint + mutate (§3.3 publish modes)", () => {
         await new Promise((resolve) => setImmediate(resolve));
       }
     })();
-    for (let i = 0; i < 500; i++) {
-      await mutateUsersFile(r, noSleep, (file) => {
-        const user = file.users[0];
-        if (user !== undefined) user.name = `name-${i}`;
-      });
+    try {
+      for (let i = 0; i < 500; i++) {
+        await mutateUsersFile(r, noSleep, (file) => {
+          const user = file.users[0];
+          if (user !== undefined) user.name = `name-${i}`;
+        });
+      }
+    } finally {
+      done = true;
+      await reader;
     }
-    done = true;
-    await reader;
     expect(torn).toBe(0);
     expect(reads).toBeGreaterThan(0);
+    expect(snapshots.has("base")).toBe(true);
+    expect([...snapshots].some((name) => name !== "base" && name !== "name-499")).toBe(true);
     expect(readUsersFile(r)?.users[0]?.name).toBe("name-499");
   });
 

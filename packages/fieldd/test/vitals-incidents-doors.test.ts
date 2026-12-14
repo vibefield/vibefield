@@ -73,8 +73,6 @@ async function snapshotOf(client: WsRpc): Promise<VitalsSnapshotV1> {
   return VitalsSnapshotV1.parse(result.snapshot);
 }
 
-const T0 = 1_795_478_530_000;
-
 describe("VT-4b — incidents on a real fieldd", () => {
   it("keeps the previous fieldd's crash as an incident at boot, beside the log line VT-4a says", async () => {
     const fixture = await setup((dataDir) => {
@@ -116,11 +114,14 @@ describe("VT-4b — incidents on a real fieldd", () => {
   it("keeps what main reports, reads it back whole, and answers the shell alone", async () => {
     const fixture = await setup();
     const main = await rpc(fixture);
+    // This daemon prunes incidents older than 14 days against its real clock.
+    const endedAt = Date.now();
+    const at = endedAt - 4_200;
     const reported = (await main.call("vitals.incident.report", {
       kind: "unresponsive",
       role: "window",
       pid: 3911,
-      at: T0,
+      at,
     })) as { accepted: boolean; id: string };
     expect(reported.accepted).toBe(true);
     expect(
@@ -128,7 +129,7 @@ describe("VT-4b — incidents on a real fieldd", () => {
         kind: "responsive",
         role: "window",
         pid: 3911,
-        at: T0 + 4_200,
+        at: endedAt,
       }),
     ).toEqual({ accepted: true, id: reported.id });
     const whole = VitalsIncidentV1.parse(
@@ -136,8 +137,8 @@ describe("VT-4b — incidents on a real fieldd", () => {
     );
     expect(whole).toMatchObject({
       kind: "unresponsive",
-      at: T0,
-      endedAt: T0 + 4_200,
+      at,
+      endedAt,
       subject: { group: "shell", role: "window", pid: 3911 },
     });
     expect((await snapshotOf(main)).incidents?.map((summary) => summary.id)).toEqual([reported.id]);
@@ -152,7 +153,7 @@ describe("VT-4b — incidents on a real fieldd", () => {
       VitalsIncidentV1.parse(await window.call("vitals.incidents.get", { id: reported.id })).id,
     ).toBe(reported.id);
     expect(
-      (await window.callErr("vitals.incident.report", { kind: "exit", role: "gpu", at: T0 })).data
+      (await window.callErr("vitals.incident.report", { kind: "exit", role: "gpu", at })).data
         ?.kind,
     ).toBe("FORBIDDEN_SCOPE");
 
@@ -164,8 +165,8 @@ describe("VT-4b — incidents on a real fieldd", () => {
     );
     // and main's report of a role that is not the shell's is refused
     expect(
-      (await main.callErr("vitals.incident.report", { kind: "exit", role: "rosettad", at: T0 }))
-        .data?.kind,
+      (await main.callErr("vitals.incident.report", { kind: "exit", role: "rosettad", at })).data
+        ?.kind,
     ).toBe("PRECONDITION_FAILED");
   });
 });

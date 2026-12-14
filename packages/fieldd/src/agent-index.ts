@@ -3035,13 +3035,15 @@ function projectSession(row: IndexSessionRow): IndexSession {
 
 /** rosetta's `ids::normalize_root`, mirrored: separators to `/`, `.` and empty
  * segments dropped, `..` folded (never above an absolute root), no trailing
- * slash. The spelling every `root_paths` entry and session cwd is filed under,
+ * slash except on a filesystem root. Every `root_paths` entry and session cwd is filed this way,
  * so comparing in any other spelling would miss. */
 export function normalizeRoot(path: string): string {
   const portable = path.replaceAll("\\", "/");
-  const absolute = portable.startsWith("/");
+  const drive = /^[a-z]:\//i.test(portable) ? portable.slice(0, 2) : "";
+  const rest = portable.slice(drive.length);
+  const absolute = rest.startsWith("/");
   const parts: string[] = [];
-  for (const part of portable.split("/")) {
+  for (const part of rest.split("/")) {
     if (part === "" || part === ".") continue;
     if (part === "..") {
       const last = parts.at(-1);
@@ -3052,7 +3054,7 @@ export function normalizeRoot(path: string): string {
     parts.push(part);
   }
   const joined = parts.join("/");
-  return absolute ? `/${joined}` : joined;
+  return absolute ? `${drive}/${joined}` : joined;
 }
 
 /** The folder as spelled, and as the filesystem resolves it when that differs
@@ -3135,5 +3137,5 @@ function withinFolder(path: string | null | undefined, folder: string | undefine
   if (typeof path !== "string" || folder === undefined || folder === "") return false;
   const at = normalizeRoot(path);
   if (at === folder) return true;
-  return at.startsWith(folder === "/" ? "/" : `${folder}/`);
+  return at.startsWith(folder.endsWith("/") ? folder : `${folder}/`);
 }

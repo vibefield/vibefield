@@ -1,15 +1,12 @@
 import { createHash } from "node:crypto";
 import {
-  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   statSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -34,6 +31,13 @@ import {
 import type { RpcCallError } from "../src/native-link";
 import { RecordSigner, UNREADABLE_WORDS } from "../src/signed-record";
 import { beganRun, RUN_START } from "./flows-run-records";
+import {
+  expectPrivatePath,
+  exposeFile,
+  linkDirectory,
+  privateTempDir,
+  shareRecordParent,
+} from "./native-fs";
 
 // CP-4a1 (step0-cp4.md §5.1 commit 4; CP4-Q18 (a), CP4-Q5 (a)) — the person's library and fieldd's flow records. A
 // version's bytes are kept by their SHA-256 and read back only while that is still their hash; a flow's approval and a
@@ -73,7 +77,7 @@ const EDITED = Buffer.from(
 );
 
 function harness() {
-  const root = mkdtempSync(join(tmpdir(), "vf-flows-"));
+  const root = privateTempDir(join(tmpdir(), "vf-flows-"));
   dirs.push(root);
   const dir = join(root, "fieldd", "flows");
   const keyPath = join(root, "fieldd", "flows.key");
@@ -121,6 +125,17 @@ function harness() {
 }
 
 describe("fieldd's flow records (CP4-Q18 (a))", () => {
+  it("creates private signed records separately from its key under a shared parent", () => {
+    const h = harness();
+    shareRecordParent(h.root);
+    const dir = join(h.root, "shared-store", "flows");
+    const records = h.records({ dir });
+    const approval = records.approve("release-check", RELEASE);
+    expectPrivatePath(h.keyPath, 0o600);
+    expectPrivatePath(dir, 0o700);
+    expectPrivatePath(join(dir, "approvals", "release-check.json"), 0o600);
+    expect(h.records({ dir }).approval("release-check")).toEqual(approval);
+  });
   it("R1 · keeps a version's bytes by their SHA-256, 0600 in 0700, once, and reads them back after a restart", () => {
     const h = harness();
     const hash = h.records().keep(RELEASE);
@@ -129,9 +144,9 @@ describe("fieldd's flow records (CP4-Q18 (a))", () => {
     // each kept file is asserted before it is read, so a regression fails here, never by a thrown errno
     expect(existsSync(h.bytesFile(hash)), "the bytes are kept by their hash").toBe(true);
     expect(readFileSync(h.bytesFile(hash))).toEqual(RELEASE);
-    expect(statSync(h.bytesFile(hash)).mode & 0o777).toBe(0o600);
-    expect(statSync(join(h.dir, "bytes")).mode & 0o777).toBe(0o700);
-    expect(statSync(h.dir).mode & 0o777).toBe(0o700);
+    expectPrivatePath(h.bytesFile(hash), 0o600);
+    expectPrivatePath(join(h.dir, "bytes"), 0o700);
+    expectPrivatePath(h.dir, 0o700);
     // the same bytes again are the same version: one file
     expect(h.records().keep(Buffer.from(RELEASE))).toBe(hash);
     expect(readdirSync(join(h.dir, "bytes"))).toEqual([`${hash}.flow.js`]);
@@ -182,9 +197,9 @@ describe("fieldd's flow records (CP4-Q18 (a))", () => {
     const onDisk = JSON.parse(readFileSync(h.approvalFile("release-check"), "utf8"));
     expect(onDisk.signature).toMatch(/^[0-9a-f]{64}$/);
     expect(FlowApprovalRecord.parse(onDisk)).toMatchObject({ flow: "release-check" });
-    expect(statSync(h.approvalFile("release-check")).mode & 0o777).toBe(0o600);
-    expect(statSync(join(h.dir, "approvals")).mode & 0o777).toBe(0o700);
-    expect(statSync(h.keyPath).mode & 0o777).toBe(0o600);
+    expectPrivatePath(h.approvalFile("release-check"), 0o600);
+    expectPrivatePath(join(h.dir, "approvals"), 0o700);
+    expectPrivatePath(h.keyPath, 0o600);
     expect(h.records().approval("release-check")).toEqual(approved);
     expect(h.records().bytes(approved.hash)).toEqual(RELEASE);
     // the person approves the edited version: it stands, and the first version's bytes are still kept
@@ -225,7 +240,7 @@ describe("fieldd's flow records (CP4-Q18 (a))", () => {
     const edited = JSON.parse(readFileSync(h.approvalFile("forged"), "utf8"));
     edited.hash = flowHashOf(EDITED);
     writeFileSync(h.approvalFile("forged"), JSON.stringify(edited), { mode: 0o600 });
-    chmodSync(h.approvalFile("exposed"), 0o644);
+    exposeFile(h.approvalFile("exposed"));
     writeFileSync(h.approvalFile("junk"), "{not json", { mode: 0o600 });
     // a good, signed approval copied to another flow's name
     copyFileSync(h.approvalFile("copied-from"), h.approvalFile("copied-to"));
@@ -295,7 +310,7 @@ describe("fieldd's flow records (CP4-Q18 (a))", () => {
     expect(existsSync(h.proposalFile(second.id)), "the second proposal is kept by its id").toBe(
       true,
     );
-    expect(statSync(h.proposalFile(first.id)).mode & 0o777).toBe(0o600);
+    expectPrivatePath(h.proposalFile(first.id), 0o600);
     expect(h.records().bytes(first.hash)).toEqual(RELEASE);
     expect(h.records().proposal(first.id)).toEqual(first);
     expect(
@@ -437,7 +452,7 @@ describe("the person's library (CP4-Q5 (a))", () => {
     h.put("release-check.flow.js.bak", RELEASE);
     h.put("Release Check.flow.js", RELEASE);
     mkdirSync(join(h.library, "folder.flow.js"));
-    symlinkSync(join(h.root, "nowhere.flow.js"), join(h.library, "dangling.flow.js"));
+    linkDirectory(join(h.root, "nowhere.flow.js"), join(h.library, "dangling.flow.js"));
     h.put("ok.flow.js", RELEASE);
     const lib = h.lib();
     expect(lib.list().map((e) => e.flow)).toEqual(["ok"]);

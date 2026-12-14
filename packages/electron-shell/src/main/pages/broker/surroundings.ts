@@ -65,7 +65,7 @@
 // closed. An engine that was attached re-attaches to the same address there and starts nothing.
 
 import { chmodSync, lstatSync, mkdirSync, readdirSync, type Stats, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, sep } from "node:path";
 import { SUN_PATH_MAX_BYTES, socketPathBytes } from "@vibefield/contracts";
 
 /** The daemon's namespace: its socket lives under `<sock>/namespaces/pages/run/`. */
@@ -166,7 +166,7 @@ export interface PagesSurroundings {
 
 /** `<parent>/vf-<uid>/pg-<rootId>`: pure, so the socket path is judged before anything is made. */
 export function pagesRootFor(parent: string, uid: number, rootId: string): string {
-  if (!parent.startsWith("/")) refuse("the parent must be an absolute path");
+  if (!isAbsolute(parent)) refuse("the parent must be an absolute path");
   if (!Number.isSafeInteger(uid) || uid < 0) refuse("the uid must be a whole number");
   if (!ROOT_ID.test(rootId)) refuse("the root id must be 8 lowercase hex");
   return join(parent, `vf-${uid}`, `pg-${rootId}`);
@@ -358,7 +358,10 @@ export function pagesEngineEnv(
 }
 
 function under(root: string, path: string | undefined): boolean {
-  return typeof path === "string" && (path === root || path.startsWith(`${root}/`));
+  return (
+    typeof path === "string" &&
+    (path === root || path.startsWith(`${root}/`) || path.startsWith(root + sep))
+  );
 }
 
 function forbiddenName(key: string): boolean {

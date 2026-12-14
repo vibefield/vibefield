@@ -11,9 +11,10 @@
 // last-known git facts (sticky); `acted` is the files service's roots matched
 // by the longest prefix (L7); and nothing is scanned while the worker or the
 // catalog has nothing to say.
+
 import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { IndexCatalogProject, IndexCatalogSession, PlaceFacts } from "@vibefield/contracts";
@@ -30,6 +31,7 @@ import { ProjectGroups } from "../src/projects/project-groups";
 import { readPlaces } from "../src/workspace/host/places";
 import type { FilesHostHealth } from "../src/workspace/supervisor";
 import { FilesHostRefusal, FilesHostUnavailable } from "../src/workspace/supervisor";
+import { linkDirectory } from "./native-fs";
 
 let cleanup: Array<() => void> = [];
 afterEach(() => {
@@ -187,7 +189,7 @@ describe("the place scanner (PJ-1)", { timeout: 30_000 }, () => {
     const named = join(base, "app-named");
     git(app, "worktree", "add", "-q", "-b", "named", named);
     const link = join(base, "lib-link");
-    symlinkSync(lib, link);
+    linkDirectory(lib, link);
     const plain = join(base, "notes");
     mkdirSync(plain);
     const { catalog, last } = catalogOf([

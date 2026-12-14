@@ -27,8 +27,8 @@ const AUTHORING =
   /^(vitest(\/config)?|node:[a-z/_]+|@vibefield\/plugin-build(\/wgsl)?|@vibefield\/plugin-sdk\/testing)$/;
 /** The two widenings, each to the one file that needs it (package-relative path → the specifier it may name). */
 const WIDENED: Readonly<Record<string, string>> = {
-  "src/device.ts": "@vibefield/plugin-sdk/canvas",
-  "scripts/make-head-still.ts": "@napi-rs/canvas",
+  [join("src", "device.ts")]: "@vibefield/plugin-sdk/canvas",
+  [join("scripts", "make-head-still.ts")]: "@napi-rs/canvas",
 };
 
 function walk(dir: string): string[] {

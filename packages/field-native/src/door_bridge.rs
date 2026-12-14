@@ -22,9 +22,7 @@
 
 use std::collections::VecDeque;
 use std::time::Duration;
-#[cfg(unix)]
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
-#[cfg(unix)]
 use tokio::sync::mpsc;
 
 /// The longest line carried, its `\n` included: `NATIVE_DOOR.LINE_MAX_BYTES`, the bound fieldd's line reader holds
@@ -90,7 +88,25 @@ pub async fn main(args: &[String]) -> i32 {
     .await
 }
 
-#[cfg(unix)]
+// The listener rotates Windows pipe instances. Bound the retry inside
+// local_ipc so a missing endpoint cannot hold the bridge indefinitely.
+async fn dial(endpoint: &str) -> std::io::Result<crate::local_ipc::ClientStream> {
+    #[cfg(windows)]
+    {
+        if !crate::endpoints::is_pipe_endpoint(endpoint) {
+            return Err(std::io::ErrorKind::InvalidInput.into());
+        }
+        tokio::time::timeout(
+            Duration::from_millis(250),
+            crate::local_ipc::connect(endpoint),
+        )
+        .await
+        .map_err(|_| std::io::ErrorKind::TimedOut)?
+    }
+    #[cfg(unix)]
+    crate::local_ipc::connect(endpoint).await
+}
+
 enum Line {
     Whole(Vec<u8>),
     TooLong,
@@ -98,7 +114,6 @@ enum Line {
 
 /// stdin cut into whole lines. A last line without its `\n` goes as it is when stdin ends, and the channel closing is
 /// stdin's end.
-#[cfg(unix)]
 fn read_lines<R: AsyncRead + Unpin + Send + 'static>(input: R) -> mpsc::Receiver<Line> {
     let (tx, rx) = mpsc::channel(64);
     tokio::spawn(async move {
@@ -125,7 +140,6 @@ fn read_lines<R: AsyncRead + Unpin + Send + 'static>(input: R) -> mpsc::Receiver
 }
 
 /// How one connection ended.
-#[cfg(unix)]
 enum Ended {
     /// the socket went: dial again
     Lost,
@@ -135,7 +149,6 @@ enum Ended {
 
 /// Carry stdin and stdout to the door at `endpoint`, dialing again by `backoff`, until stdin ends. Returns the exit
 /// code.
-#[cfg(unix)]
 pub async fn bridge<R, W>(endpoint: &str, input: R, output: W, backoff: Backoff) -> i32
 where
     R: AsyncRead + Unpin + Send + 'static,
@@ -145,7 +158,7 @@ where
     let mut lines = read_lines(input);
     // whole lines that wait for a connection, the one that failed to go first
     let mut waiting: VecDeque<Vec<u8>> = VecDeque::new();
-    let Ok(mut stream) = tokio::net::UnixStream::connect(endpoint).await else {
+    let Ok(mut stream) = dial(endpoint).await else {
         eprintln!("field-native door: the door at {endpoint} is unreachable");
         return EXIT_UNREACHABLE;
     };
@@ -182,29 +195,21 @@ where
                     },
                 }
             }
-            if let Ok(stream) = tokio::net::UnixStream::connect(endpoint).await {
+            if let Ok(stream) = dial(endpoint).await {
                 break stream;
             }
         };
     }
 }
 
-#[cfg(not(unix))]
-pub async fn bridge<R, W>(_endpoint: &str, _input: R, _output: W, _backoff: Backoff) -> i32 {
-    eprintln!("field-native door: the floor's door is unix-only");
-    EXIT_UNREACHABLE
-}
-
-#[cfg(unix)]
 fn too_long() -> i32 {
     eprintln!("field-native door: a line on stdin is longer than {LINE_MAX} bytes");
     EXIT_LINE_TOO_LONG
 }
 
 /// One connection: whole lines out, whole lines back, until the socket goes or stdin ends.
-#[cfg(unix)]
 async fn carry<W>(
-    stream: tokio::net::UnixStream,
+    stream: crate::local_ipc::ClientStream,
     lines: &mut mpsc::Receiver<Line>,
     waiting: &mut VecDeque<Vec<u8>>,
     output: std::sync::Arc<tokio::sync::Mutex<W>>,
@@ -212,7 +217,7 @@ async fn carry<W>(
 where
     W: AsyncWrite + Unpin + Send + 'static,
 {
-    let (mut read, mut write) = stream.into_split();
+    let (mut read, mut write) = tokio::io::split(stream);
     // toward the agent: whole lines only; a part line when the socket goes is dropped with it
     let mut toward = tokio::spawn(async move {
         let mut buf = vec![0u8; 64 * 1024];

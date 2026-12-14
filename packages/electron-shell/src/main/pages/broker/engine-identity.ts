@@ -37,8 +37,10 @@
 // fence against same-uid code (EL7 is the tokens' and the walls' work).
 
 import { createHash } from "node:crypto";
-import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
+import { closeSync, fstatSync, readSync } from "node:fs";
+import { isAbsolute } from "node:path";
 import type { PagesEngineRecordV1 } from "@vibefield/contracts";
+import { openReadOnlyNoFollowSync } from "../../open-no-follow";
 import { memberDigest } from "../../updates/code-directory.mjs";
 import { PAGES_ENGINE_SWITCHES } from "./surroundings";
 
@@ -110,7 +112,7 @@ const fail = (reason: PagesEngineIdentityFailure): PagesEngineIdentityResult => 
 export function sha256OfRegularFile(path: string): string | null {
   let fd: number;
   try {
-    fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+    fd = openReadOnlyNoFollowSync(path);
   } catch {
     return null;
   }
@@ -135,7 +137,7 @@ export function sha256OfRegularFile(path: string): string | null {
 export function readRegularFile(path: string): Buffer | null {
   let fd: number;
   try {
-    fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+    fd = openReadOnlyNoFollowSync(path);
   } catch {
     return null;
   }
@@ -172,7 +174,7 @@ export async function checkDevEngine(
   path: string | null,
   deps: PagesEngineIdentityDeps,
 ): Promise<PagesEngineIdentityResult> {
-  if (path === null || !path.startsWith("/")) return fail("no-path");
+  if (path === null || !isAbsolute(path)) return fail("no-path");
   const sums = deps.record.sourceBuild.binarySha256;
   const wanted = Object.hasOwn(sums, deps.host) ? sums[deps.host] : undefined;
   if (wanted === undefined) return fail("unrecorded-host");
@@ -221,7 +223,7 @@ export async function checkPackagedEngine(
   appTeam: string | null,
   deps: PagesEngineIdentityDeps,
 ): Promise<PagesEngineIdentityResult> {
-  if (path === null || !path.startsWith("/")) return fail("no-path");
+  if (path === null || !isAbsolute(path)) return fail("no-path");
   if (appTeam === null || !TEAM.test(appTeam)) return fail("unsigned");
   const bytes = readRegularFile(path);
   if (bytes === null) return fail("not-regular");

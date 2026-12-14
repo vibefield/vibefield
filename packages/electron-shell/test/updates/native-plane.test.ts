@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ReleaseManifest } from "@vibefield/contracts";
@@ -9,6 +9,7 @@ import {
   type NativePlane,
   nativeVerdict,
 } from "../../src/main/updates/native-plane";
+import { plantLeafLink } from "../link-fixtures";
 import { machO } from "./macho-fixture";
 
 // WP12d (L3b-i, build-wp12-updater.md §12 B3; the PM's ruling 2026-10-15 16:03Z) — the native plane read by DIGEST.
@@ -105,7 +106,7 @@ describe("the native plane: one rule, two hashers (B3)", () => {
 
   it("hashes a symlink by its target text, as the manifest does", async () => {
     const built = app(BUILD);
-    symlinkSync("field-native", join(built.resources, "bin", "truffle-sidecar"));
+    plantLeafLink("field-native", join(built.resources, "bin", "truffle-sidecar"));
     expect((await hashNativePlane(built.resources)).digest).toBe(
       hashPlanes(built.app)["field-native"].digest,
     );

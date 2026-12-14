@@ -8,8 +8,8 @@ import { spawn } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GhostteaAutomationClient } from "@vibecook/ghosttea-client";
-import type { TerminalEndpoints, TerminalInfo } from "@vibefield/contracts";
-import { afterEach, describe, expect, it } from "vitest";
+import type { TerminalEndpoints, TerminalInfo, TerminalRuntimeSession } from "@vibefield/contracts";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { bootstrap, type FielddConfig, type FielddDaemon } from "../src/index";
 import {
@@ -120,10 +120,32 @@ describe("the terminal seam (NF-3, real field-native)", () => {
     const rpc = new WsRpc(ws);
     await helloAs(rpc, grant.token);
     const shell = process.platform === "win32" ? SHELL : "/bin/sh";
-    const created = (await rpc.call("terminal.create", { shell, creationId: "handoff-one" })) as {
-      sessionId: string;
-      session: { creationId: string; inputUsed: boolean; programKind: string };
-    };
+    // Observe the actual floor's answer. The RPC acknowledges enqueueing,
+    // so a read after that alone cannot tell whether the release was checked.
+    const releases = vi.spyOn(GhostteaAutomationClient.prototype, "releaseSession");
+    cleanup.push(() => {
+      releases.mockRestore();
+    });
+    const checked = (id: string, state: "busy" | "released" | "used") =>
+      poll(
+        async (seen) => {
+          const replies = releases.mock.settledResults.flatMap((reply, index) => {
+            const call = releases.mock.calls[index];
+            return call?.[0] === id && call[1] === "unused" && reply.type === "fulfilled"
+              ? [reply.value]
+              : [];
+          });
+          seen(replies);
+          return replies.includes(state) ? true : undefined;
+        },
+        10_000,
+        `the conditional release result ${state}`,
+      );
+    const created = (await rpc.call("terminal.create", {
+      shell,
+      creationId: "handoff-one",
+      ...(process.platform === "win32" ? { persistence: "keep-until-explicit-close" } : {}),
+    })) as { sessionId: string; session: TerminalRuntimeSession };
     expect(created.session).toMatchObject({
       creationId: "handoff-one",
       inputUsed: false,
@@ -137,6 +159,30 @@ describe("the terminal seam (NF-3, real field-native)", () => {
     expect(
       await rpc.call("terminal.release", { sessionId: created.sessionId, condition: "unused" }),
     ).toEqual({ accepted: true });
+    if (process.platform === "win32") {
+      // ConPTY cannot observe a foreground process group. The live shell
+      // must stay busy, even without input. End just our test shell from
+      // outside the PTY, leaving its retained session for the pending
+      // release to inspect again. No input or unconditional release.
+      await checked(created.sessionId, "busy");
+      const { sessions } = (await rpc.call("terminal.sessions", {})) as {
+        sessions: TerminalRuntimeSession[];
+      };
+      const retained = sessions.find((item) => item.id === created.sessionId);
+      expect(retained).toMatchObject({
+        activity: { kind: "unknown", source: "unsupported" },
+        exited: false,
+        inputUsed: false,
+        pid: created.session.pid,
+        persistence: "keep-until-explicit-close",
+      });
+      const pid = created.session.pid;
+      if (!pid || pid <= 1 || pid !== row.pid || pid === process.pid) {
+        throw new Error("expected a matching child PID for the unused test shell");
+      }
+      process.kill(pid, "SIGTERM");
+    }
+    await checked(created.sessionId, "released");
     await poll(
       async () => {
         const { sessions } = (await rpc.call("terminal.sessions", {})) as {
@@ -161,6 +207,7 @@ describe("the terminal seam (NF-3, real field-native)", () => {
     expect(
       await rpc.call("terminal.release", { sessionId: used.sessionId, condition: "unused" }),
     ).toEqual({ accepted: true });
+    await checked(used.sessionId, "used");
     // A later create/read goes through the same owner after the conditional request.
     const retained = (await rpc.call("terminal.sessions", {})) as {
       sessions: Array<{ id: string }>;

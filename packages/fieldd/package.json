@@ -7,6 +7,12 @@
     "namedInputs": {
       "default": [
         "{projectRoot}/**/*",
+        "{workspaceRoot}/packages/record-acl-native/**/*",
+        "{workspaceRoot}/Cargo.toml",
+        "{workspaceRoot}/Cargo.lock",
+        {
+          "runtime": "node -p \"process.platform + '-' + process.arch\""
+        },
         "sharedGlobals",
         "siblings"
       ]

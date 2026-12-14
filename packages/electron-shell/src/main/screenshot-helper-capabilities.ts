@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join } from "node:path/posix";
 
 /** The staged bundle, not the source tree, must advertise service support.
  * Older helpers treat unknown flags as --once, so blindly prewarming one

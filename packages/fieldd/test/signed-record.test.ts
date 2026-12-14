@@ -1,20 +1,20 @@
 import { createHmac, randomBytes } from "node:crypto";
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { canonicalJson } from "@vibefield/contracts";
 import { afterAll, describe, expect, it } from "vitest";
 import { RecordSigner } from "../src/signed-record";
+import { aclExposed, ownedDacl } from "../src/windows-record-acl";
+import {
+  expectPrivatePath,
+  exposeFile,
+  grantSystemAccounts,
+  linkDirectory,
+  privateTempDir,
+  restrictFileRead,
+  shareRecordParent,
+} from "./native-fs";
 
 // The one record signer (CP-3's first commit; LEANS P3): what SparkStore signs with today, and the needs-you queue and
 // the input queues next. What must hold: a record an agent edited does not verify; the key is made once, 0600, and a
@@ -27,7 +27,7 @@ afterAll(() => {
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
 });
 const tmp = () => {
-  const dir = mkdtempSync(join(tmpdir(), "vf-signer-"));
+  const dir = privateTempDir(join(tmpdir(), "vf-signer-"));
   dirs.push(dir);
   return dir;
 };
@@ -36,6 +36,88 @@ const aside = (root: string, why: string) =>
   readdirSync(join(root, "fieldd")).filter((name) => name.startsWith(`store.key.${why}-`));
 
 const record = { id: "sp-0a1b2c3d4e5f6a7b", name: "Vela", profiles: ["work", "native"] };
+
+describe("a fresh signing key", () => {
+  it("is born in a private directory even below a shared parent", () => {
+    const root = tmp();
+    shareRecordParent(root);
+    const keyPath = keyIn(root);
+    const signature = new RecordSigner({ keyPath }).sign(record);
+    expectPrivatePath(join(root, "fieldd"), 0o700);
+    expectPrivatePath(keyPath, 0o600);
+    expect(new RecordSigner({ keyPath }).verifies(record, signature)).toBe(true);
+    expect(aside(root, "exposed")).toEqual([]);
+  });
+
+  it("accepts private profile grants on an existing store with a run directory", () => {
+    const root = tmp();
+    const dir = join(root, "fieldd");
+    mkdirSync(join(dir, "run"), { recursive: true, mode: 0o700 });
+    grantSystemAccounts(dir);
+    const keyPath = keyIn(root);
+    const signature = new RecordSigner({ keyPath }).sign(record);
+    expect(new RecordSigner({ keyPath }).verifies(record, signature)).toBe(true);
+  });
+
+  it("never creates a key through a linked directory", () => {
+    const root = tmp();
+    const outside = tmp();
+    linkDirectory(outside, join(root, "fieldd"));
+    expect(() => new RecordSigner({ keyPath: keyIn(root) }).sign(record)).toThrow();
+    expect(readdirSync(outside)).toEqual([]);
+  });
+
+  it("leaves an unreadable key in place without rotation", () => {
+    const root = tmp();
+    const keyPath = keyIn(root);
+    const signature = new RecordSigner({ keyPath }).sign(record);
+    const restore = restrictFileRead(keyPath);
+    try {
+      expect(() => new RecordSigner({ keyPath }).sign(record)).toThrow();
+    } finally {
+      restore();
+    }
+    expect(readdirSync(join(root, "fieldd"))).toEqual(["store.key"]);
+    expect(new RecordSigner({ keyPath }).verifies(record, signature)).toBe(true);
+  });
+});
+
+describe("Windows access to a signed record", () => {
+  const user = "S-1-5-21-1-2-3-1001";
+  const profileAccount = "S-1-5-21-1-2-3-1002";
+  const entry = (sid: string, flags = "", type = "A") => ({ sid, type, flags, rights: "FR" });
+
+  it("requires a trusted owner even when the file grants access to the user alone", () => {
+    const acl = `D:AI(A;ID;FA;;;${user})`;
+    expect(ownedDacl(`O:${user}${acl}`, user)).toBe(acl);
+    expect(() => ownedDacl(`O:${profileAccount}${acl}`, user)).toThrow(/owner/);
+    expect(() => ownedDacl(acl, user)).toThrow(/owner/);
+  });
+
+  it("trusts only this token, SYSTEM and administrators, even on inherited grants", () => {
+    const inherited = [user, "SY", "BA"].map((sid) => entry(sid, "ID"));
+    expect(aclExposed(inherited, user)).toBe(false);
+    for (const flags of ["", "ID"])
+      expect(() => aclExposed([...inherited, entry(profileAccount, flags)], user)).toThrow(
+        /unknown/,
+      );
+    expect(() => aclExposed([entry("WD"), entry(profileAccount)], user)).toThrow(/unknown/);
+  });
+
+  it("recognizes shared grants by SID, whether inherited or direct, and excludes inherit-only entries", () => {
+    for (const sid of ["WD", "BU", "AU", "S-1-1-0", "S-1-5-32-545", "S-1-5-11"]) {
+      expect(aclExposed([entry(sid)], user)).toBe(true);
+      expect(aclExposed([entry(sid, "ID")], user)).toBe(true);
+      expect(aclExposed([entry(sid, "OIIO")], user)).toBe(false);
+    }
+  });
+
+  it("does not mistake a denial for a grant or quarantine a record with ambiguous access", () => {
+    const deny = entry("WD", "", "D");
+    expect(aclExposed([deny, entry(user)], user)).toBe(false);
+    expect(() => aclExposed([deny, entry("AU")], user)).toThrow(/mixed/);
+  });
+});
 
 /** A record file as a store writes it: the body, then its signature. */
 const writeSigned = (path: string, body: object, signature: unknown, mode = 0o600) =>
@@ -48,8 +130,8 @@ describe("the one record signer: an edit does not verify (CP-3, LEANS P3; EL7)",
     const signature = signer.sign(record);
     expect(signature).toMatch(/^[0-9a-f]{64}$/);
     expect(signer.verifies(record, signature)).toBe(true);
-    expect(statSync(keyIn(root)).mode & 0o777).toBe(0o600);
-    expect(statSync(join(root, "fieldd")).mode & 0o777).toBe(0o700);
+    expectPrivatePath(keyIn(root), 0o600);
+    expectPrivatePath(join(root, "fieldd"), 0o700);
     const key = readFileSync(keyIn(root), "utf8");
     const second = new RecordSigner({ keyPath: keyIn(root) });
     expect(second.verifies(record, signature)).toBe(true);
@@ -97,12 +179,12 @@ describe("the key's rule: SessionRecordStore's, in the one authority (critique 2
     const root = tmp();
     const signature = new RecordSigner({ keyPath: keyIn(root) }).sign(record);
     const exposedKey = readFileSync(keyIn(root), "utf8");
-    chmodSync(keyIn(root), 0o644);
+    exposeFile(keyIn(root));
     const after = new RecordSigner({ keyPath: keyIn(root) });
     expect(after.verifies(record, signature)).toBe(false);
     expect(readFileSync(keyIn(root), "utf8")).toMatch(/^[0-9a-f]{64}$/);
     expect(readFileSync(keyIn(root), "utf8")).not.toBe(exposedKey);
-    expect(statSync(keyIn(root)).mode & 0o777).toBe(0o600);
+    expectPrivatePath(keyIn(root), 0o600);
     // kept beside the store for a human, never deleted
     const [kept, ...more] = aside(root, "exposed");
     expect(more).toEqual([]);
@@ -150,10 +232,10 @@ describe("a signed file read back: why it is not served", () => {
     const signer = new RecordSigner({ keyPath: keyIn(root) });
     const path = join(root, "fieldd", "record.json");
     writeSigned(path, record, signer.sign(record));
-    chmodSync(path, 0o640);
+    const restore = exposeFile(path, 0o640);
     expect(signer.read(path)).toEqual({ why: "exposed" });
     writeFileSync(path, JSON.stringify(record), { mode: 0o600 });
-    chmodSync(path, 0o600);
+    restore();
     expect(signer.read(path)).toEqual({ why: "unsigned" });
     writeSigned(path, record, 7);
     expect(signer.read(path)).toEqual({ why: "unsigned" });
@@ -205,12 +287,13 @@ describe("a handed key is used instead of the file (OB custody, C4)", () => {
     for (const [held, mode] of files) {
       const root = tmp();
       mkdirSync(join(root, "fieldd"), { recursive: true, mode: 0o700 });
-      writeFileSync(keyIn(root), held, { mode });
-      chmodSync(keyIn(root), mode);
+      writeFileSync(keyIn(root), held, { mode: 0o600 });
+      if (mode === 0o644) exposeFile(keyIn(root));
       const signer = new RecordSigner({ keyPath: keyIn(root), key: handed() });
       expect(signer.sign(record)).toBe(macOf(handed()));
       expect(readFileSync(keyIn(root), "utf8")).toBe(held);
-      expect(statSync(keyIn(root)).mode & 0o777).toBe(mode);
+      if (mode === 0o600) expectPrivatePath(keyIn(root), 0o600);
+      else expect(signer.read(keyIn(root))).toEqual({ why: "exposed" });
       expect(readdirSync(join(root, "fieldd"))).toEqual(["store.key"]);
     }
   });

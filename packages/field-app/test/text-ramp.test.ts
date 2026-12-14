@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
@@ -179,7 +179,7 @@ const t4Uses = (): Record<string, number> => {
         let open = at;
         while (open >= 0 && !(lines[open] ?? "").trimEnd().endsWith("{")) open -= 1;
         const selector = (lines[open] ?? "").replace(/\{\s*$/, "").trim();
-        const key = `${relative(REPO, file)} · ${selector}`;
+        const key = `${relative(REPO, file).split(sep).join("/")} · ${selector}`;
         uses[key] = (uses[key] ?? 0) + 1;
       });
     }

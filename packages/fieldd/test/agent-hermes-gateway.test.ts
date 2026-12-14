@@ -12,7 +12,7 @@
 // `python3` is this row's stub too. Each stub writes one line per run, by SHAPE, and its environment by NAMES; never
 // a value. So no red can print an environment. A mock floor serves: the gateway starts before any terminal is born
 // (adapter-hermes `prepareHermesTuiSession`).
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import {
   chmodSync,
   copyFileSync,
@@ -25,7 +25,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LAYOUT, SOCKETS } from "@vibefield/contracts";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
@@ -42,7 +42,14 @@ const FAKE_CLAUDE = join(FIXTURES, "fake-claude");
 
 /** What this row moves in its own process, each read once at load: only whether it was set, and whether it is the
  * same again, ever leaves this file (never a value). */
-const MOVED = ["HERMES_PYTHON", "HERMES_HOME", "PUPPETEER_HERMES_BIN", "PATH", "TMPDIR"] as const;
+const MOVED = [
+  "HERMES_PYTHON",
+  "HERMES_HOME",
+  "PUPPETEER_HERMES_BIN",
+  "PATH",
+  "TMPDIR",
+  "TEMP",
+] as const;
 const AT_LOAD = new Map(MOVED.map((name) => [name, process.env[name]]));
 const CANARIES = ["FIELDD_ROW_278_CANARY", "FIELD_ROW_278_CANARY"] as const;
 
@@ -74,6 +81,18 @@ function moveEnv(name: string, value: string | undefined): void {
 
 /** A stub interpreter: one line per run in `runs`, by shape alone, and its environment's NAMES in `names`. */
 function stubInterpreter(path: string, who: string, root: string): void {
+  if (process.platform === "win32") {
+    // Windows cannot spawn a shebang. Use a native probe at both paths so
+    // even an incorrect fallback to python3 cannot reach a real install.
+    const probe = join(root, "interpreter.exe");
+    if (!existsSync(probe)) {
+      execFileSync("rustc", [join(FIXTURES, "hermes-interpreter.rs"), "-o", probe], {
+        windowsHide: true,
+      });
+    }
+    copyFileSync(probe, `${path}.exe`);
+    return;
+  }
   writeFileSync(
     path,
     [
@@ -122,8 +141,9 @@ async function setup(): Promise<Row> {
   moveEnv("PUPPETEER_HERMES_BIN", hermes);
   moveEnv("HERMES_PYTHON", undefined);
   moveEnv("HERMES_HOME", undefined);
-  moveEnv("PATH", `${bin}:${process.env["PATH"] ?? ""}`);
+  moveEnv("PATH", `${bin}${delimiter}${process.env["PATH"] ?? ""}`);
   moveEnv("TMPDIR", rowTmp);
+  if (process.platform === "win32") moveEnv("TEMP", rowTmp);
   for (const name of CANARIES) moveEnv(name, "row-278");
   const mock = new MockMgmtServer(nativeEndpoint(dataDir, SOCKETS.MGMT));
   await mock.start();
@@ -207,7 +227,7 @@ async function launcher(daemon: FielddDaemon): Promise<WsRpc> {
 }
 
 describe("item 278 — Hermes's gateway as fieldd starts it", () => {
-  it("runs the Python the hermes wrapper names, with no file, and hands it no daemon variable", async () => {
+  it("runs the Python the hermes wrapper names with the platform gateway and no daemon variable", async () => {
     const row = await setup();
     row.hermes("a python");
     const win = await launcher(row.daemon);
@@ -220,11 +240,9 @@ describe("item 278 — Hermes's gateway as fieldd starts it", () => {
     // P1: the wrapper's interpreter, never a bare python3
     expect(gateway.length, "the wrapper's Python ran the gateway").toBe(1);
     expect(runs.filter((run) => run.includes("who=python3")).length, "a bare python3 ran").toBe(0);
-    // P2: `-I -B -c`, and no argument names a file; nothing was written for the script
-    expect(
-      gateway.filter((run) => run.endsWith(" files=0")).length,
-      "an argument named a file",
-    ).toBe(1);
+    // The pinned adapter passes its host script on Windows (command line
+    // quoting), and uses -I -B -c on Unix. Both must clean up their host.
+    expect(gateway[0]).toMatch(process.platform === "win32" ? / files=1$/u : / files=0$/u);
     const written = readdirSync(row.rowTmp).filter((name) =>
       name.startsWith("puppeteer-hermes-host-"),
     );

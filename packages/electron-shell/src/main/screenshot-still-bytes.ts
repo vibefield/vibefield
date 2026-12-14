@@ -1,11 +1,11 @@
-import { constants } from "node:fs";
-import { type FileHandle, open } from "node:fs/promises";
+import type { FileHandle } from "node:fs/promises";
 import {
   SCREENSHOT_STILL,
   ScreenshotStillBytesRequest,
   ScreenshotStillKeptRequest,
   screenshotStillUrl,
 } from "@vibefield/contracts";
+import { openReadOnlyNoFollow } from "./open-no-follow";
 import type { StillRefusal, StillResolution } from "./still-protocol";
 
 // A RETAINED STILL'S BYTES (HN-D7; DESIGN.md §8 "The hand", where cards go) — what the desk prints
@@ -45,12 +45,6 @@ export type StillOpened<T> =
  * (HN-5): the clipboard's picture door is bounded by the same still. */
 export const STILL_BYTES_CAP = SCREENSHOT_STILL.MAX_BYTES;
 
-/** Read only; never through a symlink at the path (O_NOFOLLOW); never waiting on a FIFO's writer
- * (O_NONBLOCK opens one at once, and the regular-file check then refuses it). Windows defines
- * neither flag, and has no FIFO to wait on. */
-const STILL_OPEN_FLAGS =
-  constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
-
 /** An open that failed, in the door's words: nothing at the path, or what is there is not the
  * regular file the helper wrote — a symlink (O_NOFOLLOW's ELOOP; EMLINK on the BSDs), a directory
  * (EISDIR where opening one fails). */
@@ -74,7 +68,7 @@ export type StillHeld =
 export async function openStill(path: string, cap = STILL_BYTES_CAP): Promise<StillHeld> {
   let handle: FileHandle;
   try {
-    handle = await open(path, STILL_OPEN_FLAGS);
+    handle = await openReadOnlyNoFollow(path);
   } catch (cause) {
     return { ok: false, reason: openRefusal(cause) };
   }

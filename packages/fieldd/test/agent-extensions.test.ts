@@ -338,6 +338,14 @@ describe("the Extensions lens (buildExtensionLens)", () => {
     expect(abbreviateHome("/Users/test", HOME)).toBe("~");
     expect(abbreviateHome("/Users/test/.claude.json", HOME)).toBe("~/.claude.json");
     expect(abbreviateHome("/Users/tester/.claude.json", HOME)).toBe("/Users/tester/.claude.json");
+    const windows = "C:\\Users\\test";
+    expect(abbreviateHome(windows, windows)).toBe("~");
+    expect(abbreviateHome("C:\\Users\\test\\.claude.json", windows)).toBe("~\\.claude.json");
+    expect(abbreviateHome("C:/Users/test/.claude.json", windows)).toBe("~/.claude.json");
+    expect(abbreviateHome("C:\\Users\\tester\\.claude.json", windows)).toBe(
+      "C:\\Users\\tester\\.claude.json",
+    );
+    expect(abbreviateHome("C:\\work", "C:\\")).toBe("~\\work");
   });
 });
 

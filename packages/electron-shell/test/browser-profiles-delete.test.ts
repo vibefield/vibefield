@@ -5,6 +5,8 @@ import {
   BROWSER_PROFILE_COLORS,
   BROWSER_PROFILES_NAMED_MAX,
   BrowserDataClearAnswer,
+  BrowserProfiles,
+  emptyBrowserProfiles,
   LAYOUT,
   type LiveSurfaceBrowserSourceV1,
   type LiveSurfaceErrorV1,
@@ -14,7 +16,10 @@ import type { Logger } from "@vibefield/logging";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LiveSurfaceAuthority } from "../src/main/live-surfaces/authority";
 import { createProductionLiveSurfaceSupport } from "../src/main/live-surfaces/authority-production";
-import { BrowserProfilesStore } from "../src/main/live-surfaces/browser-profiles";
+import {
+  BrowserProfilesStore,
+  writeBrowserProfilesFile,
+} from "../src/main/live-surfaces/browser-profiles";
 import { browserSurfaceProfileName } from "../src/main/live-surfaces/browser-security";
 import { tempDir } from "./temp-dir";
 
@@ -168,13 +173,11 @@ function main() {
   const userRoot = join(tempDir("vf-bp-s7-delete-"), "users", "1");
   const profilesRoot = join(userRoot, ...LAYOUT.BROWSER_PROFILES_DIR);
   const { logger, lines } = said();
+  const listFile = join(userRoot, ...LAYOUT.BROWSER_PROFILES_FILE);
   const store = new BrowserProfilesStore({
-    file: join(userRoot, ...LAYOUT.BROWSER_PROFILES_FILE),
+    file: listFile,
     logger,
     write: async (file, text) => {
-      const { writeBrowserProfilesFile } = await import(
-        "../src/main/live-surfaces/browser-profiles"
-      );
       await writeBrowserProfilesFile(file, text);
       fakes.steps.push("list written");
     },
@@ -222,7 +225,19 @@ function main() {
     if (answer.status !== "done") throw new Error(answer.reason);
     return answer.profile.id;
   };
-  return { store, support, custody, steps, open, folderOf, made, lines, logger, profilesRoot };
+  return {
+    store,
+    support,
+    custody,
+    steps,
+    open,
+    folderOf,
+    made,
+    lines,
+    logger,
+    profilesRoot,
+    listFile,
+  };
 }
 
 const pageOf = (surfaceId: string) => {
@@ -397,8 +412,23 @@ describe("BP-S7 — the support clears a REMOVED profile alone, and only one", (
 describe("BP-S7 — after a delete, Clear all answers within its bound", () => {
   it("with the most profiles a person has, a page open in one: deleted and another made, Clear all counts 64 and its answer parses", async () => {
     const m = main();
-    const ids: string[] = [];
-    for (let n = 0; n < BROWSER_PROFILES_NAMED_MAX; n += 1) ids.push(await m.made(`P${n}`));
+    // Seed the existing profiles in one durable write. Create the last
+    // one through the store and verify the real limit before deleting.
+    const list = BrowserProfiles.parse({
+      ...emptyBrowserProfiles(),
+      profiles: Array.from({ length: BROWSER_PROFILES_NAMED_MAX - 1 }, (_, n) => ({
+        id: `p-${String(n).padStart(24, "0")}`,
+        label: `P${n}`,
+        color: BROWSER_PROFILE_COLORS[0],
+        createdAt: new Date(0).toISOString(),
+      })),
+    });
+    await writeBrowserProfilesFile(m.listFile, JSON.stringify(list));
+    const ids = [...list.profiles.map((profile) => profile.id), await m.made("Last")];
+    expect(await m.store.create({ label: "Over", color: BROWSER_PROFILE_COLORS[0] })).toEqual({
+      status: "refused",
+      reason: "full",
+    });
     for (const ref of [BROWSER_DESK_PROFILE_REF, ...ids]) m.folderOf(ref);
     const [first] = ids;
     if (first === undefined) throw new Error("no profile");

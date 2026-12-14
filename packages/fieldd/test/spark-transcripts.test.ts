@@ -3,7 +3,6 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -35,6 +34,13 @@ import {
   type TranscriptPreview,
 } from "../src/spark-transcripts";
 import { SparkCrews } from "../src/tool-plane/crews";
+import {
+  expectPrivatePath,
+  exposeFile,
+  privateTempDir,
+  restrictDirectory,
+  restrictFileRead,
+} from "./native-fs";
 
 // TH-1 (step0-th.md §4.1, §4.2; TH0-Q1 = O1) — the spark's transcript, kept: one JSONL file per run in the spark's own
 // folder (item 159's, LAYOUT.SPARK_FILES_DIR), 0600 in 0700, each line MAC'd by the folder's one key over
@@ -76,7 +82,7 @@ const RUN = "run-vela-1";
 const AT = "2026-11-05T04:00:00.000Z";
 
 function harness() {
-  const root = mkdtempSync(join(tmpdir(), "vf-transcripts-"));
+  const root = privateTempDir(join(tmpdir(), "vf-transcripts-"));
   dirs.push(root);
   const dir = join(root, "spark-files");
   const keyPath = join(root, "spark-files.key");
@@ -138,7 +144,7 @@ const unreadable = () => ({
  * message is withheld from a run whose hooks are live), never this file's model of it. */
 async function liveRun(first: "native-hooks" | "native-log") {
   let level: string = first;
-  const root = mkdtempSync(join(tmpdir(), "vf-transcript-run-"));
+  const root = privateTempDir(join(tmpdir(), "vf-transcript-run-"));
   dirs.push(root);
   const adapter = new Set<(candidate: unknown) => void>();
   const runtime = createAgentRuntime({
@@ -247,8 +253,8 @@ describe("the spark's transcript, kept (TH-1)", () => {
     const signer = new RecordSigner({ keyPath: h.keyPath });
     for (const { mac, ...line } of lines)
       expect(signer.verifies({ spark: VELA, run: RUN, line }, String(mac))).toBe(true);
-    expect(statSync(h.file(VELA, RUN)).mode & 0o777).toBe(0o600);
-    expect(statSync(join(h.dir, VELA)).mode & 0o777).toBe(0o700);
+    expectPrivatePath(h.file(VELA, RUN), 0o600);
+    expectPrivatePath(join(h.dir, VELA), 0o700);
     // the key a worker of fieldd's own verifies with, handed on its pipe (EL7)
     const [first] = lines;
     expect(first, "the run's first line").toBeDefined();
@@ -320,22 +326,28 @@ describe("the spark's transcript, kept (TH-1)", () => {
     store.append(VELA, RUN, { kind: "run", runtimeRunId: RUN, fresh: true });
     h.kept(VELA, RUN);
     // a run's file the disk will not hand over (EACCES, every try): a fresh store must not begin its seq again over it
-    chmodSync(h.file(VELA, RUN), 0o000);
-    expect(
-      h.open().append(VELA, RUN, { kind: "turn", edge: "start" }),
-      "a line written over a file the store could not read",
-    ).toBeUndefined();
-    expect(
-      h.events.map((event) => event.event),
-      "the store says it could not read the run's file",
-    ).toContain("fieldd.transcripts.unreadable");
-    // the door's listing: item 172's refusal, the store's own, in fieldd's words
-    expect(answerOf(() => h.open().runs(VELA))).toEqual(unreadable());
-    chmodSync(h.file(VELA, RUN), 0o600);
+    const restoreFile = restrictFileRead(h.file(VELA, RUN));
+    try {
+      expect(
+        h.open().append(VELA, RUN, { kind: "turn", edge: "start" }),
+        "a line written over a file the store could not read",
+      ).toBeUndefined();
+      expect(
+        h.events.map((event) => event.event),
+        "the store says it could not read the run's file",
+      ).toContain("fieldd.transcripts.unreadable");
+      // the door's listing: item 172's refusal, the store's own, in fieldd's words
+      expect(answerOf(() => h.open().runs(VELA))).toEqual(unreadable());
+    } finally {
+      restoreFile();
+    }
     // a folder the disk refuses: the same refusal, never an empty list
-    chmodSync(join(h.dir, VELA), 0o000);
-    expect(answerOf(() => h.open().runs(VELA))).toEqual(unreadable());
-    chmodSync(join(h.dir, VELA), 0o700);
+    const restoreDir = restrictDirectory(join(h.dir, VELA), 0o000);
+    try {
+      expect(answerOf(() => h.open().runs(VELA))).toEqual(unreadable());
+    } finally {
+      restoreDir();
+    }
     expect(h.raw(VELA, RUN)).toHaveLength(1);
     // fieldd's words are DESIGN.md's (§9 "What VibeField keeps", and §8 "Chat's thread"), quoted whole
     const design = readFileSync(join(import.meta.dirname, "../../../DESIGN.md"), "utf8");
@@ -389,14 +401,14 @@ describe("the spark's transcript, kept (TH-1)", () => {
     const store = h.open();
     store.append(VELA, RUN, { kind: "run", runtimeRunId: RUN, fresh: true });
     h.kept(VELA, RUN);
-    chmodSync(h.file(VELA, RUN), 0o644);
+    exposeFile(h.file(VELA, RUN));
     const fresh = h.open();
     expect(fresh.read(VELA, RUN)).toEqual({ absent: true });
     expect(h.events.some((event) => event.event === "fieldd.transcripts.set_aside")).toBe(true);
     expect(fresh.runs(VELA)).toEqual({ runs: [] });
     // the next line begins again at 1, 0600, and the run is listed by it as a continuation
     expect(fresh.append(VELA, RUN, { kind: "turn", edge: "start" })?.seq).toBe(1);
-    expect(statSync(h.file(VELA, RUN)).mode & 0o777).toBe(0o600);
+    expectPrivatePath(h.file(VELA, RUN), 0o600);
     const runs = fresh.runs(VELA);
     expect("runs" in runs && runs.runs.map((run) => [run.runtimeRunId, run.fresh])).toEqual([
       [RUN, false],

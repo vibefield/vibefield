@@ -294,7 +294,10 @@ describe("`node bin.cjs --vibefield-role=agent-forwarder …` — what a package
           PATH: process.env["PATH"] ?? "/usr/bin:/bin",
           HOME: dir,
           PUPPETEER_STATUSLINE_ENDPOINT: `${bridge.origin}/statusline`,
-          PUPPETEER_STATUSLINE_DELEGATE: "printf hi",
+          PUPPETEER_STATUSLINE_DELEGATE:
+            process.platform === "win32"
+              ? `"${process.execPath}" -e "process.stdout.write('hi')"`
+              : "printf hi",
           PUPPETEER_STATUSLINE_TOKEN_ENV_VAR: "VF_ROW_TOKEN",
           // the relay's own bound, at the most the forwarder takes, as the hook rows hand theirs:
           // its 250 ms default is a loaded host's to miss, and a late relay is dropped in silence

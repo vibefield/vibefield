@@ -11,7 +11,7 @@
 // `index.enroll` and `index.retire` rewrite the record, audit the act, and
 // bounce the daemon only when the record changed. The last block runs the
 // same doors against the REAL rosettad when FIELDD_ROSETTAD_BIN names it.
-import { spawn } from "node:child_process";
+import { type SpawnOptions, spawn } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -55,10 +55,10 @@ import { helloAs, until, WsRpc } from "./ws-rpc";
 
 const FAKE = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "fake-rosettad.mjs");
 const fakeSpawner = (mode: string): typeof spawn =>
-  ((_bin: string, args: readonly string[], options: object) =>
+  ((_bin: string, args: readonly string[], options: SpawnOptions) =>
     spawn(process.execPath, [FAKE, ...args], {
       ...options,
-      env: { ...process.env, FAKE_ROSETTAD_MODE: mode },
+      env: { ...process.env, ...options.env, FAKE_ROSETTAD_MODE: mode },
     })) as unknown as typeof spawn;
 
 const PROJECTION_KEYS = ["detail", "phase", "pid", "protocolVersion"];

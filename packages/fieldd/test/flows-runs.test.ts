@@ -83,6 +83,7 @@ import { NeedsStore } from "../src/tool-plane/rooms/you/store";
 import { fakeAgent } from "./flow-step-agent";
 import { flowsHostLaunch, standInSource } from "./flows-host-bundle";
 import { beganRun, RUN_START } from "./flows-run-records";
+import { privateTempDir } from "./native-fs";
 
 // CP-4a2b (§13a slice 7; 13a v2.7, RULED 2026-11-05; D3, D8, D18, CP4-Q5 (a), CP4-Q20 (a)) — the runs: a start, its
 // refusals, the bytes it runs, its scope and its bounds, over the REAL flow host and fieldd's real flow records, the
@@ -281,7 +282,7 @@ async function harness(
     readonly flowItemsRefused?: () => boolean;
   } = {},
 ) {
-  const root = mkdtempSync(join(tmpdir(), "vf-flow-runs-"));
+  const root = privateTempDir(join(tmpdir(), "vf-flow-runs-"));
   roots.push(root);
   const libraryDir = join(root, "flows");
   mkdirSync(libraryDir);
@@ -4693,6 +4694,19 @@ const FORM_THEN_GATE = [
 describe("CP-4a2b — the host's life: parked and woken, D2's lookup at a wake, replay's order, and a gate's hold (§13a slices 10a, 10b, 11a, 12)", () => {
   /** Whether host `i` the runs started has left. */
   const left = (h: Harness, i: number): boolean => h.hosts[i]?.leftAt !== undefined;
+  /** Make this real host unable to hear pings, answers or shutdown until
+   * the supervisor kills it. Windows has no SIGSTOP, so hold the outbound
+   * bytes in the parent's pipe while the host is waiting for an answer. */
+  const stallHost = (host: Host | undefined) => {
+    if (!host || host.leftAt !== undefined) throw new Error("expected a live flow host");
+    if (process.platform === "win32") {
+      const pipe = host.child.stdio[3] as Duplex;
+      expect(pipe.writable).toBe(true);
+      pipe.cork();
+    } else {
+      expect(host.child.kill("SIGSTOP")).toBe(true);
+    }
+  };
   /** The run's state, as its summary reads it now. */
   const stateOf = (h: Harness, run: string) => h.runs.read(run)?.summary.state;
   /** The session step `call`'s record names, or none. */
@@ -4746,7 +4760,7 @@ describe("CP-4a2b — the host's life: parked and woken, D2's lookup at a wake, 
     line: FlowJournalEntry = seqB(),
     woken: () => boolean = () => h.enqueued.length === 2,
   ) => {
-    h.hosts[0]?.child.kill("SIGSTOP");
+    stallHost(h.hosts[0]);
     await within(PARK_MS, () => stateOf(h, run) === "waiting");
     expect(stateOf(h, run)).toBe("waiting");
     answerStep(h, run, 1, "a");
@@ -4899,7 +4913,7 @@ describe("CP-4a2b — the host's life: parked and woken, D2's lookup at a wake, 
     const run = startedRun(await h.start({ flow: "review" })).run;
     await waitFor(() => expect(h.enqueued).toHaveLength(1));
     // the old host can't hear its shutdown, so it leaves only at the grace's SIGKILL
-    h.hosts[0]?.child.kill("SIGSTOP");
+    stallHost(h.hosts[0]);
     await within(PARK_MS, () => stateOf(h, run) === "waiting");
     answerStep(h, run, 1, "all clean");
     await within(PARK_MS, () => stateOf(h, run) === "done");
@@ -5207,7 +5221,7 @@ describe("CP-4a2b — the host's life: parked and woken, D2's lookup at a wake, 
     h.approved("two", TWO);
     const run = startedRun(await h.start({ flow: "two" })).run;
     await waitFor(() => expect(h.enqueued).toHaveLength(2));
-    h.hosts[0]?.child.kill("SIGSTOP");
+    stallHost(h.hosts[0]);
     const told = toldStates(h, run);
     const stopping = h.runs.stop(run);
     answerStep(h, run, 1, "a");
@@ -5338,7 +5352,7 @@ describe("CP-4a2b — the host's life: parked and woken, D2's lookup at a wake, 
     await waitFor(() => expect(h.enqueued).toHaveLength(2));
     await within(PARK_MS, () => h.items.length === 1);
     if (why === "flood") answerStep(h, run, 1, "a");
-    else h.hosts[0]?.child.kill("SIGSTOP");
+    else stallHost(h.hosts[0]);
     await within(WAIT_MS, () => endedOf(h, run));
     return { h, run };
   };
@@ -5524,7 +5538,7 @@ describe("CP-4a2b — the host's life: parked and woken, D2's lookup at a wake, 
     } finally {
       made.mockRestore();
     }
-    h.hosts[1]?.child.kill("SIGSTOP");
+    stallHost(h.hosts[1]);
     await within(PARK_MS, () => toldAside(h, run) !== undefined);
     return run;
   };
@@ -5609,7 +5623,7 @@ describe("CP-4a2b — the host's life: parked and woken, D2's lookup at a wake, 
     await waitFor(() => expect(h.enqueued).toHaveLength(1));
     // the host can't hear its shutdown, so it leaves only at its grace's SIGKILL (R27d): A's answer is journaled in
     // that grace, then a call line the script never makes, and the run wakes on both once the host has left
-    h.hosts[0]?.child.kill("SIGSTOP");
+    stallHost(h.hosts[0]);
     await within(PARK_MS, () => stateOf(h, run) === "waiting");
     answerStep(h, run, 1, "a");
     await within(PARK_MS, () => answersOf(h, run).length === 1);
@@ -5957,7 +5971,7 @@ describe("CP-4a2b — the host's life: parked and woken, D2's lookup at a wake, 
       await waitFor(() => expect(h.enqueued).toHaveLength(1));
       if (leaving) {
         // the host can't hear its shutdown, so it leaves only at its grace's SIGKILL (R27d)
-        h.hosts[0]?.child.kill("SIGSTOP");
+        stallHost(h.hosts[0]);
         await within(PARK_MS, () => stateOf(h, run) === "waiting");
       } else await parkedAt(h, run);
       lagsOnce(h, "answer");
@@ -7660,7 +7674,7 @@ describe("CP-4a2b — the host's life: parked and woken, D2's lookup at a wake, 
     const before = bytesBeforeEnd(h, run);
     const text = "b".repeat(16 * 1024);
     // R31's way: the host can't hear its shutdown, so its leave lasts its grace (KILL_GRACE_MS)
-    h.hosts[0]?.child.kill("SIGSTOP");
+    stallHost(h.hosts[0]);
     answerStep(h, run, 2, text);
     // the red skeptic's #6 (orders §H): ONE act on a step NOT held, B's, whose answer was the line that crossed (its
     // step still open at the green): it answers the ending's words too, so the read is pinned ahead of heldOnYou and
@@ -7717,7 +7731,7 @@ describe("CP-4a2b — the host's life: parked and woken, D2's lookup at a wake, 
     } finally {
       made.mockRestore();
     }
-    h.hosts[1]?.child.kill("SIGSTOP");
+    stallHost(h.hosts[1]);
     await within(PARK_MS, () => toldAside(h, run) !== undefined);
     const sent = h.enqueued.length;
     const acted = await askHeldOnceMore(h, run);
@@ -9828,7 +9842,7 @@ describe("CP-4a2b — the host's life: parked and woken, D2's lookup at a wake, 
       h.approved("review", ANSWERED);
       const run = startedRun(await h.start({ flow: "review" })).run;
       await waitFor(() => expect(h.enqueued).toHaveLength(1));
-      h.hosts[0]?.child.kill("SIGSTOP");
+      stallHost(h.hosts[0]);
       const stopping = h.runs.stop(run);
       h.resumed({ run, call: 1, runtimeRunId: "rt-resumed1" });
       await stopping;

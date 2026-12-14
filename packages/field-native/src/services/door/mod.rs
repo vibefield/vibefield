@@ -28,57 +28,42 @@ pub mod peer;
 pub mod walk;
 
 use crate::config::NativeConfig;
-#[cfg(any(unix, test))]
 use crate::contracts::NativeDoorCaller;
 use crate::contracts::{
     NativeDoorClosed, NativeDoorClosedConnId, NativeDoorInfoResult, NativeDoorOpen,
     NativeDoorSnapshot, ObservedState, UnitHealth, UnitState,
 };
-#[cfg(unix)]
 use crate::contracts::{
     NativeDoorOpenConnId, NativeDoorPane, NativeDoorPaneTerminalSessionId, NativeDoorRoot,
     NativeDoorRootRootId,
 };
 use crate::manager::NativeService;
 use crate::orphan::SessionCensus;
-#[cfg(unix)]
 use crate::orphan::{Census, FRESH_COUNT_WAIT};
-#[cfg(any(unix, test))]
 use crate::registries::native_door::START_RESOLUTION_MS;
-#[cfg(unix)]
 use crate::registries::native_door::{HELD_BYTES_PER_DOOR, HELD_BYTES_TOTAL, MAX_OPEN};
 use crate::services::mesh_bridge::BridgeHandle;
-#[cfg(unix)]
 use crate::services::mesh_bridge::{LaneClass, LocalLaneSink};
-#[cfg(unix)]
 use peer::ProcessTable;
-#[cfg(any(unix, test))]
 use peer::{PeerFacts, ProcessFacts};
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
-#[cfg(unix)]
 use std::sync::{atomic::AtomicU64, Weak};
 use std::sync::{Arc, Mutex, OnceLock};
-#[cfg(unix)]
 use std::time::Duration;
-#[cfg(unix)]
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::{broadcast, watch};
 
 /// A door lane's protocol (contracts `MeshLaneProtocol`).
-#[cfg(unix)]
 const PROTOCOL: &str = "mcp";
 /// One read from a caller, and so at most one DATA frame.
-#[cfg(unix)]
 const READ_CHUNK: usize = 64 * 1024;
 /// The door stream's event buffer. A subscriber that falls behind it is owed a snapshot, never a gap.
 const EVENT_CAPACITY: usize = 64;
 /// How often a refusal of one reason may be logged.
-#[cfg(unix)]
 const REFUSAL_WARN_EVERY: Duration = Duration::from_secs(1);
 /// How often the walk's second look checks for the inventory it asked for.
-#[cfg(unix)]
 const CENSUS_POLL: Duration = Duration::from_millis(25);
 
 /// A door opening or closing, as the door stream says it.
@@ -93,16 +78,13 @@ struct Door {
     /// the caller's bytes while fieldd cannot take them
     io: Mutex<DoorIo>,
     /// fieldd's bytes, to the task that writes them to the caller
-    #[cfg(unix)]
     out: UnboundedSender<Vec<u8>>,
     /// fieldd's bytes the caller has not read yet
-    #[cfg(unix)]
     out_bytes: AtomicUsize,
     stop: watch::Sender<bool>,
 }
 
 impl Door {
-    #[cfg(unix)]
     fn conn_id(&self) -> &str {
         &self.row.conn_id
     }
@@ -118,7 +100,6 @@ struct DoorIo {
     closed: bool,
 }
 
-#[cfg(unix)]
 #[derive(Default)]
 struct Refusals {
     last_warn: Option<std::time::Instant>,
@@ -132,7 +113,6 @@ struct Shared {
     endpoint: Option<String>,
     doors: Mutex<HashMap<String, Arc<Door>>>,
     held_total: AtomicUsize,
-    #[cfg(unix)]
     next_conn: AtomicU64,
     events: broadcast::Sender<DoorEvent>,
     /// the floor's observed inventory (wiring, `DoorHandle::observe`): the panes the walk reads
@@ -148,7 +128,6 @@ struct Shared {
     started: OnceLock<Arc<crate::started_for::StartedFor>>,
     /// live door subscriptions; fieldd takes a door's bytes only while one is
     subscribers: watch::Sender<usize>,
-    #[cfg(unix)]
     refusals: Mutex<HashMap<&'static str, Refusals>>,
 }
 
@@ -168,7 +147,6 @@ impl Shared {
         *self.subscribers.borrow() > 0 && self.bridge.client_attached()
     }
 
-    #[cfg(unix)]
     fn reserve(&self, bytes: usize) -> bool {
         self.held_total
             .try_update(Ordering::AcqRel, Ordering::Acquire, |held| {
@@ -184,7 +162,6 @@ impl Shared {
 
     /// A chunk the caller wrote: to fieldd now if it can take it and nothing waits ahead of it, else held. `Err` when
     /// holding it would pass the door's bound or the floor's.
-    #[cfg(unix)]
     fn take_inbound(&self, door: &Door, chunk: Vec<u8>) -> Result<(), ()> {
         let mut io = door.io.lock().unwrap();
         if io.closed {
@@ -206,7 +183,6 @@ impl Shared {
     }
 
     /// Send what a door holds, in order, until fieldd stops taking it.
-    #[cfg(unix)]
     fn flush_locked(&self, door: &Door, io: &mut DoorIo) {
         while let Some(front) = io.held.front() {
             if !self.bridge.deliver_local(door.lane_id(), front) {
@@ -218,7 +194,6 @@ impl Shared {
         }
     }
 
-    #[cfg(unix)]
     fn flush_all(&self) {
         if !self.gate_open() {
             return;
@@ -272,7 +247,6 @@ impl Shared {
     }
 }
 
-#[cfg(unix)]
 impl Shared {
     fn refused(&self, reason: &'static str, facts: Option<PeerFacts>) {
         let count = {
@@ -295,12 +269,12 @@ impl Shared {
             count,
             pid = facts.map(|f| f.pid),
             effective_pid = facts.map(|f| f.effective_pid),
-            uid = facts.map(|f| f.uid),
+            same_user = facts.map(|f| f.same_user),
             "A door was refused at accept: it opened no lane and is not announced (count: refusals of this reason since the last such line)"
         );
     }
 
-    fn walk_now(&self, pid: u32) -> Option<walk::Reached> {
+    fn walk_now(&self, pid: u32, table: &impl ProcessTable) -> Option<walk::Reached> {
         let panes = self
             .observed
             .get()
@@ -312,7 +286,7 @@ impl Shared {
             None => panes,
         };
         let roots = self.roots.lock().unwrap().rows();
-        walk::walk(&peer::Kernel, pid, &panes, &roots)
+        walk::walk(table, pid, &panes, &roots)
     }
 
     /// The caller's pane, or the helper root it stands under. A miss may be a pane born a moment ago that the
@@ -322,8 +296,9 @@ impl Shared {
     /// `FRESH_COUNT_WAIT` on what there is. Only a caller outside every pane and every root pays for the second look:
     /// a root in hand is an answer, and every helper door would otherwise wait out a census.
     async fn resolve(&self, pid: u32) -> Option<walk::Reached> {
-        self.roots.lock().unwrap().prune(&peer::Kernel);
-        if let Some(reached) = self.walk_now(pid) {
+        let table = peer::snapshot();
+        self.roots.lock().unwrap().prune(&table);
+        if let Some(reached) = self.walk_now(pid, &table) {
             return Some(reached);
         }
         let census = self.census.get()?.clone();
@@ -335,12 +310,11 @@ impl Shared {
         {
             tokio::time::sleep(CENSUS_POLL).await;
         }
-        self.walk_now(pid)
+        self.walk_now(pid, &peer::snapshot())
     }
 }
 
 /// A walk's answer as the door's row says it: a pane, or a helper root, never both.
-#[cfg(unix)]
 fn place_of(reached: Option<walk::Reached>) -> (Option<NativeDoorPane>, Option<NativeDoorRoot>) {
     match reached {
         Some(walk::Reached::Pane(found)) => (
@@ -367,15 +341,13 @@ fn place_of(reached: Option<walk::Reached>) -> (Option<NativeDoorPane>, Option<N
 
 /// The accept's verdict on what the kernel said: the caller, or the reason it is refused. The checks run in the
 /// order a refusal is cheapest to state: a foreign uid before anything is read of its process.
-#[cfg(any(unix, test))]
 fn judge(
-    own_uid: u32,
     facts: Option<PeerFacts>,
     process: Option<ProcessFacts>,
     accepted_at_ms: u64,
 ) -> Result<NativeDoorCaller, &'static str> {
     let facts = facts.ok_or("peer-gone")?;
-    if facts.uid != own_uid {
+    if !facts.same_user {
         return Err("refused-uid");
     }
     if facts.pid != facts.effective_pid {
@@ -394,7 +366,6 @@ fn judge(
     })
 }
 
-#[cfg(unix)]
 fn unix_ms_now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -403,13 +374,11 @@ fn unix_ms_now() -> u64 {
 }
 
 /// A door lane's other end: fieldd's bytes, to the door's caller.
-#[cfg(unix)]
 struct DoorSink {
     door: Weak<Door>,
     shared: Weak<Shared>,
 }
 
-#[cfg(unix)]
 impl LocalLaneSink for DoorSink {
     fn send(&self, payload: &[u8]) -> anyhow::Result<()> {
         let (Some(door), Some(shared)) = (self.door.upgrade(), self.shared.upgrade()) else {
@@ -431,14 +400,22 @@ impl LocalLaneSink for DoorSink {
     }
 }
 
-#[cfg(unix)]
 impl Shared {
-    async fn admit(self: Arc<Self>, stream: tokio::net::UnixStream) {
+    async fn admit(self: Arc<Self>, stream: crate::local_ipc::Stream) {
         // the accept's instant FIRST, then the caller's start: the order the reuse guard compares them in
         let accepted_at_ms = unix_ms_now();
+        #[cfg(windows)]
+        let client = peer::peer_facts(&stream).ok();
+        #[cfg(windows)]
+        let (facts, process) = (
+            client.as_ref().map(|c| c.facts),
+            client.as_ref().and_then(|c| c.identity()),
+        );
+        #[cfg(unix)]
         let facts = peer::peer_facts(&stream).ok();
+        #[cfg(unix)]
         let process = facts.and_then(|f| peer::Kernel.process(f.pid));
-        let caller = match judge(peer::own_uid(), facts, process, accepted_at_ms) {
+        let caller = match judge(facts, process, accepted_at_ms) {
             Ok(caller) => caller,
             Err(reason) => return self.refused(reason, facts),
         };
@@ -447,12 +424,16 @@ impl Shared {
         }
         let pid = caller.pid.get() as u32;
         let (pane, root) = place_of(self.resolve(pid).await);
+        #[cfg(windows)]
+        if !client.as_ref().is_some_and(|c| c.live()) {
+            return self.refused("peer-gone", facts);
+        }
         self.open(stream, caller, pane, root, facts);
     }
 
     fn open(
         self: &Arc<Self>,
-        stream: tokio::net::UnixStream,
+        stream: crate::local_ipc::Stream,
         caller: NativeDoorCaller,
         pane: Option<NativeDoorPane>,
         root: Option<NativeDoorRoot>,
@@ -515,17 +496,16 @@ impl Shared {
             root_depth = door.row.root.as_ref().map(|r| r.depth),
             "A door opened"
         );
-        let (read, write) = stream.into_split();
+        let (read, write) = tokio::io::split(stream);
         tokio::spawn(read_from_caller(self.clone(), door.clone(), read));
         tokio::spawn(write_to_caller(door, write, out_rx));
     }
 }
 
-#[cfg(unix)]
 async fn read_from_caller(
     shared: Arc<Shared>,
     door: Arc<Door>,
-    mut read: tokio::net::unix::OwnedReadHalf,
+    mut read: tokio::io::ReadHalf<crate::local_ipc::Stream>,
 ) {
     use tokio::io::AsyncReadExt;
     let mut stop = door.stop.subscribe();
@@ -547,10 +527,9 @@ async fn read_from_caller(
     shared.close_door(door.conn_id(), reason);
 }
 
-#[cfg(unix)]
 async fn write_to_caller(
     door: Arc<Door>,
-    mut write: tokio::net::unix::OwnedWriteHalf,
+    mut write: tokio::io::WriteHalf<crate::local_ipc::Stream>,
     mut out: mpsc::UnboundedReceiver<Vec<u8>>,
 ) {
     use tokio::io::AsyncWriteExt;
@@ -703,7 +682,6 @@ impl DoorHandle {
 pub struct DoorUnit {
     shared: Arc<Shared>,
     /// Item 345: the keeper, run before each unix bind (win32's door is a pipe, with nothing to keep).
-    #[cfg_attr(not(unix), allow(dead_code))]
     socket_home: crate::config::SocketHome,
     tasks: Mutex<Vec<tokio::task::JoinHandle<()>>>,
 }
@@ -723,7 +701,6 @@ impl DoorUnit {
                 endpoint: config.door_endpoint(),
                 doors: Mutex::new(HashMap::new()),
                 held_total: AtomicUsize::new(0),
-                #[cfg(unix)]
                 next_conn: AtomicU64::new(1),
                 events: broadcast::channel(EVENT_CAPACITY).0,
                 observed: OnceLock::new(),
@@ -731,7 +708,6 @@ impl DoorUnit {
                 roots: Mutex::new(walk::HelperRoots::default()),
                 started: OnceLock::new(),
                 subscribers: watch::channel(0).0,
-                #[cfg(unix)]
                 refusals: Mutex::new(HashMap::new()),
             }),
             socket_home: config.socket_home(),
@@ -756,9 +732,9 @@ impl NativeService for DoorUnit {
         &["mesh-bridge"]
     }
 
-    #[cfg(unix)]
     async fn start(&self) -> anyhow::Result<()> {
         use crate::local_ipc::AcceptRun;
+        #[cfg(unix)]
         use std::os::unix::fs::PermissionsExt;
         let Some(endpoint) = self.shared.endpoint.clone() else {
             anyhow::bail!("data root is not valid UTF-8, which the endpoint contract requires");
@@ -769,6 +745,7 @@ impl NativeService for DoorUnit {
             .ensure("door")
             .map_err(|refusal| anyhow::anyhow!("the socket home was refused: {refusal}"))?;
         let mut listener = crate::local_ipc::bind(&endpoint)?;
+        #[cfg(unix)]
         std::fs::set_permissions(&endpoint, std::fs::Permissions::from_mode(0o600))?;
         let shared = self.shared.clone();
         // item 198: a failed accept never ends the door, and the unit reads Degraded while its accepts are retried
@@ -804,16 +781,6 @@ impl NativeService for DoorUnit {
         Ok(())
     }
 
-    /// The door is unix-only: its caller is named by a unix socket's peer credentials. Windows answers UNAVAILABLE.
-    #[cfg(not(unix))]
-    async fn start(&self) -> anyhow::Result<()> {
-        self.shared.set(
-            UnitState::Disabled,
-            "the door names its caller by a unix socket's peer credentials; this platform has none (CP-1a)",
-        );
-        Ok(())
-    }
-
     fn health(&self) -> UnitHealth {
         self.shared.health.lock().unwrap().clone()
     }
@@ -846,7 +813,7 @@ mod tests {
         Some(PeerFacts {
             pid,
             effective_pid,
-            uid,
+            same_user: uid == UID,
         })
     }
 
@@ -859,46 +826,40 @@ mod tests {
 
     #[test]
     fn the_accept_names_a_caller_of_its_own_uid_by_its_pid_and_start() {
-        let caller = judge(
-            UID,
-            facts(51842, 51842, UID),
-            started(ACCEPT - 4_000),
-            ACCEPT,
-        )
-        .unwrap();
+        let caller = judge(facts(51842, 51842, UID), started(ACCEPT - 4_000), ACCEPT).unwrap();
         assert_eq!(caller.pid.get(), 51842);
         assert_eq!(caller.started_at_ms, ACCEPT - 4_000);
         // a start in the accept's own second is the caller's: the start's resolution
-        assert!(judge(UID, facts(7, 7, UID), started(ACCEPT + 500), ACCEPT).is_ok());
+        assert!(judge(facts(7, 7, UID), started(ACCEPT + 500), ACCEPT).is_ok());
     }
 
     #[test]
     fn the_accept_refuses_a_foreign_uid_a_delegated_socket_and_a_caller_gone() {
         assert_eq!(
-            judge(UID, facts(7, 7, 0), started(ACCEPT), ACCEPT).unwrap_err(),
+            judge(facts(7, 7, 0), started(ACCEPT), ACCEPT).unwrap_err(),
             "refused-uid"
         );
         // the holder and the process the socket acts for differ: delegated, whichever is named
         assert_eq!(
-            judge(UID, facts(7, 8, UID), started(ACCEPT), ACCEPT).unwrap_err(),
+            judge(facts(7, 8, UID), started(ACCEPT), ACCEPT).unwrap_err(),
             "delegated"
         );
         assert_eq!(
-            judge(UID, None, started(ACCEPT), ACCEPT).unwrap_err(),
+            judge(None, started(ACCEPT), ACCEPT).unwrap_err(),
             "peer-gone"
         );
         assert_eq!(
-            judge(UID, facts(7, 7, UID), None, ACCEPT).unwrap_err(),
+            judge(facts(7, 7, UID), None, ACCEPT).unwrap_err(),
             "peer-gone"
         );
         // the pid now belongs to a process started after the accept: the caller left and its pid was handed on
         assert_eq!(
-            judge(UID, facts(7, 7, UID), started(ACCEPT + 1_000), ACCEPT).unwrap_err(),
+            judge(facts(7, 7, UID), started(ACCEPT + 1_000), ACCEPT).unwrap_err(),
             "peer-gone"
         );
         // a foreign uid is refused before its process is read at all
         assert_eq!(
-            judge(UID, facts(7, 8, 0), None, ACCEPT).unwrap_err(),
+            judge(facts(7, 8, 0), None, ACCEPT).unwrap_err(),
             "refused-uid"
         );
     }

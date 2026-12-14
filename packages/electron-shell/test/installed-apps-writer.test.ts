@@ -33,6 +33,7 @@ import {
   refOf,
   rig,
 } from "./installed-apps-fakes";
+import { denyOnWindows } from "./windows-deny";
 
 const FACE = { pattern: "night", palette: "prism" };
 
@@ -160,14 +161,17 @@ describe("Install as App: the app writer", () => {
   it("refuses when the folder cannot be written, and leaves nothing", async () => {
     const { r, writer } = setup();
     mkdirSync(r.folder, { recursive: true });
-    chmodSync(r.folder, 0o555);
-    const result = await writer.install(refOf("Trip Planner"));
+    const restore =
+      process.platform === "win32"
+        ? await denyOnWindows(r.folder, "AD")
+        : () => chmodSync(r.folder, 0o755);
+    if (process.platform !== "win32") chmodSync(r.folder, 0o555);
+    const result = await writer.install(refOf("Trip Planner")).finally(restore);
     expect(result).toEqual({
       ok: false,
       refusal: "folder-not-writable",
       state: { state: "available" },
     });
-    chmodSync(r.folder, 0o755);
     expect(listing(r.folder)).toEqual([]);
   });
 

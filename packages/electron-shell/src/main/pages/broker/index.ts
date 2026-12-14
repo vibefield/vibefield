@@ -13,10 +13,11 @@ import {
   spawn,
 } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { constants, type Stats } from "node:fs";
-import { lstat, open, unlink } from "node:fs/promises";
+import type { Stats } from "node:fs";
+import { type FileHandle, lstat, unlink } from "node:fs/promises";
 import { SOCKET_ALIAS_PARENT_ENV, socketAliasParentFrom } from "@vibefield/contracts";
 import { PAGES_ENGINE_RECORD } from "@vibefield/contracts/pages-record";
+import { openReadOnlyNoFollow } from "../../open-no-follow";
 import {
   type PagesBridgePort,
   type PagesBroker,
@@ -144,9 +145,9 @@ export function productionStills(): PagesStillsPort {
       }
     },
     opened: async (path, bytes) => {
-      let handle: Awaited<ReturnType<typeof open>>;
+      let handle: FileHandle;
       try {
-        handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+        handle = await openReadOnlyNoFollow(path);
       } catch {
         return null;
       }
@@ -234,7 +235,7 @@ export function pagesWitnessAsked(
 
 /** The broker main runs: nothing starts until a run's first call. */
 export function createPagesBroker(deps: CreatePagesBrokerDeps): PagesBroker {
-  const parent = socketAliasParentFrom(deps.env[SOCKET_ALIAS_PARENT_ENV]);
+  const parent = socketAliasParentFrom(deps.env[SOCKET_ALIAS_PARENT_ENV], process.platform);
   const mark = deps.env[SMOKE_RUN_ENV];
   const run = productionRunFile(deps.exec);
   const host = `${process.platform}-${process.arch}`;

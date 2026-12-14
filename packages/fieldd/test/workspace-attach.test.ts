@@ -1,15 +1,8 @@
 // The real worker and loopback sockets. No file body crosses fieldd RPC.
+
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
-import {
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connectFileExplorerChannel } from "@vibecook/mille/port";
@@ -25,6 +18,7 @@ import type { FilesHostLaunch } from "../src/workspace/launch";
 import type { AttachRegistration } from "../src/workspace/protocol";
 import { FilesHostSupervisor } from "../src/workspace/supervisor";
 import { filesHostLaunch } from "./files-host-bundle";
+import { linkDirectory } from "./native-fs";
 import { until } from "./ws-rpc";
 
 let launch: FilesHostLaunch;
@@ -284,7 +278,7 @@ it("R1: every real loss still ends both legs together", async () => {
   cleanup.push(() => rmSync(elsewhere, { recursive: true, force: true }));
   renameSync(root, `${root}.moved`);
   cleanup.push(() => rmSync(`${root}.moved`, { recursive: true, force: true }));
-  symlinkSync(elsewhere, root);
+  linkDirectory(elsewhere, root);
   cleanup.push(() => rmSync(root, { force: true }));
   await swapped.closed;
 }, 45_000);

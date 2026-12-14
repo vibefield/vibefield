@@ -1,6 +1,14 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import {
   PLUGIN_MODULE_SCHEME,
   type PluginManifestV1,
@@ -9,6 +17,7 @@ import {
 import { afterEach, describe, expect, it } from "vitest";
 import { PluginModuleAuthority } from "../src/plugin-modules";
 import { type PluginRegistryCandidate, PluginRegistryService } from "../src/plugin-registry";
+import { linkDirectory } from "./native-fs";
 
 // P8b — the module authority, tested against ESP §8.4's clauses one at a time.
 // The section is short and every sentence in it is a rule, so each gets a row:
@@ -367,8 +376,19 @@ describe("PluginModuleAuthority (ESP §8.4)", () => {
     const secret = join(secretDir, "id_ed25519");
     writeFileSync(secret, "PRIVATE KEY\n");
     // Same token, same generation — only the bytes underneath moved.
-    rmSync(resolved?.path ?? "", { force: true });
-    symlinkSync(secret, resolved?.path ?? "");
+    if (process.platform === "win32") {
+      // The requested file still exists and is readable under the same spelling.
+      // Swapping its containing directory takes it outside the plugin root.
+      const path = resolved?.path ?? "";
+      const dist = dirname(path);
+      renameSync(secret, join(secretDir, basename(path)));
+      renameSync(dist, `${dist}-saved`);
+      linkDirectory(secretDir, dist);
+      expect(readFileSync(path, "utf8")).toBe("PRIVATE KEY\n");
+    } else {
+      rmSync(resolved?.path ?? "", { force: true });
+      symlinkSync(secret, resolved?.path ?? "");
+    }
 
     expect(await authority.resolve(token)).toBeUndefined();
   });

@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import {
   type LiveSurfaceBrowserEmulationV1,
   type LiveSurfaceDemandV1,
@@ -4791,9 +4791,11 @@ describe("BrowserLiveSurfaceRuntime", () => {
     // BP-D6: a PACKAGED shell's page lives in ANOTHER directory of the same root — never the one an unpackaged shell opens
     const packaged = await born({ source: desk, profilesRoot: root, profilesPackaged: true });
     expect(packaged?.profilePath).toBe(join(root, browserSurfaceProfileName(desk, true)));
-    expect(packaged?.profilePath).toMatch(/\/browser\/profiles\/[a-f0-9]{40}$/u);
+    expect(packaged?.profilePath?.split(sep).join("/")).toMatch(
+      /\/browser\/profiles\/[a-f0-9]{40}$/u,
+    );
     expect(packaged?.profilePath).not.toBe(first?.profilePath);
-    expect(first?.profilePath).toMatch(/\/browser\/profiles\/[a-f0-9]{40}$/u);
+    expect(first?.profilePath?.split(sep).join("/")).toMatch(/\/browser\/profiles\/[a-f0-9]{40}$/u);
     expect(first?.profilePath).not.toContain("desk");
     expect(first?.persistent).toBe(true);
     // another pane's page on the same ref: the SAME directory — the desk's pages share one profile

@@ -563,8 +563,8 @@ export class RosettadSupervisor extends EventEmitter {
     this.t = { ...ROSETTAD_SUPERVISION, ...opts.timings };
     this.logger = opts.logger ?? createNoopLogger();
     this.spawnProcess = opts.spawnProcess ?? nodeSpawn;
-    // Only the native Windows serve process opts into the private pipe.
-    this.stopOnEof = process.platform === "win32" && this.spawnProcess === nodeSpawn;
+    // A wrapper around spawn must receive the same Windows shutdown contract.
+    this.stopOnEof = process.platform === "win32";
     this.allowOrigins = rosettadAllowOrigins(opts.allowOrigins ?? []);
     const dropped = (opts.allowOrigins ?? []).filter(
       (origin) => !this.allowOrigins.includes(origin.trim().toLowerCase()),

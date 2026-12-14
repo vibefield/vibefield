@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import {
   NEEDS_RECORD_FORMAT,
@@ -11,6 +11,7 @@ import {
 } from "@vibefield/contracts";
 import { createNoopLogger, durableRenameSync, type Logger } from "@vibefield/logging";
 import {
+  ensureRecordDirectory,
   RecordSigner,
   recordsUnreadable,
   type SetAsideWhy,
@@ -105,7 +106,7 @@ export class NeedsStore {
       signature?: string;
     };
     const signature = this.#signer.sign(unsigned);
-    mkdirSync(this.opts.dir, { recursive: true, mode: 0o700 });
+    ensureRecordDirectory(this.opts.dir);
     chmodSync(this.opts.dir, 0o700);
     const path = this.#path(record.item.id);
     const temp = `${path}.${process.pid}.tmp`;

@@ -1,13 +1,4 @@
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +6,7 @@ import { SetupLedger, setupStepState, type TutorialState } from "@vibefield/cont
 import { createNoopLogger } from "@vibefield/logging";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SetupLedgerStore, TUTORIAL_REPLACE } from "../src/setup-ledger";
+import { expectPrivatePath, privateTempDir } from "./native-fs";
 
 // AO-2 — the Setup Assistant's ledger on disk (design-03 §4.3's `setup.*`): a
 // person's answers survive a restart, the same answer is written once, a newer
@@ -28,7 +20,7 @@ afterEach(() => {
 });
 
 function ledgerPath(): string {
-  const dir = mkdtempSync(join(tmpdir(), "vf-setup-ledger-"));
+  const dir = privateTempDir(join(tmpdir(), "vf-setup-ledger-"));
   dirs.push(dir);
   return join(dir, "fieldd", "setup.json");
 }
@@ -65,8 +57,8 @@ describe("the setup ledger store (AO-2)", () => {
     const written = SetupLedger.parse(JSON.parse(readFileSync(path, "utf8")));
     expect(written.steps.history).toEqual({ state: "later", at: "2026-10-27T05:41:30.000Z" });
     // private: the file 0600, its directory 0700
-    expect(statSync(path).mode & 0o777).toBe(0o600);
-    expect(statSync(dirname(path)).mode & 0o777).toBe(0o700);
+    expectPrivatePath(path, 0o600);
+    expectPrivatePath(dirname(path), 0o700);
 
     const reloaded = new SetupLedgerStore({ path, now: at("2026-10-27T06:00:00.000Z") });
     expect(setupStepState(reloaded.snapshot(), "history")).toBe("later");

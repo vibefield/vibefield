@@ -195,7 +195,7 @@ describe("main's smoke profile", () => {
     expect(userDataDirArg(["--user-data-dir", "/a"])).toBeUndefined();
     expect(userDataDirArg(["--user-data-dir="])).toBeUndefined();
     expect(sharedProfilePath("/Users/x/Library/Application Support", "VibeField")).toBe(
-      "/Users/x/Library/Application Support/VibeField",
+      join("/Users/x/Library/Application Support", "VibeField"),
     );
   });
 });

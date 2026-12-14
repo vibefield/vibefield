@@ -11,6 +11,7 @@ import {
   rename,
   rm,
   stat,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
@@ -277,7 +278,7 @@ export class AgentExtensionStore {
       throw refusal("no-folder", "a folder from ~ needs the home");
     const path = fromHome ? join(home!, given.slice(1)) : given;
     if (!isAbsolute(path) || path.includes("\0")) {
-      throw refusal("no-folder", "Name a folder on this Mac: a full path, or one from ~/");
+      throw refusal("no-folder", "Name a folder on this computer: a full path, or one from ~/");
     }
     const folder = resolve(path);
     const found = await stat(folder).catch(() => undefined);
@@ -326,6 +327,7 @@ export class AgentExtensionStore {
         errorOnExist: true,
         force: false,
         verbatimSymlinks: true,
+        ...(process.platform === "win32" ? { filter: copyWindowsSkillLink } : {}),
       });
       await rename(staging, target);
     } catch (error) {
@@ -505,6 +507,34 @@ async function describeSkill(folder: string): Promise<string | undefined | null>
   const head = found.size > 64 * 1024 ? "" : await readFile(file, "utf8").catch(() => "");
   const description = parseSkillFrontmatter(head).description;
   return description === undefined ? undefined : description.slice(0, 2_048);
+}
+
+// fs.cp recreates junctions as privileged symbolic links. Keep drive-qualified
+// directory links as junctions instead, including their original destination.
+// Never substitute the contents of a linked file or tree.
+async function copyWindowsSkillLink(source: string, destination: string): Promise<boolean> {
+  if (!(await lstat(source)).isSymbolicLink()) return true;
+  const target = await readlink(source);
+  // isAbsolute also accepts UNC and root-relative paths. Refuse those
+  // before stat could follow a link outside the local drive namespace.
+  if (!/^[a-z]:[\\/]/i.test(target)) {
+    throw refusal("unsupported-link", "Windows needs an absolute local link inside this skill.");
+  }
+  if ((await stat(source)).isDirectory()) {
+    await symlink(target, destination, "junction");
+    return false;
+  }
+  // Only a symbolic link can preserve a file link.
+  try {
+    await symlink(target, destination, "file");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EPERM") throw error;
+    throw refusal(
+      "unsupported-link",
+      "Windows cannot preserve this skill's link. Choose a folder without file links.",
+    );
+  }
+  return false;
 }
 
 /** A folder small enough to keep: so many entries and bytes at most, links counted, never followed. */

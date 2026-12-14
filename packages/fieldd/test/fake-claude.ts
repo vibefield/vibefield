@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { installWindowsCli } from "./windows-cli";
 
 /** The scripted `claude` (fixtures/fake-claude): the vendor's banner, its
  * `auth` verbs and its model picker's read, as the adapter probes them. */
@@ -8,6 +9,10 @@ const FAKE_CLAUDE = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "f
 
 /** Where the wrapper records the NAMES of each run's environment, beside it. */
 const ENV_NAMES = "claude.env-names";
+
+export function fakeClaudePath(bin: string): string {
+  return join(bin, process.platform === "win32" ? "claude.exe" : "claude");
+}
 
 /**
  * The scripted claude as `bin/claude`: a wrapper that names the fake's state
@@ -19,7 +24,11 @@ const ENV_NAMES = "claude.env-names";
  * fake keeps This Mac's signed-out mark in the test's own folder as before.
  */
 export function installFakeClaude(bin: string): void {
-  const path = join(bin, "claude");
+  const path = fakeClaudePath(bin);
+  if (process.platform === "win32") {
+    installWindowsCli(`${FAKE_CLAUDE}.cjs`, path);
+    return;
+  }
   writeFileSync(
     path,
     [

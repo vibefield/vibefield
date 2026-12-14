@@ -3,19 +3,16 @@ import { randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
-  rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
-import { basename, delimiter, dirname, join, parse, resolve } from "node:path";
+import { basename, delimiter, dirname, join, parse, resolve, sep } from "node:path";
 import {
   AGENT_CATALOG,
   AgentDistributionRecord,
@@ -23,7 +20,7 @@ import {
   ENV_PREFIXES,
   LAYOUT,
 } from "@vibefield/contracts";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   HISTORY_SEED_WORDS,
   leakedVariables,
@@ -44,6 +41,7 @@ import {
   typedAgentAnswer,
   typedAgentMediaFiles,
 } from "../src/testing/typed-agent";
+import { tempDir } from "./temp-dir";
 
 // AR-7 — the godview smoke's typed-agent fixture, its PURE and on-disk halves:
 // what it stages before the pair boots (the machine record, the stub, the
@@ -51,20 +49,16 @@ import {
 // program it is. The Electron half — the product's window, its pair, a pane
 // the name is typed into — runs as `pnpm smoke:godview`.
 
-const roots: string[] = [];
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
-
 function root(): string {
-  const made = mkdtempSync(join(tmpdir(), "vf-typed-"));
-  roots.push(made);
-  return made;
+  return tempDir("vf-typed-");
 }
 
-/** A process's life, from a spawn to its exit. */
+/** Wait for stdio to close as well as process exit before inspecting output or removing the stub. */
 function exited(child: ReturnType<typeof spawn>): Promise<number | null> {
-  return new Promise((done) => child.on("exit", (code) => done(code)));
+  return new Promise((done, reject) => {
+    child.once("error", reject);
+    child.once("close", (code) => done(code));
+  });
 }
 
 /** A pid still running: answering `kill(pid, 0)`, and not a zombie its parent has yet to reap. */
@@ -259,7 +253,13 @@ describe("stageTypedAgent — the run's own root, before the pair boots", () => 
     expect(staged.agentId).toBe(TYPED_AGENT_ID);
     expect(record.providers[TYPED_AGENT_ID]?.activeExecutable).toBe(staged.stub);
     // the stub is a program: a shell, the shim and fieldd's probes run it
-    expect(statSync(staged.stub).mode & 0o111).toBe(0o111);
+    if (process.platform === "win32") {
+      expect(execFileSync(staged.stub, ["--version"], { encoding: "utf8" })).toContain(
+        "0.0.0-smoke",
+      );
+    } else {
+      expect(statSync(staged.stub).mode & 0o111).toBe(0o111);
+    }
     // every other agent the runtime composes: an install that is not there,
     // so nothing fieldd would start for it can start — not a vendor's binary
     const others = AGENT_CATALOG.filter(
@@ -332,7 +332,14 @@ describe("stageFirstRun — the first-run smoke's person (track FG)", () => {
     expect(staged.environment["FIELDD_AGENT_SEARCH_PATH"]).toBe(dirname(staged.stub));
     expect(staged.environment["HOME"]).toBe(staged.person);
     // the godview smoke's stage is its own folder, so the two never share a stub
-    expect(staged.stub).toBe(join(vibefieldRoot, "first-run", "bin", "typed-agent"));
+    expect(staged.stub).toBe(
+      join(
+        vibefieldRoot,
+        "first-run",
+        "bin",
+        process.platform === "win32" ? "typed-agent.exe" : "typed-agent",
+      ),
+    );
   });
 
   it("gives the person the typed agent's one conversation: History's one row", () => {
@@ -880,7 +887,10 @@ process.stdout.write("hooked");
             },
           ],
         },
-        statusLine: { type: "command", command: "printf line" },
+        statusLine: {
+          type: "command",
+          command: process.platform === "win32" ? "<nul set /p =line& exit /b 0" : "printf line",
+        },
       }),
     );
     const child = spawn(staged.stub, ["--session-id", sessionId, "--settings", settings], {
@@ -910,7 +920,7 @@ process.stdout.write("hooked");
     ]);
     // never the command, an argument or the document's place in the record
     const record = readFileSync(forwards, "utf8");
-    for (const unsaid of [program, "two words", "$NOT_A_SHELL", "printf"])
+    for (const unsaid of [program, "two words", "$NOT_A_SHELL", "printf", "set /p"])
       expect(record).not.toContain(unsaid);
   });
 });
@@ -1264,7 +1274,7 @@ appendFileSync(${JSON.stringify(starts)}, readFileSync(0, "utf8") + "\\n");
     mkdirSync(reached, { recursive: true });
     const linked = agentRootUnder(home);
     mkdirSync(dirname(linked), { recursive: true });
-    symlinkSync(reached, linked);
+    symlinkSync(reached, linked, process.platform === "win32" ? "junction" : "dir");
     await typedOnce(staged, { HOME: home }, "kept nowhere");
     expect(readdirSync(reached)).toEqual([]);
     expect(stubTranscripts(agentRootUnder(staged.person), staged)).toEqual([]);
@@ -1281,13 +1291,13 @@ appendFileSync(${JSON.stringify(starts)}, readFileSync(0, "utf8") + "\\n");
     mkdirSync(away);
     const profileRoot = join(vibefieldRoot, "profiles", "p1", "agent");
     mkdirSync(dirname(profileRoot), { recursive: true });
-    symlinkSync(away, profileRoot);
+    symlinkSync(away, profileRoot, process.platform === "win32" ? "junction" : "dir");
     await typedOnce(staged, { [TYPED_AGENT_PROFILE_ROOT]: profileRoot }, "kept nowhere");
     // a profile root not made yet, under a folder of the run's root that links out
     const farther = join(top, "farther");
     mkdirSync(farther);
     const profiles = join(vibefieldRoot, "linked-profiles");
-    symlinkSync(farther, profiles);
+    symlinkSync(farther, profiles, process.platform === "win32" ? "junction" : "dir");
     await typedOnce(
       staged,
       { [TYPED_AGENT_PROFILE_ROOT]: join(profiles, "p2", "agent") },
@@ -1305,7 +1315,7 @@ appendFileSync(${JSON.stringify(starts)}, readFileSync(0, "utf8") + "\\n");
     const actual = join(top, "actual");
     mkdirSync(actual);
     const through = join(top, "through");
-    symlinkSync(actual, through);
+    symlinkSync(actual, through, process.platform === "win32" ? "junction" : "dir");
     const staged = stageTypedAgent({
       vibefieldRoot: join(through, "run"),
       source: {},
@@ -1328,7 +1338,7 @@ appendFileSync(${JSON.stringify(starts)}, readFileSync(0, "utf8") + "\\n");
       files.map((file) => recordsOf(file).map((record) => messageOf(record)["content"])),
     ).toEqual([["kept as given"], ["kept as the OS names it"]]);
     // both in the one folder the link names, inside the run's root as the OS names it
-    expect(realpathSync(folder).startsWith(`${realpathSync(actual)}/`)).toBe(true);
+    expect(realpathSync(folder).startsWith(`${realpathSync(actual)}${sep}`)).toBe(true);
   });
 });
 

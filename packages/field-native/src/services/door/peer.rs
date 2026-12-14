@@ -7,7 +7,9 @@
 //!   the holder and reads both, so the door refuses a delegated socket rather than naming whom it claims to be (the
 //!   CO lead's brief, 2026-10-29). Linux's `SO_PEERCRED` names the connecting process and has no delegation, so there
 //!   the two are one reading.
-//! - **The caller's uid** (`getpeereid`, `SO_PEERCRED`), held to the floor's own.
+//! - Windows reads the named pipe client PID and its token SID. It holds a live process handle
+//!   through admission. Process snapshots supply parent PIDs and GetProcessTimes supplies creation times.
+//! - **The caller's account** must match the floor's (Unix peer uid or Windows token SID).
 //! - **Each process's start and parent,** for the reuse guard and the walk (`walk.rs`): macOS
 //!   `proc_pidinfo(PROC_PIDTBSDINFO)`, Linux `/proc/<pid>/stat` read against `/proc/stat`'s `btime`. A start is
 //!   compared at whole seconds (`sameStartSecond`, contracts): Linux's boot time is one, and `ps` truncates to one.
@@ -19,7 +21,7 @@ pub struct PeerFacts {
     pub pid: u32,
     /// the process the socket acts for; differs from `pid` only for a delegated socket (macOS)
     pub effective_pid: u32,
-    pub uid: u32,
+    pub same_user: bool,
 }
 
 /// What the kernel says about one process.
@@ -64,7 +66,7 @@ pub fn peer_facts(stream: &tokio::net::UnixStream) -> std::io::Result<PeerFacts>
     Ok(PeerFacts {
         pid: holder_pid(stream, effective_pid)?,
         effective_pid,
-        uid: cred.uid(),
+        same_user: cred.uid() == own_uid(),
     })
 }
 
@@ -143,9 +145,14 @@ pub fn process_facts(pid: u32) -> Option<ProcessFacts> {
     })
 }
 
-#[cfg(not(unix))]
-pub fn process_facts(_pid: u32) -> Option<ProcessFacts> {
-    None
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub use windows::{peer_facts, process_facts, snapshot};
+
+#[cfg(unix)]
+pub fn snapshot() -> Kernel {
+    Kernel
 }
 
 /// `/proc/<pid>/stat`'s parent (field 4) and start in clock ticks after boot (field 22). The command (field 2) is
@@ -181,7 +188,7 @@ mod tests {
         assert_eq!(facts.pid, std::process::id());
         // a plain process's socket acts for itself: the holder and the effective pid agree
         assert_eq!(facts.effective_pid, facts.pid);
-        assert_eq!(facts.uid, own_uid());
+        assert!(facts.same_user);
         drop(client);
     }
 

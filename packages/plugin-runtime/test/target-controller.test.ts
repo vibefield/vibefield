@@ -1,3 +1,4 @@
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { describe, expect, it } from "vitest";
 import {
   type ActivationScope,
@@ -410,6 +411,8 @@ describe("RuntimeTargetController", () => {
   });
 
   it("bounds history and converges under seeded semantic/provenance churn", async () => {
+    // The seed controls where work crosses an event loop turn. Hundreds of
+    // zero-delay timers would also measure the host's timer resolution.
     for (let seed = 1; seed <= 16; seed += 1) {
       let randomState = seed >>> 0;
       const random = () => {
@@ -431,11 +434,11 @@ describe("RuntimeTargetController", () => {
             events,
           );
           candidates.push(result);
-          if (random() < 0.6) await delay(0);
+          if (random() < 0.6) await nextTurn();
           return result;
         },
         async refresh() {
-          if (random() < 0.5) await delay(0);
+          if (random() < 0.5) await nextTurn();
         },
       });
 
@@ -449,7 +452,7 @@ describe("RuntimeTargetController", () => {
             }),
           );
         }
-        if (random() < 0.72) await delay(0);
+        if (random() < 0.72) await nextTurn();
         expect(publications.size).toBeLessThanOrEqual(1);
       }
 

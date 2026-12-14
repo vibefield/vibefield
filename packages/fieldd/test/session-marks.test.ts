@@ -3,7 +3,6 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   renameSync,
@@ -29,6 +28,7 @@ import type { SessionBound } from "../src/run-entry";
 import { SessionMarks } from "../src/session-marks";
 import { RecordSigner } from "../src/signed-record";
 import { SCRIPTED_ROW } from "./agent-catalog-fixture";
+import { expectPrivatePath, exposeFile, privateTempDir, restrictFileRead } from "./native-fs";
 
 // HR-V1 (2026-11-26) — the marks record's store (S14.1, S14.3): marks and tombs appended in one write and one sync,
 // the fold (a tomb undone only by a later move), the seed at every boot, and a file that fails keeping its verified
@@ -116,7 +116,7 @@ function capture(events: Logged[]): Logger {
 
 /** A user root with the marks record's two files where LAYOUT puts them, and the store's seams. */
 function env() {
-  const root = mkdtempSync(join(tmpdir(), "vf-session-marks-"));
+  const root = privateTempDir(join(tmpdir(), "vf-session-marks-"));
   roots.push(root);
   const user = join(root, "users", "f1");
   const e = {
@@ -260,7 +260,7 @@ async function expectSetAside(e: Env, why: string, before: string, kept: readonl
   if (kept.length === 0) expect(existsSync(e.path), "an empty prefix leaves no file").toBe(false);
   else {
     expect(rawLinesOf(e.path)).toEqual(kept);
-    expect(statSync(e.path).mode & 0o777).toBe(0o600);
+    expectPrivatePath(e.path, 0o600);
   }
   const said = events(e, "fieldd.index.marks.set_aside");
   expect(said).toHaveLength(1);
@@ -365,9 +365,9 @@ describe("SessionMarks — the marks record's store (HR-V1, 2026-11-26)", () => 
       learned: "spawn",
       mac: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
-    expect(statSync(e.path).mode & 0o777).toBe(0o600);
-    expect(statSync(dirname(e.path)).mode & 0o777).toBe(0o700);
-    expect(statSync(e.keyPath).mode & 0o777).toBe(0o600);
+    expectPrivatePath(e.path, 0o600);
+    expectPrivatePath(dirname(e.path), 0o700);
+    expectPrivatePath(e.keyPath, 0o600);
     // a live pair is not marked twice, however it was learned again
     expect(store.note({ ...first, learned: "change", at: iso(T) })).toBe(false);
     expect(store.note({ ...first, runtimeRunId: "run-other", learned: "started" })).toBe(false);
@@ -772,14 +772,18 @@ describe("SessionMarks — the marks record's store (HR-V1, 2026-11-26)", () => 
     if (process.getuid?.() === 0) return; // a file root can always read proves nothing here
     const e = env();
     const { raw } = written(e);
-    chmodSync(e.path, 0o000);
-    const store = e.loaded();
-    expect(store.live()).toEqual([]);
-    expect(store.note(bound())).toBe(false);
-    expect(() =>
-      store.tombstone([{ agent: AGENT, session: "s-any" }], { bulk: BULK, store: STORE }),
-    ).toThrow();
-    chmodSync(e.path, 0o600);
+    const restore = restrictFileRead(e.path);
+    try {
+      expect(() => readFileSync(e.path)).toThrow();
+      const store = e.loaded();
+      expect(store.live()).toEqual([]);
+      expect(store.note(bound())).toBe(false);
+      expect(() =>
+        store.tombstone([{ agent: AGENT, session: "s-any" }], { bulk: BULK, store: STORE }),
+      ).toThrow();
+    } finally {
+      restore();
+    }
     expect(rawLinesOf(e.path)).toEqual(raw);
     expect(asides(e.path)).toEqual([]);
     expect(events(e, "fieldd.index.marks.unavailable")).toHaveLength(1);
@@ -891,7 +895,7 @@ describe("SessionMarks — the marks record's store (HR-V1, 2026-11-26)", () => 
     it("an exposed file: read and verified all the same, set aside, its lines kept 0600", async () => {
       const e = env();
       const { raw, marks } = written(e);
-      chmodSync(e.path, 0o644);
+      exposeFile(e.path);
       const store = await expectSetAside(e, "exposed", `${raw.join("\n")}\n`, raw);
       expect(
         store
@@ -904,7 +908,7 @@ describe("SessionMarks — the marks record's store (HR-V1, 2026-11-26)", () => 
     it("a key set aside: every line reads forged, and the prefix is empty", async () => {
       const e = env();
       const { raw } = written(e);
-      chmodSync(e.keyPath, 0o644);
+      exposeFile(e.keyPath);
       const store = await expectSetAside(e, "forged", `${raw.join("\n")}\n`, []);
       expect(store.live()).toHaveLength(1);
       expect(

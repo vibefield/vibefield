@@ -92,8 +92,8 @@ function countingAgent(births: string[]): AgentProvider {
     async createSession(options: AgentProviderSessionOptions): Promise<AgentAdapterBinding> {
       births.push(options.resume ?? "fresh");
       await options.host.spawnTerminal({
-        command: "/bin/sh",
-        args: ["-c", "exec /bin/cat"],
+        command: process.execPath,
+        args: ["-e", "process.stdin.pipe(process.stdout)"],
         cwd: options.cwd,
         env: {},
       });

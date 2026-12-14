@@ -5,7 +5,7 @@
  */
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { SoundPlayerState } from "@vibefield/contracts";
 import { ENGINE_HASH } from "@vibefield/sound";
 import { describe, expect, it } from "vitest";
@@ -155,7 +155,7 @@ describe("the renders say what each ask found", () => {
         now: () => t,
       });
       const file = await renders.file("done", { space: "day" });
-      expect(readdirSync(join(dir, ENGINE_HASH))).toEqual([file.split("/").at(-1)]);
+      expect(readdirSync(join(dir, ENGINE_HASH))).toEqual([basename(file)]);
       await renders.file("done", { space: "day" });
       expect(events).toEqual([
         { cue: "done", key: expect.any(String), outcome: "rendered", ms: 140 },

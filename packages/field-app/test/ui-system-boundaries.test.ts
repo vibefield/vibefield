@@ -2475,7 +2475,7 @@ describe("UI system ownership boundaries", () => {
     expect(primitivesCss).toMatch(
       /@media \(prefers-reduced-motion: reduce\) \{[^@]*\.vf-ui-segmented-thumb \{\s*transition: none;/su,
     );
-    const cuts = new Set(["field/desk/pegboard/pegboard.css"]);
+    const cuts = new Set([join("field", "desk", "pegboard", "pegboard.css")]);
     const walk = (dir: string): string[] =>
       readdirSync(join(PACKAGE_ROOT, "src", dir), { withFileTypes: true }).flatMap((entry) =>
         entry.isDirectory()

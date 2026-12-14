@@ -76,7 +76,7 @@ export async function directHost(
   close: () => void;
 }> {
   const child = spawn(process.execPath, [...nodeArgs, await flowsHostBundle()], {
-    stdio: ["ignore", "ignore", "ignore", "pipe"],
+    stdio: ["ignore", "ignore", "ignore", process.platform === "win32" ? "overlapped" : "pipe"],
     env: environment,
   });
   const pipe = child.stdio[3] as Socket;

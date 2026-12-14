@@ -1,4 +1,3 @@
-import { execFile } from "node:child_process";
 import type { AgentSessionRecord, AgentSpawnedBy, TerminalInfo } from "@vibefield/contracts";
 import {
   findOwningProcess,
@@ -57,41 +56,23 @@ export function watchTypedProcess(
   );
 }
 
-/** One read of the whole process table — the kit's (`ps`, once): every pid,
- * its parent, and when it started. Undefined when `ps` cannot say.
- *
- * item 537 (2026-11-18, EL7) — `ps` is started under `environment`, the agents' allow-list snapshot the runtime is
- * handed (`AgentRuntimeService`), never this process's own. The kit's table reader takes the runner as an option, and
- * the kit parses; this only starts `ps`, in the C locale the kit's own reading needs, as the kit's own runner does. */
+/** One snapshot of process ids, parents and start times. The kit queries
+ * CIM on Windows and ps elsewhere. Both use the agent environment supplied
+ * by AgentRuntimeService so the daemon's private variables stay out (EL7). */
 export function readProcesses(
   environment: Readonly<Record<string, string>>,
 ): Promise<ProcessTable | undefined> {
-  return readProcessTable({ ps: (args) => runPs(environment, args) });
+  return readProcessTable({ environment });
 }
 
-/** item 537 (2026-11-18, EL7) — when one pid started, from that same table read: the kit's own reading of `ps`'s
- * start (its table's records carry it "as `processStartedAt` reports it"). A pid the table does not hold reads
- * `undefined`, as `processStartedAt` reads a pid that is gone. One whole table where one pid was asked. */
+/** The gateway uses the same allow-listed table for a single start time.
+ * A missing pid reads undefined, as it does in the kit's processStartedAt. */
 export async function processStartedAtUnder(
   environment: Readonly<Record<string, string>>,
   pid: number,
 ): Promise<string | undefined> {
   if (!Number.isSafeInteger(pid) || pid <= 0) return undefined;
   return (await readProcesses(environment))?.get(pid)?.startedAt;
-}
-
-function runPs(
-  environment: Readonly<Record<string, string>>,
-  args: readonly string[],
-): Promise<string> {
-  return new Promise((resolve, reject) => {
-    execFile(
-      "ps",
-      [...args],
-      { env: { ...environment, LC_ALL: "C" }, timeout: 5_000, maxBuffer: 16 * 1024 * 1024 },
-      (error, stdout) => (error ? reject(error) : resolve(stdout)),
-    );
-  });
 }
 
 /** Whether no process holds the pid now. A pid that belongs to someone else

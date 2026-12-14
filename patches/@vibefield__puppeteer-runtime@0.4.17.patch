@@ -1,0 +1,198 @@
+diff --git a/dist/distribution/inventory.js b/dist/distribution/inventory.js
+index 2b022235988bafb27d4600078de946ffbb4f51de..fb2de56475216e6dee4a73e3274c936a35808955 100644
+--- a/dist/distribution/inventory.js
++++ b/dist/distribution/inventory.js
+@@ -69,7 +69,8 @@ export function createInstallationInventory(options) {
+         const listings = new Map();
+         await Promise.all(directories.map(async (directory) => {
+             try {
+-                listings.set(directory, new Set(await files.readdir(directory)));
++                const names = await files.readdir(directory);
++                listings.set(directory, new Map(names.map(name => [process.platform === 'win32' ? name.toLowerCase() : name, name])));
+             }
+             catch {
+                 // A PATH entry that does not exist is normal, not an error.
+@@ -80,6 +81,11 @@ export function createInstallationInventory(options) {
+     }
+     async function discover(provider, listings) {
+         const descriptor = provider.service.provider;
++        // Probe native Windows binaries directly, without a shell. Keep
++        // descriptor.commands unchanged for matching npm package bin keys.
++        const commands = process.platform === 'win32'
++            ? descriptor.commands.flatMap(name => /\.exe$/i.test(name) ? [name] : [`${name}.exe`, name])
++            : descriptor.commands;
+         const discovered = [];
+         // 1. The executable the runtime is configured to launch, when it names a file.
+         for (const executable of provider.launchExecutables) {
+@@ -88,9 +94,10 @@ export function createInstallationInventory(options) {
+         }
+         // 2. Every PATH match, not only the first: two installs of one agent are normal.
+         for (const [directory, entries] of listings) {
+-            for (const command of descriptor.commands) {
+-                if (entries.has(command))
+-                    discovered.push({ executable: join(directory, command), origin: 'path' });
++            for (const command of commands) {
++                const file = entries.get(process.platform === 'win32' ? command.toLowerCase() : command);
++                if (file !== undefined)
++                    discovered.push({ executable: join(directory, file), origin: 'path' });
+             }
+         }
+         // 3. npm global roots are siblings of each PATH bin directory.
+@@ -130,7 +137,7 @@ export function createInstallationInventory(options) {
+         // 5. Where the vendor's own installer leaves the executable, last: an
+         //    install the search path also reaches keeps its PATH origin.
+         for (const directory of descriptor.installDirectories ?? []) {
+-            for (const command of descriptor.commands) {
++            for (const command of commands) {
+                 discovered.push({ executable: join(home, directory, command), origin: 'install-directory' });
+             }
+         }
+diff --git a/dist/extensions/files.js b/dist/extensions/files.js
+index 0cf41c0c040038adb2ba36add0924e03fc668a0f..939e6be1bd70ae1532d6e13a7fa2ff4d5da8b7f6 100644
+--- a/dist/extensions/files.js
++++ b/dist/extensions/files.js
+@@ -54,7 +54,10 @@ async function move(from, to) {
+             throw error;
+     }
+     try {
+-        await cp(from, to, { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true });
++        await cp(from, to, {
++            recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true,
++            ...(process.platform === 'win32' ? { filter: copyWindowsSkillLink } : {}),
++        });
+     }
+     catch (error) {
+         await rm(to, { recursive: true, force: true }).catch(() => undefined);
+@@ -62,13 +65,35 @@ async function move(from, to) {
+     }
+     await rm(from, { recursive: true, force: true });
+ }
++// A Windows junction needs a drive-qualified absolute path. Reject other
++// targets before following a network link or removing a link we cannot undo.
++function checkLinkTarget(target) {
++    if (process.platform === 'win32' && !/^[a-z]:[\\/]/i.test(target))
++        throw new StepRefused('Windows needs an absolute local directory link');
++}
++function linkSkill(target, path) {
++    return symlink(target, path, process.platform === 'win32' ? 'junction' : 'dir');
++}
++// fs.cp would turn a junction into a privileged symbolic link on EXDEV.
++async function copyWindowsSkillLink(source, destination) {
++    if (!(await lstat(source)).isSymbolicLink())
++        return true;
++    const target = await readlink(source);
++    checkLinkTarget(target);
++    if ((await stat(source)).isDirectory())
++        await linkSkill(target, destination);
++    else
++        await symlink(target, destination, 'file');
++    return false;
++}
+ async function perform(step) {
+     switch (step.op) {
+         case 'link': {
+             await nothingAt(step.path);
++            checkLinkTarget(step.target);
+             await skillFolderAt(step.target, true);
+             await mkdir(dirname(step.path), { recursive: true });
+-            await symlink(step.target, step.path, 'dir');
++            await linkSkill(step.target, step.path);
+             return { step };
+         }
+         case 'unlink': {
+@@ -76,6 +101,9 @@ async function perform(step) {
+             if (!found.isSymbolicLink())
+                 throw new StepRefused('is a folder, not a link');
+             const previous = await readlink(step.path);
++            checkLinkTarget(previous);
++            if (process.platform === 'win32' && !(await stat(step.path)).isDirectory())
++                throw new StepRefused('Windows cannot restore a file link');
+             await unlink(step.path);
+             return { step, previous };
+         }
+@@ -97,7 +125,7 @@ async function undo(done) {
+             return;
+         case 'unlink':
+             if (done.previous !== undefined)
+-                await symlink(done.previous, step.path, 'dir');
++                await linkSkill(done.previous, step.path);
+             return;
+         default:
+             await move(step.to, step.from);
+diff --git a/dist/host/spawn-through/process-watch.js b/dist/host/spawn-through/process-watch.js
+index 6fb4085ca33667ce29857f28e0ec00fd6140bcbb..28013d410de2cec4eda420242433fa53173f133d 100644
+--- a/dist/host/spawn-through/process-watch.js
++++ b/dist/host/spawn-through/process-watch.js
+@@ -1,2 +1,3 @@
+ import { execFile } from 'node:child_process';
++import { startedAtFromPs, windowsProcesses } from './ps.js';
+ function processIsGone(pid) {
+@@ -54,2 +55,4 @@ export function processStartedAt(pid) {
+         return Promise.resolve(undefined);
++    if (process.platform === 'win32')
++        return windowsProcesses({}, pid).then(text => startedAtFromPs(text.trim()), () => undefined);
+     return new Promise((resolve) => {
+diff --git a/dist/host/spawn-through/ps.js b/dist/host/spawn-through/ps.js
+index 63e869bda0a713ac783621b0f18b75eee8f7d78d..bd4945eb9c15e988b58cff1fb0d8690941d04e41 100644
+--- a/dist/host/spawn-through/ps.js
++++ b/dist/host/spawn-through/ps.js
+@@ -1,2 +1,23 @@
+ import { execFile } from 'node:child_process';
++import { join } from 'node:path';
++
++// Windows has no ps. Keep both programs constant, query only identifiers
++// and creation times, and use UTC regardless of the host and shim locales.
++const windowsTable = "$ErrorActionPreference='Stop'; foreach ($p in (Get-CimInstance -ClassName Win32_Process -Property ProcessId,ParentProcessId,CreationDate)) { if ($null -ne $p.CreationDate) { '{0} {1} {2:o}' -f $p.ProcessId,$p.ParentProcessId,$p.CreationDate.ToUniversalTime() } }";
++const windowsStart = "$ErrorActionPreference='Stop'; (Get-Process -Id ([int]$env:VF_PROCESS_PID)).StartTime.ToUniversalTime().ToString('o')";
++export function windowsProcesses(environment, pid) {
++    return new Promise((resolve, reject) => {
++        const root = process.env.SystemRoot ?? process.env.windir ?? 'C:\\Windows';
++        if (!/^[a-z]:[\\/]/i.test(root))
++            throw new Error('Windows system directory unavailable');
++        const powershell = join(root, 'System32', 'WindowsPowerShell', 'v1.0');
++        const env = { ...environment, SystemRoot: root, PSModulePath: join(powershell, 'Modules') };
++        if (pid !== undefined)
++            env.VF_PROCESS_PID = String(pid);
++        execFile(join(powershell, 'powershell.exe'),
++            ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', pid === undefined ? windowsTable : windowsStart],
++            { env, windowsHide: true, timeout: 5_000, maxBuffer: 16 * 1024 * 1024 },
++            (error, stdout) => (error ? reject(error) : resolve(stdout)));
++    });
++}
+ /**
+@@ -6,3 +27,5 @@ import { execFile } from 'node:child_process';
+  */
+-export function runPs(args, environment = process.env) {
++export function runPs(args, environment = process.platform === 'win32' ? {} : process.env) {
++    if (process.platform === 'win32')
++        return windowsProcesses(environment);
+     return new Promise((resolve, reject) => {
+@@ -16,7 +39,4 @@ export function runPs(args, environment = process.env) {
+  *
+- * This is `processStartedAt`'s reading, and must stay it: a host lists its
+- * shells with that function and the shim finds them with this one. It is a
+- * copy because process-watch.ts keeps no relative import (a test loads it
+- * alone under type stripping); terminals.test.ts's real-`ps` row holds the
+- * two to the same answer.
++ * Windows supplies ISO dates in UTC instead. A host lists its shells with
++ * processStartedAt and the shim must find them at that same instant.
+  */
+diff --git a/dist/host/spawn-through/terminals.d.ts b/dist/host/spawn-through/terminals.d.ts
+index a482169c216e0ec162b7c3412311da8e33625d98..7929ef66cb4f139e37a78c73df04475cbbdd5f7c 100644
+--- a/dist/host/spawn-through/terminals.d.ts
++++ b/dist/host/spawn-through/terminals.d.ts
+@@ -36,3 +36,4 @@ export type ProcessTable = ReadonlyMap<number, ProcessRecord>;
+  */
+-export declare function readProcessTable({ ps }?: {
++export declare function readProcessTable({ environment, ps }?: {
++    environment?: Readonly<Record<string, string>> | undefined;
+     ps?: RunPs | undefined;
+diff --git a/dist/host/spawn-through/terminals.js b/dist/host/spawn-through/terminals.js
+index e15e8066d570f4ac307783b98139be81cc7ff1ee..2cbbac7129328b1a81316803480bab205adf1d6d 100644
+--- a/dist/host/spawn-through/terminals.js
++++ b/dist/host/spawn-through/terminals.js
+@@ -55,3 +55,3 @@ export async function readTerminals(home) {
+  */
+-export async function readProcessTable({ ps = runPs } = {}) {
++export async function readProcessTable({ environment, ps = args => runPs(args, environment) } = {}) {
+     let text;

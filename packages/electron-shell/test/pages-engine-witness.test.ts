@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import {
   chmodSync,
@@ -9,7 +9,6 @@ import {
   renameSync,
   rmSync,
   statSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createServer, type Server } from "node:net";
@@ -17,6 +16,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { SOCKET_ALIAS_PARENT, SUN_PATH_MAX_BYTES, socketPathBytes } from "@vibefield/contracts";
 import { PAGES_ENGINE_RECORD } from "@vibefield/contracts/pages-record";
+import { createPrivateDir } from "@vibefield/logging";
+import { currentWindowsAccount, readWindowsAcl } from "@vibefield/logging/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { exchangeDaemon } from "../src/main/pages/broker/daemon-client";
 import type { EngineChild } from "../src/main/pages/broker/engine-supervisor";
@@ -35,6 +36,7 @@ import {
   WITNESS_ROOT_WALK_MAX,
 } from "../src/testing/pages-engine-witness";
 import type { SocketRead } from "../src/testing/pages-listeners";
+import { directoryLink, plantLeafLink } from "./link-fixtures";
 
 // Item 658 (2026-11-26): the pages smoke's witness, on folders of the test's own and fake children.
 // No engine runs and no process is read; the one real process is the witness's own probe, sent at
@@ -93,6 +95,16 @@ function root(): PagesSurroundings {
   };
 }
 
+// A Windows pipe is independent of the length of the temporary directory.
+// Only the live transport rows bind one. The Mac witness still inspects
+// files next to its Unix socket in the other rows.
+function transportRoot(): PagesSurroundings {
+  const s = root();
+  return process.platform === "win32"
+    ? { ...s, socketPath: `\\\\.\\pipe\\vf-pages-${randomUUID()}` }
+    : s;
+}
+
 const noSockets = async (): Promise<SocketRead> => ({ seen: "read", lines: [] });
 /** Main's own pid, as the witness is told it: the rows' number, never this process's. */
 const MAIN_PID = 515151;
@@ -145,13 +157,15 @@ afterEach(async () => {
 describe("the test's own engine roots (item 658, 2026-11-26)", () => {
   it("keep the socket's path inside a unix socket's bound whatever the OS temp folder is, as the product's roots do", async () => {
     // the OS temp folder as a person's shell has it on macOS is about fifty bytes; here it is longer still
-    const long = mkdtempSync(join(SOCKET_ALIAS_PARENT, "vfw-long-"));
+    const long = mkdtempSync(
+      join(process.platform === "win32" ? tmpdir() : SOCKET_ALIAS_PARENT, "vfw-long-"),
+    );
     cleanup.push(long);
     const deep = join(long, "t".repeat(60), "T");
     mkdirSync(deep, { recursive: true });
-    vi.stubEnv("TMPDIR", deep);
+    vi.stubEnv(process.platform === "win32" ? "TEMP" : "TMPDIR", deep);
     expect(tmpdir()).toBe(deep);
-    const s = root();
+    const s = transportRoot();
     expect(socketPathBytes(s.socketPath)).toBeLessThanOrEqual(SUN_PATH_MAX_BYTES);
     // and a server binds there
     await new Promise<void>((resolve, reject) => {
@@ -166,19 +180,27 @@ describe("the test's own engine roots (item 658, 2026-11-26)", () => {
 });
 
 describe("the control's planted file (item 658, 2026-11-26)", () => {
-  it("lands in the socket's folder inside the hook, for the marked run's next engine alone, and is what main's own check reads as a stream that is on", () => {
+  it("lands in the socket's folder inside the hook, for the marked run's next engine alone, and is what main's own check reads as a stream that is on", async () => {
     const w = witness();
     const plain = root();
     w.onSpawned("run-a", 1, new FakeChild(), { file: "/x/agent-browser", surroundings: plain });
     expect(pagesStreamShown(plain)).toBe("off");
     const planted = root();
+    if (process.platform === "win32") await createPrivateDir(dirname(planted.socketPath));
     w.plantFor("run-c");
     w.onSpawned("run-c", 1, new FakeChild(), { file: "/x/agent-browser", surroundings: planted });
     // inside the hook: there before the supervisor's ready wait can read the folder
     const file = join(dirname(planted.socketPath), PAGES_WITNESS_PLANT);
     expect(PAGES_WITNESS_PLANT).toBe("control.stream");
     expect(existsSync(file)).toBe(true);
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform === "win32") {
+      const acl = await readWindowsAcl(file);
+      expect(acl).toHaveLength(1);
+      expect(acl[0]?.account.toLowerCase()).toBe((await currentWindowsAccount()).toLowerCase());
+      expect(acl[0]?.inherited).toBe(true);
+    } else {
+      expect(statSync(file).mode & 0o777).toBe(0o600);
+    }
     expect(pagesStreamShown(planted)).toBe("on");
     expect(w.engines().map((e) => [e.run, e.planted])).toEqual([
       ["run-a", false],
@@ -394,7 +416,7 @@ describe("the stream file, watched from the spawn to the exit", () => {
     expect(before).toMatchObject({ holes: 0 });
     // a link put under the root mid-life, to a folder that holds a stream file: every read from
     // then on is a hole, and a stretch of them over the bound is BLIND, never a clean life
-    symlinkSync(outside, join(s.home, "linked"));
+    directoryLink(outside, join(s.home, "linked"));
     vi.advanceTimersByTime(1500);
     const after = engine?.stream();
     expect(after?.verdict).toBe("blind");
@@ -417,7 +439,7 @@ describe("the stream file, watched from the spawn to the exit", () => {
     cleanup.push(aside);
     const run = dirname(s.socketPath);
     renameSync(run, join(aside, "run"));
-    symlinkSync(join(aside, "run"), run);
+    directoryLink(join(aside, "run"), run);
     writeFileSync(join(aside, "run", `${SESSION}.stream`), "53999");
     vi.advanceTimersByTime(1500);
     const got = w.engines()[0]?.stream();
@@ -429,7 +451,7 @@ describe("the stream file, watched from the spawn to the exit", () => {
     const real = `${linked.root}.real`;
     renameSync(linked.root, real);
     cleanup.push(real);
-    symlinkSync(real, linked.root);
+    directoryLink(real, linked.root);
     const second = new FakeChild();
     w.onSpawned("run-b", 1, second, { file: "/x/agent-browser", surroundings: linked });
     vi.advanceTimersByTime(400);
@@ -517,7 +539,7 @@ describe("the spawned file", () => {
     writeFileSync(file, "the source build's bytes");
     const sum = createHash("sha256").update("the source build's bytes").digest("hex");
     const link = join(dir, "link");
-    symlinkSync(file, link);
+    plantLeafLink(file, link);
     const verdict = (path: string, sourceBuildSha256: string | null) => {
       const w = witness({ sourceBuildSha256 });
       w.onSpawned("run-a", 1, new FakeChild(), { file: path, surroundings: root() });
@@ -1569,7 +1591,7 @@ describe("main's own line, and the foreign peer", () => {
   });
 
   it("the real held connection: one connection to the socket, its own descriptor said, let go when closed; none where nothing listens", async () => {
-    const s = root();
+    const s = transportRoot();
     const taken: import("node:net").Socket[] = [];
     let gone = 0;
     await new Promise<void>((resolve, reject) => {
@@ -1591,14 +1613,17 @@ describe("main's own line, and the foreign peer", () => {
     const held = await holdPagesSocketOpen(s.socketPath);
     if (held === null) throw new Error("the connection was not held");
     await vi.waitFor(() => expect(taken).toHaveLength(1));
-    // a descriptor of this process's own: a whole number past the three every process starts with
-    expect(Number.isInteger(held.fd)).toBe(true);
-    expect(held.fd).toBeGreaterThan(2);
-    // and the CONNECTION'S OWN (item 658, 2026-11-27: the two lines above pass any number over 2):
-    // a socket of this process while it is held, and the very descriptor its close gives back
-    const fd = held.fd as number;
-    expect(fstatSync(fd).isSocket()).toBe(true);
-    const ino = fstatSync(fd).ino;
+    // Windows pipes have no POSIX descriptor usable for the lsof tie.
+    let ino: number | null = null;
+    if (process.platform === "win32") {
+      expect(held.fd).toBeNull();
+    } else {
+      expect(Number.isInteger(held.fd)).toBe(true);
+      expect(held.fd).toBeGreaterThan(2);
+      const fd = held.fd as number;
+      expect(fstatSync(fd).isSocket()).toBe(true);
+      ino = fstatSync(fd).ino;
+    }
     expect(held.open()).toBe(true);
     // held: nothing was sent on it and it is still open, a while after it was taken
     await new Promise((resolve) => setTimeout(resolve, 60));
@@ -1610,13 +1635,15 @@ describe("main's own line, and the foreign peer", () => {
     // connection, which this process holds too, is still open
     // (no descriptor there, or, if another thread of this process took the number in that instant,
     // another file's: never the connection's own any more)
-    let after: number | null = null;
-    try {
-      after = fstatSync(fd).ino;
-    } catch (error) {
-      expect((error as NodeJS.ErrnoException).code).toBe("EBADF");
+    if (held.fd !== null) {
+      let after: number | null = null;
+      try {
+        after = fstatSync(held.fd).ino;
+      } catch (error) {
+        expect((error as NodeJS.ErrnoException).code).toBe("EBADF");
+      }
+      expect(after).not.toBe(ino);
     }
-    expect(after).not.toBe(ino);
     expect(held.open()).toBe(false);
     expect(gone).toBe(0);
     await vi.waitFor(() => expect(gone).toBe(1));
@@ -1629,7 +1656,7 @@ describe("main's own line, and the foreign peer", () => {
     await vi.waitFor(() => expect(second.open()).toBe(false));
     second.close();
     // and a path nothing listens at holds nothing
-    expect(await holdPagesSocketOpen(join(dirname(s.socketPath), "none.sock"))).toBeNull();
+    expect(await holdPagesSocketOpen(`${s.socketPath}.none`)).toBeNull();
   });
 
   it("is blind when the socket is answered by another process than the child, by one that does not say its pid, or main's own line goes unanswered", async () => {
@@ -1706,7 +1733,7 @@ describe("main's own line, and the foreign peer", () => {
   it("the real probe: answered is red, dropped is refused, held open is blind", async () => {
     const listen = (name: string, on: (socket: import("node:net").Socket) => void) =>
       new Promise<PagesSurroundings>((resolve, reject) => {
-        const s = root();
+        const s = transportRoot();
         const server = createServer(on);
         // a bind that fails is the row's failure at once, with its cause
         server.once("error", (error) => reject(new Error(`${name}: ${error.message}`)));
@@ -1734,7 +1761,7 @@ describe("main's own line, and the foreign peer", () => {
     expect(await verdict(drops)).toBe("ok");
     expect(await verdict(holds)).toBe("blind");
     // no socket there at all: the probe never connects, which is no refusal
-    expect(await verdict(root())).toBe("blind");
+    expect(await verdict(transportRoot())).toBe("blind");
   }, 20_000);
 });
 

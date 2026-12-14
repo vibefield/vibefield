@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import type {
   NativeDoorOpen,
   ObjectIntent,
@@ -17,6 +18,9 @@ import { type Answer, cleanupWorlds, NOTE, ordinaryWindow, world } from "./desk-
 // model as the words of its own tool result. Main is a fake here, as in the room's own rows.
 
 afterEach(cleanupWorlds);
+
+const STILLS_DIR =
+  process.platform === "win32" ? "C:\\Users\\u\\stills\\run-a" : "/Users/u/stills/run-a";
 
 const BROWSER: DeskKind = {
   kind: BROWSER_KIND,
@@ -84,7 +88,7 @@ function harness(opts: { pages?: boolean } = {}) {
         params,
       );
     },
-    stills: { folderFor: () => "/Users/u/stills/run-a", used: () => 0, holds: () => true },
+    stills: { folderFor: () => STILLS_DIR, used: () => 0, holds: () => true },
   };
   const plane = new ToolPlaneService({
     native: {
@@ -227,7 +231,7 @@ describe("EY-2: the pages room through the plane", () => {
       made: [{ surfaceId: SURFACE, url: "https://example.com/", by: "tab" }],
     }));
     const page = (await call(1, "browser_tab_new", {}))?.structuredContent?.page as string;
-    const path = "/Users/u/stills/run-a/still 1.png";
+    const path = join(STILLS_DIR, "still 1.png");
     next(() => ({
       status: "done",
       output: { success: true, data: {} },
@@ -236,10 +240,17 @@ describe("EY-2: the pages room through the plane", () => {
     const still = await call(2, "browser_screenshot", { page });
     expect(still?.isError).toBeUndefined();
     expect(still?.content?.[0]?.type).toBe("text");
-    expect(still?.content?.[0]?.text).toContain(path);
+    expect(JSON.parse(still?.content?.[0]?.text ?? "")).toEqual({
+      page,
+      file: path,
+      mime: "image/png",
+    });
     expect(still?.content?.[1]).toEqual({
       type: "resource_link",
-      uri: "file:///Users/u/stills/run-a/still%201.png",
+      uri:
+        process.platform === "win32"
+          ? "file:///C:/Users/u/stills/run-a/still%201.png"
+          : "file:///Users/u/stills/run-a/still%201.png",
       name: "still 1.png",
       mimeType: "image/png",
     });
@@ -261,14 +272,19 @@ describe("EY-2: the pages room through the plane", () => {
     }));
     const page = (await ask(2, "tools/call", { name: "browser_tab_new", arguments: {} }))
       ?.structuredContent?.page as string;
-    const path = "/Users/u/stills/run-a/still-1.png";
+    const path = join(STILLS_DIR, "still-1.png");
     next(() => ({
       status: "done",
       output: { success: true, data: {} },
       still: { path, mime: "image/png", width: 10, height: 10, bytes: 99 },
     }));
     const still = await ask(3, "tools/call", { name: "browser_screenshot", arguments: { page } });
-    expect(still?.content).toEqual([{ type: "text", text: expect.stringContaining(path) }]);
+    expect(still?.content).toEqual([{ type: "text", text: expect.any(String) }]);
+    expect(JSON.parse(still?.content?.[0]?.text ?? "")).toEqual({
+      page,
+      file: path,
+      mime: "image/png",
+    });
   });
 
   it("a plane given no pages room answers its rows unavailable", async () => {

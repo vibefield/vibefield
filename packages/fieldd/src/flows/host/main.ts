@@ -252,6 +252,14 @@ export function runFlowsHost(bundle: string): void {
   process.on("SIGUSR1", () => {
     // taken from the inspector, and nothing more: the run goes on
   });
+  // On Windows libuv restores system and user-profile variables even with an explicit
+  // spawn environment. Drop those startup defaults before a script's worker inherits them.
+  if (process.platform === "win32") {
+    for (const key of Object.keys(process.env)) {
+      if (key.toUpperCase() !== "PATH" && key.toUpperCase() !== "VF_SMOKE_RUN")
+        delete process.env[key];
+    }
+  }
   pipe = openPipe();
   if (pipe === undefined) {
     process.stderr.write(

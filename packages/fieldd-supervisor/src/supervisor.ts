@@ -561,9 +561,11 @@ export function createFielddSupervisor(opts: FielddSupervisorOptions): FielddSup
       const check = await checkChild(() => verifyChild.call(custody, pid), gap);
       // an attempt given up while it asked: nothing is written on a yes that came with or after the abort
       throwIfAborted(gap.signal);
-      // gone while it was asked about: there is nobody to refuse and nobody to write to, and its exit, with its own
-      // last words, is what the readiness wait reports
-      if (check === "left") return;
+      // A verifier can see ESRCH on Windows before libuv delivers the child's
+      // exit. Leave that diagnostic to the readiness wait, including stderr.
+      // No handoff is written to an exited or unverified child.
+      if (check === "left" || hasExited(proc)) return;
+      if (process.platform === "win32" && check === "refused" && !pidExists(pid)) return;
       if (check === "refused" || check === "over-budget") {
         // ONE sentence for both, and it says what is known: the child WAS NOT SHOWN to be ours. "Is not" would be a
         // finding nobody made when the asking ran out of time; `reason` is what tells the two apart

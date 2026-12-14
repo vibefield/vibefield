@@ -1,10 +1,11 @@
-import { chmodSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { OBJECT_REF_PATTERN } from "@vibefield/contracts";
 import type { LogFields, Logger } from "@vibefield/logging";
 import { afterEach, describe, expect, it } from "vitest";
 import { RecordSigner, UNREADABLE_WORDS } from "../src/signed-record";
 import { cleanupWorlds, DOC, world } from "./desk-fixtures";
+import { expectPrivatePath, exposeFile } from "./native-fs";
 
 // OB-3a — the desk's registry and grants: a ref is a name (OB-L1) and only the person's play grants; records are signed
 // per object, read once at boot, and a bad one is set aside and never served. Grants outlive the app (EY-D9 B).
@@ -60,8 +61,8 @@ describe("the registry (OB-3a, OB-L1)", () => {
     const ref = h.refOf("k1", "desk.note");
     h.desk.hand(ref, "run-a");
     const dir = join(h.root, "objects");
-    expect(statSync(dir).mode & 0o777).toBe(0o700);
-    for (const file of readdirSync(dir)) expect(statSync(join(dir, file)).mode & 0o777).toBe(0o600);
+    expectPrivatePath(dir, 0o700);
+    for (const file of readdirSync(dir)) expectPrivatePath(join(dir, file), 0o600);
     expect(JSON.parse(readFileSync(fileOf(h.root, ref), "utf8")).signature).toMatch(
       /^[0-9a-f]{64}$/,
     );
@@ -196,7 +197,7 @@ describe("the person's acts on who holds what (OB-L1, OB-D9)", () => {
   it("sets aside a record other users could read", () => {
     const h = world();
     const ref = h.refOf("k1");
-    chmodSync(fileOf(h.root, ref), 0o644);
+    exposeFile(fileOf(h.root, ref));
     expect(h.reopen().registry.get(ref)).toBeUndefined();
   });
 

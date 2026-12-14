@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +10,7 @@ import {
   readStill,
   type StillBytesRefusal,
 } from "../src/main/screenshot-still-bytes";
+import { plantLeafLink } from "./link-fixtures";
 
 // HN-D7 — a retained still's bytes, for the desk's print of a snapshot played onto it. The door
 // finds the still by name in the tool's ring (`resolveStill`: a lookup, never the disk), then
@@ -102,7 +103,7 @@ describe("a retained still's bytes (HN-D7)", () => {
     const other = join(planted.root, "other.png");
     writeFileSync(other, PNG);
     rmSync(planted.path);
-    symlinkSync(other, planted.path);
+    plantLeafLink(other, planted.path);
     expect(await planted.door(planted.sender, { name: "capture.png" })).toBeNull();
     expect(planted.refused).toEqual(["not-a-file"]);
 
@@ -165,7 +166,7 @@ describe("whether a still is still kept (HN-4)", () => {
     const other = join(planted.root, "other.png");
     writeFileSync(other, PNG);
     rmSync(planted.path);
-    symlinkSync(other, planted.path);
+    plantLeafLink(other, planted.path);
     expect(await planted.kept(planted.sender, { name: "capture.png" })).toBe(false);
     expect(planted.refused).toEqual(["not-a-file"]);
 

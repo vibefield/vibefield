@@ -1,10 +1,10 @@
 import {
   closeSync,
+  constants,
   fstatSync,
   fsyncSync,
   ftruncateSync,
   linkSync,
-  mkdirSync,
   openSync,
   readFileSync,
   renameSync,
@@ -28,7 +28,13 @@ import { createNoopLogger, durableRenameSync, type Logger } from "@vibefield/log
 import type { SystemAudit } from "./agent-runtime";
 import type { AuditMutation } from "./audit-service";
 import type { SessionBound } from "./run-entry";
-import { newerFormat, RecordSigner, type SetAsideWhy, setAsideFile } from "./signed-record";
+import {
+  ensureRecordDirectory,
+  newerFormat,
+  RecordSigner,
+  type SetAsideWhy,
+  setAsideFile,
+} from "./signed-record";
 
 // HR-V1 (2026-11-26) — THE MARKS RECORD's store (S14.1, S14.3): one signed, append-only JSONL file per user that says
 // which agent sessions ran in VibeField (marks) and which a clear took out (tombs). From it fieldd works out the
@@ -631,7 +637,8 @@ export class SessionMarks {
     if (kept.length > 0) {
       temp = `${this.#path}.${process.pid}-${Date.now()}.tmp`;
       try {
-        const fd = openSync(temp, "w", 0o600);
+        ensureRecordDirectory(dirname(temp));
+        const fd = openSync(temp, "wx", 0o600);
         try {
           writeAll(fd, Buffer.from(`${kept.join("\n")}\n`, "utf8"));
           this.#sync(fd);
@@ -788,8 +795,12 @@ export class SessionMarks {
       prev = mac;
     }
     const bytes = Buffer.from(text, "utf8");
-    mkdirSync(dirname(this.#path), { recursive: true, mode: 0o700 });
-    const fd = openSync(this.#path, "a", 0o600);
+    ensureRecordDirectory(dirname(this.#path));
+    // Windows append-only handles cannot truncate a torn tail or roll back a
+    // failed sync. Hold one writable handle and write at the checked tail on
+    // that same file, even if its name is replaced while the store is open.
+    const flags = process.platform === "win32" ? constants.O_WRONLY | constants.O_CREAT : "a";
+    const fd = openSync(this.#path, flags, 0o600);
     try {
       const size = fstatSync(fd).size;
       if (size < tail.bytes) throw new RecordShortened();
@@ -802,7 +813,7 @@ export class SessionMarks {
         );
       }
       try {
-        writeAll(fd, bytes);
+        writeAll(fd, bytes, process.platform === "win32" ? tail.bytes : null);
         this.#sync(fd);
       } catch (error) {
         // the lines are not durable: take them off again, so no later read folds what this call failed
@@ -914,7 +925,7 @@ function asideOf(path: string, why: SetAsideWhy): string {
 }
 
 /** Write every byte with one call, or throw: a short write is a line the disk did not take. */
-function writeAll(fd: number, bytes: Buffer): void {
-  const written = writeSync(fd, bytes);
+function writeAll(fd: number, bytes: Buffer, position: number | null = null): void {
+  const written = writeSync(fd, bytes, 0, bytes.length, position);
   if (written !== bytes.length) throw new Error("the disk took part of the marks record's lines");
 }

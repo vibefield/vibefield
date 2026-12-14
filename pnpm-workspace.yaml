@@ -10,6 +10,9 @@ packages:
   - "apps/*"
   - "services/*"
 patchedDependencies:
+  # Windows discovery needs native executable names. Absolute local skill
+  # directories can be linked and restored with unprivileged NTFS junctions.
+  "@vibefield/puppeteer-runtime@0.4.17": patches/@vibefield__puppeteer-runtime@0.4.17.patch
   # Resume each Swarm at its last drawn positions and avoid redundant physics and text work.
   # EL8 2026-11-24: carried to 0.4.13 by its key and file name alone. The sixteen published files it changes (all
   # under `dist/views/swarm`) are byte for byte the same in 0.4.11 and 0.4.13, and the one it adds

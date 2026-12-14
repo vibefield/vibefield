@@ -21,7 +21,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { stickerArtProblems } from "@vibefield/contracts";
 import { describe, expect, it } from "vitest";
 
@@ -39,7 +39,7 @@ const AUTHORING =
   /^(vitest(\/config)?|node:[a-z/_]+|@vibefield\/plugin-build(\/wgsl)?|@vibefield\/plugin-sdk\/testing)$/;
 /** The one widening, to the one file that needs it (package-relative path → the specifier it may name). */
 const WIDENED: Readonly<Record<string, string>> = {
-  "scripts/make-face-words.ts": "@napi-rs/canvas",
+  [join("scripts", "make-face-words.ts")]: "@napi-rs/canvas",
 };
 
 function walk(dir: string): string[] {
@@ -102,7 +102,7 @@ function imagesIn(pkg: string): string[] {
       : [];
   return all(pkg)
     .filter((f) => /\.(png|jpe?g|gif|webp|heic|pdf|svg)$/i.test(f))
-    .map((f) => relative(pkg, f))
+    .map((f) => relative(pkg, f).split(sep).join("/"))
     .sort();
 }
 
@@ -131,7 +131,7 @@ describe("the phone reaches ICE through the SDK's doors alone (K-L1)", () => {
         .filter((f) =>
           specifiersOf(readFileSync(f, "utf8")).includes("@vibefield/plugin-sdk/ui-dom"),
         )
-        .map((f) => relative(PKG, f)),
+        .map((f) => relative(PKG, f).split(sep).join("/")),
     ).toEqual(["src/setup-view.ts"]);
     expect(named.filter((s) => s.endsWith(".wgsl")).sort()).toEqual([
       "./phone-pass.wgsl",

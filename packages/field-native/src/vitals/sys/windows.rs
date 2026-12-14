@@ -133,6 +133,12 @@ impl Reader {
         self.names.get(&pid).cloned()
     }
 
+    pub(crate) fn parent(&self, pid: u32) -> Option<u32> {
+        self.children
+            .iter()
+            .find_map(|(parent, children)| children.contains(&pid).then_some(*parent))
+    }
+
     pub fn children(&mut self, pid: u32) -> Vec<u32> {
         self.children.get(&pid).cloned().unwrap_or_default()
     }

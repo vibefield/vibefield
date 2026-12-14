@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { chmodSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import {
   AGENT_SESSION_RECORD_FORMAT,
@@ -29,6 +29,7 @@ import type {
 import type { AgentSessionInfo } from "@vibefield/puppeteer-runtime";
 import { isTypedRun, SPAWNED_BY_SHELL } from "./agent-typed-run";
 import {
+  ensureRecordDirectory,
   RecordSigner,
   recordsUnreadable,
   type SetAsideWhy,
@@ -149,7 +150,7 @@ export class SessionRecordStore {
    * run whose record a newer VibeField wrote is refused, never written over. */
   write(record: AgentSessionRecord): void {
     this.#guard.writable(record.runtimeRunId);
-    mkdirSync(this.opts.dir, { recursive: true, mode: 0o700 });
+    ensureRecordDirectory(this.opts.dir);
     ownerOnly(this.opts.dir, 0o700);
     const { signature: _previous, ...unsigned } = record;
     const signed: AgentSessionRecord = { ...unsigned, signature: this.#signer.sign(unsigned) };

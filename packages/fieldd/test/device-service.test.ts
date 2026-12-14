@@ -3,16 +3,9 @@
 // device.list over the product WS with the scope gate, peer slices fused from
 // the store stream, the tolerant malformed-slice drop, device.subscribe
 // streaming, meshless identity stability across a restart, and device.get.
+
 import { EventEmitter } from "node:events";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -39,6 +32,7 @@ import { SettingsDocService } from "../src/settings-doc";
 import { MockMgmtServer } from "../src/testing/mock-mgmt";
 import { CLAUDE, fixtureRoutes, freshFloor, ZSH } from "./inventory-age-fixture";
 import { productPathSecret } from "./link-fixture";
+import { expectPrivatePath, privateTempDir } from "./native-fs";
 import { nativeEndpoint } from "./native-harness";
 import { desktopSlice } from "./peer-roster";
 import { helloAs, until, WsRpc } from "./ws-rpc";
@@ -63,7 +57,7 @@ async function startMock(dataDir: string): Promise<MockMgmtServer> {
 }
 
 function makeDataDir(): string {
-  const dataDir = mkdtempSync(join(tmpdir(), "vf-dev-"));
+  const dataDir = privateTempDir(join(tmpdir(), "vf-dev-"));
   cleanup.push(() => rmSync(dataDir, { recursive: true, force: true }));
   return dataDir;
 }
@@ -978,7 +972,7 @@ describe("TS-3b — this device's own name (P9, TS-D17 A)", () => {
     // kept on this device, 0600, in the shape the boot reads back
     const file = DeviceNameFile.parse(JSON.parse(readFileSync(namePath(dataDir), "utf8")));
     expect(file.name).toBe("Studio");
-    expect(statSync(namePath(dataDir)).mode & 0o777).toBe(0o600);
+    expectPrivatePath(namePath(dataDir), 0o600);
     // republished: every roster moves on the next delta
     await until(
       () => mock.storeWrites.some((w) => (w as Record<string, unknown>)["name"] === "Studio"),

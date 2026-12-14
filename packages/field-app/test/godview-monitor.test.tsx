@@ -989,8 +989,8 @@ describe("the monitor stage", () => {
       ...stylesheets(join(process.cwd(), "src")),
       ...stylesheets(join(process.cwd(), "../design-kit/src")),
     ];
-    expect(sheets.some((path) => path.endsWith("godview/godview.css"))).toBe(true);
-    expect(sheets.some((path) => path.endsWith("design-kit/src/tokens.css"))).toBe(true);
+    expect(sheets).toContain(join(process.cwd(), "src/godview/godview.css"));
+    expect(sheets).toContain(join(process.cwd(), "../design-kit/src/tokens.css"));
     for (const path of sheets) {
       const css = readFileSync(path, "utf8");
       for (const name of [
