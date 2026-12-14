@@ -1,7 +1,9 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { AgentProfileDraftsFile, emptyAgentProfileDrafts } from "@vibefield/contracts";
 import { createNoopLogger, durableRenameSync, type Logger } from "@vibefield/logging";
+import { ensureRecordDirectory } from "./signed-record";
 
 // The profiles Add a profile… made and no sign-in has kept yet (track AO, AO-5a;
 // AO-D14, ruled (a) by James 2026-10-27). A profile is made as its first sign-in
@@ -63,9 +65,9 @@ export class ProfileDraftsStore {
 
   private commit(): void {
     const bytes = `${JSON.stringify(this.record, null, 2)}\n`;
-    mkdirSync(dirname(this.opts.path), { recursive: true, mode: 0o700 });
-    const tmp = `${this.opts.path}.${process.pid}.tmp`;
-    writeFileSync(tmp, bytes, { mode: 0o600 });
+    ensureRecordDirectory(dirname(this.opts.path));
+    const tmp = `${this.opts.path}.${randomBytes(8).toString("hex")}.tmp`;
+    writeFileSync(tmp, bytes, { mode: 0o600, flag: "wx" });
     durableRenameSync(tmp, this.opts.path);
   }
 

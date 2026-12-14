@@ -1,7 +1,6 @@
 import { randomBytes } from "node:crypto";
 import {
   chmodSync,
-  mkdirSync,
   readdirSync,
   readFileSync,
   renameSync,
@@ -29,6 +28,7 @@ import type { CrashNote } from "./crash-note";
 import type { FloorExit } from "./floor-exit";
 import { RpcCallError } from "./native-link";
 import type { ProductApi } from "./product-api";
+import { ensureRecordDirectory } from "./signed-record";
 import type { VitalsIncidentsPort, VitalsKept } from "./vitals-service";
 
 // VT-4b (track VT, 2026-11-24; VT-D11 A, DESIGN.md §8 "Vitals", Incidents) — THE INCIDENT KEEPER. VT-4a made every
@@ -163,7 +163,7 @@ export class VitalsIncidents implements VitalsIncidentsPort {
     const dir = this.options.dir;
     let names: string[];
     try {
-      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      ensureRecordDirectory(dir);
       names = readdirSync(dir);
     } catch (error) {
       this.options.logger.warn(
@@ -222,10 +222,10 @@ export class VitalsIncidents implements VitalsIncidentsPort {
   /** Written whole: a temporary file, 0600, renamed over the incident's own. */
   private write(incident: VitalsIncidentV1): boolean {
     const path = this.pathOf(incident.id);
-    const partial = join(this.options.dir, `.${incident.id}.${process.pid}.tmp`);
+    const partial = join(this.options.dir, `.${incident.id}.${randomBytes(8).toString("hex")}.tmp`);
     try {
-      mkdirSync(this.options.dir, { recursive: true, mode: 0o700 });
-      writeFileSync(partial, JSON.stringify(incident), { mode: 0o600 });
+      ensureRecordDirectory(this.options.dir);
+      writeFileSync(partial, JSON.stringify(incident), { mode: 0o600, flag: "wx" });
       chmodSync(partial, 0o600);
       renameSync(partial, path);
       return true;
@@ -281,7 +281,7 @@ export class VitalsIncidents implements VitalsIncidentsPort {
     }
   }
 
-  /** Keep a new incident. Null when nothing was kept: a terminal's process, the recorder off, or fieldd stopping. */
+  /** Null if the incident is excluded, outside retention, or the recorder cannot take it. */
   raise(raise: IncidentRaise): string | null {
     if (this.stopped || raise.subject.group === "agents") return null;
     const recorder = this.recorder;
@@ -318,6 +318,12 @@ export class VitalsIncidents implements VitalsIncidentsPort {
     this.write(incident);
     this.list = [summaryOf(incident), ...this.list].sort((a, b) => b.at - a.at);
     this.prune();
+    // A delayed report may already be outside the retention window. Never
+    // acknowledge an incident with an id that the caller cannot read back.
+    if (!this.list.some((summary) => summary.id === incident.id)) {
+      this.say(); // pruning may also have expired earlier incidents
+      return null;
+    }
     this.options.logger.info("fieldd.vitals.incident_kept", "An incident was kept", {
       id: incident.id,
       kind: incident.kind,

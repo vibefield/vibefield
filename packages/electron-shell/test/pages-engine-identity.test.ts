@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -14,6 +14,7 @@ import {
   teamRequirement,
 } from "../src/main/pages/broker/engine-identity";
 import { memberDigest } from "../src/main/updates/code-directory.mjs";
+import { plantLeafLink } from "./link-fixtures";
 import { machO, type Signing } from "./updates/macho-fixture";
 
 // EY-1 (2026-11-19): the page engine runs only as the record's pin, by its bytes in development and
@@ -118,7 +119,7 @@ describe("development: the record's bytes", () => {
   it("refuses a link and a folder: never followed, never run", async () => {
     const run = fakeRun();
     const link = join(folder(), "agent-browser");
-    symlinkSync(engine(), link);
+    plantLeafLink(engine(), link);
     expect(await checkDevEngine(link, deps(run))).toEqual({ ok: false, reason: "not-regular" });
     const dir = join(folder(), "agent-browser");
     mkdirSync(dir);
@@ -241,7 +242,7 @@ describe("a package: a staged engine the record names, by its CodeDirectory (ite
   it("refuses a link and a folder before the record is read: never followed, never run", async () => {
     const { path, cdhash } = signedEngine();
     const link = join(folder(), "agent-browser");
-    symlinkSync(path, link);
+    plantLeafLink(path, link);
     const dir = join(folder(), "agent-browser");
     mkdirSync(dir);
     const run = fakeRun();

@@ -20,7 +20,6 @@ import {
   readFileSync,
   readlinkSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -75,14 +74,14 @@ import { bootstrap, type FielddDaemon } from "../src/index";
 import type { SecretStore } from "../src/plugin-settings";
 import { MockMgmtServer } from "../src/testing/mock-mgmt";
 import { catalogWith } from "./agent-catalog-fixture";
-import { fakeClaudeEnvNames, installFakeClaude } from "./fake-claude";
+import { fakeClaudeEnvNames, fakeClaudePath, installFakeClaude } from "./fake-claude";
+import { expectPrivatePath, privateTempDir } from "./native-fs";
 import { nativeEndpoint } from "./native-harness";
 import { watchZeroStoreExit } from "./real-rosettad";
 import { helloAs, until, WsRpc } from "./ws-rpc";
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "fixtures");
 const FAKE_ROSETTAD = join(FIXTURES, "fake-rosettad.mjs");
-const FAKE_CLAUDE = join(FIXTURES, "fake-claude");
 const fakeSpawner = (mode: string, env: Record<string, string> = {}): typeof spawn =>
   ((_bin: string, args: readonly string[], options: object) =>
     spawn(process.execPath, [FAKE_ROSETTAD, ...args], {
@@ -128,7 +127,7 @@ function pinClaude(bin: string): void {
   // a machine with a brew codex would otherwise have it run against the
   // developer's own ~/.codex. A path that does not exist fails that read fast.
   const pins: Record<string, string> = {
-    PUPPETEER_CLAUDE_BIN: join(bin, "claude"),
+    PUPPETEER_CLAUDE_BIN: fakeClaudePath(bin),
     PUPPETEER_CODEX_BIN: join(bin, "no-real-codex"),
   };
   for (const [name, value] of Object.entries(pins)) {
@@ -162,8 +161,14 @@ async function setup(
     /** AR-S4d: the keychain the daemon keeps values in (default: a map — never the machine's) */
     secretStore?: SecretStore;
   } = {},
-): Promise<{ root: string; dataDir: string; bin: string; daemon: FielddDaemon }> {
-  const root = mkdtempSync(join(tmpdir(), "vf-agents-"));
+): Promise<{
+  root: string;
+  dataDir: string;
+  bin: string;
+  daemon: FielddDaemon;
+  mock: MockMgmtServer;
+}> {
+  const root = privateTempDir(join(tmpdir(), "vf-agents-"));
   cleanup.push(() => rmSync(root, { recursive: true, force: true }));
   const dataDir = join(root, ...LAYOUT.USERS_DIR, "1");
   mkdirSync(join(dataDir, "native", "run"), { recursive: true });
@@ -199,7 +204,7 @@ async function setup(
     secretStore: config.secretStore ?? memoryKeychain().store,
   });
   cleanup.push(() => daemon.stop().catch(() => undefined));
-  return { root, dataDir, bin, daemon };
+  return { root, dataDir, bin, daemon, mock };
 }
 
 /** A keychain in a map, so no test here ever writes the machine's. */
@@ -264,7 +269,6 @@ function writeRecord(dataDir: string, record: IndexEnrollmentRecord): void {
 }
 const readDistribution = (root: string): AgentDistributionRecord =>
   JSON.parse(readFileSync(join(root, ...LAYOUT.MACHINE_DISTRIBUTION_FILE), "utf8"));
-const mode = (path: string) => statSync(path).mode & 0o777;
 
 /** every audit line under the user root, concatenated (the ledgers are JSONL) */
 function auditText(dataDir: string): string {
@@ -335,7 +339,7 @@ describe("personas (AR-2) — the persona path against the scripted rosettad", (
     })) as AgentsProfileSetsSetResult;
     expect(set).toMatchObject({ id: "work", kind: "managed", label: "Work", default: false });
     const folder = join(dataDir, ...LAYOUT.AGENT_PROFILE_SETS_DIR, "work");
-    expect(mode(folder)).toBe(0o700);
+    expectPrivatePath(folder, 0o700);
     const created = (await win.call("agents.profiles.create", {
       set: "work",
       provider: "claude",
@@ -358,13 +362,13 @@ describe("personas (AR-2) — the persona path against the scripted rosettad", (
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatch(/^claude-[0-9a-f]{8}$/);
     const root = join(folder, entries[0] as string);
-    expect(mode(root)).toBe(0o700);
+    expectPrivatePath(root, 0o700);
     // nothing is allocated under the AR-1 roots directory any more
     expect(existsSync(join(dataDir, ...LAYOUT.AGENT_ROOTS_DIR))).toBe(false);
     // the registry: puppeteer's schema (version 2 — the sets beside the
     // sign-ins), fieldd's custody
     const registryPath = join(dataDir, ...LAYOUT.AGENT_PROFILES_FILE);
-    expect(mode(registryPath)).toBe(0o600);
+    expectPrivatePath(registryPath, 0o600);
     const registry = JSON.parse(readFileSync(registryPath, "utf8"));
     expect(registry).toMatchObject({
       version: 2,
@@ -629,7 +633,7 @@ describe("Agent Profiles (AR-S2) — puppeteer's profile sets, one folder each u
       ["native", "native", true],
     ]);
     const native = listed.sets[0]!;
-    expect(native.label).toBe("This Mac");
+    expect(native.label).toBe(process.platform === "darwin" ? "This Mac" : "This computer");
     expect(native).not.toHaveProperty("folder");
     const claude = native.personas.find((p) => p.provider === "claude");
     // each agent's own folder, printed for a person to read
@@ -1549,7 +1553,7 @@ describe("Extensions (AR-S4b) — each Agent Profile's lens over its agents' own
       name: "changelog-writer",
       description: "Writes the changelog entry",
     });
-    expect(plan.offers.claude?.act?.runs).toContain(`${library}/changelog-writer`);
+    expect(plan.offers.claude?.act?.runs).toContain(join(library, "changelog-writer"));
     expect(existsSync(join(library, "changelog-writer"))).toBe(false);
 
     const result = AgentsExtensionsAddSkillResult.parse(
@@ -1632,7 +1636,7 @@ describe("distribution (AR-2) — native evidence in, the one machine-scope reco
     const { installs } = (await win.call("agents.installs", {
       provider: "claude",
     })) as AgentsInstallsResult;
-    const fake = installs.find((i) => i.executable === join(bin, "claude"));
+    const fake = installs.find((i) => i.executable === fakeClaudePath(bin));
     expect(fake).toMatchObject({
       provider: "claude",
       version: "2.1.0",
@@ -1643,7 +1647,7 @@ describe("distribution (AR-2) — native evidence in, the one machine-scope reco
     // nothing of the developer's PATH leaked in: every claude install is the fake
     expect(installs.filter((i) => i.provider === "claude")).toHaveLength(1);
     const all = (await win.call("agents.installs", {})) as AgentsInstallsResult;
-    expect(all.installs.some((i) => i.executable === join(bin, "claude"))).toBe(true);
+    expect(all.installs.some((i) => i.executable === fakeClaudePath(bin))).toBe(true);
 
     const denied = await window(daemon, ["agent.spawn"], "d1b");
     expect((await denied.callErr("agents.installs", {})).data?.kind).toBe("FORBIDDEN_SCOPE");
@@ -1653,16 +1657,16 @@ describe("distribution (AR-2) — native evidence in, the one machine-scope reco
     const { bin, daemon } = await setup();
     await ready(daemon);
     // where Claude's installer leaves it (`~/.local/bin`), under the home the daemon chose
-    const installed = join(bin, ".local", "bin", "claude");
+    const installed = fakeClaudePath(join(bin, ".local", "bin"));
     mkdirSync(dirname(installed), { recursive: true });
-    copyFileSync(FAKE_CLAUDE, installed);
+    copyFileSync(fakeClaudePath(bin), installed);
     const win = await window(daemon, ["agents.manage"], "d1c");
     const { installs } = (await win.call("agents.installs", {
       provider: "claude",
       refresh: true,
     })) as AgentsInstallsResult;
     expect(installs.find((i) => i.executable === installed)).toMatchObject({ active: false });
-    expect(installs.find((i) => i.executable === join(bin, "claude"))).toMatchObject({
+    expect(installs.find((i) => i.executable === fakeClaudePath(bin))).toMatchObject({
       active: true,
     });
     // the stub and its installed twin, and no claude of the developer's ~/.local/bin
@@ -1673,7 +1677,7 @@ describe("distribution (AR-2) — native evidence in, the one machine-scope reco
     const { root, bin, dataDir, daemon } = await setup();
     await ready(daemon);
     const win = await window(daemon, ["agents.manage"], "d2");
-    const executable = join(bin, "claude");
+    const executable = fakeClaudePath(bin);
     const result = (await win.call("agents.setActive", {
       provider: "claude",
       executable,
@@ -1681,7 +1685,7 @@ describe("distribution (AR-2) — native evidence in, the one machine-scope reco
     expect(result.changed).toBe(true);
     expect(result.installs.find((i) => i.executable === executable)?.active).toBe(true);
     const path = join(root, ...LAYOUT.MACHINE_DISTRIBUTION_FILE);
-    expect(mode(path)).toBe(0o600);
+    expectPrivatePath(path, 0o600);
     expect(readDistribution(root)).toMatchObject({
       format: 1,
       providers: { claude: { activeExecutable: executable } },
@@ -1713,9 +1717,9 @@ describe("distribution (AR-2) — native evidence in, the one machine-scope reco
     const { installs } = (await win.call("agents.installs", {
       provider: "claude",
     })) as AgentsInstallsResult;
-    expect(installs.some((i) => i.executable === join(bin, "claude"))).toBe(true);
+    expect(installs.some((i) => i.executable === fakeClaudePath(bin))).toBe(true);
     for (const [method, params] of [
-      ["agents.setActive", { provider: "claude", executable: join(bin, "claude") }],
+      ["agents.setActive", { provider: "claude", executable: fakeClaudePath(bin) }],
       ["agents.update", { provider: "claude" }],
     ] as const) {
       const err = await win.callErr(method, params);
@@ -1740,7 +1744,7 @@ describe("distribution (AR-2) — native evidence in, the one machine-scope reco
     const updates = join(root, ...LAYOUT.MACHINE_UPDATES_DIR);
     const transcripts = readdirSync(updates);
     expect(transcripts).toHaveLength(1);
-    expect(mode(join(updates, transcripts[0] as string))).toBe(0o600);
+    expectPrivatePath(join(updates, transcripts[0] as string), 0o600);
     expect(readFileSync(join(updates, transcripts[0] as string), "utf8")).toContain(
       "nothing to update",
     );
@@ -1792,10 +1796,10 @@ describe("distribution (AR-2) — native evidence in, the one machine-scope reco
     const { installs } = (await win.call("agents.installs", {
       provider: "claude",
     })) as AgentsInstallsResult;
-    const fake = installs.find((i) => i.executable === join(bin, "claude"));
+    const fake = installs.find((i) => i.executable === fakeClaudePath(bin));
     expect(fake?.update).toEqual({
       kind: "native-self-update",
-      command: [join(bin, "claude"), "update"],
+      command: [fakeClaudePath(bin), "update"],
     });
     // the adapter's line for the install, whichever the machine's settings name
     expect(["stable", "preview"]).toContain(fake?.releaseChannel);
@@ -1804,7 +1808,7 @@ describe("distribution (AR-2) — native evidence in, the one machine-scope reco
       provider: "claude",
       refresh: true,
     })) as AgentsInstallsResult;
-    expect(reread.installs.some((i) => i.executable === join(bin, "claude"))).toBe(true);
+    expect(reread.installs.some((i) => i.executable === fakeClaudePath(bin))).toBe(true);
     expect(
       (await win.callErr("agents.installs", { provider: "claude", refresh: "yes" })).data?.kind,
     ).toBe("PRECONDITION_FAILED");
@@ -1895,7 +1899,7 @@ describe("distribution (AR-2) — native evidence in, the one machine-scope reco
     expect(missing.data?.kind).toBe("NOT_FOUND");
     const unattached = await win.callErr("agents.reveal", {
       provider: "claude",
-      executable: join(bin, "claude"),
+      executable: fakeClaudePath(bin),
     });
     expect(unattached.data?.kind).toBe("UNAVAILABLE");
     expect(unattached.data?.details).toMatchObject({
@@ -2319,6 +2323,7 @@ describe("the catalog (AC-3) — the doors answer from the table, the roll call 
     expect(persona.runtimeId).toBeUndefined();
     expect(recordView(first.daemon).runtimes).toEqual([]);
     await first.daemon.stop();
+    await first.mock.stop();
     // the scenario AC-D8 is for: a record an earlier daemon (one that
     // registered the kind) wrote, and a binary under it that does not
     const ghostRoot = join(first.dataDir, ...LAYOUT.AGENT_ROOTS_DIR, "hermes", "ghost-root");

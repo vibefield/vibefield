@@ -238,8 +238,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
+import { Socket } from "node:net";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join, relative, sep, win32 } from "node:path";
 import { verifyGrant } from "@vibefield/rosetta-protocol/grants";
 import { PROTOCOL_VERSION } from "@vibefield/rosetta-protocol/protocol-version";
 
@@ -283,7 +284,13 @@ const sayThenExit = async (words, code) => {
       process.platform === "win32"
         ? [process.execPath, ["-e", LATE_NODE, String(lateStderrMs), words]]
         : ["/bin/sh", ["-c", LATE_SH, "late", String(lateStderrMs / 1000), words]];
-    const helper = spawn(command, helperArgs, { stdio: ["pipe", "pipe", "inherit"] });
+    const helper = spawn(command, helperArgs, {
+      stdio: ["pipe", "pipe", "inherit"],
+      // A Windows child in Node's job is terminated when its parent exits.
+      // This writer must survive that exit to exercise the real pipe drain.
+      detached: process.platform === "win32",
+      windowsHide: true,
+    });
     await new Promise((resolve) => {
       helper.stdout.once("data", resolve);
       helper.once("error", resolve);
@@ -513,6 +520,10 @@ const KNOWN = new Set([
 // HR-V2 — format 2's reading (the header): rosetta's checks, in its order and its words (rosettad stores/spec.rs)
 const KINDS_2 = new Set([...KNOWN, "antigravity", "hermes"]);
 const home = flag("--home") ?? homedir();
+// Shared fixtures use POSIX absolute paths. Windows integration cases also
+// exercise drive-qualified paths passed to the native daemon.
+const absoluteRoot = (p) =>
+  p.startsWith("/") || (process.platform === "win32" && win32.isAbsolute(p) && /^[a-z]:/i.test(p));
 /** HR-V2 (mend of 2026-11-27) — each kind's own root as rosetta's layouts spell it (each adapter's `spec.rs`,
  * `doc().data_root`), and the fake's `scripted`: the `~` form a source with no root prints and lists */
 const LAYOUTS = {
@@ -625,7 +636,7 @@ const filterOf = (filter, clause) => {
   if (projects.length > 4096)
     return { reason: `${clause}.projects: ${projects.length} projects in one list; at most 4096` };
   const project = projects.findIndex(
-    (p) => typeof p !== "string" || !p.startsWith("/") || p.includes("\0"),
+    (p) => typeof p !== "string" || !absoluteRoot(p) || p.includes("\0"),
   );
   if (project !== -1)
     return { reason: `${clause}.projects[${project}]: a project is an absolute path` };
@@ -682,7 +693,7 @@ const readRecord = (parsed, path) => {
       const shown = root ?? (known ? tildeOf(kind) : "");
       const where = `${storeAt(store.name)} source #${i + 1} (kind ${JSON.stringify(kind)}, root ${JSON.stringify(shown)})`;
       if (!known) return refuse(where, "unknown agent kind");
-      if (root !== undefined && !root.startsWith("/"))
+      if (root !== undefined && !absoluteRoot(root))
         return refuse(where, "root must be an absolute path (`~` forms are refused)");
       const own = ownOf(kind);
       if (root !== undefined && nests(root, own))
@@ -1080,7 +1091,8 @@ const answerExport = (res, sessionId, publicationId, body) => {
     apiError(res, 400, "bad_request", "expected a JSON {into}");
     return;
   }
-  if (typeof into !== "string" || !into.startsWith(`${exportRoot}/`)) {
+  const child = typeof into === "string" && isAbsolute(into) ? relative(exportRoot, into) : "";
+  if (!child || child === ".." || child.startsWith(`..${sep}`) || isAbsolute(child)) {
     apiError(res, 400, "bad_request", "the export directory must be inside the root");
     return;
   }
@@ -1095,7 +1107,7 @@ const answerExport = (res, sessionId, publicationId, body) => {
   }
   const bytes = script.content[publicationId] ?? "<!doctype html><title>exported</title>";
   mkdirSync(into, { recursive: true, mode: 0o700 });
-  writeFileSync(`${into}/index.html`, bytes);
+  writeFileSync(join(into, "index.html"), bytes);
   res.setHeader("x-rosetta-protocol-version", String(protocol));
   res.setHeader("content-type", "application/json");
   res.end(
@@ -1155,7 +1167,19 @@ const rootsNewestFirst = (rows) =>
       return at(b) - at(a) || String(a.id).localeCompare(String(b.id));
     });
 
+// Windows has no catchable SIGINT from ChildProcess.kill(). The supervisor
+// gives serve a private stdin pipe, closed for shutdown. Some scripted launchers
+// supply their own environment, so recognize the pipe even there.
+function onStop(stop) {
+  process.on("SIGINT", stop);
+  if (process.platform === "win32" && process.stdin instanceof Socket && !process.stdin.isTTY) {
+    process.stdin.once("end", stop);
+    process.stdin.resume();
+  }
+}
+
 if (mode === "silent") {
+  onStop(() => process.exit(0));
   setInterval(() => {}, 1_000);
 } else {
   // a real loopback HTTP listener, so the origin is a port the OS actually
@@ -2225,7 +2249,7 @@ if (mode === "silent") {
     const cleanup = () => {
       if (announce !== null) rmSync(announce, { force: true });
     };
-    process.on("SIGINT", () => {
+    onStop(() => {
       cleanup();
       process.exit(0);
     });

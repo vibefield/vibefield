@@ -21,6 +21,7 @@ import { createRequire } from "node:module";
 import { constants } from "node:os";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { cargoBinaries } from "../../../scripts/cargo-target.mjs";
 import {
   aliasParentEnv,
   makeRunAliasParent,
@@ -31,6 +32,9 @@ import { mintSmokeHome } from "./smoke-profile.mjs";
 
 const desktopRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const electronPath = createRequire(import.meta.url)("electron");
+const nativeBin =
+  process.env.FIELDD_NATIVE_BIN ??
+  cargoBinaries(resolve(desktopRoot, "../.."), "debug", ["field-native"])[0].path;
 const home = mintSmokeHome();
 const mark = basename(home.dir);
 const keepRoot = process.env["VF_SMOKE_KEEP_ROOT"] === "1";
@@ -39,7 +43,12 @@ const aliasParent = makeRunAliasParent();
 
 const child = spawn(electronPath, [desktopRoot, home.arg, ...process.argv.slice(2)], {
   cwd: desktopRoot,
-  env: { ...process.env, ...aliasParentEnv(aliasParent), [SMOKE_RUN_ENV]: mark },
+  env: {
+    ...process.env,
+    ...aliasParentEnv(aliasParent),
+    FIELDD_NATIVE_BIN: nativeBin,
+    [SMOKE_RUN_ENV]: mark,
+  },
   stdio: "inherit",
 });
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {

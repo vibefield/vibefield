@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { homedir, userInfo } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join } from "node:path/posix";
 
 // The user's shell and home, which only main can read (GT-D10).
 //

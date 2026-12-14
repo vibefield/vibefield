@@ -1,6 +1,7 @@
 // MeshUnit (C1) lifecycle honesty — no tailnet, no network, no env mutation:
 // configs are constructed directly so tests stay parallel-safe.
 use field_native::{bootstrap, config::NativeConfig};
+#[cfg(unix)]
 use std::sync::Arc;
 
 fn unit<'a>(h: &'a serde_json::Value, name: &str) -> &'a serde_json::Value {

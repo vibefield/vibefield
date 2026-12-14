@@ -309,8 +309,8 @@ export function rosettadHealthOf(state: RosettadState): RosettadHealth {
  * floor respawns. */
 export const ROSETTAD_SUPERVISION = {
   STARTUP_TIMEOUT_MS: 8_000,
-  /** SIGINT → this much patience → SIGKILL. rosettad's Drop guard removes its
-   * announce file on a clean SIGINT exit; a SIGKILL leaves it for the reaper
+  /** Graceful stop → this much patience → SIGKILL. rosettad's Drop guard removes its
+   * announce file on a clean exit. A SIGKILL leaves it for the reaper
    * (the next launch's orphan pass). */
   SHUTDOWN_TIMEOUT_MS: 10_000,
   /** SIGKILL → this much patience → the generation is given up on (a process
@@ -558,6 +558,7 @@ export class RosettadSupervisor extends EventEmitter {
   private readonly t: RosettadTimings;
   private readonly logger: Logger;
   private readonly spawnProcess: typeof nodeSpawn;
+  private readonly stopOnEof: boolean;
   /** AR-8b — `--allow-origin`'s values, filtered once */
   private readonly allowOrigins: readonly string[];
   /** AR-8b — the READY generation's credentials: set with its origin, cleared
@@ -569,6 +570,8 @@ export class RosettadSupervisor extends EventEmitter {
     this.t = { ...ROSETTAD_SUPERVISION, ...opts.timings };
     this.logger = opts.logger ?? createNoopLogger();
     this.spawnProcess = opts.spawnProcess ?? nodeSpawn;
+    // A wrapper around spawn must receive the same Windows shutdown contract.
+    this.stopOnEof = process.platform === "win32";
     this.allowOrigins = rosettadAllowOrigins(opts.allowOrigins ?? []);
     const dropped = (opts.allowOrigins ?? []).filter(
       (origin) => !this.allowOrigins.includes(origin.trim().toLowerCase()),
@@ -1078,7 +1081,14 @@ export class RosettadSupervisor extends EventEmitter {
       generation.killTimer.unref?.();
     }, this.t.SHUTDOWN_TIMEOUT_MS);
     generation.killTimer.unref?.();
-    this.signal(generation, "SIGINT");
+    // Windows terminates the process immediately on SIGINT. EOF lets the
+    // daemon finish its commit and remove its own announcement. The same
+    // deadline above still bounds an old or unresponsive child.
+    if (this.stopOnEof && generation.proc.stdin) {
+      generation.proc.stdin.end();
+    } else {
+      this.signal(generation, "SIGINT");
+    }
     return generation.exit;
   }
 
@@ -1264,8 +1274,10 @@ export class RosettadSupervisor extends EventEmitter {
     try {
       this.verifyStorage();
       proc = this.spawnProcess(this.opts.bin, args, {
-        env: this.temporaryEnvironment(),
-        stdio: ["ignore", "pipe", "pipe"],
+        env: this.stopOnEof
+          ? { ...this.temporaryEnvironment(), ROSETTAD_STOP_ON_STDIN_EOF: "1" }
+          : this.temporaryEnvironment(),
+        stdio: [this.stopOnEof ? "pipe" : "ignore", "pipe", "pipe"],
         // WIN-3 — a background daemon never flashes a console window.
         windowsHide: true,
       });
@@ -1274,6 +1286,8 @@ export class RosettadSupervisor extends EventEmitter {
       this.publish({ phase: "failed", detail: `rosettad could not be spawned: ${String(error)}` });
       return null;
     }
+    // The child can exit before teardown. Its exit event remains authoritative.
+    proc.stdin?.on("error", () => undefined);
     this.generations += 1;
     let settle!: (origin: string | null) => void;
     let resolveExit!: () => void;

@@ -1,5 +1,4 @@
 import {
-  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -7,7 +6,6 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,6 +15,7 @@ import type { LogFields, Logger } from "@vibefield/logging";
 import { afterEach, describe, expect, it } from "vitest";
 import { RecordSigner } from "../src/signed-record";
 import { SparkKeptStore } from "../src/tool-plane/spark-kept";
+import { expectPrivatePath, exposeFile } from "./native-fs";
 
 // Item 159 (step0-items-158-159.md §4; TH0-Q11 (b)) — the spark's kept record: one signed file in each spark's own
 // folder under LAYOUT.SPARK_FILES_DIR, 0600 in 0700, its key its own; an update re-reads first, so a section another
@@ -74,10 +73,10 @@ describe("the spark's kept record (item 159)", () => {
     const kept = h.store.update(VELA, (record) => ({ ...record, watches: ["run-ada"] }));
     expect(kept).toMatchObject({ format: SPARK_KEPT_FORMAT, spark: VELA, watches: ["run-ada"] });
     expect(existsSync(h.file(VELA))).toBe(true);
-    expect(statSync(h.dir).mode & 0o777).toBe(0o700);
-    expect(statSync(join(h.dir, VELA)).mode & 0o777).toBe(0o700);
-    expect(statSync(h.file(VELA)).mode & 0o777).toBe(0o600);
-    expect(statSync(h.keyPath).mode & 0o777).toBe(0o600);
+    expectPrivatePath(h.dir, 0o700);
+    expectPrivatePath(join(h.dir, VELA), 0o700);
+    expectPrivatePath(h.file(VELA), 0o600);
+    expectPrivatePath(h.keyPath, 0o600);
     expect(JSON.parse(readFileSync(h.file(VELA), "utf8")).signature).toMatch(/^[0-9a-f]{64}$/);
     // a second store on the same root (a restart) reads it
     const again = h.open();
@@ -138,7 +137,7 @@ describe("the spark's kept record (item 159)", () => {
     const edited = JSON.parse(readFileSync(h.file(forged), "utf8"));
     edited.watches = ["run-mine"];
     writeFileSync(h.file(forged), JSON.stringify(edited), { mode: 0o600 });
-    chmodSync(h.file(exposed), 0o644);
+    exposeFile(h.file(exposed));
     mkdirSync(join(h.dir, junk), { mode: 0o700 });
     writeFileSync(h.file(junk), "{not json", { mode: 0o600 });
     // the good spark's own signed record, copied into another spark's folder

@@ -1,5 +1,6 @@
 import { EventEmitter } from "node:events";
 import { readdirSync, readFileSync } from "node:fs";
+import { sep } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   ControlAnswer,
@@ -1898,6 +1899,7 @@ describe("smoke:pages's row (held in the sources)", () => {
     // its logger's alone: nothing is read and nothing is waited for.
     const src = new URL("packages/electron-shell/src/", root);
     const naming = (readdirSync(src, { recursive: true }) as string[])
+      .map((name) => name.split(sep).join("/"))
       .filter((name) => /\.(?:ts|tsx|mts|mjs)$/u.test(name))
       .filter((name) => /readSocketsNow|runLsofNow/u.test(readFileSync(new URL(name, src), "utf8")))
       .sort();
@@ -1977,9 +1979,9 @@ describe("smoke:pages's row (held in the sources)", () => {
     // hook between main and the supervisor: a hook made there would start no witness and redden no
     // row but this one.
     const src = new URL("packages/electron-shell/src/", root);
-    const files = (readdirSync(src, { recursive: true }) as string[]).filter((name) =>
-      /\.(?:ts|tsx|mts|mjs)$/u.test(name),
-    );
+    const files = (readdirSync(src, { recursive: true }) as string[])
+      .map((name) => name.split(sep).join("/"))
+      .filter((name) => /\.(?:ts|tsx|mts|mjs)$/u.test(name));
     const text = (name: string): string => readFileSync(new URL(name, src), "utf8");
     expect(files.filter((name) => /\bonSpawned\b/u.test(text(name))).sort()).toEqual([
       "main/index.ts",

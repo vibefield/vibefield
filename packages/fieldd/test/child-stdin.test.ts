@@ -14,12 +14,13 @@
 //     `stdio` has Node's default for `spawn` and `execFile`: three pipes of the child's own.
 // A new call, a new file or a changed `stdio` fails the last-but-one row until a person has read it and listed it.
 //
-// What these rows cannot see: a process made inside another package that runs in fieldd's process (the agent
+// Apart from the patched process readers below, these rows cannot see inside another package (the agent
 // runtime's adapters, the files engine, trust's `codesign`), and a seam whose default a caller replaces (the
 // supervisors' `spawnProcess` option, `McpService`'s `spawn`, the flow host's `spawn`, the secret store's `run`:
 // tests' seams, whose production value is the module's own function here, or `runSecretTool`, whose one `spawn` is
 // counted). The floor's own children are field-native's row.
 import { readdirSync, readFileSync } from "node:fs";
+import { findPackageJSON } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -56,13 +57,17 @@ interface Census {
 
 /** fieldd's process makers, as read on 2026-11-10 at this commit. `bin.ts`'s "spawn passed" is the sealed floor's:
  * its options are native-bootstrap.ts's `SealedSpawnOptions`, whose `stdio` is written there (a pipe of its own).
- * item 537 (2026-11-18): `agent-typed-run.ts` reads the process table with `ps` under the agents' allow-list; its
- * `execFile` is Node's default, three pipes of the child's own (`execFile` takes no `stdio`; `ps` reads none).
+ * Item 537: the patched runtime reads the process table under the agents' allow-list. Inspect the installed
+ * readers themselves, including the Windows PowerShell and Unix ps calls. Each execFile gets its own pipes.
  * HD-3 (2026-11-24): `workspace/host/tree-size.ts` weighs a worktree's folder with `du` (through macOS's
  * `taskpolicy`, which becomes it) in the files worker; its one `execFile` is Node's default, and neither reads fd 0. */
 const SITES: Record<string, Census> = {
   "agent-gateway.ts": { imports: ["execFile"], calls: ["execFile default"] },
-  "agent-typed-run.ts": { imports: ["execFile"], calls: ["execFile default"] },
+  "spawn-through/ps.js": {
+    imports: ["execFile"],
+    calls: ["execFile default", "execFile default"],
+  },
+  "spawn-through/process-watch.js": { imports: ["execFile"], calls: ["execFile default"] },
   "bin.ts": { imports: ["spawn"], calls: ["spawn passed", "spawn ignore"] },
   "flows/supervisor.ts": { imports: ["spawn"], calls: ["nodeSpawn ignore"] },
   // item 542 (2026-11-18): the secret store's three calls go through its one runner, `runSecretTool`
@@ -73,10 +78,12 @@ const SITES: Record<string, Census> = {
   },
   "rosettad-supervisor.ts": {
     imports: ["spawn"],
-    calls: ["this.spawnProcess ignore", "this.spawnProcess ignore"],
+    // The long-lived daemon gets a private shutdown pipe in stop-on-EOF mode.
+    calls: ["this.spawnProcess ignore", "this.spawnProcess pipe|ignore"],
   },
   "shell-absence.ts": { imports: ["spawn"], calls: ["spawn ignore"] },
   "transcripts/supervisor.ts": { imports: ["spawn"], calls: ["this.#spawn ignore"] },
+  "windows-record-acl.ts": { imports: ["execFileSync"], calls: ["execFileSync ignore"] },
   "workspace/host/git.ts": { imports: ["execFile"], calls: ["execFile default"] },
   "workspace/host/tree-size.ts": { imports: ["execFile"], calls: ["execFile default"] },
   "workspace/supervisor.ts": { imports: ["spawn"], calls: ["this.#spawn ignore"] },
@@ -89,8 +96,8 @@ function sourceFiles(): string[] {
   return paths.filter((path) => SOURCE.test(path)).sort();
 }
 
-function parse(file: string): ts.SourceFile {
-  const text = readFileSync(join(SRC, file), "utf8");
+function parse(file: string, path = join(SRC, file)): ts.SourceFile {
+  const text = readFileSync(path, "utf8");
   return ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
 }
 
@@ -105,11 +112,27 @@ function keyOf(name: ts.PropertyName, source: ts.SourceFile): string {
   return name.getText(source).replace(/^["']|["']$/g, "");
 }
 
-/** What a `stdio` value says of fd 0: "ignore", "pipe", or `UNSAFE` and the text when it is anything else. */
+function safeFd(node: ts.Node | undefined): string | undefined {
+  if (!node) return undefined;
+  const value = ts.isLiteralTypeNode(node) ? node.literal : node;
+  return ts.isStringLiteral(value) && (value.text === "ignore" || value.text === "pipe")
+    ? value.text
+    : undefined;
+}
+
+/** Count both outcomes of a conditional fd 0. A computed or inherited descriptor
+ * on either branch is unsafe, even if its expression begins with a safe string. */
 function stdinOf(value: ts.Node | undefined, source: ts.SourceFile): string {
-  const text = value === undefined ? "" : value.getText(source);
-  const said = /^(?:"(ignore|pipe)"|\[\s*"(ignore|pipe)")/.exec(text);
-  return said?.[1] ?? said?.[2] ?? `UNSAFE ${text}`;
+  const fd =
+    value && (ts.isArrayLiteralExpression(value) || ts.isTupleTypeNode(value))
+      ? value.elements[0]
+      : value;
+  if (fd && ts.isConditionalExpression(fd)) {
+    const yes = safeFd(fd.whenTrue);
+    const no = safeFd(fd.whenFalse);
+    if (yes && no) return `${yes}|${no}`;
+  }
+  return safeFd(fd) ?? `UNSAFE ${value?.getText(source) ?? ""}`;
 }
 
 /** Every `stdio` a file writes, as a value or as a type, by what each says of fd 0. */
@@ -210,6 +233,12 @@ function loadsDaemon(call: ts.CallExpression): boolean {
 
 describe("no child of fieldd is given fd 0", () => {
   const sources = sourceFiles().map((file) => ({ file, source: parse(file) }));
+  const kit = findPackageJSON("@vibefield/puppeteer-runtime", import.meta.url);
+  if (!kit) throw new Error("Cannot inspect the installed agent process readers");
+  for (const name of ["terminals.js", "ps.js", "process-watch.js"]) {
+    const file = `spawn-through/${name}`;
+    sources.push({ file, source: parse(file, join(dirname(kit), "dist/host", file)) });
+  }
 
   it("reads fieldd's source: the files are there", () => {
     // the rows below would be empty truths over an empty list
@@ -225,8 +254,19 @@ describe("no child of fieldd is given fd 0", () => {
     // not an empty truth: the entry's own two spawns write one each
     expect(written).toContain("bin.ts: ignore");
     expect(written).toContain("native-bootstrap.ts: pipe");
-    const unsafe = written.filter((one) => !/: (?:ignore|pipe)$/.test(one));
+    const unsafe = written.filter((one) => !/: (?:ignore|pipe)(?:\|(?:ignore|pipe))?$/.test(one));
     expect(unsafe).toEqual([]);
+  });
+
+  it("refuses a conditional that could inherit fd 0 on either branch", () => {
+    for (const fd of ['stop ? "pipe" : "inherit"', 'stop ? 0 : "ignore"', '"pipe" + value']) {
+      const source = ts.createSourceFile(
+        "probe.ts",
+        `spawn(cmd, [], { stdio: [${fd}, "pipe", "pipe"] });`,
+        ts.ScriptTarget.Latest,
+      );
+      expect(stdioOf(source)).toEqual([expect.stringMatching(/^UNSAFE /)]);
+    }
   });
 
   it("no file takes fork, and none reaches the module in a way these rows cannot count", () => {
@@ -250,7 +290,9 @@ describe("no child of fieldd is given fd 0", () => {
     expect(found).toEqual(SITES);
     // and of the listed calls, none says anything of fd 0 but ignore, a pipe, the default, or options passed in
     const said = Object.values(SITES).flatMap((site) => site.calls);
-    const unsafe = said.filter((call) => !/ (?:ignore|pipe|default|passed)$/.test(call));
+    const unsafe = said.filter(
+      (call) => !/ (?:(?:ignore|pipe)(?:\|(?:ignore|pipe))?|default|passed)$/.test(call),
+    );
     expect(unsafe).toEqual([]);
     // "passed" is the sealed floor's alone, and its options are written in native-bootstrap.ts
     const passed: string[] = [];

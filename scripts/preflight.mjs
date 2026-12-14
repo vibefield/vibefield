@@ -19,7 +19,7 @@
 // floor reports a missing sidecar as Degraded honestly, so it is not a gate).
 import { execSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { pagesInstallProblems, readPagesPin } from "./pages-pin.mjs";
 import {
   applySwiftRelease,
@@ -853,7 +853,8 @@ try {
         );
       }
       const manifest = resolve(root, entry.swift.manifest);
-      const row = `.package(path: "${relative(dirname(manifest), link)}")`;
+      // SwiftPM manifest source uses "/" even when the checker runs on Windows.
+      const row = `.package(path: "${relative(dirname(manifest), link).split(sep).join("/")}")`;
       let text = null;
       try {
         text = readFileSync(manifest, "utf8");

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type {
@@ -13,6 +13,7 @@ import type { DeskKind } from "../src/objects/kinds";
 import { SparkStarts } from "../src/objects/spark-starts";
 import { ObjectsStore } from "../src/objects/store";
 import { RecordSigner, type SignedRead } from "../src/signed-record";
+import { privateTempDir } from "./native-fs";
 
 // A real DeskObjects over a real signed store in a temp root, and a scripted window: an intent handed to `respond` gets
 // the answer it returns, and an intent for which it returns nothing stays pending, as a window that has gone quiet.
@@ -213,7 +214,7 @@ export function world(
     noteMs?: number;
   } = {},
 ): DeskWorld {
-  const root = mkdtempSync(join(tmpdir(), "vf-desk-"));
+  const root = privateTempDir(join(tmpdir(), "vf-desk-"));
   worlds.push(root);
   const grantsPath = join(root, "objects.grants.json");
   const marks = opts.marks ?? survivor();

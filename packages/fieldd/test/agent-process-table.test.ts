@@ -1,3 +1,4 @@
+import { channel } from "node:diagnostics_channel";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,10 +7,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { agentEnvironment } from "../src/agent-host";
 import { processStartedAtUnder, readProcesses } from "../src/agent-typed-run";
 
-// item 537 (2026-11-18, EL7) — fieldd reads the process table (the runtime's typed-run proofs, the gateway's
-// placement and adoption) through the kit's `readProcessTable`, whose one `ps` is started by a runner the kit takes as
-// an option. These rows hold that runner to the agents' allow-list, and hold the table's start for a pid to the
-// kit's own `processStartedAt` reading, from the same `ps`.
+// EL7: both placement and adoption use the kit's table reader. Its child
+// must receive the agent environment. Its dates must match the kit's
+// independent single-pid query so a stale pid never proves ownership.
 
 const cleanup: Array<() => void> = [];
 afterEach(() => {
@@ -28,6 +28,30 @@ function plant(name: string, value: string): void {
 
 const LSTART = "Tue Nov 18 06:00:00 2026";
 const PID = 424242;
+
+/** The Windows reader deliberately bypasses PATH. Observe the real launch
+ * through Node's diagnostics, retaining environment names only. */
+function recordWindowsQuery(): string[] {
+  const launches = channel("tracing:child_process.spawn:start");
+  const expected = join(
+    process.env["SystemRoot"] ?? "C:\\Windows",
+    "System32",
+    "WindowsPowerShell",
+    "v1.0",
+    "powershell.exe",
+  );
+  const seen: string[] = [];
+  function record(event: unknown) {
+    const { options } = event as { options: { file: string; envPairs: string[] } };
+    if (options.file === expected) {
+      for (const pair of options.envPairs)
+        seen.push(pair.slice(0, pair.indexOf("=")).toUpperCase());
+    }
+  }
+  launches.subscribe(record);
+  cleanup.push(() => launches.unsubscribe(record));
+  return seen;
+}
 
 /** A recording `ps`, first on a PATH the row owns. It writes the NAMES in its environment (never a value), one file
  * per process, and answers the two shapes the kit asks (the whole table, and one pid's start) from ONE start, so
@@ -63,32 +87,50 @@ const names = (calls: string): string[] =>
   );
 
 describe("the process table fieldd reads (item 537, EL7)", () => {
-  it("fieldd's process-table read starts `ps` under the agents' allow-list, never the daemon's environment (item 537, EL7)", async () => {
-    const { calls } = stubPs();
+  it("runs the process query under the agents' allow-list (item 537, EL7)", async () => {
+    const probe = process.platform === "win32" ? recordWindowsQuery() : stubPs();
     plant("FIELDD_537_SENTINEL", "1");
     plant("VF_537_UNLISTED", "1");
     // the snapshot the runtime is handed: taken here as the composition takes it, after the PATH above
     const environment = agentEnvironment();
     const table = await readProcesses(environment);
-    expect(table?.get(PID)?.startedAt).toBe(new Date(Date.parse(LSTART)).toISOString());
-    const seen = names(calls);
+    if (process.platform === "win32") {
+      const row = table?.get(process.pid);
+      expect(row).toMatchObject({ pid: process.pid, parentPid: process.ppid });
+      expect(row?.startedAt).toMatch(/Z$/);
+    } else {
+      expect(table?.get(PID)?.startedAt).toBe(new Date(Date.parse(LSTART)).toISOString());
+    }
+    const seen = Array.isArray(probe) ? probe : names(probe.calls);
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.filter((n) => n.startsWith("FIELD_") || n.startsWith("FIELDD_"))).toEqual([]);
     expect(seen).not.toContain("VF_537_UNLISTED");
     expect(seen).toEqual(expect.arrayContaining(["PATH", "HOME"]));
   });
 
-  it("a pid's start read from that table is, as a string, what the kit's `processStartedAt` reads from the same `ps` (item 537, parity)", async () => {
-    stubPs();
-    const kit = await processStartedAt(PID);
-    expect(kit).toBe(new Date(Date.parse(LSTART)).toISOString());
+  it("reads the same start time as the kit's processStartedAt for a live pid (item 537, parity)", async () => {
+    if (process.platform !== "win32") stubPs();
+    const pid = process.platform === "win32" ? process.pid : PID;
+    const kit = await processStartedAt(pid);
+    if (process.platform === "win32") {
+      expect(kit).toBeDefined();
+      expect(new Date(kit!).toISOString()).toBe(kit);
+    } else {
+      expect(kit).toBe(new Date(Date.parse(LSTART)).toISOString());
+    }
     const table = await readProcesses(agentEnvironment());
-    expect(table?.get(PID)?.startedAt).toBe(kit);
+    expect(table?.get(pid)?.startedAt).toBe(kit);
     // …and the one-pid read the gateway's adoption asks, which is that lookup
-    expect(await processStartedAtUnder(agentEnvironment(), PID)).toBe(kit);
-    // a pid the table does not hold reads undefined, as the kit reads a pid whose `ps` says nothing
-    expect(table?.get(PID + 1)).toBeUndefined();
-    expect(await processStartedAt(PID + 1)).toBeUndefined();
-    expect(await processStartedAtUnder(agentEnvironment(), PID + 1)).toBeUndefined();
+    expect(await processStartedAtUnder(agentEnvironment(), pid)).toBe(kit);
+  });
+
+  it("reports a missing pid consistently in all three readers", async () => {
+    if (process.platform !== "win32") stubPs();
+    const absent = process.platform === "win32" ? 0x7fffffff : PID + 1;
+    const table = await readProcesses(agentEnvironment());
+    expect(table).toBeDefined();
+    expect(table?.get(absent)).toBeUndefined();
+    expect(await processStartedAt(absent)).toBeUndefined();
+    expect(await processStartedAtUnder(agentEnvironment(), absent)).toBeUndefined();
   });
 });

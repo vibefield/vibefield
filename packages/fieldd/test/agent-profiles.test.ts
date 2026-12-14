@@ -4,7 +4,8 @@
  * read never becomes an unhandled rejection. The doors, the real runtime and
  * the real floor are agent-runtime.test.ts and agent-session.test.ts.
  */
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync } from "node:fs";
+
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -22,6 +23,7 @@ import { AgentProfileService, type PersonaSessions } from "../src/agent-profiles
 import { RpcCallError } from "../src/native-link";
 import { ProfileDraftsStore } from "../src/profile-drafts";
 import { recordsUnreadable, UNREADABLE_WORDS } from "../src/signed-record";
+import { expectPrivatePath, linkDirectory, privateTempDir } from "./native-fs";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -29,7 +31,7 @@ afterEach(() => {
 });
 
 function userRoot(): string {
-  const root = mkdtempSync(join(tmpdir(), "fieldd-agent-profiles-"));
+  const root = privateTempDir(join(tmpdir(), "fieldd-agent-profiles-"));
   roots.push(root);
   return root;
 }
@@ -171,7 +173,7 @@ describe("AgentProfileService — what it deletes, and what it keeps", () => {
     mkdirSync(keep, { recursive: true });
     const outside = join(root, "outside");
     mkdirSync(outside);
-    symlinkSync(outside, join(profilesDir, "linked"));
+    linkDirectory(outside, join(profilesDir, "linked"));
     for (const directory of [
       `${profilesDir}/.`,
       `${profilesDir}/keep/..`,
@@ -811,7 +813,7 @@ describe("AO-5a — a profile Add a profile… made is kept at its first sign-in
     expect(made.set.draft).toBe(true);
     expect(drafts.list()).toEqual(["work"]);
     // fieldd's own, private, written whole
-    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expectPrivatePath(path, 0o600);
     // Cancel: deleted as a delete deletes, folder and all
     expect(await profiles.discardSet("work")).toEqual({ discarded: true, stopped: 0 });
     expect(state.sets).toEqual([]);

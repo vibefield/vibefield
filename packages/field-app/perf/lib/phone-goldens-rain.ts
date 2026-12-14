@@ -260,7 +260,7 @@ async function mounted(
   const byRain: boolean[] = [];
   const realRandom = Math.random;
   Math.random = () => {
-    byRain.push(new Error().stack?.includes("views/rain/RainView") ?? false);
+    byRain.push(new Error().stack?.replaceAll("\\", "/").includes("views/rain/RainView") ?? false);
     return random();
   };
   restores.push(() => {

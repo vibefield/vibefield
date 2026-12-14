@@ -43,11 +43,11 @@ describe("a user's pair log root", () => {
   it("enumerates every user's pair root under a platform root, in fuid order, for the readers that span users", async () => {
     const root = mkdtempSync(join(tmpdir(), "vibefield-pair-roots-"));
     try {
-      expect(await pairLogRoots(root, "linux")).toEqual([]);
+      expect(await pairLogRoots(root)).toEqual([]);
       for (const name of ["10", "2", "abc", "0"])
         mkdirSync(join(root, "users", name), { recursive: true });
       writeFileSync(join(root, "users", "3"), "a file, not a user root");
-      expect(await pairLogRoots(root, "linux")).toEqual([
+      expect(await pairLogRoots(root)).toEqual([
         { fuid: "2", root: join(root, "users", "2") },
         { fuid: "10", root: join(root, "users", "10") },
       ]);

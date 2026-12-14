@@ -148,7 +148,12 @@ export async function durableRename(tmp: string, target: string): Promise<void> 
   let delayMs = 5;
   for (let attempt = 0; ; attempt += 1) {
     try {
-      return await rename(tmp, target);
+      if (attempt === 0) return await rename(tmp, target);
+      // A synchronous reader on this event loop can reopen the destination
+      // during every thread-pool attempt. Retry the atomic rename between
+      // such reads. The backoff for other processes still yields the thread.
+      renameSync(tmp, target);
+      return;
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code ?? "";
       // ~315ms across 6 retries — long enough for a scanner's handle, short

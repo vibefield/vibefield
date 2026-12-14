@@ -11,6 +11,8 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { testBash } from "../../../scripts/test-bash.mjs";
+
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const SCRIPT = join(REPO_ROOT, "apps/ios/scripts/testflight.sh");
 // check-web-markers.mjs's two MARKERS, read as text: importing it would run its check (it has no main guard).
@@ -34,13 +36,14 @@ function stage(t, { gates, bytes }) {
     writeFileSync(join(apps, "VibeField.app/VibeField"), bytes);
   }
   const run = spawnSync(
-    "bash",
+    testBash(),
     [join(root, "apps/ios/scripts/testflight.sh"), "check-web", archive],
     {
       encoding: "utf8",
-      env: { PATH: "/usr/bin:/bin" },
+      env: { PATH: process.platform === "win32" ? process.env.PATH : "/usr/bin:/bin" },
     },
   );
+  if (run.error) throw run.error;
   return { status: run.status, out: run.stdout, err: run.stderr };
 }
 

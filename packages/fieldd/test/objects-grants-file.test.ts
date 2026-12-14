@@ -1,5 +1,4 @@
 import {
-  chmodSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -21,6 +20,7 @@ import {
   survivor,
   world,
 } from "./desk-fixtures";
+import { expectPrivatePath, exposeFile } from "./native-fs";
 
 // OB custody, C4 (OB-D18 A) — every grant in ONE file, `ObjectGrantsFile` at LAYOUT.OBJECTS_GRANTS_FILE, signed by the
 // objects store's signer; an object's record is its name alone and grants nothing (OB-L1). A file that is unsigned,
@@ -98,7 +98,7 @@ describe("every grant is in one file (OB custody, C4)", () => {
       grants: [{ ref, holder: "run-a", how: "handed" }],
     });
     expect(file.signature).toMatch(/^[0-9a-f]{64}$/);
-    expect(statSync(h.grantsPath).mode & 0o777).toBe(0o600);
+    expectPrivatePath(h.grantsPath, 0o600);
     // beside the objects' folder, never in it: the store reads every .json there as an object's record
     expect(readdirSync(join(h.root, "objects"))).toEqual([nameOf(ref)]);
   });
@@ -135,7 +135,7 @@ describe("an edited grants file is set aside (OB custody, C4)", () => {
       writeFileSync(h.grantsPath, JSON.stringify(bare), { mode: 0o600 });
     },
     unreadable: (h) => writeFileSync(h.grantsPath, "{ not json", { mode: 0o600 }),
-    exposed: (h) => chmodSync(h.grantsPath, 0o644),
+    exposed: (h) => exposeFile(h.grantsPath),
   };
 
   it.each(Object.keys(edits))("an edited grants file is set aside: %s", (why) => {
@@ -226,7 +226,7 @@ describe("the key that signs it (OB custody, C4: `files` and `sealed`)", () => {
 
   it("a files fieldd leaves a sealed grants file where it is even exposed, or with its signature gone", () => {
     const spoils: ((h: DeskWorld) => void)[] = [
-      (h) => chmodSync(h.grantsPath, 0o644),
+      (h) => exposeFile(h.grantsPath),
       (h) => {
         const { signature: _gone, ...bare } = grantsOf(h);
         writeFileSync(h.grantsPath, JSON.stringify(bare), { mode: 0o600 });

@@ -1074,7 +1074,7 @@ mod tests {
             assert!(!bits.is_null());
             let pixels =
                 std::slice::from_raw_parts_mut(bits as *mut u8, (width * height * 4) as usize);
-            for pixel in pixels.chunks_exact_mut(4) {
+            for pixel in pixels.as_chunks_mut::<4>().0 {
                 pixel[0] = 42;
                 pixel[1] = 42;
                 pixel[2] = 48;
@@ -1126,7 +1126,7 @@ mod tests {
             ReleaseDC(None, screen);
             let pixels =
                 std::slice::from_raw_parts_mut(bits as *mut u8, (width * height * 4) as usize);
-            for pixel in pixels.chunks_exact_mut(4) {
+            for pixel in pixels.as_chunks_mut::<4>().0 {
                 pixel[0] = 230;
                 pixel[1] = 230;
                 pixel[2] = 230;

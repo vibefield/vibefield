@@ -1,4 +1,4 @@
-import {
+import fs, {
   lstat,
   mkdir,
   mkdtemp,
@@ -7,10 +7,10 @@ import {
   readlink,
   realpath,
   rm,
-  symlink,
   unlink,
   writeFile,
 } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -21,6 +21,7 @@ import {
 } from "@vibefield/contracts";
 import {
   type AgentProfile,
+  type ExtensionFileStep,
   type ExtensionInventory,
   type ExtensionService,
   extensionActUnavailable,
@@ -35,6 +36,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentExtensionStore } from "../src/agent-extension-store";
 import { AgentExtensionService } from "../src/agent-extensions";
+import { linkDirectory } from "./native-fs";
 
 // AR-S4d2 — skills kept once: one copy in the profile's skills folder, a link
 // to it where each agent looks. The service runs through puppeteer's own act
@@ -202,7 +204,8 @@ async function world() {
       return { ok: true };
     },
   };
-  const services = [folderAgent("claude", "Claude"), codex, folderAgent("grok", "Grok")];
+  const grok = folderAgent("grok", "Grok");
+  const services = [folderAgent("claude", "Claude"), codex, grok];
   const providers = new Map(
     services.map((service) => [service.provider.id, { provider: service.provider, service }]),
   );
@@ -300,6 +303,12 @@ async function world() {
     command,
     skills,
     library: join(dir, "skills", "work"),
+    // Exercise the installed runtime's file steps and its real read-back.
+    removeWith(steps: ExtensionFileStep[]) {
+      const target = { kind: "skill", id: "release-notes" } as const;
+      grok.plan = () => extensionFilesPlan({ target, act: "remove", steps, home });
+      return runner.run({ providerId: "grok", profileId: "work-grok", target, act: "remove" });
+    },
   };
 }
 
@@ -307,21 +316,103 @@ const row = (lens: AgentsExtensionsListResult, name: string) =>
   lens.skills.find((candidate) => candidate.name === name);
 
 describe("AgentExtensionService, skills kept once (AR-S4d2)", () => {
+  it("restores a skill link when the next file step fails", async () => {
+    const t = await world();
+    const source = join(t.library, "release-notes");
+    const link = join(t.skills("work", "grok"), "release-notes");
+    await writeSkill(source);
+    await mkdir(t.skills("work", "grok"), { recursive: true });
+    linkDirectory(source, link);
+    const receipt = await t.removeWith([
+      { op: "unlink", path: link },
+      { op: "link", path: source, target: source },
+    ]);
+    expect(receipt.message).toContain("something is already there");
+    expect(await readlink(link)).toBe(source);
+    expect(await readFile(join(link, "SKILL.md"), "utf8")).toContain("Drafts release notes");
+  });
+
+  it("moves a skill across volumes without copying the contents of a nested directory link", async () => {
+    const t = await world();
+    const from = join(t.skills("work", "grok"), "release-notes");
+    const to = join(t.library, "release-notes");
+    const external = join(t.dir, "external");
+    await writeSkill(from);
+    await mkdir(external);
+    await writeFile(join(external, "sentinel"), "outside");
+    await mkdir(join(from, "scripts"));
+    linkDirectory(external, join(from, "scripts", "tool"));
+    // A CI host need only have one volume. Exercise the real copy and cleanup.
+    const rename = vi
+      .spyOn(fs, "rename")
+      .mockRejectedValueOnce(Object.assign(new Error(), { code: "EXDEV" }));
+    syncBuiltinESMExports();
+    try {
+      const receipt = await t.removeWith([{ op: "move", from, to }]);
+      expect(rename).toHaveBeenCalledWith(from, to);
+      expect(receipt.status).toBe("changed");
+    } finally {
+      rename.mockRestore();
+      syncBuiltinESMExports();
+    }
+    await expect(lstat(from)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readlink(join(to, "scripts", "tool"))).toBe(external);
+    expect(await readFile(join(external, "sentinel"), "utf8")).toBe("outside");
+    expect(await readFile(join(to, "SKILL.md"), "utf8")).toContain("Drafts release notes");
+  });
+
+  if (process.platform === "win32") {
+    it.each(["..\\shared", "\\\\server\\share", "\\rooted", "C:relative"])(
+      "keeps an unsupported link intact before unlink or copy (%s)",
+      async (target) => {
+        const t = await world();
+        const source = join(t.library, "release-notes");
+        const folder = t.skills("work", "grok");
+        const link = join(folder, "release-notes");
+        await writeSkill(source);
+        await writeSkill(folder);
+        linkDirectory(source, link);
+        // A standard user can make a junction but cannot create these symlinks.
+        // Supply their readlink text on a real junction, without opening a share.
+        const read = vi.spyOn(fs, "readlink").mockResolvedValue(target);
+        const stat = vi.spyOn(fs, "stat");
+        syncBuiltinESMExports();
+        try {
+          const receipt = await t.removeWith([{ op: "unlink", path: link }]);
+          expect(receipt.message).toContain("Windows needs an absolute local directory link");
+          await expect(t.store.keepSkill("work", { name: "copy", folder })).rejects.toMatchObject({
+            kind: "PRECONDITION_FAILED",
+          });
+          expect(stat).not.toHaveBeenCalledWith(link);
+        } finally {
+          read.mockRestore();
+          stat.mockRestore();
+          syncBuiltinESMExports();
+        }
+        expect(await readlink(link)).toBe(source);
+        expect(await readdir(t.library)).toEqual(["release-notes"]);
+      },
+    );
+  }
+
   it("gives an agent a skill still another agent's own: it moves to the profile's folder, is linked back, then linked", async () => {
     const t = await world();
-    await writeSkill(join(t.skills("work", "claude"), "release-notes"));
+    const claude = join(t.skills("work", "claude"), "release-notes");
+    const kept = join(t.library, "release-notes");
+    const grok = join(t.skills("work", "grok"), "release-notes");
+    await writeSkill(claude);
     const lens = AgentsExtensionsListResult.parse(await t.extensions.list("work"));
     // the profile's skills folder is under VibeField's user root, not the home
     expect(lens.library).toBe(t.library);
     expect(row(lens, "release-notes")).toMatchObject({
       versions: 1,
       owner: "claude",
-      folder: `${t.skills("work", "claude")}/release-notes`,
+      folder: claude,
       offers: {
         grok: {
           act: {
             act: "add",
-            runs: `link ${t.library}/release-notes → ${t.skills("work", "grok")}/release-notes`,
+            runs: `link ${kept} → ${grok}`,
             reaches: [],
           },
         },
@@ -332,9 +423,9 @@ describe("AgentExtensionService, skills kept once (AR-S4d2)", () => {
     expect(row(lens, "release-notes")?.cells.claude?.[0]?.acts).toEqual([
       {
         act: "remove",
-        runs: `move ${t.skills("work", "claude")}/release-notes → ${t.library}/release-notes`,
+        runs: `move ${claude} → ${kept}`,
         reaches: [],
-        moves: `${t.library}/release-notes`,
+        moves: kept,
       },
     ]);
 
@@ -347,25 +438,17 @@ describe("AgentExtensionService, skills kept once (AR-S4d2)", () => {
     });
     expect(result.receipt).toMatchObject({ status: "changed", message: "added" });
     expect(result.run.output).toBe(
-      [
-        `move ${t.skills("work", "claude")}/release-notes → ${t.library}/release-notes`,
-        `link ${t.library}/release-notes → ${t.skills("work", "claude")}/release-notes`,
-        `link ${t.library}/release-notes → ${t.skills("work", "grok")}/release-notes`,
-      ].join("\n"),
+      [`move ${claude} → ${kept}`, `link ${kept} → ${claude}`, `link ${kept} → ${grok}`].join("\n"),
     );
     // one copy, in the profile's folder; each agent a link to it
-    expect((await lstat(join(t.library, "release-notes"))).isDirectory()).toBe(true);
-    expect(await readlink(join(t.skills("work", "claude"), "release-notes"))).toBe(
-      join(t.library, "release-notes"),
-    );
-    expect(await readlink(join(t.skills("work", "grok"), "release-notes"))).toBe(
-      join(t.library, "release-notes"),
-    );
+    expect((await lstat(kept)).isDirectory()).toBe(true);
+    expect(await readlink(claude)).toBe(kept);
+    expect(await readlink(grok)).toBe(kept);
     const after = AgentsExtensionsListResult.parse(await t.extensions.list("work"));
     expect(row(after, "release-notes")).toMatchObject({
       versions: 1,
       kept: true,
-      folder: `${t.library}/release-notes`,
+      folder: kept,
     });
     expect(row(after, "release-notes")?.owner).toBeUndefined();
     expect(Object.keys(row(after, "release-notes")?.cells ?? {})).toEqual(["claude", "grok"]);
@@ -379,17 +462,16 @@ describe("AgentExtensionService, skills kept once (AR-S4d2)", () => {
     const t = await world();
     await writeSkill(join(t.library, "release-notes"));
     await mkdir(t.skills("work", "claude"), { recursive: true });
-    await symlink(
+    linkDirectory(
       join(t.library, "release-notes"),
       join(t.skills("work", "claude"), "release-notes"),
     );
+    const kept = join(t.library, "release-notes");
+    const shared = join("~", ".agents", "skills", "release-notes");
     const lens = AgentsExtensionsListResult.parse(await t.extensions.list("work"));
     expect(row(lens, "release-notes")?.offers?.codex?.act).toMatchObject({
-      runs: [
-        `move ${t.library}/release-notes → ~/.agents/skills/release-notes`,
-        `link ~/.agents/skills/release-notes → ${t.library}/release-notes`,
-      ].join("\n"),
-      moves: "~/.agents/skills/release-notes",
+      runs: [`move ${kept} → ${shared}`, `link ${shared} → ${kept}`].join("\n"),
+      moves: shared,
     });
 
     const result = await t.extensions.act({
@@ -415,7 +497,7 @@ describe("AgentExtensionService, skills kept once (AR-S4d2)", () => {
       versions: 1,
       kept: true,
       shared: true,
-      folder: "~/.agents/skills/release-notes",
+      folder: shared,
     });
     expect(row(after, "release-notes")?.cells.codex?.[0]).toMatchObject({
       enabled: true,
@@ -431,7 +513,7 @@ describe("AgentExtensionService, skills kept once (AR-S4d2)", () => {
     const t = await world();
     await writeSkill(join(t.library, "release-notes"));
     await mkdir(t.skills("work", "grok"), { recursive: true });
-    await symlink(
+    linkDirectory(
       join(t.library, "release-notes"),
       join(t.skills("work", "grok"), "release-notes"),
     );
@@ -484,7 +566,7 @@ describe("AgentExtensionService, skills kept once (AR-S4d2)", () => {
       offers: {
         claude: {
           act: {
-            runs: `link ${t.library}/changelog-writer → ${t.skills("work", "claude")}/changelog-writer`,
+            runs: `link ${join(t.library, "changelog-writer")} → ${join(t.skills("work", "claude"), "changelog-writer")}`,
           },
         },
         codex: { act: { reaches: ["shared-folder"] } },
@@ -531,7 +613,7 @@ describe("AgentExtensionService, skills kept once (AR-S4d2)", () => {
     const t = await world();
     await writeSkill(join(t.library, "release-notes"));
     await mkdir(t.skills("work", "grok"), { recursive: true });
-    await symlink(
+    linkDirectory(
       join(t.library, "release-notes"),
       join(t.skills("work", "grok"), "release-notes"),
     );

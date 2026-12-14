@@ -16,13 +16,13 @@
 // The 250ms detection figure is the design budget; assertions carry loaded-
 // host slack (state correctness is the gate — this Mac runs at load 20–200)
 // and the measured number rides the assertion message.
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LAYOUT, ProductInfo } from "@vibefield/contracts";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { bootstrap, type FielddDaemon } from "../src/index";
 import type { NativeSupervisionTimings } from "../src/native-supervisor";
 import {
@@ -35,6 +35,75 @@ import {
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const BIN = nativeBinPath(ROOT);
 
+// Windows has no SIGSTOP. Its debugger holds all of a process's threads
+// at the initial attach event. The fixture never reads or writes memory.
+// Closing the control pipe detaches it, even when a test fails.
+let debuggerDir: string | undefined;
+let controller: { pid: number; release(): Promise<void> } | undefined;
+beforeAll(() => {
+  if (process.platform !== "win32") return;
+  debuggerDir = mkdtempSync(join(tmpdir(), "vf-supervisor-"));
+  execFileSync(
+    "rustc",
+    [
+      join(ROOT, "packages", "fieldd", "test", "fixtures", "hold-floor.rs"),
+      "-o",
+      join(debuggerDir, "hold-floor.exe"),
+    ],
+    { windowsHide: true },
+  );
+});
+afterAll(() => {
+  if (debuggerDir)
+    rmSync(debuggerDir, { recursive: true, force: true, maxRetries: 8, retryDelay: 50 });
+});
+
+async function pauseFloor(pid: number): Promise<void> {
+  const owned = children.some(
+    (child) => child.pid === pid && child.exitCode === null && child.signalCode === null,
+  );
+  if (!owned || controller) throw new Error("Expected one live floor owned by this row");
+  if (process.platform !== "win32") {
+    process.kill(pid, "SIGSTOP");
+    return;
+  }
+  if (!debuggerDir) throw new Error("Missing Windows pause fixture");
+  const holder = spawn(join(debuggerDir, "hold-floor.exe"), [String(pid), BIN], {
+    windowsHide: true,
+    stdio: ["pipe", "pipe", "inherit"],
+  });
+  const exited = new Promise<number | null>((resolve) => holder.once("close", resolve));
+  controller = {
+    pid,
+    release: async () => {
+      holder.stdin.end();
+      expect(await exited).toBe(0);
+    },
+  };
+  await new Promise<void>((resolve, reject) => {
+    holder.once("error", reject);
+    holder.once("close", () =>
+      reject(new Error("The Windows pause fixture ended before attaching")),
+    );
+    holder.stdout.once("data", (chunk) =>
+      String(chunk).trim() === "held"
+        ? resolve()
+        : reject(new Error("Unexpected pause fixture response")),
+    );
+  });
+}
+
+async function resumeFloor(pid: number): Promise<void> {
+  if (process.platform !== "win32") {
+    process.kill(pid, "SIGCONT");
+    return;
+  }
+  if (controller?.pid !== pid) throw new Error("Expected the held floor");
+  const current = controller;
+  controller = undefined;
+  await current.release();
+}
+
 let children: ChildProcess[] = [];
 let dirs: string[] = [];
 let daemons: FielddDaemon[] = [];
@@ -44,6 +113,14 @@ let scene: FloorScene | undefined;
 
 afterEach(async () => {
   scene = undefined;
+  try {
+    if (controller) await resumeFloor(controller.pid);
+  } finally {
+    await stopFloors();
+  }
+});
+
+async function stopFloors(): Promise<void> {
   for (const d of daemons) await d.stop().catch(() => undefined);
   daemons = [];
   const exits = children.map((c) =>
@@ -59,7 +136,7 @@ afterEach(async () => {
   );
   for (const c of children) {
     try {
-      c.kill("SIGCONT"); // a SIGSTOPped child ignores SIGKILL until resumed
+      if (process.platform !== "win32") c.kill("SIGCONT"); // a SIGSTOPped child ignores SIGKILL until resumed
     } catch {}
     c.kill("SIGKILL");
   }
@@ -67,7 +144,7 @@ afterEach(async () => {
   children = [];
   for (const d of dirs) rmSync(d, { recursive: true, force: true, maxRetries: 8, retryDelay: 50 });
   dirs = [];
-});
+}
 
 function nativeEnv(dataDir: string): NodeJS.ProcessEnv {
   return {
@@ -172,7 +249,7 @@ describe("TC-S1 floor supervision matrix (real field-native)", () => {
     const { daemon } = await bootSupervisedPair();
     await until(() => daemon.health().nativeLink.state === "up", 10_000, "initial up");
     const pid = daemon.health().nativePid as number;
-    process.kill(pid, "SIGSTOP");
+    await pauseFloor(pid);
     // detection-to-STATE: design budget 250ms; loaded-host slack ×6. The
     // measured number rides the failure message either way.
     const detectMs = await until(
@@ -184,7 +261,7 @@ describe("TC-S1 floor supervision matrix (real field-native)", () => {
       1_500,
     );
     // resume well inside the redial (10 s): the ladder takes no step at all
-    process.kill(pid, "SIGCONT");
+    await resumeFloor(pid);
     await until(() => daemon.health().nativeLink.state === "up", 5_000, "recovered");
     // the same pid — detection was reversible state, not a kill
     expect(daemon.health().nativePid).toBe(pid);
@@ -229,7 +306,7 @@ describe("TC-S1 floor supervision matrix (real field-native)", () => {
     const sup = daemon.nativeSupervisor;
     await until(() => sup.state === "up", 10_000, "initial up");
     const pid = sup.currentPid as number;
-    process.kill(pid, "SIGSTOP");
+    await pauseFloor(pid);
     // detection, the redial at 1 s, the bound at 3 s, an empty census, SIGTERM
     // (held pending by the stop), the 2 s drain wait, SIGKILL, the respawn
     const ms = await until(
@@ -248,8 +325,13 @@ describe("TC-S1 floor supervision matrix (real field-native)", () => {
     const sup = daemon.nativeSupervisor;
     await until(() => sup.state === "up", 10_000, "initial up");
     const pid = sup.currentPid as number;
-    const { sessionId } = await daemon.terminals.create({ shell: "/bin/cat" });
-    process.kill(pid, "SIGSTOP");
+    const { sessionId } = await daemon.terminals.create({
+      shell:
+        process.platform === "win32"
+          ? join(process.env["SystemRoot"] ?? "C:\\Windows", "System32", "cmd.exe")
+          : "/bin/cat",
+    });
+    await pauseFloor(pid);
     await until(() => sup.health().sessionsAtRisk === 1, 20_000, "held with its count");
     expect(sup.state).toBe("unresponsive");
     expect(daemon.health().nativeLink).toMatchObject({ state: "unresponsive", sessionsAtRisk: 1 });
@@ -262,7 +344,7 @@ describe("TC-S1 floor supervision matrix (real field-native)", () => {
     await new Promise((r) => setTimeout(r, 3_000));
     expect(alive(pid)).toBe(true);
     expect(sup.currentPid).toBe(pid);
-    process.kill(pid, "SIGCONT");
+    await resumeFloor(pid);
     await until(() => sup.state === "up", 20_000, "recovered");
     expect(sup.currentPid).toBe(pid);
     // the session lives in its cell, and its PTY still takes input
@@ -281,7 +363,7 @@ describe("TC-S1 floor supervision matrix (real field-native)", () => {
     children.push(child);
     await waitForMgmtEndpoint(dir, 10_000);
     const pid = child.pid as number;
-    process.kill(pid, "SIGSTOP"); // the listener's backlog still accepts the dial
+    await pauseFloor(pid); // the listener's backlog still accepts the dial
     // the floor answers, so bin.ts adopts it: no pid, the spawner held
     const booting = bootstrap({
       dataDir: dir,

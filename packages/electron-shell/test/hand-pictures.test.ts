@@ -7,6 +7,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { SCREENSHOT_LIMITS, SCREENSHOT_STILL } from "@vibefield/contracts";
+import { currentWindowsAccount, readWindowsAcl } from "@vibefield/logging/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   createHandFileDoor,
@@ -31,6 +32,17 @@ afterEach(() => {
   parents = [];
 });
 
+async function expectPrivate(path: string, directory: boolean): Promise<void> {
+  if (process.platform === "win32") {
+    const entries = await readWindowsAcl(path);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.account.toLowerCase()).toBe((await currentWindowsAccount()).toLowerCase());
+    expect(entries[0]?.inherited).toBe(!directory);
+  } else {
+    expect(statSync(path).mode & 0o777).toBe(directory ? 0o700 : 0o600);
+  }
+}
+
 describe("the hand's folder", () => {
   it("writes a picture under a fresh private folder and answers its path", async () => {
     const root = parent();
@@ -39,8 +51,8 @@ describe("the hand's folder", () => {
     expect(dirname(dirname(path))).toBe(root);
     expect(dirname(path).startsWith(join(root, "vibefield-hand-"))).toBe(true);
     expect(readFileSync(path)).toEqual(Buffer.from(PNG));
-    expect(statSync(dirname(path)).mode & 0o777).toBe(0o700);
-    expect(statSync(path).mode & 0o777).toBe(0o600);
+    await expectPrivate(dirname(path), true);
+    await expectPrivate(path, false);
   });
 
   it("keeps twelve, as the stills are: the oldest past it is gone", async () => {
@@ -119,7 +131,7 @@ describe("a file made at the play", () => {
     const first = await pictures.writeFile("Q3 plan.opml", "<opml/>");
     expect(first.endsWith("-Q3 plan.opml")).toBe(true);
     expect(readFileSync(first, "utf8")).toBe("<opml/>");
-    expect(statSync(first).mode & 0o777).toBe(0o600);
+    await expectPrivate(first, false);
     await pictures.write(PNG);
     await pictures.write(PNG);
     expect(existsSync(first)).toBe(false);

@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, parse } from "node:path";
 import { BROWSER_DESK_PROFILE_REF, type LiveSurfaceBrowserSourceV1 } from "@vibefield/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -189,7 +189,10 @@ function refusingAdapter(): unknown {
 let root: string;
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "pt-s3-authority-production-"));
+  // On Windows a POSIX absolute path addresses the current drive. Use a
+  // real directory on that drive, even when TEMP lives on another one.
+  const base = parse(tmpdir()).root === parse(process.cwd()).root ? tmpdir() : process.cwd();
+  root = mkdtempSync(join(base, ".pt-s3-authority-production-"));
 });
 
 afterEach(() => {
@@ -234,9 +237,16 @@ it("offers only the attached user's opened, packaged cache and forgets it on dis
   expect(session.clearCache).not.toHaveBeenCalled();
 });
 
+/** Hand the simulated Mac the POSIX spelling of this actual directory. */
+function candidate(name: string): string {
+  const dir = join(root, name);
+  if (process.platform !== "win32") return dir;
+  return `/${dir.slice(parse(dir).root.length).replaceAll("\\", "/")}`;
+}
+
 /** a developer directory that holds simctl — a file on disk, never run */
 function developerDir(): string {
-  const dir = join(root, "Developer");
+  const dir = candidate("Developer");
   mkdirSync(join(dir, "usr", "bin"), { recursive: true });
   writeFileSync(join(dir, "usr", "bin", "simctl"), "");
   return dir;
@@ -305,7 +315,7 @@ describe("createProductionLiveSurfaceSupport — main's ONE simctl (PT-S3 P1)", 
   });
 
   it("P2: a smoke's candidates reach the shared simctl — an empty directory is no Simulator with nothing spawned, and one that holds simctl pins the list", async () => {
-    const empty = join(root, "empty");
+    const empty = candidate("empty");
     mkdirSync(empty);
     fakes.adapter = refusingAdapter();
     const none = createProductionLiveSurfaceSupport({
@@ -408,7 +418,7 @@ describe("createProductionLiveSurfaceSupport — main's simulator census (PT-S3 
 
 describe("createProductionLiveSurfaceSupport — the simctl call record (PT-S3 D2)", () => {
   it("a smoke's record counts the shared simctl's calls by name into census().simctl — a copy; production keeps none", async () => {
-    const empty = join(root, "empty");
+    const empty = candidate("empty");
     mkdirSync(empty);
     const calls = simctlCallCounts();
     const smoke = createProductionLiveSurfaceSupport({

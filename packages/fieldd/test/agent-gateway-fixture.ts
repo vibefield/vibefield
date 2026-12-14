@@ -301,8 +301,17 @@ export function typedProvider(
       const n = ++counter;
       session.ingress?.onBound?.(ingressFor(n));
       const { runtimeSessionId } = await session.host.spawnTerminal({
-        command: "/bin/sh",
-        args: ["-c", "exec /bin/cat"],
+        ...(process.platform === "win32"
+          ? {
+              command: process.execPath,
+              // ConPTY has no POSIX line discipline to translate Ctrl+D to EOF.
+              // Give the fixture the same echo and end-of-input contract as cat.
+              args: [
+                "-e",
+                "process.stdin.setRawMode(true); process.stdin.on('data', b => { if (b.includes(4)) process.exit(0); process.stdout.write(b) })",
+              ],
+            }
+          : { command: "/bin/sh", args: ["-c", "exec /bin/cat"] }),
         cwd: session.cwd,
         env: {},
       });

@@ -1,5 +1,5 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   FLOW_INPUT_VALUE_MAX,
@@ -18,6 +18,7 @@ import {
   type FlowHostCall,
   type FlowHostRun,
   type FlowHostTimings,
+  flowHostExit,
   startFlowHost,
 } from "../src/flows/supervisor";
 import { roleOf } from "../src/roles";
@@ -31,6 +32,10 @@ import { directHost, flowsHostLaunch, standInSource } from "./flows-host-bundle"
 const ROW_MS = 30_000;
 const WAIT_MS = 15_000;
 const PATH_ONLY = { PATH: process.env["PATH"] ?? "/usr/bin:/bin" };
+// A host killing itself on Windows ends by TerminateProcess with status 1.
+// Only a kill requested by the parent has a signal in that parent's exit event.
+const SELF_KILLED =
+  process.platform === "win32" ? { code: 1, signal: null } : { code: null, signal: "SIGKILL" };
 
 const encoder = new TextEncoder();
 const bytes = (text: string): Uint8Array => encoder.encode(text);
@@ -152,8 +157,22 @@ async function heardOf(heard: readonly unknown[], t: string, ms = WAIT_MS): Prom
   return "timeout";
 }
 
-/** A child's resident memory at its highest, MB: `ps` every 20 ms until `until` settles. */
+/** A child's resident memory at its highest, MB. Windows keeps the peak working set for us. */
 async function peakRssMb(pid: number, until: Promise<unknown>): Promise<number> {
+  if (process.platform === "win32") {
+    await until;
+    const bytes = execFileSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        `(Get-Process -Id ${pid} -ErrorAction Stop).PeakWorkingSet64`,
+      ],
+      { windowsHide: true, encoding: "utf8" },
+    );
+    return Number(bytes.trim()) / (1024 * 1024);
+  }
   let peak = 0;
   let over = false;
   void until.finally(() => {
@@ -221,13 +240,36 @@ function runOf(file: Uint8Array): ToFlowHost {
   };
 }
 
-async function logged(logs: readonly string[], ms = WAIT_MS): Promise<string | "timeout"> {
-  const deadline = Date.now() + ms;
-  while (Date.now() < deadline) {
-    if (logs.length > 0) return logs[0] as string;
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-  return "timeout";
+/** Check both the exact environment fieldd hands to spawn and the one a real worker inherits.
+ * Windows adds variables between those boundaries, even with an explicit spawn environment. */
+async function checkHostEnvironment(environment: NodeJS.ProcessEnv, expected: NodeJS.ProcessEnv) {
+  const dir = mkdtempSync(join(inject("fielddRunRoot"), "vf-fh-env-"));
+  const probe = join(dir, "probe.cjs");
+  const file = join(dir, "worker.json");
+  writeFileSync(
+    probe,
+    `if (!require("node:worker_threads").isMainThread) require("node:fs").writeFileSync(${JSON.stringify(file)}, JSON.stringify(process.env));`,
+  );
+  const launch = await flowsHostLaunch();
+  let sent: NodeJS.ProcessEnv | undefined;
+  const run = startFlowHost({
+    launch: { kind: "launch", launch: { ...launch, args: ["--require", probe, ...launch.args] } },
+    bytes: flow("return 1;"),
+    input: {},
+    handler: scripted().handler,
+    environment,
+    spawn(command, args, options) {
+      sent = options.env;
+      return spawn(command, args, options);
+    },
+  });
+  runs.push(run);
+  expect(await within(run.ended)).toEqual({ kind: "done", value: 1 });
+  expect(sent).toEqual(expected);
+  const inherited: NodeJS.ProcessEnv = JSON.parse(readFileSync(file, "utf8"));
+  // CoreFoundation sets this loader key in every process on macOS.
+  if (process.platform === "darwin") delete inherited["__CF_USER_TEXT_ENCODING"];
+  expect(inherited).toEqual(expected);
 }
 
 describe("CP-4a2a — the flow host: lockdown, the compartment, the environment", () => {
@@ -308,28 +350,15 @@ describe("CP-4a2a — the flow host: lockdown, the compartment, the environment"
   it(
     "H4: with no smoke mark, the child's environment is PATH alone (4A2-Q6 (b)): no FIELD_*, no FIELDD_*, nothing else of fieldd's",
     async () => {
-      const { handler, logs } = scripted();
-      await host(flow("return 1;"), {
-        handler,
-        launch: standIn({
-          onRun: "say({ t: 'log', text: JSON.stringify(Object.keys(process.env).sort()) });",
-        }),
-        environment: {
+      await checkHostEnvironment(
+        {
           PATH: PATH_ONLY.PATH,
           FIELDD_TOKEN: "a daemon secret",
           FIELD_NATIVE_SOCKET: "/tmp/x.sock",
           HOME: "/Users/someone",
         },
-      });
-      const said = await logged(logs);
-      expect(said).not.toBe("timeout");
-      // __CF_USER_TEXT_ENCODING is the macOS loader's own key: CoreFoundation's loader sets it in every process the
-      // system starts, whatever environment it was handed (measured on this Mac, 2026-11-05), so it is the system's,
-      // never fieldd's, and the one key past PATH this row lets through
-      const keys = (JSON.parse(said) as string[]).filter(
-        (key) => key !== "__CF_USER_TEXT_ENCODING",
+        PATH_ONLY,
       );
-      expect(keys).toEqual(["PATH"]);
     },
     ROW_MS,
   );
@@ -421,10 +450,12 @@ describe("CP-4a2a — the flow host: its pipe (4A2-Q5 (a)) and its life", () => 
         expect(await heardOf(direct.heard, "log")).toEqual({ t: "log", text: "spinning" });
         if (leave === "close") direct.close();
         else direct.child.kill("SIGTERM");
-        expect(await within(exited), `a spinning host leaves on ${leave}`).toEqual({
-          code: 0,
-          signal: null,
-        });
+        // Windows terminates the process directly. Only POSIX delivers a catchable SIGTERM.
+        const forced = leave === "SIGTERM" && process.platform === "win32";
+        expect(await within(exited), `a spinning host leaves on ${leave}`).toEqual(
+          forced ? { code: null, signal: "SIGTERM" } : { code: 0, signal: null },
+        );
+        expect(alive(direct.child.pid as number)).toBe(false);
       }
     },
     ROW_MS,
@@ -526,10 +557,15 @@ describe("CP-4a2a — the flow host: its pipe (4A2-Q5 (a)) and its life", () => 
   it(
     "H8c: a host V8 aborts for its own heap (the host's thread, not its worker's) is read as `memory`: by SIGABRT, or by the heap line on stderr",
     async () => {
-      const aborted = await host(flow("return 1;"), {
-        launch: standIn({ onRun: "process.kill(process.pid, 'SIGABRT');" }),
-      });
-      expect(await within(aborted.ended)).toEqual({ kind: "ended", why: "memory" });
+      // Node cannot deliver SIGABRT on Windows. Exercise the same classifier there,
+      // and the real process exit with V8's stderr diagnostic on every platform.
+      expect(flowHostExit(null, "SIGABRT", "")).toEqual({ kind: "ended", why: "memory" });
+      if (process.platform !== "win32") {
+        const aborted = await host(flow("return 1;"), {
+          launch: standIn({ onRun: "process.kill(process.pid, 'SIGABRT');" }),
+        });
+        expect(await within(aborted.ended)).toEqual({ kind: "ended", why: "memory" });
+      }
       const said = await host(flow("return 1;"), {
         launch: standIn({
           onRun:
@@ -659,7 +695,9 @@ describe("CP-4a2a — the flow host: its pipe (4A2-Q5 (a)) and its life", () => 
       expect(await heardOf(direct.heard, "done")).toEqual({ t: "done", value: 1 });
       // what the host held at its highest in the second and a half after its end
       const window = new Promise((resolve) => setTimeout(resolve, 1_500));
-      expect(await peakRssMb(direct.child.pid as number, window)).toBeLessThan(768);
+      const peak = await peakRssMb(direct.child.pid as number, window);
+      expect(peak).toBeGreaterThan(0);
+      expect(peak).toBeLessThan(768);
       // and it still leaves when its pipe closes
       direct.close();
       expect(await within(exited)).not.toBe("timeout");
@@ -708,7 +746,7 @@ describe("CP-4a2a — the flow host: its pipe (4A2-Q5 (a)) and its life", () => 
         (frame) => frame.t === "call",
       );
       expect(asks[0]?.args).toEqual(["start"]);
-      expect(await within(exited)).toEqual({ code: null, signal: "SIGKILL" });
+      expect(await within(exited)).toEqual(SELF_KILLED);
     },
     ROW_MS,
   );
@@ -747,7 +785,7 @@ describe("CP-4a2a — the flow host: its pipe (4A2-Q5 (a)) and its life", () => 
       direct.tell({ ...base, limits: { ...base.limits, leaveMs: 100 } });
       expect(await heardOf(direct.heard, "call")).toMatchObject({ t: "call", what: "ask" });
       direct.close();
-      expect(await within(exited)).toEqual({ code: null, signal: "SIGKILL" });
+      expect(await within(exited)).toEqual(SELF_KILLED);
     },
     ROW_MS,
   );
@@ -811,7 +849,10 @@ describe("CP-4a2a — the flow host: its pipe (4A2-Q5 (a)) and its life", () => 
     const pid = await within(run.ready);
     expect(typeof pid, "the host said READY").toBe("number");
     expect(await within(askedOnce), "the script made its ask").toBeUndefined();
-    process.kill(pid as number, "SIGUSR1");
+    const signal = () => process.kill(pid as number, "SIGUSR1");
+    if (process.platform === "win32")
+      expect(signal).toThrow(expect.objectContaining({ code: "ERR_UNKNOWN_SIGNAL" }));
+    else expect(signal()).toBe(true);
     // an inspector says so on stderr within milliseconds: a second is the row's whole window
     const deadline = Date.now() + 1_000;
     while (Date.now() < deadline && !INSPECTOR_SAID.test(stderr))
@@ -867,7 +908,7 @@ describe("CP-4a2a — the flow host: its pipe (4A2-Q5 (a)) and its life", () => 
       expect(await heardOf(direct.heard, "ready")).toEqual({ t: "ready", pid: direct.child.pid });
       direct.tell(runOf(flow('await ask("hold");')));
       expect(await answeredToEnd(direct, { holds: "hold" })).toEqual({ t: "memory" });
-      expect(await within(exited)).toEqual({ code: null, signal: "SIGKILL" });
+      expect(await within(exited)).toEqual(SELF_KILLED);
     },
     ROW_MS,
   );
@@ -1363,21 +1404,25 @@ describe("CP-4a2a — fieldd's side of the host: the rewrite, the role, the laun
 
   it("H13: the launch: the packaged executable in its role, the bundle beside bin.cjs, or `unconfigured`", () => {
     const beside = (present: string) => (path: string) => path === present;
+    const packaged = join(import.meta.dirname, "A");
+    const executable = join(packaged, process.platform === "win32" ? "fieldd.exe" : "fieldd");
+    const dist = join(import.meta.dirname, "B", "dist");
+    const bundle = join(dist, "flows-host.cjs");
     expect(
       chooseFlowsHostLaunch({
         sea: true,
-        execPath: "/A/fieldd",
+        execPath: executable,
         bundleDir: undefined,
-        exists: beside("/A/flows-host.cjs"),
+        exists: beside(join(packaged, "flows-host.cjs")),
       }),
     ).toEqual({
       kind: "launch",
-      launch: { command: "/A/fieldd", args: ["--vibefield-role=flows-host"] },
+      launch: { command: executable, args: ["--vibefield-role=flows-host"] },
     });
     expect(
       chooseFlowsHostLaunch({
         sea: true,
-        execPath: "/A/fieldd",
+        execPath: executable,
         bundleDir: undefined,
         exists: () => false,
       }),
@@ -1388,21 +1433,21 @@ describe("CP-4a2a — fieldd's side of the host: the rewrite, the role, the laun
     expect(
       chooseFlowsHostLaunch({
         sea: false,
-        execPath: "/usr/local/bin/node",
-        bundleDir: "/B/dist",
-        exists: beside("/B/dist/flows-host.cjs"),
+        execPath: process.execPath,
+        bundleDir: dist,
+        exists: beside(bundle),
       }),
     ).toEqual({
       kind: "launch",
       launch: {
-        command: "/usr/local/bin/node",
-        args: ["--disable-sigusr1", "/B/dist/flows-host.cjs"],
+        command: process.execPath,
+        args: ["--disable-sigusr1", bundle],
       },
     });
     expect(
       chooseFlowsHostLaunch({
         sea: false,
-        execPath: "/n",
+        execPath: process.execPath,
         bundleDir: undefined,
         exists: () => true,
       }),
@@ -1414,30 +1459,15 @@ describe("CP-4a2b — P5: a smoke sees its flow host (Q-B5 (a); §13b.13)", () =
   it(
     "P5a: the child's environment is PATH and, when fieldd has it, the smoke's run mark VF_SMOKE_RUN; nothing else of fieldd's",
     async () => {
-      const { handler, logs } = scripted();
-      await host(flow("return 1;"), {
-        handler,
-        launch: standIn({
-          onRun:
-            "say({ t: 'log', text: JSON.stringify([Object.keys(process.env).sort(), process.env.VF_SMOKE_RUN]) });",
-        }),
-        environment: {
+      await checkHostEnvironment(
+        {
           PATH: PATH_ONLY.PATH,
           VF_SMOKE_RUN: "vf-smoke-x",
           FIELDD_TOKEN: "a daemon secret",
           FIELD_NATIVE_SOCKET: "/tmp/x.sock",
         },
-      });
-      const said = await logged(logs);
-      expect(said).not.toBe("timeout");
-      const [keys, mark] = JSON.parse(said) as [string[], string | undefined];
-      // the macOS loader's own key, as H4 says
-      expect(keys.filter((key) => key !== "__CF_USER_TEXT_ENCODING")).toEqual([
-        "PATH",
-        "VF_SMOKE_RUN",
-      ]);
-      // the census finds a smoke's processes by this mark (electron-shell's smoke-census.mjs), so a leaked host is seen
-      expect(mark).toBe("vf-smoke-x");
+        { ...PATH_ONLY, VF_SMOKE_RUN: "vf-smoke-x" },
+      );
     },
     ROW_MS,
   );

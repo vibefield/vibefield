@@ -9,6 +9,7 @@ import { IndexService, normalizeRoot, repoRoots } from "../src/agent-index";
 import { RpcCallError } from "../src/native-link";
 import type { RosettadSupervisor } from "../src/rosettad-supervisor";
 import { testRecord } from "./index-record-fixture";
+import { linkDirectory } from "./native-fs";
 
 // QL (thinking-ql-empty-pane-launcher.md, QL-D9) — `IndexService.recent`, the
 // empty pane launcher's list. What is under test is the RESOLUTION — which
@@ -208,8 +209,9 @@ describe("repoRoots — the walk rosetta does, mirrored", () => {
     const base = scratch("walk");
     const main = checkout(join(base, "main"));
     mkdirSync(join(main, "packages", "app"), { recursive: true });
-    expect(repoRoots(join(main, "packages", "app"))).toEqual({ root: main, groupRoot: main });
-    expect(repoRoots(main)).toEqual({ root: main, groupRoot: main });
+    const filed = main.replaceAll("\\", "/");
+    expect(repoRoots(join(main, "packages", "app"))).toEqual({ root: filed, groupRoot: filed });
+    expect(repoRoots(main)).toEqual({ root: filed, groupRoot: filed });
   });
 
   it("a worktree's `.git` FILE: its own root, grouped under the checkout (absolute and relative gitdir)", () => {
@@ -217,9 +219,10 @@ describe("repoRoots — the walk rosetta does, mirrored", () => {
     const main = checkout(join(base, "main"));
     const lane = worktree(main, join(base, "lane"), "lane");
     mkdirSync(join(lane, "src"));
-    expect(repoRoots(join(lane, "src"))).toEqual({ root: lane, groupRoot: main });
+    const groupRoot = main.replaceAll("\\", "/");
+    expect(repoRoots(join(lane, "src"))).toEqual({ root: lane.replaceAll("\\", "/"), groupRoot });
     const rel = worktree(main, join(base, "rel"), "rel", true);
-    expect(repoRoots(rel)).toEqual({ root: rel, groupRoot: main });
+    expect(repoRoots(rel)).toEqual({ root: rel.replaceAll("\\", "/"), groupRoot });
   });
 
   it("a `.git` file that is not a gitdir line ends the walk with no repo, as rosetta's does", () => {
@@ -241,6 +244,9 @@ describe("repoRoots — the walk rosetta does, mirrored", () => {
     expect(normalizeRoot("/w/./app//src/../lib")).toBe("/w/app/lib");
     expect(normalizeRoot("/../w")).toBe("/w");
     expect(normalizeRoot("/")).toBe("/");
+    expect(normalizeRoot("C:\\w\\..\\..\\client")).toBe("C:/client");
+    expect(normalizeRoot("C:/w/..")).toBe("C:/");
+    expect(normalizeRoot("C:relative")).toBe("C:relative");
   });
 });
 
@@ -312,9 +318,8 @@ describe("IndexService.recent — here (QL-D9)", () => {
     const { index, daemon } = service();
     const base = scratch("repo");
     const main = checkout(join(base, "main"));
-    const { symlinkSync } = await import("node:fs");
     const alias = join(base, "alias");
-    symlinkSync(main, alias);
+    linkDirectory(main, alias);
     daemon.projects = [project("p-main", "main", main)];
     expect((await index.recent({ cwd: alias, scope: "here" })).project?.id).toBe("p-main");
   });

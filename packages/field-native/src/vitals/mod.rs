@@ -804,7 +804,7 @@ mod tests {
     }
 
     /// VT-2b — the real meter: turned off it reads nothing, and turned on it reads again.
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "linux", windows))]
     #[test]
     fn the_started_meter_stops_reading_while_off_and_reads_again_when_on() {
         let vitals = Vitals::default();
@@ -886,7 +886,7 @@ mod tests {
     }
 
     /// The real meter on this machine: it starts, reads this process, and a second start is nothing.
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "linux", windows))]
     #[test]
     fn the_started_meter_reads_this_process_within_its_first_beats() {
         let vitals = Vitals::default();

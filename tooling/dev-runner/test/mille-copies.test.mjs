@@ -25,7 +25,7 @@ function write(file, body) {
 
 function link(target, at) {
   mkdirSync(dirname(at), { recursive: true });
-  symlinkSync(target, at);
+  symlinkSync(target, at, process.platform === "win32" ? "junction" : "dir");
 }
 
 /** A repo beside its `../mille-pin`, whose lock names mille at `release` (undefined: the dev plane), with the two

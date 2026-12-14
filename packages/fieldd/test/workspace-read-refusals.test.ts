@@ -216,7 +216,7 @@ describe("the engine refuses a folder it could not read, never 'no folder at tha
         }) as typeof fx.resync;
         fx.resolvePath = (async (path) => {
           for (const [name, code] of stuck)
-            if (path.includes(`/${name}/`)) throw milleError(code, join(root, name));
+            if (path.split(/[\\/]/u).includes(name)) throw milleError(code, join(root, name));
           return resolvePath(path);
         }) as typeof fx.resolvePath;
       },

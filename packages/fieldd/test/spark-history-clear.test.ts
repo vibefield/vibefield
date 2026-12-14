@@ -1,8 +1,6 @@
 import {
-  chmodSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -39,6 +37,7 @@ import {
   sparksHolding,
 } from "../src/spark-history-clear";
 import { SparkService, SparkStore } from "../src/tool-plane/sparks";
+import { privateTempDir, restrictDirectory } from "./native-fs";
 
 // HR-V4 (2026-11-26; S16 items 8 and 9, Q6) — clearing spark history: every spark run stopped first, or
 // nothing is removed; the Sparks bulk cleared by S15.7's steps; each spark's own lines removed with its kept record
@@ -109,7 +108,7 @@ interface Faults {
 }
 
 function env(setup: Setup = {}) {
-  const root = mkdtempSync(join(tmpdir(), "vf-spark-history-clear-"));
+  const root = privateTempDir(join(tmpdir(), "vf-spark-history-clear-"));
   roots.push(root);
   const homes = join(root, "sparks");
   const filesDir = join(root, "fieldd", "spark-files");
@@ -917,11 +916,11 @@ describe("clearing spark history (S16 item 8)", () => {
     const e = env({ store: null, sparkMarks: false });
     const filesBefore = e.files();
     const vela = join(e.filesDir, e.vela.id);
-    chmodSync(vela, 0o555);
+    const restore = restrictDirectory(vela, 0o555);
     try {
       expect(await refusedWith(e.clearer.clear())).toEqual(READING);
     } finally {
-      chmodSync(vela, 0o755);
+      restore();
     }
     expect(e.log).toEqual(["stores", "wouldPublish sparks 0"]);
     expect(e.writes).toEqual([]);
@@ -987,11 +986,11 @@ describe("clearing spark history (S16 item 8)", () => {
   it("lines it could not move aside, the record published all the same: answered clearing, every spark's session dropped; the next clear moves what was left", async () => {
     const e = env();
     const vela = join(e.filesDir, e.vela.id);
-    chmodSync(vela, 0o555);
+    const restore = restrictDirectory(vela, 0o555);
     try {
       expect(await refusedWith(e.clearer.clear())).toEqual(CLEARING);
     } finally {
-      chmodSync(vela, 0o755);
+      restore();
     }
     expect(e.log.filter((line) => /^(clear|apply)/.test(line))).toEqual(["clear sparks", "apply"]);
     for (const spark of [e.vela, e.orion]) {

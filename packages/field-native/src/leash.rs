@@ -24,8 +24,8 @@ pub struct Leash {
 }
 
 impl Leash {
-    /// This process's stdin, read on the `field-native-leash` thread. It is stdin's one reader:
-    /// nothing else in a process that takes a leash reads stdin.
+    /// This process's stdin, read exclusively on the `field-native-leash` thread from here on
+    /// (on Windows the freeway host has already consumed its fixed-size socket prefix).
     pub fn stdin() -> Leash {
         read_on_a_thread(|| std::io::stdin().lock())
     }

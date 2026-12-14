@@ -21,7 +21,7 @@
     "rosetta": {
       "path": "../rosetta-pin",
       "repository": "https://github.com/vibefield/rosetta.git",
-      "sha": "a9f256ac806c794d226a0b10709741ab66a8719a",
+      "sha": "5eb98b05000d1adf8b9a54e456feb1ad05959dc8",
       "packages": {
         "@vibefield/rosetta-protocol": "clients/ts",
         "@vibefield/rosetta-room": "clients/room"

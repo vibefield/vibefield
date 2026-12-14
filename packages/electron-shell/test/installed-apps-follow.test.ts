@@ -78,19 +78,6 @@ async function setup() {
   return { r, writer, door, quits, lines, told: toldByFieldd(() => door) };
 }
 
-async function until(check: () => void, ms = 2_000): Promise<void> {
-  const deadline = Date.now() + ms;
-  for (;;) {
-    try {
-      check();
-      return;
-    } catch (error) {
-      if (Date.now() > deadline) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-  }
-}
-
 describe("IN-3 — fieldd's two facts reach Install as App's door", () => {
   it("a removal puts the installed copy in the Trash, quits it first, and logs its bundle id, never its title", async () => {
     const s = await setup();
@@ -125,10 +112,12 @@ describe("IN-3 — fieldd's two facts reach Install as App's door", () => {
     expect(await s.told.retitled({ target: ref.target, title: "Trip Planner" })).toEqual({
       heard: true,
     });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(s.lines.some((line) => line.event === "desktop.apps.rewritten")).toBe(false);
     expect(readdirSync(s.r.folder)).toEqual(["Trip Planner.app"]);
-    await s.told.retitled({ target: ref.target, title: "Road Trip" });
-    await until(() => expect(readdirSync(s.r.folder)).toEqual(["Road Trip.app"]));
+    expect(await s.told.retitled({ target: ref.target, title: "Road Trip" })).toEqual({
+      heard: true,
+    });
+    expect(readdirSync(s.r.folder)).toEqual(["Road Trip.app"]);
     expect(s.writer.record(appInstallKey(ref.target))?.title).toBe("Road Trip");
     expect(s.r.trashed, "a rename trashes nothing of the person's").toEqual([]);
   });

@@ -80,12 +80,20 @@ async function trial(wNotes: number) {
 }
 
 describe("the winner's build keeps fewer props on its Mac", () => {
-  it("never loses what only the loser's build keeps", async () => {
-    const runs = [];
-    for (const n of [2, 3]) for (let t = 0; t < 6; t += 1) runs.push(await trial(n));
-    const lost = runs.filter(
-      (r) => r.home === "local-w" && r.mutedOnBoard !== true && r.lKeeps?.["muted"] !== true,
-    );
-    expect(lost).toEqual([]);
-  });
+  // Each independent merge has 24 real timer turns. Keep every turn and
+  // report the particular merge that lost a value, even on coarse clocks.
+  const cases = [2, 3].flatMap((notes) =>
+    Array.from({ length: 6 }, (_, index) => ({ notes, attempt: index + 1 })),
+  );
+  it.each(cases)(
+    "never loses what only the loser's build keeps ($notes notes, attempt $attempt)",
+    async ({ notes }) => {
+      const result = await trial(notes);
+      const lost =
+        result.home === "local-w" &&
+        result.mutedOnBoard !== true &&
+        result.lKeeps?.["muted"] !== true;
+      expect(lost, JSON.stringify(result)).toBe(false);
+    },
+  );
 });

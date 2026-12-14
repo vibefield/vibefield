@@ -13,6 +13,7 @@ import {
   microtasks,
   PANE,
   peerImport,
+  rounds,
 } from "./desk-homes-fixture";
 
 const SECRET = "https://mail.example.com/inbox?account=7";
@@ -29,15 +30,6 @@ function mesh() {
         carried.set(k, from.sent.length);
       }
   };
-}
-
-async function rounds(carry: (g: Desktop[]) => void, group: Desktop[], n = 6) {
-  for (let i = 0; i < n; i += 1) {
-    await microtasks();
-    await new Promise((r) => setTimeout(r, 0));
-    carry(group);
-    await microtasks();
-  }
 }
 
 const markOn = (d: Desktop, key: string) => {

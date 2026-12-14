@@ -14,6 +14,7 @@ import {
   microtasks,
   PANE,
   peerImport,
+  rounds,
   WHERE_MADE,
 } from "./desk-homes-fixture";
 
@@ -40,14 +41,6 @@ function relay(all: Desktop[]) {
           has.get(d)?.add(id);
         }
   };
-}
-async function rounds(carry: (g: Desktop[]) => void, group: Desktop[], n = 5) {
-  for (let i = 0; i < n; i += 1) {
-    await microtasks();
-    await new Promise((r) => setTimeout(r, 0));
-    carry(group);
-    await microtasks();
-  }
 }
 
 async function trial(write: boolean) {
@@ -76,11 +69,11 @@ async function trial(write: boolean) {
   await microtasks();
   a.settles.standAll();
   for (let i = 0; i < 4; i += 1) await microtasks();
-  await rounds(carry, [a, b]); // a lost late and put back, under a true mark
-  await rounds(carry, [b, old]); // a's Mac sleeps; the older build sees the put-back
+  await rounds(carry, [a, b], 5); // a lost late and put back, under a true mark
+  await rounds(carry, [b, old], 5); // a's Mac sleeps; the older build sees the put-back
   if (write) {
     setWidgetProps(old.session.store, old.ce.world, old.entity(key) as Entity, { muted: false });
-    await rounds(carry, [b, old]);
+    await rounds(carry, [b, old], 5);
   }
   b.ce.world.sync();
   const kind = WHERE_MADE(PANE);
@@ -90,7 +83,7 @@ async function trial(write: boolean) {
       : markOn(b.ce.world, b.entity(key) as Entity, widget, kind.travels);
   for (let r = 0; r < 3; r += 1) {
     b.settles.standAll();
-    await rounds(carry, [b, old]);
+    await rounds(carry, [b, old], 5);
   }
   b.ce.world.sync();
   const e = b.entity(key);
@@ -103,10 +96,10 @@ async function trial(write: boolean) {
     bKeeps: b.store.entries.get(key)?.props ?? null,
   };
   // a comes back
-  await rounds(carry, [a, b, old]);
+  await rounds(carry, [a, b, old], 5);
   for (let r = 0; r < 3; r += 1) {
     b.settles.standAll();
-    await rounds(carry, [a, b, old]);
+    await rounds(carry, [a, b, old], 5);
   }
   const later = {
     bKeeps: b.store.entries.get(key)?.props ?? null,

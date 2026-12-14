@@ -5,11 +5,11 @@
 //! first line, the door served on the inherited socket, EOF ⇒ exit 0, and a bootstrap that fails
 //! loudly without ever saying a secret. The protocol has its own rows in `freeway::host`.
 
-#![cfg(unix)]
-
+#[cfg(unix)]
 use field_native::supervised_child::inherit;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+#[cfg(unix)]
 use std::os::fd::AsRawFd;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -34,6 +34,7 @@ fn bootstrap() -> serde_json::Value {
 /// The host, spawned as the floor will spawn it: the listener placed at descriptor 3 by the
 /// supervised child's own `inherit`. A test process's first socket IS descriptor 3, so these rows
 /// walk `dup2`'s trap on every lone run.
+#[cfg(unix)]
 fn spawn(listener: &TcpListener, stderr: Stdio) -> Child {
     let mut command = Command::new(env!("CARGO_BIN_EXE_field-freeway-host"));
     command
@@ -43,6 +44,22 @@ fn spawn(listener: &TcpListener, stderr: Stdio) -> Child {
         .stderr(stderr);
     inherit(&mut command, listener.as_raw_fd());
     command.spawn().expect("spawn field-freeway-host")
+}
+
+#[cfg(windows)]
+fn spawn(listener: &TcpListener, stderr: Stdio) -> Child {
+    use field_native::supervised_child::windows_listener::duplicate;
+    use std::os::windows::io::AsRawSocket;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_field-freeway-host"))
+        .arg("--listener-stdin")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(stderr)
+        .spawn()
+        .unwrap();
+    let record = duplicate(listener.as_raw_socket(), child.id()).unwrap();
+    child.stdin.as_mut().unwrap().write_all(&record).unwrap();
+    child
 }
 
 fn wait_exit(mut child: Child, budget: Duration) -> std::process::ExitStatus {
@@ -94,6 +111,33 @@ fn the_host_serves_the_inherited_listener_says_its_hello_and_leaves_on_the_leash
 }
 
 #[test]
+fn a_new_host_accepts_a_connection_queued_between_generations() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut first = spawn(&listener, Stdio::inherit());
+    writeln!(first.stdin.as_mut().unwrap(), "{}", bootstrap()).unwrap();
+    let mut hello = String::new();
+    BufReader::new(first.stdout.take().unwrap())
+        .read_line(&mut hello)
+        .unwrap();
+    assert!(!hello.is_empty());
+    first.kill().unwrap();
+    first.wait().unwrap();
+
+    let mut queued = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    queued
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
+    write!(queued, "GET /f/wrong HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n").unwrap();
+    let mut next = spawn(&listener, Stdio::inherit());
+    writeln!(next.stdin.as_mut().unwrap(), "{}", bootstrap()).unwrap();
+    let mut status = String::new();
+    BufReader::new(queued).read_line(&mut status).unwrap();
+    assert!(status.starts_with("HTTP/1.1 404"), "{status}");
+    drop(next.stdin.take());
+    assert!(wait_exit(next, Duration::from_secs(10)).success());
+}
+
+#[test]
 fn a_bootstrap_that_does_not_parse_fails_loudly_and_never_says_a_secret() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let mut child = spawn(&listener, Stdio::piped());
@@ -128,6 +172,20 @@ fn a_bootstrap_that_does_not_parse_fails_loudly_and_never_says_a_secret() {
     assert_eq!(stdout, "", "no hello for a bootstrap that failed");
 }
 
+#[cfg(windows)]
+#[test]
+fn a_truncated_record_never_reaches_the_bootstrap() {
+    let output = Command::new(env!("CARGO_BIN_EXE_field-freeway-host"))
+        .arg("--listener-stdin")
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("listener on stdin"));
+}
+
+#[cfg(unix)]
 #[test]
 fn a_descriptor_that_is_not_a_listening_socket_is_refused_before_it_is_adopted() {
     // Nothing is handed over: whatever the host finds at 3 (if anything) is not its listener.
@@ -158,5 +216,8 @@ fn a_host_without_its_listener_is_refused_before_it_reads_anything() {
     let output = child.wait_with_output().unwrap();
     assert_eq!(output.status.code(), Some(2));
     let stderr = String::from_utf8_lossy(&output.stderr);
+    #[cfg(unix)]
     assert!(stderr.contains("--listener-fd is required"), "{stderr}");
+    #[cfg(windows)]
+    assert!(stderr.contains("--listener-stdin is required"), "{stderr}");
 }

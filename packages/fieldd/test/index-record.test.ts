@@ -1,7 +1,6 @@
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -30,6 +29,7 @@ import {
 } from "../src/index-record";
 import { SetsRefusal, storeName } from "../src/index-sets";
 import { SCRIPTED_CATALOG } from "./agent-catalog-fixture";
+import { expectPrivatePath, privateTempDir } from "./native-fs";
 
 // HR-V2 (vfs-3a, 2026-11-27; S15.3 to S15.5, S15.7) — the record's model, its migration from format 1 and its
 // publish. Each row is named by what it holds (`M: …` the migration, `F: …` the file, `B: …` the bulks' port, `R: …`
@@ -115,7 +115,7 @@ interface Logged {
 
 /** A user root, the record's path where LAYOUT puts it, and the facts a model reads beside its own. */
 function world() {
-  const root = mkdtempSync(join(tmpdir(), "vf-index-record-"));
+  const root = privateTempDir(join(tmpdir(), "vf-index-record-"));
   roots.push(root);
   const user = join(root, "users", "f1");
   const data = (...parts: string[]) => join(user, ...parts);
@@ -414,8 +414,8 @@ describe("F: the file — round trip, held, set aside, refused, rolled back", ()
     record.bringIn([CX], AT);
     const first = record.publish();
     expect(first.changed).toBe(true);
-    expect(statSync(w.path).mode & 0o777).toBe(0o600);
-    expect(statSync(dirname(w.path)).mode & 0o777).toBe(0o700);
+    expectPrivatePath(w.path, 0o600);
+    expectPrivatePath(dirname(w.path), 0o700);
     const bytes = w.text();
     expect(bytes).toBe(`${JSON.stringify(first.record, null, 2)}\n`);
     expect(record.publish().changed).toBe(false);

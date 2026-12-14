@@ -143,6 +143,17 @@ const DEFAULT_TIMINGS: FlowHostTimings = {
 /** V8's own words when it aborts a process for its heap ("Reached heap limit", "JavaScript heap out of memory"). */
 const V8_HEAP_LINE = /heap limit|JavaScript heap out of memory/;
 
+/** How a child that left on its own ended. Windows reports V8's abort through stderr alone. */
+export function flowHostExit(
+  code: number | null,
+  signal: NodeJS.Signals | null,
+  stderrTail: string,
+): FlowHostEnd {
+  if (signal === "SIGABRT" || V8_HEAP_LINE.test(stderrTail))
+    return { kind: "ended", why: "memory" };
+  return { kind: "left", code, signal };
+}
+
 /** Lines of the child's stderr kept for fieldd's log, each cut. */
 const STDERR_LINES = 4;
 const STDERR_LINE_MAX = 512;
@@ -339,7 +350,9 @@ class FlowHostChild {
     });
     this.run = { ready, ended, stop: () => this.#stop() };
     this.#proc = (opts.spawn ?? nodeSpawn)(launch.command, [...launch.args], {
-      stdio: ["ignore", "ignore", "pipe", "pipe"],
+      // The host opens fd 3 as a duplex Socket and sends READY before
+      // fieldd writes. Windows needs overlapped I/O to do both at once.
+      stdio: ["ignore", "ignore", "pipe", process.platform === "win32" ? "overlapped" : "pipe"],
       env: flowsHostEnvironment(opts.environment ?? process.env),
     });
     // ChildProcess says 'error' for a spawn that failed, and also for a kill or a write that failed while the child
@@ -373,7 +386,7 @@ class FlowHostChild {
     });
     // `close`, not `exit`: the child has left AND its stderr is read to its end (V8's heap line is often its last)
     this.#proc.on("close", (code, signal) =>
-      this.#finish(this.#chosen ?? this.#leftAs(code, signal)),
+      this.#finish(this.#chosen ?? flowHostExit(code, signal, this.#stderrTail)),
     );
     this.#proc.stderr?.setEncoding("utf8");
     this.#proc.stderr?.on("data", (chunk: string) => this.#heardStderr(chunk));
@@ -581,13 +594,6 @@ class FlowHostChild {
     }
     this.#send({ t: "shutdown" });
     this.#killTimer = setTimeout(() => this.#proc.kill("SIGKILL"), this.#t.stopGraceMs);
-  }
-
-  /** How a child that left on its own ended: V8's abort for its heap is `memory`; any other way, a host that left. */
-  #leftAs(code: number | null, signal: NodeJS.Signals | null): FlowHostEnd {
-    if (signal === "SIGABRT" || V8_HEAP_LINE.test(this.#stderrTail))
-      return { kind: "ended", why: "memory" };
-    return { kind: "left", code, signal };
   }
 
   #heardStderr(chunk: string): void {

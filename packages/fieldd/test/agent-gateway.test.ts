@@ -12,10 +12,11 @@
 // machine it happens to run on. A launch in those rows is a request on the
 // gateway's own socket, with the bearer read from the rendezvous the way a
 // launcher reads it.
-import { execFile, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -29,7 +30,7 @@ import {
 } from "node:fs";
 import { createConnection } from "node:net";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   AGENT_CATALOG,
@@ -148,7 +149,9 @@ import {
   windowOf,
 } from "./agent-gateway-floor";
 import { AGENT_SHIM_ENTRY, bundleAgentShim } from "./agent-shim-bundle";
+import { expectPrivatePath, linkDirectory, makePrivateDir } from "./native-fs";
 import { SCRIPTED_ROOT_VARIABLE } from "./scripted-profiles";
+import { expectNoLaunchers, windowsCommand } from "./windows-gateway";
 
 const PACKAGE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -319,15 +322,25 @@ describe("the launcher's runtime — one rule, four cases (AR-7b)", () => {
     const shim = join(root, "home", "bin");
     nodeIn(shim);
     // three spellings of the launcher directory, and a link elsewhere to a launcher inside it
-    symlinkSync(shim, join(root, "linked"));
-    mkdirSync(join(root, "elsewhere"));
-    symlinkSync(join(shim, "node"), join(root, "elsewhere", "node"));
+    linkDirectory(shim, join(root, "linked"));
+    function linkedNode(target: string, directory: string) {
+      mkdirSync(directory, { recursive: true });
+      try {
+        symlinkSync(target, join(directory, "node"));
+      } catch (error) {
+        if (process.platform !== "win32" || (error as NodeJS.ErrnoException).code !== "EPERM")
+          throw error;
+        // Developer Mode is off. Resolve the same executable through an NTFS directory link.
+        rmSync(directory, { recursive: true });
+        linkDirectory(dirname(target), directory);
+      }
+    }
+    linkedNode(join(shim, "node"), join(root, "elsewhere"));
     const real = nodeIn(join(root, "real"));
     // another host's launcher directory, whose `node` is a link to a real one: what runs is
     // outside it, and the path that names it is still inside a directory a host empties
     const other = join(root, "other-home", "bin");
-    mkdirSync(other, { recursive: true });
-    symlinkSync(real, join(other, "node"));
+    linkedNode(nodeIn(join(root, "second-real")), other);
     const path = [
       join(root, "linked"),
       `${shim}/`,
@@ -336,7 +349,7 @@ describe("the launcher's runtime — one rule, four cases (AR-7b)", () => {
       join(root, "elsewhere"),
       join(root, "absent"),
       join(root, "real"),
-    ].join(":");
+    ].join(delimiter);
     expect(firstNodeOnPath(path, [shim, other])).toBe(real);
 
     const asked: string[] = [];
@@ -881,7 +894,9 @@ async function unit(options: UnitOptions = {}): Promise<Unit> {
       ? {}
       : { launcher: options.launcher ?? { command: process.execPath } }),
     ...(options.runtimeFacts !== undefined ? { runtimeFacts: options.runtimeFacts } : {}),
-    ...(options.platform !== undefined ? { platform: options.platform } : {}),
+    // Model a POSIX host for the gateway protocol tests, including on Windows.
+    // The dedicated Windows rows exercise the unsupported-host behavior.
+    platform: options.platform ?? "darwin",
     onShellIntegration: (integration) => integrations.push(integration),
     processTable: async () => {
       reads.count += 1;
@@ -1048,7 +1063,10 @@ describe("who is given a launcher — the offered set (AR-7b)", () => {
     const inShim = join(shimDirectory, "inside");
     writeFileSync(inShim, "#!/bin/sh\n", { mode: 0o755 });
     const notExecutable = join(root, "plain-file");
-    writeFileSync(notExecutable, "", { mode: 0o644 });
+    // X_OK cannot distinguish file modes on Windows. A directory at the
+    // executable path passes access there but must never be offered either.
+    if (process.platform === "win32") mkdirSync(notExecutable);
+    else writeFileSync(notExecutable, "", { mode: 0o644 });
 
     const launch = (id: string, over: Record<string, unknown> = {}, name = `run-${id}`) => ({
       id,
@@ -1164,6 +1182,7 @@ describe("who is given a launcher — the offered set (AR-7b)", () => {
         providers: [typedProvider(script, { classifies: false })],
       });
       const gateway = new AgentGatewayService({
+        platform: "darwin",
         userRoot: root,
         runtime,
         catalog: createAgentCatalogReaders(TYPED_CATALOG),
@@ -1205,6 +1224,7 @@ describe("who is given a launcher — the offered set (AR-7b)", () => {
         providers: [typedProvider(script, { executable: "vf-scripted" })],
       });
       const gateway = new AgentGatewayService({
+        platform: "darwin",
         userRoot: root,
         runtime,
         catalog: createAgentCatalogReaders(TYPED_CATALOG),
@@ -1294,6 +1314,7 @@ describe("the gateway's start, refresh and stop (AR-7b)", () => {
     async () => {
       const box = await unit();
       onePane(box);
+      makePrivateDir(box.root);
       await Promise.all([box.gateway.start(), box.gateway.start()]);
       await box.gateway.start();
       expect(box.kit.gateway.length).toBe(1);
@@ -1306,13 +1327,15 @@ describe("the gateway's start, refresh and stop (AR-7b)", () => {
       });
       expect([...box.gateway.launchers()]).toEqual([TYPED_PROVIDER]);
       for (const directory of [box.home, layout.shimDirectory, dirname(layout.script)])
-        expect(mode(directory), directory).toBe(0o700);
+        expectPrivatePath(directory, 0o700);
       for (const file of ["gateway.json", "launch-providers.json", "terminals.json"])
-        expect(mode(join(box.home, file)), file).toBe(0o600);
-      expect(mode(layout.script)).toBe(0o600);
+        expectPrivatePath(join(box.home, file), 0o600);
+      expectPrivatePath(layout.script, 0o600);
       expect(readFileSync(layout.script).equals(readFileSync(shimScript))).toBe(true);
       expect(readdirSync(layout.shimDirectory)).toEqual([TYPED_COMMAND]);
-      expect(mode(join(layout.shimDirectory, TYPED_COMMAND))).toBe(0o700);
+      const launcher = join(layout.shimDirectory, TYPED_COMMAND);
+      if (process.platform === "win32") expectPrivatePath(launcher, 0o600);
+      else expect(mode(launcher)).toBe(0o700);
 
       const table = await readLaunchProviders(box.home);
       expect(table?.map((provider) => provider.id)).toEqual([TYPED_PROVIDER]);
@@ -1609,12 +1632,21 @@ describe("the gateway's start, refresh and stop (AR-7b)", () => {
     expect(box.terminals.listeners()).toBe(0);
   });
 
-  it.skipIf(process.platform === "win32")(
-    "reaps the running launcher version probe before shutdown completes",
-    async () => {
-      const directory = realpathSync(mkdtempSync(join(tmpdir(), "vf-probe-")));
-      cleanup.push(() => rmSync(directory, { recursive: true, force: true }));
-      const marker = join(directory, "started");
+  it("reaps the running launcher version probe before shutdown completes", async () => {
+    const directory = realpathSync(mkdtempSync(join(tmpdir(), "vf-probe-")));
+    cleanup.push(() => rmSync(directory, { recursive: true, force: true }));
+    const marker = join(directory, "started");
+    if (process.platform === "win32") {
+      // No shebang execution. A native child records its pid and stays
+      // alive so the exact same cancellation and reap checks apply.
+      const executable = join(directory, "node.exe");
+      execFileSync(
+        "rustc",
+        [join(PACKAGE_ROOT, "test", "fixtures", "launcher-probe.rs"), "-o", executable],
+        { windowsHide: true },
+      );
+      copyFileSync(executable, join(directory, "node"));
+    } else
       writeFileSync(
         join(directory, "node"),
         [
@@ -1625,27 +1657,26 @@ describe("the gateway's start, refresh and stop (AR-7b)", () => {
         ].join("\n"),
         { mode: 0o755 },
       );
-      const box = await unit({
-        launcher: null,
-        runtimeFacts: { electron: "fixture", sea: false, path: directory },
-      });
-      const start = box.gateway.start();
-      const pid = await vi.waitFor(
-        () => {
-          const recorded = Number(readFileSync(marker, "utf8"));
-          expect(recorded).toBeGreaterThan(0);
-          return recorded;
-        },
-        { timeout: 4_000 },
-      );
-      const started = Date.now();
-      await box.gateway.stop();
-      await start;
-      expect(Date.now() - started).toBeLessThan(3_000);
-      expect(() => process.kill(pid, 0)).toThrowError(expect.objectContaining({ code: "ESRCH" }));
-      expect(box.kit.gateway).toEqual([]);
-    },
-  );
+    const box = await unit({
+      launcher: null,
+      runtimeFacts: { electron: "fixture", sea: false, path: directory },
+    });
+    const start = box.gateway.start();
+    const pid = await vi.waitFor(
+      () => {
+        const recorded = Number(readFileSync(marker, "utf8"));
+        expect(recorded).toBeGreaterThan(0);
+        return recorded;
+      },
+      { timeout: 4_000 },
+    );
+    const started = Date.now();
+    await box.gateway.stop();
+    await start;
+    expect(Date.now() - started).toBeLessThan(3_000);
+    expect(() => process.kill(pid, 0)).toThrowError(expect.objectContaining({ code: "ESRCH" }));
+    expect(box.kit.gateway).toEqual([]);
+  });
 
   it("releases shutdown while boot is still reading the shared install inventory", async () => {
     let entered!: () => void;
@@ -1790,7 +1821,7 @@ describe("a shell born integrated — the gateway answers the shell lane's seam 
         // any other shell — the kit's best effort: the launchers, then fieldd's own PATH
         expect(integration("/bin/sh")).toEqual({
           PUPPETEER_SHIM_DIR: layout.shimDirectory,
-          PATH: `${layout.shimDirectory}:/usr/local/bin:/usr/bin:/bin`,
+          PATH: `${layout.shimDirectory}${delimiter}/usr/local/bin:/usr/bin:/bin`,
         });
         for (const shell of ["/bin/zsh", "-zsh", "/bin/bash", "/opt/homebrew/bin/fish", "/bin/sh"])
           expect(integration(shell), shell).toEqual(
@@ -2143,6 +2174,7 @@ describe("the list of our shells — terminals.json (AR-7b)", () => {
       let readable = false;
       const logged: Logged[] = [];
       const failing = new AgentGatewayService({
+        platform: "darwin",
         userRoot: join(box.root, "second"),
         runtime: box.runtime,
         catalog: createAgentCatalogReaders(box.catalog),
@@ -2391,7 +2423,7 @@ describe("a launch at the gateway — the real kit, puppeteer's real runtime, a 
       await box.gateway.start();
       // the request names the directory through a link
       const linked = join(box.root, "linked-work");
-      symlinkSync(box.work, linked);
+      linkDirectory(box.work, linked);
       const answer = await box.launch(600, { cwd: linked });
       expect(answer).toMatchObject({ action: "exec" });
       if (answer?.action !== "exec") throw new Error("not adopted");
@@ -3600,7 +3632,9 @@ describe("a typed run's proof — what its record must show before fieldd attach
     "ends a REAL process the record names by SIGTERM, and hears it end by the kit's own pid watch — a process the record does not name is left alone",
     async () => {
       // a process of the test's own, and the start the system gives it
-      const child = spawn("/bin/sleep", ["120"], { stdio: "ignore" });
+      const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 120000)"], {
+        stdio: "ignore",
+      });
       const ended = new Promise<NodeJS.Signals | null>((resolve) =>
         child.once("exit", (_code, signal) => resolve(signal)),
       );
@@ -3608,11 +3642,33 @@ describe("a typed run's proof — what its record must show before fieldd attach
         child.kill("SIGKILL");
       });
       const pid = child.pid as number;
-      const startedAt = await poll(async () => await processStartedAt(pid), 30_000);
+      // The kit reads ps on Unix. Use the native process's start instant on Windows.
+      const startedAt =
+        process.platform === "win32"
+          ? new Date(
+              execFileSync(
+                join(
+                  process.env["SystemRoot"] ?? "C:\\Windows",
+                  "System32",
+                  "WindowsPowerShell",
+                  "v1.0",
+                  "powershell.exe",
+                ),
+                [
+                  "-NoProfile",
+                  "-NonInteractive",
+                  "-Command",
+                  `(Get-Process -Id ${pid}).StartTime.ToUniversalTime().ToString('o')`,
+                ],
+                { encoding: "utf8", windowsHide: true },
+              ).trim(),
+            ).toISOString()
+          : await poll(async () => await processStartedAt(pid), 30_000);
       const table = running();
       table.set(pid, proc(pid, process.pid, startedAt));
       // the test process stands as the shell: the walk only ever descends from the agent
-      const deps = { shellPid: process.pid, readTable: async () => table };
+      const kill = vi.fn((pid: number, signal: NodeJS.Signals) => process.kill(pid, signal));
+      const deps = { shellPid: process.pid, readTable: async () => table, kill };
       // the record names another start: not that process, and it is left alone
       expect(await endTypedRun({ pid, startedAt: "2020-02-02T02:02:02.000Z" }, deps)).toBe(
         "not-it",
@@ -3622,7 +3678,13 @@ describe("a typed run's proof — what its record must show before fieldd attach
       expect(child.signalCode).toBeNull();
       // the record names it: signalled, and it ends by that signal
       expect(await endTypedRun({ pid, startedAt }, deps)).toBe("signalled");
-      expect(await ended).toBe("SIGTERM");
+      const signal = await ended;
+      expect(kill.mock.calls).toEqual([[pid, "SIGTERM"]]);
+      if (process.platform === "win32") {
+        // TerminateProcess returns an exit code, not a POSIX signal.
+        expect(signal).toBeNull();
+        expect(child.exitCode).toBe(1);
+      } else expect(signal).toBe("SIGTERM");
     },
     PROCESS_BUDGET_MS,
   );
@@ -3637,6 +3699,81 @@ describe("a typed run's proof — what its record must show before fieldd attach
 const REFUSED_BY_THE_KIT = 75;
 
 describe("a name typed in a pane — the REAL floor (AR-7b)", () => {
+  it(
+    "a daemon that hosts no gateway writes no home and listens nowhere, and what it says it offers is the catalog's own claim",
+    async () => {
+      const box = await floor({
+        bundle: shimScript,
+        gateway: { enabled: false },
+        launchers: false,
+      });
+      expect(box.daemon.agentGateway).toBeNull();
+      await openPane(box, { path: false });
+      await quiet(500);
+      expect(existsSync(box.home)).toBe(false);
+      const offered = (await box.win.call("agent.providers", {})) as AgentProvidersResult;
+      for (const provider of offered.providers) {
+        const row = TYPED_CATALOG.find((candidate) => candidate.id === provider.id);
+        expect(provider.offers?.invoke, provider.id).toBe(row?.offers.invoke);
+      }
+      expect(offered.providers.some((provider) => provider.offers?.invoke === true)).toBe(true);
+    },
+    FLOOR_BUDGET_MS,
+  );
+
+  it(
+    "the install doors refresh launchers only on supported hosts after agents.setActive and agents.update, whatever those doors answered",
+    async () => {
+      const box = await floor({ bundle: shimScript });
+      const admin = await windowOf(box.daemon, ["agents.manage"]);
+      const launcher = join(box.shimDirectory, TYPED_COMMAND);
+      for (const door of ["agents.setActive", "agents.update"]) {
+        if (process.platform !== "win32") rmSync(launcher);
+        // the scripted agent has no install to choose or update: the door refuses
+        const answer = await admin
+          .call(door, { provider: TYPED_PROVIDER, executable: box.script.real })
+          .then(
+            () => "answered",
+            (error: { rpc?: { data?: { kind?: string } } }) => error.rpc?.data?.kind ?? "refused",
+          );
+        expect(answer, door).not.toBe("FORBIDDEN");
+        if (process.platform === "win32") {
+          await box.daemon.agentGateway?.refresh();
+          await expectNoLaunchers(box);
+        } else {
+          await until(() => (existsSync(launcher) ? true : undefined), FLOOR_WAIT_MS, door);
+        }
+      }
+      if (process.platform === "win32") {
+        await windowsCommand(box);
+        return;
+      }
+      // and the name typed after it is a managed run
+      const pane = await openPane(box);
+      await type(box, pane, TYPED_COMMAND);
+      expect((await adopted(box, pane)).spawnedBy).toBe("user-shell");
+    },
+    FLOOR_BUDGET_MS,
+  );
+
+  if (process.platform === "win32") {
+    it(
+      "runs a command directly in ConPTY and offers no managed invocation",
+      async () => {
+        const box = await floor({ bundle: shimScript });
+        await windowsCommand(box);
+        const { providers } = (await box.win.call("agent.providers", {})) as AgentProvidersResult;
+        expect(providers.find((provider) => provider.id === TYPED_PROVIDER)?.offers?.invoke).toBe(
+          false,
+        );
+        expect(providers.some((provider) => provider.offers?.invoke === true)).toBe(false);
+        expect(auditActs(box.dataDir, "agent.session.adopt")).toEqual([]);
+      },
+      FLOOR_BUDGET_MS,
+    );
+    return;
+  }
+
   it(
     "row 1 — type it: the fold has a row for the pane's own shell, the record is signed and carries the process, the home is owner-only, and the ledger has the adoption",
     async () => {
@@ -4267,59 +4404,29 @@ describe("a name typed in a pane — the REAL floor (AR-7b)", () => {
     },
     FLOOR_BUDGET_MS,
   );
-
-  it(
-    "a daemon that hosts no gateway writes no home and listens nowhere, and what it says it offers is the catalog's own claim",
-    async () => {
-      const box = await floor({
-        bundle: shimScript,
-        gateway: { enabled: false },
-        launchers: false,
-      });
-      expect(box.daemon.agentGateway).toBeNull();
-      await openPane(box, { path: false });
-      await quiet(500);
-      expect(existsSync(box.home)).toBe(false);
-      const offered = (await box.win.call("agent.providers", {})) as AgentProvidersResult;
-      for (const provider of offered.providers) {
-        const row = TYPED_CATALOG.find((candidate) => candidate.id === provider.id);
-        expect(provider.offers?.invoke, provider.id).toBe(row?.offers.invoke);
-      }
-      expect(offered.providers.some((provider) => provider.offers?.invoke === true)).toBe(true);
-    },
-    FLOOR_BUDGET_MS,
-  );
-
-  it(
-    "the doors that change an install write the launchers again: a home that lost a launcher has it back after agents.setActive and after agents.update, whatever those doors answered",
-    async () => {
-      const box = await floor({ bundle: shimScript });
-      const admin = await windowOf(box.daemon, ["agents.manage"]);
-      const launcher = join(box.shimDirectory, TYPED_COMMAND);
-      for (const door of ["agents.setActive", "agents.update"]) {
-        rmSync(launcher);
-        // the scripted agent has no install to choose or update: the door refuses
-        const answer = await admin
-          .call(door, { provider: TYPED_PROVIDER, executable: box.script.real })
-          .then(
-            () => "answered",
-            (error: { rpc?: { data?: { kind?: string } } }) => error.rpc?.data?.kind ?? "refused",
-          );
-        expect(answer, door).not.toBe("FORBIDDEN");
-        await until(() => (existsSync(launcher) ? true : undefined), FLOOR_WAIT_MS, door);
-      }
-      // and the name typed after it is a managed run
-      const pane = await openPane(box);
-      await type(box, pane, TYPED_COMMAND);
-      expect((await adopted(box, pane)).spawnedBy).toBe("user-shell");
-    },
-    FLOOR_BUDGET_MS,
-  );
 });
 
 // ── a typed run across a fieldd restart ──
 
 describe("a typed run across a fieldd restart — the REAL floor (AR-7c)", () => {
+  if (process.platform === "win32") {
+    it(
+      "keeps an ordinary shell unmanaged across a real fieldd restart",
+      async () => {
+        const first = await floor({ bundle: shimScript, attach: true });
+        const pane = await windowsCommand(first);
+        await first.daemon.stop();
+        const second = await floor({ bundle: shimScript, attach: true, restartOf: first });
+        await expectNoLaunchers(second);
+        expect(isAlive(pane.pid)).toBe(true);
+        expect(typedRow(second, pane)).toBeUndefined();
+        expect(second.daemon.agents.list().sessions).toEqual([]);
+      },
+      FLOOR_BUDGET_MS,
+    );
+    return;
+  }
+
   /** A typed run, live in a pane, and the fieldd that adopted it stopped. */
   async function typedThenStopped(config: Omit<Parameters<typeof floor>[0], "bundle"> = {}) {
     const first = await floor({ bundle: shimScript, ...config });
@@ -4772,6 +4879,19 @@ describe("a typed run across a fieldd restart — the REAL floor (AR-7c)", () =>
 // the row's own `bin` leads PATH, so a bare `python3` is this row's stub too. Each stub writes one line per run, by
 // SHAPE, and its environment by NAMES; never a value.
 describe("item 372 — a typed hermes, through puppeteer's real Hermes adapter", () => {
+  if (process.platform === "win32") {
+    it(
+      "leaves a typed hermes command to the Windows shell, without launching the adapter",
+      async () => {
+        const box = await floor({ bundle: shimScript });
+        await windowsCommand(box, "hermes");
+        expect(box.daemon.agents.list().sessions).toEqual([]);
+      },
+      FLOOR_BUDGET_MS,
+    );
+    return;
+  }
+
   const MOVED = ["HERMES_PYTHON", "HERMES_HOME", "PATH", "FIELDD_ROW_372_CANARY"] as const;
 
   /** Set (or, `undefined`, delete) a variable for this row, put back by the row's cleanup. */

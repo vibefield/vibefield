@@ -2,7 +2,6 @@ import {
   closeSync,
   constants,
   fstatSync,
-  mkdirSync,
   openSync,
   readSync,
   renameSync,
@@ -20,6 +19,7 @@ import {
 } from "@vibefield/contracts";
 import { durableRenameSync, type Logger } from "@vibefield/logging";
 import {
+  ensureRecordDirectory,
   type RecordSigner,
   type SetAsideWhy,
   type StoreGuard,
@@ -329,7 +329,7 @@ export class GrantsFile {
     const { path } = this.opts;
     const body = { format: OBJECT_GRANTS_FORMAT, sealed: this.opts.sealed, generation, grants };
     const signature = this.opts.signer.sign(body);
-    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    ensureRecordDirectory(dirname(path));
     const temp = `${path}.${process.pid}.tmp`;
     this.#put(temp, `${JSON.stringify({ ...body, signature })}\n`);
     durableRenameSync(temp, path);

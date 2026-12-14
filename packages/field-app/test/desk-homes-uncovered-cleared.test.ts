@@ -18,6 +18,7 @@ import {
   PANE,
   PHONE,
   peerImport,
+  peerTurn,
   WHERE_MADE,
 } from "./desk-homes-fixture";
 
@@ -53,8 +54,7 @@ function relay(all: Desktop[]) {
 }
 const settle = async (n = 6) => {
   for (let i = 0; i < n; i += 1) {
-    await microtasks();
-    await new Promise((r) => setTimeout(r, 0));
+    await peerTurn();
   }
 };
 

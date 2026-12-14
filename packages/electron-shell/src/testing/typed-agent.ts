@@ -1,7 +1,8 @@
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { delimiter, dirname, isAbsolute, join, parse, resolve, sep } from "node:path";
 import {
   AGENT_CATALOG,
   AGENT_DISTRIBUTION_FORMAT,
@@ -47,8 +48,8 @@ import {
 //
 // AR-8 (L4): the person also has a HISTORY — one synthesized conversation with
 // the typed agent, in that agent's own transcript layout under their HOME, which
-// is the home rosettad indexes (fieldd's `--home` is its own HOME, the
-// person's). The History rung enrolls the agent and opens it: the body's words
+// is the home rosettad indexes. Windows needs an explicit profile and
+// index home. The History rung enrolls the agent and opens it: the body's words
 // rendering in the room are the packaged origin's fetch, preflight and socket
 // working from a real Chromium page.
 //
@@ -405,7 +406,7 @@ export function typedAgentStubSource(
       } catch {}
       kept = {
         session: sessionId,
-        file: found ?? join(projects, process.cwd().replace(${String(PROJECT_FOLDER_UNSAFE)}, "-"), sessionId + ".jsonl"),
+        file: found ?? join(projects, realpathSync(process.cwd()).replace(${String(PROJECT_FOLDER_UNSAFE)}, "-"), sessionId + ".jsonl"),
         parent: found === undefined ? null : lastOf(found),
       };
     }
@@ -675,7 +676,7 @@ ${keeping}${sending}  // A line answered: its turn runs a moment, as the agent's
     if (sends) send(promptId);
     const answered =
       sends || (prompt && answers !== undefined && line.includes(answers)) ? await answer(line) : {};${recordLine}
-    if (line === "exit") process.exit(0);
+    if (line === "exit") process.stdin.destroy();
   };
 ${atBoot}  const restart = ${records.forwards === undefined ? "async () => {}" : "(source) => boot(source).catch(() => {})"};
   // What it runs as it starts comes before any line it takes (RV #1, item 203).
@@ -687,9 +688,13 @@ ${atBoot}  const restart = ${records.forwards === undefined ? "async () => {}" :
       const typed = pending.slice(0, at).replace(/\\r$/, "");
       pending = pending.slice(at + 1);
       taken = taken.then(() => take(typed));
+      if (typed.trim() === "exit") {
+        process.stdin.pause();
+        break;
+      }
     }
   });
-  process.stdin.on("end", () => taken.then(() => process.exit(0)));
+  // Let the outstanding hooks and libuv pipe callbacks drain before shutdown.
 }
 `;
 }
@@ -855,23 +860,38 @@ export function personEnvironment(
   source: Readonly<Record<string, string | undefined>>,
   opts: { ownerHome: string; personHome: string },
 ): Record<string, string> {
-  const owner = resolve(opts.ownerHome);
+  const windows = process.platform === "win32";
+  const comparable = (path: string) => (windows ? resolve(path).toLowerCase() : resolve(path));
+  const owner = comparable(opts.ownerHome);
   const inOwnerHome = (value: string): boolean =>
     value.split(delimiter).some((part) => {
       if (part === "~" || part.startsWith("~/")) return true;
       if (!isAbsolute(part)) return false;
-      const path = resolve(part);
+      const path = comparable(part);
       return path === owner || path.startsWith(`${owner}${sep}`);
     });
   const environment: Record<string, string> = {};
   for (const [name, value] of Object.entries(source)) {
     if (value === undefined) continue;
-    if (name === "HOME" || name === "ZDOTDIR" || name === "HISTFILE") continue;
-    if (name.startsWith("TERM_") || name.startsWith("PUPPETEER_")) continue;
-    if (name !== "PATH" && inOwnerHome(value)) continue;
+    const key = windows ? name.toUpperCase() : name;
+    if (key === "HOME" || key === "ZDOTDIR" || key === "HISTFILE") continue;
+    if (key.startsWith("TERM_") || key.startsWith("PUPPETEER_")) continue;
+    if (windows && ["USERPROFILE", "HOMEDRIVE", "HOMEPATH", "FIELDD_ROSETTAD_HOME"].includes(key))
+      continue;
+    if (key !== "PATH" && inOwnerHome(value)) continue;
     environment[name] = value;
   }
   environment["HOME"] = opts.personHome;
+  if (windows) {
+    // Removing USERPROFILE alone lets os.homedir() fall back to the account
+    // profile. Bind both the spawned processes and History to the fixture.
+    const home = resolve(opts.personHome);
+    const drive = parse(home).root.slice(0, -1);
+    environment["USERPROFILE"] = home;
+    environment["HOMEDRIVE"] = drive;
+    environment["HOMEPATH"] = home.slice(drive.length);
+    environment["FIELDD_ROSETTAD_HOME"] = home;
+  }
   return environment;
 }
 
@@ -1215,7 +1235,8 @@ function stagePerson(
   const work = join(base, "work");
   const calls = join(base, "calls.jsonl");
   const ran = join(person, "ran");
-  const stub = join(bin, "typed-agent");
+  const stub = join(bin, process.platform === "win32" ? "typed-agent.exe" : "typed-agent");
+  const source = process.platform === "win32" ? join(base, "typed-agent.cjs") : stub;
   const record = join(opts.vibefieldRoot, ...LAYOUT.MACHINE_DISTRIBUTION_FILE);
   if (existsSync(record)) {
     throw new Error(
@@ -1229,7 +1250,7 @@ function stagePerson(
   const forwards = shape.records?.forwards === true ? join(base, "forwards.jsonl") : undefined;
   const mark = shape.records?.media;
   writeFileSync(
-    stub,
+    source,
     typedAgentStubSource(calls, shape.atATerminal, {
       ...(shape.records?.signedIn === true ? { signedIn: true } : {}),
       ...(lines === undefined ? {} : { lines }),
@@ -1241,7 +1262,21 @@ function stagePerson(
       ...(mark === undefined ? {} : { media: { mark, ...typedAgentMediaFiles({ work }) } }),
     }),
   );
-  chmodSync(stub, 0o755);
+  if (process.platform === "win32") {
+    // CreateProcess needs an executable. Package the actual stub with Node
+    // so the inventory, direct probes and PTY all run the same argument vector.
+    const config = join(base, "stub-sea.json");
+    writeFileSync(
+      config,
+      JSON.stringify({ main: source, output: stub, disableExperimentalSEAWarning: true }),
+    );
+    const node = process.versions["electron"]
+      ? process.env["npm_node_execpath"] || "node.exe"
+      : process.execPath;
+    execFileSync(node, ["--build-sea", config], { windowsHide: true });
+  } else {
+    chmodSync(stub, 0o755);
+  }
   writePersonFiles(person, ran);
   const history = writePersonTranscript(person, work, row);
   // Every agent the stub does not stand for names an install that is never

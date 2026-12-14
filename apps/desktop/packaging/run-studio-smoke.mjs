@@ -34,12 +34,14 @@ const ensured = await ensureUsersRoot(process.argv[1], { allowMint: true, mintOn
 process.stdout.write(JSON.stringify({ userId: ensured.user.userId, onboarded: ensured.user.onboarded }));`;
 const users = join(repoRoot, "packages", "users");
 const minted = spawnSync(
-  join(users, "node_modules", ".bin", "tsx"),
-  ["--input-type=module", "-e", MINT, join(root, "data")],
+  process.execPath,
+  ["--import", "tsx", "--input-type=module", "-e", MINT, join(root, "data")],
   { cwd: users, encoding: "utf8" },
 );
 if (minted.status !== 0) {
-  process.stderr.write(`run-studio-smoke: could not mint the onboarded user: ${minted.stderr}\n`);
+  process.stderr.write(
+    `run-studio-smoke: could not mint the onboarded user: ${minted.error?.message ?? minted.stderr}\n`,
+  );
   rmSync(root, { recursive: true, force: true });
   process.exit(2);
 }

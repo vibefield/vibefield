@@ -1,12 +1,9 @@
 import {
-  chmodSync,
   copyFileSync,
   existsSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,6 +12,7 @@ import { NEEDS_RECORD_FORMAT, type NeedsRecord } from "@vibefield/contracts";
 import type { LogFields, Logger } from "@vibefield/logging";
 import { afterEach, describe, expect, it } from "vitest";
 import { NeedsStore } from "../src/tool-plane/rooms/you/store";
+import { expectPrivatePath, exposeFile, privateTempDir } from "./native-fs";
 
 // CP-3 — the needs-you queue's store (cp3-the-person.md §5.1): one signed record per item, 0600 in a 0700 directory,
 // read back oldest asked first; a record an edit touched, or one copied to another item's name, is set aside for a
@@ -40,7 +38,7 @@ function capture(events: { event: string; attrs: LogFields | undefined }[]): Log
 }
 
 function store() {
-  const root = mkdtempSync(join(tmpdir(), "vf-needs-"));
+  const root = privateTempDir(join(tmpdir(), "vf-needs-"));
   dirs.push(root);
   const dir = join(root, "needs");
   const events: { event: string; attrs: LogFields | undefined }[] = [];
@@ -70,10 +68,9 @@ describe("the needs-you store", () => {
     const first = NeedsStore.mintId();
     h.store.write(question(later, "2026-10-31T16:05:00.000Z"));
     h.store.write(question(first, "2026-10-31T16:01:00.000Z"));
-    expect(statSync(h.dir).mode & 0o777).toBe(0o700);
-    for (const file of readdirSync(h.dir))
-      expect(statSync(join(h.dir, file)).mode & 0o777).toBe(0o600);
-    expect(statSync(join(h.root, "needs.key")).mode & 0o777).toBe(0o600);
+    expectPrivatePath(h.dir, 0o700);
+    for (const file of readdirSync(h.dir)) expectPrivatePath(join(h.dir, file), 0o600);
+    expectPrivatePath(join(h.root, "needs.key"), 0o600);
     const kept = JSON.parse(readFileSync(join(h.dir, `${first}.json`), "utf8"));
     expect(kept.signature).toMatch(/^[0-9a-f]{64}$/);
     // a second store on the same root (a restart) reads them, in order
@@ -118,7 +115,7 @@ describe("the needs-you store", () => {
     edited.item.state = "answered";
     edited.item.answer = { choice: 0, at: "2026-10-31T16:00:01.000Z", outcome: "done", told: true };
     writeFileSync(path(forged), JSON.stringify(edited), { mode: 0o600 });
-    chmodSync(path(exposed), 0o644);
+    exposeFile(path(exposed));
     writeFileSync(path(unreadable), "{not json", { mode: 0o600 });
     // a signed record of another item, put under this id's name
     copyFileSync(path(good), path(copied));

@@ -3,7 +3,7 @@ import childProcess from "node:child_process";
 import { EventEmitter } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { Writable } from "node:stream";
 import test, { after } from "node:test";
 
@@ -1453,12 +1453,12 @@ test("fatalWords: PT-S3 L1's kept HOME says the desktop's fatal, fieldd's when i
       throw Object.assign(new Error(`ENOENT ${path}`), { code: "ENOENT" });
     },
     readdirSync: (path) => {
-      if (path === join(home, "logs/users")) return ["1"];
+      if (path === posix.join(home, "logs/users")) return ["1"];
       throw Object.assign(new Error(`ENOENT ${path}`), { code: "ENOENT" });
     },
   });
-  const desktopLog = join(home, "logs/system/desktop.ndjson");
-  const fielddLog = join(home, "logs/users/1/system/fieldd.ndjson");
+  const desktopLog = posix.join(home, "logs/system/desktop.ndjson");
+  const fielddLog = posix.join(home, "logs/users/1/system/fieldd.ndjson");
   const lines = (...records) => `${records.map((r) => JSON.stringify(r)).join("\n")}\n`;
   // fieldd's words are inside the desktop's: said once
   assert.equal(
@@ -3408,7 +3408,7 @@ test("sweep: exactly the run's own names, shut down; deleted only under the flag
     diskFloors: [],
     by: "env (VF_PHONE_GUARD_AWK, VF_PHONE_PERF_LOCK)",
   };
-  const simctlAt = join(XCODE_DEVELOPER_DIR, "usr/bin/simctl");
+  const simctlAt = posix.join(XCODE_DEVELOPER_DIR, "usr/bin/simctl");
   const swept = async (
     lists,
     { env = {}, guard = "", files = [rules.guardAwk, simctlAt] } = {},

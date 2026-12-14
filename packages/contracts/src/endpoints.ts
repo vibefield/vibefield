@@ -120,9 +120,11 @@ export const SOCKET_ALIAS_PARENT = "/tmp";
  * set value must be absolute: a relative or empty one throws, and never falls back to `/tmp`, because a harness
  * whose seam silently fell back would leave its links in the account's own folder. The message names the variable,
  * never the value. */
-export function socketAliasParentFrom(raw: string | undefined): string {
+export function socketAliasParentFrom(raw: string | undefined, platform?: string): string {
   if (raw === undefined) return SOCKET_ALIAS_PARENT;
-  if (!raw.startsWith("/")) {
+  // Pages can be given a native temporary directory by a Windows harness.
+  // Keep the Unix rule for all other consumers, including Unix vector tests.
+  if (!raw.startsWith("/") && !(platform === "win32" && /^[a-z]:[\\/]/iu.test(raw))) {
     throw new Error(`${SOCKET_ALIAS_PARENT_ENV} must be an absolute path when it is set`);
   }
   return raw;

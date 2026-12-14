@@ -1,14 +1,6 @@
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
-import {
-  existsSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -39,6 +31,7 @@ import type { IndexCatalog } from "../src/index-catalog";
 import { IndexMesh, type MeshLink, type MeshRoster } from "../src/index-mesh";
 import { RpcCallError } from "../src/native-link";
 import type { PeerLinkState } from "../src/peer-link";
+import { expectPrivatePath, privateTempDir } from "./native-fs";
 
 // MA-3d — the made apps' aggregator (index-apps-mesh.ts) over in-memory owners: each "desktop" holds an `apps`
 // CatalogTable served through the REAL rows pump, its owner's standing (`libraryReady`, `previewsBase`) stamped on
@@ -72,7 +65,7 @@ const settle = async (ready: () => boolean, ms = 3_000): Promise<boolean> => {
 };
 
 const tmpDir = (prefix: string): string => {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const dir = privateTempDir(join(tmpdir(), prefix));
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 };
@@ -697,7 +690,7 @@ describe("AppsMesh — the replica (MA-3d)", () => {
     const file = join(first.dir, "dev-b.json");
     const written = await settle(() => existsSync(file));
     expect(written, `B's replica is written at ${file}`).toBe(true);
-    expect((statSync(file).mode & 0o777).toString(8), "owner-only").toBe("600");
+    expectPrivatePath(file, 0o600);
     expect(
       readdirSync(first.dir).filter((name) => name.endsWith(".tmp")),
       "the write went through a rename: no temporary file left",

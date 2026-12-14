@@ -3234,7 +3234,7 @@ impl LedgerSlot {
     }
 
     /// `as_of` on std's clock alone, as the ledger's tests read it.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     fn as_of(&self) -> Option<std::time::Instant> {
         self.as_of_stamp().map(|as_of| as_of.at)
     }
@@ -5044,7 +5044,6 @@ mod tests {
     }
 
     /// A route row for cell `instance` whose control socket is `control_socket`.
-    #[cfg(unix)]
     fn fake_route(instance: u32, control_socket: &str) -> TerminalRouteCell {
         TerminalRouteCell {
             cell_boot_id: format!("boot-{instance}"),

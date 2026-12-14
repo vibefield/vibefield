@@ -483,6 +483,16 @@ export class AppWriter {
     knownIcon?: Uint8Array | null,
   ): Promise<{ staging: string; cdhash: string; hostFileDigest: string; iconDigest?: string }> {
     const staging = join(this.#o.folder, `.${name}.${randomBytes(4).toString("hex")}.app`);
+    // access(W_OK) cannot check Windows ACLs. The actual creation is
+    // authoritative, and cleanup must never remove somebody else's folder.
+    try {
+      await mkdir(staging);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "EACCES" || code === "EPERM" || code === "EROFS")
+        throw new Refused("folder-not-writable");
+      throw error;
+    }
     try {
       const contents = join(staging, "Contents");
       await mkdir(join(contents, "MacOS"), { recursive: true });

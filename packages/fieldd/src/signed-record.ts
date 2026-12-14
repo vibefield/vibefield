@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import {
   type Dirent,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -12,6 +13,7 @@ import { basename, dirname } from "node:path";
 import { canonicalJson, RECORD_STORES } from "@vibefield/contracts";
 import { createNoopLogger, type LogFields, type Logger } from "@vibefield/logging";
 import { RpcCallError } from "./native-link";
+import { ensureWindowsRecordDirectory, windowsRecordExposed } from "./windows-record-acl";
 
 // The one record signer (CP-3; LEANS P3). fieldd keeps records it later acts on in files a same-uid agent can write.
 // Each record carries an HMAC-SHA256 over its canonical JSON (contracts' one form), keyed by a secret made once per
@@ -96,6 +98,25 @@ function errnoOf(error: unknown): string | undefined {
   return typeof code === "string" ? code : undefined;
 }
 
+/** On Windows a path below a regular file reports ENOENT. Only a missing
+ * folder under a directory is empty. An obstructed store must refuse. */
+function listingError(dir: string, error: unknown): string {
+  const code = errnoOf(error) ?? "unknown";
+  if (code !== "ENOENT" || process.platform !== "win32") return code;
+  try {
+    let parent = dirname(dir);
+    for (;;) {
+      const found = statSync(parent, { throwIfNoEntry: false });
+      if (found !== undefined) return found.isDirectory() ? "ENOENT" : "ENOTDIR";
+      const next = dirname(parent);
+      if (next === parent) return "unknown";
+      parent = next;
+    }
+  } catch (cause) {
+    return errnoOf(cause) ?? "unknown";
+  }
+}
+
 export interface StoreGuardOptions {
   /** the store's name in fieldd's log */
   readonly store: string;
@@ -168,7 +189,7 @@ export class StoreGuard {
       try {
         return readdirSync(dir, { withFileTypes: true });
       } catch (error) {
-        code = errnoOf(error) ?? "unknown";
+        code = listingError(dir, error);
         if (code === "ENOENT") return [];
       }
     }
@@ -301,7 +322,7 @@ export class RecordSigner {
     let code = "unknown";
     for (let attempt = 0; attempt < RECORD_STORES.READ_TRIES; attempt += 1) {
       try {
-        if (exposed(path)) return { why: "exposed" };
+        if (recordExposed(path)) return { why: "exposed" };
         return this.#readFile(path);
       } catch (error) {
         code = errnoOf(error) ?? "unknown";
@@ -318,7 +339,7 @@ export class RecordSigner {
    * bound it: a key set aside in the first is replaced there, and the second reads what was made. */
   #signingKey(): Buffer {
     if (this.#key !== undefined) return this.#key;
-    mkdirSync(dirname(this.#keyPath), { recursive: true, mode: 0o700 });
+    ensureRecordDirectory(dirname(this.#keyPath));
     for (let pass = 0; pass < 2; pass += 1) {
       const found = this.#readKey();
       if (Buffer.isBuffer(found)) {
@@ -343,7 +364,7 @@ export class RecordSigner {
 
   #readKey(): Buffer | "absent" | "exposed" | "unreadable" {
     try {
-      if (exposed(this.#keyPath)) return "exposed";
+      if (recordExposed(this.#keyPath)) return "exposed";
       const text = readFileSync(this.#keyPath, "utf8").trim();
       const shape = this.#keyEncoding === "base64" ? BASE64_32_BYTES : HEX_32_BYTES;
       return shape.test(text) ? Buffer.from(text, this.#keyEncoding) : "unreadable";
@@ -383,8 +404,22 @@ export function setAsideFile(path: string, why: SetAsideWhy): string {
   return aside;
 }
 
-/** Whether a file's mode lets group or others at it (never on win32, where the mode bits say nothing). */
-function exposed(path: string): boolean {
-  if (process.platform === "win32") return false;
+/** Windows ignores Unix modes. Establish and verify inheritance before any bytes are written. */
+export function ensureRecordDirectory(path: string): void {
+  if (process.platform === "win32") ensureWindowsRecordDirectory(path);
+  else {
+    mkdirSync(path, { recursive: true, mode: 0o700 });
+    if (lstatSync(path).isSymbolicLink())
+      throw new Error("A signed record directory cannot be a link");
+  }
+}
+
+/** Stat first so an absent record retains its own errno even on Windows. */
+export function recordExposed(path: string): boolean {
+  if (process.platform === "win32") {
+    const stat = lstatSync(path);
+    if (stat.isSymbolicLink()) throw new Error("A signed record cannot be a link");
+    return stat.isFile() && windowsRecordExposed(path);
+  }
   return (statSync(path).mode & 0o077) !== 0;
 }

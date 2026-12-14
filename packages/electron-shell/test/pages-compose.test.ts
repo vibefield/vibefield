@@ -919,10 +919,36 @@ describe("a run's page with no window attached, on the real custody, producer an
       0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52, 0, 0,
       0, 3, 0, 0, 0, 2, 8, 6, 0, 0, 0,
     ]);
-    const s = seam({ stills: productionStills });
-    const folder = realpathSync(mkdtempSync(join(tmpdir(), "vf-pages-still-")));
+    const directory = realpathSync(mkdtempSync(join(tmpdir(), "vf-pages-still-")));
+    const disk = productionStills();
+    // The pinned engine speaks POSIX paths and permissions. On Windows
+    // mount this one real directory at /run in that model. The real lstat,
+    // handle checks and reads still run. Production has no POSIX uid there.
+    const windows = process.platform === "win32";
+    const folder = windows ? "/run" : directory;
+    const native = (path: string) => {
+      if (path === folder) return directory;
+      if (dirname(path) !== folder) throw new Error("Outside the test's still directory");
+      return join(directory, basename(path));
+    };
+    let mode = 0o700;
+    const chmod = (bits: number) => {
+      chmodSync(directory, bits);
+      mode = bits;
+    };
+    const mounted: ReturnType<typeof productionStills> = {
+      ...disk,
+      uid: 0,
+      lstat: async (path) => {
+        const entry = await disk.lstat(native(path));
+        return entry && path === folder ? { ...entry, mode } : entry;
+      },
+      opened: (path, bytes) => disk.opened(native(path), bytes),
+      remove: (path) => disk.remove(native(path)),
+    };
+    const s = seam({ stills: () => (windows ? mounted : disk) });
     try {
-      chmodSync(folder, 0o700);
+      chmod(0o700);
       const first = (await open(s, "run-1", "https://a.test/")) as ShellSurfacesControlResult;
       const a = first.made?.[0]?.surfaceId ?? "";
       // the engine writes where it is told, as the pinned one does, and answers that path
@@ -930,7 +956,7 @@ describe("a run's page with no window attached, on the real custody, producer an
         // only ever inside the row's own folder: an engine sent no path writes nothing
         const at = command.action === "screenshot" ? command.path : undefined;
         if (typeof at !== "string" || dirname(at) !== folder) return undefined;
-        writeFileSync(at, png);
+        writeFileSync(native(at), png);
         return { path: at };
       };
       const shot = { action: "screenshot", fullPage: false, annotate: false };
@@ -945,21 +971,21 @@ describe("a run's page with no window attached, on the real custody, producer an
       });
       expect(dirname(path)).toBe(folder);
       expect(basename(path)).toMatch(/^still-[0-9a-f]{32}\.png$/u);
-      expect(readdirSync(folder)).toEqual([basename(path)]);
+      expect(readdirSync(directory)).toEqual([basename(path)]);
       expect(JSON.stringify(answer)).not.toContain(png.toString("base64"));
       // a folder others could read is refused before the engine is asked, and nothing is written
-      chmodSync(folder, 0o755);
+      chmod(0o755);
       const sent = s.sent.length;
       const refused = await s.plane
         .control({ run: "run-1", surfaceId: a, folder, window: "read", command: shot }, within())
         .catch((error: unknown) => error);
       expect(refused).toMatchObject({ kind: "PRECONDITION_FAILED", state: "still-folder" });
       expect(s.sent).toHaveLength(sent);
-      expect(readdirSync(folder)).toHaveLength(1);
+      expect(readdirSync(directory)).toHaveLength(1);
     } finally {
       await s.plane.stop("quit");
       s.authority.dispose();
-      rmSync(folder, { recursive: true, force: true });
+      rmSync(directory, { recursive: true, force: true });
     }
   });
 

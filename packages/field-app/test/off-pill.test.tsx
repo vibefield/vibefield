@@ -16,7 +16,7 @@
  * The pixels are the stills' (DESIGN.md §7's ratios, measured), which run at a landing.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { UiButton } from "@vibefield/design-kit/primitives";
 import { type ComponentProps, createElement } from "react";
@@ -427,7 +427,7 @@ const wrongIn = (file: string, text: string, read: ReadModule = readModule): str
     return says === passes
       ? []
       : [
-          `${relative(REPO, file)}:${button.line} (${button.kind}) — its words run on ${says}, it passes ${passes}`,
+          `${relative(REPO, file).split(sep).join("/")}:${button.line} (${button.kind}) — its words run on ${says}, it passes ${passes}`,
         ];
   });
 };

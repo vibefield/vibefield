@@ -66,17 +66,30 @@ fn listening(fd: i32) -> bool {
     }
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
 fn listener_from_args() -> Result<std::net::TcpListener, String> {
-    Err(
-        "the floor-held listener rides a Unix descriptor; the Windows handle path is not built"
-            .into(),
-    )
+    let mut args = std::env::args().skip(1);
+    match args.next().as_deref() {
+        Some("--listener-stdin") => {}
+        Some(flag) => return Err(format!("unknown flag: {flag}")),
+        None => return Err("--listener-stdin is required".into()),
+    }
+    if let Some(extra) = args.next() {
+        return Err(format!("unknown flag: {extra}"));
+    }
+    // Read exactly the Winsock prefix under the same stdin lock the leash takes
+    // next. Any bootstrap bytes std read ahead stay in stdin's shared buffer.
+    field_native::supervised_child::windows_listener::receive(std::io::stdin().lock())
+        .map_err(|e| format!("the listener on stdin: {e}"))
 }
 
 /// Item 64's shape (2026-10-26), for the third binary the package ships (F1) — what `--help` prints, and what a refused
-/// invocation says beside its error. The floor spawns this binary with `--listener-fd 3` (`services/freeway.rs`, the
-/// host's `ChildSpec`); a person never needs to.
+/// invocation says beside its error. Only the floor spawns this binary.
+#[cfg(windows)]
+const USAGE: &str =
+    "usage: field-freeway-host --listener-stdin\n       field-freeway-host --version | --help\n";
+
+#[cfg(unix)]
 const USAGE: &str = "\
 usage: field-freeway-host --listener-fd <fd>
        field-freeway-host --version | --help

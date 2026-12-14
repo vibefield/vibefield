@@ -4,7 +4,6 @@ import {
   mkdirSync,
   readFileSync,
   realpathSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -17,6 +16,7 @@ import {
 import type { Logger } from "@vibefield/logging";
 import { describe, expect, it } from "vitest";
 import { browserSurfaceProfileName } from "../src/main/live-surfaces/browser-security";
+import { directoryLink } from "./link-fixtures";
 import { tempDir } from "./temp-dir";
 
 // BP-S7 (2026-11-27) — THE SWEEP: a deleted profile's folder is deleted at main's next start, before any mint, and from
@@ -180,7 +180,7 @@ describe("BP-S7 — the sweep deletes a removed profile's folder at the next sta
   it("a folder holding a link out of it is deleted, and the link's target is not: nothing is followed", () => {
     const { userRoot, profilesRoot, outside } = where();
     const work = folderOf(profilesRoot, WORK);
-    symlinkSync(outside, join(work, "Shortcut"));
+    directoryLink(outside, join(work, "Shortcut"));
     sweepRemovedBrowserProfiles({ list: listed({ removed: [WORK] }), userRoot, packaged: false });
     expect(existsSync(work)).toBe(false);
     expect(readFileSync(join(outside, "keep.txt"), "utf8")).toBe("the person's own\n");
@@ -296,7 +296,7 @@ describe("BP-S7 — a folder computed to a path outside the profiles' root is re
     const { userRoot, profilesRoot, outside } = where();
     const name = browserSurfaceProfileName({ profile: { mode: "persistent", ref: WORK } });
     const link = join(profilesRoot, name);
-    symlinkSync(outside, link);
+    directoryLink(outside, link);
     const swept = sweepRemovedBrowserProfiles({
       list: listed({ removed: [WORK] }),
       userRoot,
@@ -316,7 +316,7 @@ describe("BP-S7 — a folder computed to a path outside the profiles' root is re
     const name = browserSurfaceProfileName({ profile: { mode: "persistent", ref: WORK } });
     mkdirSync(join(elsewhere, name), { recursive: true });
     writeFileSync(join(elsewhere, name, "keep.txt"), "the person's own\n");
-    symlinkSync(elsewhere, join(userRoot, ...LAYOUT.BROWSER_PROFILES_DIR));
+    directoryLink(elsewhere, join(userRoot, ...LAYOUT.BROWSER_PROFILES_DIR));
     const { logger, lines } = said();
     const swept = sweepRemovedBrowserProfiles({
       list: listed({ removed: [WORK, OLD] }),
@@ -350,7 +350,7 @@ describe("BP-S7 — the sweep's log names the id and the outcome, never a label 
   it("says each deleted and refused id with its outcome, and the counts once", () => {
     const { userRoot, profilesRoot, outside } = where();
     folderOf(profilesRoot, WORK);
-    symlinkSync(
+    directoryLink(
       outside,
       join(profilesRoot, browserSurfaceProfileName({ profile: { mode: "persistent", ref: OLD } })),
     );
@@ -407,7 +407,7 @@ describe("BP mend 3 — the sweep names the ids the list may forget", () => {
     folderOf(profilesRoot, OLD);
     const oldPackaged = folderOf(profilesRoot, OLD, true);
     // a link by HOME's folder's name: refused, never followed
-    symlinkSync(
+    directoryLink(
       outside,
       join(
         profilesRoot,

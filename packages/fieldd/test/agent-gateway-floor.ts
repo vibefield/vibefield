@@ -404,7 +404,22 @@ export async function floor(config: FloorConfig): Promise<Floor> {
   // a row waits for what that start leaves, and never starts it itself. What THIS boot leaves is a rendezvous naming
   // its own listener under a bearer that is not the one on disk before it (item 67: a restart's wait that took the
   // dead one's let row 12 read the old token).
-  if (daemon.agentGateway !== null && config.launchers !== false) {
+  if (daemon.agentGateway !== null && process.platform === "win32") {
+    // A Windows boot finishes with an explicit refusal. Waiting for a TCP
+    // listener here would wait for a forbidden state, even on a restart.
+    const gateway = daemon.agentGateway;
+    await poll(() => gateway.state().launcher, FLOOR_WAIT_MS, "the native gateway decision");
+    const state = gateway.state();
+    if (
+      state.listening ||
+      state.names.length ||
+      !state.launcher ||
+      !("reason" in state.launcher) ||
+      !state.launcher.reason.includes("win32")
+    ) {
+      throw new Error("The Windows boot did not decline the POSIX launchers");
+    }
+  } else if (daemon.agentGateway !== null && config.launchers !== false) {
     const gateway = daemon.agentGateway;
     const launcher = join(spawnThroughLayout(home).shimDirectory, TYPED_COMMAND);
     await poll(
@@ -605,7 +620,10 @@ export async function openPane(
   options: { recorded?: boolean; path?: boolean } = {},
 ): Promise<Pane> {
   const created = (await box.win.call("terminal.create", {
-    shell: "/bin/sh",
+    shell:
+      process.platform === "win32"
+        ? join(process.env["SystemRoot"] ?? "C:\\Windows", "System32", "cmd.exe")
+        : "/bin/sh",
     cwd: box.work,
   })) as { sessionId: string };
   const listed = await poll(

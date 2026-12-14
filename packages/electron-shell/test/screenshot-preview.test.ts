@@ -1,8 +1,9 @@
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createScreenshotPreviewDoor } from "../src/main/screenshot-preview";
+import { plantLeafLink } from "./link-fixtures";
 
 vi.mock("electron", () => ({ protocol: {} }));
 const { resolveStillFile } = await import("../src/main/still-protocol");
@@ -40,7 +41,7 @@ describe("the retained-still Quick Look door", () => {
   it("passes only a real retained file to the native preview, then refuses it after eviction", async () => {
     const f = fixture();
     expect(await f.door(f.sender, { name: "capture.png" })).toEqual({ ok: true });
-    expect(f.preview).toHaveBeenCalledWith(f.sender, expect.stringMatching(/\/capture\.png$/));
+    expect(f.preview).toHaveBeenCalledWith(f.sender, realpathSync(f.path));
     f.evict();
     expect(await f.door(f.sender, { name: "capture.png" })).toMatchObject({ ok: false });
     expect(f.preview).toHaveBeenCalledTimes(1);
@@ -61,7 +62,7 @@ describe("the retained-still Quick Look door", () => {
     const other = join(f.root, "other.png");
     writeFileSync(other, "not the retained file");
     rmSync(f.path);
-    symlinkSync(other, f.path);
+    plantLeafLink(other, f.path);
     expect(await f.door(f.sender, { name: "capture.png" })).toMatchObject({ ok: false });
     expect(f.preview).not.toHaveBeenCalled();
   });

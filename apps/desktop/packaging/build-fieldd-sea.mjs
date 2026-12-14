@@ -40,7 +40,7 @@ import { constants as osConstants, tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { FLOOR_BINARIES } from "../../../scripts/native-floor.mjs";
 // Item 178 — the sidecars are ONE table with the stager's (it spreads these rows into its PLAN).
-import { AGENT_SHIM_BUNDLE, MILLE_NATIVE, SIDECARS } from "./fieldd-sidecars.mjs";
+import { AGENT_SHIM_BUNDLE, FIELDD_EXE, MILLE_NATIVE, SIDECARS } from "./fieldd-sidecars.mjs";
 
 const root = resolve(import.meta.dirname, "..", "..", "..");
 const args = process.argv.slice(2);
@@ -55,7 +55,7 @@ const wantVerify = args.includes("--verify");
 const FIELDD_DIST = join(root, "packages", "fieldd", "dist");
 const BUNDLE = join(FIELDD_DIST, "bin.cjs");
 const BUILD_CMD = "pnpm --filter @vibefield/fieldd build";
-const EXE_NAME = "fieldd";
+const EXE_NAME = FIELDD_EXE;
 const MANIFEST_NAME = "fieldd.sea.manifest.json";
 
 // F-10: none of the sidecars can live inside the blob, and each resolves against the EXECUTABLE'S directory (F-11:

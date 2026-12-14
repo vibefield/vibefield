@@ -9,7 +9,6 @@ import {
   realpathSync,
   renameSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,6 +17,7 @@ import { pathToFileURL } from "node:url";
 import { LAYOUT, MADE_APP_VIEW } from "@vibefield/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { madeAppLocalFile } from "../src/main/made-app-local";
+import { directoryLink, plantLeafLink } from "./link-fixtures";
 
 const APP = "a".repeat(64);
 const DIGEST = "b".repeat(64);
@@ -106,12 +106,12 @@ describe("a made app's local view, as main finds it (MA-D16)", () => {
   it("refuses a file that is a link, a folder, or anything but a regular file", async () => {
     const t = tree();
     rmSync(t.file);
-    symlinkSync(join(t.outside, "secret.html"), t.file);
+    plantLeafLink(join(t.outside, "secret.html"), t.file);
     expect(await ask(t), "a link out of the made root").toEqual(NOT_FOUND);
     rmSync(t.file);
     // a link to a file INSIDE the made root is refused too: main opens what was written, never what is pointed at
     writeFileSync(join(t.folder, MADE_APP_VIEW.FILE), "<!doctype html><title>served</title>");
-    symlinkSync(join(t.folder, MADE_APP_VIEW.FILE), t.file);
+    plantLeafLink(join(t.folder, MADE_APP_VIEW.FILE), t.file);
     expect(await ask(t), "a link inside the made root").toEqual(NOT_FOUND);
     rmSync(t.file);
     mkdirSync(t.file);
@@ -124,7 +124,7 @@ describe("a made app's local view, as main finds it (MA-D16)", () => {
     rmSync(t.folder, { recursive: true });
     mkdirSync(join(t.outside, "page"));
     writeFileSync(join(t.outside, "page", MADE_APP_VIEW.LOCAL_FILE), "<!doctype html>");
-    symlinkSync(join(t.outside, "page"), t.folder);
+    directoryLink(join(t.outside, "page"), t.folder);
     expect(await ask(t), "the digest's folder").toEqual(NOT_FOUND);
 
     // the app's folder is a link out
@@ -132,20 +132,20 @@ describe("a made app's local view, as main finds it (MA-D16)", () => {
     rmSync(join(u.madeRoot, APP), { recursive: true });
     mkdirSync(join(u.outside, "app", DIGEST), { recursive: true });
     writeFileSync(join(u.outside, "app", DIGEST, MADE_APP_VIEW.LOCAL_FILE), "<!doctype html>");
-    symlinkSync(join(u.outside, "app"), join(u.madeRoot, APP));
+    directoryLink(join(u.outside, "app"), join(u.madeRoot, APP));
     expect(await ask(u), "the app's folder").toEqual(NOT_FOUND);
 
     // the app's folder is a link to ANOTHER app's folder inside the made root
     const v = tree();
     const other = "e".repeat(64);
-    symlinkSync(join(v.madeRoot, APP), join(v.madeRoot, other));
+    directoryLink(join(v.madeRoot, APP), join(v.madeRoot, other));
     expect(await ask(v, other), "one app's name pointing at another's folder").toEqual(NOT_FOUND);
   });
 
   it("opens a real file whose made root sits behind a link, as a data root on another volume does", async () => {
     const t = tree();
     const linked = join(t.outside, "user-link");
-    symlinkSync(t.userRoot, linked);
+    directoryLink(t.userRoot, linked);
     const answer = await madeAppLocalFile(linked, { appId: APP, digest: DIGEST });
     // the URL is the REAL file's, never the spelling behind the link
     expect(answer).toEqual({ ok: true, url: pathToFileURL(t.file).href });

@@ -98,7 +98,15 @@ function developmentLayout() {
   mkdirSync(join(repoRoot, "packages", "fieldd", "dist"), { recursive: true });
   writeFileSync(join(repoRoot, "packages", "fieldd", "dist", "bin.cjs"), "");
   mkdirSync(join(repoRoot, "target", "debug"), { recursive: true });
-  writeFileSync(join(repoRoot, "target", "debug", "field-native"), "");
+  writeFileSync(
+    join(
+      repoRoot,
+      "target",
+      "debug",
+      process.platform === "win32" ? "field-native.exe" : "field-native",
+    ),
+    "",
+  );
   return resolveDevelopmentResources({ repoRoot, electronExecPath: "/electron" });
 }
 

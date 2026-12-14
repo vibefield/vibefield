@@ -112,6 +112,9 @@ function writeRecords(dataDir: string, records: readonly AgentSessionRecord[]): 
   for (const each of records) store.write(each);
 }
 
+// Keep one floor per data directory. A fieldd restart reconnects to that
+// same floor, which still owns its Windows pipe or Unix socket.
+const floors = new Map<string, MockMgmtServer>();
 async function boot(dataDir: string): Promise<FielddDaemon> {
   const requests = join(dataDir, "requests.log");
   writeFileSync(requests, "");
@@ -120,9 +123,15 @@ async function boot(dataDir: string): Promise<FielddDaemon> {
       ...options,
       env: { ...process.env, FAKE_ROSETTAD_MODE: "ok", FAKE_ROSETTAD_REQUEST_LOG: requests },
     })) as unknown as typeof spawn;
-  const mock = new MockMgmtServer(nativeEndpoint(dataDir, SOCKETS.MGMT));
-  await mock.start();
-  cleanup.push(() => mock.stop());
+  if (!floors.has(dataDir)) {
+    const mock = new MockMgmtServer(nativeEndpoint(dataDir, SOCKETS.MGMT));
+    await mock.start();
+    floors.set(dataDir, mock);
+    cleanup.push(() => {
+      floors.delete(dataDir);
+      return mock.stop();
+    });
+  }
   const home = join(dataDir, "home");
   mkdirSync(home, { recursive: true });
   const daemon = await bootstrap({

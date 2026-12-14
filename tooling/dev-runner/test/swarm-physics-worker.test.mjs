@@ -4,7 +4,7 @@ import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { createServer } from "vite";
+import { createServer, normalizePath } from "vite";
 import { linkedPackages } from "../../../scripts/siblings.mjs";
 import { workspacePaths } from "../src/paths.mjs";
 import { rendererDevelopmentDefines, withoutProcessExits } from "../src/vite-server.mjs";
@@ -59,7 +59,7 @@ test("the dev server hands the swarm's physics worker matter's optimized ES modu
     const resolved = await client.pluginContainer.resolveId("matter-js", world);
     assert.ok(resolved, "matter-js resolves from the worker's graph");
     assert.ok(
-      resolved.id.startsWith(`${cacheDir}/`),
+      resolved.id.startsWith(`${normalizePath(cacheDir)}/`),
       `matter-js from the worker's graph is the optimizer's module, not ${resolved.id}`,
     );
     assert.match(resolved.id, /matter-js\.js(\?|$)/);

@@ -56,7 +56,7 @@ function browseOf(home: string): () => BrowseFacts {
       // the fixture reads its home as the alias it was made through
       realpath: (path) => path.replace(/^\/private\//, "/"),
       isDirectory: (path) => existsSync(path),
-      exists: existsSync,
+      exists: (path) => path === home && existsSync(path),
     },
   });
 }

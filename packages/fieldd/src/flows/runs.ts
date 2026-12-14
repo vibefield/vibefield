@@ -667,6 +667,7 @@ const refusedOf = (
 /** A host's calls out (D1's wait is at least one, and no frame but pongs). */
 interface HostCalls {
   out: number;
+  arming?: boolean;
 }
 
 /** D1 — how long a host may wait with a call out and no frame but pongs before the runs park it: fieldd's own timing,
@@ -2278,10 +2279,28 @@ export class FlowRuns {
   #heard(run: FlowRunId, live: LiveRun, calls: HostCalls): void {
     if (live.calls !== calls || live.parking === true || live.ending !== undefined) return;
     clearTimeout(live.idle);
-    live.idle =
-      calls.out > 0
-        ? setTimeout(() => this.#park(run, live, calls), this.ports.hostIdleMs ?? HOST_IDLE_MS)
-        : undefined;
+    live.idle = undefined;
+    if (calls.out === 0 || calls.arming) return;
+    // Dispatch can block on journal writes and Windows ACL checks. Count idle time
+    // after this turn's frames and their dispatch have drained; a second call may
+    // already be waiting in the pipe. Coalesce the turn's frames into one timer.
+    calls.arming = true;
+    setImmediate(() => {
+      calls.arming = false;
+      if (
+        this.#closing ||
+        this.#live.get(run) !== live ||
+        live.calls !== calls ||
+        live.parking === true ||
+        live.ending !== undefined ||
+        calls.out === 0
+      )
+        return;
+      live.idle = setTimeout(
+        () => this.#park(run, live, calls),
+        this.ports.hostIdleMs ?? HOST_IDLE_MS,
+      );
+    });
   }
 
   /** D1 — a waiting host parked: a `stop()` the runs ask for, its run read as `waiting` (`holding`, while the person
@@ -3158,11 +3177,11 @@ export class FlowRuns {
    * spawns nothing; J1 does not lean on s13 Q8 (a)'s `gone()` for it. */
   #unslot(run: FlowRunId, live: LiveRun): void {
     if (live.ending !== undefined) return;
+    const next = live.slotted[0];
+    if (next === undefined) return;
     const record = this.ports.records.runRecord(run);
     if (record === undefined) return;
     if (slotsTaken(record.open) >= FLOW_LIMITS.LIVE_STEPS_MAX) return;
-    const next = live.slotted[0];
-    if (next === undefined) return;
     // T4c: the call leaves the line once the write that starts it lands; a write that throws keeps it in line
     this.#stepWrite(run)(next.call, (step) => ({ ...step, state: "starting" }));
     live.slotted.shift();

@@ -5688,7 +5688,9 @@ async function askPane(
   const markerPath = `${answerPath}.marker`;
   await typeLineUntilMarker(
     win,
-    `printf '%s' "${expression}" > ${answerPath}; echo ${marker} > ${markerPath}`,
+    process.platform === "win32"
+      ? `echo ${expression} > "${answerPath}" && echo ${marker} > "${markerPath}"`
+      : `printf '%s' "${expression}" > ${answerPath}; echo ${marker} > ${markerPath}`,
     markerPath,
     marker,
   );
@@ -5727,7 +5729,11 @@ async function typeLineUntilMarker(
  * path); the caller must have the target pane active. */
 async function runInPane(win: BrowserWindow, markerPath: string, line: string): Promise<void> {
   const marker = `godview-${Math.random().toString(36).slice(2, 10)}`;
-  await typeLineUntilMarker(win, `${line}; echo ${marker} > ${markerPath}`, markerPath, marker);
+  const command =
+    process.platform === "win32"
+      ? `${line} && echo ${marker} > "${markerPath}"`
+      : `${line}; echo ${marker} > ${markerPath}`;
+  await typeLineUntilMarker(win, command, markerPath, marker);
 }
 
 /** Click a button in the deck's own chrome by its visible text.
@@ -6315,7 +6321,7 @@ async function measureKeystrokeEcho(
 
 /** The shell name a path names, with the login-shell `-` convention allowed
  * for: a login shell reports `$0` as `-zsh`, and it is the same zsh. */
-const shellName = (path: string): string => (path.split("/").pop() ?? path).replace(/^-/, "");
+const shellName = (path: string): string => (path.split(/[\\/]/).pop() ?? path).replace(/^-/, "");
 
 /** Main's resolution, mirrored — deliberately NOT imported from
  * `main/login-shell.ts`. Importing it would make this row assert that main
@@ -7823,9 +7829,11 @@ export async function runSmokeGodview(opts: {
   onWindow?: (window: BrowserWindow) => void;
 }): Promise<void> {
   const scratch = mkdtempSync(join(tmpdir(), "vf-smoke-godview-"));
+  let fileLinkFixture: string | undefined;
   const verdict: Record<string, unknown> = { ok: false };
   const finish = async (): Promise<void> => {
     console.log(`SMOKE_GODVIEW ${JSON.stringify(verdict)}`);
+    if (fileLinkFixture) rmSync(fileLinkFixture, { force: true });
     rmSync(scratch, { recursive: true, force: true });
     await teardown(opts.supervisor, opts.root, opts.beforeExit, verdict["ok"] === true);
     app.exit(verdict["ok"] === true ? 0 : 2);
@@ -8346,7 +8354,7 @@ export async function runSmokeGodview(opts: {
     const typeablePath = join(scratch, "after-find.marker");
     await typeLineUntilMarker(
       win,
-      `echo ${typeableMarker} > ${typeablePath}`,
+      `echo ${typeableMarker} > "${typeablePath}"`,
       typeablePath,
       typeableMarker,
     );
@@ -8371,9 +8379,7 @@ export async function runSmokeGodview(opts: {
     // asks for `%COMSPEC%`. It still DISCRIMINATES, which is what this row is
     // for: only cmd expands a `%VAR%`, so a pane that had regressed to
     // PowerShell (or anything else) writes the literal `%COMSPEC%` and fails
-    // the comparison below exactly as an `sh` pane would. (WIN-11's finding;
-    // askPane itself types sh-syntax through the renderer since TP-S3e, so the
-    // win32 leg of this row still owes that helper a cmd.exe form.)
+    // the comparison below exactly as an `sh` pane would.
     const shellProbe = process.platform === "win32" ? "%COMSPEC%" : "$0";
     await focusDeck(win);
     const asked = await askPane(win, join(scratch, "echo.txt"), shellProbe);
@@ -9029,8 +9035,7 @@ export async function runSmokeGodview(opts: {
     //    spawn directory from creation, as a plain path, until its shell's first
     //    OSC 7 replaces it. That does not rescue this row on Windows: what it
     //    asserts is where a `cd` MOVED a pane, and only an announcement says
-    //    that. (A Windows pane now persists its spawn directory, but `paneCwd`
-    //    takes no drive path, so it still restores at home.)
+    //    that. A Windows pane can still restore its original drive directory.
     if (process.platform === "win32") {
       verdict["cwdRestore"] =
         "unavailable: cmd.exe announces no OSC 7, so the floor never learns where a cd moved a pane";
@@ -9794,7 +9799,7 @@ export async function runSmokeGodview(opts: {
     //      policy admits a web link; main's `shell.openLink` gives it to the OS
     //      opener — which RECORDS in a harness (main's `harnessShellOpens`), so
     //      this run never touches the user's browser. The hover is witnessed
-    //      first: the input names the link under a ⌘-held pointer
+    //      first: the input names the link under a modifier-held pointer
     //      (`data-terminal-link`) only once the frames carry link targets, which
     //      is the floor applying `link-url`. A file path is found too, and the
     //      deck does NOT ask for it (GT-8b: ghosttea's hook names no session, so
@@ -9803,16 +9808,23 @@ export async function runSmokeGodview(opts: {
     //
     //      Every row of the pane shows the link, so the click needs no screen
     //      geometry beyond the cell size: it lands mid-pane, a few columns in.
-    //      The harness WRITES the printing loop into a script and types only
-    //      `sh <script>`: it types key by key, and a 260-key line under load
-    //      lost a key and never ran (the first attempt at this row).
+    //      Print from a file with a short command. The first 260-key version
+    //      lost a key under load. cmd.exe can print the rows directly with type.
     const shellOpens = opts.shellOpens;
     if (shellOpens === undefined) throw new Error("main handed the link row no opener record");
     const nonce = Math.random().toString(36).slice(2, 10);
     const webLink = `https://example.com/vf-gt8-${nonce}`;
-    const fileLink = join(scratch, `gt8-${nonce}.txt`);
-    writeFileSync(fileLink, "gt8\n");
+    // Keep the drive path short in a split Windows pane. A long scratch
+    // prefix can wrap across several rows and move the link off the test cell.
+    const fileLink = join(process.platform === "win32" ? tmpdir() : scratch, `gt8-${nonce}.txt`);
+    writeFileSync(fileLink, "gt8\n", { flag: "wx" });
+    fileLinkFixture = fileLink;
     const printEveryRow = (line: string, name: string): string => {
+      if (process.platform === "win32") {
+        const rows = join(scratch, `${name}-${nonce}.txt`);
+        writeFileSync(rows, `${line}\r\n`.repeat(60));
+        return `type "${rows}"`;
+      }
       const script = join(scratch, `${name}-${nonce}.sh`);
       writeFileSync(script, `i=0; while [ $i -lt 60 ]; do echo ${line}; i=$((i + 1)); done\n`);
       return `sh ${script}`;
@@ -9831,7 +9843,9 @@ export async function runSmokeGodview(opts: {
       if (cell === null) throw new Error("no focused pane input to click links in");
       return cell;
     };
-    /** Hover with ⌘ held until the input names `want`'s link; the last name
+    // Match ghosttea-react's linkModifierPressed for both hover and click.
+    const linkModifier = process.platform === "darwin" ? "meta" : "control";
+    /** Hover with the platform modifier held until the input names `want`'s link; the last name
      * seen is the failure's evidence. */
     const hoverLink = async (at: { x: number; y: number }, want: string): Promise<string> => {
       const deadline = Date.now() + 15_000;
@@ -9841,7 +9855,7 @@ export async function runSmokeGodview(opts: {
           type: "mouseMove",
           x: at.x,
           y: at.y,
-          modifiers: ["meta"],
+          modifiers: [linkModifier],
         });
         await sleep(150);
         seen = (await win.webContents.executeJavaScript(
@@ -9850,10 +9864,10 @@ export async function runSmokeGodview(opts: {
         if (seen.includes(want)) return seen;
       }
       throw new Error(
-        `no link under a ⌘-held pointer naming ${want} (last: ${JSON.stringify(seen)})`,
+        `no link under a ${linkModifier}-held pointer naming ${want} (last: ${JSON.stringify(seen)})`,
       );
     };
-    const commandClick = (at: { x: number; y: number }): void => {
+    const clickLink = (at: { x: number; y: number }): void => {
       for (const type of ["mouseDown", "mouseUp"] as const) {
         win.webContents.sendInputEvent({
           type,
@@ -9861,7 +9875,7 @@ export async function runSmokeGodview(opts: {
           y: at.y,
           button: "left",
           clickCount: 1,
-          modifiers: ["meta"],
+          modifiers: [linkModifier],
         });
       }
     };
@@ -9870,14 +9884,14 @@ export async function runSmokeGodview(opts: {
     const webAt = await midCell();
     const hovered = await hoverLink(webAt, webLink);
     const openedBefore = shellOpens.opened.length;
-    commandClick(webAt);
+    clickLink(webAt);
     const openDeadline = Date.now() + 15_000;
     while (Date.now() < openDeadline && !shellOpens.opened.slice(openedBefore).includes(webLink)) {
       await sleep(100);
     }
     if (!shellOpens.opened.slice(openedBefore).includes(webLink)) {
       throw new Error(
-        `a ⌘-clicked ${webLink} never reached main's opener (it recorded ${JSON.stringify(shellOpens.opened.slice(openedBefore))})`,
+        `a ${linkModifier}-clicked ${webLink} never reached main's opener (it recorded ${JSON.stringify(shellOpens.opened.slice(openedBefore))})`,
       );
     }
     verdict["linkOpened"] =
@@ -9888,13 +9902,13 @@ export async function runSmokeGodview(opts: {
     const fileAt = await midCell();
     const fileHovered = await hoverLink(fileAt, `gt8-${nonce}.txt`);
     const handedBefore = shellOpens.opened.length + shellOpens.revealed.length;
-    commandClick(fileAt);
+    clickLink(fileAt);
     // An absence, so it is given time to be wrong in; the web click above is
     // the control that the same gesture does reach main when it should.
     await sleep(2_000);
     if (shellOpens.opened.length + shellOpens.revealed.length !== handedBefore) {
       throw new Error(
-        `a ⌘-clicked file link reached main: opened ${JSON.stringify(shellOpens.opened)}, revealed ${JSON.stringify(shellOpens.revealed)}`,
+        `a ${linkModifier}-clicked file link reached main: opened ${JSON.stringify(shellOpens.opened)}, revealed ${JSON.stringify(shellOpens.revealed)}`,
       );
     }
     verdict["fileLinkNotAsked"] = `${fileHovered} found; the deck asked nothing (GT-8b)`;
@@ -9907,20 +9921,19 @@ export async function runSmokeGodview(opts: {
     //      of writing them (main's `harnessCopies`, R-T 4), and this row reads them
     //      there. GATED on that mark (`VF_SMOKE_RUN`, run-smoke.mjs): an unmarked
     //      run's door writes the person's clipboard, so there the row prints nothing
-    //      and says it was skipped. The printf is written into a script and only
-    //      `sh <script>` is typed, as 11f's loop is; `\033` and `\007`, never `\e`
-    //      and `\a`, because dash's printf knows only the octal forms.
+    //      and says it was skipped. Emit the same bytes with type or cat.
     const copies = opts.copies;
     if (copies === undefined) {
       verdict["osc52"] = "skipped: an unmarked run's copy door writes the real clipboard";
     } else {
-      const osc52Script = join(scratch, `hn5-osc52-${nonce}.sh`);
-      writeFileSync(osc52Script, `printf '\\033]52;c;%s\\007' "$(printf 'hn5-osc52' | base64)"\n`);
+      const osc52Script = join(scratch, `hn5-osc52-${nonce}.txt`);
+      writeFileSync(osc52Script, `\x1b]52;c;${Buffer.from("hn5-osc52").toString("base64")}\x07`);
       const HAND_CARDS = `document.querySelectorAll(".vf-cards .vf-card").length`;
       const cardsBefore = (await win.webContents.executeJavaScript(HAND_CARDS)) as number;
       const keptBefore = copies.length;
       await focusDeck(win);
-      await runInPane(win, join(scratch, "osc52.txt"), `sh ${osc52Script}`);
+      const emit = process.platform === "win32" ? "type" : "cat";
+      await runInPane(win, join(scratch, "osc52.txt"), `${emit} "${osc52Script}"`);
       const osc52Deadline = Date.now() + 15_000;
       while (Date.now() < osc52Deadline && !copies.slice(keptBefore).includes("hn5-osc52")) {
         await sleep(100);

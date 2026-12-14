@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { AgentExtensionStore, KEPT_VALUES_UNREADABLE } from "../src/agent-extension-store";
 import { RpcCallError } from "../src/native-link";
@@ -9,6 +9,7 @@ import {
   type SecretToolCall,
   SecretToolError,
 } from "../src/plugin-settings";
+import { installWindowsCli } from "./windows-cli";
 
 // Item 542 (2026-11-18): a secret store's child process. No row here runs the real keychain tool: each hands the
 // store a stub of its own, written into the row's own folder and named by its absolute path, which the row checks
@@ -53,11 +54,13 @@ type StoreOptions = NonNullable<Parameters<typeof createDarwinSecretStore>[0]> &
 async function stubbed(mode?: "slow" | "absent" | "refuse") {
   const root = await mkdtemp(join(tmpdir(), "fieldd-secret-child-"));
   dir = root;
-  const executable = join(root, "security");
-  await writeFile(executable, STUB, { mode: 0o700 });
+  const executable = join(root, process.platform === "win32" ? "security.exe" : "security");
+  if (process.platform === "win32")
+    installWindowsCli(join(import.meta.dirname, "fixtures", "fake-keychain.cjs"), executable);
+  else await writeFile(executable, STUB, { mode: 0o700 });
   if (mode !== undefined) await writeFile(join(root, "mode"), mode);
   // the store is pointed at this stub, in this row's own folder, and at nothing else
-  expect(executable.startsWith(`${root}/`)).toBe(true);
+  expect(dirname(executable)).toBe(root);
   // a slow stub meets a 300 ms limit (`timeoutMs`, which the store reads from the green on); every other row keeps
   // the store's own
   const options: StoreOptions = { executable, platform: "darwin" };

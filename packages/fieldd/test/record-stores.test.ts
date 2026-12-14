@@ -3,7 +3,6 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -42,6 +41,7 @@ import { NeedsStore } from "../src/tool-plane/rooms/you/store";
 import { SparkKeptStore } from "../src/tool-plane/spark-kept";
 import { SparkStore } from "../src/tool-plane/sparks";
 import { beganRun, RUN_START } from "./flows-run-records";
+import { privateTempDir, restrictDirectory, restrictFileRead } from "./native-fs";
 
 // Item 172 (DESIGN.md §9 "What VibeField keeps, when it cannot read it"; co-plan's item-172 plan) — the one record
 // signer and its four stores tell a record from a disk that did not answer. What must hold, for every store alike:
@@ -79,8 +79,9 @@ function chmodSafe(path: string, mode: number): void {
   }
 }
 
-/** Mode bits mean nothing on win32, and root reads past them. */
-const MODES_BITE = process.platform !== "win32" && process.getuid?.() !== 0;
+/** Windows uses real ACL denials. Unix root can read past a mode denial. */
+const CAN_DENY_READ = process.getuid?.() !== 0;
+const READ_DENIED = process.platform === "win32" ? "EPERM" : "EACCES";
 
 type Events = { event: string; attrs: LogFields | undefined }[];
 
@@ -99,7 +100,7 @@ function capture(events: Events): Logger {
 }
 
 const tmp = () => {
-  const root = mkdtempSync(join(tmpdir(), "vf-record-stores-"));
+  const root = privateTempDir(join(tmpdir(), "vf-record-stores-"));
   dirs.push(root);
   return root;
 };
@@ -648,13 +649,17 @@ describe("item 172 — the signer tells a record from a disk that did not answer
     return { root, keyPath, path, signer };
   }
 
-  it.skipIf(!MODES_BITE)(
+  it.skipIf(!CAN_DENY_READ)(
     "R1 · a file it may not read (mode 000) is unavailable by its errno, and stays where it is",
     () => {
       const { path, signer } = signed();
-      chmodSync(path, 0o000);
-      expect(signer.read(path)).toEqual({ unavailable: "EACCES" });
-      chmodSync(path, 0o600);
+      const restore = restrictFileRead(path);
+      try {
+        expect(() => readFileSync(path)).toThrow(expect.objectContaining({ code: READ_DENIED }));
+        expect(signer.read(path)).toEqual({ unavailable: READ_DENIED });
+      } finally {
+        restore();
+      }
       expect(signer.read(path)).toEqual({ body: record });
     },
   );
@@ -684,15 +689,16 @@ describe("item 172 — the signer tells a record from a disk that did not answer
     expect(signer.read(folder)).toEqual({ why: "unreadable" });
   });
 
-  it.skipIf(!MODES_BITE)(
+  it.skipIf(!CAN_DENY_READ)(
     "R4 · a key it may not read leaves the record unavailable, never refused as unreadable",
     () => {
       const { keyPath, path } = signed();
-      chmodSync(keyPath, 0o000);
+      const restore = restrictFileRead(keyPath);
       try {
-        expect(new RecordSigner({ keyPath }).read(path)).toEqual({ unavailable: "EACCES" });
+        expect(() => readFileSync(keyPath)).toThrow(expect.objectContaining({ code: READ_DENIED }));
+        expect(new RecordSigner({ keyPath }).read(path)).toEqual({ unavailable: READ_DENIED });
       } finally {
-        chmodSync(keyPath, 0o600);
+        restore();
       }
     },
   );
@@ -759,21 +765,27 @@ describe.each(CASES)("item 172 — $name, when the disk does not answer", (c) =>
     expect(readFileSync(c.dir(root), "utf8")).toBe("not a folder");
   });
 
-  it.skipIf(!MODES_BITE)(
+  it.skipIf(!CAN_DENY_READ)(
     "U2 · a folder it may not open (mode 000): the boot read goes on, the store refuses, and the folder and its record are left as they were",
     () => {
       const root = tmp();
       const { file } = c.seed(root, 0);
       const bytes = readFileSync(file, "utf8");
-      chmodSync(c.dir(root), 0o000);
-      const events: Events = [];
-      const booted = c.boot(root, events);
+      // Windows grants traversal independently of listing. Deny the actual
+      // listing used by a flow store, which keeps separate subdirectories.
+      const listed =
+        process.platform === "win32" && c.service === RECORD_STORES.SERVICE_FLOWS
+          ? dirname(file)
+          : c.dir(root);
+      const restore = restrictDirectory(listed, 0o000);
       try {
+        const events: Events = [];
+        const booted = c.boot(root, events);
         if (booted.read !== null) expect(booted.read).toBe(0);
         expect(booted.refuse()).toEqual(refusalOf(c));
         expect(events.map((e) => e.event)).toContain("fieldd.records.store_unavailable");
       } finally {
-        chmodSync(c.dir(root), 0o700);
+        restore();
       }
       expect(readFileSync(file, "utf8")).toBe(bytes);
       expect(asides(c.dir(root))).toEqual([]);

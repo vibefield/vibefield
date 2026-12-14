@@ -15,6 +15,7 @@ import {
 import { createNoopLogger, durableRenameSync, type Logger } from "@vibefield/logging";
 import { RpcCallError } from "../native-link";
 import {
+  ensureRecordDirectory,
   RecordSigner,
   recordsUnreadable,
   type SetAsideWhy,
@@ -106,7 +107,7 @@ export class SparkStore {
     const { signature: _previous, ...unsigned } = SparkRecord.parse(record) as SparkRecord & {
       signature?: string;
     };
-    mkdirSync(this.opts.dir, { recursive: true, mode: 0o700 });
+    ensureRecordDirectory(this.opts.dir);
     const path = this.path(record.id);
     const temp = `${path}.${process.pid}.tmp`;
     writeFileSync(

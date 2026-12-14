@@ -675,7 +675,7 @@
           "count": 1,
           "bytes": [3151654]
         },
-        "dist/mille.darwin-arm64.node": {
+        "dist/mille.[triple].node": {
           "count": 1,
           "bytes": [9376256]
         },
@@ -686,6 +686,11 @@
         "dist/transcript-host.cjs": {
           "count": 1,
           "bytes": [1350161]
+        },
+        "dist/vf_record_acl.node": {
+          "platform": "win32",
+          "count": 1,
+          "bytes": [129024]
         }
       },
       "bytes": 29161182,

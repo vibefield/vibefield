@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -17,6 +17,7 @@ import { SparkTranscripts } from "../src/spark-transcripts";
 import type { HostOps, TicketRegistration } from "../src/transcripts/protocol";
 import { TranscriptHostRefusal, TranscriptHostUnavailable } from "../src/transcripts/supervisor";
 import { SparkTranscriptTickets } from "../src/transcripts/tickets";
+import { privateTempDir, restrictDirectory } from "./native-fs";
 
 // TH-1 (TH-Q30 (a′); VF-PM's X2; step0-th §8 "the ticket") — `compose.sparks.transcript.openTicket`, fieldd's half:
 // a renderer window of this desktop alone is served a fresh single-use credential on the transcript worker's loopback
@@ -120,7 +121,7 @@ const LIVE_SERVE: ServeState = {
 };
 
 function world(opts: { refuse?: Error; serves?: ServeState[] } = {}) {
-  const root = mkdtempSync(join(tmpdir(), "vf-transcript-ticket-"));
+  const root = privateTempDir(join(tmpdir(), "vf-transcript-ticket-"));
   dirs.push(root);
   /** when each line is written, in order; then now */
   const times: string[] = [];
@@ -307,8 +308,8 @@ describe("compose.sparks.transcript.openTicket, fieldd's gate and answer (TH-1)"
     // the spark's folder, refused by the disk: never an empty list of runs
     const w = world();
     w.store.append(VELA, "run-vela-1", { kind: "run", runtimeRunId: "run-vela-1", fresh: true });
-    chmodSync(join(w.root, "spark-files", VELA), 0o000);
-    const unreadable = await refused(w.tickets.open(WINDOW, { spark: VELA }));
+    const restore = restrictDirectory(join(w.root, "spark-files", VELA), 0o000);
+    const unreadable = await refused(w.tickets.open(WINDOW, { spark: VELA })).finally(restore);
     // item 172's refusal, the store's own (the fold): in fieldd's words, retryable
     expect(
       unreadable instanceof RpcCallError && [

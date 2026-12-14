@@ -2,7 +2,7 @@
 
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   flatStar,
@@ -192,7 +192,7 @@ describe("the vendored engine (DESIGN.md §2.10)", () => {
       const text = readFileSync(file, "utf8");
       expect(text, file).not.toMatch(/(?:from|import)\s+"[^"]*vendor\/sparks(?:\.js)?"/u);
       const found = text.match(/import\("\.\.?\/vendor\/sparks\.js"\)/gu) ?? [];
-      dynamic.push(...found.map(() => file.slice(KIT.length + 1)));
+      dynamic.push(...found.map(() => relative(KIT, file).split(sep).join("/")));
     }
     expect(dynamic.sort()).toEqual([
       "src/spark-face/engine.ts",
@@ -650,7 +650,7 @@ describe("the kit's spark-face sources", () => {
   it("hold no colour literal of any spelling: the palettes are the engine's data", () => {
     const dir = join(KIT, "src/spark-face");
     const files = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter(
-      (file) => /\.(?:tsx?|css)$/u.test(file) && !file.startsWith("vendor/sparks.js"),
+      (file) => /\.(?:tsx?|css)$/u.test(file) && !file.startsWith(join("vendor", "sparks.js")),
     );
     expect(files.length).toBeGreaterThan(5);
     for (const file of files)

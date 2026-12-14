@@ -11,7 +11,7 @@
 // `index.enroll` and `index.retire` rewrite the record, audit the act, and
 // bounce the daemon only when the record changed. The last block runs the
 // same doors against the REAL rosettad when FIELDD_ROSETTAD_BIN names it.
-import { spawn } from "node:child_process";
+import { type SpawnOptions, spawn } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -55,10 +55,10 @@ import { helloAs, until, WsRpc } from "./ws-rpc";
 
 const FAKE = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "fake-rosettad.mjs");
 const fakeSpawner = (mode: string): typeof spawn =>
-  ((_bin: string, args: readonly string[], options: object) =>
+  ((_bin: string, args: readonly string[], options: SpawnOptions) =>
     spawn(process.execPath, [FAKE, ...args], {
       ...options,
-      env: { ...process.env, FAKE_ROSETTAD_MODE: mode },
+      env: { ...process.env, ...options.env, FAKE_ROSETTAD_MODE: mode },
     })) as unknown as typeof spawn;
 
 const PROJECTION_KEYS = ["detail", "phase", "pid", "protocolVersion"];
@@ -988,6 +988,7 @@ const WHERE_RE =
 /** One daemon's read of `record`: whether it came up ready, and the one line it said instead, after `--enroll <file>: `. */
 async function readBy(
   record: unknown,
+  home: string,
   spawnProcess: typeof spawn | undefined,
 ): Promise<{ ready: boolean; said: string | null }> {
   const root = mkdtempSync(join(tmpdir(), "vf-rosettad-row-"));
@@ -1001,7 +1002,7 @@ async function readBy(
     announceDir: join(root, ...LAYOUT.INDEX_DAEMONS_DIR),
     tokenFile: join(root, ...LAYOUT.INDEX_TOKEN_FILE),
     grantKeyFile: join(root, ...LAYOUT.INDEX_GRANT_KEY_FILE),
-    home: "/home/u",
+    home,
     enrollFile,
     expectedProtocolVersion: PROTOCOL_VERSION,
     ...(spawnProcess !== undefined ? { spawnProcess } : {}),
@@ -1023,8 +1024,25 @@ describe.skipIf(REAL_BIN === undefined || REAL_BIN === "" || !existsSync(REAL_BI
   () => {
     for (const row of RECORD_ROWS) {
       it(`${row.case}: ${row.accepted === true ? "both reach ready" : "both refuse it before ready, naming the same place"}`, async () => {
-        const scripted = await readBy(row.record, fakeSpawner("ok"));
-        const rosetta = await readBy(row.record, undefined);
+        // Map the fixture's absolute paths into one private Windows tree
+        // for both readers. Leave relative and tilde refusal cases intact.
+        let record = row.record;
+        let home = "/home/u";
+        if (process.platform === "win32") {
+          const base = mkdtempSync(join(tmpdir(), "vf-enroll-"));
+          cleanup.push(() => rmSync(base, { recursive: true, force: true }));
+          const local = (path: string) =>
+            path.startsWith("/") ? base.replaceAll("\\", "/") + path : path;
+          home = local(home);
+          record = JSON.parse(JSON.stringify(record), (key, value: unknown) => {
+            if (key === "root" && typeof value === "string") return local(value);
+            if (key === "projects" && Array.isArray(value))
+              return value.map((p: unknown) => (typeof p === "string" ? local(p) : p));
+            return value;
+          });
+        }
+        const scripted = await readBy(record, home, fakeSpawner("ok"));
+        const rosetta = await readBy(record, home, undefined);
         console.log(`RECORD_ROW ${JSON.stringify({ case: row.case, scripted, rosetta })}`);
         expect(scripted.ready, "the scripted daemon").toBe(row.accepted === true);
         expect(rosetta.ready, `rosetta: ${rosetta.said}`).toBe(row.accepted === true);

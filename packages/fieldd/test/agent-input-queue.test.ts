@@ -3,11 +3,9 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,6 +21,7 @@ import {
   type QueuedInput,
 } from "../src/agent-input-queue";
 import { RecordSigner } from "../src/signed-record";
+import { expectPrivatePath, exposeFile, privateTempDir } from "./native-fs";
 
 // CP-2 — every session's one input queue (CP-L5; `draft/compose-plane/cp2-talk-room.md`, ruled 2026-10-31): idle-only
 // delivery, one input per idle moment, the text marked by its source (CP2-D1), a receipt deciding the head (CP2-D2),
@@ -61,7 +60,7 @@ function harness(
   dir?: string,
   deliverWith?: (run: string, text: string) => Promise<DeliveryReceipt>,
 ) {
-  const root = dir ?? mkdtempSync(join(tmpdir(), "vf-inputs-"));
+  const root = dir ?? privateTempDir(join(tmpdir(), "vf-inputs-"));
   if (dir === undefined) dirs.push(root);
   const inputs = join(root, "inputs");
   const keyPath = join(root, "inputs.key");
@@ -192,8 +191,8 @@ describe("the input queue (CP-L5, CP-2)", () => {
     h.queues.enqueue("run-1", "after the restart", VELA);
     h.queues.enqueue("run-2", "and here", VELA);
     expect(readdirSync(h.inputs).sort()).toEqual(["run-1.json", "run-2.json"]);
-    expect(statSync(h.inputs).mode & 0o777).toBe(0o700);
-    expect(statSync(join(h.inputs, "run-1.json")).mode & 0o777).toBe(0o600);
+    expectPrivatePath(h.inputs, 0o700);
+    expectPrivatePath(join(h.inputs, "run-1.json"), 0o600);
     // the run it is for is inside the signature, and the key is the queue's own, 0600
     expect(readJson(join(h.inputs, "run-1.json"))).toMatchObject({
       format: 1,
@@ -201,7 +200,7 @@ describe("the input queue (CP-L5, CP-2)", () => {
       inputs: [{ text: "after the restart", from: VELA }],
       signature: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
-    expect(statSync(h.keyPath).mode & 0o777).toBe(0o600);
+    expectPrivatePath(h.keyPath, 0o600);
     const again = harness([], h.root);
     expect(again.queues.restore()).toBe(2);
     again.idle.add("run-1");
@@ -433,17 +432,12 @@ describe("the kept queue is signed: a same-uid file can no longer speak as a spa
       "run-moved.json.forged",
       "run-odd.json.unreadable",
     ];
-    // a queue other users could read or write is no evidence (the mode bits say nothing on win32)
-    if (process.platform !== "win32") {
-      chmodSync(file("run-open"), 0o644);
-      expected.push("run-open.json.exposed");
-    }
+    exposeFile(file("run-open"));
+    expected.push("run-open.json.exposed");
     const again = harness([], h.root);
     const waiting = await restoreAndDeliver(again, [...kept, "run-moved", "run-odd", "run-junk"]);
-    expect(waiting).toBe(process.platform === "win32" ? 3 : 2);
-    expect(again.delivered.map((d) => d.run).sort()).toEqual(
-      process.platform === "win32" ? ["run-2", "run-ok", "run-open"] : ["run-2", "run-ok"],
-    );
+    expect(waiting).toBe(2);
+    expect(again.delivered.map((d) => d.run).sort()).toEqual(["run-2", "run-ok"]);
     expect(again.delivered.find((d) => d.run === "run-2")?.text).toBe(
       "Vela (your spark) on your behalf:\nwords for run-2",
     );

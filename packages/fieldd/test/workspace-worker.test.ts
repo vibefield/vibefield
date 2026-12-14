@@ -9,6 +9,7 @@
 // `restarting`, the next generation ready with its number moved; a worker that
 // cannot load its engine is TERMINAL, never a spin; the L6 knob and a source
 // run read as their honest states.
+
 import {
   copyFileSync,
   mkdirSync,
@@ -16,7 +17,6 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -35,6 +35,7 @@ import {
   FilesHostUnavailable,
 } from "../src/workspace/supervisor";
 import { filesHostLaunch, sourceFilesHostLaunch } from "./files-host-bundle";
+import { linkDirectory } from "./native-fs";
 import { until } from "./ws-rpc";
 
 let launch: FilesHostLaunch;
@@ -65,8 +66,8 @@ function tree(): { root: string; outside: string } {
   mkdirSync(join(root, "deep", "needle-folder"), { recursive: true });
   for (const name of ["x", "y", ".z"]) writeFileSync(join(root, "deep", "needle-folder", name), "");
   // the escape: a link out of the root, and a link to a folder inside it
-  symlinkSync(outside, join(root, "escape"));
-  symlinkSync(join(root, "deep"), join(root, "alias"));
+  linkDirectory(outside, join(root, "escape"));
+  linkDirectory(join(root, "deep"), join(root, "alias"));
   return { root, outside };
 }
 

@@ -5,7 +5,7 @@
 // Electron, so no real trace was recorded and no real frame was counted.
 
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { VITALS_CAPTURE_CHANNELS, VITALS_CAPTURES } from "@vibefield/contracts/registries";
 import { type VitalsCaptureState, vitalsCaptureName } from "@vibefield/contracts/vitals";
@@ -44,7 +44,7 @@ const settle = async (): Promise<void> => {
   for (let turn = 0; turn < 20; turn++) await Promise.resolve();
 };
 
-const DIR = "/root/vitals/captures";
+const DIR = join("/root", "vitals", "captures");
 const AT = Date.UTC(2026, 10, 24, 14, 7, 0, 0);
 
 class Timers {
@@ -88,7 +88,7 @@ class Files implements CaptureFiles {
   size = async (path: string): Promise<number> => this.files.get(path)?.text.length ?? 0;
   readdir = async (dir: string): Promise<string[]> =>
     [...this.files.keys()]
-      .filter((path) => path.startsWith(`${dir}/`))
+      .filter((path) => path.startsWith(`${dir}${sep}`))
       .map((path) => path.slice(dir.length + 1));
   unlink = async (path: string): Promise<void> => {
     this.files.delete(path);
@@ -188,7 +188,7 @@ describe("VT-5 — what the window may arm", () => {
   it("shows a capture's own file, by its name joined to the folder, and nothing else", () => {
     const { captures } = rig();
     const name = vitalsCaptureName("trace", AT);
-    expect(captures.revealPath({ name })).toBe(`${DIR}/${name}`);
+    expect(captures.revealPath({ name })).toBe(join(DIR, name));
     for (const bad of ["../../etc/passwd", "/tmp/x.json", "notes.txt", `${name}.part`, ""]) {
       expect(captures.revealPath({ name: bad }), bad).toBeNull();
     }
@@ -214,9 +214,9 @@ describe("VT-5 — the trace", () => {
     timers.fire();
     await settle();
     const name = vitalsCaptureName("trace", AT);
-    expect(tracing.stopped).toEqual([`${DIR}/.${name}.part`]);
+    expect(tracing.stopped).toEqual([join(DIR, `.${name}.part`)]);
     expect(files.names()).toEqual([name]);
-    expect(files.files.get(`${DIR}/${name}`)?.mode).toBe(0o600);
+    expect(files.files.get(join(DIR, name))?.mode).toBe(0o600);
     expect(states.at(-1)).toEqual({
       state: "saved",
       kind: "trace",
@@ -281,7 +281,7 @@ describe("VT-5 — the trace", () => {
       vitalsCaptureName(index % 2 === 0 ? "profile" : "frames", AT - (index + 1) * 60_000),
     );
     for (const name of [...older, "notes.txt"])
-      files.files.set(`${DIR}/${name}`, { text: "{}", mode: 0o600 });
+      files.files.set(join(DIR, name), { text: "{}", mode: 0o600 });
     captures.arm({ kind: "trace", seconds: 10 });
     await settle();
     timers.fire();
@@ -406,13 +406,13 @@ describe("VT-5 — the desk's frames", () => {
     await settle();
     const name = vitalsCaptureName("frames", AT);
     expect(files.names()).toEqual([name]);
-    expect(JSON.parse(files.files.get(`${DIR}/${name}`)?.text ?? "")).toEqual({
+    expect(JSON.parse(files.files.get(join(DIR, name))?.text ?? "")).toEqual({
       v: 1,
       kind: "frames",
       at: AT,
       ...count,
     });
-    expect(files.files.get(`${DIR}/${name}`)?.mode).toBe(0o600);
+    expect(files.files.get(join(DIR, name))?.mode).toBe(0o600);
     expect(states.at(-1)).toMatchObject({ state: "saved", kind: "frames", name, frames: count });
   });
 

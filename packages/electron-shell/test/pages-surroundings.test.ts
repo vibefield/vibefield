@@ -7,11 +7,10 @@ import {
   renameSync,
   rmSync,
   statSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { SUN_PATH_MAX_BYTES, socketPathBytes } from "@vibefield/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PAGES_IDLE_REAP_MS } from "../src/main/pages/broker/broker";
@@ -34,11 +33,17 @@ import {
   pagesStreamIsOff,
   pagesStreamShown,
 } from "../src/main/pages/broker/surroundings";
+import { directoryLink } from "./link-fixtures";
 
 // EY-1 (2026-11-19): the page engine's folders and environment. The environment is built from
 // nothing (EL7), the shape sitting 2 measured (EY-S2-01B). A test's parent is its own temp
 // folder, never the account's /tmp/vf-<uid>, and it is longer than /tmp, so the folder rows raise
 // the socket bound; the bound itself is judged on the product's /tmp in pure rows.
+
+vi.mock("node:fs", async (original) => {
+  const { pagesPosixModes } = await import("./pages-posix-modes");
+  return pagesPosixModes(await original<typeof import("node:fs")>());
+});
 
 const UID = process.getuid?.() ?? 0;
 /** The one peer the engine admits: main's own pid in the product, a row's number here. */
@@ -108,11 +113,20 @@ describe("the engine's environment", () => {
     expect(PAGES_ENGINE_NO_BROWSER).toBe("/dev/null/vibefield-no-browser");
     expect(PAGES_ENGINE_ENV_KEYS).toContain("AGENT_BROWSER_EXECUTABLE_PATH");
     expect(existsSync(PAGES_ENGINE_NO_BROWSER)).toBe(false);
-    expect(() => writeFileSync(PAGES_ENGINE_NO_BROWSER, "#!/bin/sh\n", { mode: 0o755 })).toThrow(
-      /ENOTDIR/u,
+    // Never try to make a top-level /dev on Windows. Exercise the same
+    // non-directory parent on the test volume, with Windows' ENOENT.
+    let blocked: string = PAGES_ENGINE_NO_BROWSER;
+    if (process.platform === "win32") {
+      const device = join(parent(), "null");
+      writeFileSync(device, "");
+      blocked = join(device, basename(PAGES_ENGINE_NO_BROWSER));
+    }
+    expect(() => writeFileSync(blocked, "#!/bin/sh\n", { mode: 0o755 })).toThrow(
+      process.platform === "win32" ? /ENOENT/u : /ENOTDIR/u,
     );
-    expect(() => mkdirSync(dirname(PAGES_ENGINE_NO_BROWSER), { recursive: true })).toThrow();
+    expect(() => mkdirSync(dirname(blocked), { recursive: true })).toThrow();
     expect(existsSync(PAGES_ENGINE_NO_BROWSER)).toBe(false);
+    expect(existsSync(blocked)).toBe(false);
     // not a browser's name to the engine either: it tells engines apart by words in the path
     for (const word of ["chrome", "chromium", "firefox", "webkit", "safari", "lightpanda"]) {
       expect(PAGES_ENGINE_NO_BROWSER.toLowerCase()).not.toContain(word);
@@ -326,7 +340,7 @@ describe("the engine's folders", () => {
   it("makes <parent>/vf-<uid>/pg-<8 hex> with four 0700 folders and an empty cwd", () => {
     const p = parent();
     const s = at(p);
-    expect(s.root.startsWith(`${p}/vf-${UID}/pg-`)).toBe(true);
+    expect(s.root.startsWith(join(p, `vf-${UID}`, "pg-"))).toBe(true);
     expect(s.root.slice(-8)).toMatch(/^[0-9a-f]{8}$/u);
     for (const dir of [join(p, `vf-${UID}`), s.root, s.socketDir, s.home, s.tmp, s.cwd]) {
       expect(statSync(dir).mode & 0o7777, dir).toBe(0o700);
@@ -347,15 +361,15 @@ describe("the engine's folders", () => {
     const ids = ["aaaaaaaa", "aaaaaaaa", "cccccccc"];
     const first = at(p, { randomHex: rootIds(ids) });
     const second = at(p, { randomHex: rootIds(ids) });
-    expect(first.root.endsWith("/pg-aaaaaaaa")).toBe(true);
-    expect(second.root.endsWith("/pg-cccccccc")).toBe(true);
+    expect(basename(first.root)).toBe("pg-aaaaaaaa");
+    expect(basename(second.root)).toBe("pg-cccccccc");
     const allTaken = ["aaaaaaaa", "cccccccc", "aaaaaaaa"];
     expect(() => at(p, { randomHex: rootIds(allTaken) })).toThrow(/in three tries/u);
   });
 
   it("refuses a vf-<uid> folder that is a link, open to others, or another uid's", () => {
     const linked = parent();
-    symlinkSync(parent(), join(linked, `vf-${UID}`));
+    directoryLink(parent(), join(linked, `vf-${UID}`));
     expect(() => at(linked)).toThrow(/is a link/u);
     const open = parent();
     mkdirSync(join(open, `vf-${UID}`), { mode: 0o755 });

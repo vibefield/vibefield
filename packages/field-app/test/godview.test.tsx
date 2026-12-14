@@ -130,6 +130,28 @@ describe("paneCwd — a peer's path is never spawned locally (GT-5c, the 2026-08
     expect(paneCwd({ cwd: "/Users/peer/src", remoteDevice: "studio-mini" })).toBeNull();
   });
 
+  it("restores a Windows drive directory only on the local Windows machine", () => {
+    const restore = (cwd: string) => paneCwd({ cwd }, "desk", "win32");
+    expect(restore("C:\\Projects\\a b")).toBe("C:\\Projects\\a b");
+    expect(restore("d:/src")).toBe("d:\\src");
+    expect(restore("file:///D:/My%20Repo")).toBe("D:\\My Repo");
+    expect(restore("file://DESK/C:/")).toBe("C:\\");
+    for (const invalid of [
+      "C:relative",
+      "/tmp",
+      "\\\\server\\share",
+      "//server/share",
+      "\\\\?\\C:\\src",
+      "file://peer/C:/src",
+      "file:///C:/a%5Cb",
+      "file:///C:/a%00",
+    ]) {
+      expect(restore(invalid)).toBeNull();
+    }
+    expect(paneCwd({ cwd: "C:\\src", remoteDevice: "peer" }, "desk", "win32")).toBeNull();
+    expect(paneCwd({ cwd: "C:\\src" }, "desk", "darwin")).toBeNull();
+  });
+
   it("refuses a URL whose host is not this device's", () => {
     expect(
       paneCwd({ cwd: "file://studio-mini.local/Users/peer/src" }, "jamess-macbook"),

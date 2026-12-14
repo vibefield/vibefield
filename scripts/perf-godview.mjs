@@ -81,7 +81,7 @@ const option = (name, fallback) => {
   return index === -1 ? fallback : (argv[index + 1] ?? fallback);
 };
 
-const repoRoot = resolve(new URL("..", import.meta.url).pathname);
+const repoRoot = resolve(import.meta.dirname, "..");
 const rootA = resolve(option("a", repoRoot));
 const rootB = resolve(option("b", rootA));
 const rounds = Math.max(1, Number(option("rounds", "7")));

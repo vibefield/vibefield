@@ -1,13 +1,12 @@
 import { createHash, randomBytes } from "node:crypto";
 import {
   existsSync,
+  linkSync,
   lstatSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
-  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -24,6 +23,7 @@ import { PluginCatalogService } from "../src/plugin-catalog";
 import { RegistryInstallService } from "../src/plugin-install";
 import { MockMgmtServer } from "../src/testing/mock-mgmt";
 import { type CapturedLog, captureLogger } from "./drive-fakes";
+import { expectPrivatePath, linkDirectory, privateTempDir } from "./native-fs";
 import { nativeEndpoint } from "./native-harness";
 import { helloAs, until, WsRpc } from "./ws-rpc";
 
@@ -42,7 +42,7 @@ const OTHER_KEYS = generateRegistryKeypair();
 const SHA = `sha256:${"a".repeat(64)}`;
 
 function tempDir(prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const dir = privateTempDir(join(tmpdir(), prefix));
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
@@ -430,7 +430,7 @@ describe("the plugin list fieldd holds (MK-2b)", () => {
     const bytes = publish(registry, index(1000));
     await make({ dataDir, registryUrl: urlOf(registry), now: () => 5000 }).catalog.refresh();
     expect(readdirSync(heldDir(dataDir))).toEqual([LAYOUT.PLUGIN_CATALOG_HELD_FILE.at(-1)]);
-    expect(statSync(heldPath(dataDir)).mode & 0o777).toBe(0o600);
+    expectPrivatePath(heldPath(dataDir), 0o600);
     const held = readHeldFile(dataDir);
     expect(Object.keys(held.fields).sort()).toEqual(["checkedAt", "index", "signature"]);
     expect(held.fields.checkedAt).toBe(5000);
@@ -773,7 +773,7 @@ describe("the pictures the held list pins (MK-2e)", () => {
     for (const bytes of all) {
       const file = join(picturesDir(dataDir), hexOf(bytes));
       expect(readFileSync(file).equals(bytes)).toBe(true);
-      expect(statSync(file).mode & 0o777).toBe(0o600);
+      expectPrivatePath(file, 0o600);
     }
     expect(refusals(logs)).toEqual([]);
     expect(prunes(logs)).toEqual([]);
@@ -1030,10 +1030,13 @@ describe("the pictures the held list pins (MK-2e)", () => {
     const target = join(dataDir, "target.bin");
     const kept = randomBytes(24);
     writeFileSync(target, kept);
-    symlinkSync(target, join(dir, hexOf(linked)));
+    // Replace a second name for the same file without writing through to its bytes.
+    if (process.platform === "win32") linkSync(target, join(dir, hexOf(linked)));
+    else symlinkSync(target, join(dir, hexOf(linked)));
     mkdirSync(join(dir, hexOf(walled)));
     const unpinnedLink = join(dir, hexOf(randomBytes(8)));
-    symlinkSync(target, unpinnedLink);
+    if (process.platform === "win32") linkDirectory(dataDir, unpinnedLink);
+    else symlinkSync(target, unpinnedLink);
     const unpinnedDir = join(dir, hexOf(randomBytes(8)));
     mkdirSync(unpinnedDir);
     const { catalog, logs } = make({

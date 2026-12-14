@@ -111,8 +111,14 @@ test("a DEV-keyed app verifies offline: every row passed, the packaged fieldd sa
     ],
   );
   assert.ok(result.verdict.rows.every((r) => r.ok));
-  assert.match(result.row("layout").detail, /plugins\/bundled\/bundled-plugins\.json/);
-  assert.match(result.row("layout").detail, /identity\/release-identity\.json/);
+  assert.match(
+    result.row("layout").detail.replaceAll("\\", "/"),
+    /plugins\/bundled\/bundled-plugins\.json/,
+  );
+  assert.match(
+    result.row("layout").detail.replaceAll("\\", "/"),
+    /identity\/release-identity\.json/,
+  );
 });
 
 test("--require-release-key refuses a DEV-keyed app on its key-class row", () => {
@@ -130,7 +136,10 @@ test("the vanishing directory: an app without identity/ is refused on its layout
   const result = verify(app, "--offline");
   assert.equal(result.status, 1);
   assert.equal(result.row("layout").ok, false);
-  assert.match(result.row("layout").detail, /identity\/release-identity\.json/);
+  assert.match(
+    result.row("layout").detail.replaceAll("\\", "/"),
+    /identity\/release-identity\.json/,
+  );
 });
 
 test("a byte of a plugin changed in the app is refused on that plugin's row, naming the file", () => {

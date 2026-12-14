@@ -1,13 +1,22 @@
 // HD-3 — the files worker's measurer of worktree folders (`tree-size.ts`): nothing is walked unless it is asked
 // for by name; an ask replaces the queue; one walk at a time, with a rest after each; a figure is kept on disk
-// and stands for a day; a folder that is not a checkout is never walked; and a real folder is read with du.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+// and stands for a day; a folder that is not a checkout is never walked; and a real folder is read by the native backend.
+import {
+  linkSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WORKSPACE_TREE_SIZE } from "@vibefield/contracts/registries";
 import { afterEach, describe, expect, it } from "vitest";
 import { parseWorktreeList } from "../src/workspace/host/git";
-import { measureWithDu, type TreeMeasure, TreeSizes } from "../src/workspace/host/tree-size";
+import { measureTree, type TreeMeasure, TreeSizes } from "../src/workspace/host/tree-size";
+import { linkDirectory } from "./native-fs";
 
 const settle = async (): Promise<void> => {
   for (let i = 0; i < 6; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
@@ -232,38 +241,67 @@ describe("TreeSizes (HD-3)", () => {
     expect(sizes.ask(["/", plain, "relative/path"])).toEqual([undefined, undefined, undefined]);
   });
 
-  it("measures nothing on Windows, and nothing once disposed", async () => {
+  it("queues measurements on Windows, and nothing once disposed", async () => {
     const gate = gated();
-    expect(sizesOver(gate, { platform: "win32" }).ask(["C:\\repo"])).toEqual([undefined]);
-    const sizes = sizesOver(gate);
-    sizes.dispose();
-    expect(sizes.ask(["/a"])).toEqual([undefined]);
+    const sizes = sizesOver(gate, { platform: "win32" });
+    expect(sizes.ask(["C:\\repo"])).toEqual([null]);
     await settle();
-    expect(gate.walked).toEqual([]);
+    expect(gate.walked).toEqual(["C:\\repo"]);
+    await gate.answer("C:\\repo", 2048);
+    expect(sizes.ask(["C:\\repo"])).toEqual([2048]);
+    sizes.dispose();
+    expect(sizes.ask(["C:\\other"])).toEqual([undefined]);
+    await settle();
+    expect(gate.walked).toEqual(["C:\\repo"]);
   });
 
-  it.skipIf(process.platform === "win32")(
-    "reads a real checkout with du, under the utility clamp where the platform has one",
-    async () => {
-      const dir = mkdtempSync(join(tmpdir(), "vf-tree-size-"));
-      cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
-      mkdirSync(join(dir, ".git"));
-      mkdirSync(join(dir, "deep", "er"), { recursive: true });
-      writeFileSync(join(dir, "deep", "er", "blob"), Buffer.alloc(300_000, 7));
-      const bytes = await measureWithDu(dir);
-      expect(bytes).toBeGreaterThanOrEqual(300_000);
-      expect(bytes).toBeLessThan(2_000_000);
-      expect(await measureWithDu(dir, { clamp: false })).toBe(bytes);
-      expect(await measureWithDu(join(dir, "absent"))).toBeNull();
+  it("counts allocated blocks once per file on Windows and never enters links", async () => {
+    const parent = mkdtempSync(join(tmpdir(), "vf-tree-links-"));
+    cleanup.push(() => rmSync(parent, { recursive: true, force: true }));
+    const dir = join(parent, "checkout");
+    const nested = join(dir, "nested");
+    mkdirSync(nested, { recursive: true });
+    const data = join(nested, "data");
+    writeFileSync(data, Buffer.alloc(300_000, 7));
+    linkSync(data, join(dir, "second-name"));
+    const elsewhere = join(parent, "outside");
+    mkdirSync(elsewhere);
+    writeFileSync(join(elsewhere, "external"), Buffer.alloc(2_000_000, 9));
+    const link = join(dir, "linked");
+    linkDirectory(elsewhere, link);
+    const expected = [dir, nested, data].reduce(
+      (sum, path) => sum + lstatSync(path).blocks * 512,
+      0,
+    );
+    expect(expected).toBeGreaterThan(0);
+    expect(await measureTree(dir, { platform: "win32" })).toBe(expected);
+    expect(await measureTree(link, { platform: "win32" })).toBeNull();
+    expect(await measureTree(dir, { platform: "win32", timeoutMs: 0 })).toBeNull();
+    const controller = new AbortController();
+    const walk = measureTree(dir, { platform: "win32", signal: controller.signal });
+    controller.abort();
+    expect(await walk).toBeNull();
+  });
 
-      const sizes = new TreeSizes();
-      cleanup.push(() => sizes.dispose());
-      expect(sizes.ask([dir])).toEqual([null]);
-      for (let i = 0; i < 400 && sizes.peek(dir) === undefined; i += 1)
-        await new Promise((resolve) => setTimeout(resolve, 10));
-      expect(sizes.peek(dir)).toBe(bytes);
-    },
-  );
+  it("reads a real checkout with the platform walker, under the utility clamp where available", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "vf-tree-size-"));
+    cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+    mkdirSync(join(dir, ".git"));
+    mkdirSync(join(dir, "deep", "er"), { recursive: true });
+    writeFileSync(join(dir, "deep", "er", "blob"), Buffer.alloc(300_000, 7));
+    const bytes = await measureTree(dir);
+    expect(bytes).toBeGreaterThanOrEqual(300_000);
+    expect(bytes).toBeLessThan(2_000_000);
+    expect(await measureTree(dir, { clamp: false })).toBe(bytes);
+    expect(await measureTree(join(dir, "absent"))).toBeNull();
+
+    const sizes = new TreeSizes();
+    cleanup.push(() => sizes.dispose());
+    expect(sizes.ask([dir])).toEqual([null]);
+    for (let i = 0; i < 400 && sizes.peek(dir) === undefined; i += 1)
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(sizes.peek(dir)).toBe(bytes);
+  });
 });
 
 describe("parseWorktreeList (HD-3: the commit beside each worktree)", () => {

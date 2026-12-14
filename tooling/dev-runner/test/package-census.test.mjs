@@ -16,6 +16,14 @@ import { MILLE_NATIVE, SIDECARS } from "../../../apps/desktop/packaging/fieldd-s
 const REPO = join(import.meta.dirname, "..", "..", "..");
 const CENSUS = join(REPO, "scripts", "package-census.mjs");
 
+function copyCensus(root) {
+  const sidecars = "apps/desktop/packaging/fieldd-sidecars.mjs";
+  mkdirSync(join(root, "scripts"), { recursive: true });
+  mkdirSync(join(root, "apps/desktop/packaging"), { recursive: true });
+  copyFileSync(CENSUS, join(root, "scripts/package-census.mjs"));
+  copyFileSync(join(REPO, sidecars), join(root, sidecars));
+}
+
 function fixture(t, entry, files = {}) {
   const root = mkdtempSync(join(tmpdir(), "vf-census-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -25,8 +33,7 @@ function fixture(t, entry, files = {}) {
     writeFileSync(path, value);
   };
   write("pnpm-workspace.yaml", 'packages:\n  - "plugins/*"\n');
-  write("scripts/package-census.mjs", "");
-  copyFileSync(CENSUS, join(root, "scripts/package-census.mjs"));
+  copyCensus(root);
   write(
     "plugins/built/package.json",
     JSON.stringify({ name: "built", scripts: { build: "builder" } }),
@@ -79,8 +86,7 @@ test("handwritten entry points still pass through the never-ship checks", (t) =>
 function rendererRoot(t, assets) {
   const root = mkdtempSync(join(tmpdir(), "vf-census-shapes-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  mkdirSync(join(root, "scripts"), { recursive: true });
-  copyFileSync(CENSUS, join(root, "scripts/package-census.mjs"));
+  copyCensus(root);
   writeFileSync(join(root, "pnpm-workspace.yaml"), 'packages:\n  - "packages/*"\n');
   mkdirSync(join(root, "packages/shell"), { recursive: true });
   writeFileSync(
@@ -107,6 +113,34 @@ const census = (root, args) =>
 const shapes = (root) =>
   JSON.parse(readFileSync(join(root, "apps/desktop/packaging/package-manifest.json"), "utf8"))
     .packages["packages/shell"].files;
+
+test("fieldd ships exactly the current host's mille addon", (t) => {
+  const root = rendererRoot(t, ["main.js"]);
+  const fieldd = join(root, "packages/fieldd");
+  const dist = join(fieldd, "dist");
+  mkdirSync(dist, { recursive: true });
+  writeFileSync(
+    join(fieldd, "package.json"),
+    JSON.stringify({ name: "fieldd", scripts: { build: "builder" } }),
+  );
+  writeFileSync(join(dist, MILLE_NATIVE), "addon");
+  const built = census(root, ["--update", "--assert", "--strict"]);
+  assert.equal(built.status, 0, built.stdout + built.stderr);
+  const manifest = JSON.parse(
+    readFileSync(join(root, "apps/desktop/packaging/package-manifest.json"), "utf8"),
+  );
+  assert.deepEqual(Object.keys(manifest.packages["packages/fieldd"].files), [
+    "dist/mille.[triple].node",
+  ]);
+  const wrong =
+    MILLE_NATIVE === "mille.darwin-arm64.node"
+      ? "mille.win32-x64-msvc.node"
+      : "mille.darwin-arm64.node";
+  writeFileSync(join(dist, wrong), "other");
+  assert.equal(census(root, ["--assert", "--strict"]).status, 1);
+  rmSync(join(dist, MILLE_NATIVE));
+  assert.equal(census(root, ["--assert", "--strict"]).status, 1);
+});
 
 const RENDERER = [
   "main-BUR9erT_.js",

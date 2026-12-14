@@ -93,7 +93,16 @@ export function mountFieldApp(opts: {
       />,
     );
   });
+  // A reload behind another window can start hidden on Windows and never
+  // receive a frame. Bootstrap still has to connect to fieldd in that case.
+  // start() is idempotent. Keep the first-frame mark tied to a real frame.
+  const startIfHidden = () => {
+    if (document.hidden) machine.start();
+  };
+  document.addEventListener("visibilitychange", startIfHidden);
+  startIfHidden();
   requestAnimationFrame(() => {
+    document.removeEventListener("visibilitychange", startIfHidden);
     performance.mark("vf:renderer:first-frame");
     machine.start();
   });

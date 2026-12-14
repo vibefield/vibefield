@@ -5,7 +5,7 @@
 // is built so a secret cannot leak by accident (EL7):
 //   - it is PRINTED once, and only to a terminal — when stdout is not a TTY (a pipe, a log, a CI step,
 //     an agent's shell) `keygen` refuses unless `--secret-out <file>` names where it goes;
-//   - a `--secret-out` file is written 0600, never over an existing file, never inside this repository;
+//   - a `--secret-out` file is private (0600 or an owner-only Windows DACL), never overwritten or in this repository;
 //   - `sign` reads a secret from stdin or a named environment variable, never from argv (argv is in
 //     the process list and the shell's history);
 //   - a public-key file and a document are never overwritten.
@@ -31,7 +31,8 @@
 //   node scripts/trust-keygen.mjs verify --doc trust-root.json [--trust-doc old.json | --trust A.pub …]
 //   node scripts/trust-keygen.mjs embed --doc trust-root.json [--trust-doc old.json]
 //   node scripts/trust-keygen.mjs --self-test
-// Node >=22 ESM, builtins only.
+// Node >=22 ESM, builtins only. Windows file output uses Windows PowerShell's FileStream security overload.
+import { spawnSync } from "node:child_process";
 import {
   createPrivateKey,
   createPublicKey,
@@ -363,6 +364,44 @@ function writeNew(path, text, mode = 0o644) {
   }
 }
 
+// mode 0600 does not restrict Windows readers. Create with a protected DACL and verify
+// it on the open handle BEFORE writing any bytes (even on a volume that ignores ACLs).
+// Only the path travels in the environment. The secret goes over stdin, never argv.
+function writeWindowsSecret(path, text) {
+  const powershell = join(
+    process.env.SystemRoot ?? "C:\\Windows",
+    "System32/WindowsPowerShell/v1.0/powershell.exe",
+  );
+  const program = `
+$ErrorActionPreference = 'Stop'
+$sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+$acl = [Security.AccessControl.FileSecurity]::new()
+$acl.SetAccessRuleProtection($true, $false)
+$acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid, 'FullControl', 'Allow'))
+$stream = [IO.FileStream]::new($env:VF_KEY_FILE, [IO.FileMode]::CreateNew,
+  [Security.AccessControl.FileSystemRights]::FullControl, [IO.FileShare]::None,
+  4096, [IO.FileOptions]::None, $acl)
+try {
+  $actual = $stream.GetAccessControl()
+  $rules = $actual.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
+  if (!$actual.AreAccessRulesProtected -or $rules.Count -ne 1 -or
+      $rules[0].IdentityReference -ne $sid -or $rules[0].AccessControlType -ne 'Allow' -or
+      $rules[0].FileSystemRights -ne 'FullControl') { throw 'Not an owner-only DACL' }
+  [Console]::OpenStandardInput().CopyTo($stream)
+} finally { $stream.Dispose() }
+`;
+  const result = spawnSync(powershell, ["-NoProfile", "-NonInteractive", "-Command", program], {
+    input: text,
+    env: { ...process.env, VF_KEY_FILE: resolve(path) },
+    windowsHide: true,
+  });
+  if (result.error || result.status !== 0) {
+    fail(
+      `could not create a private key file at ${path} — use a new file on NTFS with Windows PowerShell available`,
+    );
+  }
+}
+
 function readPublicKey(path) {
   const value = readFileSync(path, "utf8").trim();
   if (!isEd25519Spki(value)) fail(`${path} does not hold an Ed25519 public key (base64 SPKI DER)`);
@@ -370,7 +409,7 @@ function readPublicKey(path) {
 }
 
 /** keygen: one keypair. The public half to `<out>/<name>.pub`; the secret printed once to a terminal,
- * or to `secretOut` (0600, never in the repository). Refuses BEFORE generating when it could not keep
+ * or to `secretOut` (private, never in the repository). Refuses BEFORE generating when it could not keep
  * the secret safely — a public key with no secret saved would be an orphan. */
 export function keygen({ role, name, out, secretOut = null, stdoutIsTTY, print = console.log }) {
   if (!ROLES.includes(role)) fail(`--role must be one of ${ROLES.join(", ")}`);
@@ -389,17 +428,25 @@ export function keygen({ role, name, out, secretOut = null, stdoutIsTTY, print =
   if (secretOut !== null && existsSync(secretOut))
     fail(`${secretOut} exists — refusing to overwrite a secret`);
   const pair = generateKeypair();
-  if (secretOut !== null) writeNew(secretOut, `${pair.secretKey}\n`, 0o600);
+  if (secretOut !== null) {
+    if (process.platform === "win32") writeWindowsSecret(secretOut, `${pair.secretKey}\n`);
+    else writeNew(secretOut, `${pair.secretKey}\n`, 0o600);
+  }
   writeNew(pubPath, `${pair.publicKey}\n`);
   print(`trust-keygen: a ${role} key, ${name}`);
   print(`  public  ${pair.publicKey}`);
   print(`          → ${pubPath}`);
-  if (secretOut !== null) print(`  secret  → ${secretOut} (0600)`);
+  if (secretOut !== null)
+    print(
+      `  secret  → ${secretOut} (${process.platform === "win32" ? "owner-only DACL" : "0600"})`,
+    );
   else {
     print(`  SECRET  ${pair.secretKey}`);
     print("  Store the SECRET now — it is written nowhere and will not be shown again:");
-    print(`    security add-generic-password -a vibefield -s vibefield-trust-${name} -w`);
-    print("    (paste it at the prompt; the keychain holds it, the shell's history does not)");
+    if (process.platform === "darwin") {
+      print(`    security add-generic-password -a vibefield -s vibefield-trust-${name} -w`);
+      print("    (paste it at the prompt; the keychain holds it, the shell's history does not)");
+    } else print("    Save it in your password manager.");
   }
   if (role !== "root")
     print(
@@ -497,9 +544,10 @@ function selfTest() {
       ),
     );
     check(
-      "a secret file is 0600 and its public half is the .pub",
+      "a secret file is private (0600 or verified owner-only DACL) and its public half is the .pub",
       () =>
-        (statSync(join(dir, "root-a.secret")).mode & 0o777) === 0o600 &&
+        (process.platform === "win32" ||
+          (statSync(join(dir, "root-a.secret")).mode & 0o777) === 0o600) &&
         publicKeyOf(secret("root-a")) === keys["root-a"],
     );
     check(

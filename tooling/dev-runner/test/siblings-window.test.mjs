@@ -148,10 +148,13 @@ test("the Nx stamp carries the go sibling's built state, absent included", () =>
     },
   };
   const root = fixtureRoot({ lock });
-  assert.match(stamp(root), /^truffle@missing\+sidecar-slim:absent$/);
+  const file = process.platform === "win32" ? "sidecar-slim.exe" : "sidecar-slim";
+  assert.equal(stamp(root), `truffle@missing+${file}:absent`);
   mkdirSync(join(root, "target", "debug"), { recursive: true });
-  writeFileSync(join(root, "target", "debug", "sidecar-slim"), "x");
-  assert.match(stamp(root), /^truffle@missing\+sidecar-slim:\d+$/);
+  writeFileSync(join(root, "target", "debug", file), "x");
+  const built = stamp(root);
+  assert.equal(built.slice(0, built.lastIndexOf(":")), `truffle@missing+${file}`);
+  assert.match(built.slice(built.lastIndexOf(":") + 1), /^\d+$/);
 });
 
 test("nx.json actually CONSUMES the sibling stamp", async () => {
@@ -221,7 +224,7 @@ test("staging takes the WINDOW's sidecar, by a repo-relative path", () => {
   assert.equal(choice.source, "window");
   // Repo-relative, because a stage PLAN row is resolved against the repo root —
   // an absolute path here would stage correctly on this machine only.
-  assert.equal(choice.from, "target/debug/sidecar-slim");
+  assert.equal(choice.from, join("target", "debug", "sidecar-slim"));
   assert.equal(goSidecarState(root, "darwin").state, "fresh");
 });
 
@@ -394,7 +397,7 @@ test("the dep-info reader: continuations, escaped spaces, relative paths, commen
   });
   assert.deepEqual(cargoBuiltFrom(binary, checkout), [
     join(checkout, "crates/a b/src/lib.rs"),
-    "/abs/one.rs",
+    resolve(checkout, "/abs/one.rs"),
   ]);
   // Windows: the record of `rosettad.exe` is `rosettad.d`, beside it
   assert.deepEqual(cargoBuiltFrom(`${binary}.exe`, checkout), cargoBuiltFrom(binary, checkout));

@@ -120,7 +120,7 @@ function lineOf(ps, flags, pid) {
 /** The run's processes now; none where `ps` cannot say (Windows). The one whole-table read finds them by the mark, and
  * each is named by its own command line, asked by its pid. */
 export function listRunProcesses(mark, ps = runPs, spelling = psTables()) {
-  if (process.platform === "win32") return [];
+  if (process.platform === "win32" && ps === runPs) return [];
   const run = markedLines(ps([...spelling.table, ...COLUMNS]), mark);
   return namedLines(run, run.map((p) => lineOf(ps, spelling.one, p.pid)).join("\n"));
 }
@@ -128,7 +128,7 @@ export function listRunProcesses(mark, ps = runPs, spelling = psTables()) {
 /** Which of `pids` are still the run's: each asked by its pid alone and judged by its environment, so a pid the system
  * has since handed to another process is not the run's, and is never signalled. */
 export function stillRunning(mark, pids, ps = runPs, spelling = psTables()) {
-  if (process.platform === "win32") return [];
+  if (process.platform === "win32" && ps === runPs) return [];
   const lines = pids.map((pid) => lineOf(ps, spelling.oneWithEnv, pid));
   return markedLines(lines.join("\n"), mark).map((p) => p.pid);
 }

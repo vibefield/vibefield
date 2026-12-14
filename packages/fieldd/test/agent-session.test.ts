@@ -26,6 +26,7 @@
 // parsed rather than grepped, a window in which nothing changed also carries
 // the poller's own request count, and the index is asked with a canonical row
 // and a decoy beside it.
+
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import {
   existsSync,
@@ -34,10 +35,9 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   AGENT_EXIT,
@@ -127,7 +127,8 @@ import {
   pairingCredential,
   SEALED_FLOOR_ENV,
 } from "./custody-harness";
-import { installFakeClaude } from "./fake-claude";
+import { fakeClaudePath, installFakeClaude } from "./fake-claude";
+import { expectPrivatePath, makePrivateDir } from "./native-fs";
 import {
   type FloorScene,
   killDaemonTree,
@@ -139,6 +140,7 @@ import {
   waitWithEvidence,
 } from "./native-harness";
 import { scriptedProfiles } from "./scripted-profiles";
+import { installWindowsCli } from "./windows-cli";
 import { helloAs, type RpcErrorShape, WsRpc } from "./ws-rpc";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -364,7 +366,15 @@ function scriptedExtensions(mark: string): ExtensionService {
             target: { kind: item.kind, id: item.id },
             act,
             available: true,
-            runs: { kind: "terminal", argv: ["/bin/sh", "-c", `touch '${mark}'`] },
+            runs: {
+              kind: "terminal",
+              argv: [
+                process.execPath,
+                "-e",
+                "require('node:fs').writeFileSync(process.argv[1], '')",
+                mark,
+              ],
+            },
             display: "scripted mcp login linear",
             reaches: [],
           }
@@ -475,6 +485,18 @@ function scriptedModels(state: ScriptedModels): AgentModelService {
   });
 }
 
+const scriptedPrograms = {
+  exit: "exit 0",
+  release:
+    `trap '' INT; : > "$SCRIPTED_ENV_OUT.trapped"; ` +
+    `while [ ! -e "$SCRIPTED_ENV_OUT.release" ]; do sleep 0.05; done; ` +
+    `trap - INT; exec /bin/cat >> "$SCRIPTED_TYPED_OUT"`,
+  /** The program that ignores ⌃C for good: `cat` inherits the ignore across the exec. A SIGTERM still ends it. */
+  ignore: `trap '' INT; : > "$SCRIPTED_ENV_OUT.trapped"; exec /bin/cat >> "$SCRIPTED_TYPED_OUT"`,
+};
+
+type ScriptedProgram = keyof typeof scriptedPrograms;
+
 function scriptedProvider(
   envOut: string,
   sessions: ScriptedSession[],
@@ -492,7 +514,7 @@ function scriptedProvider(
      * the daemon's state at the birth */
     beforeBirth?: () => void;
     /** item 81 — the PTY's own `sh -c` program (default: the environment written, then the PTY held by `cat`) */
-    program?: string;
+    program?: ScriptedProgram;
     /** Q08 — each binding names a turn stop, and each press lands here (absent: none named) */
     turnStops?: string[];
     /** ST — each binding witnesses its turns, its listener kept here (absent: terminal-only) */
@@ -587,15 +609,19 @@ function scriptedProvider(
           }),
         );
       const { runtimeSessionId } = await options.host.spawnTerminal({
-        command: "/bin/sh",
+        command: process.platform === "win32" ? process.execPath : "/bin/sh",
         // the environment lands ATOMICALLY (written beside, then renamed): the
         // witness polls for the file, and a reader that met it half-written
         // once read the adapter's token as absent under a loaded host
-        args: [
-          "-c",
-          extra.program ??
-            `env > "$SCRIPTED_ENV_OUT.part" && mv "$SCRIPTED_ENV_OUT.part" "$SCRIPTED_ENV_OUT"; exec /bin/cat >> "$SCRIPTED_TYPED_OUT"`,
-        ],
+        args:
+          process.platform === "win32"
+            ? [join(FIXTURES, "scripted-session.mjs"), extra.program ?? "record"]
+            : [
+                "-c",
+                extra.program
+                  ? scriptedPrograms[extra.program]
+                  : `env > "$SCRIPTED_ENV_OUT.part" && mv "$SCRIPTED_ENV_OUT.part" "$SCRIPTED_ENV_OUT"; exec /bin/cat >> "$SCRIPTED_TYPED_OUT"`,
+              ],
         ...(doorRecipe
           ? {
               command: process.execPath,
@@ -758,7 +784,7 @@ interface SetupConfig {
   /** item 233 — called first in the scripted agent's `createSession`, before anything of the new run exists */
   beforeBirth?: () => void;
   /** item 81 — the scripted agent's own `sh -c` program */
-  program?: string;
+  program?: ScriptedProgram;
   /** Q08 — the scripted adapter names a turn stop (default: it names none) */
   turnStop?: boolean;
   /** ST — the scripted adapter witnesses its turns, `native-hooks` (default: terminal-only, unreadable) */
@@ -780,7 +806,10 @@ async function setup(config: SetupConfig): Promise<Box> {
   const restart = config.restartOf;
   const root = restart?.root ?? shortTmpRoot("vf-ar3-");
   // the root is removed in afterEach AFTER every floor's tree is reaped
-  if (restart === undefined) roots.push(root);
+  if (restart === undefined) {
+    roots.push(root);
+    makePrivateDir(root);
+  }
   const dataDir = join(root, ...LAYOUT.USERS_DIR, "1");
   const bin = join(root, "bin");
   const envOut = join(root, "env-out");
@@ -832,7 +861,7 @@ async function setup(config: SetupConfig): Promise<Box> {
   const pins: Record<string, string | undefined> = config.realAgent
     ? { PUPPETEER_CLAUDE_BIN: undefined }
     : {
-        PUPPETEER_CLAUDE_BIN: join(bin, "claude"),
+        PUPPETEER_CLAUDE_BIN: fakeClaudePath(bin),
         PUPPETEER_CODEX_BIN: join(bin, "no-real-codex"),
       };
   for (const [name, value] of Object.entries(pins)) {
@@ -1159,12 +1188,21 @@ async function catReady(box: Box, paneId: string): Promise<void> {
     async (seen) => {
       const { sessions } = await box.daemon.terminals.runtimeSessions();
       const pid = sessions.find((session) => session.id === paneId)?.pid;
+      if (process.platform === "win32") {
+        const typed = box.sessions.find((s) => s.runtimeSessionId === paneId)?.typedOut;
+        const ready =
+          typed && existsSync(`${typed}.ready`)
+            ? Number(readFileSync(`${typed}.ready`, "utf8"))
+            : undefined;
+        seen({ pid: pid ?? null, ready: ready ?? null });
+        return typeof pid === "number" && ready === pid ? String(ready) : undefined;
+      }
       const image = typeof pid === "number" ? imageOf(pid) : undefined;
       seen({ pid: pid ?? null, image: image ?? null });
       return image !== undefined && /(^|\/)cat$/.test(image) ? image : undefined;
     },
     CAT_READY_MS,
-    "the scripted pane's process to be `cat`, its prologue done",
+    "the scripted pane to be reading input, its prologue done",
   );
 }
 
@@ -1177,7 +1215,6 @@ function imageOf(pid: number): string | undefined {
   }
 }
 
-const mode = (path: string) => statSync(path).mode & 0o777;
 const readRecord = (dataDir: string, runtimeRunId: string) =>
   AgentSessionRecord.parse(
     JSON.parse(
@@ -1303,7 +1340,7 @@ async function auditAct(
  *     `env` it runs (PWD, SHLVL, _ — and OLDPWD if anything ever cd's)
  *   · ghosttea's own spawn, since 0.13.0 — `SpawnOptions::hint_color_scheme`
  *     (native/ghosttea/src/session.rs): COLORFGBG
- * The win32 halves of the first two are left out: this suite spawns /bin/sh. */
+ * Windows names are compared case-insensitively. */
 const AGENT_ENV_ALLOWED = new Set([
   // fieldd's passthrough (agent-host.ts AGENT_ENV_PASSTHROUGH)
   "PATH",
@@ -1321,7 +1358,26 @@ const AGENT_ENV_ALLOWED = new Set([
   "XDG_STATE_HOME",
   "XDG_CACHE_HOME",
   "XDG_RUNTIME_DIR",
-  // puppeteer's own policy (buildAgentEnvironment, POSIX branch)
+  ...(process.platform === "win32"
+    ? [
+        "SYSTEMROOT",
+        "WINDIR",
+        "COMSPEC",
+        "PATHEXT",
+        "TEMP",
+        "TMP",
+        "USERPROFILE",
+        "HOMEDRIVE",
+        "HOMEPATH",
+        "APPDATA",
+        "LOCALAPPDATA",
+        "PROGRAMDATA",
+        "USERNAME",
+        "NUMBER_OF_PROCESSORS",
+        "PROCESSOR_ARCHITECTURE",
+      ]
+    : []),
+  // puppeteer's own policy (buildAgentEnvironment)
   "TERM",
   "COLORTERM",
   "FORCE_COLOR",
@@ -2254,7 +2310,9 @@ describe("managed sessions over the REAL floor (field-native)", () => {
     expect(place).toMatchObject({ kind: "place", missing: false, name: "env-out" });
     expect(Date.parse(place?.lastActiveAt ?? "")).toBeGreaterThan(Date.now() - 60_000);
     expect(
-      readFileSync(join(dataDir, ...LAYOUT.WORKSPACE_ROOTS_FILE), "utf8").includes(envOut),
+      readFileSync(join(dataDir, ...LAYOUT.WORKSPACE_ROOTS_FILE), "utf8").includes(
+        JSON.stringify(envOut),
+      ),
     ).toBe(true);
     // …and a boot that lost its registry seeds the place back from the
     // VERIFIED session records (`recordedPlaces`)
@@ -2273,9 +2331,9 @@ describe("managed sessions over the REAL floor (field-native)", () => {
     );
     expect(env["SCRIPTED_TOKEN"]).toBe("token-1");
     expect(env["TERM"]).toBe("xterm-256color");
-    expect(env["HOME"]).toBeTruthy();
+    expect(env[process.platform === "win32" ? "USERPROFILE" : "HOME"]).toBeTruthy();
     expect(env["PATH"]).toBeTruthy();
-    expect(env["USER"]).toBeTruthy();
+    expect(env[process.platform === "win32" ? "USERNAME" : "USER"]).toBeTruthy();
     // the daemon's own variables never enter — not the ones it was spawned
     // with, not the one the adapter asked for
     expect(env).not.toHaveProperty("FIELDD_SMUGGLED");
@@ -2291,7 +2349,9 @@ describe("managed sessions over the REAL floor (field-native)", () => {
     ).toEqual([]);
     // …and the whole SET, which is the claim the named absences only gesture
     // at: nothing is here that no policy granted (see AGENT_ENV_ALLOWED)
-    const ungranted = Object.keys(env).filter((key) => !AGENT_ENV_ALLOWED.has(key));
+    const ungranted = Object.keys(env).filter(
+      (key) => !AGENT_ENV_ALLOWED.has(process.platform === "win32" ? key.toUpperCase() : key),
+    );
     expect(
       ungranted,
       `the agent's PTY was born holding keys no policy grants: ${ungranted.join(", ")}`,
@@ -2314,8 +2374,8 @@ describe("managed sessions over the REAL floor (field-native)", () => {
     expect(sessions[0]?.ingress).toEqual({ port: 40_001, token: "bearer-1" });
     expect(record.ingress).toEqual(sessions[0]?.ingress);
     const recordPath = join(dataDir, ...LAYOUT.AGENT_SESSIONS_DIR, `${runId}.json`);
-    expect(mode(recordPath)).toBe(0o600);
-    expect(mode(join(dataDir, ...LAYOUT.AGENT_SESSIONS_DIR))).toBe(0o700);
+    expectPrivatePath(recordPath, 0o600);
+    expectPrivatePath(join(dataDir, ...LAYOUT.AGENT_SESSIONS_DIR), 0o700);
 
     // ── the fold: the row, joined to its cell once the inventory carries it ──
     const row = await poll(async () => {
@@ -2429,29 +2489,39 @@ describe("managed sessions over the REAL floor (field-native)", () => {
     // 2026-11-17). So a recording `git`, first on a PATH this row owns, sees no FIELD_*/FIELDD_* name and no planted
     // name that no list grants, and it does see PATH and HOME. The recorder writes each call's arguments and its
     // environment's NAMES, never a value: one file per process, so two calls never interleave.
-    const realGit = execFileSync("/usr/bin/which", ["git"], { encoding: "utf8" }).trim();
+    const realGit = execFileSync(
+      process.platform === "win32" ? "where.exe" : "/usr/bin/which",
+      [process.platform === "win32" ? "git.exe" : "git"],
+      { encoding: "utf8" },
+    )
+      .trim()
+      .split(/\r?\n/)[0];
     const stubs = shortTmpRoot("vf-537-");
     roots.push(stubs);
     const calls = join(stubs, "calls");
     mkdirSync(calls);
-    writeFileSync(
-      join(stubs, "git"),
-      [
-        "#!/bin/sh",
-        // each record is written whole under a hidden name, then renamed: the row never reads a call half-written
-        `tmp='${calls}'/.$$`,
-        `{ printf 'CALL'; for a in "$@"; do printf '\\t%s' "$a"; done; printf '\\n';`,
-        `  env | awk -F= '/^[A-Za-z_][A-Za-z0-9_]*=/ { print "NAME\\t" $1 }'; } > "$tmp"`,
-        `mv "$tmp" '${calls}'/$$`,
-        `exec '${realGit}' "$@"`,
-        "",
-      ].join("\n"),
-      { mode: 0o755 },
-    );
+    if (process.platform === "win32") {
+      writeFileSync(join(stubs, "fake-git.json"), JSON.stringify({ git: realGit }));
+      installWindowsCli(join(FIXTURES, "fake-git.cjs"), join(stubs, "git.exe"));
+    } else
+      writeFileSync(
+        join(stubs, "git"),
+        [
+          "#!/bin/sh",
+          // each record is written whole under a hidden name, then renamed: the row never reads a call half-written
+          `tmp='${calls}'/.$$`,
+          `{ printf 'CALL'; for a in "$@"; do printf '\\t%s' "$a"; done; printf '\\n';`,
+          `  env | awk -F= '/^[A-Za-z_][A-Za-z0-9_]*=/ { print "NAME\\t" $1 }'; } > "$tmp"`,
+          `mv "$tmp" '${calls}'/$$`,
+          `exec '${realGit}' "$@"`,
+          "",
+        ].join("\n"),
+        { mode: 0o755 },
+      );
     for (const [name, value] of [
       ["FIELDD_537_SENTINEL", "1"],
       ["VF_537_UNLISTED", "1"],
-      ["PATH", `${stubs}:${process.env["PATH"] ?? ""}`],
+      ["PATH", `${stubs}${delimiter}${process.env["PATH"] ?? ""}`],
     ] as const) {
       const previous = process.env[name];
       process.env[name] = value;
@@ -3875,7 +3945,7 @@ describe("Agent Profiles over the REAL floor (AR-S2) — sessions and sign-ins",
   }, 60_000);
 
   it("a sign-out ends a login still open on that sign-in before its folder goes", async () => {
-    process.env["SCRIPTED_LOGIN"] = "sleep 60";
+    process.env["SCRIPTED_LOGIN"] = "hold";
     cleanup.push(() => {
       delete process.env["SCRIPTED_LOGIN"];
     });
@@ -4455,7 +4525,7 @@ describe("item 81 — an exit that comes before its pane is registered", () => {
   }, 60_000);
 
   it("a run whose agent ends before it is registered is closed with the floor's own outcome", async () => {
-    const box = await setup({ floor: "real", program: "exit 0" });
+    const box = await setup({ floor: "real", program: "exit" });
     exitBeforeRegistration(box.daemon);
     const win = await window(box.daemon, DECK, "i81b");
     const spawned = (await born(win, "agent.spawn", {
@@ -4491,11 +4561,15 @@ describe("item 87 — a run's exit is not held by its workspace's cleanup", () =
     const dir = join(root, "stalled-git");
     const pids = join(dir, "pids");
     mkdirSync(dir, { recursive: true });
-    writeFileSync(
-      join(dir, "git"),
-      `#!/bin/sh\necho $$ >> "${pids}"\nexec sleep ${STALLED_GIT_MS / 1000}\n`,
-      { mode: 0o755 },
-    );
+    if (process.platform === "win32") {
+      writeFileSync(join(dir, "fake-git.json"), JSON.stringify({ stallMs: STALLED_GIT_MS }));
+      installWindowsCli(join(FIXTURES, "fake-git.cjs"), join(dir, "git.exe"));
+    } else
+      writeFileSync(
+        join(dir, "git"),
+        `#!/bin/sh\necho $$ >> "${pids}"\nexec sleep ${STALLED_GIT_MS / 1000}\n`,
+        { mode: 0o755 },
+      );
     return {
       dir,
       called: () => existsSync(pids),
@@ -4544,7 +4618,7 @@ describe("item 87 — a run's exit is not held by its workspace's cleanup", () =
     // only now: the launch's own git calls (the workspace's baseline) are behind it
     const git = stalledGit(box.root);
     const path = process.env["PATH"];
-    process.env["PATH"] = `${git.dir}:${path ?? ""}`;
+    process.env["PATH"] = `${git.dir}${delimiter}${path ?? ""}`;
     try {
       expect(await win.call("agent.interrupt", { runtimeRunId: runId })).toEqual({
         accepted: true,
@@ -4631,7 +4705,7 @@ describe("item 87 — a run's exit is not held by its workspace's cleanup", () =
     await catReady(box, spawned.terminal.sessionId);
     const git = stalledGit(box.root);
     const path = process.env["PATH"];
-    process.env["PATH"] = `${git.dir}:${path ?? ""}`;
+    process.env["PATH"] = `${git.dir}${delimiter}${path ?? ""}`;
     try {
       expect(await win.call("agent.interrupt", { runtimeRunId: runId })).toEqual({
         accepted: true,
@@ -4837,16 +4911,6 @@ describe("AR-6-0 — the stop verb (agent.interrupt)", () => {
 // and one whose status it cannot read is left to the person. The bound is the rows' own (`stopHeardWithinMs`), so a
 // row waits its bound rather than the product's 3 s.
 describe("ST — a durable Stop (the real floor)", () => {
-  /** The program that ignores ⌃C while `$SCRIPTED_ENV_OUT.release` is absent, then becomes `cat` (which a ⌃C ends).
-   * The ignore is the shell's own disposition, which `sleep` inherits; it is restored before the exec, so `cat` is
-   * killed by the next ⌃C. `$SCRIPTED_ENV_OUT.trapped` says the ignore stands. */
-  const SWALLOWS_ONE =
-    `trap '' INT; : > "$SCRIPTED_ENV_OUT.trapped"; ` +
-    `while [ ! -e "$SCRIPTED_ENV_OUT.release" ]; do sleep 0.05; done; ` +
-    `trap - INT; exec /bin/cat >> "$SCRIPTED_TYPED_OUT"`;
-  /** The program that ignores ⌃C for good: `cat` inherits the ignore across the exec. A SIGTERM still ends it. */
-  const IGNORES_INT = `trap '' INT; : > "$SCRIPTED_ENV_OUT.trapped"; exec /bin/cat >> "$SCRIPTED_TYPED_OUT"`;
-
   /** The run's row as a window reads it. */
   async function rowOf(win: WsRpc, runtimeRunId: string) {
     const { sessions: rows } = (await win.call("agent.list", {})) as AgentListResult;
@@ -4901,7 +4965,7 @@ describe("ST — a durable Stop (the real floor)", () => {
     );
 
   it("re-sends a Stop the run's prologue swallowed, and hears the exit that follows: `exited.stop` says so", async () => {
-    const box = await setup({ floor: "real", program: SWALLOWS_ONE, stopHeardWithinMs: 8_000 });
+    const box = await setup({ floor: "real", program: "release", stopHeardWithinMs: 8_000 });
     const { daemon, dataDir } = box;
     const win = await window(daemon, [...DECK, "agent.control"], "ds1");
     const spawned = await bornRun(box, win);
@@ -4952,7 +5016,7 @@ describe("ST — a durable Stop (the real floor)", () => {
   }, 120_000);
 
   it("leaves a run whose status it cannot read to the person: sent twice, then unheard, never ended; End run ends it", async () => {
-    const box = await setup({ floor: "real", program: IGNORES_INT, stopHeardWithinMs: 500 });
+    const box = await setup({ floor: "real", program: "ignore", stopHeardWithinMs: 500 });
     const { daemon, dataDir } = box;
     const win = await window(daemon, [...DECK, "agent.control"], "ds2");
     const spawned = await bornRun(box, win);
@@ -5009,7 +5073,7 @@ describe("ST — a durable Stop (the real floor)", () => {
   it("ends a run whose status reads working through the floor's ladder after two sends, and hears its exit", async () => {
     const box = await setup({
       floor: "real",
-      program: IGNORES_INT,
+      program: "ignore",
       observed: true,
       stopHeardWithinMs: 500,
     });
@@ -5092,7 +5156,7 @@ describe("ST — a durable Stop (the real floor)", () => {
   it("Pause keeps an unresponsive working agent alive after both bounds and coalesces repeated presses", async () => {
     const box = await setup({
       floor: "real",
-      program: IGNORES_INT,
+      program: "ignore",
       observed: true,
       turnStop: true,
       stopHeardWithinMs: 500,
@@ -5793,9 +5857,7 @@ describe("PF-21 — a session's clock and totals go on across a resume (the real
     expect(line?.ranMs).toBe(Date.parse(String(ended.exited?.at)) - Date.parse(ended.createdAt));
     expect(line?.ranMs).toBeGreaterThanOrEqual(1_000);
     expect(line?.tokens).toBe(500);
-    if (process.platform !== "win32") {
-      expect(statSync(join(dataDir, ...LAYOUT.AGENT_RUN_LEDGER_FILE)).mode & 0o777).toBe(0o600);
-    }
+    expectPrivatePath(join(dataDir, ...LAYOUT.AGENT_RUN_LEDGER_FILE), 0o600);
 
     const resumed = (await born(win, "agent.resume", { runtimeRunId: runId })) as AgentSpawnResult;
     const nextId = resumed.session.runtimeRunId;
@@ -6125,7 +6187,7 @@ describe("stable ingress — a managed session outlives fieldd (AR-4)", () => {
     // the pair the adapter bound before its process launched, persisted
     expect(record.ingress).toEqual(first.sessions[0]?.ingress);
     expect(record.ingress?.port).toBe(40_001);
-    expect(mode(join(first.dataDir, ...LAYOUT.AGENT_RUNS_DIR))).toBe(0o700);
+    expectPrivatePath(join(first.dataDir, ...LAYOUT.AGENT_RUNS_DIR), 0o700);
     expect(existsSync(join(first.dataDir, ...LAYOUT.AGENT_RUNS_DIR, "claims"))).toBe(true);
     await joinedRow(win1, runId);
 
@@ -6223,7 +6285,7 @@ describe("stable ingress — a managed session outlives fieldd (AR-4)", () => {
     const record = readRecord(first.dataDir, runId);
     expect(record.continuation.state).toBe(SCRIPTED_STATE);
     expect(record.attach).toEqual({ version: 1, state: "endpoint-1", secret: "nonce-1" });
-    expect(mode(join(first.dataDir, ...LAYOUT.AGENT_SESSIONS_DIR, `${runId}.json`))).toBe(0o600);
+    expectPrivatePath(join(first.dataDir, ...LAYOUT.AGENT_SESSIONS_DIR, `${runId}.json`), 0o600);
     await joinedRow(win1, runId);
     const reattachedAt = async (win: WsRpc, epoch: number) =>
       await poll(async () => {

@@ -1,8 +1,9 @@
-import { chmodSync, mkdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { OBJECT_RECORD_FORMAT, ObjectRecord, ObjectRef, RECORD_STORES } from "@vibefield/contracts";
 import { createNoopLogger, durableRenameSync, type Logger } from "@vibefield/logging";
 import {
+  ensureRecordDirectory,
   RecordSigner,
   recordsUnreadable,
   type SetAsideWhy,
@@ -153,7 +154,7 @@ export class ObjectsStore {
     const temp = `${path}.${process.pid}.tmp`;
     try {
       const signature = this.#signer.sign(unsigned);
-      mkdirSync(this.opts.dir, { recursive: true, mode: 0o700 });
+      ensureRecordDirectory(this.opts.dir);
       chmodSync(this.opts.dir, 0o700);
       writeFileSync(temp, `${JSON.stringify({ ...unsigned, signature })}\n`, { mode: 0o600 });
       durableRenameSync(temp, path);

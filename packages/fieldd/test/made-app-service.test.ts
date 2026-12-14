@@ -9,7 +9,6 @@ import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   renameSync,
@@ -68,6 +67,7 @@ import { SettingsDocService } from "../src/settings-doc";
 import { serveAllowGlob } from "../src/terminal-serve";
 import type { BuildMadeViewArgs } from "../src/workspace/protocol";
 import { TEST_LOGIN } from "./link-fixture";
+import { expectPrivatePath, privateTempDir } from "./native-fs";
 
 const FIXTURES = join(import.meta.dirname, "../../contracts/fixtures");
 const HOST = "studio.tail1234.ts.net";
@@ -453,7 +453,7 @@ interface Parts {
 function parts(over: Partial<Parts> = {}): Parts {
   let dataDir = over.dataDir;
   if (dataDir === undefined) {
-    const fresh = mkdtempSync(join(tmpdir(), "vf-ma3b-"));
+    const fresh = privateTempDir(join(tmpdir(), "vf-ma3b-"));
     cleanup.push(() => rmSync(fresh, { recursive: true, force: true }));
     dataDir = fresh;
   }
@@ -786,7 +786,7 @@ describe("MadeAppService (MA-3b unit)", () => {
     expect(existsSync(previewDir), "the capture's folder is made before the declare").toBe(true);
     expect(svc.desiredServes(), "desiredServes() is what was declared").toEqual(p.bridge.last());
     expect(svc.reservedPorts().has(port)).toBe(true);
-    expect(statSync(registryPath(p)).mode & 0o777, "the registry is the owner's alone").toBe(0o600);
+    expectPrivatePath(registryPath(p), 0o600);
     expect(svc.health()).toEqual({ apps: 1, open: 1, retiring: 0, storage: "ready" });
   });
 
@@ -1675,7 +1675,7 @@ describe("MadeAppService (MA-3b unit)", () => {
   });
 
   it("MA-3f: makes both roots before rosettad needs them, and a folder it cannot make costs the opens alone", () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "vf-ma3f-"));
+    const dataDir = privateTempDir(join(tmpdir(), "vf-ma3f-"));
     cleanup.push(() => rmSync(dataDir, { recursive: true, force: true }));
     const logger = createNoopLogger();
     const roots = prepareMadeAppRoots(dataDir, logger);
@@ -1683,7 +1683,7 @@ describe("MadeAppService (MA-3b unit)", () => {
       sourceRoot: join(dataDir, "drive", "import"),
       servedRoot: join(dataDir, "artifacts", "made"),
     });
-    expect(statSync(join(dataDir, "drive", "import")).mode & 0o777).toBe(0o700);
+    expectPrivatePath(join(dataDir, "drive", "import"), 0o700);
     const blocked = join(dataDir, "a-file");
     writeFileSync(blocked, "");
     expect(prepareMadeAppRoots(blocked, logger)).toBeUndefined();

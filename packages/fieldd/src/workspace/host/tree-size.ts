@@ -1,5 +1,6 @@
 import { type ChildProcess, execFile } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { lstat, opendir } from "node:fs/promises";
 import { setPriority } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { WORKSPACE_TREE_SIZE } from "@vibefield/contracts/registries";
@@ -25,14 +26,14 @@ import { WORKSPACE_TREE_SIZE } from "@vibefield/contracts/registries";
 //  · A WALK RUNS BELOW THE PERSON'S OWN WORK AND RESTS: at the lowest priority, on macOS clamped to utility
 //    quality of service (`taskpolicy -c utility`); and after each walk the queue rests as long as the walk
 //    took (REST_FACTOR; REST_MIN_MS at least), so the walker never holds more than half of one core however
-//    long the queue.
+//    long the queue. Windows reads metadata asynchronously, one request at a time, with the same rest.
 //    *Corrected 2026-11-24, the same day:* the second cut ran the walk at BACKGROUND quality of service
 //    (`taskpolicy -b`) and rested twice the walk after it. Background throttles the disk: measured on this
 //    repository's own cold worktrees (an external SSD), a 0.87 GB checkout walked in 32 s under `-b` and in
 //    0.9 s unclamped; three of 0.6 GB in 1.1 to 1.4 s under the utility clamp. With the rest, the list showed
 //    one figure every half minute. The bound on heat is the first two points, not a starved walker.
 //
-// `du` walks: it counts a hard-linked file once, counts blocks allocated, and with `-x` never leaves the
+// On Unix `du` walks: it counts a hard-linked file once, counts blocks allocated, and with `-x` never leaves the
 // filesystem it started on. The figure is NOT what removing the folder would free (files cloned from a
 // package store share their blocks, and no cheap call tells shared from owned), and a linked build folder is
 // not followed.
@@ -44,10 +45,69 @@ import { WORKSPACE_TREE_SIZE } from "@vibefield/contracts/registries";
 // environment the caller hands it (the git runner's allowlist) and prints one number, which is all that is
 // read. The kept file holds paths and byte counts, nothing of a file's content, at 0600.
 
-export type TreeMeasure = (
+interface MeasureOptions {
+  timeoutMs?: number;
+  env?: NodeJS.ProcessEnv;
+  onChild?: (child: ChildProcess) => void;
+  signal?: AbortSignal;
+  /** false: no quality of service clamp (a test's comparison) */
+  clamp?: boolean;
+}
+
+export type TreeMeasure = (folder: string, options: MeasureOptions) => Promise<number | null>;
+
+/** Windows has no du. Read the allocated 512-byte blocks from libuv's
+ * stat, deduplicate hard links by the full file ID, and never descend
+ * through a junction or off the starting volume. Keep only one directory
+ * stream per level and one metadata request in flight. Bounds or errors
+ * yield no figure, never a misleading partial sum. */
+async function measureWindowsTree(folder: string, options: MeasureOptions): Promise<number | null> {
+  const deadline = performance.now() + (options.timeoutMs ?? WORKSPACE_TREE_SIZE.TIMEOUT_MS);
+  const stopped = () => options.signal?.aborted || performance.now() >= deadline;
+  if (!isAbsolute(folder) || stopped()) return null;
+  const links = new Set<bigint>();
+  let entries = 0;
+  let bytes = 0n;
+
+  async function visit(path: string, device: bigint | undefined, depth: number): Promise<boolean> {
+    // Cap the directory handles and the worst-case hard-link index even
+    // on an unusually fast volume. A bound cuts the whole measurement.
+    if (stopped() || depth > 128 || ++entries > 500_000) return false;
+    const stat = await lstat(path, { bigint: true });
+    if (depth === 0 && !stat.isDirectory()) return false;
+    if (stat.isSymbolicLink() || (device !== undefined && stat.dev !== device)) return true;
+    if (stat.isFile() && stat.nlink > 1n) {
+      if (links.has(stat.ino)) return true;
+      links.add(stat.ino);
+    }
+    bytes += stat.blocks * 512n;
+    if (stat.isDirectory()) {
+      if (stopped()) return false;
+      const directory = await opendir(path);
+      // The async iterator closes the handle also on an early return.
+      for await (const entry of directory) {
+        if (!(await visit(join(path, entry.name), stat.dev, depth + 1))) return false;
+      }
+    }
+    return true;
+  }
+
+  try {
+    if (!(await visit(folder, undefined, 0)) || stopped()) return null;
+    return bytes >= 0n && bytes <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(bytes) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function measureTree(
   folder: string,
-  options: { onChild?: (child: ChildProcess) => void },
-) => Promise<number | null>;
+  options: MeasureOptions & { platform?: NodeJS.Platform } = {},
+): Promise<number | null> {
+  return (options.platform ?? process.platform) === "win32"
+    ? measureWindowsTree(folder, options)
+    : measureWithDu(folder, options);
+}
 
 /** macOS's door to a quality of service clamp; absent elsewhere. */
 const TASKPOLICY = "/usr/sbin/taskpolicy";
@@ -56,13 +116,7 @@ const TASKPOLICY = "/usr/sbin/taskpolicy";
  * `du` exits non-zero when one folder below refused it and still prints the sum of the rest, which is kept. */
 export function measureWithDu(
   folder: string,
-  options: {
-    timeoutMs?: number;
-    env?: NodeJS.ProcessEnv;
-    onChild?: (child: ChildProcess) => void;
-    /** false: no quality of service clamp (a test's comparison) */
-    clamp?: boolean;
-  } = {},
+  options: MeasureOptions = {},
 ): Promise<number | null> {
   const clamp = options.clamp ?? (process.platform === "darwin" && existsSync(TASKPOLICY));
   const du = ["-skx", "--", folder];
@@ -114,7 +168,7 @@ export class TreeSizes {
   readonly #file: string | null;
   readonly #ttlMs: number;
   readonly #now: () => number;
-  readonly #platform: NodeJS.Platform;
+  readonly #cancel = new AbortController();
   readonly #measure: TreeMeasure;
   readonly #isWorktree: (folder: string) => boolean;
   readonly #rest: (ms: number) => Promise<void>;
@@ -130,10 +184,16 @@ export class TreeSizes {
     this.#file = options.file ?? null;
     this.#ttlMs = options.ttlMs ?? WORKSPACE_TREE_SIZE.TTL_MS;
     this.#now = options.now ?? Date.now;
-    this.#platform = options.platform ?? process.platform;
-    this.#measure = options.measure ?? ((folder, o) => measureWithDu(folder, o));
+    const platform = options.platform ?? process.platform;
+    this.#measure = options.measure ?? ((folder, o) => measureTree(folder, { ...o, platform }));
     this.#isWorktree =
-      options.isWorktree ?? ((folder) => isAbsolute(folder) && existsSync(join(folder, ".git")));
+      options.isWorktree ??
+      ((folder) => {
+        if (!isAbsolute(folder) || !lstatSync(folder, { throwIfNoEntry: false })?.isDirectory())
+          return false;
+        const marker = lstatSync(join(folder, ".git"), { throwIfNoEntry: false });
+        return marker?.isDirectory() === true || marker?.isFile() === true;
+      });
     this.#rest =
       options.rest ??
       ((ms) =>
@@ -150,12 +210,12 @@ export class TreeSizes {
 
   /** The figures for these folders, in their order, and the walks they are owed. Per folder: bytes (a fresh
    * figure, or an old one while its replacement is walked); null while a first walk is queued or running;
-   * undefined when this desktop does not measure (Windows has no `du`) or the folder could not be read.
+   * undefined when a measurement failed or the folder could not be read.
    * The queue becomes exactly what THIS ask is owed, in its order: what an earlier ask queued and this one
    * does not name is dropped (the walk in flight finishes). At most ASK_MAX folders are taken; the rest
    * answer undefined. */
   ask(folders: readonly string[]): Array<number | null | undefined> {
-    if (this.#platform === "win32" || this.#disposed) return folders.map(() => undefined);
+    if (this.#disposed) return folders.map(() => undefined);
     const now = this.#now();
     const owed: string[] = [];
     const answers = folders.map((folder, at) => {
@@ -177,6 +237,7 @@ export class TreeSizes {
   dispose(): void {
     this.#disposed = true;
     this.#queue = [];
+    this.#cancel.abort();
     this.#child?.kill();
     if (this.#saveTimer !== null) clearTimeout(this.#saveTimer);
     this.#saveTimer = null;
@@ -213,8 +274,9 @@ export class TreeSizes {
     };
     Promise.resolve()
       .then(() =>
-        this.#isWorktree(folder)
+        !this.#disposed && this.#isWorktree(folder)
           ? this.#measure(folder, {
+              signal: this.#cancel.signal,
               onChild: (child) => {
                 this.#child = child;
               },

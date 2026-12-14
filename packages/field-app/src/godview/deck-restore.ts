@@ -1,4 +1,4 @@
-import { AgentProfileSetId } from "@vibefield/contracts";
+import { AgentProfileSetId, type ShellPlatform } from "@vibefield/contracts";
 
 // The restore question, as arithmetic (GT-3, GT-D8 as amended).
 //
@@ -152,8 +152,9 @@ export function rememberDeviceHost(cwd: string | null | undefined): void {
  * shell's first OSC 7 replaces it with the URL. So on this Mac a shell with no
  * OSC 7 integration now restores in the folder it was opened in, not at home:
  * the later ghosttea arrived, and this reader took its plain path unchanged. A
- * peer's plain path is still refused, by rule 1 below. A Windows drive path
- * (`C:\…`) is neither shape here, so a pane there still restores at home.
+ * peer's plain path is still refused, by rule 1 below. Windows accepts local
+ * drive paths and their file URLs. Never turn a network share or device path
+ * from saved metadata into a working directory.
  *
  * THE HOST IS CONSULTED, in two ways, and this is no longer the conditional the
  * GT-3 comment left here (see the 2026-08-06 erratum: the spec read that TODO
@@ -169,7 +170,11 @@ export function rememberDeviceHost(cwd: string | null | undefined): void {
  * behaviour, reachable only by a layout persisted before this slice, and by
  * then rule 1 covers every pane written since.
  */
-export function paneCwd(meta: unknown, localHost?: string | null): string | null {
+export function paneCwd(
+  meta: unknown,
+  localHost?: string | null,
+  platform?: ShellPlatform,
+): string | null {
   const record = meta as { cwd?: unknown; remoteDevice?: unknown } | null;
   // A peer's pane. Its path is a path on that peer, and a local shell opened in
   // it is either the wrong machine's directory or a spawn failure — which is a
@@ -177,6 +182,8 @@ export function paneCwd(meta: unknown, localHost?: string | null): string | null
   if (typeof record?.remoteDevice === "string" && record.remoteDevice !== "") return null;
   const value = record?.cwd;
   if (typeof value !== "string" || value === "") return null;
+  if (value.includes("\0")) return null;
+  if (platform === "win32" && !/^file:/i.test(value)) return windowsDrivePath(value);
   if (value.startsWith("/")) return value;
   try {
     const url = new URL(value);
@@ -185,10 +192,21 @@ export function paneCwd(meta: unknown, localHost?: string | null): string | null
     const here = localHost === undefined || localHost === null ? "" : localHost.toLowerCase();
     if (host !== "" && here !== "" && host !== here.replace(/\.$/, "")) return null;
     const path = decodeURIComponent(url.pathname);
-    return path === "" ? null : path;
+    if (path.includes("\0") || path === "") return null;
+    if (platform === "win32") {
+      if ((host && !here) || /%2f|%5c/i.test(url.pathname)) return null;
+      return windowsDrivePath(path.slice(1));
+    }
+    return path;
   } catch {
     return null;
   }
+}
+
+function windowsDrivePath(path: string): string | null {
+  return /^[A-Za-z]:[\\/]/.test(path) && !path.slice(2).includes(":")
+    ? path.replaceAll("/", "\\")
+    : null;
 }
 
 /**

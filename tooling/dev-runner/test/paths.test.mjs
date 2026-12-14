@@ -27,8 +27,9 @@ test("derives a stable repository-scoped Windows named pipe", () => {
 });
 
 test("DK-18: keeps its state in the checkout unless VIBEFIELD_DEV_ROOT moves it whole", () => {
-  assert.equal(devRootFor("/repo", {}), "/repo/.vibefield/dev");
-  assert.equal(devRootFor("/repo", { VIBEFIELD_DEV_ROOT: "" }), "/repo/.vibefield/dev");
+  const expected = join("/repo", ".vibefield", "dev");
+  assert.equal(devRootFor("/repo", {}), expected);
+  assert.equal(devRootFor("/repo", { VIBEFIELD_DEV_ROOT: "" }), expected);
   assert.equal(devRootFor("/repo", { VIBEFIELD_DEV_ROOT: "/tmp/vf-studio-x" }), "/tmp/vf-studio-x");
 });
 

@@ -43,7 +43,7 @@ function installed(state: AppInstallState): InstalledApps & { calls: string[] } 
       calls.push("openInstalled");
       return true;
     },
-    appChanged: () => {},
+    appChanged: async () => {},
     appRemoved: async () => {},
     onChanged: () => () => {},
     dispose: () => {},

@@ -709,10 +709,18 @@ describe("fieldd's entry under FIELDD_CUSTODY=stdin", () => {
       }),
     ).resolves.toMatchObject({ scopes: ["canvas.read"] });
 
-    // a clean stop, and nothing the daemon said anywhere holds what it was handed
-    run.child.kill("SIGTERM");
-    const exit = await exitWithin(run.child, 30_000);
-    expect(exit, run.stderr()).toMatchObject({ code: 0, timedOut: false });
+    // Register before the stop request: the child can exit as the reply
+    // arrives. On Windows SIGTERM terminates without running the handler,
+    // so use the supervisor's authenticated graceful stop (WIN-D5).
+    const stopped = exitWithin(run.child, 30_000);
+    if (process.platform === "win32") {
+      await expect(rpc.call("system.shutdown", {})).resolves.toMatchObject({ stopping: true });
+    } else {
+      run.child.kill("SIGTERM");
+    }
+    const exit = await stopped;
+    expect(exit, run.stderr()).toEqual({ code: 0, signal: null, timedOut: false });
+    // A clean stop, and nothing the daemon said anywhere holds what it was handed.
     expect(existsSync(productPath(userRoot))).toBe(false);
     const log = logged(join(scratch, "logs", ...LAYOUT.USERS_DIR, "1"));
     const said = log.events.filter((row) => row.event === "fieldd.custody.level");

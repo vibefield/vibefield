@@ -1,14 +1,4 @@
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,6 +12,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { AgentBriefings } from "../src/agent-briefing";
 import { type SparkLaunch, SparkService, SparkStore, sparkSlug } from "../src/tool-plane/sparks";
 import { SCRIPTED_CATALOG } from "./agent-catalog-fixture";
+import { expectPrivatePath, exposeFile, privateTempDir, restrictDirectory } from "./native-fs";
 
 // CP-1c — the sparks fieldd keeps and the doors' work (the compose plane, version 2; NS-D1, NS-D2 B, NS-D5, CR-D11).
 // What must hold: an agent that edits a spark's record cannot widen what the spark reaches; a hatch refuses what the
@@ -32,7 +23,7 @@ afterAll(() => {
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
 });
 const tmp = () => {
-  const dir = mkdtempSync(join(tmpdir(), "vf-sparks-"));
+  const dir = privateTempDir(join(tmpdir(), "vf-sparks-"));
   dirs.push(dir);
   return dir;
 };
@@ -62,9 +53,9 @@ describe("the spark store: signed, and set aside when it does not verify (CP-1c;
     const records = store(root);
     records.write(spark());
     expect(records.get("sp-0a1b2c3d4e5f6a7b")).toEqual(spark());
-    expect(statSync(records.path("sp-0a1b2c3d4e5f6a7b")).mode & 0o777).toBe(0o600);
+    expectPrivatePath(records.path("sp-0a1b2c3d4e5f6a7b"), 0o600);
     const key = readFileSync(join(root, "fieldd", "sparks.key"), "utf8");
-    expect(statSync(join(root, "fieldd", "sparks.key")).mode & 0o777).toBe(0o600);
+    expectPrivatePath(join(root, "fieldd", "sparks.key"), 0o600);
     store(root).write(spark({ id: "sp-ffffffffffffffff", name: "Lyra" }));
     expect(readFileSync(join(root, "fieldd", "sparks.key"), "utf8")).toBe(key);
     expect(
@@ -87,7 +78,7 @@ describe("the spark store: signed, and set aside when it does not verify (CP-1c;
     writeFileSync(path, JSON.stringify(unsigned), { mode: 0o600 });
     expect(records.get("sp-0a1b2c3d4e5f6a7b")).toBeUndefined();
     records.write(spark());
-    chmodSync(path, 0o644);
+    exposeFile(path);
     expect(records.get("sp-0a1b2c3d4e5f6a7b")).toBeUndefined();
     expect(records.list()).toEqual([]);
   });
@@ -97,11 +88,11 @@ describe("the spark store: signed, and set aside when it does not verify (CP-1c;
     const keyPath = join(root, "fieldd", "sparks.key");
     store(root).write(spark());
     const exposedKey = readFileSync(keyPath, "utf8");
-    chmodSync(keyPath, 0o644);
+    exposeFile(keyPath);
     const after = store(root);
     expect(after.get("sp-0a1b2c3d4e5f6a7b")).toBeUndefined();
     expect(readFileSync(keyPath, "utf8")).not.toBe(exposedKey);
-    expect(statSync(keyPath).mode & 0o777).toBe(0o600);
+    expectPrivatePath(keyPath, 0o600);
     // kept beside it for a human, never deleted
     const aside = readdirSync(join(root, "fieldd")).filter((name) =>
       name.startsWith("sparks.key.exposed-"),
@@ -461,11 +452,11 @@ describe("TU-1 (Q1) — a spark says whether it has worked", () => {
     // a record that cannot be written keeps what it says, and the caller hears no throw
     const pyxis = await h.svc.hatch({ ...HATCH, name: "Pyxis" }, h.principal);
     const dir = join(h.root, "fieldd", "sparks");
-    chmodSync(dir, 0o500);
+    const restore = restrictDirectory(dir, 0o500);
     try {
       expect(() => h.svc.turned(pyxis.id, T1)).not.toThrow();
     } finally {
-      chmodSync(dir, 0o700);
+      restore();
     }
     expect(h.svc.get(pyxis.id)?.turnedAt).toBeNull();
   });

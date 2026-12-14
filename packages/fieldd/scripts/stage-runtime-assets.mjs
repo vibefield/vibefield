@@ -15,9 +15,11 @@
 // The wasm is resolved through require.resolve rather than a hardcoded pnpm
 // path: the store layout is an implementation detail of the package manager,
 // and EL8 pins the loro VERSION, not its location on disk.
+import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import { workspaceTargetDir } from "../../../scripts/cargo-target.mjs";
 
 const require = createRequire(import.meta.url);
 const pkg = dirname(require.resolve("loro-crdt/package.json"));
@@ -31,3 +33,14 @@ const from = join(pkg, "nodejs", WASM);
 mkdirSync(dist, { recursive: true });
 copyFileSync(from, join(dist, WASM));
 console.log(`staged ${WASM} -> dist/`);
+
+if (process.platform === "win32") {
+  const root = join(import.meta.dirname, "../../..");
+  execFileSync("cargo", ["build", "--locked", "--release", "-p", "vf-record-acl"], {
+    cwd: root,
+    windowsHide: true,
+    stdio: ["ignore", "inherit", "inherit"],
+  });
+  const dll = join(workspaceTargetDir(root), "release", "vf_record_acl.dll");
+  copyFileSync(dll, join(dist, "vf_record_acl.node"));
+}

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["packages/field-native"]
+members = ["packages/field-native", "packages/record-acl-native"]
 # SNAP-D7 (2026-09-09): the Windows screenshot helper is its OWN workspace root
 # (its manifest carries `[workspace]`), excluded here so `cargo test/clippy
 # --workspace` — the mac gate — never tries to build Win32-only code. Its gates

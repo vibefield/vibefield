@@ -89,7 +89,9 @@ function keychainInMemory(): SecretStore {
 /** A process of the row's own that sleeps: a typed agent's stand-in, alive for the watch a held typed run arms
  * (which asks the real system whether its pid lives). It is this test's child, and is ended with the row. */
 function sleeper(): number {
-  const child = spawn("/bin/sleep", ["600"], { stdio: "ignore" });
+  const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 600000)"], {
+    stdio: "ignore",
+  });
   cleanup.push(() => {
     child.kill("SIGKILL");
   });

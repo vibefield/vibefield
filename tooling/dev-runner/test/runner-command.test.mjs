@@ -4,6 +4,7 @@ import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { commandEndpointFor } from "../src/paths.mjs";
 import {
   parseRunnerCommand,
   sendRunnerCommand,
@@ -17,7 +18,7 @@ async function fixture(t) {
   t.after(() => rm(root, { recursive: true, force: true }));
   const devRoot = join(root, "dev");
   const lockDir = join(devRoot, "runner.lock");
-  const endpoint = join(devRoot, "runner.sock");
+  const endpoint = commandEndpointFor(root, devRoot);
   await mkdir(lockDir, { recursive: true });
   await writeFile(
     join(lockDir, "owner.json"),
@@ -54,11 +55,15 @@ test("accepts one bounded command for the current runner boot", async (t) => {
   });
   assert.deepEqual(response, { status: "handled", result: { state: "delivered" } });
   assert.deepEqual(received, [{ type: "studio.open", section: "design" }]);
-  assert.equal((await stat(paths.devRoot)).mode & 0o777, 0o700);
-  assert.equal((await stat(paths.endpoint)).mode & 0o777, 0o600);
+  if (process.platform !== "win32") {
+    assert.equal((await stat(paths.devRoot)).mode & 0o777, 0o700);
+    assert.equal((await stat(paths.endpoint)).mode & 0o777, 0o600);
+  }
 
   await server.close();
-  await assert.rejects(access(paths.endpoint), { code: "ENOENT" });
+  if (process.platform === "win32") {
+    await assert.rejects(rawLine(paths.endpoint, "\n"), { code: "ENOENT" });
+  } else await assert.rejects(access(paths.endpoint), { code: "ENOENT" });
 });
 
 test("rejects stale boot identities and oversized requests without invoking the handler", async (t) => {

@@ -239,6 +239,7 @@ const PEEK_NOW = `(() => {
     innerHeight: window.innerHeight,
     scrimOpacity: scrim ? getComputedStyle(scrim).opacity : null,
     scrimFilter: scrim ? getComputedStyle(scrim).backdropFilter : null,
+    reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
     coverScale: c ? Math.round((c.width / window.innerWidth) * 1000) / 1000 : null,
     wrapTransform: wrap ? getComputedStyle(wrap).transform : null,
     recedeTransform: recede ? getComputedStyle(recede).transform : null,
@@ -264,6 +265,7 @@ interface PeekNow {
   innerHeight: number;
   scrimOpacity: string | null;
   scrimFilter: string | null;
+  reducedMotion: boolean;
   coverScale: number | null;
   wrapTransform: string | null;
   recedeTransform: string | null;
@@ -348,7 +350,7 @@ const settled = (now: PeekNow): boolean => {
     now.width === want.width &&
     now.height === want.height &&
     now.scrimOpacity === "1" &&
-    now.coverScale === 0.98
+    now.coverScale === (now.reducedMotion ? 1 : 0.98)
   );
 };
 
@@ -396,10 +398,17 @@ export async function peekGeometryRung(win: BrowserWindow): Promise<Record<strin
       `a transform reached the desk's box under the Peek: scene ${open.sceneTransform} drawn at ${open.sceneDrawn}, wrap ${open.wrapTransform}`,
     );
   }
-  // …while what you see recedes: the still and the chrome, the cover with it
+  // The reduced-motion rule in peek.css leaves the cover at its original size.
   const recedeScale = scaleOf(open.recedeTransform);
-  if (recedeScale === null || Math.abs(recedeScale - 0.98) > 0.001) {
-    throw new Error(`the still and the chrome did not recede to 0.98: ${open.recedeTransform}`);
+  const expectedScale = open.reducedMotion ? 1 : 0.98;
+  if (
+    recedeScale === null ||
+    !Number.isFinite(recedeScale) ||
+    Math.abs(recedeScale - expectedScale) > 0.001
+  ) {
+    throw new Error(
+      `expected the still and chrome at scale ${expectedScale}: ${open.recedeTransform}`,
+    );
   }
   if (!(open.scrimFilter ?? "").includes("blur(18px)")) {
     throw new Error(`the scrim does not blur 18: ${open.scrimFilter}`);
@@ -436,6 +445,7 @@ export async function peekGeometryRung(win: BrowserWindow): Promise<Record<strin
     centred: `${open.left},${open.top}`,
     scrim: { opacity: open.scrimOpacity, filter: open.scrimFilter },
     coverScale: open.coverScale,
+    reducedMotion: open.reducedMotion,
     fieldInert: open.wrapInert,
     recede: {
       open: open.recedeTransform,

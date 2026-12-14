@@ -73,6 +73,7 @@ import {
 import { bundleAgentShim } from "./agent-shim-bundle";
 import { BIN_BUILD_STEP, bundleFielddBin } from "./fieldd-bin-bundle";
 import { runAliasParentEnv } from "./native-harness";
+import { windowsCommand } from "./windows-gateway";
 
 const PACKAGE_ROOT = join(import.meta.dirname, "..");
 
@@ -442,13 +443,21 @@ function copyBundle(dir: string): void {
 
 describe("a launcher naming the role — the REAL floor (AR-7j)", () => {
   it(
-    "a name typed in a pane runs through `node bin.cjs --vibefield-role=agent-shim`: the run is managed — a row in the fold, a record with the launcher's pid — the home's copy never runs, and what cannot be carried is refused in VibeField's words",
+    process.platform === "win32"
+      ? "Windows leaves a command unmanaged even when a packaged shim role is configured"
+      : "a name typed in a pane runs through `node bin.cjs --vibefield-role=agent-shim`: the run is managed — a row in the fold, a record with the launcher's pid — the home's copy never runs, and what cannot be carried is refused in VibeField's words",
     async () => {
       const bin = join(bundleDir, "bin.cjs");
       const box = await floor({
         bundle: join(bundleDir, AGENT_SHIM_BUNDLE),
         gateway: { launcher: { command: process.execPath, args: [bin, AGENT_SHIM_ROLE_ARG] } },
       });
+      if (process.platform === "win32") {
+        // A configured role must not override the kernel's lack of execve.
+        await windowsCommand(box);
+        expect(box.daemon.agents.list().sessions).toEqual([]);
+        return;
+      }
       const layout = spawnThroughLayout(box.home);
       // the kit wrote the role into the launcher, before the home's copy
       const launcher = readFileSync(join(box.shimDirectory, TYPED_COMMAND), "utf8");

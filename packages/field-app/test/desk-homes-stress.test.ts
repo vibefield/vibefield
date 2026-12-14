@@ -21,6 +21,7 @@ import {
   PANE,
   PHONE,
   peerImport,
+  rounds,
   WHERE_MADE,
 } from "./desk-homes-fixture";
 
@@ -77,15 +78,6 @@ function relay(all: Desktop[]) {
         }
     }
   };
-}
-
-async function rounds(carry: (g: Desktop[]) => void, group: Desktop[], n = 4) {
-  for (let i = 0; i < n; i += 1) {
-    await microtasks();
-    await new Promise((r) => setTimeout(r, 0));
-    carry(group);
-    await microtasks();
-  }
 }
 
 async function trial(seed: number) {

@@ -9,7 +9,8 @@
 //! Linux: `/proc/<pid>/stat` and `statm`, and `io` where it can be read. It has no footprint, so `footprint_bytes`
 //! is `None` there and a reader shows the resident size and says so.
 //!
-//! Elsewhere there is no reading the floor trusts, and the meter says `unavailable` rather than a made-up number.
+//! Windows: process times, working set and a Tool Help snapshot for parent relationships.
+//! Other platforms report `unavailable`.
 
 /// One process at one moment. Counters are cumulative since the process began.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,7 +28,7 @@ pub struct Raw {
 
 /// Why this platform has no reading, in the floor's own sentence; `None` where it has one.
 pub fn unsupported() -> Option<&'static str> {
-    if cfg!(any(target_os = "macos", target_os = "linux")) {
+    if cfg!(any(target_os = "macos", target_os = "linux", windows)) {
         None
     } else {
         Some("this platform has no per-process reading the floor trusts")
@@ -40,7 +41,12 @@ pub use macos::Reader;
 #[cfg(target_os = "linux")]
 pub use linux::Reader;
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub use windows::Reader;
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 pub use none::Reader;
 
 #[cfg(target_os = "macos")]
@@ -380,7 +386,7 @@ mod linux {
     }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 mod none {
     use super::Raw;
 
@@ -405,10 +411,11 @@ mod none {
     }
 }
 
-#[cfg(all(test, unix, any(target_os = "macos", target_os = "linux")))]
+#[cfg(all(test, any(target_os = "macos", target_os = "linux", windows)))]
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     fn own_cpu_us() -> u64 {
         // SAFETY: an all-zero `rusage` is a valid value; `getrusage` fills the one this frame owns.
         let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
@@ -420,6 +427,7 @@ mod tests {
 
     /// The scale is the claim: the meter's CPU time for this process agrees with `getrusage`'s, which is in
     /// microseconds by definition. Read on an Apple silicon Mac without the timebase, the two differ by 41.67×.
+    #[cfg(unix)]
     #[test]
     fn cpu_time_is_in_microseconds() {
         let mut reader = Reader::new();
@@ -448,6 +456,7 @@ mod tests {
     #[test]
     fn a_process_reads_its_own_start_memory_and_name() {
         let mut reader = Reader::new();
+        reader.begin();
         let pid = std::process::id();
         let raw = reader.read(pid).expect("this process is readable");
         let now_ms = std::time::SystemTime::now()
@@ -509,11 +518,23 @@ mod tests {
     #[test]
     fn a_child_is_listed_under_its_parent_and_a_gone_pid_reads_nothing() {
         let mut reader = Reader::new();
-        let mut child = std::process::Command::new("sleep")
-            .arg("30")
+        #[cfg(unix)]
+        let (program, args) = ("sleep", &["30"][..]);
+        #[cfg(windows)]
+        let (program, args) = (
+            "powershell.exe",
+            &[
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "Start-Sleep 30",
+            ][..],
+        );
+        let mut child = std::process::Command::new(program)
+            .args(args)
             .stdin(std::process::Stdio::null())
             .spawn()
-            .expect("sleep starts");
+            .expect("the idle child starts");
         reader.begin();
         let children = reader.children(std::process::id());
         assert!(

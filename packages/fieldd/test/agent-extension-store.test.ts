@@ -1,14 +1,4 @@
-import {
-  lstat,
-  mkdir,
-  mkdtemp,
-  readFile,
-  readlink,
-  rm,
-  stat,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
+import { lstat, mkdir, readFile, readlink, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -18,6 +8,7 @@ import {
   EXTENSION_VALUES_SERVICE,
 } from "../src/agent-extension-store";
 import type { SecretStore } from "../src/plugin-settings";
+import { expectPrivatePath, linkDirectory, privateTempDir } from "./native-fs";
 
 // AR-S4d — what a profile keeps once for its agents: definitions and value
 // NAMES in a 0600 file, the values in a keychain entry (a map, faked here —
@@ -47,7 +38,7 @@ function memoryKeychain() {
 }
 
 async function setup() {
-  dir = await mkdtemp(join(tmpdir(), "fieldd-extension-store-"));
+  dir = privateTempDir(join(tmpdir(), "fieldd-extension-store-"));
   const keychain = memoryKeychain();
   const home = join(dir, "home");
   const skillsDir = join(dir, "skills");
@@ -93,7 +84,7 @@ function toolFormKeychain() {
 }
 
 async function toolFormSetup() {
-  dir = await mkdtemp(join(tmpdir(), "fieldd-extension-store-"));
+  dir = privateTempDir(join(tmpdir(), "fieldd-extension-store-"));
   const keychain = toolFormKeychain();
   const store = new AgentExtensionStore({
     dir,
@@ -140,7 +131,7 @@ describe("AgentExtensionStore", () => {
       given: {},
     });
     expect(text).not.toContain("ctx7_secret_value");
-    expect((await stat(file)).mode & 0o777).toBe(0o600);
+    expectPrivatePath(file, 0o600);
     expect(JSON.parse(keychain.entry("work")!)).toEqual({ CONTEXT7_API_KEY: "ctx7_secret_value" });
 
     // a second value joins the first in the one entry
@@ -218,7 +209,13 @@ describe("AgentExtensionStore", () => {
     await skillFolder(source, "Writes the changelog entry");
     await mkdir(join(source, "scripts"));
     await writeFile(join(source, "scripts", "run.sh"), "echo hi\n");
-    await symlink("/usr/bin/true", join(source, "scripts", "tool"));
+    const tool = process.platform === "win32" ? join(home, "external-tool") : "/usr/bin/true";
+    const toolLink = join(source, "scripts", "tool");
+    if (process.platform === "win32") {
+      await mkdir(tool);
+      await writeFile(join(tool, "sentinel"), "unshared");
+      linkDirectory(tool, toolLink);
+    } else await symlink(tool, toolLink);
 
     const found = await store.inspectSkill("work", "~/Downloads/changelog-writer");
     expect(found).toEqual({
@@ -229,7 +226,8 @@ describe("AgentExtensionStore", () => {
     const kept = await store.keepSkill("work", found);
     expect(kept).toBe(join(skillsDir, "work", "changelog-writer"));
     expect(await readFile(join(kept, "scripts", "run.sh"), "utf8")).toBe("echo hi\n");
-    expect(await readlink(join(kept, "scripts", "tool"))).toBe("/usr/bin/true");
+    expect(await readlink(join(kept, "scripts", "tool"))).toBe(tool);
+    expect((await lstat(join(kept, "scripts", "tool"))).isSymbolicLink()).toBe(true);
     // the person's folder stays where it was
     expect((await stat(join(source, "SKILL.md"))).isFile()).toBe(true);
     await expect(store.keepSkill("work", found)).rejects.toMatchObject({ kind: "CONFLICT" });
@@ -237,7 +235,7 @@ describe("AgentExtensionStore", () => {
     // a link in the folder (Codex took the copy to the shared folder) is kept too, with where it points
     const shared = join(home, ".agents", "skills", "release-notes");
     await skillFolder(shared);
-    await symlink(shared, join(skillsDir, "work", "release-notes"), "dir");
+    linkDirectory(shared, join(skillsDir, "work", "release-notes"));
     await mkdir(join(skillsDir, "work", "not-a-skill"));
     expect(await store.keptSkills("work")).toEqual([
       {
@@ -257,7 +255,7 @@ describe("AgentExtensionStore", () => {
       details: { reason: "kept" },
     });
     // one named through a link is copied from where it is: a copy, never the link
-    await symlink(source, join(home, "Downloads", "writer-link"));
+    linkDirectory(source, join(home, "Downloads", "writer-link"));
     const linked = await store.inspectSkill("work", "~/Downloads/writer-link");
     const copy = await store.keepSkill("work", linked);
     expect((await lstat(copy)).isSymbolicLink()).toBe(false);
@@ -373,7 +371,7 @@ describe("AgentExtensionStore", () => {
     const shared = join(home, ".agents", "skills", "release-notes");
     await skillFolder(shared);
     await skillFolder(join(skillsDir, "work", "changelog-writer"));
-    await symlink(shared, join(skillsDir, "work", "release-notes"), "dir");
+    linkDirectory(shared, join(skillsDir, "work", "release-notes"));
     await store.forgetProfile("work");
     await expect(lstat(join(skillsDir, "work"))).rejects.toMatchObject({ code: "ENOENT" });
     expect((await stat(join(shared, "SKILL.md"))).isFile()).toBe(true);

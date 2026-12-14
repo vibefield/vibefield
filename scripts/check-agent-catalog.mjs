@@ -2153,7 +2153,7 @@ async function selfTestReaders(check) {
   const refusing = provider("refusing", {
     launch: { provider: { id: "refusing", label: "refusing", resume: false } },
     profiles: {
-      provider: { support: { supported: false, nativeDefaultRoot: "/h/.refusing" } },
+      provider: { support: { supported: false, nativeDefaultRoot: join("/h", ".refusing") } },
       observationRoot: (p) => (p.kind === "native-default" ? p.dataRoot : "/elsewhere"),
     },
   });
@@ -2227,14 +2227,14 @@ async function selfTestReaders(check) {
           ]
         : [],
     profileObservationRoot: async (profileId) =>
-      profileId === "full:native-default" ? "/h/.full" : undefined,
+      profileId === "full:native-default" ? join("/h", ".full") : undefined,
   };
   const helpers = {
     nativeDefaultProfileId: (id) => `${id}:native-default`,
     nativeDefaultLabel: "Default",
   };
   const roots = await Promise.all(
-    [full, refusing, bare].map((p) => rootOf(p, runtime, "/h", helpers)),
+    [full, refusing, bare].map((p) => rootOf(p, runtime, join("/h"), helpers)),
   );
   check(
     "the root reader: fieldd's runtime path first, the port for a refusing one, none without a port",

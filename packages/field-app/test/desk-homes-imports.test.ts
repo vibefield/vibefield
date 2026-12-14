@@ -8,7 +8,7 @@
 // board's guard is made at its LOAD, so a forge made before the homes start (a desk remounting, a kind's first frame) is
 // put back all the same.
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { type CanvasEngine, type Entity, guardedTransaction } from "@vibecook/ice";
 import { NOTE_TYPE } from "@vibecook/ice/desk/objects";
 import type { DocLaneClient } from "@vibefield/fieldd-client/doclane";
@@ -27,6 +27,7 @@ import {
   microtasks,
   PANE,
   peerImport,
+  peerTurn,
 } from "./desk-homes-fixture";
 
 const SECRET = "https://mail.example.com/inbox?account=7";
@@ -233,8 +234,7 @@ describe("only an import the host makes is a peer's word (WO mend A5, b)", () =>
     let fromB = 0;
     const carry = async (): Promise<void> => {
       for (let r = 0; r < 4; r += 1) {
-        await microtasks();
-        await new Promise((settle) => setTimeout(settle, 0));
+        await peerTurn();
         for (const update of b.sent.slice(fromB)) for (const fn of [...pushes]) fn(update);
         fromB = b.sent.length;
         for (const update of a.sent.slice(fromA)) peerImport(b, update);
@@ -270,9 +270,10 @@ describe("only an import the host makes is a peer's word (WO mend A5, b)", () =>
         !file.endsWith(join("homes", "home-guard.ts")) &&
         /\.applyRemote\(/.test(readFileSync(file, "utf8")),
     );
-    expect(raw.map((file) => file.slice(src.length + 1))).toEqual([]);
+    const sourcePath = (file: string) => relative(src, file).split(sep).join("/");
+    expect(raw.map(sourcePath)).toEqual([]);
     const doors = files.filter((file) => /\bimportPeer\(/.test(readFileSync(file, "utf8")));
-    expect(doors.map((file) => file.slice(src.length + 1)).sort()).toEqual([
+    expect(doors.map(sourcePath).sort()).toEqual([
       "field/desk/desk-door.ts",
       "field/desk/homes/home-guard.ts",
       "field/persistence-controller.ts",

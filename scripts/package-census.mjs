@@ -28,6 +28,7 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { MILLE_NATIVE } from "../apps/desktop/packaging/fieldd-sidecars.mjs";
 
 const args = process.argv.slice(2);
 const argValue = (flag) => {
@@ -346,7 +347,12 @@ for (const pkgRel of packageDirs) {
   if (hasDist) walk(distAbs, OUTPUT_DIR, files);
   for (const f of files) {
     f.repoRel = `${pkgRel}/${f.rel}`;
-    f.shape = shapeOf(f.rel);
+    // The manifest travels between hosts. Only the exact addon the stager
+    // expects on THIS host may fill this slot. A foreign binary still drifts.
+    f.shape =
+      pkgRel === "packages/fieldd" && f.rel === `dist/${MILLE_NATIVE}`
+        ? "dist/mille.[triple].node"
+        : shapeOf(f.rel);
     f.segs = f.rel.split("/");
     f.classes = NEVER_SHIP.filter((c) => c.hit(f)).map((c) => c.id);
     if (!f.irregular && leaksRepoPath(f.abs)) f.classes.push("absolute-workspace-path");
@@ -504,6 +510,19 @@ if (args.includes("--update")) {
     ),
     totals: { files: grandFiles, bytes: grandBytes, installedBytes: grandInstalled },
   };
+  // Keep the other hosts' baselines on refresh. A platform-only artifact
+  // must be present on that platform and must remain unexpected elsewhere.
+  const acl = "dist/vf_record_acl.node";
+  const fieldd = manifest.packages["packages/fieldd"]?.files;
+  if (fieldd) {
+    if (process.platform === "win32" && fieldd[acl]) {
+      fieldd[acl] = { platform: "win32", ...fieldd[acl] };
+    } else if (existsSync(manifestPath)) {
+      const previous = JSON.parse(readFileSync(manifestPath, "utf8"));
+      const saved = previous.packages?.["packages/fieldd"]?.files?.[acl];
+      if (saved?.platform === "win32") fieldd[acl] = saved;
+    }
+  }
   mkdirSync(dirname(manifestPath), { recursive: true });
   writeFileSync(manifestPath, `${collapseShortArrays(JSON.stringify(manifest, null, 2))}\n`);
   console.log(`\nwrote ${manifestRel} — ${grandFiles} files, ${n(grandBytes)} bytes`);
@@ -534,6 +553,7 @@ if (args.includes("--assert")) {
   const expected = new Map();
   for (const [pkgRel, pkg] of Object.entries(manifest.packages ?? {})) {
     for (const [shape, rec] of Object.entries(pkg.files ?? {})) {
+      if (rec.platform !== undefined && rec.platform !== process.platform) continue;
       expected.set(`${pkgRel}/${shape}`, rec);
     }
   }

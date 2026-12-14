@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { dirname, isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path/posix";
 import type { SimulatorSetupStatus, SimulatorSetupTarget } from "@vibefield/contracts";
 import { type SimctlService, SimctlUnavailableError, simulatorConfigurations } from "./simctl";
 

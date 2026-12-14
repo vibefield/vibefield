@@ -57,10 +57,13 @@ test("a package with no binary is fetched by its own install.js, proven, and the
   assert.equal(runs(), 1, "an executable binary is never fetched again");
 });
 
-test("path.txt naming a file that is not executable runs install.js again, and passes only if it then is", (t) => {
+test("an unusable path.txt target runs install.js again, and passes only after repair", (t) => {
   const { root, electron, runs } = tree(t, WRITES_BINARY);
   ensureElectronBinary(root);
-  chmodSync(join(electron, "dist", "bin", "electron"), 0o644);
+  const binary = join(electron, "dist", "bin", "electron");
+  // X_OK tests existence on Windows. There is no executable mode bit to remove.
+  if (process.platform === "win32") rmSync(binary);
+  else chmodSync(binary, 0o644);
   assert.equal(ensureElectronBinary(root).installed, true);
   assert.equal(runs(), 2);
 });

@@ -1,4 +1,5 @@
 import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { context, formatMessages } from "esbuild";
 import { runCommand } from "./processes.mjs";
 
@@ -6,19 +7,25 @@ import { runCommand } from "./processes.mjs";
  * that swaps mille's native loader, the define of its version), loaded from
  * the package that owns it so the runner and `pnpm build` cannot drift. */
 async function filesHostBuild(paths) {
-  return import(join(dirname(dirname(paths.fielddEntry)), "scripts", "files-host-build.mjs"));
+  return import(
+    pathToFileURL(join(dirname(dirname(paths.fielddEntry)), "scripts", "files-host-build.mjs"))
+  );
 }
 
 /** TH-1 — fieldd's own definition of the transcript worker's bundle (the plugin that keeps mille out of it), loaded
  * from the package that owns it, as the files worker's is. */
 async function transcriptHostBuild(paths) {
-  return import(join(dirname(dirname(paths.fielddEntry)), "scripts", "transcript-host-build.mjs"));
+  return import(
+    pathToFileURL(join(dirname(dirname(paths.fielddEntry)), "scripts", "transcript-host-build.mjs"))
+  );
 }
 
 /** CP-4a2a — fieldd's own definition of a run's flow host's bundle (the plugin that keeps all but the sandbox out of
  * it), loaded from the package that owns it, as the transcript worker's is. */
 async function flowsHostBuild(paths) {
-  return import(join(dirname(dirname(paths.fielddEntry)), "scripts", "flows-host-build.mjs"));
+  return import(
+    pathToFileURL(join(dirname(dirname(paths.fielddEntry)), "scripts", "flows-host-build.mjs"))
+  );
 }
 
 /** The watched bundles, as data: a test builds one exactly as the watch below does. */

@@ -474,7 +474,13 @@ setInterval(() => {}, 1e6);
  * left looks like to its spawner, without the race of an exit. */
 export const FIXTURE_DEAF = `
 import { closeSync, writeFileSync } from "node:fs";
-closeSync(0);
+// On Windows the libuv pipe handle is not a POSIX descriptor.
+if (process.platform === "win32") {
+  await new Promise(resolve => {
+    process.stdin.once("close", resolve);
+    process.stdin.destroy();
+  });
+} else closeSync(0);
 writeFileSync(process.env.MARK_FILE, String(process.pid));
 setInterval(() => {}, 1e6);
 `;
@@ -527,7 +533,17 @@ function note() {
   const file = process.env.OBSERVE_FILE;
   if (!file) return;
   writeFileSync(file + ".tmp", JSON.stringify(observed));
-  renameSync(file + ".tmp", file);
+  // The parent reads this observation concurrently. Windows can deny
+  // replacement briefly while that file is open. Keep the atomic rename.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      renameSync(file + ".tmp", file);
+      break;
+    } catch (error) {
+      if (process.platform !== "win32" || attempt >= 20 || !["EPERM", "EACCES", "EBUSY"].includes(error.code)) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+  }
 }
 
 function readLine() {

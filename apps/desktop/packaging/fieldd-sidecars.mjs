@@ -121,4 +121,14 @@ export const SIDECARS = [
     why: "puppeteer's builtin forwarder — the executable's agent-forwarder role runs this sealed copy for an agent's hooks and status lines",
     notices: { bundle: true },
   }),
+  ...(process.platform === "win32"
+    ? [
+        sidecar({
+          name: "vf_record_acl.node",
+          why: "fieldd reads Windows record ownership and permissions through Node-API",
+          notices: { engine: "vf-record-acl" },
+          produce: "pnpm --filter @vibefield/fieldd build",
+        }),
+      ]
+    : []),
 ];

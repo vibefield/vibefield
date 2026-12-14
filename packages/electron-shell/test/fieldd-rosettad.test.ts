@@ -115,7 +115,15 @@ describe("buildSupervisor — the rosettad fieldd is handed (AR-8, L3)", () => {
     writeFileSync(join(repoRoot, "packages", "fieldd", "dist", "bin.cjs"), "");
     // item 134b — a smoke refuses a missing field-native (fieldd-native.test.ts), so this tree carries one
     mkdirSync(join(repoRoot, "target", "debug"), { recursive: true });
-    writeFileSync(join(repoRoot, "target", "debug", "field-native"), "");
+    writeFileSync(
+      join(
+        repoRoot,
+        "target",
+        "debug",
+        process.platform === "win32" ? "field-native.exe" : "field-native",
+      ),
+      "",
+    );
     const resources = resolveDevelopmentResources({ repoRoot, electronExecPath: "/electron" });
     expect(resources.rosettadPath).toBeNull();
     buildSupervisor({

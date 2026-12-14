@@ -1666,6 +1666,11 @@ export class TerminalService {
     const client = await this.connectedClient(cell);
     const explicit = params.shell !== undefined;
     const executable = params.shell ?? this.defaultShell();
+    // Ghosttea's auto-detection recognizes Unix shell names. This door has
+    // no command arguments, so an explicit Windows shell is interactive too.
+    const windowsShell =
+      process.platform === "win32" &&
+      /^(?:cmd|powershell|pwsh)(?:\.exe)?$/iu.test(basename(executable));
     const scrollbackBytes = classScrollbackBytes(params.workloadClass);
     const integration =
       basename(executable) === INTEGRATED_SHELL ? this.integrationFor(executable) : undefined;
@@ -1677,7 +1682,7 @@ export class TerminalService {
     const born = await this.birth(cell, client, executable, {
       ...(params.creationId === undefined ? {} : { creationId: params.creationId }),
       executable,
-      args: explicit ? [] : ["-l"],
+      args: explicit || windowsShell ? [] : ["-l"],
       cwd: params.cwd ?? homedir(),
       // ghosttea applies `overrides` AFTER the floor's private-prefix strip
       // (`SessionEnvironment::Inherit` in its session.rs), so they reach the
@@ -1688,7 +1693,7 @@ export class TerminalService {
       cols: SPAWN_COLS,
       rows: SPAWN_ROWS,
       persistence: normalizePersistence(params.persistence),
-      programKind: explicit ? "auto" : "interactive-shell",
+      programKind: explicit && !windowsShell ? "auto" : "interactive-shell",
       ownerId: OWNER_ID,
       // spread, not `undefined`: an undeclared class must not put the KEY on
       // the wire either (exactOptionalPropertyTypes agrees)

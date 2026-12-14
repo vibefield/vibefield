@@ -225,6 +225,7 @@ pub fn walk(
     let mut pid = caller;
     let mut seen = HashSet::new();
     let mut nearest_root = None;
+    let mut child_start = None;
     for depth in 0..=WALK_MAX_STEPS as u32 {
         if pid <= 1 || !seen.insert(pid) {
             break;
@@ -232,6 +233,12 @@ pub fn walk(
         let Some(facts) = table.process(pid) else {
             break;
         };
+        // A parent PID can be recycled after its process exits. A process born
+        // after its child cannot authenticate that child, even when the PID matches.
+        if child_start.is_some_and(|start| facts.started_at_ms > start) {
+            break;
+        }
+        child_start = Some(facts.started_at_ms);
         let root = panes
             .iter()
             .find(|pane| pane.pid == pid && pane.is_rooted_at(facts.started_at_ms));
@@ -299,6 +306,14 @@ mod tests {
             created_at_ms,
             root_started_at_ms: None,
         }
+    }
+
+    #[test]
+    fn a_reused_parent_pid_cannot_vouch_for_a_caller() {
+        let tree = Tree::new(&[(4, 3, BIRTH), (3, 1, BIRTH + 1)]);
+        assert!(pane_of(&tree, 4, &[pane("new", 3, BIRTH + 1)]).is_none());
+        let simultaneous = Tree::new(&[(4, 3, BIRTH), (3, 1, BIRTH)]);
+        assert!(pane_of(&simultaneous, 4, &[pane("original", 3, BIRTH)]).is_some());
     }
 
     /// The walk with no helper root on the table: the pane it reaches, if any.

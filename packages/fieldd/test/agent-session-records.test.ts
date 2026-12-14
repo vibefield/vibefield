@@ -1,12 +1,4 @@
-import {
-  chmodSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,6 +17,7 @@ import {
   summarizeManaged,
   summarizePending,
 } from "../src/agent-sessions";
+import { expectPrivatePath, exposeFile, privateTempDir } from "./native-fs";
 
 // QL — `SessionRecordStore.newestCreatedByProvider`, the column
 // `agent.providers` orders the launcher's agents by (`lastLaunchedAt`). It is
@@ -40,7 +33,7 @@ afterAll(() => {
 });
 
 const store = (): SessionRecordStore => {
-  const dir = mkdtempSync(join(tmpdir(), "vf-records-"));
+  const dir = privateTempDir(join(tmpdir(), "vf-records-"));
   dirs.push(dir);
   return new SessionRecordStore({
     dir: join(dir, "sessions"),
@@ -325,7 +318,7 @@ describe("TU-1 (Q2, D2) — what counts as a turn", () => {
 
 describe("AR-4b — the signing key (EL7)", () => {
   it("sets aside a key other users could read and makes another in the same call, so what it signed reads as untrusted", () => {
-    const dir = mkdtempSync(join(tmpdir(), "vf-records-"));
+    const dir = privateTempDir(join(tmpdir(), "vf-records-"));
     dirs.push(dir);
     const opts = {
       dir: join(dir, "sessions"),
@@ -334,12 +327,12 @@ describe("AR-4b — the signing key (EL7)", () => {
     };
     new SessionRecordStore(opts).write(record("run-1", FIRST!, "2026-10-31T11:00:00.000Z"));
     const exposedKey = readFileSync(opts.keyPath, "utf8");
-    chmodSync(opts.keyPath, 0o644);
+    exposeFile(opts.keyPath);
     const after = new SessionRecordStore(opts);
     // the first call that needs the key finds it exposed: it is set aside and replaced there, never a throw
     expect(after.read("run-1")).toBeUndefined();
     expect(readFileSync(opts.keyPath, "utf8")).not.toBe(exposedKey);
-    expect(statSync(opts.keyPath).mode & 0o777).toBe(0o600);
+    expectPrivatePath(opts.keyPath, 0o600);
     expect(
       readdirSync(dir).filter((name) => name.startsWith("sessions.key.exposed-")),
     ).toHaveLength(1);

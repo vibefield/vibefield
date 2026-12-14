@@ -1,12 +1,4 @@
-import {
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,6 +10,7 @@ import WebSocket from "ws";
 import { bootstrap, type FielddDaemon } from "../src/index";
 import { MockMgmtServer } from "../src/testing/mock-mgmt";
 import { type ProfilerSession, VitalsProfiler } from "../src/vitals-profile";
+import { expectPrivatePath, privateTempDir } from "./native-fs";
 import { nativeEndpoint } from "./native-harness";
 import { helloAs, WsRpc } from "./ws-rpc";
 
@@ -28,7 +21,7 @@ import { helloAs, WsRpc } from "./ws-rpc";
 
 const roots: string[] = [];
 const temp = (): string => {
-  const root = mkdtempSync(join(tmpdir(), "vf-vitals-profile-"));
+  const root = privateTempDir(join(tmpdir(), "vf-vitals-profile-"));
   roots.push(root);
   return root;
 };
@@ -101,7 +94,7 @@ describe("VT-5 — fieldd's profile of itself", () => {
     expect(profile.nodes.length).toBeGreaterThan(0);
     expect(typeof profile.startTime).toBe("number");
     expect(result.samples).toBe(profile.samples.length);
-    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expectPrivatePath(path, 0o600);
     // nothing but the file: no temporary left beside it
     expect(readdirSync(dir)).toEqual([result.name]);
     expect(profiler.busy).toBe(false);
@@ -265,7 +258,7 @@ describe("VT-5 — the profile door (vitals.profile.capture) is Electron main's 
   }
 
   it("refuses every other caller, and a length off the list", async () => {
-    root = mkdtempSync(join(tmpdir(), "vf-vitals-profile-door-"));
+    root = privateTempDir(join(tmpdir(), "vf-vitals-profile-door-"));
     const dataDir = join(root, "data");
     mkdirSync(join(dataDir, "native", "run"), { recursive: true });
     writeFileSync(join(dataDir, "native", "pairing"), "ab".repeat(32));
