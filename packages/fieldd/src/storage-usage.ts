@@ -1,5 +1,11 @@
-import { StorageCategory, type StorageMeasurement, StorageUsageResult } from "@vibefield/contracts";
+import {
+  StorageCapacityResult,
+  StorageCategory,
+  type StorageMeasurement,
+  StorageUsageResult,
+} from "@vibefield/contracts";
 import { profileInventory } from "./vault/legacy-inventory";
+import { sampleVolume } from "./vault/storage";
 
 type Storage = Pick<
   ReturnType<typeof import("./vault/adapters").storageFor>,
@@ -11,8 +17,64 @@ type Reading = { device: string; capacity: Volume; usage: StorageMeasurement };
 type Previous = { time: number; reading: Reading };
 
 function capacity(total: number | null, free: number | null, low = false): Volume {
-  if (!total || total < 0 || free === null || free < 0 || free > total) return null;
-  return { total, free, low: low || free <= Math.min(2 ** 30, Math.ceil(total * 0.02)) };
+  if (
+    !total ||
+    !Number.isSafeInteger(total) ||
+    total < 0 ||
+    free === null ||
+    !Number.isSafeInteger(free) ||
+    free < 0 ||
+    free > total
+  )
+    return null;
+  // Warn before the smaller write reserve is reached. Keep tiny volumes usable.
+  return { total, free, low: low || free <= Math.min(2 * 2 ** 30, Math.ceil(total * 0.05)) };
+}
+
+type Observation = Pick<Reading, "device" | "capacity"> | null;
+function volumeRows(profile: Observation, vault: Observation, bound: boolean) {
+  const volumes: StorageUsageResult["volumes"] = [];
+  if (profile && vault && profile.device === vault.device) {
+    volumes.push({ holds: "both", capacity: vault.capacity ?? profile.capacity });
+  } else {
+    volumes.push({ holds: "profile", capacity: profile?.capacity ?? null });
+    if (bound) volumes.push({ holds: "vault", capacity: vault?.capacity ?? null });
+  }
+
+  return volumes;
+}
+
+// Keep this independent from the inventory promise. Even if a large category
+// scan is in progress the desktop can check space without waiting for it.
+export function storageCapacity(
+  root: string,
+  storage?: { observeVolume: () => ReturnType<typeof sampleVolume> },
+) {
+  let running: Promise<StorageCapacityResult> | undefined;
+  async function observe(probe: () => ReturnType<typeof sampleVolume>): Promise<Observation> {
+    try {
+      const { device, total, free } = await probe();
+      return { device, capacity: capacity(total, free) };
+    } catch {
+      return null;
+    }
+  }
+  async function read() {
+    const [profile, vault] = await Promise.all([
+      observe(() => sampleVolume(root)),
+      storage ? observe(() => storage.observeVolume()) : null,
+    ]);
+    return StorageCapacityResult.parse({
+      measuredAt: Date.now(),
+      volumes: volumeRows(profile, vault, !!storage),
+    });
+  }
+  return () => {
+    running ??= read().finally(() => {
+      running = undefined;
+    });
+    return running;
+  };
 }
 
 function measure(
@@ -118,13 +180,7 @@ export function storageUsage(root: string, storage?: Storage) {
     const measuredAt = Date.now();
     profileBase = compare(profile, profileBase, measuredAt);
     vaultBase = compare(vault, vaultBase, measuredAt);
-    const volumes: StorageUsageResult["volumes"] = [];
-    if (profile && vault && profile.device === vault.device) {
-      volumes.push({ holds: "both", capacity: vault.capacity ?? profile.capacity });
-    } else {
-      volumes.push({ holds: "profile", capacity: profile?.capacity ?? null });
-      if (storage) volumes.push({ holds: "vault", capacity: vault?.capacity ?? null });
-    }
+    const volumes = volumeRows(profile, vault, !!storage);
     return StorageUsageResult.parse({
       measuredAt,
       profile: profile?.usage ?? null,

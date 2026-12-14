@@ -24,13 +24,13 @@ Open **Settings → Workspace → Storage**. The local desktop can request `stor
 
 - **Review History and Sparks** opens the owner controls. Review the individual enrolled profiles, generations and retired stores before clearing data. Vault-wide accounting does not decide which stores have the user's consent to clear.
 - **Review HTTP cache** measures the current user's known persistent browser profiles opened during this shell session. The focused window confirms a short-lived, single-use preview. Electron clears the selected sessions' HTTP cache and measures again. Dormant profiles, cookies, login state, site storage and service-worker CacheStorage stay outside this action. The broader browser-cache category can therefore exceed what the preview can clear.
-- Low space means available capacity reached the local reserve. Refresh before deciding to move. An on-demand reading cannot warn while the app is closed. A same-volume move does not free space on the device.
+- The visible main window checks `storage.capacity` at startup and about every five minutes. The check reads drive and attachment metadata only, without walking files or changing growth comparisons. At or below the smaller of 2 GiB and 5% free it offers **Review storage**. Dismissing the notice silences that episode until a healthy reading, within this session. It never clears files. A same-volume move does not free space on the device.
 
 ### Storage contract
 
 `storage-vault.v1.json` lives in the profile. New bindings also install a required-vault marker so loss of the binding blocks startup. The manager validates its version, root identity, catalog and the corresponding `vault.json`. It creates an exclusive `LOCK` with a random token. A dataset contains `descriptor.json` and three sibling directories under `datasets/<uuid>`. The owner puts durable content in `data`, regenerable content in `derived` and private scratch in `work`. The catalog stores a hash of the kind and subject. Never interpolate a login, app title or project path into a dataset path. The hash separates account names. It does not encrypt the contents.
 
-A new owner requests `vault.dataset(kind, subject, true)` at explicit provisioning. Reads omit the last argument. The owner must call the handle's `check()` before work, stop background writers before detach, and release any `reserve(peakBytes)` grant in a `finally` block. Capacity is volume free space minus outstanding local grants and the smaller of 1 GiB and 2% of total capacity. The low-space indicator uses this headroom. Another process can still fill a disk. Rosetta has its own capacity checks and the grants cover only participating writers in fieldd.
+A new owner requests `vault.dataset(kind, subject, true)` at explicit provisioning. Reads omit the last argument. The owner must call the handle's `check()` before work, stop background writers before detach, and release any `reserve(peakBytes)` grant in a `finally` block. Capacity is volume free space minus outstanding local grants and the smaller of 1 GiB and 2% of total capacity. The desktop warning comes earlier and does not change write limits. Settings also shows pressure when pending reservations have exhausted usable space. Another process can still fill a disk. Rosetta has its own capacity checks and the grants cover only participating writers in fieldd.
 
 ### Owner behavior
 
@@ -54,7 +54,7 @@ Use an isolated local filesystem with reliable hard links, file identity and ren
 
 | Repository | Branch | Tested revision |
 | --- | --- | --- |
-| Rosetta | `codex/vault-stores` | `e297dd95a6827e10dd7192df304c17ae0816c620` |
+| Rosetta | `codex/vault-stores` | `aebcfb91b84d97e72a837cd0b1b599fe27f5e654` |
 | Mille | `codex/vault-objects` | `701ff6bd869b238a6adecbd301416324d367bb28` |
 | Truffle | `codex/vault-encodings` | `251473086de5b0e579b89240a23f3893fb0627dd` |
 
@@ -172,8 +172,8 @@ The [portable workflow](../.github/workflows/vault-storage.yml) runs the bundled
 
 ## Remaining release gates
 
-1. **Desktop and lifecycle.** Finish the placement, offline migration and recovery UI, proactive warnings and owner-approved cleanup of retained legacy copies. Verify cache cleanup and the complete installed shell on isolated profiles.
-2. **Device safety.** Qualify volume identity, native no-follow handles, reader and writer lifetimes, physical disconnect, crash recovery and resumable moves. Exercise real low-space, power-loss and drive-swap failures on APFS, ext4 and NTFS. Windows needs native ACL and filesystem runs. Indexed Windows initialization and restore remain disabled.
+1. **Desktop and lifecycle.** Finish the placement, offline migration and recovery UI and owner-approved cleanup of retained legacy copies. Verify cache cleanup and the complete installed shell on isolated profiles.
+2. **Device safety.** Qualify volume identity, native no-follow handles, reader and writer lifetimes, physical disconnect, crash recovery and resumable moves. Exercise real low-space, power-loss and drive-swap failures on APFS, ext4 and NTFS. Windows requires the system `icacls` and PowerShell `Get-Acl` for owner-only grants and owner validation. Unsupported permission checks block the operation. Native ACL and filesystem runs remain required. Indexed Windows initialization and restore remain disabled.
 3. **Compatibility.** Publish compatible siblings and update production pins through the normal release process. Ship downgrade protection first. Exercise signed package upgrades, rollback and the live authenticated mesh.
 4. **Recovery activation.** Require owner approval, reconcile remote deletions and consent, and test on a replacement machine. Complete an independent review of the recovery format, key handling and destructive cleanup paths before inviting real data.
 

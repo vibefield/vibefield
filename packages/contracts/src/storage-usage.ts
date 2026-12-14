@@ -68,3 +68,7 @@ export const StorageUsageResult = z
   })
   .strict();
 export type StorageUsageResult = z.infer<typeof StorageUsageResult>;
+
+/** A capacity check never triggers category inventory or updates growth baselines. */
+export const StorageCapacityResult = StorageUsageResult.pick({ measuredAt: true, volumes: true });
+export type StorageCapacityResult = z.infer<typeof StorageCapacityResult>;

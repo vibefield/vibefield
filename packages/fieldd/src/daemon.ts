@@ -494,7 +494,7 @@ import {
 import { ShellLease } from "./shell-lease";
 import { SparkSpine, withSpine } from "./spark-spine";
 import { SparkTranscriptRecorder, SparkTranscripts } from "./spark-transcripts";
-import { storageUsage } from "./storage-usage";
+import { storageCapacity, storageUsage } from "./storage-usage";
 import { createSurfaceService } from "./surface-service";
 import { oweSyncQuestion } from "./sync-question";
 import { peerAnswerBytes, tailnetRowLimit } from "./tailnet-rows";
@@ -8545,6 +8545,13 @@ export async function bootstrap(
         );
       }
     };
+    const readCapacity = storageCapacity(config.dataDir, config.storage);
+    api.register("storage.capacity", (ctx, params) => {
+      requireDesktopCaller(ctx);
+      if (!StorageUsageParams.safeParse(params ?? {}).success)
+        throw new RpcCallError("PRECONDITION_FAILED", "expected {}", false);
+      return readCapacity();
+    });
     const readStorage = storageUsage(config.dataDir, config.storage);
     api.register("storage.usage", (ctx, params) => {
       requireDesktopCaller(ctx);

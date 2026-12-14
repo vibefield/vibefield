@@ -29,6 +29,7 @@ export function storageFor(vault: Vault) {
   checkPublications();
   return {
     space: () => vault.space(),
+    observeVolume: () => vault.observeVolume(),
     device: () => {
       vault.check();
       return String(lstatSync(vault.root, { bigint: true }).dev);

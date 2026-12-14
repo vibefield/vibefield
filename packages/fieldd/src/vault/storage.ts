@@ -15,8 +15,9 @@ import {
   statfsSync,
   writeFileSync,
 } from "node:fs";
-import { lstat, opendir } from "node:fs/promises";
+import { lstat, opendir, statfs } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { directory, readSafe } from "./migration-io";
 import { copyClosedVault } from "./move";
 import { makePrivateRoot } from "./privacy";
 
@@ -157,6 +158,22 @@ function createDataset(b: Binding, kind: string, subject: string): Dataset {
   persist(join(root, "descriptor.json"), d, true);
   syncParent(root);
   return d;
+}
+
+/** Cheap observation for a visible desktop. No dataset traversal. Inspect
+ * the same directory before and after statfs, including on a removable drive. */
+export async function sampleVolume(root: string) {
+  const first = await directory(root);
+  const { bsize, blocks, bavail } = await statfs(root, { bigint: true });
+  const last = await directory(root);
+  if (first.dev !== last.dev || first.ino !== last.ino || bsize <= 0n || blocks <= 0n)
+    throw new Error("Drive identity or capacity unavailable");
+  return {
+    device: String(last.dev),
+    inode: String(last.ino),
+    total: Number(blocks * bsize),
+    free: Number(bavail * bsize),
+  };
 }
 
 export class Vault {
@@ -332,6 +349,23 @@ export class Vault {
     }
     if (d?.format !== 1) throw new Error("Dataset missing or unsupported");
     return this.paths(d);
+  }
+  /** Used only for notices. Never turn this observation into a write grant. */
+  async observeVolume() {
+    const volume = await sampleVolume(this.root);
+    if (!this.held || volume.device !== String(this.dev) || volume.inode !== this.binding.inode)
+      throw new Error("Vault volume changed");
+    const manifest = JSON.parse((await readSafe(join(this.root, marker), 4096)).toString("utf8"));
+    const lock = JSON.parse((await readSafe(this.lock, 4096)).toString("utf8"));
+    if (
+      !this.held ||
+      manifest.id !== this.binding.id ||
+      manifest.version !== 1 ||
+      manifest.recovery !== this.binding.recovery ||
+      lock.token !== this.token
+    )
+      throw new Error("Vault attachment changed");
+    return volume;
   }
   space() {
     this.check();

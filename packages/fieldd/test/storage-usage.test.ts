@@ -15,13 +15,14 @@ import {
   METHODS,
   PEER_FIELDD_SCOPES,
   SOCKETS,
+  StorageCapacityResult,
   StorageUsageResult,
   TAILNET_SCOPES,
 } from "@vibefield/contracts";
 import { afterEach, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { bootstrap } from "../src/index";
-import { storageUsage } from "../src/storage-usage";
+import { storageCapacity, storageUsage } from "../src/storage-usage";
 import { MockMgmtServer } from "../src/testing/mock-mgmt";
 import { initializeStorage, storageFor } from "../src/vault/adapters";
 import { Vault } from "../src/vault/storage";
@@ -71,12 +72,26 @@ it("measures a real attached vault and its profile independently and shows share
     for (const subject of ["private-one", "private-two"]) {
       writeFileSync(join(storage.appData(subject).root, "data"), "record");
     }
+    const scans = vi.spyOn(storage, "inventory");
+    const quick = storageCapacity(profile, storage);
+    const initial = quick();
+    expect(quick()).toBe(initial);
+    expect((await initial).volumes).toMatchObject([
+      { holds: "both", capacity: { total: expect.any(Number) } },
+    ]);
+    expect(scans).not.toHaveBeenCalled();
     const report = await storageUsage(profile, storage)();
     expect(report.profile?.bytes).toBeGreaterThan(0);
     expect(report.volumes).toMatchObject([{ holds: "both" }]);
     expect(report.volumes[0]?.capacity?.total).toBeGreaterThan(0);
     expect(report.vault?.categories.filter((c) => c.kind === "app-data")).toHaveLength(1);
     expect(JSON.stringify(report)).not.toMatch(/private-one|private-two|descriptor|datasets/);
+    vault.close();
+    const unavailable = await quick();
+    expect(unavailable.volumes).toMatchObject([
+      { holds: "profile" },
+      { holds: "vault", capacity: null },
+    ]);
   } finally {
     vault.close();
   }
@@ -140,7 +155,40 @@ it("does not turn skipped paths or unreadable roots into measured empty data", a
   expect((await storageUsage(join(root, "missing"))()).profile).toBeNull();
 });
 
+it("checks physical free space before the write reserve without returning local identifiers", async () => {
+  const { profile } = fixture();
+  let free = 2 * 2 ** 30;
+  let total = 500 * 2 ** 30;
+  const read = storageCapacity(profile, {
+    observeVolume: async () => ({
+      device: "opaque-drive",
+      inode: "private-inode",
+      total,
+      free,
+    }),
+  });
+  const atBoundary = await read();
+  expect(atBoundary.volumes[1]?.capacity?.low).toBe(true);
+  expect(JSON.stringify(atBoundary)).not.toMatch(/opaque-drive|private-inode|categories|datasets/);
+  free++;
+  expect((await read()).volumes[1]?.capacity?.low).toBe(false);
+  total = 1000;
+  free = 51;
+  expect((await read()).volumes[1]?.capacity?.low).toBe(false);
+  free = 50;
+  expect((await read()).volumes[1]?.capacity?.low).toBe(true);
+  free = -1;
+  expect((await read()).volumes[1]?.capacity).toBeNull();
+  const missing = await storageCapacity(join(profile, "missing"))();
+  expect(missing.volumes).toEqual([{ holds: "profile", capacity: null }]);
+});
+
 it("admits only trusted desktop requests for this local measurement", async () => {
+  expect(METHODS.find((m) => m.method === "storage.capacity")).toMatchObject({
+    scope: "settings.manage",
+    locality: "local",
+    idempotent: true,
+  });
   expect(METHODS.find((m) => m.method === "storage.usage")).toMatchObject({
     scope: "settings.manage",
     locality: "local",
@@ -170,6 +218,12 @@ it("admits only trusted desktop requests for this local measurement", async () =
         return rpc;
       }
       const window = await client("renderer");
+      const fast = StorageCapacityResult.parse(await window.call("storage.capacity", {}));
+      expect(fast.volumes[0]?.holds).toBe("profile");
+      expect(Object.keys(fast).sort()).toEqual(["measuredAt", "volumes"]);
+      expect((await window.callErr("storage.capacity", { path: dataDir })).data?.kind).toBe(
+        "PRECONDITION_FAILED",
+      );
       const report = StorageUsageResult.parse(await window.call("storage.usage", {}));
       expect(report.profile?.partial).toBe(false);
       expect(JSON.stringify(report)).not.toContain(dataDir);
@@ -177,6 +231,7 @@ it("admits only trusted desktop requests for this local measurement", async () =
         "PRECONDITION_FAILED",
       );
       for (const who of [await client("plugin-worker"), await client("renderer", false)]) {
+        expect((await who.callErr("storage.capacity", {})).data?.kind).toBe("FORBIDDEN_SCOPE");
         expect((await who.callErr("storage.usage", {})).data?.kind).toBe("FORBIDDEN_SCOPE");
       }
     } finally {

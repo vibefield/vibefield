@@ -1622,6 +1622,15 @@ export const METHODS: MethodDef[] = [
     subscription: WHOLE_VALUE_STREAM,
   }),
 
+  // Fast free-space check for a visible desktop. Full category inventory is opt-in.
+  defineMethod({
+    surface: "product",
+    method: "storage.capacity",
+    scope: "settings.manage",
+    idempotent: true,
+    locality: "local",
+  }),
+
   // A desktop-only measurement of this profile and its bound vault.
   defineMethod({
     surface: "product",
