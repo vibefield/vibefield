@@ -473,6 +473,27 @@ export class AppDataStore extends EventEmitter {
         }
         const started = (this.#opts.now ?? Date.now)();
         try {
+          if (this.#storage && this.#account !== null) {
+            // An empty managed app still has a recoverable snapshot. Commit it
+            // before making a durable index promise or notifying a peer. A
+            // retry after an interrupted index write reuses that snapshot.
+            const appId = appDataDocId("app", this.#account, keyHash);
+            const initial = new LoroDoc();
+            try {
+              const file = new SystemDocFile({
+                path: join(this.#root, `${appId}.loro`),
+                storage: this.#storage,
+                snapshot: () => initial.export({ mode: "snapshot" }),
+                logger: this.#log,
+              });
+              const loaded = await file.load((bytes) => {
+                initial.import(bytes);
+              });
+              if (loaded === "none") await file.persist();
+            } finally {
+              initial.free();
+            }
+          }
           await saveEdit(index.doc, index.file, "app-data:index", (doc) => {
             doc.getMap(INDEX_APPS).set(keyHash, started);
           });

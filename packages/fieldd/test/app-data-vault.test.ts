@@ -91,6 +91,22 @@ describe("managed app data durability", () => {
     expect(store.find(KEY)?.get("trips", "one")?.fields).toEqual({ city: "Osaka" });
   });
 
+  it("persists a recoverable empty app before publishing its index", async () => {
+    const { store, path, updates } = await setup();
+    const app = await store.open(KEY);
+    const saved = new LoroDoc();
+    try {
+      saved.import(readFileSync(path(app.docId)));
+      expect(saved.toJSON()).toEqual({});
+      expect(updates.map((update) => update.id)).toEqual([INDEX]);
+    } finally {
+      saved.free();
+    }
+    await store.unmount();
+    await store.mount(ACCOUNT);
+    expect(store.find(KEY)?.docId).toBe(app.docId);
+  });
+
   it("a refused delete never reaches memory, later saves, local streams or sync", async () => {
     const { store, updates, changes, deny, path } = await setup();
     const doc = await store.open(KEY);

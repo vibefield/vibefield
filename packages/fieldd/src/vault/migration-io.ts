@@ -1,0 +1,67 @@
+import { createHash } from "node:crypto";
+import { type BigIntStats, constants } from "node:fs";
+import { lstat, open, readdir, realpath } from "node:fs/promises";
+import { dirname, join } from "node:path";
+
+export async function exists(path: string) {
+  try {
+    await lstat(path);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
+}
+
+export async function directory(path: string) {
+  const stat = await lstat(path, { bigint: true });
+  if (!stat.isDirectory() || (await realpath(path)) !== path)
+    throw new Error("Unexpected directory alias in migration");
+  return stat;
+}
+
+/** A missing subtree is empty. A broken symlink, unreadable tree or a redirected
+ * parent is never silently classified as missing. */
+export async function entries(path: string) {
+  if (!(await exists(path))) return [];
+  await directory(path);
+  return (await readdir(path)).sort();
+}
+
+export function fingerprint(stat: BigIntStats) {
+  return [stat.dev, stat.ino, stat.ctimeNs, stat.size, stat.mode].join(":");
+}
+
+export async function readSafe(path: string, limit: number) {
+  await directory(dirname(path));
+  const before = await lstat(path, { bigint: true });
+  if (!before.isFile() || before.size > BigInt(limit))
+    throw new Error("Unsupported or oversized migration metadata");
+  const file = await open(
+    path,
+    constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
+  );
+  try {
+    if (fingerprint(await file.stat({ bigint: true })) !== fingerprint(before))
+      throw new Error("Source changed during migration");
+    const result = await file.readFile();
+    if (fingerprint(await file.stat({ bigint: true })) !== fingerprint(before))
+      throw new Error("Source changed during migration");
+    return result;
+  } finally {
+    await file.close();
+  }
+}
+
+export async function optionalJson(root: string, names: readonly string[]) {
+  const file = join(root, ...names);
+  if (!(await exists(file))) return undefined;
+  const bytes = await readSafe(file, 32 * 1024 * 1024);
+  try {
+    return JSON.parse(bytes.toString("utf8")) as unknown;
+  } catch {
+    throw new Error("Unreadable profile metadata. Repair before migration.");
+  }
+}
+
+export const sha256 = (input: Buffer | string) => createHash("sha256").update(input).digest("hex");
