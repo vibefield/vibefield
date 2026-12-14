@@ -73,7 +73,7 @@ export async function restrictToCurrentUser(path: string): Promise<void> {
   // survive and "grant" only ADDS to them. /grant:r replaces any existing ACE
   // for this account rather than accumulating one per call, so repeated runs
   // converge instead of growing the ACL.
-  await execFileAsync(icaclsPath(), [path, "/inheritance:r", "/grant:r", ace, "/Q"], {
+  await execFileAsync(icaclsPath(), [path, "/inheritance:r", "/grant:r", ace, "/L", "/Q"], {
     windowsHide: true,
   });
 }
@@ -123,11 +123,11 @@ export function currentWindowsIdentity(): Promise<WindowsIdentity> {
 
 /** Absolute, from SystemRoot: a bare `icacls` resolves through an inherited
  * PATH, and this runs with daemon authority (EL7). */
-function systemRoot(): string {
+export function systemRoot(): string {
   return process.env["SystemRoot"] ?? process.env["windir"] ?? "C:\\Windows";
 }
 
-function icaclsPath(): string {
+export function icaclsPath(): string {
   return join(systemRoot(), "System32", "icacls.exe");
 }
 

@@ -12,6 +12,7 @@ export default defineConfig({
     globalSetup: ["./test/vault-global-setup.ts"],
     include: [
       "test/vault-storage.test.ts",
+      "test/vault-privacy.test.ts",
       "test/vault-objects.test.ts",
       "test/vault-legacy-inventory.test.ts",
       "test/vault-migration.test.ts",
