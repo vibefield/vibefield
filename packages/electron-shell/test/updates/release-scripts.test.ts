@@ -2344,7 +2344,7 @@ esac
         join(REPO, ".github", "actions", dir, "action.yml"),
       ),
     ];
-    let steps = 0;
+    const installers: string[] = [];
     for (const file of files) {
       // the lines a runner executes or reads as keys; comments may name the step in prose
       const lines = readFileSync(file, "utf8")
@@ -2355,10 +2355,15 @@ esac
         const rustup = /rustup (?:toolchain install|default|override set)\b.*/.exec(line);
         if (rustup === null) continue;
         expect(rustup[0], file).toBe("rustup toolchain install --no-self-update");
-        steps += 1;
+        installers.push(file);
       }
     }
-    expect(steps).toBe(3); // verify, release, audit (prepare-mille retired at mille 0.3.6's EL8)
+    expect(installers.sort()).toEqual([
+      join(WORKFLOWS, "audit.yml"),
+      join(WORKFLOWS, "release.yml"),
+      join(WORKFLOWS, "verify.yml"),
+      join(WORKFLOWS, "windows.yml"),
+    ]);
   });
 });
 
