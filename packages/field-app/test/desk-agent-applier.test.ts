@@ -521,7 +521,7 @@ describe("an iOS Simulator an agent places (item 581 overturned, 2026-11-24)", (
         (object) => object.kind === phone.SIMULATOR_TYPE,
       ).length;
     };
-    return { ce, placeWith, phones };
+    return { ce, placeWith, phones, applier };
   }
   const bound = {
     deviceType: "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro",
@@ -530,7 +530,7 @@ describe("an iOS Simulator an agent places (item 581 overturned, 2026-11-24)", (
 
   // WO-2 stamped the phone keeping the binding on the board; WO-5 (2026-11-27; WO-D2 A) keeps it on this desktop alone
   it("stamps the phone it places as made on this desktop at once; its model goes on the board, its binding to this desktop's store, never the board (WO-2, WO-5)", async () => {
-    const { ce, placeWith } = phoneBoard();
+    const { ce, placeWith, applier } = phoneBoard();
     const store = fakeDoor("local-x");
     const homes = startDeskHomes({
       engine: ce,
@@ -555,6 +555,8 @@ describe("an iOS Simulator an agent places (item 581 overturned, 2026-11-24)", (
         device: "its own",
       });
       await microtasks();
+      const opened = applier.apply(intent({ op: "open", key })) as Ok;
+      expect((opened.value as { simulator: unknown }).simulator).toEqual(bound);
       const cell = ce.world.get(
         e as Entity,
         ce.catalog.widget(phone.SIMULATOR_TYPE)?.groups[0]?.component as never,

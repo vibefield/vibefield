@@ -79,7 +79,7 @@ describe("the desk's eight (§5.2)", () => {
 
   it("names, for each room whose rows work a kind of their own, the row that adds one to the desk (item 581 overturned, 2026-11-24)", () => {
     // every room a manifest may name has its opener, and no other room does
-    expect(Object.keys(ROOM_OPENER)).toEqual([ObjectAgentHalf.shape.room.unwrap().value]);
+    expect(Object.keys(ROOM_OPENER)).toEqual(ObjectAgentHalf.shape.room.unwrap().options);
     for (const [room, name] of Object.entries(ROOM_OPENER)) {
       const row = toolRow(name);
       // a served row of that room, on the room's own kind, and one that acts: it adds an object
@@ -103,7 +103,7 @@ describe("the desk's eight (§5.2)", () => {
     expect(kind.properties.placeWith).toEqual({ type: "string", minLength: 1, maxLength: 64 });
     expect(kind.required).not.toContain("placeWith");
     expect(listed.description).toContain("placeWith");
-    expect(listed.description).toContain("not with canvas_place");
+    expect(listed.description).toContain("Otherwise use canvas_place");
     const pane = { kind: "vibefield.browser-pane", title: "Browser", tools: true };
     expect(
       CanvasKindsOutput.safeParse({ kinds: [{ ...pane, placeWith: ROOM_OPENER.pages }] }).success,

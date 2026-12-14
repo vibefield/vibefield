@@ -1137,6 +1137,8 @@ export const SHELL_INTERNAL_PROVIDER_METHODS = [
   // Mac's simulator devices, REDACTED to the ids a binding is made of. Internal
   // like its siblings: only the SurfaceService dispatches it.
   "shell.surfaces.simulatorDevices",
+  // Only fieldd can address a live phone with a checked desk grant.
+  "shell.surfaces.simulatorControl",
   // EY-0 (draft/tool-plane/EY-0-PLAN.md §2.3) — an agent's call on a page:
   // one checked command, run by main's broker in a read or an act window.
   // Internal: only fieldd's pages room dispatches it, with an explicit fieldd

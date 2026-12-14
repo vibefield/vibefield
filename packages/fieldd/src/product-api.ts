@@ -724,6 +724,14 @@ export class ProductApi extends EventEmitter {
     return this.shellProvider.callInternal("shell.surfaces.control", params);
   }
 
+  /** Only the simulator room can send checked gestures for a granted desk object. */
+  simulatorControl(
+    params: import("@vibefield/contracts").ShellSimulatorControlParams,
+    signal?: AbortSignal,
+  ): Promise<unknown> {
+    return this.shellProvider.callInternal("shell.surfaces.simulatorControl", params, signal);
+  }
+
   /** PT-S2 (R11) — the attach's device list: this Mac's simulator devices, redacted in main. */
   surfacesSimulatorDevices(
     params: import("@vibefield/contracts").ShellSurfacesSimulatorDevicesParams,

@@ -101,6 +101,14 @@ describe("the catalog's names (MT-L1, ruling 1)", () => {
       "browser_tab_close",
       "browser_eval",
       "browser_close",
+      "simulator_models",
+      "simulator_open",
+      "simulator_status",
+      "simulator_screenshot",
+      "simulator_tap",
+      "simulator_swipe",
+      "simulator_type",
+      "simulator_press",
       "artifacts_list",
       "artifact_preview",
       "app_publish",
@@ -171,7 +179,7 @@ describe("served and planned (ruling 2)", () => {
   // spark's alone, with its destructive and idempotent hints said. CP-3's two act too (the person;
   // `draft/compose-plane/cp3-the-person.md`, ruled 2026-10-31): asking is a spark's, telling every agent's (MT-D11).
   it("serves exactly the rows whose slice has landed: CP-1's read, CP-2's and CP-3's act", () => {
-    const landed = ["CP-1", "CP-2", "CP-3", "OB-3", "EY-2", "PB-1", "PB-8"];
+    const landed = ["CP-1", "CP-2", "CP-3", "OB-3", "OB-7", "EY-2", "PB-1", "PB-8"];
     for (const t of TOOLS.filter((x) => served.has(x.name))) {
       expect(landed, t.name).toContain(t.slice);
       if (t.slice === "CP-1") expect(t.readOnly, t.name).toBe(true);
@@ -406,7 +414,7 @@ describe("the pages room's rows: the pin's core profile (EY-0), served at EY-2",
 
   // EY (2026-11-19): the engine marks all 29 open-world (its mcp-tools.json; the record keeps readOnlyHint alone). Five
   // depart: they reach only the run's own pages, or fieldd answers them.
-  it("says openWorld on every pages row and on no other row: 24 reach a page's site, 5 do not", () => {
+  it("says openWorld on every pages row and on tools reaching iPhone apps: 24 reach a page's site, 5 do not", () => {
     const shut = new Set([
       "browser_tools_profiles",
       "browser_tab_list",
@@ -414,7 +422,13 @@ describe("the pages room's rows: the pin's core profile (EY-0), served at EY-2",
       "browser_tab_close",
       "browser_close",
     ]);
-    for (const t of TOOLS) if (t.family !== "pages") expect(t.openWorld, t.name).toBeUndefined();
+    for (const t of TOOLS) {
+      if (t.family === "simulator") {
+        expect(t.openWorld ?? false, t.name).toBe(
+          !["simulator_models", "simulator_open", "simulator_status"].includes(t.name),
+        );
+      } else if (t.family !== "pages") expect(t.openWorld, t.name).toBeUndefined();
+    }
     for (const t of pages) expect(t.openWorld, t.name).toBe(!shut.has(t.name));
     expect(pages.filter((t) => t.openWorld)).toHaveLength(24);
   });

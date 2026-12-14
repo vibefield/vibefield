@@ -444,8 +444,11 @@ export function pagesRunsOf(objects: DeskObjects): string[] {
 
 /** The file a pages answer points the model at: a screenshot's still, linked by its path (the plane sends the link to a
  * client that reads one; every client has the path in the answer's words). */
-export function pagesLinksOf(name: PagesVerbName, answer: unknown): McpResourceLink[] {
-  if (name !== "browser_screenshot") return [];
+export function pagesLinksOf(
+  name: PagesVerbName | "simulator_screenshot",
+  answer: unknown,
+): McpResourceLink[] {
+  if (name !== "browser_screenshot" && name !== "simulator_screenshot") return [];
   const { file, mime } = (answer ?? {}) as { file?: unknown; mime?: unknown };
   if (typeof file !== "string") return [];
   return [

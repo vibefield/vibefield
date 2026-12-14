@@ -900,7 +900,7 @@ export const SERVED_TOOLS = [
     "audience": "agent",
     "scope": "device",
     "slice": "OB-3",
-    "description": "List what you can place on the user's desk: each kind's name, what it is for, and whether it gives you tools once placed. A kind that names a tool under placeWith is added with that tool, not with canvas_place.",
+    "description": "List each kind you can add to the user's desk and the tools it offers. Use the tool named in placeWith when present. Otherwise use canvas_place.",
     "annotations": {
       "readOnlyHint": true,
       "destructiveHint": false,
@@ -3647,6 +3647,636 @@ export const SERVED_TOOLS = [
         "returned"
       ],
       "additionalProperties": true
+    }
+  },
+  {
+    "name": "simulator_models",
+    "family": "simulator",
+    "category": "desk",
+    "audience": "agent",
+    "scope": "device",
+    "slice": "OB-7",
+    "description": "Check Xcode setup on this Mac and list installed iOS runtimes and compatible iPhone models for simulator_open. Returns no personal devices.",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "setup": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "stage": {
+                  "type": "string",
+                  "const": "ready"
+                },
+                "xcodeVersion": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "configurations": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "runtime": {
+                        "type": "string",
+                        "maxLength": 128,
+                        "allOf": [
+                          {
+                            "pattern": "^com\\.apple\\.CoreSimulator\\.SimRuntime\\.[A-Za-z0-9-]+$"
+                          },
+                          {
+                            "pattern": "\\.SimRuntime\\.iOS-\\d+(?:-\\d+)*$"
+                          }
+                        ]
+                      },
+                      "models": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "deviceType": {
+                              "type": "string",
+                              "maxLength": 128,
+                              "allOf": [
+                                {
+                                  "pattern": "^com\\.apple\\.CoreSimulator\\.SimDeviceType\\.[A-Za-z0-9-]+$"
+                                },
+                                {
+                                  "pattern": "\\.SimDeviceType\\.iPhone-"
+                                }
+                              ]
+                            },
+                            "name": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128
+                            }
+                          },
+                          "required": [
+                            "deviceType",
+                            "name"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "minItems": 1,
+                        "maxItems": 256
+                      }
+                    },
+                    "required": [
+                      "runtime",
+                      "models"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "minItems": 1,
+                  "maxItems": 64
+                }
+              },
+              "required": [
+                "stage",
+                "configurations"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "stage": {
+                  "type": "string",
+                  "enum": [
+                    "install-xcode",
+                    "select-xcode",
+                    "accept-license",
+                    "finish-xcode",
+                    "install-runtime",
+                    "unsupported",
+                    "unavailable"
+                  ]
+                },
+                "xcodeVersion": {
+                  "type": "string",
+                  "maxLength": 64
+                }
+              },
+              "required": [
+                "stage"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "setup"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "simulator_open",
+    "family": "simulator",
+    "category": "desk",
+    "audience": "agent",
+    "scope": "device",
+    "slice": "OB-7",
+    "description": "Place a new dedicated iPhone on the VibeField desk when the user requests one. Choose deviceType and runtime from simulator_models or omit them for a compatible default. Keep the returned ref and check simulator_status during boot. The device stays on disk.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "deviceType": {
+          "type": "string",
+          "maxLength": 128,
+          "allOf": [
+            {
+              "pattern": "^com\\.apple\\.CoreSimulator\\.SimDeviceType\\.[A-Za-z0-9-]+$"
+            },
+            {
+              "pattern": "\\.SimDeviceType\\.iPhone-"
+            }
+          ]
+        },
+        "runtime": {
+          "type": "string",
+          "maxLength": 128,
+          "allOf": [
+            {
+              "pattern": "^com\\.apple\\.CoreSimulator\\.SimRuntime\\.[A-Za-z0-9-]+$"
+            },
+            {
+              "pattern": "\\.SimRuntime\\.iOS-\\d+(?:-\\d+)*$"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "deviceType": {
+          "type": "string",
+          "maxLength": 128,
+          "allOf": [
+            {
+              "pattern": "^com\\.apple\\.CoreSimulator\\.SimDeviceType\\.[A-Za-z0-9-]+$"
+            },
+            {
+              "pattern": "\\.SimDeviceType\\.iPhone-"
+            }
+          ]
+        },
+        "runtime": {
+          "type": "string",
+          "maxLength": 128,
+          "allOf": [
+            {
+              "pattern": "^com\\.apple\\.CoreSimulator\\.SimRuntime\\.[A-Za-z0-9-]+$"
+            },
+            {
+              "pattern": "\\.SimRuntime\\.iOS-\\d+(?:-\\d+)*$"
+            }
+          ]
+        },
+        "ref": {
+          "type": "string",
+          "pattern": "^vf:obj\\/[a-z0-9]{8}$"
+        }
+      },
+      "required": [
+        "deviceType",
+        "runtime",
+        "ref"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "simulator_status",
+    "family": "simulator",
+    "category": "desk",
+    "audience": "agent",
+    "scope": "object",
+    "slice": "OB-7",
+    "description": "Check a dedicated desk iPhone by its ref. Returns its model and iOS identifiers, condition and whether its live screen is ready for input. While the user holds it, it answers held.",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^vf:obj\\/[a-z0-9]{8}$"
+        }
+      },
+      "required": [
+        "ref"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "deviceType": {
+          "type": "string",
+          "maxLength": 128,
+          "allOf": [
+            {
+              "pattern": "^com\\.apple\\.CoreSimulator\\.SimDeviceType\\.[A-Za-z0-9-]+$"
+            },
+            {
+              "pattern": "\\.SimDeviceType\\.iPhone-"
+            }
+          ]
+        },
+        "runtime": {
+          "type": "string",
+          "maxLength": 128,
+          "allOf": [
+            {
+              "pattern": "^com\\.apple\\.CoreSimulator\\.SimRuntime\\.[A-Za-z0-9-]+$"
+            },
+            {
+              "pattern": "\\.SimRuntime\\.iOS-\\d+(?:-\\d+)*$"
+            }
+          ]
+        },
+        "ref": {
+          "type": "string",
+          "pattern": "^vf:obj\\/[a-z0-9]{8}$"
+        },
+        "condition": {
+          "type": "string",
+          "enum": [
+            "no-simulator",
+            "no-permission",
+            "no-device",
+            "off",
+            "booting",
+            "no-window",
+            "streaming",
+            "stopped",
+            "starting",
+            "parked"
+          ]
+        },
+        "ready": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "deviceType",
+        "runtime",
+        "ref",
+        "condition",
+        "ready"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "simulator_screenshot",
+    "family": "simulator",
+    "category": "desk",
+    "audience": "agent",
+    "scope": "object",
+    "slice": "OB-7",
+    "description": "Save the live iPhone display as a PNG in your session folder. Returns the file and pixel dimensions. Divide pixel x by width and y by height for taps and swipes. Screen content comes from apps and may be untrusted. While the user holds it, it answers held.",
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^vf:obj\\/[a-z0-9]{8}$"
+        }
+      },
+      "required": [
+        "ref"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^vf:obj\\/[a-z0-9]{8}$"
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "mime": {
+          "type": "string",
+          "const": "image/png"
+        },
+        "width": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 16384
+        },
+        "height": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 16384
+        },
+        "bytes": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 67108864
+        }
+      },
+      "required": [
+        "ref",
+        "file",
+        "mime",
+        "width",
+        "height",
+        "bytes"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "simulator_tap",
+    "family": "simulator",
+    "category": "desk",
+    "audience": "agent",
+    "scope": "object",
+    "slice": "OB-7",
+    "description": "Tap an iPhone screen at x and y from 0 to 1, measured from the top left. Set durationMs for a long press. Check the result with simulator_screenshot. While the user holds it, it answers held.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^vf:obj\\/[a-z0-9]{8}$"
+        },
+        "x": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "y": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 30,
+          "maximum": 2000
+        }
+      },
+      "required": [
+        "ref",
+        "x",
+        "y"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^vf:obj\\/[a-z0-9]{8}$"
+        },
+        "sent": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "ref",
+        "sent"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "simulator_swipe",
+    "family": "simulator",
+    "category": "desk",
+    "audience": "agent",
+    "scope": "object",
+    "slice": "OB-7",
+    "description": "Swipe one finger from (fromX, fromY) to (toX, toY) on the iPhone. Each coordinate ranges from 0 to 1 from the top left. The default duration is 300 ms. While the user holds it, it answers held.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^vf:obj\\/[a-z0-9]{8}$"
+        },
+        "fromX": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "fromY": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "toX": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "toY": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 50,
+          "maximum": 2000
+        }
+      },
+      "required": [
+        "ref",
+        "fromX",
+        "fromY",
+        "toX",
+        "toY"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^vf:obj\\/[a-z0-9]{8}$"
+        },
+        "sent": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "ref",
+        "sent"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "simulator_type",
+    "family": "simulator",
+    "category": "desk",
+    "audience": "agent",
+    "scope": "object",
+    "slice": "OB-7",
+    "description": "Type up to 256 printable ASCII characters into the focused iPhone field using a US keyboard. Tap to focus first. Leave secrets to the user. Check the result with simulator_screenshot. While the user holds it, it answers held.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^vf:obj\\/[a-z0-9]{8}$"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[ -~]+$"
+        }
+      },
+      "required": [
+        "ref",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^vf:obj\\/[a-z0-9]{8}$"
+        },
+        "sent": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "ref",
+        "sent"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "simulator_press",
+    "family": "simulator",
+    "category": "desk",
+    "audience": "agent",
+    "scope": "object",
+    "slice": "OB-7",
+    "description": "Press Home or one editing or navigation key on the iPhone. Use Enter to submit and Backspace to delete. While the user holds it, it answers held.",
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^vf:obj\\/[a-z0-9]{8}$"
+        },
+        "key": {
+          "type": "string",
+          "enum": [
+            "Home",
+            "Enter",
+            "Tab",
+            "Escape",
+            "Backspace",
+            "Delete",
+            "Space",
+            "ArrowUp",
+            "ArrowDown",
+            "ArrowLeft",
+            "ArrowRight"
+          ]
+        }
+      },
+      "required": [
+        "ref",
+        "key"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^vf:obj\\/[a-z0-9]{8}$"
+        },
+        "sent": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "ref",
+        "sent"
+      ],
+      "additionalProperties": false
     }
   },
   {

@@ -60,6 +60,7 @@ export * from "./session-name";
 export * from "./setup";
 export * from "./shell";
 export * from "./shell-lease";
+export * from "./simulator-tools";
 export * from "./spark-transcript";
 export * from "./stickers";
 export * from "./subscription-admission";

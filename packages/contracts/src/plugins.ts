@@ -931,10 +931,8 @@ export const ObjectAgentHalf = z
     /** a Markdown file under `assets/`, at most `OBJECT_LIMITS.GUIDE_BYTES`: the manual's prose */
     guide: RelativeAssetPath.optional(),
     tools: z.array(ObjectAgentTool).max(OBJECT_LIMITS.TOOLS_PER_KIND),
-    /** R-2 (2026-11-19): this kind's agent tools are a tool-plane room's rows, never the desk's object door. The pages
-     * room is the one such room (the browser pane, BU-2 A). An agent is handed and holds such an object as any other;
-     * canvas_place, object_read and object_act on it answer a fact naming the room's rows. It declares no tools. */
-    room: z.literal("pages").optional(),
+    /** The room supplies native tools. Only pages also takes over placement and the summary. */
+    room: z.enum(["pages", "simulator"]).optional(),
   })
   .passthrough();
 export type ObjectAgentHalf = z.infer<typeof ObjectAgentHalf>;

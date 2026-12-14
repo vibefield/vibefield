@@ -18,6 +18,8 @@ import {
   type ObjectYours,
   ROOM_OPENER,
   SIMULATOR_BINDING_PROP,
+  SIMULATOR_OBJECT,
+  type SimulatorConfiguration,
   simulatorBindingOf,
   TOOLS,
 } from "@vibefield/contracts";
@@ -82,6 +84,19 @@ export interface DeskDeps {
 }
 
 export interface DeskVerbs {
+  /** Internal helpers for the simulator room, never MCP verbs. */
+  simulatorEnabled(): boolean;
+  withSimulator(
+    caller: DeskCaller,
+    ref: ObjectRef,
+    state: "reading" | "acting",
+    work: (phone: {
+      key: string;
+      binding: SimulatorConfiguration;
+      signal: AbortSignal;
+      onScreen: boolean;
+    }) => Promise<unknown>,
+  ): Promise<unknown>;
   canvas_kinds(caller: DeskCaller, input: unknown): Promise<unknown>;
   canvas_list(caller: DeskCaller, input: unknown): Promise<unknown>;
   canvas_place(caller: DeskCaller, input: CanvasPlaceInput): Promise<unknown>;
@@ -226,10 +241,10 @@ const manualOf = (parts: ManualParts): ObjectManual => {
   return left.length > 0 ? { ...manual, leftOut: left } : manual;
 };
 
-/** R-2 (2026-11-19): a kind whose agent tools are a room's rows is worked with those, never through the desk's own
- * verbs: canvas_place, object_read and object_act on it answer this, naming the room's rows. Undefined for any other. */
+/** Room tools handle actions and reads. The Simulator also supports ordinary desk placement. */
 const roomsOwn = (kind: DeskKind | undefined, verb: string): RpcCallError | undefined => {
-  if (kind?.room === undefined) return undefined;
+  if (kind?.room === undefined || (verb === "canvas_place" && kind.room === "simulator"))
+    return undefined;
   const room = kind.room;
   const rows = TOOLS.filter((tool) => tool.family === room).map((tool) => tool.name);
   return refuse(
@@ -411,14 +426,84 @@ export function createDeskVerbs(deps: DeskDeps): DeskVerbs {
     return docId;
   };
 
+  const simulatorEnabled = () => objects.kind(SIMULATOR_OBJECT)?.simulatorControl === true;
   return {
+    simulatorEnabled,
+    async withSimulator(caller, ref, state, work) {
+      const run = caller.runtimeRunId;
+      const { record } = held(ref, run);
+      const check = () => {
+        const current = held(ref, run).record;
+        if (current.key !== record.key || current.docId !== record.docId)
+          throw refuse("gone", "This object moved. Open it again with object_open.");
+        if (current.kind !== undefined && current.kind !== SIMULATOR_OBJECT)
+          throw refuse("bad-input", "Use the ref of an iOS Simulator.");
+        if (!simulatorEnabled() || !objects.runLive(run))
+          throw refuse(
+            "unavailable",
+            "Simulator control requires a live run and the enabled Simulator plugin with both permissions.",
+          );
+        if (presence.isHeld(ref))
+          throw refuse("held", "The user is holding the phone. Try again later.", {}, true);
+      };
+      check();
+      const agent = objects.who(run);
+      return operate(ref, agent, state, async () => {
+        const { value } = await intents.ask(record.docId, {
+          op: "open",
+          key: record.key,
+          run,
+          handle: agent.handle,
+        });
+        const opened = parseValue(IntentOpenValue, value);
+        check();
+        if (opened.livesOn) throw livesElsewhere(ref, opened.livesOn);
+        if (opened.kind !== SIMULATOR_OBJECT)
+          throw refuse("bad-input", "Use the ref of an iOS Simulator.");
+        if (opened.heldByUser)
+          throw refuse("held", "The user is holding the phone. Try again later.", {}, true);
+        if (!opened.simulator)
+          throw refuse(
+            "needs-you",
+            "This phone needs a dedicated device. Ask the user to configure it in Simulator settings.",
+          );
+        if (state === "acting" && opened.onScreen && !presence.claim(ref, run))
+          throw refuse("busy", "Another agent is acting on this phone. Try again later.", {}, true);
+        const controller = new AbortController();
+        const off = presence.onChange(() => {
+          try {
+            check();
+          } catch {
+            controller.abort();
+          }
+        });
+        try {
+          const answer = await work({
+            key: record.key,
+            binding: opened.simulator,
+            signal: controller.signal,
+            onScreen: opened.onScreen,
+          });
+          // Input answers carry only a receipt. Never return a screen or status after a handoff.
+          if (state === "reading") {
+            check();
+            if (controller.signal.aborted)
+              throw refuse("held", "This call stopped when the phone changed hands.");
+          }
+          return answer;
+        } finally {
+          off();
+        }
+      });
+    },
     async canvas_kinds() {
       return {
         kinds: objects.kinds().flatMap((kind) => {
-          // item 581 overturned (2026-11-24): a room's kind is listed too, with the room's row that adds one (R-2:
-          // canvas_place places none), so an agent that asks what it can add learns how to open a browser. Its tools
-          // are the room's rows. Every other kind canvas_place cannot place stays unlisted
-          const opener = kind.room === undefined ? undefined : ROOM_OPENER[kind.room];
+          // Advertise a room's opener only when the kind can use it on this desktop.
+          const opener =
+            kind.room === undefined || (kind.room === "simulator" && !kind.simulatorControl)
+              ? undefined
+              : ROOM_OPENER[kind.room];
           if (!kind.placeable && opener === undefined) return [];
           return [
             {

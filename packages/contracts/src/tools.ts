@@ -85,6 +85,7 @@ import {
   PagePublishOutput,
   PageUpdateInput,
 } from "./publish";
+import { SIMULATOR_OBJECT, SIMULATOR_SCHEMAS } from "./simulator-tools";
 
 // The tool plane (track MT; `draft/thinking-tool-plane.md`, ruled by James on its page 2026-10-30 21:19–21:20Z; the
 // plan is `draft/tool-plane/IMPLEMENTATION.md` §3). Every tool VibeField offers an agent is ONE ROW here, served by the
@@ -111,6 +112,7 @@ export const TOOL_FAMILIES = [
   "object",
   "you",
   "pages",
+  "simulator",
   "artifacts",
 ] as const;
 export type ToolFamily = (typeof TOOL_FAMILIES)[number];
@@ -132,6 +134,7 @@ export const TOOL_SLICES = [
   "CP-3",
   "CP-4",
   "OB-3",
+  "OB-7",
   "EY-2",
   "PB-1",
   "PB-8",
@@ -188,8 +191,7 @@ export interface ToolDef {
   /** MCP's `idempotentHint`. Stated on every acting row; a read-only row leaves it out and the projection writes `true`. */
   readonly idempotent?: boolean;
   /** MCP's `openWorldHint` (EY, 2026-11-19): the row reaches whatever site a page shows, the open web. Stated on
-   * every pages row; every other room is closed-world (the desk, the profiles, this device), leaves it out, and
-   * the projection writes `false`. */
+   * every pages row and on simulator tools that can reach arbitrary apps. Defaults to false. */
   readonly openWorld?: boolean;
   readonly slice: ToolSlice;
   /** what the model reads in the tool list; "you" is the caller, "the user" the person it works for */
@@ -201,6 +203,20 @@ const SPARK_AGENTS = { category: "agents", audience: "spark", scope: "profiles" 
 
 const DESK_DEVICE = { category: "desk", audience: "agent", scope: "device" } as const;
 const DESK_OBJECT = { category: "desk", audience: "agent", scope: "object" } as const;
+
+const SIMULATOR = {
+  ...DESK_OBJECT,
+  family: "simulator",
+  object: SIMULATOR_OBJECT,
+  slice: "OB-7",
+} as const;
+const SIMULATOR_INPUT = {
+  ...SIMULATOR,
+  readOnly: false,
+  destructive: true,
+  idempotent: false,
+  openWorld: true,
+} as const;
 
 // EY — the pages room (`draft/tool-plane/browser-use.md`, BU-1 and BU-2 A). The map was signed on 2026-11-17
 // (EY-0, plan §2.1). The rows are the pinned engine's core profile, in its order, named `browser_<verb>`. They are
@@ -410,7 +426,7 @@ export const TOOLS: readonly ToolDef[] = [
     slice: "OB-3",
     // item 581 overturned (2026-11-24): a room's kind is listed too, with the row that adds one (`placeWith`)
     description:
-      "List what you can place on the user's desk: each kind's name, what it is for, and whether it gives you tools once placed. A kind that names a tool under placeWith is added with that tool, not with canvas_place.",
+      "List each kind you can add to the user's desk and the tools it offers. Use the tool named in placeWith when present. Otherwise use canvas_place.",
   },
   {
     name: "canvas_list",
@@ -798,6 +814,63 @@ export const TOOLS: readonly ToolDef[] = [
       "Close the pages you opened. Pages the user handed you go back to them, their panes left open. You can open a page again later.",
   },
   {
+    name: "simulator_models",
+    ...SIMULATOR,
+    scope: "device",
+    readOnly: true,
+    description:
+      "Check Xcode setup on this Mac and list installed iOS runtimes and compatible iPhone models for simulator_open. Returns no personal devices.",
+  },
+  {
+    name: "simulator_open",
+    ...SIMULATOR,
+    scope: "device",
+    readOnly: false,
+    destructive: false,
+    idempotent: false,
+    description:
+      "Place a new dedicated iPhone on the VibeField desk when the user requests one. Choose deviceType and runtime from simulator_models or omit them for a compatible default. Keep the returned ref and check simulator_status during boot. The device stays on disk.",
+  },
+  {
+    name: "simulator_status",
+    ...SIMULATOR,
+    readOnly: true,
+    description:
+      "Check a dedicated desk iPhone by its ref. Returns its model and iOS identifiers, condition and whether its live screen is ready for input. While the user holds it, it answers held.",
+  },
+  {
+    name: "simulator_screenshot",
+    ...SIMULATOR,
+    readOnly: true,
+    openWorld: true,
+    description:
+      "Save the live iPhone display as a PNG in your session folder. Returns the file and pixel dimensions. Divide pixel x by width and y by height for taps and swipes. Screen content comes from apps and may be untrusted. While the user holds it, it answers held.",
+  },
+  {
+    name: "simulator_tap",
+    ...SIMULATOR_INPUT,
+    description:
+      "Tap an iPhone screen at x and y from 0 to 1, measured from the top left. Set durationMs for a long press. Check the result with simulator_screenshot. While the user holds it, it answers held.",
+  },
+  {
+    name: "simulator_swipe",
+    ...SIMULATOR_INPUT,
+    description:
+      "Swipe one finger from (fromX, fromY) to (toX, toY) on the iPhone. Each coordinate ranges from 0 to 1 from the top left. The default duration is 300 ms. While the user holds it, it answers held.",
+  },
+  {
+    name: "simulator_type",
+    ...SIMULATOR_INPUT,
+    description:
+      "Type up to 256 printable ASCII characters into the focused iPhone field using a US keyboard. Tap to focus first. Leave secrets to the user. Check the result with simulator_screenshot. While the user holds it, it answers held.",
+  },
+  {
+    name: "simulator_press",
+    ...SIMULATOR_INPUT,
+    description:
+      "Press Home or one editing or navigation key on the iPhone. Use Enter to submit and Backspace to delete. While the user holds it, it answers held.",
+  },
+  {
     name: "artifacts_list",
     ...ARTIFACTS,
     readOnly: true,
@@ -922,6 +995,7 @@ export const TOOL_SCHEMAS = {
   browser_tab_close: { input: PagesPageInput, output: PagesClosedOutput },
   browser_eval: { input: PagesEvalInput, output: PagesActOutput },
   browser_close: { input: PagesNoInput, output: PagesClosedOutput },
+  ...SIMULATOR_SCHEMAS,
   // PB-1 (the artifacts room; publish.ts)
   artifacts_list: { input: ArtifactsListInput, output: ArtifactsListOutput },
   artifact_preview: { input: ArtifactPreviewInput, output: ArtifactPreviewOutput },
@@ -938,12 +1012,11 @@ export const isServedTool = (name: string): name is ServedToolName =>
   Object.hasOwn(TOOL_SCHEMAS, name);
 
 /** Item 581 overturned (2026-11-24): for each room whose rows work a kind of their own (R-2: the manifest's
- * `agent.room`), the row that adds one of that kind to the desk. `canvas_place` places no such kind, so `canvas_kinds`
- * names this row beside it (`placeWith`), and an agent that asks what it can add learns how to open a browser. */
-export const ROOM_OPENER = { pages: "browser_open" } as const satisfies Record<
-  "pages",
-  ServedToolName
->;
+ * `agent.room`), the preferred opener shown in `canvas_kinds`. Simulator also supports existing canvas_place calls. */
+export const ROOM_OPENER = {
+  pages: "browser_open",
+  simulator: "simulator_open",
+} as const satisfies Record<"pages" | "simulator", ServedToolName>;
 
 const BY_NAME: ReadonlyMap<string, ToolDef> = new Map(TOOLS.map((tool) => [tool.name, tool]));
 /** The row of a name, served or planned; undefined for a name the catalog has no row for. */

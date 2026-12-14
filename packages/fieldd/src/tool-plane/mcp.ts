@@ -35,8 +35,7 @@ export interface McpTool {
   readonly description: string;
   readonly inputSchema: Readonly<Record<string, unknown>>;
   readonly outputSchema?: Readonly<Record<string, unknown>>;
-  /** All four, from the catalog's row (gen/tools.ts): every room is closed-world but the pages room, whose rows say
-   * one by one whether they reach the open web (EY, 2026-11-19). */
+  /** Every catalog row specifies whether the tool can reach external content, including apps on a simulator. */
   readonly annotations?: {
     readonly readOnlyHint: boolean;
     readonly destructiveHint: boolean;

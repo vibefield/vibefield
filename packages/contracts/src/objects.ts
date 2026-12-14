@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { SparkId } from "./agent-session";
 import { DEVICE_LIMITS } from "./devices";
-import { LiveSurfaceIdV1 } from "./live-surfaces";
+import { LiveSurfaceIdV1, SimulatorConfiguration } from "./live-surfaces";
 
 // Objects at Work (track OB; `draft/thinking-objects-at-work.md`). The wire truth of the desk's room: what a chip can be
 // (OB-D1), what a desk object's name looks like (OB-L1: a name, never a grant), the eight desk tools' inputs and answers
@@ -132,9 +132,7 @@ export const CanvasKindsOutput = z
           summary: z.string().optional(),
           /** whether placing one gives you tools */
           tools: z.boolean(),
-          /** item 581 overturned (2026-11-24): the tool that adds one, where `canvas_place` does not: a kind worked with
-           * a room's own tools (R-2) is added by that room's row (`ROOM_OPENER`: the browser pane, by `browser_open`).
-           * Absent: `canvas_place` places it. */
+          /** Preferred tool for adding this kind. Without one use canvas_place. */
           placeWith: z.string().min(1).max(64).optional(),
         })
         .passthrough(),
@@ -373,6 +371,8 @@ export const IntentOpenValue = z
     now: z.unknown(),
     heldByUser: z.boolean(),
     onScreen: z.boolean(),
+    /** Window-only evidence of the current local, dedicated binding. Absent for unbound and personal devices. */
+    simulator: SimulatorConfiguration.optional(),
     /** WO-4 (2026-11-27) — it lives on another desktop: fieldd refuses the open with `elsewhere`, naming it */
     livesOn: ObjectLivesOn.optional(),
   })

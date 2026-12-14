@@ -10,7 +10,7 @@
     "objects": [
       {
         "agent": {
-          "concurrency": "many",
+          "concurrency": "one",
           "faces": [
             {
               "id": "live",
@@ -18,7 +18,9 @@
               "type": "ref"
             }
           ],
-          "summary": "An iPhone simulator on the desk, on a device of its own, never one of the user's. You can place one and read which iPhone and iOS version it is; you cannot tap, type into it or take its picture yet. Placed without a binding, it waits for the user to choose an iPhone and an iOS version.",
+          "guide": "./assets/agent.md",
+          "room": "simulator",
+          "summary": "An iPhone on the desk. Use simulator_open for a dedicated device and simulator_status and simulator_screenshot to check it. Tap, swipe, type or press keys with simulator tools. A phone placed without a binding waits for the user to choose a model and iOS version.",
           "tools": []
         },
         "binding": {
