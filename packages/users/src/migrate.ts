@@ -6,6 +6,7 @@ import { UsersError } from "./errors";
 import { type UsersLockDeps, withUsersLock } from "./lock";
 import {
   activeUser,
+  assertNotStorageProfile,
   createPrivateUserDir,
   mintLockedUsersFile,
   readLayoutStamp,
@@ -125,6 +126,7 @@ export async function migrateFlatV1(
   opts: MigrateOptions = {},
 ): Promise<{ migrated: boolean }> {
   return withUsersLock(rootReal, "migrate", opts, async () => {
+    assertNotStorageProfile(rootReal);
     if (readLayoutStamp(rootReal) !== null) return { migrated: false }; // finished by another hand
     await stopLegacyPair(rootReal, opts);
     // The migrated user is not a fresh one: their field already exists, it

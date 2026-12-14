@@ -6,6 +6,7 @@ import { canonicalRoot, withUsersLock } from "./lock";
 import { type MigrateOptions, migrateFlatV1, v1TopEntries } from "./migrate";
 import {
   activeUser,
+  assertNotStorageProfile,
   createPrivateUserDir,
   mintLockedUsersFile,
   readLayoutStamp,
@@ -56,6 +57,7 @@ export async function ensureUsersRoot(
   opts: EnsureOptions = {},
 ): Promise<EnsuredRoot> {
   const rootReal = canonicalRoot(root);
+  assertNotStorageProfile(rootReal);
   // EL7 / WIN-D4 — the VibeField root is the privacy boundary for everything
   // beneath it: users.json, the layout stamp, the mesh keys and every user's
   // field. `canonicalRoot` creates it with a bare recursive mkdir, so it landed

@@ -28,6 +28,33 @@ import { UsersError } from "./errors";
 import { type UsersLockDeps, withUsersLock } from "./lock";
 import { ulid } from "./ulid";
 
+/** A restored or managed profile can look exactly like a flat-v1 machine
+ * root. Moving index/ and registries/ without its storage markers would leave
+ * the new user outside the recovery fence. Refuse even a partial marker or a
+ * dangling link. These names must stay outside the migratable LAYOUT. */
+export function assertNotStorageProfile(rootReal: string): void {
+  for (const marker of [
+    "storage-recovery.v1.json",
+    "storage-vault.required.json",
+    "storage-vault.v1.json",
+    "storage-migration.v1.lock",
+  ]) {
+    try {
+      if (!lstatSync(join(rootReal, marker), { throwIfNoEntry: false })) continue;
+    } catch (error) {
+      throw new UsersError(
+        "users-unwritable",
+        "cannot check the VibeField root for storage markers",
+        error,
+      );
+    }
+    throw new UsersError(
+      "users-mint-refused",
+      "A storage profile cannot serve as the VibeField root. Choose the machine's VibeField root.",
+    );
+  }
+}
+
 /** EL7 / WIN-D4 — "private at rest" for BOTH platforms. A bare recursive mkdir
  * left every directory in the user tree at 0755 on unix, and on win32 `mode` is
  * only the read-only attribute, so the root of every user's field landed with
@@ -231,6 +258,7 @@ export function mintLockedUsersFile(
   rootReal: string,
   opts: MintOptions = {},
 ): { file: UsersFile; created: boolean } {
+  assertNotStorageProfile(rootReal);
   const existing = readUsersFile(rootReal);
   if (existing !== null) return { file: existing, created: false };
   const now = opts.now ?? Date.now;

@@ -102,6 +102,37 @@ function inventory(dir: string): Map<string, string> {
 }
 
 describe("flat-v1 → users-v2 migration (§4)", () => {
+  it.each([
+    "storage-recovery.v1.json",
+    "storage-vault.required.json",
+    "storage-vault.v1.json",
+    "storage-migration.v1.lock",
+  ])("leaves a profile marked by %s untouched when passed as a machine root", async (marker) => {
+    const root = canonicalRoot(tempDir("vf-profile-"));
+    writeFileSync(join(root, marker), "partial");
+    const refused = { kind: "users-mint-refused" };
+    // Even an interrupted restore with no payload yet must not mint a user.
+    await expect(ensureUsersRoot(root)).rejects.toMatchObject(refused);
+    expect(readdirSync(root)).toEqual([marker]);
+
+    mkdirSync(join(root, "index"));
+    mkdirSync(join(root, "registries"));
+    writeFileSync(join(root, "index", "enrollment.json"), "private enrollment");
+    writeFileSync(join(root, "registries", "apps.json"), "private registry");
+    const before = inventory(root);
+    await expect(ensureUsersRoot(root)).rejects.toMatchObject(refused);
+    await expect(migrateFlatV1(root)).rejects.toMatchObject(refused);
+    expect(inventory(root)).toEqual(before);
+    expect(readdirSync(root).sort()).toEqual(["index", "registries", marker]);
+  });
+
+  it("accepts a machine root with a managed user below it", async () => {
+    const root = canonicalRoot(tempDir("vf-managed-"));
+    const { userRoot } = await ensureUsersRoot(root);
+    writeFileSync(join(userRoot, "storage-vault.v1.json"), "{}");
+    expect((await ensureUsersRoot(root)).userRoot).toBe(userRoot);
+  });
+
   it("moves the nine regions byte-identically, strangers stay, stamp lands last", async () => {
     const root = canonicalRoot(tempDir("vf-migrate-"));
     const seeded = seedLegacy(root);
