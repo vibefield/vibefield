@@ -1,4 +1,6 @@
-import { SURFACE_AUTHORITY_LIMITS } from "@vibefield/contracts";
+import { existsSync, statSync, truncateSync, writeFileSync } from "node:fs";
+import { basename, dirname, isAbsolute } from "node:path";
+import { PAGES_STILL_MAX_BYTES, SURFACE_AUTHORITY_LIMITS } from "@vibefield/contracts";
 import { describe, expect, it } from "vitest";
 import {
   parseSimctlSnapshot,
@@ -809,6 +811,7 @@ describe("PT-S3 (D2): the simctl call record — names, never arguments", () => 
       "create",
       "bootstatus",
       "show",
+      "screenshot",
     ]);
     expect(simctlCallCounts()).toEqual({
       probe: 0,
@@ -819,6 +822,7 @@ describe("PT-S3 (D2): the simctl call record — names, never arguments", () => 
       create: 0,
       bootstatus: 0,
       show: 0,
+      screenshot: 0,
     });
   });
 
@@ -896,6 +900,64 @@ describe("PT-S3 (D2): the simctl call record — names, never arguments", () => 
       create: 1,
       bootstatus: 1,
       show: 1,
+      screenshot: 0,
     });
+  });
+});
+
+describe("Simulator screenshots", () => {
+  it("reads the internal display from a private file even when simctl returns empty stdout", async () => {
+    const png = Buffer.from([137, 80, 78, 71]);
+    let target = "";
+    const { service, calls } = harness({
+      answer: (request) => {
+        if (request.args[1] !== "io") return;
+        target = request.args.at(-1)!;
+        expect(isAbsolute(target)).toBe(true);
+        expect(basename(target)).toBe("screen.png");
+        if (process.platform !== "win32")
+          expect(statSync(dirname(target)).mode & 0o777).toBe(0o700);
+        writeFileSync(target, png);
+        return "";
+      },
+    });
+    const controller = new AbortController();
+    const { signal } = controller;
+    await expect(service.screenshot("booted", signal)).rejects.toThrow();
+    await expect(service.screenshot(UDID_A, signal)).resolves.toEqual(png);
+    expect(existsSync(dirname(target))).toBe(false);
+    controller.abort();
+    await expect(service.screenshot(UDID_A, signal)).rejects.toThrow();
+    expect(calls.filter((c) => c.args[1] === "io")).toEqual([
+      {
+        file: XCRUN,
+        developerDir: DEVELOPER_DIR,
+        signal,
+        args: ["simctl", "io", UDID_A, "screenshot", "--type=png", "--display=internal", target],
+        timeoutMs: SIMCTL_TIMEOUTS_MS.screenshot,
+      },
+    ]);
+    expect(SIMCTL_TIMEOUTS_MS.screenshot).toBeLessThan(
+      SURFACE_AUTHORITY_LIMITS.CONTROL_DEADLINE_MS,
+    );
+  });
+
+  it.each(["cancelled", "failed", "oversize"])("cleans up a %s capture", async (reason) => {
+    const controller = new AbortController();
+    let target = "";
+    const { service } = harness({
+      answer: (request) => {
+        if (request.args[1] !== "io") return;
+        target = request.args.at(-1)!;
+        writeFileSync(target, "partial");
+        if (reason === "failed") throw new Error("simctl failed");
+        if (reason === "cancelled") controller.abort();
+        if (reason === "oversize") truncateSync(target, PAGES_STILL_MAX_BYTES + 1);
+        return "";
+      },
+    });
+    await expect(service.screenshot(UDID_A, controller.signal)).rejects.toThrow();
+    expect(target).not.toBe("");
+    expect(existsSync(dirname(target))).toBe(false);
   });
 });

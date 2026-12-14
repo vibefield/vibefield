@@ -300,6 +300,17 @@ const PAGES_ROWS = [
 
 /** PB-1 (2026-12-04) — the artifacts room's five rows, every agent's, after the pages' in catalog order (PB-D3 (a): an
  * agent publishes and never shares, so no row of it shares). PB-8 (2026-12-04) — and a page's two, after them. */
+const SIMULATOR_ROWS = [
+  "simulator_models",
+  "simulator_open",
+  "simulator_status",
+  "simulator_screenshot",
+  "simulator_tap",
+  "simulator_swipe",
+  "simulator_type",
+  "simulator_press",
+];
+
 const ARTIFACTS_ROWS = [
   "artifacts_list",
   "artifact_preview",
@@ -348,6 +359,7 @@ describe("the tool plane in fieldd (MT-0)", () => {
       "ask_user",
       "notify",
       ...PAGES_ROWS,
+      ...SIMULATOR_ROWS,
       ...ARTIFACTS_ROWS,
     ]);
     expect(h.answers(1001)[0].result.tools[0].annotations).toEqual({
@@ -372,6 +384,7 @@ describe("the tool plane in fieldd (MT-0)", () => {
       "object_release",
       "notify",
       ...PAGES_ROWS,
+      ...SIMULATOR_ROWS,
       ...ARTIFACTS_ROWS,
     ]);
     for (const lane of [1003, 1004, 1005, 1006]) {
@@ -489,10 +502,10 @@ describe("the tool plane in fieldd (MT-0)", () => {
     // pages in the catalog, and "… or the user hands you and publish apps …" read as if the user published; the plane
     // keeps the pages' words last, so they still close the list and the artifacts room's come before them.
     expect(run).toContain(
-      "search and read History, list the user's projects, see and place objects on the user's desk, work the objects you placed or the user handed you, reach the user, publish apps and pages and use the browser pages you open or the user hands you, under your Agent Profiles.",
+      "search and read History, list the user's projects, see and place objects on the user's desk, work the objects you placed or the user handed you, reach the user, work with dedicated iPhones on the desk, publish apps and pages and use the browser pages you open or the user hands you, under your Agent Profiles.",
     );
     expect(spark).toContain(
-      "reach the user, publish apps and pages and use the browser pages you open or the user hands you, under your Agent Profiles.",
+      "reach the user, work with dedicated iPhones on the desk, publish apps and pages and use the browser pages you open or the user hands you, under your Agent Profiles.",
     );
     // EY-2 (2026-11-24): the desk's sentences promise an undo and an object_open first; a page has neither, so a caller
     // holding the pages room is told so, after them
@@ -500,6 +513,8 @@ describe("the tool plane in fieldd (MT-0)", () => {
       "The browser tools work a page by its desk ref, with no object_open first. Unlike an object's acts, what you do on a page reaches its site, and the user can't undo it.";
     for (const words of [spark, run]) {
       expect(words).toContain(PAGES_WORDS);
+      expect(words).toContain("Call simulator_open only when asked for a new phone.");
+      expect(words).toContain("simulator_status and simulator_screenshot");
       expect(words.indexOf(PAGES_WORDS)).toBeGreaterThan(words.indexOf("the user can undo it."));
       // Claude Code cuts a server's instructions at 4,096 characters
       expect(words.length).toBeLessThan(4096);
@@ -751,6 +766,7 @@ describe("the door places a plain run by the one rule (TU-1, Q3; critique 6)", (
       "object_release",
       "notify",
       ...PAGES_ROWS,
+      ...SIMULATOR_ROWS,
       ...ARTIFACTS_ROWS,
     ]);
   });

@@ -9,6 +9,8 @@ import {
   type LiveSurfaceRuntimeSummaryV1,
   type LiveSurfaceSimulatorConditionV1,
   LiveSurfaceSimulatorStateV1,
+  type ShellSimulatorControlParams,
+  type ShellSimulatorControlResult,
   type LiveSurfaceIosSimulatorDeviceSourceV1 as SimulatorDeviceSource,
 } from "@vibefield/contracts";
 import type { Logger } from "@vibefield/logging";
@@ -36,6 +38,7 @@ import {
   type SimctlSnapshot,
   SimctlUnavailableError,
 } from "./simctl";
+import { sendSimulatorGesture, simulatorScreenshot } from "./simulator-control";
 import type { LiveSurfaceProducerTextureFrame } from "./texture-forwarder";
 
 // PT-S2 — A PHONE BOUND BY ITS DEVICE TYPE AND RUNTIME (`ios-simulator-device`): main resolves the binding to one of THIS
@@ -79,7 +82,7 @@ export type SimulatorDeviceSimctl = Pick<
   SimctlService,
   "list" | "invalidate" | "boot" | "create" | "show"
 > &
-  Partial<Pick<SimctlService, "waitUntilReady" | "shutdown">>;
+  Partial<Pick<SimctlService, "waitUntilReady" | "shutdown" | "screenshot">>;
 
 /** The capture half a bound simulator streams through: the UDID resolver and the helper's client. */
 export interface SimulatorDeviceCapture {
@@ -226,7 +229,10 @@ function asSurface(
   };
 }
 
+type AgentRequest = Extract<ShellSimulatorControlParams, { op: "device" }>;
+
 class DeviceSession {
+  #agent: AbortController | undefined;
   readonly cropKey: string;
   readonly members = new Set<SessionMember>();
   readonly records = new Set<DeviceAttachmentRecord>();
@@ -369,6 +375,102 @@ class DeviceSession {
     return this.#pick?.device?.udid.toUpperCase();
   }
 
+  /** Only a dedicated, attached device matching the exact local object and configuration.
+   * A renderer may have already replaced the binding while the old surface is still pooled. */
+  matchesAgent(request: AgentRequest): boolean {
+    const binding = {
+      instance: request.key,
+      deviceType: request.deviceType,
+      runtime: request.runtime,
+    };
+    return (
+      !this.#disposed &&
+      this.#owned !== undefined &&
+      sameBinding(this.#binding, binding) &&
+      [...this.records].some(
+        (r) => r.active && !r.member.strayed && sameBinding(r.member.source.binding, binding),
+      )
+    );
+  }
+
+  private personHolding(): boolean {
+    return [...this.records].some((r) => r.active && r.ask?.mode === "live" && r.ask.interactive);
+  }
+
+  async control(
+    request: AgentRequest,
+    signal: AbortSignal,
+    deadlineAt: number,
+  ): Promise<ShellSimulatorControlResult> {
+    if (this.personHolding()) return { result: "refused", fact: "held" };
+    if (this.#agent) return { result: "refused", fact: "busy" };
+    const { command } = request;
+    const session = this.#inner.liveSimulatorSession;
+    const udid = session?.simulatorFramebufferDevice;
+    const condition = this.hasLiveAsk() ? (this.#condition ?? "starting") : "parked";
+    const ready = condition === "streaming" && sameUdid(udid, this.attachedUdid);
+    if (command.action === "simulator_status") return { result: "status", condition, ready };
+    const input = session?.guestInput;
+    if (!ready || !input || !udid)
+      return { result: "refused", fact: condition === "parked" ? "parked" : "loading" };
+
+    const controller = new AbortController();
+    this.#agent = controller;
+    const stop = () => controller.abort();
+    const check = () => {
+      if (
+        signal.aborted ||
+        controller.signal.aborted ||
+        this.#now() >= deadlineAt ||
+        !this.matchesAgent(request) ||
+        this.personHolding() ||
+        this.#condition !== "streaming" ||
+        this.#inner.liveSimulatorSession !== session ||
+        !sameUdid(udid, this.attachedUdid)
+      )
+        throw new Error("Simulator control interrupted");
+    };
+    const release = () => {
+      // This runs synchronously on a hold, while the guest input lane is still ours.
+      try {
+        input({ kind: "release" });
+      } catch {
+        /* a stopped helper releases on teardown */
+      }
+    };
+    signal.addEventListener("abort", stop, { once: true });
+    try {
+      check();
+      if (command.action === "simulator_screenshot") {
+        const simctl = this.#options.simctl;
+        const capture = simctl.screenshot?.bind(simctl);
+        if (!capture) return { result: "refused", fact: "unavailable" };
+        return await simulatorScreenshot(command, () => capture(udid, controller.signal), check);
+      }
+      controller.signal.addEventListener("abort", release, { once: true });
+      await sendSimulatorGesture(
+        command,
+        (event) => {
+          check();
+          if (input(event) === false) throw new Error("Simulator input session stopped");
+        },
+        controller.signal,
+      );
+      check();
+      return { result: "sent" };
+    } catch {
+      stop();
+      return {
+        result: "refused",
+        fact: command.action === "simulator_screenshot" ? "unavailable" : "interrupted",
+      };
+    } finally {
+      signal.removeEventListener("abort", stop);
+      controller.signal.removeEventListener("abort", release);
+      this.#agent = undefined;
+    }
+  }
+
   summaryFor(surfaceId: string): LiveSurfaceRuntimeSummaryV1 {
     return {
       ...this.#inner.summary,
@@ -498,6 +600,7 @@ class DeviceSession {
 
   dispose(): void {
     if (this.#disposed) return;
+    this.#agent?.abort();
     this.#disposed = true;
     this.clearTimer();
     for (const record of this.records) {
@@ -533,12 +636,14 @@ class DeviceSession {
   }
 
   private asked(record: DeviceAttachmentRecord): void {
+    if (this.personHolding() || !this.hasLiveAsk()) this.#agent?.abort();
     this.gate(record);
     // a live ask that main withholds for want of a window or permission is probed now, not at the next tick
     if (record.ask?.mode === "live" && this.#condition !== "streaming") void this.look();
   }
 
   private release(record: DeviceAttachmentRecord): void {
+    this.#agent?.abort();
     this.records.delete(record);
     record.inner?.dispose();
     record.inner = null;
@@ -772,6 +877,7 @@ class DeviceSession {
     this.#pick = pick;
     const after = this.attachedUdid;
     if (before !== after || (wasBooted && pick.device?.state !== "Booted")) {
+      this.#agent?.abort();
       this.#guestCheck = undefined;
       this.#readyUdid = undefined;
       this.#readyFailed = false;
@@ -960,6 +1066,7 @@ class DeviceSession {
    * re-gated after it. */
   private innerChanged(): void {
     const state = this.#inner.summary.state;
+    if (state !== "live") this.#agent?.abort();
     if (state === "live") this.#streamed = true;
     if (state !== "failed") this.#stalled = false;
     const condition = this.derive();
@@ -1137,6 +1244,28 @@ export class SimulatorDeviceSessions {
    * reload that re-binds the same runtimes leaves it where it was. */
   get sessionsMade(): number {
     return this.#sessionsMade;
+  }
+
+  async control(
+    request: AgentRequest,
+    signal: AbortSignal,
+    deadlineAt: number,
+  ): Promise<ShellSimulatorControlResult> {
+    if (
+      this.#disposed ||
+      !this.#options.framebuffer ||
+      signal.aborted ||
+      (this.#options.now ?? Date.now)() >= deadlineAt
+    )
+      return { result: "refused", fact: "unavailable" };
+    const matches = [...this.#sessions].filter((session) => session.matchesAgent(request));
+    if (matches.length > 1) return { result: "refused", fact: "busy" };
+    const session = matches[0];
+    if (session) return session.control(request, signal, deadlineAt);
+    // Placement and the first attachment are asynchronous. Never pick another booted phone.
+    return request.command.action === "simulator_status"
+      ? { result: "status", condition: "starting", ready: false }
+      : { result: "refused", fact: "gone" };
   }
 
   open(surfaceId: string, rawSource: SimulatorDeviceSource): IosSimulatorDeviceLiveSurfaceRuntime {

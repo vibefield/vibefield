@@ -1,8 +1,4 @@
 // @vitest-environment node
-// Item 581 overturned (2026-11-24): THE PHONE'S AGENT HALF. Its manifest declares what an agent may do with a phone (place it
-// and read what it is, no tool, no room), its binding carries the summary the kind harness asks of every kind that declares
-// one, and the summary says the iPhone, its iOS, whether it is bound and whose device it shows, never a UDID. The kind
-// contracts lets an agent place is this one, and the prop the desk door holds is the one this kind reads its device from.
 import {
   AGENT_PLACEABLE_LIVE,
   OBJECT_LIMITS,
@@ -33,18 +29,15 @@ const summaryOf = (props: Readonly<Record<string, unknown>>) =>
   simulatorSummary(agentReadApi(props));
 
 describe("the phone's agent half (item 581 overturned, 2026-11-24)", () => {
-  it("declares what an agent may do with a phone: place it and read what it is, with no tool, no room and no guide", () => {
+  it("declares what an agent may do with a phone: the plugin summarizes it and the simulator room supplies its tools", () => {
     const agent = row?.agent;
     expect(agent).toBeDefined();
     expect(agent?.tools).toEqual([]);
-    expect(agent?.concurrency).toBe("many");
+    expect(agent?.concurrency).toBe("one");
     expect(agent?.faces).toEqual([{ type: "ref", id: "live", label: "Live" }]);
-    expect(agent).not.toHaveProperty("room");
-    expect(agent).not.toHaveProperty("guide");
-    // its words are true: its own device, and nothing an agent can do to it yet
-    expect(agent?.summary).toContain("on a device of its own, never one of the user's");
-    expect(agent?.summary).toContain("you cannot tap, type into it or take its picture yet");
-    expect(agent?.summary).toContain("waits for the user to choose an iPhone and an iOS version");
+    expect(agent?.room).toBe("simulator");
+    expect(agent?.guide).toBe("./assets/agent.md");
+    expect(agent?.summary).toContain("simulator_open");
     const result = validatePluginManifest(simulatorManifest);
     if (!result.ok) throw new Error(result.issues.join(" · "));
   });

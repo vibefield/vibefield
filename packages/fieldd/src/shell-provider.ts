@@ -36,6 +36,8 @@ import {
   ShellRendererRequestReplacementResult,
   ShellRevealPathParams,
   ShellRevealPathResult,
+  ShellSimulatorControlParams,
+  ShellSimulatorControlResult,
   ShellSurfacesControlParams,
   ShellSurfacesControlResult,
   ShellSurfacesEnumerateParams,
@@ -118,6 +120,12 @@ const METHOD_CONTRACTS: Record<ShellProviderMethod, MethodContract> = {
     input: ShellSurfacesReleaseParams,
     output: ShellSurfacesReleaseResult,
     deadlineMs: SURFACE_AUTHORITY_LIMITS.RELEASE_DEADLINE_MS,
+  },
+  // Internal to the simulator room. The renderer cannot request a native gesture.
+  "shell.surfaces.simulatorControl": {
+    input: ShellSimulatorControlParams,
+    output: ShellSimulatorControlResult,
+    deadlineMs: SURFACE_AUTHORITY_LIMITS.CONTROL_DEADLINE_MS,
   },
   // PT-S2 (R11) — the attach's device list: one simctl read in main, its rows REDACTED there and re-checked here (a
   // UDID on a row fails this output schema).
@@ -371,11 +379,16 @@ export class ShellProviderBroker {
    * holds them to one at a time: neither is refused because the other is in
    * flight. A queued capture is dispatched when the one before it settles, and
    * its deadline starts then. */
-  callInternal(method: ShellInternalProviderMethod, raw: unknown): Promise<unknown> {
+  callInternal(
+    method: ShellInternalProviderMethod,
+    raw: unknown,
+    signal?: AbortSignal,
+  ): Promise<unknown> {
     const ctx: CallerContext = {
       principal: { kind: "local-token", tokenId: "artifact-service", scopes: [] },
       transport: "inproc-port",
       receivedAt: Date.now(),
+      ...(signal ? { signal } : {}),
       clientKind: "fieldd",
     };
     if (method !== "shell.webcontents.captureArtifactPreview") {

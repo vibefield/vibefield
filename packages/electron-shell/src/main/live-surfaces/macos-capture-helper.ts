@@ -451,7 +451,7 @@ export class MacosCaptureHelperSupervisor implements SckCaptureClient {
         ? {}
         : {
             guestInput: (input: import("./simulator-input").SimulatorInput) => {
-              if (disposed || active.disposed || this.#running !== helper) return;
+              if (disposed || active.disposed || this.#running !== helper) return false as const;
               this.writeCommand(helper, {
                 v: PROTOCOL_VERSION,
                 type: "guest-input",

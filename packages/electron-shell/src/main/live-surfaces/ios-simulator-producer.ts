@@ -506,7 +506,7 @@ export class IosSimulatorCaptureClient implements SckCaptureClient {
     schedule();
     return {
       ...(session.guestInput && resolved.framebufferDevice
-        ? { guestInput: session.guestInput }
+        ? { guestInput: session.guestInput, simulatorFramebufferDevice: resolved.framebufferDevice }
         : {}),
       setDemand: async (demand) => {
         if (disposed || faulted) return;
@@ -565,6 +565,10 @@ export class IosSimulatorLiveSurfaceRuntime implements LiveSurfaceRuntimeAuthori
 
   get summary(): LiveSurfaceRuntimeSummaryV1 {
     return this.#runtime.summary;
+  }
+
+  get liveSimulatorSession(): SckCaptureSession | undefined {
+    return this.#runtime.liveSimulatorSession;
   }
 
   get stats(): SckLiveSurfaceRuntimeStats {

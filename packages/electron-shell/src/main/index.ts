@@ -1866,6 +1866,10 @@ async function main(
           if (authority === null) throw { kind: "UNAVAILABLE" };
           return authority.release(params);
         },
+        controlSimulator: async (params, signal, deadlineAt) => {
+          if (!liveSurfaceSupport) throw { kind: "UNAVAILABLE" };
+          return liveSurfaceSupport.controlSimulator(params, signal, deadlineAt);
+        },
         listSimulatorDevices: async () => {
           const authority = liveSurfaceAuthority;
           if (authority === null) throw { kind: "UNAVAILABLE" };

@@ -54,10 +54,12 @@ export function simulatorInput(
   }
   if (e.kind !== "key") return;
   if (e.code === "Home") return e.action === "down" && !e.autoRepeat ? { kind: "home" } : undefined;
-  const usage = /^Key[A-Z]$/u.test(e.code)
-    ? e.code.charCodeAt(3) - 65 + 4
-    : /^Digit[0-9]$/u.test(e.code)
-      ? ((Number(e.code[5]) + 9) % 10) + 30
-      : usages[e.code];
+  const usage = simulatorKeyUsage(e.code);
   if (typeof usage === "number") return { kind: "key", usage, down: e.action === "down" };
+}
+
+export function simulatorKeyUsage(code: string): number | undefined {
+  if (/^Key[A-Z]$/u.test(code)) return code.charCodeAt(3) - 65 + 4;
+  if (/^Digit[0-9]$/u.test(code)) return ((Number(code[5]) + 9) % 10) + 30;
+  return usages[code];
 }

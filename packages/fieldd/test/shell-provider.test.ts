@@ -97,6 +97,32 @@ describe("ShellProviderBroker", () => {
     await expect(result).resolves.toEqual({ opened: true });
   });
 
+  it("cancels an internal simulator call on handoff and rejects a late receipt", async () => {
+    const broker = new ShellProviderBroker();
+    const lane = transport();
+    broker.register(shellContext(), lane, { methods: METHODS });
+    const controller = new AbortController();
+    const pending = broker.callInternal(
+      "shell.surfaces.simulatorControl",
+      {
+        op: "device",
+        key: "desk-key",
+        deviceType: "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro",
+        runtime: "com.apple.CoreSimulator.SimRuntime.iOS-26-5",
+        command: { action: "simulator_tap", x: 0.5, y: 0.7 },
+      },
+      controller.signal,
+    );
+    const callId = notificationCallId(lane, 0);
+    expect(lane.notifications[0]).toMatchObject({ params: { caller: { clientKind: "fieldd" } } });
+    controller.abort();
+    await expect(pending).rejects.toBeInstanceOf(RpcCallError);
+    expect(lane.notifications[1]).toEqual({ method: "shell.provider.cancel", params: { callId } });
+    expect(
+      broker.resolve(shellContext(), lane, { callId, outcome: { result: { result: "sent" } } }),
+    ).toEqual({ accepted: false });
+  });
+
   it("dispatches bounded preview capture only through the internal broker door", async () => {
     const broker = new ShellProviderBroker();
     const lane = transport();

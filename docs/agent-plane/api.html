@@ -2698,13 +2698,21 @@
               adopts only a pane the room placed.
               (4) Item 581's rule (2026-11-19: only the person adds a kind that shows a live page, device or app
               window) is overturned for the browser and the iOS Simulator (James, 2026-11-24). The browser is
-              reached through the room, never <code>canvas_place</code>: a kind whose agent half names a room is not
-              placeable by it, and the room places the run's own pane. For the Simulator, contracts'
+              opened by the pages room, which places the run's own pane. For the Simulator, contracts'
               <code>AGENT_PLACEABLE_LIVE</code> names the bundled <code>vibefield.simulator</code> alone, fieldd's
               kinds table lets <code>canvas_place</code> place it (<code>kinds.ts</code>, <code>showsLive</code>), on
               no device or on a device of its own, never the person's (the device rule in
               <code>rooms/desk/verbs.ts</code>), and the window refuses an agent's Simulator that would show the
               person's device (<code>simulatorBindingOf</code>).
+            </p>
+            <p id="simulator-tools">
+              The <code>simulator</code> room adds eight tools for the bundled iOS Simulator. Its
+              <code>simulator_open</code> chooses an installed configuration and uses the same placement and undo
+              as <code>canvas_place</code>. The plugin still supplies the summary for <code>object_open</code>.
+              For work on a phone, fieldd checks the run’s desk grant and asks the window for the current local
+              binding. The internal <code>shell.surfaces.simulatorControl</code> call targets that object’s dedicated
+              live device. A user hold stops input and capture. Guest actions can affect apps and have no desk undo.
+              A screenshot shares the browser’s per-run storage and retention limits.
             </p>
             <div class="table-wrap">
               <table class="reference-table">
@@ -2772,6 +2780,14 @@
                   <tr><td><span class="route">browser_tab_close</span></td><td><p><code>pages</code></p></td><td><p><code>agent</code></p></td><td><p><code>object</code></p></td><td><p>EY-2</p></td><td><p>Closes one of the caller's own pages. A page the person handed goes back to them, as <span class="route">object_release</span> gives it back, and its pane stays open. One already closed answers <code>gone</code>.</p></td><td><span class="badge tone-built">Built</span><p>no gate row drives it as an agent calls it (corrected 2026-11-26): <a href="#pages-built">the note</a></p></td></tr>
                   <tr><td><span class="route">browser_eval</span></td><td><p><code>pages</code></p></td><td><p><code>agent</code></p></td><td><p><code>object</code></p></td><td><p>EY-2</p></td><td><p>Runs the caller's own script on a page and answers what it returns. On a page with the person's sign-ins it runs only under BU-3's grant. A handed page stays inside its site, or answers <code>off-site</code>.</p></td><td><span class="badge tone-built">Built</span><p>no gate row drives it as an agent calls it (corrected 2026-11-26): <a href="#pages-built">the note</a></p></td></tr>
                   <tr><td><span class="route">browser_close</span></td><td><p><code>pages</code></p></td><td><p><code>agent</code></p></td><td><p><code>self</code></p></td><td><p>EY-2</p></td><td><p>Ends the caller's browser session: its own pages close, and pages the person handed go back to them, their panes left open.</p></td><td><span class="badge tone-built">Built</span><p>no gate row drives it as an agent calls it (corrected 2026-11-26): <a href="#pages-built">the note</a></p></td></tr>
+                  <tr><td><span class="route">simulator_models</span></td><td><p><code>simulator</code></p></td><td><p><code>agent</code></p></td><td><p><code>device</code></p></td><td><p>OB-7</p></td><td><p>Check Xcode setup and list installed iOS runtimes and compatible iPhones.</p></td><td><span class="badge tone-built">Built</span></td></tr>
+                  <tr><td><span class="route">simulator_open</span></td><td><p><code>simulator</code></p></td><td><p><code>agent</code></p></td><td><p><code>device</code></p></td><td><p>OB-7</p></td><td><p>Place a dedicated iPhone through the desk and return its ref. The model and runtime must be compatible.</p></td><td><span class="badge tone-built">Built</span></td></tr>
+                  <tr><td><span class="route">simulator_status</span></td><td><p><code>simulator</code></p></td><td><p><code>agent</code></p></td><td><p><code>object</code></p></td><td><p>OB-7</p></td><td><p>Report the condition of a phone and whether it accepts input.</p></td><td><span class="badge tone-built">Built</span></td></tr>
+                  <tr><td><span class="route">simulator_screenshot</span></td><td><p><code>simulator</code></p></td><td><p><code>agent</code></p></td><td><p><code>object</code></p></td><td><p>OB-7</p></td><td><p>Save the display as a PNG in the run’s screenshot folder and link it in the answer.</p></td><td><span class="badge tone-built">Built</span></td></tr>
+                  <tr><td><span class="route">simulator_tap</span></td><td><p><code>simulator</code></p></td><td><p><code>agent</code></p></td><td><p><code>object</code></p></td><td><p>OB-7</p></td><td><p>Tap or press and hold at a position on the screen.</p></td><td><span class="badge tone-built">Built</span></td></tr>
+                  <tr><td><span class="route">simulator_swipe</span></td><td><p><code>simulator</code></p></td><td><p><code>agent</code></p></td><td><p><code>object</code></p></td><td><p>OB-7</p></td><td><p>Move one finger between two positions over a bounded duration.</p></td><td><span class="badge tone-built">Built</span></td></tr>
+                  <tr><td><span class="route">simulator_type</span></td><td><p><code>simulator</code></p></td><td><p><code>agent</code></p></td><td><p><code>object</code></p></td><td><p>OB-7</p></td><td><p>Send printable US keyboard characters to the focused field.</p></td><td><span class="badge tone-built">Built</span></td></tr>
+                  <tr><td><span class="route">simulator_press</span></td><td><p><code>simulator</code></p></td><td><p><code>agent</code></p></td><td><p><code>object</code></p></td><td><p>OB-7</p></td><td><p>Press Home, a navigation key or an editing key.</p></td><td><span class="badge tone-built">Built</span></td></tr>
                 </tbody>
               </table>
             </div>
