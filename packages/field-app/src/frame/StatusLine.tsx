@@ -39,6 +39,11 @@ export function StatusLineView({
           {notice.act.label}
         </button>
       )}
+      {notice.dismiss === undefined ? null : (
+        <button type="button" className="vf-status-line__act" onClick={notice.dismiss}>
+          Dismiss
+        </button>
+      )}
       {notice.detail === undefined ? null : (
         <span className="vf-status-line__detail">{notice.detail}</span>
       )}

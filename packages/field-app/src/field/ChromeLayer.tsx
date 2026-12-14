@@ -45,6 +45,7 @@ import { publishPluginPageDoor } from "../frame/plugin-page-door";
 import { FramePlugins } from "../frame/plugins/Plugins";
 import type { PluginsTab } from "../frame/plugins/plugins-model";
 import { StatusLine } from "../frame/StatusLine";
+import { useStorageNotice } from "../frame/storage-notice";
 import { runSystemControl } from "../frame/system-control-door";
 import { ViewFrame } from "../frame/ViewFrame";
 import { requestView, subscribeMenuZoom, useActiveView } from "../frame/view-state";
@@ -352,6 +353,7 @@ export function ChromeLayer({
   // frozen whole under the frost, and thaws if a refused switch hands it back.
   const switchCovering = isSwitchCovering(useSwitchState());
   useFrameFreeze(ce, switchCovering, "user-switch");
+  useStorageNotice(fieldd, desktopState, switchCovering, openSettings);
   useEffect(() => {
     if (docsOpen || showSettings) ce.ops.cancelActiveGestures();
   }, [docsOpen, showSettings, ce]);

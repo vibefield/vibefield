@@ -28,6 +28,8 @@ export interface StatusNotice {
   readonly detail?: string;
   /** The act at its end (a text button in primary ink); a notice with an act holds. */
   readonly act?: StatusAct;
+  /** An advisory can be dismissed. It yields to any held notice requiring action. */
+  readonly dismiss?: () => void;
   /** Stand until withdrawn rather than for the line's 2.4s (implied by `act`). */
   readonly hold?: boolean;
   /** One line, cut with an ellipsis at the line's width and never wrapped (an agent's notify). */
@@ -104,7 +106,7 @@ export function sayStatus(notice: StatusNotice): void {
   const standing = (n: StatusNotice): boolean => n.id === notice.id;
   if (passing?.id === notice.id || held.some(standing) || waiting.some(standing)) return;
   if (holds(notice)) {
-    held = [...held, notice];
+    held = notice.dismiss ? [notice, ...held] : [...held, notice];
     log(notice);
   } else if (passing === null) {
     pass(notice);

@@ -23,6 +23,7 @@ export interface ShellPresentationState {
     | "agents"
     /** HD-1 — the import sign's History Settings…: Settings → History */
     | "history"
+    | "storage"
     /** UM-3 (ruling 9) — Godview's profiles column: a popover's Sign in and
      * Agent Profiles… open Agent Profiles on that profile's page */
     | { readonly profile: string };
@@ -82,7 +83,8 @@ export function settingsOpening(target: ShellPresentationState["target"]): {
     target === "devices" ||
     target === "updates" ||
     target === "agents" ||
-    target === "history"
+    target === "history" ||
+    target === "storage"
   )
     return { page: target };
   if (typeof target === "object") {
