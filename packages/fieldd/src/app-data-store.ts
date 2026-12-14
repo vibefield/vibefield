@@ -59,6 +59,7 @@ export class AppDataStoreError extends Error {
 }
 
 export interface AppDataStoreOptions {
+  storage?: ReturnType<typeof import("./vault/adapters").storageFor>["appData"];
   /** `users/<fuid>/`: the documents live under its `docs/.app-data/`. */
   dataDir: string;
   /** DocumentService's `registerSystemDoc`: the host merges and the sync carries what is registered. */
@@ -99,9 +100,75 @@ export function rowBytes(fields: Record<string, unknown>): number {
   return Buffer.byteLength(JSON.stringify(fields), "utf8");
 }
 
+/** A managed document stages each local edit in the file's existing write
+ * queue. The registered document stays readable and can merge peer updates
+ * while the volume is busy. Only a successful save publishes the exact staged
+ * operations. Replaying an edit here would give it different dependencies
+ * if a peer merged during the write. */
+class ManagedAppDoc extends LoroDoc {
+  readonly #listeners = new Set<(bytes: Uint8Array) => void>();
+  #publishing = false;
+
+  get publishing() {
+    return this.#publishing;
+  }
+
+  // Loro reports an import to ordinary subscribers but skips local-update
+  // subscribers. The host needs this one durable local update for doc-sync.
+  override subscribeLocalUpdates(listener: (bytes: Uint8Array) => void): () => void {
+    const unsubscribe = super.subscribeLocalUpdates(listener);
+    this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+      unsubscribe();
+    };
+  }
+
+  async saveEdit(file: SystemDocFile, origin: string, edit: (doc: LoroDoc) => void) {
+    let update: Uint8Array | undefined;
+    await file.persistWith(() => {
+      const candidate = this.fork();
+      // This queue is the sole local writer. Keep the same peer and counter
+      // sequence across saves. The fork never reaches the host.
+      candidate.setPeerId(this.peerId);
+      const unsubscribe = candidate.subscribeLocalUpdates((bytes) => {
+        update = bytes;
+      });
+      try {
+        edit(candidate);
+        candidate.commit({ origin });
+        return candidate.export({ mode: "snapshot" });
+      } finally {
+        unsubscribe();
+        candidate.free();
+      }
+    });
+    if (update === undefined) return;
+    this.#publishing = true;
+    try {
+      this.import(update);
+    } finally {
+      this.#publishing = false;
+    }
+    for (const listener of this.#listeners) listener(update);
+  }
+}
+
+async function saveEdit(
+  doc: LoroDoc,
+  file: SystemDocFile,
+  origin: string,
+  edit: (doc: LoroDoc) => void,
+) {
+  if (doc instanceof ManagedAppDoc) return doc.saveEdit(file, origin, edit);
+  edit(doc);
+  doc.commit({ origin });
+  await file.persist();
+}
+
 /** One app's document. Writes are one commit each, durable before they answer. */
 export class AppDataDoc {
-  readonly doc = new LoroDoc();
+  readonly doc: LoroDoc;
   readonly #file: SystemDocFile;
   readonly #log: Logger;
   readonly #emit: (change: Omit<AppDataChange, "keyHash">) => void;
@@ -116,10 +183,13 @@ export class AppDataDoc {
     path: string,
     log: Logger,
     emit: (change: Omit<AppDataChange, "keyHash">) => void,
+    storage?: ReturnType<NonNullable<AppDataStoreOptions["storage"]>>,
   ) {
     this.#log = log;
     this.#emit = emit;
+    this.doc = storage ? new ManagedAppDoc() : new LoroDoc();
     this.#file = new SystemDocFile({
+      ...(storage ? { storage } : {}),
       path,
       snapshot: () => this.doc.export({ mode: "snapshot" }),
       logger: log,
@@ -187,11 +257,12 @@ export class AppDataDoc {
     by: string,
     at: string,
   ): Promise<StoredRow> {
-    const row = this.#root(collection).setContainer(id, new LoroMap());
-    for (const [name, value] of Object.entries(fields)) row.set(name, value as never);
-    row.set(BY, by);
-    row.set(AT, at);
-    await this.#commit(by);
+    await this.#commit(by, (doc) => {
+      const row = doc.getMap(ROW_ROOT + collection).setContainer(id, new LoroMap());
+      for (const [name, value] of Object.entries(fields)) row.set(name, value as never);
+      row.set(BY, by);
+      row.set(AT, at);
+    });
     this.#count(collection, id, fields);
     this.#emit({ collection, op: "put", id, origin: "local" });
     return { id, by, at, fields: { ...fields } };
@@ -204,13 +275,15 @@ export class AppDataDoc {
     patch: Record<string, unknown>,
     by: string,
   ): Promise<StoredRow | undefined> {
-    const value = this.#root(collection).get(id);
-    if (!(value instanceof LoroMap)) return undefined;
-    for (const [name, field] of Object.entries(patch)) {
-      if (field === null) value.delete(name);
-      else value.set(name, field as never);
-    }
-    await this.#commit(by);
+    if (!(this.#root(collection).get(id) instanceof LoroMap)) return undefined;
+    await this.#commit(by, (doc) => {
+      const value = doc.getMap(ROW_ROOT + collection).get(id);
+      if (!(value instanceof LoroMap)) return;
+      for (const [name, field] of Object.entries(patch)) {
+        if (field === null) value.delete(name);
+        else value.set(name, field as never);
+      }
+    });
     const row = this.get(collection, id);
     if (row !== undefined) this.#count(collection, id, row.fields);
     this.#emit({ collection, op: "put", id, origin: "local" });
@@ -218,10 +291,8 @@ export class AppDataDoc {
   }
 
   async remove(collection: string, id: string, by: string): Promise<boolean> {
-    const root = this.#root(collection);
-    if (root.get(id) === undefined) return false;
-    root.delete(id);
-    await this.#commit(by);
+    if (this.#root(collection).get(id) === undefined) return false;
+    await this.#commit(by, (doc) => doc.getMap(ROW_ROOT + collection).delete(id));
     this.#uncount(collection, id);
     this.#emit({ collection, op: "delete", id, origin: "local" });
     return true;
@@ -250,10 +321,10 @@ export class AppDataDoc {
     return { id, by, at, fields };
   }
 
-  async #commit(by: string): Promise<void> {
-    this.doc.commit({ origin: `app-data:${by}` });
+  async #commit(by: string, edit: (doc: LoroDoc) => void): Promise<void> {
+    if (this.#disposed) throw new AppDataStoreError("not-mounted", "The app document is closed");
     try {
-      await this.#file.persist();
+      await saveEdit(this.doc, this.#file, `app-data:${by}`, edit);
     } catch (error) {
       throw new AppDataStoreError(
         "storage",
@@ -277,7 +348,7 @@ export class AppDataDoc {
 
   /** A merge from another Mac: which rows it moved, counted and told (Loro delivers an import's events as it lands). */
   #onEvents(batch: LoroEventBatch): void {
-    if (batch.by !== "import") return;
+    if (batch.by !== "import" || (this.doc instanceof ManagedAppDoc && this.doc.publishing)) return;
     const moved = new Set<string>();
     for (const event of batch.events) {
       const [root, rowId] = event.path;
@@ -303,7 +374,8 @@ export class AppDataDoc {
 export class AppDataStore extends EventEmitter {
   readonly #opts: AppDataStoreOptions;
   readonly #log: Logger;
-  readonly #root: string;
+  #root: string;
+  #storage: ReturnType<NonNullable<AppDataStoreOptions["storage"]>> | undefined;
   readonly #maxApps: number;
   #account: string | null = null;
   #index: { doc: LoroDoc; file: SystemDocFile; docId: string; unregister: () => void } | null =
@@ -332,9 +404,12 @@ export class AppDataStore extends EventEmitter {
     return this.#serial(async () => {
       if (this.#account === account) return;
       await this.#unmountNow();
+      this.#storage = this.#opts.storage?.(account);
+      if (this.#storage) this.#root = this.#storage.root;
       const docId = appDataDocId("index", account);
-      const doc = new LoroDoc();
+      const doc = this.#storage ? new ManagedAppDoc() : new LoroDoc();
       const file = new SystemDocFile({
+        ...(this.#storage ? { storage: this.#storage } : {}),
         path: join(this.#root, `${docId}.loro`),
         snapshot: () => doc.export({ mode: "snapshot" }),
         logger: this.#log,
@@ -396,10 +471,11 @@ export class AppDataStore extends EventEmitter {
         if (apps.size >= this.#maxApps) {
           throw new AppDataStoreError("apps", `this account holds ${this.#maxApps} apps' data`);
         }
-        apps.set(keyHash, (this.#opts.now ?? Date.now)());
-        index.doc.commit({ origin: "app-data:index" });
+        const started = (this.#opts.now ?? Date.now)();
         try {
-          await index.file.persist();
+          await saveEdit(index.doc, index.file, "app-data:index", (doc) => {
+            doc.getMap(INDEX_APPS).set(keyHash, started);
+          });
         } catch (error) {
           throw new AppDataStoreError(
             "storage",
@@ -475,6 +551,7 @@ export class AppDataStore extends EventEmitter {
         join(this.#root, `${docId}.loro`),
         this.#log,
         (change) => this.emit("change", { ...change, keyHash } satisfies AppDataChange),
+        this.#storage,
       );
       await doc.load();
       const unregister = this.#opts.register(docId, "App data", doc.doc, doc.hostOwner());

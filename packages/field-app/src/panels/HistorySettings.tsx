@@ -30,7 +30,7 @@ import {
 } from "./history-settings-model";
 import { type HistoryKept, useHistoryKept } from "./history-space";
 import { SettingsAsk } from "./SettingsAsk";
-import { SettingsSection } from "./settings-ui";
+import { SettingsRow, SettingsSection } from "./settings-ui";
 
 // SETTINGS → HISTORY (track AO, AO-3; AO-D9; HD-1, HD-7; rewritten for track HR, HR-V3 and HR-V4 on 2026-11-27:
 // HR-D8, HR-D14, HR-D15, HR-D17, HR-D24, HR-D25 ruled 2026-11-26; DESIGN.md §8 "Settings → History"). The
@@ -184,6 +184,21 @@ export function HistorySettingsView({
           </UiButton>
         }
       >
+        {model.vault !== null && (
+          <SettingsRow
+            title={HISTORY_SETTINGS_WORDS.vault}
+            marks={{ "data-vault-space": model.vault.low ? "low" : "normal" }}
+            description={
+              model.vault.low ? (
+                <span className="vf-history-settings-error" role="status">
+                  {HISTORY_SETTINGS_WORDS.vaultLow}
+                </span>
+              ) : undefined
+            }
+          >
+            <span className="vf-history-settings-note">{model.vault.summary}</span>
+          </SettingsRow>
+        )}
         {looking ? (
           <p className="vf-history-settings-note">{HISTORY_WORDS.looking}</p>
         ) : model.thisMac.kind === "unavailable" ? (

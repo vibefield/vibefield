@@ -60,6 +60,10 @@ export const AppVersion = z
   .object({
     version: AppVersionNumber,
     digest: Blake3Hex,
+    staticIndexSha256: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional(),
     files: z.number().int().nonnegative(),
     bytes: z.number().int().nonnegative(),
     publishedAt: z.number().int().nonnegative(),

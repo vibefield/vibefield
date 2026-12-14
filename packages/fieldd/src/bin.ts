@@ -294,8 +294,11 @@ async function main(): Promise<void> {
   }
   booting = false;
 
+  const { attachStorage } = await import("./vault/adapters");
+  const attachment = attachStorage(dataDir);
   const config: FielddConfig = {
     dataDir,
+    ...(attachment ? { storage: attachment.storage } : {}),
     ...(vibefieldRoot !== undefined ? { vibefieldRoot } : {}),
     logRoot,
     // UA-D12 — ephemeral by default; env pins a port only when a harness
@@ -334,7 +337,12 @@ async function main(): Promise<void> {
 
   const shutdown = () => {
     void exitAfterStop(
-      () => daemon.stop(),
+      async () => {
+        // A fatal exit can leave Rosetta alive. Leave the fence in place
+        // until all writers have confirmed a clean stop.
+        await daemon.stop();
+        attachment?.vault.close();
+      },
       (code) => process.exit(code),
     );
   };

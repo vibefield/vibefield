@@ -1,0 +1,233 @@
+import type { SpawnOptions, spawn } from "node:child_process";
+import { EventEmitter } from "node:events";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PassThrough } from "node:stream";
+import { PROTOCOL_VERSION } from "@vibefield/rosetta-protocol/protocol-version";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { RosettadSupervisor } from "../src/rosettad-supervisor";
+
+const cleanup: Array<() => Promise<void>> = [];
+afterEach(async () => {
+  for (const stop of cleanup.splice(0)) await stop();
+});
+
+type Mode = "ok" | "no-ack" | "unsupported" | "mismatch" | "detach" | "detach-before-rebuild";
+
+function fixture(mode: Mode = "ok", managed = true) {
+  const root = mkdtempSync(join(tmpdir(), "rosettad-storage-"));
+  const data = join(root, "vault", "data");
+  const scratchRoot = join(root, "vault", "work", "history");
+  const profile = join(root, "profile");
+  const tokenFile = join(profile, "auth", "token");
+  const grantKeyFile = join(profile, "auth", "key");
+  mkdirSync(data, { recursive: true });
+  mkdirSync(scratchRoot, { recursive: true });
+  let attached = true;
+  const launches: Array<{ args: readonly string[]; env: SpawnOptions["env"] }> = [];
+  const spawnProcess = ((_bin: string, args: readonly string[], options: SpawnOptions) => {
+    launches.push({ args, env: options.env });
+    const first = launches.length === 1;
+    const stdout = new PassThrough();
+    const stderr = new PassThrough();
+    const child = Object.assign(new EventEmitter(), {
+      pid: 7654,
+      exitCode: null as number | null,
+      signalCode: null,
+      stdout,
+      stderr,
+      kill: () => {
+        queueMicrotask(() => exit(0));
+        return true;
+      },
+    });
+    function exit(code: number) {
+      if (child.exitCode !== null) return;
+      child.exitCode = code;
+      stdout.end();
+      stderr.end();
+      child.emit("exit", code, null);
+      child.emit("close", code, null);
+    }
+    setImmediate(() => {
+      if (args[0] === "rebuild") return exit(0);
+      if (mode === "unsupported") {
+        stderr.write("rosettad: unknown flag --scratch-root\n");
+        return exit(1);
+      }
+      if (first && (mode === "mismatch" || mode === "detach-before-rebuild")) {
+        if (mode === "detach-before-rebuild") attached = false;
+        stderr.write("rosettad: projection schema version 24 does not match 27\n");
+        return exit(1);
+      }
+      if (mode === "detach") attached = false;
+      const ready = {
+        event: "ready",
+        protocol_version: PROTOCOL_VERSION,
+        origin: "http://127.0.0.1:11211",
+        auth: { bearer: true, grants: true },
+        ...(mode === "no-ack" ? {} : { capture_scratch: 1 }),
+      };
+      stdout.write(`${JSON.stringify(ready)}\n`);
+    });
+    return child;
+  }) as unknown as typeof spawn;
+  const supervisor = new RosettadSupervisor({
+    bin: "rosettad",
+    dbPath: join(data, "rosetta.db"),
+    ...(managed
+      ? {
+          scratchRoot,
+          checkStorage: () => {
+            if (!attached) throw new Error("attachment lost");
+          },
+        }
+      : {}),
+    expectedProtocolVersion: PROTOCOL_VERSION,
+    announceDir: join(profile, "daemons"),
+    tokenFile,
+    grantKeyFile,
+    spawnProcess,
+    timings: { STARTUP_TIMEOUT_MS: 20_000 },
+  });
+  cleanup.push(async () => {
+    await supervisor.stop();
+    rmSync(root, { recursive: true, force: true });
+  });
+  return { supervisor, launches, data, scratchRoot, tokenFile, grantKeyFile };
+}
+
+describe("managed History child storage", () => {
+  it("binds serve, the schema rebuild and its new generation to the original scratch root", async () => {
+    const { supervisor, launches, scratchRoot } = fixture("mismatch");
+    await supervisor.start();
+    await vi.waitFor(() => expect(supervisor.state().phase).toBe("ready"), { timeout: 10_000 });
+    expect(launches.map(({ args }) => args[0])).toEqual(["serve", "rebuild", "serve"]);
+    for (const { args, env } of launches) {
+      expect(args).toContain("--scratch-root");
+      expect(args[args.indexOf("--scratch-root") + 1]).toBe(scratchRoot);
+      expect(env).toMatchObject({
+        TMPDIR: scratchRoot,
+        TMP: scratchRoot,
+        TEMP: scratchRoot,
+        SQLITE_TMPDIR: scratchRoot,
+      });
+      expect(process.env.TMPDIR).not.toBe(scratchRoot);
+    }
+  });
+
+  it.each(["no-ack", "unsupported", "detach", "detach-before-rebuild"] as const)(
+    "fails closed without credentials or a retry on %s",
+    async (mode) => {
+      const { supervisor, launches, tokenFile, grantKeyFile } = fixture(mode);
+      expect(await supervisor.start()).toBeNull();
+      await vi.waitFor(() => expect(supervisor.state().phase).toBe("failed"), { timeout: 10_000 });
+      expect(supervisor.state().origin).toBeNull();
+      expect(supervisor.credentials()).toBeNull();
+      await supervisor.stop();
+      expect(launches).toHaveLength(1);
+      expect(existsSync(tokenFile)).toBe(false);
+      expect(existsSync(grantKeyFile)).toBe(false);
+    },
+  );
+
+  it.each(["data", "scratchRoot"] as const)("never recreates a missing managed %s", async (key) => {
+    const rig = fixture();
+    rmSync(rig[key], { recursive: true });
+    expect(await rig.supervisor.start()).toBeNull();
+    expect(rig.supervisor.state().phase).toBe("failed");
+    expect(rig.launches).toHaveLength(0);
+    expect(existsSync(rig[key])).toBe(false);
+  });
+
+  it("checks the attachment again before a clear while the child is down", async () => {
+    const { supervisor, launches, scratchRoot } = fixture();
+    expect(await supervisor.start()).toBe("http://127.0.0.1:11211");
+    rmSync(scratchRoot, { recursive: true });
+    const clear = vi.fn();
+    await expect(supervisor.restartAround(clear, "clearing")).rejects.toThrow();
+    expect(clear).not.toHaveBeenCalled();
+    expect(launches).toHaveLength(1);
+    expect(supervisor.state().phase).toBe("failed");
+    expect(existsSync(scratchRoot)).toBe(false);
+  });
+
+  it("continues to support legacy daemons and creates the legacy data directory", async () => {
+    const { supervisor, launches, data } = fixture("no-ack", false);
+    rmSync(data, { recursive: true });
+    expect(await supervisor.start()).toBe("http://127.0.0.1:11211");
+    expect(existsSync(data)).toBe(true);
+    expect(launches[0]?.args).not.toContain("--scratch-root");
+  });
+});
+
+// The released standalone rosettad may predate managed capture. This opt-in
+// runs against the matching sibling build without changing the release pin.
+const managedBin = process.env["FIELDD_MANAGED_ROSETTAD_BIN"];
+it.skipIf(!managedBin)(
+  "serves a managed family and fences a detached restart with the real rosettad",
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), "rosettad-vault-real-"));
+    const profile = join(root, "profile");
+    const data = join(root, "attachment", "data");
+    const scratchRoot = join(root, "attachment", "work", "history");
+    const exportRoot = join(root, "attachment", "work", "export");
+    const home = join(root, "empty-home");
+    for (const directory of [profile, data, scratchRoot, exportRoot, home]) {
+      mkdirSync(directory, { recursive: true, mode: 0o700 });
+    }
+    const enrollFile = join(profile, "enrollment.json");
+    const names = ["profile-work", "sparks"];
+    writeFileSync(
+      enrollFile,
+      JSON.stringify({
+        format: 2,
+        stores: names.map((name) => ({ name, sources: [] })),
+      }),
+    );
+    let attached = true;
+    const supervisor = new RosettadSupervisor({
+      bin: managedBin as string,
+      home,
+      dbPath: join(data, "rosetta.db"),
+      scratchRoot,
+      exportRoot,
+      checkStorage() {
+        if (!attached) throw new Error("attachment lost");
+      },
+      expectedProtocolVersion: PROTOCOL_VERSION,
+      enrollFile,
+      announceDir: join(profile, "daemons"),
+      tokenFile: join(profile, "auth", "token"),
+      grantKeyFile: join(profile, "auth", "key"),
+      timings: { STARTUP_TIMEOUT_MS: 30_000 },
+    });
+    cleanup.push(async () => {
+      await supervisor.stop();
+      rmSync(root, { recursive: true, force: true });
+    });
+    const origin = await supervisor.start();
+    expect(origin ?? "", supervisor.state().detail ?? "").toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+    const response = await fetch(`${origin}/api/stores`, {
+      headers: { authorization: supervisor.credentials()?.authorization ?? "" },
+    });
+    expect(response.status).toBe(200);
+    const { stores } = (await response.json()) as { stores: Array<{ name: string }> };
+    expect(stores.map((store) => store.name).sort()).toEqual(names);
+    await vi.waitFor(
+      () => {
+        for (const name of names) {
+          expect(existsSync(join(data, "rosetta.db.stores", name, "store.db"))).toBe(true);
+        }
+      },
+      { timeout: 15_000 },
+    );
+    expect(existsSync(join(profile, "rosetta.db.stores"))).toBe(false);
+    attached = false;
+    expect(await supervisor.requestRestart()).toBeNull();
+    expect(supervisor.state().phase).toBe("failed");
+    expect(supervisor.credentials()).toBeNull();
+  },
+  60_000,
+);

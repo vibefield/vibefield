@@ -153,7 +153,6 @@ done
                     "http://127.0.0.1:{}",
                     http.local_addr().unwrap().port()
                 )),
-                dir: None,
                 fallback: None,
                 strip_prefix: false,
                 allow: vec![],
@@ -161,6 +160,7 @@ done
                 // truffle #254's per-route and per-serve `headers` stay empty until DR-1 (B)
                 // asks, as production's literals name them (mgmt/mesh.rs `parse_cell_routes`).
                 headers: vec![],
+                ..serde_json::from_value(serde_json::json!({"prefix": "/"})).unwrap()
             }],
             accept_app_capabilities: vec![],
             headers: vec![],

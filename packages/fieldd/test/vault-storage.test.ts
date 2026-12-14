@@ -1,0 +1,194 @@
+import {
+  existsSync,
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, expect, it } from "vitest";
+import { measureTree, Vault } from "../src/vault/storage";
+
+const fixtures: string[] = [];
+function fixture() {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "vf-storage-")));
+  fixtures.push(home);
+  const profile = join(home, "profile");
+  const root = join(home, "vault");
+  mkdirSync(profile);
+  return { profile, root, home };
+}
+afterEach(() => {
+  for (const home of fixtures.splice(0)) rmSync(home, { recursive: true, force: true });
+});
+const datasets = [
+  { kind: "test", subject: "first" },
+  { kind: "test", subject: "second" },
+];
+
+it("keeps independent instances, reserves across datasets, fences old handles and persists account identity", async () => {
+  const { root, profile } = fixture();
+  expect(Vault.attach(profile)).toBeUndefined();
+  await Vault.create(profile, root, datasets, async () => {});
+  const first = Vault.attach(profile)!;
+  expect(() => Vault.attach(profile)).toThrow();
+  const a = first.dataset("test", "first");
+  const b = first.dataset("test", "second");
+  expect(a.data).not.toEqual(b.data);
+  const c = first.dataset("records", "private-account", true);
+  expect(c.data).not.toContain("private-account");
+  const release = first.reserve(12345);
+  expect(first.space().reserved).toBe(12345);
+  expect(() => first.reserve(Number.MAX_SAFE_INTEGER)).toThrow();
+  expect(() => first.close()).toThrow();
+  release();
+  release();
+  expect(first.space().reserved).toBe(0);
+  expect((await first.inventory()).datasets).toHaveLength(3);
+  first.close();
+  expect(a.check).toThrow();
+  const again = Vault.attach(profile)!;
+  expect(again.dataset("records", "private-account").id).toBe(c.id);
+  again.close();
+});
+
+it("does not provision on read, including a lost volume or deleted dataset", async () => {
+  const { root, profile } = fixture();
+  await Vault.create(profile, root, datasets, async () => {});
+  const held = Vault.attach(profile)!;
+  const data = held.dataset("test", "first").data;
+  held.close();
+  renameSync(root, root + ".offline");
+  expect(() => Vault.attach(profile)).toThrow();
+  expect(existsSync(root)).toBe(false);
+  mkdirSync(root);
+  expect(() => Vault.attach(profile)).toThrow();
+  rmSync(root, { recursive: true });
+  renameSync(root + ".offline", root);
+  rmSync(data, { recursive: true });
+  expect(() => Vault.attach(profile)).toThrow();
+  expect(existsSync(data)).toBe(false);
+});
+
+it("leaves failed initialization unbound and refuses overlapping paths", async () => {
+  const { root, profile } = fixture();
+  await expect(
+    Vault.create(profile, join(profile, "nested"), datasets, async () => {}),
+  ).rejects.toThrow();
+  await expect(
+    Vault.create(profile, root, datasets, async () => {
+      throw new Error("preparation");
+    }),
+  ).rejects.toThrow("preparation");
+  expect(Vault.attach(profile)).toBeUndefined();
+  await expect(Vault.create(profile, root, datasets, async () => {})).rejects.toThrow();
+});
+
+it("counts physical hardlinks once and never traverses a directory link", async () => {
+  const { root, profile } = fixture();
+  mkdirSync(root);
+  writeFileSync(join(root, "a"), Buffer.alloc(1048576, 9));
+  const before = await measureTree(root);
+  linkSync(join(root, "a"), join(root, "b"));
+  const after = await measureTree(root);
+  expect(after.logical).toBe(2097152);
+  expect(after.allocated).toBeLessThan(before.allocated + 65536);
+  symlinkSync(profile, join(root, "escape"), "junction");
+  await expect(measureTree(root)).rejects.toThrow();
+});
+
+it("changes the binding only after a verified offline move and preserves hardlinks", async () => {
+  const { home, profile, root } = fixture();
+  await Vault.create(profile, root, datasets, async () => {});
+  const vault = Vault.attach(profile)!;
+  const current = vault.dataset("test", "first");
+  writeFileSync(join(current.data, "body"), "hello");
+  linkSync(join(current.data, "body"), join(current.data, "alias"));
+  const destination = join(home, "moved");
+  const done = vault.reserve(1);
+  await expect(vault.moveOffline(destination)).rejects.toThrow();
+  done();
+  await vault.moveOffline(destination);
+  expect(current.check).toThrow();
+  expect(existsSync(join(current.data, "body"))).toBe(true);
+  const reopened = Vault.attach(profile)!;
+  expect(reopened.root).toBe(destination);
+  const copy = reopened.dataset("test", "first");
+  const { readFileSync, statSync } = await import("node:fs");
+  expect(statSync(join(copy.data, "body")).nlink).toBe(2);
+  expect(readFileSync(join(copy.data, "alias"), "utf8")).toBe("hello");
+  reopened.close();
+});
+
+it("keeps a previous vault usable when relocation encounters an unsupported entry", async () => {
+  const { home, profile, root } = fixture();
+  await Vault.create(profile, root, datasets, async () => {});
+  const old = Vault.attach(profile)!;
+  symlinkSync(profile, join(old.dataset("test", "first").data, "link"), "junction");
+  await expect(old.moveOffline(join(home, "failed"))).rejects.toThrow();
+  old.close();
+  const current = Vault.attach(profile)!;
+  expect(current.root).toBe(root);
+  current.close();
+});
+
+it("separates Loro records by account, reopens after a move and keeps the control profile small", async () => {
+  const { AppDataStore } = await import("../src/app-data-store");
+  const { initializeStorage, storageFor } = await import("../src/vault/adapters");
+  const { home, root, profile } = fixture();
+  await initializeStorage(profile, root);
+  const current = Vault.attach(profile)!;
+  const config = storageFor(current);
+  const store = new AppDataStore({
+    dataDir: profile,
+    storage: config.appData,
+    register: () => () => {},
+  });
+  const account = "login:alice@example.net";
+  await store.mount(account);
+  const app = await store.open("trip");
+  await app.add(
+    "trips",
+    "01JDQ8W3Z5K9V2M4N6P8R0T2X4",
+    { city: "Osaka" },
+    "alice",
+    "2026-12-03T23:40:11.204Z",
+  );
+  await store.mount("login:bob@example.net");
+  expect(store.find("trip")).toBeUndefined();
+  expect(existsSync(join(profile, "docs", ".app-data"))).toBe(false);
+  await store.dispose();
+  expect((await current.inventory()).datasets.filter((d) => d.kind === "app-data")).toHaveLength(2);
+  expect(current.space().reserved).toBe(0);
+  await current.moveOffline(join(home, "another"));
+  const after = Vault.attach(profile)!;
+  const restored = new AppDataStore({
+    dataDir: profile,
+    storage: storageFor(after).appData,
+    register: () => () => {},
+  });
+  await restored.mount(account);
+  expect(restored.find("trip")?.list("trips")[0]?.fields).toEqual({ city: "Osaka" });
+  await restored.dispose();
+  after.close();
+}, 120000);
+
+it("releases the writer fence when a required owner directory is missing before boot", async () => {
+  const { attachStorage, initializeStorage } = await import("../src/vault/adapters");
+  const { profile, root } = fixture();
+  expect(attachStorage(profile)).toBeUndefined();
+  await initializeStorage(profile, root);
+  const first = attachStorage(profile)!;
+  const scratch = first.storage.history.scratchRoot;
+  first.vault.close();
+  renameSync(scratch, scratch + ".missing");
+  expect(() => attachStorage(profile)).toThrow();
+  expect(existsSync(scratch)).toBe(false);
+  renameSync(scratch + ".missing", scratch);
+  attachStorage(profile)!.vault.close();
+});

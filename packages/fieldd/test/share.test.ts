@@ -87,6 +87,7 @@ async function fieldd(
       A,
       {
         folder: "/kept/a/v1",
+        staticIndexSha256: "a".repeat(64),
         fallback: "/index.html",
         headers: [{ name: "Referrer-Policy", value: "no-referrer" }],
       },
@@ -185,6 +186,7 @@ describe("PB-2 — one public door, a secret path per share", () => {
         {
           prefix: `/s/${KEYS[0]}`,
           dir: "/kept/a/v1",
+          staticIndexSha256: "a".repeat(64),
           fallback: "/index.html",
           headers: [{ name: "Referrer-Policy", value: "no-referrer" }],
         },

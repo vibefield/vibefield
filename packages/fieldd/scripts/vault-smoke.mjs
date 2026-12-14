@@ -1,0 +1,163 @@
+// Cross-repository smoke test for a built CLI, Files worker, verified Mille
+// addon and Truffle's Go test binary. All payloads live under one temporary root.
+import { strict as assert } from "node:assert";
+import { execFileSync, fork } from "node:child_process";
+import { createHash } from "node:crypto";
+import { once } from "node:events";
+import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { isAbsolute, join, relative } from "node:path";
+import { brotliDecompressSync } from "node:zlib";
+
+const [bundle, addon, sidecarTest] = process.argv.slice(2);
+if (![bundle, addon, sidecarTest].every((path) => path && isAbsolute(path)))
+  throw new Error(
+    "Expected absolute paths to the bundle directory, Mille addon and Truffle test binary",
+  );
+
+const root = await mkdtemp(join(await realpath(tmpdir()), "vf-vault-smoke-"));
+const profile = join(root, "profile");
+const vault = join(root, "vault");
+const source = join(root, "dist");
+function cli(...args) {
+  return JSON.parse(
+    execFileSync(process.execPath, [join(bundle, "vault.cjs"), ...args], {
+      encoding: "utf8",
+      timeout: 60000,
+    }),
+  );
+}
+
+async function publish(repository) {
+  const worker = fork(join(bundle, "files-host.cjs"), [], {
+    stdio: ["ignore", "inherit", "inherit", "ipc"],
+  });
+  const stopped = once(worker, "exit");
+  const timeout = setTimeout(() => worker.kill(), 60000);
+  try {
+    async function send(msg) {
+      const pending = once(worker, "message");
+      worker.send(msg);
+      const [reply] = await Promise.race([
+        pending,
+        stopped.then(() => {
+          throw Error("Files worker exited before replying");
+        }),
+      ]);
+      if (reply.t === "fatal" || reply.ok === false) throw Error(JSON.stringify(reply));
+      return reply;
+    }
+    const ready = await send({ t: "init", milleNative: addon });
+    assert.equal(ready.t, "ready");
+    const args = {
+      root: join(repository.root, "releases"),
+      source,
+      vaultRoot: vault,
+      artifactId: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      repository,
+    };
+    const { value } = await send({ t: "req", id: 1, op: "keepVersion", args });
+    assert.equal(value.ok, true);
+    assert.equal(value.existed, false);
+    const again = await send({ t: "req", id: 2, op: "keepVersion", args });
+    assert.equal(again.value.existed, true);
+    assert.equal(again.value.digest, value.digest);
+    return value;
+  } finally {
+    if (worker.connected) worker.send({ t: "shutdown" });
+    try {
+      await stopped;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+}
+
+try {
+  await mkdir(profile);
+  await mkdir(source);
+  const html =
+    "<!doctype html><html><title>Compressed</title>" +
+    "<p>compressed static content</p>".repeat(12000) +
+    "</html>";
+  await writeFile(join(source, "index.html"), html);
+  await writeFile(join(source, "tiny.txt"), "tiny");
+  assert.equal(cli("inventory", profile).totals.files, 0);
+  cli("init-indexed", profile, vault, addon);
+  const id = cli("status", profile).datasets.find((x) => x.kind === "publications").id;
+  const value = await publish({
+    root: join(vault, "datasets", id, "data"),
+    device: "vf-publish-" + id,
+  });
+  const moved = join(root, "moved");
+  assert.equal(cli("move", profile, moved).previousRetained, vault);
+  assert.equal(cli("status", profile).root, moved);
+  const folder = join(moved, relative(vault, value.folder));
+  const index = await readFile(join(folder, ".vf-index.json"));
+  assert.equal(createHash("sha256").update(index).digest("hex"), value.staticIndexSha256);
+  const entry = JSON.parse(index).files.find((x) => x.path === "index.html");
+  assert.equal(entry.encoding, "br");
+  assert.equal(
+    brotliDecompressSync(
+      await readFile(join(folder, ".vf-objects", entry.storedSha256)),
+    ).toString(),
+    html,
+  );
+  // Direct worker requests do not go through PublishService. A completed
+  // view without a committed private record must be protected and reported.
+  assert.equal(cli("plan-gc", profile, addon).audit.unregistered.length, 1);
+  assert.throws(() => cli("gc", profile, addon), /Unregistered releases/);
+  const registry = join(profile, "registries");
+  await mkdir(registry);
+  const app = {
+    artifactId: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    title: "Smoke",
+    origin: { by: "person", profiles: [] },
+    current: 1,
+    next: 2,
+    network: [],
+    createdAt: 1,
+    updatedAt: 1,
+    versions: [
+      {
+        version: 1,
+        digest: value.digest,
+        staticIndexSha256: value.staticIndexSha256,
+        files: value.files,
+        bytes: value.bytes,
+        publishedAt: 1,
+        by: "person",
+      },
+    ],
+  };
+  await writeFile(
+    join(registry, "field.published-apps.v1.json"),
+    JSON.stringify({ v: 1, apps: [app] }),
+  );
+  const plan = cli("plan-gc", profile, addon);
+  assert.deepEqual(plan.audit, { registered: 1, unregistered: [] });
+  assert.equal(plan.retained, 2);
+  assert.deepEqual(cli("gc", profile, addon).removed, []);
+  const result = execFileSync(
+    sidecarTest,
+    ["-test.run", "^TestStaticIndexPublisherFixture$", "-test.v"],
+    { env: { ...process.env, VF_STATIC_FIXTURE: folder }, encoding: "utf8", timeout: 60000 },
+  );
+  assert.match(result, /--- PASS: TestStaticIndexPublisherFixture /);
+  // A copied view can have the correct bytes even after its GC pin is lost.
+  const object = join(folder, ".vf-objects", entry.storedSha256);
+  await rm(object);
+  await copyFile(join(value.folder, ".vf-objects", entry.storedSha256), object);
+  assert.throws(() => cli("gc", profile, addon), /lost its object link/);
+  process.stdout.write(
+    JSON.stringify({
+      raw: entry.rawSize,
+      stored: entry.storedSize,
+      index: value.staticIndexSha256,
+      plan,
+      https: "passed",
+    }) + "\n",
+  );
+} finally {
+  await rm(root, { recursive: true, force: true });
+}

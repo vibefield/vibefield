@@ -1,6 +1,6 @@
 // PB-1 (track PB, Publish and Share; PB-D2 (a) a built folder kept as a version, PB-D3 (a) an agent publishes and never
 // shares; ruled 2026-11-26) — the published apps of this desktop. An agent names a BUILT folder; the files worker checks
-// it and copies it once (workspace/host/keep-version.ts, EL2: this process opens no file in it); this service keeps
+// it and keeps a snapshot in the Files worker. Managed releases can link verified Mille objects. This service keeps
 // the app's record (its versions, the one on show, who published it) and asks the artifact service to serve the
 // version on show as a folder artifact under the app's policy headers (`ArtifactService.publishKept`). So the app opens
 // after its project folder is gone, keeps its address for life, and every earlier version can be shown again.
@@ -22,6 +22,7 @@ import { createHash } from "node:crypto";
 import {
   closeSync,
   fsyncSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readdirSync,
@@ -119,6 +120,7 @@ export interface PublishArtifacts {
 export interface PublishServiceOptions {
   /** the user root */
   dataDir: string;
+  storage?: ReturnType<typeof import("./vault/adapters").storageFor>["publications"];
   files: PublishFiles;
   artifacts: PublishArtifacts;
   /** whether this desktop has a linked login: nothing serves a published app without one */
@@ -146,6 +148,7 @@ export function publishedPageId(artifactId: string): string {
 export interface PublishedServe {
   artifactId: string;
   folder: string;
+  staticIndexSha256?: string;
   fallback?: "/index.html";
   headers: ServeHeader[];
 }
@@ -341,13 +344,17 @@ export class PublishService {
     this.#opts = opts;
     this.#logger = (opts.logger ?? createNoopLogger()).child({ component: "publish" });
     this.#now = opts.now ?? Date.now;
-    this.#root = join(opts.dataDir, ...LAYOUT.ARTIFACT_PUBLISHED_DIR);
+    this.#root = opts.storage?.releases ?? join(opts.dataDir, ...LAYOUT.ARTIFACT_PUBLISHED_DIR);
     this.#registryPath = join(opts.dataDir, ...LAYOUT.REGISTRIES_DIR, PUBLISHED_APP_REGISTRY_FILE);
     this.#load();
   }
 
   /** The published root, made 0700 when it is not there (the files worker makes nothing above an app's folder). */
   root(): string {
+    if (this.#opts.storage) {
+      this.#opts.storage.check();
+      return this.#root;
+    }
     mkdirSync(this.#root, { recursive: true, mode: 0o700 });
     return this.#root;
   }
@@ -546,8 +553,7 @@ export class PublishService {
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     });
-    this.#links.set(page.artifactId, page);
-    this.#write();
+    this.#commit({ links: new Map(this.#links).set(page.artifactId, page) });
     this.#opts.artifacts.setLinks(this.#linkRows());
     this.#tell(page.artifactId);
     return {
@@ -637,13 +643,29 @@ export class PublishService {
         },
       );
     const artifactId = app?.artifactId ?? (this.#opts.mintId ?? ulid)();
+    const grant = this.#opts.storage?.reserve(first.bytes * 3 + first.files * 16384 + 65536);
     const kept = await this.#keep({
       source: params.source,
       artifactId,
+      ...(this.#opts.storage
+        ? {
+            maxBytes: first.bytes,
+            maxFiles: first.files,
+            previewManifest: JSON.stringify(first.manifest) ?? "",
+          }
+        : {}),
       ...(single ? { single: true } : {}),
-    });
+    }).finally(() => grant?.());
     if (!kept.ok || kept.digest === undefined)
       throw folderRefusal(kept.problems, single ? "file" : "folder");
+    if (Boolean(this.#opts.storage?.repository) !== Boolean(kept.staticIndexSha256))
+      throw new RpcCallError(
+        "PRECONDITION_FAILED",
+        "The worker returned an unexpected publication format",
+        false,
+      );
+    if (kept.staticIndexSha256 && JSON.stringify(first.manifest) !== JSON.stringify(kept.manifest))
+      throw new RpcCallError("PRECONDITION_FAILED", "The manifest changed during publish", false);
     const now = this.#now();
     const title =
       params.name ??
@@ -656,7 +678,14 @@ export class PublishService {
     const iconWord =
       params.kind === "app" ? (appIconWord(params.icon) ?? app?.iconWord) : undefined;
     const same = app?.versions.find((v) => v.digest === kept.digest);
+    if (same && same.staticIndexSha256 !== kept.staticIndexSha256)
+      throw new RpcCallError(
+        "PRECONDITION_FAILED",
+        "Stored version has a different release index",
+        false,
+      );
     let version: number;
+    let dropped: AppVersion[] = [];
     if (app !== undefined && same !== undefined) {
       version = same.version;
       // the same bytes carry the same file; a version kept before PB-3 learns whether it declares data here
@@ -677,6 +706,9 @@ export class PublishService {
       const entry: AppVersion = {
         version,
         digest: kept.digest,
+        ...(kept.staticIndexSha256
+          ? { staticIndexSha256: kept.staticIndexSha256, indexedManifest: kept.manifest ?? null }
+          : {}),
         files: kept.files,
         bytes: kept.bytes,
         publishedAt: now,
@@ -686,11 +718,7 @@ export class PublishService {
         ...(appData.declares ? { data: true as const } : {}),
       };
       const versions = [entry, ...(app?.versions ?? [])];
-      const dropped: AppVersion[] = [];
-      while (versions.length > APP_PUBLISH.VERSIONS_KEPT) {
-        const oldest = versions.pop();
-        if (oldest !== undefined) dropped.push(oldest);
-      }
+      dropped = versions.splice(APP_PUBLISH.VERSIONS_KEPT);
       app = PublishedAppRecord.parse({
         artifactId,
         title,
@@ -706,7 +734,6 @@ export class PublishService {
         createdAt: app?.createdAt ?? now,
         updatedAt: now,
       });
-      for (const gone of dropped) this.#removeFolder(artifactId, gone.digest);
     }
     // the serve follows the manifest of the bytes on show (the same bytes carry the same manifest)
     const { fallback: _was, ...rest } = app;
@@ -715,9 +742,13 @@ export class PublishService {
       network: manifest.network ?? [],
       ...(manifest.fallback !== undefined ? { fallback: manifest.fallback } : {}),
     });
+    this.#opts.storage?.check();
     this.#put(app);
     const status = await this.#serve(app);
     this.#tell(artifactId);
+    // After rollback the oldest release can still be serving. Retire it only once
+    // both the registry and the replacement serve have accepted the new version.
+    for (const gone of dropped) this.#removeFolder(artifactId, gone.digest);
     return {
       app,
       version,
@@ -735,8 +766,9 @@ export class PublishService {
       if (link !== undefined) {
         // PB-8 — a URL page: its record and its row go; nothing was kept or served
         if (!mayChange(link, caller)) throw notYours();
-        this.#links.delete(artifactId);
-        this.#write();
+        const links = new Map(this.#links);
+        links.delete(artifactId);
+        this.#commit({ links });
         this.#opts.artifacts.setLinks(this.#linkRows());
         this.#tell(artifactId);
         return { removed: true };
@@ -744,10 +776,9 @@ export class PublishService {
       const app = this.#apps.get(artifactId);
       if (app === undefined) return { removed: false };
       if (!mayChange(app, caller)) throw notYours();
-      this.#apps.delete(artifactId);
-      this.#shares = this.#shares.filter((share) => !sharesThing(share, artifactId));
-      this.#write();
+      this.#forgetApp(artifactId);
       await this.#opts.artifacts.unpublish(artifactId);
+      this.#opts.storage?.check();
       rmSync(join(this.#root, artifactId), { recursive: true, force: true });
       this.#tell(artifactId);
       return { removed: true };
@@ -758,9 +789,8 @@ export class PublishService {
   forget(artifactId: string): Promise<void> {
     return this.#enqueue(async () => {
       if (!this.#apps.has(artifactId)) return;
-      this.#apps.delete(artifactId);
-      this.#shares = this.#shares.filter((share) => !sharesThing(share, artifactId));
-      this.#write();
+      this.#forgetApp(artifactId);
+      this.#opts.storage?.check();
       rmSync(join(this.#root, artifactId), { recursive: true, force: true });
       this.#tell(artifactId);
     });
@@ -821,7 +851,11 @@ export class PublishService {
   versions(artifactId: string): ArtifactVersionsResult {
     const app = this.#apps.get(artifactId);
     if (app === undefined) throw notFound(artifactId);
-    return { artifactId, current: app.current, versions: [...app.versions] };
+    return {
+      artifactId,
+      current: app.current,
+      versions: app.versions.map(({ indexedManifest: _private, ...v }) => v),
+    };
   }
 
   /** Make a kept version the one on show. */
@@ -831,7 +865,18 @@ export class PublishService {
       if (app === undefined) throw notFound(artifactId);
       if (!app.versions.some((v) => v.version === version))
         throw new RpcCallError("NOT_FOUND", "that app keeps no such version", false, { version });
-      const next = { ...app, current: version, updatedAt: this.#now() };
+      this.#opts.storage?.check();
+      const selected = app.versions.find((v) => v.version === version);
+      let next = { ...app, current: version, updatedAt: this.#now() };
+      if (selected?.staticIndexSha256) {
+        const manifest = readPublishManifest(selected["indexedManifest"]);
+        const { fallback: _previous, ...rest } = next;
+        next = {
+          ...rest,
+          network: manifest.network ?? [],
+          ...(manifest.fallback ? { fallback: manifest.fallback } : {}),
+        };
+      }
       this.#put(next);
       const status = await this.#serve(next);
       this.#tell(artifactId);
@@ -844,6 +889,7 @@ export class PublishService {
     return this.#enqueue(async () => {
       const app = this.#apps.get(artifactId);
       if (app === undefined) throw notFound(artifactId);
+      this.#opts.storage?.check();
       const gone = app.versions.find((v) => v.version === version);
       if (gone === undefined) return { dropped: false };
       if (version === app.current)
@@ -859,8 +905,8 @@ export class PublishService {
         updatedAt: this.#now(),
       });
       this.#put(next);
-      this.#removeFolder(artifactId, gone.digest);
       await this.#serve(next);
+      this.#removeFolder(artifactId, gone.digest);
       return { dropped: true };
     });
   }
@@ -874,6 +920,7 @@ export class PublishService {
     return {
       artifactId,
       folder: join(this.#root, artifactId, shown.digest),
+      ...(shown.staticIndexSha256 ? { staticIndexSha256: shown.staticIndexSha256 } : {}),
       ...(app.fallback !== undefined ? { fallback: app.fallback } : {}),
       headers: publishedHeaders(app.network),
     };
@@ -883,14 +930,29 @@ export class PublishService {
    * manifest's id as its key, its name, the version on show and that version's kept folder (whose `vibefield.app.json`
    * the data door reads). The daemon's adapter adds the listener's port (`ArtifactService.keptIntent`) and, while it is
    * shared, the public origin (`ShareService.publicOrigin`). Undefined for an app this desktop does not publish. */
-  servedApp(
-    artifactId: string,
-  ): { key: string; name: string; version: number; folder: string } | undefined {
+  servedApp(artifactId: string):
+    | {
+        key: string;
+        name: string;
+        version: number;
+        folder: string;
+        indexedManifest?: { value: unknown };
+      }
+    | undefined {
     const app = this.#apps.get(artifactId);
     const shown = this.served(artifactId);
     // PB-8 — a page keeps no data: the data door never serves one
     if (app === undefined || shown === undefined || app.kind === "page") return undefined;
-    return { key: artifactId, name: app.title, version: app.current, folder: shown.folder };
+    const version = shownOf(app);
+    return {
+      key: artifactId,
+      name: app.title,
+      version: app.current,
+      folder: shown.folder,
+      ...(version.staticIndexSha256
+        ? { indexedManifest: { value: version["indexedManifest"] ?? undefined } }
+        : {}),
+    };
   }
 
   /** Whether this desktop publishes the app. */
@@ -906,15 +968,19 @@ export class PublishService {
 
   /** Replace the share records, durably, before the door is told (share-service.ts). */
   setShares(shares: readonly ShareRecord[]): void {
-    this.#shares = [...shares];
-    this.#write();
+    this.#commit({ shares: [...shares] });
   }
 
   // ---- internals ----
 
   async #keep(args: Omit<KeepVersionArgs, "root">): Promise<KeepVersionValue> {
     try {
-      return await this.#opts.files.keep({ ...args, root: this.root() });
+      return await this.#opts.files.keep({
+        ...args,
+        root: this.root(),
+        ...(this.#opts.storage ? { vaultRoot: this.#opts.storage.vaultRoot } : {}),
+        ...(this.#opts.storage?.repository ? { repository: this.#opts.storage.repository } : {}),
+      });
     } catch (error) {
       if (error instanceof RpcCallError) throw error;
       // the files worker's refusal (`FilesHostRefusal.error.code`), or a test's error with its own code
@@ -935,12 +1001,14 @@ export class PublishService {
   }
 
   async #serve(app: PublishedAppRecord): Promise<ArtifactStatus> {
+    this.#opts.storage?.check();
     const shown = app.versions.find((v) => v.version === app.current);
     if (shown === undefined) throw notFound(app.artifactId);
     return await this.#opts.artifacts.publishKept({
       artifactId: app.artifactId,
       title: app.title,
       folder: join(this.#root, app.artifactId, shown.digest),
+      ...(shown.staticIndexSha256 ? { staticIndexSha256: shown.staticIndexSha256 } : {}),
       ...(app.fallback !== undefined ? { fallback: app.fallback } : {}),
       headers: publishedHeaders(app.network),
       published: {
@@ -971,8 +1039,13 @@ export class PublishService {
   }
 
   #put(app: PublishedAppRecord): void {
-    this.#apps.set(app.artifactId, app);
-    this.#write();
+    this.#commit({ apps: new Map(this.#apps).set(app.artifactId, app) });
+  }
+
+  #forgetApp(artifactId: string): void {
+    const apps = new Map(this.#apps);
+    apps.delete(artifactId);
+    this.#commit({ apps, shares: this.#shares.filter((share) => !sharesThing(share, artifactId)) });
   }
 
   #tell(artifactId: string): void {
@@ -989,6 +1062,8 @@ export class PublishService {
 
   #removeFolder(artifactId: string, digest: string): void {
     try {
+      this.#opts.storage?.check();
+      if (!lstatSync(join(this.#root, artifactId)).isDirectory()) return;
       rmSync(join(this.#root, artifactId, digest), { recursive: true, force: true });
     } catch (error) {
       this.#logger.warn(
@@ -1003,6 +1078,7 @@ export class PublishService {
   }
 
   #sweepStaging(): void {
+    this.#opts.storage?.check();
     let apps: string[];
     try {
       apps = readdirSync(this.#root);
@@ -1012,6 +1088,7 @@ export class PublishService {
     for (const app of apps) {
       let names: string[];
       try {
+        if (!lstatSync(join(this.#root, app)).isDirectory()) continue;
         names = readdirSync(join(this.#root, app));
       } catch {
         continue;
@@ -1028,17 +1105,30 @@ export class PublishService {
       raw = JSON.parse(readFileSync(this.#registryPath, "utf8"));
     } catch (error) {
       if ((error as { code?: unknown } | null)?.code === "ENOENT") return;
+      if (this.#opts.storage) throw new Error("Cannot read managed publication registry");
       this.#quarantine();
       return;
     }
     const read = PublishedAppsRegistry.safeParse(raw);
     if (!read.success) {
+      if (this.#opts.storage) throw new Error("Cannot read managed publication registry");
       this.#quarantine();
       return;
     }
     let dropped = 0;
     for (const entry of read.data.apps) {
       const app = PublishedAppRecord.safeParse(entry);
+      // A damaged indexed record must never turn into an ordinary directory
+      // serve. Keep the original registry intact until the owner can recover it.
+      if (
+        this.#opts.storage &&
+        (!app.success ||
+          !app.data.versions.some((v) => v.version === app.data.current) ||
+          app.data.versions.some(
+            (v) => Boolean(v.staticIndexSha256) !== Boolean(this.#opts.storage?.repository),
+          ))
+      )
+        throw new Error("Invalid managed publication format");
       if (app.success && app.data.versions.some((v) => v.version === app.data.current))
         this.#apps.set(app.data.artifactId, app.data);
       else dropped += 1;
@@ -1077,14 +1167,26 @@ export class PublishService {
     );
   }
 
-  #write(): void {
+  /** Publish the new snapshot to readers only after its atomic write succeeds. */
+  #commit({
+    apps = this.#apps,
+    links = this.#links,
+    shares = this.#shares,
+  }: {
+    apps?: Map<string, PublishedAppRecord>;
+    links?: Map<string, PublishedLinkPage>;
+    shares?: ShareRecord[];
+  }): void {
     const body = `${JSON.stringify({
       v: 1,
-      apps: [...this.#apps.values()],
-      shares: this.#shares,
-      links: [...this.#links.values()],
+      apps: [...apps.values()],
+      shares,
+      links: [...links.values()],
     })}\n`;
     (this.#opts.writeFile ?? atomicWrite)(this.#registryPath, body);
+    this.#apps = apps;
+    this.#links = links;
+    this.#shares = shares;
   }
 
   #enqueue<T>(operation: () => Promise<T>): Promise<T> {

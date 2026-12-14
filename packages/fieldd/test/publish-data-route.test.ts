@@ -10,13 +10,15 @@
 //    truffle stamps a tailnet caller's. No sidecar, node or browser is here.
 // And the restart: the floor (the mock) outlives the first daemon, the second boot mints a new route, and the first
 // boot's serve, which still holds the app's port, is removed before the second is added.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LAYOUT, PUBLISHED_APP_REGISTRY_FILE, SOCKETS } from "@vibefield/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { bootstrap } from "../src/index";
 import { MockMgmtServer } from "../src/testing/mock-mgmt";
+import { initializeStorage, storageFor } from "../src/vault/adapters";
+import { Vault } from "../src/vault/storage";
 import { TEST_LOGIN, writeLinkFixture } from "./link-fixture";
 import { nativeEndpoint } from "./native-harness";
 
@@ -31,8 +33,8 @@ afterEach(async () => {
 });
 
 /** The disk as a publish of a folder declaring `trips` leaves it: the record (version 1 declares data) and the folder. */
-function seedPublished(dataDir: string): void {
-  const folder = join(dataDir, ...LAYOUT.ARTIFACT_PUBLISHED_DIR, ID, DIGEST);
+function seedPublished(dataDir: string, releases: string): void {
+  const folder = join(releases, ID, DIGEST);
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, "index.html"), "<!doctype html><p>Trips</p>");
   writeFileSync(join(folder, "vibefield.app.json"), MANIFEST);
@@ -72,8 +74,14 @@ function seedPublished(dataDir: string): void {
   );
 }
 
-function boot(dataDir: string) {
-  return bootstrap({ dataDir, controlPort: 0, dataPort: 0, filesHost: false });
+function boot(dataDir: string, vault?: Vault) {
+  return bootstrap({
+    dataDir,
+    ...(vault ? { storage: storageFor(vault) } : {}),
+    controlPort: 0,
+    dataPort: 0,
+    filesHost: false,
+  });
 }
 
 /** The published app's add, once the boot has declared it with its route. */
@@ -125,62 +133,86 @@ async function untilAnswered(
 }
 
 describe("PB-3's wiring — a published app's data route over a real daemon", () => {
-  it("carries the private route, keeps a row sent through it, refuses no login as nobody, and is a new serve at a restart", async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "vf-pb3-route-"));
-    cleanup.push(() => rmSync(dataDir, { recursive: true, force: true }));
-    mkdirSync(join(dataDir, "native", "run"), { recursive: true });
-    writeFileSync(join(dataDir, "native", "pairing"), "ab".repeat(32));
-    writeLinkFixture(dataDir);
-    seedPublished(dataDir);
-    const mock = new MockMgmtServer(nativeEndpoint(dataDir, SOCKETS.MGMT));
-    await mock.start();
-    cleanup.push(() => mock.stop());
+  it.each([false, true])(
+    "preserves a private row and reissues the serve at restart (vault relocation %s)",
+    async (managed) => {
+      const root = realpathSync(mkdtempSync(join(tmpdir(), "vf-pb3-route-")));
+      cleanup.push(() => rmSync(root, { recursive: true, force: true }));
+      const dataDir = join(root, "profile");
+      mkdirSync(dataDir);
+      if (managed) await initializeStorage(dataDir, join(root, "vault"));
+      let vault = Vault.attach(dataDir);
+      cleanup.push(() => vault?.close());
+      const releases = vault
+        ? storageFor(vault).publications.releases
+        : join(dataDir, ...LAYOUT.ARTIFACT_PUBLISHED_DIR);
+      mkdirSync(join(dataDir, "native", "run"), { recursive: true });
+      writeFileSync(join(dataDir, "native", "pairing"), "ab".repeat(32));
+      writeLinkFixture(dataDir);
+      seedPublished(dataDir, releases);
+      const mock = new MockMgmtServer(nativeEndpoint(dataDir, SOCKETS.MGMT));
+      await mock.start();
+      cleanup.push(() => mock.stop());
 
-    const first = await boot(dataDir);
-    let firstStopped = false;
-    cleanup.push(async () => {
-      if (!firstStopped) await first.stop();
-    });
-    const add = await routedAdd(mock);
-    // the serve: the kept folder, and the private route (never the public door's `g.`)
-    expect(add["target"]).toMatchObject({ kind: "dir" });
-    const api = add["appApi"] as { targetPort: number; pathSecret: string };
-    expect(api.targetPort).toBeGreaterThan(0);
-    expect(api.pathSecret.startsWith(`p.${ID}.`)).toBe(true);
+      const first = await boot(dataDir, vault);
+      let firstStopped = false;
+      cleanup.push(async () => {
+        if (!firstStopped) await first.stop();
+      });
+      const add = await routedAdd(mock);
+      // the serve: the kept folder, and the private route (never the public door's `g.`)
+      expect(add["target"]).toMatchObject({ kind: "dir" });
+      const api = add["appApi"] as { targetPort: number; pathSecret: string };
+      expect(api.targetPort).toBeGreaterThan(0);
+      expect(api.pathSecret.startsWith(`p.${ID}.`)).toBe(true);
 
-    const call = edge(add);
-    const app = await untilAnswered(() => call("/app"));
-    expect(app.status, JSON.stringify(app.body)).toBe(200);
-    expect(app.body).toMatchObject({ id: ID, name: "Trips", version: 1 });
-    const added = await untilAnswered(() =>
-      call("/data/trips", { method: "POST", body: { city: "Osaka" } }),
-    );
-    expect(added.status, JSON.stringify(added.body)).toBe(201);
-    expect(added.body).toMatchObject({ city: "Osaka" });
-    const listed = await call("/data/trips");
-    expect(JSON.stringify(listed.body)).toContain("Osaka");
-    // a private call with no login is NOBODY: refused, never a guest and never the owner
-    const nobody = await call("/data/trips", { login: null });
-    expect(nobody.body).toMatchObject({ error: { code: "REFUSED", state: "no-login" } });
-    // a path without this boot's secret learns nothing
-    const forged = await fetch(`http://127.0.0.1:${api.targetPort}/a/p.${ID}.forged/app`);
-    expect(forged.status).toBe(404);
+      const call = edge(add);
+      const app = await untilAnswered(() => call("/app"));
+      expect(app.status, JSON.stringify(app.body)).toBe(200);
+      expect(app.body).toMatchObject({ id: ID, name: "Trips", version: 1 });
+      const added = await untilAnswered(() =>
+        call("/data/trips", { method: "POST", body: { city: "Osaka" } }),
+      );
+      expect(added.status, JSON.stringify(added.body)).toBe(201);
+      expect(added.body).toMatchObject({ city: "Osaka" });
+      const listed = await call("/data/trips");
+      expect(JSON.stringify(listed.body)).toContain("Osaka");
+      // a private call with no login is NOBODY: refused, never a guest and never the owner
+      const nobody = await call("/data/trips", { login: null });
+      expect(nobody.body).toMatchObject({ error: { code: "REFUSED", state: "no-login" } });
+      // a path without this boot's secret learns nothing
+      const forged = await fetch(`http://127.0.0.1:${api.targetPort}/a/p.${ID}.forged/app`);
+      expect(forged.status).toBe(404);
 
-    // the restart: the floor keeps the first boot's serve on the app's port
-    await first.stop();
-    firstStopped = true;
-    const before = String(add["serveId"]);
-    const addsBefore = mock.meshAddParams.length;
-    const second = await boot(dataDir);
-    cleanup.push(() => second.stop());
-    const again = await routedAdd(mock, addsBefore);
-    expect(again["serveId"]).not.toBe(before);
-    expect(again["listenPort"]).toBe(add["listenPort"]);
-    expect((again["appApi"] as { pathSecret: string }).pathSecret).not.toBe(api.pathSecret);
-    expect(mock.meshRemovedServeIds).toContain(before);
-    expect(mock.meshServes.has(before)).toBe(false);
-    // the row is still there, through the new route
-    const kept = await untilAnswered(() => edge(again)("/data/trips"));
-    expect(JSON.stringify(kept.body)).toContain("Osaka");
-  });
+      // the restart: the floor keeps the first boot's serve on the app's port
+      await first.stop();
+      firstStopped = true;
+      const before = String(add["serveId"]);
+      const addsBefore = mock.meshAddParams.length;
+      if (vault) {
+        expect(
+          (await vault.inventory()).datasets.some((d) => d.kind === "app-data" && d.logical > 0),
+        ).toBe(true);
+        expect(existsSync(join(dataDir, ...LAYOUT.DOCS_DIR, ".app-data"))).toBe(false);
+        await vault.moveOffline(join(root, "moved"));
+        vault = Vault.attach(dataDir);
+        expect(vault?.root).toBe(join(root, "moved"));
+      }
+      const second = await boot(dataDir, vault);
+      cleanup.push(() => second.stop());
+      const again = await routedAdd(mock, addsBefore);
+      if (vault)
+        expect(again["target"]).toMatchObject({
+          path: join(storageFor(vault).publications.releases, ID, DIGEST),
+        });
+      expect(again["serveId"]).not.toBe(before);
+      expect(again["listenPort"]).toBe(add["listenPort"]);
+      expect((again["appApi"] as { pathSecret: string }).pathSecret).not.toBe(api.pathSecret);
+      expect(mock.meshRemovedServeIds).toContain(before);
+      expect(mock.meshServes.has(before)).toBe(false);
+      // the row is still there, through the new route
+      const kept = await untilAnswered(() => edge(again)("/data/trips"));
+      expect(JSON.stringify(kept.body)).toContain("Osaka");
+    },
+  );
 });

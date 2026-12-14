@@ -227,6 +227,35 @@ const withoutIdleReadBytes = (answer: { bulks: Record<string, unknown>[] }) => (
   ),
 });
 
+describe("the vault drive reading on the local History inventory", () => {
+  it("projects only free space, total and the warning, independently of History bytes", async () => {
+    const { bulks } = harness({ defs: [] });
+    const original = await bulks.list();
+    expect(original).not.toHaveProperty("vaultSpace");
+    const answer = await bulks.list(() => ({
+      free: 0,
+      total: 4000,
+      low: true,
+      reserved: 37,
+      path: "/private",
+    }));
+    expect(answer).toEqual({ ...original, vaultSpace: { free: 0, total: 4000, low: true } });
+    expect(IndexBulksResult.parse(answer)).toEqual(answer);
+  });
+
+  it("keeps the stores readable when the volume sample is missing or inconsistent", async () => {
+    const { bulks } = harness({ defs: [] });
+    const expected = { ...(await bulks.list()), vaultSpace: null };
+    expect(
+      await bulks.list(() => {
+        throw new Error("offline");
+      }),
+    ).toEqual(expected);
+    expect(await bulks.list(() => ({ free: 8, total: 7, low: false }))).toEqual(expected);
+    expect(await bulks.list(() => ({ free: -1, total: 7, low: true }))).toEqual(expected);
+  });
+});
+
 describe("index.bulks (S16 item 1)", () => {
   it("reads S16's example story into the contracts' fixture, row for row, its kept bytes the defined sum", async () => {
     const { bulks } = harness(story());

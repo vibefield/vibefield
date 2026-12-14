@@ -415,6 +415,41 @@ async function mountPage(client: FielddClient, onOpenSparks = vi.fn()): Promise<
 }
 
 describe("Settings → History, the page", () => {
+  it("shows available vault drive space separately from History, retaining each clear", async () => {
+    await mountPage(
+      fieldd({
+        bulks: () => ({
+          ...BULKS,
+          vaultSpace: { free: 128_000_000, total: 500_000_000_000, low: true },
+        }),
+      }),
+    );
+    const row = container?.querySelector("[data-vault-space]");
+    expect(row?.textContent).toContain("128 MB free of 500.0 GB");
+    expect(row?.querySelector('[role="status"]')?.textContent).toBe(
+      HISTORY_SETTINGS_WORDS.vaultLow,
+    );
+    expect(
+      container?.querySelector(".vf-history-settings-space .vf-history-space-figures")?.textContent,
+    ).toBe("Kept on disk5.4 GB");
+    expect(buttons("Clear…").length).toBeGreaterThan(1);
+    expect(container?.querySelector('[data-bulk="sparks"]')?.textContent).not.toContain("Clear…");
+  });
+
+  it("displays an unavailable drive reading separately from a full or unconfigured drive", () => {
+    const page = (vaultSpace: IndexBulksResult["vaultSpace"]) =>
+      historySettingsOf({ ...BULKS, vaultSpace }, LABELS, NOW).vault;
+    expect(page(undefined)).toBeNull();
+    expect(page(null)).toEqual({ summary: "Free space unavailable", low: false });
+    expect(page({ free: 0, total: 20_000_000_000, low: true })).toEqual({
+      summary: "0 bytes free of 20.0 GB",
+      low: true,
+    });
+    expect(page({ free: 8_000_000_000, total: 20_000_000_000, low: false })).toEqual({
+      summary: "8.0 GB free of 20.0 GB",
+      low: false,
+    });
+  });
   it("draws its four sections in order, each agent's head and its two kinds, and no switch", async () => {
     await mountPage(fieldd({}));
     expect(

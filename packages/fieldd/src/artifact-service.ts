@@ -8,7 +8,6 @@ import {
   openSync,
   readFileSync,
   realpathSync,
-  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -96,6 +95,8 @@ export interface ArtifactCatalogBridge {
 }
 
 export interface ArtifactServiceOptions {
+  /** Rebind only retained publication views when a closed vault has moved. */
+  managedReleases?: ReturnType<typeof import("./vault/adapters").storageFor>["publications"];
   dataDir: string;
   bridge: ArtifactServeBridge;
   /** UA-P-0c (D6) — the account an artifact's audience DEFAULTS to. Required,
@@ -219,6 +220,7 @@ export interface KeptArtifactParams {
   title: string;
   /** the kept version's folder: absolute, under LAYOUT.ARTIFACT_PUBLISHED_DIR */
   folder: string;
+  staticIndexSha256?: string;
   fallback?: "/index.html";
   /** the app's policy (`madeAppServeHeaders`), read again by `ServeHeaders` */
   headers: readonly ServeHeader[];
@@ -271,6 +273,9 @@ export function canonicalArtifactServingConfig(
       : {
           allow: [],
           dir: intent.source.path,
+          ...(intent.source.staticIndexSha256
+            ? { staticIndexSha256: intent.source.staticIndexSha256 }
+            : {}),
           ...(intent.source.spaFallback !== undefined
             ? { fallback: intent.source.spaFallback }
             : {}),
@@ -416,7 +421,7 @@ export class ArtifactService {
     this.#legacyPath = join(this.#registryDir, `${STORES.ARTIFACTS}.json`);
     this.#catalogCachePath = join(this.#registryDir, CATALOG_CACHE_FILE);
     this.#previewRoot = join(opts.dataDir, ...LAYOUT.ARTIFACT_PREVIEWS_DIR);
-    this.#load();
+    this.#load(opts.managedReleases);
     this.#loadCatalogCache();
   }
 
@@ -637,8 +642,10 @@ export class ArtifactService {
         {
           kind: "folder",
           path: params.folder,
+          ...(params.staticIndexSha256 ? { staticIndexSha256: params.staticIndexSha256 } : {}),
           ...(params.fallback !== undefined ? { spaFallback: params.fallback } : {}),
         },
+        true,
         true,
       );
       const allow =
@@ -1155,6 +1162,9 @@ export class ArtifactService {
           : {
               kind: "dir",
               path: intent.source.path,
+              ...(intent.source.staticIndexSha256
+                ? { staticIndexSha256: intent.source.staticIndexSha256 }
+                : {}),
               ...(intent.source.spaFallback !== undefined
                 ? { fallback: intent.source.spaFallback }
                 : {}),
@@ -1852,7 +1862,7 @@ export class ArtifactService {
 
   // ---- persistence and migration ----------------------------------------
 
-  #load(): void {
+  #load(managedReleases?: ArtifactServiceOptions["managedReleases"]): void {
     const v2 = this.#readJson(this.#intentPath, "intent");
     if (v2 !== undefined) {
       if (
@@ -1875,9 +1885,27 @@ export class ArtifactService {
           const parsed = LocalArtifactIntent.safeParse(raw);
           if (parsed.success) {
             try {
+              let source = parsed.data.source;
+              if (managedReleases && parsed.data.published) {
+                if (
+                  source.kind !== "folder" ||
+                  Boolean(managedReleases.repository) !== Boolean(source.staticIndexSha256) ||
+                  !/^[a-f0-9]{64}$/.test(basename(source.path)) ||
+                  basename(dirname(source.path)) !== parsed.data.artifactId
+                )
+                  throw new Error("Invalid retained publication path");
+                source = {
+                  ...source,
+                  path: join(
+                    managedReleases.releases,
+                    parsed.data.artifactId,
+                    basename(source.path),
+                  ),
+                };
+              }
               const normalized = LocalArtifactIntent.parse({
                 ...parsed.data,
-                source: normalizeSource(parsed.data.source, false),
+                source: normalizeSource(source, false, parsed.data.published !== undefined),
                 allow: canonicalAllow(parsed.data.allow),
               });
               if (this.#entries.has(normalized.artifactId)) {
@@ -2178,7 +2206,11 @@ function previewCaptureFailure(error: unknown): string {
   return "preview capture failed; check Tailscale HTTPS and try again";
 }
 
-function normalizeSource(source: ArtifactSource, requireReadableFolder: boolean): ArtifactSource {
+function normalizeSource(
+  source: ArtifactSource,
+  requireReadableFolder: boolean,
+  kept = false,
+): ArtifactSource {
   if (source.kind === "proxy") {
     // Product mutation schemas are tolerant readers, but private intent is a
     // narrow writer. Never persist caller-supplied extension fields beside a
@@ -2210,6 +2242,7 @@ function normalizeSource(source: ArtifactSource, requireReadableFolder: boolean)
   return {
     kind: "folder",
     path: rooted,
+    ...(kept && source.staticIndexSha256 ? { staticIndexSha256: source.staticIndexSha256 } : {}),
     ...(source.spaFallback !== undefined ? { spaFallback: source.spaFallback } : {}),
   };
 }

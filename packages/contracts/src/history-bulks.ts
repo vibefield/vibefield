@@ -143,6 +143,18 @@ export type IndexBulksParams = z.infer<typeof IndexBulksParams>;
 export const IndexBulksResult = z
   .object({
     bulks: z.array(IndexBulk),
+    /** Local desktop window only. Free space on the entire volume holding
+     * the vault, separate from the History inventory. Omitted on legacy
+     * layouts, null when the volume cannot be measured. */
+    vaultSpace: z
+      .object({
+        free: z.number().int().nonnegative(),
+        total: z.number().int().positive(),
+        low: z.boolean(),
+      })
+      .refine(({ free, total }) => free <= total)
+      .nullable()
+      .optional(),
     /** HR (mend, 2026-11-26): everything History keeps on this machine, the sum of every bulk's `bytes`, the sparks'
      * and the remnant's included, and the retired stores' (`retired`, 2026-11-27); `null` while any of them is
      * unmeasured (the page says it is measuring). A bulk `waiting` to be brought in keeps nothing. The door always

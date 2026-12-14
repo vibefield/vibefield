@@ -29,6 +29,7 @@ import { createNoopLogger, durableRename, type Logger } from "@vibefield/logging
 // Stale `<file>.<pid>.tmp` files a crashed process left are swept at load.
 
 export interface SystemDocFileOptions {
+  storage?: { check(): void; reserve(bytes: number): () => void };
   /** The document's file. */
   path: string;
   /** The bytes to persist, taken when a write RUNS (a full snapshot). */
@@ -41,6 +42,7 @@ export type SystemDocLoad = "current" | "last-good" | "none";
 
 export class SystemDocFile {
   readonly #path: string;
+  readonly #storage: SystemDocFileOptions["storage"];
   readonly #lastGood: string;
   readonly #snapshot: () => Uint8Array;
   readonly #log: Logger;
@@ -52,6 +54,7 @@ export class SystemDocFile {
 
   constructor(opts: SystemDocFileOptions) {
     this.#path = opts.path;
+    this.#storage = opts.storage;
     this.#lastGood = `${opts.path}.last-good`;
     this.#snapshot = opts.snapshot;
     this.#log = (opts.logger ?? createNoopLogger()).child({ component: "docs.system_file" });
@@ -61,6 +64,7 @@ export class SystemDocFile {
    * bytes it cannot take (`LoroDoc.import`). "none" only when neither copy
    * exists or can be taken — logged loudly when one existed. */
   async load(apply: (bytes: Uint8Array) => void): Promise<SystemDocLoad> {
+    this.#storage?.check();
     await this.#sweepTmp();
     for (const [file, which] of [
       [this.#path, "current"],
@@ -71,6 +75,7 @@ export class SystemDocFile {
         bytes = new Uint8Array(await readFile(file));
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+          if (this.#storage) throw error;
           this.#log.error(
             "fieldd.docs.system_file_unreadable",
             "A system document's file could not be read",
@@ -94,6 +99,7 @@ export class SystemDocFile {
             bytes: bytes.byteLength,
           },
         );
+        if (this.#storage) throw error;
         await durableRename(file, `${file}.torn-${Date.now()}`).catch(() => undefined);
         continue;
       }
@@ -106,6 +112,7 @@ export class SystemDocFile {
       }
       return which;
     }
+    this.#storage?.check();
     return "none";
   }
 
@@ -141,14 +148,24 @@ export class SystemDocFile {
   }
 
   async #write(bytes: Uint8Array): Promise<void> {
+    this.#storage?.check();
+    const release = this.#storage?.reserve(bytes.length + 8192);
+    try {
+      await this.#commit(bytes);
+    } finally {
+      release?.();
+    }
+  }
+
+  async #commit(bytes: Uint8Array): Promise<void> {
     const dir = dirname(this.#path);
-    if (!this.#dirReady) {
+    if (!this.#dirReady && !this.#storage) {
       await mkdir(dir, { recursive: true });
       this.#dirReady = true;
     }
     const tmp = `${this.#path}.${process.pid}.tmp`;
     try {
-      const fd = await open(tmp, "w", 0o600);
+      const fd = await open(tmp, this.#storage ? "wx" : "w", 0o600);
       try {
         await fd.writeFile(bytes);
         await fd.sync();
@@ -157,9 +174,11 @@ export class SystemDocFile {
       }
       // The previous file becomes the last good copy, then the new one lands:
       // each step one atomic rename.
+      this.#storage?.check();
       await durableRename(this.#path, this.#lastGood).catch((error: NodeJS.ErrnoException) => {
         if (error.code !== "ENOENT") throw error; // first write: nothing to keep yet
       });
+      this.#storage?.check();
       await durableRename(tmp, this.#path);
     } catch (error) {
       await rm(tmp, { force: true }).catch(() => undefined);

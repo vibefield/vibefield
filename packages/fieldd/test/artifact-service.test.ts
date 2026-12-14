@@ -784,7 +784,12 @@ describe("ArtifactService (AH-1 unit)", () => {
     const status = await svc.publish({
       artifactId: B,
       title: "Static site",
-      source: { kind: "folder", path: folder, spaFallback: "/index.html" },
+      source: {
+        kind: "folder",
+        path: folder,
+        spaFallback: "/index.html",
+        staticIndexSha256: "a".repeat(64),
+      },
     });
     expect(status.status).toBe("active");
     expect(bridge.last()[0]).toMatchObject({
@@ -794,6 +799,7 @@ describe("ArtifactService (AH-1 unit)", () => {
       tls: true,
     });
     expect(bridge.last()[0]!.listenPort).not.toBe(0);
+    expect(bridge.last()[0]?.target).not.toHaveProperty("staticIndexSha256");
 
     await expect(
       svc.publish({

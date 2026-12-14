@@ -572,6 +572,7 @@ import { workspaceError } from "./workspace/tickets";
 export const DOC_HOLDERS_STOP_MS = 2_000;
 
 export interface FielddConfig {
+  storage?: ReturnType<typeof import("./vault/adapters").storageFor>;
   dataDir: string;
   /** AL-5 (AL-D8) — how this fieldd relaunches the app after an unplanned exit that left sessions; undefined = derived
    * from its own path (a packaged fieldd inside the .app), null = never. Tests inject a recorder. */
@@ -1380,14 +1381,20 @@ export async function bootstrap(
   // MA-3f — the export root and the served root, made before rosettad's spawn: `--export-root` must
   // name an existing directory. A folder that cannot be made costs the opens (`export-failed`, the
   // door's 503), never the history daemon.
-  const madeRoots = prepareMadeAppRoots(config.dataDir, logger);
+  const madeRoots = config.storage?.history.roots ?? prepareMadeAppRoots(config.dataDir, logger);
   const rosettad =
     config.rosettadBin === undefined || config.rosettadBin === ""
       ? null
       : new RosettadSupervisor({
           bin: config.rosettadBin,
           exportRoot: madeRoots?.sourceRoot,
-          dbPath: join(config.dataDir, ...LAYOUT.INDEX_DB),
+          dbPath: config.storage?.history.dbPath ?? join(config.dataDir, ...LAYOUT.INDEX_DB),
+          ...(config.storage
+            ? {
+                scratchRoot: config.storage.history.scratchRoot,
+                checkStorage: config.storage.history.checkStorage,
+              }
+            : {}),
           // fieldd's PRIVATE announce dir (EL7 — never rosetta's shared one);
           // also where the next fieldd finds an orphan of this one
           announceDir: join(config.dataDir, ...LAYOUT.INDEX_DAEMONS_DIR),
@@ -2386,6 +2393,7 @@ export async function bootstrap(
     // before the serves are declared (a published app's route names its port: `appData.door.routeFor(artifactId)`).
     // Which apps it serves is PB-1's registry's to answer (`ServedApps`); until it does, none.
     const appData = createAppDataPlane({
+      ...(config.storage ? { storage: config.storage.appData } : {}),
       dataDir: config.dataDir,
       register: (docId, name, doc, owner) => docs.registerSystemDoc(docId, name, doc, owner),
       replicate: (docIds) => docSync?.replicate(docIds, { regreet: true }),
@@ -5243,7 +5251,7 @@ export async function bootstrap(
       admitHistoryWindow(ctx, "index.bulks");
       if (!IndexBulksParams.safeParse(params ?? {}).success)
         throw new RpcCallError("PRECONDITION_FAILED", "expected {}", false);
-      return await historyBulks.list();
+      return await historyBulks.list(config.storage?.space);
     });
     api.register("index.bulks.clear", async (ctx, params) => {
       admitHistoryWindow(ctx, "index.bulks.clear");
@@ -10055,6 +10063,7 @@ export async function bootstrap(
       if (event.section === SETTINGS_DOC_SECTIONS.DEVICES_REFUSED) void deviceRemoval.sweep();
     });
     const artifacts = new ArtifactService({
+      ...(config.storage ? { managedReleases: config.storage.publications } : {}),
       dataDir: config.dataDir,
       // PB-3's wiring — a published app that declares data carries the app door's PRIVATE route on its serve (never
       // the public door's: PB-D6 (a)). The door listens before `artifacts.start()`, so the first declare names it.
@@ -10125,6 +10134,7 @@ export async function bootstrap(
     // PB-1 — the published apps: the files worker keeps each version (EL2), the artifact service serves the one on
     // show. Started after the artifact service, so its first pass reads the serves AH already holds.
     const publish = new PublishService({
+      ...(config.storage ? { storage: config.storage.publications } : {}),
       dataDir: config.dataDir,
       files: { keep: (args) => workspace.supervisor.request("keepVersion", args) },
       artifacts,

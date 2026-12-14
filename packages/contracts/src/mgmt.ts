@@ -944,6 +944,10 @@ export const ServeTarget = z.discriminatedUnion("kind", [
       kind: z.literal("dir"),
       path: z.string(),
       fallback: z.literal("/index.html").optional(),
+      staticIndexSha256: z
+        .string()
+        .regex(/^[0-9a-f]{64}$/)
+        .optional(),
     })
     .passthrough(),
   /** TM-2 (TM-D2) — a serve whose ENTIRE surface is `ServeConfig.routes`, with
@@ -1010,6 +1014,10 @@ export const PublicServeRoute = z
     prefix: z.string().regex(new RegExp(PUBLIC_ROUTE_PREFIX_PATTERN)),
     dir: z.string().min(1),
     fallback: z.literal("/index.html").optional(),
+    staticIndexSha256: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional(),
     headers: ServeHeaders.optional(),
   })
   .passthrough();

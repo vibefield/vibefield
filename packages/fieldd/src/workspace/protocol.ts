@@ -379,6 +379,13 @@ export type PublishFolderProblem = {
 };
 
 export interface KeepVersionArgs {
+  maxBytes?: number;
+  maxFiles?: number;
+  /** An empty string means the preview had no parsed manifest. */
+  previewManifest?: string;
+  vaultRoot?: string;
+  /** Issued by the vault manager, never by a publishing client. */
+  repository?: { root: string; device: string };
   /** the built folder: an absolute path the agent named */
   source: string;
   /** the published root (LAYOUT.ARTIFACT_PUBLISHED_DIR under the user root), which fieldd makes */
@@ -392,6 +399,7 @@ export interface KeepVersionArgs {
 }
 
 export interface KeepVersionValue {
+  staticIndexSha256?: string;
   /** the folder can be published as it is (and, unless a dry run, it was kept) */
   ok: boolean;
   /** at most APP_PUBLISH.PROBLEMS */

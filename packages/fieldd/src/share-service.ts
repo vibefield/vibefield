@@ -41,6 +41,7 @@ import { RpcCallError } from "./native-link";
 /** What one share serves: a folder this desktop keeps, with its policy. */
 export interface SharedFolder {
   readonly folder: string;
+  readonly staticIndexSha256?: string;
   readonly fallback?: "/index.html";
   readonly headers: readonly ServeHeader[];
 }
@@ -400,6 +401,7 @@ export class ShareService {
       routes.push({
         prefix: `${PUBLIC_SHARE.PATH_PREFIX}${record.key}`,
         dir: folder.folder,
+        ...(folder.staticIndexSha256 ? { staticIndexSha256: folder.staticIndexSha256 } : {}),
         ...(folder.fallback !== undefined ? { fallback: folder.fallback } : {}),
         ...(folder.headers.length > 0 ? { headers: [...folder.headers] } : {}),
       });

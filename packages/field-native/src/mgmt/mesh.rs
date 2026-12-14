@@ -1573,7 +1573,6 @@ fn parse_cell_routes(routes: &Value) -> Result<Vec<ProxyRoute>, String> {
         out.push(ProxyRoute {
             prefix: prefix.into(),
             target_url: Some(format!("http://127.0.0.1:{port}")),
-            dir: None,
             fallback: None,
             strip_prefix: true, // LOAD-BEARING — see fn doc (the cell's exact paths)
             allow: vec![],
@@ -1584,13 +1583,63 @@ fn parse_cell_routes(routes: &Value) -> Result<Vec<ProxyRoute>, String> {
             // (`ProxyConfig.headers`) on every response it writes. No route or serve of ours
             // sets one until DR-1 (B) asks for them per serve and per route: fieldd composing a
             // made app's headers at an open (contracts made-app-network.ts), which field-native
-            // carries to truffle. Every `ProxyRoute` and `ProxyConfig` literal in this file
-            // names the field so, and the next one truffle adds stays a build failure rather
-            // than a silent default.
+            // carries to truffle. Keep explicit header decisions while the two
+            // supported Truffle versions differ in their optional static index field.
             headers: vec![],
+            ..route_defaults(&Value::Null)?
         });
     }
     Ok(out)
+}
+
+/// Construct the optional route fields through the wire contract so the released
+/// crate can still build legacy routes. It silently drops unknown fields, hence
+/// the mandatory round-trip check before a vault route is declared.
+fn route_defaults(source: &Value) -> Result<ProxyRoute, String> {
+    let mut wire = serde_json::json!({"prefix": "/"});
+    if let Some(hash) = source.get("staticIndexSha256") {
+        let digest = hash.as_str().ok_or("invalid static index digest")?;
+        if digest.len() != 64
+            || !digest
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        {
+            return Err("invalid static index digest".into());
+        }
+        wire["staticIndexSha256"] = hash.clone();
+    }
+    let defaults: ProxyRoute = serde_json::from_value(wire).map_err(|e| e.to_string())?;
+    if let Some(hash) = source.get("staticIndexSha256") {
+        if serde_json::to_value(&defaults)
+            .map_err(|e| e.to_string())?
+            .get("staticIndexSha256")
+            != Some(hash)
+        {
+            return Err("this Truffle build cannot serve sealed releases".into());
+        }
+    }
+    Ok(defaults)
+}
+
+#[test]
+fn sealed_route_never_loses_its_digest() {
+    let route = serde_json::json!({"staticIndexSha256": "a".repeat(64)});
+    let parsed = route_defaults(&route);
+    let supports_index = serde_json::from_value::<ProxyRoute>(serde_json::json!({
+        "prefix": "/", "staticIndexSha256": "a".repeat(64)
+    }))
+    .and_then(serde_json::to_value)
+    .unwrap();
+    if supports_index.get("staticIndexSha256").is_some() {
+        assert_eq!(
+            serde_json::to_value(parsed.unwrap()).unwrap()["staticIndexSha256"],
+            route["staticIndexSha256"]
+        );
+    } else {
+        assert!(parsed.is_err());
+    }
+    assert!(route_defaults(&serde_json::json!({"staticIndexSha256":"../file"})).is_err());
+    assert!(route_defaults(&Value::Null).is_ok());
 }
 
 /// PB-2 — how many characters a public key has: `mesh_public::KEY_PATTERN`'s count, pinned to it by a test.
@@ -1648,7 +1697,6 @@ fn parse_public_routes(routes: &Value) -> Result<Vec<ProxyRoute>, String> {
         };
         out.push(ProxyRoute {
             prefix: prefix.into(),
-            target_url: None,
             dir: Some(dir.into()),
             fallback,
             // only meaningful with a target URL (truffle); a folder route is served under its prefix
@@ -1656,6 +1704,7 @@ fn parse_public_routes(routes: &Value) -> Result<Vec<ProxyRoute>, String> {
             allow: vec![],
             // the app's own policy, on its own route: two shared apps never share one
             headers: parse_serve_headers(entry.get("headers"))?,
+            ..route_defaults(entry)?
         });
     }
     Ok(out)
@@ -1705,11 +1754,11 @@ pub fn app_api_route(target: &Value, raw: Option<&Value>) -> Result<Option<Proxy
     Ok(Some(ProxyRoute {
         prefix: APP_API_PREFIX.into(),
         target_url: Some(format!("http://127.0.0.1:{port}/a/{secret}")),
-        dir: None,
         fallback: None,
         strip_prefix: true, // the door answers `/a/<secret>/<route>`, never the page's prefix
         allow: vec![],
         headers: vec![],
+        ..route_defaults(&Value::Null)?
     }))
 }
 
@@ -1752,12 +1801,12 @@ pub fn build_serve_config(input: ServeConfigInput<'_>) -> Result<ProxyConfig, St
         }
         preview_routes.push(ProxyRoute {
             prefix: "/.vibefield/preview".into(),
-            target_url: None,
             dir: Some(dir.into()),
             fallback: None,
             strip_prefix: false,
             allow: vec![],
             headers: vec![],
+            ..route_defaults(&Value::Null)?
         });
     }
     match target.get("kind").and_then(Value::as_str) {
@@ -1787,20 +1836,20 @@ pub fn build_serve_config(input: ServeConfigInput<'_>) -> Result<ProxyConfig, St
                         "{scheme}://127.0.0.1:{port}/{}/{secret}",
                         secret_door.segment()
                     )),
-                    dir: None,
                     fallback: None,
                     strip_prefix: false, // LOAD-BEARING — see fn doc (EL7 provenance proof)
                     allow: vec![],
                     headers: vec![],
+                    ..route_defaults(&Value::Null)?
                 }),
                 None if explicit_listen_port || !routes.is_empty() => routes.push(ProxyRoute {
                     prefix: "/".into(),
                     target_url: Some(format!("{scheme}://127.0.0.1:{port}")),
-                    dir: None,
                     fallback: None,
                     strip_prefix: false,
                     allow: vec![],
                     headers: vec![],
+                    ..route_defaults(&Value::Null)?
                 }),
                 None => {}
             }
@@ -1940,12 +1989,12 @@ pub fn build_serve_config(input: ServeConfigInput<'_>) -> Result<ProxyConfig, St
             let mut routes = preview_routes;
             routes.push(ProxyRoute {
                 prefix: "/".into(),
-                target_url: None,
                 dir: Some(path.into()),
                 fallback: fallback.map(str::to_string),
                 strip_prefix: false,
                 allow: vec![],
                 headers: vec![],
+                ..route_defaults(target)?
             });
             Ok(ProxyConfig {
                 id: serve_id.into(),

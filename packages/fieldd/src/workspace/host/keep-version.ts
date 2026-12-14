@@ -19,6 +19,7 @@ import { isWithin } from "../paths";
 import type { KeepVersionArgs, KeepVersionValue, PublishFolderProblem } from "../protocol";
 import { rootAbsoluteUrls } from "./absolute-urls";
 import { WorkerFailure } from "./engine";
+import { keepObjectRelease } from "./publication-objects";
 
 // PB-1 (track PB; PB-D2 (a), ruled 2026-11-26: a built folder, kept as a version) — the files worker reads a built
 // folder an agent named and, when it can be published as it is, copies it ONCE into the app's folder under the
@@ -41,6 +42,7 @@ import { WorkerFailure } from "./engine";
 //    back as it is: fieldd reads it tolerantly (`readPublishManifest`).
 // Problems are answered as data (`ok: false`), each with its file and line, at most APP_PUBLISH.PROBLEMS.
 //
+// Managed indexed releases use keepObjectRelease instead of copying a tree.
 // THE COPY (when the check found nothing): into `<root>/<artifactId>/.staging-<random>/`, made 0700 one folder at a
 // time; each file opened no-follow at its source and held to the walk's size and kind (a file that changed while it
 // was copied is `unreadable`, and nothing is kept), written exclusive and no-follow (0600), hashed (blake3) as it is
@@ -135,6 +137,12 @@ export async function keepVersion(args: KeepVersionArgs): Promise<KeepVersionVal
       throw new WorkerFailure("root-missing", "the published apps' folder is not there");
     throw error;
   }
+  if (
+    args.vaultRoot &&
+    (isWithin(args.vaultRoot, source, process.platform) ||
+      isWithin(source, args.vaultRoot, process.platform))
+  )
+    throw new WorkerFailure("invalid", "Cannot publish a vault or its contents");
   if (isWithin(root, source, process.platform) || isWithin(source, root, process.platform))
     throw new WorkerFailure(
       "invalid",
@@ -162,9 +170,19 @@ export async function keepVersion(args: KeepVersionArgs): Promise<KeepVersionVal
       problems.push({ problem: APP_PUBLISH.PROBLEM_ABSOLUTE_URL, file: file.path, ...found });
   }
   const manifest = await readManifest(source, walk);
+  if (
+    args.previewManifest !== undefined &&
+    (JSON.stringify(manifest) ?? "") !== args.previewManifest
+  )
+    throw new WorkerFailure("invalid", "The manifest changed during publish");
   const checked = { unscanned, ...(manifest !== undefined ? { manifest } : {}) };
   if (problems.length > 0 || walk.stopped || args.dryRun === true) return answer(walk, checked);
 
+  if (
+    walk.bytes > (args.maxBytes ?? APP_PUBLISH.BYTES) ||
+    walk.files.length > (args.maxFiles ?? APP_PUBLISH.FILES)
+  )
+    throw new WorkerFailure("invalid", "The source grew after preview");
   const appFolder = join(root, args.artifactId);
   await mkdir(appFolder, { recursive: false, mode: 0o700 }).catch((error: unknown) => {
     if (codeOf(error) !== "EEXIST") throw error;
@@ -172,6 +190,17 @@ export async function keepVersion(args: KeepVersionArgs): Promise<KeepVersionVal
   const held = await lstat(appFolder);
   if (!held.isDirectory())
     throw new WorkerFailure("not-a-directory", "the app's folder is not a folder");
+  if (args.repository !== undefined) {
+    const release = await keepObjectRelease({
+      args,
+      source,
+      manifest,
+      appFolder,
+      files: walk.files,
+      versionDigest,
+    });
+    return answer(walk, { ...checked, ...release });
+  }
   const staging = join(appFolder, `${STAGING_PREFIX}${randomBytes(8).toString("hex")}`);
   await mkdir(staging, { mode: 0o700 });
   try {
@@ -243,7 +272,7 @@ async function keepFile(
       throw new WorkerFailure("root-missing", "the published apps' folder is not there");
     throw error;
   }
-  if (isWithin(root, file, process.platform))
+  if (isWithin(args.vaultRoot ?? root, file, process.platform))
     throw new WorkerFailure("invalid", "a page's file may not sit inside VibeField's own store");
   const walked: Walked = { path: "index.html", size };
   const walk: Walk = {
@@ -272,6 +301,11 @@ async function keepFile(
   }
   const checked = { unscanned };
   if (problems.length > 0 || args.dryRun === true) return answer(walk, checked);
+  if (
+    walk.bytes > (args.maxBytes ?? APP_PUBLISH.BYTES) ||
+    walk.files.length > (args.maxFiles ?? APP_PUBLISH.FILES)
+  )
+    throw new WorkerFailure("invalid", "The source grew after preview");
   const appFolder = join(root, args.artifactId);
   await mkdir(appFolder, { recursive: false, mode: 0o700 }).catch((error: unknown) => {
     if (codeOf(error) !== "EEXIST") throw error;
@@ -279,6 +313,17 @@ async function keepFile(
   const held = await lstat(appFolder);
   if (!held.isDirectory())
     throw new WorkerFailure("not-a-directory", "the app's folder is not a folder");
+  if (args.repository !== undefined) {
+    const release = await keepObjectRelease({
+      args,
+      source: file,
+      manifest: undefined,
+      appFolder,
+      files: walk.files,
+      versionDigest,
+    });
+    return answer(walk, { ...checked, ...release });
+  }
   const staging = join(appFolder, `${STAGING_PREFIX}${randomBytes(8).toString("hex")}`);
   await mkdir(staging, { mode: 0o700 });
   try {

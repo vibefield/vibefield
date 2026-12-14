@@ -47,6 +47,7 @@ export interface ServedAppFacts {
   version?: number;
   /** The folder its version on show is served from: its `vibefield.app.json` is read there. */
   folder: string;
+  indexedManifest?: { value: unknown };
   /** The port its listener answers at on this Mac, for life; absent while it has none, and then no page's origin is
    * its own. */
   listenPort?: number;
@@ -103,7 +104,9 @@ export function servedAppDataApps(opts: {
       const facts = opts.served.app(appId);
       if (facts === undefined) return undefined;
       const self = canonicalTailnetDnsName(opts.selfDnsName());
-      const manifest = manifestOf(facts.folder);
+      const manifest = facts.indexedManifest
+        ? facts.indexedManifest.value
+        : manifestOf(facts.folder);
       return {
         appId,
         key: facts.key,
@@ -132,6 +135,7 @@ export function loggedAppDataLedger(logger: Logger): AppDataLedger {
 }
 
 export interface AppDataPlaneOptions {
+  storage?: AppDataStoreOptions["storage"];
   dataDir: string;
   register: AppDataStoreOptions["register"];
   replicate: (docIds: readonly string[]) => void;
@@ -152,6 +156,7 @@ export interface AppDataPlane {
 export function createAppDataPlane(opts: AppDataPlaneOptions): AppDataPlane {
   const logger = (opts.logger ?? createNoopLogger()).child({ component: "app_data" });
   const store = new AppDataStore({
+    ...(opts.storage ? { storage: opts.storage } : {}),
     dataDir: opts.dataDir,
     register: opts.register,
     replicate: opts.replicate,

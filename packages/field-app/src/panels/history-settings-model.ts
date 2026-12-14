@@ -49,6 +49,9 @@ export interface ProfileRow {
 }
 
 export interface HistorySettingsModel {
+  /** The drive is shared with other data. Never derive a History size or a
+   * cleanup estimate from its occupied bytes. */
+  readonly vault: { readonly summary: string; readonly low: boolean } | null;
   /** This Mac: its agents, none at all, or History could not say its kinds */
   readonly thisMac:
     | { readonly kind: "agents"; readonly blocks: readonly AgentBlock[] }
@@ -69,6 +72,9 @@ export interface HistorySettingsModel {
 
 export const HISTORY_SETTINGS_WORDS = {
   description: "What History keeps on this Mac, and what it brings in.",
+  vault: "Vault drive",
+  vaultLow: "Space is low. Review the sizes below to choose which sessions to clear.",
+  vaultUnknown: "Free space unavailable",
   thisMac: "This Mac",
   thisMacLine:
     "What you run in VibeField is kept in History. Sessions from outside VibeField come in when you bring them in.",
@@ -302,6 +308,7 @@ export function historySettingsOf(
 ): HistorySettingsModel {
   if (bulks === null)
     return {
+      vault: null,
       thisMac: { kind: "unavailable" },
       profiles: [],
       sparks: null,
@@ -345,7 +352,17 @@ export function historySettingsOf(
       : bulks.keptBytes - (sparksBulk?.bytes ?? 0) >= 0
         ? bulks.keptBytes - (sparksBulk?.bytes ?? 0)
         : null;
+  const drive = bulks.vaultSpace;
   return {
+    vault:
+      drive === undefined
+        ? null
+        : drive === null
+          ? { summary: HISTORY_SETTINGS_WORDS.vaultUnknown, low: false }
+          : {
+              summary: `${formatBytes(drive.free)} free of ${formatBytes(drive.total)}`,
+              low: drive.low,
+            },
     thisMac: blocks.length === 0 ? { kind: "none" } : { kind: "agents", blocks },
     profiles: bulks.bulks
       .filter((bulk) => bulk.kind === "profile")

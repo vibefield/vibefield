@@ -233,6 +233,7 @@ class Bridge implements ArtifactServeBridge {
 function world(
   options: {
     linked?: boolean;
+    storage?: ReturnType<typeof import("../src/vault/adapters").storageFor>["publications"];
     appRoute?: (artifactId: string) => ServeAppApi | undefined;
     dataDir?: string;
     bridge?: Bridge;
@@ -244,6 +245,7 @@ function world(
   const bridge = options.bridge ?? new Bridge();
   const artifacts = new ArtifactService({
     dataDir,
+    ...(options.storage ? { managedReleases: options.storage } : {}),
     bridge,
     ...(options.appRoute !== undefined ? { appRoute: options.appRoute } : {}),
     linkedLogin: () => (options.linked === false ? null : LOGIN),
@@ -256,6 +258,7 @@ function world(
   let minted = 0;
   const publish = new PublishService({
     dataDir,
+    ...(options.storage ? { storage: options.storage } : {}),
     files: { keep: keepVersion },
     artifacts,
     linked: () => options.linked !== false,
@@ -346,6 +349,43 @@ describe("PB-1 — publish keeps a version and serves it", () => {
     expect(versions).toHaveLength(APP_PUBLISH.VERSIONS_KEPT);
     expect(versions.at(-1)).toBe(2);
     expect(readdirSync(join(w.store, id))).toHaveLength(APP_PUBLISH.VERSIONS_KEPT);
+  });
+
+  it("preserves the oldest release after rollback when the registry cannot be written", async () => {
+    const w = world();
+    const folder = write(join(w.root, "dist"), { "index.html": INDEX });
+    const { id } = await w.publish.publish({ folder, caller: agent() });
+    for (let n = 2; n <= APP_PUBLISH.VERSIONS_KEPT; n += 1) {
+      writeFileSync(join(folder, "index.html"), `${INDEX}<p>${n}</p>`);
+      await w.publish.publish({ folder, id, caller: agent() });
+    }
+    await w.publish.show(id, 1);
+    const before = w.publish.versions(id);
+    const oldest = w.publish.served(id)!;
+    const failing = new PublishService({
+      dataDir: w.dataDir,
+      files: { keep: keepVersion },
+      artifacts: w.artifacts,
+      linked: () => true,
+      writeFile: () => {
+        throw new Error("registry full");
+      },
+    });
+    writeFileSync(join(folder, "index.html"), `${INDEX}<p>next</p>`);
+    await expect(failing.publish({ folder, id, caller: agent() })).rejects.toThrow("registry full");
+    expect(failing.versions(id)).toEqual(before);
+    expect(failing.served(id)).toEqual(oldest);
+    expect(readFileSync(join(oldest.folder, "index.html"), "utf8")).toBe(INDEX);
+    await expect(failing.show(id, 2)).rejects.toThrow("registry full");
+    expect(failing.versions(id)).toEqual(before);
+    expect(w.artifacts.keptIntent(id)?.published?.version).toBe(1);
+
+    const restarted = world({ dataDir: w.dataDir });
+    expect(restarted.publish.versions(id)).toEqual(before);
+    expect(restarted.publish.served(id)).toEqual(oldest);
+    const retry = await restarted.publish.publish({ folder, id, caller: agent() });
+    expect(retry.version).toBe(APP_PUBLISH.VERSIONS_KEPT + 1);
+    expect(existsSync(oldest.folder)).toBe(false);
   });
 
   it("an agent changes only an app published under a profile it holds", async () => {
@@ -709,3 +749,84 @@ describe("PB-1 — a published app names the session that published it", () => {
     ]);
   });
 });
+
+it.skipIf(!process.env["VF_MILLE_BINDING"])(
+  "holds indexed apps across publish, rollback and offline relocation",
+  async () => {
+    const { setMilleNativePath } = await import("../src/workspace/host/native-path");
+    const { openPublicationDrive } = await import("../src/workspace/host/publication-objects");
+    const { Vault } = await import("../src/vault/storage");
+    const { initializeStorage, storageFor } = await import("../src/vault/adapters");
+    setMilleNativePath(process.env["VF_MILLE_BINDING"]!);
+    const root = realpathSync(tempRoot());
+    const dataDir = join(root, "profile");
+    mkdirSync(dataDir);
+    await initializeStorage(dataDir, join(root, "vault"), async (path, device) => {
+      await (await openPublicationDrive(path, device, "create")).dispose();
+    });
+    const vault = Vault.attach(dataDir)!;
+    const storage = storageFor(vault).publications;
+    const w = world({ dataDir, storage });
+    const project = write(join(root, "src"), {
+      "index.html": INDEX + "<p>compressible</p>".repeat(7000),
+      "vibefield.app.json": JSON.stringify({
+        name: "Trips",
+        network: ["first.example.com"],
+        fallback: "/index.html",
+        uses: ["data"],
+        rules: { trips: {} },
+      }),
+    });
+    const { id } = await w.publish.publish({ folder: project, caller: agent() });
+    const first = w.publish.served(id)!;
+    expect(first.staticIndexSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(w.bridge.desired.find((s) => s.name === "artifact:" + id)?.target).toMatchObject({
+      staticIndexSha256: first.staticIndexSha256,
+    });
+    expect(w.publish.servedApp(id)?.indexedManifest?.value).toMatchObject({ name: "Trips" });
+    expect(w.publish.versions(id).versions[0]).not.toHaveProperty("indexedManifest");
+    expect(existsSync(join(first.folder, "index.html"))).toBe(false);
+    expect(storage.releases.startsWith(vault.root)).toBe(true);
+    writeFileSync(
+      join(project, "vibefield.app.json"),
+      JSON.stringify({ id, name: "Trips", network: ["second.example.com"] }),
+    );
+    expect((await w.publish.publish({ folder: project, caller: agent() })).version).toBe(2);
+    expect((await w.publish.publish({ folder: project, caller: agent() })).unchanged).toBe(true);
+    await w.publish.show(id, 1);
+    expect(w.publish.served(id)).toEqual(first);
+    expect(vault.space().reserved).toBe(0);
+    await w.artifacts.dispose();
+    await vault.moveOffline(join(root, "moved"));
+    const moved = Vault.attach(dataDir)!;
+    const reloaded = world({ dataDir, storage: storageFor(moved).publications });
+    expect(reloaded.publish.served(id)?.folder.startsWith(moved.root)).toBe(true);
+    expect(reloaded.artifacts.keptIntent(id)?.source).toMatchObject({
+      kind: "folder",
+      path: reloaded.publish.served(id)?.folder,
+      staticIndexSha256: first.staticIndexSha256,
+    });
+    await reloaded.publish.show(id, 2);
+    await reloaded.publish.drop(id, 1);
+    const repo = storageFor(moved).publications.repository!;
+    const drive = await openPublicationDrive(join(repo.root, "mille"), repo.device, "existing");
+    try {
+      const planned = JSON.parse(await drive.gcUnlinked!(true));
+      expect(planned.removed.length).toBeGreaterThan(0);
+      await drive.gcUnlinked!(false);
+      expect(JSON.parse(await drive.gcUnlinked!(true)).removed).toEqual([]);
+    } finally {
+      await drive.dispose();
+    }
+    await reloaded.artifacts.dispose();
+    const registry = join(dataDir, ...LAYOUT.REGISTRIES_DIR, PUBLISHED_APP_REGISTRY_FILE);
+    const snapshot = JSON.parse(readFileSync(registry, "utf8"));
+    delete snapshot.apps[0].versions[0].staticIndexSha256;
+    writeFileSync(registry, JSON.stringify(snapshot));
+    expect(() => world({ dataDir, storage: storageFor(moved).publications })).toThrow(
+      "publication format",
+    );
+    moved.close();
+  },
+  120000,
+);

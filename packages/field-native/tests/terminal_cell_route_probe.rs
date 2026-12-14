@@ -142,7 +142,6 @@ fn cell_route_config(
             // `parse_cell_routes` / `remoteCellRoutePrefix` says the same.
             prefix: format!("/cell/{cell_boot_id}"),
             target_url: Some(format!("http://127.0.0.1:{door_port}")),
-            dir: None,
             fallback: None,
             strip_prefix: true,
             allow: vec![],
@@ -151,6 +150,7 @@ fn cell_route_config(
             // routes arm names them (mgmt/mesh.rs `parse_cell_routes`), and
             // `assert_matches_production` compares both serialized.
             headers: vec![],
+            ..serde_json::from_value(serde_json::json!({"prefix": "/"})).unwrap()
         }],
         accept_app_capabilities: vec![],
         headers: vec![],
@@ -774,22 +774,22 @@ async fn a_peer_reaches_a_real_cell_door_through_the_sidecars_cell_route() {
         ProxyRoute {
             prefix: "/echo".into(),
             target_url: Some(format!("http://127.0.0.1:{echo_port}")),
-            dir: None,
             fallback: None,
             strip_prefix: true,
             allow: vec![],
             headers: vec![],
+            ..serde_json::from_value(serde_json::json!({"prefix": "/"})).unwrap()
         },
         ProxyRoute {
             // the same target with a TRAILING SLASH: the shape that does not
             // match, kept as the control for the rule above
             prefix: "/slashed/".into(),
             target_url: Some(format!("http://127.0.0.1:{echo_port}")),
-            dir: None,
             fallback: None,
             strip_prefix: true,
             allow: vec![],
             headers: vec![],
+            ..serde_json::from_value(serde_json::json!({"prefix": "/"})).unwrap()
         },
     ];
     node_a

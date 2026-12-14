@@ -46,6 +46,10 @@ export const ArtifactSource = z.discriminatedUnion("kind", [
       kind: z.literal("folder"),
       path: z.string().min(1).max(ARTIFACT_LIMITS.PATH_CHARS),
       spaFallback: z.literal("/index.html").optional(),
+      staticIndexSha256: z
+        .string()
+        .regex(/^[0-9a-f]{64}$/)
+        .optional(),
     })
     .passthrough(),
 ]);

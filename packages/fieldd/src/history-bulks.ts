@@ -10,7 +10,7 @@ import {
   HISTORY_CLEAR_REFUSALS,
   type IndexBulk,
   type IndexBulkState,
-  type IndexBulksResult,
+  IndexBulksResult,
   type IndexClearedFigures,
   type IndexDiscovery,
   NATIVE_PROFILE_SET_ID,
@@ -46,6 +46,19 @@ import { RpcCallError } from "./native-link";
 
 /** One spark as the reads need it: its id, its home folder (its agent's cwd), when its history was last cleared. */
 export type SparkFacts = Pick<SparkRecord, "id" | "folder" | "historyClearedAt">;
+
+type VaultSpace = NonNullable<IndexBulksResult["vaultSpace"]>;
+
+/** The vault can also return reservations and other local details. Select
+ * only the three display fields. An unavailable volume never means zero. */
+function readVaultSpace(read: () => VaultSpace): VaultSpace | null {
+  try {
+    const { free, total, low } = read();
+    return IndexBulksResult.shape.vaultSpace.parse({ free, total, low }) ?? null;
+  } catch {
+    return null;
+  }
+}
 
 export interface HistoryBulksOptions {
   /** the record's model: the bulks, their stores, the unfinished clears */
@@ -205,7 +218,7 @@ export class HistoryBulks {
 
   /** `index.bulks` (S16 item 1): every bulk History keeps on this Mac, the outside history it could bring in, and the
    * figure of everything kept. */
-  async list(): Promise<IndexBulksResult> {
+  async list(space?: () => VaultSpace): Promise<IndexBulksResult> {
     const defs = this.#record.bulks();
     const busy = this.#busy();
     const stores = await this.#stores();
@@ -302,6 +315,7 @@ export class HistoryBulks {
         : { stores: lost.length, bytes: sumOf(lost.map((row) => row.bytes)) };
     return {
       bulks,
+      ...(space === undefined ? {} : { vaultSpace: readVaultSpace(space) }),
       keptBytes: keptBytesOf(bulks, stores === undefined ? undefined : legacy, retired),
       legacy,
       retired,

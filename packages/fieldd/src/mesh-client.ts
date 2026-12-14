@@ -41,7 +41,7 @@ export interface ServeSpec {
   listenPort?: number;
   target:
     | { kind: "port"; port: number; scheme?: "http" | "https" }
-    | { kind: "dir"; path: string; fallback?: "/index.html" }
+    | { kind: "dir"; path: string; fallback?: "/index.html"; staticIndexSha256?: string }
     /** TM-2 — a serve whose whole surface is `routes` below, with NO implicit
      * root route. The terminal-cell listener's shape. */
     | { kind: "routes" }

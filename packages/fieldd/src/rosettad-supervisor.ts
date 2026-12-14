@@ -5,6 +5,7 @@ import {
   chmodSync,
   closeSync,
   fchmodSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readdirSync,
@@ -12,7 +13,7 @@ import {
   rmSync,
   writeSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { createNoopLogger, type Logger } from "@vibefield/logging";
 
 // RosettadSupervisor (AR-0, thinking-ar-agent-plane §3/§9): fieldd owns ONE
@@ -202,7 +203,8 @@ const GRANT_KEY_BYTES = 32;
 
 /** An older rosettad does not know RO-1's flags and says so before it binds
  * (`rosettad: unknown flag --token-file`, main.rs). Retrying cannot teach it. */
-const UNKNOWN_AUTH_FLAG = /unknown flag (--(?:token-file|grant-key-file|allow-origin))\b/;
+const UNKNOWN_REQUIRED_FLAG =
+  /unknown flag (--(?:token-file|grant-key-file|allow-origin|scratch-root))\b/;
 
 /** DEBTS — rosetta's own words for a projection of another schema
  * (`StoreError::SchemaVersionMismatch`, store/src/lib.rs at the pin): the Debug
@@ -348,9 +350,13 @@ const ANNOUNCEMENT_SCHEMA = "rosetta-daemon/1";
 export interface RosettadSupervisorOptions {
   /** absolute path of the rosettad binary (FIELDD_ROSETTAD_BIN) */
   bin: string;
-  /** the SQLite projection rosettad serves (`--db`), absolute; its directory
-   * is created */
+  /** The SQLite projection. Only a legacy launch may create its parent. */
   dbPath: string;
+  /** Existing private capture directory for this attachment. A managed launch
+   * requires both options, including every automatic restart and rebuild. */
+  scratchRoot?: string | undefined;
+  /** Throw if the original attachment can no longer be used. */
+  checkStorage?: (() => void) | undefined;
   /** the wire version fieldd's client speaks (`@vibefield/rosetta-protocol`
    * PROTOCOL_VERSION); a daemon that announces another is the wrong binary. */
   expectedProtocolVersion: number;
@@ -667,6 +673,8 @@ export class RosettadSupervisor extends EventEmitter {
       }
       if (this.stopped) return null;
       try {
+        // The drive may have disappeared while waiting for the writer to exit.
+        this.verifyStorage();
         await between();
       } catch (error) {
         failures.push(error);
@@ -860,6 +868,37 @@ export class RosettadSupervisor extends EventEmitter {
     }
   }
 
+  /** Every child is bound to the same attachment. No managed directory is
+   * ever created here, including during a delayed retry after a drive removal. */
+  private verifyStorage(): void {
+    const { scratchRoot, checkStorage, dbPath, exportRoot } = this.opts;
+    if (scratchRoot === undefined && checkStorage === undefined) return;
+    if (scratchRoot === undefined || checkStorage === undefined) {
+      throw new Error("History requires a verified storage attachment and scratch directory");
+    }
+    checkStorage();
+    for (const path of [dirname(dbPath), scratchRoot, exportRoot]) {
+      if (path !== undefined && (!isAbsolute(path) || !lstatSync(path).isDirectory())) {
+        throw new Error("History storage requires existing absolute directories");
+      }
+    }
+  }
+
+  /** rosettad explicitly places decoded spools and snapshots. Direct library
+   * scratch here too, without changing fieldd's own process environment. */
+  private temporaryEnvironment(): NodeJS.ProcessEnv {
+    const root = this.opts.scratchRoot;
+    if (root === undefined) return process.env;
+    const env = { ...process.env };
+    if (process.platform === "win32") {
+      // Node forwards only the first spelling of each case-insensitive key.
+      for (const key of Object.keys(env)) {
+        if (/^(TMPDIR|TMP|TEMP|SQLITE_TMPDIR)$/i.test(key)) delete env[key];
+      }
+    }
+    return { ...env, TMPDIR: root, TMP: root, TEMP: root, SQLITE_TMPDIR: root };
+  }
+
   /** `rosettad rebuild` over serve's own projection, home and record (the
    * flags `serve` gets; rebuild reads no credential). True when it exited 0;
    * otherwise `failed` is published in rosetta's own last words. */
@@ -868,6 +907,7 @@ export class RosettadSupervisor extends EventEmitter {
       "rebuild",
       "--db",
       this.opts.dbPath,
+      ...(this.opts.scratchRoot !== undefined ? ["--scratch-root", this.opts.scratchRoot] : []),
       ...(this.opts.home !== undefined ? ["--home", this.opts.home] : []),
       ...(this.opts.enrollFile !== undefined ? ["--enroll", this.opts.enrollFile] : []),
     ];
@@ -884,7 +924,9 @@ export class RosettadSupervisor extends EventEmitter {
     };
     let proc: ChildProcess;
     try {
+      this.verifyStorage();
       proc = this.spawnProcess(this.opts.bin, args, {
+        env: this.temporaryEnvironment(),
         stdio: ["ignore", "pipe", "pipe"],
         windowsHide: true,
       });
@@ -1162,6 +1204,12 @@ export class RosettadSupervisor extends EventEmitter {
   // --- a generation ------------------------------------------------------------
 
   private async spawnGeneration(): Promise<Generation | null> {
+    try {
+      this.verifyStorage();
+    } catch {
+      this.publish({ phase: "failed", origin: null, detail: "History storage is unavailable" });
+      return null;
+    }
     await this.reapOrphans();
     if (this.stopped) return null;
     this.publish({
@@ -1174,6 +1222,7 @@ export class RosettadSupervisor extends EventEmitter {
       "serve",
       "--db",
       this.opts.dbPath,
+      ...(this.opts.scratchRoot !== undefined ? ["--scratch-root", this.opts.scratchRoot] : []),
       "--addr",
       "127.0.0.1:0",
       "--json",
@@ -1197,7 +1246,8 @@ export class RosettadSupervisor extends EventEmitter {
     const key = randomBytes(GRANT_KEY_BYTES);
     let proc: ChildProcess;
     try {
-      mkdirSync(dirname(this.opts.dbPath), { recursive: true });
+      if (this.opts.scratchRoot === undefined)
+        mkdirSync(dirname(this.opts.dbPath), { recursive: true });
       mkdirSync(this.opts.announceDir, { recursive: true });
       writeSecretFile(this.opts.tokenFile, token);
       writeSecretFile(this.opts.grantKeyFile, key);
@@ -1210,7 +1260,9 @@ export class RosettadSupervisor extends EventEmitter {
       return null;
     }
     try {
+      this.verifyStorage();
       proc = this.spawnProcess(this.opts.bin, args, {
+        env: this.temporaryEnvironment(),
         stdio: ["ignore", "pipe", "pipe"],
         // WIN-3 — a background daemon never flashes a console window.
         windowsHide: true,
@@ -1280,9 +1332,9 @@ export class RosettadSupervisor extends EventEmitter {
      * event can overtake the pipe's last data) it takes back the retry the
      * exit scheduled — either way the answer is the honest terminal one. */
     const noteWrongBinary = (line: string): void => {
-      const unknown = UNKNOWN_AUTH_FLAG.exec(line);
+      const unknown = UNKNOWN_REQUIRED_FLAG.exec(line);
       if (unknown === null || generation.wrongBinary !== null) return;
-      generation.wrongBinary = `rosettad does not know ${unknown[1]} — the wrong binary for this fieldd, which starts every index daemon behind a credential (RO-1); rebuild the sibling (pnpm siblings:build)`;
+      generation.wrongBinary = `rosettad does not know ${unknown[1]} — the wrong binary for this fieldd. Rebuild the sibling (pnpm siblings:build)`;
       if (!generation.exited) {
         fail(generation.wrongBinary, true);
         return;
@@ -1413,6 +1465,7 @@ export class RosettadSupervisor extends EventEmitter {
                 event?: unknown;
                 origin?: unknown;
                 protocol_version?: unknown;
+                capture_scratch?: unknown;
                 announce?: unknown;
                 auth?: unknown;
               })
@@ -1432,6 +1485,18 @@ export class RosettadSupervisor extends EventEmitter {
             `rosettad speaks protocol ${String(ready.protocol_version)} but this fieldd expects ${this.opts.expectedProtocolVersion} — rebuild the sibling (pnpm siblings:build)`,
             true,
           );
+          return;
+        }
+        if (this.opts.scratchRoot !== undefined && ready.capture_scratch !== 1) {
+          fail("rosettad did not confirm managed capture scratch (capture_scratch: 1)", true);
+          return;
+        }
+        // A detach between spawn and readiness must never publish a usable
+        // origin or grant for a stale generation.
+        try {
+          this.verifyStorage();
+        } catch {
+          fail("History storage became unavailable during startup", true);
           return;
         }
         const origin = loopbackOrigin(ready.origin);
