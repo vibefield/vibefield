@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { WORKSPACE_ROOT_ID_PATTERN, WorkspaceRootId } from "@vibefield/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { type BrowseFacts, enumerateBrowseExports } from "../src/workspace/browse-exports";
@@ -234,8 +235,8 @@ describe("the worker's launch (L1: fieldd's own executable in a files-host role)
       kind: "launch",
       launch: {
         command: "/Applications/Electron.app/Contents/MacOS/Electron",
-        args: ["/repo/packages/fieldd/dist/files-host.cjs"],
-        milleNative: "/repo/packages/fieldd/dist/mille.darwin-arm64.node",
+        args: [join("/repo/packages/fieldd/dist", "files-host.cjs")],
+        milleNative: join("/repo/packages/fieldd/dist", "mille.darwin-arm64.node"),
       },
     });
   });
@@ -250,7 +251,7 @@ describe("the worker's launch (L1: fieldd's own executable in a files-host role)
       launch: {
         command: "/App/Contents/Resources/bin/fieldd",
         args: [FILES_HOST_ROLE_ARG],
-        milleNative: "/App/Contents/Resources/bin/mille.darwin-arm64.node",
+        milleNative: join("/App/Contents/Resources/bin", "mille.darwin-arm64.node"),
       },
     });
   });
@@ -285,7 +286,9 @@ describe("the worker's launch (L1: fieldd's own executable in a files-host role)
     const found = installedMilleNative(PACKAGE_ROOT);
     expect(found).not.toBeNull();
     expect(existsSync(found as string)).toBe(true);
-    const twin = (await import(join(PACKAGE_ROOT, "scripts", "files-host-build.mjs"))) as {
+    const twin = (await import(
+      pathToFileURL(join(PACKAGE_ROOT, "scripts", "files-host-build.mjs")).href
+    )) as {
       installedMilleNativeFile: () => { file: string } | null;
     };
     expect(twin.installedMilleNativeFile()?.file).toBe(found);
@@ -313,7 +316,9 @@ describe("the worker's launch (L1: fieldd's own executable in a files-host role)
     writeFileSync(join(platform, `addon.${triple}.node`), "");
     const found = installedMilleNative(dir);
     expect(found).toBe(join(realpathSync(platform), `addon.${triple}.node`));
-    const twin = (await import(join(PACKAGE_ROOT, "scripts", "files-host-build.mjs"))) as {
+    const twin = (await import(
+      pathToFileURL(join(PACKAGE_ROOT, "scripts", "files-host-build.mjs")).href
+    )) as {
       installedMilleNativeFile: (fielddRoot: string) => { file: string } | null;
     };
     expect(twin.installedMilleNativeFile(dir)?.file).toBe(found);

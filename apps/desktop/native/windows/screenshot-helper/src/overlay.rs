@@ -415,7 +415,7 @@ impl Overlay {
 
 fn dim_bgra(src: &[u8]) -> Vec<u8> {
     let mut out = src.to_vec();
-    for pixel in out.chunks_exact_mut(4) {
+    for pixel in out.as_chunks_mut::<4>().0 {
         pixel[0] = ((pixel[0] as u16 * 153) / 255) as u8;
         pixel[1] = ((pixel[1] as u16 * 153) / 255) as u8;
         pixel[2] = ((pixel[2] as u16 * 153) / 255) as u8;

@@ -120,6 +120,7 @@ function fixture(t, { lock = LOCK, yaml = YAML, cargo = CARGO } = {}) {
   );
   const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
   git("init", "--quiet");
+  git("config", "core.autocrlf", "false");
   git("add", "-A");
   git(
     "-c",
@@ -229,7 +230,10 @@ test("use links a released sibling in an ignored overlay; use --none removes it;
       loro: "^1",
     },
   });
-  assert.match(config.overrides["@x/history-protocol"], /^link:\/.*\/history\/clients\/ts$/);
+  assert.equal(
+    config.overrides["@x/history-protocol"],
+    `link:${join(root, "..", "history", "clients", "ts")}`,
+  );
   assert.equal(
     config.overrides["@x/runtime-core"],
     `link:${join(root, "..", "runtime", "packages", "core")}`,
@@ -281,7 +285,10 @@ test("the overlay's config leaves out a committed patch of a package it links, i
     "@x/history-protocol-extra@2.0.0": patches["@x/history-protocol-extra@2.0.0"],
   });
   // the link itself still stands beside it
-  assert.match(config.overrides["@x/history-protocol"], /^link:\/.*\/history\/clients\/ts$/);
+  assert.equal(
+    config.overrides["@x/history-protocol"],
+    `link:${join(root, "..", "history", "clients", "ts")}`,
+  );
   // a config with no patches gains none
   assert.ok(!("patchedDependencies" in hooks.updateConfig({ overrides: {} })));
   // only the overlay's config changes: the committed files are untouched, and `use --none` removes the pnpmfile, so
@@ -412,7 +419,7 @@ test("align links a linked package's dependencies and peers from the store, and 
     mkdirSync(join(store, at), { recursive: true });
     writeFileSync(join(store, at, "package.json"), `${JSON.stringify({ name })}\n`);
     mkdirSync(dirname(join(store, "node_modules", name)), { recursive: true });
-    symlinkSync(join(store, at), join(store, "node_modules", name));
+    symlinkSync(join(store, at), join(store, "node_modules", name), "junction");
   }
   assert.deepEqual(alignOverlay(root), []);
   const checkout = join(dir, "history", "clients", "ts");
@@ -456,7 +463,7 @@ test("align takes a dependency the hoist does not hold from the root's own insta
     mkdirSync(join(store, at), { recursive: true });
     writeFileSync(join(store, at, "package.json"), `${JSON.stringify({ name })}\n`);
     mkdirSync(dirname(join(store, "node_modules", name)), { recursive: true });
-    symlinkSync(join(store, at), join(store, "node_modules", name));
+    symlinkSync(join(store, at), join(store, "node_modules", name), "junction");
   }
   // `@x/codec` is the host's `link:` row: in the root's node_modules, never in the hoist
   const linked = join(dir, "codec-pin", "packages", "codec");
@@ -464,7 +471,7 @@ test("align takes a dependency the hoist does not hold from the root's own insta
   writeFileSync(join(linked, "package.json"), `${JSON.stringify({ name: "@x/codec" })}\n`);
   assert.deepEqual(alignOverlay(root), ["@x/history-protocol → @x/codec"]);
   mkdirSync(join(root, "node_modules", "@x"), { recursive: true });
-  symlinkSync(linked, join(root, "node_modules", "@x", "codec"));
+  symlinkSync(linked, join(root, "node_modules", "@x", "codec"), "junction");
   assert.deepEqual(alignOverlay(root), []);
   const checkout = join(dir, "history", "clients", "ts");
   assert.equal(realpathSync(join(checkout, "node_modules", "@x", "codec")), realpathSync(linked));
@@ -881,7 +888,7 @@ test("use refuses a released sibling whose checkout is absent, in words, before 
   const refused = quiet(() => useSiblings(root, ["terminal", "mesh", "--no-install"]));
   assert.equal(refused.result, 1);
   assert.match(
-    refused.err,
+    refused.err.replaceAll("\\", "/"),
     /siblings:use FAIL: no checkout of mesh at .*\/mesh — `node scripts\/siblings\.mjs fetch mesh` creates it at the pin; nothing was written/,
   );
   assert.doesNotMatch(refused.err, /no checkout of terminal/);
@@ -985,7 +992,7 @@ test("use links a linked package's `workspace:` dependencies from the sibling's 
     mkdirSync(join(store, at), { recursive: true });
     writeFileSync(join(store, at, "package.json"), `${JSON.stringify({ name })}\n`);
     mkdirSync(join(store, "node_modules"), { recursive: true });
-    symlinkSync(join(store, at), join(store, "node_modules", name));
+    symlinkSync(join(store, at), join(store, "node_modules", name), "junction");
   }
   assert.deepEqual(alignOverlay(root), []);
   assert.equal(

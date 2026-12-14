@@ -6,6 +6,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import type { Socket } from "node:net";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { inject } from "vitest";
 import type { FlowsHostLaunch } from "../src/flows/launch";
@@ -18,7 +19,9 @@ let built: Promise<string> | null = null;
 /** The built bundle's path. */
 export function flowsHostBundle(): Promise<string> {
   built ??= (async () => {
-    const definition = (await import(join(PACKAGE_ROOT, "scripts", "flows-host-build.mjs"))) as {
+    const definition = (await import(
+      pathToFileURL(join(PACKAGE_ROOT, "scripts", "flows-host-build.mjs")).href
+    )) as {
       flowsHostBuildOptions: (opts: { outfile: string }) => Parameters<typeof build>[0];
     };
     const dir = mkdtempSync(join(inject("fielddRunRoot"), "vf-fh-"));

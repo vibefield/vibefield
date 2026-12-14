@@ -1,4 +1,5 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFile, spawn } from "node:child_process";
+import { win32 } from "node:path";
 import {
   CONTRACTS_VERSION,
   CUSTODY,
@@ -417,6 +418,24 @@ export function createFielddSupervisor(opts: FielddSupervisorOptions): FielddSup
       // own SIGTERM path tears down any field-native it started; pre-ready we
       // have no recorded nativePid to escalate on.
       if (exitState.info === null && spawned.exitCode === null) {
+        // Windows SIGTERM kills only fieldd, leaving its floor and cells
+        // holding the build's executables open. A stop-owned run has no RPC
+        // yet. Address just its live, freshly spawned tree, never a pid read
+        // from an unverified record, an adopted daemon or a running session.
+        if (
+          process.platform === "win32" &&
+          opts.shutdownPolicy === "stop-owned" &&
+          spawned.pid !== undefined &&
+          !hasExited(spawned)
+        ) {
+          const systemRoot = process.env["SystemRoot"] ?? "C:\\Windows";
+          const taskkill = win32.join(systemRoot, "System32", "taskkill.exe");
+          const args = ["/PID", String(spawned.pid), "/T", "/F"];
+          await new Promise<void>((resolve) => {
+            execFile(taskkill, args, { windowsHide: true, timeout: 2000 }, () => resolve());
+          });
+        }
+        // Also handles a failed tree stop or a child that exited in the meantime.
         await stopChild(spawned, null);
       }
       if (child === spawned) child = null;
@@ -560,12 +579,39 @@ export function createFielddSupervisor(opts: FielddSupervisorOptions): FielddSup
       }
     }
     const line = `${JSON.stringify(handoff)}\n`;
-    const written = await new Promise<boolean>((resolve) => {
-      // the end's callback hears an error too, when the stream failed before it finished
-      const finished = (error?: Error | null): void => resolve(!error);
-      stdin.once("error", () => resolve(false));
-      stdin.end(line, "utf8", finished);
+    // On Windows a named pipe's final flush can wait indefinitely for a child
+    // that never reads. Bound the write itself, before the ready-line wait.
+    const boundMs = opts.readinessDeadlineMs ?? READINESS_DEADLINE_MS;
+    throwIfAborted(gap.signal);
+    const written = await new Promise<boolean>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        cleanup();
+        reject(
+          new SupervisorError(
+            "readiness-timeout",
+            `fieldd did not read its custody within ${boundMs}ms`,
+          ),
+        );
+      }, boundMs);
+      function cleanup(): void {
+        clearTimeout(timer);
+        gap.signal.removeEventListener("abort", failed);
+        stdin?.off("close", failed);
+        stdin?.off("error", failed);
+      }
+      function failed(): void {
+        cleanup();
+        resolve(false);
+      }
+      gap.signal.addEventListener("abort", failed, { once: true });
+      stdin.once("error", failed);
+      stdin.once("close", failed);
+      stdin.end(line, "utf8", (error?: Error | null) => {
+        cleanup();
+        resolve(!error);
+      });
     });
+    throwIfAborted(gap.signal);
     if (written) {
       lifecycle("fieldd.supervisor.custody_handed", "Handed the spawned fieldd its custody", {
         pid,

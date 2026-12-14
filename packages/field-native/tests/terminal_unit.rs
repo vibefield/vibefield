@@ -539,6 +539,7 @@ async fn live_pty_enters_and_leaves_the_observed_inventory() {
 }
 
 /// One session's row in an observed payload.
+#[cfg(unix)]
 fn row_of<'a>(payload: &'a Value, session_id: &str) -> Option<&'a Value> {
     terminals(payload)
         .iter()

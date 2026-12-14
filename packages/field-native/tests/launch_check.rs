@@ -112,6 +112,7 @@ fn run_bounded(exe: &str, arg: &str, home: &Path, deadline: Duration) -> Run {
         .arg(arg)
         .env_clear()
         .env("HOME", home)
+        .env("USERPROFILE", home)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()

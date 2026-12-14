@@ -150,7 +150,7 @@ pub fn process_facts(_pid: u32) -> Option<ProcessFacts> {
 
 /// `/proc/<pid>/stat`'s parent (field 4) and start in clock ticks after boot (field 22). The command (field 2) is
 /// parenthesised and may itself hold spaces and parentheses, so the fields resume after the LAST `)`.
-#[cfg(any(test, all(unix, not(target_os = "macos"))))]
+#[cfg(all(unix, any(test, not(target_os = "macos"))))]
 fn parse_proc_stat(stat: &str) -> Option<(u32, u64)> {
     let rest = stat.get(stat.rfind(')')? + 1..)?;
     let fields: Vec<&str> = rest.split_whitespace().collect();

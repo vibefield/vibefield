@@ -25,7 +25,7 @@ const option = (name, fallback) => {
   const index = argv.indexOf(`--${name}`);
   return index === -1 ? fallback : (argv[index + 1] ?? fallback);
 };
-const repoRoot = resolve(new URL("..", import.meta.url).pathname);
+const repoRoot = resolve(import.meta.dirname, "..");
 const dev = argv.includes("--dev");
 const out = resolve(option("out", join(repoRoot, ".vibefield", "godview-worker-windows.log")));
 const DEV_PORT = 5299;

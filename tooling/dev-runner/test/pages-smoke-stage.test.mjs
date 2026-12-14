@@ -22,9 +22,9 @@ import {
 } from "node:fs";
 import { get } from "node:http";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, sep } from "node:path";
 import { after, test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   pagesEngineDevCopy,
   pagesEnginePlatform,
@@ -180,7 +180,7 @@ const fetched = (url) =>
   });
 
 test("with the source build named, the command gets the checked copy in the stager's own folder and a fixture page on loopback; both are gone after it", async () => {
-  const { stagePagesEngine, PAGES_FIXTURE_ENV } = await import(STAGER);
+  const { stagePagesEngine, PAGES_FIXTURE_ENV } = await import(pathToFileURL(STAGER));
   assert.equal(PAGES_FIXTURE_ENV, "VF_PAGES_FIXTURE");
   const built = Buffer.from("the source build: started with the port off");
   const repoRoot = fixtureRepo(built);
@@ -244,7 +244,7 @@ process.exit(9);
   assert.match(basename(devRoots[0]), /^vf-pages-stage-/u);
   assert.equal(dirname(devRoots[0]), tmp);
   assert.notEqual(devRoots[0], join(repoRoot, ".vibefield", "dev"));
-  assert.ok(saw.engine.startsWith(`${devRoots[0]}/`), saw.engine);
+  assert.ok(saw.engine.startsWith(`${devRoots[0]}${sep}`), saw.engine);
   assert.equal(saw.runs, true);
   assert.equal(saw.sum, sha(built));
   // what the command is NOT handed: where the source build sits
@@ -287,7 +287,7 @@ test("the stager reads the engine's variable name from the registries, never a l
 
 /** The stager as a function over the made-up record, with a command and what a row swaps in. */
 async function staged(name, command, over = {}) {
-  const { stagePagesEngine } = await import(STAGER);
+  const { stagePagesEngine } = await import(pathToFileURL(STAGER));
   const built = Buffer.from("the source build: started with the port off");
   const repoRoot = fixtureRepo(built);
   const source = join(work, "built", "made-up-engine");
@@ -410,69 +410,79 @@ test("a stop that comes before the command is started starts nothing: the copy a
   assert.equal(existsSync(unstarted.ran), false);
 });
 
-test("a REAL stop signal that arrives while the engine is hashed and copied is heard before the command is started, and the stager lets go of the signals it listened on", async () => {
-  // The row above hands the stager an emitter, whose listeners run at once. The system's own signal
-  // does not: its listener runs when the loop next turns, and the hash and the copy are one
-  // synchronous stretch. Sent here to this very process, from inside the copy.
-  const never = sentinel("stop-real");
-  const before = STOPS.map((signal) => process.listenerCount(signal));
-  const got = await staged("stop-real", never.command, {
-    signals: process,
-    copy: (root, devRoot, options) => {
-      process.kill(process.pid, "SIGTERM");
-      return pagesEngineDevCopy(root, devRoot, options);
-    },
-  });
-  assert.equal(existsSync(never.ran), false);
-  assert.equal(got.exit, 1);
-  assert.deepEqual(got.lines, [
-    'PAGES_ENGINE_STAGE {"verdict":"stopped","signal":"SIGTERM","removed":true}',
-  ]);
-  assert.deepEqual(readdirSync(got.tmp), []);
-  assert.deepEqual(
-    STOPS.map((signal) => process.listenerCount(signal)),
-    before,
-  );
-  // and so on every other way it ends: after a command that ran, and when it is blind
-  const ran = sentinel("listeners-ran");
-  assert.equal((await staged("listeners-ran", ran.command, { signals: process })).exit, 0);
-  const blind = await staged("listeners-blind", ran.command, {
-    signals: process,
-    copy: () => ({ path: null, warning: "no engine", held: 0 }),
-  });
-  assert.equal(blind.exit, 2);
-  assert.deepEqual(
-    STOPS.map((signal) => process.listenerCount(signal)),
-    before,
-  );
-});
+// Windows terminates a process on SIGTERM without calling a handler. The injected
+// stop above still exercises cancellation on Windows without killing the test runner.
+const signalTest = process.platform === "win32" ? test.skip : test;
 
-test("a REAL stop signal that arrives during the copy is heard before the command is started though the stager was entered from an I/O callback: the loop is given two turns, not one", async () => {
-  // An immediate asked for from inside an I/O callback runs in that same turn of the loop, BEFORE
-  // the loop next reads what the system sent it. One turn hears nothing there, and the command was
-  // started. The row above enters the stager from the test's own frame, where one turn is enough.
-  const never = sentinel("stop-real-io");
-  // loaded before the callback, so that nothing between the callback and the copy waits on I/O
-  await import(STAGER);
-  const got = await new Promise((resolve, reject) => {
-    readFile(STAGER, () => {
-      staged("stop-real-io", never.command, {
-        signals: process,
-        copy: (root, devRoot, options) => {
-          process.kill(process.pid, "SIGTERM");
-          return pagesEngineDevCopy(root, devRoot, options);
-        },
-      }).then(resolve, reject);
+signalTest(
+  "a REAL stop signal that arrives while the engine is hashed and copied is heard before the command is started, and the stager lets go of the signals it listened on",
+  async () => {
+    // The row above hands the stager an emitter, whose listeners run at once. The system's own signal
+    // does not: its listener runs when the loop next turns, and the hash and the copy are one
+    // synchronous stretch. Sent here to this very process, from inside the copy.
+    const never = sentinel("stop-real");
+    const before = STOPS.map((signal) => process.listenerCount(signal));
+    const got = await staged("stop-real", never.command, {
+      signals: process,
+      copy: (root, devRoot, options) => {
+        process.kill(process.pid, "SIGTERM");
+        return pagesEngineDevCopy(root, devRoot, options);
+      },
     });
-  });
-  // the lines first: a command that was started says its ready line, whatever became of it after
-  assert.deepEqual(got.lines, [
-    'PAGES_ENGINE_STAGE {"verdict":"stopped","signal":"SIGTERM","removed":true}',
-  ]);
-  assert.equal(got.exit, 1);
-  assert.equal(existsSync(never.ran), false);
-  assert.deepEqual(readdirSync(got.tmp), []);
-});
+    assert.equal(existsSync(never.ran), false);
+    assert.equal(got.exit, 1);
+    assert.deepEqual(got.lines, [
+      'PAGES_ENGINE_STAGE {"verdict":"stopped","signal":"SIGTERM","removed":true}',
+    ]);
+    assert.deepEqual(readdirSync(got.tmp), []);
+    assert.deepEqual(
+      STOPS.map((signal) => process.listenerCount(signal)),
+      before,
+    );
+    // and so on every other way it ends: after a command that ran, and when it is blind
+    const ran = sentinel("listeners-ran");
+    assert.equal((await staged("listeners-ran", ran.command, { signals: process })).exit, 0);
+    const blind = await staged("listeners-blind", ran.command, {
+      signals: process,
+      copy: () => ({ path: null, warning: "no engine", held: 0 }),
+    });
+    assert.equal(blind.exit, 2);
+    assert.deepEqual(
+      STOPS.map((signal) => process.listenerCount(signal)),
+      before,
+    );
+  },
+);
+
+signalTest(
+  "a REAL stop signal that arrives during the copy is heard before the command is started though the stager was entered from an I/O callback: the loop is given two turns, not one",
+  async () => {
+    // An immediate asked for from inside an I/O callback runs in that same turn of the loop, BEFORE
+    // the loop next reads what the system sent it. One turn hears nothing there, and the command was
+    // started. The row above enters the stager from the test's own frame, where one turn is enough.
+    const never = sentinel("stop-real-io");
+    // loaded before the callback, so that nothing between the callback and the copy waits on I/O
+    await import(pathToFileURL(STAGER));
+    const got = await new Promise((resolve, reject) => {
+      readFile(STAGER, () => {
+        staged("stop-real-io", never.command, {
+          signals: process,
+          copy: (root, devRoot, options) => {
+            process.kill(process.pid, "SIGTERM");
+            return pagesEngineDevCopy(root, devRoot, options);
+          },
+        }).then(resolve, reject);
+      });
+    });
+    // the lines first: a command that was started says its ready line, whatever became of it after
+    assert.deepEqual(got.lines, [
+      'PAGES_ENGINE_STAGE {"verdict":"stopped","signal":"SIGTERM","removed":true}',
+    ]);
+    assert.equal(got.exit, 1);
+    assert.equal(existsSync(never.ran), false);
+    assert.deepEqual(readdirSync(got.tmp), []);
+  },
+);
 
 test("a temp root the stager cannot make its own folder in is blind, by the error's code alone: one line, no place, and nothing thrown", async () => {
   const never = sentinel("no-tmp");
@@ -633,10 +643,12 @@ setTimeout(() => process.exit(3), 20_000);`,
   assert.equal(existsSync(started), true);
   signals.emit("SIGTERM");
   const got = await run;
-  assert.equal(existsSync(heard), true);
-  assert.equal(got.exit, 1);
+  // TerminateProcess ends the child without running a SIGTERM callback.
+  assert.equal(existsSync(heard), process.platform !== "win32");
+  const exit = process.platform === "win32" ? 2 : 1;
+  assert.equal(got.exit, exit);
   assert.deepEqual(got.said("PAGES_ENGINE_STAGE_DONE"), {
-    exit: 1,
+    exit,
     hits: 0,
     removed: true,
     stopped: "SIGTERM",
@@ -654,7 +666,8 @@ test("a command that cannot be started, or that dies of a signal, is exit 2; the
     "-e",
     'process.kill(process.pid, "SIGKILL"); setTimeout(() => process.exit(3), 20_000);',
   ]);
-  assert.equal(killed.exit, 2);
+  // On Windows a process killed this way exits with status 1 and no signal.
+  assert.equal(killed.exit, process.platform === "win32" ? 1 : 2);
   assert.deepEqual(readdirSync(killed.tmp), []);
 });
 

@@ -8,7 +8,7 @@ import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, posix, resolve } from "node:path";
 import { pipeEndpointFor, SOCKETS, TerminalRouteSnapshot } from "@vibefield/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -37,7 +37,7 @@ describe("the suites' field-native build lands where they look for it", () => {
   it("builds into the checkout's own target — the real path behind its link — when none is named", () => {
     const checkout = dir();
     const lane = dir();
-    symlinkSync(lane, join(checkout, "target"));
+    symlinkSync(lane, join(checkout, "target"), "junction");
     expect(nativeBuildEnv(checkout, { PATH: "/usr/bin" })).toEqual({
       PATH: "/usr/bin",
       CARGO_TARGET_DIR: realpathSync(lane),
@@ -52,7 +52,7 @@ describe("the suites' field-native build lands where they look for it", () => {
 
   it("leaves a target directory the caller named, in either of cargo's spellings", () => {
     const checkout = dir();
-    symlinkSync(dir(), join(checkout, "target"));
+    symlinkSync(dir(), join(checkout, "target"), "junction");
     const named = { CARGO_TARGET_DIR: "/elsewhere" };
     expect(nativeBuildEnv(checkout, named)).toBe(named);
     const build = { CARGO_BUILD_TARGET_DIR: "/elsewhere" };
@@ -71,10 +71,14 @@ describe("the native harness is platform-shaped (WIN-4)", () => {
   const named = { ...plain, CARGO_TARGET_DIR: "/elsewhere" };
 
   it("appends .exe to the cargo artifact on win32 only", () => {
-    expect(nativeBinPath(REPO, "darwin", named)).toBe(join("/elsewhere", "debug", "field-native"));
-    expect(nativeBinPath(REPO, "linux", named)).toBe(join("/elsewhere", "debug", "field-native"));
+    expect(nativeBinPath(REPO, "darwin", named)).toBe(
+      resolve("/elsewhere", "debug", "field-native"),
+    );
+    expect(nativeBinPath(REPO, "linux", named)).toBe(
+      resolve("/elsewhere", "debug", "field-native"),
+    );
     expect(nativeBinPath(REPO, "win32", named)).toBe(
-      join("/elsewhere", "debug", "field-native.exe"),
+      resolve("/elsewhere", "debug", "field-native.exe"),
     );
   });
 
@@ -82,7 +86,7 @@ describe("the native harness is platform-shaped (WIN-4)", () => {
     // tooling (a) — it was the literal <root>/target/debug, which a target the
     // caller named without a `target` link beside it made a file never written
     const spelled = { ...plain, CARGO_BUILD_TARGET_DIR: "/other" };
-    expect(nativeBinPath(REPO, "darwin", spelled)).toBe(join("/other", "debug", "field-native"));
+    expect(nativeBinPath(REPO, "darwin", spelled)).toBe(resolve("/other", "debug", "field-native"));
     const own = nativeBuildEnv(REPO, plain)["CARGO_TARGET_DIR"] as string;
     expect(nativeBinPath(REPO, "darwin", plain)).toBe(join(own, "debug", "field-native"));
   });
@@ -90,7 +94,7 @@ describe("the native harness is platform-shaped (WIN-4)", () => {
   it("resolves a LAYOUT path on unix and a named pipe on win32 (WIN-D1)", () => {
     const root = "/tmp/vf-fixture";
     expect(nativeEndpoint(root, SOCKETS.MGMT, "darwin")).toBe(
-      join(root, "native", "run", "mgmt.sock"),
+      posix.join(root, "native", "run", "mgmt.sock"),
     );
     // the pipe name is the endpoint law's, not this harness's — same derivation
     // both planes use, so the suites dial exactly what field-native bound

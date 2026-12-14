@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { workspaceTargetDir } from "../../../scripts/cargo-target.mjs";
 
 export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
@@ -40,7 +41,7 @@ const freewayName = process.platform === "win32" ? "field-freeway-host.exe" : "f
 export function commandEndpointFor(root, developmentRoot, platform = process.platform) {
   return platform === "win32"
     ? `\\\\.\\pipe\\vibefield-dev-${createHash("sha256").update(root).digest("hex").slice(0, 20)}`
-    : join(developmentRoot, "runner.sock");
+    : posix.join(developmentRoot, "runner.sock");
 }
 
 const commandEndpoint = commandEndpointFor(repoRoot, devRoot);
@@ -130,14 +131,21 @@ export const workspacePaths = Object.freeze({
     "dist",
     `mille.${milleTriple(process.platform, process.arch)}.node`,
   ),
-  nativeOutput: join(repoRoot, "target", "debug", nativeName),
+  // Resolve lazily so commands that only contact the runner need no Cargo.
+  get nativeOutput() {
+    return join(workspaceTargetDir(repoRoot), "debug", nativeName);
+  },
   // TC-S2 — the floor's terminal cell, built by the same `cargo build -p field-native`. The floor
   // finds it as a SIBLING of its own executable (field-native `config.rs` `cell_binary()`), so the
   // snapshot stages it beside the floor, as packaging does (`scripts/stage-package.mjs`).
-  cellOutput: join(repoRoot, "target", "debug", cellName),
+  get cellOutput() {
+    return join(workspaceTargetDir(repoRoot), "debug", cellName);
+  },
   // F1 — the floor's freeway host, from the same build, found the same way (`config.rs`
   // `freeway_binary()`): without it beside the floor, the floor's freeway unit is disabled.
-  freewayOutput: join(repoRoot, "target", "debug", freewayName),
+  get freewayOutput() {
+    return join(workspaceTargetDir(repoRoot), "debug", freewayName);
+  },
   contractsSource: join(repoRoot, "packages", "contracts", "src"),
   nativeSource: join(repoRoot, "packages", "field-native", "src"),
 });

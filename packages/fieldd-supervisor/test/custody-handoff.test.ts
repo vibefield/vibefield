@@ -450,7 +450,9 @@ describe("the check between a spawn and its hand-off has one budget", () => {
       handoff: () => HANDOFF,
       // yes, but only once the child has shut its stdin: the write then goes to a pipe nobody reads
       async verifyChild() {
-        while (!existsSync(mark)) await delay(10);
+        const deadline = Date.now() + 2_000;
+        while (!existsSync(mark) && Date.now() < deadline) await delay(10);
+        if (!existsSync(mark)) throw new Error("the fixture did not close its stdin");
         return true;
       },
     };

@@ -24,11 +24,17 @@ const NODE: &str = "nFREEWAYTEST01";
 const LOGIN: &str = "person@example.com";
 
 /// Short enough for the cells' socket paths (sun_path), as `terminal_unit`'s.
+#[cfg(unix)]
 fn short_tempdir() -> tempfile::TempDir {
     tempfile::Builder::new()
         .prefix("vffw")
         .tempdir_in("/tmp")
         .expect("tempdir under /tmp")
+}
+
+#[cfg(windows)]
+fn short_tempdir() -> tempfile::TempDir {
+    tempfile::tempdir().expect("tempdir")
 }
 
 fn declaration(admit: Value) -> Value {

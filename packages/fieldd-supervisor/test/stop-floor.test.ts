@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { CONTRACTS_VERSION } from "@vibefield/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -70,6 +70,39 @@ async function spawnWithFloor(nativePid: number) {
 }
 
 describe("stop-owned ends the floor the record names at the stop", () => {
+  it.runIf(process.platform === "win32")(
+    "ends a failed startup's own Windows child tree before a probe succeeds",
+    async () => {
+      const root = h.mkRoot();
+      const file = join(root, "floor.pid");
+      const script = h.writeFixture(
+        join(root, "fx"),
+        "no-ready.mjs",
+        `
+      import { spawn } from "node:child_process";
+      import { writeFileSync } from "node:fs";
+      const floor = spawn(process.execPath, ["-e", "setInterval(() => {}, 1e6)"], { stdio: "ignore", windowsHide: true });
+      writeFileSync(process.env.FLOOR_FILE, String(floor.pid));
+    `,
+      );
+      const supervisor = h.track(
+        createFielddSupervisor({
+          dataRoot: root,
+          spawn: { command: process.execPath, args: [script] },
+          environment: { FLOOR_FILE: file },
+          shutdownPolicy: "stop-owned",
+          readinessDeadlineMs: 1500,
+          liveness: false,
+        }),
+      );
+      await expect(supervisor.ensure()).rejects.toMatchObject({ kind: "readiness-timeout" });
+      const pid = Number(readFileSync(file, "utf8"));
+      h.trackPid(pid);
+      expect(await waitDead(pid)).toBe(true);
+    },
+    10_000,
+  );
+
   it("a floor respawned after the probe is the one signalled, not the probe's", async () => {
     const probed = floorStandIn();
     const respawned = floorStandIn();

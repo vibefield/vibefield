@@ -5,6 +5,7 @@
 // Test-local — not shipped.
 import { mkdtempSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { inject } from "vitest";
 import type { TranscriptHostLaunch } from "../src/transcripts/launch";
@@ -16,7 +17,7 @@ let built: Promise<TranscriptHostLaunch> | null = null;
 export function transcriptHostLaunch(): Promise<TranscriptHostLaunch> {
   built ??= (async () => {
     const definition = (await import(
-      join(PACKAGE_ROOT, "scripts", "transcript-host-build.mjs")
+      pathToFileURL(join(PACKAGE_ROOT, "scripts", "transcript-host-build.mjs")).href
     )) as {
       transcriptHostBuildOptions: (opts: { outfile: string }) => Parameters<typeof build>[0];
     };

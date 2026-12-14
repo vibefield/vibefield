@@ -142,7 +142,9 @@ test("item 621 — the remedy warns of stale pids and of a floor's sessions", as
       );
       assert.match(
         error.message,
-        /stopping field-native ends every terminal session on it; stop them with: kill 304$/,
+        process.platform === "win32"
+          ? /stopping field-native ends every terminal session on it; stop them with: taskkill \/PID 304 \/F$/
+          : /stopping field-native ends every terminal session on it; stop them with: kill 304$/,
       );
       return true;
     },
@@ -182,7 +184,12 @@ test("item 621 — a stale runner's lock says the same before its remedy", async
         error.message,
         /confirm each is VibeField's before you stop it; stopping field-native ends /,
       );
-      assert.match(error.message, /every terminal session on it; stop the daemons with: kill 304$/);
+      assert.match(
+        error.message,
+        process.platform === "win32"
+          ? /every terminal session on it; stop the daemons with: taskkill \/PID 304 \/F$/
+          : /every terminal session on it; stop the daemons with: kill 304$/,
+      );
       return true;
     },
   );
@@ -202,7 +209,12 @@ test("item 621 — a record whose floor is gone warns of stale pids, not of sess
     (error) => {
       assert.match(error.message, /the pids are read from fieldd's product record/);
       assert.doesNotMatch(error.message, /terminal session/);
-      assert.match(error.message, /before you stop it; stop them with: kill 303$/);
+      assert.match(
+        error.message,
+        process.platform === "win32"
+          ? /before you stop it; stop them with: taskkill \/PID 303 \/F$/
+          : /before you stop it; stop them with: kill 303$/,
+      );
       return true;
     },
   );

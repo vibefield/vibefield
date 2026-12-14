@@ -675,7 +675,7 @@
           "count": 1,
           "bytes": [3151654]
         },
-        "dist/mille.darwin-arm64.node": {
+        "dist/mille.[triple].node": {
           "count": 1,
           "bytes": [9376256]
         },

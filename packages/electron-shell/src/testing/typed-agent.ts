@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { delimiter, dirname, isAbsolute, join, parse, resolve, sep } from "node:path";
 import {
   AGENT_CATALOG,
   AGENT_DISTRIBUTION_FORMAT,
@@ -47,8 +47,8 @@ import {
 //
 // AR-8 (L4): the person also has a HISTORY — one synthesized conversation with
 // the typed agent, in that agent's own transcript layout under their HOME, which
-// is the home rosettad indexes (fieldd's `--home` is its own HOME, the
-// person's). The History rung enrolls the agent and opens it: the body's words
+// is the home rosettad indexes. Windows needs an explicit profile and
+// index home. The History rung enrolls the agent and opens it: the body's words
 // rendering in the room are the packaged origin's fetch, preflight and socket
 // working from a real Chromium page.
 //
@@ -855,23 +855,38 @@ export function personEnvironment(
   source: Readonly<Record<string, string | undefined>>,
   opts: { ownerHome: string; personHome: string },
 ): Record<string, string> {
-  const owner = resolve(opts.ownerHome);
+  const windows = process.platform === "win32";
+  const comparable = (path: string) => (windows ? resolve(path).toLowerCase() : resolve(path));
+  const owner = comparable(opts.ownerHome);
   const inOwnerHome = (value: string): boolean =>
     value.split(delimiter).some((part) => {
       if (part === "~" || part.startsWith("~/")) return true;
       if (!isAbsolute(part)) return false;
-      const path = resolve(part);
+      const path = comparable(part);
       return path === owner || path.startsWith(`${owner}${sep}`);
     });
   const environment: Record<string, string> = {};
   for (const [name, value] of Object.entries(source)) {
     if (value === undefined) continue;
-    if (name === "HOME" || name === "ZDOTDIR" || name === "HISTFILE") continue;
-    if (name.startsWith("TERM_") || name.startsWith("PUPPETEER_")) continue;
-    if (name !== "PATH" && inOwnerHome(value)) continue;
+    const key = windows ? name.toUpperCase() : name;
+    if (key === "HOME" || key === "ZDOTDIR" || key === "HISTFILE") continue;
+    if (key.startsWith("TERM_") || key.startsWith("PUPPETEER_")) continue;
+    if (windows && ["USERPROFILE", "HOMEDRIVE", "HOMEPATH", "FIELDD_ROSETTAD_HOME"].includes(key))
+      continue;
+    if (key !== "PATH" && inOwnerHome(value)) continue;
     environment[name] = value;
   }
   environment["HOME"] = opts.personHome;
+  if (windows) {
+    // Removing USERPROFILE alone lets os.homedir() fall back to the account
+    // profile. Bind both the spawned processes and History to the fixture.
+    const home = resolve(opts.personHome);
+    const drive = parse(home).root.slice(0, -1);
+    environment["USERPROFILE"] = home;
+    environment["HOMEDRIVE"] = drive;
+    environment["HOMEPATH"] = home.slice(drive.length);
+    environment["FIELDD_ROSETTAD_HOME"] = home;
+  }
   return environment;
 }
 

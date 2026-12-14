@@ -5,6 +5,7 @@ import {
   type AgentProfileSet,
   type AgentProviderSummary,
   AgentProvidersResult,
+  type ShellPlatform,
 } from "@vibefield/contracts";
 import { useFielddClient } from "@vibefield/fieldd-client/react";
 import {
@@ -23,6 +24,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { getHost } from "../host";
 import { getRendererLogger } from "../logging";
 import {
   adoptCreatedTerminal,
@@ -112,10 +114,11 @@ export function launcherCwds(
   sessions: readonly Pick<SessionSummary, "id" | "cwd">[],
   bornCwd: ReadonlyMap<string, string>,
   localHost: string | null,
+  platform?: ShellPlatform,
 ): ReadonlyMap<string, string> {
   const folders = new Map<string, string>();
   for (const session of sessions) {
-    const cwd = paneCwd({ cwd: session.cwd }, localHost) ?? bornCwd.get(session.id);
+    const cwd = paneCwd({ cwd: session.cwd }, localHost, platform) ?? bornCwd.get(session.id);
     if (cwd !== undefined) folders.set(session.id, cwd);
   }
   return folders;
@@ -176,7 +179,7 @@ export function GodviewDeckLaunchers({
   const cwdKey = sessions.map((session) => `${session.id}\t${session.cwd ?? ""}`).join("\n");
   // Keyed on the facts it reads (ids and cwds), not on the summaries ghosttea republishes.
   const cwdBySession = useMemo(
-    () => launcherCwds(sessions, fallbackCwdBySession, readDeviceHost()),
+    () => launcherCwds(sessions, fallbackCwdBySession, readDeviceHost(), getHost().platform),
     [cwdKey, fallbackCwdBySession],
   );
 

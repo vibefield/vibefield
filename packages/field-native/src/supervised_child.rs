@@ -10,8 +10,8 @@
 //!   and past the drain budget it is killed;
 //! - stdout lines after the hello are the child's own to say (a cell's exit report, the host's
 //!   joins and leaves);
-//! - a descriptor the child inherits (the freeway host's floor-held listener) is placed at
-//!   `INHERITED_FD` by `inherit`, the one place that knows `dup2`'s trap.
+//! - the freeway listener crosses exec at `INHERITED_FD` on Unix. On Windows its
+//!   child-specific Winsock record precedes the bootstrap on the private stdin pipe.
 
 use serde::de::DeserializeOwned;
 use std::ffi::OsString;
@@ -30,8 +30,7 @@ const LAST_LINE: Duration = Duration::from_millis(500);
 #[cfg(unix)]
 pub const INHERITED_FD: RawFd = 3;
 
-/// A descriptor a child inherits: a Unix fd. The Windows socket-handle path is not built, and
-/// a Windows start that names one says so.
+/// A descriptor the floor keeps open through the handoff.
 #[cfg(unix)]
 pub type Inherited = RawFd;
 #[cfg(windows)]
@@ -84,7 +83,7 @@ pub struct ChildSpec<'a> {
     pub bootstrap: serde_json::Value,
     pub hello_deadline: Duration,
     pub stderr: StderrLabel,
-    /// A descriptor the child finds at `INHERITED_FD`: the freeway host's floor-held listener.
+    /// The freeway host's floor-held listener.
     /// A cell inherits none.
     pub inherit: Option<Inherited>,
 }
@@ -108,19 +107,8 @@ pub struct Drained {
     pub last_line: Option<String>,
 }
 
-#[cfg(unix)]
-fn hand_over(command: &mut Command, fd: Inherited) -> Result<(), StartFailure> {
-    inherit(command.as_std_mut(), fd);
-    Ok(())
-}
-
 #[cfg(windows)]
-fn hand_over(_: &mut Command, _: Inherited) -> Result<(), StartFailure> {
-    let unsupported = std::io::ErrorKind::Unsupported;
-    let why =
-        "an inherited descriptor rides a Unix fd; the Windows socket-handle path is not built";
-    Err(StartFailure::Spawn(std::io::Error::new(unsupported, why)))
-}
+pub mod windows_listener;
 
 /// A child's stdout, as lines.
 pub type ChildLines = Lines<BufReader<ChildStdout>>;
@@ -152,8 +140,9 @@ impl SupervisedChild {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        #[cfg(unix)]
         if let Some(descriptor) = spec.inherit {
-            hand_over(&mut command, descriptor)?;
+            inherit(command.as_std_mut(), descriptor);
         }
         let mut child = command.spawn().map_err(StartFailure::Spawn)?;
         let stdin = child.stdin.take().expect("piped stdin");
@@ -181,6 +170,27 @@ impl SupervisedChild {
             lines: Some(BufReader::new(stdout).lines()),
             stderr,
         };
+        #[cfg(windows)]
+        if let Some(socket) = spec.inherit {
+            let sent = async {
+                let pid = supervised
+                    .child
+                    .id()
+                    .ok_or(std::io::ErrorKind::BrokenPipe)?;
+                let record = windows_listener::duplicate(socket, pid)?;
+                supervised
+                    .stdin
+                    .as_mut()
+                    .expect("piped stdin")
+                    .write_all(&record)
+                    .await
+            }
+            .await;
+            if let Err(error) = sent {
+                supervised.kill().await;
+                return Err(StartFailure::Bootstrap(error));
+            }
+        }
         let bootstrap = format!("{}\n", spec.bootstrap);
         let written = match supervised.stdin.as_mut() {
             Some(stdin) => stdin.write_all(bootstrap.as_bytes()).await,
@@ -276,10 +286,29 @@ mod tests {
         pid: u32,
     }
 
-    fn sh(script: &str) -> ChildSpec<'static> {
+    fn script(unix: &str, windows: &str) -> ChildSpec<'static> {
+        // Windows PowerShell consumes UTF-16LE for -EncodedCommand. Keep JSON
+        // quoting out of the platform's command-line parsing entirely.
+        let (bin, args) = if cfg!(windows) {
+            let bytes = windows
+                .encode_utf16()
+                .flat_map(u16::to_le_bytes)
+                .collect::<Vec<_>>();
+            (
+                "powershell.exe",
+                vec![
+                    "-NoProfile".into(),
+                    "-NonInteractive".into(),
+                    "-EncodedCommand".into(),
+                    data_encoding::BASE64.encode(&bytes).into(),
+                ],
+            )
+        } else {
+            ("/bin/sh", vec!["-c".into(), unix.into()])
+        };
         ChildSpec {
-            bin: Path::new("/bin/sh"),
-            args: vec!["-c".into(), script.into()],
+            bin: Path::new(bin),
+            args,
             bootstrap: serde_json::json!({ "secret": "rides the pipe" }),
             hello_deadline: Duration::from_millis(2_000),
             stderr: StderrLabel {
@@ -294,8 +323,11 @@ mod tests {
 
     #[tokio::test]
     async fn a_caller_that_takes_the_lines_reads_them_beside_the_wait() {
-        let script = r#"read boot; echo '{"pid": 1}'; echo one; echo two"#;
-        let (mut child, _) = SupervisedChild::start::<Hello>(sh(script)).await.unwrap();
+        let spec = script(
+            r#"read boot; echo '{"pid": 1}'; echo one; echo two"#,
+            r#"$null = [Console]::ReadLine(); '{"pid": 1}'; 'one'; 'two'"#,
+        );
+        let (mut child, _) = SupervisedChild::start::<Hello>(spec).await.unwrap();
         let mut lines = child.take_lines().expect("the child's stdout");
         let (line, status) = tokio::join!(
             async {
@@ -318,14 +350,16 @@ mod tests {
         struct Found {
             socket: bool,
         }
-        let script = r#"read boot; if [ -S /dev/fd/3 ]; then echo '{"socket":true}'; else echo '{"socket":false}'; fi; cat >/dev/null"#;
+        let probe = r#"read boot; if [ -S /dev/fd/3 ]; then echo '{"socket":true}'; else echo '{"socket":false}'; fi; cat >/dev/null"#;
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let mut handed = sh(script);
+        let mut handed = script(probe, "");
         handed.inherit = Some(listener.as_raw_fd());
         let (child, found) = SupervisedChild::start::<Found>(handed).await.unwrap();
         assert!(found.socket, "the child finds the listener at descriptor 3");
         child.drain(Duration::from_secs(2)).await;
-        let (child, found) = SupervisedChild::start::<Found>(sh(script)).await.unwrap();
+        let (child, found) = SupervisedChild::start::<Found>(script(probe, ""))
+            .await
+            .unwrap();
         assert!(!found.socket, "nothing is handed over unasked");
         child.drain(Duration::from_secs(2)).await;
     }
@@ -333,8 +367,11 @@ mod tests {
     #[tokio::test]
     async fn the_bootstrap_rides_stdin_the_hello_is_stdout_and_the_leash_drains_it() {
         // Echo the bootstrap back on stderr, hello, read updates until EOF, then say a last line.
-        let script = r#"read boot; echo "$boot" >&2; echo '{"pid": 7}'; while read update; do echo "got $update"; done; echo bye"#;
-        let (mut child, hello) = SupervisedChild::start::<Hello>(sh(script)).await.unwrap();
+        let spec = script(
+            r#"read boot; echo "$boot" >&2; echo '{"pid": 7}'; while read update; do echo "got $update"; done; echo bye"#,
+            r#"[Console]::Error.WriteLine([Console]::ReadLine()); '{"pid": 7}'; while ($null -ne ($line = [Console]::ReadLine())) { "got $line" }; 'bye'"#,
+        );
+        let (mut child, hello) = SupervisedChild::start::<Hello>(spec).await.unwrap();
         assert_eq!(hello.pid, 7);
         child
             .update(&serde_json::json!({ "revoke": {} }))
@@ -351,23 +388,34 @@ mod tests {
 
     #[tokio::test]
     async fn a_child_that_will_not_hello_is_killed_and_a_silent_exit_is_said() {
-        let mut slow = sh("read boot; sleep 30");
+        let mut slow = script(
+            "read boot; sleep 30",
+            "$null = [Console]::ReadLine(); Start-Sleep 30",
+        );
         slow.hello_deadline = Duration::from_millis(200);
         assert!(matches!(
             SupervisedChild::start::<Hello>(slow).await,
             Err(StartFailure::NoHello(_))
         ));
         assert!(matches!(
-            SupervisedChild::start::<Hello>(sh("read boot; exit 3")).await,
+            SupervisedChild::start::<Hello>(script(
+                "read boot; exit 3",
+                "$null = [Console]::ReadLine(); exit 3"
+            ))
+            .await,
             Err(StartFailure::ExitedBeforeHello)
         ));
         assert!(matches!(
-            SupervisedChild::start::<Hello>(sh("read boot; echo not-json")).await,
+            SupervisedChild::start::<Hello>(script(
+                "read boot; echo not-json",
+                "$null = [Console]::ReadLine(); 'not-json'"
+            ))
+            .await,
             Err(StartFailure::HelloUnparsed(_))
         ));
         let missing = ChildSpec {
             bin: Path::new("/nonexistent/child"),
-            ..sh("")
+            ..script("", "")
         };
         assert!(matches!(
             SupervisedChild::start::<Hello>(missing).await,
@@ -378,8 +426,11 @@ mod tests {
     #[tokio::test]
     async fn a_child_that_outlives_its_drain_budget_is_killed() {
         // It ignores EOF on stdin: the leash cannot drain it, so the budget kills it.
-        let script = r#"read boot; echo '{"pid": 9}'; trap '' TERM; while true; do sleep 1; done"#;
-        let (child, _) = SupervisedChild::start::<Hello>(sh(script)).await.unwrap();
+        let spec = script(
+            r#"read boot; echo '{"pid": 9}'; trap '' TERM; while true; do sleep 1; done"#,
+            r#"$null = [Console]::ReadLine(); '{"pid": 9}'; Start-Sleep 30"#,
+        );
+        let (child, _) = SupervisedChild::start::<Hello>(spec).await.unwrap();
         let drained = child.drain(Duration::from_millis(300)).await;
         assert!(drained.overran);
     }

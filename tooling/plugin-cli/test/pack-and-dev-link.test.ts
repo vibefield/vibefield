@@ -7,7 +7,8 @@
 // what keeps it true — plus the determinism property it must not cost.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
 import { PluginManifestV1 } from "@vibefield/contracts";
 import { packVfplugin, unpackVfplugin } from "@vibefield/plugin-build";
 import { describe, expect, it } from "vitest";
@@ -175,15 +176,18 @@ describe("dev-link", () => {
   });
 
   it("resolves the dev root in the documented order", () => {
-    const explicit = resolveDevRoot({ explicit: "/tmp/explicit", env: "/tmp/env", from: "/tmp" });
-    expect(explicit).toEqual({ root: "/tmp/explicit", origin: "flag" });
+    const from = tmpdir();
+    const root = join(from, "explicit");
+    const env = [join(from, "env-a"), join(from, "env-b")].join(delimiter);
+    const explicit = resolveDevRoot({ explicit: root, env, from });
+    expect(explicit).toEqual({ root, origin: "flag" });
 
-    const fromEnv = resolveDevRoot({ env: `/tmp/env-a:/tmp/env-b`, from: "/tmp" });
-    expect(fromEnv).toEqual({ root: "/tmp/env-a", origin: "env" });
+    const fromEnv = resolveDevRoot({ env, from });
+    expect(fromEnv).toEqual({ root: join(from, "env-a"), origin: "env" });
 
     // The repo default is the root `resources.ts` hands fieldd in development.
     const fromRepo = resolveDevRoot({ env: "", from: process.cwd() });
     expect(fromRepo?.origin).toBe("repo");
-    expect(fromRepo?.root.endsWith("/examples/plugins")).toBe(true);
+    expect(fromRepo?.root.endsWith(join("examples", "plugins"))).toBe(true);
   });
 });

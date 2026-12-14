@@ -47,9 +47,12 @@ libc = "0.2.186"
 # windows-sys gates the `CreatePipe` declaration on it for SECURITY_ATTRIBUTES.
 windows-sys = { version = "0.61.2", features = [
   "Win32_Foundation",
+  "Win32_Networking_WinSock",
   "Win32_Security",
   "Win32_System_Console",
+  "Win32_System_Diagnostics_ToolHelp",
   "Win32_System_Pipes",
+  "Win32_System_ProcessStatus",
   "Win32_System_Threading",
 ] }
 

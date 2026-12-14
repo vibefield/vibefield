@@ -4,6 +4,7 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { PluginManifestV1 } from "@vibefield/contracts";
 import {
   buildFixtureRegistry,
@@ -128,9 +129,10 @@ describe("release lookup", () => {
   });
 
   it("reads a file:// url and refuses a network one", () => {
-    expect(resolveIndexLocation("file:///tmp/index.json")).toEqual({
+    const path = join(freshDir("vf-index-"), "index #1.json");
+    expect(resolveIndexLocation(pathToFileURL(path).href)).toEqual({
       ok: true,
-      path: "/tmp/index.json",
+      path,
     });
     const refused = resolveIndexLocation("https://example.test/index.json");
     expect(refused.ok).toBe(false);

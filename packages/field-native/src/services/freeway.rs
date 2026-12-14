@@ -1,6 +1,6 @@
 //! FW (v0.3 §3, §4.3, §5.2) — the floor's freeway unit: it holds the link plane's listener and
 //! secrets for the floor's boot, supervises the freeway host on them (the cells' `SupervisedChild`
-//! shape, the listener inherited at 3), feeds the host the floor's word, and carries the host's
+//! shape, the listener inherited or duplicated), feeds the host the floor's word, and carries the host's
 //! reports to fieldd and to the cells.
 //!
 //! - Per FLOOR boot: the loopback listener (its port is the serve's static route target), the path
@@ -580,7 +580,10 @@ async fn run_generation(
     *shared.host.lock().unwrap() = Some(updates_out);
     let spec = ChildSpec {
         bin,
+        #[cfg(unix)]
         args: vec!["--listener-fd".into(), "3".into()],
+        #[cfg(windows)]
+        args: vec!["--listener-stdin".into()],
         bootstrap: shared.line_one(),
         hello_deadline: Duration::from_millis(supervision::HELLO_DEADLINE_MS),
         stderr: StderrLabel {

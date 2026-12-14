@@ -1021,12 +1021,17 @@ async fn a_planned_stop_is_recorded_and_the_next_boot_says_so_once() {
     )
     .await
     .expect("the paired client's shutdown wakes main's third arm");
+    // A live client keeps the pipe instance open across an in-process reboot.
+    drop(c);
+    until_vacant(&daemon).await;
     daemon.shutdown().await;
 
     let next = boot_in(&dir).await;
     let mut c = TestClient::connect(&next).await;
     assert_eq!(c.hello(&next, 1).await["result"]["lastExit"], "planned");
     assert!(!intent_file(&dir).exists(), "the boot TOOK the intent");
+    drop(c);
+    until_vacant(&next).await;
     next.shutdown().await;
 
     let after = boot_in(&dir).await;

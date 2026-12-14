@@ -9,6 +9,7 @@
 // installed engine (`FielddConfig.filesHost`). Test-local — not shipped.
 import { existsSync, mkdtempSync, realpathSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { inject } from "vitest";
 import type { FilesHostLaunch } from "../src/workspace/launch";
@@ -42,7 +43,9 @@ export function filesHostLaunch(): Promise<FilesHostLaunch> {
 /** The source-only role row still needs a CJS bundle to copy beside its fixture. */
 export function sourceFilesHostLaunch(): Promise<FilesHostLaunch> {
   built ??= (async () => {
-    const definition = (await import(join(PACKAGE_ROOT, "scripts", "files-host-build.mjs"))) as {
+    const definition = (await import(
+      pathToFileURL(join(PACKAGE_ROOT, "scripts", "files-host-build.mjs")).href
+    )) as {
       filesHostBuildOptions: (opts: { outfile: string }) => Parameters<typeof build>[0];
     };
     const dir = mkdtempSync(join(inject("fielddRunRoot"), "vf-fh-"));

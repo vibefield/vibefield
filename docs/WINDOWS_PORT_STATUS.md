@@ -1,10 +1,118 @@
-# Windows Port — Live Status & Handoff
+# Windows desktop setup and compatibility
 
-> **PARKED since 2026-08-24** (the last WIN commit, `c16e618f4`, "WIN-10 errata: the DACL grant
-> names the TOKEN, not the session"). The port re-enters with the Windows leg of the release
-> (WIN-8: NSIS and Azure signing). What is still open is the handoff at this file's end; the body
-> below is the 2026-08-11 snapshot, with dated corrections where it went stale. *(Added 2026-10-28,
-> the housekeeping pass.)*
+## Status on 2026-12-14
+
+The Windows x64 development build boots Electron, connects to the Node product daemon
+(`fieldd`) and reaches the Rust native daemon (`field-native`). The native daemon owns
+the named pipes, terminal processes and Freeway listener. Electron and the two daemons
+can restart independently, so a successful window launch alone cannot establish that
+socket handoff, process cleanup or identity checks work.
+
+The audit started at `adeb63e5f` and used a local NTFS checkout, Node 26, pnpm 11 and the
+pinned Rust MSVC toolchain. The signed Windows release remains open. The older notes
+below describe past runs and decisions.
+
+## Set up a Windows development machine
+
+Use Git for Windows, Visual Studio Build Tools with **Desktop development with C++**
+and the Windows SDK, rustup with the x64 MSVC host, Node per `.nvmrc` and pnpm per
+`package.json` (Corepack if installed). Use a short checkout path such as
+`D:\src\vibefield`. Keep its parent writable for `..\rosetta-pin`. Keep the workspace,
+temporary files and profile on NTFS. On exFAT, pnpm failed to link the workspace
+packages with `EISDIR`, and Windows file permissions cannot protect a private key there.
+
+Run these commands in PowerShell from the repository root. The first build needs
+network access to the registries and the pinned public sibling repository.
+
+The Rosetta revision in `siblings.lock.json` includes the
+[Windows History changes](https://github.com/vibefield/rosetta/pull/75).
+The fetch step below checks it out in `..\rosetta-pin`.
+
+```powershell
+rustup toolchain install --no-self-update
+cargo install cargo-typify --version 0.7.0 --locked
+node scripts/siblings.mjs fetch rosetta
+pnpm.cmd install --frozen-lockfile
+node scripts/electron-binary.mjs
+pnpm.cmd siblings:build
+pnpm.cmd preflight
+pnpm.cmd verify:windows
+```
+
+For a shorter build and connection test, run `pnpm.cmd smoke`. It builds the native
+binaries and the desktop shell and uses a disposable profile. Run `pnpm.cmd dev` for
+the watched desktop. Its default profile is under `.vibefield\dev`. The runner
+and smoke launcher resolve the Cargo target directory through `cargo metadata`.
+When testing a different native build, check any inherited `FIELDD_NATIVE_BIN` override.
+
+## What the Windows checks cover
+
+The [Windows workflow](../.github/workflows/windows.yml) runs `pnpm.cmd verify:windows`
+on pull requests and on demand. The command checks the workspace, builds the desktop
+and runs the Rust workspace, screenshot helper, Windows dev-runner and selected Node
+tests. It ends with a desktop smoke test. Studio and Godview are separate interactive
+checks. The general `pnpm verify` and the macOS release workflow remain separate.
+
+| Area | Failure found and adaptation | Evidence to check |
+|---|---|---|
+| Installation and builds | Drive letters broke dynamic worker imports. Several tools assumed POSIX separators, Unix executable names, or a fixed Cargo target. Use file URLs for Node imports and native paths for filesystem operations. | Preflight, fixture mirrors, typecheck, lint, dev-runner tests, build and smoke |
+| Freeway | The Windows host always refused its listener. The parent now uses [WSADuplicateSocketW](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsaduplicatesocketw) for the spawned PID. Its private stdin carries a fixed-size record before the JSON bootstrap. The child validates a listening loopback TCP socket. | `cargo test --locked --test freeway_host` covers a real host, a truncated record, and a queued connection across replacement |
+| Daemon startup | A child that never read its stdin could stall the supervisor. The write now observes cancellation and a deadline. A failed Windows startup under `stop-owned` also stops the newly spawned process tree so descendants release their executable files. | `@vibefield/fieldd-supervisor` tests and the fieldd native harness |
+| Terminals | Saved local drive paths and file URLs now restore on Windows. The renderer rejects remote, UNC and device paths. Shell probes use Windows commands. | Godview reached a live `cmd.exe`, echoed a marker, split a pane and restored sessions. A shell without OSC 7 cannot report later directory changes. |
+| Vitals | The Windows reader takes one process snapshot per tick and opens sampled processes with limited rights. It reads [CPU and start times](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesstimes) and the [working set](https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getprocessmemoryinfo). Disk-only I/O, footprint, wakeups and energy remain absent. | Native reader tests, fieldd pair tests and live CPU and memory rows in Godview |
+| Hidden windows | A hidden renderer could wait indefinitely for its first animation frame before connecting. It can now start while hidden. | `pnpm.cmd smoke:studio` passed with separate sessions and preloads, publication while hidden, replay and restore |
+| Test isolation | A temporary `HOME` on its own left the account profile available to Windows History discovery. The Godview and first-run fixtures now set `USERPROFILE`, `HOMEDRIVE`, `HOMEPATH` and `FIELDD_ROSETTAD_HOME` to the test user's paths and remove mixed-case overrides. | The `personEnvironment` tests in `verify:windows` check what a real child reports for its home and index. |
+| Keys | Unix mode bits could not establish privacy. The key generator uses Windows PowerShell and the [.NET FileStream security overload](https://learn.microsoft.com/en-us/dotnet/api/system.io.filestream.-ctor?view=netframework-4.8.1) to create a new file and check the process user's protected ACL before writing. | Preflight and the trust key generator self-test |
+| Native capture | The Windows screenshot helper has its own Rust workspace. | Clippy, protocol and geometry tests, and the release helper build |
+| History and the agent index | Opening a directory or flushing a read-only file failed with Windows error 5. Rosetta now uses writable handles and a private stdin pipe for graceful shutdown. | `pnpm.cmd test:windows:history` exercises enrollment, startup, authenticated requests, transcript search, restart and announcement cleanup against the pinned daemon. It also runs in `verify:windows`. |
+| Packaging | The single-executable builder and stager now agree on `fieldd.exe`. The package manifest accepts only the host's expected native Mille addon and still rejects foreign or extra binaries. | `pnpm.cmd census:assert` and `pnpm.cmd --filter @vibefield/desktop package:sea` check package contents and build the unsigned executable and sidecars |
+
+## Remaining compatibility gaps
+
+| Priority | Area | What still needs proof or implementation |
+|---|---|---|
+| Before release | Peer identity and custody | The local MCP door in `services/door` and its bridge rely on Unix peer and process facts. Keep it closed until an authenticated Windows pipe client and its process can be verified. A unit name in the smoke output gives no assurance of access. Review packaged child verification and private directory ACLs separately. |
+| Before release | Installation and updates | Exercise the complete Windows stage, NSIS install, upgrade, rollback and uninstall in a clean VM. Verify publisher identity, Azure signing, executable and helper signatures, pinned updates and the Windows update path. The release jobs and some SEA probes still use macOS signing tools, Unix signals and process lookup. |
+| High | History durability | Exercise sudden power loss during publication on a disposable Windows VM. Rosetta flushes staged files and keeps the Unix directory sync on Unix. The Windows path has no equivalent directory barrier. |
+| High | Typed agents | Godview reaches the typed-agent step after the History and terminal checks. The [agent gateway](../packages/fieldd/src/agent-gateway.ts) deliberately offers no launcher on Windows. A Windows launcher needs to preserve argument boundaries, process identity, cancellation and exit status. Port the test stub and shell commands alongside it. Never type an agent name before verifying that its launcher points to the stub. |
+| High | Terminal links | Godview records a Ctrl-click on a web link and verifies that the desktop ignores the click on a short local file path. A longer drive path in a narrow split pane failed to highlight. Check wrapped paths and file URLs separately. |
+| High | Processes and files | Test orphan cleanup after abrupt parent exit, process trees under Windows Job Objects, case-insensitive environment filtering, locked-file retries in snapshot pruning and filesystem watches. The smoke's post-exit process census reports `skipped: win32`. Some supervision tests depend on Unix suspension signals. |
+| High | Network and documents | Test sign-in and coexistence with installed Tailscale, reconnection, a second device, remote terminals and concurrent document edits with an authorized test tailnet. The offline run leaves credential-dependent probes ignored. |
+| High | Renderer and input | Check titlebar and system menu behavior, focus, keyboard shortcuts, shell working directories, high contrast, scaling and multiple monitors on a physical console. Verify GPU rendering and recovery from a remote session. Exercise live Windows Graphics Capture, the GDI fallback and all overlay actions with a test display. |
+| Feature parity | Pages and live surfaces | The current agent-browser record lacks a pinned Windows x64 engine. Preflight warns about this. Validate Pages, capture and screen sharing separately. ScreenCaptureKit and the Apple Simulator integration are platform-specific. |
+| Feature parity | Support tools and tests | Platform-specific sound, haptics, app installation and release tooling need individual Windows decisions. The [Windows test runner](../scripts/test-windows-runner.mjs) excludes only the three dev-runner files for Mach-O, Xcode Simulator and TestFlight. The general suite still runs them. |
+
+## Check History in isolation
+
+The Windows supervisor sets `ROSETTAD_STOP_ON_STDIN_EOF=1` for the daemon it starts.
+Closing that pipe lets Rosetta drain its writers and remove its announcement.
+The shutdown deadline still bounds a stuck child. Rosetta also tracks file IDs
+across replacements and handles drive-qualified paths in enrollment and capture.
+
+Run the integration and desktop checks in a fresh PowerShell session after setup.
+Older Windows smoke builds can select the account's actual history. Leave
+`FIELDD_DATA_DIR` unset so Godview stages its own test user.
+
+```powershell
+if (Test-Path Env:FIELDD_DATA_DIR) { throw "Use a fresh session without FIELDD_DATA_DIR" }
+pnpm.cmd --filter @vibefield/electron-shell exec vitest run test/typed-agent.test.ts -t personEnvironment
+if ($LASTEXITCODE -ne 0) { throw "The test profile check failed" }
+pnpm.cmd test:windows:history
+if ($LASTEXITCODE -ne 0) { throw "The History checks failed" }
+$env:FIELDD_ROSETTAD_BIN = (node scripts/siblings.mjs bin)
+pnpm.cmd smoke:godview
+```
+
+See the WIN row in [ROADMAP](ROADMAP.md) and the open WIN-D6 through WIN-D9 decisions
+in [DECISIONS](DECISIONS.md). This pass did not require a live tailnet, a signing key
+or access to anyone's screen contents.
+
+---
+
+## Historical notes from August through October 2026
+
+Use the setup and verification steps above for the current checkout. These notes
+preserve earlier results, restrictions and follow-up ideas as they were recorded.
 
 > A working handoff for an agent continuing the Windows (WIN) track — especially one
 > running **directly on Windows** without this repo's `dev-local` branch or the
@@ -307,7 +415,7 @@ shell resolves `apps/desktop/build/native/windows/field-screenshot-helper.exe` i
 Expect the usual 3–5 rounds; grep the crate for `/tmp`, `is_absolute` and unix-isms first — it
 has none today because it never ran anywhere but Windows.
 
-## Handoff to a Windows agent — what James must do
+## Historical handoff from October 2026
 
 The open asks, as of 2026-10-28:
 

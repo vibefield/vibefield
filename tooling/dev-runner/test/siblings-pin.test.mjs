@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import test from "node:test";
 import { readLock } from "../../../scripts/siblings.mjs";
 
@@ -75,25 +75,27 @@ process.exit(${gateExit});
   const bin = join(dir, "bin");
   mkdirSync(bin);
   const pnpmMarker = join(root, "pnpm-calls.txt");
-  const pnpm = join(bin, "pnpm");
+  const pnpm = join(bin, process.platform === "win32" ? "pnpm.cmd" : "pnpm");
   writeFileSync(
     pnpm,
-    `#!/bin/sh\nprintf '%s\\t%s\\n' "$(pwd -P)" "$*" >> ${JSON.stringify(pnpmMarker)}\n` +
-      `case "$1" in typecheck) exit ${typecheckExit};; gen:check) exit ${genExit};; esac\nexit 0\n`,
+    process.platform === "win32"
+      ? `@echo off\r\n>>"${pnpmMarker}" echo %CD%\t%*\r\nif "%1"=="typecheck" exit /b ${typecheckExit}\r\nif "%1"=="gen:check" exit /b ${genExit}\r\nexit /b 0\r\n`
+      : `#!/bin/sh\nprintf '%s\\t%s\\n' "$(pwd -P)" "$*" >> ${JSON.stringify(pnpmMarker)}\n` +
+          `case "$1" in typecheck) exit ${typecheckExit};; gen:check) exit ${genExit};; esac\nexit 0\n`,
   );
   chmodSync(pnpm, 0o755);
   const run = (...names) =>
     spawnSync(process.execPath, [cli, "pin", ...names], {
       cwd: root,
       encoding: "utf8",
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` },
+      env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` },
     });
   /** every `pnpm` call, in order: [cwd, ...args] */
   const pnpmCalls = () =>
     existsSync(pnpmMarker)
       ? readFileSync(pnpmMarker, "utf8")
           .trimEnd()
-          .split("\n")
+          .split(/\r?\n/)
           .map((line) => {
             const [cwd, args] = line.split("\t");
             return [cwd, ...(args ?? "").split(" ")];

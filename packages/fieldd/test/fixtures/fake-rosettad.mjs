@@ -239,7 +239,7 @@ import {
 } from "node:fs";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import { verifyGrant } from "@vibefield/rosetta-protocol/grants";
 import { PROTOCOL_VERSION } from "@vibefield/rosetta-protocol/protocol-version";
 
@@ -513,6 +513,10 @@ const KNOWN = new Set([
 // HR-V2 — format 2's reading (the header): rosetta's checks, in its order and its words (rosettad stores/spec.rs)
 const KINDS_2 = new Set([...KNOWN, "antigravity", "hermes"]);
 const home = flag("--home") ?? homedir();
+// Shared fixtures use POSIX absolute paths. Windows integration cases also
+// exercise drive-qualified paths passed to the native daemon.
+const absoluteRoot = (p) =>
+  p.startsWith("/") || (process.platform === "win32" && win32.isAbsolute(p) && /^[a-z]:/i.test(p));
 /** HR-V2 (mend of 2026-11-27) — each kind's own root as rosetta's layouts spell it (each adapter's `spec.rs`,
  * `doc().data_root`), and the fake's `scripted`: the `~` form a source with no root prints and lists */
 const LAYOUTS = {
@@ -625,7 +629,7 @@ const filterOf = (filter, clause) => {
   if (projects.length > 4096)
     return { reason: `${clause}.projects: ${projects.length} projects in one list; at most 4096` };
   const project = projects.findIndex(
-    (p) => typeof p !== "string" || !p.startsWith("/") || p.includes("\0"),
+    (p) => typeof p !== "string" || !absoluteRoot(p) || p.includes("\0"),
   );
   if (project !== -1)
     return { reason: `${clause}.projects[${project}]: a project is an absolute path` };
@@ -682,7 +686,7 @@ const readRecord = (parsed, path) => {
       const shown = root ?? (known ? tildeOf(kind) : "");
       const where = `${storeAt(store.name)} source #${i + 1} (kind ${JSON.stringify(kind)}, root ${JSON.stringify(shown)})`;
       if (!known) return refuse(where, "unknown agent kind");
-      if (root !== undefined && !root.startsWith("/"))
+      if (root !== undefined && !absoluteRoot(root))
         return refuse(where, "root must be an absolute path (`~` forms are refused)");
       const own = ownOf(kind);
       if (root !== undefined && nests(root, own))

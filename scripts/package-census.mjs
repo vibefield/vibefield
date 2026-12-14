@@ -28,6 +28,7 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { MILLE_NATIVE } from "../apps/desktop/packaging/fieldd-sidecars.mjs";
 
 const args = process.argv.slice(2);
 const argValue = (flag) => {
@@ -346,7 +347,12 @@ for (const pkgRel of packageDirs) {
   if (hasDist) walk(distAbs, OUTPUT_DIR, files);
   for (const f of files) {
     f.repoRel = `${pkgRel}/${f.rel}`;
-    f.shape = shapeOf(f.rel);
+    // The manifest travels between hosts. Only the exact addon the stager
+    // expects on THIS host may fill this slot. A foreign binary still drifts.
+    f.shape =
+      pkgRel === "packages/fieldd" && f.rel === `dist/${MILLE_NATIVE}`
+        ? "dist/mille.[triple].node"
+        : shapeOf(f.rel);
     f.segs = f.rel.split("/");
     f.classes = NEVER_SHIP.filter((c) => c.hit(f)).map((c) => c.id);
     if (!f.irregular && leaksRepoPath(f.abs)) f.classes.push("absolute-workspace-path");

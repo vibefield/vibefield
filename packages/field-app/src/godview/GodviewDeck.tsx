@@ -950,7 +950,7 @@ export function GodviewDeck({
       // ghosttea 0.12.0, which reports a local session's spawn directory from
       // creation, as a plain path that `paneCwd` takes as it is. Home is now the
       // fallback for a peer's pane, a Windows drive path, and an older floor.
-      const cwd = paneCwd(context.meta, readDeviceHost()) ?? shell.home;
+      const cwd = paneCwd(context.meta, readDeviceHost(), getHost().platform) ?? shell.home;
       // SB-3: re-bound. A bound relaunch fieldd refuses FOR NOW (its agent
       // runtime not answering yet — the startup race) is asked again with a
       // backoff; a set deleted since (NOT_FOUND) or any other refusal is the
@@ -1027,7 +1027,9 @@ export function GodviewDeck({
       // HN-7: the folder the door asked for is the birth's (History's New terminal, the folder of
       // the project the room shows); with none, the source pane's, as a split's always was
       const cwd =
-        birth?.cwd ?? paneCwd({ cwd: activeSession.cwd }, readDeviceHost()) ?? shell?.home;
+        birth?.cwd ??
+        paneCwd({ cwd: activeSession.cwd }, readDeviceHost(), getHost().platform) ??
+        shell?.home;
       let born: SessionSummary | null;
       try {
         // item 464: the predecessor its caller names (the agent-exit shell's), else the door's

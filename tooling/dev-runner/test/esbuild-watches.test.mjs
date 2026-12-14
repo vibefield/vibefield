@@ -8,6 +8,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 import { context } from "esbuild";
 import { computeBuildId } from "../src/build-id.mjs";
 import { esbuildDefinitions, esbuildOptions } from "../src/esbuild-watches.mjs";
@@ -179,7 +180,7 @@ test("the runner's files worker is byte-identical to the one fieldd's own build 
   } finally {
     await runner.dispose();
   }
-  const own = await import(join(FIELDD_ROOT, "scripts", "files-host-build.mjs"));
+  const own = await import(pathToFileURL(join(FIELDD_ROOT, "scripts", "files-host-build.mjs")));
   const fieldd = await context(own.filesHostBuildOptions({ outfile: fielddOutput }));
   try {
     await fieldd.rebuild();
@@ -265,7 +266,9 @@ test("the runner's transcript worker is byte-identical to the one fieldd's own b
   } finally {
     await runner.dispose();
   }
-  const own = await import(join(FIELDD_ROOT, "scripts", "transcript-host-build.mjs"));
+  const own = await import(
+    pathToFileURL(join(FIELDD_ROOT, "scripts", "transcript-host-build.mjs"))
+  );
   const fieldd = await context(own.transcriptHostBuildOptions({ outfile: fielddOutput }));
   try {
     await fieldd.rebuild();
@@ -345,7 +348,7 @@ test("the runner's flow host is byte-identical to the one fieldd's own build mak
   } finally {
     await runner.dispose();
   }
-  const own = await import(join(FIELDD_ROOT, "scripts", "flows-host-build.mjs"));
+  const own = await import(pathToFileURL(join(FIELDD_ROOT, "scripts", "flows-host-build.mjs")));
   const fieldd = await context(own.flowsHostBuildOptions({ outfile: fielddOutput }));
   try {
     await fieldd.rebuild();

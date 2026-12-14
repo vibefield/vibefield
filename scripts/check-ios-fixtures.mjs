@@ -8,9 +8,9 @@
 // formatting, with nothing to notice. This is the thing that notices.
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
 
-const root = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
+const root = join(import.meta.dirname, "..");
 const contracts = join(root, "packages/contracts/fixtures");
 const searchRoots = [
   join(root, "apps/ios/VibeFieldKit/Tests"),
@@ -779,7 +779,7 @@ for (const [set, fixtures, folders] of requiredMirrors) {
 
 for (const searchRoot of searchRoots) {
   for (const copy of jsonFiles(searchRoot)) {
-    const name = copy.slice(copy.lastIndexOf("/") + 1);
+    const name = basename(copy);
     const origin = OTHER_ORIGINS.get(name) ?? join(contracts, name);
     try {
       statSync(origin);

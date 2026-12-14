@@ -1648,7 +1648,7 @@ const GROUNDTRUTH = join(
 describe.skipIf(REAL_BIN === undefined || REAL_BIN === "" || !existsSync(REAL_BIN))(
   "RosettadSupervisor — the real rosettad (opt-in via FIELDD_ROSETTAD_BIN)",
   () => {
-    it("serves a fresh projection: ready on a loopback port at the client's protocol, announce file in the private dir, clean SIGINT", async () => {
+    it("serves a fresh projection: ready on a loopback port at the client's protocol, announce file in the private dir, clean shutdown", async () => {
       const root = tmp();
       const sup = new RosettadSupervisor({
         bin: REAL_BIN as string,

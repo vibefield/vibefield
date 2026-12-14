@@ -184,8 +184,9 @@ test("item 178: the stager refuses on the check before it copies anything, on ev
   const sea = read("apps/desktop/packaging/build-fieldd-sea.mjs");
   assert.match(
     sea,
-    /import \{ AGENT_SHIM_BUNDLE, MILLE_NATIVE, SIDECARS \} from "\.\/fieldd-sidecars\.mjs";/u,
+    /import \{ AGENT_SHIM_BUNDLE, FIELDD_EXE, MILLE_NATIVE, SIDECARS \} from "\.\/fieldd-sidecars\.mjs";/u,
   );
+  assert.match(sea, /const EXE_NAME = FIELDD_EXE;/u);
   for (const [path, source] of [
     ["build-fieldd-sea.mjs", sea],
     ["stage-package.mjs", STAGER],

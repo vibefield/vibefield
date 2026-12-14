@@ -33,27 +33,30 @@ function workspace(targetDir) {
   writeFileSync(join(root, "src", "lib.rs"), "");
   if (targetDir !== undefined) {
     mkdirSync(join(root, ".cargo"));
-    writeFileSync(join(root, ".cargo", "config.toml"), `[build]\ntarget-dir = "${targetDir}"\n`);
+    writeFileSync(
+      join(root, ".cargo", "config.toml"),
+      `[build]\ntarget-dir = ${JSON.stringify(targetDir)}\n`,
+    );
   }
   return root;
 }
 
 test("cargo's own answer: a config's target-dir, then CARGO_BUILD_TARGET_DIR over it, then CARGO_TARGET_DIR over both", (t) => {
-  const root = workspace("/from-config");
+  const fromConfig = join(tmpdir(), "from-config");
+  const fromBuild = join(tmpdir(), "from-build-env");
+  const fromEnv = join(tmpdir(), "from-env");
+  const root = workspace(fromConfig);
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const env = plainEnv();
-  assert.equal(workspaceTargetDir(root, env), "/from-config");
-  assert.equal(
-    workspaceTargetDir(root, { ...env, CARGO_BUILD_TARGET_DIR: "/from-build-env" }),
-    "/from-build-env",
-  );
+  assert.equal(workspaceTargetDir(root, env), fromConfig);
+  assert.equal(workspaceTargetDir(root, { ...env, CARGO_BUILD_TARGET_DIR: fromBuild }), fromBuild);
   assert.equal(
     workspaceTargetDir(root, {
       ...env,
-      CARGO_BUILD_TARGET_DIR: "/from-build-env",
-      CARGO_TARGET_DIR: "/from-env",
+      CARGO_BUILD_TARGET_DIR: fromBuild,
+      CARGO_TARGET_DIR: fromEnv,
     }),
-    "/from-env",
+    fromEnv,
   );
 });
 
@@ -72,24 +75,25 @@ test("a root cargo cannot read is refused in words, never a guessed path", (t) =
 test("cargoBinaries is list-shaped: each name at <target>/<profile>/<file>, .exe on win32 only", (t) => {
   const root = workspace();
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const env = { ...plainEnv(), CARGO_TARGET_DIR: "/t" };
+  const target = join(root, "my target");
+  const env = { ...plainEnv(), CARGO_TARGET_DIR: target };
   const names = ["field-native", "field-terminal-host", "a-third-binary"];
   assert.deepEqual(cargoBinaries(root, "release", names, { env, platform: "darwin" }), [
-    { name: "field-native", file: "field-native", path: join("/t", "release", "field-native") },
+    { name: "field-native", file: "field-native", path: join(target, "release", "field-native") },
     {
       name: "field-terminal-host",
       file: "field-terminal-host",
-      path: join("/t", "release", "field-terminal-host"),
+      path: join(target, "release", "field-terminal-host"),
     },
     {
       name: "a-third-binary",
       file: "a-third-binary",
-      path: join("/t", "release", "a-third-binary"),
+      path: join(target, "release", "a-third-binary"),
     },
   ]);
   assert.deepEqual(
     cargoBinaries(root, "debug", ["field-native"], { env, platform: "win32" }).map((b) => b.path),
-    [join("/t", "debug", "field-native.exe")],
+    [join(target, "debug", "field-native.exe")],
   );
 });
 

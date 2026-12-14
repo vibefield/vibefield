@@ -50,7 +50,7 @@ test('the switch is VIBEFIELD_REMAP_BUILD_PATHS: "1" remaps, unset, empty or "0"
 });
 
 test("the remap: the roots, CARGO_HOME and RUSTUP_HOME, each as given and as its real path, shortest prefix first", () => {
-  const real = new Map([["/Users/me/.cargo", "/Volumes/ssd/cargo-home"]]);
+  const real = new Map([[join("/Users/me", ".cargo"), "/Volumes/ssd/cargo-home"]]);
   assert.deepEqual(
     remapFlags({
       roots: [
@@ -63,8 +63,8 @@ test("the remap: the roots, CARGO_HOME and RUSTUP_HOME, each as given and as its
       realpath: (path) => real.get(path) ?? path,
     }),
     [
-      "--remap-path-prefix=/Users/me/.cargo=/cargo",
-      "--remap-path-prefix=/Users/me/.rustup=/rustup",
+      `--remap-path-prefix=${join("/Users/me", ".cargo")}=/cargo`,
+      `--remap-path-prefix=${join("/Users/me", ".rustup")}=/rustup`,
       "--remap-path-prefix=/Volumes/ssd/cargo-home=/cargo",
       "--remap-path-prefix=/Users/me/src/vibe-field=/vibefield",
       "--remap-path-prefix=/Volumes/SamsungRed/rust/target=/target",
@@ -188,16 +188,16 @@ test("review: CARGO_TARGET_<TRIPLE>_RUSTFLAGS is target rustflags — refused by
 
 test("the config files cargo reads for a build in a directory: every .cargo/ above it, then CARGO_HOME's", () => {
   const files = {
-    "/w/mille-pin/.cargo/config.toml": '[build]\nrustflags = ["-C", "a"]\n',
-    "/w/.cargo/config": '[build]\ntarget-dir = "/t"\n',
-    "/h/config.toml": '[target.aarch64-apple-darwin]\nrustflags = ["-C", "b"]\n',
+    [join("/w/mille-pin/.cargo/config.toml")]: '[build]\nrustflags = ["-C", "a"]\n',
+    [join("/w/.cargo/config")]: '[build]\ntarget-dir = "/t"\n',
+    [join("/h/config.toml")]: '[target.aarch64-apple-darwin]\nrustflags = ["-C", "b"]\n',
   };
   const read = (path) => files[path] ?? null;
   assert.deepEqual(
     readConfigRustflags("/w/mille-pin/packages/mille", { env: { CARGO_HOME: "/h" }, read }),
     [
-      { file: "/w/mille-pin/.cargo/config.toml", build: true, target: false },
-      { file: "/h/config.toml", build: false, target: true },
+      { file: join("/w/mille-pin/.cargo/config.toml"), build: true, target: false },
+      { file: join("/h/config.toml"), build: false, target: true },
     ],
   );
   assert.deepEqual(readConfigRustflags("/elsewhere", { env: {}, home: "/nobody", read }), []);
@@ -395,7 +395,7 @@ test("mille's napi build: RUSTFLAGS under the switch, the lane override's target
     { name: "mille", dir: "/nowhere/mille-pin", build: true, isCargo: () => true },
   );
   assert.deepEqual(off, {
-    env: { ...HOST, CARGO_TARGET_DIR: "/lane/target/siblings/mille" },
+    env: { ...HOST, CARGO_TARGET_DIR: join("/lane/target", "siblings", "mille") },
     remap: null,
   });
   const on = siblingPnpmEnv(
@@ -414,10 +414,10 @@ test("mille's napi build: RUSTFLAGS under the switch, the lane override's target
     "--remap-path-prefix=/nowhere/mille-pin=/mille",
     "--remap-path-prefix=/nowhere/cargo-home=/cargo",
     "--remap-path-prefix=/nowhere/rustup-home=/rustup",
-    "--remap-path-prefix=/lane/target/siblings/mille=/target",
+    `--remap-path-prefix=${join("/lane/target", "siblings", "mille")}=/target`,
   ]);
   assert.equal(on.env.RUSTFLAGS, on.remap.flags.join(" "));
-  assert.equal(on.env.CARGO_TARGET_DIR, "/lane/target/siblings/mille");
+  assert.equal(on.env.CARGO_TARGET_DIR, join("/lane/target", "siblings", "mille"));
   // no override: the target cargo names for the checkout
   assert.match(
     siblingPnpmEnv(
@@ -458,14 +458,14 @@ test("review: a pnpm run executes in the package its --filter names, mapped by t
   assert.deepEqual(
     pnpmRunDirs("/w/mille-pin", packages, ["--filter", "@vibecook/mille", "build"]),
     {
-      dirs: ["/w/mille-pin/packages/mille"],
+      dirs: [join("/w/mille-pin", "packages/mille")],
       unmapped: [],
     },
   );
   assert.deepEqual(
     pnpmRunDirs("/w/mille-pin", packages, ["--filter=@vibecook/mille-ui", "build"]),
     {
-      dirs: ["/w/mille-pin/packages/mille-ui"],
+      dirs: [join("/w/mille-pin", "packages/mille-ui")],
       unmapped: [],
     },
   );

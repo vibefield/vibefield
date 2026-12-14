@@ -15,7 +15,7 @@ import {
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, delimiter, dirname, join, parse, resolve } from "node:path";
 import {
   AGENT_CATALOG,
   AgentDistributionRecord,
@@ -431,7 +431,7 @@ describe("personEnvironment — the pair runs as the person", () => {
         PUPPETEER_SHIM_DIR: "/tmp/shims/bin",
         PUPPETEER_ANY_BIN: "/opt/agent",
         AGENT_CONFIG_ROOT: "/Users/owner/.agent",
-        CACHE_DIRS: "/var/cache:/Users/owner/Library/Caches",
+        CACHE_DIRS: ["/var/cache", "/Users/owner/Library/Caches"].join(delimiter),
         TILDE: "~/notes",
         OWNERISH: "/Users/owner2/elsewhere",
         LANG: "en_US.UTF-8",
@@ -440,8 +440,18 @@ describe("personEnvironment — the pair runs as the person", () => {
       },
       { ownerHome: "/Users/owner", personHome: "/tmp/run/person" },
     );
+    const home = resolve("/tmp/run/person");
+    const drive = parse(home).root.slice(0, -1);
     expect(environment).toEqual({
       HOME: "/tmp/run/person",
+      ...(process.platform === "win32"
+        ? {
+            USERPROFILE: home,
+            HOMEDRIVE: drive,
+            HOMEPATH: home.slice(drive.length),
+            FIELDD_ROSETTAD_HOME: home,
+          }
+        : {}),
       PATH: "/Users/owner/.nvm/bin:/usr/bin",
       TERM: "xterm-256color",
       OWNERISH: "/Users/owner2/elsewhere",
@@ -449,6 +459,38 @@ describe("personEnvironment — the pair runs as the person", () => {
       TMPDIR: "/tmp",
     });
   });
+
+  it.runIf(process.platform === "win32")(
+    "isolates the Windows child's home and index from the account",
+    () => {
+      const ownerHome = join(root(), "Owner");
+      const personHome = join(root(), "test person");
+      mkdirSync(personHome);
+      const env = personEnvironment(
+        {
+          SystemRoot: process.env["SystemRoot"],
+          UserProfile: ownerHome,
+          HomePath: "\\Users\\owner",
+          HomeDrive: "Q:",
+          Home: ownerHome,
+          Fieldd_Rosettad_Home: "Q:\\unrelated",
+          Cache: join(ownerHome.toUpperCase(), "cache"),
+        },
+        { ownerHome, personHome },
+      );
+      expect(env).not.toHaveProperty("Cache");
+      expect(env).not.toHaveProperty("Fieldd_Rosettad_Home");
+      const observed = execFileSync(
+        process.execPath,
+        [
+          "-p",
+          'JSON.stringify([require("node:os").homedir(), process.env.HOME, process.env.HOMEDRIVE + process.env.HOMEPATH, process.env.FIELDD_ROSETTAD_HOME])',
+        ],
+        { env, encoding: "utf8", windowsHide: true },
+      );
+      expect(JSON.parse(observed)).toEqual([personHome, personHome, personHome, personHome]);
+    },
+  );
 });
 
 describe("the stub — the smoke's own stand-in, run as the program it is", () => {
