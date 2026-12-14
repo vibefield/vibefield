@@ -156,6 +156,7 @@ export function mountProductHost(
         set: (deck) => window.vibefield.deck.set(deck),
       },
       simulatorSetup: window.vibefield.simulatorSetup,
+      browserCache: (request) => window.vibefield.browserCache(request),
       // BP-S3 — the person's browser profiles, straight onto the preload's doors (BP-S7: Delete… is main's delete door;
       // BP mend, 2026-11-27: `clear` is the one Clear, BP-D4's door retired)
       browserProfiles: {

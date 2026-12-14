@@ -3413,6 +3413,8 @@ export const IPC_CHANNELS = {
    * reloads the page FROM MAIN: a page's own reload is a navigation the contents
    * policy refuses outside dev. The answer races the reload, as the users doors' do. */
   rendererReplace: "vibefield:shell:renderer-replace",
+  /** Focused product window. HTTP cache only, with a one-use preview. */
+  browserCache: "vibefield:browser:http-cache",
   /** renderer → main invoke: {} → BrowserDataClearResult — Settings › General's
    * "Clear browsing data" (BP-D4, thinking-browser-profile.md §3·3; since BP-S6,
    * 2026-11-27, the Browser's rows on its page in Plugins…): main clears

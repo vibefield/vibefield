@@ -51,6 +51,46 @@ beforeEach(() => {
   stub.invoke.mockReset();
 });
 
+describe("Storage → Temporary browser files", () => {
+  it("uses only the cache channel and rejects profile selectors or a clear without confirmation", async () => {
+    const invoke = exposed().browserCache as (input: unknown) => Promise<unknown>;
+    await expect(invoke({ action: "clear" })).rejects.toThrow();
+    await expect(invoke({ action: "preview", profile: "all" })).rejects.toThrow();
+    expect(stub.invoke).not.toHaveBeenCalled();
+    stub.invoke.mockResolvedValueOnce({ state: "empty" });
+    await expect(invoke({ action: "preview" })).resolves.toEqual({ state: "empty" });
+    expect(stub.invoke.mock.calls).toEqual([[IPC_CHANNELS.browserCache, { action: "preview" }]]);
+  });
+
+  it("refuses background, subframe, foreign window and changed user requests", async () => {
+    const { BrowserCache } = await import("../src/main/live-surfaces/browser-cache");
+    const { registerBrowserCache } = await import("../src/main/ipc");
+    const sender = { id: 3, mainFrame: {}, isDestroyed: () => false, isFocused: () => true };
+    let owner = new BrowserCache(() => ["current"]);
+    const clearCache = vi.fn();
+    owner.opened("current", { getCacheSize: async () => 123, clearCache });
+    registerBrowserCache({ owns: (s: unknown) => s === sender } as never, () => owner);
+    const ask = handlers.get(IPC_CHANNELS.browserCache)!;
+    const event = { sender, senderFrame: sender.mainFrame };
+    await expect(ask({ ...event, senderFrame: {} }, { action: "preview" })).rejects.toThrow(
+      "focused product window",
+    );
+    await expect(ask({ ...event, sender: { ...sender } }, { action: "preview" })).rejects.toThrow(
+      "focused product window",
+    );
+    sender.isFocused = () => false;
+    await expect(ask(event, { action: "preview" })).rejects.toThrow("focused product window");
+    sender.isFocused = () => true;
+    await expect(ask(event, { action: "clear" })).rejects.toThrow();
+    const plan = (await ask(event, { action: "preview" })) as { nonce: string };
+    owner = new BrowserCache(() => ["current"]);
+    await expect(ask(event, { action: "clear", nonce: plan.nonce })).resolves.toEqual({
+      state: "stale",
+    });
+    expect(clearCache).not.toHaveBeenCalled();
+  });
+});
+
 describe("BP-D4's Clear door is retired (BP mend, 2026-11-27)", () => {
   it("the page is handed no BP-D4 door: its one Clear is the browser profiles' own, on Clear's channel, with a request", async () => {
     expect(Object.keys(exposed())).not.toContain("browserData");

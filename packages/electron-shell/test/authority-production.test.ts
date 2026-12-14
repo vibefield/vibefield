@@ -1,14 +1,17 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { LiveSurfaceBrowserSourceV1 } from "@vibefield/contracts";
+import { BROWSER_DESK_PROFILE_REF, type LiveSurfaceBrowserSourceV1 } from "@vibefield/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createProductionLiveSurfaceSupport,
   createRunPartitionClearer,
   endRunsOfGoneFieldd,
 } from "../src/main/live-surfaces/authority-production";
-import { browserSurfacePartition } from "../src/main/live-surfaces/browser-security";
+import {
+  browserSurfacePartition,
+  browserSurfaceProfileName,
+} from "../src/main/live-surfaces/browser-security";
 import type { SimulatorDeviceCatalog } from "../src/main/live-surfaces/ios-simulator-producer";
 import {
   SimctlService,
@@ -197,6 +200,38 @@ afterEach(() => {
   fakes.resolvers.length = 0;
   fakes.legacy.length = 0;
   rmSync(root, { recursive: true, force: true });
+});
+
+it("offers only the attached user's opened, packaged cache and forgets it on disposal", async () => {
+  const support = createProductionLiveSurfaceSupport({
+    capture: null,
+    browserProfilesRoot: root,
+    browserProfilesPackaged: true,
+    browserProfiles: { toClear: () => ({ refs: [BROWSER_DESK_PROFILE_REF], open: true }) } as never,
+  });
+  const folder = (packaged: boolean) =>
+    join(
+      root,
+      browserSurfaceProfileName(
+        { profile: { mode: "persistent", ref: BROWSER_DESK_PROFILE_REF } },
+        packaged,
+      ),
+    );
+  const session = { getCacheSize: vi.fn(async () => 100), clearCache: vi.fn() };
+  const other = { getCacheSize: vi.fn(async () => 200), clearCache: vi.fn() };
+  const owner = support.browserCache;
+  owner.opened(folder(false), other);
+  owner.opened(join(root, "unknown"), other);
+  owner.opened(folder(true), session);
+  const plan = await owner.request(1, { action: "preview" }, () => true);
+  expect(plan).toMatchObject({ state: "ready", profiles: 1, bytes: 100 });
+  expect(other.getCacheSize).not.toHaveBeenCalled();
+  await support.dispose();
+  if (plan.state !== "ready") throw new Error("Missing cache preview");
+  expect(await owner.request(1, { action: "clear", nonce: plan.nonce }, () => true)).toEqual({
+    state: "stale",
+  });
+  expect(session.clearCache).not.toHaveBeenCalled();
 });
 
 /** a developer directory that holds simctl — a file on disk, never run */

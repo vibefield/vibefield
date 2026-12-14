@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { join } from "node:path";
 import {
   BROWSER_DESK_PROFILE_REF,
   type BrowserDataClearAnswer,
@@ -22,6 +23,7 @@ import {
   type LiveSurfaceSimulatorDeviceSource,
   RUN_PROFILE_PREFIX,
 } from "./authority";
+import { BrowserCache } from "./browser-cache";
 import {
   BrowserControlTargetRegistry,
   type BrowserControlTargetRegistryOptions,
@@ -30,7 +32,7 @@ import { clearBrowsingData } from "./browser-data";
 import { ElectronBrowserSurfaceNative } from "./browser-electron-native";
 import { BrowserLiveSurfaceRuntime } from "./browser-producer";
 import type { BrowserProfilesClearPlan, BrowserProfilesStore } from "./browser-profiles";
-import { browserSurfacePartition } from "./browser-security";
+import { browserSurfacePartition, browserSurfaceProfileName } from "./browser-security";
 import { SimulatorDeviceSessions } from "./ios-simulator-device-runtime";
 import {
   IosSimulatorLiveSurfaceRuntime,
@@ -169,6 +171,7 @@ export interface ProductionLiveSurfaceSupport {
   clearRemovedProfile(id: string): Promise<BrowserDataClearResult>;
   /** BP-S3 (2026-11-27): the person's browser profiles on this Mac, as this support was given them; null without. */
   readonly browserProfiles: BrowserProfilesStore | null;
+  readonly browserCache: BrowserCache;
   checkSimulatorSetup(): Promise<SimulatorSetupStatus>;
   openSimulatorSetup(target: SimulatorSetupTarget): Promise<void>;
   /** PT-S3 (D1) — main's simulator census (the authority's `state().simulator`): it READS what was made and never makes
@@ -233,9 +236,26 @@ export function createProductionLiveSurfaceSupport(opts: {
   let simulatorSessions: SimulatorDeviceSessions | null = null;
   let disposed = false;
 
+  const browserCache = new BrowserCache(() => {
+    const root = opts.browserProfilesRoot;
+    if (disposed || !root || !opts.browserProfiles) return null;
+    const plan = opts.browserProfiles.toClear({ all: true });
+    if ("status" in plan || plan.unreached) return null;
+    return plan.refs.map((ref) =>
+      join(
+        root,
+        browserSurfaceProfileName(
+          { profile: { mode: "persistent", ref } },
+          opts.browserProfilesPackaged === true,
+        ),
+      ),
+    );
+  });
+
   const ensureBrowserNative = (): ElectronBrowserSurfaceNative => {
     if (browserNative === null) {
       browserNative = new ElectronBrowserSurfaceNative({
+        onPersistentSession: (path, session) => browserCache.opened(path, session),
         // EY-1 (1f, 2026-11-19): a pop-up the run's policy allowed, refused by the address rule: the two diverged
         onPopupBeltRefused: () =>
           opts.logger?.warn(
@@ -458,6 +478,7 @@ export function createProductionLiveSurfaceSupport(opts: {
       return result;
     },
     browserProfiles: opts.browserProfiles ?? null,
+    browserCache,
     census: () => {
       // reads only: each `?.` is a thing not yet made, and stays unmade
       const stats = captureStack?.supervisor.stats;
@@ -493,6 +514,7 @@ export function createProductionLiveSurfaceSupport(opts: {
     },
     dispose: async () => {
       disposed = true;
+      browserCache.dispose();
       controlTargets?.clear();
       const phonesStopped = simulatorSessions?.dispose();
       simulatorSessions = null;

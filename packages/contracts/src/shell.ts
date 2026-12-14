@@ -295,6 +295,43 @@ export type RendererReplaceRequest = z.infer<typeof RendererReplaceRequest>;
 export const RendererReplaceResult = z.object({ replacing: z.literal(true) }).passthrough();
 export type RendererReplaceResult = z.infer<typeof RendererReplaceResult>;
 
+/** Settings → Storage is deliberately separate from clearing a browser
+ * profile. One fresh preview in the same focused window authorizes one
+ * HTTP cache clear. No site, path or profile identifier is accepted. */
+const cacheNonce = z.string().uuid();
+const cacheSize = z.number().nonnegative().int().safe();
+export const BrowserCacheRequest = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("preview") }).strict(),
+  z.object({ action: z.literal("clear"), nonce: cacheNonce }).strict(),
+  z.object({ action: z.literal("cancel"), nonce: cacheNonce }).strict(),
+]);
+export type BrowserCacheRequest = z.infer<typeof BrowserCacheRequest>;
+export const BrowserCacheResult = z.discriminatedUnion("state", [
+  z
+    .object({
+      state: z.literal("ready"),
+      nonce: cacheNonce,
+      profiles: cacheSize.positive(),
+      bytes: cacheSize.positive(),
+    })
+    .strict(),
+  z.object({ state: z.literal("empty") }).strict(),
+  z.object({ state: z.literal("stale") }).strict(),
+  z.object({ state: z.literal("busy") }).strict(),
+  z.object({ state: z.literal("unavailable") }).strict(),
+  z.object({ state: z.literal("cancelled") }).strict(),
+  z
+    .object({
+      state: z.literal("finished"),
+      profiles: cacheSize,
+      cleared: cacheSize,
+      before: cacheSize,
+      after: cacheSize.nullable(),
+    })
+    .strict(),
+]);
+export type BrowserCacheResult = z.infer<typeof BrowserCacheResult>;
+
 /** main → renderer: Settings › General's "Clear browsing data" (`IPC_CHANNELS.browserDataClear`; BP-D4,
  * thinking-browser-profile.md §3·3, 2026-10-26). Main cleared the desk's browser profile — its cookies, every site
  * storage, the HTTP and auth caches — and any other persistent profile this shell opened, then reloaded the open pages

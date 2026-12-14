@@ -8,6 +8,8 @@
 // browser harnesses may omit it because they have no shell lifecycle witness.
 
 import type {
+  BrowserCacheRequest,
+  BrowserCacheResult,
   BrowserDataClearAnswer,
   BrowserDataClearRequest,
   BrowserProfileCreateParams,
@@ -315,6 +317,7 @@ export interface FieldHost {
   readonly updates?: FieldUpdatesHost;
   /** BP-S3 — the person's browser profiles (`FieldBrowserProfilesHost`); absent where main keeps no list. */
   readonly browserProfiles?: FieldBrowserProfilesHost;
+  readonly browserCache?: (request: BrowserCacheRequest) => Promise<BrowserCacheResult>;
   /** VT-2c — the door to the Vitals window (`FieldVitalsHost`); absent where no main opens it. */
   readonly vitals?: FieldVitalsHost;
   readonly simulatorSetup?: {

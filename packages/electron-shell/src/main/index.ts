@@ -119,6 +119,7 @@ import { startInstalledApps } from "./installed-apps/electron";
 import type { AppIconPort } from "./installed-apps/ports";
 import type { InstalledAppSeal } from "./installed-apps/seal";
 import {
+  registerBrowserCache,
   registerBrowserDataClear,
   registerBrowserProfiles,
   registerClipboardRead,
@@ -2432,6 +2433,8 @@ async function main(
       await liveSurfaceSupport.openSimulatorSetup(target);
     },
   });
+  // Storage may clear only the current user's previously measured HTTP cache.
+  registerBrowserCache(registry, () => liveSurfaceSupport?.browserCache ?? null);
   // BP-D4: Settings' Clear browsing data — the live-surface support clears this shell's profiles (none before it exists)
   // BP-S3 (2026-11-27): by the request, one profile or all. BP mend (2026-11-27): the browser profiles' `clear` is its one
   // asker; BP-D4's door, which asked with nothing, retired, and a request with nothing is no request

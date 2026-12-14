@@ -5,8 +5,10 @@ import {
 } from "@vibefield/contracts";
 import { InlineNotice, UiButton } from "@vibefield/design-kit/primitives";
 import { useFielddClient } from "@vibefield/fieldd-client/react";
-import { type ReactElement, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactElement, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { formatBytes } from "../format/bytes";
+import { peekHost } from "../host";
+import { StorageCache } from "./StorageCache";
 import { labelCls, SettingsRow, SettingsSection } from "./settings-ui";
 import "./storage-settings.css";
 
@@ -139,7 +141,9 @@ export function StorageSettingsView({
   onRefresh,
   onReviewHistory,
   onReviewSparks,
+  cache,
 }: Review & {
+  cache?: ReactNode;
   usage: StorageUsageResult | null;
   looking: boolean;
   onRefresh: () => void;
@@ -180,6 +184,7 @@ export function StorageSettingsView({
           </p>
         </>
       )}
+      {cache}
       <SettingsSection
         title="Review saved conversations"
         description="Check what will be cleared before removing anything."
@@ -222,5 +227,14 @@ export function StorageSettings(props: Review): ReactElement {
       requested.current += 1;
     };
   }, [refresh]);
-  return <StorageSettingsView {...props} usage={usage} looking={looking} onRefresh={refresh} />;
+  const browserCache = peekHost()?.browserCache;
+  return (
+    <StorageSettingsView
+      {...props}
+      usage={usage}
+      looking={looking}
+      onRefresh={refresh}
+      cache={browserCache ? <StorageCache host={browserCache} remeasure={refresh} /> : undefined}
+    />
+  );
 }

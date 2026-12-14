@@ -1,4 +1,6 @@
 import {
+  BrowserCacheRequest,
+  BrowserCacheResult,
   type BrowserDataClearAnswer,
   BrowserDataClearAnswer as BrowserDataClearAnswerSchema,
   BrowserDataClearRequest,
@@ -495,6 +497,10 @@ contextBridge.exposeInMainWorld("vibefield", {
       await ipcRenderer.invoke(IPC_CHANNELS.simulatorSetupOpen, SimulatorSetupTarget.parse(target));
     },
   },
+  browserCache: async (request: BrowserCacheRequest): Promise<BrowserCacheResult> =>
+    BrowserCacheResult.parse(
+      await invokeInHandlerWords(IPC_CHANNELS.browserCache, BrowserCacheRequest.parse(request)),
+    ),
   /** BP-S3 (2026-11-27) — the person's browser profiles on this Mac, which main keeps: the list (or its file's named
    * failed state), its five changes, Clear by one profile or all, and the changed event with the whole list. Each request
    * is parsed here before it is sent, and each answer before the page has it; a refusal is an answer by name, and only

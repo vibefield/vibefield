@@ -5675,6 +5675,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   section, largest categories first. **Look again** takes a fresh measurement. Unknown figures stay
   unavailable. Low space and incomplete measurements use the inline attention notice. **Review History**
   and **Review Sparks** open the existing pages where each removal asks for confirmation.
+  **Check cache** measures downloaded browser content in this session. **Clear cache** uses History’s
+  inline question with an estimate and an explicit Cancel. Report the remaining cache size separately
+  from the change in free disk space. Cookies, sign-ins and site storage stay in place.
 - **Settings → History** (track AO, AO-D9 ruled 2026-10-27; AO-L5; *rewritten 2026-11-26, track HR: HR-D8, HR-D14,
   HR-D15, HR-D17, HR-D24 and HR-D25 ruled by James on the page One Road for History*): the place where each kind of
   history is listed, measured and cleared on its own, one page in the Workspace group after Agent Profiles. Its line:

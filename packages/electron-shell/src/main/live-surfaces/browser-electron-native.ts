@@ -2457,6 +2457,10 @@ export function configureBrowserEngineIdentity(): void {
  * refused is the two having diverged (the policy asks the same rule first), so the maker says it loudly. */
 export interface BrowserSurfaceNativeHooks {
   readonly onPopupBeltRefused?: () => void;
+  readonly onPersistentSession?: (
+    path: string,
+    session: import("./browser-cache").HttpCache,
+  ) => void;
 }
 
 export class ElectronBrowserSurfaceNative implements BrowserSurfaceNative {
@@ -2479,6 +2483,8 @@ export class ElectronBrowserSurfaceNative implements BrowserSurfaceNative {
         ? session.fromPath(options.profilePath, { cache: true })
         : session.fromPartition(options.partition, { cache: true });
     installGuardedBrowserSurfaceSession(targetSession);
+    if (options.profilePath !== undefined)
+      this.#hooks.onPersistentSession?.(options.profilePath, targetSession);
     const initial = baseRaster(options);
     const window = new BrowserWindow({
       show: false,

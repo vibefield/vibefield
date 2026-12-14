@@ -1,4 +1,6 @@
 import {
+  BrowserCacheRequest,
+  BrowserCacheResult,
   BrowserDataClearAnswer,
   BrowserDataClearRequest,
   BrowserProfileCreateParams,
@@ -317,6 +319,29 @@ export function registerSimulatorSetup(
     )
       throw new Error("Simulator setup requires the focused product window");
     return setup.open(SimulatorSetupTarget.parse(target));
+  });
+}
+
+/** No cache access from subframes, background windows, or a previous user. */
+export function registerBrowserCache(
+  registry: WindowRegistry,
+  active: () => import("./live-surfaces/browser-cache").BrowserCache | null,
+): void {
+  ipcMain.handle(IPC_CHANNELS.browserCache, async (event, raw: unknown) => {
+    const { sender, senderFrame } = event;
+    const trusted = () =>
+      !sender.isDestroyed() &&
+      registry.owns(sender) &&
+      senderFrame !== null &&
+      senderFrame === sender.mainFrame &&
+      sender.isFocused();
+    if (!trusted()) throw new Error("Browser cache requires the focused product window");
+    const request = BrowserCacheRequest.parse(raw);
+    const owner = active();
+    if (!owner) return { state: "unavailable" };
+    return BrowserCacheResult.parse(
+      await owner.request(sender.id, request, () => trusted() && active() === owner),
+    );
   });
 }
 

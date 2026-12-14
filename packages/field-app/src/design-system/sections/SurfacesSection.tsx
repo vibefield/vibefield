@@ -34,6 +34,7 @@ import {
   type SettingsPage,
   type SettingsSubpage,
 } from "../../panels/SettingsDialog";
+import { StorageCacheView } from "../../panels/StorageCache";
 import { StorageSettingsView } from "../../panels/StorageSettings";
 import { buttonCls } from "../../panels/settings-ui";
 import { UpdatesDevicesView } from "../../panels/UpdatesDevicesSection";
@@ -162,6 +163,18 @@ export function SurfacesSection(): ReactElement {
             ) : settingsPage === "storage" ? (
               <StorageSettingsView
                 usage={STORAGE_SETTINGS_FIXTURE}
+                cache={
+                  <StorageCacheView
+                    result={{
+                      state: "ready",
+                      nonce: "4f10dd4b-e0d4-43b3-830f-bcf9a644c8d8",
+                      profiles: 2,
+                      bytes: 50_000_000,
+                    }}
+                    pending={null}
+                    act={() => undefined}
+                  />
+                }
                 looking={false}
                 onRefresh={() => undefined}
                 onReviewHistory={() => setSettingsPage("history")}
