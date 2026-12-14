@@ -89,20 +89,6 @@ try {
     root: join(vault, "datasets", id, "data"),
     device: "vf-publish-" + id,
   });
-  const moved = join(root, "moved");
-  assert.equal(cli("move", profile, moved).previousRetained, vault);
-  assert.equal(cli("status", profile).root, moved);
-  const folder = join(moved, relative(vault, value.folder));
-  const index = await readFile(join(folder, ".vf-index.json"));
-  assert.equal(createHash("sha256").update(index).digest("hex"), value.staticIndexSha256);
-  const entry = JSON.parse(index).files.find((x) => x.path === "index.html");
-  assert.equal(entry.encoding, "br");
-  assert.equal(
-    brotliDecompressSync(
-      await readFile(join(folder, ".vf-objects", entry.storedSha256)),
-    ).toString(),
-    html,
-  );
   // Direct worker requests do not go through PublishService. A completed
   // view without a committed private record must be protected and reported.
   assert.equal(cli("plan-gc", profile, addon).audit.unregistered.length, 1);
@@ -134,6 +120,29 @@ try {
     join(registry, "field.published-apps.v1.json"),
     JSON.stringify({ v: 1, apps: [app] }),
   );
+  const moved = join(root, "moved");
+  assert.equal(cli("move", profile, moved, addon).previousRetained, vault);
+  assert.equal(cli("status", profile).root, moved);
+  const folder = join(moved, relative(vault, value.folder));
+  const index = await readFile(join(folder, ".vf-index.json"));
+  assert.equal(createHash("sha256").update(index).digest("hex"), value.staticIndexSha256);
+  const entry = JSON.parse(index).files.find((x) => x.path === "index.html");
+  assert.equal(entry.encoding, "br");
+  assert.equal(
+    brotliDecompressSync(
+      await readFile(join(folder, ".vf-objects", entry.storedSha256)),
+    ).toString(),
+    html,
+  );
+  const key = join(root, "recovery.key");
+  const archive = join(root, "snapshot.vfbackup");
+  const recovered = join(root, "recovered");
+  cli("recovery-key", key);
+  const snapshot = cli("backup", profile, archive, key, addon);
+  assert.equal(cli("verify", archive, key).snapshot, snapshot.snapshot);
+  assert.equal(cli("restore", archive, key, recovered, addon).private, true);
+  const recoveredFolder = join(recovered, "vault", relative(moved, folder));
+  assert.deepEqual(await readFile(join(recoveredFolder, ".vf-index.json")), index);
   const plan = cli("plan-gc", profile, addon);
   assert.deepEqual(plan.audit, { registered: 1, unregistered: [] });
   assert.equal(plan.retained, 2);
@@ -141,7 +150,11 @@ try {
   const result = execFileSync(
     sidecarTest,
     ["-test.run", "^TestStaticIndexPublisherFixture$", "-test.v"],
-    { env: { ...process.env, VF_STATIC_FIXTURE: folder }, encoding: "utf8", timeout: 60000 },
+    {
+      env: { ...process.env, VF_STATIC_FIXTURE: recoveredFolder },
+      encoding: "utf8",
+      timeout: 60000,
+    },
   );
   assert.match(result, /--- PASS: TestStaticIndexPublisherFixture /);
   // A copied view can have the correct bytes even after its GC pin is lost.

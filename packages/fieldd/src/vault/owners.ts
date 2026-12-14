@@ -1,0 +1,158 @@
+import { isAbsolute, join } from "node:path";
+import {
+  AppVersion,
+  LAYOUT,
+  PUBLISHED_APP_REGISTRY_FILE,
+  PublishedAppRecord,
+  PublishedAppSession,
+  PublishedAppsRegistry,
+  PublishedLinkPage,
+} from "@vibefield/contracts";
+import { setMilleNativePath } from "../workspace/host/native-path";
+import { openPublicationDrive } from "../workspace/host/publication-objects";
+import { marksDigest } from "./marks";
+import { verifyAppData } from "./migration-app-data";
+import { inspect } from "./migration-history";
+import { directory, entries, exists, optionalJson, readSafe, sha256 } from "./migration-io";
+import { verifyReleases } from "./migration-publish";
+import { checkPublicationLinks } from "./publication-audit";
+import { moveEvidence } from "./retirement";
+import type { Vault } from "./storage";
+
+export type Catalog = ReturnType<Vault["catalog"]>;
+export type Companions = { mille?: string; rosettad?: string };
+export type HistoryProof = { digest: string; contentDigest: string };
+export const registryPath = [...LAYOUT.REGISTRIES_DIR, PUBLISHED_APP_REGISTRY_FILE];
+/** The source retains its enrollment. Only the copied receipts can be rebound. */
+async function history(profile: string, data: string, bin?: string, source?: HistoryProof) {
+  const enrollment = join(profile, ...LAYOUT.INDEX_ENROLLMENT_FILE);
+  const enrolled = await exists(enrollment);
+  const contents = await entries(data);
+  if (!contents.length && !enrolled && !source) return null;
+  if (!bin || !isAbsolute(bin))
+    throw new Error("History verification requires the compatible rosettad executable");
+  const result = await inspect(bin, data, enrolled ? enrollment : undefined, source?.digest);
+  if (
+    contents.some((name) => name !== "rosetta.db.lock" && !result.entries.includes(name)) ||
+    (source && result.contentDigest !== source.contentDigest)
+  )
+    throw new Error("Incomplete or inconsistent History snapshot");
+  return { digest: String(result.digest), contentDigest: String(result.contentDigest) };
+}
+
+// Explicit allow-list. The publication registry also contains share keys.
+// Artifact intents, network grants, profile authentication and daemon state
+// are never inputs to the transfer.
+export async function privateRegistry(profile: string) {
+  const raw = await optionalJson(profile, registryPath);
+  if (raw === undefined) return undefined;
+  const { apps, links } = PublishedAppsRegistry.parse(raw);
+  function details(row: PublishedAppRecord | PublishedLinkPage) {
+    return {
+      origin: { by: row.origin.by, profiles: row.origin.profiles },
+      ...(row.session ? { session: PublishedAppSession.strip().parse(row.session) } : {}),
+    };
+  }
+  const records = apps.map((row) => {
+    const app = PublishedAppRecord.strip().parse(row);
+    return {
+      ...app,
+      ...details(app),
+      versions: app.versions.map((v) => ({
+        ...AppVersion.strip().parse(v),
+        ...(v.staticIndexSha256 ? { indexedManifest: v["indexedManifest"] ?? null } : {}),
+      })),
+    };
+  });
+  const pages = links.map((row) => {
+    const page = PublishedLinkPage.strip().parse(row);
+    return { ...page, ...details(page) };
+  });
+  return Buffer.from(JSON.stringify({ v: 1, apps: records, links: pages, shares: [] }));
+}
+
+export async function verifyOwners(
+  profile: string,
+  root: string,
+  catalog: Catalog,
+  tools: Companions,
+  prior?: HistoryProof | null,
+) {
+  const reports = [];
+  let proof: HistoryProof | null = null;
+  if (
+    catalog.datasets.filter((d) => d.kind === "history").length !== 1 ||
+    catalog.datasets.filter((d) => d.kind === "publications").length !== 1
+  )
+    throw new Error("Incomplete owner catalog");
+  for (const d of catalog.datasets) {
+    if (d.format !== 1) throw new Error("Unsupported dataset revision");
+    const data = join(root, "datasets", d.id, "data");
+    switch (d.kind) {
+      case "history": {
+        proof = await history(profile, data, tools.rosettad, prior ?? undefined);
+        reports.push({ id: d.id, kind: d.kind, content: proof?.contentDigest ?? null });
+        break;
+      }
+      case "app-data":
+        reports.push({ id: d.id, kind: d.kind, ...(await verifyAppData(data)) });
+        break;
+      case "publications": {
+        const releases = join(data, "releases");
+        const expected = catalog.indexed ? ["mille", "placements", "releases"] : ["releases"];
+        if (JSON.stringify(await entries(data)) !== JSON.stringify(expected))
+          throw new Error("Unrecognized or missing publication storage");
+        for (const dir of expected) await directory(join(data, dir));
+        const registry = await privateRegistry(profile);
+        let versions = 0;
+        if (catalog.indexed) {
+          if (!tools.mille || !isAbsolute(tools.mille))
+            throw new Error("An indexed vault requires the verified Mille addon");
+          setMilleNativePath(tools.mille);
+          const drive = await openPublicationDrive(
+            join(data, "mille"),
+            "vf-publish-" + d.id,
+            "existing",
+          );
+          try {
+            const audit = await checkPublicationLinks(profile, releases, drive);
+            if (audit.unregistered.length) throw new Error("Unregistered releases require review");
+            versions = audit.registered;
+          } finally {
+            await drive.dispose();
+          }
+        } else {
+          versions = (await verifyReleases(profile, releases)).versions;
+        }
+        reports.push({ id: d.id, kind: d.kind, versions, registry: sha256(registry ?? "") });
+        break;
+      }
+      default:
+        throw new Error("This version cannot verify every owner in the vault");
+    }
+  }
+  const enrollment = join(profile, ...LAYOUT.INDEX_ENROLLMENT_FILE);
+  const evidence = [
+    (await exists(enrollment)) ? sha256(await readSafe(enrollment, 16 * 1024 * 1024)) : null,
+    await marksDigest(profile),
+  ];
+  return { digest: sha256(JSON.stringify([reports, evidence])), history: proof };
+}
+
+export async function moveVerified(vault: Vault, profile: string, to: string, tools: Companions) {
+  const catalog = vault.catalog();
+  const before = await verifyOwners(profile, vault.root, catalog, tools);
+  const original = await moveEvidence(vault.root);
+  return vault.moveOffline(to, async (next) => {
+    if (
+      (await moveEvidence(next)).digest !== original.digest ||
+      (await moveEvidence(vault.root)).digest !== original.digest
+    )
+      throw new Error("Staged tree differs from source");
+    const after = await verifyOwners(profile, next, catalog, tools, before.history);
+    const current = await verifyOwners(profile, vault.root, catalog, tools);
+    if (after.digest !== before.digest || current.digest !== before.digest)
+      throw new Error("Owner verification failed before relocation");
+    return { original, replacement: await moveEvidence(next) };
+  });
+}

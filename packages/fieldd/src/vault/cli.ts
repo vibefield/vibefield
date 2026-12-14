@@ -1,15 +1,37 @@
 import { isAbsolute, join } from "node:path";
+import { nativeAlive, nativeMgmtEndpoint } from "../boot-env";
 import { setMilleNativePath } from "../workspace/host/native-path";
 import { openPublicationDrive } from "../workspace/host/publication-objects";
 import { initializeStorage, storageFor } from "./adapters";
+import { backup, readSnapshot } from "./backup";
 import { legacyInventory } from "./legacy-inventory";
+import { assertNoDaemons, assertStartAllowed } from "./maintenance";
+import { migrateProfile, planMigration } from "./migration";
+import { type Companions, moveVerified } from "./owners";
 import { checkPublicationLinks } from "./publication-audit";
+import { retirement } from "./retirement";
+import { createRecoveryKey } from "./seal";
 import { Vault } from "./storage";
 
 async function run(args: string[]) {
-  const [action, profile, destination, native] = args;
+  const [action, profile, destination, native, extra] = args;
+  function tools(addon?: string): Companions {
+    const rosettad = process.env["FIELDD_ROSETTAD_BIN"];
+    const mille = addon ?? process.env["VF_MILLE_BINDING"];
+    return { ...(rosettad ? { rosettad } : {}), ...(mille ? { mille } : {}) };
+  }
   if (!profile || !isAbsolute(profile) || !action)
     throw new Error("An action and an absolute profile directory are required");
+  if (action === "recovery-key" && args.length === 2) return createRecoveryKey(profile);
+  if (action === "verify" && destination && args.length === 3)
+    return readSnapshot(profile, destination);
+  if (action === "restore" && destination && native && (args.length === 4 || args.length === 5))
+    return readSnapshot(profile, destination, native, tools(extra));
+  if ((action === "migrate" || action === "plan-migration") && destination) {
+    const accounts = args.slice(3);
+    const operation = action === "migrate" ? migrateProfile : planMigration;
+    return operation(profile, destination, { accounts });
+  }
   if (action === "init" && destination && args.length === 3) {
     await initializeStorage(profile, destination);
     return { created: true, indexed: false };
@@ -31,16 +53,32 @@ async function run(args: string[]) {
     return { created: true, indexed: true };
   }
   if (action === "inventory" && args.length === 2) return legacyInventory(profile);
+  if (action !== "status") {
+    assertStartAllowed(profile);
+    assertNoDaemons(profile);
+    if (await nativeAlive(nativeMgmtEndpoint(profile)))
+      throw new Error("Stop field-native before offline vault maintenance");
+  }
   const vault = Vault.attach(profile);
   if (!vault) throw new Error("No managed vault is bound to this profile");
   try {
     if (action === "status" && args.length === 2)
       return { root: vault.root, ...(await vault.inventory()) };
     const storage = storageFor(vault);
-    if (action === "move" && destination && args.length === 3) {
+    if (action === "plan-move" && destination && args.length === 3)
+      return await vault.planMove(destination);
+    if (action === "backup" && destination && native && (args.length === 4 || args.length === 5))
+      return await backup(profile, vault, destination, native, tools(extra));
+    if (action === "move" && destination && (args.length === 3 || args.length === 4)) {
       const previous = vault.root;
-      await vault.moveOffline(destination);
-      return { moved: true, previousRetained: previous };
+      const operation = await moveVerified(vault, profile, destination, tools(native));
+      return { moved: true, previousRetained: previous, operation };
+    }
+    if (action === "plan-retire" && destination && args.length === 3) {
+      return await retirement(profile, vault, destination);
+    }
+    if (action === "retire" && destination && native && args.length === 4) {
+      return await retirement(profile, vault, destination, native);
     }
     if (
       (action === "plan-gc" || action === "gc") &&
@@ -64,7 +102,7 @@ async function run(args: string[]) {
       }
     }
     throw new Error(
-      "Expected inventory, init, init-indexed, status, move, plan-gc or gc with the documented arguments",
+      "Expected inventory, plan-migration, migrate, init, init-indexed, status, plan-move, move, plan-retire, retire, recovery-key, backup, verify, restore, plan-gc or gc with the documented arguments",
     );
   } finally {
     vault.close();

@@ -95,10 +95,36 @@ function fixture(mode: Mode = "ok", managed = true) {
     await supervisor.stop();
     rmSync(root, { recursive: true, force: true });
   });
-  return { supervisor, launches, data, scratchRoot, tokenFile, grantKeyFile };
+  return {
+    supervisor,
+    launches,
+    data,
+    scratchRoot,
+    tokenFile,
+    grantKeyFile,
+    setAttached: (value: boolean) => {
+      attached = value;
+    },
+  };
 }
 
 describe("managed History child storage", () => {
+  it("takes down a ready writer on detach and waits for an explicit verified restart", async () => {
+    const { supervisor, setAttached, launches } = fixture();
+    expect(await supervisor.start()).toBeTruthy();
+    setAttached(false);
+    await vi.waitFor(
+      () => expect(supervisor.state()).toMatchObject({ phase: "failed", origin: null, pid: null }),
+      { timeout: 10000 },
+    );
+    expect(supervisor.credentials()).toBeNull();
+    expect(launches).toHaveLength(1);
+    expect(await supervisor.requestRestart()).toBeNull();
+    expect(launches).toHaveLength(1);
+    setAttached(true);
+    expect(await supervisor.requestRestart()).toBeTruthy();
+    expect(launches).toHaveLength(2);
+  }, 20000);
   it("binds serve, the schema rebuild and its new generation to the original scratch root", async () => {
     const { supervisor, launches, scratchRoot } = fixture("mismatch");
     await supervisor.start();

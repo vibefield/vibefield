@@ -13,7 +13,12 @@ export interface MigrationSource {
 const changed = () =>
   new Error("Profile contents changed during migration. Stop all writers and retry.");
 
-async function copyVerified(source: string, destination: string, expected: string) {
+export async function copyVerified(
+  source: string,
+  destination: string,
+  expected: string,
+  readOnly = false,
+) {
   const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
   const input = await open(source, flags);
   try {
@@ -28,6 +33,7 @@ async function copyVerified(source: string, destination: string, expected: strin
         hash.update(bytes);
         await output.writeFile(bytes);
       }
+      if (readOnly) await output.chmod(0o400);
       await output.sync();
     } finally {
       await output.close();

@@ -1,9 +1,8 @@
-import { randomUUID } from "node:crypto";
-import { lstat, mkdir, open, statfs, unlink } from "node:fs/promises";
+import { mkdir, statfs } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { LAYOUT } from "@vibefield/contracts";
 import { nativeAlive, nativeMgmtEndpoint } from "../boot-env";
-import { assertNoDaemons } from "./maintenance";
+import { assertNoDaemons, provisioningMarker as lock, withProvisioningLock } from "./maintenance";
 import { appDataGroups, verifyAppData } from "./migration-app-data";
 import { type MigrationSource, scanMigration } from "./migration-copy";
 import { closedHistory } from "./migration-history";
@@ -17,7 +16,6 @@ export interface MigrationOptions {
   accounts?: readonly string[];
 }
 
-const lock = "storage-migration.v1.lock";
 const busy = () =>
   new Error(
     "Stop fieldd, field-native and Rosetta before migration. Resolve outstanding recovery markers first.",
@@ -199,21 +197,7 @@ export async function migrateProfile(
   options: MigrationOptions = {},
 ) {
   paths(profile, destination);
-  await directory(profile);
-  const marker = join(profile, lock);
-  const token = randomUUID();
-  const guard = await open(marker, "wx", 0o600);
-  const stamp = await guard.stat({ bigint: true });
-  async function release() {
-    await guard.close();
-    const held = await lstat(marker, { bigint: true });
-    if (held.dev !== stamp.dev || held.ino !== stamp.ino)
-      throw new Error("Migration guard changed");
-    await unlink(marker);
-  }
-  try {
-    await guard.writeFile(token);
-    await guard.sync();
+  return withProvisioningLock(profile, async (token) => {
     await offline(profile, token);
     const { root, parent, volume, input, scan, report } = await inspect(
       profile,
@@ -262,7 +246,5 @@ export async function migrateProfile(
       await offline(profile, token);
     });
     return { ...report, migrated: true, sourceRetained: true };
-  } finally {
-    await release();
-  }
+  });
 }

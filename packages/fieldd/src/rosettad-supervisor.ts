@@ -427,6 +427,7 @@ interface Generation {
   wasReady: boolean;
   startupTimer: NodeJS.Timeout | null;
   stableTimer: NodeJS.Timeout | null;
+  storageTimer: NodeJS.Timeout | null;
   killTimer: NodeJS.Timeout | null;
   /** item 65 — armed at 'exit', cleared at 'close': the bound on stderr's drain */
   drainTimer: NodeJS.Timeout | null;
@@ -1061,6 +1062,7 @@ export class RosettadSupervisor extends EventEmitter {
     generation.terminating = true;
     if (generation.startupTimer) clearTimeout(generation.startupTimer);
     if (generation.stableTimer) clearTimeout(generation.stableTimer);
+    if (generation.storageTimer) clearInterval(generation.storageTimer);
     generation.killTimer = setTimeout(() => {
       if (generation.exited) return;
       this.signal(generation, "SIGKILL");
@@ -1292,6 +1294,7 @@ export class RosettadSupervisor extends EventEmitter {
       wasReady: false,
       startupTimer: null,
       stableTimer: null,
+      storageTimer: null,
       killTimer: null,
       drainTimer: null,
       ready: new Promise<string | null>((resolve) => {
@@ -1374,6 +1377,7 @@ export class RosettadSupervisor extends EventEmitter {
       generation.exited = true;
       if (generation.startupTimer) clearTimeout(generation.startupTimer);
       if (generation.stableTimer) clearTimeout(generation.stableTimer);
+      if (generation.storageTimer) clearInterval(generation.storageTimer);
       if (generation.killTimer) clearTimeout(generation.killTimer);
       if (generation.drainTimer) clearTimeout(generation.drainTimer);
       const last = generation.stderrLine.trim();
@@ -1517,6 +1521,33 @@ export class RosettadSupervisor extends EventEmitter {
         }
         if (generation.startupTimer) clearTimeout(generation.startupTimer);
         generation.wasReady = true;
+        // An already-ready child can keep ingesting without a new RPC.
+        // Withdraw its origin and credentials on the first failed attachment
+        // check and wait for an explicit restart against the same verified root.
+        if (this.opts.checkStorage) {
+          generation.storageTimer = setInterval(() => {
+            if (
+              this.current !== generation ||
+              generation.terminating ||
+              generation.exited ||
+              this.stopped
+            )
+              return;
+            try {
+              this.verifyStorage();
+            } catch {
+              generation.onExit = "settle";
+              this.publish({
+                phase: "failed",
+                origin: null,
+                announce: null,
+                detail: "History storage became unavailable",
+              });
+              void this.terminate(generation);
+            }
+          }, 2000);
+          generation.storageTimer.unref?.();
+        }
         // DEBTS — a projection that opens: the next mismatch may be rebuilt
         this.rebuilt = false;
         // read once before it bound (AUTH.md §4): the files have done their job

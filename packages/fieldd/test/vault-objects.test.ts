@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { realpathSync } from "node:fs";
 import { copyFile, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -25,7 +26,7 @@ const sourceHtml = Buffer.from(
   "<!doctype html><title>Vault</title>" + "<p>Offline publication</p>".repeat(4096),
 );
 it("refuses a changed preview manifest before allocating a release", async () => {
-  const root = await mkdtemp(join(tmpdir(), "vf-object-test-"));
+  const root = realpathSync(await mkdtemp(join(tmpdir(), "vf-object-test-")));
   roots.push(root);
   const source = join(root, "input");
   const releases = join(root, "releases");
@@ -41,7 +42,7 @@ it("refuses a changed preview manifest before allocating a release", async () =>
 });
 
 async function example(real = false) {
-  const root = await mkdtemp(join(tmpdir(), "vf-object-test-"));
+  const root = realpathSync(await mkdtemp(join(tmpdir(), "vf-object-test-")));
   roots.push(root);
   const source = join(root, "src");
   const appFolder = join(root, "a");

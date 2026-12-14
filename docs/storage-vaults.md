@@ -1,29 +1,40 @@
 # Local storage vaults
 
-This is a developer pilot on disposable profiles. The default installation keeps its existing layout. **Do not point a released desktop or an older daemon at a bound profile.** Earlier builds have no downgrade guard. Keep the profile and vault together, even when their volumes differ.
+**Pre-release. Use disposable profiles.** Storage reporting and HTTP cache review are available in Settings. Placement, moves, backup and private recovery use an offline CLI. Recovery stops before activation. The default installation keeps its existing layout. **Do not point a released desktop or an older daemon at a bound profile.** Earlier builds have no downgrade guard. Keep the profile and vault together, even when their volumes differ.
 
 ## What changes
 
 The profile is the control plane. It retains identity, settings, consent, the publish registry, network grants, daemon discovery and a small local binding. The vault is a private directory on a chosen volume. It holds large datasets. The application never reserves a fixed portion of the drive. A missing bound volume stops attachment. An unbound profile continues to work as before.
 
-| Component | Pilot responsibility | Location |
+| Component | Responsibility | Location |
 | --- | --- | --- |
 | Storage manager | One binding, exclusive writer, layout verification, reservations, inventory and offline relocation | [storage.ts](../packages/fieldd/src/vault/storage.ts), [move.ts](../packages/fieldd/src/vault/move.ts) |
+| Maintenance | Check legacy owners, stage and verify copies, bind, retain, preview and retire | [migration.ts](../packages/fieldd/src/vault/migration.ts), [owners.ts](../packages/fieldd/src/vault/owners.ts), [retirement.ts](../packages/fieldd/src/vault/retirement.ts) |
+| Recovery | Authenticate an encrypted snapshot and reconstruct a private copy | [backup.ts](../packages/fieldd/src/vault/backup.ts), [snapshot.ts](../packages/fieldd/src/vault/snapshot.ts), [seal.ts](../packages/fieldd/src/vault/seal.ts) |
+| Storage settings | Local measurements and cleanup previews | [storage-usage.ts](../packages/fieldd/src/storage-usage.ts), [StorageSettings.tsx](../packages/field-app/src/panels/StorageSettings.tsx) |
 | Owner adapters | Bind a (kind, subject) pair to an opaque dataset and validate its required directories | [adapters.ts](../packages/fieldd/src/vault/adapters.ts) |
 | History | Rosetta database family, approved scratch, captures, store inventory and clear controls | [rosettad-supervisor.ts](../packages/fieldd/src/rosettad-supervisor.ts), [HistorySettings.tsx](../packages/field-app/src/panels/HistorySettings.tsx) |
 | App records | Local per-account Loro snapshots, durable local writes, host registration | [app-data-store.ts](../packages/fieldd/src/app-data-store.ts) |
 | Publication | Stable app and page versions, verified object ingestion and view lifetimes | [publish-service.ts](../packages/fieldd/src/publish-service.ts), [publication-objects.ts](../packages/fieldd/src/workspace/host/publication-objects.ts) |
 | Serving | A trusted local index digest for private and public routes | [mesh.rs](../packages/field-native/src/mgmt/mesh.rs), Truffle `packages/sidecar-slim/STATIC_INDEX.md` |
 
+### What a user can do today
+
+Open **Settings → Workspace → Storage**. The local desktop can request `storage.usage` with `settings.manage`. A profile and vault on the same device share one capacity reading. A refresh shows changes from the first comparable complete scan in this daemon session. Scans run on demand. A missing owner, device change, partial scan or change of accounting basis breaks the comparison. An unavailable measurement is never reported as zero.
+
+- **Review History and Sparks** opens the owner controls. Review the individual enrolled profiles, generations and retired stores before clearing data. Vault-wide accounting does not decide which stores have the user's consent to clear.
+- **Review HTTP cache** measures the current user's known persistent browser profiles opened during this shell session. The focused window confirms a short-lived, single-use preview. Electron clears the selected sessions' HTTP cache and measures again. Dormant profiles, cookies, login state, site storage and service-worker CacheStorage stay outside this action. The broader browser-cache category can therefore exceed what the preview can clear.
+- Low space means available capacity reached the local reserve. Refresh before deciding to move. An on-demand reading cannot warn while the app is closed. A same-volume move does not free space on the device.
+
 ### Storage contract
 
-`storage-vault.v1.json` lives in the profile. The manager validates its version, root identity, catalog and the corresponding `vault.json`. It creates an exclusive `LOCK` with a random token. A dataset contains `descriptor.json` and three sibling directories under `datasets/<uuid>`. The owner puts durable content in `data`, regenerable content in `derived` and private scratch in `work`. The catalog stores a hash of the kind and subject. Never interpolate a login, app title or project path into a dataset path. The hash separates account names. It does not encrypt the contents.
+`storage-vault.v1.json` lives in the profile. New bindings also install a required-vault marker so loss of the binding blocks startup. The manager validates its version, root identity, catalog and the corresponding `vault.json`. It creates an exclusive `LOCK` with a random token. A dataset contains `descriptor.json` and three sibling directories under `datasets/<uuid>`. The owner puts durable content in `data`, regenerable content in `derived` and private scratch in `work`. The catalog stores a hash of the kind and subject. Never interpolate a login, app title or project path into a dataset path. The hash separates account names. It does not encrypt the contents.
 
 A new owner requests `vault.dataset(kind, subject, true)` at explicit provisioning. Reads omit the last argument. The owner must call the handle's `check()` before work, stop background writers before detach, and release any `reserve(peakBytes)` grant in a `finally` block. Capacity is volume free space minus outstanding local grants and the smaller of 1 GiB and 2% of total capacity. The low-space indicator uses this headroom. Another process can still fill a disk. Rosetta has its own capacity checks and the grants cover only participating writers in fieldd.
 
 ### Owner behavior
 
-- **History.** One coordinated root holds the existing independent Rosetta stores. Rosetta still resolves profile stores and the shared Sparks store, including generations and retired stores. Keep individual measurements and clear operations behind the History service. Grouping by directory alone would lose this distinction. The supervisor validates the database, export and scratch parents before spawning, passes `--scratch-root`, and requires the managed child's acknowledgment. Unbound launches retain the old arguments. History settings show drive pressure alongside the existing per-bulk controls.
+- **History.** One coordinated root holds the existing independent Rosetta stores. Rosetta still resolves profile stores and the shared Sparks store, including generations and retired stores. Keep individual measurements and clear operations behind the History service. Grouping by directory alone would lose this distinction. The supervisor validates the database, export and scratch parents before spawning, passes `--scratch-root`, and requires the managed child's acknowledgment. If the periodic attachment check fails, the supervisor withdraws its credential, stops the child and requires an explicit verified restart. Unbound launches retain the old arguments. History settings show drive pressure alongside the existing per-bulk controls.
 - **App records.** The account selects its own dataset. The app index and document files use the same attachment check. A managed local edit runs on a temporary Loro fork inside the file's write queue. Persist the resulting snapshot before importing the exact update into the live document and notifying local sync listeners. A failed write leaves the old state visible. A peer edit can merge during the write. Forking costs memory and incoming replication retains the existing persistence path.
 - **Publications.** A dry run checks the folder, captures manifest policy and bounds file count and bytes. The Files worker validates them again. A single HTML page becomes `index.html`. URL-only pages stay in the registry. The v1 logical version is still derived from original paths, lengths and BLAKE3 hashes. A repeated publish can reuse a release. The registry changes in memory after its atomic save. Selection restores the original version's policy. Retire old versions after replacement serving succeeds.
 
@@ -35,7 +46,7 @@ Mille owns verified immutable stored bytes. The worker tries Brotli quality 5 on
 
 An interrupted commit may leave a finished view without a registry entry. `plan-gc` reports these views. [The audit](../packages/fieldd/src/vault/publication-audit.ts) checks every registered index and verifies that its file links still match the checked Mille inodes. `gc` refuses ambiguous views. Only verified single-link objects in the managed repository qualify for collection. Do not manually unlink a view to force collection. There is no automatic disposal of orphan views or placement hints.
 
-## Run the pilot
+## Build the pre-release stack
 
 Use an isolated local filesystem with reliable hard links, file identity and rename semantics. The local test platform is macOS on Apple silicon. Keep all companion processes stopped for offline commands. Use absolute, canonical paths. A real backup of important data is still necessary.
 
@@ -43,43 +54,99 @@ Use an isolated local filesystem with reliable hard links, file identity and ren
 
 | Repository | Branch | Tested revision |
 | --- | --- | --- |
-| Rosetta | `codex/vault-stores` | `3170c3b92b85580c833851d10a92a6fe9ca9c58e` |
+| Rosetta | `codex/vault-stores` | `e297dd95a6827e10dd7192df304c17ae0816c620` |
 | Mille | `codex/vault-objects` | `701ff6bd869b238a6adecbd301416324d367bb28` |
 | Truffle | `codex/vault-encodings` | `251473086de5b0e579b89240a23f3893fb0627dd` |
 
-Build in separate development directories. Put `TMPDIR`, `CARGO_TARGET_DIR`, `GOCACHE` and the package caches on the work volume. Use a separate Cargo target for each repository. These revisions extend the released APIs, so matching version strings alone are insufficient.
+Use the repository's Node and pnpm versions and run `pnpm install --frozen-lockfile`. Build in separate development directories. Put `TMPDIR`, `CARGO_TARGET_DIR`, `GOCACHE` and the package caches on the work volume. Use a separate Cargo target for each repository. These revisions extend the released APIs, so matching version strings alone are insufficient.
 
 1. Build `rosettad` with `cargo build --locked -p rosettad`. Build the Mille addon with `cargo build --locked -p mille-binding --features git,drive` and stage the dynamic library with the platform's Node addon filename.
 2. In Truffle's `packages/sidecar-slim` build the sidecar with `go build -o "$OUT/truffle-sidecar" .` and its fixture runner with `go test -c -o "$OUT/truffle-sidecar.test" .`.
 3. In a disposable copy of the VibeField Rust workspace add a Cargo `[patch.crates-io]` override for `truffle-core` pointing to the Truffle checkout's `crates/truffle-core`. Build and test `field-native` there. Leave the production lockfile and sibling pins intact. The released crate can compile legacy routes and will reject an indexed declaration.
-4. In `packages/fieldd` run `pnpm build` to assemble the worker, daemon and runtime assets. Build `vault.cjs` with `pnpm exec esbuild src/vault/cli.ts --bundle --platform=node --format=cjs --outfile=dist/vault.cjs`. Copy the bundle to a development output directory and place the rebuilt platform addon beside `files-host.cjs` **after** the build stages its normal dependency. Set `MILLE` to that absolute addon path.
+4. In `packages/fieldd` run `pnpm build` to assemble the worker, daemon and runtime assets. The `pnpm vault` wrapper stages Loro WASM, builds the CLI and runs it. To package the CLI separately after the daemon build, run `pnpm exec esbuild src/vault/cli.ts --bundle --platform=node --format=cjs --outfile=dist/vault.cjs`. Copy the bundles and `loro_wasm_bg.wasm` to a private development directory named by `OUT` and place the rebuilt platform addon beside `files-host.cjs` **after** the build stages its normal dependency. Set `MILLE` to that absolute addon path.
 
-### Offline commands
+## Offline operations
 
-From a built output directory, point `PROFILE` at a single VibeField user directory. `inventory` accepts an unbound profile. It reads filesystem metadata only. The managed commands require a separate empty development profile.
+All examples assume the companion processes have stopped. A daemon and its native companion may outlive the shell. Use trusted binaries and absolute, canonical paths on a private local filesystem. Use the individual user's directory for the profile. The machine root and multi-user parent are separate directories. Do not point the installed app at these examples. The CLI writes a JSON report on success and exits nonzero on refusal.
 
 ```sh
+cd "$OUT"
+export FIELDD_ROSETTAD_BIN="$OUT/rosettad"
+export VF_MILLE_BINDING="$MILLE"
 node vault.cjs inventory "$PROFILE"
 ```
 
-The legacy report covers regular files on the profile's volume. Read `partial` and `skipped` first. Logical bytes count paths, unique bytes count hard-linked files once and allocated bytes estimate occupied blocks. A null figure means unknown. Browser caches are separate from cookies and site state. External application caches, the rest of the machine and shared filesystem extents are outside this report. It never enrolls or cleans a profile.
+`inventory` scans an unbound profile without enrolling it. Read `partial` and `skipped` first. Logical bytes count paths, unique bytes count hard-linked files once and allocated bytes estimate occupied blocks. A null figure means unknown. External caches, shared filesystem extents and the rest of the machine are outside this report. Use `status PROFILE` for a bound, offline profile. It acquires the writer lock for inspection.
+
+### Choose fresh initialization or migration
+
+For a disposable new user, create an empty profile in a private working directory. Choose a separate destination that does not exist. The indexed variant needs the matching Mille binding. Plain `init PROFILE NEW_ROOT` keeps the existing folder publisher.
 
 ```sh
-# WORK is a newly created, empty test directory on the chosen disk.
-mkdir "$WORK/profile"
+mkdir -m 700 "$WORK/profile"
 node vault.cjs init-indexed "$WORK/profile" "$WORK/vault" "$MILLE"
 node vault.cjs status "$WORK/profile"
-node vault.cjs move "$WORK/profile" "$WORK/relocated"
 node vault.cjs plan-gc "$WORK/profile" "$MILLE"
 ```
 
-Use `init PROFILE NEW_ROOT` instead of `init-indexed` to exercise placement with the existing folder publisher. The vault destination must be absent. `gc PROFILE MILLE` is an explicit deletion operation. Review `plan-gc` first. The CLI never removes the previous vault.
+For an unbound, closed legacy test profile, use the migration tools instead. Review the free space on **both** drives, estimated peak bytes, account coverage, History stores and retained versions. If a prior account is missing, supply its exact account ID to both commands as an additional argument, for example `login:old@example.invalid`. The current link and local identities are checked automatically. Account IDs may appear in shell history.
 
-For a development launch, point `FIELDD_USER_ROOT` and `FIELDD_USER_ID` at the isolated user, `FIELDD_NATIVE_BIN` and `FIELDD_ROSETTAD_BIN` at the rebuilt companions, and `FIELD_NATIVE_SIDECAR_PATH` at the matching Truffle executable. Use an isolated home, `FIELDD_ROSETTAD_HOME` and log directory for tests. Stop fieldd and its native companion before moving. The daemon can outlive the shell, and field-native can outlive fieldd.
+```sh
+node vault.cjs plan-migration "$PROFILE" "$NEW_ROOT"
+node vault.cjs migrate "$PROFILE" "$NEW_ROOT"
+node vault.cjs status "$PROFILE"
+```
 
-### Relocation and recovery boundary
+Initialization and migration exclude daemon startup with a profile marker. Migration checks discovery and engine state, rejects unknown or inconsistent records, and verifies the following before installing the binding.
 
-The offline move records intent in the local profile. It copies into a fresh root, rejects special entries and nested mounts, recreates internal hard links, verifies file contents with SHA-256, and checks the catalog before replacing the local binding. That binding determines which copy is current after interruption. The source remains on disk. A stale lock, failed verification, a partial destination or a problem after the binding switch requires inspection. Never guess the current root from directory timestamps or automatically break a lock by PID. This procedure moves the same profile's data. A detached copy lacks the private catalog, identity checks and export metadata needed on a replacement computer.
+- Rosetta verifies the closed family, including split profile stores, shared Sparks and retired stores. `verify-family` checks the source. `rebind-family` requires its digest and updates absolute receipts only in the staged copy. The normalized content digest must survive relocation.
+- Loro snapshots and recovery siblings must have a known owner. Each account has a separate dataset. Import, document membership, version vectors, rows and bytes are checked without registering with sync.
+- Legacy releases must agree with the registry, original content digest, application manifest, policy and local intents. Migration retains the folder layout. Converting existing releases to indexed storage is a separate upgrade.
+
+The old payloads stay in the profile. Legacy migration takes space on the destination and does **not** reclaim the originals. The old-copy retirement command below applies only to later moves between managed vaults. Never delete arbitrary directories under the legacy profile. For indexed storage, `gc PROFILE MILLE` explicitly deletes eligible unlinked objects after a fresh audit. Review `plan-gc` first.
+
+### Move a managed vault
+
+```sh
+node vault.cjs plan-move "$PROFILE" "$NEW_ROOT"
+node vault.cjs move "$PROFILE" "$NEW_ROOT"
+node vault.cjs status "$PROFILE"
+# Use the operation returned by move.
+node vault.cjs plan-retire "$PROFILE" "$OPERATION"
+```
+
+Move records intent, recreates internal hard links, preserves read-only payloads, verifies SHA-256 and the link graph, and runs every owner check. It refuses unsupported entries, nested mounts and links outside the vault. The local binding is the commit point. The original vault remains available for inspection. A failure can leave a partial destination or a retained source. The binding determines which copy is current. Never guess from timestamps or break a lock based only on a PID.
+
+To **permanently remove the previous copy**, review the source, active path, verified backup and byte count first. While both trees still match the receipt, `retire PROFILE OPERATION CONFIRMATION` accepts the confirmation from `plan-retire`. It takes the old writer lock, rechecks both trees, verifies the entries again as it removes them and reports the observed change in free space. Reopening the app can change the active copy and invalidate the proof. A changed tree or interrupted removal requires inspection. A confirmation is a digest of the local receipt. It grants no independent authority.
+
+### Back up and verify
+
+Choose a new archive path and a private recovery key file, both outside the profile and vault. Keep the key separate from the backup in a secure location and preserve it across a computer change. **Losing the key makes recovery impossible.** Reuse the key for future archives if desired. Never pass the actual key material on the command line.
+
+```sh
+node vault.cjs recovery-key "$KEYFILE"
+node vault.cjs backup "$PROFILE" "$ARCHIVE" "$KEYFILE"
+node vault.cjs verify "$ARCHIVE" "$KEYFILE"
+```
+
+The CLI verifies the closed owners, constructs a bounded manifest, streams the payload to a private temporary file, reads it back and rechecks the owners before publishing without overwriting another backup. A transport disk without hard links may need space for an additional verified copy. An interrupted operation can leave a partial file. Always verify the final archive on the destination medium.
+
+The v1 envelope uses [age v1](https://age-encryption.org/v1) via [age-encryption](https://github.com/FiloSottile/typage) with an X25519 recipient. A separate random 256-bit key authenticates the format header and ciphertext with HMAC-SHA-256 before decryption. The recovery file holds both secrets. Verification checks the envelope, structure and every file digest without extraction. It cannot establish account ownership, identify a replayed older backup or predict whether a new machine's owner adapters will accept the data. The active vault and extracted files still require local disk protection.
+
+The archive includes durable dataset `data`, internal links, enrollment, validated History marks and the private publication registry with share keys removed. Titles, links, source metadata and user content can themselves be sensitive. It excludes login credentials, daemon state, active sharing intents, the original History signing key, browser sessions, generated captures and scratch. Restored marks receive a new local signing key. The archive covers the vault only. The current format rejects unsupported owners, ambiguous names, unsafe paths, cross-dataset links and special files. Bounds are 4,096 datasets, 200,000 entries, a 32 MiB manifest and 8 TiB of unique payload bytes.
+
+### Restore privately
+
+```sh
+node vault.cjs restore "$ARCHIVE" "$KEYFILE" "$FRESH_DEST"
+node vault.cjs status "$FRESH_DEST/profile"
+```
+
+Use a new private destination on the same OS family. The original machine is unnecessary. The CLI reconstructs `profile` and `vault`, restores internal hard links and read-only flags, creates empty derived/work directories, rebinds Rosetta receipts and verifies the resulting owners. It never grants executable bits from the archive. The verified private copy has redundant recovery markers. The daemon refuses to start it, including after an interrupted restore. Do not remove markers to activate it. Account authorization, newer deletion reconciliation, source mapping, consent and explicit re-publication remain separate steps before activation can ship.
+
+### Development launch
+
+For an isolated, non-recovery profile, point `FIELDD_USER_ROOT` and `FIELDD_USER_ID` at the test user, `FIELDD_NATIVE_BIN` and `FIELDD_ROSETTAD_BIN` at the rebuilt companions, and `FIELD_NATIVE_SIDECAR_PATH` at the matching Truffle executable. Use an isolated home, `FIELDD_ROSETTAD_HOME` and log directory. Stop fieldd and its native companion before maintenance.
 
 ### Reproduce the integration checks
 
@@ -93,15 +160,21 @@ pnpm exec vitest run --maxWorkers=2 --minWorkers=1 --testTimeout=120000 --hookTi
   test/vault-*.test.ts test/app-data-*.test.ts test/publish*.test.ts \
   test/artifact-service.test.ts test/share.test.ts test/rosettad-*.test.ts test/history-bulks-list.test.ts
 node scripts/vault-smoke.mjs "$OUT" "$MILLE" "$OUT/truffle-sidecar.test"
+# macOS only, with the full companion bundle
+node scripts/vault-daemon-smoke.mjs "$OUT" "$MILLE"
 ```
 
-The smoke test uses temporary data. It starts the actual bundled worker, publishes twice, moves the vault, checks collection before and after registering the release, and issues loopback HTTPS requests through the Go fixture. Its final negative test replaces a hard link with an equal copy. A safe collector must refuse that layout. The test intentionally prints two collection refusals before the success report. This fixture does not exercise an authenticated live mesh or an installed Electron build.
+The publication smoke test uses temporary data. It starts the actual bundled worker, publishes twice, moves the vault, checks collection before and after registering the release, creates and verifies an encrypted backup, restores into a fresh private directory and issues loopback HTTPS requests against that restored release through the Go fixture. Its final negative test replaces a hard link with an equal copy. A safe collector must refuse that layout. The test intentionally prints two collection refusals before the success report. This fixture does not exercise an authenticated live mesh or an installed Electron build.
+
+The daemon smoke test boots isolated, mesh-disabled companions before and after moving. It checks the writer lock, waits for a new History child to become ready, simulates an absent vault at startup and runs backup, verification and private recovery. It leaves the selected development binaries unchanged.
+
+The [portable workflow](../.github/workflows/vault-storage.yml) runs the bundled CLI and fixture suite on macOS, Linux and Windows. Run `pnpm exec vitest run --config vitest.vault.config.ts` under `packages/fieldd` for the equivalent local suite. Native integration tests also require the opt-in binaries and, for the full History recovery test, `VF_MIGRATION_HISTORY_FIXTURE` pointing at an isolated closed index with enrollment and split stores.
 
 ## Remaining release gates
 
-1. **Visibility.** Extend offline inventory to a complete local Settings view, including non-profile volumes, growth history, pre-import estimates and owner-approved cleanup previews. Protect browser sessions and show actual reclaimed bytes.
-2. **Writer and device safety.** Qualify native volume identity, no-follow handles, coordinated writer and reader lifetimes, disconnect and reattach, pause and resume, and a restartable move journal. Cover all growth paths and test crash boundaries. Qualify APFS, ext4 and NTFS independently. Indexed initialization is disabled on Windows pending link qualification.
-3. **Upgrade.** Release compatible sibling versions through the normal pin process. Ship a downgrade guard first. Verify existing Rosetta stores, account snapshots, retained releases and private records before allowing migration. Keep conversion to the object layout a separate operation.
-4. **Portable recovery.** Ship encrypted creation, verification and private restore together after owner-specific checkpoints, restore onto a clean computer without the original, and tests for access revocation and newer synced deletions. Never treat an offline move as a portable backup.
+1. **Desktop and lifecycle.** Finish the placement, offline migration and recovery UI, proactive warnings and owner-approved cleanup of retained legacy copies. Verify cache cleanup and the complete installed shell on isolated profiles.
+2. **Device safety.** Qualify volume identity, native no-follow handles, reader and writer lifetimes, physical disconnect, crash recovery and resumable moves. Exercise real low-space, power-loss and drive-swap failures on APFS, ext4 and NTFS. Windows needs native ACL and filesystem runs. Indexed Windows initialization and restore remain disabled.
+3. **Compatibility.** Publish compatible siblings and update production pins through the normal release process. Ship downgrade protection first. Exercise signed package upgrades, rollback and the live authenticated mesh.
+4. **Recovery activation.** Require owner approval, reconcile remote deletions and consent, and test on a replacement machine. Complete an independent review of the recovery format, key handling and destructive cleanup paths before inviting real data.
 
-Plugin data is outside this pilot.
+Plugin data is outside this scope.

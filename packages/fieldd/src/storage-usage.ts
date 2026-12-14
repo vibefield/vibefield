@@ -65,13 +65,16 @@ async function vaultReading(storage: Storage): Promise<Reading> {
   const device = storage.device();
   const { space, datasets } = await storage.inventory();
   if (device !== storage.device()) throw new Error("Volume changed");
-  const basis = process.platform === "win32" ? "logical" : "allocated";
+  const basis =
+    process.platform === "win32" || datasets.some((row) => row.allocated === null)
+      ? "logical"
+      : "allocated";
   return {
     device,
     capacity: capacity(space.total, space.free, space.available === 0 || space.low),
     usage: measure(
       basis,
-      datasets.map((row) => ({ kind: row.kind, bytes: row[basis] })),
+      datasets.map((row) => ({ kind: row.kind, bytes: row[basis] ?? row.logical })),
     ),
   };
 }

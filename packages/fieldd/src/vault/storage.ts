@@ -17,8 +17,8 @@ import {
 } from "node:fs";
 import { lstat, opendir } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-
 import { copyClosedVault } from "./move";
+import { makePrivateRoot } from "./privacy";
 
 export interface Dataset {
   id: string;
@@ -35,14 +35,26 @@ export interface DatasetPaths {
 }
 type Binding = {
   version: 1;
+  recovery?: string;
   root: string;
   id: string;
   inode: string;
   datasets: Dataset[];
   indexed: boolean;
 };
+type MoveProof = { digest: string; bytes: number; inode: string };
 const marker = "vault.json";
 const bindingName = "storage-vault.v1.json";
+const requiredName = "storage-vault.required.json";
+function requiresVault(profile: string) {
+  try {
+    lstatSync(join(profile, requiredName));
+    return true;
+  } catch (e) {
+    if (absent(e)) return false;
+    throw e;
+  }
+}
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const absent = (e: unknown) => (e as NodeJS.ErrnoException).code === "ENOENT";
@@ -60,13 +72,16 @@ function verifyDirectory(path: string) {
 }
 
 function read(path: string) {
+  const before = lstatSync(path, { bigint: true });
+  if (!before.isFile() || before.nlink !== 1n) throw new Error("Unexpected vault metadata link");
   const file = openSync(
     path,
     constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
   );
   try {
-    const s = fstatSync(file);
-    if (!s.isFile() || s.size > 4 * 1024 * 1024) throw new Error("Invalid vault metadata");
+    const s = fstatSync(file, { bigint: true });
+    if (!s.isFile() || s.dev !== before.dev || s.ino !== before.ino || s.size > 4n * 1024n * 1024n)
+      throw new Error("Invalid vault metadata");
     return JSON.parse(readFileSync(file, "utf8"));
   } finally {
     closeSync(file);
@@ -128,7 +143,7 @@ function validate(b: Binding) {
 function checkRoot(b: Binding) {
   const s = verifyDirectory(b.root);
   const m = read(join(b.root, marker));
-  if (s.ino.toString() !== b.inode || m.id !== b.id || m.version !== 1)
+  if (s.ino.toString() !== b.inode || m.id !== b.id || m.version !== 1 || m.recovery !== b.recovery)
     throw new Error("Wrong vault attached");
   verifyDirectory(join(b.root, "datasets"));
   return s;
@@ -168,13 +183,69 @@ export class Vault {
       throw error;
     }
   }
+  /** Recovery is deliberately separate from activation. An authenticated
+   * snapshot never acquires the source computer's network authority. */
+  static installPrivate(
+    profile: string,
+    root: string,
+    catalog: Pick<Binding, "version" | "id" | "datasets" | "indexed">,
+  ) {
+    const receipt = read(join(profile, "storage-recovery.v1.json"));
+    if (receipt?.vault !== catalog.id || receipt?.phase !== "verified")
+      throw new Error("Incomplete private recovery");
+    const binding: Binding = {
+      ...catalog,
+      recovery: receipt.snapshot,
+      root,
+      inode: verifyDirectory(root).ino.toString(),
+    };
+    validate(binding);
+    checkRoot(binding);
+    for (const d of binding.datasets)
+      pathsFor(binding, d, () => {
+        checkRoot(binding);
+      });
+    persist(
+      join(profile, requiredName),
+      { version: 1, id: binding.id, recovery: binding.recovery },
+      true,
+    );
+    persist(join(profile, bindingName), binding, true);
+  }
+  static assertRunnable(profile: string) {
+    for (const file of [requiredName, bindingName]) {
+      let record: { recovery?: unknown } | null;
+      try {
+        record = read(join(profile, file));
+      } catch (e) {
+        if (absent(e)) continue;
+        throw e;
+      }
+      if (record?.recovery !== undefined)
+        throw new Error("Restored data is private and awaits owner review");
+    }
+    if (requiresVault(profile) && !existsSync(join(profile, bindingName)))
+      throw new Error("Required vault binding is missing");
+  }
   static attach(profile: string): Vault | undefined {
     let binding: Binding;
     try {
       binding = read(join(profile, bindingName));
     } catch (e) {
-      if (absent(e)) return undefined;
+      if (absent(e)) {
+        if (requiresVault(profile)) throw new Error("Required vault binding is missing");
+        return undefined;
+      }
       throw e;
+    }
+    if (requiresVault(profile)) {
+      const marker = read(join(profile, requiredName));
+      if (
+        marker?.version !== 1 ||
+        marker?.id !== binding.id ||
+        marker?.recovery !== binding.recovery
+      )
+        throw new Error("Vault identity differs from profile");
     }
     return new Vault(profile, binding);
   }
@@ -190,9 +261,14 @@ export class Vault {
     profile = realpathSync(profile);
     const root = resolve(location);
     verifyDirectory(dirname(root));
-    if (inside(profile, root) || inside(root, profile) || existsSync(join(profile, bindingName)))
+    if (
+      inside(profile, root) ||
+      inside(root, profile) ||
+      requiresVault(profile) ||
+      existsSync(join(profile, bindingName))
+    )
       throw new Error("Vault already bound or overlaps profile");
-    mkdirSync(root, { mode: 0o700 });
+    await makePrivateRoot(root);
     mkdirSync(join(root, "datasets"), { mode: 0o700 });
     const b: Binding = {
       version: 1,
@@ -214,7 +290,18 @@ export class Vault {
     checkRoot(b);
     syncParent(root);
     // Publish only after every owner has finished provisioning its paths.
+    // A lost binding must never silently reopen stale retained payloads.
+    persist(join(profile, requiredName), { version: 1, id: b.id }, true);
     persist(join(profile, bindingName), b, true);
+  }
+  catalog() {
+    this.check();
+    return {
+      version: 1 as const,
+      id: this.binding.id,
+      indexed: this.binding.indexed,
+      datasets: this.binding.datasets.map((d) => ({ ...d })),
+    };
   }
   get indexed() {
     return this.binding.indexed;
@@ -279,19 +366,63 @@ export class Vault {
     const rows = [];
     for (const d of this.binding.datasets) {
       const paths = this.paths(d);
-      const bytes = await measureTree(dirname(paths.data), seen);
+      const { logical, allocated } = await measureTree(dirname(paths.data), seen);
       paths.check();
-      rows.push({ kind: d.kind, id: d.id, ...bytes });
+      rows.push({ kind: d.kind, id: d.id, logical, allocated });
     }
     return { space: this.space(), datasets: rows };
   }
+  /** Estimate peak growth independently on each affected disk. Files with
+   * multiple names are copied once. A same-volume move offers no disk relief. */
+  async planMove(destination: string) {
+    this.check();
+    if (
+      !isAbsolute(destination) ||
+      resolve(destination) !== destination ||
+      this.reserved !== 0 ||
+      inside(this.root, destination) ||
+      inside(destination, this.root) ||
+      inside(this.profile, destination) ||
+      inside(destination, this.profile)
+    )
+      throw new Error("Choose a separate, canonical destination for an idle vault");
+    const parent = verifyDirectory(dirname(destination));
+    if (existsSync(destination)) throw new Error("A move requires a fresh destination");
+    const drive = statfsSync(dirname(destination), { bigint: true });
+    const control = statfsSync(this.profile, { bigint: true });
+    if (drive.bsize <= 0n || drive.blocks <= 0n || control.bsize <= 0n)
+      throw new Error("Unknown move capacity");
+    const { unique, entries } = await measureTree(this.root);
+    const required = BigInt(unique) + (BigInt(entries) + 8n) * drive.bsize;
+    const floor = (drive.bsize * drive.blocks) / 50n;
+    const reserve = floor < 2n ** 30n ? floor : 2n ** 30n;
+    const local = 16n * 1024n * 1024n;
+    const free = drive.bsize * drive.bavail;
+    const profileFree = control.bsize * control.bavail;
+    const profileShares = parent.dev === verifyDirectory(this.profile).dev;
+    this.check();
+    return {
+      sameVolume: parent.dev === this.dev,
+      uniqueBytes: unique,
+      requiredBytes: Number(required),
+      freeBytes: Number(free),
+      profileFreeBytes: Number(profileFree),
+      enoughSpace:
+        profileFree >= local && free >= required + reserve + (profileShares ? local : 0n),
+    };
+  }
   /** Offline only. The local binding is the commit point. The old copy
    * remains untouched and a failed destination is never auto-adopted. */
-  async moveOffline(destination: string) {
+  async moveOffline(
+    destination: string,
+    verify?: (staged: string) => Promise<{ original: MoveProof; replacement: MoveProof }>,
+  ) {
     this.check();
     if (!isAbsolute(destination) || this.reserved !== 0)
       throw new Error("A move requires an idle vault and an absolute path");
     const next = resolve(destination);
+    if (!(await this.planMove(destination)).enoughSpace)
+      throw new Error("Insufficient free space for a verified move");
     verifyDirectory(dirname(next));
     if (
       inside(this.root, next) ||
@@ -300,15 +431,17 @@ export class Vault {
       inside(next, this.profile)
     )
       throw new Error("Move destination overlaps the existing vault or profile");
-    const intent = join(this.profile, "vault-move-" + randomUUID() + ".json");
+    const operation = randomUUID();
+    const intent = join(this.profile, "vault-move-" + operation + ".json");
     persist(
       intent,
-      { source: this.root, destination: next, id: this.binding.id, phase: "copying" },
+      { operation, source: this.root, destination: next, id: this.binding.id, phase: "copying" },
       true,
     );
-    mkdirSync(next, { mode: 0o700 });
+    await makePrivateRoot(next);
     await copyClosedVault(this.root, next, () => this.check());
     syncParent(next);
+    const proof = await verify?.(next);
     const binding = { ...this.binding, root: next, inode: verifyDirectory(next).ino.toString() };
     checkRoot(binding);
     for (const d of binding.datasets)
@@ -322,6 +455,8 @@ export class Vault {
     )
       throw new Error("Vault changed during relocation");
     persist(intent, {
+      operation,
+      ...proof,
       source: this.root,
       destination: next,
       id: this.binding.id,
@@ -330,11 +465,14 @@ export class Vault {
     persist(join(this.profile, bindingName), binding);
     this.close();
     persist(intent, {
+      operation,
+      ...proof,
       source: this.root,
       destination: next,
       id: this.binding.id,
       phase: "retained",
     });
+    return operation;
   }
   close() {
     if (!this.held) return;
@@ -369,20 +507,27 @@ function pathsFor(b: Binding, d: Dataset, guard: () => void): DatasetPaths {
 
 /** Missing or unreadable inventory propagates as an error, never as zero bytes. */
 export async function measureTree(root: string, seen = new Set<string>()) {
+  let unique = 0,
+    entries = 0;
   let logical = 0,
-    allocated = 0;
+    allocated: number | null = process.platform === "win32" ? null : 0;
+  const device = (await lstat(root, { bigint: true })).dev;
   async function visit(path: string, depth: number) {
     if (depth > 128) throw new Error("Vault path too deep");
     const file = await lstat(path, { bigint: true });
-    if (!file.isDirectory() && !file.isFile()) throw new Error("Unexpected vault entry");
+    if (file.dev !== device || (!file.isDirectory() && !file.isFile()))
+      throw new Error("Unexpected vault entry");
+    entries++;
     if (file.isFile()) logical += Number(file.size);
     const key = file.dev + ":" + file.ino;
     if (file.ino !== 0n && seen.has(key)) return;
     if (file.ino !== 0n) seen.add(key);
-    allocated += Number(file.blocks) * 512;
+    if (file.isFile()) unique += Number(file.size);
+    if (file.blocks < 0n) allocated = null;
+    if (allocated !== null) allocated += Number(file.blocks) * 512;
     if (file.isDirectory())
       for await (const item of await opendir(path)) await visit(join(path, item.name), depth + 1);
   }
   await visit(root, 0);
-  return { logical, allocated };
+  return { logical, allocated, unique, entries };
 }

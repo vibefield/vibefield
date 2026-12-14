@@ -91,13 +91,20 @@ function result(row: Usage) {
 
 async function unbound(root: string) {
   // Even a dangling link or unreadable binding must prevent a legacy scan.
-  try {
-    await lstat(join(root, "storage-vault.v1.json"));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
-    throw error;
+  for (const name of [
+    "storage-vault.v1.json",
+    "storage-vault.required.json",
+    "storage-recovery.v1.json",
+    "storage-migration.v1.lock",
+  ]) {
+    try {
+      await lstat(join(root, name));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+      throw error;
+    }
+    throw new Error("Legacy inventory requires an unbound profile");
   }
-  throw new Error("Legacy inventory requires an unbound profile");
 }
 
 /** Offline metadata scan of regular files in one existing profile. Logical

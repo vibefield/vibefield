@@ -97,7 +97,8 @@ it("counts physical hardlinks once and never traverses a directory link", async 
   linkSync(join(root, "a"), join(root, "b"));
   const after = await measureTree(root);
   expect(after.logical).toBe(2097152);
-  expect(after.allocated).toBeLessThan(before.allocated + 65536);
+  if (process.platform === "win32") expect(after.allocated).toBeNull();
+  else expect(after.allocated).toBeLessThan(before.allocated! + 65536);
   symlinkSync(profile, join(root, "escape"), "junction");
   await expect(measureTree(root)).rejects.toThrow();
 });
@@ -110,6 +111,8 @@ it("changes the binding only after a verified offline move and preserves hardlin
   writeFileSync(join(current.data, "body"), "hello");
   linkSync(join(current.data, "body"), join(current.data, "alias"));
   const destination = join(home, "moved");
+  expect(await vault.planMove(destination)).toMatchObject({ sameVolume: true, enoughSpace: true });
+  await expect(vault.planMove(join(root, "nested"))).rejects.toThrow();
   const done = vault.reserve(1);
   await expect(vault.moveOffline(destination)).rejects.toThrow();
   done();

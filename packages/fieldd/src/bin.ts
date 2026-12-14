@@ -101,6 +101,8 @@ async function main(): Promise<void> {
     userId ??= ensured.user.userId;
     vibefieldRoot = ensured.rootReal;
   }
+  const { enterDaemon, assertStartAllowed } = await import("./vault/maintenance");
+  enterDaemon(dataDir);
   const portEnv = process.env["FIELDD_CONTROL_PORT"];
   // the data lane binds the registered port by default (the daemon's own default
   // is ephemeral, for test isolation) — FIELDD_DATA_PORT overrides, 0 = ephemeral.
@@ -283,19 +285,26 @@ async function main(): Promise<void> {
     const refusal = error instanceof Error ? error.message : String(error);
     process.stderr.write(`fieldd: the socket home was refused before the boot probe: ${refusal}\n`);
   }
-  if (spawnNative !== undefined && !(homeUsable && (await nativeAlive(mgmtEndpoint)))) {
-    nativePid = spawnNative();
-    // OB custody (C3) — sealed: the floor this boot spawned holds its line before the daemon dials it, or the boot
-    // ends here (a child the verifier refused, a spawn that made no process, a floor gone before it read)
-    const outcome = await handed;
-    if (outcome !== undefined && outcome !== "handed") {
-      throw new Error(`the native floor was not handed its pairing (${outcome})`);
-    }
-  }
-  booting = false;
-
+  // Acquire the writer fence before a detached native companion can start.
+  // A missing volume must not leave a new companion behind after refusal.
   const { attachStorage } = await import("./vault/adapters");
+  assertStartAllowed(dataDir);
   const attachment = attachStorage(dataDir);
+  try {
+    if (spawnNative !== undefined && !(homeUsable && (await nativeAlive(mgmtEndpoint)))) {
+      nativePid = spawnNative();
+      // OB custody (C3) — sealed: the floor this boot spawned holds its line before the daemon dials it, or the boot
+      // ends here (a child the verifier refused, a spawn that made no process, a floor gone before it read)
+      const outcome = await handed;
+      if (outcome !== undefined && outcome !== "handed") {
+        throw new Error(`the native floor was not handed its pairing (${outcome})`);
+      }
+    }
+    booting = false;
+  } catch (error) {
+    attachment?.vault.close();
+    throw error;
+  }
   const config: FielddConfig = {
     dataDir,
     ...(attachment ? { storage: attachment.storage } : {}),

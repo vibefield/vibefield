@@ -1,5 +1,6 @@
 import { lstatSync, mkdirSync, readdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
+import { provisioningMarker, withProvisioningLock } from "./maintenance";
 import { Vault } from "./storage";
 
 /** Local control state stays in the profile. A dataset's subject is never a path. */
@@ -28,6 +29,11 @@ export function storageFor(vault: Vault) {
   checkPublications();
   return {
     space: () => vault.space(),
+    device: () => {
+      vault.check();
+      return String(lstatSync(vault.root, { bigint: true }).dev);
+    },
+    inventory: () => vault.inventory(),
     history: {
       dbPath: join(history.data, "rosetta.db"),
       scratchRoot,
@@ -63,35 +69,45 @@ export async function initializeStorage(
   // offline profile only. Never implicitly move, delete or adopt old data.
   if (readdirSync(profile).length !== 0)
     throw new Error("Initialization requires a new, empty profile");
-  await Vault.create(
-    profile,
-    root,
-    [
-      { kind: "history", subject: "local" },
-      { kind: "publications", subject: "local" },
-    ],
-    async (paths) => {
-      const [history, publications] = paths;
-      if (!history || !publications) throw new Error("Missing required datasets");
-      const dirs = [
-        join(history.work, "export"),
-        join(history.work, "history"),
-        join(history.derived, "captured"),
-        join(publications.data, "releases"),
-      ];
-      for (const dir of dirs) mkdirSync(dir, { mode: 0o700 });
-      if (createDrive) {
-        mkdirSync(join(publications.data, "placements"), { mode: 0o700 });
-        await createDrive(join(publications.data, "mille"), "vf-publish-" + publications.id);
-      }
-    },
-    !!createDrive,
-  );
+  await withProvisioningLock(profile, async () => {
+    const checkEmpty = () => {
+      const names = readdirSync(profile);
+      if (names.length !== 1 || names[0] !== provisioningMarker)
+        throw new Error("Profile changed during initialization");
+    };
+    checkEmpty();
+    await Vault.create(
+      profile,
+      root,
+      [
+        { kind: "history", subject: "local" },
+        { kind: "publications", subject: "local" },
+      ],
+      async (paths) => {
+        const [history, publications] = paths;
+        if (!history || !publications) throw new Error("Missing required datasets");
+        const dirs = [
+          join(history.work, "export"),
+          join(history.work, "history"),
+          join(history.derived, "captured"),
+          join(publications.data, "releases"),
+        ];
+        for (const dir of dirs) mkdirSync(dir, { mode: 0o700 });
+        if (createDrive) {
+          mkdirSync(join(publications.data, "placements"), { mode: 0o700 });
+          await createDrive(join(publications.data, "mille"), "vf-publish-" + publications.id);
+        }
+        checkEmpty();
+      },
+      !!createDrive,
+    );
+  });
 }
 
 /** No writer has started during preflight, so a rejected layout can be
  * repaired and retried without leaving an abandoned writer lock. */
 export function attachStorage(profile: string) {
+  Vault.assertRunnable(profile);
   const vault = Vault.attach(profile);
   if (!vault) return undefined;
   try {
