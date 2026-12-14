@@ -63,6 +63,32 @@ describe('the night at rest (DESIGN.md §6; ES-D7 A "Alive while you\'re here, s
 });
 
 describe('the night where the window has no WebGL2 (DESIGN.md §8 "Chat\'s list", Empty: the night)', () => {
+  it("cancels WebGL startup when passing through Chat and starts it on a settled visit", async () => {
+    vi.useFakeTimers();
+    try {
+      container = document.createElement("div");
+      document.body.appendChild(container);
+      root = createRoot(container);
+      const show = (active: boolean) =>
+        act(() => root?.render(createElement(SparkNight, { active })));
+      const state = () => container?.querySelector(".vf-spark-night")?.getAttribute("data-night");
+      show(true);
+      show(false);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(500);
+      });
+      expect(state()).toBe("loading");
+      vi.useRealTimers();
+      show(true);
+      expect(state()).toBe("loading");
+      for (let tries = 0; tries < 50 && state() === "loading"; tries += 1)
+        await act(async () => new Promise((settle) => setTimeout(settle, 10)));
+      expect(state()).toBe("ground");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("is its ground, never a blank: the kit's night, its class handed through, on `--vf-spark-night`", async () => {
     container = document.createElement("div");
     document.body.appendChild(container);

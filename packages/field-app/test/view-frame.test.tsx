@@ -31,6 +31,8 @@ import {
   resetActiveViewForTest,
   subscribeMenuZoom,
   useActiveView,
+  useCovered,
+  useViewIs,
 } from "../src/frame/view-state";
 import { type FieldHost, setHost } from "../src/host";
 import type { RendererLogger } from "../src/logging";
@@ -199,6 +201,36 @@ describe("the view's mirror (one owner, main's)", () => {
     expect(getActiveView()).toBe("history");
   });
 
+  it("only rerenders visibility readers at their own boundary", () => {
+    const covered = vi.fn();
+    const monitor = vi.fn();
+    function Desk(): null {
+      covered(useCovered());
+      return null;
+    }
+    function Monitor(): null {
+      monitor(useViewIs("godview"));
+      return null;
+    }
+    host = document.createElement("div");
+    root = createRoot(host);
+    act(() =>
+      root?.render(
+        <>
+          <Desk />
+          <Monitor />
+        </>,
+      ),
+    );
+    to("history");
+    to("assistant");
+    to("godview");
+    to("history");
+    to("canvas");
+    expect(covered.mock.calls).toEqual([[false], [true], [false]]);
+    expect(monitor.mock.calls).toEqual([[false], [true], [false]]);
+  });
+
   it("asks for a view by NAME, and moves only when the host answers — no optimistic echo", async () => {
     mountFrame();
     await act(async () => requestView("godview"));
@@ -266,6 +298,19 @@ describe("the views track (DESIGN.md §8)", () => {
     // answered here, so ICE's pan modifier leaves it alone
     expect(space.defaultPrevented).toBe(true);
     expect(asked).toEqual(["godview", "history"]);
+  });
+
+  it("forwards a rapid return to Canvas while the first request is in flight", () => {
+    mountFrame();
+    act(() => {
+      cell("history").click();
+      cell("canvas").click();
+    });
+    expect(asked).toEqual(["history", "canvas"]);
+    expect(track().getAttribute("data-view")).toBe("canvas");
+    to("history");
+    to("canvas");
+    expect(cover().getAttribute("data-cover")).toBe("down");
   });
 
   it("asks the owner for Chat as for any view — no cell waits (SP-1b)", () => {
@@ -483,6 +528,36 @@ describe("⌘ held alone (DESIGN.md §8)", () => {
 });
 
 describe("the cover (DESIGN.md §6)", () => {
+  it("leaves retained panels alone during unrelated view changes and key presses", () => {
+    const history = vi.fn((active: boolean) => <div data-active={active} />);
+    const chat = vi.fn((active: boolean) => <div data-active={active} />);
+    host = document.createElement("div");
+    root = createRoot(host);
+    act(() =>
+      root?.render(
+        <FielddProvider client={fieldd()}>
+          <ViewFrame
+            godview={null}
+            history={history}
+            chat={chat}
+            surface={null}
+            onSurfaceChange={() => undefined}
+          />
+        </FielddProvider>,
+      ),
+    );
+    expect(history).not.toHaveBeenCalled();
+    expect(chat).not.toHaveBeenCalled();
+    to("history");
+    to("assistant");
+    to("canvas");
+    to("godview");
+    press(window, command("2"));
+    to("canvas");
+    expect(history.mock.calls).toEqual([[true], [false]]);
+    expect(chat.mock.calls).toEqual([[true], [false]]);
+  });
+
   it("is down on the canvas, and rises with the view it holds", () => {
     mountFrame();
     expect(cover().getAttribute("data-cover")).toBe("down");

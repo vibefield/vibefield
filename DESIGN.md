@@ -2116,17 +2116,16 @@ frame that draws the change: a still stage is the host's, and nothing moves on i
 puppeteer's next release and its EL8 pin.*
 
 **The view switch (One Frame §12, FC-D13; ruled 2026-10-01, built 2026-10-03).** The canvas is the
-ground floor (FV-D1); every other view is ONE cover over it (§10). From Canvas the cover fades in
-over 240ms plain `ease` and settles `scale(1.012) → 1` over 560ms on the island curve — Godview's
-open as it shipped — over the LIVE desk while its last frame is captured; the desk's STILL, blurred
-once, then swaps in under the cover and the desk freezes (§8, the covers over the desk): a cover
-covers, so it takes M5's freeze (a sheet takes no gate). The still recedes to `scale(0.98)` over 560ms
-on the island curve, transform only; the field itself never recedes under a cover. Between covered
-views the cover stays put and only its content changes, in place: a 180ms `ease` fade, no second
-settle. Back to Canvas the cover lowers — the rise reversed, 240ms out to 1.012 — and the desk thaws
-first and shows at once, at scale 1, under it, the still dropped. **The frame never moves**: only
-the views track's thumb travels (300ms, island; §8). Reduced motion (M6): fades only, halved — the
-cover 120ms, its content 90ms; no settle, no recede, the thumb lands without travelling or dipping.
+ground floor (FV-D1); every other view is ONE cover over it (§10). From Canvas the cover
+fades in over the live desk in 100ms on plain `ease`, at its final size from the first frame.
+The desk's last frame is captured and blurred once, then replaces the live desk as it freezes
+(§8, the covers over the desk). This still alone recedes to `scale(0.98)` over 560ms on the
+island curve. Between covered views the cover stays put and its contents cross-fade in place
+over 80ms on `ease`. Back to Canvas the desk thaws at once at scale 1 as the cover fades out
+in 100ms. **The frame never moves.** The views track's thumb travels for 140ms on the island
+curve (§8). Reduced motion (M6) halves the fades to 50ms and 40ms, with no recede, travel or dip.
+*Amended 2026-12-12 for rapid switching.* View changes start immediately. The incoming view
+takes input as soon as the host selects it, even during a fade. A new switch may interrupt any fade.
 *Amended 2026-10-07 (DK-16, as DK-15 built it — `field/desk/cover-still.ts`; plan addendum (64)):*
 this said the field "recedes to `scale(0.98)` (600ms, island) and freezes" and, back to Canvas,
 "comes forward and thaws". On the desk the scene no longer recedes under a cover — the still does —
@@ -2724,10 +2723,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   cell that is on or hovered. The track is `--vf-fill` (by night the foreground at 9%); the thumb is
   the segmented thumb (`--vf-chrome-solid`, the hairline and `0 2px 6px` black/8; by night the
   foreground at 20%, no shadow) wearing a key's skirt — a 1.5px black/10 lower edge, and by night a
-  0.5px white/10 top light over a black/55 skirt — because the button is the key. It slides 300ms
+  0.5px white/10 top light over a black/55 skirt — because the button is the key. It slides 140ms
   on the island curve. **⌘ held alone for 400ms** (so ⌘C and ⌘V never light it; another key with ⌘,
   a pointerdown, a wheel or the window's blur puts it out): the keys go primary and the glyphs to
-  45%, in 160ms. **⌘ + a digit** presses its cell: the thumb slides and lands with a 1px dip (240ms,
+  45%, in 160ms. **⌘ + a digit** presses its cell: the thumb starts a 1px dip as it lands (100ms into the slide, 160ms for the dip,
   the lift curve); ⌘4 says "Assistant · not built yet" over its cell for 1.4s — solid chrome, 12px
   medium in secondary ink, the strong hairline ring and the island shadow, rising 4px as it fades
   in — and nothing moves. *(Amended 2026-10-31, SP-1b: ⌘4 opens Chat as the other keys open their views. The note over
@@ -6833,9 +6832,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   had) is **Object** ‹draft›: "Object · can't draw here". This said "else the type id (R12)".
 - **The covers over the desk** (DK-D25 ruled 2026-10-02 — "frozen desk should be still and consume
   no render time at all"; FC-D13, FC-D15, FC-D16; ICE I23; R16; DK-15): **under a cover the desk is
-  a still and costs nothing** — the cover fades in over the LIVE desk (240ms) while
-  `handle.capture()` (I23) takes its last presented frame; when the capture resolves, the still,
-  blurred once, swaps in under the cover's tint and the canvas is hidden — by `visibility`, never
+  a still and costs nothing** — the cover fades in over the LIVE desk (100ms) while
+  `handle.capture({ scale: 0.5 })` (I23) takes its last presented frame at half the backing width
+  and height. Only the blurred still uses this scale. The live desk stays at full resolution.
+  The still is blurred once and swaps in under the cover's tint. The canvas is hidden by `visibility`, never
   `display:none`, which the host's ResizeObserver would read as 0 × 0 — and then
   `engine.frame.freeze("cover")` parks the loop, so the desk runs zero frames and zero submits for
   as long as the cover stands (the witnesses: the layer's `submits()` and `perf().frames`; the GPU
@@ -6850,7 +6850,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   any cover** (§8 "The head"; Godview, History): it is DOM over the desk, never in the still, so the
   tint alone would leave its name pill and zoom readout sharp at 28 % on the head's row, behind a
   covered view's own head (the Stories row, the Peek's button, the package circle — HN-8). So it goes with the canvas, by
-  `visibility`, once the cover has faded in (240ms, 120 under reduced motion), and shows at once as
+  `visibility`, once the cover has faded in (100ms, 50 under reduced motion), and shows at once as
   the cover lowers. *(Built with the Stories head. Until then Godview's bar hid it, and History,
   which has no bar, showed it.)* A resize or a theme change while
   covered re-captures: thaw → one frame → capture → freeze (R16). A capture that answers nothing (a

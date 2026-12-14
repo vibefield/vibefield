@@ -5,6 +5,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -67,6 +68,7 @@ export function ViewFrame({
   const [held, setHeld] = useState(false);
   const [press, setPress] = useState<ViewKeyPress | null>(null);
   const presses = useRef(0);
+  const pendingView = useRef<Promise<void> | null>(null);
   const current = useRef(view);
   current.current = view;
   // AO-4b — History's cell carries the arc while History imports, heard pushed
@@ -146,7 +148,15 @@ export function ViewFrame({
         });
       }
     }
-    if (moved) void requestView(asked);
+    // A fast A → B → A can arrive before main publishes B. Forward that last
+    // choice too. Only the host's publication ever moves the visible thumb.
+    if (moved || pendingView.current !== null) {
+      const request = requestView(asked);
+      pendingView.current = request;
+      void request.then(() => {
+        if (pendingView.current === request) pendingView.current = null;
+      });
+    }
   }, []);
 
   // ⌘1–⌘4 — product chords (GT-D21): the window's capture phase, stopped there,
@@ -167,6 +177,7 @@ export function ViewFrame({
     [choose, keys],
   );
 
+  const covered = view !== "canvas";
   // Under a cover the field is frozen and out of reach (DESIGN.md §6), and so
   // must its keys be: the canvas's keymap listens on the window for any key no
   // control claims, so with nothing focused — History's room holds no control —
@@ -176,7 +187,7 @@ export function ViewFrame({
   // control, a dialog or the frame goes on as ever. (FieldView makes the field
   // inert under a cover, so nothing in it can hold the keyboard either.)
   useEffect(() => {
-    if (view === "canvas") return;
+    if (!covered) return;
     const onKey = (event: KeyboardEvent): void => {
       const target = event.target;
       if (target === document || target === document.body || target === document.documentElement) {
@@ -185,7 +196,7 @@ export function ViewFrame({
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [view]);
+  }, [covered]);
 
   // ⌘ held ALONE for 400ms lights the keys; letting go, another key with it, a
   // pointerdown, a wheel or the window losing focus puts them out (§8). Heard
@@ -230,6 +241,19 @@ export function ViewFrame({
 
   const select = useCallback((asked: FrameView) => choose(asked, false), [choose]);
 
+  // Reuse a kept view until either its inputs or its own visibility change.
+  // A thumb press, badge or switch between two other views costs it no render.
+  const historyActive = view === "history";
+  const chatActive = view === "assistant";
+  const historyPanel = useMemo(
+    () => (historyOpened ? history?.(historyActive) : null),
+    [historyOpened, history, historyActive],
+  );
+  const chatPanel = useMemo(
+    () => (chatOpened ? chat?.(chatActive) : null),
+    [chatOpened, chat, chatActive],
+  );
+
   return (
     <>
       <ViewCoverView
@@ -237,8 +261,8 @@ export function ViewFrame({
         content={cover.content}
         motion={cover.motion}
         godview={godview}
-        history={historyOpened ? history?.(view === "history") : null}
-        chat={chatOpened ? chat?.(view === "assistant") : null}
+        history={historyPanel}
+        chat={chatPanel}
       />
       <Composer
         view={view}

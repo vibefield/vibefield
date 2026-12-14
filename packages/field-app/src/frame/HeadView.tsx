@@ -140,20 +140,25 @@ function useFitDrop(
   pathRef: { current: HTMLElement | null },
 ): [number, () => void] {
   const [state, setState] = useState({ key, drop: 0 });
-  const drop = state.key === key ? state.drop : 0;
+  // A resize resets the fit even if the previous path dropped zero names.
+  const fit = state.key === key ? state : { key, drop: 0 };
+  if (fit !== state) setState(fit);
   useLayoutEffect(() => {
+    // The final name can never be dropped. Reading its dimensions would force
+    // layout of the incoming view, even when the pill has nothing to fit.
+    if (fit.drop >= names - 1) return;
     const el = pathRef.current;
     if (el === null || el.clientWidth <= 0) return;
-    if (el.scrollWidth > el.clientWidth + 0.5 && drop < names - 1) {
-      setState({ key, drop: drop + 1 });
+    if (el.scrollWidth > el.clientWidth + 0.5) {
+      setState({ key: fit.key, drop: fit.drop + 1 });
     }
-  });
+  }, [fit, names, pathRef]);
   const again = useCallback(() => setState({ key, drop: 0 }), [key]);
   useEffect(() => {
     window.addEventListener("resize", again);
     return () => window.removeEventListener("resize", again);
   }, [again]);
-  return [drop, again];
+  return [fit.drop, again];
 }
 
 function DocThumbnail({ src }: { src: string }): ReactElement {

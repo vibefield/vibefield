@@ -48,7 +48,14 @@ const flush = async (): Promise<void> => {
 };
 
 /** The world the controller runs in, every seam a recorder; `log` holds the order of everything it did. */
-function harness(opts: { frames?: number; viewWidth?: number; answer?: "still" | "nothing" } = {}) {
+function harness(
+  opts: {
+    frames?: number;
+    viewWidth?: number;
+    answer?: "still" | "nothing";
+    firstFrame?: Promise<void>;
+  } = {},
+) {
   const log: string[] = [];
   let t = 1000;
   const gate = {
@@ -66,10 +73,12 @@ function harness(opts: { frames?: number; viewWidth?: number; answer?: "still" |
   const perf = { frames: opts.frames ?? 120 };
   let pending: ((b: ImageBitmap | undefined) => void) | null = null;
   const captured: (ImageBitmap & { closed: boolean })[] = [];
+  const scales: (number | undefined)[] = [];
   const desk: CoverDesk = {
     handle: {
-      capture: () =>
+      capture: (options) =>
         new Promise<ImageBitmap | undefined>((resolve) => {
+          scales.push(options?.scale);
           log.push("capture");
           pending = resolve;
         }),
@@ -127,6 +136,7 @@ function harness(opts: { frames?: number; viewWidth?: number; answer?: "still" |
     now: () => (t += 1),
     nextFrame: () => {
       frameAsks += 1;
+      if (frameAsks === 1 && opts.firstFrame) return opts.firstFrame;
       return Promise.resolve();
     },
     reduced: () => false,
@@ -141,18 +151,19 @@ function harness(opts: { frames?: number; viewWidth?: number; answer?: "still" |
     faces,
     said,
     blurred,
+    scales,
     captured,
     /** The capture door answers: a still of the view at DPR 2, or nothing (a lost device). */
     answer(
       kind: "still" | "nothing" = opts.answer ?? "still",
-      width = 2 * (opts.viewWidth ?? 1180),
+      width = Math.round(2 * (opts.viewWidth ?? 1180) * (scales.at(-1) ?? 1)),
     ) {
       const resolve = pending;
       pending = null;
       if (resolve === null) throw new Error("no capture asked");
       if (kind === "nothing") resolve(undefined);
       else {
-        const b = bitmap(width, 1496);
+        const b = bitmap(width, 748);
         captured.push(b);
         resolve(b);
       }
@@ -186,38 +197,55 @@ describe("THE RISE — the cover over the live desk, then capture → blur once 
     expect(h.faces).toEqual([]);
   });
 
+  it("keeps the live desk for the first paint even when the capture wins the race", async () => {
+    let paint = (): void => {};
+    const firstFrame = new Promise<void>((resolve) => {
+      paint = resolve;
+    });
+    const h = harness({ firstFrame });
+    h.still.cover(true, "godview");
+    h.answer();
+    await flush();
+    expect(h.log).toEqual(["capture"]);
+    expect(h.canvas.style.visibility).toBe("");
+    paint();
+    await flush();
+    expect(h.log).toEqual(["capture", "blur 40", "show still", "freeze(canvas hidden)"]);
+  });
+
   it("blurs ONCE by 40 CSS px × the still's px per CSS px, swaps it in, hides the canvas by visibility, THEN freezes", async () => {
     const h = harness();
     h.still.cover(true, "godview");
     await flush();
     h.answer();
     await flush();
-    expect(h.blurred).toEqual([80]); // a 2360-px still of a 1180-px view: 2 px per CSS px
-    expect(h.log).toEqual(["capture", "blur 80", "show still", "freeze(canvas hidden)"]);
+    expect(h.scales).toEqual([0.5]);
+    expect(h.blurred).toEqual([40]); // a 2× desk at half size gives one bitmap px per CSS px
+    expect(h.log).toEqual(["capture", "blur 40", "show still", "freeze(canvas hidden)"]);
     expect(h.canvas.style.visibility).toBe("hidden");
     expect(h.canvas.style.display).toBe("");
     expect(h.captured[0]?.closed).toBe(true); // the door's still closed once blurred
     const rec = coverRecords().at(-1);
     expect(rec?.view).toBe("godview");
     expect(rec?.steps).toEqual(["capture", "blur", "swap", "hide", "freeze"]);
-    expect(rec?.passes[0]?.capture).toMatchObject({ width: 2360, viewWidth: 1180, pxPerCss: 2 });
-    expect(rec?.passes[0]?.blur?.px).toBe(80);
+    expect(rec?.passes[0]?.capture).toMatchObject({ width: 1180, viewWidth: 1180, pxPerCss: 1 });
+    expect(rec?.passes[0]?.blur?.px).toBe(40);
   });
 
-  it("the blur scales with the view's DPR: 40 at DPR 1, 120 at DPR 3", async () => {
+  it("keeps a 40 CSS px blur at DPR 1 and 3 with half-size captures", async () => {
     const one = harness({ viewWidth: 1180 });
     one.still.cover(true, "history");
     await flush();
-    one.answer("still", 1180); // a DPR-1 still: 1180 px of a 1180-px view
+    one.answer("still", 590);
     await flush();
-    expect(one.blurred).toEqual([COVER.blurCssPx]);
+    expect(one.blurred).toEqual([COVER.blurCssPx / 2]);
     const three = harness({ viewWidth: 1180 });
     three.still.cover(true, "history");
     await flush();
-    three.answer("still", 3540);
+    three.answer("still", 1770);
     await flush();
-    expect(three.blurred).toEqual([120]);
-    expect(coverRecords().at(-1)?.passes[0]?.capture?.pxPerCss).toBe(3);
+    expect(three.blurred).toEqual([60]);
+    expect(coverRecords().at(-1)?.passes[0]?.capture?.pxPerCss).toBe(1.5);
   });
 
   it("records the PARK when the gate parks — after the freeze, the last step of the rise", async () => {
@@ -370,7 +398,7 @@ describe("AGAIN — a resize or a theme change while covered: thaw → one frame
     expect(h.asked()).toBe(true);
     h.answer();
     await flush();
-    expect(h.log).toEqual(["thaw", "capture", "blur 80", "show still", "freeze(canvas hidden)"]);
+    expect(h.log).toEqual(["thaw", "capture", "blur 40", "show still", "freeze(canvas hidden)"]);
     const rec = coverRecords().at(-1);
     expect(rec?.passes.map((p) => p.reason)).toEqual(["rise", "theme"]);
     expect(rec?.passes[1]?.frame?.frames).toBe(1);
@@ -389,7 +417,7 @@ describe("AGAIN — a resize or a theme change while covered: thaw → one frame
     h.answer();
     await flush();
     // the rise swapped and froze; the resize's pass thawed and waits for its frame
-    expect(h.log).toEqual(["capture", "blur 80", "show still", "freeze(canvas hidden)", "thaw"]);
+    expect(h.log).toEqual(["capture", "blur 40", "show still", "freeze(canvas hidden)", "thaw"]);
     h.perf.frames += 1;
     await flush();
     h.answer();

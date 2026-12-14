@@ -1,5 +1,5 @@
 import { HistoryRoom, type HistoryRoomHandle } from "@vibefield/rosetta-room";
-import { type ReactElement, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactElement, useEffect, useMemo, useRef, useState } from "react";
 import { HEAD_BAND_PX } from "../frame/frame-geometry";
 import { historySample, SAMPLE_SESSION } from "./history-sample";
 import {
@@ -41,7 +41,8 @@ const NO_ACTS: HistoryHostActs = {
 /** Its paths read under the demo's home, as the projects plate's do. */
 const SAMPLE_STATE: HistoryHostState = { ...NO_HOST_STATE, home: "/Users/demo" };
 
-export function HistorySample(): ReactElement {
+// The glass animates on every visit. Its sample has no changing props.
+export const HistorySample = memo(function HistorySample(): ReactElement {
   const [sample] = useState(() => historySample());
   const [listing, setListing] = useState(() => sample.catalog.listing());
   useEffect(() => sample.catalog.onListing(setListing), [sample]);
@@ -77,4 +78,4 @@ export function HistorySample(): ReactElement {
       <div className="vf-history-layers" ref={setLayers} />
     </div>
   );
-}
+});

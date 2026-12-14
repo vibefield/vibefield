@@ -262,6 +262,17 @@ export function ChromeLayer({
   // UM-3 (ruling 9) — the profiles column's Sign in and Agent Profiles…: that
   // profile's page, handed to the cover while Settings is closed, as above
   const openProfile = useCallback((profile: string) => openSettings({ profile }), [openSettings]);
+  // The overlay observes its own visibility. Keep the same element when the frame
+  // moves between other views, so it leaves the retained terminal deck alone.
+  const godview = useMemo(
+    () => (
+      <GodviewOverlay
+        openNewProfile={showSettings ? undefined : openNewProfile}
+        openProfile={showSettings ? undefined : openProfile}
+      />
+    ),
+    [openNewProfile, openProfile, showSettings],
+  );
   // track ES — the night's Open Agents settings, while no agent here can be a spark: Settings → Agents
   const openAgents = useCallback(() => openSettings("agents"), [openSettings]);
   // HD-1 — the import sign's History Settings…: Settings → History
@@ -650,12 +661,7 @@ export function ChromeLayer({
           the palette and the loading veil: a document that is still opening
           owns the window more than any view does. */}
       <ViewFrame
-        godview={
-          <GodviewOverlay
-            openNewProfile={showSettings ? undefined : openNewProfile}
-            openProfile={showSettings ? undefined : openProfile}
-          />
-        }
+        godview={godview}
         history={historyView}
         chat={chatView}
         surface={surface}

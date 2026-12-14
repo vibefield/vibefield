@@ -4,9 +4,8 @@
    glass. Tokens only; the mixes are the doc's percentages. */
 
 /* ── THE COVER (§6, §10) ────────────────────────────────────────────────────
-   One layer over the field for every view but the canvas. It rises the way
-   Godview always opened — a 240ms fade while it settles from 1.012 on the
-   island curve — and lowers the same way back. Above the canvas's own chrome
+   One layer over the field for every view but the canvas. Only opacity moves.
+   Keep text and canvases at their final size. Above the canvas's own chrome
    (40–51), below the frame (62), Settings (65), the palette (70) and the veil
    (80). It paints nothing itself: each view brings its own ground. */
 .vf-cover {
@@ -14,27 +13,23 @@
   inset: 0;
   z-index: 60;
   opacity: 0;
-  transform: scale(1.012);
   visibility: hidden;
   pointer-events: none;
   transition:
-    opacity 240ms ease,
-    transform 560ms var(--vf-ease-island),
-    visibility 0s linear 240ms;
+    opacity 100ms ease,
+    visibility 0s linear 100ms;
 }
 
 .vf-cover[data-cover="up"] {
   opacity: 1;
-  transform: scale(1);
   visibility: visible;
   pointer-events: auto;
   transition:
-    opacity 240ms ease,
-    transform 560ms var(--vf-ease-island),
+    opacity 100ms ease,
     visibility 0s linear;
 }
 
-/* Between covered views only the content changes, in place: a 180ms fade.
+/* Between covered views only the content changes, in place: an 80ms fade.
    A rise or a lowering moves the cover around content that is already there,
    so the content does not fade with it (the motion attribute says which). */
 .vf-cover-view {
@@ -44,8 +39,8 @@
   visibility: hidden;
   pointer-events: none;
   transition:
-    opacity 180ms ease,
-    visibility 0s linear 180ms;
+    opacity 80ms ease,
+    visibility 0s linear 80ms;
 }
 
 .vf-cover-view[data-active="true"] {
@@ -53,7 +48,7 @@
   visibility: inherit;
   pointer-events: inherit;
   transition:
-    opacity 180ms ease,
+    opacity 80ms ease,
     visibility 0s linear;
 }
 
@@ -93,7 +88,7 @@
   background: color-mix(in srgb, var(--vf-foreground) 9%, transparent);
 }
 
-/* The thumb carries the position and slides (300ms, island); its face carries
+/* The thumb carries the position and slides (140ms, island); its face carries
    the paint and the key's 1px dip, so a press can restart the dip without the
    thumb forgetting where it was. */
 .vf-views-thumb {
@@ -103,7 +98,7 @@
   width: 46px;
   height: 36px;
   transform: translateX(calc(var(--vf-views-index, 0) * 48px));
-  transition: transform 300ms var(--vf-ease-island);
+  transition: transform 140ms var(--vf-ease-island);
   pointer-events: none;
 }
 
@@ -127,12 +122,12 @@
 }
 
 .vf-views-thumb-face[data-dip] {
-  animation: vf-views-dip 240ms var(--vf-ease-lift) both;
+  animation: vf-views-dip 160ms var(--vf-ease-lift) both;
 }
 
 /* A thumb that slid lands first, then goes down. */
 .vf-views-thumb-face[data-dip="landed"] {
-  animation-delay: 230ms;
+  animation-delay: 100ms;
 }
 
 @keyframes vf-views-dip {
@@ -341,32 +336,27 @@
 /* M6: fades only, halved. No settle, no travel, no dip; the note still says
    its words, without rising. */
 @media (prefers-reduced-motion: reduce) {
-  .vf-cover,
-  .vf-cover[data-cover="up"] {
-    transform: none;
-  }
-
   .vf-cover {
     transition:
-      opacity 120ms ease,
-      visibility 0s linear 120ms;
+      opacity 50ms ease,
+      visibility 0s linear 50ms;
   }
 
   .vf-cover[data-cover="up"] {
     transition:
-      opacity 120ms ease,
+      opacity 50ms ease,
       visibility 0s linear;
   }
 
   .vf-cover[data-cover-motion="swap"] .vf-cover-view {
     transition:
-      opacity 90ms ease,
-      visibility 0s linear 90ms;
+      opacity 40ms ease,
+      visibility 0s linear 40ms;
   }
 
   .vf-cover[data-cover-motion="swap"] .vf-cover-view[data-active="true"] {
     transition:
-      opacity 90ms ease,
+      opacity 40ms ease,
       visibility 0s linear;
   }
 

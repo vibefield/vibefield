@@ -80,10 +80,16 @@ export function useActiveView(): FrameView {
   return useSyncExternalStore(subscribeActiveView, getActiveView, getActiveView);
 }
 
+/** Readers that only need one view's visibility can skip changes between the other three. */
+export function useViewIs(name: FrameView): boolean {
+  const matches = (): boolean => view === name;
+  return useSyncExternalStore(subscribeActiveView, matches, matches);
+}
+
 /** Whether a view covers the field — every view but the canvas, the ground
  * floor (FV-D1). The field freezes and recedes under it (DESIGN.md §6). */
 export function useCovered(): boolean {
-  return useActiveView() !== "canvas";
+  return !useViewIs("canvas");
 }
 
 /** Test seam: drop the host subscription and the value between cases. */

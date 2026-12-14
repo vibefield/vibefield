@@ -13,7 +13,7 @@ import {
 import { useOffersConnect } from "../account/use-link-door";
 import { answerGodviewDeckUp, type GodviewDeckState } from "../frame/deck-door";
 import { publishSystemControlDoor } from "../frame/system-control-door";
-import { useActiveView } from "../frame/view-state";
+import { useViewIs } from "../frame/view-state";
 import { prewarmTerminalPool, terminalPoolConfigured } from "../terminal/pool";
 import { ClaimsStripMoment } from "./ClaimsStripMoment";
 import { godviewColdOpen } from "./cold-open";
@@ -117,8 +117,11 @@ export function GodviewOverlay({
    * profiles column's Sign in and Agent Profiles…; absent while Settings is open */
   openProfile?: ((setId: string) => void) | undefined;
 } = {}): ReactElement | null {
-  const open = useActiveView() === "godview";
-  const [everOpened, setEverOpened] = useState(false);
+  const open = useViewIs("godview");
+  // Mount the first visit in the same commit as the cover, without an empty
+  // stage followed by a second commit from an effect.
+  const [everOpened, setEverOpened] = useState(open);
+  if (open && !everOpened) setEverOpened(true);
   // FC-D7: the app's theme, unless Settings → Terminal overrides it — never a
   // mode of Godview's own (its ☼◐ switch retired at FR-4).
   const theme = useGodviewTheme();
@@ -226,8 +229,7 @@ export function GodviewOverlay({
   const resetTuning = useCallback(() => setTuning(defaultGodviewTuning(theme)), [theme]);
 
   useEffect(() => {
-    if (open) setEverOpened(true);
-    else setTuningOpen(false);
+    if (!open) setTuningOpen(false);
   }, [open]);
 
   // Time zero for the cold-open trace, taken before any React work the open

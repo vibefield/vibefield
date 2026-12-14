@@ -5,7 +5,7 @@ import { sayDeskStill } from "./desk-still";
 // THE STILL UNDER THE COVERS (DK-15; DESIGN.md §8 "The covers over the desk"; DK-D25 — James: "frozen desk should be still
 // and consume no render time at all, do it properly"; R16; FC-D13, FC-D15, FC-D16; ICE I23's capture door). Under a cover
 // the desk is a STILL and costs nothing. The ruled order, one stand of a cover:
-//   RISE  — the cover fades in over the LIVE desk (240 ms, the frame's own CSS) while `handle.capture()` takes the last
+//   RISE  — the cover fades in over the LIVE desk (100 ms, the frame's own CSS) while the desk captures its last
 //           presented frame; when it resolves the still is BLURRED ONCE — 40 CSS px × the still's bitmap px per CSS px, in
 //           an OffscreenCanvas `filter`, never a `backdrop-filter` (the compositor would re-blur it every frame the cover's
 //           own content moves; Godview's swarm moves every frame) — and SWAPPED in under the cover's 72 % tint; the desk's
@@ -28,7 +28,9 @@ import { sayDeskStill } from "./desk-still";
 /** The canon's numbers for the covers (DESIGN.md §8, §6, §10 — FC-D13, FC-D15, FC-D16; plan Phase 4 inputs (c)). */
 export const COVER = {
   /** The cover's own fade over the live desk (the frame's CSS, `view-frame.css`). */
-  fadeMs: 240,
+  fadeMs: 100,
+  /** Only the blurred backdrop uses this scale. Read back a quarter as many pixels before the blur. */
+  captureScale: 0.5,
   /** The blur, in CSS px of the view — scaled to the still's own px (× its bitmap px per CSS px). */
   blurCssPx: 40,
   /** The still's recede (the surface's CSS, transform only). */
@@ -242,8 +244,14 @@ export function createCoverStill(seams: CoverSeams): CoverStill {
     if (desk !== null) {
       const asked = step(rec, "capture");
       const viewWidth = seams.viewWidth(desk);
+      // A small capture can beat the first paint. Start both together so the
+      // cover always begins over the live desk, without delaying a slow capture.
+      const firstFrame = pass.reason === "rise" ? seams.nextFrame() : null;
       try {
-        still = captures === "nothing" ? undefined : await desk.handle.capture();
+        still =
+          captures === "nothing"
+            ? undefined
+            : await desk.handle.capture({ scale: COVER.captureScale });
       } catch {
         still = undefined; // the door answers undefined for a lost device; a throw is a malformed ask — the same ground
       }
@@ -255,6 +263,7 @@ export function createCoverStill(seams: CoverSeams): CoverStill {
         viewWidth,
         pxPerCss: still === undefined || viewWidth <= 0 ? null : still.width / viewWidth,
       };
+      if (firstFrame !== null && token === epoch && !disposed) await firstFrame;
     }
     if (token !== epoch || disposed) {
       still?.close();

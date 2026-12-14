@@ -26,7 +26,7 @@ import {
 } from "../src/testing/smoke-covers";
 import type { StillnessSample } from "../src/testing/smoke-stillness";
 
-/** The History rise of the first probe: a 2360-px still of a 1180-px view at DPR 2, parked 26 ms after the rise. */
+/** A History rise with a half-size 1180-px still of a 1180-px view at DPR 2, parked 26 ms after the rise. */
 const RISE: CoverRecordSeen = {
   seq: 3,
   view: "history",
@@ -39,12 +39,12 @@ const RISE: CoverRecordSeen = {
       capture: {
         asked: 37_341,
         answered: 37_362.7,
-        width: 2360,
-        height: 1496,
+        width: 1180,
+        height: 748,
         viewWidth: 1180,
-        pxPerCss: 2,
+        pxPerCss: 1,
       },
-      blur: { px: 80, ms: 1.5 },
+      blur: { px: 40, ms: 1.5 },
       face: "still",
       swapped: 37_363,
       hidden: 37_363,
@@ -111,14 +111,14 @@ describe("judgeRise — capture → blur once → swap → hide → freeze → p
     expect(judgeRise(RISE, 1180, 2360)).toEqual([]);
   });
 
-  it("holds the budget inside the cover's own 240 ms fade", () => {
-    expect(COVERS.parkBudgetMs).toBe(240);
+  it("holds the budget inside the cover's own 100 ms fade", () => {
+    expect(COVERS.parkBudgetMs).toBe(COVERS.fadeMs);
     const late = {
       ...RISE,
       passes: [{ ...RISE.passes[0], parked: RISE.rose + 300 }],
     } as CoverRecordSeen;
     expect(judgeRise(late, 1180, 2360)).toEqual([
-      "the park came 300 ms after the rise, over its 240 ms budget",
+      "the park came 300 ms after the rise, over its 100 ms budget",
     ]);
   });
 
@@ -134,19 +134,17 @@ describe("judgeRise — capture → blur once → swap → hide → freeze → p
   });
 
   it("refuses a blur that is not 40 CSS px × the still's px per CSS px", () => {
-    const css40 = {
+    const fullSizeBlur = {
       ...RISE,
-      passes: [{ ...RISE.passes[0], blur: { px: 40, ms: 1 } }],
+      passes: [{ ...RISE.passes[0], blur: { px: 80, ms: 1 } }],
     } as CoverRecordSeen;
-    expect(judgeRise(css40, 1180, 2360)).toEqual([
-      "the blur is 40 px, not 40 CSS px × 2 px per CSS px = 80",
+    expect(judgeRise(fullSizeBlur, 1180, 2360)).toEqual([
+      "the blur is 80 px, not 40 CSS px × 1 px per CSS px = 40",
     ]);
   });
 
   it("refuses a still that is not the desk as it drew, and a capture that answered nothing", () => {
-    expect(judgeRise(RISE, 1180, 2318)).toEqual([
-      "the still is 2360 px wide, not the desk's drawn 2318",
-    ]);
+    expect(judgeRise(RISE, 1180, 2318)).toEqual(["expected a 1159 px still, got 1180 px"]);
     const nothing = {
       ...RISE,
       passes: [
@@ -288,12 +286,12 @@ describe("judgeAgain — thaw → one frame → capture → swap → hide → fr
         capture: {
           asked: 40_665.6,
           answered: 40_693.7,
-          width: 2360,
-          height: 1496,
+          width: 1180,
+          height: 748,
           viewWidth: 1180,
-          pxPerCss: 2,
+          pxPerCss: 1,
         },
-        blur: { px: 80, ms: 0.8 },
+        blur: { px: 40, ms: 0.8 },
         face: "still",
         swapped: 40_694.5,
         hidden: 40_694.5,

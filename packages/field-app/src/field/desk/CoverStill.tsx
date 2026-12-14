@@ -27,8 +27,10 @@ function nextFrame(): Promise<void> {
   return new Promise((resolve) => {
     const timer = setTimeout(resolve, NEXT_FRAME_FALLBACK_MS);
     requestAnimationFrame(() => {
+      // A promise resolved inside the frame resumes before paint. Leave the
+      // swap to the following task so the live desk actually gets that frame.
       clearTimeout(timer);
-      resolve();
+      setTimeout(resolve, 0);
     });
   });
 }
@@ -55,6 +57,9 @@ export function CoverStill({
   const ceRef = useRef(ce);
   ceRef.current = ce;
   const controller = useRef<CoverStillController | null>(null);
+  // The still fills the same layout box as the desk. Reuse the size the resize
+  // observer already saw, avoiding a synchronous layout as the cover rises.
+  const width = useRef(0);
 
   // the controller, once for the window's still
   useLayoutEffect(() => {
@@ -71,7 +76,7 @@ export function CoverStill({
       surface: stillCanvasSurface(el),
       blur: (bitmap, px) => blurStill(bitmap, px),
       // the canvas's LAYOUT width (no transform reaches it under a cover — the still recedes, the desk never does)
-      viewWidth: (desk) => desk.handle.canvas.clientWidth || el.clientWidth,
+      viewWidth: (desk) => width.current || desk.handle.canvas.clientWidth || el.clientWidth,
       say: (id, text) => sayStatus({ id, text }),
       now: () => performance.now(),
       nextFrame,
@@ -113,7 +118,8 @@ export function CoverStill({
     if (el === null || typeof ResizeObserver !== "function") return;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let first = true;
-    const observer = new ResizeObserver(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      width.current = Math.round(entry?.contentRect.width ?? 0);
       if (first) {
         first = false; // the observation's own first call: nothing resized
         return;

@@ -1,5 +1,4 @@
 import {
-  HistoryRoom,
   type HistoryRoomHandle,
   type KeyValueStore,
   type ReaderAddress,
@@ -8,10 +7,12 @@ import {
   type RoomPorts,
   type RoomSelection,
   type RoomTarget,
+  HistoryRoom as RosettaRoom,
   TranscriptReader,
 } from "@vibefield/rosetta-room";
 import {
   type CSSProperties,
+  memo,
   type ReactElement,
   type ReactNode,
   type RefObject,
@@ -177,6 +178,11 @@ export interface HistoryRoomViewProps {
   hold?: HistoryHolding | null | undefined;
 }
 
+// A switch changes the glass and the catalog's activity. Keep the transcript
+// and its scroll anchor untouched until one of the room's own inputs changes.
+const HistoryRoom = memo(RosettaRoom);
+const ROOM_EDGE = { top: HEAD_BAND_PX };
+
 export function HistoryRoomView({
   ports,
   unavailable = null,
@@ -239,7 +245,7 @@ export function HistoryRoomView({
           assets={ports.assets}
           host={ports.host ?? null}
           surface="host"
-          edgeInset={{ top: HEAD_BAND_PX }}
+          edgeInset={ROOM_EDGE}
           portalContainer={layers}
           storagePrefix={HISTORY_STORAGE_PREFIX}
           storage={store}
