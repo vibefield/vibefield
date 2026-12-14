@@ -5669,6 +5669,12 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   continuing with nothing ticked (it was every switch turned off); and History no longer shows its pane in place of
   the room: before its past (§8 "History") its card stands on the glass, and once the room is open the offer is one
   row at its head (§8 "The moments", earlier sessions, offered once). The tile's line is unchanged.
+- **Settings → Storage** closes the Workspace group, after Terminal. The folder glyph marks local disk use.
+  The drive rows use History’s quiet bar with tabular figures. Space belongs to the drive as a whole, so
+  the profile and vault share one row when they use the same volume. Show what each keeps in its own
+  section, largest categories first. **Look again** takes a fresh measurement. Unknown figures stay
+  unavailable. Low space and incomplete measurements use the inline attention notice. **Review History**
+  and **Review Sparks** open the existing pages where each removal asks for confirmation.
 - **Settings → History** (track AO, AO-D9 ruled 2026-10-27; AO-L5; *rewritten 2026-11-26, track HR: HR-D8, HR-D14,
   HR-D15, HR-D17, HR-D24 and HR-D25 ruled by James on the page One Road for History*): the place where each kind of
   history is listed, measured and cleared on its own, one page in the Workspace group after Agent Profiles. Its line:

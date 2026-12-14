@@ -41,6 +41,9 @@ group(
   LAYOUT.INDEX_MARKS_FILE,
   LAYOUT.INDEX_MARKS_KEY_FILE,
 );
+const runtimeDirs = [LAYOUT.FIELDD_RUN_DIR, LAYOUT.NATIVE_RUN_DIR].map(
+  (path) => `${path.join("/")}/`,
+);
 const db = LAYOUT.INDEX_DB.join("/");
 const ledger = [...LAYOUT.INDEX_DIR, "rosetta.ledger"].join("/");
 const browsers = `${LAYOUT.BROWSER_PROFILES_DIR.join("/")}/`;
@@ -102,6 +105,15 @@ async function unbound(root: string) {
  * to its first path in sorted traversal order. Neither predicts space reclaimed.
  * Skipped entries make measured sums partial. Null means an unknown quantity. */
 export async function legacyInventory(profile: string) {
+  return scanProfile(profile, true);
+}
+
+/** A live local read counts the profile separately from the vault. */
+export async function profileInventory(profile: string) {
+  return scanProfile(profile, false);
+}
+
+async function scanProfile(profile: string, requireUnbound: boolean) {
   if (!isAbsolute(profile)) throw new Error("Expected an absolute profile directory");
   const root = resolve(profile);
   if (profile.split(process.platform === "win32" ? /[\\/]/ : "/").includes(".."))
@@ -109,7 +121,7 @@ export async function legacyInventory(profile: string) {
   const start = await lstat(root, { bigint: true });
   if (dirname(root) === root || !start.isDirectory() || relative(root, await realpath(root)) !== "")
     throw new Error("Expected a real profile directory");
-  await unbound(root);
+  if (requireUnbound) await unbound(root);
 
   const rows = new Map<string, Usage>();
   const totals = empty();
@@ -153,6 +165,10 @@ export async function legacyInventory(profile: string) {
     if (before.isSymbolicLink()) return skip(kind, "links");
     if (before.dev !== start.dev) return skip(kind, "otherVolumes");
     if (before.isFile()) return count(kind, before);
+    // A live daemon's socket is a control endpoint and holds no file data.
+    // Counting it as a skipped file would invalidate every growth reading.
+    if (!requireUnbound && before.isSocket() && runtimeDirs.some((dir) => rel.startsWith(dir)))
+      return;
     if (!before.isDirectory()) return skip(kind, "special");
     if (depth > 128) return skip(kind, "tooDeep");
     if (relative(path, await realpath(path)) !== "") return skip(kind, "links");
@@ -173,14 +189,15 @@ export async function legacyInventory(profile: string) {
     }
     const after = await lstat(path, { bigint: true });
     if (after.dev !== before.dev || after.ino !== before.ino || after.mtimeNs !== before.mtimeNs) {
-      if (path === root) throw new Error("Profile changed during inventory");
+      if (path === root && (requireUnbound || after.dev !== before.dev || after.ino !== before.ino))
+        throw new Error("Profile changed during inventory");
       skip(kind, "changed");
     }
   }
   await visit(root, "", "other", start, 0);
   const stat = await statfs(root, { bigint: true }).catch(() => undefined);
   const disk = stat && stat.blocks > 0n && stat.bsize > 0n ? stat : undefined;
-  await unbound(root);
+  if (requireUnbound) await unbound(root);
   return {
     layout: "legacy",
     scope: "profile-only",

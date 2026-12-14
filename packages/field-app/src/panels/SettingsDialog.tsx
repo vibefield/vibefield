@@ -25,6 +25,7 @@ export type SettingsPage =
   | "plugins"
   | "devices"
   | "terminal"
+  | "storage"
   | "updates"
   | "diagnostics"
   | "advanced";
@@ -46,6 +47,7 @@ interface PageMeta {
     | "plugin"
     | "mesh"
     | "terminal"
+    | "folder"
     | "reset"
     | "pulse"
     | "code";
@@ -135,6 +137,12 @@ const PAGES: readonly PageMeta[] = [
     icon: "terminal",
   },
   {
+    id: "storage",
+    label: "Storage",
+    description: "What VibeField keeps on this computer and how much space is free.",
+    icon: "folder",
+  },
+  {
     // AU-3 (AU-D8 A, AU-D7 A) — the updater's own page, first in Support, wearing `reset`
     id: "updates",
     label: "Updates",
@@ -168,7 +176,7 @@ const NAV_GROUPS: ReadonlyArray<NavGroup> = [
   {
     id: "workspace",
     label: "Workspace",
-    pages: ["agents", "history", "sparks", "plugins", "terminal"],
+    pages: ["agents", "history", "sparks", "plugins", "terminal", "storage"],
   },
   { id: "support", label: "Support", pages: ["updates", "diagnostics", "advanced"] },
 ];
@@ -426,6 +434,7 @@ const PAGE_GLYPH: Record<PageMeta["icon"], GlyphName> = {
   plugin: "plugin",
   mesh: "mesh",
   terminal: "terminal",
+  folder: "folder",
   reset: "reset",
   pulse: "pulse",
   code: "code",

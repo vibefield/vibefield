@@ -62,6 +62,7 @@ export * from "./shell";
 export * from "./shell-lease";
 export * from "./spark-transcript";
 export * from "./stickers";
+export * from "./storage-usage";
 export * from "./subscription-admission";
 export * from "./terminal";
 export * from "./terminal-pipeline";

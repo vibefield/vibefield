@@ -1622,6 +1622,15 @@ export const METHODS: MethodDef[] = [
     subscription: WHOLE_VALUE_STREAM,
   }),
 
+  // A desktop-only measurement of this profile and its bound vault.
+  defineMethod({
+    surface: "product",
+    method: "storage.usage",
+    scope: "settings.manage",
+    idempotent: true,
+    locality: "local",
+  }),
+
   // PLUG-P5 — settings + KV storage (§16.2/§16.3/§22.3). scope null on
   // purpose: the HANDLER enforces the caller matrix (plugin principals need
   // storage.self in their lease and are self-scoped; the pane path needs

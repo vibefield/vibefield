@@ -46,6 +46,7 @@ import {
   type SettingsSubpage,
 } from "./SettingsDialog";
 import { SparksSettings } from "./SparksSettings";
+import { StorageSettings } from "./StorageSettings";
 import { SystemSection } from "./SystemSection";
 import {
   buttonCls,
@@ -627,6 +628,14 @@ export function SettingsPanel({
         onLeave={() => selectPage("agents")}
         onSubpage={setProfilesSubpage}
         onOpenApp={openAgentApp}
+      />
+    );
+  } else if (activePage === "storage") {
+    pageContent = (
+      <StorageSettings
+        key={pageRequest}
+        onReviewHistory={() => selectPage("history")}
+        onReviewSparks={() => selectPage("sparks")}
       />
     );
   } else if (activePage === "history") {

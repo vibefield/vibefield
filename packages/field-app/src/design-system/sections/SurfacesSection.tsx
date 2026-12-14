@@ -34,6 +34,7 @@ import {
   type SettingsPage,
   type SettingsSubpage,
 } from "../../panels/SettingsDialog";
+import { StorageSettingsView } from "../../panels/StorageSettings";
 import { buttonCls } from "../../panels/settings-ui";
 import { UpdatesDevicesView } from "../../panels/UpdatesDevicesSection";
 import { UpdatesDoctorView, UpdatesSectionView } from "../../panels/UpdatesSection";
@@ -75,6 +76,7 @@ import {
   SparksSettingsPreview,
   type SparksSettingsState,
 } from "../SparksSettingsPreview";
+import { STORAGE_SETTINGS_FIXTURE } from "../storage-settings-fixture";
 import { TerminalSettingsPreview } from "../TerminalSettingsPreview";
 import { TERMINAL_FIXTURE_STATES, type TerminalFixtureState } from "../terminal-settings-fixtures";
 import {
@@ -156,6 +158,14 @@ export function SurfacesSection(): ReactElement {
                 key={settingsVisit}
                 state="installed"
                 onSubpage={setSettingsSubpage}
+              />
+            ) : settingsPage === "storage" ? (
+              <StorageSettingsView
+                usage={STORAGE_SETTINGS_FIXTURE}
+                looking={false}
+                onRefresh={() => undefined}
+                onReviewHistory={() => setSettingsPage("history")}
+                onReviewSparks={() => setSettingsPage("sparks")}
               />
             ) : settingsPage === "history" ? (
               // HR-V4 — Settings → History, the shipping view over a fixture reading of `index.bulks` (SEAMS S16 item

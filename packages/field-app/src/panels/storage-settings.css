@@ -1,0 +1,27 @@
+/* Settings drive space uses the quiet bar and tabular figures of History.
+ * All measurements and warnings are repeated in text. */
+.vf-storage-drive {
+  padding-bottom: 12px;
+}
+
+.vf-storage-meter {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--vf-foreground) 6%, transparent);
+}
+
+.vf-storage-meter > div {
+  height: 100%;
+  background: color-mix(in srgb, var(--vf-foreground) 45%, transparent);
+}
+
+.vf-storage-drive .vf-ui-inline-notice {
+  margin-top: 12px;
+}
+
+.vf-storage-size {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--vf-text-primary);
+}
