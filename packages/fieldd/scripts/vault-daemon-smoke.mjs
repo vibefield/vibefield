@@ -17,6 +17,8 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 
+import { LOG_STREAMS } from "@vibefield/contracts/registries";
+
 const [bin, addon] = process.argv.slice(2);
 if (process.platform !== "darwin" || !bin || !addon || !isAbsolute(bin) || !isAbsolute(addon))
   throw new Error("Expected a macOS bundle directory and its Mille addon as absolute paths");
@@ -63,7 +65,7 @@ async function stop(p, ended) {
   }
 }
 function historyBoots() {
-  const log = join(env.FIELD_LOG_DIR, "system", "fieldd.ndjson");
+  const log = join(env.FIELD_LOG_DIR, `${LOG_STREAMS.SYSTEM_FIELDD}.ndjson`);
   if (!existsSync(log)) return 0;
   const starts = new Set();
   for (const line of readFileSync(log, "utf8").split("\n").slice(0, -1)) {
