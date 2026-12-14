@@ -424,6 +424,8 @@ export function HistorySettings({
   const { bulks, labels, looking, askNow: askBulks, answered, nextAsk } = useHistoryBulks(client);
   const { kept, askNow: askKept } = useHistoryKept(client);
   const [asking, setAsking] = useState<string | null>(null);
+  // A background inventory refresh must never switch an open confirmation to a successor store.
+  const reviewed = useRef<string | undefined>(undefined);
   const [busy, setBusy] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<HistorySettingsRefusal | null>(null);
   // a clear answered `clearing` (committed, finishing on its own): its pill stays until a read asked after that answer
@@ -484,10 +486,11 @@ export function HistorySettings({
   const confirm = (ask: ClearAsk): void => {
     setBusy(ask.bulk);
     setRefusal(null);
+    const proof = reviewed.current === undefined ? {} : { clearToken: reviewed.current };
     const request =
       ask.bulk === "all"
-        ? client.request("index.clear", {})
-        : client.request("index.bulks.clear", { bulk: ask.bulk });
+        ? client.request("index.clear", proof)
+        : client.request("index.bulks.clear", { bulk: ask.bulk, ...proof });
     request.then(
       () => {
         setBusy(null);
@@ -523,6 +526,15 @@ export function HistorySettings({
         onLookAgain={askBulks}
         onBringIn={bringIn}
         onAsk={(ask) => {
+          reviewed.current =
+            ask.bulk === "all"
+              ? bulks?.clearAllToken
+              : bulks?.bulks.find((row) => row.id === ask.bulk)?.clearToken;
+          if (bulks?.vaultSpace !== undefined && !reviewed.current) {
+            setRefusal({ section: sectionOf(ask.bulk), text: HISTORY_SETTINGS_WORDS.stale });
+            askBulks();
+            return;
+          }
           setRefusal(null);
           setAsking(ask.bulk);
         }}

@@ -14,12 +14,19 @@ import {
 import { basename, isAbsolute, join } from "node:path";
 import { blake3 } from "@noble/hashes/blake3.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { APP_PUBLISH, ArtifactId, VIBEFIELD_APP_MANIFEST_FILE } from "@vibefield/contracts";
+import {
+  APP_PUBLISH,
+  AppVersion,
+  ArtifactId,
+  VIBEFIELD_APP_MANIFEST_FILE,
+} from "@vibefield/contracts";
+import { verifyIndexedRelease } from "../../vault/publication-audit";
+import { invalidReleasePath } from "../../vault/publication-format";
 import { isWithin } from "../paths";
 import type { KeepVersionArgs, KeepVersionValue, PublishFolderProblem } from "../protocol";
 import { rootAbsoluteUrls } from "./absolute-urls";
 import { WorkerFailure } from "./engine";
-import { keepObjectRelease } from "./publication-objects";
+import { keepObjectRelease, openPublicationDrive } from "./publication-objects";
 
 // PB-1 (track PB; PB-D2 (a), ruled 2026-11-26: a built folder, kept as a version) — the files worker reads a built
 // folder an agent named and, when it can be published as it is, copies it ONCE into the app's folder under the
@@ -111,6 +118,40 @@ export async function keepVersion(args: KeepVersionArgs): Promise<KeepVersionVal
     ...extra,
   });
 
+  if (args.verifyRelease !== undefined) {
+    try {
+      const record = AppVersion.parse(args.verifyRelease);
+      if (
+        !args.dryRun ||
+        !args.repository ||
+        !record.staticIndexSha256 ||
+        args.root !== join(args.repository.root, "releases") ||
+        args.source !== join(args.root, args.artifactId, record.digest) ||
+        (await realpath(args.source)) !== args.source
+      )
+        throw new Error("Invalid retained release");
+      const drive = await openPublicationDrive(
+        join(args.repository.root, "mille"),
+        args.repository.device,
+        "existing",
+      );
+      try {
+        const manifest = await verifyIndexedRelease(args.source, record, drive);
+        return answer(null, {
+          ok: true,
+          files: record.files,
+          bytes: record.bytes,
+          digest: record.digest,
+          staticIndexSha256: record.staticIndexSha256,
+          manifest,
+        });
+      } finally {
+        await drive.dispose();
+      }
+    } catch {
+      throw new WorkerFailure("invalid", "The retained release failed verification");
+    }
+  }
   if (args.single === true) return await keepFile(args, problems, answer);
   let source: string;
   try {
@@ -149,7 +190,12 @@ export async function keepVersion(args: KeepVersionArgs): Promise<KeepVersionVal
       "a built folder may not hold, or sit inside, VibeField's own store",
     );
 
-  const walk = await walkFolder(source, problems);
+  const managed = !!(args.vaultRoot || args.repository);
+  const walk = await walkFolder(source, problems, managed);
+  if (managed) {
+    const invalid = invalidReleasePath(walk.files);
+    if (invalid !== undefined) problems.push({ problem: APP_PUBLISH.PROBLEM_NAME, file: invalid });
+  }
   if (!walk.files.some((file) => file.path === "index.html"))
     problems.push({ problem: APP_PUBLISH.PROBLEM_NO_INDEX, file: "index.html" });
   const unscanned: string[] = [];
@@ -361,7 +407,11 @@ export function versionDigest(lines: readonly string[]): string {
   return bytesToHex(hash.digest());
 }
 
-async function walkFolder(source: string, problems: PublishFolderProblem[]): Promise<Walk> {
+async function walkFolder(
+  source: string,
+  problems: PublishFolderProblem[],
+  managed: boolean,
+): Promise<Walk> {
   const walk: Walk = { files: [], folders: [], bytes: 0, skipped: 0, problems, stopped: false };
   const visit = async (below: string, depth: number): Promise<void> => {
     if (walk.stopped) return;
@@ -371,7 +421,19 @@ async function walkFolder(source: string, problems: PublishFolderProblem[]): Pro
     }
     let names: string[];
     try {
-      names = (await readdir(below === "" ? source : join(source, ...below.split("/")))).sort();
+      const dir = below === "" ? source : join(source, ...below.split("/"));
+      if (managed) {
+        // Node's default UTF-8 replacement could turn a Linux filename into
+        // the name of a different file. Fail before resolving such a path.
+        const raw = await readdir(dir, { encoding: "buffer" });
+        names = raw
+          .map((bytes) => {
+            const name = bytes.toString("utf8");
+            if (!Buffer.from(name).equals(bytes)) throw new Error("Undecodable publication path");
+            return name;
+          })
+          .sort();
+      } else names = (await readdir(dir)).sort();
     } catch {
       problems.push({ problem: APP_PUBLISH.PROBLEM_UNREADABLE, file: below === "" ? "." : below });
       return;

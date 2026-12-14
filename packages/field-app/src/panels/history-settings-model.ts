@@ -1,4 +1,5 @@
 import type { IndexBulk, IndexBulksResult } from "@vibefield/contracts";
+import { HISTORY_CLEAR_REFUSALS } from "@vibefield/contracts";
 import { formatBytes } from "../format/bytes";
 import { lastUsedWords } from "../setup/history-consent";
 import { HISTORY_WORDS, listWords } from "../setup/history-words";
@@ -100,6 +101,7 @@ export const HISTORY_SETTINGS_WORDS = {
   unavailable: "History isn't available right now.",
   none: "No past sessions on this Mac yet. New ones appear in History as you work.",
   /** a clear refused (Q7): said under its section in the attention ink, nothing removed */
+  stale: "History changed. Review it again before clearing.",
   failed: "Couldn't clear. Nothing was removed.",
   reading: "History is still reading this. You can clear it when it's done.",
   running: (n: number) =>
@@ -388,8 +390,13 @@ export function historySettingsOf(
 export function clearRefusalWords(cause: unknown): string | null {
   const error = cause as {
     kind?: unknown;
-    details?: { state?: unknown; remaining?: unknown };
+    details?: { reason?: unknown; state?: unknown; remaining?: unknown };
   } | null;
+  if (
+    error?.kind === "PRECONDITION_FAILED" &&
+    error.details?.reason === HISTORY_CLEAR_REFUSALS.REASON_STALE_CONFIRMATION
+  )
+    return HISTORY_SETTINGS_WORDS.stale;
   if (error?.kind === "UNAVAILABLE") {
     const state = error.details?.state;
     if (state === "clearing") return null;

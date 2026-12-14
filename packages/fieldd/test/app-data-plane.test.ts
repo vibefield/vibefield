@@ -8,7 +8,7 @@ import {
   type ServedAppFacts,
   servedAppDataApps,
 } from "../src/app-data-plane";
-import { AppDataService } from "../src/app-data-service";
+import { type AppDataAppInfo, AppDataService } from "../src/app-data-service";
 import { ACCOUNT, fakeMac, LOGIN, tempRoot } from "./app-data-fixture";
 
 // PB-3 — which apps this Mac serves, as the data service asks after them: PB-1's registry answers (`ServedApps`), the
@@ -134,4 +134,147 @@ describe("PB-3 — the apps this Mac serves", () => {
     expect(plane.door.port()).toBeUndefined();
     expect(plane.store.account()).toBeNull();
   });
+});
+
+describe("app record access during account and grant changes", () => {
+  const next = "bea@example.com";
+  const origin = "https://studio.tail1234.ts.net:17055";
+  async function fixture() {
+    const root = tempRoot("vf-app-account-");
+    const { store } = fakeMac(root.dir);
+    const auth = { login: LOGIN, removed: false };
+    const app: AppDataAppInfo = {
+      appId: APP,
+      key: APP,
+      version: 1,
+      origins: { private: [origin], public: [] },
+      manifest: { uses: ["data"], rules: { trips: { read: "owner", write: "owner" } } },
+    };
+    const service = new AppDataService({
+      store,
+      apps: { describe: () => app },
+      person: {
+        linkedLogin: () => auth.login,
+        isRefusedNode: () => auth.removed,
+        face: () => ({}),
+      },
+    });
+    cleanup.push(
+      root.done,
+      () => store.dispose(),
+      () => service.dispose(),
+    );
+    await store.mount(ACCOUNT);
+    const call = () => ({
+      appId: APP,
+      door: "private" as const,
+      login: auth.login,
+      nodeId: "phone",
+      origin,
+      method: "GET",
+      segments: ["data", "trips"],
+      query: new URLSearchParams(),
+    });
+    const add = (city: string) => service.handle({ ...call(), method: "POST", body: { city } });
+    const live = (broken = false) => {
+      const events: unknown[] = [];
+      let closed = false;
+      const result = service.live(
+        { ...call(), segments: ["live"], query: new URLSearchParams("c=trips") },
+        {
+          send(event, data) {
+            if (event !== "change") return;
+            if (broken) throw new Error("disconnected");
+            events.push(data);
+          },
+          close() {
+            closed = true;
+            if (broken) throw new Error("already disconnected");
+          },
+        },
+      );
+      return { events, closed: () => closed, result };
+    };
+    return { store, service, app, auth, live, add, get: () => service.handle(call()) };
+  }
+
+  it("refuses a newly linked login throughout a delayed account remount", async () => {
+    const { auth, get, add, live, store } = await fixture();
+    expect((await add("Osaka")).status).toBe(201);
+    auth.login = next;
+    expect((await get()).status).toBe(503);
+    expect((await add("Paris")).status).toBe(503);
+    expect(live().result).toMatchObject({ status: 503 });
+    expect(store.find(APP)?.count("trips")).toBe(1);
+    await store.mount("login:" + next);
+    expect((await get()).body).toEqual({ rows: [] });
+  });
+
+  it("closes old account streams even when the next account uses the same app", async () => {
+    const { auth, add, live, store } = await fixture();
+    const stream = live();
+    expect((await add("Osaka")).status).toBe(201);
+    expect(stream.events).toHaveLength(1);
+    auth.login = next;
+    await store.mount("login:" + next);
+    expect(stream.closed()).toBe(true);
+    const fresh = live();
+    expect((await add("Paris")).status).toBe(201);
+    expect(fresh.events).toHaveLength(1);
+    expect(stream.events).toHaveLength(1);
+  });
+
+  it("rejects an old POST while a first app load yields to a login transition", async () => {
+    const { store, service, auth, add, live, get } = await fixture();
+    const stream = live();
+    const pending = add("Osaka");
+    auth.login = next;
+    store.revoke();
+    service.revokeStreams();
+    expect(stream.closed()).toBe(true);
+    expect(store.account()).toBeNull();
+    await store.mount("login:" + next);
+    expect((await pending).status).toBe(503);
+    expect((await get()).body).toEqual({ rows: [] });
+    expect(stream.events).toEqual([]);
+  });
+
+  it("rechecks the served app version and write rules when a queued call runs", async () => {
+    const { store, app, add } = await fixture();
+    const active = await store.open(APP);
+    const pending = add("Osaka");
+    app.version = 2;
+    expect((await pending).status).toBe(403);
+    const changed = add("Nara");
+    app.manifest = { uses: [] };
+    expect((await changed).status).toBe(403);
+    expect(active.count("trips")).toBe(0);
+  });
+
+  it("withdraws every grant synchronously even if one connection is broken", async () => {
+    const { service, live, add } = await fixture();
+    const first = live(true);
+    const second = live();
+    service.revokeStreams();
+    expect([first.closed(), second.closed()]).toEqual([true, true]);
+    expect((await add("Osaka")).status).toBe(201);
+    expect(second.events).toEqual([]);
+  });
+
+  it.each(["device", "login", "version", "manifest", "socket"])(
+    "drops a stale %s stream without disturbing the committed row",
+    async (reason) => {
+      const { auth, app, live, store } = await fixture();
+      const stream = live(reason === "socket");
+      if (reason === "device") auth.removed = true;
+      if (reason === "login") auth.login = next;
+      if (reason === "version") app.version = 2;
+      if (reason === "manifest") app.manifest = {};
+      const doc = await store.open(APP);
+      await doc.add("trips", "row", { city: "Osaka" }, "writer", "2026-12-14T00:00:00Z");
+      expect(stream.closed()).toBe(true);
+      expect(stream.events).toEqual([]);
+      expect(doc.count("trips")).toBe(1);
+    },
+  );
 });

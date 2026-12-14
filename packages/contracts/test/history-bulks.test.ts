@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   AgentsProfileSetsDeleteParams,
   AgentsProfileSetsDeleteResult,
+  IndexClearParams,
   IndexClearResult,
   IndexStatus,
 } from "../src/agent-index";
@@ -14,6 +15,7 @@ import {
   BulkId,
   bulkIdOf,
   bulkIdParts,
+  ComposeSparksHistoryClearParams,
   ComposeSparksHistoryClearResult,
   ComposeSparksHistoryResult,
   HISTORY_CLEAR_REFUSALS,
@@ -302,6 +304,7 @@ describe("index.bulks.clear and index.clear (S16 items 2, 3)", () => {
       STATE_SPARKS_RUNNING: "sparks-running",
       STATE_CLEAR_FAILED: "clear-failed",
       STATE_CLEARING: "clearing",
+      REASON_STALE_CONFIRMATION: "stale-confirmation",
       REASON_SPARKS_BULK: "sparks-bulk",
       REASON_CLEAR_ITS_BULK: "clear-its-bulk",
     });
@@ -515,4 +518,14 @@ describe("the update row History owes once (S15.5; HR-D31)", () => {
       SetupMomentParams.safeParse({ moment: HISTORY_KEPT_MOMENT, state: "owed" }).success,
     ).toBe(false);
   });
+});
+
+it("validates managed confirmations on each local clear door and keeps legacy shapes", () => {
+  const clearToken = "b".repeat(64);
+  for (const schema of [IndexBulksClearParams, IndexClearParams, ComposeSparksHistoryClearParams]) {
+    const base = schema === IndexBulksClearParams ? { bulk: "profile:work" } : {};
+    expect(schema.parse(base)).toEqual(base);
+    expect(schema.parse({ ...base, clearToken })).toEqual({ ...base, clearToken });
+    expect(schema.safeParse({ ...base, clearToken: "profile-work-g2" }).success).toBe(false);
+  }
 });

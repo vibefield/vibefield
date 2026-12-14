@@ -171,6 +171,8 @@ async function scanProfile(profile: string, requireUnbound: boolean) {
   ): Promise<void> {
     if (before.isSymbolicLink()) return skip(kind, "links");
     if (before.dev !== start.dev) return skip(kind, "otherVolumes");
+    // Do not attribute the inventory's own bounded aggregates to user growth.
+    if (!requireUnbound && before.isFile() && rel === "fieldd/storage-samples.v1.json") return;
     if (before.isFile()) return count(kind, before);
     // A live daemon's socket is a control endpoint and holds no file data.
     // Counting it as a skipped file would invalidate every growth reading.

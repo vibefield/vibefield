@@ -13,7 +13,17 @@ afterEach(async () => {
   for (const stop of cleanup.splice(0)) await stop();
 });
 
-type Mode = "ok" | "no-ack" | "unsupported" | "mismatch" | "detach" | "detach-before-rebuild";
+type Mode =
+  | "ok"
+  | "no-ack"
+  | "unsupported"
+  | "mismatch"
+  | "detach"
+  | "detach-before-rebuild"
+  | "stuck"
+  | "startup"
+  | "rebuilding"
+  | "stuck-rebuild";
 
 function fixture(mode: Mode = "ok", managed = true) {
   const root = mkdtempSync(join(tmpdir(), "rosettad-storage-"));
@@ -25,6 +35,8 @@ function fixture(mode: Mode = "ok", managed = true) {
   mkdirSync(data, { recursive: true });
   mkdirSync(scratchRoot, { recursive: true });
   let attached = true;
+  let releaseChild: (() => void) | undefined;
+  let signals = 0;
   const launches: Array<{ args: readonly string[]; env: SpawnOptions["env"] }> = [];
   const spawnProcess = ((_bin: string, args: readonly string[], options: SpawnOptions) => {
     launches.push({ args, env: options.env });
@@ -38,6 +50,11 @@ function fixture(mode: Mode = "ok", managed = true) {
       stdout,
       stderr,
       kill: () => {
+        signals++;
+        if (mode === "stuck" || mode === "stuck-rebuild") {
+          queueMicrotask(() => child.emit("error", new Error("signal failed")));
+          return false;
+        }
         queueMicrotask(() => exit(0));
         return true;
       },
@@ -50,13 +67,21 @@ function fixture(mode: Mode = "ok", managed = true) {
       child.emit("exit", code, null);
       child.emit("close", code, null);
     }
+    releaseChild = () => exit(0);
     setImmediate(() => {
-      if (args[0] === "rebuild") return exit(0);
+      if (mode === "startup") return;
+      if (args[0] === "rebuild") {
+        if (mode === "rebuilding" || mode === "stuck-rebuild") return;
+        return exit(0);
+      }
       if (mode === "unsupported") {
         stderr.write("rosettad: unknown flag --scratch-root\n");
         return exit(1);
       }
-      if (first && (mode === "mismatch" || mode === "detach-before-rebuild")) {
+      if (
+        first &&
+        ["mismatch", "detach-before-rebuild", "rebuilding", "stuck-rebuild"].includes(mode)
+      ) {
         if (mode === "detach-before-rebuild") attached = false;
         stderr.write("rosettad: projection schema version 24 does not match 27\n");
         return exit(1);
@@ -89,15 +114,18 @@ function fixture(mode: Mode = "ok", managed = true) {
     tokenFile,
     grantKeyFile,
     spawnProcess,
-    timings: { STARTUP_TIMEOUT_MS: 20_000 },
+    timings: { STARTUP_TIMEOUT_MS: 20_000, SHUTDOWN_TIMEOUT_MS: 80, KILL_WAIT_MS: 80 },
   });
   cleanup.push(async () => {
+    releaseChild?.();
     await supervisor.stop();
     rmSync(root, { recursive: true, force: true });
   });
   return {
     supervisor,
     launches,
+    signals: () => signals,
+    releaseChild: () => releaseChild?.(),
     data,
     scratchRoot,
     tokenFile,
@@ -109,6 +137,48 @@ function fixture(mode: Mode = "ok", managed = true) {
 }
 
 describe("managed History child storage", () => {
+  it("keeps ownership after an unconfirmed exit instead of replacing a writer or allowing a clear", async () => {
+    const { supervisor, launches, releaseChild } = fixture("stuck");
+    expect(await supervisor.start()).toBeTruthy();
+    expect(await supervisor.requestRestart()).toBeNull();
+    expect(supervisor.state()).toMatchObject({ phase: "failed", pid: 7654, origin: null });
+    expect(supervisor.credentials()).toBeNull();
+    expect(await supervisor.start()).toBeNull();
+    const clear = vi.fn();
+    await expect(supervisor.restartAround(clear, "clearing")).rejects.toThrow(/did not exit/);
+    expect(clear).not.toHaveBeenCalled();
+    expect(launches).toHaveLength(1);
+    await expect(supervisor.stop()).rejects.toThrow(/did not exit/);
+    releaseChild();
+    await expect(supervisor.stop()).resolves.toBeUndefined();
+  });
+
+  it.each(["startup", "rebuilding"] as const)(
+    "ends a child if storage detaches before readiness during %s",
+    async (mode) => {
+      const { supervisor, launches, setAttached, signals } = fixture(mode);
+      const pending = supervisor.start();
+      const count = mode === "startup" ? 1 : 2;
+      await vi.waitFor(() => expect(launches).toHaveLength(count));
+      setAttached(false);
+      await vi.waitFor(() => expect(signals()).toBeGreaterThan(0), { timeout: 6000 });
+      expect(await pending).toBeNull();
+      expect(supervisor.state()).toMatchObject({ phase: "failed", origin: null });
+      expect(supervisor.credentials()).toBeNull();
+      expect(launches).toHaveLength(count);
+    },
+  );
+
+  it("does not release the vault on a stuck rebuild that reports a signal error", async () => {
+    const { supervisor, launches, releaseChild } = fixture("stuck-rebuild");
+    await supervisor.start();
+    await vi.waitFor(() => expect(launches).toHaveLength(2));
+    await expect(supervisor.stop()).rejects.toThrow(/did not exit/);
+    releaseChild();
+    await expect(supervisor.stop()).resolves.toBeUndefined();
+    expect(launches).toHaveLength(2);
+  });
+
   it("takes down a ready writer on detach and waits for an explicit verified restart", async () => {
     const { supervisor, setAttached, launches } = fixture();
     expect(await supervisor.start()).toBeTruthy();

@@ -280,7 +280,7 @@ describe("IPC_CHANNELS — the CLOSED contextBridge surface (ESR §6.2)", () => 
   // meet at it in a merge and conflict out loud, where a number in the title
   // went stale in silence (item 102, found at HN's rebase rehearsal).
   it("exposes exactly its channel keys, in order", () => {
-    expect(Object.keys(IPC_CHANNELS)).toHaveLength(57);
+    expect(Object.keys(IPC_CHANNELS)).toHaveLength(58);
     expect(Object.keys(IPC_CHANNELS)).toEqual([
       "zoomHaptic",
       "windowBootstrap",
@@ -322,6 +322,7 @@ describe("IPC_CHANNELS — the CLOSED contextBridge surface (ESR §6.2)", () => 
       "handFileWrite",
       "handFileKept",
       "rendererReplace", // DK-9 — the window's renderer replaced at its own asking (a plugin's kinds)
+      "browserCache", // HTTP cache review and single-use confirmation in Storage
       // BP-D4's Clear, then Clear of one profile or all (BP-D19 A); since the BP mend (2026-11-27), when BP-D4's own door
       // retired, the browser profiles' `clear` is its one asker, so the channel stays
       "browserDataClear",
@@ -390,6 +391,7 @@ describe("IPC_CHANNELS — the CLOSED contextBridge surface (ESR §6.2)", () => 
       handFileWrite: "vibefield:screenshot:hand-file-write",
       handFileKept: "vibefield:screenshot:hand-file-kept",
       rendererReplace: "vibefield:shell:renderer-replace",
+      browserCache: "vibefield:browser:http-cache",
       browserDataClear: "vibefield:browser:clear-data",
       browserProfilesList: "vibefield:browser:profiles-list",
       browserProfileCreate: "vibefield:browser:profile-create",

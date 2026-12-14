@@ -78,6 +78,8 @@ async function families(root: string): Promise<Family[]> {
   }
   const result: Family[] = [];
   for (const [id, files] of groups) {
+    if (!files.includes(id + ".loro"))
+      throw new Error("Missing current app-data snapshot. Repair before migration.");
     const hash = createHash("sha256");
     let snapshot: Snapshot | undefined;
     for (const name of files) {

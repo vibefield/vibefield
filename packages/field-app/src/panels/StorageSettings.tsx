@@ -180,7 +180,8 @@ export function StorageSettingsView({
           />
           <p className={labelCls}>
             Only files in this user’s {usage.vault === undefined ? "profile" : "profile and vault"}{" "}
-            are included. Shared files can take up less space than their sizes suggest.
+            are included. Changes use comparable scans from the last 30 days on this computer.
+            Shared files can take up less space than their sizes suggest.
           </p>
         </>
       )}
@@ -200,7 +201,7 @@ export function StorageSettingsView({
   );
 }
 
-/** The daemon owns the scan and compares only measurements from this run.
+/** The daemon compares complete local measurements across restarts.
  * The page asks on entry and on deliberate refresh. No polling. */
 export function StorageSettings(props: Review): ReactElement {
   const client = useFielddClient();

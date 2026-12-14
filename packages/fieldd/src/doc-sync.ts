@@ -244,6 +244,7 @@ export interface DocSyncOptions {
 
 /** DS-5 — a CHUNKed record being put back together. */
 interface Reassembly {
+  registration: symbol | undefined;
   /** DS-5c — whose, and for which document: the fair bound counts both. */
   peer: string;
   docId: string;
@@ -326,6 +327,9 @@ export class DocSyncService {
   /** Per-doc serialisation: opening a lane is async and a commit is not, so
    * without this a burst of saves races several opens for one peer. */
   readonly #work = new Map<string, Promise<void>>();
+  // Work is serialized per document. Keep one token per executing system
+  // job so that every transport boundary verifies its original registration.
+  readonly #executing = new Map<string, symbol>();
   /** The C6-4 fact base — docs appear here when sync first touches them, and
    * a doc with no entry has NO status: with nothing attempted and nothing
    * heard, silence is the only claim fieldd can stand behind. */
@@ -336,7 +340,7 @@ export class DocSyncService {
   #livenessOff: (() => void) | null = null;
   /** DS-5 — `${docId}\u0000${peer}` pairs that spoke VERSION: their HAVE is
    * ignored and their commits go out as Loro updates. */
-  readonly #versionPeers = new Set<string>();
+  readonly #versionPeers = new Map<string, symbol | undefined>();
   /** DS-5 — `${peer}\u0000${transfer}` → a chunked record being reassembled. */
   readonly #transfers = new Map<string, Reassembly>();
   readonly #maxRecordBytes: number;
@@ -568,7 +572,7 @@ export class DocSyncService {
       ...this.#docs.list().map((entry) => entry.docId),
       ...this.#docs.systemDocIds(),
     ]);
-    for (const key of [...this.#versionPeers]) {
+    for (const key of this.#versionPeers.keys()) {
       const split = key.indexOf("\u0000");
       if (!present.has(key.slice(split + 1)) || !docs.has(key.slice(0, split))) {
         this.#versionPeers.delete(key);
@@ -917,9 +921,19 @@ export class DocSyncService {
     // them concurrently means an update reads the journal before the checkpoint
     // it depends on has finished landing, and gets declined for a state that
     // was about to be true. Arrival order is the only order there is.
-    this.#bytes.onLane(lane.laneId, (record) =>
-      this.#enqueue(docId, () => this.#receive(docId, record, lane.peer)),
-    );
+    // A lane may precede first discovery of an app in the account index.
+    // Once bound to a host, it cannot carry frames into a replacement host.
+    let registration = this.#docs.systemRegistration(docId);
+    this.#bytes.onLane(lane.laneId, (record) => {
+      const current = this.#docs.systemRegistration(docId);
+      if (current === null || (registration !== undefined && current !== registration)) {
+        this.#forget(lane.laneId);
+        void this.#control.close(lane.laneId).catch(() => undefined);
+        return;
+      }
+      registration = current;
+      this.#enqueue(docId, () => this.#receive(docId, record, lane.peer));
+    });
     this.#logger.info("fieldd.doc_sync.lane_claimed", "An inbound doc-sync lane was claimed", {
       laneId: lane.laneId,
       docId,
@@ -951,6 +965,7 @@ export class DocSyncService {
     // already claimed and its handler already registered. Refusing here — ahead
     // of the decode, so a HAVE gets the same answer as a record — is what makes
     // "keep this local" take effect on the doc rather than on the next lane.
+    if (!this.#current(docId, peer)) return;
     if (this.#isLocal(docId)) {
       this.#declineLocalOnly(docId, peer);
       this.#logger.info(
@@ -1004,7 +1019,7 @@ export class DocSyncService {
    * doc — the VERSION's answer was exact, and answering the HAVE too would
    * send the same content twice. */
   #onHave(docId: string, peer: string, frame: DocSyncFrame): void {
-    if (this.#versionPeers.has(pairKey(docId, peer))) return;
+    if (this.#speaksVersion(docId, peer)) return;
     const meta = DocSyncMeta.safeParse(frame.meta);
     if (!meta.success) {
       this.#logger.warn("fieldd.doc_sync.have_undecodable", "A peer's HAVE could not be read", {
@@ -1059,8 +1074,8 @@ export class DocSyncService {
     const ours = await this.#docs.hostVersion(docId);
     // Opaque custody (or a doc unknown here): no version to answer by. The pair
     // stays unmarked, so the HAVE behind this VERSION is answered as ever.
-    if (ours === null) return;
-    this.#versionPeers.add(pairKey(docId, peer));
+    if (ours === null || !this.#current(docId, peer)) return;
+    this.#versionPeers.set(pairKey(docId, peer), this.#executing.get(docId));
     if (ours.baseEpoch > meta.baseEpoch) {
       // DS-5d — S4: the peer holds an OLDER epoch. Never a delta across the
       // compaction — it is answered with this desktop's base and the records
@@ -1192,6 +1207,7 @@ export class DocSyncService {
       held = {
         peer,
         docId,
+        registration: this.#executing.get(docId),
         count,
         byteLength,
         parts: new Array(count),
@@ -1201,7 +1217,12 @@ export class DocSyncService {
       };
       this.#transfers.set(key, held);
     }
-    if (held.count !== count || held.byteLength !== byteLength) {
+    if (
+      held.docId !== docId ||
+      held.registration !== this.#executing.get(docId) ||
+      held.count !== count ||
+      held.byteLength !== byteLength
+    ) {
       refuse("inconsistent");
       return;
     }
@@ -1253,6 +1274,7 @@ export class DocSyncService {
     const incoming = contentIdOf(decoded.payload);
     try {
       const outcome = await this.#docs.applyRemoteRecord(docId, decoded);
+      if (!this.#current(docId, peer)) return;
       if (outcome.applied) {
         facts.expected.delete(incoming);
         if (decoded.kind === DOC_SYNC_RECORD.SNAPSHOT) facts.expectCheckpoint = false;
@@ -1280,6 +1302,9 @@ export class DocSyncService {
       if (outcome.reason === "pending") {
         facts.pendingBase = true;
         this.#touch(facts);
+        // A durable owner can decline a tail without retaining it in memory.
+        // Request the complete missing span from the last committed vector.
+        if (this.#docs.isSystemDoc(docId)) this.#greetAgain(docId, peer);
         return;
       }
       // "would-clobber" means we are not ready for this record — no checkpoint
@@ -1396,7 +1421,9 @@ export class DocSyncService {
   async #settleAwaiting(docId: string, facts: DocSyncFacts): Promise<void> {
     if (facts.awaiting.size === 0) return;
     for (const [peer, version] of [...facts.awaiting]) {
-      if (await this.#docs.hostCovers(docId, version.encode())) facts.awaiting.delete(peer);
+      const covered = await this.#docs.hostCovers(docId, version.encode());
+      if (!this.#current(docId, peer)) return;
+      if (covered) facts.awaiting.delete(peer);
     }
   }
 
@@ -1482,11 +1509,37 @@ export class DocSyncService {
 
   // ---- outbound ----
 
+  #current(docId: string, peer: string): boolean {
+    const registration = this.#executing.get(docId);
+    if (!this.#started || registration !== this.#docs.systemRegistration(docId)) return false;
+    return (
+      registration === undefined ||
+      (this.#isSelfPeer?.(peer) !== false && this.#isDocHost?.(peer) !== false)
+    );
+  }
+
+  #speaksVersion(docId: string, peer: string): boolean {
+    const key = pairKey(docId, peer);
+    return (
+      this.#versionPeers.has(key) && this.#versionPeers.get(key) === this.#executing.get(docId)
+    );
+  }
+
   #enqueue(docId: string, job: () => Promise<void>): void {
+    const registration = this.#docs.systemRegistration(docId);
+    if (registration === null) return;
     const prior = this.#work.get(docId) ?? Promise.resolve();
     const next = prior
       .catch(() => {})
-      .then(job)
+      .then(async () => {
+        if (!this.#started || registration !== this.#docs.systemRegistration(docId)) return;
+        if (registration !== undefined) this.#executing.set(docId, registration);
+        try {
+          await job();
+        } finally {
+          this.#executing.delete(docId);
+        }
+      })
       .catch((error) => {
         this.#logger.error(
           "fieldd.doc_sync.broadcast_failed",
@@ -1522,8 +1575,8 @@ export class DocSyncService {
       // will carry this commit along with anything else it lacks. Sending it
       // again here would be a duplicate — free, since the protocol is
       // idempotent, but noise on the wire for no gain.
-      if (lane === null || lane.created) continue;
-      if (this.#versionPeers.has(pairKey(commit.docId, peer))) {
+      if (lane === null || lane.created || !this.#current(commit.docId, peer)) continue;
+      if (this.#speaksVersion(commit.docId, peer)) {
         // DS-5 — a peer that speaks VERSION gets Loro updates only: an update
         // commit as it is, a checkpoint as the DELTA it added to the host (an
         // edit ICE folded into a checkpoint reaches a desktop holding content
@@ -1549,7 +1602,7 @@ export class DocSyncService {
       // A SYSTEM document travels only to a peer that spoke VERSION for it: a
       // pre-DS-5 desktop knows no such document and would stand a phantom
       // `unknown-doc` decline in its sync rows for every settings edit here.
-      if (this.#docs.isSystemDoc(commit.docId)) continue;
+      if (this.#executing.has(commit.docId)) continue;
       await this.#send(
         lane.laneId,
         peer,
@@ -1574,7 +1627,7 @@ export class DocSyncService {
     // byte on the wire for this doc (commit fan-out, HAVE answers, the return
     // lane a claim opens, the peer-returns re-greet) comes through here, so one
     // refusal starves all of them and no caller has to remember the rule.
-    if (this.#isLocal(docId)) return null;
+    if (!this.#current(docId, peer) || this.#isLocal(docId)) return null;
     const existing = this.#outbound.get(docId)?.get(peer);
     if (existing !== undefined) return { laneId: existing, created: false };
     const laneId = await this.#openLane(docId, peer);
@@ -1587,6 +1640,7 @@ export class DocSyncService {
    * sends its own HAVE on its own return lane, which is how we learn what IT
    * lacks. Symmetric, two messages, no request/response pairing. */
   async #greet(docId: string, laneId: number, peer: string): Promise<void> {
+    if (!this.#current(docId, peer)) return;
     const version = await this.#docs.hostVersion(docId);
     const digest = await this.#docs.syncDigest(docId);
     if (version === null && digest === null) return;
@@ -1607,6 +1661,7 @@ export class DocSyncService {
           version.version,
         );
         await this.#roomFor(frame.byteLength);
+        if (!this.#current(docId, peer)) return;
         this.#bytes.send(laneId, frame);
       }
       if (digest !== null) {
@@ -1615,6 +1670,7 @@ export class DocSyncService {
           records: digest.records,
         });
         await this.#roomFor(frame.byteLength);
+        if (!this.#current(docId, peer)) return;
         this.#bytes.send(laneId, frame);
       }
       const facts = this.#factsFor(docId);
@@ -1658,6 +1714,10 @@ export class DocSyncService {
       this.#touch(facts);
       return null;
     }
+    if (!this.#current(docId, peer)) {
+      void this.#control.close(laneId).catch(() => undefined);
+      return null;
+    }
     let byPeer = this.#outbound.get(docId);
     if (byPeer === undefined) {
       byPeer = new Map();
@@ -1690,6 +1750,7 @@ export class DocSyncService {
     meta: { baseEpoch: number; engineSchema: number | null; savedAt: number; rebootstrap?: true },
     payload: Uint8Array,
   ): Promise<void> {
+    if (!this.#current(docId, peer)) return;
     const record = encodeDocSyncRecord(kind, meta, payload);
     if (record.byteLength > this.#maxRecordBytes) {
       await this.#sendChunked(docId, peer, record);
@@ -1699,6 +1760,7 @@ export class DocSyncService {
       // DS-5c — room first: MeshLaneLink refuses a send once more than its
       // watermark is queued, and a refused send forgets its lane.
       await this.#roomFor(record.byteLength);
+      if (!this.#current(docId, peer)) return;
       this.#bytes.send(laneId, record);
       const facts = this.#factsFor(docId);
       this.#exchanged(facts, peer);
@@ -1755,6 +1817,7 @@ export class DocSyncService {
       const chunks = chunkDocSyncRecord(record, transfer, this.#chunkBytes);
       for (const chunk of chunks) {
         await this.#paced();
+        if (!this.#current(docId, peer)) return;
         this.#bytes.send(laneId, chunk);
       }
       await this.#bytes.flush?.(laneId);

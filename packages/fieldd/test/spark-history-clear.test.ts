@@ -1,4 +1,4 @@
-import {
+import fs, {
   existsSync,
   mkdirSync,
   readdirSync,
@@ -7,6 +7,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -18,7 +19,7 @@ import {
   type SparkRecord,
   type StoreSessionRow,
 } from "@vibefield/contracts";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { HistoryBulks } from "../src/history-bulks";
 import type {
   BulkDef,
@@ -74,6 +75,7 @@ const row = (session: string, cwd: string | null): StoreSessionRow => ({
 });
 
 interface Setup {
+  enrollment?: () => string;
   /** the sparks store's name in the record, or none yet */
   store?: string | null;
   listed?: StoreSessionRow[];
@@ -387,6 +389,9 @@ function env(setup: Setup = {}) {
   // runs as `over` says, where it says)
   const bulksOver = (over: Partial<LiveRunsPort> = {}) =>
     new HistoryBulks({
+      ...(setup.enrollment && {
+        managed: { enrollment: setup.enrollment, checkStorage: () => {} },
+      }),
       record,
       client,
       census: async () => [],
@@ -503,6 +508,27 @@ const refusedWith = async (work: Promise<unknown>) => {
 };
 
 describe("clearing spark history (S16 item 8)", () => {
+  it("requires a fresh confirmation if a wake changes enrollment before the stop", async () => {
+    let revision = "first";
+    const e = env({ enrollment: () => revision, live: ["wake"] });
+    const { clearToken } = await e.bulks.sparks();
+    e.hooks.wakes = () => [
+      Promise.resolve().then(() => {
+        revision = "second";
+      }),
+    ];
+    expect(await refusedWith(e.clearer.clear(clearToken))).toEqual({
+      kind: "PRECONDITION_FAILED",
+      retryable: false,
+      details: { reason: "stale-confirmation" },
+    });
+    expect(e.log).not.toContain("stopIn sparks");
+    expect(e.writes).toEqual([]);
+    const next = await e.bulks.sparks();
+    await e.clearer.clear(next.clearToken);
+    expect(e.log).toContain("stopIn sparks");
+  });
+
   // Changed in the open (HR-V4, 2026-11-27): the sparks' own half (each spark's lines moved aside,
   // then its record) runs as soon as the tombs are durable, before the record changes, so no spark keeps the session
   // a committed clear tombstoned while its publish is refused or never reached; the aside lines go once published.
@@ -986,11 +1012,23 @@ describe("clearing spark history (S16 item 8)", () => {
   it("lines it could not move aside, the record published all the same: answered clearing, every spark's session dropped; the next clear moves what was left", async () => {
     const e = env();
     const vela = join(e.filesDir, e.vela.id);
-    const restore = restrictDirectory(vela, 0o555);
+    // Inject the exact failure. A permission change is not a reliable
+    // way to block directory creation for every Windows test token.
+    const original = fs.mkdirSync;
+    const create = vi.spyOn(fs, "mkdirSync").mockImplementation(((
+      path: Parameters<typeof mkdirSync>[0],
+      options?: Parameters<typeof mkdirSync>[1],
+    ) => {
+      if (typeof path === "string" && path.startsWith(join(vela, ".cleared-")))
+        throw Object.assign(new Error("EACCES"), { code: "EACCES" });
+      return original(path, options);
+    }) as typeof mkdirSync);
     try {
+      syncBuiltinESMExports();
       expect(await refusedWith(e.clearer.clear())).toEqual(CLEARING);
     } finally {
-      restore();
+      create.mockRestore();
+      syncBuiltinESMExports();
     }
     expect(e.log.filter((line) => /^(clear|apply)/.test(line))).toEqual(["clear sparks", "apply"]);
     for (const spark of [e.vela, e.orion]) {

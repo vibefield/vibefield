@@ -31,7 +31,11 @@ import "./sparks-settings.css";
 export type SparksReading =
   | { readonly kind: "looking" }
   | { readonly kind: "unread" }
-  | { readonly kind: "read"; readonly page: SparksPageModel };
+  | {
+      readonly kind: "read";
+      readonly page: SparksPageModel;
+      readonly clearToken?: string | undefined;
+    };
 
 function SparkRow({ row }: { row: SparkHistoryRowModel }): ReactElement {
   return (
@@ -167,6 +171,7 @@ async function readSparks(
 export function SparksSettings(): ReactElement {
   const client = useFielddClient();
   const [reading, setReading] = useState<SparksReading>({ kind: "looking" });
+  const reviewed = useRef<string | undefined>(undefined);
   const [unfolded, setUnfolded] = useState(false);
   const [asking, setAsking] = useState(false);
   const [clearing, setClearing] = useState(false);
@@ -189,7 +194,11 @@ export function SparksSettings(): ReactElement {
       ({ history, sparks }) => {
         if (!mounted.current || mine < applied.current) return;
         applied.current = mine;
-        setReading({ kind: "read", page: sparksPageOf(history, sparks, Date.now()) });
+        setReading({
+          kind: "read",
+          page: sparksPageOf(history, sparks, Date.now()),
+          clearToken: history.clearToken,
+        });
         if (
           finishing.current !== null &&
           mine >= finishing.current &&
@@ -226,7 +235,8 @@ export function SparksSettings(): ReactElement {
   const clear = (): void => {
     setClearing(true);
     setError(null);
-    client.request("compose.sparks.history.clear", {}).then(
+    const proof = reviewed.current === undefined ? {} : { clearToken: reviewed.current };
+    client.request("compose.sparks.history.clear", proof).then(
       () => {
         if (!mounted.current) return;
         setClearing(false);
@@ -260,6 +270,7 @@ export function SparksSettings(): ReactElement {
         error={error}
         onUnfold={() => setUnfolded(true)}
         onAsk={() => {
+          reviewed.current = reading.kind === "read" ? reading.clearToken : undefined;
           setError(null);
           setAsking(true);
         }}

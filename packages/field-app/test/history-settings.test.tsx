@@ -504,6 +504,50 @@ describe("Settings → History, the page", () => {
     expect(client.request).not.toHaveBeenCalledWith("index.bulks.clear", { bulk: "sparks" });
   });
 
+  it.each(["one", "all"])(
+    "keeps the reviewed %s clear token across a background refresh",
+    async (scope) => {
+      vi.useFakeTimers();
+      try {
+        const first = "a".repeat(64);
+        let token = first;
+        const read = vi.fn(() => ({
+          ...BULKS,
+          vaultSpace: null,
+          clearAllToken: scope === "all" ? token : undefined,
+          bulks: BULKS.bulks.map((row) =>
+            row.id === "ran:claude-code" && scope === "one" ? { ...row, clearToken: token } : row,
+          ),
+        }));
+        const client = fieldd({
+          bulks: read,
+          clear: () => {
+            throw { kind: "PRECONDITION_FAILED", details: { reason: "stale-confirmation" } };
+          },
+        });
+        await mountPage(client);
+        await act(async () =>
+          scope === "one" ? buttons("Clear…")[0]?.click() : button("Clear all of History…").click(),
+        );
+        token = "b".repeat(64);
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(5_000);
+        });
+        expect(read.mock.calls.length).toBeGreaterThan(1);
+        await act(async () => button(scope === "one" ? "Clear" : "Clear History").click());
+        if (scope === "one")
+          expect(client.request).toHaveBeenCalledWith("index.bulks.clear", {
+            bulk: "ran:claude-code",
+            clearToken: first,
+          });
+        else expect(client.request).toHaveBeenCalledWith("index.clear", { clearToken: first });
+        expect(text()).toContain("History changed. Review it again before clearing.");
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it("a clear refused says why under its section, never fieldd's words", async () => {
     await mountPage(
       fieldd({

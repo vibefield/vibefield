@@ -8,7 +8,7 @@ import { type MigrationSource, scanMigration } from "./migration-copy";
 import { closedHistory } from "./migration-history";
 import { directory, entries, exists, optionalJson, readSafe, sha256 } from "./migration-io";
 import { verifyLegacyIntents, verifyReleases } from "./migration-publish";
-import { type DatasetPaths, inside, Vault } from "./storage";
+import { assertUnmanagedDestination, type DatasetPaths, inside, Vault } from "./storage";
 
 export interface MigrationOptions {
   rosettadBin?: string;
@@ -138,6 +138,7 @@ async function inspect(
   paths(profile, destination);
   const root = await directory(profile);
   const parent = await directory(dirname(destination));
+  assertUnmanagedDestination(destination);
   if (await exists(destination)) throw new Error("The migration destination must not exist");
   await offline(profile, token);
   const input = await owners(profile, options);

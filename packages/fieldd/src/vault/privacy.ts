@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import type { BigIntStats } from "node:fs";
 import { type FileHandle, lstat, mkdir, open, readdir, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
@@ -46,6 +46,29 @@ function unixPermissions(info: BigIntStats, dir: boolean) {
     throw new Error("Private storage requires owner-only permissions");
 }
 
+/** Recheck a mounted root at attach, including a private directory that has
+ * since gained an ACL. Keep the full macOS inspection off the hot write path. */
+export function assertRootPermissions(path: string, info: BigIntStats, attach: boolean) {
+  if (windows) {
+    if (attach) assertPrivateWindowsAcl(path, true);
+    return;
+  }
+  unixPermissions(info, true);
+  if (attach && process.platform === "darwin") {
+    const stdout = execFileSync("/bin/ls", ["-lbde", path], {
+      env: { LC_ALL: "C" },
+      encoding: "utf8",
+      timeout: 10000,
+    });
+    checkMacAcl(stdout);
+  }
+}
+
+function checkMacAcl(stdout: string) {
+  if (stdout.trimEnd().split("\n").length !== 1 || !stdout.trim())
+    throw new Error("Private storage cannot have an extended ACL");
+}
+
 /** Inspect the same object and parent on both sides of the permission check.
  * Never repair an existing ACL to make an untrusted path pass. */
 async function validate(path: string, parent: BigIntStats, before: BigIntStats) {
@@ -61,8 +84,7 @@ async function validate(path: string, parent: BigIntStats, before: BigIntStats) 
         env: { LC_ALL: "C" },
         timeout: 10000,
       });
-      if (stdout.trimEnd().split("\n").length !== 1 || !stdout.trim())
-        throw new Error("Private storage cannot have an extended ACL");
+      checkMacAcl(stdout);
     }
   }
   sameObject(parent, await canonical(dirname(path), true));

@@ -17,10 +17,9 @@ import {
 } from "node:fs";
 import { lstat, opendir, statfs } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { assertPrivateWindowsAcl } from "../windows-record-acl";
-import { directory, readSafe } from "./migration-io";
+import { directory, fingerprint, readSafe } from "./migration-io";
 import { copyClosedVault } from "./move";
-import { makePrivateRoot } from "./privacy";
+import { assertRootPermissions, makePrivateRoot } from "./privacy";
 
 export interface Dataset {
   id: string;
@@ -43,6 +42,8 @@ type Binding = {
   inode: string;
   datasets: Dataset[];
   indexed: boolean;
+  /** Local identities, regenerated at a move or recovery, never archived. */
+  directories?: Record<string, string>;
 };
 type MoveProof = { digest: string; bytes: number; inode: string };
 const marker = "vault.json";
@@ -66,11 +67,37 @@ export function inside(parent: string, path: string) {
   return rest !== ".." && !rest.startsWith(".." + sep) && !isAbsolute(rest);
 }
 
+/** A second vault or transfer inside another owner's scratch or durable tree
+ * could be served, swept or migrated by that owner. Check canonical ancestors
+ * for management markers without scanning their contents. */
+export function assertUnmanagedDestination(path: string) {
+  let parent = dirname(path);
+  for (;;) {
+    const present = (name: string) => lstatSync(join(parent, name), { throwIfNoEntry: false });
+    if (
+      present(bindingName) ||
+      present(requiredName) ||
+      present("storage-recovery.v1.json") ||
+      (present(marker) && present("datasets"))
+    )
+      throw new Error("Choose a destination outside existing vaults and managed profiles");
+    const next = dirname(parent);
+    if (next === parent) return;
+    parent = next;
+  }
+}
+
 function verifyDirectory(path: string) {
   const s = lstatSync(path, { bigint: true });
   if (!s.isDirectory() || realpathSync(path) !== path)
     throw new Error("Vault directory was replaced");
   return s;
+}
+
+function controlStamp(path: string) {
+  const s = lstatSync(path, { bigint: true });
+  if (!s.isFile() || s.nlink !== 1n || !s.ino) throw new Error("Unexpected vault metadata link");
+  return fingerprint(s) + ":" + s.mtimeNs;
 }
 
 function read(path: string) {
@@ -121,6 +148,11 @@ function validate(b: Binding) {
     resolve(b.root) !== b.root ||
     !uuid.test(b.id) ||
     !Array.isArray(b.datasets) ||
+    (b.directories !== undefined &&
+      (!b.directories ||
+        typeof b.directories !== "object" ||
+        Array.isArray(b.directories) ||
+        Object.keys(b.directories).length !== b.datasets.length)) ||
     typeof b.indexed !== "boolean"
   )
     throw new Error("Unknown vault binding");
@@ -144,15 +176,19 @@ function validate(b: Binding) {
 }
 function checkRoot(b: Binding) {
   const s = verifyDirectory(b.root);
+  assertRootPermissions(b.root, s, false);
   const m = read(join(b.root, marker));
   if (s.ino.toString() !== b.inode || m.id !== b.id || m.version !== 1 || m.recovery !== b.recovery)
     throw new Error("Wrong vault attached");
-  verifyDirectory(join(b.root, "datasets"));
+  if (verifyDirectory(join(b.root, "datasets")).dev !== s.dev)
+    throw new Error("Unexpected nested vault mount");
   return s;
 }
 function createDataset(b: Binding, kind: string, subject: string): Dataset {
   const d = { kind, subject: datasetKey(kind, subject), format: 1, id: randomUUID() };
-  validate({ ...b, datasets: [...b.datasets, d] });
+  // The new directory identity is known only after all four directories exist.
+  const { directories: _directories, ...prior } = b;
+  validate({ ...prior, datasets: [...b.datasets, d] });
   const root = join(b.root, "datasets", d.id);
   mkdirSync(root, { mode: 0o700 });
   for (const name of ["data", "derived", "work"]) mkdirSync(join(root, name), { mode: 0o700 });
@@ -182,21 +218,30 @@ export class Vault {
   private readonly dev: bigint;
   private readonly lock: string;
   private held = true;
+  private moving = false;
+  private bindingStamp: string;
+  private readonly requiredStamp: string | undefined;
+  private readonly handles = new Map<string, DatasetPaths>();
   private reserved = 0;
   private constructor(
     private readonly profile: string,
     private readonly binding: Binding,
   ) {
     validate(binding);
-    this.dev = checkRoot(binding).dev;
-    if (process.platform === "win32") assertPrivateWindowsAcl(binding.root, true);
+    const root = checkRoot(binding);
+    this.dev = root.dev;
+    assertRootPermissions(binding.root, root, true);
+    this.bindingStamp = controlStamp(join(profile, bindingName));
+    this.requiredStamp = requiresVault(profile)
+      ? controlStamp(join(profile, requiredName))
+      : undefined;
     this.lock = join(binding.root, "LOCK");
     // A stale file is a recovery case. A PID alone never authorizes lock theft.
     persist(this.lock, { token: this.token, pid: process.pid }, true);
     try {
       if (JSON.stringify(read(join(profile, bindingName))) !== JSON.stringify(binding))
         throw new Error("Binding changed during attachment");
-      for (const dataset of binding.datasets) this.paths(dataset).check();
+      for (const dataset of binding.datasets) this.paths(dataset);
     } catch (error) {
       this.close();
       throw error;
@@ -217,6 +262,7 @@ export class Vault {
       recovery: receipt.snapshot,
       root,
       inode: verifyDirectory(root).ino.toString(),
+      directories: captureDirectories(root, catalog.datasets),
     };
     validate(binding);
     checkRoot(binding);
@@ -287,6 +333,7 @@ export class Vault {
       existsSync(join(profile, bindingName))
     )
       throw new Error("Vault already bound or overlaps profile");
+    assertUnmanagedDestination(root);
     await makePrivateRoot(root);
     mkdirSync(join(root, "datasets"), { mode: 0o700 });
     const b: Binding = {
@@ -299,13 +346,14 @@ export class Vault {
     };
     persist(join(root, marker), { id: b.id, version: 1 }, true);
     for (const { kind, subject } of datasets) b.datasets.push(createDataset(b, kind, subject));
-    await prepare(
-      b.datasets.map((d) =>
-        pathsFor(b, d, () => {
-          checkRoot(b);
-        }),
-      ),
+    b.directories = captureDirectories(root, b.datasets);
+    const prepared = b.datasets.map((d) =>
+      pathsFor(b, d, () => {
+        checkRoot(b);
+      }),
     );
+    await prepare(prepared);
+    for (const handle of prepared) handle.check();
     checkRoot(b);
     syncParent(root);
     // Publish only after every owner has finished provisioning its paths.
@@ -328,7 +376,7 @@ export class Vault {
   get root() {
     return this.binding.root;
   }
-  check() {
+  private checkLock() {
     if (
       !this.held ||
       checkRoot(this.binding).dev !== this.dev ||
@@ -336,18 +384,50 @@ export class Vault {
     )
       throw new Error("Vault unavailable or attachment expired");
   }
+  private checkControl() {
+    if (
+      controlStamp(join(this.profile, bindingName)) !== this.bindingStamp ||
+      (this.requiredStamp === undefined
+        ? requiresVault(this.profile)
+        : controlStamp(join(this.profile, requiredName)) !== this.requiredStamp)
+    )
+      throw new Error("Vault binding changed during attachment");
+  }
+  private checkAttachment() {
+    this.checkLock();
+    this.checkControl();
+  }
+  check() {
+    if (this.moving) throw new Error("Vault move in progress");
+    this.checkAttachment();
+  }
   private paths(d: Dataset) {
-    return pathsFor(this.binding, d, () => this.check());
+    const existing = this.handles.get(d.id);
+    if (existing) {
+      existing.check();
+      return existing;
+    }
+    const handle = pathsFor(this.binding, d, () => this.check());
+    this.handles.set(d.id, handle);
+    return handle;
   }
   dataset(kind: string, subject: string, create = false) {
     this.check();
     const key = datasetKey(kind, subject);
     let d = this.binding.datasets.find((v) => v.kind === kind && v.subject === key);
     if (!d && create) {
+      const prior =
+        this.binding.directories ?? captureDirectories(this.root, this.binding.datasets);
+      if (!this.binding.directories) for (const handle of this.handles.values()) handle.check();
       d = createDataset(this.binding, kind, subject);
       const next = [...this.binding.datasets, d];
-      persist(join(this.profile, bindingName), { ...this.binding, datasets: next });
+      const directories = { ...prior, [d.id]: directoryIdentity(this.root, d.id, this.dev) };
+      this.check();
+      const path = join(this.profile, bindingName);
+      persist(path, { ...this.binding, datasets: next, directories });
+      this.bindingStamp = controlStamp(path);
       this.binding.datasets = next;
+      this.binding.directories = directories;
     }
     if (d?.format !== 1) throw new Error("Dataset missing or unsupported");
     return this.paths(d);
@@ -367,6 +447,7 @@ export class Vault {
       lock.token !== this.token
     )
       throw new Error("Vault attachment changed");
+    this.checkControl();
     return volume;
   }
   space() {
@@ -412,6 +493,9 @@ export class Vault {
    * multiple names are copied once. A same-volume move offers no disk relief. */
   async planMove(destination: string) {
     this.check();
+    return this.estimateMove(destination);
+  }
+  private async estimateMove(destination: string) {
     if (
       !isAbsolute(destination) ||
       resolve(destination) !== destination ||
@@ -423,6 +507,7 @@ export class Vault {
     )
       throw new Error("Choose a separate, canonical destination for an idle vault");
     const parent = verifyDirectory(dirname(destination));
+    assertUnmanagedDestination(destination);
     if (existsSync(destination)) throw new Error("A move requires a fresh destination");
     const drive = statfsSync(dirname(destination), { bigint: true });
     const control = statfsSync(this.profile, { bigint: true });
@@ -436,7 +521,7 @@ export class Vault {
     const free = drive.bsize * drive.bavail;
     const profileFree = control.bsize * control.bavail;
     const profileShares = parent.dev === verifyDirectory(this.profile).dev;
-    this.check();
+    this.checkAttachment();
     return {
       sameVolume: parent.dev === this.dev,
       uniqueBytes: unique,
@@ -456,8 +541,22 @@ export class Vault {
     this.check();
     if (!isAbsolute(destination) || this.reserved !== 0)
       throw new Error("A move requires an idle vault and an absolute path");
+    for (const handle of this.handles.values()) handle.check();
+    // Stop admissions before the first asynchronous walk, including lazy
+    // provisioning, concurrent moves and reservations released before commit.
+    this.moving = true;
+    try {
+      return await this.relocate(destination, verify);
+    } finally {
+      this.moving = false;
+    }
+  }
+  private async relocate(
+    destination: string,
+    verify?: (staged: string) => Promise<{ original: MoveProof; replacement: MoveProof }>,
+  ) {
     const next = resolve(destination);
-    if (!(await this.planMove(destination)).enoughSpace)
+    if (!(await this.estimateMove(destination)).enoughSpace)
       throw new Error("Insufficient free space for a verified move");
     verifyDirectory(dirname(next));
     if (
@@ -474,17 +573,27 @@ export class Vault {
       { operation, source: this.root, destination: next, id: this.binding.id, phase: "copying" },
       true,
     );
+    assertUnmanagedDestination(next);
     await makePrivateRoot(next);
-    await copyClosedVault(this.root, next, () => this.check());
+    const target = verifyDirectory(next);
+    await copyClosedVault(this.root, next, () => this.checkAttachment());
     syncParent(next);
+    const binding = {
+      ...this.binding,
+      root: next,
+      inode: target.ino.toString(),
+      directories: captureDirectories(next, this.binding.datasets),
+    };
     const proof = await verify?.(next);
-    const binding = { ...this.binding, root: next, inode: verifyDirectory(next).ino.toString() };
-    checkRoot(binding);
+    const ready = checkRoot(binding);
+    if (ready.dev !== target.dev) throw new Error("Destination mount changed");
+    assertUnmanagedDestination(next);
+    assertRootPermissions(next, ready, true);
     for (const d of binding.datasets)
       pathsFor(binding, d, () => {
         checkRoot(binding);
       });
-    this.check();
+    this.checkAttachment();
     if (
       this.reserved !== 0 ||
       JSON.stringify(read(join(this.profile, bindingName))) !== JSON.stringify(this.binding)
@@ -498,8 +607,9 @@ export class Vault {
       id: this.binding.id,
       phase: "verified",
     });
+    this.checkAttachment();
     persist(join(this.profile, bindingName), binding);
-    this.close();
+    this.releaseLock();
     persist(intent, {
       operation,
       ...proof,
@@ -512,7 +622,13 @@ export class Vault {
   }
   close() {
     if (!this.held) return;
-    this.check();
+    if (this.moving) throw new Error("Vault move in progress");
+    this.releaseLock();
+  }
+  private releaseLock() {
+    // A move intentionally replaces the binding before releasing the old
+    // lock. Only verify that this exact lock and vault are still ours.
+    this.checkLock();
     if (this.reserved !== 0) throw new Error("Vault still has outstanding reservations");
     rmSync(this.lock);
     this.held = false;
@@ -520,14 +636,35 @@ export class Vault {
   }
 }
 
+function directoryIdentity(root: string, id: string, device: bigint) {
+  const dir = join(root, "datasets", id);
+  return [dir, join(dir, "data"), join(dir, "derived"), join(dir, "work")]
+    .map((path) => {
+      const s = verifyDirectory(path);
+      if (s.dev !== device || !s.ino) throw new Error("Unexpected vault directory identity");
+      return s.ino.toString();
+    })
+    .join(":");
+}
+
+function captureDirectories(root: string, datasets: Dataset[]) {
+  const device = verifyDirectory(root).dev;
+  return Object.fromEntries(datasets.map((d) => [d.id, directoryIdentity(root, d.id, device)]));
+}
+
 function pathsFor(b: Binding, d: Dataset, guard: () => void): DatasetPaths {
   const dir = join(b.root, "datasets", d.id);
   const data = join(dir, "data"),
     derived = join(dir, "derived"),
     work = join(dir, "work");
+  const device = verifyDirectory(b.root).dev;
+  // Older v1 catalogs lack stored identities. Still fence every live handle.
+  const expected =
+    b.directories === undefined ? directoryIdentity(b.root, d.id, device) : b.directories[d.id];
   function check() {
     guard();
-    for (const path of [dir, data, derived, work]) verifyDirectory(path);
+    if (directoryIdentity(b.root, d.id, device) !== expected)
+      throw new Error("Vault dataset directory was replaced");
     const descriptor = read(join(dir, "descriptor.json"));
     if (
       descriptor.id !== d.id ||

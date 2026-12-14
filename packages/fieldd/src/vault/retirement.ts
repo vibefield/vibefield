@@ -3,6 +3,7 @@ import { constants } from "node:fs";
 import { lstat, open, readdir, rmdir, statfs, unlink } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { directory, fingerprint, readSafe, sha256 } from "./migration-io";
+import { VaultLinks } from "./move";
 import { syncDirectory } from "./seal";
 import { inside, type Vault } from "./storage";
 
@@ -20,10 +21,9 @@ type Entry = {
 async function walk(root: string, list?: Entry[]) {
   const initial = await directory(root);
   const proof = createHash("sha256");
-  const seen = new Map<bigint, string>();
-  let remainingLinks = 0n;
+  const links = new VaultLinks();
   let bytes = 0;
-  async function visit(path: string, name: string, depth: number) {
+  async function visit(path: string, name: string, depth: number, owner: string) {
     if (depth > 128) throw changed();
     const info = await lstat(path, { bigint: true });
     if (info.dev !== initial.dev || info.ino === 0n) throw changed();
@@ -34,19 +34,19 @@ async function walk(root: string, list?: Entry[]) {
       for (const child of children) {
         if (!depth && child === "LOCK") continue;
         if (!depth && child !== "datasets" && child !== "vault.json") throw changed();
-        await visit(join(path, child), name ? `${name}/${child}` : child, depth + 1);
+        await visit(
+          join(path, child),
+          name ? `${name}/${child}` : child,
+          depth + 1,
+          depth === 1 ? child : owner,
+        );
       }
       if (fingerprint(await lstat(path, { bigint: true })) !== fingerprint(info)) throw changed();
     } else if (info.isFile()) {
-      const existing = seen.get(info.ino);
+      const existing = links.visit(info, owner, name);
       if (existing) {
-        remainingLinks--;
         proof.update(JSON.stringify(["link", name, existing]));
       } else {
-        if (info.nlink > 1n) {
-          remainingLinks += info.nlink - 1n;
-          seen.set(info.ino, name);
-        }
         const file = await open(
           path,
           constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
@@ -84,8 +84,8 @@ async function walk(root: string, list?: Entry[]) {
         mtime: info.mtimeNs,
       });
   }
-  await visit(root, "", 0);
-  if (remainingLinks !== 0n) throw new Error("Hard link leaves the vault");
+  await visit(root, "", 0, "");
+  links.complete();
   return { digest: proof.digest("hex"), bytes, inode: initial.ino.toString() };
 }
 

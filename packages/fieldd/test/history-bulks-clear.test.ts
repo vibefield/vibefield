@@ -493,6 +493,7 @@ function world(setup: Setup = {}) {
     ...(setup.logger !== undefined ? { logger: setup.logger } : {}),
   };
   return {
+    options,
     bulks: new HistoryBulks(options),
     log,
     marks,
@@ -542,6 +543,116 @@ const refusedWith = async (work: Promise<unknown>) => {
   const { kind, retryable, details } = error as RpcCallError;
   return { kind, retryable, details };
 };
+
+describe("managed History clear confirmations", () => {
+  const stale = {
+    kind: "PRECONDITION_FAILED",
+    retryable: false,
+    details: { reason: "stale-confirmation" },
+  };
+  const managed = (setup: Setup = {}) => {
+    const w = world(setup);
+    const state = { enrollment: "enrollment-1", attached: true };
+    const options = {
+      ...w.options,
+      managed: {
+        enrollment: () => state.enrollment,
+        checkStorage: () => {
+          if (!state.attached) throw new Error("vault detached");
+        },
+      },
+    };
+    return { ...w, state, options, legacy: w.bulks, bulks: new HistoryBulks(options) };
+  };
+
+  it("binds an opaque proof to the attached user, the reviewed scope and its generation", async () => {
+    const w = managed({ listed: { "profile-work": [row(CC, "w1", { root: WORK.root })] } });
+    const read = await w.bulks.list();
+    const work = read.bulks.find((item) => item.id === "profile:work")?.clearToken;
+    expect(work).toMatch(/^[a-f0-9]{64}$/);
+    expect(read.bulks.find((item) => item.id === "sparks")?.clearToken).toBeUndefined();
+    expect(read.clearAllToken).toBeTruthy();
+    expect(await refusedWith(w.bulks.clear("profile:work"))).toEqual(stale);
+    expect(await refusedWith(w.bulks.clear("out:codex", work))).toEqual(stale);
+    expect(await refusedWith(w.bulks.clearAll(work))).toEqual(stale);
+    expect(await refusedWith(w.legacy.clear("profile:work", work))).toEqual(stale);
+    expect(await refusedWith(new HistoryBulks(w.options).clear("profile:work", work))).toEqual(
+      stale,
+    );
+    expect(w.marks.tombs()).toHaveLength(0);
+    await w.bulks.clear("profile:work", work);
+    expect(w.marks.tombs().map((t) => t.session)).toEqual(["w1"]);
+    expect(w.model.record.stores.map((s) => s.name)).toEqual(
+      expect.arrayContaining(["profile-work-g2", HERE, "out-codex", "sparks"]),
+    );
+    expect(await refusedWith(w.bulks.clear("profile:work", work))).toEqual(stale);
+    expect(await refusedWith(w.bulks.clearAll(read.clearAllToken))).toEqual(stale);
+    expect(w.model.record.stores.map((s) => s.name)).toContain("profile-work-g2");
+  });
+
+  it.each(["attachment", "enrollment"])(
+    "refuses %s changes while a clear plans, before the first tomb",
+    async (change) => {
+      for (const all of [false, true]) {
+        let release = () => {};
+        const hold = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        const w = managed({ listed: { [HERE]: [row(CC, "r1")] }, hold });
+        const read = await w.bulks.list();
+        const token = read.bulks.find((item) => item.id === "ran:claude-code")?.clearToken;
+        const clearing = all
+          ? w.bulks.clearAll(read.clearAllToken)
+          : w.bulks.clear("ran:claude-code", token);
+        while (!w.log.some((call) => call.startsWith("storeSessions")))
+          await new Promise((r) => setImmediate(r));
+        if (change === "attachment") w.state.attached = false;
+        else w.state.enrollment = "enrollment-2";
+        release();
+        expect(await refusedWith(clearing)).toEqual(stale);
+        expect(w.marks.tombs()).toHaveLength(0);
+        expect(w.log.filter((call) => /^(clear|deleteStore|apply)/.test(call))).toEqual([]);
+      }
+    },
+  );
+
+  it("requires a new all confirmation for a newly retired store, and still excludes Sparks", async () => {
+    const w = managed();
+    const read = await w.bulks.list();
+    w.setExtra([retiredStore("profile-retired", 2)]);
+    expect(await refusedWith(w.bulks.clearAll(read.clearAllToken))).toEqual(stale);
+    expect(w.marks.tombs()).toHaveLength(0);
+    const { clearAllToken } = await w.bulks.list();
+    await w.bulks.clearAll(clearAllToken);
+    expect(w.log).toContain("deleteStore profile-retired");
+    expect(w.model.record.stores.map((s) => s.name)).toContain("sparks");
+    expect(w.marks.isMarked(CLAUDE, "s1")).toBe(true);
+  });
+
+  it("checks the Sparks proof before stopping runs and rechecks before touching conversations", async () => {
+    const w = managed();
+    const { clearToken } = await w.bulks.sparks();
+    const { clearAllToken } = await w.bulks.list();
+    expect(clearToken).toMatch(/^[a-f0-9]{64}$/);
+    let stopped = false;
+    let committed = false;
+    const clear = (token: string | undefined) =>
+      w.bulks.sparksClear(async (steps) => {
+        await steps.refuseUnready();
+        stopped = true;
+        w.state.attached = false;
+        return steps.commit(AT, () => {
+          committed = true;
+        });
+      }, token);
+    expect(await refusedWith(clear(clearAllToken))).toEqual(stale);
+    expect(stopped).toBe(false);
+    expect(await refusedWith(clear(clearToken))).toEqual(stale);
+    expect(stopped).toBe(true);
+    expect(committed).toBe(false);
+    expect(w.marks.tombs()).toHaveLength(0);
+  });
+});
 
 describe("clearing a bulk: S15.7's order", () => {
   it("reads the stores, the store's sessions, tries the record, tombstones, clears, applies: in that order, and nothing else", async () => {

@@ -1,9 +1,11 @@
+import { createHash, randomUUID } from "node:crypto";
 // MA-D16 (2026-11-24) — main's one rule for the file `shell.openMadeApp` hands the browser
 // (main/made-app-local.ts): a made app's local view, derived from the app and its page's digest
 // under main's own user root, and held to the disk before anything opens. The rows are a real
 // folder tree: the good file, and every way the derived path could be something else.
 import {
   linkSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
@@ -15,6 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { LAYOUT, MADE_APP_VIEW } from "@vibefield/contracts";
+import { localCaptureReference } from "@vibefield/users";
 import { afterEach, describe, expect, it } from "vitest";
 import { madeAppLocalFile } from "../src/main/made-app-local";
 import { directoryLink, plantLeafLink } from "./link-fixtures";
@@ -59,6 +62,55 @@ const ask = (t: Tree, appId = APP, digest = DIGEST) =>
   madeAppLocalFile(t.userRoot, { appId, digest });
 
 describe("a made app's local view, as main finds it (MA-D16)", () => {
+  it("uses only the reviewed managed capture and refuses a stale attachment or legacy fallback", async () => {
+    const t = tree();
+    const id = randomUUID();
+    const vault = join(t.outside, "storage");
+    const root = join(vault, "datasets", id, "derived", "captured");
+    const folder = join(root, APP, DIGEST);
+    mkdirSync(folder, { recursive: true });
+    const file = join(folder, MADE_APP_VIEW.LOCAL_FILE);
+    writeFileSync(file, "<p>managed</p>");
+    const lock = join(vault, "LOCK");
+    const relock = () =>
+      writeFileSync(lock, JSON.stringify({ token: randomUUID(), pid: process.pid }));
+    relock();
+    const binding = join(t.userRoot, "storage-vault.v1.json");
+    writeFileSync(
+      binding,
+      JSON.stringify({
+        version: 1,
+        id: randomUUID(),
+        root: vault,
+        inode: String(lstatSync(vault, { bigint: true }).ino),
+        datasets: [
+          {
+            id,
+            kind: "history",
+            format: 1,
+            subject: createHash("sha256").update("history\0local").digest("hex"),
+          },
+        ],
+      }),
+    );
+    const askManaged = (captureProof: string) =>
+      madeAppLocalFile(t.userRoot, { appId: APP, digest: DIGEST, captureProof });
+    const ref = await localCaptureReference(t.userRoot, APP, DIGEST);
+    expect(await askManaged(ref.proof)).toEqual({ ok: true, url: pathToFileURL(file).href });
+    expect(await ask(t)).toEqual(NOT_FOUND);
+    expect(await askManaged("0".repeat(64))).toEqual(NOT_FOUND);
+    relock();
+    expect(await askManaged(ref.proof)).toEqual(NOT_FOUND);
+    const latest = await localCaptureReference(t.userRoot, APP, DIGEST);
+    renameSync(file, file + ".old");
+    writeFileSync(file, "substituted");
+    expect(await askManaged(latest.proof)).toEqual(NOT_FOUND);
+    writeFileSync(join(t.userRoot, "storage-vault.required.json"), "{}");
+    rmSync(binding);
+    expect(await ask(t)).toEqual(NOT_FOUND);
+    expect(await askManaged(latest.proof)).toEqual(NOT_FOUND);
+  });
+
   it("answers the file's own `file:` URL for the app and digest it was asked", async () => {
     const t = tree();
     expect(await ask(t)).toEqual({ ok: true, url: pathToFileURL(t.file).href });

@@ -94,6 +94,8 @@ async function run(args: string[]) {
         storage.publications.check();
         if (action === "gc" && audit.unregistered.length)
           throw new Error("Unregistered releases require review before collection");
+        if (action === "gc" && !audit.registryPresent)
+          throw new Error("A publication registry is required before collection");
         return { audit, ...JSON.parse(await drive.gcUnlinked(action === "plan-gc")) };
       } finally {
         await drive.dispose();

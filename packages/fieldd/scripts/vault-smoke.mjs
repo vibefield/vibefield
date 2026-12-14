@@ -84,6 +84,8 @@ try {
   await writeFile(join(source, "tiny.txt"), "tiny");
   assert.equal(cli("inventory", profile).totals.files, 0);
   cli("init-indexed", profile, vault, addon);
+  assert.equal(cli("plan-gc", profile, addon).audit.registryPresent, false);
+  assert.throws(() => cli("gc", profile, addon), /publication registry is required/);
   const id = cli("status", profile).datasets.find((x) => x.kind === "publications").id;
   const value = await publish({
     root: join(vault, "datasets", id, "data"),
@@ -144,7 +146,7 @@ try {
   const recoveredFolder = join(recovered, "vault", relative(moved, folder));
   assert.deepEqual(await readFile(join(recoveredFolder, ".vf-index.json")), index);
   const plan = cli("plan-gc", profile, addon);
-  assert.deepEqual(plan.audit, { registered: 1, unregistered: [] });
+  assert.deepEqual(plan.audit, { registryPresent: true, registered: 1, unregistered: [] });
   assert.equal(plan.retained, 2);
   assert.deepEqual(cli("gc", profile, addon).removed, []);
   const result = execFileSync(

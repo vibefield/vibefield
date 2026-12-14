@@ -3,6 +3,7 @@ import {
   AgentKind,
   AgentProfileSetId,
   AgentProviderId,
+  HistoryClearToken,
   IndexClearedFigures,
   IndexStatus,
 } from "./agent-index";
@@ -94,6 +95,8 @@ export type IndexBulkCensus = z.infer<typeof IndexBulkCensus>;
 export const IndexBulk = z
   .object({
     id: z.string().min(1).max(256),
+    /** Present for a managed store cleared here. Sparks uses its own read and clear. */
+    clearToken: HistoryClearToken.optional(),
     kind: IndexBulkKind,
     state: IndexBulkState,
     sessions: z.number().int().nonnegative().nullable(),
@@ -143,6 +146,7 @@ export type IndexBulksParams = z.infer<typeof IndexBulksParams>;
 export const IndexBulksResult = z
   .object({
     bulks: z.array(IndexBulk),
+    clearAllToken: HistoryClearToken.optional(),
     /** Local desktop window only. Free space on the entire volume holding
      * the vault, separate from the History inventory. Omitted on legacy
      * layouts, null when the volume cannot be measured. */
@@ -169,12 +173,14 @@ export const IndexBulksResult = z
   .passthrough();
 export type IndexBulksResult = z.infer<typeof IndexBulksResult>;
 
-/** `index.bulks.clear {bulk}` (S16 item 2): `index.manage`, local, NOT idempotent; a desktop window's alone, audited.
+/** `index.bulks.clear {bulk, clearToken?}` (S16 item 2): `index.manage`, local, NOT idempotent; a desktop window's alone, audited.
  * The bulk's sessions are tombstoned before the record changes, its store is deleted, and a bulk that lives on (This
  * Mac's "ran here", a kept profile) starts again empty; clearing an outside bulk also ends its bring-in. `sparks` is
  * refused here: it has its own door (`compose.sparks.history.clear`). An unknown bulk, and one the record holds no
  * store of, answer NOT_FOUND; the other refusals are HISTORY_CLEAR_REFUSALS'. */
-export const IndexBulksClearParams = z.object({ bulk: BulkId }).passthrough();
+export const IndexBulksClearParams = z
+  .object({ bulk: BulkId, clearToken: HistoryClearToken.optional() })
+  .passthrough();
 export type IndexBulksClearParams = z.infer<typeof IndexBulksClearParams>;
 
 export const IndexBulksClearResult = z
@@ -197,7 +203,7 @@ export type IndexBulksClearResult = z.infer<typeof IndexBulksClearResult>;
  * A bulk's clear, "clear all" or the Sparks clear that changed something never answers `clear-failed`; a profile's
  * end whose publish failed after the record's model ended the profile does (S16 item 5), and the next publish carries
  * it. PRECONDITION_FAILED
- * `{reason}`: `sparks-bulk` (the Sparks bulk asked of History's door) and `clear-its-bulk` (`index.retire` of a kind's
+ * `{reason}`: `stale-confirmation` (missing or superseded vault review), `sparks-bulk` (the Sparks bulk asked of History's door) and `clear-its-bulk` (`index.retire` of a kind's
  * own root: the way out is clearing its bulk). */
 export const HISTORY_CLEAR_REFUSALS = {
   SERVICE_INDEX: "index",
@@ -208,6 +214,7 @@ export const HISTORY_CLEAR_REFUSALS = {
   STATE_SPARKS_RUNNING: "sparks-running",
   STATE_CLEAR_FAILED: "clear-failed",
   STATE_CLEARING: "clearing",
+  REASON_STALE_CONFIRMATION: "stale-confirmation",
   REASON_SPARKS_BULK: "sparks-bulk",
   REASON_CLEAR_ITS_BULK: "clear-its-bulk",
 } as const;
@@ -264,6 +271,7 @@ export type ComposeSparksHistoryParams = z.infer<typeof ComposeSparksHistoryPara
 export const ComposeSparksHistoryResult = z
   .object({
     state: IndexBulkState,
+    clearToken: HistoryClearToken.optional(),
     sparks: z.array(ComposeSparkHistoryRow),
     deleted: ComposeSparkHistoryCount,
     total: ComposeSparkHistoryCount,
@@ -277,7 +285,7 @@ export const ComposeSparksHistoryResult = z
   .passthrough();
 export type ComposeSparksHistoryResult = z.infer<typeof ComposeSparksHistoryResult>;
 
-/** `compose.sparks.history.clear {}` (S16 item 8): `index.manage`, local, NOT idempotent; a desktop window's alone,
+/** `compose.sparks.history.clear {clearToken?}` (S16 item 8): `index.manage`, local, NOT idempotent; a desktop window's alone,
  * audited. (HR, mend of 2026-11-26: it rode `sparks.use`, the phone's; a door that deletes is held by the window's own
  * scope, and the handler's refusals stay as the second wall.)
  *
@@ -310,7 +318,9 @@ export type ComposeSparksHistoryResult = z.infer<typeof ComposeSparksHistoryResu
  * lines together, the record is published all the same (no tomb names a session a spark could revive), and the
  * clear answers `clearing`; the next Sparks clear finishes that spark. With the sparks unread it writes and moves
  * nothing, publishes nothing, and answers `clear-failed`. */
-export const ComposeSparksHistoryClearParams = z.object({}).passthrough();
+export const ComposeSparksHistoryClearParams = z
+  .object({ clearToken: HistoryClearToken.optional() })
+  .passthrough();
 export type ComposeSparksHistoryClearParams = z.infer<typeof ComposeSparksHistoryClearParams>;
 
 export const ComposeSparksHistoryClearResult = z

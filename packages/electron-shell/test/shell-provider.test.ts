@@ -328,8 +328,21 @@ describe("RecoveringShellProvider", () => {
       "shell.provider.call",
       call("shell-madeaaaaaaaaaaaa", "shell.openMadeApp", { appId, digest, path: "/etc/passwd" }),
     );
-    // exactly the two words the contract names reach the native side: a stray `path` is dropped
+    // Only the words the contract names reach the native side: a stray `path` is dropped
     await vi.waitFor(() => expect(openMadeApp).toHaveBeenCalledWith({ appId, digest }));
+    const captureProof = "d".repeat(64);
+    client.emit(
+      "shell.provider.call",
+      call("shell-madezzzzzzzzzzzz", "shell.openMadeApp", {
+        appId,
+        digest,
+        captureProof,
+        path: "/etc/passwd",
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(openMadeApp).toHaveBeenCalledWith({ appId, digest, captureProof }),
+    );
     await vi.waitFor(() =>
       expect(client.requests).toContainEqual({
         method: "shell.provider.resolve",
@@ -341,6 +354,7 @@ describe("RecoveringShellProvider", () => {
       {},
       { appId },
       { appId, digest: "../../../../etc/passwd" },
+      { appId, digest, captureProof: "invalid" },
       { appId: `${"a".repeat(60)}/../`, digest },
       { appId: appId.toUpperCase(), digest },
       { path: "/tmp/page.html" },
@@ -364,7 +378,7 @@ describe("RecoveringShellProvider", () => {
         }),
       );
     }
-    expect(openMadeApp).toHaveBeenCalledTimes(1);
+    expect(openMadeApp).toHaveBeenCalledTimes(2);
     // a view the disk does not hold: the refusal names no path
     client.emit(
       "shell.provider.call",

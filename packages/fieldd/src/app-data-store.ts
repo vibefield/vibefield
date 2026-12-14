@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { APP_DATA_LIMITS, LAYOUT } from "@vibefield/contracts";
 import { createNoopLogger, type Logger } from "@vibefield/logging";
 import { LoroDoc, type LoroEventBatch, LoroMap } from "loro-crdt";
 import type { SystemDocOwner } from "./doc-service";
 import { SystemDocFile } from "./system-doc-file";
+import { readSafe } from "./vault/migration-io";
 
 // PB-3 (PB-D4 (a), 2026-11-26) — WHERE AN APP'S ROWS LIVE: one Loro document per app, which every Mac of the person
 // holds, synced as the settings document and the library are (DS-5: a SYSTEM document, merged by the host, synced among
@@ -100,11 +102,9 @@ export function rowBytes(fields: Record<string, unknown>): number {
   return Buffer.byteLength(JSON.stringify(fields), "utf8");
 }
 
-/** A managed document stages each local edit in the file's existing write
- * queue. The registered document stays readable and can merge peer updates
- * while the volume is busy. Only a successful save publishes the exact staged
- * operations. Replaying an edit here would give it different dependencies
- * if a peer merged during the write. */
+/** Local edits and remote frames stage on isolated forks in the same file
+ * queue. Only durable operations reach subscribers or the sync host. */
+type MergeResult = Awaited<ReturnType<NonNullable<SystemDocOwner["mergeDurably"]>>>;
 class ManagedAppDoc extends LoroDoc {
   readonly #listeners = new Set<(bytes: Uint8Array) => void>();
   #publishing = false;
@@ -124,33 +124,105 @@ class ManagedAppDoc extends LoroDoc {
     };
   }
 
-  async saveEdit(file: SystemDocFile, origin: string, edit: (doc: LoroDoc) => void) {
-    let update: Uint8Array | undefined;
-    await file.persistWith(() => {
-      const candidate = this.fork();
-      // This queue is the sole local writer. Keep the same peer and counter
-      // sequence across saves. The fork never reaches the host.
-      candidate.setPeerId(this.peerId);
-      const unsubscribe = candidate.subscribeLocalUpdates((bytes) => {
-        update = bytes;
-      });
-      try {
-        edit(candidate);
-        candidate.commit({ origin });
-        return candidate.export({ mode: "snapshot" });
-      } finally {
-        unsubscribe();
-        candidate.free();
-      }
-    });
-    if (update === undefined) return;
-    this.#publishing = true;
-    try {
-      this.import(update);
-    } finally {
-      this.#publishing = false;
-    }
-    for (const listener of this.#listeners) listener(update);
+  #closed = false;
+
+  close() {
+    this.#closed = true;
+  }
+
+  replication(
+    file: SystemDocFile,
+    beforeNotify?: () => void,
+    validate?: (candidate: LoroDoc) => void,
+  ): Pick<SystemDocOwner, "available" | "mergeDurably"> {
+    return {
+      available: () => {
+        try {
+          file.checkAvailable();
+          return !this.#closed;
+        } catch {
+          return false;
+        }
+      },
+      mergeDurably: (payload, active) => {
+        // Keep the frame immutable while a previous writer finishes.
+        const bytes = new Uint8Array(payload);
+        return file.transact<MergeResult>(
+          () => !this.#closed && active(),
+          () => {
+            const candidate = this.fork();
+            const before = this.oplogVersion();
+            try {
+              try {
+                const { pending } = candidate.import(bytes);
+                // Do not cache an unpersisted tail in the registered document.
+                // DocSync requests the missing span again from our durable vector.
+                if (pending?.size) return { install: () => "pending" };
+                if (candidate.isShallow()) return { install: () => "undecodable" };
+                validate?.(candidate);
+              } catch {
+                return { install: () => "undecodable" };
+              }
+              const current = candidate.oplogVersion();
+              try {
+                if (current.compare(before) === 0) return { install: () => "already-held" };
+              } finally {
+                current.free();
+              }
+              const delta = candidate.export({ mode: "update", from: before });
+              return {
+                bytes: candidate.export({ mode: "snapshot" }),
+                install: () => {
+                  // Synchronous row listeners must be able to open a newly hydrated host.
+                  beforeNotify?.();
+                  this.import(delta);
+                  return "applied";
+                },
+              };
+            } finally {
+              before.free();
+              candidate.free();
+            }
+          },
+        );
+      },
+    };
+  }
+
+  saveEdit(file: SystemDocFile, origin: string, edit: (doc: LoroDoc) => void) {
+    return file.transact<void>(
+      () => !this.#closed,
+      () => {
+        const candidate = this.fork();
+        // This queue is the sole local writer. Preserve its peer and counters.
+        candidate.setPeerId(this.peerId);
+        let update: Uint8Array | undefined;
+        const unsubscribe = candidate.subscribeLocalUpdates((bytes) => {
+          update = bytes;
+        });
+        try {
+          edit(candidate);
+          candidate.commit({ origin });
+          const delta = update;
+          return {
+            bytes: candidate.export({ mode: "snapshot" }),
+            install: () => {
+              if (delta === undefined) return;
+              this.#publishing = true;
+              try {
+                this.import(delta);
+              } finally {
+                this.#publishing = false;
+              }
+              for (const listener of this.#listeners) listener(delta);
+            },
+          };
+        } finally {
+          unsubscribe();
+          candidate.free();
+        }
+      },
+    );
   }
 }
 
@@ -176,6 +248,7 @@ export class AppDataDoc {
   readonly #bytes = new Map<string, number>();
   #total = 0;
   #disposed = false;
+  #awaitingSnapshot = false;
 
   constructor(
     readonly docId: string,
@@ -198,9 +271,14 @@ export class AppDataDoc {
 
   /** Read the file (a first boot for this app is an empty document), count its rows, and hear merges. */
   async load(): Promise<void> {
-    await this.#file.load((bytes) => {
-      this.doc.import(bytes);
+    const loaded = await this.#file.load((bytes) => {
+      const result = this.doc.import(bytes);
+      if (this.doc instanceof ManagedAppDoc && (result.pending?.size || this.doc.isShallow()))
+        throw new Error("Incomplete managed app snapshot");
     });
+    // A remote index can arrive before its content. Keep the empty host
+    // registered for sync, but never serve or edit it as a new local app.
+    this.#awaitingSnapshot = this.doc instanceof ManagedAppDoc && loaded === "none";
     for (const collection of this.collections()) {
       for (const row of this.list(collection)) this.#count(collection, row.id, row.fields);
     }
@@ -210,10 +288,28 @@ export class AppDataDoc {
   /** What the host needs to merge into this document. */
   hostOwner(): SystemDocOwner {
     return {
+      ...(this.doc instanceof ManagedAppDoc
+        ? this.doc.replication(this.#file, () => {
+            this.#awaitingSnapshot = false;
+          })
+        : {}),
+      merged: () => {},
       persist: async () => {
         if (!this.#disposed) await this.#file.persist();
       },
     };
+  }
+
+  assertReady(): void {
+    if (!(this.doc instanceof ManagedAppDoc)) return;
+    if (this.#disposed) throw new AppDataStoreError("not-mounted", "The app document is closed");
+    if (this.#awaitingSnapshot)
+      throw new AppDataStoreError("storage", "Waiting for the app's durable snapshot");
+    try {
+      this.#file.checkAvailable();
+    } catch {
+      throw new AppDataStoreError("storage", "The app's storage is unavailable");
+    }
   }
 
   /** The collections this document holds rows for, declared or not. */
@@ -256,13 +352,18 @@ export class AppDataDoc {
     fields: Record<string, unknown>,
     by: string,
     at: string,
+    admit?: () => void,
   ): Promise<StoredRow> {
-    await this.#commit(by, (doc) => {
-      const row = doc.getMap(ROW_ROOT + collection).setContainer(id, new LoroMap());
-      for (const [name, value] of Object.entries(fields)) row.set(name, value as never);
-      row.set(BY, by);
-      row.set(AT, at);
-    });
+    await this.#commit(
+      by,
+      (doc) => {
+        const row = doc.getMap(ROW_ROOT + collection).setContainer(id, new LoroMap());
+        for (const [name, value] of Object.entries(fields)) row.set(name, value as never);
+        row.set(BY, by);
+        row.set(AT, at);
+      },
+      admit,
+    );
     this.#count(collection, id, fields);
     this.#emit({ collection, op: "put", id, origin: "local" });
     return { id, by, at, fields: { ...fields } };
@@ -274,25 +375,30 @@ export class AppDataDoc {
     id: string,
     patch: Record<string, unknown>,
     by: string,
+    admit?: () => void,
   ): Promise<StoredRow | undefined> {
     if (!(this.#root(collection).get(id) instanceof LoroMap)) return undefined;
-    await this.#commit(by, (doc) => {
-      const value = doc.getMap(ROW_ROOT + collection).get(id);
-      if (!(value instanceof LoroMap)) return;
-      for (const [name, field] of Object.entries(patch)) {
-        if (field === null) value.delete(name);
-        else value.set(name, field as never);
-      }
-    });
+    await this.#commit(
+      by,
+      (doc) => {
+        const value = doc.getMap(ROW_ROOT + collection).get(id);
+        if (!(value instanceof LoroMap)) return;
+        for (const [name, field] of Object.entries(patch)) {
+          if (field === null) value.delete(name);
+          else value.set(name, field as never);
+        }
+      },
+      admit,
+    );
     const row = this.get(collection, id);
     if (row !== undefined) this.#count(collection, id, row.fields);
     this.#emit({ collection, op: "put", id, origin: "local" });
     return row;
   }
 
-  async remove(collection: string, id: string, by: string): Promise<boolean> {
+  async remove(collection: string, id: string, by: string, admit?: () => void): Promise<boolean> {
     if (this.#root(collection).get(id) === undefined) return false;
-    await this.#commit(by, (doc) => doc.getMap(ROW_ROOT + collection).delete(id));
+    await this.#commit(by, (doc) => doc.getMap(ROW_ROOT + collection).delete(id), admit);
     this.#uncount(collection, id);
     this.#emit({ collection, op: "delete", id, origin: "local" });
     return true;
@@ -300,6 +406,7 @@ export class AppDataDoc {
 
   async dispose(): Promise<void> {
     this.#disposed = true;
+    if (this.doc instanceof ManagedAppDoc) this.doc.close();
     await this.#file.drained();
   }
 
@@ -321,11 +428,21 @@ export class AppDataDoc {
     return { id, by, at, fields };
   }
 
-  async #commit(by: string, edit: (doc: LoroDoc) => void): Promise<void> {
+  async #commit(by: string, edit: (doc: LoroDoc) => void, admit?: () => void): Promise<void> {
     if (this.#disposed) throw new AppDataStoreError("not-mounted", "The app document is closed");
+    this.assertReady();
+    let checking = false;
     try {
-      await saveEdit(this.doc, this.#file, `app-data:${by}`, edit);
+      await saveEdit(this.doc, this.#file, "app-data:" + by, (doc) => {
+        // The service must see the committed predecessor, even when several
+        // writes passed the door before the first file finished flushing.
+        checking = true;
+        admit?.();
+        checking = false;
+        edit(doc);
+      });
     } catch (error) {
+      if (checking) throw error;
       throw new AppDataStoreError(
         "storage",
         `the app's document could not be written: ${error instanceof Error ? error.message : String(error)}`,
@@ -348,7 +465,8 @@ export class AppDataDoc {
 
   /** A merge from another Mac: which rows it moved, counted and told (Loro delivers an import's events as it lands). */
   #onEvents(batch: LoroEventBatch): void {
-    if (batch.by !== "import" || (this.doc instanceof ManagedAppDoc && this.doc.publishing)) return;
+    if (batch.by !== "import") return;
+    const local = this.doc instanceof ManagedAppDoc && this.doc.publishing;
     const moved = new Set<string>();
     for (const event of batch.events) {
       const [root, rowId] = event.path;
@@ -365,7 +483,8 @@ export class AppDataDoc {
       const row = this.get(collection, id);
       if (row === undefined) this.#uncount(collection, id);
       else this.#count(collection, id, row.fields);
-      this.#emit({ collection, op: row === undefined ? "delete" : "put", id, origin: "remote" });
+      if (!local)
+        this.#emit({ collection, op: row === undefined ? "delete" : "put", id, origin: "remote" });
     }
   }
 }
@@ -384,6 +503,21 @@ export class AppDataStore extends EventEmitter {
   /** Documents being loaded, so two asks for one app load it once. */
   readonly #loading = new Map<string, Promise<AppDataDoc>>();
   #chain: Promise<void> = Promise.resolve();
+  #revoked = 0;
+  #draining: Promise<void> = Promise.resolve();
+
+  /** Withdraw every host before the relink handler starts any asynchronous work. */
+  revoke(): void {
+    this.#revoked++;
+    const previous = this.#draining;
+    const now = this.#unmountNow();
+    this.#draining = Promise.all([previous, now]).then(() => undefined);
+  }
+
+  #requireCurrent(generation: number): void {
+    if (generation !== this.#revoked)
+      throw new AppDataStoreError("not-mounted", "The app account has changed");
+  }
 
   constructor(opts: AppDataStoreOptions) {
     super();
@@ -401,9 +535,14 @@ export class AppDataStore extends EventEmitter {
   /** Mount the account's index and every app document it lists. Mounting the account already mounted does nothing; a
    * different one unmounts the old first. */
   mount(account: string): Promise<void> {
+    const generation = this.#revoked;
+    const current = () => this.#requireCurrent(generation);
     return this.#serial(async () => {
+      await this.#draining;
+      current();
       if (this.#account === account) return;
       await this.#unmountNow();
+      current();
       this.#storage = this.#opts.storage?.(account);
       if (this.#storage) this.#root = this.#storage.root;
       const docId = appDataDocId("index", account);
@@ -414,13 +553,55 @@ export class AppDataStore extends EventEmitter {
         snapshot: () => doc.export({ mode: "snapshot" }),
         logger: this.#log,
       });
-      await file.load((bytes) => {
-        doc.import(bytes);
+      const validateIndex = (candidate: LoroDoc) => {
+        const entries = Object.entries(candidate.getShallowValue());
+        if (entries.some(([key, id]) => key !== INDEX_APPS || !id.endsWith(":Map")))
+          throw new Error("Unsupported managed app index");
+        const apps = candidate.getMap(INDEX_APPS);
+        if (
+          apps.size > this.#maxApps ||
+          apps
+            .keys()
+            .some((key) => !/^[a-f0-9]{64}$/.test(key) || !Number.isSafeInteger(apps.get(key)))
+        )
+          throw new Error("Invalid managed app index");
+      };
+      const loaded = await file.load((bytes) => {
+        const result = doc.import(bytes);
+        if (doc instanceof ManagedAppDoc && (result.pending?.size || doc.isShallow()))
+          throw new Error("Incomplete managed app index");
+        if (doc instanceof ManagedAppDoc) validateIndex(doc);
       });
+      if (loaded === "none" && this.#storage) {
+        // A first local open can be interrupted after persisting empty app
+        // files but before publishing the first index. Anything with actual
+        // history needs recovery, even if every row was subsequently deleted.
+        for (const name of await readdir(this.#root)) {
+          if (!name.includes(".loro")) continue;
+          current();
+          this.#storage.check();
+          if (!name.endsWith(".loro")) throw new Error("Missing managed app index");
+          const orphan = new LoroDoc();
+          try {
+            const result = orphan.import(
+              await readSafe(join(this.#root, name), Number.MAX_SAFE_INTEGER, true),
+            );
+            if (result.pending?.size || orphan.isShallow() || orphan.opCount() !== 0)
+              throw new Error("Missing managed app index");
+          } finally {
+            orphan.free();
+          }
+        }
+        this.#storage.check();
+      }
+      current();
       const unregister = this.#opts.register(docId, "App data", doc, {
+        ...(doc instanceof ManagedAppDoc ? doc.replication(file, undefined, validateIndex) : {}),
         persist: () => file.persist(),
         merged: () => {
-          void this.#serial(() => this.#adoptListed()).catch((error: unknown) =>
+          void this.#serial(async () => {
+            if (this.#index?.doc === doc) await this.#adoptListed();
+          }).catch((error: unknown) =>
             this.#log.warn(
               "fieldd.app_data.adopt_failed",
               "Apps another Mac listed were not held",
@@ -433,14 +614,22 @@ export class AppDataStore extends EventEmitter {
       });
       this.#account = account;
       this.#index = { doc, file, docId, unregister };
-      await this.#adoptListed();
+      try {
+        await this.#adoptListed();
+        current();
+      } catch (error) {
+        // A partially mounted index must not make a retry skip the failed load.
+        await this.#unmountNow();
+        throw error;
+      }
       this.#opts.replicate?.([docId, ...[...this.#docs.values()].map((held) => held.doc.docId)]);
       this.emit("mounted", account);
     });
   }
 
   unmount(): Promise<void> {
-    return this.#serial(() => this.#unmountNow());
+    this.revoke();
+    return this.#serial(() => this.#draining);
   }
 
   /** The app's document when this account holds one; never makes one. */
@@ -450,18 +639,35 @@ export class AppDataStore extends EventEmitter {
 
   /** The same, by the key's hash (a change names only the hash). */
   findHash(keyHash: string): AppDataDoc | undefined {
-    return this.#docs.get(keyHash)?.doc;
+    const doc = this.#docs.get(keyHash)?.doc;
+    if (
+      !doc &&
+      this.#index?.doc instanceof ManagedAppDoc &&
+      this.#index.doc.getMap(INDEX_APPS).get(keyHash) !== undefined
+    )
+      throw new AppDataStoreError("storage", "The listed app has not finished loading");
+    doc?.assertReady();
+    return doc;
   }
 
   /** The app's document, begun (listed in the index, its file made) when the account holds none. Refuses past
    * APP_DATA_LIMITS.APPS, and while nothing is mounted. */
-  open(appKey: string): Promise<AppDataDoc> {
+  async open(appKey: string): Promise<AppDataDoc> {
     const keyHash = appDataKeyHash(appKey);
-    const held = this.#docs.get(keyHash);
-    if (held !== undefined) return Promise.resolve(held.doc);
+    const held = this.#docs.get(keyHash)?.doc;
+    if (held !== undefined) {
+      held.assertReady();
+      return held;
+    }
+    const original = this.#index;
     return this.#serial(async () => {
-      const again = this.#docs.get(keyHash);
-      if (again !== undefined) return again.doc;
+      if (original === null || this.#index !== original)
+        throw new AppDataStoreError("not-mounted", "No matching app account is mounted");
+      const again = this.#docs.get(keyHash)?.doc;
+      if (again !== undefined) {
+        again.assertReady();
+        return again;
+      }
       const index = this.#index;
       if (index === null) {
         throw new AppDataStoreError("not-mounted", "no account's app data is mounted");
@@ -489,7 +695,14 @@ export class AppDataStore extends EventEmitter {
               const loaded = await file.load((bytes) => {
                 initial.import(bytes);
               });
-              if (loaded === "none") await file.persist();
+              if (loaded === "none")
+                await file.transact(
+                  () => this.#index === index,
+                  () => ({
+                    bytes: initial.export({ mode: "snapshot" }),
+                    install: () => undefined,
+                  }),
+                );
             } finally {
               initial.free();
             }
@@ -505,7 +718,9 @@ export class AppDataStore extends EventEmitter {
         }
       }
       const doc = await this.#hold(keyHash);
+      if (index !== this.#index) throw new AppDataStoreError("not-mounted", "App account changed");
       this.#opts.replicate?.([doc.docId]);
+      doc.assertReady();
       return doc;
     });
   }
@@ -519,17 +734,21 @@ export class AppDataStore extends EventEmitter {
   async #unmountNow(): Promise<void> {
     if (this.#account === null) return;
     const account = this.#account;
+    // Withdraw the whole account synchronously. No still-registered sibling
+    // can accept a late frame while another file drains.
+    const index = this.#index;
+    this.#account = null;
+    this.#index = null;
+    index?.unregister();
+    if (index?.doc instanceof ManagedAppDoc) index.doc.close();
+    const drains: Promise<void>[] = [];
     for (const held of this.#docs.values()) {
       held.unregister();
-      await held.doc.dispose();
+      drains.push(held.doc.dispose());
     }
     this.#docs.clear();
-    if (this.#index !== null) {
-      this.#index.unregister();
-      await this.#index.file.drained();
-    }
-    this.#index = null;
-    this.#account = null;
+    if (index) drains.push(index.file.drained());
+    await Promise.all(drains);
     this.emit("unmounted", account);
   }
 
@@ -564,6 +783,7 @@ export class AppDataStore extends EventEmitter {
         new AppDataStoreError("not-mounted", "no account's app data is mounted"),
       );
     }
+    const owner = this.#index;
     const run = (async () => {
       const docId = appDataDocId("app", account, keyHash);
       const doc = new AppDataDoc(
@@ -571,10 +791,17 @@ export class AppDataStore extends EventEmitter {
         keyHash,
         join(this.#root, `${docId}.loro`),
         this.#log,
-        (change) => this.emit("change", { ...change, keyHash } satisfies AppDataChange),
+        (change) => {
+          if (this.#index === owner)
+            this.emit("change", { ...change, keyHash } satisfies AppDataChange);
+        },
         this.#storage,
       );
       await doc.load();
+      if (owner !== this.#index) {
+        await doc.dispose();
+        throw new AppDataStoreError("not-mounted", "App account changed");
+      }
       const unregister = this.#opts.register(docId, "App data", doc.doc, doc.hostOwner());
       this.#docs.set(keyHash, { doc, unregister });
       return doc;

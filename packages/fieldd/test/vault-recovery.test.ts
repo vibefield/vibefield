@@ -440,3 +440,39 @@ it.runIf(process.platform === "win32" && !!exfat)(
     expect(await readSnapshot(transfer, key, dest)).toMatchObject({ private: true });
   },
 );
+
+it("keeps independent vaults and their backups out of foreign managed roots", async () => {
+  const { home, profile, vault, key, out } = await fixture();
+  const foreignProfile = join(home, "second-profile");
+  const foreignRoot = join(home, "second-vault");
+  mkdirSync(foreignProfile);
+  await initializeStorage(foreignProfile, foreignRoot);
+  const foreign = Vault.attach(foreignProfile)!;
+  const privateArea = foreign.dataset("publications", "local").work;
+  foreign.close();
+  await backup(profile, vault, out, key, {});
+  for (const parent of [foreignProfile, privateArea]) {
+    const nested = join(parent, "nested");
+    await expect(vault.planMove(nested)).rejects.toThrow(/outside existing vaults/);
+    await expect(backup(profile, vault, nested, key, {})).rejects.toThrow(
+      /outside existing vaults/,
+    );
+    await expect(readSnapshot(out, key, nested)).rejects.toThrow(/outside existing vaults/);
+    expect(existsSync(nested)).toBe(false);
+  }
+});
+
+it("refuses a complete-looking link graph that joins independent datasets", async () => {
+  const { home, profile, vault, root } = await fixture();
+  const file = join(vault.dataset("history", "local").derived, "private");
+  const alias = join(vault.dataset("publications", "local").work, "shared");
+  writeFileSync(file, "test");
+  linkSync(file, alias);
+  const target = join(home, "moved");
+  await expect(moveVerified(vault, profile, target, {})).rejects.toThrow(/crosses datasets/);
+  expect(existsSync(target)).toBe(false);
+  await expect(vault.moveOffline(target)).rejects.toThrow(/crosses datasets/);
+  vault.check();
+  expect(vault.root).toBe(root);
+  expect(readFileSync(file, "utf8")).toBe("test");
+});

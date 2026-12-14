@@ -30,6 +30,10 @@ export function storageFor(vault: Vault) {
   return {
     space: () => vault.space(),
     observeVolume: () => vault.observeVolume(),
+    measurementIdentity: () => {
+      const { id } = vault.catalog();
+      return id + "/" + lstatSync(vault.root, { bigint: true }).ino;
+    },
     device: () => {
       vault.check();
       return String(lstatSync(vault.root, { bigint: true }).dev);

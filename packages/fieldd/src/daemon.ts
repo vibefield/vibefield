@@ -272,6 +272,7 @@ import { projectPluginAuthority } from "@vibefield/plugin-runtime";
 // the bare wire number (RO-4): the client entry is a DOM program, and fieldd
 // needs only the version its supervisor holds a spawned rosettad to
 import { PROTOCOL_VERSION as ROSETTA_PROTOCOL_VERSION } from "@vibefield/rosetta-protocol/protocol-version";
+import { localCaptureReference } from "@vibefield/users";
 import { AgentBriefings } from "./agent-briefing";
 import {
   agentListFor,
@@ -2441,13 +2442,17 @@ export async function bootstrap(
       library: LibraryDocService;
       unregister: Array<() => void>;
     } | null = null;
-    const mountSystemDocs = async (): Promise<void> => {
-      const account = systemAccount(links.status().link?.login ?? null, config.userId);
+    const linkedAccount = () => systemAccount(links.status().link?.login ?? null, config.userId);
+    let requestedAccount: string | null = linkedAccount();
+    const mountSystemLibrary = async (account: string): Promise<void> => {
       if (systemDocs?.account === account) return;
       if (systemDocs !== null) {
         projectsWritable = false; // PJ-2 — no act lands on the library leaving
-        for (const off of systemDocs.unregister) off();
-        await systemDocs.library.dispose();
+        const previous = systemDocs;
+        systemDocs = null;
+        for (const off of previous.unregister) off();
+        await previous.library.dispose();
+        if (requestedAccount !== account) return;
       }
       const library = new LibraryDocService({
         dataDir: config.dataDir,
@@ -2455,6 +2460,10 @@ export async function bootstrap(
         logger: logger.child({ component: "docs.library" }),
       });
       await library.ready();
+      if (requestedAccount !== account) {
+        await library.dispose();
+        return;
+      }
       // PJ-2 (D5) — a link keeps the records this desktop made unlinked; a
       // carry that fails costs the carry, never the boot (the local library
       // stays as it was, and the next mount carries again)
@@ -2475,12 +2484,16 @@ export async function bootstrap(
           error: error instanceof Error ? error.message.slice(0, 200) : String(error),
         });
       }
-      projectLibrary = library;
-      projectGroups.followLibrary(library);
-      projectsWritable = true;
       // Registered only once loaded: its P7 install-set migrates in `ready()`,
       // and no whole entry may cross before it has (`settings-doc.ts`).
       await settingsDoc.ready();
+      if (requestedAccount !== account) {
+        await library.dispose();
+        return;
+      }
+      projectLibrary = library;
+      projectGroups.followLibrary(library);
+      projectsWritable = true;
       systemDocs = {
         account,
         library,
@@ -2497,6 +2510,11 @@ export async function bootstrap(
       await docs.attachLibrary(library, (entry) =>
         resolveSyncIntent(entry.syncIntent, syncPosture),
       );
+    };
+    const mountSystemDocs = async (account: string): Promise<void> => {
+      if (requestedAccount !== account) return;
+      await mountSystemLibrary(account);
+      if (requestedAccount !== account) return;
       // PB-3 — the account's app data: its index and every app document it lists. A failure costs the apps' data
       // calls (they answer `starting`), never the boot.
       await appData.store.mount(account).catch((error: unknown) =>
@@ -2505,16 +2523,27 @@ export async function bootstrap(
         }),
       );
       // DS-5 (DS-D7) — the system documents toward every awake desktop now.
-      docSync?.replicate(docs.systemDocIds(), { regreet: true });
+      if (requestedAccount === account) docSync?.replicate(docs.systemDocIds(), { regreet: true });
     };
-    await mountSystemDocs();
-    links.on("changed", () => {
-      void mountSystemDocs().catch((error) =>
-        logger.warn("fieldd.docs.system_remount_failed", "System documents were not re-mounted", {
-          error: String(error),
-        }),
-      );
-    });
+    // Stop the old app grants immediately, including during a slow library
+    // load. Serialize remounts so a delayed login cannot replace a newer one.
+    let mounting = mountSystemDocs(requestedAccount);
+    const onAccountChanged = () => {
+      const account = linkedAccount();
+      if (requestedAccount === account) return;
+      requestedAccount = account;
+      appData.store.revoke();
+      appData.service.revokeStreams();
+      mounting = mounting
+        .then(() => mountSystemDocs(account))
+        .catch((error) =>
+          logger.warn("fieldd.docs.system_remount_failed", "System documents were not re-mounted", {
+            error: String(error),
+          }),
+        );
+    };
+    links.on("changed", onAccountChanged);
+    await mounting;
     // P5 — settings + KV storage (§16.2/§16.3); user scope rides the doc
     const settings = new PluginSettingsService({
       dataDir: config.dataDir,
@@ -3978,6 +4007,12 @@ export async function bootstrap(
     rosettad?.setMaxListeners(20);
     const history = wireHistory({
       record: indexRecord,
+      ...(config.storage && {
+        managed: {
+          checkStorage: config.storage.history.checkStorage,
+          enrollment: () => indexRecord.bytes(),
+        },
+      }),
       apply: () => index.apply(),
       client: index,
       census: async () => (await index.discoveries()).discoveries,
@@ -5227,13 +5262,13 @@ export async function bootstrap(
     // consent acts beside it are: it withdraws consent too. The retired folder mover is never called.
     api.register("index.clear", async (ctx, params) => {
       admitHistoryWindow(ctx, "index.clear");
-      if (!IndexClearParams.safeParse(params ?? {}).success)
-        throw new RpcCallError("PRECONDITION_FAILED", "expected {}", false);
+      const parsed = IndexClearParams.safeParse(params ?? {});
+      if (!parsed.success) throw new RpcCallError("PRECONDITION_FAILED", "expected {}", false);
       return await audit.required(
         ctx,
         { action: "index.clear", target: { kind: "index", id: "data" } },
         async () => {
-          const cleared = await historyBulks.clearAll();
+          const cleared = await historyBulks.clearAll(parsed.data.clearToken);
           return { status: await index.status(), cleared };
         },
         (result) => ({
@@ -5265,7 +5300,7 @@ export async function bootstrap(
         ctx,
         { action: "index.bulks.clear", target: { kind: "index-bulk", id: bulk } },
         async () => {
-          const cleared = await historyBulks.clear(bulk);
+          const cleared = await historyBulks.clear(bulk, parsed.data.clearToken);
           return { cleared, status: await index.status() };
         },
         (result) => ({
@@ -5284,12 +5319,12 @@ export async function bootstrap(
     });
     api.register("compose.sparks.history.clear", async (ctx, params) => {
       admitHistoryWindow(ctx, "compose.sparks.history.clear");
-      if (!ComposeSparksHistoryClearParams.safeParse(params ?? {}).success)
-        throw new RpcCallError("PRECONDITION_FAILED", "expected {}", false);
+      const parsed = ComposeSparksHistoryClearParams.safeParse(params ?? {});
+      if (!parsed.success) throw new RpcCallError("PRECONDITION_FAILED", "expected {}", false);
       return await audit.required(
         ctx,
         { action: "compose.sparks.history.clear", target: { kind: "index-bulk", id: "sparks" } },
-        () => sparkHistory.clear(),
+        () => sparkHistory.clear(parsed.data.clearToken),
         (result) => ({
           attrs: {
             conversations: result.cleared.conversations,
@@ -10294,6 +10329,7 @@ export async function bootstrap(
     const buildMadeApps = (): MadeAppService => {
       const service = new MadeAppService({
         dataDir: config.dataDir,
+        ...(config.storage && { historyStorage: config.storage.history }),
         deviceId: devices.currentDeviceId(),
         intents: keptApps,
         bridge: {
@@ -11060,7 +11096,27 @@ export async function bootstrap(
         await audit.required(
           ctx,
           { action: "artifact.made.reveal", target: { kind: "made-app", id: appId } },
-          () => api.openMadeApp({ appId: local.appId, digest: local.digest }),
+          async () => {
+            const view = { appId: local.appId, digest: local.digest };
+            const history = config.storage?.history;
+            if (!history) return api.openMadeApp(view);
+            let captureProof: string;
+            try {
+              history.checkStorage();
+              const reference = await localCaptureReference(
+                config.dataDir,
+                local.appId,
+                local.digest,
+              );
+              history.checkStorage();
+              if (reference.root !== history.roots.servedRoot || reference.pid !== process.pid)
+                throw new Error("Wrong capture owner");
+              captureProof = reference.proof;
+            } catch {
+              throw new RpcCallError("UNAVAILABLE", "Local capture unavailable", false);
+            }
+            return api.openMadeApp({ ...view, captureProof });
+          },
           () => ({ outcome: "succeeded" }),
         );
         recordOpened(ctx, devices.currentDeviceId(), appId);
@@ -11692,7 +11748,12 @@ export async function bootstrap(
             ["doc-holders", () => settleDocHolders()],
             [
               "system-doc-routes",
-              () => {
+              async () => {
+                links.off("changed", onAccountChanged);
+                requestedAccount = null;
+                appData.store.revoke();
+                appData.service.revokeStreams();
+                await mounting;
                 for (const off of systemDocs?.unregister ?? []) off();
               },
             ],

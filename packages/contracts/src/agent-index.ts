@@ -541,7 +541,12 @@ export type IndexMutationResult = z.infer<typeof IndexMutationResult>;
 // History but the Sparks bulk, the split's remnant, and ends every bring-in; the Sparks bulk is cleared only in
 // Settings → Sparks (HR-D17). It answers what it cleared (`cleared`). Today's whole clear, which puts the daemon down
 // and moves its folder aside, is retired with the first format-2 record: it would sweep the Sparks store with the rest.*
-export const IndexClearParams = z.object({}).passthrough();
+/** Local window confirmation for the exact History inventory shown. Required by a managed vault.
+ * Legacy layouts omit this field. A token from a managed vault is never valid on a legacy layout. */
+export const HistoryClearToken = z.string().regex(/^[a-f0-9]{64}$/);
+export const IndexClearParams = z
+  .object({ clearToken: HistoryClearToken.optional() })
+  .passthrough();
 export type IndexClearParams = z.infer<typeof IndexClearParams>;
 
 /** HR (S16) — what a clear removed from History: the top-level sessions, and their bytes on this machine (`null` when

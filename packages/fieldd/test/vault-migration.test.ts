@@ -203,12 +203,13 @@ it("requires an explicit account for unlinked snapshots and never binds a partia
   });
 });
 
-it("accepts a missing current snapshot only with a verified recovery sibling", async () => {
+it("refuses a missing current snapshot even if the older recovery sibling decodes", async () => {
   const { profile, destination, records } = fixture();
   await seedRecords(profile, [alice]);
   const doc = join(records, appDataDocId("app", alice, appDataKeyHash(appKey)) + ".loro");
   rmSync(doc);
-  await expect(planMigration(profile, destination)).resolves.toMatchObject({ appRows: 1 });
+  await expect(planMigration(profile, destination)).rejects.toThrow("Missing current");
+  await expect(migrateProfile(profile, destination)).rejects.toThrow("Missing current");
   writeFileSync(doc + ".last-good", "bad");
   await expect(migrateProfile(profile, destination)).rejects.toThrow("snapshot");
   expect(Vault.attach(profile)).toBeUndefined();

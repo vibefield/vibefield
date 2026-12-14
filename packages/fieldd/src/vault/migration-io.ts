@@ -32,9 +32,10 @@ export function fingerprint(stat: BigIntStats) {
   return [stat.dev, stat.ino, stat.ctimeNs, stat.size, stat.mode].join(":");
 }
 
-export async function readSafe(path: string, limit: number) {
+export async function readSafe(path: string, limit: number, singleLink = false) {
   await directory(dirname(path));
   const before = await lstat(path, { bigint: true });
+  if (singleLink && before.nlink !== 1n) throw new Error("Unexpected link to managed document");
   if (!before.isFile() || before.size > BigInt(limit))
     throw new Error("Unsupported or oversized migration metadata");
   const file = await open(
@@ -47,6 +48,8 @@ export async function readSafe(path: string, limit: number) {
     const result = await file.readFile();
     if (fingerprint(await file.stat({ bigint: true })) !== fingerprint(before))
       throw new Error("Source changed during migration");
+    if (singleLink && fingerprint(await lstat(path, { bigint: true })) !== fingerprint(before))
+      throw new Error("Document changed while reading");
     return result;
   } finally {
     await file.close();

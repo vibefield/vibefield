@@ -51,9 +51,9 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -437,8 +437,10 @@ export interface MadeAppServiceHealth {
 }
 
 export interface MadeAppServiceOptions {
-  /** `users/<fuid>/`: the registry, `artifacts/made/`, `artifacts/previews/` and `artifacts/made-previews/` live here. */
+  /** The profile keeps its registry and previews. Unbound profiles also hold the exports and views. */
   dataDir: string;
+  /** The same attachment supplied to Rosetta and the Files worker. Never recreate a missing managed root. */
+  historyStorage?: { roots: MadeViewRoots; checkStorage(): void };
   /** This desktop's device id: the previews serve's port domain, and the `device` every refusal names. */
   deviceId: string;
   /** The serve bridge, AH's shape: the daemon composes these specs into its one desired set. */
@@ -512,6 +514,7 @@ export class MadeAppService {
   readonly #captureServeWaitMs: number;
   readonly #writeRegistry: (path: string, body: string) => void;
   readonly #registryPath: string;
+  readonly #historyStorage: MadeAppServiceOptions["historyStorage"];
   readonly #madeRoot: string;
   /** Where rosetta's export places a page (`--export-root`); nothing here is served. */
   readonly #exportRoot: string;
@@ -579,8 +582,12 @@ export class MadeAppService {
     this.#captureServeWaitMs = options.captureServeWaitMs ?? MADE_APP_LIMITS.CAPTURE_SERVE_WAIT_MS;
     this.#writeRegistry = options.writeRegistry ?? atomicWritePrivate;
     this.#registryPath = join(options.dataDir, ...LAYOUT.REGISTRIES_DIR, MADE_APP_REGISTRY_FILE);
-    this.#madeRoot = join(options.dataDir, ...LAYOUT.ARTIFACT_MADE_DIR);
-    this.#exportRoot = join(options.dataDir, ...LAYOUT.DRIVE_IMPORT_DIR);
+    this.#historyStorage = options.historyStorage;
+    this.#madeRoot =
+      options.historyStorage?.roots.servedRoot ??
+      join(options.dataDir, ...LAYOUT.ARTIFACT_MADE_DIR);
+    this.#exportRoot =
+      options.historyStorage?.roots.sourceRoot ?? join(options.dataDir, ...LAYOUT.DRIVE_IMPORT_DIR);
     this.#previewRoot = join(options.dataDir, ...LAYOUT.ARTIFACT_PREVIEWS_DIR);
     this.#madePreviewsRoot = join(options.dataDir, ...LAYOUT.ARTIFACT_MADE_PREVIEWS_DIR);
     this.#load();
@@ -677,6 +684,7 @@ export class MadeAppService {
   ): { folder: string; fallback?: "/index.html"; headers: readonly ServeHeader[] } | undefined {
     const record = this.#registry.apps.get(appId);
     if (record?.exportedDigest === undefined || record.network === undefined) return undefined;
+    if (!this.#captureReady(appId, record.exportedDigest, true)) return undefined;
     const headers = madeAppServeHeaders({ source: "captured", hosts: record.network });
     if (!headers.ok) return undefined;
     return { folder: this.#folder(record.appId, record.exportedDigest), headers: headers.headers };
@@ -763,6 +771,8 @@ export class MadeAppService {
     this.#evictionsFor(existing); // the ceiling refuses before any export
     const digest = this.#digestOf(target);
     const folder = this.#folder(row.appId, digest);
+    if (!this.#captureReady(row.appId, digest))
+      throw madeAppRefusal(MADE_APP_OPEN.STATE_EXPORT_FAILED, device);
     const exported =
       existing?.exportedDigest === digest &&
       existing.viewVersion === MADE_APP_VIEW.VERSION &&
@@ -868,6 +878,7 @@ export class MadeAppService {
    * still retires a serve or the service's own prune is owed for the app (`#pruneFolders` waits for the
    * retirements), or while a capture's serve stands on it. Best effort: a folder that will not go is left and said. */
   #pruneLocal(appId: string, digest: string): void {
+    if (!this.#captureReady(appId, digest)) return;
     const record = this.#registry.apps.get(appId);
     if (
       (record !== undefined && record.retiringServeIds.length > 0) ||
@@ -929,10 +940,12 @@ export class MadeAppService {
     folder: string,
     local = false,
   ): Promise<{ reach: string[]; network: Record<string, string[]> }> {
+    if (!this.#captureReady(appId, digest))
+      throw madeAppRefusal(MADE_APP_OPEN.STATE_EXPORT_FAILED, this.#deviceId);
     const into = join(this.#exportRoot, appId, digest);
     const recorded = local && this.#registry.apps.get(appId)?.exportedDigest === digest;
     const failed = () => {
-      if (!recorded) {
+      if (!recorded && this.#captureReady(appId, digest)) {
         this.#discardFolder(into);
         this.#discardFolder(folder);
       }
@@ -940,7 +953,10 @@ export class MadeAppService {
     };
     let answer: MadeAppExport;
     try {
-      mkdirSync(dirname(into), { recursive: true, mode: 0o700 });
+      if (this.#historyStorage) {
+        // The attachment owns the root. Only this app's child may be created here.
+        if (!isDirectory(dirname(into))) mkdirSync(dirname(into), { mode: 0o700 });
+      } else mkdirSync(dirname(into), { recursive: true, mode: 0o700 });
       answer = await this.#exporter.export({
         sessionId: target.sessionId,
         publicationId: target.presentationId,
@@ -949,7 +965,7 @@ export class MadeAppService {
     } catch (error) {
       const state = refusalStateOf(error);
       if (state !== undefined) {
-        if (!recorded) this.#discardFolder(into);
+        if (!recorded && this.#captureReady(appId, digest)) this.#discardFolder(into);
         throw madeAppRefusal(state, this.#deviceId);
       }
       this.#logger.info("fieldd.made_apps.export_failed", "A made app's export failed", {
@@ -957,6 +973,7 @@ export class MadeAppService {
       });
       throw failed();
     }
+    if (!this.#captureReady(appId, digest)) throw failed();
     if (answer?.page?.blake3 !== digest || answer.page.path !== MADE_APP_VIEW.FILE) {
       this.#logger.info(
         "fieldd.made_apps.export_digest_mismatch",
@@ -998,6 +1015,7 @@ export class MadeAppService {
       });
       throw failed();
     }
+    if (!this.#captureReady(appId, digest, true)) throw failed();
     return {
       reach: madeAppReachOf(environment.policy),
       network: environment.policy.hosts as Record<string, string[]>,
@@ -1222,6 +1240,7 @@ export class MadeAppService {
         continue;
       }
       if (record.retiringServeIds.length > 0) continue;
+      if (!this.#captureReady(appId, record.exportedDigest)) continue;
       try {
         // both roots: the served views and the exports they were built from. An export's page is a hard link to
         // rosetta's own object, so removing it unlinks a name and never the object.
@@ -1705,6 +1724,7 @@ export class MadeAppService {
     }
     if (existing === undefined && this.#registry.apps.size >= MADE_APP_LIMITS.INTENTS) return;
     const digest = row.digest;
+    if (!this.#captureReady(appId, digest)) return;
     const folder = this.#folder(appId, digest);
     let exported: { reach: string[]; network: Record<string, string[]> };
     try {
@@ -1975,12 +1995,35 @@ export class MadeAppService {
 
   // ---- storage --------------------------------------------------------------
 
+  // The Files worker guards its own open. Guard the service's cached declarations, export
+  // destinations and cleanup too, including after either worker has yielded.
+  #captureReady(appId: string, digest: string, requireView = false): boolean {
+    if (!this.#historyStorage) return true;
+    try {
+      this.#historyStorage.checkStorage();
+      for (const root of [this.#madeRoot, this.#exportRoot]) {
+        for (const path of [join(root, appId), join(root, appId, digest)]) {
+          const meta = lstatSync(path, { throwIfNoEntry: false });
+          if (!meta) {
+            if (requireView && root === this.#madeRoot) return false;
+            break;
+          }
+          if (!meta.isDirectory() || realpathSync(path) !== path) return false;
+        }
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   #folder(appId: string, digest: string): string {
     return join(this.#madeRoot, appId, digest);
   }
 
   #appInput(record: MadeAppServeRecord, login: string): MadeAppServeInput | undefined {
     if (record.previewId === undefined || record.exportedDigest === undefined) return undefined;
+    if (!this.#captureReady(record.appId, record.exportedDigest, true)) return undefined;
     // the headers are composed from the record, so a restart spells the same serve. No serve without its policy.
     if (record.network === undefined) return undefined;
     const headers = madeAppServeHeaders({ source: "captured", hosts: record.network });
@@ -2208,7 +2251,7 @@ function refusalStateOf(error: unknown): MadeAppRefusalState | undefined {
 
 function isDirectory(path: string): boolean {
   try {
-    return statSync(path).isDirectory();
+    return lstatSync(path).isDirectory();
   } catch {
     return false;
   }

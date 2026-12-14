@@ -1,4 +1,5 @@
 import type {
+  AppVersion,
   MadeAppNetworkPolicy,
   MadeAppViewTheme,
   PlaceKind,
@@ -379,6 +380,8 @@ export type PublishFolderProblem = {
 };
 
 export interface KeepVersionArgs {
+  /** Internal only. Revalidate a retained indexed release in place before rollback. */
+  verifyRelease?: AppVersion;
   maxBytes?: number;
   maxFiles?: number;
   /** An empty string means the preview had no parsed manifest. */

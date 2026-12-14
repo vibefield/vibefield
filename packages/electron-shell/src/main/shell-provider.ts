@@ -453,7 +453,8 @@ export class RecoveringShellProvider {
     if (call.method === "shell.openMadeApp") {
       const params = ShellOpenMadeAppParams.safeParse(call.params);
       if (!params.success) throw { kind: "PRECONDITION_FAILED" };
-      await this.native.openMadeApp({ appId: params.data.appId, digest: params.data.digest });
+      const { appId, digest, captureProof } = params.data;
+      await this.native.openMadeApp({ appId, digest, ...(captureProof ? { captureProof } : {}) });
       return ShellOpenMadeAppResult.parse({ opened: true });
     }
     // IN-2 (2026-12-03) — an app in a window of its own: where fieldd handed the browser an app's URL

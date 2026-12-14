@@ -1,6 +1,7 @@
 import { mkdir, open, readdir, readFile, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { createNoopLogger, durableRename, type Logger } from "@vibefield/logging";
+import { exists, readSafe } from "./vault/migration-io";
 
 // SystemDocFile (DS-5c, 2026-10-01 — the DS wave 1 review's DS-5 list) — the
 // at-rest file of ONE system document (the library today; the settings
@@ -51,6 +52,14 @@ export class SystemDocFile {
   /** A write queued and not started yet — a later call joins it. */
   #waiting: Promise<void> | null = null;
   #dirReady = false;
+  // After an ambiguous replace, allow no descendant of an older in-memory
+  // vector to overwrite what might be a newer durable snapshot.
+  #uncertain = false;
+
+  checkAvailable(): void {
+    if (this.#uncertain) throw new Error("Reopen the document to reconcile an interrupted save");
+    this.#storage?.check();
+  }
 
   constructor(opts: SystemDocFileOptions) {
     this.#path = opts.path;
@@ -70,12 +79,18 @@ export class SystemDocFile {
       [this.#path, "current"],
       [this.#lastGood, "last-good"],
     ] as const) {
+      // Only a missing name at lookup is absence. Losing a previously
+      // observed snapshot during open/read is a failed managed load.
+      if (this.#storage && !(await exists(file))) continue;
       let bytes: Uint8Array;
       try {
-        bytes = new Uint8Array(await readFile(file));
+        bytes = this.#storage
+          ? await readSafe(file, Number.MAX_SAFE_INTEGER, true)
+          : new Uint8Array(await readFile(file));
+        this.#storage?.check();
       } catch (error) {
+        if (this.#storage) throw error;
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-          if (this.#storage) throw error;
           this.#log.error(
             "fieldd.docs.system_file_unreadable",
             "A system document's file could not be read",
@@ -87,6 +102,12 @@ export class SystemDocFile {
         }
         continue;
       }
+      // With no durable receipt for the previous vector, silently rolling
+      // back a managed snapshot can resurrect a deleted row or registration.
+      if (this.#storage && which === "last-good")
+        throw new Error(
+          "Missing current managed snapshot. Recover the document before opening it.",
+        );
       try {
         apply(bytes);
       } catch (error) {
@@ -142,30 +163,67 @@ export class SystemDocFile {
     return run;
   }
 
+  /** Managed owners share one queue for local edits and inbound records.
+   * Install before releasing the queue, so the next fork sees every durable
+   * predecessor. A no-op or incomplete peer frame needs no disk reservation. */
+  transact<T>(
+    valid: () => boolean,
+    stage: () => { bytes?: Uint8Array; install: () => T },
+  ): Promise<T> {
+    const check = () => {
+      this.checkAvailable();
+      if (!valid()) throw new Error("The document registration changed");
+    };
+    const run = this.#running
+      .catch(() => undefined)
+      .then(async () => {
+        check();
+        const candidate = stage();
+        if (candidate.bytes === undefined) return candidate.install();
+        await this.#write(candidate.bytes, check);
+        try {
+          check();
+          return candidate.install();
+        } catch (error) {
+          this.#uncertain = true;
+          throw error;
+        }
+      });
+    this.#waiting = null;
+    this.#running = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
   /** Resolves once every write already asked for has landed (or failed). */
   drained(): Promise<void> {
     return this.#running.catch(() => undefined);
   }
 
-  async #write(bytes: Uint8Array): Promise<void> {
-    this.#storage?.check();
+  async #write(bytes: Uint8Array, check?: () => void): Promise<void> {
+    this.checkAvailable();
     const release = this.#storage?.reserve(bytes.length + 8192);
     try {
-      await this.#commit(bytes);
+      await this.#commit(bytes, check);
     } finally {
       release?.();
     }
   }
 
-  async #commit(bytes: Uint8Array): Promise<void> {
+  async #commit(bytes: Uint8Array, check?: () => void): Promise<void> {
     const dir = dirname(this.#path);
     if (!this.#dirReady && !this.#storage) {
       await mkdir(dir, { recursive: true });
       this.#dirReady = true;
     }
     const tmp = `${this.#path}.${process.pid}.tmp`;
+    let created = false;
+    let replacing = false;
     try {
       const fd = await open(tmp, this.#storage ? "wx" : "w", 0o600);
+      created = true;
       try {
         await fd.writeFile(bytes);
         await fd.sync();
@@ -175,24 +233,36 @@ export class SystemDocFile {
       // The previous file becomes the last good copy, then the new one lands:
       // each step one atomic rename.
       this.#storage?.check();
+      check?.();
+      replacing = true;
       await durableRename(this.#path, this.#lastGood).catch((error: NodeJS.ErrnoException) => {
         if (error.code !== "ENOENT") throw error; // first write: nothing to keep yet
       });
       this.#storage?.check();
       await durableRename(tmp, this.#path);
-    } catch (error) {
-      await rm(tmp, { force: true }).catch(() => undefined);
-      throw error;
-    }
-    // The renames persist with the directory. Windows cannot fsync one (EPERM);
-    // the atomic renames still hold — doc-service.ts's atomicWrite posture.
-    if (process.platform !== "win32") {
-      const dirFd = await open(dir, "r");
-      try {
-        await dirFd.sync();
-      } finally {
-        await dirFd.close();
+      created = false;
+      // The renames persist with the directory. Windows cannot fsync one (EPERM);
+      // the atomic renames still hold — doc-service.ts's atomicWrite posture.
+      if (process.platform !== "win32") {
+        const dirFd = await open(dir, "r");
+        try {
+          await dirFd.sync();
+        } finally {
+          await dirFd.close();
+        }
       }
+      this.#storage?.check();
+    } catch (error) {
+      if (this.#storage && replacing) this.#uncertain = true;
+      if (created) {
+        try {
+          this.#storage?.check();
+          await rm(tmp, { force: true });
+        } catch {
+          // A detached volume or failed cleanup leaves the file for recovery.
+        }
+      }
+      throw error;
     }
   }
 
@@ -208,6 +278,7 @@ export class SystemDocFile {
     for (const entry of entries) {
       if (!entry.startsWith(`${name}.`) || !/^\d+\.tmp$/.test(entry.slice(name.length + 1)))
         continue;
+      this.#storage?.check();
       await rm(join(dirname(this.#path), entry), { force: true }).catch(() => undefined);
     }
   }

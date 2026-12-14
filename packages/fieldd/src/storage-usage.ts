@@ -4,17 +4,18 @@ import {
   type StorageMeasurement,
   StorageUsageResult,
 } from "@vibefield/contracts";
+import { measurementScope, storageHistory } from "./storage-history";
 import { profileInventory } from "./vault/legacy-inventory";
+import { directory } from "./vault/migration-io";
 import { sampleVolume } from "./vault/storage";
 
 type Storage = Pick<
   ReturnType<typeof import("./vault/adapters").storageFor>,
   "inventory" | "device"
->;
+> & { measurementIdentity?: () => string };
 type Volume = StorageUsageResult["volumes"][number]["capacity"];
 type Row = StorageMeasurement["categories"][number];
-type Reading = { device: string; capacity: Volume; usage: StorageMeasurement };
-type Previous = { time: number; reading: Reading };
+type Reading = { scope: string; device: string; capacity: Volume; usage: StorageMeasurement };
 
 function capacity(total: number | null, free: number | null, low = false): Volume {
   if (
@@ -108,7 +109,11 @@ function measure(
 }
 
 async function profileReading(root: string): Promise<Reading> {
+  const start = await directory(root);
   const { volume, totals, partial, categories } = await profileInventory(root);
+  const end = await directory(root);
+  if (start.dev !== end.dev || start.ino !== end.ino)
+    throw new Error("Profile changed during inventory");
   const basis =
     totals.allocated !== null ? "allocated" : totals.unique !== null ? "unique" : "logical";
   const usage = measure(
@@ -120,18 +125,26 @@ async function profileReading(root: string): Promise<Reading> {
     })),
     partial,
   );
-  return { device: volume.device, capacity: capacity(volume.total, volume.free), usage };
+  return {
+    scope: measurementScope(volume.device, String(start.ino)),
+    device: volume.device,
+    capacity: capacity(volume.total, volume.free),
+    usage,
+  };
 }
 
 async function vaultReading(storage: Storage): Promise<Reading> {
   const device = storage.device();
+  const identity = storage.measurementIdentity?.();
   const { space, datasets } = await storage.inventory();
-  if (device !== storage.device()) throw new Error("Volume changed");
+  if (device !== storage.device() || identity !== storage.measurementIdentity?.())
+    throw new Error("Volume changed");
   const basis =
     process.platform === "win32" || datasets.some((row) => row.allocated === null)
       ? "logical"
       : "allocated";
   return {
+    scope: measurementScope(device, identity ?? ""),
     device,
     capacity: capacity(space.total, space.free, space.available === 0 || space.low),
     usage: measure(
@@ -141,36 +154,10 @@ async function vaultReading(storage: Storage): Promise<Reading> {
   };
 }
 
-// Compare only like-for-like readings in this daemon. A drive change, a
-// partial scan or an unavailable owner breaks continuity. Never persist
-// these device-local figures in the synced settings document.
-function compare(
-  now: Reading | null,
-  previous: Previous | undefined,
-  time: number,
-): Previous | undefined {
-  if (!now || now.usage.partial) return undefined;
-  if (
-    !previous ||
-    previous.reading.device !== now.device ||
-    previous.reading.usage.basis !== now.usage.basis ||
-    time <= previous.time
-  )
-    return { reading: now, time };
-  now.usage.comparedAt = previous.time;
-  now.usage.change = now.usage.bytes - previous.reading.usage.bytes;
-  for (const row of now.usage.categories) {
-    row.change =
-      row.bytes - (previous.reading.usage.categories.find((r) => r.kind === row.kind)?.bytes ?? 0);
-  }
-  return previous;
-}
-
 // The page starts one scan when opened. Parallel windows share one scan.
 // No periodic filesystem crawl. A failed owner never suppresses the other.
 export function storageUsage(root: string, storage?: Storage) {
-  let profileBase: Previous | undefined;
-  let vaultBase: Previous | undefined;
+  const compare = storageHistory(root);
   let running: Promise<StorageUsageResult> | undefined;
   async function read(): Promise<StorageUsageResult> {
     const [profile, vault] = await Promise.all([
@@ -178,8 +165,13 @@ export function storageUsage(root: string, storage?: Storage) {
       storage ? vaultReading(storage).catch(() => null) : null,
     ]);
     const measuredAt = Date.now();
-    profileBase = compare(profile, profileBase, measuredAt);
-    vaultBase = compare(vault, vaultBase, measuredAt);
+    await compare(
+      measuredAt,
+      measurementScope(profile?.scope ?? "", storage ? "bound" : "legacy"),
+      profile?.usage ?? null,
+      vault?.scope ?? "",
+      vault?.usage ?? null,
+    );
     const volumes = volumeRows(profile, vault, !!storage);
     return StorageUsageResult.parse({
       measuredAt,

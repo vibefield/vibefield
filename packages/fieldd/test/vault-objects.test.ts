@@ -3,10 +3,12 @@ import { realpathSync } from "node:fs";
 import { copyFile, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { brotliDecompressSync } from "node:zlib";
+import { brotliCompressSync, brotliDecompressSync } from "node:zlib";
 import { blake3 } from "@noble/hashes/blake3.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { afterEach, expect, it } from "vitest";
+import { verifyIndexedRelease } from "../src/vault/publication-audit";
+import { decodeReleaseObject, invalidReleasePath } from "../src/vault/publication-format";
 import { keepVersion, versionDigest } from "../src/workspace/host/keep-version";
 import { setMilleNativePath } from "../src/workspace/host/native-path";
 import {
@@ -118,7 +120,7 @@ async function example(real = false) {
   );
   expect((await publish()).existed).toBe(true);
   expect(await lstat(join(folder, "index.html")).catch(() => null)).toBeNull();
-  return { object, publish, folder, root, input };
+  return { object, publish, folder, root, input, result, fake };
 }
 
 it("retains one encoded payload per unique file, preserves v1 identity and refuses corruption", async () => {
@@ -148,3 +150,94 @@ it.skipIf(!process.env["VF_MILLE_BINDING"])(
   },
   120000,
 );
+
+it("preserves the published VibeField v1 identity vector", () => {
+  const bytes = Buffer.from("<h1>Hello</h1>\n");
+  expect(versionDigest(["index.html\0" + bytes.length + "\0" + hash(bytes) + "\n"])).toBe(
+    "d9c55e45a1e6ced365f3501e2ec837c0972edfeeede7c84d47885b15b1b802cc",
+  );
+});
+
+it("checks portable paths, including collisions between directory components", () => {
+  const invalid = (...paths: string[]) => invalidReleasePath(paths.map((path) => ({ path })));
+  for (const name of [
+    "~home",
+    "a/aux.txt",
+    "a.",
+    "x?y",
+    "c:ads",
+    "com¹.js",
+    "a\\b",
+    "f/../a",
+    ".vf-index.json",
+  ])
+    expect(invalid(name)).toBe(name);
+  for (const [first, second] of [
+    ["A.js", "a.js"],
+    ["a.js", "a.js/logo"],
+    ["A/a.js", "a/b.js"],
+    ["caf\u00e9.js", "cafe\u0301.js"],
+  ] as const)
+    expect(invalid(first, second)).toBe(second);
+  expect(invalid(".well-known/a", "js/main.js", "js/chunk.js")).toBeUndefined();
+});
+
+it("rejects non-portable names in preview and publish before creating a view", async () => {
+  const root = realpathSync(await mkdtemp(join(tmpdir(), "vf-object-test-")));
+  roots.push(root);
+  const source = join(root, "src");
+  const vaultRoot = join(root, "vault");
+  const releases = join(vaultRoot, "releases");
+  await mkdir(source);
+  await mkdir(releases, { recursive: true });
+  await writeFile(join(source, "index.html"), "hello");
+  await writeFile(join(source, "~broken.js"), "");
+  const artifactId = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+  for (const dryRun of [true, false]) {
+    const result = await keepVersion({ source, root: releases, vaultRoot, artifactId, dryRun });
+    expect(result.ok).toBe(false);
+    expect(result.problems[0]?.file).toBe("~broken.js");
+  }
+  await expect(lstat(join(releases, artifactId))).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+it("refuses a detached object link even when the bytes are unchanged", async () => {
+  const { object, publish } = await example();
+  const saved = await readFile(object);
+  await rm(object);
+  await writeFile(object, saved);
+  await expect(publish()).rejects.toThrow("lost its object link");
+});
+
+it("recomputes the logical release digest, size and manifest before trusting the registry", async () => {
+  const { folder, result, fake } = await example();
+  const record = {
+    version: 1,
+    digest: result.digest!,
+    staticIndexSha256: result.staticIndexSha256!,
+    files: 3,
+    bytes: 2 * sourceHtml.length + 4,
+    publishedAt: 1,
+    by: "person" as const,
+  };
+  await verifyIndexedRelease(folder, record, fake);
+  for (const change of [
+    { bytes: 0 },
+    { digest: "f".repeat(64) },
+    { indexedManifest: { uses: ["data"] } },
+  ])
+    await expect(verifyIndexedRelease(folder, { ...record, ...change }, fake)).rejects.toThrow(
+      "disagrees",
+    );
+});
+
+it("rejects valid Brotli followed by extra bytes, oversized output and truncation", async () => {
+  const raw = Buffer.from("publication");
+  const br = brotliCompressSync(raw);
+  expect(await decodeReleaseObject(br, raw.length)).toEqual(raw);
+  await expect(
+    decodeReleaseObject(Buffer.concat([br, Buffer.of(0)]), raw.length),
+  ).rejects.toThrow();
+  await expect(decodeReleaseObject(br, raw.length - 1)).rejects.toThrow();
+  await expect(decodeReleaseObject(br.subarray(0, -1), raw.length)).rejects.toThrow();
+});

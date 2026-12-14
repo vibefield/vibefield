@@ -1,3 +1,4 @@
+import { createHmac, randomBytes } from "node:crypto";
 import {
   AGENT_CATALOG_READERS,
   type AgentCatalogReaders,
@@ -61,6 +62,8 @@ function readVaultSpace(read: () => VaultSpace): VaultSpace | null {
 }
 
 export interface HistoryBulksOptions {
+  /** Only supplied for a vault. The two callbacks belong to the same user and attachment as the record. */
+  readonly managed?: { checkStorage(): void; enrollment(): string | null };
   /** the record's model: the bulks, their stores, the unfinished clears */
   readonly record: BulkRecordPort;
   /** rosetta's store routes (S2 to S4), on the index service */
@@ -114,6 +117,8 @@ export interface SparksBulkSteps {
    * refused here (`bulk-unknown`, or `reading` should the try stand): there is no store to read. Changes nothing,
    * and is asked before any run is stopped. */
   refuseUnready(): Promise<void>;
+  /** A wake can change enrollment after the initial checks. Verify again before stopping any run. */
+  confirmBeforeStop(): void;
   /** steps 3 to 7 for the Sparks bulk, at `at`. Asked only after `refuseUnready` stood, so the record names the
    * sparks' store. `beforeTombs` runs once step 3 has read the store, before the try and the tombs, and from it
    * nothing awaits until the tombs are durable: the Sparks clear looks at the sparks' runs once more there and throws
@@ -200,7 +205,13 @@ export class HistoryBulks {
    * so a clear queued behind another reads `clearing` too) */
   readonly #clearing = new Map<BulkId, number>();
   /** one bulk's clear under way, which a second ask for that bulk joins */
-  readonly #joins = new Map<BulkId, Promise<IndexClearedFigures>>();
+  readonly #joins = new Map<
+    BulkId,
+    { token: string | undefined; work: Promise<IndexClearedFigures> }
+  >();
+  // One service per attached user. Do not persist these keys across a restart, restore or user change.
+  readonly #reviewKey = randomBytes(32);
+  #reviewEpoch = 0;
   /** the clears' one lock: the last one asked */
   #queue: Promise<unknown> = Promise.resolve();
   /** each Sparks clear asked and not yet answered, from the moment it is asked (a spark's wake waits for them) */
@@ -216,10 +227,57 @@ export class HistoryBulks {
     this.#logger = opts.logger ?? createNoopLogger();
   }
 
+  // Snapshot before the first await. Bind the exact enrollment and physical generations without
+  // disclosing local paths, store names or enrollment details in the window's confirmation.
+  #review(defs: readonly BulkDef[]): string | undefined {
+    const managed = this.#opts.managed;
+    if (!managed) return undefined;
+    return createHmac("sha256", this.#reviewKey)
+      .update(JSON.stringify([this.#reviewEpoch, defs.map(({ id, store }) => [id, store])]))
+      .update(managed.enrollment() ?? "")
+      .digest("hex");
+  }
+
+  #token(
+    review: string,
+    target: string,
+    retired: readonly StoreRow[] = [],
+    legacy?: string,
+  ): string {
+    return createHmac("sha256", this.#reviewKey)
+      .update(JSON.stringify([review, target, retired.map((row) => row.name).sort(), legacy]))
+      .digest("hex");
+  }
+
+  // Under the clear lock, after planning and immediately before any durable change. Re-check
+  // the attachment and enrollment even if they changed while waiting for the store's sessions.
+  #confirm(
+    token: string | undefined,
+    review: string | undefined,
+    target: string,
+    retired: readonly StoreRow[] = [],
+    legacy?: string,
+  ): void {
+    if (!this.#opts.managed && token === undefined) return;
+    if (
+      review === undefined ||
+      !token ||
+      token !== this.#token(review, target, retired, legacy) ||
+      review !== this.#review(this.#record.bulks())
+    )
+      throw staleConfirmation();
+    try {
+      this.#opts.managed?.checkStorage();
+    } catch {
+      throw staleConfirmation();
+    }
+  }
+
   /** `index.bulks` (S16 item 1): every bulk History keeps on this Mac, the outside history it could bring in, and the
    * figure of everything kept. */
   async list(space?: () => VaultSpace): Promise<IndexBulksResult> {
     const defs = this.#record.bulks();
+    const review = this.#review(defs);
     const busy = this.#busy();
     const stores = await this.#stores();
     const census = await this.#census();
@@ -239,6 +297,7 @@ export class HistoryBulks {
         continue;
       }
       const standing = this.#standing(def, stores, busy);
+      const confirmation = review && stores ? { clearToken: this.#token(review, def.id) } : {};
       if (parts.of === "sparks") {
         rows.push({ order: [2], bulk: this.#sparksRow(standing) });
       } else if (parts.of === "profile") {
@@ -246,6 +305,7 @@ export class HistoryBulks {
           order: [1, rows.length],
           bulk: {
             id: def.id,
+            ...confirmation,
             kind: "profile",
             profileSet: parts.set,
             ...(def.label !== undefined ? { label: def.label } : {}),
@@ -260,6 +320,7 @@ export class HistoryBulks {
           order: [0, ...this.#agentOrder(parts.kind), parts.of === "ran-here" ? 0 : 1],
           bulk: {
             id: def.id,
+            ...confirmation,
             kind: parts.of,
             ...this.#agentFacts(parts.kind, census),
             ...(parts.of === "outside" && def.broughtInAt !== undefined
@@ -315,6 +376,7 @@ export class HistoryBulks {
         : { stores: lost.length, bytes: sumOf(lost.map((row) => row.bytes)) };
     return {
       bulks,
+      ...(review && stores && { clearAllToken: this.#token(review, "all", lost, legacy?.state) }),
       ...(space === undefined ? {} : { vaultSpace: readVaultSpace(space) }),
       keptBytes: keptBytesOf(bulks, stores === undefined ? undefined : legacy, retired),
       legacy,
@@ -328,7 +390,9 @@ export class HistoryBulks {
    * history, never an empty page. */
   async sparks(): Promise<ComposeSparksHistoryResult> {
     const existing = this.#opts.sparks();
-    const def = this.#record.bulks().find((bulk) => bulk.id === "sparks");
+    const defs = this.#record.bulks();
+    const review = this.#review(defs);
+    const def = defs.find((bulk) => bulk.id === "sparks");
     const stores = await this.#stores();
     if (stores === undefined) throw unreadable();
     // No Sparks bulk in the record while rosetta serves a retired store of the sparks' name (a lost record not yet
@@ -359,7 +423,16 @@ export class HistoryBulks {
         throw unreadable();
       }
     }
-    return sparkHistoryOf(existing, rows, standing, this.#opts.homes);
+    const history = sparkHistoryOf(existing, rows, standing, this.#opts.homes);
+    if (!review || !def) return history;
+    return {
+      ...history,
+      clearToken: this.#token(
+        review,
+        "sparks",
+        olderSparksStores([...stores.byName.values()], def.store),
+      ),
+    };
   }
 
   // ── the clears (S15.7's order, exactly) ──
@@ -369,7 +442,7 @@ export class HistoryBulks {
   // bulk whose clear is under way joins that clear.
 
   /** `index.bulks.clear {bulk}` (S16 item 2): clear one bulk. The Sparks bulk is refused here: it has its own door. */
-  clear(bulk: BulkId): Promise<IndexClearedFigures> {
+  clear(bulk: BulkId, token?: string): Promise<IndexClearedFigures> {
     if (bulkIdParts(bulk)?.of === "sparks")
       return Promise.reject(
         new RpcCallError(
@@ -380,20 +453,21 @@ export class HistoryBulks {
         ),
       );
     const under = this.#joins.get(bulk);
-    if (under !== undefined) return under;
+    if (under !== undefined)
+      return under.token === token ? under.work : Promise.reject(staleConfirmation());
     this.#hold([bulk]);
-    const work = this.#serial(() => this.#clearOne(bulk)).finally(() => {
+    const work = this.#serial(() => this.#clearOne(bulk, token)).finally(() => {
       this.#joins.delete(bulk);
       this.#release([bulk]);
     });
-    this.#joins.set(bulk, work);
+    this.#joins.set(bulk, { token, work });
     return work;
   }
 
   /** `index.clear {}` (S16 item 3): every bulk but the sparks', the split's remnant, every store rosetta lists as
    * retired that no bulk names (as amended 2026-11-27), and every bring-in ends. The same refusals as one bulk's
    * clear, for the whole. */
-  clearAll(): Promise<IndexClearedFigures> {
+  clearAll(token?: string): Promise<IndexClearedFigures> {
     // the bulks it will clear, said `clearing` from the ask; the clear reads them again at its turn
     let asked: BulkId[] = [];
     try {
@@ -405,7 +479,7 @@ export class HistoryBulks {
       // the clear itself says what the record could not
     }
     this.#hold(asked);
-    return this.#serial(() => this.#clearEvery()).finally(() => this.#release(asked));
+    return this.#serial(() => this.#clearEvery(token)).finally(() => this.#release(asked));
   }
 
   /** A profile's delete with its history (S16 item 5 as amended; S15.7's try in its `ending` mode): the refusals it
@@ -458,13 +532,15 @@ export class HistoryBulks {
 
   /** The Sparks bulk's own clear (`spark-history-clear.ts`, S16 item 8): `work` runs under the clears' one lock with
    * the Sparks bulk said `clearing`, and is handed its two steps. Nothing else calls this. */
-  sparksClear<T>(work: (steps: SparksBulkSteps) => Promise<T>): Promise<T> {
+  sparksClear<T>(work: (steps: SparksBulkSteps) => Promise<T>, token?: string): Promise<T> {
     const asked = this.#serial(async () => {
       try {
-        let ready: { stores: StoresResponse; def: BulkDef } | undefined;
+        let ready: { stores: StoresResponse; def: BulkDef; confirm: () => void } | undefined;
         return await work({
           refuseUnready: async () => {
-            const def = this.#record.bulks().find((bulk) => bulk.id === "sparks");
+            const defs = this.#record.bulks();
+            const review = this.#review(defs);
+            const def = defs.find((bulk) => bulk.id === "sparks");
             const stores = await this.#refuseUnready(def ? [def] : [], false);
             // No sparks store in the record yet (a record not yet first published, a publish refused or rolled back,
             // the coalesce after a spark's first session) while sparks' sessions are marked: a clear now would
@@ -505,7 +581,14 @@ export class HistoryBulks {
               );
               throw refusal(HISTORY_CLEAR_REFUSALS.STATE_READING);
             }
-            ready = { stores, def };
+            const confirm = () =>
+              this.#confirm(token, review, "sparks", olderSparksStores(stores.stores, def.store));
+            confirm(); // before stopping any spark
+            ready = { stores, def, confirm };
+          },
+          confirmBeforeStop: () => {
+            if (!ready) throw staleConfirmation();
+            ready.confirm();
           },
           commit: async (at, afterTombs, beforeTombs) => {
             if (ready === undefined)
@@ -515,6 +598,8 @@ export class HistoryBulks {
             // the sparks' runs looked at once more, after the last await before the tombs
             beforeTombs?.();
             this.#tryRecord([plan], at, "sparks");
+            ready.confirm();
+            this.#reviewEpoch++;
             this.#tombstone([plan]);
             // A plan that tombs nothing wrote no tomb: nothing commits this clear, its date is its own, and no older
             // clear's tomb of the store is read for it (HR-V4, 2026-11-28)
@@ -614,8 +699,11 @@ export class HistoryBulks {
     this.#sparksHalf = half;
   }
 
-  async #clearOne(bulk: BulkId): Promise<IndexClearedFigures> {
-    const def = this.#record.bulks().find((each) => each.id === bulk);
+  async #clearOne(bulk: BulkId, token?: string): Promise<IndexClearedFigures> {
+    const defs = this.#record.bulks();
+    const review = this.#review(defs);
+    this.#confirm(token, review, bulk);
+    const def = defs.find((each) => each.id === bulk);
     if (def === undefined || bulkIdParts(bulk) === undefined)
       throw new RpcCallError("NOT_FOUND", "History keeps no such bulk", false, { bulk });
     this.#hold([bulk]);
@@ -628,6 +716,8 @@ export class HistoryBulks {
       this.#refuseRunning([def]);
       this.#tryRecord([plan], at, "bulk");
       // step 4: the tombs, durable before the record changes
+      this.#confirm(token, review, bulk);
+      this.#reviewEpoch++;
       this.#tombstone([plan]);
       // steps 5 to 7
       const [figures] = await this.#commit([plan], at);
@@ -637,10 +727,10 @@ export class HistoryBulks {
     }
   }
 
-  async #clearEvery(): Promise<IndexClearedFigures> {
-    const defs = this.#record
-      .bulks()
-      .filter((def) => def.id !== "sparks" && bulkIdParts(def.id) !== undefined);
+  async #clearEvery(token?: string): Promise<IndexClearedFigures> {
+    const before = this.#record.bulks();
+    const review = this.#review(before);
+    const defs = before.filter((def) => def.id !== "sparks" && bulkIdParts(def.id) !== undefined);
     this.#hold(defs.map((def) => def.id));
     try {
       const at = this.#opts.now().toISOString();
@@ -665,10 +755,14 @@ export class HistoryBulks {
         throw refusal(HISTORY_CLEAR_REFUSALS.STATE_READING);
       }
       const retired = retiredOf(stores.stores, named);
+      const confirm = () => this.#confirm(token, review, "all", retired, stores.legacy?.state);
+      confirm();
       const plans: ClearPlan[] = [];
       for (const def of defs) plans.push(await this.#plan(def, stores));
       this.#refuseRunning(defs);
       this.#tryRecord(plans, at, "all");
+      confirm();
+      this.#reviewEpoch++;
       this.#tombstone(plans);
       const figures = plans.length > 0 ? await this.#commit(plans, at) : [];
       // the split's remnant goes only with "clear all" (S15.6), once the record no longer serves anything from it
@@ -1688,6 +1782,15 @@ export function clearingRefusal(
 }
 
 /** A clear refused, changing nothing: UNAVAILABLE `{service: "index", state}`, retryable (S16 item 2, S15.7 step 2). */
+function staleConfirmation(): RpcCallError {
+  return new RpcCallError(
+    "PRECONDITION_FAILED",
+    "History changed. Review it again before clearing.",
+    false,
+    { reason: HISTORY_CLEAR_REFUSALS.REASON_STALE_CONFIRMATION },
+  );
+}
+
 function refusal(state: string, more: { readonly remaining?: number } = {}): RpcCallError {
   return new RpcCallError("UNAVAILABLE", `History was not cleared: ${state}`, true, {
     service: HISTORY_CLEAR_REFUSALS.SERVICE_INDEX,

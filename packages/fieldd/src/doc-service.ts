@@ -143,6 +143,14 @@ export type RemoteRecordOutcome =
 /** DS-5 — what the host needs from the service that OWNS a system document
  * (settings, library): the owner persists and reacts; the host merges. */
 export interface SystemDocOwner {
+  /** Opt in only when this owner stages peer edits on its own persistence
+   * queue. Generic post-import persistence must not run for these frames. */
+  mergeDurably?(
+    payload: Uint8Array,
+    valid: () => boolean,
+  ): Promise<"applied" | "pending" | "already-held" | "undecodable">;
+  /** A detached managed writer may not offer or acknowledge a host vector. */
+  available?(): boolean;
   /** Persist the document after a peer's bytes were merged into it. */
   persist(): Promise<void>;
   /** The document changed under its owner (a merge): refresh what derives. */
@@ -226,6 +234,7 @@ export interface CatalogChange {
 }
 
 interface SystemDoc {
+  registration: symbol;
   name: string;
   hosted: HostedDoc;
   owner: SystemDocOwner;
@@ -378,6 +387,9 @@ export class DocumentService {
   private readonly opaque = new Set<string>();
   /** DS-5 — system documents (settings, library), merged here, owned elsewhere. */
   private readonly system = new Map<string, SystemDoc>();
+  // An unmounted account's IDs stay reserved for the lifetime of this
+  // service. A late frame must never reach the ordinary document journal.
+  private readonly systemIds = new Set<string>();
   /** DS-5 (DS-D6) — the library this catalog derives from, once attached. */
   private library: DocLibraryPort | null = null;
   private libraryIntent: (entry: DocLibraryEntry) => DocSyncIntent = (entry) =>
@@ -720,7 +732,9 @@ export class DocumentService {
   registerSystemDoc(docId: string, name: string, doc: LoroDoc, owner: SystemDocOwner): () => void {
     this.system.get(docId)?.unsubscribe();
     const hosted = new HostedDoc(docId, doc);
+    const registration = Symbol();
     const unsubscribe = doc.subscribeLocalUpdates((bytes) => {
+      if (this.system.get(docId)?.registration !== registration) return;
       this.announce({
         docId,
         origin: "local",
@@ -735,13 +749,23 @@ export class DocumentService {
         baseEpoch: 0,
       });
     });
-    this.system.set(docId, { name, hosted, owner, unsubscribe });
+    this.systemIds.add(docId);
+    this.system.set(docId, { registration, name, hosted, owner, unsubscribe });
     return () => {
       const held = this.system.get(docId);
       if (held?.hosted !== hosted) return;
       held.unsubscribe();
       this.system.delete(docId);
     };
+  }
+
+  /** Local only. Ordinary documents have no registration. A known system
+   * document without an available writer is blocked until it is registered
+   * and available again, even if a canvas claims the same ID. */
+  systemRegistration(docId: string): symbol | null | undefined {
+    const system = this.system.get(docId);
+    if (!system) return this.systemIds.has(docId) ? null : undefined;
+    return system.owner.available?.() === false ? null : system.registration;
   }
 
   isSystemDoc(docId: string): boolean {
@@ -1610,6 +1634,7 @@ export class DocumentService {
   /** What we hold, for a peer to diff against. Null when the doc is unknown or
    * has no content yet — both of which are "send me everything". */
   async syncDigest(docId: string): Promise<DocRecordDigest | null> {
+    if (this.systemIds.has(docId)) return null;
     const entry = this.registry.get(docId);
     if (entry === undefined) return null;
     const current = await this.readCurrent(docId).catch(() => null);
@@ -1637,6 +1662,7 @@ export class DocumentService {
     checkpoint: Uint8Array | null;
     updates: Uint8Array[];
   } | null> {
+    if (this.systemIds.has(docId)) return null;
     const entry = this.registry.get(docId);
     if (entry === undefined) return null;
     // A digest from another epoch describes a different lineage. Answering it
@@ -1702,25 +1728,35 @@ export class DocumentService {
   ): Promise<RemoteRecordOutcome> {
     if (record.kind !== DOC_SYNC_RECORD.UPDATE) return { applied: false, reason: "unknown-kind" };
     if (record.meta.baseEpoch !== 0) return { applied: false, reason: "epoch-mismatch" };
-    let imported: HostImport;
-    try {
-      imported = system.hosted.import(record.payload);
-    } catch {
-      return { applied: false, reason: "undecodable" };
-    }
-    if (!imported.changed) {
-      return { applied: false, reason: imported.pending ? "pending" : "already-held" };
-    }
-    try {
-      await system.owner.persist();
-    } catch (error) {
-      // The merge stands in memory; the owner's next write persists it. Said,
-      // because a lost persist is a lost merge across a restart.
-      this.logger.warn(
-        "fieldd.docs.system_persist_failed",
-        "A system document merged a peer's update but could not persist it",
-        { docId: system.hosted.docId, error: String(error) },
-      );
+    const active = () => this.system.get(system.hosted.docId) === system;
+    if (!active()) return { applied: false, reason: "unknown-doc" };
+    let pending = false;
+    if (system.owner.mergeDurably) {
+      const result = await system.owner.mergeDurably(record.payload, active);
+      if (!active()) return { applied: false, reason: "unknown-doc" };
+      if (result !== "applied") return { applied: false, reason: result };
+    } else {
+      let imported: HostImport;
+      try {
+        imported = system.hosted.import(record.payload);
+      } catch {
+        return { applied: false, reason: "undecodable" };
+      }
+      if (!imported.changed) {
+        return { applied: false, reason: imported.pending ? "pending" : "already-held" };
+      }
+      try {
+        await system.owner.persist();
+      } catch (error) {
+        // The merge stands in memory; the owner's next write persists it. Said,
+        // because a lost persist is a lost merge across a restart.
+        this.logger.warn(
+          "fieldd.docs.system_persist_failed",
+          "A system document merged a peer's update but could not persist it",
+          { docId: system.hosted.docId, error: String(error) },
+        );
+      }
+      pending = imported.pending;
     }
     try {
       system.owner.merged?.();
@@ -1736,13 +1772,14 @@ export class DocumentService {
       byteLength: record.payload.byteLength,
       baseEpoch: 0,
     };
-    return imported.pending ? { applied: true, meta, pending: true } : { applied: true, meta };
+    return pending ? { applied: true, meta, pending: true } : { applied: true, meta };
   }
 
   private async applyRemoteRecordNow(
     docId: string,
     record: DocSyncRecord,
   ): Promise<RemoteRecordOutcome> {
+    if (this.systemIds.has(docId)) return { applied: false, reason: "unknown-doc" };
     const entry = this.registry.get(docId);
     if (!entry) return { applied: false, reason: "unknown-doc" };
 
@@ -2368,12 +2405,14 @@ export class DocumentService {
   hostVersion(docId: string): Promise<HostVersion | null> {
     const system = this.system.get(docId);
     if (system !== undefined) {
+      if (system.owner.available?.() === false) return Promise.resolve(null);
       return Promise.resolve({
         version: system.hosted.encodedVersion(),
         hasCheckpoint: true,
         baseEpoch: 0,
       });
     }
+    if (this.systemIds.has(docId)) return Promise.resolve(null);
     return this.serialize(docId, async () => {
       const entry = this.registry.get(docId);
       if (entry === undefined) return null;
@@ -2403,6 +2442,7 @@ export class DocumentService {
   hostAnswer(docId: string, theirs: HostVersion): Promise<HostAnswer | null> {
     const system = this.system.get(docId);
     if (system !== undefined) {
+      if (system.owner.available?.() === false) return Promise.resolve(null);
       const version = theirs.baseEpoch === 0 ? decodeVersion(theirs.version) : null;
       if (version === null) return Promise.resolve(null);
       return Promise.resolve({
@@ -2411,6 +2451,7 @@ export class DocumentService {
         update: system.hosted.isAheadOf(version) ? system.hosted.exportSince(version) : null,
       });
     }
+    if (this.systemIds.has(docId)) return Promise.resolve(null);
     return this.serialize(docId, async () => {
       const entry = this.registry.get(docId);
       // A NEWER epoch than ours: we are the stale side, nothing to answer.
@@ -2468,9 +2509,11 @@ export class DocumentService {
   hostCovers(docId: string, version: Uint8Array): Promise<boolean> {
     const system = this.system.get(docId);
     if (system !== undefined) {
+      if (system.owner.available?.() === false) return Promise.resolve(false);
       const theirs = decodeVersion(version);
       return Promise.resolve(theirs !== null && covers(system.hosted.version(), theirs));
     }
+    if (this.systemIds.has(docId)) return Promise.resolve(false);
     return this.serialize(docId, async () => {
       const hosted = await this.hostedNow(docId);
       const theirs = decodeVersion(version);

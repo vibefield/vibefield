@@ -68,6 +68,7 @@ import { APP_DATA_BRIEFING } from "./app-data-briefing";
 import type { ArtifactLinkPage, KeptArtifactParams } from "./artifact-service";
 import type { AppProjectJoin } from "./index-apps-mesh";
 import { RpcCallError } from "./native-link";
+import { managedPublicationRecords } from "./vault/publication-format";
 import type { KeepVersionArgs, KeepVersionValue } from "./workspace/protocol";
 
 /** Who asks: an agent run, under its Agent Profiles, or the person at a window.
@@ -190,7 +191,7 @@ export function problemWords(problem: PublishProblem): string {
     case APP_PUBLISH.PROBLEM_LONG_PATH:
       return `${at}: a path longer than ${APP_PUBLISH.PATH_BYTES} bytes`;
     case APP_PUBLISH.PROBLEM_NAME:
-      return `a name in ${at} holds a control character`;
+      return `${at} cannot be stored portably. Check for reserved characters, device names and overlapping path spellings`;
     case APP_PUBLISH.PROBLEM_UNREADABLE:
       return `${at} could not be read, or changed while it was copied`;
     case APP_PUBLISH.PROBLEM_NO_FILE:
@@ -333,6 +334,7 @@ export class PublishService {
   readonly #now: () => number;
   readonly #root: string;
   readonly #registryPath: string;
+  #registryDigest: string | undefined;
   #apps = new Map<string, PublishedAppRecord>();
   /** PB-8 — the URL pages, by artifact id */
   #links = new Map<string, PublishedLinkPage>();
@@ -611,6 +613,7 @@ export class PublishService {
         APP_PUBLISH.STATE_NOT_LINKED,
         "this computer is not connected to a Tailscale account, so nothing can serve an app it publishes",
       );
+    this.#assertRegistryCurrent();
     const single = params.single === true;
     const first = await this.#keep({
       source: params.source,
@@ -718,7 +721,15 @@ export class PublishService {
         ...(appData.declares ? { data: true as const } : {}),
       };
       const versions = [entry, ...(app?.versions ?? [])];
-      dropped = versions.splice(APP_PUBLISH.VERSIONS_KEPT);
+      // A rollback can put the oldest view back on show. Its routes can stay
+      // live during a replacement, so retain the previous current version.
+      if (
+        this.#opts.storage?.repository &&
+        versions.length > APP_PUBLISH.VERSIONS_KEPT &&
+        versions.at(-1)?.version === app?.current
+      )
+        dropped = versions.splice(versions.length - 2, 1);
+      else dropped = versions.splice(APP_PUBLISH.VERSIONS_KEPT);
       app = PublishedAppRecord.parse({
         artifactId,
         title,
@@ -778,6 +789,7 @@ export class PublishService {
       if (!mayChange(app, caller)) throw notYours();
       this.#forgetApp(artifactId);
       await this.#opts.artifacts.unpublish(artifactId);
+      this.#assertRegistryCurrent();
       this.#opts.storage?.check();
       rmSync(join(this.#root, artifactId), { recursive: true, force: true });
       this.#tell(artifactId);
@@ -869,7 +881,25 @@ export class PublishService {
       const selected = app.versions.find((v) => v.version === version);
       let next = { ...app, current: version, updatedAt: this.#now() };
       if (selected?.staticIndexSha256) {
-        const manifest = readPublishManifest(selected["indexedManifest"]);
+        const verified = await this.#keep({
+          artifactId,
+          source: join(this.#root, artifactId, selected.digest),
+          dryRun: true,
+          verifyRelease: selected,
+        });
+        if (
+          !verified.ok ||
+          verified.digest !== selected.digest ||
+          verified.staticIndexSha256 !== selected.staticIndexSha256 ||
+          (app.kind !== "page" && appDataOf(verified.manifest).declares) !== Boolean(selected.data)
+        )
+          throw new RpcCallError(
+            "PRECONDITION_FAILED",
+            "The retained release failed verification",
+            false,
+          );
+        this.#opts.storage?.check();
+        const manifest = readPublishManifest(verified.manifest);
         const { fallback: _previous, ...rest } = next;
         next = {
           ...rest,
@@ -1063,6 +1093,7 @@ export class PublishService {
   #removeFolder(artifactId: string, digest: string): void {
     try {
       this.#opts.storage?.check();
+      this.#assertRegistryCurrent();
       if (!lstatSync(join(this.#root, artifactId)).isDirectory()) return;
       rmSync(join(this.#root, artifactId, digest), { recursive: true, force: true });
     } catch (error) {
@@ -1099,10 +1130,41 @@ export class PublishService {
     }
   }
 
+  #managedRegistry(): Buffer | undefined {
+    try {
+      const stat = lstatSync(this.#registryPath);
+      if (!stat.isFile() || stat.size > 128 * 1024 * 1024)
+        throw new Error("Invalid managed publication registry");
+      return readFileSync(this.#registryPath);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+      throw error;
+    }
+  }
+
+  // The profile lease serializes writers. Detect a restore, deletion or an
+  // external edit while this process was staging or awaiting route changes.
+  #assertRegistryCurrent(): void {
+    if (!this.#opts.storage) return;
+    const saved = this.#managedRegistry();
+    const observed = saved && createHash("sha256").update(saved).digest("hex");
+    if (this.#registryDigest !== observed)
+      throw new RpcCallError(
+        "PRECONDITION_FAILED",
+        "The publication registry changed. Reopen VibeField before making changes.",
+        false,
+      );
+  }
+
   #load(): void {
     let raw: unknown;
     try {
-      raw = JSON.parse(readFileSync(this.#registryPath, "utf8"));
+      if (this.#opts.storage) {
+        const saved = this.#managedRegistry();
+        if (!saved) return;
+        this.#registryDigest = createHash("sha256").update(saved).digest("hex");
+        raw = JSON.parse(saved.toString("utf8"));
+      } else raw = JSON.parse(readFileSync(this.#registryPath, "utf8"));
     } catch (error) {
       if ((error as { code?: unknown } | null)?.code === "ENOENT") return;
       if (this.#opts.storage) throw new Error("Cannot read managed publication registry");
@@ -1115,20 +1177,16 @@ export class PublishService {
       this.#quarantine();
       return;
     }
+    if (this.#opts.storage) {
+      const records = managedPublicationRecords(read.data, Boolean(this.#opts.storage.repository));
+      for (const app of records.apps) this.#apps.set(app.artifactId, app);
+      for (const link of records.links) this.#links.set(link.artifactId, link);
+      this.#shares = records.shares;
+      return;
+    }
     let dropped = 0;
     for (const entry of read.data.apps) {
       const app = PublishedAppRecord.safeParse(entry);
-      // A damaged indexed record must never turn into an ordinary directory
-      // serve. Keep the original registry intact until the owner can recover it.
-      if (
-        this.#opts.storage &&
-        (!app.success ||
-          !app.data.versions.some((v) => v.version === app.data.current) ||
-          app.data.versions.some(
-            (v) => Boolean(v.staticIndexSha256) !== Boolean(this.#opts.storage?.repository),
-          ))
-      )
-        throw new Error("Invalid managed publication format");
       if (app.success && app.data.versions.some((v) => v.version === app.data.current))
         this.#apps.set(app.data.artifactId, app.data);
       else dropped += 1;
@@ -1183,7 +1241,11 @@ export class PublishService {
       shares,
       links: [...links.values()],
     })}\n`;
+    if (this.#opts.storage && Buffer.byteLength(body) > 128 * 1024 * 1024)
+      throw new RpcCallError("PRECONDITION_FAILED", "The publication registry is full", false);
+    this.#assertRegistryCurrent();
     (this.#opts.writeFile ?? atomicWrite)(this.#registryPath, body);
+    if (this.#opts.storage) this.#registryDigest = createHash("sha256").update(body).digest("hex");
     this.#apps = apps;
     this.#links = links;
     this.#shares = shares;

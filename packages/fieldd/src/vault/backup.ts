@@ -9,7 +9,7 @@ import { type Companions, verifyOwners } from "./owners";
 import { makePrivateRoot } from "./privacy";
 import { recoveryKey, seal, syncDirectory, unseal, writeChunk } from "./seal";
 import { maxManifest, type Snapshot, snapshot, validateSnapshot } from "./snapshot";
-import { inside, Vault } from "./storage";
+import { assertUnmanagedDestination, inside, Vault } from "./storage";
 
 function absolute(path: string) {
   if (!isAbsolute(path) || resolve(path) !== path || dirname(path) === path)
@@ -44,6 +44,7 @@ export async function backup(
   for (const item of [identity, path]) {
     if (inside(profile, item) || inside(vault.root, item))
       throw new Error("Store the recovery file and key outside both profile and vault");
+    assertUnmanagedDestination(item);
   }
   if (await exists(path)) throw new Error("A backup already exists at that path");
   const key = await recoveryKey(identity);
@@ -125,6 +126,7 @@ async function prepare(dest: string, m: Snapshot) {
   if (m.platform !== process.platform)
     throw new Error("This owner set requires same-platform restore");
   await directory(dirname(dest));
+  assertUnmanagedDestination(dest);
   if (await exists(dest)) throw new Error("Restore requires a fresh private destination");
   await room(dirname(dest), m.bytes + m.entries.length * 8192);
   await makePrivateRoot(dest);

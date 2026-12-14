@@ -361,7 +361,9 @@ describe("rosettad through fieldd (AR-0)", () => {
     });
     for (const sock of mock.sockets) sock.write(`${frame}\n`);
     await until(() => daemon.native.superseded, 4_000);
-    await until(() => !alive(pid), 6_000);
+    // Windows can report a dead PID before Node dispatches the exit
+    // callback that closes the supervisor. Both must happen before takeover.
+    await until(() => !alive(pid) && daemon.health().rosettad.phase === "stopped", 6_000);
     expect(daemon.health().rosettad.phase).toBe("stopped");
     // Child exit precedes artifact/audit/log drains. Join the fatal ladder's
     // completion before afterEach can remove the root those drains still own.

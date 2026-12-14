@@ -99,7 +99,7 @@ export class SparkHistoryClear {
   }
 
   /** `compose.sparks.history.clear {}` (S16 item 8). */
-  clear(): Promise<ComposeSparksHistoryClearResult> {
+  clear(clearToken?: string): Promise<ComposeSparksHistoryClearResult> {
     return this.#opts.bulks.sparksClear(async (steps) => {
       // 1. refuse, changing nothing
       await steps.refuseUnready();
@@ -121,6 +121,7 @@ export class SparkHistoryClear {
         );
       }
       // 2. every spark run stopped first (ruled 2026-11-26, Q6), or nothing is removed
+      steps.confirmBeforeStop();
       const stop = await this.#opts.runs.stopIn("sparks");
       // a run that began after the stop is as live as one that would not stop: it names no spark here
       const stopped = new Set(stop.left.map((run) => run.runtimeRunId));
@@ -217,7 +218,7 @@ export class SparkHistoryClear {
         sparks: cleared,
         stopped: stop.stopped,
       };
-    });
+    }, clearToken);
   }
 
   /** Steps 4 and 5, at the commit point of the clear whose tombs were written at `at`: the run files moved aside, then

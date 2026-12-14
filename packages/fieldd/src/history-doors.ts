@@ -9,7 +9,7 @@ import {
 } from "@vibefield/contracts";
 import { createNoopLogger, type Logger } from "@vibefield/logging";
 import type { ProfileHistoryPort } from "./agent-profiles";
-import { HistoryBulks, within } from "./history-bulks";
+import { HistoryBulks, type HistoryBulksOptions, within } from "./history-bulks";
 import type {
   BulkId,
   BulkRecordPort,
@@ -244,6 +244,7 @@ export type HistoryRecordModel = Omit<BulkRecordPort, "apply"> & Pick<IndexRecor
 
 export interface HistoryWiringOptions {
   readonly record: HistoryRecordModel;
+  readonly managed?: HistoryBulksOptions["managed"];
   /** the record published and reloaded (`IndexService.apply`) */
   apply(): Promise<ReloadOutcome>;
   /** rosetta's store routes (S2 to S4), on the index service */
@@ -331,6 +332,7 @@ export function wireHistory(opts: HistoryWiringOptions): HistoryWiring {
   });
   const bulks = new HistoryBulks({
     record,
+    ...(opts.managed && { managed: opts.managed }),
     client: opts.client,
     census: () => opts.census(),
     sparks: () => opts.sparkStore.list(),

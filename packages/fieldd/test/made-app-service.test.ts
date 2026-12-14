@@ -11,6 +11,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
@@ -67,7 +68,7 @@ import { SettingsDocService } from "../src/settings-doc";
 import { serveAllowGlob } from "../src/terminal-serve";
 import type { BuildMadeViewArgs } from "../src/workspace/protocol";
 import { TEST_LOGIN } from "./link-fixture";
-import { expectPrivatePath, privateTempDir } from "./native-fs";
+import { expectPrivatePath, linkDirectory, privateTempDir } from "./native-fs";
 
 const FIXTURES = join(import.meta.dirname, "../../contracts/fixtures");
 const HOST = "studio.tail1234.ts.net";
@@ -728,6 +729,85 @@ describe("MadeAppService (MA-3b unit)", () => {
     const unlinked = made(u);
     await unlinked.start();
     expect(previewsSpecOf(u.bridge), "no previews serve while unlinked").toBeUndefined();
+  });
+
+  it("routes local, linked and shared views through the same managed roots and refuses detached reuse", async () => {
+    const p = parts();
+    const other = parts();
+    const row = p.rows.add(appRow(1));
+    const root = realpathSync(other.dataDir);
+    const sourceRoot = join(root, "export");
+    const servedRoot = join(root, "captured");
+    mkdirSync(sourceRoot);
+    mkdirSync(servedRoot);
+    let attached = true;
+    const svc = made(p, {
+      historyStorage: {
+        roots: { sourceRoot, servedRoot },
+        checkStorage: () => {
+          if (!attached) throw new Error("detached");
+        },
+      },
+    });
+    await svc.start();
+    const asked = { appId: row.appId };
+    await svc.openLocal(asked);
+    await svc.open(asked);
+    const into = join(sourceRoot, row.appId, digestOf(row));
+    const folder = join(servedRoot, row.appId, digestOf(row));
+    expect(p.exporter.calls.map((c) => c.into)).toEqual([into, into]);
+    expect(p.view.calls.map((c) => c.folder)).toEqual([folder, folder]);
+    expect(svc.sharedView(row.appId)?.folder).toBe(folder);
+    expect(existsSync(join(folder, MADE_APP_VIEW.LOCAL_FILE))).toBe(true);
+    expect(existsSync(join(folder, MADE_APP_VIEW.FILE))).toBe(true);
+    expect(existsSync(madeFolder(p, row))).toBe(false);
+    expect(existsSync(exportFolder(p, row))).toBe(false);
+    // A replaced app directory is never a cached serve, or a target for cleanup.
+    renameSync(join(servedRoot, row.appId), join(servedRoot, "moved"));
+    linkDirectory(join(servedRoot, "moved"), join(servedRoot, row.appId));
+    expect(svc.sharedView(row.appId)).toBeUndefined();
+    await expect(svc.open(asked)).rejects.toMatchObject({ kind: "UNAVAILABLE" });
+    renameSync(join(servedRoot, row.appId), join(servedRoot, "alias"));
+    renameSync(join(servedRoot, "moved"), join(servedRoot, row.appId));
+    attached = false;
+    renameSync(sourceRoot, sourceRoot + ".gone");
+    expect(svc.sharedView(row.appId)).toBeUndefined();
+    await expect(svc.openLocal(asked)).rejects.toMatchObject({ kind: "UNAVAILABLE" });
+    await expect(svc.open(asked)).rejects.toMatchObject({ kind: "UNAVAILABLE" });
+    expect(p.exporter.calls).toHaveLength(2);
+    expect(existsSync(sourceRoot)).toBe(false);
+  });
+
+  it("never builds or discards a capture on a replacement volume when detached during export", async () => {
+    const p = parts({ login: null });
+    const row = p.rows.add(appRow(2));
+    const root = realpathSync(p.dataDir);
+    const sourceRoot = join(root, "source");
+    const servedRoot = join(root, "views");
+    mkdirSync(sourceRoot);
+    mkdirSync(servedRoot);
+    let attached = true;
+    const svc = made(p, {
+      historyStorage: {
+        roots: { sourceRoot, servedRoot },
+        checkStorage: () => {
+          if (!attached) throw new Error("detached");
+        },
+      },
+      exporter: {
+        export: async (request) => {
+          const result = await p.exporter.export(request);
+          attached = false;
+          return result;
+        },
+      },
+    });
+    await svc.start();
+    await expect(svc.openLocal({ appId: row.appId })).rejects.toMatchObject({
+      kind: "UNAVAILABLE",
+    });
+    expect(p.view.calls).toHaveLength(0);
+    expect(existsSync(join(sourceRoot, row.appId, digestOf(row), MADE_APP_VIEW.FILE))).toBe(true);
   });
 
   it("exports the page into its digest folder, declares its serve on the app's own port and answers its listener's URL", async () => {

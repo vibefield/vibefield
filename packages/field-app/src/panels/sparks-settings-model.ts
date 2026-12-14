@@ -3,6 +3,7 @@ import type {
   ComposeSparksHistoryResult,
   SparkSummary,
 } from "@vibefield/contracts";
+import { HISTORY_CLEAR_REFUSALS } from "@vibefield/contracts";
 import { formatBytes } from "../format/bytes";
 
 // SETTINGS → SPARKS, ITS ONE MODEL (track HR, HR-V4; HR-D17, HR-D18, HR-D27 ruled 2026-11-26; DESIGN.md §8
@@ -77,6 +78,7 @@ export const SPARKS_WORDS = {
   measuring: "Measuring…",
   atWork: "Sparks at work stop first.",
   /** a clear refused (Settings → History's words, Q7) */
+  stale: "History changed. Review it again before clearing.",
   failed: "Couldn't clear. Nothing was removed.",
   reading: "History is still reading this. You can clear it when it's done.",
   /** a spark that would not stop (Q33); ‹N› counts the sparks, from the refusal's `sparks` (see `refusalWords`) */
@@ -185,8 +187,19 @@ export function sparksAskAfter(state: ComposeSparksHistoryResult["state"] | null
 export function refusalWords(cause: unknown): string | null {
   const error = cause as {
     kind?: unknown;
-    details?: { service?: unknown; state?: unknown; remaining?: unknown; sparks?: unknown };
+    details?: {
+      reason?: unknown;
+      service?: unknown;
+      state?: unknown;
+      remaining?: unknown;
+      sparks?: unknown;
+    };
   } | null;
+  if (
+    error?.kind === "PRECONDITION_FAILED" &&
+    error.details?.reason === HISTORY_CLEAR_REFUSALS.REASON_STALE_CONFIRMATION
+  )
+    return SPARKS_WORDS.stale;
   if (error?.kind === "UNAVAILABLE") {
     const state = error.details?.state;
     if (state === "clearing") return null;

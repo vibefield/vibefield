@@ -31,6 +31,7 @@ import {
   rowBytes,
   type StoredRow,
 } from "./app-data-store";
+import { systemAccount } from "./library-doc";
 
 // PB-3 — THE DATA SERVICE: what answers an app's data calls (PB "How an app's data works"; the infra's rooms layer).
 // The door (app-data-door.ts) does the HTTP and hands each call here with the facts the edge vouched for: which app
@@ -145,8 +146,10 @@ interface Caller {
 interface LiveStream {
   appId: string;
   keyHash: string;
-  asker: string;
+  caller: Caller;
   collections: ReadonlySet<string>;
+  owner: Pick<AppDataCall, "login" | "nodeId" | "origin">;
+  version: number | undefined;
   sink: AppLiveSink;
 }
 
@@ -247,7 +250,7 @@ export class AppDataService {
     this.#rates = new Rates(this.#now);
     const onChange = (change: AppDataChange): void => this.#fanOut(change);
     const onMounted = (): void => this.#status("ok");
-    const onUnmounted = (): void => this.#status("unavailable", APP_API_STATES.STARTING);
+    const onUnmounted = (): void => this.revokeStreams();
     this.#store.on("change", onChange);
     this.#store.on("mounted", onMounted);
     this.#store.on("unmounted", onUnmounted);
@@ -302,6 +305,7 @@ export class AppDataService {
     try {
       const app = this.#app(call);
       const caller = this.#admit(call, app);
+      if (caller.role === "owner") this.#requireOwner(call);
       const declaration = readAppDataDeclaration(app.manifest);
       const rooms = appRoomsOf(declaration);
       const keyHash = appDataKeyHash(app.key);
@@ -310,7 +314,7 @@ export class AppDataService {
         refuse("OVER_CAP", "data", { detail: "LIVE_STREAMS_PER_APP", retryable: true });
       }
       if (
-        open.filter((s) => s.asker === caller.asker).length >=
+        open.filter((s) => s.caller.asker === caller.asker).length >=
         APP_DATA_LIMITS.LIVE_STREAMS_PER_ASKER
       ) {
         refuse("OVER_CAP", "data", { detail: "LIVE_STREAMS_PER_ASKER", retryable: true });
@@ -328,8 +332,14 @@ export class AppDataService {
       const stream: LiveStream = {
         appId: call.appId,
         keyHash,
-        asker: caller.asker,
+        caller,
         collections: granted,
+        version: app.version,
+        owner: {
+          ...(call.login !== undefined ? { login: call.login } : {}),
+          ...(call.nodeId !== undefined ? { nodeId: call.nodeId } : {}),
+          ...(call.origin !== undefined ? { origin: call.origin } : {}),
+        },
         sink,
       };
       this.#streams.add(stream);
@@ -348,10 +358,25 @@ export class AppDataService {
     }
   }
 
-  /** Close every live stream (the door stops, or the daemon does). */
-  dispose(): void {
-    for (const stream of this.#streams) stream.sink.close();
+  /** Withdraw all grants before closing the first connection. A previous owner
+   * must never follow the same app key onto the next account. */
+  revokeStreams(): void {
+    const previous = [...this.#streams];
     this.#streams.clear();
+    for (const stream of previous) this.#close(stream);
+  }
+
+  #close(stream: LiveStream): void {
+    this.#streams.delete(stream);
+    try {
+      stream.sink.close();
+    } catch {
+      // A disconnected client cannot prevent revoking the other streams.
+    }
+  }
+
+  dispose(): void {
+    this.revokeStreams();
     this.#offStore();
   }
 
@@ -402,6 +427,17 @@ export class AppDataService {
       refuse("OVER_CAP", "app", { detail: "CALLS_PER_SECOND", retryable: true });
     }
     return caller;
+  }
+
+  // A link can change before the replacement library and app documents
+  // finish loading. A valid login alone cannot authorize the previous mount.
+  #requireOwner({ login, nodeId }: Pick<AppDataCall, "login" | "nodeId">): void {
+    if (!login || this.#person.linkedLogin() !== login)
+      refuse("REFUSED", "data", { state: APP_API_STATES.RULE });
+    if (nodeId !== undefined && this.#person.isRefusedNode?.(nodeId))
+      refuse("REFUSED", "who", { state: APP_API_STATES.REMOVED_DEVICE });
+    if (this.#store.account() !== systemAccount(login, undefined))
+      refuse("UNAVAILABLE", "data", { state: APP_API_STATES.STARTING, retryable: true });
   }
 
   #mayRead(
@@ -498,9 +534,27 @@ export class AppDataService {
     if (id !== undefined && !AppRowId.safeParse(id).success) {
       refuse("NOT_FOUND", "data", { detail: "row id" });
     }
-    if (this.#store.account() === null) {
-      refuse("UNAVAILABLE", "data", { state: APP_API_STATES.STARTING, retryable: true });
-    }
+    this.#requireOwner(call);
+    // A queued edit may outlive the registration, declaration or device
+    // that admitted it. Re-read these facts at the head of the file queue.
+    const key = app.key;
+    const version = app.version;
+    const admit = () => {
+      this.#requireOwner(call);
+      const active = this.#app(call);
+      const current = readAppDataDeclaration(active.manifest);
+      const rule = current.collections[name];
+      if (
+        active.key !== key ||
+        active.version !== version ||
+        !call.origin ||
+        !active.origins.private.includes(call.origin) ||
+        appRoomsOf(current).data !== "on" ||
+        !rule ||
+        !this.#meets(caller, rule.write)
+      )
+        refuse("REFUSED", "data", { state: APP_API_STATES.RULE });
+    };
     const by = caller.id ?? caller.role;
     switch (call.method) {
       case "GET": {
@@ -516,44 +570,54 @@ export class AppDataService {
         if (id !== undefined) break;
         const fields = readFields(call.body, false);
         const doc = await this.#store.open(app.key);
-        if (doc.count(name) >= APP_DATA_LIMITS.ROWS_PER_COLLECTION) {
-          refuse("OVER_CAP", "data", { detail: "ROWS_PER_COLLECTION" });
-        }
-        if (doc.bytes() + rowBytes(fields) > APP_DATA_LIMITS.APP_BYTES) {
-          refuse("OVER_CAP", "data", { detail: "APP_BYTES" });
-        }
         const now = this.#now();
-        const row = await doc.add(name, ulid(now), fields, by, new Date(now).toISOString());
+        const row = await doc.add(name, ulid(now), fields, by, new Date(now).toISOString(), () => {
+          admit();
+          if (doc.count(name) >= APP_DATA_LIMITS.ROWS_PER_COLLECTION) {
+            refuse("OVER_CAP", "data", { detail: "ROWS_PER_COLLECTION" });
+          }
+          if (doc.bytes() + rowBytes(fields) > APP_DATA_LIMITS.APP_BYTES) {
+            refuse("OVER_CAP", "data", { detail: "APP_BYTES" });
+          }
+        });
         return { status: 201, body: wireRow(row) };
       }
       case "PATCH": {
         if (id === undefined) break;
         const patch = readFields(call.body, true);
         const doc = this.#store.find(app.key);
-        const before = doc?.get(name, id);
-        if (doc === undefined || before === undefined)
-          refuse("NOT_FOUND", "data", { detail: "row" });
+        if (!doc) refuse("NOT_FOUND", "data", { detail: "row" });
         const held = doc as AppDataDoc;
-        const after = mergePatch((before as StoredRow).fields, patch);
-        const size = rowBytes(after);
-        if (size > APP_DATA_LIMITS.ROW_BYTES) refuse("OVER_CAP", "data", { detail: "ROW_BYTES" });
-        if (Object.keys(after).length > APP_DATA_LIMITS.ROW_FIELDS) {
-          refuse("OVER_CAP", "data", { detail: "ROW_FIELDS" });
-        }
-        if (
-          held.bytes() - rowBytes((before as StoredRow).fields) + size >
-          APP_DATA_LIMITS.APP_BYTES
-        ) {
-          refuse("OVER_CAP", "data", { detail: "APP_BYTES" });
-        }
-        const row = await held.update(name, id, patch, by);
+        const row = await held.update(name, id, patch, by, () => {
+          admit();
+          const before = held.get(name, id);
+          if (before === undefined) refuse("NOT_FOUND", "data", { detail: "row" });
+          const after = mergePatch((before as StoredRow).fields, patch);
+          const size = rowBytes(after);
+          if (size > APP_DATA_LIMITS.ROW_BYTES) refuse("OVER_CAP", "data", { detail: "ROW_BYTES" });
+          if (Object.keys(after).length > APP_DATA_LIMITS.ROW_FIELDS) {
+            refuse("OVER_CAP", "data", { detail: "ROW_FIELDS" });
+          }
+          if (
+            held.bytes() - rowBytes((before as StoredRow).fields) + size >
+            APP_DATA_LIMITS.APP_BYTES
+          ) {
+            refuse("OVER_CAP", "data", { detail: "APP_BYTES" });
+          }
+        });
         if (row === undefined) refuse("NOT_FOUND", "data", { detail: "row" });
         return { status: 200, body: wireRow(row as StoredRow) };
       }
       case "DELETE": {
         if (id === undefined) break;
         const doc = this.#store.find(app.key);
-        const removed = doc === undefined ? false : await doc.remove(name, id, by);
+        const removed =
+          doc === undefined
+            ? false
+            : await doc.remove(name, id, by, () => {
+                admit();
+                if (!doc.get(name, id)) refuse("NOT_FOUND", "data", { detail: "row" });
+              });
         if (!removed) refuse("NOT_FOUND", "data", { detail: "row" });
         return { status: 200, body: { removed: true } };
       }
@@ -604,18 +668,42 @@ export class AppDataService {
     let row: AppRow | undefined;
     for (const stream of this.#streams) {
       if (stream.keyHash !== change.keyHash || !stream.collections.has(change.collection)) continue;
-      if (change.op === "put" && row === undefined) {
-        const stored = this.#store.findHash(change.keyHash)?.get(change.collection, change.id);
-        if (stored === undefined) continue;
-        row = wireRow(stored);
+      try {
+        this.#requireOwner(stream.owner);
+        const app = this.#apps.describe(stream.appId);
+        const { origin } = stream.owner;
+        if (
+          !app ||
+          app.version !== stream.version ||
+          appDataKeyHash(app.key) !== stream.keyHash ||
+          (origin !== undefined && !app.origins.private.includes(origin))
+        ) {
+          this.#close(stream);
+          continue;
+        }
+        const declaration = readAppDataDeclaration(app.manifest);
+        const rooms = appRoomsOf(declaration);
+        if (!this.#mayRead(stream.caller, declaration, rooms, change.collection)) {
+          this.#close(stream);
+          continue;
+        }
+        if (change.op === "put" && row === undefined) {
+          const stored = this.#store.findHash(change.keyHash)?.get(change.collection, change.id);
+          if (stored === undefined) continue;
+          row = wireRow(stored);
+        }
+        const event: AppLiveChange = {
+          collection: change.collection,
+          op: change.op,
+          id: change.id,
+          ...(change.op === "put" && row !== undefined ? { row } : {}),
+        };
+        stream.sink.send("change", event);
+      } catch {
+        // A stale grant or broken socket must not turn a committed row
+        // into an apparent storage failure for the writer.
+        this.#close(stream);
       }
-      const event: AppLiveChange = {
-        collection: change.collection,
-        op: change.op,
-        id: change.id,
-        ...(change.op === "put" && row !== undefined ? { row } : {}),
-      };
-      stream.sink.send("change", event);
     }
   }
 

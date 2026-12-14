@@ -13,14 +13,18 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { brotliCompress, brotliDecompress, constants as z } from "node:zlib";
+import { brotliCompress, constants as z } from "node:zlib";
 import { blake3 } from "@noble/hashes/blake3.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { APP_PUBLISH, VIBEFIELD_APP_MANIFEST_FILE } from "@vibefield/contracts";
+import {
+  assertPublicationLink,
+  decodeReleaseObject,
+  invalidReleasePath,
+} from "../../vault/publication-format";
 import type { KeepVersionArgs, KeepVersionValue } from "../protocol";
 
 const compress = promisify(brotliCompress);
-const decompress = promisify(brotliDecompress);
 const digest = (input: Uint8Array) => bytesToHex(blake3(input));
 const sha = (input: Uint8Array) => createHash("sha256").update(input).digest("hex");
 const textFile = /\.(?:html?|css|m?js|cjs|json|svg|xml|txt)$/i;
@@ -159,7 +163,7 @@ async function placement(
     )
       bytes = encoded;
   }
-  if (bytes !== raw && !(await decompress(bytes, { maxOutputLength: raw.length })).equals(raw))
+  if (bytes !== raw && !(await decodeReleaseObject(bytes, raw.length)).equals(raw))
     throw new Error("Compressed object failed verification");
   const stored = bytes === raw ? key : digest(bytes);
   if (!object) {
@@ -214,6 +218,7 @@ export async function keepObjectRelease(
 ): Promise<Partial<KeepVersionValue>> {
   const { args, source, appFolder } = input;
   if (!args.repository) throw new Error("Missing publication repository");
+  if (invalidReleasePath(input.files) !== undefined) throw new Error("Invalid release path");
   const { root, device } = args.repository;
   const hints = join(root, "placements");
   const driveRoot = join(root, "mille");
@@ -228,17 +233,10 @@ export async function keepObjectRelease(
     await mkdir(objects, { mode: 0o700 });
     const block = Math.max(4096, (await statfs(root)).bsize);
     const files: Entry[] = [];
-    const linked = new Set<string>();
+    const linked = new Map<string, string>();
     for (const file of input.files) {
       const original = args.single ? source : join(source, ...file.path.split("/"));
       if ((await realpath(original)) !== original) throw new Error("Publish input path changed");
-      if (
-        /\p{Cc}/u.test(file.path) ||
-        file.path.includes("\\") ||
-        file.path.split("/").some((part) => part.startsWith(".") && part !== ".well-known") ||
-        file.path.split("/").some((p) => p === "" || p === "." || p === ".." || p.includes(":"))
-      )
-        throw new Error("Invalid release path");
       const raw = await readBounded(original, file.size);
       if ((await realpath(original)) !== original) throw new Error("Publish input path changed");
       if (file.path === VIBEFIELD_APP_MANIFEST_FILE) {
@@ -256,7 +254,7 @@ export async function keepObjectRelease(
       const { entry, object } = await placement(drive, hints, staging, file.path, raw, block);
       if (!linked.has(entry.storedSha256)) {
         await link(object, join(objects, entry.storedSha256));
-        linked.add(entry.storedSha256);
+        linked.set(entry.storedSha256, object);
       }
       files.push(entry);
     }
@@ -276,7 +274,12 @@ export async function keepObjectRelease(
       )
         throw new Error("Stored release index conflicts with publication");
       for (const f of files) {
-        const payload = await readBounded(join(kept, ".vf-objects", f.storedSha256), f.storedSize);
+        const object = linked.get(f.storedSha256);
+        if (!object) continue;
+        const view = join(kept, ".vf-objects", f.storedSha256);
+        await assertPublicationLink(object, view, f.storedSize);
+        const payload = await readBounded(view, f.storedSize);
+        linked.delete(f.storedSha256);
         if (sha(payload) !== f.storedSha256) throw new Error("Damaged release payload");
       }
     } else {

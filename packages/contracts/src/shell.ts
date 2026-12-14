@@ -1361,10 +1361,17 @@ export type ShellOpenLinkResult = z.infer<typeof ShellOpenLinkResult>;
 
 /** MA-D16 (2026-11-24) — the made app whose local view `shell.openMadeApp` hands the default browser: the app's id
  * and its page's digest, each 64 lowercase hex. Main derives the one file they name
- * (`artifacts/made/<appId>/<digest>/` + MADE_APP_VIEW.LOCAL_FILE under its own user's root) and holds it to that
+ * (under the managed capture root with an opaque attachment proof, or `artifacts/made/<appId>/<digest>/` + MADE_APP_VIEW.LOCAL_FILE under its own user's root) and holds it to that
  * folder before it opens it: neither word can spell a path, and no caller hands main one. */
 export const ShellOpenMadeAppParams = z
-  .object({ appId: MadeAppId, digest: Blake3Hex })
+  .object({
+    appId: MadeAppId,
+    digest: Blake3Hex,
+    captureProof: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
+  })
   .passthrough();
 export type ShellOpenMadeAppParams = z.infer<typeof ShellOpenMadeAppParams>;
 

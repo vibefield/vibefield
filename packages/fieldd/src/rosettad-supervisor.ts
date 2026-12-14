@@ -313,9 +313,7 @@ export const ROSETTAD_SUPERVISION = {
    * announce file on a clean exit. A SIGKILL leaves it for the reaper
    * (the next launch's orphan pass). */
   SHUTDOWN_TIMEOUT_MS: 10_000,
-  /** SIGKILL → this much patience → the generation is given up on (a process
-   * that outlives SIGKILL is stuck in the kernel; the stop ladder must not
-   * hang on it). */
+  /** Bound the wait after SIGKILL. On timeout we still own the writer. */
   KILL_WAIT_MS: 2_000,
   RESTART_BASE_MS: 500,
   RESTART_MAX_MS: 10_000,
@@ -432,10 +430,10 @@ interface Generation {
   /** item 65 — armed at 'exit', cleared at 'close': the bound on stderr's drain */
   drainTimer: NodeJS.Timeout | null;
   ready: Promise<string | null>;
-  exit: Promise<void>;
+  /** A timeout ends the wait, never ownership. Only OS exit sets exited. */
+  terminationWait: Promise<void>;
+  endWait: () => void;
   settle: (origin: string | null) => void;
-  /** the exit path, also taken when a SIGKILL goes unanswered */
-  exitedBy: (detail: string) => void;
 }
 
 type Announcement =
@@ -641,6 +639,7 @@ export class RosettadSupervisor extends EventEmitter {
         detail: "restart requested",
       });
       await this.terminate(generation);
+      if (!generation.exited) return null;
     }
     return this.launch();
   }
@@ -668,10 +667,8 @@ export class RosettadSupervisor extends EventEmitter {
       if (generation !== null) {
         generation.onExit = "settle";
         await this.terminate(generation);
-        if (generation.proc.exitCode === null && generation.proc.signalCode === null) {
-          const words = "rosettad did not exit; its files were left as they are";
-          failures.push(new Error(words));
-          this.publish({ phase: "failed", origin: null, pid: null, announce: null, detail: words });
+        if (!generation.exited) {
+          failures.push(new Error("rosettad did not exit; its files were left as they are"));
           return null;
         }
       }
@@ -696,8 +693,8 @@ export class RosettadSupervisor extends EventEmitter {
     return origin;
   }
 
-  /** SIGINT, then SIGKILL after the shutdown budget; resolves after the child
-   * has actually exited (or immediately when none is alive). */
+  /** A successful stop permits the owner to release the vault lock. Reject
+   * if a writer survives the deadline, including a rebuild with no origin. */
   async stop(): Promise<void> {
     this.stopped = true;
     this.clearRetry();
@@ -709,7 +706,9 @@ export class RosettadSupervisor extends EventEmitter {
     const generation = this.current;
     if (generation !== null) {
       generation.onExit = "settle";
+      this.publish({ origin: null, announce: null });
       await this.terminate(generation);
+      if (!generation.exited) throw new Error("rosettad did not exit before shutdown");
     }
     this.removeCredentialFiles();
     this.publish({ phase: "stopped", origin: null, pid: null, announce: null });
@@ -888,6 +887,20 @@ export class RosettadSupervisor extends EventEmitter {
     }
   }
 
+  private watchStorage(detached: () => void): NodeJS.Timeout | null {
+    if (!this.opts.checkStorage) return null;
+    const timer = setInterval(() => {
+      try {
+        this.verifyStorage();
+      } catch {
+        clearInterval(timer);
+        detached();
+      }
+    }, 2000);
+    timer.unref?.();
+    return timer;
+  }
+
   /** rosettad explicitly places decoded spools and snapshots. Direct library
    * scratch here too, without changing fieldd's own process environment. */
   private temporaryEnvironment(): NodeJS.ProcessEnv {
@@ -981,9 +994,18 @@ export class RosettadSupervisor extends EventEmitter {
     });
     return new Promise((resolve) => {
       let done = false;
+      let interrupted: string | undefined;
+      const storageTimer = this.watchStorage(() => {
+        if (done || this.stopped) return;
+        interrupted = "History storage became unavailable during rebuild";
+        failed(interrupted);
+        // Keep this launch pending until the process actually exits.
+        void this.putDownChild(proc).catch(() => failed("rosettad rebuild did not exit"));
+      });
       const finish = (rebuilt: boolean, detail: string): void => {
         if (done) return;
         done = true;
+        if (storageTimer) clearInterval(storageTimer);
         if (this.rebuildProc === proc) this.rebuildProc = null;
         if (rebuilt) {
           this.logger.info("fieldd.rosettad.rebuild_done", "The index's projection was rebuilt", {
@@ -998,17 +1020,27 @@ export class RosettadSupervisor extends EventEmitter {
         }
         resolve(rebuilt);
       };
-      proc.on("error", (error: NodeJS.ErrnoException) =>
+      proc.on("error", (error: NodeJS.ErrnoException) => {
+        if (proc.pid !== undefined) {
+          // A failed signal also emits error. Only close can retire this writer.
+          interrupted ??= "rosettad rebuild reported a process error";
+          failed(interrupted);
+          return;
+        }
         finish(
           false,
           `the index could not be rebuilt: rosettad could not be spawned (${error.code ?? error.message}): ${this.opts.bin}`,
-        ),
-      );
+        );
+      });
       // `close`, not `exit`: the reason is the stream's last line, which the
       // exit event can overtake
       proc.on("close", (code, signal) => {
         keep(partial.trim());
         partial = "";
+        if (interrupted) {
+          finish(false, interrupted);
+          return;
+        }
         if (code === 0) {
           finish(true, "");
           return;
@@ -1019,11 +1051,10 @@ export class RosettadSupervisor extends EventEmitter {
     });
   }
 
-  /** SIGINT, then SIGKILL after the shutdown budget; resolves once the child
-   * has exited, or once SIGKILL went unanswered for its own budget. */
+  /** Escalate the rebuild stop, refusing maintenance if exit is unconfirmed. */
   private putDownChild(proc: ChildProcess): Promise<void> {
     if (proc.exitCode !== null || proc.signalCode !== null) return Promise.resolve();
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       let timer: NodeJS.Timeout | null = null;
       const gone = (): void => {
         if (timer !== null) clearTimeout(timer);
@@ -1041,7 +1072,7 @@ export class RosettadSupervisor extends EventEmitter {
         send("SIGKILL");
         timer = setTimeout(() => {
           proc.off("exit", gone);
-          resolve();
+          reject(new Error("rosettad rebuild did not exit before shutdown"));
         }, this.t.KILL_WAIT_MS);
         timer.unref?.();
       }, this.t.SHUTDOWN_TIMEOUT_MS);
@@ -1061,7 +1092,7 @@ export class RosettadSupervisor extends EventEmitter {
   }
 
   private terminate(generation: Generation): Promise<void> {
-    if (generation.exited || generation.terminating) return generation.exit;
+    if (generation.exited || generation.terminating) return generation.terminationWait;
     generation.terminating = true;
     if (generation.startupTimer) clearTimeout(generation.startupTimer);
     if (generation.stableTimer) clearTimeout(generation.stableTimer);
@@ -1071,12 +1102,16 @@ export class RosettadSupervisor extends EventEmitter {
       this.signal(generation, "SIGKILL");
       generation.killTimer = setTimeout(() => {
         if (generation.exited) return;
-        this.logger.warn(
-          "fieldd.rosettad.unkillable",
-          "rosettad did not exit after SIGKILL — giving up on this generation",
-          { pid: generation.proc.pid ?? null },
-        );
-        generation.exitedBy("rosettad did not exit after SIGKILL");
+        // A signal can fail or be delayed by blocked storage I/O. Keep
+        // current, the real exit listeners and the vault fence intact.
+        const detail = "rosettad did not exit after SIGKILL";
+        this.logger.warn("fieldd.rosettad.unkillable", detail, {
+          pid: generation.proc.pid ?? null,
+        });
+        generation.onExit = "settle";
+        this.publish({ phase: "failed", origin: null, announce: null, detail });
+        generation.settle(null);
+        generation.endWait();
       }, this.t.KILL_WAIT_MS);
       generation.killTimer.unref?.();
     }, this.t.SHUTDOWN_TIMEOUT_MS);
@@ -1089,12 +1124,13 @@ export class RosettadSupervisor extends EventEmitter {
     } else {
       this.signal(generation, "SIGINT");
     }
-    return generation.exit;
+    return generation.terminationWait;
   }
 
   private launch(): Promise<string | null> {
     if (this.stopped) return Promise.resolve(null);
-    if (this.current !== null) return this.current.ready;
+    if (this.current !== null)
+      return this.current.terminating ? Promise.resolve(null) : this.current.ready;
     if (this.launching === null) {
       this.launching = this.spawnGeneration().finally(() => {
         this.launching = null;
@@ -1290,7 +1326,7 @@ export class RosettadSupervisor extends EventEmitter {
     proc.stdin?.on("error", () => undefined);
     this.generations += 1;
     let settle!: (origin: string | null) => void;
-    let resolveExit!: () => void;
+    let endWait!: () => void;
     const generation: Generation = {
       proc,
       exited: false,
@@ -1314,11 +1350,11 @@ export class RosettadSupervisor extends EventEmitter {
       ready: new Promise<string | null>((resolve) => {
         settle = resolve;
       }),
-      exit: new Promise<void>((resolve) => {
-        resolveExit = resolve;
+      terminationWait: new Promise<void>((resolve) => {
+        endWait = resolve;
       }),
+      endWait,
       settle: () => undefined,
-      exitedBy: () => undefined,
     };
     generation.settle = (origin) => {
       if (generation.settled) return;
@@ -1401,7 +1437,7 @@ export class RosettadSupervisor extends EventEmitter {
         noteSchemaMismatch(last);
       }
       generation.settle(null);
-      resolveExit();
+      generation.endWait();
       if (this.current !== generation) return;
       this.current = null;
       // AR-8b — a generation that is over needs no files; its successor
@@ -1450,7 +1486,6 @@ export class RosettadSupervisor extends EventEmitter {
       });
       this.scheduleRetry(generation);
     };
-    generation.exitedBy = exited;
 
     proc.stdout?.setEncoding("utf8");
     proc.stdout?.on("data", (chunk: string) => {
@@ -1535,33 +1570,6 @@ export class RosettadSupervisor extends EventEmitter {
         }
         if (generation.startupTimer) clearTimeout(generation.startupTimer);
         generation.wasReady = true;
-        // An already-ready child can keep ingesting without a new RPC.
-        // Withdraw its origin and credentials on the first failed attachment
-        // check and wait for an explicit restart against the same verified root.
-        if (this.opts.checkStorage) {
-          generation.storageTimer = setInterval(() => {
-            if (
-              this.current !== generation ||
-              generation.terminating ||
-              generation.exited ||
-              this.stopped
-            )
-              return;
-            try {
-              this.verifyStorage();
-            } catch {
-              generation.onExit = "settle";
-              this.publish({
-                phase: "failed",
-                origin: null,
-                announce: null,
-                detail: "History storage became unavailable",
-              });
-              void this.terminate(generation);
-            }
-          }, 2000);
-          generation.storageTimer.unref?.();
-        }
         // DEBTS — a projection that opens: the next mismatch may be rebuilt
         this.rebuilt = false;
         // read once before it bound (AUTH.md §4): the files have done their job
@@ -1648,6 +1656,11 @@ export class RosettadSupervisor extends EventEmitter {
         this.publish({ phase: "failed", detail: error.message });
       }
     });
+    // A cold open can run migrations before readiness. Fence those writes
+    // as well as a ready daemon's background ingestion.
+    generation.storageTimer = this.watchStorage(() =>
+      fail("History storage became unavailable", true),
+    );
     generation.startupTimer = setTimeout(
       () => fail("rosettad did not become ready in time"),
       this.t.STARTUP_TIMEOUT_MS,

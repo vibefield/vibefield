@@ -1420,3 +1420,158 @@ describe("item 206's boot half — a start that is stopped, and one that fails",
     expect(bytes.claimed(MESHDATA_INBOUND_LANE_ID_BASE)).toBe(false);
   });
 });
+
+describe("system document registration changes", () => {
+  const owner = { persist: async () => {} };
+  function claim(control: FakeControl, docId: string, index = 1) {
+    const laneId = MESHDATA_INBOUND_LANE_ID_BASE + index;
+    control.announce({
+      kind: "peerOpened",
+      laneId,
+      peer: "peer-a",
+      protocol: "doc-sync",
+      docId,
+      inbound: true,
+    });
+    return laneId;
+  }
+
+  it("reserves a retired system ID even when an ordinary document claims it", async () => {
+    const { docs } = harness([]);
+    const id = await seeded(docs);
+    const off = docs.registerSystemDoc(id, "App data", new LoroDoc(), owner);
+    off();
+    expect(await docs.hostVersion(id)).toBeNull();
+    expect(await docs.syncDigest(id)).toBeNull();
+    expect(
+      await docs.recordsMissing(id, { baseEpoch: 0, hasCheckpoint: false, records: [] }),
+    ).toBeNull();
+    expect(
+      await docs.applyRemoteRecord(id, {
+        kind: DOC_SYNC_RECORD.UPDATE,
+        meta: { baseEpoch: 0, engineSchema: 11, savedAt: 1 },
+        payload: ice1(),
+      }),
+    ).toEqual({ applied: false, reason: "unknown-doc" });
+  });
+
+  it("closes a lane that finishes opening after the same ID has been re-registered", async () => {
+    const { docs, control, bytes, sync } = harness();
+    await sync.start();
+    let resume!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    const open = control.open.bind(control);
+    control.open = async (request) => {
+      await open(request);
+      await gate;
+    };
+    const id = randomUUID();
+    const first = new LoroDoc();
+    const off = docs.registerSystemDoc(id, "App data", first, owner);
+    first.getMap("m").set("row", 1);
+    first.commit();
+    await until(() => control.opened.length > 0, "lane awaiting transport");
+    const old = control.opened[0]!.laneId;
+    off();
+    docs.registerSystemDoc(id, "App data", new LoroDoc(), owner);
+    resume();
+    await until(() => control.closed.includes(old), "stale lane closed");
+    expect(bytes.sent).toEqual([]);
+    sync.replicate([id], { regreet: true });
+    await until(
+      () => bytes.sent.some((s) => s.kind === DOC_SYNC_RECORD.VERSION),
+      "new host greeted",
+    );
+    expect(bytes.sent.every((s) => s.laneId !== old)).toBe(true);
+  });
+
+  it("never rebroadcasts an unregistered host's update via the legacy path", async () => {
+    let block = false;
+    let entered = false;
+    let resume!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    const { docs, bytes, sync } = harness(["peer-a"], undefined, {
+      peers: async () => {
+        if (block) {
+          entered = true;
+          await gate;
+        }
+        return [{ id: "peer-a", online: true }];
+      },
+    });
+    await sync.start();
+    const id = randomUUID();
+    const first = new LoroDoc();
+    const off = docs.registerSystemDoc(id, "App data", first, owner);
+    first.getMap("m").set("row", 1);
+    first.commit();
+    await until(() => bytes.sent.some((s) => s.kind === DOC_SYNC_RECORD.VERSION), "legacy lane");
+    block = true;
+    first.getMap("m").set("row", 2);
+    first.commit();
+    await until(() => entered, "broadcast awaiting peers");
+    off();
+    resume();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(bytes.sent.map((s) => s.kind)).toEqual([DOC_SYNC_RECORD.VERSION]);
+  });
+
+  it("drops queued and late inbound frames when the system ID is reused", async () => {
+    const { docs, control, bytes, sync } = harness();
+    await sync.start();
+    const id = randomUUID();
+    const off = docs.registerSystemDoc(id, "App data", new LoroDoc(), owner);
+    const lane = claim(control, id);
+    const sender = new LoroDoc();
+    sender.getMap("m").set("row", 1);
+    const frame = record(sender.export({ mode: "update" }));
+    bytes.deliver(lane, frame);
+    off();
+    const next = new LoroDoc();
+    docs.registerSystemDoc(id, "App data", next, owner);
+    sync.replicate([id], { regreet: true });
+    await until(
+      () => bytes.sent.some((s) => s.kind === DOC_SYNC_RECORD.VERSION),
+      "replacement host",
+    );
+    expect(next.getMap("m").get("row")).toBeUndefined();
+    bytes.deliver(lane, frame);
+    expect(bytes.claimed(lane)).toBe(false);
+    expect(control.closed).toContain(lane);
+    bytes.deliver(claim(control, id, 2), frame);
+    await until(() => next.getMap("m").get("row") === 1, "fresh lane accepted");
+  });
+
+  it("abandons a large version answer between chunks on revocation", async () => {
+    const { docs, control, bytes, sync } = harness(["peer-a"], undefined, {
+      maxRecordBytes: 128,
+      chunkBytes: 64,
+    });
+    await sync.start();
+    const id = randomUUID();
+    const doc = new LoroDoc();
+    doc.getMap("m").set("data", Array.from({ length: 60 }, () => randomUUID()).join(""));
+    doc.commit();
+    const off = docs.registerSystemDoc(id, "App data", doc, owner);
+    const send = bytes.send.bind(bytes);
+    bytes.send = (lane, value) => {
+      const result = send(lane, value);
+      if (bytes.sent.at(-1)?.kind === DOC_SYNC_RECORD.CHUNK) off();
+      return result;
+    };
+    const lane = claim(control, id);
+    bytes.deliver(
+      lane,
+      encodeDocSyncVersion(
+        { baseEpoch: 0, hasCheckpoint: true, loro: 1 },
+        new LoroDoc().oplogVersion().encode(),
+      ),
+    );
+    await until(() => control.closed.length > 0, "transfer lane closed");
+    expect(bytes.sent.filter((s) => s.kind === DOC_SYNC_RECORD.CHUNK)).toHaveLength(1);
+  });
+});

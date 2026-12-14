@@ -796,6 +796,13 @@ it.skipIf(!process.env["VF_MILLE_BINDING"])(
     );
     expect((await w.publish.publish({ folder: project, caller: agent() })).version).toBe(2);
     expect((await w.publish.publish({ folder: project, caller: agent() })).unchanged).toBe(true);
+    const index = join(first.folder, ".vf-index.json");
+    const original = readFileSync(index);
+    writeFileSync(index, "{}");
+    await expect(w.publish.show(id, 1)).rejects.toThrow("failed verification");
+    expect(w.publish.versions(id).current).toBe(2);
+    expect(w.artifacts.keptIntent(id)?.published?.version).toBe(2);
+    writeFileSync(index, original);
     await w.publish.show(id, 1);
     expect(w.publish.served(id)).toEqual(first);
     expect(vault.space().reserved).toBe(0);
@@ -810,6 +817,18 @@ it.skipIf(!process.env["VF_MILLE_BINDING"])(
       staticIndexSha256: first.staticIndexSha256,
     });
     await reloaded.publish.show(id, 2);
+    const registry = join(dataDir, ...LAYOUT.REGISTRIES_DIR, PUBLISHED_APP_REGISTRY_FILE);
+    const saved = readFileSync(registry);
+    const duplicate = JSON.parse(saved.toString());
+    duplicate.apps[0].versions[1].digest = duplicate.apps[0].versions[0].digest;
+    writeFileSync(registry, JSON.stringify(duplicate));
+    expect(() => world({ dataDir, storage: storageFor(moved).publications })).toThrow(
+      "publication format",
+    );
+    await expect(reloaded.publish.drop(id, 1)).rejects.toThrow("registry changed");
+    expect(reloaded.publish.versions(id).versions).toHaveLength(2);
+    expect(JSON.parse(readFileSync(registry, "utf8"))).toEqual(duplicate);
+    writeFileSync(registry, saved);
     await reloaded.publish.drop(id, 1);
     const repo = storageFor(moved).publications.repository!;
     const drive = await openPublicationDrive(join(repo.root, "mille"), repo.device, "existing");
@@ -822,7 +841,6 @@ it.skipIf(!process.env["VF_MILLE_BINDING"])(
       await drive.dispose();
     }
     await reloaded.artifacts.dispose();
-    const registry = join(dataDir, ...LAYOUT.REGISTRIES_DIR, PUBLISHED_APP_REGISTRY_FILE);
     const snapshot = JSON.parse(readFileSync(registry, "utf8"));
     delete snapshot.apps[0].versions[0].staticIndexSha256;
     writeFileSync(registry, JSON.stringify(snapshot));

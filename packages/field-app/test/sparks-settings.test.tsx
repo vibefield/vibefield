@@ -327,6 +327,35 @@ describe("Settings → Sparks, the page", () => {
     expect(button("Clear spark history…").disabled).toBe(true);
   });
 
+  it("keeps the reviewed Sparks generation across a background refresh", async () => {
+    vi.useFakeTimers();
+    try {
+      const first = "a".repeat(64);
+      let token = first;
+      const read = vi.fn(() => ({ ...HISTORY, clearToken: token }));
+      const client = fieldd({
+        history: read,
+        clear: () => {
+          throw { kind: "PRECONDITION_FAILED", details: { reason: "stale-confirmation" } };
+        },
+      });
+      await mountPage(client);
+      await act(async () => button("Clear spark history…").click());
+      token = "b".repeat(64);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000);
+      });
+      expect(read.mock.calls.length).toBeGreaterThan(1);
+      await act(async () => button("Clear spark history").click());
+      expect(client.request).toHaveBeenCalledWith("compose.sparks.history.clear", {
+        clearToken: first,
+      });
+      expect(text()).toContain("History changed. Review it again before clearing.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("says Clearing… while the clear runs, and Cancel leaves the question", async () => {
     let land: ((value: unknown) => void) | null = null;
     await mountPage(

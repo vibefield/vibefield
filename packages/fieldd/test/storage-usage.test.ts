@@ -1,11 +1,14 @@
 import { once } from "node:events";
 import {
+  linkSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   rmSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -92,6 +95,82 @@ it("measures a real attached vault and its profile independently and shows share
       { holds: "profile" },
       { holds: "vault", capacity: null },
     ]);
+  } finally {
+    vault.close();
+  }
+});
+
+it("keeps bounded category history across restarts without recording paths or polling scans", async () => {
+  const { profile } = fixture();
+  mkdirSync(join(profile, "fieldd"));
+  const file = join(profile, "fieldd", "storage-samples.v1.json");
+  const secret = join(profile, ...LAYOUT.BROWSER_PROFILES_DIR, "my-private-identity", "Cache");
+  mkdirSync(secret, { recursive: true });
+  const data = join(secret, "my-personal-file");
+  writeFileSync(data, Buffer.alloc(64 * 1024, 42));
+  const day = 86400000;
+  const clock = vi.spyOn(Date, "now").mockReturnValue(day);
+  const initial = await storageUsage(profile)();
+  expect(initial.profile?.change).toBeNull();
+  const bytes = initial.profile!.categories.find((row) => row.kind === "browser-caches")!.bytes;
+  expect(bytes).toBeGreaterThan(0);
+  const before = readFileSync(file, "utf8");
+  expect(before).not.toContain(profile);
+  expect(before).not.toMatch(/my-private-identity|my-personal-file/);
+  unlinkSync(data);
+  clock.mockReturnValue(day + 100);
+  await storageCapacity(profile)();
+  expect(readFileSync(file, "utf8")).toBe(before);
+  const next = await storageUsage(profile)();
+  expect(next.profile).toMatchObject({ comparedAt: day, change: -bytes });
+  expect(next.profile!.categories).toContainEqual(
+    expect.objectContaining({ kind: "browser-caches", bytes: 0, change: -bytes }),
+  );
+  for (let i = 2; i <= 34; i++) {
+    clock.mockReturnValue(i * day);
+    await storageUsage(profile)();
+  }
+  const saved = JSON.parse(readFileSync(file, "utf8"));
+  expect(saved.profile).toHaveLength(31);
+  expect(saved.profile[0].time).toBe(4 * day);
+  clock.mockReturnValue(70 * day);
+  expect((await storageUsage(profile)()).profile?.comparedAt).toBeNull();
+});
+
+it("discards malformed trend history and never replaces an aliased sample file", async () => {
+  const { profile, root } = fixture();
+  mkdirSync(join(profile, "fieldd"));
+  const file = join(profile, "fieldd", "storage-samples.v1.json");
+  const alias = join(root, "other");
+  writeFileSync(file, "invalid");
+  linkSync(file, alias);
+  const read = await storageUsage(profile)();
+  expect(read.profile).toMatchObject({ change: null, partial: false });
+  expect(readFileSync(file, "utf8")).toBe("invalid");
+  expect(readFileSync(alias, "utf8")).toBe("invalid");
+  unlinkSync(alias);
+  expect((await storageUsage(profile)()).profile?.change).toBeNull();
+  expect(JSON.parse(readFileSync(file, "utf8")).profile).toHaveLength(1);
+});
+
+it("keeps the vault baseline separate when bindings change on the same drive", async () => {
+  const { profile, root } = fixture();
+  await initializeStorage(profile, join(root, "vault"));
+  const vault = Vault.attach(profile)!;
+  try {
+    mkdirSync(join(profile, "fieldd"), { recursive: true });
+    const storage = storageFor(vault);
+    const time = vi.spyOn(Date, "now").mockReturnValue(1000);
+    expect((await storageUsage(profile, storage)()).vault?.comparedAt).toBeNull();
+    time.mockReturnValue(2000);
+    expect((await storageUsage(profile, storage)()).vault?.comparedAt).toBe(1000);
+    time.mockReturnValue(3000);
+    const changed = await storageUsage(profile, {
+      ...storage,
+      measurementIdentity: () => "other-instance",
+    })();
+    expect(changed.vault?.change).toBeNull();
+    expect(changed.profile?.comparedAt).toBe(1000);
   } finally {
     vault.close();
   }

@@ -7,6 +7,7 @@
 
 export { detectLayoutState, type EnsuredRoot, type EnsureOptions, ensureUsersRoot } from "./ensure";
 export { UsersError, type UsersErrorKind } from "./errors";
+export { localCaptureReference } from "./local-capture";
 export {
   acquireUsersLock,
   canonicalRoot,
@@ -25,6 +26,7 @@ export {
 export { ulid } from "./ulid";
 export {
   activeUser,
+  assertNotStorageProfile,
   assertUserRootBudget,
   type CreateUserOptions,
   createPrivateUserDir,

@@ -1,9 +1,12 @@
 import { execFileSync } from "node:child_process";
 import {
+  chmodSync,
   existsSync,
   linkSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
+  readFileSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -12,7 +15,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { MADE_APP_VIEW } from "@vibefield/contracts";
+import { localCaptureReference } from "@vibefield/users";
 import { afterEach, expect, it } from "vitest";
+import { initializeStorage, storageFor } from "../src/vault/adapters";
 import { measureTree, Vault } from "../src/vault/storage";
 
 const fixtures: string[] = [];
@@ -123,7 +129,7 @@ it("changes the binding only after a verified offline move and preserves hardlin
   const reopened = Vault.attach(profile)!;
   expect(reopened.root).toBe(destination);
   const copy = reopened.dataset("test", "first");
-  const { readFileSync, statSync } = await import("node:fs");
+  const { statSync } = await import("node:fs");
   expect(statSync(join(copy.data, "body")).nlink).toBe(2);
   expect(readFileSync(join(copy.data, "alias"), "utf8")).toBe("hello");
   reopened.close();
@@ -208,3 +214,114 @@ it.runIf(process.platform === "win32")(
     expect(existsSync(join(root, "LOCK"))).toBe(false);
   },
 );
+
+it.each(["storage-vault.v1.json", "storage-vault.required.json"])(
+  "fences stale handles and preserves a replacement %s during lazy provisioning",
+  async (name) => {
+    const { root, profile } = fixture();
+    await Vault.create(profile, root, datasets, async () => {});
+    const vault = Vault.attach(profile)!;
+    const first = vault.dataset("test", "first");
+    const path = join(profile, name);
+    const before = readdirSync(join(root, "datasets"));
+    renameSync(path, path + ".old");
+    writeFileSync(path, "replacement");
+    expect(first.check).toThrow(/binding changed/);
+    expect(() => vault.dataset("test", "third", true)).toThrow(/binding changed/);
+    await expect(vault.observeVolume()).rejects.toThrow(/binding changed/);
+    expect(readdirSync(join(root, "datasets"))).toEqual(before);
+    expect(readFileSync(path, "utf8")).toBe("replacement");
+    vault.close();
+    expect(existsSync(join(root, "LOCK"))).toBe(false);
+  },
+);
+
+it.each(["data", "work", "derived"] as const)(
+  "rejects swapped %s directories in the current and next attachment",
+  async (part) => {
+    const { profile, root, home } = fixture();
+    await Vault.create(profile, root, datasets, async () => {});
+    const vault = Vault.attach(profile)!;
+    const first = vault.dataset("test", "first");
+    const second = vault.dataset("test", "second");
+    const temp = join(home, "temp");
+    renameSync(first[part], temp);
+    renameSync(second[part], first[part]);
+    renameSync(temp, second[part]);
+    expect(first.check).toThrow(/directory was replaced/);
+    expect(() => vault.dataset("test", "second")).toThrow(/directory was replaced/);
+    await expect(vault.moveOffline(join(home, "other"))).rejects.toThrow(/directory was replaced/);
+    vault.close();
+    expect(() => Vault.attach(profile)).toThrow(/directory was replaced/);
+    expect(existsSync(join(root, "LOCK"))).toBe(false);
+  },
+);
+
+it("keeps older v1 bindings readable and fences a directory replaced after attach", async () => {
+  const { profile, root, home } = fixture();
+  await Vault.create(profile, root, datasets, async () => {});
+  const file = join(profile, "storage-vault.v1.json");
+  const old = JSON.parse(readFileSync(file, "utf8"));
+  delete old.directories;
+  writeFileSync(file, JSON.stringify(old));
+  const vault = Vault.attach(profile)!;
+  const d = vault.dataset("test", "first");
+  renameSync(d.data, join(home, "other"));
+  mkdirSync(d.data);
+  expect(d.check).toThrow(/directory was replaced/);
+  expect(() => vault.dataset("test", "first")).toThrow(/directory was replaced/);
+  vault.close();
+});
+
+it.skipIf(process.platform === "win32")("refuses a root that is no longer private", async () => {
+  const { profile, root } = fixture();
+  await Vault.create(profile, root, datasets, async () => {});
+  chmodSync(root, 0o755);
+  expect(() => Vault.attach(profile)).toThrow(/owner-only/);
+  expect(existsSync(join(root, "LOCK"))).toBe(false);
+});
+
+it("pauses work before walking the source and rejects destination substitution", async () => {
+  const { profile, root, home } = fixture();
+  await Vault.create(profile, root, datasets, async () => {});
+  const vault = Vault.attach(profile)!;
+  const d = vault.dataset("test", "first");
+  const pending = vault.moveOffline(join(home, "other"), async (next) => {
+    const data = join(next, "datasets", d.id, "data");
+    renameSync(data, join(home, "removed"));
+    mkdirSync(data);
+    const proof = { digest: "", bytes: 0, inode: "" };
+    return { original: proof, replacement: proof };
+  });
+  expect(d.check).toThrow(/move in progress/);
+  expect(() => vault.dataset("test", "new", true)).toThrow(/move in progress/);
+  expect(() => vault.reserve(1)).toThrow(/move in progress/);
+  expect(() => vault.close()).toThrow(/move in progress/);
+  await expect(pending).rejects.toThrow(/directory was replaced/);
+  d.check();
+  vault.close();
+  const reopened = Vault.attach(profile)!;
+  expect(reopened.root).toBe(root);
+  reopened.close();
+});
+
+it("gives Electron the same local capture identity only while the vault is attached", async () => {
+  const { root, profile } = fixture();
+  await initializeStorage(profile, root);
+  const vault = Vault.attach(profile)!;
+  const appId = "a".repeat(64);
+  const digest = "b".repeat(64);
+  try {
+    const history = storageFor(vault).history;
+    const location = join(history.roots.servedRoot, appId, digest);
+    mkdirSync(location, { recursive: true });
+    writeFileSync(join(location, MADE_APP_VIEW.LOCAL_FILE), "<p>local</p>");
+    const ref = await localCaptureReference(profile, appId, digest);
+    expect(ref).toMatchObject({ root: history.roots.servedRoot, pid: process.pid });
+    expect(ref.proof).toMatch(/^[0-9a-f]{64}$/);
+    expect(await localCaptureReference(profile, appId, digest)).toEqual(ref);
+  } finally {
+    vault.close();
+  }
+  await expect(localCaptureReference(profile, appId, digest)).rejects.toThrow();
+});
