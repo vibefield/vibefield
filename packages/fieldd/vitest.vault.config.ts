@@ -1,0 +1,24 @@
+import { defineConfig } from "vitest/config";
+import fieldd from "./vitest.config";
+
+// No native build or live History enrollment. The usage RPC test starts an
+// in-process daemon with a mock native server. Keep the normal setup files,
+// including the keychain and SSH guards, for every worker on every platform.
+export default defineConfig({
+  ...fieldd,
+  test: {
+    ...fieldd.test,
+    fileParallelism: false,
+    globalSetup: ["./test/vault-global-setup.ts"],
+    include: [
+      "test/vault-storage.test.ts",
+      "test/vault-objects.test.ts",
+      "test/vault-legacy-inventory.test.ts",
+      "test/vault-migration.test.ts",
+      "test/vault-recovery.test.ts",
+      "test/app-data-vault.test.ts",
+      "test/app-data-store.test.ts",
+      "test/storage-usage.test.ts",
+    ],
+  },
+});
