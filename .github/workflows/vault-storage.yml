@@ -33,12 +33,19 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      - if: runner.os == 'Windows'
+        run: rustup toolchain install --no-self-update
+      - if: runner.os == 'Windows'
+        run: cargo test --locked -p vf-record-acl
       - run: pnpm install --frozen-lockfile
       - name: Build and run the bundled inventory CLI on a disposable profile
         working-directory: packages/fieldd
         run: |
           node -e "require('node:fs').mkdirSync(require('node:path').join(process.env.RUNNER_TEMP, 'vault-profile'))"
           pnpm vault inventory "${{ runner.temp }}/vault-profile"
+      - name: Exercise the bundled CLI on a fresh private directory
+        working-directory: packages/fieldd
+        run: node scripts/vault-portable-smoke.mjs
       - name: Test storage, migration and private recovery on temporary profiles
         working-directory: packages/fieldd
         run: pnpm exec vitest run --config vitest.vault.config.ts

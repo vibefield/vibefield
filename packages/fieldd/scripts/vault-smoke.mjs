@@ -17,7 +17,7 @@ if (![bundle, addon, sidecarTest].every((path) => path && isAbsolute(path)))
 
 const root = await mkdtemp(join(await realpath(tmpdir()), "vf-vault-smoke-"));
 const profile = join(root, "profile");
-const vault = join(root, "vault");
+const vault = join(root, "vault [备份]");
 const source = join(root, "dist");
 function cli(...args) {
   return JSON.parse(
@@ -134,7 +134,7 @@ try {
     ).toString(),
     html,
   );
-  const key = join(root, "recovery.key");
+  const key = join(root, "recovery [备份].key");
   const archive = join(root, "snapshot.vfbackup");
   const recovered = join(root, "recovered");
   cli("recovery-key", key);
@@ -172,5 +172,5 @@ try {
     }) + "\n",
   );
 } finally {
-  await rm(root, { recursive: true, force: true });
+  await rm(root, { recursive: true, force: true, maxRetries: 5 });
 }

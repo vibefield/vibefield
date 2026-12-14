@@ -61,40 +61,95 @@ impl Api {
     }
 }
 
+unsafe fn argument(api: &Api, env: Env, arg: Value, max: usize) -> Option<Vec<u16>> {
+    let mut len = 0;
+    // SAFETY: a live argument supplied by Node; check size before allocating.
+    if unsafe { (api.read)(env, arg, null_mut(), 0, &mut len) } != 0 || !(1..=max).contains(&len) {
+        return None;
+    }
+    let mut text = vec![0u16; len + 1];
+    let mut copied = 0;
+    // SAFETY: the buffer includes space for the terminating NUL.
+    if unsafe { (api.read)(env, arg, text.as_mut_ptr(), text.len(), &mut copied) } != 0
+        || copied != len
+    {
+        return None;
+    }
+    text.truncate(len);
+    (!text.contains(&0)).then_some(text)
+}
+
 unsafe extern "C" fn read_acl(env: Env, info: CallbackInfo) -> Value {
     let Some(api) = API.get() else {
         return null_mut();
     };
-    let mut count = 1;
-    let mut arg = null_mut();
-    let mut len = 0;
+    let mut args = [null_mut(); 4];
+    let mut count = args.len();
     let mut result = null_mut();
     // SAFETY: Node passes a live environment and callback info. Check the
     // status of every call before using its output. Never truncate a path.
     unsafe {
-        if (api.args)(env, info, &mut count, &mut arg, null_mut(), null_mut()) == 0
-            && count == 1
-            && (api.read)(env, arg, null_mut(), 0, &mut len) == 0
-            && (1..=32767).contains(&len)
-        {
-            let mut path = vec![0u16; len + 1];
-            let mut copied = 0;
-            if (api.read)(env, arg, path.as_mut_ptr(), path.len(), &mut copied) == 0
-                && copied == len
-                && !path[..len].contains(&0)
+        let mut read = || {
+            if (api.args)(
+                env,
+                info,
+                &mut count,
+                args.as_mut_ptr(),
+                null_mut(),
+                null_mut(),
+            ) != 0
             {
-                if let Ok(sddl) = super::descriptor(&path[..len]) {
-                    if (api.write)(env, sddl.as_ptr(), sddl.len(), &mut result) == 0 {
-                        return result;
-                    }
+                return None;
+            }
+            if !matches!(count, 1 | 3) {
+                return None;
+            }
+            let path = argument(api, env, args[0], 32767)?;
+            match count {
+                1 => Some(super::descriptor(&path)),
+                3 => {
+                    let op = String::from_utf16(&argument(api, env, args[1], 32)?).ok()?;
+                    let sid = String::from_utf16(&argument(api, env, args[2], 184)?).ok()?;
+                    let directory = match op.as_str() {
+                        "createDirectory" => true,
+                        "createKey" => false,
+                        _ => return None,
+                    };
+                    Some(super::private::create(&path, directory, &sid))
+                }
+                _ => None,
+            }
+        };
+        match read() {
+            Some(Ok(sddl)) => {
+                if (api.write)(env, sddl.as_ptr(), sddl.len(), &mut result) == 0 {
+                    return result;
                 }
             }
+            Some(Err(error)) if error.kind() == std::io::ErrorKind::Unsupported => {
+                (api.error)(
+                    env,
+                    c"ENOTSUP".as_ptr(),
+                    c"Windows vaults and recovery keys require a local NTFS drive".as_ptr(),
+                );
+                return null_mut();
+            }
+            Some(Err(error)) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                (api.error)(
+                    env,
+                    c"EEXIST".as_ptr(),
+                    c"Private record already exists".as_ptr(),
+                );
+                return null_mut();
+            }
+            _ => {}
         }
-        (api.error)(
-            env,
-            null(),
-            c"Could not read Windows record permissions".as_ptr(),
-        );
+        let message = if count == 1 {
+            c"Could not read Windows record permissions"
+        } else {
+            c"Could not create private Windows record"
+        };
+        (api.error)(env, null(), message.as_ptr());
     }
     null_mut()
 }

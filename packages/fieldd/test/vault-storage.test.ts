@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import {
   existsSync,
   linkSync,
@@ -195,3 +196,15 @@ it("releases the writer fence when a required owner directory is missing before 
   renameSync(scratch + ".missing", scratch);
   attachStorage(profile)!.vault.close();
 });
+
+it.runIf(process.platform === "win32")(
+  "refuses to attach a shared vault before taking its writer lock",
+  async () => {
+    const { profile, root } = fixture();
+    await Vault.create(profile, root, datasets, async () => {});
+    const exe = join(process.env["SystemRoot"] ?? "C:\\Windows", "System32", "icacls.exe");
+    execFileSync(exe, [root, "/grant", "*S-1-1-0:(R)", "/L", "/Q"], { windowsHide: true });
+    expect(() => Vault.attach(profile)).toThrow(/single explicit owner grant/);
+    expect(existsSync(join(root, "LOCK"))).toBe(false);
+  },
+);

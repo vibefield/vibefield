@@ -3,7 +3,11 @@ import { lstatSync, mkdirSync, readdirSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { isSea } from "node:sea";
 
-type ReadDescriptor = (path: string) => string;
+type CreatePrivate = "createDirectory" | "createKey";
+interface ReadDescriptor {
+  (path: string): string;
+  (path: string, operation: CreatePrivate, sid: string): string;
+}
 let readDescriptor: ReadDescriptor | undefined;
 
 /** The packaged helper sits next to fieldd. Source tests supply the DLL built
@@ -148,6 +152,31 @@ function sourceDescriptor(path: string): string {
     ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
     { VF_RECORD_ACL_PATH: resolve(path) },
   );
+}
+
+/** Use the native CREATE_NEW operation. Even an empty file that briefly
+ * inherits a shared ACL may be opened by someone who keeps the handle. */
+export function createPrivateWindowsPath(path: string, operation: CreatePrivate): void {
+  const binding = reader();
+  if (binding === sourceDescriptor)
+    throw new Error("Creating private Windows storage requires the native permissions helper");
+  const sid = windowsUserSid();
+  checkPrivateDescriptor(binding(path, operation, sid), sid, operation === "createDirectory");
+}
+
+/** Recovery keys and vault roots have a stricter contract than signed records.
+ * Require the token itself as owner and a protected, single full-control grant.
+ * Compare SIDs directly so non-ASCII account and path names survive validation. */
+export function assertPrivateWindowsAcl(path: string, directory: boolean): void {
+  checkPrivateDescriptor(reader()(path), windowsUserSid(), directory);
+}
+
+export function checkPrivateDescriptor(descriptor: string, sid: string, directory: boolean): void {
+  const grant = directory ? "OICI" : "";
+  const ace = "(A;" + grant + ";FA;;;" + sid + ")";
+  const owner = "O:" + sid + "D:P";
+  if (descriptor !== owner + ace && descriptor !== owner + "AI" + ace)
+    throw new Error("Private storage requires a single explicit owner grant");
 }
 
 /** Reject unrecognized or partial answers rather than treating them as either

@@ -1,9 +1,9 @@
 import { execFile } from "node:child_process";
 import type { BigIntStats } from "node:fs";
-import { type FileHandle, lstat, mkdir, readdir, realpath } from "node:fs/promises";
+import { type FileHandle, lstat, mkdir, open, readdir, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
 import { promisify } from "node:util";
-import { assertPrivateWindowsAcl, restrictToCurrentUser } from "@vibefield/logging";
+import { assertPrivateWindowsAcl, createPrivateWindowsPath } from "../windows-record-acl";
 
 const exec = promisify(execFile);
 const windows = process.platform === "win32";
@@ -46,18 +46,12 @@ function unixPermissions(info: BigIntStats, dir: boolean) {
     throw new Error("Private storage requires owner-only permissions");
 }
 
-/** Never issue a Windows path-based DACL change until the path and handle
- * match. Check both again after the subprocess, before any secret is written. */
-async function validate(
-  path: string,
-  parent: BigIntStats,
-  before: BigIntStats,
-  operation: "create" | "load",
-) {
+/** Inspect the same object and parent on both sides of the permission check.
+ * Never repair an existing ACL to make an untrusted path pass. */
+async function validate(path: string, parent: BigIntStats, before: BigIntStats) {
   const dir = before.isDirectory();
   if (windows) {
-    if (operation === "create") await restrictToCurrentUser(path);
-    await assertPrivateWindowsAcl(path, dir);
+    assertPrivateWindowsAcl(path, dir);
   } else {
     unixPermissions(before, dir);
     // macOS ACLs can grant additional rights independently of the mode bits.
@@ -75,8 +69,7 @@ async function validate(
   const after = await canonical(path, dir);
   sameObject(before, after);
   if (!windows) unixPermissions(after, dir);
-  if ((!windows || operation === "load") && before.ctimeNs !== after.ctimeNs)
-    throw new Error("Private path changed during validation");
+  if (before.ctimeNs !== after.ctimeNs) throw new Error("Private path changed during validation");
   return after;
 }
 
@@ -84,23 +77,40 @@ async function validate(
  * repair, reuse or delete a path that may belong to somebody else. */
 export async function makePrivateRoot(path: string): Promise<void> {
   const parent = await checkParent(path);
-  await mkdir(path, { mode: 0o700 });
+  if (windows) createPrivateWindowsPath(path, "createDirectory");
+  else await mkdir(path, { mode: 0o700 });
   const created = await canonical(path, true);
   sameObject(parent, await canonical(dirname(path), true));
   if ((await readdir(path)).length) throw new Error("Private directory is not empty");
-  await validate(path, parent, created, "create");
+  await validate(path, parent, created);
   if ((await readdir(path)).length) throw new Error("Private directory is not empty");
   sameObject(created, await canonical(path, true));
 }
 
-export async function protectNewKey(path: string, handle: FileHandle): Promise<void> {
+/** On Windows the native helper creates the file exclusively before returning.
+ * Reopen without truncation, then match the handle to the protected path. */
+export async function createPrivateKey(path: string): Promise<FileHandle> {
+  const parent = await checkParent(path);
+  if (windows) createPrivateWindowsPath(path, "createKey");
+  const handle = await open(path, windows ? "r+" : "wx", 0o600);
+  try {
+    sameObject(parent, await checkParent(path));
+    await checkEmptyKey(path, handle);
+    return handle;
+  } catch (error) {
+    await handle.close();
+    throw error;
+  }
+}
+
+export async function checkEmptyKey(path: string, handle: FileHandle): Promise<void> {
   const parent = await checkParent(path);
   const created = await canonical(path, false);
   const opened = await handle.stat(statOptions);
   sameObject(opened, created);
   if (created.size !== 0n || opened.size !== 0n || opened.nlink !== 1n)
     throw new Error("Expected a new empty private key");
-  const after = await validate(path, parent, created, "create");
+  const after = await validate(path, parent, created);
   const current = await handle.stat(statOptions);
   sameObject(after, current);
   if (current.size !== 0n || current.nlink !== 1n || current.ctimeNs !== after.ctimeNs)
@@ -109,5 +119,5 @@ export async function protectNewKey(path: string, handle: FileHandle): Promise<v
 
 export async function assertPrivateKey(path: string) {
   const parent = await checkParent(path);
-  return validate(path, parent, await canonical(path, false), "load");
+  return validate(path, parent, await canonical(path, false));
 }

@@ -1,7 +1,6 @@
 import { execFile } from "node:child_process";
-import { join } from "node:path";
 import { promisify } from "node:util";
-import { currentWindowsIdentity, icaclsPath, systemRoot } from "./private-fs";
+import { currentWindowsIdentity, icaclsPath } from "./private-fs";
 
 // Both production key verification and the logging/audit tests read the same DACL format.
 const execFileAsync = promisify(execFile);
@@ -64,51 +63,4 @@ export function parseWindowsAcl(path: string, stdout: string): WindowsAce[] {
  * case-insensitively, because icacls capitalizes what whoami lowercases. */
 export async function currentWindowsAccount(): Promise<string> {
   return (await currentWindowsIdentity()).account;
-}
-
-/** No inherited grants, additional principals, deny entries or partial rights.
- * The latter two could otherwise strand a new key that the owner cannot reopen. */
-export function singleOwnerAcl(acl: WindowsAce[], account: string, directory: boolean): boolean {
-  const [ace] = acl;
-  return (
-    acl.length === 1 &&
-    !!ace &&
-    !ace.inherited &&
-    !account.includes("\uFFFD") &&
-    ace.account.toLowerCase() === account.toLowerCase() &&
-    ace.rights === (directory ? "(OI)(CI)(F)" : "(F)")
-  );
-}
-
-export async function assertPrivateWindowsAcl(path: string, directory: boolean): Promise<void> {
-  if (process.platform !== "win32") throw new Error("Windows ACLs are unavailable");
-  const { account, sid } = await currentWindowsIdentity();
-  if (!singleOwnerAcl(await readWindowsAcl(path), account, directory))
-    throw new Error("Private storage requires a single explicit owner grant");
-
-  // A different owner could replace a perfectly formed DACL. icacls displays
-  // grants but does not report the owner or whether inheritance is disabled.
-  // The command is constant. Treat the path as literal data, never script text.
-  const shell = join(systemRoot(), "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-  const { stdout } = await execFileAsync(
-    shell,
-    [
-      "-NoProfile",
-      "-NonInteractive",
-      "-Command",
-      "$ErrorActionPreference='Stop'; $acl=Get-Acl -LiteralPath $env:VF_PRIVATE_PATH; " +
-        "if (!$acl.AreAccessRulesProtected) {exit 1}; " +
-        "$sid=[System.Security.Principal.SecurityIdentifier]; $owner=$acl.GetOwner($sid); " +
-        "$rules=$acl.GetAccessRules($true,$true,$sid); " +
-        "if ($rules.Count -ne 1 -or $rules[0].IdentityReference.Value -ne $owner.Value) {exit 1}; " +
-        "$owner.Value",
-    ],
-    {
-      env: { ...process.env, VF_PRIVATE_PATH: path },
-      windowsHide: true,
-      timeout: 10000,
-    },
-  );
-  if (stdout.trim() !== sid)
-    throw new Error("Private storage requires the current account as owner");
 }

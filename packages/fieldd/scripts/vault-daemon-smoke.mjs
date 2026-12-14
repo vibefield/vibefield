@@ -1,4 +1,4 @@
-// macOS integration fixture. Only launch the supplied development binaries.
+// Local integration fixture. Only launch the supplied development binaries.
 // No installed profile, mesh enrollment, signing keys or inherited daemon env.
 import { strict as assert } from "node:assert";
 import { execFileSync, spawn } from "node:child_process";
@@ -16,13 +16,20 @@ import {
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
-
-import { LOG_STREAMS } from "@vibefield/contracts/registries";
+import { LAYOUT, LOG_STREAMS } from "@vibefield/contracts/registries";
+import { FielddClient } from "@vibefield/fieldd-client";
 
 const [bin, addon] = process.argv.slice(2);
-if (process.platform !== "darwin" || !bin || !addon || !isAbsolute(bin) || !isAbsolute(addon))
-  throw new Error("Expected a macOS bundle directory and its Mille addon as absolute paths");
-for (const name of ["bin.cjs", "vault.cjs", "field-native", "truffle-sidecar", "rosettad"])
+const windows = process.platform === "win32";
+const executable = (name) => (windows ? name + ".exe" : name);
+if (!bin || !addon || !isAbsolute(bin) || !isAbsolute(addon))
+  throw new Error("Expected a bundle directory and its Mille addon as absolute paths");
+for (const name of [
+  "bin.cjs",
+  "vault.cjs",
+  ...["field-native", "truffle-sidecar", "rosettad"].map(executable),
+  ...(windows ? ["vf_record_acl.node"] : []),
+])
   assert(existsSync(join(bin, name)), "Missing local companion " + name);
 
 const root = mkdtempSync(join(realpathSync(tmpdir()), "vf-boot-"));
@@ -34,7 +41,7 @@ const env = {
   PATH: "/usr/bin:/bin",
   FIELDD_USER_ROOT: profile,
   FIELDD_USER_ID: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
-  FIELDD_ROSETTAD_BIN: join(bin, "rosettad"),
+  FIELDD_ROSETTAD_BIN: join(bin, executable("rosettad")),
   FIELDD_ROSETTAD_HOME: join(root, "home"),
   FIELDD_DATA_PORT: "0",
   FIELDD_CONTROL_PORT: "0",
@@ -43,6 +50,20 @@ const env = {
   FIELDD_AGENT_SEARCH_PATH: join(root, "home"),
   FIELDD_AGENT_BREW_PREFIXES: "",
 };
+if (windows) {
+  const system = process.env.SystemRoot ?? "C:\\Windows";
+  Object.assign(env, {
+    USERPROFILE: env.HOME,
+    LOCALAPPDATA: join(env.HOME, "Local"),
+    APPDATA: join(env.HOME, "Roaming"),
+    TEMP: env.TMPDIR,
+    TMP: env.TMPDIR,
+    SystemRoot: system,
+    WINDIR: system,
+    PATH: join(system, "System32"),
+    ComSpec: join(system, "System32", "cmd.exe"),
+  });
+}
 const cli = (...args) =>
   JSON.parse(
     execFileSync(process.execPath, [join(bin, "vault.cjs"), ...args], {
@@ -53,8 +74,26 @@ const cli = (...args) =>
     }),
   );
 const live = (p) => p.exitCode === null && p.signalCode === null;
-async function stop(p, ended) {
-  if (live(p)) p.kill("SIGTERM");
+async function stop(p, ended, port) {
+  // TerminateProcess cannot flush a writer. Ask this fixture's own daemon for
+  // its normal shutdown over the same authenticated channel the shell uses.
+  if (live(p) && port !== undefined) {
+    const client = new FielddClient({
+      clientKind: "shell-main",
+      url: "ws://127.0.0.1:" + port,
+      token: readFileSync(join(profile, ...LAYOUT.SHELL_TOKEN), "utf8").trim(),
+    });
+    try {
+      const answer = await client.request("system.shutdown", {}, { timeoutMs: 15000 });
+      assert.equal(answer.stopping, true);
+    } catch (error) {
+      if (live(p)) p.kill("SIGKILL");
+      await ended;
+      throw error;
+    } finally {
+      client.close();
+    }
+  } else if (live(p)) p.kill("SIGTERM");
   const timer = setTimeout(() => {
     if (live(p)) p.kill("SIGKILL");
   }, 30000);
@@ -77,14 +116,14 @@ function historyBoots() {
 }
 async function boot(name) {
   const initial = historyBoots();
-  const native = spawn(join(bin, "field-native"), [], {
+  const native = spawn(join(bin, executable("field-native")), [], {
     cwd,
     env: {
       ...env,
       FIELD_NATIVE_DATA_DIR: profile,
       FIELD_NATIVE_ALLOW_LOG_DIR_OVERRIDE: "1",
       FIELD_NATIVE_MESH: "0",
-      FIELD_NATIVE_SIDECAR_PATH: join(bin, "truffle-sidecar"),
+      FIELD_NATIVE_SIDECAR_PATH: join(bin, executable("truffle-sidecar")),
     },
     stdio: ["ignore", "ignore", "inherit"],
   });
@@ -109,7 +148,8 @@ async function boot(name) {
       assert(live(daemon) && live(native) && ready(), "Expected a new fieldd and History writer");
       assert(existsSync(join(root, name, "LOCK")));
     } finally {
-      const [code] = await stop(daemon, stopped);
+      const line = text.split("\n").find((row) => row.startsWith('{"ready":true,'));
+      const [code] = await stop(daemon, stopped, line ? JSON.parse(line).port : undefined);
       assert.equal(code, 0, "fieldd shutdown failed");
     }
   } finally {
@@ -126,6 +166,7 @@ async function boot(name) {
 }
 try {
   for (const path of [profile, env.HOME, env.TMPDIR, cwd, env.FIELD_LOG_DIR]) mkdirSync(path);
+  if (windows) for (const path of [env.APPDATA, env.LOCALAPPDATA]) mkdirSync(path);
   const vault = join(root, "vault"),
     moved = join(root, "moved");
   cli("init-indexed", profile, vault, addon);
@@ -136,8 +177,10 @@ try {
   await boot("moved");
 
   // Simulate a missing volume while stopped. This does not model a hot unplug.
-  const sentinel = join(cwd, "native-sentinel");
-  writeFileSync(sentinel, '#!/bin/sh\ntouch "$HOME/launched"\n', { mode: 0o700 });
+  const sentinel = join(cwd, executable("native-sentinel"));
+  // On Windows a missing sentinel also fails to spawn. Require the startup
+  // failure to identify the missing vault itself, before any native launch.
+  if (!windows) writeFileSync(sentinel, '#!/bin/sh\ntouch "$HOME/launched"\n', { mode: 0o700 });
   renameSync(moved, join(root, "offline"));
   try {
     assert.throws(
@@ -148,7 +191,10 @@ try {
           stdio: "pipe",
           timeout: 60000,
         }),
-      (error) => error.status === 1 && error.stderr?.toString().includes("ENOENT"),
+      (error) =>
+        error.status === 1 &&
+        error.stderr?.toString().includes("ENOENT") &&
+        (!windows || error.stderr?.toString().includes("moved")),
     );
     assert(!existsSync(join(env.HOME, "launched")));
   } finally {
@@ -167,5 +213,5 @@ try {
     JSON.stringify({ boots: 2, missingVolumeRefused: true, privateRecovery: true, datasets: 3 }),
   );
 } finally {
-  rmSync(root, { recursive: true, force: true });
+  rmSync(root, { recursive: true, force: true, maxRetries: 5 });
 }

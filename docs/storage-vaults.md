@@ -48,14 +48,14 @@ An interrupted commit may leave a finished view without a registry entry. `plan-
 
 ## Build the pre-release stack
 
-Use an isolated local filesystem with reliable hard links, file identity and rename semantics. The local test platform is macOS on Apple silicon. Keep all companion processes stopped for offline commands. Use absolute, canonical paths. A real backup of important data is still necessary.
+Use an isolated local filesystem with reliable hard links, file identity and rename semantics. The integration runs cover Apple silicon macOS and x64 Windows. The portable suite also runs under Linux on WSL ext4. Keep all companion processes stopped for offline commands. Use absolute, canonical paths. A real backup of important data is still necessary.
 
 ### Compatible source revisions
 
 | Repository | Branch | Tested revision |
 | --- | --- | --- |
-| Rosetta | `codex/vault-stores` | `aebcfb91b84d97e72a837cd0b1b599fe27f5e654` |
-| Mille | `codex/vault-objects` | `701ff6bd869b238a6adecbd301416324d367bb28` |
+| Rosetta | `codex/vault-stores-windows` | `8645c2f37388a370fad1473f81a215e5999f25b3` |
+| Mille | `codex/vault-objects-windows` | `37362bee4702377f89e34821279bb8e889610e9a` |
 | Truffle | `codex/vault-encodings` | `251473086de5b0e579b89240a23f3893fb0627dd` |
 
 Use the repository's Node and pnpm versions and run `pnpm install --frozen-lockfile`. Build in separate development directories. Put `TMPDIR`, `CARGO_TARGET_DIR`, `GOCACHE` and the package caches on the work volume. Use a separate Cargo target for each repository. These revisions extend the released APIs, so matching version strings alone are insufficient.
@@ -64,6 +64,38 @@ Use the repository's Node and pnpm versions and run `pnpm install --frozen-lockf
 2. In Truffle's `packages/sidecar-slim` build the sidecar with `go build -o "$OUT/truffle-sidecar" .` and its fixture runner with `go test -c -o "$OUT/truffle-sidecar.test" .`.
 3. In a disposable copy of the VibeField Rust workspace add a Cargo `[patch.crates-io]` override for `truffle-core` pointing to the Truffle checkout's `crates/truffle-core`. Build and test `field-native` there. Leave the production lockfile and sibling pins intact. The released crate can compile legacy routes and will reject an indexed declaration.
 4. In `packages/fieldd` run `pnpm build` to assemble the worker, daemon and runtime assets. The `pnpm vault` wrapper stages Loro WASM, builds the CLI and runs it. To package the CLI separately after the daemon build, run `pnpm exec esbuild src/vault/cli.ts --bundle --platform=node --format=cjs --outfile=dist/vault.cjs`. Copy the bundles and `loro_wasm_bg.wasm` to a private development directory named by `OUT` and place the rebuilt platform addon beside `files-host.cjs` **after** the build stages its normal dependency. Set `MILLE` to that absolute addon path.
+
+### Windows placement and backup media
+
+Use a local NTFS directory for the vault, private recovery destination and recovery key. Both fixed and removable drives are supported by the creation check. Use a private account directory for the small profile. A drive letter alone does not establish that the expected volume is mounted.
+
+| Location | Supported use in this build |
+| --- | --- |
+| Local NTFS on Windows | New or moved vaults, including indexed publications, private restore and owner-only key creation |
+| exFAT on Windows | Transport of an encrypted `.vfbackup` archive. Keep the key on separate private storage. Allow room for two copies of the archive during backup. |
+| Network drives, junctions, other reparse points and alternate streams | Rejected for new private Windows storage |
+| macOS and Linux | Private local directories with file identity, hard links, supported permissions and atomic renames. Check the actual filesystem before migration. |
+
+The [Windows helper](../packages/record-acl-native/src/private.rs) compares the requested SID with the process token. It holds parent directories without delete sharing during creation, rejects reparse points and checks the volume through an open handle. It creates a new directory or empty file with an explicit owner and a protected DACL containing one full-control grant to that user. This avoids both an elevated token's default Administrators owner and the window in which someone could open a file before inherited permissions are removed. Directory grants propagate to children. The key must have one link. The [caller](../packages/fieldd/src/vault/privacy.ts) verifies the descriptor and the file identity before writing any secret. Attachment rechecks the vault root's grant before creating a writer lock. Existing shared paths are refused and left untouched.
+
+A private directory cannot protect against every process running as the user or an administrator with privileges to take ownership. Copying a key to another account can change its owner or ACL. The destination must meet the same checks. A verified backup does not by itself prove that a replacement machine can use its key. Test recovery on that machine before retiring the original.
+
+Windows exFAT may report `EISDIR` for a hard-link attempt against a regular file. The archive path then uses an exclusive copy, flushes a writable handle and verifies the final authenticated snapshot. This fallback only handles backup transport. Indexed releases require real links to retain garbage-collection protection.
+
+On Windows, keep `vf_record_acl.node` beside the bundled CLI and daemon. Use `field-native.exe`, `truffle-sidecar.exe`, `rosettad.exe` and the matching Mille addon. After running the builds above, these PowerShell commands exercise a disposable profile from `packages/fieldd`. Set `$env:OUT` to the absolute directory containing the staged files.
+
+```powershell
+$bundle = (Resolve-Path -LiteralPath $env:OUT).Path
+$mille = Join-Path $bundle 'mille.win32-x64-msvc.node'
+$env:FIELDD_ROSETTAD_BIN = Join-Path $bundle 'rosettad.exe'
+$env:FIELDD_MANAGED_ROSETTAD_BIN = $env:FIELDD_ROSETTAD_BIN
+$env:VF_MILLE_BINDING = $mille
+pnpm exec vitest run --config vitest.vault.config.ts
+node scripts/vault-smoke.mjs $bundle $mille (Join-Path $bundle 'truffle-sidecar.test.exe')
+pnpm run vault:smoke-daemon $bundle $mille
+```
+
+To exercise real exFAT, set `VF_VAULT_EXFAT_PARENT` to an existing writable test directory on that volume. The opt-in test uses a random subdirectory, verifies that private creation fails, tests encrypted transport and removes only its own fixtures. Keep the test profile and temp directory on NTFS.
 
 ## Offline operations
 
@@ -129,7 +161,7 @@ node vault.cjs backup "$PROFILE" "$ARCHIVE" "$KEYFILE"
 node vault.cjs verify "$ARCHIVE" "$KEYFILE"
 ```
 
-The CLI verifies the closed owners, constructs a bounded manifest, streams the payload to a private temporary file, reads it back and rechecks the owners before publishing without overwriting another backup. A transport disk without hard links may need space for an additional verified copy. An interrupted operation can leave a partial file. Always verify the final archive on the destination medium.
+The CLI verifies the closed owners, constructs a bounded manifest, streams the encrypted payload to a new temporary file, reads it back and rechecks the owners before publishing without overwriting another backup. A transport disk without hard links may need space for an additional verified copy. An interrupted operation can leave a partial file. Always verify the final archive on the destination medium.
 
 The v1 envelope uses [age v1](https://age-encryption.org/v1) via [age-encryption](https://github.com/FiloSottile/typage) with an X25519 recipient. A separate random 256-bit key authenticates the format header and ciphertext with HMAC-SHA-256 before decryption. The recovery file holds both secrets. Verification checks the envelope, structure and every file digest without extraction. It cannot establish account ownership, identify a replayed older backup or predict whether a new machine's owner adapters will accept the data. The active vault and extracted files still require local disk protection.
 
@@ -160,22 +192,22 @@ pnpm exec vitest run --maxWorkers=2 --minWorkers=1 --testTimeout=120000 --hookTi
   test/vault-*.test.ts test/app-data-*.test.ts test/publish*.test.ts \
   test/artifact-service.test.ts test/share.test.ts test/rosettad-*.test.ts test/history-bulks-list.test.ts
 node scripts/vault-smoke.mjs "$OUT" "$MILLE" "$OUT/truffle-sidecar.test"
-# macOS only, with the full companion bundle
-node scripts/vault-daemon-smoke.mjs "$OUT" "$MILLE"
+# With the full companion bundle
+pnpm run vault:smoke-daemon "$OUT" "$MILLE"
 ```
 
 The publication smoke test uses temporary data. It starts the actual bundled worker, publishes twice, moves the vault, checks collection before and after registering the release, creates and verifies an encrypted backup, restores into a fresh private directory and issues loopback HTTPS requests against that restored release through the Go fixture. Its final negative test replaces a hard link with an equal copy. A safe collector must refuse that layout. The test intentionally prints two collection refusals before the success report. This fixture does not exercise an authenticated live mesh or an installed Electron build.
 
-The daemon smoke test boots isolated, mesh-disabled companions before and after moving. It checks the writer lock, waits for a new History child to become ready, simulates an absent vault at startup and runs backup, verification and private recovery. It leaves the selected development binaries unchanged.
+The daemon smoke test bundles the shell client and boots isolated, mesh-disabled companions before and after moving. It uses the fixture’s authenticated shutdown RPC so the Windows daemon can finish stopping its History writer and release the vault lock. It checks the writer lock, waits for a new History child to become ready, simulates an absent vault at startup and runs backup, verification and private recovery. It leaves the selected development binaries unchanged.
 
 From `packages/electron-shell`, run `node scripts/vault-cache-smoke.mjs` with the repository’s Electron installation. The hidden window uses a disposable home and two private sessions against a loopback server. It checks the selected HTTP cache shrinks, a second cache stays intact, both synthetic cookies survive and local storage survives a reload. The direct fixture exercises the cache owner. Window focus and sender authorization are covered separately in IPC tests.
 
-The [portable workflow](../.github/workflows/vault-storage.yml) runs the bundled CLI and fixture suite on macOS, Linux and Windows. Run `pnpm exec vitest run --config vitest.vault.config.ts` under `packages/fieldd` for the equivalent local suite. Native integration tests also require the opt-in binaries and, for the full History recovery test, `VF_MIGRATION_HISTORY_FIXTURE` pointing at an isolated closed index with enrollment and split stores.
+The [portable workflow](../.github/workflows/vault-storage.yml) runs the bundled CLI through a move and private restore, then runs the fixture suite on macOS, Linux and Windows. Run `pnpm exec vitest run --config vitest.vault.config.ts` under `packages/fieldd` for the equivalent local suite. Native integration tests also require the opt-in binaries and, for the full History recovery test, `VF_MIGRATION_HISTORY_FIXTURE` pointing at an isolated closed index with enrollment and split stores.
 
 ## Remaining release gates
 
 1. **Desktop and lifecycle.** Finish the placement, offline migration and recovery UI and owner-approved cleanup of retained legacy copies. Verify the complete installed shell and the end-to-end cleanup UI on isolated profiles.
-2. **Device safety.** Qualify volume identity, native no-follow handles, reader and writer lifetimes, physical disconnect, crash recovery and resumable moves. Exercise real low-space, power-loss and drive-swap failures on APFS, ext4 and NTFS. Windows requires the system `icacls` and PowerShell `Get-Acl` for owner-only grants and owner validation. Unsupported permission checks block the operation. Native ACL and filesystem runs remain required. Indexed Windows initialization and restore remain disabled.
+2. **Device safety.** Qualify volume identity, native no-follow handles, reader and writer lifetimes, physical disconnect, crash recovery and resumable moves. Exercise real low-space, power-loss and drive-swap failures on APFS, ext4 and NTFS. Repeat on physically removable media. The Windows creation checks and simulated missing-volume startup do not cover unplugging an active writer or power loss.
 3. **Compatibility.** Publish compatible siblings and update production pins through the normal release process. Ship downgrade protection first. Exercise signed package upgrades, rollback and the live authenticated mesh.
 4. **Recovery activation.** Require owner approval, reconcile remote deletions and consent, and test on a replacement machine. Complete an independent review of the recovery format, key handling and destructive cleanup paths before inviting real data.
 

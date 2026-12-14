@@ -123,7 +123,7 @@ export function currentWindowsIdentity(): Promise<WindowsIdentity> {
 
 /** Absolute, from SystemRoot: a bare `icacls` resolves through an inherited
  * PATH, and this runs with daemon authority (EL7). */
-export function systemRoot(): string {
+function systemRoot(): string {
   return process.env["SystemRoot"] ?? process.env["windir"] ?? "C:\\Windows";
 }
 

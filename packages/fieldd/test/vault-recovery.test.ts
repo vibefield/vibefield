@@ -416,3 +416,27 @@ it.each(["old", "new"])(
   },
   120000,
 );
+
+const exfat = process.env["VF_VAULT_EXFAT_PARENT"];
+it.runIf(process.platform === "win32" && !!exfat)(
+  "uses exFAT for an encrypted transfer but refuses private keys and vault roots on it",
+  async () => {
+    const { profile, vault, key, home, dest } = await fixture();
+    const carrier = realpathSync(mkdtempSync(join(exfat!, "vf-transfer-")));
+    homes.push(carrier);
+    const extra = join(home, "fresh");
+    mkdirSync(extra);
+    const badKey = join(carrier, "refused.key"),
+      badRoot = join(carrier, "refused");
+    await expect(createRecoveryKey(badKey)).rejects.toThrow(/local NTFS/);
+    await expect(initializeStorage(extra, badRoot)).rejects.toThrow(/local NTFS/);
+    expect(existsSync(badKey)).toBe(false);
+    expect(existsSync(badRoot)).toBe(false);
+    expect(Vault.attach(extra)).toBeUndefined();
+    const transfer = join(carrier, "archive.vfbackup");
+    const proof = await backup(profile, vault, transfer, key, {});
+    await expect(backup(profile, vault, transfer, key, {})).rejects.toThrow(/already exists/);
+    expect((await readSnapshot(transfer, key)).snapshot).toBe(proof.snapshot);
+    expect(await readSnapshot(transfer, key, dest)).toMatchObject({ private: true });
+  },
+);

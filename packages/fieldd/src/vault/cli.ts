@@ -43,8 +43,6 @@ async function run(args: string[]) {
     isAbsolute(native) &&
     args.length === 4
   ) {
-    if (process.platform === "win32")
-      throw new Error("Indexed releases are awaiting Windows link qualification");
     setMilleNativePath(native);
     await initializeStorage(profile, destination, async (root, device) => {
       const drive = await openPublicationDrive(root, device, "create");

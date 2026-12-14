@@ -17,6 +17,7 @@ import {
 } from "node:fs";
 import { lstat, opendir, statfs } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { assertPrivateWindowsAcl } from "../windows-record-acl";
 import { directory, readSafe } from "./migration-io";
 import { copyClosedVault } from "./move";
 import { makePrivateRoot } from "./privacy";
@@ -188,6 +189,7 @@ export class Vault {
   ) {
     validate(binding);
     this.dev = checkRoot(binding).dev;
+    if (process.platform === "win32") assertPrivateWindowsAcl(binding.root, true);
     this.lock = join(binding.root, "LOCK");
     // A stale file is a recovery case. A PID alone never authorizes lock theft.
     persist(this.lock, { token: this.token, pid: process.pid }, true);

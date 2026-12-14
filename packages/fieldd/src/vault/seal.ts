@@ -4,7 +4,7 @@ import { type FileHandle, lstat, open, unlink } from "node:fs/promises";
 import { dirname } from "node:path";
 import { Decrypter, Encrypter, generateX25519Identity, identityToRecipient } from "age-encryption";
 import { directory, fingerprint, readSafe } from "./migration-io";
-import { assertPrivateKey, protectNewKey } from "./privacy";
+import { assertPrivateKey, createPrivateKey } from "./privacy";
 
 const magic = Buffer.from("VFBACKUP1\n");
 const tagSize = 32;
@@ -35,9 +35,8 @@ export async function createRecoveryKey(path: string) {
     identity: await generateX25519Identity(),
     auth: randomBytes(32).toString("hex"),
   };
-  const file = await open(path, "wx", 0o600);
+  const file = await createPrivateKey(path);
   try {
-    await protectNewKey(path, file);
     await writeChunk(file, Buffer.from(`${JSON.stringify(record)}\n`));
     await file.sync();
   } finally {

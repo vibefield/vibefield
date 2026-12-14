@@ -1,11 +1,19 @@
+import { execFileSync } from "node:child_process";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { TestProject } from "vitest/node";
-import { setupRunAliasParent } from "../../../scripts/run-alias-parent.mjs";
+import { setupFielddRun } from "./global-setup";
+import { nativeBuildEnv } from "./native-harness";
 
-// The full fieldd setup also builds field-native. These fixtures only need
-// its socket isolation and teardown witness, even when a server is mocked.
-export function setup(project: TestProject) {
-  return setupRunAliasParent(
-    (parent) => project.provide("socketAliasParent", parent),
-    "vault fixtures",
-  );
+export async function setup(project: TestProject) {
+  const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
+  if (process.platform === "win32") {
+    execFileSync("cargo", ["build", "--locked", "-p", "vf-record-acl"], {
+      cwd: root,
+      env: nativeBuildEnv(root),
+      stdio: "inherit",
+      windowsHide: true,
+    });
+  }
+  return setupFielddRun(project);
 }

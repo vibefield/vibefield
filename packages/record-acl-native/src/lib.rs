@@ -1,9 +1,10 @@
-//! A synchronous, read-only Node-API binding for fieldd's signed records.
+//! A synchronous Node-API binding for fieldd's signed records.
 //! Inspect the opened object itself. Never traverse a leaf reparse point or
 //! run an external command on the record I/O path.
 #![cfg(windows)]
 
 mod node;
+mod private;
 
 use std::ffi::OsString;
 use std::fs::OpenOptions;
@@ -48,6 +49,10 @@ fn descriptor(path: &[u16]) -> io::Result<Vec<u16>> {
     if file.metadata()?.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
         return Err(io::Error::other("a record cannot be a link"));
     }
+    descriptor_from_handle(&file)
+}
+
+fn descriptor_from_handle(file: &std::fs::File) -> io::Result<Vec<u16>> {
     let info = OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
     let mut raw = null_mut();
     // SAFETY: the handle remains open, unused outputs are null and raw is a writable out-parameter.

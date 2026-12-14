@@ -89,6 +89,12 @@ export async function setup(project: TestProject): Promise<() => void> {
   if (!existsSync(bin)) {
     throw new Error(`cargo build -p field-native succeeded but ${bin} does not exist`);
   }
+  return setupFielddRun(project);
+}
+
+/** Both suites need a private run root, a fresh ACL binding on Windows and
+ * the alias teardown witness. The portable vault suite builds only the binding. */
+export async function setupFielddRun(project: TestProject): Promise<() => void> {
   // Made only once the build is green, so a red setup leaves nothing behind.
   const runRoot = mkdtempSync(join(tmpdir(), "vf-fieldd-run-"));
   // As in ensureUsersRoot, signed files must inherit a private Windows ACL.
@@ -98,7 +104,7 @@ export async function setup(project: TestProject): Promise<() => void> {
       // A loaded DLL is locked on Windows. Keep Cargo's output available to
       // other builds and give all workers this run's own copy.
       const acl = join(runRoot, "vf_record_acl.node");
-      copyFileSync(join(dirname(bin), "vf_record_acl.dll"), acl);
+      copyFileSync(join(dirname(nativeBinPath(ROOT)), "vf_record_acl.dll"), acl);
       project.provide("windowsRecordAcl", acl);
     } catch (error) {
       rmSync(runRoot, { recursive: true, force: true, maxRetries: 3 });

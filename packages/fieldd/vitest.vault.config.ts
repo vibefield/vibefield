@@ -1,7 +1,7 @@
 import { defineConfig } from "vitest/config";
 import fieldd from "./vitest.config";
 
-// No native build or live History enrollment. The usage RPC test starts an
+// No field-native build or live History enrollment. The usage RPC test starts an
 // in-process daemon with a mock native server. Keep the normal setup files,
 // including the keychain and SSH guards, for every worker on every platform.
 export default defineConfig({

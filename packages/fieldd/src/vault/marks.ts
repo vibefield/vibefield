@@ -9,6 +9,7 @@ import {
   SessionMarksKnownLine,
 } from "@vibefield/contracts";
 import { RecordSigner } from "../signed-record";
+import { windowsRecordExposed } from "../windows-record-acl";
 import { exists, readSafe } from "./migration-io";
 
 const invalid = () =>
@@ -44,7 +45,8 @@ export async function marksDigest(profile: string) {
   if (!rows) return null;
   const keyPath = join(profile, ...LAYOUT.INDEX_MARKS_KEY_FILE);
   const meta = await lstat(keyPath);
-  if (process.platform !== "win32" && (meta.mode & 0o077) !== 0) throw invalid();
+  if (process.platform === "win32" ? windowsRecordExposed(keyPath) : (meta.mode & 0o077) !== 0)
+    throw invalid();
   const key = (await readSafe(keyPath, 256)).toString("utf8").trim();
   if (!/^[a-f0-9]{64}$/i.test(key)) throw invalid();
   const signer = new RecordSigner({ key: Buffer.from(key, "hex"), keyPath });

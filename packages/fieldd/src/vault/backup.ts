@@ -63,13 +63,21 @@ export async function backup(
       // An atomic create without replacing an existing verified archive.
       await link(temp, path);
     } catch (error) {
-      if (!["EPERM", "ENOTSUP", "EOPNOTSUPP"].includes((error as NodeJS.ErrnoException).code ?? ""))
+      // Windows reports EISDIR for CreateHardLink on exFAT even when
+      // the source is a verified ordinary file. COPYFILE_EXCL still
+      // refuses every occupied destination, including directories.
+      const code = (error as NodeJS.ErrnoException).code;
+      if (
+        !(process.platform === "win32" && code === "EISDIR") &&
+        !["EPERM", "ENOTSUP", "EOPNOTSUPP"].includes(code ?? "")
+      )
         throw error;
       // Some transport volumes cannot create hard links. Verify the exact
       // final copy too and never overwrite an earlier backup.
       await room(dirname(path), Math.ceil(manifest.bytes * 1.001) + maxManifest);
       await copyFile(temp, path, constants.COPYFILE_EXCL);
-      const handle = await open(path, "r");
+      // Windows FlushFileBuffers needs a writable handle.
+      const handle = await open(path, "r+");
       try {
         await handle.sync();
       } finally {
@@ -116,8 +124,6 @@ const create = async (path: string) => mkdir(path, { mode: 0o700 });
 async function prepare(dest: string, m: Snapshot) {
   if (m.platform !== process.platform)
     throw new Error("This owner set requires same-platform restore");
-  if (process.platform === "win32" && m.catalog.indexed)
-    throw new Error("Windows indexed recovery is awaiting qualification");
   await directory(dirname(dest));
   if (await exists(dest)) throw new Error("Restore requires a fresh private destination");
   await room(dirname(dest), m.bytes + m.entries.length * 8192);
@@ -142,7 +148,8 @@ async function prepare(dest: string, m: Snapshot) {
   }
   await add(join(profile, "registries"));
   await add(join(profile, "index"));
-  await add(root);
+  await makePrivateRoot(root);
+  dirs.push(root);
   await record(join(root, "vault.json"), { version: 1, id: m.catalog.id, recovery: m.id });
   await add(join(root, "datasets"));
   for (const dataset of m.catalog.datasets) {

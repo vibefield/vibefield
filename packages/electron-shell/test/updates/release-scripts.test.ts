@@ -2362,6 +2362,7 @@ esac
     expect(installers.sort()).toEqual([
       join(WORKFLOWS, "audit.yml"),
       join(WORKFLOWS, "release.yml"),
+      join(WORKFLOWS, "vault-storage.yml"),
       join(WORKFLOWS, "verify.yml"),
       join(WORKFLOWS, "windows.yml"),
     ]);

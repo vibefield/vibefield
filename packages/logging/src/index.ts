@@ -61,4 +61,3 @@ export type {
   RecentLogSnapshot,
   TrustedLogIngress,
 } from "./types";
-export { assertPrivateWindowsAcl } from "./windows-acl";
