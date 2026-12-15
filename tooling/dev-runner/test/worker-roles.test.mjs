@@ -113,9 +113,20 @@ test("every process bin.ts guards from SIGUSR1 is asked SIGUSR1 by its --verify 
   const functions = [...SEA.matchAll(/\n(?:async )?function (\w+)\(([\s\S]*?)\n\}\n/g)];
   const unasked = [];
   for (const role of guarded) {
-    const name = [...roleArgs].find(([, arg]) => arg === `--vibefield-role=${role}`)?.[0];
-    assert.ok(name, `roles.ts has an argument for ${role}`);
-    const probes = functions.filter(([, , body]) => body.includes(`spawn(exe, [${name}_ROLE_ARG]`));
+    // The inline vault worker has a CLI entry, without a separate role bundle.
+    let invocation;
+    if (role === "vault") {
+      for (const source of [ROLES, SEA])
+        assert.ok(source.includes('const VAULT_CLI_ARG = "--vault";'));
+      assert.ok(ROLES.includes('first === VAULT_CLI_ARG) return "vault"'));
+      invocation = 'spawn(exe, [VAULT_CLI_ARG, "capabilities"]';
+      assert.ok(SEA.includes("await vaultProbe("));
+    } else {
+      const name = [...roleArgs].find(([, arg]) => arg === `--vibefield-role=${role}`)?.[0];
+      assert.ok(name, `roles.ts has an argument for ${role}`);
+      invocation = `spawn(exe, [${name}_ROLE_ARG]`;
+    }
+    const probes = functions.filter(([, , body]) => body.includes(invocation));
     assert.equal(
       probes.length,
       1,

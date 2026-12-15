@@ -64,6 +64,7 @@ const MANIFEST_NAME = "fieldd.sea.manifest.json";
 
 // The executable's closed roles (packages/fieldd/src/roles.ts, spelled again here: this
 // script imports no TypeScript). bin.ts dispatches on the FIRST argument alone.
+const VAULT_CLI_ARG = "--vault";
 const FILES_HOST_ROLE_ARG = "--vibefield-role=files-host";
 const TRANSCRIPT_HOST_ROLE_ARG = "--vibefield-role=transcript-host";
 const FLOWS_HOST_ROLE_ARG = "--vibefield-role=flows-host";
@@ -101,7 +102,7 @@ const PLUGIN_LIST_SEAM_REFUSAL =
 //    start before that statement, and the agent-shim role, which leaves SIGUSR1 to Node and holds
 //    nothing a process of the same uid lacks.
 // --verify probes each: NODE_OPTIONS and the agent's SIGUSR1 at probe D; the daemon's SIGUSR1 at
-// probe A, the files worker's at C, the transcript worker's at C2 and the flow host's at C3.
+// probe A, the files worker's at C, the transcript worker's at C2 the flow host's at C3 and the vault worker's at its capabilities probe.
 const SEA_EXEC_ARGV_EXTENSION = "none";
 
 // postject's SEA contract. The sentinel fuse and the Mach-O segment name are Node's, not
@@ -336,9 +337,9 @@ function writeManifest({ exe, blobSha256, node }) {
       useSnapshot: false,
       useCodeCache: false,
       execArgvExtension: SEA_EXEC_ARGV_EXTENSION,
-      // AR-7j — not the blob's: bin.ts's own listener, in each of the four processes that stay
+      // AR-7j — not the blob's: bin.ts's own listener, in the daemon and every guarded worker
       sigusr1Inspector:
-        "refused by each staying process's own listener: the daemon, the files worker, the transcript worker and the flow host, asked at --verify's probes A, C, C2 and C3",
+        "refused by each staying process's own listener: the daemon, the files worker, the transcript worker, the flow host and the vault worker, checked by --verify",
     },
     signature: process.platform === "darwin" ? "adhoc" : "none",
   };
@@ -1138,6 +1139,59 @@ function filesHostProbe({ exe, native, folder, deadlineMs = 30_000 }) {
   });
 }
 
+/** Exercise the same packaged command the desktop probes before attachment.
+ * Keep the child alive only for the signal check, without opening a profile. */
+function vaultProbe({ exe, env, deadlineMs = 30_000 }) {
+  return new Promise((resolveProbe, reject) => {
+    const child = spawn(exe, [VAULT_CLI_ARG, "capabilities"], {
+      cwd: "/",
+      env,
+      stdio: ["ignore", "pipe", "pipe", "ipc"],
+    });
+    const timer = setTimeout(() => child.kill("SIGKILL"), deadlineMs);
+    let stdout = "";
+    let stderr = "";
+    let asked = false;
+    let signalCheck;
+    child.stderr.setEncoding("utf8").on("data", (chunk) => {
+      stderr += chunk;
+    });
+    child.stdout.setEncoding("utf8").on("data", (chunk) => {
+      stdout += chunk;
+      if (asked || !stdout.includes("\n")) return;
+      asked = true;
+      void sigusr1Ask({ child, stderr: () => stderr }).then((answer) => {
+        signalCheck = answer;
+        if (child.connected) child.disconnect();
+      }, reject);
+    });
+    child.once("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    // The complete reply precedes our IPC disconnect. Node may omit
+    // "close" after a parent disconnects the extra IPC descriptor.
+    child.once("exit", (code) => {
+      clearTimeout(timer);
+      let caps;
+      try {
+        caps = JSON.parse(stdout);
+      } catch {
+        // An incomplete response fails the capabilities check below.
+      }
+      resolveProbe({
+        ready:
+          code === 0 &&
+          caps?.version === 1 &&
+          caps.maintenance === true &&
+          caps.prepare === true &&
+          caps.format === "vf-vault-prepare/1",
+        signalCheck,
+      });
+    });
+  });
+}
+
 /** Everything fieldd is allowed to see: no NODE_*, no inherited FIELD_*, no ambient PATH. */
 function sandboxEnv(home, dataDir, nativeBin) {
   return {
@@ -1279,6 +1333,12 @@ async function verify({ exe, manifest }) {
     );
     const home = join(sandbox, "home");
     mkdirSync(home, { recursive: true });
+    const vault = await vaultProbe({
+      exe: cleanExe,
+      env: sandboxEnv(home, join(sandbox, "dV"), nativeBin),
+    });
+    say(vault.ready, "vault worker reports the supported preparation format");
+    say(...sigusr1Row("vault", vault.signalCheck));
     const a = await bootProbe({
       exe: cleanExe,
       cwd: "/",

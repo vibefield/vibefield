@@ -460,6 +460,10 @@ async function startFailure(error: unknown): Promise<string> {
 const role = roleOf(process.argv);
 if (role === "vault") {
   refuseInspectorSignal();
+  // A parent that opened a Node IPC channel may keep the read-only
+  // capabilities probe alive until disconnect. No commands travel over
+  // IPC. The desktop uses execFile without a channel and exits normally.
+  if (process.argv.length === 4 && process.argv[3] === "capabilities") process.channel?.ref();
   void import("./vault/offline")
     .then(({ runVault }) => runVault(process.argv.slice(3), true))
     .then((result) => process.stdout.write(JSON.stringify(result) + "\n"))

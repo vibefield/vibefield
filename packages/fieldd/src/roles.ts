@@ -32,6 +32,8 @@
 /** What every role's argument begins with: a first argument that begins so asks
  * for a role, known or not. */
 export const ROLE_ARG_PREFIX = "--vibefield-role=";
+// The offline command is bundled into the executable, with no external role bundle.
+export const VAULT_CLI_ARG = "--vault";
 
 /** The argument that makes the executable a files worker (FS-1a, L1). */
 export const FILES_HOST_ROLE_ARG = "--vibefield-role=files-host";
@@ -164,7 +166,7 @@ export type FielddRole =
 export function roleOf(argv: readonly string[]): FielddRole | "unknown" | "stray" | undefined {
   if (argv.length <= 2) return undefined;
   const first = argv[2];
-  if (first === "--vault") return "vault";
+  if (first === VAULT_CLI_ARG) return "vault";
   if (first === FILES_HOST_ROLE_ARG) return "files-host";
   if (first === TRANSCRIPT_HOST_ROLE_ARG) return "transcript-host";
   if (first === FLOWS_HOST_ROLE_ARG) return "flows-host";
