@@ -236,7 +236,9 @@ export function GodviewStage({
           />
         ) : null}
         <div className="vf-godview-deck-well">
-          {wellGround}
+          {/* Keep the glass through the sheet's travel. Once it is away, there is
+              no visible well to encode a second picture of the desk for. */}
+          {away && travel === null ? null : wellGround}
           <div ref={bodyRef} className="vf-godview-terminal-deck-body">
             {deck}
           </div>

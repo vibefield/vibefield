@@ -7,6 +7,8 @@ import {
   type BrowserDataClearResult,
   type BrowserProfilesRefused,
   type LiveSurfaceBrowserSourceV1,
+  type ShellSimulatorControlParams,
+  type ShellSimulatorControlResult,
   type ShellSurfacesControlParams,
   type SimulatorSetupStatus,
   type SimulatorSetupTarget,
@@ -173,6 +175,11 @@ export interface ProductionLiveSurfaceSupport {
   readonly browserProfiles: BrowserProfilesStore | null;
   readonly browserCache: BrowserCache;
   checkSimulatorSetup(): Promise<SimulatorSetupStatus>;
+  controlSimulator(
+    request: ShellSimulatorControlParams,
+    signal: AbortSignal,
+    deadlineAt: number,
+  ): Promise<ShellSimulatorControlResult>;
   openSimulatorSetup(target: SimulatorSetupTarget): Promise<void>;
   /** PT-S3 (D1) — main's simulator census (the authority's `state().simulator`): it READS what was made and never makes
    * — no simctl, no capture stack, no session, no spawn, no load. */
@@ -349,6 +356,13 @@ export function createProductionLiveSurfaceSupport(opts: {
   };
 
   return {
+    async controlSimulator(request, signal, deadlineAt) {
+      if (disposed || signal.aborted || Date.now() >= deadlineAt || !framebuffer)
+        return { result: "refused", fact: "unavailable" };
+      if (request.op === "models")
+        return { result: "models", setup: await this.checkSimulatorSetup() };
+      return ensureSimulatorSessions().control(request, signal, deadlineAt);
+    },
     checkSimulatorSetup: async () => {
       if (process.platform !== "darwin") return { stage: "unsupported" };
       if (disposed || !opts.capture) return { stage: "unavailable" };

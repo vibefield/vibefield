@@ -585,7 +585,7 @@ describe('under a cover (DESIGN.md §8 "The covers over the desk")', () => {
     // the delay is the cover's own fade, in both motions
     const fade = number(cover, /^\.vf-cover \{[^}]*?transition:\s*opacity (\d+)ms/m);
     const reducedFade = number(cover, /\.vf-cover \{\s*transition:\s*opacity (\d+)ms/);
-    expect([fade, reducedFade]).toEqual([240, 120]);
+    expect([fade, reducedFade]).toEqual([100, 50]);
     expect(
       number(head, /^\.vf-head\[data-covered\] \{[^}]*transition: visibility 0s linear (\d+)ms/m),
     ).toBe(fade);

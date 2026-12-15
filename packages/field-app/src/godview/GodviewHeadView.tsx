@@ -78,23 +78,24 @@ export function GodviewHeadView({
   // The room the row may take: between the lights' slot and the search button,
   // one head gap from each. The stylesheet lays it out, so a filter's token
   // widening the button's glass narrows it with no word from the Peek.
-  const [room, setRoom] = useState<number | null>(null);
+  // Only a different number of circles needs a render. Most windows already
+  // fit the entire row on its first paint.
+  const count = views.length;
+  const [shown, setShown] = useState(() => storiesShown(count, null));
   useLayoutEffect(() => {
     const element = roomRef.current;
     if (element === null) return;
     const measure = (): void => {
       const width = Math.floor(element.clientWidth);
-      setRoom(width > 0 ? width : null);
+      setShown(storiesShown(count, width > 0 ? width : null));
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [count]);
 
-  const count = views.length;
-  const shown = storiesShown(count, room);
   const paged = count > shown;
   const last = Math.max(0, count - shown);
   const current = views.findIndex((view) => view.id === viewId);

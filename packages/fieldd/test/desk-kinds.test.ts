@@ -217,7 +217,8 @@ describe("the kinds a desk knows (OB-L2)", () => {
       );
       expect(phone).toMatchObject({ kind: manifest.id, placeable: true, tools: [] });
       expect(phone?.livePages).toBeUndefined();
-      expect(phone?.room).toBeUndefined();
+      expect(phone?.room).toBe("simulator");
+      expect(phone?.simulatorControl).toBe(granted.length ? true : undefined);
     }
   });
 

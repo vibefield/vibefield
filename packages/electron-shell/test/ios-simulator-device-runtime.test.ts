@@ -1,8 +1,12 @@
+import { mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type {
   LiveSurfaceDemandV1,
   LiveSurfaceDeviceVerbV1,
   LiveSurfaceIosSimulatorBindingV1,
   LiveSurfaceRuntimeSummaryV1,
+  SimulatorCommand,
 } from "@vibefield/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -25,6 +29,7 @@ import {
 } from "../src/main/live-surfaces/sck-producer";
 import {
   parseSimctlSnapshot,
+  pickDevice,
   type SimctlSnapshot,
   SimctlUnavailableError,
 } from "../src/main/live-surfaces/simctl";
@@ -988,4 +993,143 @@ describe("IosSimulatorDeviceLiveSurfaceRuntime — never a UDID, one stream a de
     expectMonotonic(again.all(), SURFACE_B);
     expectNoUdid([a.all(), b.all(), again.all()]);
   });
+});
+
+describe("agent control of dedicated simulator sessions", () => {
+  const binding = { ...PHONE, instance: "desk-phone-1" };
+  const home = { action: "simulator_press", key: "Home" } as const;
+
+  async function phone(framebufferDevice = UDID) {
+    const name = pickDevice(parseSimctlSnapshot(listJson({})), binding).create!.name;
+    const simctl = new FakeSimctl(
+      listJson({ [IOS_26_5]: [rawDevice(UDID_2, "Booted"), rawDevice(UDID, "Booted", name)] }),
+    );
+    const capture = new FakeCapture();
+    const guestInput = vi.fn();
+    const screenshot = vi.fn(async (_udid: string, _signal: AbortSignal) => Buffer.from("invalid"));
+    Object.assign(simctl, { screenshot });
+    vi.spyOn(capture.client, "startSession").mockImplementation(async (request) => {
+      capture.client.requests.push(request);
+      return Object.assign(new FakeSession(), { guestInput });
+    });
+    vi.spyOn(capture.resolver, "resolve").mockImplementation(async (source) => ({
+      ...resolvedCapture(source.udid, false),
+      framebufferDevice,
+    }));
+    const sessions = new SimulatorDeviceSessions({
+      framebuffer: true,
+      simctl,
+      capture: () => capture,
+      openSettings: async () => {},
+    });
+    const face = attach(open(sessions, SURFACE_A, binding));
+    const controller = new AbortController();
+    const act = (
+      command: SimulatorCommand,
+      key = binding.instance,
+      runtime: string = PHONE.runtime,
+    ) =>
+      sessions.control(
+        { op: "device", key, ...PHONE, runtime, command },
+        controller.signal,
+        Date.now() + 5000,
+      );
+    face.attachment.setDemand(demand(1));
+    await settle();
+    const frame = () => {
+      const request = capture.client.requests.at(-1)!;
+      request.onFrame(captureFrame(request.producerEpoch));
+    };
+    return { sessions, face, guestInput, act, controller, frame, simctl, screenshot };
+  }
+
+  it("addresses the exact owned, streaming framebuffer and never falls back to another booted device", async () => {
+    const { sessions, face, guestInput, act, frame, simctl } = await phone();
+    expect(await act(home)).toMatchObject({ result: "refused" });
+    frame();
+    await settle();
+    expect(await act({ action: "simulator_status" })).toEqual({
+      result: "status",
+      condition: "streaming",
+      ready: true,
+    });
+    expect(await act(home, "different-object")).toEqual({ result: "refused", fact: "gone" });
+    expect(await act(home, binding.instance, IOS_26_1)).toEqual({
+      result: "refused",
+      fact: "gone",
+    });
+    expect(await act(home)).toEqual({ result: "sent" });
+    expect(guestInput.mock.calls).toEqual([[{ kind: "home" }]]);
+    face.attachment.setDemand(demand(2, "paused"));
+    expect(await act(home)).toMatchObject({ result: "refused" });
+    expect(simctl.calls).toEqual([]);
+    await sessions.dispose();
+  });
+
+  it("never reports success when a stale helper drops the input", async () => {
+    const { sessions, guestInput, frame, act } = await phone();
+    frame();
+    await settle();
+    guestInput.mockReturnValue(false);
+    expect(await act(home)).toEqual({ result: "refused", fact: "interrupted" });
+    await sessions.dispose();
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "reads only the live device and cancels an in-flight capture on a hold",
+    async () => {
+      const { sessions, face, frame, act, screenshot, guestInput } = await phone();
+      const folder = realpathSync(mkdtempSync(join(tmpdir(), "vf-sim-capture-")));
+      try {
+        frame();
+        await settle();
+        screenshot.mockImplementation(async (_udid, signal) => {
+          face.attachment.setDemand({ ...demand(2), interactive: true });
+          signal.throwIfAborted();
+          return Buffer.from("invalid");
+        });
+        expect(await act({ action: "simulator_screenshot", folder, budget: 2048 })).toMatchObject({
+          result: "refused",
+        });
+        expect(screenshot).toHaveBeenCalledExactlyOnceWith(UDID, expect.any(AbortSignal));
+        expect(screenshot.mock.calls[0]?.[1].aborted).toBe(true);
+        expect(guestInput).not.toHaveBeenCalled();
+        expect(readdirSync(folder)).toEqual([]);
+      } finally {
+        rmSync(folder, { recursive: true, force: true });
+        await sessions.dispose();
+      }
+    },
+  );
+
+  it("rejects a stale framebuffer even when the surface still looks live", async () => {
+    const { sessions, guestInput, act, frame } = await phone(UDID_2);
+    frame();
+    await settle();
+    expect(await act({ action: "simulator_status" })).toMatchObject({ ready: false });
+    expect(await act(home)).toMatchObject({ result: "refused" });
+    expect(guestInput).not.toHaveBeenCalled();
+    await sessions.dispose();
+  });
+
+  it.each(["hold", "disconnect"])(
+    "stops a gesture and releases before a %s can inherit a touch",
+    async (how) => {
+      const { sessions, face, guestInput, act, controller, frame } = await phone();
+      frame();
+      await settle();
+      const gesture = act({ action: "simulator_tap", x: 0.4, y: 0.2, durationMs: 1000 });
+      expect(await act(home)).toEqual({ result: "refused", fact: "busy" });
+      if (how === "hold") face.attachment.setDemand({ ...demand(2), interactive: true });
+      else controller.abort();
+      expect(guestInput.mock.calls).toEqual([
+        [{ kind: "touch", phase: "down", x: 0.4, y: 0.2 }],
+        [{ kind: "release" }],
+      ]);
+      expect(await gesture).toEqual({ result: "refused", fact: "interrupted" });
+      expect(await act(home)).toMatchObject({ result: "refused" });
+      expect(guestInput).toHaveBeenCalledTimes(2);
+      await sessions.dispose();
+    },
+  );
 });

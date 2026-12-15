@@ -2,6 +2,7 @@ import { Camera, type CanvasEngine, type Entity } from "@vibecook/ice";
 import { useFielddClient } from "@vibefield/fieldd-client/react";
 import {
   type CSSProperties,
+  memo,
   type ReactElement,
   useCallback,
   useEffect,
@@ -20,7 +21,7 @@ import { productAppearanceCssVariables } from "./appearance/product-appearance";
 import { emitCanvasReadyMarker } from "./development-console";
 import type { DocManager } from "./doc-manager";
 import { useDocSyncFeed } from "./doc-sync-store";
-import { CanvasStage } from "./field/CanvasStage";
+import { CanvasStage as DeskStage } from "./field/CanvasStage";
 import { ChromeLayer, useChromeState } from "./field/ChromeLayer";
 import { CoverStill } from "./field/desk/CoverStill";
 import { useDeskLightBridge } from "./field/desk/desk-light-bridge";
@@ -62,6 +63,9 @@ import { useTheme } from "./theme";
 //   DocManager — launch, metadata, lanes, switching, stills (React-free; no UI)
 // The window IS the field (2026-07-21): no app bar — diagnostics live inside
 // Settings, and the theme is the Me menu's (One Frame FC-D5).
+
+// A view switch only changes the desk wrapper's inert and covered state.
+const CanvasStage = memo(DeskStage);
 
 const EMPTY_APPEARANCE_SNAPSHOT: AppearanceOverrideSnapshot = Object.freeze({
   revision: 0,

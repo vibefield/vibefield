@@ -325,8 +325,8 @@ function agentProblems(binding: unknown, row: ObjectContribution, at: string): K
             { pointer },
           ),
         ];
-  // R-2 (2026-11-19): a kind whose tools are a room's rows carries no agent on its binding: the room answers for it
-  if (declared.room !== undefined)
+  // Pages owns the whole agent half. Simulator keeps its plugin summary and exposes native tools in its room.
+  if (declared.room === "pages")
     return bound === undefined
       ? []
       : [

@@ -1320,6 +1320,14 @@ export type LiveSurfaceSimulatorRuntimeOptionV1 = z.infer<
   typeof LiveSurfaceSimulatorRuntimeOptionV1
 >;
 
+export const SimulatorConfiguration = z
+  .object({
+    deviceType: LiveSurfaceSimulatorRuntimeOptionV1.shape.models.element.shape.deviceType,
+    runtime: LiveSurfaceSimulatorRuntimeOptionV1.shape.runtime,
+  })
+  .strict();
+export type SimulatorConfiguration = z.infer<typeof SimulatorConfiguration>;
+
 /** Setup actions open fixed native destinations on this Mac. */
 export const SimulatorSetupTarget = z.enum(["app-store", "xcode"]);
 export type SimulatorSetupTarget = z.infer<typeof SimulatorSetupTarget>;

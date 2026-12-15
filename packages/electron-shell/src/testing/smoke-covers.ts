@@ -7,8 +7,8 @@
 // the desk's frames and submits; the still's own transition events), and the desk's counters:
 //   GODVIEW / HISTORY — each from the canvas, the wind blowing (the desk BUSY, so "live" means frames moving):
 //     RISE    — the cover fades in over the LIVE desk (its first frames up: the canvas shown, the cover under 1, the desk
-//               not frozen); the capture answered; the still blurred ONCE by 40 × the view's DPR (the still's px per CSS
-//               px); swapped in, the canvas hidden by VISIBILITY (never `display:none`); THEN the freeze; the park within
+//               not frozen); the capture answered; the still blurred ONCE by 40 × the still's px per CSS px,
+//               then swapped in, the canvas hidden by VISIBILITY (never `display:none`); THEN the freeze; the park within
 //               its budget of the rise; never a blank frame (the canvas or the still on every frame);
 //     HOLD    — `submits()` and `perf().frames` standing still for ≥ 3 s from the park;
 //     RECEDE  — the still 1 → 0.98 over 560 ms on the island curve, transform only; the view's ground at the covers' 72 %,
@@ -16,8 +16,8 @@
 //               and the transcript's top fade none;
 //     THEME   — the theme changed under the cover: thaw → one frame → capture → blur → swap → hide → freeze → park, the
 //               still lit the new way; the stills dk-15-<view>-{light,dark}.png;
-//     RESIZE  — the window resized under the cover: taken again at the new size — the still the desk's LAYOUT size at the
-//               view's DPR (no transform reaches the desk under a cover — ICE I39's case never met) — and again when put back;
+//     RESIZE  — the window resized under the cover: taken again at the new size — the still at half the desk's backing size,
+//               the backing at full DPR (ICE I39) — and again when put back;
 //     BACK    — to the canvas: THAW FIRST, the live canvas shown at once under the lowering cover, the still dropped; the
 //               desk drawing again;
 //   LOST    — the cover's capture answering nothing (the witnesses' switch, as a lost device answers): the mat's ground
@@ -26,7 +26,7 @@
 //             are read AT THEIR SAYING (DK-18, plan (81)): the door's said log, which the line writes as it takes the
 //             notice, and a page recorder of the line's text armed before the rise — never one late read of a notice
 //             that stands 2.4 s (under load the grade read it after it had gone);
-//   REDUCED — reduced motion emulated: no recede (the still at scale 1, no transition), the cover's fade 120 ms.
+//   REDUCED — reduced motion emulated: no recede (the still at scale 1, no transition), the cover's fade 50 ms.
 //   RIM     — (DK-16; plan addendum (69)) the receded still's edges, ~1 % of the window a side, are the MAT'S GROUND: the
 //             still's own ring read back after every rise and every theme change, and the rim's pixels under History's
 //             cover — a plain tint — read off the window, by night (its rise) and by day (its theme change): the tint over
@@ -42,15 +42,15 @@ import { hiddenDuring, PAGE_VISIBILITY, type PageVisibility } from "./smoke-visi
 
 /** The canon's numbers for the covers (DESIGN.md §8, §6), and the park's budget this slice holds. */
 export const COVERS = {
+  captureScale: 0.5,
   blurCssPx: 40,
   recedeMs: 560,
   recedeScale: 0.98,
   tint: 0.72,
-  fadeMs: 240,
-  reducedFadeMs: 120,
-  /** the rise → the park: the capture, the blur, the swap, the hide, the freeze and its settle step — all inside the cover's
-   * own 240 ms fade over the live desk (measured 26–51 ms on a quiet M1 Max, DK-15's first probe). */
-  parkBudgetMs: 240,
+  fadeMs: 100,
+  reducedFadeMs: 50,
+  /** The last frame must be parked within the ordinary fade. */
+  parkBudgetMs: 100,
   /** the hold under the cover: the counters standing still this long from the park */
   holdMs: 3_200,
   lostWords: "The desk lost its graphics device",
@@ -224,11 +224,9 @@ export function judgeRim(rim: RimSeen, theme: "light" | "dark", pixels = true): 
 }
 
 /**
- * THE RISE by the ruled order: the capture answered with a still of the desk as it last presented — its drawn size, `drawn`
- * (the canvas's backing px); the blur 40 × the still's px per CSS px, ONCE; then swap, hide, freeze — the freeze after the
- * still stood; the park after the freeze and within the budget of the rise. `cssWidth` is the desk canvas's layout width.
- * (At the view's DPR the still's px per CSS px IS the DPR — unless the desk was mounted under a transform, ICE I39 at
- * desk.4: then it draws a smaller backing, the still is that, and the rule still holds — `i39Of` names it.)
+ * Compare the captured width to the scaled backing size, then judge the blur
+ * in the actual bitmap's pixels. The live desk still has its full DPR check
+ * in `i39Of`. The freeze follows the swap, and the park follows the freeze.
  */
 export function judgeRise(
   rec: CoverRecordSeen | undefined,
@@ -249,8 +247,9 @@ export function judgeRise(
   const ratio = cap?.pxPerCss ?? null;
   if (cap === undefined || cap.width === null) problems.push("the capture answered nothing");
   else {
-    if (drawn !== null && !close(cap.width, drawn, 2))
-      problems.push(`the still is ${cap.width} px wide, not the desk's drawn ${drawn}`);
+    const expected = drawn === null ? null : Math.round(drawn * COVERS.captureScale);
+    if (expected !== null && !close(cap.width, expected, 1))
+      problems.push(`expected a ${expected} px still, got ${cap.width} px`);
     if (ratio === null || !close(ratio, cap.width / cssWidth, 0.01))
       problems.push(`the still's px per CSS px is ${ratio}, not ${cap.width} / ${cssWidth}`);
   }
@@ -856,12 +855,9 @@ export async function coverRows(d: CoverRowsDriver): Promise<string[]> {
     const r1 = judgeAgain(afterResize, "resize", 1);
     problems.push(...r1.problems.map(row));
     const wide = r1.pass?.capture?.width ?? null;
-    if (wide === null || !close(wide, Math.round(resized.cssWidth * resized.dpr), 2))
-      problems.push(
-        row(
-          `the resized still is ${wide} px, not the desk's layout ${resized.cssWidth} × DPR ${resized.dpr}`,
-        ),
-      );
+    const expected = Math.round(resized.cssWidth * resized.dpr * COVERS.captureScale);
+    if (wide === null || !close(wide, expected, 1))
+      problems.push(row(`expected a ${expected} px resized still, got ${wide} px`));
     if (
       resized.backing === null ||
       !close(resized.backing.width, Math.round(resized.cssWidth * resized.dpr), 2)
@@ -997,9 +993,9 @@ export async function coverRows(d: CoverRowsDriver): Promise<string[]> {
         !facts.cover
           .split(",")
           .map((s) => s.trim())
-          .includes("0.12s")
+          .includes(`${COVERS.reducedFadeMs / 1000}s`)
       )
-        problems.push(row(`the cover's fade is ${facts.cover}, not 120 ms`));
+        problems.push(row(`expected a ${COVERS.reducedFadeMs} ms cover fade, saw ${facts.cover}`));
       if (rec !== undefined && rec.passes[0]?.parked !== undefined)
         parks["reduced"] = Math.round(rec.passes[0].parked - rec.rose);
       problems.push(...judgeRise(rec, facts.cssWidth, facts.backing?.width ?? null).map(row));

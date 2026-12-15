@@ -4638,6 +4638,10 @@ export async function bootstrap(
       },
       talk,
       desk: { objects: deskObjects },
+      simulator: {
+        control: (params, signal) => api.simulatorControl(params, signal),
+        stills: pagesStills,
+      },
       pages: {
         objects: deskObjects,
         control: (params) => api.surfacesControl(params),

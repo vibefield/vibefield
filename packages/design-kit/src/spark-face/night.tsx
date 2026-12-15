@@ -39,6 +39,9 @@ export interface SparkNightProps {
   className?: string | undefined;
 }
 
+// Wait through the views track's slide (§6). Passing through Chat should cost no WebGL startup.
+const NIGHT_START_DELAY_MS = 140;
+
 type NightState = "loading" | "live" | "ground";
 
 const reducedMotion = (): boolean =>
@@ -48,34 +51,42 @@ export function SparkNight({ active = true, className }: SparkNightProps): React
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const rest = useRef<NightHandle | null>(null);
-  // whether its view is shown, for the engine as it opens: it loads after the first render
-  const shown = useRef(active);
   const [state, setState] = useState<NightState>("loading");
 
-  // the engine, on the canvas that stands while it loads: drawing, the night is live; where it cannot, the ground
+  // Keep the engine across visits, but leave its initial WebGL context and shader
+  // compilation out of the view switch. The night already paints its ground.
   useEffect(() => {
-    let open = true;
-    loadStarSpark().then(
-      (star) => {
-        if (!open || canvas.current === null || box.current === null) return;
-        rest.current = openNight(star, canvas.current, box.current, shown.current);
-        setState(rest.current === null ? "ground" : "live");
-      },
-      () => {
-        if (open) setState("ground");
-      },
-    );
     return () => {
-      open = false;
       rest.current?.close();
       rest.current = null;
     };
   }, []);
 
   useEffect(() => {
-    shown.current = active;
-    rest.current?.show(active);
-  }, [active]);
+    if (rest.current !== null) {
+      rest.current.show(active);
+      return;
+    }
+    if (!active || state !== "loading") return;
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void loadStarSpark().then(
+        (star) => {
+          if (cancelled || canvas.current === null || box.current === null) return;
+          rest.current = openNight(star, canvas.current, box.current, true);
+          setState(rest.current === null ? "ground" : "live");
+        },
+        () => {
+          if (!cancelled) setState("ground");
+        },
+      );
+    }, NIGHT_START_DELAY_MS);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [active, state]);
 
   const classes = className ? `vf-spark-night ${className}` : "vf-spark-night";
   return (

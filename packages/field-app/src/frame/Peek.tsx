@@ -723,13 +723,14 @@ export function Peek({
     [focusField],
   );
 
-  // PK2: the button's width, published for the views whose own head shares its
-  // band (Godview's Stories row keeps one head gap from it, godview-head.css) — the circle's
-  // 40, or wider while a filter token rides it. The window's own Peek only: a
-  // catalog plate binds nothing on its page.
+  const token = inGodview && godview !== null ? filterToken(godview.filters) : null;
+  // The head and import sign already reserve the plain circle's width in CSS.
+  // Only a filter can widen it. Avoid a layout read and a document-wide style
+  // change on every switch into or out of History or an unfiltered Godview.
+  const wideFind = token !== null && !findStep.bar;
   useLayoutEffect(() => {
     const find = findRef.current;
-    if (!searches || !bindKeys || find === null) return;
+    if (!wideFind || !bindKeys || find === null) return;
     const root = document.documentElement;
     const publish = (): void =>
       root.style.setProperty("--vf-peek-find-width", `${Math.round(find.offsetWidth)}px`);
@@ -740,7 +741,7 @@ export function Peek({
       observer?.disconnect();
       root.style.removeProperty("--vf-peek-find-width");
     };
-  }, [searches, bindKeys]);
+  }, [wideFind, bindKeys]);
 
   // QL-D2: open over Godview, the stage holds the keys — the Peek's Escape is
   // never a fresh pane's launcher's (the door's `holdKeys` is one stable verb)
@@ -752,7 +753,6 @@ export function Peek({
 
   // GV-D3: in Godview the button wears the filter that is on, and its × clears
   // it — the field's tokens with it (SE-D2: one state)
-  const token = inGodview && godview !== null ? filterToken(godview.filters) : null;
   const clearToken = useCallback(() => {
     godview?.setDesk(null);
     godview?.setProfile(null);

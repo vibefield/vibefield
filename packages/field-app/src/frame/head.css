@@ -12,7 +12,7 @@
    blurred once beneath the cover's 72% tint. The head is DOM over the desk, so
    the tint alone would leave its pill and readout sharp, about 28% through.
    It goes with the canvas instead: hidden by `visibility` once the cover has
-   faded in (the cover's 240ms, 120 under reduced motion), and shown at once as
+   faded in (the cover's 100ms, 50 under reduced motion), and shown at once as
    the cover lowers. `visibility` keeps every box, so the measured side and the
    Peek's `--vf-peek-find-width` read the same. The wrapper has no box of its
    own: the pieces inherit the visibility and keep their places. */
@@ -22,12 +22,12 @@
 
 .vf-head[data-covered] {
   visibility: hidden;
-  transition: visibility 0s linear 240ms;
+  transition: visibility 0s linear 100ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .vf-head[data-covered] {
-    transition: visibility 0s linear 120ms;
+    transition: visibility 0s linear 50ms;
   }
 }
 

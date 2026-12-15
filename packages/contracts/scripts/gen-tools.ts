@@ -25,8 +25,8 @@ const toSchema = (schema: ZodTypeAny): Record<string, unknown> => {
 };
 
 // All four on every row (the MT lead's ruling of 23:35Z): a client that ignores MCP's "meaningful only when
-// readOnlyHint is false" would read a read-only tool as destructive by MCP's default. Every room is closed-world but
-// the pages room, whose rows say one by one whether they reach the open web (EY, 2026-11-19).
+// readOnlyHint is false" would read a read-only tool as destructive by MCP's default. The pages and simulator
+// rooms mark tools that can reach arbitrary web or app content.
 const annotations = (row: ToolDef) => ({
   readOnlyHint: row.readOnly,
   destructiveHint: row.readOnly ? false : row.destructive === true,

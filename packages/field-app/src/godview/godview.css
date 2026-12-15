@@ -2398,8 +2398,7 @@
 
 /* ── GODVIEW INSIDE THE COVER (One Frame FR-1; DESIGN.md §6, §8, §10) ───────
    Godview is a view now, not an overlay: the frame's cover rises and lowers
-   around it (the 240ms fade and the 1.012 settle above are the cover's own), so
-   the stage inside it is simply there, and only the cover's 180ms content fade
+   around it. The stage stays at full size. Only the cover's content fade
    moves it between covered views. Outside a cover — the catalog's specimen,
    Settings' miniature — the rules above still hold. */
 .vf-cover .vf-godview,

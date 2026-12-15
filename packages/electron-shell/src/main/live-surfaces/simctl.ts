@@ -1,6 +1,9 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
+import { constants, existsSync } from "node:fs";
+import { mkdtemp, open, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join as hostJoin } from "node:path";
 import { isAbsolute, join } from "node:path/posix";
 import {
   CoreSimulatorDeviceTypeIdV1,
@@ -8,12 +11,13 @@ import {
   type LiveSurfaceIosSimulatorBindingV1,
   LiveSurfaceSimulatorDeviceRowV1,
   type LiveSurfaceSimulatorRuntimeOptionV1,
+  PAGES_STILL_MAX_BYTES,
   SURFACE_LIMITS,
 } from "@vibefield/contracts";
 import type { BootedSimulatorDevice, SimulatorDeviceCatalog } from "./ios-simulator-producer";
 
 // PT-S2 — THE SIMCTL SERVICE: everything main asks of CoreSimulator, through ONE exec seam (production spawns a fixed
-// binary with `execFile`, never a shell; the units script it). Five verbs and no other:
+// binary with `execFile`, never a shell; the units script it). The service supports:
 //  - `list` — the full `simctl list --json`, ONE shared snapshot a tick across every surface (R8: never a spawn per phone
 //    per second — the device runtimes' watches, the inner resolvers' 1 s revalidation and the attach's device list all
 //    read the same snapshot);
@@ -22,9 +26,11 @@ import type { BootedSimulatorDevice, SimulatorDeviceCatalog } from "./ios-simula
 //    (owned-simulator-devices.ts); never of the person's own. (Corrected 2026-11-19, item 568: this said no act runs
 //    it in v1 and nothing main does shuts one down; untrue since main's pane-owned devices, which it shuts down.)
 //  - `create` — answers the new device's UDID, which stays in main;
+//  - `bootstatus` — wait for guest readiness;
+//  - `screenshot` — one resolved display to a private temporary PNG, never a general io verb;
 //  - `show` — Simulator.app, the vetted Xcode's own, opened on that device (`-CurrentDeviceUDID`).
-// An ALLOW-LIST refuses any other simctl verb (`ui`, `openurl`, `install`, `launch`, `privacy`, `push`… — view-only means
-// nothing reaches inside iOS, PT-S §6 Q2), and each verb has its own bound.
+// Each command is bounded. The allowlist still excludes general io commands, app installation,
+// launching, privacy changes and URLs. Input uses the existing live helper, outside simctl.
 //
 // R5 — NO DIALOG: `/usr/bin/xcrun` on a Mac without Xcode can raise the "install the command line developer tools" prompt,
 // so nothing runs it until `xcode-select -p` names a developer directory that HOLDS simctl (a Command Line Tools-only
@@ -58,6 +64,7 @@ export const SIMCTL_TIMEOUTS_MS = {
   shutdown: 60_000,
   create: 30_000,
   show: 10_000,
+  screenshot: 20_000,
 } as const;
 
 /** THE ALLOW-LIST — the simctl verbs main may run, and no other. */
@@ -70,12 +77,13 @@ export type SimctlVetted = "xcode-select" | "fallback" | "override";
 
 /** PT-S3 (D2) — one call main makes of CoreSimulator, by NAME (never an argument, so never a UDID): a probe ATTEMPT, a
  * spawn of xcode-select, of an allowed simctl verb, or of Simulator.app's `open` (Show it). */
-export type SimctlCall = "probe" | "xcode-select" | SimctlVerb | "show";
+export type SimctlCall = "probe" | "xcode-select" | SimctlVerb | "show" | "screenshot";
 export const SIMCTL_CALLS: readonly SimctlCall[] = [
   "probe",
   "xcode-select",
   ...SIMCTL_VERBS,
   "show",
+  "screenshot",
 ];
 
 /** D2: a count of each call, by name — what a smoke's census reads */
@@ -92,6 +100,7 @@ export interface SimctlExecRequest {
   readonly args: readonly string[];
   readonly timeoutMs: number;
   readonly developerDir?: string;
+  readonly signal?: AbortSignal;
 }
 
 /** THE exec seam: stdout, or a rejection (a non-zero exit, a timeout, a binary that is not there). */
@@ -466,6 +475,7 @@ function defaultExec(request: SimctlExecRequest): Promise<string> {
       {
         encoding: "utf8",
         maxBuffer: MAX_SIMCTL_BYTES,
+        ...(request.signal ? { signal: request.signal } : {}),
         timeout: request.timeoutMs,
         env:
           request.developerDir === undefined
@@ -665,6 +675,42 @@ export class SimctlService implements SimulatorDeviceCatalog {
       return udid;
     } finally {
       this.invalidate();
+    }
+  }
+
+  /** Read only the internal display. No caller supplies an output path or an io subcommand. */
+  async screenshot(udid: string, signal: AbortSignal): Promise<Buffer> {
+    assertUdid(udid);
+    const developerDir = await this.developerDir();
+    signal.throwIfAborted();
+    this.#onCall?.("screenshot");
+    // Some Xcode versions treat "-" as a literal file name. CoreSimulator may also
+    // lack access to external drives, even when the app and TMPDIR live on one.
+    // Give it one new 0700 directory on the Mac. Never pass it the agent's path.
+    const root = process.platform === "darwin" ? "/private/tmp" : tmpdir();
+    const folder = await mkdtemp(hostJoin(root, "vf-simulator-"));
+    try {
+      const path = hostJoin(folder, "screen.png");
+      signal.throwIfAborted();
+      await this.#exec({
+        file: XCRUN_PATH,
+        args: ["simctl", "io", udid, "screenshot", "--type=png", "--display=internal", path],
+        timeoutMs: SIMCTL_TIMEOUTS_MS.screenshot,
+        developerDir,
+        signal,
+      });
+      signal.throwIfAborted();
+      const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+      try {
+        const info = await file.stat();
+        if (!info.isFile() || info.nlink !== 1 || info.size > PAGES_STILL_MAX_BYTES)
+          throw new Error("Simulator screenshot unavailable");
+        return await file.readFile({ signal });
+      } finally {
+        await file.close();
+      }
+    } finally {
+      await rm(folder, { recursive: true, force: true });
     }
   }
 

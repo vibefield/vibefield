@@ -1,7 +1,5 @@
-// THE PHONE'S AGENT HALF (item 581 overturned 2026-11-24): what an agent reads of an iOS Simulator on the desk. It binds no
-// tool: an agent can place one and read which iPhone and which iOS it is, and cannot tap, type or take its picture (no tool
-// exists for those yet). Its summary is read from its props alone, as the SDK's read API holds them: the device's state
-// lives in the window's live face, which an agent's read does not reach, and a UDID never leaves main.
+// The plugin summarizes local props for object_open. The simulator room controls the live
+// display separately. No native device identifier is part of a desk object's summary.
 
 import type { AgentHalf, AgentReadApi } from "@vibefield/plugin-sdk/desk";
 import { bindingOf } from "./binding";
@@ -40,5 +38,5 @@ export function simulatorSummary(api: AgentReadApi): SimulatorSummary {
   };
 }
 
-/** What an agent can do with a phone (OB-2): read what it is. No faces of its own to answer (its Live face is the object). */
+/** The Live face is the object itself. */
 export const simulatorAgent: AgentHalf = { summary: simulatorSummary };

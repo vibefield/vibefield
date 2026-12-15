@@ -282,6 +282,7 @@ function mount({
         publishesDeck={publishesDeck}
         deckState={deckState}
         {...(onDeckState !== undefined ? { onDeckState } : {})}
+        wellGround={<div data-well-ground="" />}
         deck={<p>deck</p>}
       />,
     ),
@@ -460,6 +461,13 @@ describe("the deck edge's arithmetic", () => {
 });
 
 describe("the deck edge, mounted", () => {
+  it("skips the well's glass when starting away and mounts it as the deck opens", () => {
+    mount({ deckState: "away" });
+    expect(host.querySelector("[data-well-ground]")).toBeNull();
+    mount({ deckState: "up" });
+    expect(host.querySelector("[data-well-ground]")).not.toBeNull();
+  });
+
   it("rests with no shift on the root, and is a focusable separator", () => {
     mount();
     expect(shiftOnRoot()).toBe("");

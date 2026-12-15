@@ -6,10 +6,12 @@ import {
   DESK_KINDS,
   LIVE_PAGE_SCOPES,
   OBJECT_LIMITS,
+  type ObjectAgentHalf,
   type ObjectConcurrency,
   type ObjectContribution,
   type ObjectElsewhere,
   type PluginRecord,
+  SIMULATOR_OBJECT,
   whereMade,
 } from "@vibefield/contracts";
 
@@ -44,7 +46,9 @@ export interface DeskKind {
    * iOS Simulator alone); the browser pane keeps it, and an agent opens one with the pages room's row instead. */
   readonly livePages?: true | undefined;
   /** R-2 (2026-11-19): its agent tools are this tool-plane room's rows, not the desk's (the manifest's `agent.room`) */
-  readonly room?: "pages" | undefined;
+  readonly room?: ObjectAgentHalf["room"];
+  /** Only the enabled bundled Simulator with both current grants may use native control. */
+  readonly simulatorControl?: true;
   /** WO-1 (2026-11-27): where its objects live, as contracts' `whereMade` reads its manifest row: a where-made kind
    * carries all three, a kind that lives everywhere none (every built-in). Read here; no verb acts on it until WO-4. */
   readonly lives?: "where-made";
@@ -112,23 +116,30 @@ const showsLive = (record: PluginRecord, kind: string): boolean =>
 const fromPlugin = (
   object: ObjectContribution,
   root: string | undefined,
-  plugin: string,
+  plugin: PluginRecord,
   livePages: boolean,
 ): DeskKind => {
   const guide = readGuide(root, object.agent?.guide);
   return {
     kind: object.type,
     title: object.title,
-    // no agent half, no declaration of what an agent would be placing: only the person's hand makes one. R-2
-    // (2026-11-19): nor a kind whose tools are a room's rows: that room makes one (the pages room's browser_open).
-    // Item 581 (2026-11-19): nor a kind that shows a live page, device or app window: only the person adds those.
-    // Corrected 2026-11-24 (item 581 overturned): `livePages` is no longer every such kind (`showsLive`): the bundled
-    // iOS Simulator is placed by an agent, and the browser pane is the pages room's to open
-    placeable: object.agent !== undefined && object.agent.room === undefined && !livePages,
+    // Only pages requires an object created by main. Simulator keeps its canvas_place path.
+    placeable: object.agent !== undefined && object.agent.room !== "pages" && !livePages,
+    ...(object.type === SIMULATOR_OBJECT &&
+    object.agent?.room === "simulator" &&
+    plugin.source === "bundled" &&
+    plugin.id === SIMULATOR_OBJECT &&
+    !livePages &&
+    LIVE_PAGE_SCOPES["ios-simulator"].every(
+      (scope) =>
+        plugin.requestedCapabilities.includes(scope) && plugin.grantedCapabilities.includes(scope),
+    )
+      ? { simulatorControl: true as const }
+      : {}),
     concurrency: object.agent?.concurrency ?? "many",
     tools: object.agent?.tools ?? [],
     ...(object.agent !== undefined ? { summary: object.agent.summary } : {}),
-    ...(guide !== undefined ? { guide, guideFrom: plugin } : {}),
+    ...(guide !== undefined ? { guide, guideFrom: plugin.title } : {}),
     version: object.schemaVersion,
     ...(object.agent?.room !== undefined ? { room: object.agent.room } : {}),
     ...(livePages ? { livePages: true as const } : {}),
@@ -144,7 +155,7 @@ export const pluginDeskKinds = (
   records.flatMap((record) =>
     record.enabled
       ? record.contributions.objects.map((object) =>
-          fromPlugin(object, rootPath(record.id), record.title, showsLive(record, object.type)),
+          fromPlugin(object, rootPath(record.id), record, showsLive(record, object.type)),
         )
       : [],
   );

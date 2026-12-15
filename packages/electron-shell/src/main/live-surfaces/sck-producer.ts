@@ -77,7 +77,10 @@ export interface SckCaptureSessionDemand {
 }
 
 export interface SckCaptureSession {
-  guestInput?(event: SimulatorInput): void;
+  /** Main-only identity of the framebuffer actually attached to this producer epoch. */
+  readonly simulatorFramebufferDevice?: string;
+  /** False when the helper has already stopped. A write carries no acknowledgement from iOS. */
+  guestInput?(event: SimulatorInput): undefined | false;
   setDemand(demand: SckCaptureSessionDemand): Promise<void>;
   dispose(): Promise<void>;
 }
@@ -293,6 +296,18 @@ export class SckLiveSurfaceRuntime implements LiveSurfaceRuntimeAuthority {
     if (!Number.isSafeInteger(this.#restartLimit) || this.#restartLimit < 0) {
       throw new RangeError("SCK restart limit must be a non-negative safe integer");
     }
+  }
+
+  /** Never run an agent gesture on a paused producer or the person's interactive session. */
+  get liveSimulatorSession(): SckCaptureSession | undefined {
+    const session = this.#run?.session;
+    return this.#lifecycle.snapshot.state === "live" &&
+      this.#effectiveDemand?.mode === "live" &&
+      !this.#effectiveDemand.interactive &&
+      session?.simulatorFramebufferDevice &&
+      session.guestInput
+      ? session
+      : undefined;
   }
 
   get summary(): LiveSurfaceRuntimeSummaryV1 {

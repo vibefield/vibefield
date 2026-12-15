@@ -97,6 +97,7 @@ function call(
     | "shell.webcontents.captureArtifactPreview"
     | "shell.renderer.requestReplacement"
     | "shell.surfaces.simulatorDevices"
+    | "shell.surfaces.simulatorControl"
     | "shell.surfaces.mint"
     | "shell.surfaces.control"
     | "shell.icons.draw"
@@ -698,6 +699,47 @@ describe("RecoveringShellProvider", () => {
           },
         }),
       ),
+    );
+    provider.dispose();
+  });
+
+  it("checks simulator calls before passing them to main with the caller's signal and deadline", async () => {
+    const controlSimulator = vi.fn<NonNullable<ShellProviderNative["controlSimulator"]>>(
+      async () => ({ result: "refused", fact: "held" }),
+    );
+    const { client, provider } = await fixture({ controlSimulator });
+    const params = {
+      op: "device",
+      key: "phone-a",
+      deviceType: "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro",
+      runtime: "com.apple.CoreSimulator.SimRuntime.iOS-26-5",
+      command: { action: "simulator_press", key: "Home" },
+    };
+    const sent = call("shell-simcontrolaaaaaa", "shell.surfaces.simulatorControl", params);
+    const invalid = call("shell-simcontrolbbbbbb", "shell.surfaces.simulatorControl", {
+      ...params,
+      udid: "booted",
+    });
+    client.emit("shell.provider.call", invalid);
+    client.emit("shell.provider.call", sent);
+    await vi.waitFor(() => {
+      expect(client.requests).toContainEqual(
+        resolved(invalid.callId, {
+          error: {
+            kind: "PRECONDITION_FAILED",
+            message: "the desktop operation failed",
+            retryable: false,
+          },
+        }),
+      );
+      expect(client.requests).toContainEqual(
+        resolved(sent.callId, { result: { result: "refused", fact: "held" } }),
+      );
+    });
+    expect(controlSimulator).toHaveBeenCalledExactlyOnceWith(
+      params,
+      expect.any(AbortSignal),
+      sent.deadlineAt,
     );
     provider.dispose();
   });

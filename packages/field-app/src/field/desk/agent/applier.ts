@@ -35,6 +35,9 @@ import {
   type ObjectLivesOn,
   ObjectsPresenceSnapshot,
   PAGES_PANE_ADDRESS_PROP,
+  SIMULATOR_BINDING_PROP,
+  SIMULATOR_OBJECT,
+  SimulatorConfiguration,
   simulatorBindingOf,
 } from "@vibefield/contracts";
 import { type FielddClient, reaskDelayMs, refusedForRoom } from "@vibefield/fieldd-client";
@@ -528,16 +531,26 @@ export function createDeskApplier(desk: MountedDesk, deps: ApplierDeps = {}): De
     type: string,
     e: Entity,
     livesOn: ObjectLivesOn | undefined,
-    props?: Record<string, unknown>,
-  ): IntentOpenValue => ({
-    kind: type,
-    title: words(type).title,
-    now: summaryOf(type, e, props),
-    heldByUser: handOn(e),
-    onScreen: isOnScreen(engine, e, onCanvas),
-    // WO-4: said so fieldd refuses the open here, with the desktop it lives on
-    ...(livesOn === undefined ? {} : { livesOn }),
-  });
+    props: Record<string, unknown> = propsOf(e),
+  ): IntentOpenValue => {
+    // Read the effective local binding independently of the plugin's free-form summary.
+    const device =
+      type === SIMULATOR_OBJECT && livesOn === undefined
+        ? simulatorBindingOf(props[SIMULATOR_BINDING_PROP])
+        : undefined;
+    const config =
+      device?.device === "own" ? SimulatorConfiguration.safeParse(device.binding) : undefined;
+    return {
+      ...(config?.success ? { simulator: config.data } : {}),
+      kind: type,
+      title: words(type).title,
+      now: summaryOf(type, e, props),
+      heldByUser: handOn(e),
+      onScreen: isOnScreen(engine, e, onCanvas),
+      // WO-4: said so fieldd refuses the open here, with the desktop it lives on
+      ...(livesOn === undefined ? {} : { livesOn }),
+    };
+  };
 
   const list = (intent: ObjectIntent): ObjectIntentAnswer => {
     const store = engine.docs.current()?.store;
@@ -596,11 +609,11 @@ export function createDeskApplier(desk: MountedDesk, deps: ApplierDeps = {}): De
       simulatorBindingOf(intent.props?.["binding"]).device === "person"
     )
       return refused(intent, "bad-input", WORDS.notOwnDevice);
-    // EY-1 (1f, 2026-11-24): a kind whose tools are a room's (R-2; the browser pane is the pages room's) is placed by that
-    // room, with the page main made for the run (`made`), never by a bare place. So no door, today's or a later one, puts
+    // EY-1 (1f, 2026-11-24): the pages room places a browser pane with the page main made for
+    // the run (`made`). This prevents a bare place from adding
     // a pane on the desk that would open in the person's own signed-in profile: its face mints into its run's session only
     const room = typeDefinition(intent.kind)?.agent?.room;
-    if (room !== undefined && intent.made === undefined)
+    if (room === "pages" && intent.made === undefined)
       return refused(intent, "no-tool", WORDS.roomPlaces(said.title, room));
     const props: Record<string, unknown> = { ...intent.props };
     // BP-S4 (2026-11-28; EL7): an agent never names a pane's browser profile — the person's alone (its kept value is
@@ -736,7 +749,7 @@ export function createDeskApplier(desk: MountedDesk, deps: ApplierDeps = {}): De
     const key = session.store.keyOf(e) as string | undefined;
     if (
       key !== undefined &&
-      typeDefinition(type)?.agent?.room !== undefined &&
+      typeDefinition(type)?.agent?.room === "pages" &&
       desk.live?.leaveMade?.(key) === true
     )
       return answered(

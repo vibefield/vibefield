@@ -36,6 +36,8 @@ import {
   ShellRendererRequestReplacementResult as ShellRendererRequestReplacementResultSchema,
   ShellRevealPathParams,
   ShellRevealPathResult,
+  ShellSimulatorControlParams,
+  ShellSimulatorControlResult,
   ShellSurfacesControlParams,
   type ShellSurfacesControlResult,
   ShellSurfacesControlResult as ShellSurfacesControlResultSchema,
@@ -112,6 +114,12 @@ export interface ShellProviderNative {
     params: ShellSurfacesSimulatorDevicesParams,
     signal: AbortSignal,
   ): Promise<ShellSurfacesSimulatorDevicesResult>;
+  /** Resolve the agent's desk object in the live, dedicated framebuffer pool. */
+  controlSimulator?(
+    params: ShellSimulatorControlParams,
+    signal: AbortSignal,
+    deadlineAt: number,
+  ): Promise<ShellSimulatorControlResult>;
   /** EY-1 — an agent's call on a page, answered by main's pages broker with fieldd's cancel as
    * its signal and fieldd's deadline as its own. Absent: main has no broker yet. */
   controlSurface?(
@@ -498,6 +506,16 @@ export class RecoveringShellProvider {
     if (call.method === "shell.surfaces.release") {
       const params = ShellSurfacesReleaseParams.parse(call.params);
       return ShellSurfacesReleaseResultSchema.parse(await this.native.releaseSurface(params));
+    }
+    if (call.method === "shell.surfaces.simulatorControl") {
+      const params = ShellSimulatorControlParams.safeParse(call.params);
+      if (!params.success) throw { kind: "PRECONDITION_FAILED" };
+      if (!this.native.controlSimulator) throw { kind: "UNAVAILABLE" };
+      const answer = ShellSimulatorControlResult.safeParse(
+        await this.native.controlSimulator(params.data, signal, call.deadlineAt),
+      );
+      if (!answer.success) throw { kind: "INTERNAL" };
+      return answer.data;
     }
     if (call.method === "shell.surfaces.simulatorDevices") {
       const params = ShellSurfacesSimulatorDevicesParams.parse(call.params);
