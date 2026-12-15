@@ -158,6 +158,10 @@ jobs:
       # reads live, and the file is uploaded whole below. A reader's rule all the same: a row absent from a log is
       # UNRECORDED, not green.
       - name: pnpm verify (whole output to verify.log, streamed here)
+        # On hosted Macs the three largest projects otherwise compete for the same cores.
+        # Give each its own turn. Vitest still parallelizes files within a project.
+        env:
+          NX_PARALLEL: "1"
         run: |
           : > verify.log
           tail -n +1 -F verify.log &

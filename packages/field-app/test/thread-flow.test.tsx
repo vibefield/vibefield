@@ -19,6 +19,8 @@ import { CrewCardPlates } from "../src/design-system/CrewCardPreview";
 import type { ChatState } from "../src/design-system/chat-fixtures";
 import { standConversationLayout } from "./conversation-layout";
 
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
 let host: HTMLElement | null = null;
 let root: Root | null = null;
 let unlay: (() => void) | null = null;
@@ -521,6 +523,7 @@ describe("the crew card's plates (SP-1e2's renderer half; docs/UI_SYSTEM.md, SR-
     };
   };
 
+  // This mounts all 16 shipping thread fixtures in both themes on the same test runner.
   it("draws every plate on the product's reading, by this page's light and the Moon's", async () => {
     await mount(<CrewCardPlates locale="en-US" />);
     await settle();
@@ -604,5 +607,5 @@ describe("the crew card's plates (SP-1e2's renderer half; docs/UI_SYSTEM.md, SR-
     expect(passing).toEqual(["pausing", null, "still", "stopping", null]);
     const foot = [...(acts?.querySelectorAll<HTMLElement>(".vf-crew-foot button") ?? [])];
     expect(foot.map(words)).toEqual(["Open in Godview", "Pause all", "Stop all"]);
-  });
+  }, 20_000);
 });

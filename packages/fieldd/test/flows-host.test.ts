@@ -1,4 +1,4 @@
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -155,43 +155,6 @@ async function heardOf(heard: readonly unknown[], t: string, ms = WAIT_MS): Prom
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
   return "timeout";
-}
-
-/** A child's resident memory at its highest, MB. Windows keeps the peak working set for us. */
-async function peakRssMb(pid: number, until: Promise<unknown>): Promise<number> {
-  if (process.platform === "win32") {
-    await until;
-    const bytes = execFileSync(
-      "powershell.exe",
-      [
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        `(Get-Process -Id ${pid} -ErrorAction Stop).PeakWorkingSet64`,
-      ],
-      { windowsHide: true, encoding: "utf8" },
-    );
-    return Number(bytes.trim()) / (1024 * 1024);
-  }
-  let peak = 0;
-  let over = false;
-  void until.finally(() => {
-    over = true;
-  });
-  while (!over) {
-    try {
-      const kib = Number(
-        execFileSync("ps", ["-o", "rss=", "-p", String(pid)])
-          .toString()
-          .trim(),
-      );
-      if (Number.isFinite(kib) && kib > peak) peak = kib;
-    } catch {
-      // gone
-    }
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-  return peak / 1024;
 }
 
 /** Answer every `call` a direct host sends with "yes" until it says its run's end: that end's frame, or "timeout".
@@ -687,20 +650,25 @@ describe("CP-4a2a — the flow host: its pipe (4A2-Q5 (a)) and its life", () => 
           ].join("\n"),
         ),
       ) as Extract<ToFlowHost, { t: "run" }>;
-      const direct = await directHost(PATH_ONLY);
+      // The cap can kill the host before the parent even sees done. Read the OS high-water
+      // mark inside this host on either exit path, including a peak between parent polls.
+      const peakFile = join(mkdtempSync(join(inject("fielddRunRoot"), "vf-fh-peak-")), "rss");
+      const direct = await directHost({ ...PATH_ONLY, VF_HOST_PEAK_FILE: peakFile }, [
+        "--require",
+        join(import.meta.dirname, "fixtures", "flows", "peak-rss.cjs"),
+      ]);
       children.push(direct.child);
       const exited = exitOf(direct.child);
       expect(await heardOf(direct.heard, "ready")).toEqual({ t: "ready", pid: direct.child.pid });
       direct.tell({ ...base, limits: { ...base.limits, rssMb: 160 } });
       expect(await heardOf(direct.heard, "done")).toEqual({ t: "done", value: 1 });
-      // what the host held at its highest in the second and a half after its end
-      const window = new Promise((resolve) => setTimeout(resolve, 1_500));
-      const peak = await peakRssMb(direct.child.pid as number, window);
+      // Give the fill a second and a half after done. A surviving host must leave on EOF.
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      direct.close();
+      expect([{ code: 0, signal: null }, SELF_KILLED]).toContainEqual(await within(exited));
+      const peak = Number(readFileSync(peakFile, "utf8")) / 1024;
       expect(peak).toBeGreaterThan(0);
       expect(peak).toBeLessThan(768);
-      // and it still leaves when its pipe closes
-      direct.close();
-      expect(await within(exited)).not.toBe("timeout");
     },
     ROW_MS,
   );
