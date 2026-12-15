@@ -172,7 +172,9 @@ describe("main's smoke profile", () => {
     try {
       // by its real path (`/private/tmp` on macOS), as the users package roots the data in it
       expect(
-        profile?.userData.startsWith(join(realpathSync(smokeHomeParent()), SMOKE_HOME_PREFIX)),
+        profile?.userData.startsWith(
+          join(realpathSync.native(smokeHomeParent()), SMOKE_HOME_PREFIX),
+        ),
       ).toBe(true);
       expect(profile?.home).toBe(true);
       expect(set).toEqual([profile?.userData]);
@@ -360,9 +362,9 @@ describe("the smoke launcher (apps/desktop/packaging/run-smoke.mjs)", () => {
         expect(seen.args.slice(2)).toEqual(["--smoke-canvas", "--disable-gpu"]);
         const profile = (seen.args[1] ?? "").slice("--user-data-dir=".length);
         // BP-1c: the profile is the run's smoke HOME, under the short socket root
-        expect(profile.startsWith(join(realpathSync(smokeHomeParent()), SMOKE_HOME_PREFIX))).toBe(
-          true,
-        );
+        expect(
+          profile.startsWith(join(realpathSync.native(smokeHomeParent()), SMOKE_HOME_PREFIX)),
+        ).toBe(true);
         expect(isSmokeHome(profile)).toBe(true);
         // red, but main never reached its data root in it (no logs, no users.json): removed whole
         const removed = JSON.parse(/SMOKE_PROFILE_REMOVED (.*)/.exec(run.stdout)?.[1] ?? "null");

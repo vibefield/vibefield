@@ -41,7 +41,7 @@ for (const name of [
   assert(existsSync(join(bin, name)), "Missing local companion " + name);
 
 const image = process.argv[4] === "--detach-test-image" ? disposableAPFS() : undefined;
-const root = mkdtempSync(join(realpathSync(tmpdir()), "vf-boot-"));
+const root = mkdtempSync(join(realpathSync.native(tmpdir()), "vf-boot-"));
 const profile = join(root, "profile");
 const cwd = join(root, "work");
 const aliasParent = makeRunAliasParent();

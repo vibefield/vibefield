@@ -27,7 +27,7 @@ export function disposableAPFS() {
 
 function create(reuseLabel) {
   assert.equal(process.platform, "darwin");
-  const parent = mkdtempSync(join(realpathSync(tmpdir()), "vf-apfs-"));
+  const parent = mkdtempSync(join(realpathSync.native(tmpdir()), "vf-apfs-"));
   const path = join(parent, "scratch.sparseimage");
   const label = reuseLabel ?? basename(parent);
   const mount = join("/Volumes", label);

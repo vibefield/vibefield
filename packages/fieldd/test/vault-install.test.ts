@@ -16,7 +16,7 @@ afterEach(() => {
   for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true, maxRetries: 5 });
 });
 function fixture() {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), "vf-install-")));
+  const home = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-install-")));
   homes.push(home);
   const profile = join(home, "profile"),
     root = join(home, "root");

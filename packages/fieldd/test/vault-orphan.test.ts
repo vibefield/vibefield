@@ -34,7 +34,7 @@ afterEach(() => {
 // Save an actual signed anchor and its matching LOCK. Simulate a process
 // exit without leaving a child or a native handle in the test process.
 async function fixture(mode: "normal" | "pending" | "unsupported" = "normal") {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), "vf-orphan-")));
+  const home = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-orphan-")));
   homes.push(home);
   const profile = join(home, "profile");
   const root = join(home, "vault");

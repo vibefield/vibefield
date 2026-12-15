@@ -41,7 +41,7 @@ const preview = { confirmation: token, requiredBytes: 4096, freeBytes: 16384, en
 
 describe("vault maintenance", () => {
   it("hides the preview without an explicit, complete, colocated development tool set", async () => {
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), "vf-tools-")));
+    const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-tools-")));
     try {
       const file = (name: string, value = "fixture") => {
         const path = join(dir, name);

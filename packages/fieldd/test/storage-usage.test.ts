@@ -34,7 +34,7 @@ import { helloAs, WsRpc } from "./ws-rpc";
 
 const roots: string[] = [];
 function fixture() {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "vf-storage-settings-")));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-storage-settings-")));
   roots.push(root);
   const profile = join(root, "profile");
   mkdirSync(profile);

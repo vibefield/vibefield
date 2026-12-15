@@ -27,7 +27,7 @@ const stage = automatic
     }
   : pinnedStage(bin, pin);
 if (!automatic) await stage.verify();
-const root = mkdtempSync(join(realpathSync(tmpdir()), "vf-el-"));
+const root = mkdtempSync(join(realpathSync.native(tmpdir()), "vf-el-"));
 try {
   const main = join(root, "smoke.cjs");
   await build({

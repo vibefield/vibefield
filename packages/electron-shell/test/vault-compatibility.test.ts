@@ -40,7 +40,7 @@ vi.mock(import("@vibefield/fieldd-supervisor"), async (original) => ({
 
 let dir: string;
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), "vf-compat-")));
+  dir = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-compat-")));
 });
 afterEach(() => {
   vi.restoreAllMocks();

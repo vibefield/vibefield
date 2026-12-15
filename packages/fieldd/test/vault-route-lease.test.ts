@@ -74,7 +74,7 @@ it("requires a fresh proof from the currently authorized table and attachment", 
 });
 
 it("drains a lost attachment once, leaves replacement media untouched and requires a new epoch", async () => {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), "vf-loss-")));
+  const home = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-loss-")));
   const profile = join(home, "profile"),
     root = join(home, "vault"),
     header = join(root, "vault.json");
@@ -150,7 +150,7 @@ const meshBinary = process.env["VF_MESH_TEST_BIN"];
 it.skipIf(!meshBinary)(
   "authenticates real mesh peers, cancels idle readers and fences a reconnected volume",
   async () => {
-    const home = realpathSync(mkdtempSync(join(tmpdir(), "vf-mesh-")));
+    const home = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-mesh-")));
     const profile = join(home, "profile"),
       root = join(home, "vault"),
       header = join(root, "vault.json");

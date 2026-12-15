@@ -70,7 +70,7 @@ export function settleSmokeHome(home, { code, keepRoot }, fs = { existsSync, rmS
  * (`/private/tmp/…` on macOS): the users package roots the run's users under the real path, so Electron's userData is
  * spelled as the data root is (main's `mintSmokeHome`). */
 export function mintSmokeHome(parent = smokeHomeParent()) {
-  const dir = mkdtempSync(join(realpathSync(parent), SMOKE_HOME_PREFIX));
+  const dir = mkdtempSync(join(realpathSync.native(parent), SMOKE_HOME_PREFIX));
   return {
     dir,
     arg: `--user-data-dir=${dir}`,

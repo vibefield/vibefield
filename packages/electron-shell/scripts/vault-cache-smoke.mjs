@@ -11,7 +11,7 @@ import { build } from "esbuild";
 const require = createRequire(import.meta.url);
 const electron = require("electron");
 const cwd = dirname(fileURLToPath(import.meta.url));
-const home = mkdtempSync(join(realpathSync(tmpdir()), "vf-cache-fixture-"));
+const home = mkdtempSync(join(realpathSync.native(tmpdir()), "vf-cache-fixture-"));
 try {
   const main = join(home, "fixture.cjs");
   const data = join(home, "desktop");

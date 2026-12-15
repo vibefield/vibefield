@@ -16,9 +16,9 @@ export const LOGIN = "ada@example.com";
 
 /** A temp root, removed by the returned cleanup. */
 export function tempRoot(prefix: string): { dir: string; done: () => void } {
-  // macOS may spell TMPDIR through /var. Resolve only the OS parent so
+  // Resolve macOS /var and Windows short names at the OS temp parent so
   // a link introduced inside a managed dataset still fails verification.
-  const parent = process.platform === "darwin" ? realpathSync(tmpdir()) : tmpdir();
+  const parent = realpathSync.native(tmpdir());
   const dir = mkdtempSync(join(parent, prefix));
   return { dir, done: () => rmSync(dir, { recursive: true, force: true }) };
 }

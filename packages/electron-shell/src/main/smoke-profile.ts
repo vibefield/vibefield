@@ -63,7 +63,7 @@ export function userDataDirArg(argv: readonly string[]): string | undefined {
 /** A path as the filesystem names it (`/tmp` is `/private/tmp` on macOS), or resolved when it is not there. */
 const realOrResolved = (path: string): string => {
   try {
-    return realpathSync(path);
+    return realpathSync.native(path);
   } catch {
     return resolve(path);
   }

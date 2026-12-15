@@ -22,7 +22,7 @@ let root: string;
 let anchor: string;
 
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), "vf-native-")));
+  dir = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-native-")));
   root = join(dir, "vault [备份]");
   mkdirSync(root, { mode: 0o700 });
   anchor = join(root, ".vault-writer");

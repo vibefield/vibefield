@@ -722,7 +722,7 @@ async function main(argv) {
     });
     return 0;
   }
-  const root = mkdtempSync(join(realpathSync(tmpdir()), "vf-update-smoke-"));
+  const root = mkdtempSync(join(realpathSync.native(tmpdir()), "vf-update-smoke-"));
   const current = JSON.parse(readFileSync(join(desktop, "package.json"), "utf8")).version;
   const appId = JSON.parse(readFileSync(join(desktop, "packaging/release-identity.json"), "utf8"))
     .fields.appId.value;

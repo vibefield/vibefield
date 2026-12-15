@@ -42,7 +42,7 @@ afterEach(() => {
   for (const dir of homes.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 async function fixture() {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), "vf-recovery-")));
+  const home = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-recovery-")));
   homes.push(home);
   const profile = join(home, "user"),
     root = join(home, "vault"),
@@ -691,7 +691,7 @@ it("compares concurrent peer changes only for matching linked accounts with inde
 
 it("distinguishes equal Loro frontiers and visible rows from identical snapshots", async () => {
   function evidence(deleted: string) {
-    const root = realpathSync(mkdtempSync(join(tmpdir(), "vf-recovery-vector-")));
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-recovery-vector-")));
     homes.push(root);
     const apps = new RecoveryApps();
     const doc = new LoroDoc();

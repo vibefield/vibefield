@@ -31,7 +31,7 @@ type Mode =
   | "stuck-rebuild";
 
 function fixture(mode: Mode = "ok", managed = true) {
-  const root = mkdtempSync(join(tmpdir(), "rosettad-storage-"));
+  const root = mkdtempSync(join(realpathSync.native(tmpdir()), "rosettad-storage-"));
   const data = join(root, "vault", "data");
   const scratchRoot = join(root, "vault", "work", "history");
   const profile = join(root, "profile");
@@ -296,7 +296,7 @@ const managedBin = process.env["FIELDD_MANAGED_ROSETTAD_BIN"] || process.env["FI
 it.skipIf(!managedBin)(
   "serves a managed family and fences a detached restart with the real rosettad",
   async () => {
-    const root = mkdtempSync(join(realpathSync(tmpdir()), "rosettad-vault-real-"));
+    const root = mkdtempSync(join(realpathSync.native(tmpdir()), "rosettad-vault-real-"));
     const profile = join(root, "profile");
     const data = join(root, "attachment", "data");
     const scratchRoot = join(root, "attachment", "work", "history");

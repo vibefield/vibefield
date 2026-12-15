@@ -28,7 +28,7 @@ const sourceHtml = Buffer.from(
   "<!doctype html><title>Vault</title>" + "<p>Offline publication</p>".repeat(4096),
 );
 it("refuses a changed preview manifest before allocating a release", async () => {
-  const root = realpathSync(await mkdtemp(join(tmpdir(), "vf-object-test-")));
+  const root = realpathSync.native(await mkdtemp(join(tmpdir(), "vf-object-test-")));
   roots.push(root);
   const source = join(root, "input");
   const releases = join(root, "releases");
@@ -44,7 +44,7 @@ it("refuses a changed preview manifest before allocating a release", async () =>
 });
 
 async function example(real = false) {
-  const root = realpathSync(await mkdtemp(join(tmpdir(), "vf-object-test-")));
+  const root = realpathSync.native(await mkdtemp(join(tmpdir(), "vf-object-test-")));
   roots.push(root);
   const source = join(root, "src");
   const appFolder = join(root, "a");
@@ -183,7 +183,7 @@ it("checks portable paths, including collisions between directory components", (
 });
 
 it("rejects non-portable names in preview and publish before creating a view", async () => {
-  const root = realpathSync(await mkdtemp(join(tmpdir(), "vf-object-test-")));
+  const root = realpathSync.native(await mkdtemp(join(tmpdir(), "vf-object-test-")));
   roots.push(root);
   const source = join(root, "src");
   const vaultRoot = join(root, "vault");

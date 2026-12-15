@@ -152,7 +152,7 @@ describe("PB-3's wiring — a published app's data route over a real daemon", ()
   it.each([false, true])(
     "preserves a private row and reissues the serve at restart (vault relocation %s)",
     async (managed) => {
-      const root = realpathSync(mkdtempSync(join(tmpdir(), "vf-pb3-route-")));
+      const root = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-pb3-route-")));
       cleanup.push(() => rmSync(root, { recursive: true, force: true }));
       const dataDir = join(root, "profile");
       mkdirSync(dataDir);

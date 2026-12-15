@@ -37,7 +37,7 @@ function attach(profile: string) {
 }
 
 async function fixture() {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), "vf-move-")));
+  const home = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-move-")));
   homes.push(home);
   const profile = join(home, "profile"),
     source = join(home, "source"),

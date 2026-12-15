@@ -50,7 +50,7 @@ afterEach(() => {
 });
 
 function tempRoot(): string {
-  const root = mkdtempSync(join(tmpdir(), "vf-pb1-"));
+  const root = mkdtempSync(join(realpathSync.native(tmpdir()), "vf-pb1-"));
   cleanup.push(() => rmSync(root, { recursive: true, force: true }));
   return root;
 }

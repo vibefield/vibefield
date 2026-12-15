@@ -9,7 +9,9 @@ import { join } from "node:path";
 const cli = join(import.meta.dirname, "../dist/vault.cjs");
 const run = (...args) =>
   JSON.parse(execFileSync(process.execPath, [cli, ...args], { encoding: "utf8", timeout: 60000 }));
-const home = mkdtempSync(join(realpathSync(tmpdir()), "vf-portable-"));
+// The native call expands Windows 8.3 names just like the asynchronous
+// realpath used to reject links and aliases in the migration worker.
+const home = mkdtempSync(join(realpathSync.native(tmpdir()), "vf-portable-"));
 try {
   const profile = join(home, "profile");
   const location = join(home, "vault [备份]");

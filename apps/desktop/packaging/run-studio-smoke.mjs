@@ -26,7 +26,7 @@ import { smokeHomeParent } from "./smoke-profile.mjs";
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 // Use the same canonical parent as mintSmokeHome. The vault worker
 // verifies the development binaries by their exact path under this root.
-const root = mkdtempSync(join(realpathSync(smokeHomeParent()), "vf-studio-"));
+const root = mkdtempSync(join(realpathSync.native(smokeHomeParent()), "vf-studio-"));
 const mark = basename(root);
 
 // the dev shell's VibeField root is the runner's `data` (it hands the shell FIELDD_DATA_DIR = <root>/data)

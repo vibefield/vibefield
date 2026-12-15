@@ -60,7 +60,7 @@ const KEYS = [
 ];
 
 async function floor(): Promise<{ mock: MockMgmtServer; dir: string }> {
-  const dir = mkdtempSync(join(tmpdir(), "vf-pb2-"));
+  const dir = mkdtempSync(join(realpathSync.native(tmpdir()), "vf-pb2-"));
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, "pairing"), "ab".repeat(32));
   const endpoint = nativeEndpoint(dir, SOCKETS.MGMT);

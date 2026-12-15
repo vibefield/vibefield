@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const bundle = join(process.argv[2] ?? join(import.meta.dirname, "../dist"), "bin.cjs");
-const home = mkdtempSync(join(realpathSync(tmpdir()), "vf-维护-"));
+const home = mkdtempSync(join(realpathSync.native(tmpdir()), "vf-维护-"));
 const call = (token, fail, ...args) => {
   const env = { ...process.env };
   delete env.VF_VAULT_CONFIRMATION;

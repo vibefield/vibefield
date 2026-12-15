@@ -455,8 +455,8 @@ function parts(over: Partial<Parts> = {}): Parts {
   let dataDir = over.dataDir;
   if (dataDir === undefined) {
     // A managed preview route requires a canonical profile, even when
-    // macOS gives the test runner a TMPDIR under the /var symlink.
-    const parent = process.platform === "darwin" ? realpathSync(tmpdir()) : tmpdir();
+    // the OS uses a Windows short name or the macOS /var symlink.
+    const parent = realpathSync.native(tmpdir());
     const fresh = privateTempDir(join(parent, "vf-ma3b-"));
     cleanup.push(() => rmSync(fresh, { recursive: true, force: true }));
     dataDir = fresh;
@@ -1763,7 +1763,7 @@ describe("MadeAppService (MA-3b unit)", () => {
   });
 
   it("MA-3f: makes both roots before rosettad needs them, and a folder it cannot make costs the opens alone", () => {
-    const dataDir = privateTempDir(join(tmpdir(), "vf-ma3f-"));
+    const dataDir = privateTempDir(join(realpathSync.native(tmpdir()), "vf-ma3f-"));
     cleanup.push(() => rmSync(dataDir, { recursive: true, force: true }));
     const logger = createNoopLogger();
     const roots = prepareMadeAppRoots(dataDir, logger);

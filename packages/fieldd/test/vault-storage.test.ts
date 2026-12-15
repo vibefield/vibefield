@@ -25,7 +25,7 @@ import { measureTree, Vault } from "../src/vault/storage";
 
 const fixtures: string[] = [];
 function fixture() {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), "vf-storage-")));
+  const home = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-storage-")));
   fixtures.push(home);
   const profile = join(home, "profile");
   const root = join(home, "vault");

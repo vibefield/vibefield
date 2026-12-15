@@ -18,7 +18,7 @@ import { legacyInventory } from "../src/vault/legacy-inventory";
 
 const fixtures: string[] = [];
 function fixture() {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), "vf-inventory-")));
+  const home = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-inventory-")));
   fixtures.push(home);
   const profile = join(home, "profile");
   mkdirSync(profile);
