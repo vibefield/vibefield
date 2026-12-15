@@ -871,6 +871,10 @@
             "fallback": {
               "type": "string",
               "const": "/index.html"
+            },
+            "staticIndexSha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
             }
           },
           "required": [
@@ -969,6 +973,10 @@
         "fallback": {
           "type": "string",
           "const": "/index.html"
+        },
+        "staticIndexSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
         },
         "headers": {
           "$ref": "#/definitions/ServeHeaders"

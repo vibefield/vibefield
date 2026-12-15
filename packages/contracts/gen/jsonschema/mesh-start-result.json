@@ -858,6 +858,10 @@
             "fallback": {
               "type": "string",
               "const": "/index.html"
+            },
+            "staticIndexSha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
             }
           },
           "required": [
@@ -957,6 +961,10 @@
           "type": "string",
           "const": "/index.html"
         },
+        "staticIndexSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
         "headers": {
           "$ref": "#/definitions/ServeHeaders"
         }
@@ -1032,6 +1040,10 @@
             "pathSecret"
           ],
           "additionalProperties": true
+        },
+        "vaultLease": {
+          "type": "string",
+          "pattern": "^v1\\.[1-9]\\d{3,4}\\.[0-9a-f]{64}\\.[0-9a-f]{64}$"
         },
         "pathSecret": {
           "type": "string"

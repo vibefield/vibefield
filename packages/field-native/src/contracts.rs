@@ -10296,6 +10296,10 @@ impl<'de> ::serde::Deserialize<'de> for NativeMeshFunnelStatusEnableUrl {
 #[doc = "    \"serveId\": {"]
 #[doc = "      \"type\": \"string\","]
 #[doc = "      \"minLength\": 1"]
+#[doc = "    },"]
+#[doc = "    \"vaultLease\": {"]
+#[doc = "      \"type\": \"string\","]
+#[doc = "      \"pattern\": \"^v1\\\\.[1-9]\\\\d{3,4}\\\\.[0-9a-f]{64}\\\\.[0-9a-f]{64}$\""]
 #[doc = "    }"]
 #[doc = "  },"]
 #[doc = "  \"additionalProperties\": true"]
@@ -10308,6 +10312,12 @@ pub struct NativeMeshServeUpdateParams {
     pub public_routes: ::std::vec::Vec<PublicServeRoute>,
     #[serde(rename = "serveId")]
     pub serve_id: NativeMeshServeUpdateParamsServeId,
+    #[serde(
+        rename = "vaultLease",
+        default,
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub vault_lease: ::std::option::Option<NativeMeshServeUpdateParamsVaultLease>,
 }
 impl NativeMeshServeUpdateParams {
     pub fn builder() -> builder::NativeMeshServeUpdateParams {
@@ -10371,6 +10381,81 @@ impl ::std::convert::TryFrom<::std::string::String> for NativeMeshServeUpdatePar
     }
 }
 impl<'de> ::serde::Deserialize<'de> for NativeMeshServeUpdateParamsServeId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`NativeMeshServeUpdateParamsVaultLease`"]
+#[doc = r""]
+#[doc = r" <details><summary>JSON schema</summary>"]
+#[doc = r""]
+#[doc = r" ```json"]
+#[doc = "{"]
+#[doc = "  \"type\": \"string\","]
+#[doc = "  \"pattern\": \"^v1\\\\.[1-9]\\\\d{3,4}\\\\.[0-9a-f]{64}\\\\.[0-9a-f]{64}$\""]
+#[doc = "}"]
+#[doc = r" ```"]
+#[doc = r" </details>"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct NativeMeshServeUpdateParamsVaultLease(::std::string::String);
+impl ::std::ops::Deref for NativeMeshServeUpdateParamsVaultLease {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<NativeMeshServeUpdateParamsVaultLease> for ::std::string::String {
+    fn from(value: NativeMeshServeUpdateParamsVaultLease) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for NativeMeshServeUpdateParamsVaultLease {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| {
+                ::regress::Regex::new("^v1\\.[1-9]\\d{3,4}\\.[0-9a-f]{64}\\.[0-9a-f]{64}$").unwrap()
+            });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^v1\\.[1-9]\\d{3,4}\\.[0-9a-f]{64}\\.[0-9a-f]{64}$\""
+                    .into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for NativeMeshServeUpdateParamsVaultLease {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<&::std::string::String> for NativeMeshServeUpdateParamsVaultLease {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for NativeMeshServeUpdateParamsVaultLease {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for NativeMeshServeUpdateParamsVaultLease {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -12675,6 +12760,10 @@ impl<'de> ::serde::Deserialize<'de> for PluginLogProvenanceV1Version {
 #[doc = "    \"prefix\": {"]
 #[doc = "      \"type\": \"string\","]
 #[doc = "      \"pattern\": \"^\\\\/s\\\\/[a-z2-7]{26}$\""]
+#[doc = "    },"]
+#[doc = "    \"staticIndexSha256\": {"]
+#[doc = "      \"type\": \"string\","]
+#[doc = "      \"pattern\": \"^[0-9a-f]{64}$\""]
 #[doc = "    }"]
 #[doc = "  },"]
 #[doc = "  \"additionalProperties\": true"]
@@ -12689,6 +12778,12 @@ pub struct PublicServeRoute {
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub headers: ::std::option::Option<ServeHeaders>,
     pub prefix: PublicServeRoutePrefix,
+    #[serde(
+        rename = "staticIndexSha256",
+        default,
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub static_index_sha256: ::std::option::Option<PublicServeRouteStaticIndexSha256>,
 }
 impl PublicServeRoute {
     pub fn builder() -> builder::PublicServeRoute {
@@ -12822,6 +12917,76 @@ impl ::std::convert::TryFrom<::std::string::String> for PublicServeRoutePrefix {
     }
 }
 impl<'de> ::serde::Deserialize<'de> for PublicServeRoutePrefix {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`PublicServeRouteStaticIndexSha256`"]
+#[doc = r""]
+#[doc = r" <details><summary>JSON schema</summary>"]
+#[doc = r""]
+#[doc = r" ```json"]
+#[doc = "{"]
+#[doc = "  \"type\": \"string\","]
+#[doc = "  \"pattern\": \"^[0-9a-f]{64}$\""]
+#[doc = "}"]
+#[doc = r" ```"]
+#[doc = r" </details>"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PublicServeRouteStaticIndexSha256(::std::string::String);
+impl ::std::ops::Deref for PublicServeRouteStaticIndexSha256 {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PublicServeRouteStaticIndexSha256> for ::std::string::String {
+    fn from(value: PublicServeRouteStaticIndexSha256) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PublicServeRouteStaticIndexSha256 {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^[0-9a-f]{64}$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[0-9a-f]{64}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for PublicServeRouteStaticIndexSha256 {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<&::std::string::String> for PublicServeRouteStaticIndexSha256 {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PublicServeRouteStaticIndexSha256 {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PublicServeRouteStaticIndexSha256 {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -13261,6 +13426,10 @@ impl<'de> ::serde::Deserialize<'de> for SemverString {
 #[doc = "    },"]
 #[doc = "    \"tls\": {"]
 #[doc = "      \"type\": \"boolean\""]
+#[doc = "    },"]
+#[doc = "    \"vaultLease\": {"]
+#[doc = "      \"type\": \"string\","]
+#[doc = "      \"pattern\": \"^v1\\\\.[1-9]\\\\d{3,4}\\\\.[0-9a-f]{64}\\\\.[0-9a-f]{64}$\""]
 #[doc = "    }"]
 #[doc = "  },"]
 #[doc = "  \"additionalProperties\": true"]
@@ -13321,6 +13490,12 @@ pub struct ServeConfig {
     pub target: ServeTarget,
     #[serde(default, skip_serializing_if = "::std::option::Option::is_none")]
     pub tls: ::std::option::Option<bool>,
+    #[serde(
+        rename = "vaultLease",
+        default,
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub vault_lease: ::std::option::Option<ServeConfigVaultLease>,
 }
 impl ServeConfig {
     pub fn builder() -> builder::ServeConfig {
@@ -13634,6 +13809,81 @@ impl ::std::convert::TryFrom<::std::string::String> for ServeConfigServeId {
     }
 }
 impl<'de> ::serde::Deserialize<'de> for ServeConfigServeId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`ServeConfigVaultLease`"]
+#[doc = r""]
+#[doc = r" <details><summary>JSON schema</summary>"]
+#[doc = r""]
+#[doc = r" ```json"]
+#[doc = "{"]
+#[doc = "  \"type\": \"string\","]
+#[doc = "  \"pattern\": \"^v1\\\\.[1-9]\\\\d{3,4}\\\\.[0-9a-f]{64}\\\\.[0-9a-f]{64}$\""]
+#[doc = "}"]
+#[doc = r" ```"]
+#[doc = r" </details>"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ServeConfigVaultLease(::std::string::String);
+impl ::std::ops::Deref for ServeConfigVaultLease {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ServeConfigVaultLease> for ::std::string::String {
+    fn from(value: ServeConfigVaultLease) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ServeConfigVaultLease {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| {
+                ::regress::Regex::new("^v1\\.[1-9]\\d{3,4}\\.[0-9a-f]{64}\\.[0-9a-f]{64}$").unwrap()
+            });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^v1\\.[1-9]\\d{3,4}\\.[0-9a-f]{64}\\.[0-9a-f]{64}$\""
+                    .into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ServeConfigVaultLease {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<&::std::string::String> for ServeConfigVaultLease {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ServeConfigVaultLease {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ServeConfigVaultLease {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -14270,6 +14520,10 @@ impl<'de> ::serde::Deserialize<'de> for ServeRoutePrefix {
 #[doc = "        },"]
 #[doc = "        \"path\": {"]
 #[doc = "          \"type\": \"string\""]
+#[doc = "        },"]
+#[doc = "        \"staticIndexSha256\": {"]
+#[doc = "          \"type\": \"string\","]
+#[doc = "          \"pattern\": \"^[0-9a-f]{64}$\""]
 #[doc = "        }"]
 #[doc = "      },"]
 #[doc = "      \"additionalProperties\": true"]
@@ -14318,6 +14572,12 @@ pub enum ServeTarget {
         fallback: ::std::option::Option<::std::string::String>,
         kind: ::std::string::String,
         path: ::std::string::String,
+        #[serde(
+            rename = "staticIndexSha256",
+            default,
+            skip_serializing_if = "::std::option::Option::is_none"
+        )]
+        static_index_sha256: ::std::option::Option<ServeTargetVariant1StaticIndexSha256>,
     },
     Variant2 {
         kind: ::std::string::String,
@@ -14396,6 +14656,76 @@ impl ::std::convert::TryFrom<::std::string::String> for ServeTargetVariant0Schem
         value: ::std::string::String,
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
+    }
+}
+#[doc = "`ServeTargetVariant1StaticIndexSha256`"]
+#[doc = r""]
+#[doc = r" <details><summary>JSON schema</summary>"]
+#[doc = r""]
+#[doc = r" ```json"]
+#[doc = "{"]
+#[doc = "  \"type\": \"string\","]
+#[doc = "  \"pattern\": \"^[0-9a-f]{64}$\""]
+#[doc = "}"]
+#[doc = r" ```"]
+#[doc = r" </details>"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ServeTargetVariant1StaticIndexSha256(::std::string::String);
+impl ::std::ops::Deref for ServeTargetVariant1StaticIndexSha256 {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ServeTargetVariant1StaticIndexSha256> for ::std::string::String {
+    fn from(value: ServeTargetVariant1StaticIndexSha256) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ServeTargetVariant1StaticIndexSha256 {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> =
+            ::std::sync::LazyLock::new(|| ::regress::Regex::new("^[0-9a-f]{64}$").unwrap());
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[0-9a-f]{64}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for ServeTargetVariant1StaticIndexSha256 {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<&::std::string::String> for ServeTargetVariant1StaticIndexSha256 {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ServeTargetVariant1StaticIndexSha256 {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ServeTargetVariant1StaticIndexSha256 {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
     }
 }
 #[doc = "`ServerKind`"]
@@ -21757,12 +22087,17 @@ pub mod builder {
             ::std::result::Result<::std::vec::Vec<super::PublicServeRoute>, ::std::string::String>,
         serve_id:
             ::std::result::Result<super::NativeMeshServeUpdateParamsServeId, ::std::string::String>,
+        vault_lease: ::std::result::Result<
+            ::std::option::Option<super::NativeMeshServeUpdateParamsVaultLease>,
+            ::std::string::String,
+        >,
     }
     impl ::std::default::Default for NativeMeshServeUpdateParams {
         fn default() -> Self {
             Self {
                 public_routes: Err("no value supplied for public_routes".to_string()),
                 serve_id: Err("no value supplied for serve_id".to_string()),
+                vault_lease: Ok(Default::default()),
             }
         }
     }
@@ -21787,6 +22122,18 @@ pub mod builder {
                 .map_err(|e| format!("error converting supplied value for serve_id: {e}"));
             self
         }
+        pub fn vault_lease<T>(mut self, value: T) -> Self
+        where
+            T: ::std::convert::TryInto<
+                ::std::option::Option<super::NativeMeshServeUpdateParamsVaultLease>,
+            >,
+            T::Error: ::std::fmt::Display,
+        {
+            self.vault_lease = value
+                .try_into()
+                .map_err(|e| format!("error converting supplied value for vault_lease: {e}"));
+            self
+        }
     }
     impl ::std::convert::TryFrom<NativeMeshServeUpdateParams> for super::NativeMeshServeUpdateParams {
         type Error = super::error::ConversionError;
@@ -21796,6 +22143,7 @@ pub mod builder {
             Ok(Self {
                 public_routes: value.public_routes?,
                 serve_id: value.serve_id?,
+                vault_lease: value.vault_lease?,
             })
         }
     }
@@ -21804,6 +22152,7 @@ pub mod builder {
             Self {
                 public_routes: Ok(value.public_routes),
                 serve_id: Ok(value.serve_id),
+                vault_lease: Ok(value.vault_lease),
             }
         }
     }
@@ -23886,6 +24235,10 @@ pub mod builder {
             ::std::string::String,
         >,
         prefix: ::std::result::Result<super::PublicServeRoutePrefix, ::std::string::String>,
+        static_index_sha256: ::std::result::Result<
+            ::std::option::Option<super::PublicServeRouteStaticIndexSha256>,
+            ::std::string::String,
+        >,
     }
     impl ::std::default::Default for PublicServeRoute {
         fn default() -> Self {
@@ -23894,6 +24247,7 @@ pub mod builder {
                 fallback: Ok(Default::default()),
                 headers: Ok(Default::default()),
                 prefix: Err("no value supplied for prefix".to_string()),
+                static_index_sha256: Ok(Default::default()),
             }
         }
     }
@@ -23938,6 +24292,18 @@ pub mod builder {
                 .map_err(|e| format!("error converting supplied value for prefix: {e}"));
             self
         }
+        pub fn static_index_sha256<T>(mut self, value: T) -> Self
+        where
+            T: ::std::convert::TryInto<
+                ::std::option::Option<super::PublicServeRouteStaticIndexSha256>,
+            >,
+            T::Error: ::std::fmt::Display,
+        {
+            self.static_index_sha256 = value.try_into().map_err(|e| {
+                format!("error converting supplied value for static_index_sha256: {e}")
+            });
+            self
+        }
     }
     impl ::std::convert::TryFrom<PublicServeRoute> for super::PublicServeRoute {
         type Error = super::error::ConversionError;
@@ -23949,6 +24315,7 @@ pub mod builder {
                 fallback: value.fallback?,
                 headers: value.headers?,
                 prefix: value.prefix?,
+                static_index_sha256: value.static_index_sha256?,
             })
         }
     }
@@ -23959,6 +24326,7 @@ pub mod builder {
                 fallback: Ok(value.fallback),
                 headers: Ok(value.headers),
                 prefix: Ok(value.prefix),
+                static_index_sha256: Ok(value.static_index_sha256),
             }
         }
     }
@@ -24374,6 +24742,10 @@ pub mod builder {
         >,
         target: ::std::result::Result<super::ServeTarget, ::std::string::String>,
         tls: ::std::result::Result<::std::option::Option<bool>, ::std::string::String>,
+        vault_lease: ::std::result::Result<
+            ::std::option::Option<super::ServeConfigVaultLease>,
+            ::std::string::String,
+        >,
     }
     impl ::std::default::Default for ServeConfig {
         fn default() -> Self {
@@ -24391,6 +24763,7 @@ pub mod builder {
                 serve_id: Ok(Default::default()),
                 target: Err("no value supplied for target".to_string()),
                 tls: Ok(Default::default()),
+                vault_lease: Ok(Default::default()),
             }
         }
     }
@@ -24525,6 +24898,16 @@ pub mod builder {
                 .map_err(|e| format!("error converting supplied value for tls: {e}"));
             self
         }
+        pub fn vault_lease<T>(mut self, value: T) -> Self
+        where
+            T: ::std::convert::TryInto<::std::option::Option<super::ServeConfigVaultLease>>,
+            T::Error: ::std::fmt::Display,
+        {
+            self.vault_lease = value
+                .try_into()
+                .map_err(|e| format!("error converting supplied value for vault_lease: {e}"));
+            self
+        }
     }
     impl ::std::convert::TryFrom<ServeConfig> for super::ServeConfig {
         type Error = super::error::ConversionError;
@@ -24545,6 +24928,7 @@ pub mod builder {
                 serve_id: value.serve_id?,
                 target: value.target?,
                 tls: value.tls?,
+                vault_lease: value.vault_lease?,
             })
         }
     }
@@ -24564,6 +24948,7 @@ pub mod builder {
                 serve_id: Ok(value.serve_id),
                 target: Ok(value.target),
                 tls: Ok(value.tls),
+                vault_lease: Ok(value.vault_lease),
             }
         }
     }
