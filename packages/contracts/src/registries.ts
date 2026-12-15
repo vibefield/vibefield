@@ -3415,6 +3415,7 @@ export const IPC_CHANNELS = {
   rendererReplace: "vibefield:shell:renderer-replace",
   /** Focused product window. HTTP cache only, with a one-use preview. */
   browserCache: "vibefield:browser:http-cache",
+  vaultMaintenance: "vibefield:storage:vault-maintenance",
   /** renderer → main invoke: {} → BrowserDataClearResult — Settings › General's
    * "Clear browsing data" (BP-D4, thinking-browser-profile.md §3·3; since BP-S6,
    * 2026-11-27, the Browser's rows on its page in Plugins…): main clears

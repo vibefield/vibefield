@@ -148,6 +148,7 @@ export function agentInstallMissing(label: string, then = "try again"): string {
 }
 
 export type FielddRole =
+  | "vault"
   | "files-host"
   | "transcript-host"
   | "flows-host"
@@ -163,6 +164,7 @@ export type FielddRole =
 export function roleOf(argv: readonly string[]): FielddRole | "unknown" | "stray" | undefined {
   if (argv.length <= 2) return undefined;
   const first = argv[2];
+  if (first === "--vault") return "vault";
   if (first === FILES_HOST_ROLE_ARG) return "files-host";
   if (first === TRANSCRIPT_HOST_ROLE_ARG) return "transcript-host";
   if (first === FLOWS_HOST_ROLE_ARG) return "flows-host";

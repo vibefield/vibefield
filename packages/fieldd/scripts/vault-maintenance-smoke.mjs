@@ -1,0 +1,91 @@
+// Run the exact desktop worker in separate processes with disposable roots.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const bundle = join(process.argv[2] ?? join(import.meta.dirname, "../dist"), "bin.cjs");
+const home = mkdtempSync(join(realpathSync(tmpdir()), "vf-维护-"));
+const call = (token, fail, ...args) => {
+  const env = { ...process.env };
+  delete env.VF_VAULT_CONFIRMATION;
+  env.VF_VAULT_ACTIVE_PROFILE = join(home, "profile");
+  if (token) env.VF_VAULT_CONFIRMATION = token;
+  const result = spawnSync(process.execPath, [bundle, "--vault", ...args], {
+    encoding: "utf8",
+    timeout: 120000,
+    env,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, fail ? 1 : 0, args[0] + " " + result.stderr);
+  if (fail) {
+    assert.equal(result.stdout, "");
+    assert.ok(result.stderr.includes("Vault operation failed"));
+    assert.ok(!result.stderr.includes(home));
+    return;
+  }
+  return JSON.parse(result.stdout);
+};
+function review(...args) {
+  const plan = call(undefined, false, ...args);
+  assert.equal(plan.enoughSpace, true);
+  assert.match(plan.confirmation, /^[a-f0-9]{76}$/u);
+  return plan.confirmation;
+}
+try {
+  assert.deepEqual(call(undefined, false, "capabilities"), { version: 1, maintenance: true });
+  const profile = join(home, "profile");
+  const folder = join(home, "fresh");
+  const root = join(folder, "vault");
+  const moved = join(home, "moved");
+  const archive = join(home, "vault.vfbackup");
+  const key = join(home, "vault.key");
+  const dest = join(home, "restored");
+  mkdirSync(profile);
+  mkdirSync(folder);
+  call(undefined, true, "init", profile, root);
+  call(undefined, true, "migrate", profile, root);
+  const original = review("plan-migration", profile, root);
+  renameSync(folder, folder + ".old");
+  mkdirSync(folder);
+  call(original, true, "migrate", profile, root);
+  assert.ok(!existsSync(root));
+  call(review("plan-migration", profile, root), false, "migrate", profile, root);
+  const move = review("plan-move", profile, moved);
+  call(move, true, "move", profile, moved + ".other");
+  assert.equal(call(move, false, "move", profile, moved).previousRetained, root);
+  call(undefined, true, "plan-backup", profile, archive, join(moved, "key"));
+  const preview = review("plan-backup", profile, archive, key);
+  call(preview, true, "backup", profile, archive, key + ".other");
+  call(move, true, "backup", profile, archive, key);
+  assert.ok(!existsSync(key) && !existsSync(key + ".other") && !existsSync(archive));
+  const { snapshot } = call(preview, false, "backup", profile, archive, key);
+  assert.ok(snapshot && existsSync(key));
+  call(preview, true, "backup", profile, archive, key);
+  call(undefined, true, "verify", archive, key, join(profile, "private"));
+  const verified = review("verify", archive, key, dest);
+  assert.ok(!existsSync(dest));
+  call(verified, true, "restore", archive, key, dest + ".other");
+  renameSync(archive, archive + ".original");
+  copyFileSync(archive + ".original", archive);
+  call(verified, true, "restore", archive, key, dest);
+  assert.ok(!existsSync(dest) && !existsSync(dest + ".other"));
+  const result = call(review("verify", archive, key, dest), false, "restore", archive, key, dest);
+  assert.equal(result.private, true);
+  assert.equal(result.snapshot, snapshot);
+  assert.ok(existsSync(join(dest, "profile", "storage-recovery.v1.json")));
+  console.log(
+    "Verified desktop migration, move, backup, private restore and stale preview refusal.",
+  );
+} finally {
+  rmSync(home, { recursive: true, force: true, maxRetries: 5 });
+}

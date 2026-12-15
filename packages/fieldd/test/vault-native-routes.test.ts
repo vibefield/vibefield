@@ -128,6 +128,18 @@ describe("Managed native routes", () => {
     await removed;
     expect([...floor.rows.keys()]).toEqual([live.serveId]);
   });
+  it("does not revive old tokens when the same login returns", async () => {
+    const { mesh, floor } = setup();
+    await mesh.setServes([published, door]);
+    const id = published.serveId!;
+    const token = floor.rows.get(id)!.vaultLease!;
+    expect(mesh.authorizesVaultLease(token)).toBe(true);
+    mesh.invalidateVaultLeases();
+    expect(mesh.authorizesVaultLease(token)).toBe(false);
+    await mesh.setServes([published, door]);
+    expect(mesh.authorizesVaultLease(token)).toBe(false);
+    expect(mesh.authorizesVaultLease(floor.rows.get(id)!.vaultLease!)).toBe(true);
+  });
   it("invalidates the entire old table immediately and revokes an unacknowledged update", async () => {
     const { mesh, floor } = setup();
     await mesh.setServes([door]);

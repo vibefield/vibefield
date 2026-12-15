@@ -44,6 +44,8 @@ import {
   type UsersListSnapshot,
   UsersSwitchParams,
   UsersUpdateParams,
+  VaultRequest,
+  VaultResult,
   WindowLightsState as WindowLightsStateSchema,
 } from "@vibefield/contracts";
 import type { Logger } from "@vibefield/logging";
@@ -319,6 +321,36 @@ export function registerSimulatorSetup(
     )
       throw new Error("Simulator setup requires the focused product window");
     return setup.open(SimulatorSetupTarget.parse(target));
+  });
+}
+
+/** Paths stay in native pickers owned by the foreground product window.
+ * The same frame must still be attached when the preview is confirmed. */
+export function registerVaultMaintenance(
+  registry: WindowRegistry,
+  run: (
+    owner: import("electron").BrowserWindow,
+    request: VaultRequest,
+    current: () => boolean,
+  ) => Promise<VaultResult>,
+) {
+  ipcMain.handle(IPC_CHANNELS.vaultMaintenance, async (event, raw: unknown) => {
+    const { sender, senderFrame } = event;
+    const owner = registry.primary();
+    const current = () =>
+      !!owner &&
+      !owner.isDestroyed() &&
+      registry.primary() === owner &&
+      !sender.isDestroyed() &&
+      registry.owns(sender) &&
+      sender === owner.webContents &&
+      senderFrame !== null &&
+      senderFrame === sender.mainFrame;
+    if (!owner || !current()) throw new Error("Storage needs the main window");
+    const request = VaultRequest.parse(raw);
+    if (request.action !== "status" && !sender.isFocused())
+      throw new Error("Storage needs the focused window");
+    return VaultResult.parse(await run(owner, request, current));
   });
 }
 

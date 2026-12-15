@@ -85,6 +85,8 @@ import {
   UsersSwitchParams,
   UsersUpdateParams,
   utf8ByteLength,
+  VaultRequest,
+  VaultResult,
   WindowConnection,
   type WindowLightsState,
   WindowLightsState as WindowLightsStateSchema,
@@ -497,6 +499,10 @@ contextBridge.exposeInMainWorld("vibefield", {
       await ipcRenderer.invoke(IPC_CHANNELS.simulatorSetupOpen, SimulatorSetupTarget.parse(target));
     },
   },
+  vaultMaintenance: async (request: VaultRequest): Promise<VaultResult> =>
+    VaultResult.parse(
+      await invokeInHandlerWords(IPC_CHANNELS.vaultMaintenance, VaultRequest.parse(request)),
+    ),
   browserCache: async (request: BrowserCacheRequest): Promise<BrowserCacheResult> =>
     BrowserCacheResult.parse(
       await invokeInHandlerWords(IPC_CHANNELS.browserCache, BrowserCacheRequest.parse(request)),

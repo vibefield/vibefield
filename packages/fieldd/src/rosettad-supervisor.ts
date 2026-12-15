@@ -1564,6 +1564,8 @@ export class RosettadSupervisor extends EventEmitter {
                 protocol_version?: unknown;
                 capture_scratch?: unknown;
                 vault_capacity?: unknown;
+                sqlite_version?: unknown;
+                sqlite_source_id?: unknown;
                 announce?: unknown;
                 auth?: unknown;
               })
@@ -1587,6 +1589,17 @@ export class RosettadSupervisor extends EventEmitter {
         }
         if (capacity && (!capacity.confirmed() || ready.vault_capacity !== 1)) {
           fail("rosettad did not confirm managed History capacity (vault_capacity: 1)", true);
+          return;
+        }
+        // Compare against the exact source pairing qualified for managed
+        // History. Legacy/unmanaged workers do not negotiate this contract.
+        if (
+          capacity &&
+          (ready.sqlite_version !== "3.53.2" ||
+            ready.sqlite_source_id !==
+              "2026-06-03 19:12:13 d6e03d8c777cfa2d35e3b60d8ec3e0187f3e9f99d8e2ee9cac695fd6fcdf1a24")
+        ) {
+          fail("rosettad did not report the expected managed SQLite build", true);
           return;
         }
         if (this.opts.scratchRoot !== undefined && ready.capture_scratch !== 1) {

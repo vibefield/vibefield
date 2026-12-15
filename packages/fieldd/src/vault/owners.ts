@@ -18,6 +18,7 @@ import { verifyReleases } from "./migration-publish";
 import { moveEvidence } from "./move-evidence";
 import { readMove } from "./move-journal";
 import { checkPublicationLinks } from "./publication-audit";
+import { bindingIdentity, destinationIdentity, review } from "./review";
 import type { Vault } from "./storage";
 
 export type Catalog = ReturnType<Vault["catalog"]>;
@@ -140,16 +141,59 @@ export async function verifyOwners(
   return { digest: sha256(JSON.stringify([reports, evidence])), history: proof };
 }
 
-export async function moveVerified(vault: Vault, profile: string, to: string, tools: Companions) {
+async function reviewMove(
+  vault: Vault,
+  profile: string,
+  to: string,
+  tools: Companions,
+  expected?: string,
+) {
   const catalog = vault.catalog();
   const before = await verifyOwners(profile, vault.root, catalog, tools);
   const original = await moveEvidence(vault.root);
+  const dest = await destinationIdentity(to);
+  const plan = await vault.planMove(to);
+  const confirmation = review(
+    "move",
+    [
+      profile,
+      bindingIdentity(vault),
+      before.digest,
+      original.digest,
+      dest,
+      // The live writer file includes a PID that differs on each run.
+      plan.sameVolume,
+      plan.enoughSpace,
+    ],
+    expected,
+  );
+  return { report: { ...plan, confirmation }, before, original, catalog, dest };
+}
+
+export async function planVerifiedMove(
+  vault: Vault,
+  profile: string,
+  to: string,
+  tools: Companions,
+) {
+  return (await reviewMove(vault, profile, to, tools)).report;
+}
+
+export async function moveVerified(
+  vault: Vault,
+  profile: string,
+  to: string,
+  tools: Companions,
+  expected?: string,
+) {
+  const { before, original, catalog, dest } = await reviewMove(vault, profile, to, tools, expected);
   return vault.moveOffline(to, async (next) => {
     if ((await moveEvidence(next)).payloadDigest !== original.payloadDigest)
       throw new Error("Staged tree differs from source");
     const after = await verifyOwners(profile, next, catalog, tools, before.history);
     const current = await verifyOwners(profile, vault.root, catalog, tools);
     if (
+      JSON.stringify(dest) !== JSON.stringify(await destinationIdentity(to)) ||
       after.digest !== before.digest ||
       current.digest !== before.digest ||
       (await moveEvidence(vault.root)).digest !== original.digest

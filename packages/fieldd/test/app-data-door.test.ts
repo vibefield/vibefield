@@ -130,6 +130,49 @@ const json = { "content-type": "application/json" };
 const code = (answer: Answer) => AppApiError.parse(answer.json).error;
 
 describe("PB-3 — the app door answers nothing without this boot's secret", () => {
+  it("withdraws old secrets and streams on rotation without affecting other artifacts", async () => {
+    const p = await plane();
+    const old = p.path("/me");
+    const oldPublic = p.path("/me", "public");
+    const other = p.door.routeFor("app_other");
+    const live = liveEvents(p.port, p.path("/live?c=trips"), owner());
+    cleanup.push(() => live.close());
+    await live.until(1);
+    p.door.rotate(p.app.appId);
+    await live.ended;
+    expect((await http(p.port, "GET", old, owner())).status).toBe(404);
+    expect((await http(p.port, "GET", oldPublic)).status).toBe(404);
+    const current = p.path("/me");
+    expect((await http(p.port, "GET", current, owner())).status).toBe(200);
+    expect(p.door.routeFor("app_other")).toEqual(other);
+    p.door.rotateAll();
+    expect(p.door.routeFor("app_other")).not.toEqual(other);
+    expect((await http(p.port, "GET", current, owner())).status).toBe(404);
+    expect((await http(p.port, "GET", old, owner())).status).toBe(404);
+  });
+
+  it("checks request ids, preserves honest retries and rejects cross-operation reuse", async () => {
+    const p = await plane();
+    const path = p.path("/data/trips");
+    const headers = { ...owner(), ...json, "idempotency-key": "submit-1" };
+    const body = JSON.stringify({ city: "Tokyo" });
+    for (const key of ["", "a, b", "x".repeat(129)]) {
+      const bad = await http(p.port, "POST", path, { ...headers, "idempotency-key": key }, body);
+      expect(code(bad)).toMatchObject({ code: "INVALID", detail: "Idempotency-Key" });
+    }
+    const first = await http(p.port, "POST", path, headers, body);
+    const row = AppRow.parse(first.json);
+    expect((await http(p.port, "POST", path, headers, body)).json).toEqual(row);
+    const changed = await http(p.port, "DELETE", `${path}/${row.id}`, headers);
+    expect(code(changed)).toMatchObject({ code: "INVALID", state: "idempotency-conflict" });
+    expect(
+      (await http(p.port, "POST", path, { ...headers, "tailscale-node-id": "nRemoved" }, body))
+        .status,
+    ).toBe(403);
+    const page = AppDataPage.parse((await http(p.port, "GET", path, owner())).json);
+    expect(page.rows).toEqual([row]);
+  });
+
   it("a path with no secret, a wrong one, or another boot's is 404 with no body, whatever headers it types", async () => {
     const p = await plane();
     for (const path of [
@@ -491,6 +534,10 @@ function liveEvents(port: number, path: string, headers: Record<string, string>)
   const events: Array<{ event: string; data: unknown }> = [];
   let status = 0;
   let buffer = "";
+  let resolveEnd: () => void;
+  const ended = new Promise<void>((resolve) => {
+    resolveEnd = resolve;
+  });
   const waiters = new Set<() => void>();
   const req = request({ host: "127.0.0.1", port, method: "GET", path, headers }, (res) => {
     status = res.statusCode ?? 0;
@@ -508,12 +555,14 @@ function liveEvents(port: number, path: string, headers: Record<string, string>)
       for (const wake of waiters) wake();
     });
     res.on("end", () => {
+      resolveEnd();
       for (const wake of waiters) wake();
     });
   });
   req.end();
   return {
     events,
+    ended,
     status: () => status,
     close: () => {
       req.destroy();

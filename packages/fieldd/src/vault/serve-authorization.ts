@@ -44,6 +44,9 @@ export class VaultServes {
     private readonly issue: ((spec: ServeSpec) => ServeSpec) | undefined,
   ) {}
 
+  invalidate() {
+    this.grants.clear();
+  }
   suspend() {
     this.suspended = true;
     this.grants.clear();

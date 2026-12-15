@@ -108,8 +108,10 @@ export async function seal(path: string, key: RecoveryKey, chunks: AsyncGenerato
   enc.addRecipient(await identityToRecipient(key.identity));
   const mac = createHmac("sha256", key.auth).update(magic);
   const file = await open(path, "wx", 0o600);
+  let identity: { dev: bigint; ino: bigint } | undefined;
   try {
     try {
+      identity = await file.stat({ bigint: true });
       await writeChunk(file, magic);
       for await (const bytes of consume(await enc.encrypt(source(chunks)))) {
         mac.update(bytes);
@@ -117,15 +119,24 @@ export async function seal(path: string, key: RecoveryKey, chunks: AsyncGenerato
       }
       await writeChunk(file, mac.digest());
       await file.sync();
+      return await file.stat({ bigint: true });
     } finally {
       await file.close();
     }
   } catch (error) {
-    await unlink(path).catch(() => {});
+    if (identity) await unlinkOwned(path, identity).catch(() => {});
     throw error;
   } finally {
     await chunks.return(undefined);
   }
+}
+
+export async function unlinkOwned(path: string, owned: { dev: bigint; ino: bigint }) {
+  await directory(dirname(path));
+  const entry = await lstat(path, { bigint: true });
+  if (!entry.isFile() || entry.dev !== owned.dev || entry.ino !== owned.ino)
+    throw new Error("Temporary file changed");
+  await unlink(path);
 }
 
 async function* range(file: FileHandle, start: number, end: number) {
@@ -149,7 +160,10 @@ export async function* unseal(path: string, key: RecoveryKey) {
   );
   const end = Number(info.size) - tagSize;
   async function check() {
-    if (fingerprint(await file.stat({ bigint: true })) !== fingerprint(info))
+    if (
+      fingerprint(await file.stat({ bigint: true })) !== fingerprint(info) ||
+      fingerprint(await lstat(path, { bigint: true })) !== fingerprint(info)
+    )
       throw new Error("Backup file changed");
   }
   try {

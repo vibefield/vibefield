@@ -205,6 +205,10 @@ export class MeshClient extends EventEmitter {
     this.vault?.setPolicy(check);
   }
 
+  invalidateVaultLeases() {
+    this.vault?.invalidate();
+  }
+
   authorizesVaultLease(token: string): boolean {
     return this.vault?.accepts(token) ?? false;
   }

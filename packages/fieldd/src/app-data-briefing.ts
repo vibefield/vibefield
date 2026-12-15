@@ -63,6 +63,10 @@ const stop = trips.watch((rows) => render(rows), { orderBy: "at" });   // live, 
 vf.status.on(({ room, state, detail }) => showBanner(state === "ok" ? "" : "Your Mac is not answering"));
 \`\`\`
 
+- For a retry, pass the same final argument \`{ requestId }\` to \`add\`, \`update\` or \`remove\`, with the same
+  inputs, account and serving desktop. Save a unique id before submitting if you need to retry after a reload.
+  Otherwise the library generates one and exposes it on \`error.requestId\`. Reusing an id for another write
+  returns \`idempotency-conflict\`. If the committed row changed, \`reconcile\` means read again before acting.
 - Every row carries \`id\`, \`by\` (who added it, as \`vf.me().id\`) and \`at\` (when, ISO 8601). An app may not write
   those three names.
 - \`where\` matches equal values only. There is no SQL and no join.

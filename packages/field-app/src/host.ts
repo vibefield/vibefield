@@ -48,6 +48,8 @@ import type {
   UpdateDownloadResult,
   UpdateMoveResult,
   UpdatePrepareResult,
+  VaultRequest,
+  VaultResult,
   WindowLightsState,
   WindowTerminalBootstrap,
 } from "@vibefield/contracts";
@@ -317,6 +319,7 @@ export interface FieldHost {
   readonly updates?: FieldUpdatesHost;
   /** BP-S3 — the person's browser profiles (`FieldBrowserProfilesHost`); absent where main keeps no list. */
   readonly browserProfiles?: FieldBrowserProfilesHost;
+  readonly vaultMaintenance?: (request: VaultRequest) => Promise<VaultResult>;
   readonly browserCache?: (request: BrowserCacheRequest) => Promise<BrowserCacheResult>;
   /** VT-2c — the door to the Vitals window (`FieldVitalsHost`); absent where no main opens it. */
   readonly vitals?: FieldVitalsHost;

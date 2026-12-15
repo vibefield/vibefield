@@ -221,6 +221,31 @@ async function birthInFlight(box: Floor): Promise<number> {
 
 describe("system.shutdown.census — fieldd counts what its own stop ends (RV #6)", () => {
   it(
+    "an idle native stop rechecks runs and reopens both launch gates after refusal",
+    async () => {
+      const box = await floor({ bundle: shimScript, catalog: ENDS_WITH_FIELDD });
+      const asked = vi.fn();
+      box.daemon.onShutdownRequest(asked);
+      const run = await spawnRun(box);
+      const shell = await shellOf(box);
+      await censusOf(shell);
+      // The native sessions match exactly, yet the agent did not consent.
+      const refused = await shell.callErr("system.shutdown", {
+        reason: "idle",
+        native: { stop: true, sessions: [run.sessionId] },
+      });
+      expect(refused.data).toMatchObject({
+        kind: "PRECONDITION_FAILED",
+        details: { live: [run.runId], births: 0 },
+      });
+      expect(asked).not.toHaveBeenCalled();
+      const next = await spawnRun(box);
+      expect(next.runId).not.toBe(run.runId);
+    },
+    FLOOR_BUDGET_MS,
+  );
+
+  it(
     "the door names the live run a fieldd-only stop ends, and the consented stop re-checks it at the point of effect: a mismatch refuses and reopens the launches, the exact set stops fieldd and the launches stay closed",
     async () => {
       const box = await floor({ bundle: shimScript, catalog: ENDS_WITH_FIELDD });

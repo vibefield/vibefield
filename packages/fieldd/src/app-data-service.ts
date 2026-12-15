@@ -72,6 +72,10 @@ export interface AppDataCall {
   forwardedFor?: string;
   /** The parsed JSON body of a write, or `invalid` when it could not be read. */
   body?: unknown;
+  /** Optional for older pages. A caller must reuse this id for the same logical write only. */
+  requestId?: string;
+  /** Captures the private route that admitted the request, including its generation. */
+  current?: () => boolean;
 }
 
 /** An answer: the status and the JSON body. */
@@ -360,9 +364,11 @@ export class AppDataService {
 
   /** Withdraw all grants before closing the first connection. A previous owner
    * must never follow the same app key onto the next account. */
-  revokeStreams(): void {
-    const previous = [...this.#streams];
-    this.#streams.clear();
+  revokeStreams(appId?: string): void {
+    const previous = [...this.#streams].filter(
+      (stream) => appId === undefined || stream.appId === appId,
+    );
+    for (const stream of previous) this.#streams.delete(stream);
     for (const stream of previous) this.#close(stream);
   }
 
@@ -383,6 +389,7 @@ export class AppDataService {
   // ---- the checks ----
 
   #app(call: AppDataCall): AppDataAppInfo {
+    if (call.current?.() === false) refuse("UNAVAILABLE", "app", { state: APP_API_STATES.NO_APP });
     const app = this.#apps.describe(call.appId);
     if (app === undefined) refuse("UNAVAILABLE", "app", { state: APP_API_STATES.NO_APP });
     return app as AppDataAppInfo;
@@ -555,6 +562,12 @@ export class AppDataService {
       )
         refuse("REFUSED", "data", { state: APP_API_STATES.RULE });
     };
+    if (write && call.requestId !== undefined && !/^[A-Za-z0-9._:-]{1,128}$/.test(call.requestId))
+      refuse("INVALID", "data", { detail: "Idempotency-Key" });
+    const mutation = {
+      authorize: admit,
+      ...(call.requestId !== undefined ? { requestId: call.requestId } : {}),
+    };
     const by = caller.id ?? caller.role;
     switch (call.method) {
       case "GET": {
@@ -569,17 +582,24 @@ export class AppDataService {
       case "POST": {
         if (id !== undefined) break;
         const fields = readFields(call.body, false);
-        const doc = await this.#store.open(app.key);
+        const doc = await this.#store.open(app.key, admit);
         const now = this.#now();
-        const row = await doc.add(name, ulid(now), fields, by, new Date(now).toISOString(), () => {
-          admit();
-          if (doc.count(name) >= APP_DATA_LIMITS.ROWS_PER_COLLECTION) {
-            refuse("OVER_CAP", "data", { detail: "ROWS_PER_COLLECTION" });
-          }
-          if (doc.bytes() + rowBytes(fields) > APP_DATA_LIMITS.APP_BYTES) {
-            refuse("OVER_CAP", "data", { detail: "APP_BYTES" });
-          }
-        });
+        const row = await doc.add(
+          name,
+          ulid(now),
+          fields,
+          by,
+          new Date(now).toISOString(),
+          () => {
+            if (doc.count(name) >= APP_DATA_LIMITS.ROWS_PER_COLLECTION) {
+              refuse("OVER_CAP", "data", { detail: "ROWS_PER_COLLECTION" });
+            }
+            if (doc.bytes() + rowBytes(fields) > APP_DATA_LIMITS.APP_BYTES) {
+              refuse("OVER_CAP", "data", { detail: "APP_BYTES" });
+            }
+          },
+          mutation,
+        );
         return { status: 201, body: wireRow(row) };
       }
       case "PATCH": {
@@ -588,23 +608,30 @@ export class AppDataService {
         const doc = this.#store.find(app.key);
         if (!doc) refuse("NOT_FOUND", "data", { detail: "row" });
         const held = doc as AppDataDoc;
-        const row = await held.update(name, id, patch, by, () => {
-          admit();
-          const before = held.get(name, id);
-          if (before === undefined) refuse("NOT_FOUND", "data", { detail: "row" });
-          const after = mergePatch((before as StoredRow).fields, patch);
-          const size = rowBytes(after);
-          if (size > APP_DATA_LIMITS.ROW_BYTES) refuse("OVER_CAP", "data", { detail: "ROW_BYTES" });
-          if (Object.keys(after).length > APP_DATA_LIMITS.ROW_FIELDS) {
-            refuse("OVER_CAP", "data", { detail: "ROW_FIELDS" });
-          }
-          if (
-            held.bytes() - rowBytes((before as StoredRow).fields) + size >
-            APP_DATA_LIMITS.APP_BYTES
-          ) {
-            refuse("OVER_CAP", "data", { detail: "APP_BYTES" });
-          }
-        });
+        const row = await held.update(
+          name,
+          id,
+          patch,
+          by,
+          () => {
+            const before = held.get(name, id);
+            if (before === undefined) refuse("NOT_FOUND", "data", { detail: "row" });
+            const after = mergePatch((before as StoredRow).fields, patch);
+            const size = rowBytes(after);
+            if (size > APP_DATA_LIMITS.ROW_BYTES)
+              refuse("OVER_CAP", "data", { detail: "ROW_BYTES" });
+            if (Object.keys(after).length > APP_DATA_LIMITS.ROW_FIELDS) {
+              refuse("OVER_CAP", "data", { detail: "ROW_FIELDS" });
+            }
+            if (
+              held.bytes() - rowBytes((before as StoredRow).fields) + size >
+              APP_DATA_LIMITS.APP_BYTES
+            ) {
+              refuse("OVER_CAP", "data", { detail: "APP_BYTES" });
+            }
+          },
+          mutation,
+        );
         if (row === undefined) refuse("NOT_FOUND", "data", { detail: "row" });
         return { status: 200, body: wireRow(row as StoredRow) };
       }
@@ -614,10 +641,15 @@ export class AppDataService {
         const removed =
           doc === undefined
             ? false
-            : await doc.remove(name, id, by, () => {
-                admit();
-                if (!doc.get(name, id)) refuse("NOT_FOUND", "data", { detail: "row" });
-              });
+            : await doc.remove(
+                name,
+                id,
+                by,
+                () => {
+                  if (!doc.get(name, id)) refuse("NOT_FOUND", "data", { detail: "row" });
+                },
+                mutation,
+              );
         if (!removed) refuse("NOT_FOUND", "data", { detail: "row" });
         return { status: 200, body: { removed: true } };
       }
@@ -719,6 +751,17 @@ export class AppDataService {
 
   #storeRefusal(error: AppDataStoreError): AppDataAnswer {
     switch (error.reason) {
+      case "request-conflict":
+        return appApiError("INVALID", "data", {
+          state: "idempotency-conflict",
+          detail: "Idempotency-Key already used for another write",
+        });
+      case "reconcile":
+        return appApiError("UNAVAILABLE", "data", {
+          state: "reconcile",
+          detail: "Read the collection before continuing",
+          retryable: false,
+        });
       case "apps":
         return appApiError("OVER_CAP", "data", { detail: "APPS" });
       case "not-mounted":

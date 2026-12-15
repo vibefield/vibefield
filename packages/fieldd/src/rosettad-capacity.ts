@@ -1,7 +1,7 @@
 import type { ChildProcess } from "node:child_process";
 
 export type ReserveHistory = (peak: number) => () => void;
-const prefix = "@vf-capacity/1 ";
+const prefix = "@vf-capacity/2 ";
 const startup = 64 * 1024 * 1024;
 const MAX_OUTSTANDING = 256;
 const MAX_RECORD = 8192;

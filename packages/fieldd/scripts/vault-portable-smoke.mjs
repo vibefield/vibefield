@@ -2,7 +2,7 @@
 // enrolled History or a development Mille build. Never use a real profile.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -30,6 +30,32 @@ try {
   assert.equal(recovered.private, true);
   assert.equal(recovered.snapshot, snapshot);
   assert.equal(run("status", join(restored, "profile")).root, join(restored, "vault"));
+  const reviewed = run("review-recovery", archive, key, restored, profile);
+  assert.equal(reviewed.sourceState, "matches-local-content");
+  assert.equal(reviewed.activationAllowed, false);
+  mkdirSync(join(profile, "fieldd"), { recursive: true });
+  const link = join(profile, "fieldd", "link.json");
+  const login = (value) => writeFileSync(link, JSON.stringify({ login: value }));
+  const refuses = (token) =>
+    assert.throws(
+      () =>
+        execFileSync(process.execPath, [cli, "confirm-publisher", profile, token], {
+          stdio: "pipe",
+          timeout: 60000,
+        }),
+      { status: 1 },
+    );
+  login("first@example.com");
+  const pending = run("plan-publisher", profile);
+  assert.equal(pending.login, "first@example.com");
+  login("second@example.com");
+  refuses(pending.confirmation);
+  assert.equal(
+    run("confirm-publisher", profile, run("plan-publisher", profile).confirmation).confirmed,
+    true,
+  );
+  login("first@example.com");
+  refuses(run("plan-publisher", profile).confirmation);
   console.log("Vault CLI verified move, encrypted backup and private restore.");
 } finally {
   rmSync(home, { recursive: true, force: true, maxRetries: 5 });

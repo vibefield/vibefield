@@ -1,16 +1,19 @@
-import { existsSync, linkSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { DOC_SYNC_RECORD } from "@vibefield/contracts";
 import { LoroDoc } from "loro-crdt";
 import { afterEach, describe, expect, it } from "vitest";
+import { type AppDataCall, AppDataService } from "../src/app-data-service";
 import {
+  APP_RECEIPTS,
   type AppDataChange,
   AppDataStore,
   appDataDocId,
   appDataKeyHash,
 } from "../src/app-data-store";
 import { DocumentService, type SystemDocOwner } from "../src/doc-service";
-import { ACCOUNT, tempRoot } from "./app-data-fixture";
+import { verifyAppData } from "../src/vault/migration-app-data";
+import { ACCOUNT, LOGIN, tempRoot } from "./app-data-fixture";
 
 const KEY = "app_one";
 const AT = "2026-12-03T00:00:00Z";
@@ -23,6 +26,8 @@ afterEach(async () => {
 
 async function setup() {
   const root = tempRoot("vf-app-vault-");
+  const appRoot = join(root.dir, "app-data");
+  mkdirSync(appRoot);
   const held = new Map<string, { doc: LoroDoc; owner: SystemDocOwner }>();
   const docs = new DocumentService({ dataDir: root.dir, residency: false });
   const updates: Array<{ id: string; bytes: Uint8Array }> = [];
@@ -33,7 +38,7 @@ async function setup() {
   const store = new AppDataStore({
     dataDir: root.dir,
     storage: () => ({
-      root: root.dir,
+      root: appRoot,
       check: () => {
         if (!attached) throw new Error("detached");
       },
@@ -78,7 +83,7 @@ async function setup() {
     updates,
     changes,
     held,
-    path: (id: string) => join(root.dir, `${id}.loro`),
+    path: (id: string) => join(appRoot, `${id}.loro`),
     duringNextWrite: (once: () => void) => {
       onReserve = once;
     },
@@ -87,6 +92,159 @@ async function setup() {
     },
   };
 }
+
+function api(store: AppDataStore) {
+  const origin = "https://app.test";
+  const service = new AppDataService({
+    store,
+    apps: {
+      describe: () => ({
+        appId: KEY,
+        key: KEY,
+        version: 1,
+        manifest: { uses: ["data"], rules: { trips: { read: "owner", write: "owner" } } },
+        origins: { private: [origin], public: [] },
+      }),
+    },
+    person: { linkedLogin: () => LOGIN, face: () => ({}) },
+  });
+  cleanup.unshift(async () => service.dispose());
+  return (over: Partial<AppDataCall> = {}) =>
+    service.handle({
+      appId: KEY,
+      login: LOGIN,
+      origin,
+      door: "private",
+      method: "POST",
+      segments: ["data", "trips"],
+      query: new URLSearchParams(),
+      body: { city: "Tokyo", tags: { a: 1, b: 2 } },
+      requestId: "submit-once",
+      ...over,
+    });
+}
+
+describe("durable app write receipts", () => {
+  it("serializes duplicate adds, returns the committed result after a restart and verifies the vault", async () => {
+    const { store, changes, updates, path, deny } = await setup();
+    const write = api(store);
+    const [first, retry] = await Promise.all([write(), write()]);
+    expect(first.status).toBe(201);
+    expect(retry).toEqual(first);
+    const app = store.find(KEY)!;
+    expect(app.collections()).toEqual(["trips"]);
+    expect(app.count("trips")).toBe(1);
+    expect(changes).toHaveLength(1);
+    expect(updates.filter(({ id }) => id === app.docId)).toHaveLength(1);
+    const before = readFileSync(path(app.docId));
+    expect(before.includes("submit-once")).toBe(false);
+    expect(await verifyAppData(dirname(path(INDEX)), ACCOUNT)).toMatchObject({
+      documents: 2,
+      rows: 1,
+    });
+    await store.unmount();
+    await store.mount(ACCOUNT);
+    deny(true);
+    const again = api(store);
+    expect(await again({ body: { tags: { b: 2, a: 1 }, city: "Tokyo" } })).toEqual(first);
+    expect((await again({ body: { city: "Osaka" } })).body).toMatchObject({
+      error: { code: "INVALID", state: "idempotency-conflict" },
+    });
+    expect(readFileSync(path(app.docId))).toEqual(before);
+    expect(changes).toHaveLength(1);
+    expect(updates.filter(({ id }) => id === app.docId)).toHaveLength(1);
+  });
+
+  it("keeps a rejected id retryable and never replays a prior edit over a new one or resurrects a row", async () => {
+    const { store, changes, deny } = await setup();
+    const app = await store.open(KEY);
+    const write = api(store);
+    deny(true);
+    expect((await write()).status).toBe(503);
+    expect(app.count("trips")).toBe(0);
+    expect(app.doc.opCount()).toBe(0);
+    deny(false);
+    const first = await write();
+    expect(first.status).toBe(201);
+    const { id } = first.body as { id: string };
+    const segments = ["data", "trips", id];
+    const patch = { method: "PATCH", segments, requestId: "edit", body: { city: "Osaka" } };
+    const edited = await write(patch);
+    expect(edited.status).toBe(200);
+    expect(await write(patch)).toEqual(edited);
+    expect((await write()).body).toMatchObject({ error: { state: "reconcile", retryable: false } });
+    const remove = { method: "DELETE", segments, requestId: "drop" };
+    expect((await write(remove)).status).toBe(200);
+    await store.unmount();
+    await store.mount(ACCOUNT);
+    expect((await write(remove)).body).toEqual({ removed: true });
+    expect((await write(patch)).body).toMatchObject({ error: { state: "reconcile" } });
+    expect((await write()).body).toMatchObject({ error: { state: "reconcile" } });
+    expect(store.find(KEY)?.count("trips")).toBe(0);
+    expect(changes).toHaveLength(3);
+  });
+
+  it("withdraws a first write before a revoked route can list the app", async () => {
+    const { store, changes, updates, duringNextWrite } = await setup();
+    const write = api(store);
+    let active = true;
+    duringNextWrite(() => {
+      active = false;
+    });
+    expect((await write({ current: () => active })).status).toBe(503);
+    expect(changes).toEqual([]);
+    expect(updates).toEqual([]);
+    expect(store.find(KEY)).toBeUndefined();
+    expect((await write()).status).toBe(201);
+    expect(changes).toHaveLength(1);
+  });
+
+  it("namespaces the same request id by caller and app", async () => {
+    const { store } = await setup();
+    const one = await store.open(KEY);
+    const two = await store.open("app_two");
+    const mutation = { authorize: () => {}, requestId: "shared-key" };
+    const id = "01ARZ3NDEKTSV4RRFFQ69G5FA";
+    await one.add("trips", `${id}1`, {}, "a", AT, undefined, mutation);
+    await one.add("trips", `${id}2`, {}, "b", AT, undefined, mutation);
+    await two.add("trips", `${id}3`, {}, "a", AT, undefined, mutation);
+    expect(one.count("trips")).toBe(2);
+    expect(two.count("trips")).toBe(1);
+    expect((await one.add("trips", `${id}4`, {}, "a", AT, undefined, mutation)).id).toBe(`${id}1`);
+  });
+
+  it("checks the route again before replacement, even after the write has reserved space", async () => {
+    const { store, changes, duringNextWrite } = await setup();
+    const app = await store.open(KEY);
+    const write = api(store);
+    let active = true;
+    duringNextWrite(() => {
+      active = false;
+    });
+    expect((await write({ current: () => active })).status).toBe(503);
+    expect(changes).toEqual([]);
+    expect(app.doc.opCount()).toBe(0);
+    expect((await write()).status).toBe(201);
+    expect((await write({ current: () => false })).status).toBe(503);
+    expect(changes).toHaveLength(1);
+  });
+
+  it("refuses a peer edit erasing a receipt", async () => {
+    const { store, receive } = await setup();
+    const write = api(store);
+    const first = await write();
+    const app = store.find(KEY)!;
+    const peer = app.doc.fork();
+    const receipts = peer.getMap(APP_RECEIPTS);
+    receipts.delete(receipts.keys()[0]!);
+    peer.commit();
+    expect(await receive(app.docId, peer.export({ mode: "update" }))).toMatchObject({
+      applied: false,
+      reason: "undecodable",
+    });
+    expect(await write()).toEqual(first);
+  });
+});
 
 describe("managed app data durability", () => {
   it("a refused first index write creates neither a listed app nor an announcement and is retriable", async () => {

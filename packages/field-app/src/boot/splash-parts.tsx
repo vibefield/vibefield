@@ -1,4 +1,5 @@
-import type { ReactElement } from "react";
+import { type ReactElement, useEffect, useState } from "react";
+import type { FieldHost } from "../host";
 
 // The boot splash's own face (DESIGN.md §8 "The boot splash"): the veil's
 // thin bar, alone while a start goes well (item 281: the steps' words are the
@@ -25,7 +26,52 @@ export interface SplashStatusView {
     readonly reason: string;
     readonly retryable: boolean;
     readonly retryLabel?: string;
+    readonly privateRestore?: NonNullable<FieldHost["vaultMaintenance"]>;
   } | null;
+}
+
+/** A disconnected drive cannot load Settings. This action only verifies
+ * and unpacks a private copy. It never switches the current binding. */
+function OfflineRestore({
+  host,
+}: {
+  host: NonNullable<FieldHost["vaultMaintenance"]>;
+}): ReactElement | null {
+  const [enabled, setEnabled] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void host({ action: "status" })
+      .then((answer) => {
+        if (active) setEnabled(answer.state === "idle");
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [host]);
+  if (!enabled) return null;
+  return (
+    <button
+      type="button"
+      disabled={working}
+      className="h-7 rounded-full bg-white/10 px-3 text-[12px] font-medium text-white/70 transition-colors hover:bg-white/20 active:scale-95"
+      onClick={() => {
+        setWorking(true);
+        setError(false);
+        void host({ action: "restore" })
+          .catch(() => setError(true))
+          .finally(() => setWorking(false));
+      }}
+    >
+      {working
+        ? "Restoring privately…"
+        : error
+          ? "Retry private restore…"
+          : "Restore privately (preview)…"}
+    </button>
+  );
 }
 
 /** The bar, alone while a start goes well — and, when the boot failed, the
@@ -80,6 +126,7 @@ export function SplashStatus({
               {failed.retryLabel ?? "Retry"}
             </button>
           )}
+          {failed.privateRestore && <OfflineRestore host={failed.privateRestore} />}
         </div>
       )}
     </>

@@ -41,23 +41,23 @@ function fixture() {
     },
   };
 }
-const hello = "@vf-capacity/1 1 67108864\n";
+const hello = "@vf-capacity/2 1 67108864\n";
 
 it("checks reservation sequence and lifetime independently of JSON readiness", () => {
   const { channel, proc, held, reply, failed } = fixture();
   channel.accept('clock: wall_ms=1797\n{"event":"clock","wallMs":1797}\n' + hello.slice(0, 7));
   expect(channel.confirmed()).toBe(false);
-  channel.accept(hello.slice(7) + '{"event":"ready"}\n@vf-capacity/1 2 8388608\n');
+  channel.accept(hello.slice(7) + '{"event":"ready"}\n@vf-capacity/2 2 8388608\n');
   expect(channel.confirmed()).toBe(true);
   expect([...held]).toEqual([67108864, 8388608]);
   expect(reply()).toBe("allow 1\nallow 2\n");
-  channel.accept("@vf-capacity/1 3 0 2\n");
+  channel.accept("@vf-capacity/2 3 0 2\n");
   expect([...held]).toEqual([67108864]);
   expect(failed).not.toHaveBeenCalled();
   proc.emit("exit");
   proc.emit("close");
   expect(held.size).toBe(0);
-  channel.accept("@vf-capacity/1 4 8388608\n");
+  channel.accept("@vf-capacity/2 4 8388608\n");
   expect(held.size).toBe(0);
 });
 
@@ -82,7 +82,7 @@ it.each([
   "2 0 99",
 ])("rejects replay, malformed grants and denied growth: %s", (request) => {
   const { channel, proc, held, failed, reply } = fixture();
-  channel.accept(hello + "@vf-capacity/1 " + request + "\n");
+  channel.accept(hello + "@vf-capacity/2 " + request + "\n");
   expect(channel.confirmed()).toBe(false);
   expect(failed).toHaveBeenCalledTimes(1);
   expect(JSON.stringify(failed.mock.calls)).not.toContain("private profile path");
@@ -96,7 +96,7 @@ it("refuses old epoch heartbeats even when no additional capacity is requested",
   const { channel, held, proc, detach, reply, failed } = fixture();
   channel.accept(hello);
   detach();
-  channel.accept("@vf-capacity/1 2 0\n");
+  channel.accept("@vf-capacity/2 2 0\n");
   expect(reply()).toBe("allow 1\ndeny\n");
   expect(failed).toHaveBeenCalledTimes(1);
   expect(held.size).toBe(1);
@@ -120,8 +120,17 @@ it("continues releasing other grants after one drive-loss settlement throws", ()
   reserve.mockImplementationOnce(() => () => {
     throw new Error("journal unreachable");
   });
-  channel.accept(hello + "@vf-capacity/1 2 8388608\n");
+  channel.accept(hello + "@vf-capacity/2 2 8388608\n");
   expect(held.size).toBe(1);
   expect(() => proc.emit("exit")).not.toThrow();
   expect(held.size).toBe(0);
+});
+
+it("refuses the pre-SQLite-admission worker before its first write grant", () => {
+  const { channel, reserve, failed, reply } = fixture();
+  channel.accept("@vf-capacity/1 1 67108864\n");
+  expect(failed).toHaveBeenCalledOnce();
+  expect(reserve).not.toHaveBeenCalled();
+  expect(reply()).toBe("deny\n");
+  expect(channel.confirmed()).toBe(false);
 });

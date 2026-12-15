@@ -9,6 +9,7 @@ import { type ReactElement, type ReactNode, useCallback, useEffect, useRef, useS
 import { formatBytes } from "../format/bytes";
 import { peekHost } from "../host";
 import { StorageCache } from "./StorageCache";
+import { StorageVault } from "./StorageVault";
 import { labelCls, SettingsRow, SettingsSection } from "./settings-ui";
 import "./storage-settings.css";
 
@@ -142,7 +143,9 @@ export function StorageSettingsView({
   onReviewHistory,
   onReviewSparks,
   cache,
+  maintenance,
 }: Review & {
+  maintenance?: ReactNode;
   cache?: ReactNode;
   usage: StorageUsageResult | null;
   looking: boolean;
@@ -185,6 +188,7 @@ export function StorageSettingsView({
           </p>
         </>
       )}
+      {maintenance}
       {cache}
       <SettingsSection
         title="Review saved conversations"
@@ -229,12 +233,19 @@ export function StorageSettings(props: Review): ReactElement {
     };
   }, [refresh]);
   const browserCache = peekHost()?.browserCache;
+  const vault = peekHost()?.vaultMaintenance;
   return (
     <StorageSettingsView
       {...props}
       usage={usage}
       looking={looking}
       onRefresh={refresh}
+      maintenance={
+        vault &&
+        usage && (
+          <StorageVault host={vault} managed={usage.vault !== undefined} remeasure={refresh} />
+        )
+      }
       cache={browserCache ? <StorageCache host={browserCache} remeasure={refresh} /> : undefined}
     />
   );

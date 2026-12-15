@@ -73,6 +73,8 @@ export class AppDataDoor {
   readonly #service: AppDataService;
   readonly #publicDoor: AppDataPublicDoor;
   readonly #key: Uint8Array;
+  readonly #generations = new Map<string, number>();
+  #epoch = 0;
   readonly #log: Logger;
   readonly #sockets = new Set<Socket>();
   readonly #library: Record<string, { text: string; etag: string }>;
@@ -131,10 +133,20 @@ export class AppDataDoor {
     return this.#port;
   }
 
-  /** The app API route for a published app's serve (`ServeConfig.appApi`), by its `artifactId`, or undefined before
-   * the door listens or for an id the route cannot carry. The same app and door make the same route for the whole
-   * boot, and another route at the next boot: a serve whose id carries it must have its previous boot's serve retired
-   * (app-data-plane.ts, "the hook, and its trap"). */
+  /** Withdraw both doors and their streams before replacing a serve, even if
+   * a rollback later selects the exact same version and origin. */
+  rotate(artifactId: string): void {
+    this.#generations.set(artifactId, (this.#generations.get(artifactId) ?? 0) + 1);
+    this.#service.revokeStreams(artifactId);
+  }
+
+  rotateAll(): void {
+    this.#epoch++;
+    this.#generations.clear();
+    this.#service.revokeStreams();
+  }
+
+  /** Stable only within this boot and publication generation. */
   routeFor(artifactId: string, door: "private" | "public" = "private"): ServeAppApi | undefined {
     if (this.#port === undefined || !APP_ID.test(artifactId)) return undefined;
     const letter = DOOR_LETTER[door];
@@ -148,6 +160,7 @@ export class AppDataDoor {
     const server = this.#server;
     this.#server = null;
     this.#port = undefined;
+    this.rotateAll();
     this.#service.dispose();
     if (server === null) return;
     await new Promise<void>((resolve) => {
@@ -159,6 +172,7 @@ export class AppDataDoor {
   #mac(letter: string, appId: string): string {
     return createHmac("sha256", this.#key)
       .update(`vibefield.app-door.v1\u0000${letter}\u0000${appId}`)
+      .update(JSON.stringify([this.#epoch, this.#generations.get(appId) ?? 0]))
       .digest("base64url")
       .slice(0, MAC_CHARS);
   }
@@ -201,7 +215,14 @@ export class AppDataDoor {
     })
       ? "public"
       : "private";
+    const epoch = this.#epoch;
+    const generation = this.#generations.get(route.appId);
+    const current = () =>
+      this.#server !== null &&
+      this.#epoch === epoch &&
+      this.#generations.get(route.appId) === generation;
     const call: AppDataCall = {
+      current,
       appId: route.appId,
       door,
       method,
@@ -218,13 +239,17 @@ export class AppDataDoor {
       return this.#live(req, res, call);
     }
     if (method === "POST" || method === "PATCH" || method === "DELETE") {
+      const key = req.headers["idempotency-key"];
+      if (key !== undefined) call.requestId = typeof key === "string" ? key : "";
       const body = await this.#body(req, method);
+      if (!current()) return this.#nothing(res);
       if ("answer" in body) return this.#json(res, body.answer, true);
       call.body = body.value;
     } else if (method !== "GET") {
       return this.#json(res, appApiError("INVALID", "app", { detail: "method" }));
     }
-    return this.#json(res, await this.#service.handle(call));
+    const answer = await this.#service.handle(call);
+    return current() ? this.#json(res, answer) : this.#nothing(res);
   }
 
   /** A write's body: JSON, at most BODY_BYTES. A DELETE needs none. */

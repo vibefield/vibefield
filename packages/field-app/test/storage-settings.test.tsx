@@ -6,9 +6,11 @@ import { FielddProvider } from "@vibefield/fieldd-client/react";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { SplashStatus } from "../src/boot/splash-parts";
 import { STORAGE_SETTINGS_FIXTURE } from "../src/design-system/storage-settings-fixture";
 import { SettingsDialog } from "../src/panels/SettingsDialog";
 import { StorageSettings, StorageSettingsView } from "../src/panels/StorageSettings";
+import { StorageVault } from "../src/panels/StorageVault";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let container: HTMLDivElement;
@@ -106,6 +108,61 @@ it("reads once, refuses extra fields and retries an incompatible answer only on 
   await act(async () => button("Look again").click());
   expect(request).toHaveBeenCalledTimes(2);
   expect(container.textContent).toContain("Last checked");
+});
+
+it("offers only supported vault actions and refreshes after a verified switch", async () => {
+  const remeasure = vi.fn();
+  const host = vi.fn().mockResolvedValue({ state: "unavailable" });
+  await render(createElement(StorageVault, { host, managed: false, remeasure }));
+  expect(container.textContent).toBe("");
+  const preview = vi.fn().mockResolvedValue({ state: "idle" });
+  await render(
+    createElement(StorageVault, { key: "preview", host: preview, managed: false, remeasure }),
+  );
+  expect(button("Choose location…").disabled).toBe(false);
+  expect(container.textContent).toContain("Restore privately");
+  expect(container.textContent).not.toContain("Back up…");
+  preview.mockResolvedValueOnce({ state: "finished", action: "place", restarted: true });
+  await act(async () => button("Choose location…").click());
+  expect(preview).toHaveBeenCalledWith({ action: "place" });
+  expect(remeasure).toHaveBeenCalledOnce();
+  expect(container.textContent).toContain("Vault created");
+  await render(
+    createElement(StorageVault, { key: "preview", host: preview, managed: true, remeasure }),
+  );
+  expect(button("Move vault…").disabled).toBe(false);
+  expect(button("Back up…").disabled).toBe(false);
+  expect(container.textContent).not.toContain("Choose location…");
+});
+
+it("shows ongoing native work after reopening and blocks another action", async () => {
+  const host = vi.fn().mockResolvedValue({ state: "running", phase: "writing", action: "move" });
+  await render(createElement(StorageVault, { host, managed: true, remeasure: vi.fn() }));
+  expect(container.textContent).toContain("Keep both drives connected");
+  expect(button("Move vault…").disabled).toBe(true);
+  expect(button("Restore privately…").disabled).toBe(true);
+});
+
+it("offers private restore without waiting for the disconnected drive to start", async () => {
+  const host = vi
+    .fn()
+    .mockResolvedValueOnce({ state: "idle" })
+    .mockResolvedValue({ state: "cancelled" });
+  await render(
+    createElement(SplashStatus, {
+      ink: "field",
+      status: {
+        progress: null,
+        unavailable: {
+          reason: "offline",
+          retryable: true,
+          privateRestore: host,
+        },
+      },
+    }),
+  );
+  await act(async () => button("Restore privately (preview)…").click());
+  expect(host.mock.calls).toEqual([[{ action: "status" }], [{ action: "restore" }]]);
 });
 
 it("selects Storage from the shipping settings rail", async () => {

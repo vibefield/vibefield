@@ -390,11 +390,19 @@ export class Vault {
       throw error;
     }
   }
+  get recoverySnapshot() {
+    return this.binding.recovery;
+  }
   get instanceId() {
     return this.binding.instanceId;
   }
   get bindingRevision() {
     return this.binding.bindingRevision;
+  }
+  principal(dataset: string, subject: string, enroll = false) {
+    this.check();
+    if (!this.binding.datasets.some((d) => d.id === dataset)) return false;
+    return this.authority.principal(dataset, subject, enroll);
   }
   markExternalWriter() {
     this.check();

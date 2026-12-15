@@ -19,6 +19,8 @@ import { MADE_APP_VIEW } from "@vibefield/contracts";
 import { localCaptureReference } from "@vibefield/users";
 import { afterEach, expect, it } from "vitest";
 import { initializeStorage, storageFor } from "../src/vault/adapters";
+import { safetyFloor } from "../src/vault/capacity";
+import { checkSubmission, review } from "../src/vault/review";
 import { measureTree, Vault } from "../src/vault/storage";
 
 const fixtures: string[] = [];
@@ -332,4 +334,57 @@ it("gives Electron the same local capture identity only while the vault is attac
     vault.close();
   }
   await expect(localCaptureReference(profile, appId, digest)).rejects.toThrow();
+});
+
+it("binds publishing to the first local owner across moves without transferring a login", async () => {
+  const { profile, root, home } = fixture();
+  await initializeStorage(profile, root);
+  const a = Vault.attach(profile)!;
+  const owner = storageFor(a).publications;
+  expect(owner.enrollNewPublisher(profile, "a@example.com")).toBe(true);
+  expect(owner.enrollNewPublisher(profile, "b@example.com")).toBe(false);
+  expect(JSON.stringify(a.catalog())).not.toContain("example.com");
+  expect(readFileSync(join(profile, "storage-vault.required.json"), "utf8")).not.toContain(
+    "example.com",
+  );
+  a.dataset("app-data", "other", true);
+  await a.moveOffline(join(home, "other"));
+  const b = Vault.attach(profile)!;
+  try {
+    const reopened = storageFor(b).publications;
+    expect(reopened.isPublisher("a@example.com")).toBe(true);
+    expect(reopened.isPublisher("b@example.com")).toBe(false);
+  } finally {
+    b.close();
+  }
+});
+
+it("requires review before admitting an existing release tree to another login", async () => {
+  const { profile, root } = fixture();
+  await initializeStorage(profile, root);
+  const a = Vault.attach(profile)!;
+  try {
+    const owner = storageFor(a).publications;
+    mkdirSync(join(owner.releases, "prior"));
+    expect(owner.enrollNewPublisher(profile, "b@example.com")).toBe(false);
+    expect(owner.isPublisher("b@example.com")).toBe(false);
+  } finally {
+    a.close();
+  }
+});
+
+it("keeps a practical minimum reserve on small APFS volumes without increasing large drive caps", () => {
+  expect(safetyFloor(184508416n)).toBe(16n * 1024n * 1024n);
+  expect(safetyFloor(2000000001n)).toBe(40000001n);
+  expect(safetyFloor(5n * 1024n ** 4n)).toBe(1024n ** 3n);
+});
+it("expires stale or future submissions and allows slow verification after consent", () => {
+  const fresh = review("move", ["a"]);
+  checkSubmission(fresh);
+  const stale = "000000000001" + fresh.slice(12);
+  expect(() => checkSubmission(stale)).toThrow(/preview/);
+  expect(() => checkSubmission("ffffffffffff" + fresh.slice(12))).toThrow(/preview/);
+  expect(() => review("move", ["b"], fresh)).toThrow(/preview/);
+  expect(() => review("backup", ["a"], fresh)).toThrow(/preview/);
+  expect(review("move", ["a"], fresh)).toBe(fresh);
 });

@@ -295,6 +295,44 @@ export type RendererReplaceRequest = z.infer<typeof RendererReplaceRequest>;
 export const RendererReplaceResult = z.object({ replacing: z.literal(true) }).passthrough();
 export type RendererReplaceResult = z.infer<typeof RendererReplaceResult>;
 
+/** A desktop gesture starts one native wizard. No profile, destination,
+ * password, key or file can be supplied or learned by a renderer. */
+export const VaultAction = z.enum(["place", "move", "backup", "restore"]);
+export type VaultAction = z.infer<typeof VaultAction>;
+export const VaultRequest = z
+  .object({ action: z.union([VaultAction, z.literal("status")]) })
+  .strict();
+export type VaultRequest = z.infer<typeof VaultRequest>;
+export const VaultResult = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("idle") }).strict(),
+  z
+    .object({
+      state: z.literal("running"),
+      action: VaultAction,
+      phase: z.enum(["choosing", "pausing", "checking", "review", "writing", "restarting"]),
+    })
+    .strict(),
+  z.object({ state: z.literal("finished"), action: VaultAction, restarted: z.boolean() }).strict(),
+  z.object({ state: z.literal("cancelled") }).strict(),
+  z.object({ state: z.literal("unavailable") }).strict(),
+  z
+    .object({
+      state: z.literal("failed"),
+      reason: z.enum([
+        "sessions",
+        "confirmation",
+        "space",
+        "destination",
+        "verification",
+        "pause",
+        "restart",
+        "operation",
+      ]),
+    })
+    .strict(),
+]);
+export type VaultResult = z.infer<typeof VaultResult>;
+
 /** Settings → Storage is deliberately separate from clearing a browser
  * profile. One fresh preview in the same focused window authorizes one
  * HTTP cache clear. No site, path or profile identifier is accepted. */

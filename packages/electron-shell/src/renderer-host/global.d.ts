@@ -39,6 +39,8 @@ import type {
   UpdateDownloadResult,
   UpdateMoveResult,
   UpdatePrepareResult,
+  VaultRequest,
+  VaultResult,
   WindowConnection,
   WindowLightsState,
 } from "@vibefield/contracts";
@@ -177,6 +179,7 @@ declare global {
         check(): Promise<SimulatorSetupStatus>;
         open(target: SimulatorSetupTarget): Promise<void>;
       };
+      vaultMaintenance(request: VaultRequest): Promise<VaultResult>;
       browserCache(request: BrowserCacheRequest): Promise<BrowserCacheResult>;
       /** BP-S3 — the person's browser profiles on this Mac, which main keeps: the list or its file's named failed state,
        * its changes, Clear by one profile or all, and the changed event (the whole list). BP-S7: `delete` is Delete…,

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { APP_DATA_LIMITS, LAYOUT } from "@vibefield/contracts";
 import { LoroDoc, LoroMap } from "loro-crdt";
-import { appDataDocId } from "../app-data-store";
+import { APP_RECEIPTS, appDataDocId, validateAppReceipts } from "../app-data-store";
 import { directory, entries, readSafe, sha256 } from "./migration-io";
 
 const suffix =
@@ -38,8 +38,10 @@ function inspect(bytes: Buffer): Snapshot {
         throw new Error("Invalid app index");
       return { kind: "index", keys, rows: 0, vector };
     }
+    validateAppReceipts(doc);
     let rows = 0;
     for (const [key] of roots) {
+      if (key === APP_RECEIPTS) continue;
       if (!key.startsWith("c:")) throw new Error("Unexpected app collection");
       const map = doc.getMap(key);
       for (const id of map.keys()) {

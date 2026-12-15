@@ -26,6 +26,7 @@ import { backup, readSnapshot } from "../src/vault/backup";
 import { assertNoDaemons, enterDaemon } from "../src/vault/maintenance";
 import { marksDigest } from "../src/vault/marks";
 import { moveVerified, verifyOwners } from "../src/vault/owners";
+import { reviewRecovery } from "../src/vault/recovery-review";
 import { retirement } from "../src/vault/retirement";
 import { createRecoveryKey, recoveryKey, seal } from "../src/vault/seal";
 import { snapshot, validateSnapshot } from "../src/vault/snapshot";
@@ -475,4 +476,31 @@ it("refuses a complete-looking link graph that joins independent datasets", asyn
   vault.check();
   expect(vault.root).toBe(root);
   expect(readFileSync(file, "utf8")).toBe("test");
+});
+
+it("flags local divergence after recovery without silently authorizing activation", async () => {
+  const { home, profile, vault, key, out, dest } = await fixture();
+  await backup(profile, vault, out, key, {});
+  await readSnapshot(out, key, dest);
+  vault.dataset("app-data", "post-snapshot", true);
+  vault.close();
+  const result = await reviewRecovery(out, key, dest, {}, profile);
+  expect(result).toMatchObject({
+    private: true,
+    sourceState: "diverged",
+    activationAllowed: false,
+    peerDeletions: "unverified",
+  });
+  const recovered = join(dest, "profile");
+  expect(() => Vault.assertRunnable(recovered)).toThrow(/private/);
+  const alien = join(home, "different");
+  mkdirSync(alien);
+  await initializeStorage(alien, join(home, "other"));
+  await expect(reviewRecovery(out, key, dest, {}, alien)).rejects.toThrow(/Unrelated/);
+  const receipt = join(recovered, "storage-recovery.v1.json");
+  writeFileSync(
+    receipt,
+    JSON.stringify({ ...JSON.parse(readFileSync(receipt, "utf8")), phase: "incomplete" }),
+  );
+  await expect(reviewRecovery(out, key, dest, {})).rejects.toThrow(/incomplete/);
 });

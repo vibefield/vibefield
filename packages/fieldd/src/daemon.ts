@@ -2409,6 +2409,33 @@ export async function bootstrap(
     // account's system documents below, and the door every published app's `/.vibefield/v1` reaches, listening
     // before the serves are declared (a published app's route names its port: `appData.door.routeFor(artifactId)`).
     // Which apps it serves is PB-1's registry's to answer (`ServedApps`); until it does, none.
+    // A link event can race a serve declaration. Bind the owner before
+    // issuing credentials and recheck the live principal on every renewal.
+    const enrollPublisher = () => {
+      const login = links.status().link?.login;
+      if (!login || !config.storage) return;
+      try {
+        if (config.storage.publications.enrollNewPublisher(config.dataDir, login)) return;
+      } catch {
+        /* Enrollment failures never grant a route. */
+      }
+      logger.warn(
+        "fieldd.vault.publisher_unverified",
+        "Managed publishing awaits local owner review",
+        {},
+      );
+    };
+    const publisherLinked = () => {
+      const login = links.status().link?.login;
+      if (!login) return false;
+      try {
+        return !config.storage || config.storage.publications.isPublisher(login);
+      } catch {
+        return false;
+      }
+    };
+    enrollPublisher();
+    let artifactsRef: ArtifactService | null = null;
     const appData = createAppDataPlane({
       ...(config.storage ? { storage: config.storage.appData } : {}),
       dataDir: config.dataDir,
@@ -2421,6 +2448,7 @@ export async function bootstrap(
         // build (PB-D6 (a): a visitor gets just the app), so no public origin is named.
         served: {
           app: (artifactId) => {
+            if (config.storage && !publisherLinked()) return undefined;
             const app = publishRef?.servedApp(artifactId);
             if (app === undefined) return undefined;
             const listenPort = artifactsRef?.keptIntent(artifactId)?.listenPort;
@@ -2547,7 +2575,20 @@ export async function bootstrap(
       if (requestedAccount === account) return;
       requestedAccount = account;
       appData.store.revoke();
-      appData.service.revokeStreams();
+      if (config.storage) {
+        mesh.invalidateVaultLeases();
+        appData.door.rotateAll();
+        enrollPublisher();
+        void artifactsRef
+          ?.refreshAppRoutes()
+          .catch(() =>
+            logger.warn(
+              "fieldd.vault.routes_pending",
+              "App routes will be retried on reconciliation",
+              {},
+            ),
+          );
+      } else appData.service.revokeStreams();
       mounting = mounting
         .then(() => mountSystemDocs(account))
         .catch((error) =>
@@ -2642,7 +2683,6 @@ export async function bootstrap(
       base === undefined ? undefined : base.replace(/\/+$/, "");
     // -- health aggregation: native deltas + link liveness, one stream out --
     let latestHealth: NativeHealth | null = null;
-    let artifactsRef: ArtifactService | null = null;
     // PB-1 — the published apps (publish-service.ts), built with the artifact service in the boot below; the tool
     // plane's artifacts room is built before it and asks through this ref, answering `starting` until then
     let publishRef: PublishService | null = null;
@@ -3317,6 +3357,27 @@ export async function bootstrap(
           false,
           { live: census.live, births: census.births },
         );
+      }
+      // An idle shutdown can precede offline vault maintenance. Recheck
+      // the empty agent census with launches closed in the same turn as
+      // the terminal census. A refused stop must reopen both gates.
+      if (reason === "idle") {
+        agents.closeLaunchesForStop();
+        try {
+          const runs = agents.plainStopCensus();
+          if (!runs.settled) throw stillReattaching();
+          if (runs.births > 0 || runs.runs.length > 0)
+            throw new RpcCallError(
+              "PRECONDITION_FAILED",
+              "An agent run started before the idle stop. Finish it and try again.",
+              true,
+              { live: runs.runs.map((run) => run.runtimeRunId), births: runs.births },
+            );
+        } catch (error) {
+          agents.reopenLaunches();
+          terminals.reopenToBirths();
+          throw error;
+        }
       }
       nativeStopping = reason;
       // a RESTART is announced (the phone and the peers read `restarting`); a quit or a logout is no restart
@@ -10128,7 +10189,12 @@ export async function bootstrap(
       if (event.section === SETTINGS_DOC_SECTIONS.DEVICES_REFUSED) void deviceRemoval.sweep();
     });
     const artifacts = new ArtifactService({
-      ...(config.storage ? { managedReleases: config.storage.publications } : {}),
+      ...(config.storage
+        ? {
+            managedReleases: config.storage.publications,
+            rotateAppRoute: (id: string) => appData.door.rotate(id),
+          }
+        : {}),
       dataDir: config.dataDir,
       // PB-3's wiring — a published app that declares data carries the app door's PRIVATE route on its serve (never
       // the public door's: PB-D6 (a)). The door listens before `artifacts.start()`, so the first declare names it.
@@ -10203,7 +10269,7 @@ export async function bootstrap(
       dataDir: config.dataDir,
       files: { keep: (args) => workspace.supervisor.request("keepVersion", args) },
       artifacts,
-      linked: () => linkedLogin() !== null,
+      linked: publisherLinked,
       // PB-8, AP-7a (2026-12-04) — an app is dealt at its publish: the deal's own function for it
       dealApp: (artifactId) => {
         const icons = dealtIconsRef;
@@ -10292,7 +10358,7 @@ export async function bootstrap(
           return () => mesh.off("serves-changed", onChange);
         },
       },
-      linked: () => linkedLogin() !== null,
+      linked: publisherLinked,
       deviceId: () => devices.currentDeviceId(),
       logger,
     });

@@ -141,6 +141,7 @@ import {
   registerUpdateDoors,
   registerUsersRoster,
   registerUsersUpdate,
+  registerVaultMaintenance,
   registerViewSet,
   registerWindowBootstrap,
   registerZoomHaptic,
@@ -261,6 +262,8 @@ import { readUpdateIdentity } from "./updates/identity";
 import { createElectronApplyPort, installUpdateController } from "./updates/install";
 import { bundlePathOf } from "./updates/location";
 import { applyProfileUpdate, dealOwedFace } from "./users-profile";
+import { vaultDialogs, vaultRunner, vaultScope } from "./vault-desktop";
+import { VaultMaintenance } from "./vault-maintenance";
 import { ViewRegistry } from "./view";
 import { installVitals, type VitalsHost } from "./vitals";
 import { registerVitalsOpen } from "./vitals-door";
@@ -2275,6 +2278,7 @@ async function main(
    * not, and the window reloads: the renderer bootstrap generation re-mints
    * against the new pair for free. */
   let switching = false;
+  const maintenance = new VaultMaintenance(vaultRunner(resources));
   /** Item 290 — the switches and new users under way, which the quit's settle waits for (the gate port's `settle`) */
   const switchesInFlight = new Set<Promise<unknown>>();
   const tracked = <T>(pending: Promise<T>): Promise<T> => {
@@ -2291,6 +2295,7 @@ async function main(
     const target = file.users.find((u) => u.userId === targetUserId);
     if (target === undefined) throw new Error(`no such user: ${targetUserId}`);
     if (target.userId === attached.userId) return target;
+    if (maintenance.busy) throw new Error("Finish the vault operation before switching users");
     if (switching) throw new Error("a user switch is already in flight");
     switching = true;
     try {
@@ -2360,6 +2365,7 @@ async function main(
   const createAndAttachNow = async (params: UsersCreateParams): Promise<UserRecord> => {
     // Item 290 (D4) — no user is made while VibeField quits
     quitLatch.refuse("new-user");
+    if (maintenance.busy) throw new Error("Finish the vault operation before creating a user");
     const { user: minted } = await createUser(
       attached.rootReal,
       {},
@@ -2446,6 +2452,34 @@ async function main(
   });
   // Storage may clear only the current user's previously measured HTTP cache.
   registerBrowserCache(registry, () => liveSurfaceSupport?.browserCache ?? null);
+  registerVaultMaintenance(registry, async (owner, request, current) => {
+    const handles = fielddHandles;
+    const userId = attached.userId;
+    const profile = vitalsUserRoot;
+    if (!handles || !profile || switching || quitLatch.held) return { state: "unavailable" };
+    if (request.action !== "status" && !maintenance.busy && switchesInFlight.size > 0)
+      return { state: "cancelled" };
+    // A clean restart fences the old renderer. Only final native notices
+    // may follow the same user and window across that transition.
+    const sameUser = () =>
+      !owner.isDestroyed() &&
+      registry.primary() === owner &&
+      !switching &&
+      !quitLatch.held &&
+      fielddHandles === handles &&
+      attached.userId === userId &&
+      vitalsUserRoot === profile;
+    const scope = vaultScope({
+      userId,
+      profile,
+      handles,
+      dialogs: vaultDialogs(owner, dialog),
+      current: () => sameUser() && current(),
+      quitting: () => quitLatch.held,
+    });
+    const pending = maintenance.request(request, { ...scope, attached: sameUser });
+    return request.action === "status" ? pending : tracked(pending);
+  });
   // BP-D4: Settings' Clear browsing data — the live-surface support clears this shell's profiles (none before it exists)
   // BP-S3 (2026-11-27): by the request, one profile or all. BP mend (2026-11-27): the browser profiles' `clear` is its one
   // asker; BP-D4's door, which asked with nothing, retired, and a request with nothing is no request

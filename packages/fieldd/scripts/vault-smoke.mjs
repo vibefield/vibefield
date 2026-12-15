@@ -23,9 +23,28 @@ function cli(...args) {
   return JSON.parse(
     execFileSync(process.execPath, [join(bundle, "vault.cjs"), ...args], {
       encoding: "utf8",
+      env: { ...process.env, VF_MILLE_BINDING: addon },
       timeout: 60000,
     }),
   );
+}
+
+function maintenance(plan, action, ...args) {
+  function invoke(command, confirmation) {
+    const env = { ...process.env, VF_VAULT_ACTIVE_PROFILE: profile, VF_MILLE_BINDING: addon };
+    if (confirmation) env.VF_VAULT_CONFIRMATION = confirmation;
+    return JSON.parse(
+      execFileSync(process.execPath, [join(bundle, "bin.cjs"), "--vault", command, ...args], {
+        env,
+        timeout: 90000,
+        encoding: "utf8",
+      }),
+    );
+  }
+  const reviewed = invoke(plan);
+  assert.equal(reviewed.enoughSpace, true);
+  assert.match(reviewed.confirmation, /^[a-f0-9]{76}$/u);
+  return invoke(action, reviewed.confirmation);
 }
 
 async function publish(repository) {
@@ -123,7 +142,7 @@ try {
     JSON.stringify({ v: 1, apps: [app] }),
   );
   const moved = join(root, "moved");
-  assert.equal(cli("move", profile, moved, addon).previousRetained, vault);
+  assert.equal(maintenance("plan-move", "move", profile, moved).previousRetained, vault);
   assert.equal(cli("status", profile).root, moved);
   const folder = join(moved, relative(vault, value.folder));
   const index = await readFile(join(folder, ".vf-index.json"));
@@ -139,10 +158,13 @@ try {
   const key = join(root, "recovery [备份].key");
   const archive = join(root, "snapshot.vfbackup");
   const recovered = join(root, "recovered");
-  cli("recovery-key", key);
-  const snapshot = cli("backup", profile, archive, key, addon);
+  const snapshot = maintenance("plan-backup", "backup", profile, archive, key);
   assert.equal(cli("verify", archive, key).snapshot, snapshot.snapshot);
-  assert.equal(cli("restore", archive, key, recovered, addon).private, true);
+  assert.equal(maintenance("verify", "restore", archive, key, recovered).private, true);
+  assert.equal(
+    cli("review-recovery", archive, key, recovered, profile).sourceState,
+    "matches-local-content",
+  );
   const recoveredFolder = join(recovered, "vault", relative(moved, folder));
   assert.deepEqual(await readFile(join(recoveredFolder, ".vf-index.json")), index);
   const plan = cli("plan-gc", profile, addon);

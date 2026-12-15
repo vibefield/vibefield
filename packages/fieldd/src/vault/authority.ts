@@ -23,6 +23,7 @@ type Anchor = {
   profileId: string;
   recovery?: string;
   current: Pin;
+  principals?: Record<string, string>;
   installer?: Installer;
   pending?: Pin;
   creating?: Dataset;
@@ -270,6 +271,20 @@ export class Authority {
   }
   get creating() {
     return this.anchor.creating;
+  }
+  /** Local owner grants stay on this profile through moves. Never include
+   * them in a transferable catalog or copy them into a private restore. */
+  principal(dataset: string, subject: string, enroll = false) {
+    this.check();
+    if (this.anchor.recovery || !subject) return false;
+    const identity = createHmac("sha256", this.key)
+      .update(JSON.stringify(["vf-owner-v1", dataset, subject]))
+      .digest("hex");
+    const pinned = this.anchor.principals?.[dataset];
+    if (pinned !== undefined) return pinned === identity;
+    if (!enroll) return false;
+    this.write({ ...this.anchor, principals: { ...this.anchor.principals, [dataset]: identity } });
+    return true;
   }
   beginDataset(descriptor: Dataset) {
     this.check();

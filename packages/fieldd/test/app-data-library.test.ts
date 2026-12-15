@@ -45,7 +45,10 @@ interface Collection {
     q?: Record<string, unknown>,
   ): Promise<{ rows: Array<Record<string, unknown>>; next?: string }>;
   get(id: string): Promise<Record<string, unknown> | null>;
-  add(fields: Record<string, unknown>): Promise<Record<string, unknown>>;
+  add(
+    fields: Record<string, unknown>,
+    options?: { requestId: string },
+  ): Promise<Record<string, unknown>>;
   update(id: string, patch: Record<string, unknown>): Promise<Record<string, unknown>>;
   remove(id: string): Promise<void>;
   watch(
@@ -98,10 +101,11 @@ async function edge(door: AppDataDoor, appId: string, login: string | undefined)
 }
 
 /** A page at `origin`: the served library, run in a context of its own. */
-function page(origin: string, pathname = "/"): Vf {
+function page(origin: string, pathname = "/", fetch = browserFetch(origin)): Vf {
   const context = createContext({
     location: { origin, pathname },
-    fetch: browserFetch(origin),
+    fetch,
+    crypto: globalThis.crypto,
     setTimeout,
     clearTimeout,
     TextDecoder,
@@ -191,6 +195,39 @@ describe("PB-3 — the library an app's page loads", () => {
     expect((context as { vf: Vf }).vf).toBe(vf);
     expect(VF_LIBRARY_MODULE).toContain("export { vf };");
     expect(() => vf.data.collection("../etc")).toThrow(/INVALID/);
+  });
+
+  it("recovers a lost add response from a new page with the same request id, including after sync", async () => {
+    const studio = await servingMac("studio");
+    const laptop = await servingMac("laptop");
+    const phone = page(studio.origin, "/", async (url, init) => {
+      const answer = await browserFetch(studio.origin)(url, init);
+      await answer.json();
+      throw new Error("response lost");
+    });
+    const fields = { city: "Tokyo" };
+    const error = await phone.data
+      .collection("trips")
+      .add(fields)
+      .catch((reason) => reason);
+    expect(error).toMatchObject({
+      code: "UNAVAILABLE",
+      retryable: true,
+      requestId: expect.stringMatching(/^[a-f0-9]{32}$/),
+    });
+    const options = { requestId: error.requestId };
+    const trips = page(studio.origin).data.collection("trips");
+    const row = await trips.add(fields, options);
+    expect((await trips.list()).rows).toEqual([row]);
+    await syncMacs(studio.mac, laptop.mac);
+    const synced = page(laptop.origin).data.collection("trips");
+    expect(await synced.add(fields, options)).toEqual(row);
+    expect((await synced.list()).rows).toEqual([row]);
+    await expect(synced.add({ city: "Osaka" }, options)).rejects.toMatchObject({
+      state: "idempotency-conflict",
+      requestId: options.requestId,
+    });
+    expect((await trips.add(fields)).id).not.toBe(row.id);
   });
 
   it("THEN: a row added on the phone shows on the Mac, on the other Mac, and survives version 2", async () => {

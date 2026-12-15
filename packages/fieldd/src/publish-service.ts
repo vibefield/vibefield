@@ -120,7 +120,7 @@ export interface PublishFiles {
 export interface PublishArtifacts {
   allowsPublication?(artifactId: string, spec: ServeSpec): boolean;
   publishKept(params: KeptArtifactParams): Promise<ArtifactStatus>;
-  unpublish(artifactId: string): Promise<{ removed: boolean }>;
+  unpublish(params: { artifactId: string }): Promise<{ removed: boolean }>;
   statuses(): ArtifactStatus[];
   /** PB-8 — the URL pages this desktop keeps, whole: rows of kind `link` on its catalog slice */
   setLinks(links: readonly ArtifactLinkPage[]): void;
@@ -803,7 +803,7 @@ export class PublishService {
       if (app === undefined) return { removed: false };
       if (!mayChange(app, caller)) throw notYours();
       this.#forgetApp(artifactId);
-      await this.#opts.artifacts.unpublish(artifactId);
+      await this.#opts.artifacts.unpublish({ artifactId });
       this.#assertRegistryCurrent();
       this.#opts.storage?.check();
       rmSync(join(this.#root, artifactId), { recursive: true, force: true });

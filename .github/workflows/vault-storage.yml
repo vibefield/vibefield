@@ -43,7 +43,10 @@ jobs:
           pnpm vault inventory "${{ runner.temp }}/vault-profile"
       - name: Exercise the bundled CLI on a fresh private directory
         working-directory: packages/fieldd
-        run: node scripts/vault-portable-smoke.mjs
+        run: |
+          node scripts/vault-portable-smoke.mjs
+          pnpm run build
+          node scripts/vault-maintenance-smoke.mjs
       - name: Test storage, migration and private recovery on temporary profiles
         working-directory: packages/fieldd
         run: pnpm exec vitest run --config vitest.vault.config.ts

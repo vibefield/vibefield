@@ -37,19 +37,27 @@ function amount(n: number) {
   if (!valid(n)) throw new Error("Invalid vault capacity amount");
   return n;
 }
+// A tiny volume can return ENOSPC with several MiB of apparent free space
+// still needed for filesystem metadata (measured on a bounded APFS image).
+// Never let a percentage-only reserve shrink below one control transaction.
+export function safetyFloor(total: bigint) {
+  const scaled = (total + 49n) / 50n;
+  const minimum = 16n * 1024n * 1024n;
+  return scaled < minimum ? minimum : scaled > 2n ** 30n ? 2n ** 30n : scaled;
+}
 function capacity(root: string, held: number, background = false) {
   const { bsize, bavail, blocks } = statfsSync(root, { bigint: true });
   const free = amount(Number(bsize * bavail));
   const total = amount(Number(bsize * blocks));
   if (total <= 0 || free > total) throw new Error("Unknown vault capacity");
-  const floor = Math.min(2 ** 30, Math.ceil(total * 0.02));
+  const floor = Number(safetyFloor(bsize * blocks));
   const safety = floor + (background ? floor : 0);
   return {
     free,
     total,
     reserved: held,
     available: Math.max(0, free - held - safety),
-    low: free <= floor,
+    low: free - held <= floor,
     safety,
   };
 }

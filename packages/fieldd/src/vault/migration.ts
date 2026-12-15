@@ -2,15 +2,18 @@ import { mkdir, statfs } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { LAYOUT } from "@vibefield/contracts";
 import { nativeAlive, nativeMgmtEndpoint } from "../boot-env";
+import { safetyFloor } from "./capacity";
 import { assertNoDaemons, provisioningMarker as lock, withProvisioningLock } from "./maintenance";
 import { appDataGroups, verifyAppData } from "./migration-app-data";
 import { type MigrationSource, scanMigration } from "./migration-copy";
 import { closedHistory } from "./migration-history";
 import { directory, entries, exists, optionalJson, readSafe, sha256 } from "./migration-io";
 import { verifyLegacyIntents, verifyReleases } from "./migration-publish";
+import { review } from "./review";
 import { assertUnmanagedDestination, type DatasetPaths, inside, Vault } from "./storage";
 
 export interface MigrationOptions {
+  confirmation?: string;
   rosettadBin?: string;
   /** Old linked accounts cannot be inferred from hashed document IDs. */
   accounts?: readonly string[];
@@ -152,8 +155,8 @@ async function inspect(
   const free = volume.bavail * volume.bsize;
   const profileFree = await profileSpace(profile);
   const sameVolume = parent.dev === root.dev;
-  const floor = (volume.blocks * volume.bsize) / 50n;
-  const headroom = (floor < 2n ** 30n ? floor : 2n ** 30n) + (sameVolume ? controlHeadroom : 0n);
+  const floor = safetyFloor(volume.blocks * volume.bsize);
+  const headroom = floor + (sameVolume ? controlHeadroom : 0n);
   const enoughSpace = required + headroom <= free && profileFree >= controlHeadroom;
   if (
     [profileFree, free, required, scan.bytes].some(
@@ -162,6 +165,22 @@ async function inspect(
   )
     throw new Error("Unsupported migration size");
   const report = {
+    confirmation: review(
+      "migrate",
+      [
+        profile,
+        String(root.dev),
+        String(root.ino),
+        input.state,
+        scan.signature,
+        destination,
+        String(parent.dev),
+        String(parent.ino),
+        String(required),
+        enoughSpace,
+      ],
+      options.confirmation,
+    ),
     layout: "legacy" as const,
     indexed: false,
     files: scan.files,

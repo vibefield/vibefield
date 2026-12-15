@@ -16,6 +16,7 @@
 
 /** What the library needs of the page's global scope: a browser's own, or a test's stand-in. */
 export interface VfScope {
+  crypto?: { getRandomValues(bytes: Uint8Array): Uint8Array };
   location: { origin: string; pathname: string };
   fetch: (url: string, init?: Record<string, unknown>) => Promise<VfResponse>;
   setTimeout: (fn: () => void, ms: number) => unknown;
@@ -70,7 +71,9 @@ export function vfLibrary(scope: VfScope) {
   const base = `${scope.location.origin}${shared === null ? "" : shared[0]}/.vibefield/v1`;
   const enc = encodeURIComponent;
 
+  type WriteOptions = { requestId?: string };
   class VfError extends Error {
+    requestId?: string;
     readonly code: string;
     readonly room: string;
     readonly state: string | undefined;
@@ -115,21 +118,38 @@ export function vfLibrary(scope: VfScope) {
     method: string,
     path: string,
     body?: unknown,
+    options?: WriteOptions,
   ): Promise<unknown> => {
+    // A new user action gets a fresh id. Only an explicit retry may reuse
+    // one, including from a new page after the original response was lost.
+    let requestId = options?.requestId;
+    if (method !== "GET") {
+      if (requestId === undefined) {
+        if (!scope.crypto) throw new VfError("UNAVAILABLE", room, "request-id");
+        requestId = Array.from(scope.crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+          byte.toString(16).padStart(2, "0"),
+        ).join("");
+      }
+      if (typeof requestId !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(requestId))
+        throw new VfError("INVALID", room, undefined, "requestId");
+    }
     let response: VfResponse;
     try {
       response = await scope.fetch(`${base}${path}`, {
         method,
         cache: "no-store",
         credentials: "same-origin",
-        headers:
-          body === undefined
-            ? { accept: "application/json" }
-            : { accept: "application/json", "content-type": "application/json" },
+        headers: {
+          accept: "application/json",
+          ...(body === undefined ? {} : { "content-type": "application/json" }),
+          ...(requestId === undefined ? {} : { "idempotency-key": requestId }),
+        },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
     } catch {
-      throw new VfError("UNAVAILABLE", room, "unreachable", undefined, true);
+      throw Object.assign(new VfError("UNAVAILABLE", room, "unreachable", undefined, true), {
+        requestId,
+      });
     }
     let json: unknown = null;
     try {
@@ -137,7 +157,14 @@ export function vfLibrary(scope: VfScope) {
     } catch {
       json = null;
     }
-    if (!response.ok) throw failure(room, json, response.status);
+    if (!response.ok) throw Object.assign(failure(room, json, response.status), { requestId });
+    if (requestId !== undefined) {
+      const ack = json as { id?: unknown; removed?: unknown } | null;
+      if (method === "DELETE" ? ack?.removed !== true : typeof ack?.id !== "string")
+        throw Object.assign(new VfError("UNAVAILABLE", room, "unreachable", undefined, true), {
+          requestId,
+        });
+    }
     return json;
   };
 
@@ -343,10 +370,12 @@ export function vfLibrary(scope: VfScope) {
           if ((error as VfError).code === "NOT_FOUND") return null;
           throw error;
         }),
-      add: (fields: Record<string, unknown>) => call("data", "POST", path, fields),
-      update: (id: string, patch: Record<string, unknown>) =>
-        call("data", "PATCH", `${path}/${enc(id)}`, patch),
-      remove: (id: string) => call("data", "DELETE", `${path}/${enc(id)}`).then(() => undefined),
+      add: (fields: Record<string, unknown>, options?: WriteOptions) =>
+        call("data", "POST", path, fields, options),
+      update: (id: string, patch: Record<string, unknown>, options?: WriteOptions) =>
+        call("data", "PATCH", `${path}/${enc(id)}`, patch, options),
+      remove: (id: string, options?: WriteOptions) =>
+        call("data", "DELETE", `${path}/${enc(id)}`, undefined, options).then(() => undefined),
       watch: (fn: (rows: unknown[]) => void, q?: VfQuery, onError?: (error: Error) => void) =>
         live.watch(name, fn, q, onError),
     });

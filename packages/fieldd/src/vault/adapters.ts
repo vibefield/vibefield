@@ -1,5 +1,6 @@
 import { lstatSync, mkdirSync, readdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
+import { LAYOUT, PUBLISHED_APP_REGISTRY_FILE } from "@vibefield/contracts";
 import { provisioningMarker, withProvisioningLock } from "./maintenance";
 import { Vault } from "./storage";
 
@@ -83,6 +84,17 @@ export function storageFor(vault: Vault) {
     publications: {
       releases,
       check: checkPublications,
+      isPublisher: (login: string) => vault.principal(publications.id, login),
+      // Automatic enrollment is for a new owner only. A prior publication
+      // registry requires an offline review with the linked user present.
+      enrollNewPublisher: (profile: string, login: string) => {
+        checkPublications();
+        if (vault.principal(publications.id, login)) return true;
+        const registry = join(profile, ...LAYOUT.REGISTRIES_DIR, PUBLISHED_APP_REGISTRY_FILE);
+        if (lstatSync(registry, { throwIfNoEntry: false }) || readdirSync(releases).length)
+          return false;
+        return vault.principal(publications.id, login, true);
+      },
       vaultRoot: vault.root,
       reserve: (bytes: number) => admit(publishSession, bytes),
       ...(vault.indexed

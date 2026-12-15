@@ -51,6 +51,46 @@ beforeEach(() => {
   stub.invoke.mockReset();
 });
 
+describe("Storage → Vault", () => {
+  it("does not accept paths, identities or raw results across the bridge", async () => {
+    const invoke = exposed().vaultMaintenance as (input: unknown) => Promise<unknown>;
+    await expect(invoke({ action: "backup", path: "/tmp" })).rejects.toThrow();
+    await expect(invoke({ action: "place", userId: "other" })).rejects.toThrow();
+    expect(stub.invoke).not.toHaveBeenCalled();
+    stub.invoke.mockResolvedValueOnce({
+      state: "finished",
+      action: "backup",
+      restarted: true,
+      key: "hidden",
+    });
+    await expect(invoke({ action: "backup" })).rejects.toThrow();
+    expect(stub.invoke.mock.calls).toEqual([[IPC_CHANNELS.vaultMaintenance, { action: "backup" }]]);
+  });
+
+  it("binds each request to the primary frame and reserves actions for focused windows", async () => {
+    const { registerVaultMaintenance } = await import("../src/main/ipc");
+    const sender = { isFocused: () => false, isDestroyed: () => false, mainFrame: {} };
+    const owner = { webContents: sender, isDestroyed: () => false };
+    const run = vi.fn().mockResolvedValue({ state: "idle" });
+    registerVaultMaintenance({ primary: () => owner, owns: () => true } as never, run);
+    const request = handlers.get(IPC_CHANNELS.vaultMaintenance)!;
+    const event = { sender, senderFrame: sender.mainFrame };
+    await expect(request(event, { action: "status" })).resolves.toEqual({ state: "idle" });
+    await expect(request(event, { action: "move" })).rejects.toThrow();
+    sender.isFocused = () => true;
+    await expect(request({ ...event, senderFrame: {} }, { action: "move" })).rejects.toThrow();
+    await expect(
+      request({ ...event, sender: { ...sender } }, { action: "move" }),
+    ).rejects.toThrow();
+    await expect(request(event, { action: "move" })).resolves.toEqual({ state: "idle" });
+    expect(run).toHaveBeenCalledTimes(2);
+    const current = run.mock.calls[1]![2];
+    expect(current()).toBe(true);
+    sender.mainFrame = {};
+    expect(current()).toBe(false);
+  });
+});
+
 describe("Storage → Temporary browser files", () => {
   it("uses only the cache channel and rejects profile selectors or a clear without confirmation", async () => {
     const invoke = exposed().browserCache as (input: unknown) => Promise<unknown>;

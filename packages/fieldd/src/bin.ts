@@ -458,7 +458,30 @@ async function startFailure(error: unknown): Promise<string> {
 }
 
 const role = roleOf(process.argv);
-if (role === "files-host") {
+if (role === "vault") {
+  refuseInspectorSignal();
+  void import("./vault/offline")
+    .then(({ runVault }) => runVault(process.argv.slice(3), true))
+    .then((result) => process.stdout.write(JSON.stringify(result) + "\n"))
+    .catch((error: unknown) => {
+      // Only fixed categories cross the boundary. Never echo argv, a path
+      // or a companion's diagnostic into a desktop error.
+      const message = error instanceof Error ? error.message : "";
+      const reason = /insufficient|enospc|not enough space/i.test(message)
+        ? "space"
+        : /preview changed|recovery inputs changed/i.test(message)
+          ? "confirmation"
+          : /destination|already exists|outside both|new recovery key path|separate recovery files/i.test(
+                message,
+              )
+            ? "destination"
+            : /^(plan-|verify)/.test(process.argv[3] ?? "")
+              ? "verification"
+              : "operation";
+      process.stderr.write("Vault operation failed [" + reason + "]\n");
+      process.exitCode = 1;
+    });
+} else if (role === "files-host") {
   // FS-1a (L1) — the files worker's ROLE. A packaged fieldd is a single
   // executable that runs only its own blob, so fieldd starts its worker as
   // ITSELF with this argument (workspace/launch.ts), and the role loads the

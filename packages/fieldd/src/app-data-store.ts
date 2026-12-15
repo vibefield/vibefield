@@ -48,11 +48,10 @@ export interface AppDataChange {
   origin: "local" | "remote";
 }
 
-/** Why a store call could not be answered: the store is not mounted, the account holds APPS documents already, or the
- * disk refused the write. The service words each one. */
+/** A storage, account, limit or retry failure. The service translates it for the wire. */
 export class AppDataStoreError extends Error {
   constructor(
-    readonly reason: "not-mounted" | "apps" | "storage",
+    readonly reason: "not-mounted" | "apps" | "storage" | "request-conflict" | "reconcile",
     message: string,
   ) {
     super(message);
@@ -101,6 +100,55 @@ export function appDataDocId(kind: "index" | "app", account: string, keyHash = "
 export function rowBytes(fields: Record<string, unknown>): number {
   return Buffer.byteLength(JSON.stringify(fields), "utf8");
 }
+
+/** Recheck the route and grant before a write (including replay) and again before replacement. */
+export interface AppDataMutation {
+  authorize: () => void;
+  requestId?: string;
+}
+
+// The account/app document and caller namespace the request. Keep the receipt
+// for the life of the document, including after deletion, without retaining a
+// second copy of the fields, a raw request id, or a login.
+export const APP_RECEIPTS = "vf:requests:v1";
+const receiptPattern = /^([a-f0-9]{64}):([0-9A-HJKMNP-TV-Z]{26}):([a-f0-9]{64}|-)$/;
+
+export function validateAppReceipts(doc: LoroDoc, previous?: LoroDoc): void {
+  const kind = doc.getShallowValue()[APP_RECEIPTS];
+  if (kind === undefined && !previous?.getShallowValue()[APP_RECEIPTS]) return;
+  if (!kind?.endsWith(":Map")) throw new Error("Missing app write receipts");
+  const receipts = doc.getMap(APP_RECEIPTS);
+  for (const key of receipts.keys()) {
+    const value = receipts.get(key);
+    if (!/^[a-f0-9]{64}$/.test(key) || typeof value !== "string" || !receiptPattern.test(value))
+      throw new Error("Invalid app write receipt");
+  }
+  if (previous) {
+    // A peer cannot make a committed request executable again.
+    const held = previous.getMap(APP_RECEIPTS);
+    for (const key of held.keys()) {
+      if (receipts.get(key) !== held.get(key)) throw new Error("App write receipt changed");
+    }
+  }
+}
+
+function digest(value: unknown): string {
+  // Preserve arrays and sort object keys recursively, independent of JSON
+  // member order and the order in which Loro materializes map fields.
+  const text = JSON.stringify(value, (_name, item) =>
+    item !== null && typeof item === "object" && !Array.isArray(item)
+      ? Object.fromEntries(
+          Object.keys(item)
+            .sort()
+            .map((key) => [key, item[key]]),
+        )
+      : item,
+  );
+  return createHash("sha256").update(text).digest("hex");
+}
+
+/** Return false for a replay to skip persistence and subscriber notification. */
+type AppEdit = (doc: LoroDoc) => boolean;
 
 /** Local edits and remote frames stage on isolated forks in the same file
  * queue. Only durable operations reach subscribers or the sync host. */
@@ -189,9 +237,13 @@ class ManagedAppDoc extends LoroDoc {
     };
   }
 
-  saveEdit(file: SystemDocFile, origin: string, edit: (doc: LoroDoc) => void) {
+  saveEdit(file: SystemDocFile, origin: string, edit: AppEdit, authorize?: () => void) {
     return file.transact<void>(
-      () => !this.#closed,
+      () => {
+        if (this.#closed) return false;
+        authorize?.();
+        return true;
+      },
       () => {
         const candidate = this.fork();
         // This queue is the sole local writer. Preserve its peer and counters.
@@ -201,7 +253,7 @@ class ManagedAppDoc extends LoroDoc {
           update = bytes;
         });
         try {
-          edit(candidate);
+          if (edit(candidate) === false) return { install: () => undefined };
           candidate.commit({ origin });
           const delta = update;
           return {
@@ -230,17 +282,21 @@ async function saveEdit(
   doc: LoroDoc,
   file: SystemDocFile,
   origin: string,
-  edit: (doc: LoroDoc) => void,
+  edit: AppEdit,
+  authorize?: () => void,
 ) {
-  if (doc instanceof ManagedAppDoc) return doc.saveEdit(file, origin, edit);
-  edit(doc);
+  if (doc instanceof ManagedAppDoc) return doc.saveEdit(file, origin, edit, authorize);
+  authorize?.();
+  if (edit(doc) === false) return;
+
   doc.commit({ origin });
   await file.persist();
 }
 
 /** One app's document. Writes are one commit each, durable before they answer. */
 export class AppDataDoc {
-  readonly doc: LoroDoc;
+  readonly doc: ManagedAppDoc;
+  readonly #managed: boolean;
   readonly #file: SystemDocFile;
   readonly #log: Logger;
   readonly #emit: (change: Omit<AppDataChange, "keyHash">) => void;
@@ -260,7 +316,9 @@ export class AppDataDoc {
   ) {
     this.#log = log;
     this.#emit = emit;
-    this.doc = storage ? new ManagedAppDoc() : new LoroDoc();
+    this.#managed = !!storage;
+    // Even the legacy file owner must serialize receipt lookup and publication.
+    this.doc = new ManagedAppDoc();
     this.#file = new SystemDocFile({
       ...(storage ? { storage } : {}),
       path,
@@ -273,12 +331,13 @@ export class AppDataDoc {
   async load(): Promise<void> {
     const loaded = await this.#file.load((bytes) => {
       const result = this.doc.import(bytes);
-      if (this.doc instanceof ManagedAppDoc && (result.pending?.size || this.doc.isShallow()))
+      if (this.#managed && (result.pending?.size || this.doc.isShallow()))
         throw new Error("Incomplete managed app snapshot");
+      validateAppReceipts(this.doc);
     });
     // A remote index can arrive before its content. Keep the empty host
     // registered for sync, but never serve or edit it as a new local app.
-    this.#awaitingSnapshot = this.doc instanceof ManagedAppDoc && loaded === "none";
+    this.#awaitingSnapshot = this.#managed && loaded === "none";
     for (const collection of this.collections()) {
       for (const row of this.list(collection)) this.#count(collection, row.id, row.fields);
     }
@@ -288,11 +347,13 @@ export class AppDataDoc {
   /** What the host needs to merge into this document. */
   hostOwner(): SystemDocOwner {
     return {
-      ...(this.doc instanceof ManagedAppDoc
-        ? this.doc.replication(this.#file, () => {
-            this.#awaitingSnapshot = false;
-          })
-        : {}),
+      ...this.doc.replication(
+        this.#file,
+        () => {
+          this.#awaitingSnapshot = false;
+        },
+        (candidate) => validateAppReceipts(candidate, this.doc),
+      ),
       merged: () => {},
       persist: async () => {
         if (!this.#disposed) await this.#file.persist();
@@ -301,7 +362,6 @@ export class AppDataDoc {
   }
 
   assertReady(): void {
-    if (!(this.doc instanceof ManagedAppDoc)) return;
     if (this.#disposed) throw new AppDataStoreError("not-mounted", "The app document is closed");
     if (this.#awaitingSnapshot)
       throw new AppDataStoreError("storage", "Waiting for the app's durable snapshot");
@@ -353,9 +413,13 @@ export class AppDataDoc {
     by: string,
     at: string,
     admit?: () => void,
+    mutation?: AppDataMutation,
   ): Promise<StoredRow> {
-    await this.#commit(
+    const replay = await this.#commit(
       by,
+      collection,
+      id,
+      ["add", fields],
       (doc) => {
         const row = doc.getMap(ROW_ROOT + collection).setContainer(id, new LoroMap());
         for (const [name, value] of Object.entries(fields)) row.set(name, value as never);
@@ -363,7 +427,9 @@ export class AppDataDoc {
         row.set(AT, at);
       },
       admit,
+      mutation,
     );
+    if (replay?.row) return replay.row;
     this.#count(collection, id, fields);
     this.#emit({ collection, op: "put", id, origin: "local" });
     return { id, by, at, fields: { ...fields } };
@@ -376,10 +442,14 @@ export class AppDataDoc {
     patch: Record<string, unknown>,
     by: string,
     admit?: () => void,
+    mutation?: AppDataMutation,
   ): Promise<StoredRow | undefined> {
-    if (!(this.#root(collection).get(id) instanceof LoroMap)) return undefined;
-    await this.#commit(
+    if (!mutation && !(this.#root(collection).get(id) instanceof LoroMap)) return undefined;
+    const replay = await this.#commit(
       by,
+      collection,
+      id,
+      ["update", id, patch],
       (doc) => {
         const value = doc.getMap(ROW_ROOT + collection).get(id);
         if (!(value instanceof LoroMap)) return;
@@ -389,16 +459,35 @@ export class AppDataDoc {
         }
       },
       admit,
+      mutation,
     );
+    if (replay) return replay.row;
     const row = this.get(collection, id);
     if (row !== undefined) this.#count(collection, id, row.fields);
     this.#emit({ collection, op: "put", id, origin: "local" });
     return row;
   }
 
-  async remove(collection: string, id: string, by: string, admit?: () => void): Promise<boolean> {
-    if (this.#root(collection).get(id) === undefined) return false;
-    await this.#commit(by, (doc) => doc.getMap(ROW_ROOT + collection).delete(id), admit);
+  async remove(
+    collection: string,
+    id: string,
+    by: string,
+    admit?: () => void,
+    mutation?: AppDataMutation,
+  ): Promise<boolean> {
+    if (!mutation && this.#root(collection).get(id) === undefined) return false;
+    const replay = await this.#commit(
+      by,
+      collection,
+      id,
+      ["remove", id],
+      (doc) => {
+        doc.getMap(ROW_ROOT + collection).delete(id);
+      },
+      admit,
+      mutation,
+    );
+    if (replay) return true;
     this.#uncount(collection, id);
     this.#emit({ collection, op: "delete", id, origin: "local" });
     return true;
@@ -406,7 +495,7 @@ export class AppDataDoc {
 
   async dispose(): Promise<void> {
     this.#disposed = true;
-    if (this.doc instanceof ManagedAppDoc) this.doc.close();
+    this.doc.close();
     await this.#file.drained();
   }
 
@@ -428,21 +517,77 @@ export class AppDataDoc {
     return { id, by, at, fields };
   }
 
-  async #commit(by: string, edit: (doc: LoroDoc) => void, admit?: () => void): Promise<void> {
-    if (this.#disposed) throw new AppDataStoreError("not-mounted", "The app document is closed");
+  async #commit(
+    by: string,
+    collection: string,
+    id: string,
+    operation:
+      | ["add", Record<string, unknown>]
+      | ["update", string, Record<string, unknown>]
+      | ["remove", string],
+    edit: (doc: LoroDoc) => void,
+    admit?: () => void,
+    mutation?: AppDataMutation,
+  ): Promise<{ row: StoredRow | undefined } | undefined> {
     this.assertReady();
+    const request =
+      mutation?.requestId === undefined
+        ? undefined
+        : {
+            key: digest([this.docId, by, mutation.requestId]),
+            input: digest([collection, ...operation]),
+          };
+    let replay: { row: StoredRow | undefined } | undefined;
     let checking = false;
+    const authorize = () => {
+      checking = true;
+      mutation?.authorize();
+      checking = false;
+    };
     try {
-      await saveEdit(this.doc, this.#file, "app-data:" + by, (doc) => {
-        // The service must see the committed predecessor, even when several
-        // writes passed the door before the first file finished flushing.
-        checking = true;
-        admit?.();
-        checking = false;
-        edit(doc);
-      });
+      await this.doc.saveEdit(
+        this.#file,
+        `app-data:${by}`,
+        (doc) => {
+          // The queue serializes lookup, edit and receipt. A replay checks access
+          // but never reruns quotas, edits, sync notifications or row events.
+          const receipts = request && doc.getMap(APP_RECEIPTS);
+          if (request && receipts) {
+            const prior = receipts.get(request.key);
+            if (prior !== undefined) {
+              const match = typeof prior === "string" ? receiptPattern.exec(prior) : null;
+              if (!match?.[2]) throw new AppDataStoreError("reconcile", "Unreadable receipt");
+              if (match[1] !== request.input)
+                throw new AppDataStoreError("request-conflict", "Request id already used");
+              const row = this.get(collection, match[2]);
+              if (
+                operation[0] === "remove"
+                  ? row || match[3] !== "-"
+                  : !row || digest(row) !== match[3]
+              )
+                throw new AppDataStoreError("reconcile", "The committed result has changed");
+              replay = { row };
+              return false;
+            }
+          }
+          checking = true;
+          admit?.();
+          checking = false;
+          edit(doc);
+          if (request && receipts) {
+            const row = this.#read(collection, doc.getMap(ROW_ROOT + collection), id);
+            if (operation[0] !== "remove" && !row) throw new Error("Missing app write result");
+            const receipt = [request.input, id, row ? digest(row) : "-"].join(":");
+            if (!receiptPattern.test(receipt)) throw new Error("Invalid app write result");
+            receipts.set(request.key, receipt);
+          }
+          return true;
+        },
+        authorize,
+      );
+      return replay;
     } catch (error) {
-      if (checking) throw error;
+      if (checking || error instanceof AppDataStoreError) throw error;
       throw new AppDataStoreError(
         "storage",
         `the app's document could not be written: ${error instanceof Error ? error.message : String(error)}`,
@@ -466,7 +611,7 @@ export class AppDataDoc {
   /** A merge from another Mac: which rows it moved, counted and told (Loro delivers an import's events as it lands). */
   #onEvents(batch: LoroEventBatch): void {
     if (batch.by !== "import") return;
-    const local = this.doc instanceof ManagedAppDoc && this.doc.publishing;
+    const local = this.doc.publishing;
     const moved = new Set<string>();
     for (const event of batch.events) {
       const [root, rowId] = event.path;
@@ -652,7 +797,7 @@ export class AppDataStore extends EventEmitter {
 
   /** The app's document, begun (listed in the index, its file made) when the account holds none. Refuses past
    * APP_DATA_LIMITS.APPS, and while nothing is mounted. */
-  async open(appKey: string): Promise<AppDataDoc> {
+  async open(appKey: string, authorize?: () => void): Promise<AppDataDoc> {
     const keyHash = appDataKeyHash(appKey);
     const held = this.#docs.get(keyHash)?.doc;
     if (held !== undefined) {
@@ -678,6 +823,13 @@ export class AppDataStore extends EventEmitter {
           throw new AppDataStoreError("apps", `this account holds ${this.#maxApps} apps' data`);
         }
         const started = (this.#opts.now ?? Date.now)();
+        let checking = false;
+        const check = () => {
+          checking = true;
+          authorize?.();
+          checking = false;
+          return this.#index === index;
+        };
         try {
           if (this.#storage && this.#account !== null) {
             // An empty managed app still has a recoverable snapshot. Commit it
@@ -696,21 +848,26 @@ export class AppDataStore extends EventEmitter {
                 initial.import(bytes);
               });
               if (loaded === "none")
-                await file.transact(
-                  () => this.#index === index,
-                  () => ({
-                    bytes: initial.export({ mode: "snapshot" }),
-                    install: () => undefined,
-                  }),
-                );
+                await file.transact(check, () => ({
+                  bytes: initial.export({ mode: "snapshot" }),
+                  install: () => undefined,
+                }));
             } finally {
               initial.free();
             }
           }
-          await saveEdit(index.doc, index.file, "app-data:index", (doc) => {
-            doc.getMap(INDEX_APPS).set(keyHash, started);
-          });
+          await saveEdit(
+            index.doc,
+            index.file,
+            "app-data:index",
+            (doc) => {
+              doc.getMap(INDEX_APPS).set(keyHash, started);
+              return true;
+            },
+            check,
+          );
         } catch (error) {
+          if (checking) throw error;
           throw new AppDataStoreError(
             "storage",
             `the app data index could not be written: ${String(error)}`,

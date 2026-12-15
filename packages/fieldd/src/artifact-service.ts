@@ -152,6 +152,8 @@ export interface ArtifactServiceOptions {
    * (`ArtifactPublishedFacts.data`). Read when the serve's spec and its canonical config are built and NEVER stored in
    * the intent: its secret is per fieldd boot. Absent, or answering undefined: no route. */
   appRoute?: (artifactId: string) => ServeAppApi | undefined;
+  /** Synchronously retire the private credential and any open streams. */
+  rotateAppRoute?: (artifactId: string) => void;
   /** AP-2 (2026-12-04; the lead's ruling 1, R3) — each app's dealt icon (the dealt-icon service's `of`), joined into
    * this desktop's own catalog entries (`ArtifactCatalogEntry.icon`), and told when one moves. Absent: none. */
   icons?: {
@@ -340,6 +342,7 @@ export class ArtifactService {
   readonly #capturePreviewAvailable: () => boolean;
   readonly #otherReservedPorts: () => ReadonlySet<number>;
   readonly #appRoute: ArtifactServiceOptions["appRoute"];
+  readonly #rotateAppRoute: ArtifactServiceOptions["rotateAppRoute"];
   /** PB-3 — each app's route as this boot first answered it: the same for the whole boot, so a serve id never moves
    * within one (a door that closes at stop would otherwise answer none, and the id with it) */
   readonly #routes = new Map<string, ServeAppApi>();
@@ -420,6 +423,7 @@ export class ArtifactService {
       opts.capturePreviewAvailable ?? (() => opts.capturePreview !== undefined);
     this.#otherReservedPorts = opts.otherReservedPorts ?? (() => new Set<number>());
     this.#appRoute = opts.appRoute;
+    this.#rotateAppRoute = opts.rotateAppRoute;
     this.#icons = opts.icons;
     this.#registryDir = join(opts.dataDir, ...LAYOUT.REGISTRIES_DIR);
     this.#intentPath = join(this.#registryDir, ARTIFACT_INTENT_FILE);
@@ -553,10 +557,15 @@ export class ArtifactService {
         allow,
         updatedAt: this.#now(),
       });
-      this.#retireChangedConfig(current, next);
+      const rotate = this.#retireChangedConfig(
+        current,
+        next,
+        !isDeepStrictEqual(current.allow, next.allow),
+      );
       const entries = new Map(this.#entries);
       entries.set(next.artifactId, next);
       this.#commit(entries);
+      if (rotate) this.#rotate(current);
       if (params.source !== undefined) {
         this.#probes.set(next.artifactId, "pending");
         await this.#probeOne(next);
@@ -586,6 +595,7 @@ export class ArtifactService {
       const entries = new Map(this.#entries);
       entries.set(next.artifactId, next);
       this.#commit(entries);
+      this.#rotate(current);
       // IN-3 — the removal is durable now (the intent says absent): an installed copy of it may follow
       this.#tellRemoved(next.artifactId);
       await this.#reconcile();
@@ -693,12 +703,15 @@ export class ArtifactService {
           published: params.published,
           ...(existing?.public === true ? { public: true } : {}),
         });
-        if (existing !== undefined && !this.#pendingPublications.has(existing.artifactId))
-          this.#retireChangedConfig(existing, next);
+        const rotate =
+          existing !== undefined &&
+          !this.#pendingPublications.has(existing.artifactId) &&
+          this.#retireChangedConfig(existing, next, true);
         const entries = new Map(this.#entries);
         entries.set(next.artifactId, next);
         this.#managed?.check();
         this.#commit(entries);
+        if (rotate && existing) this.#rotate(existing);
         this.#pendingPublications.delete(next.artifactId);
       } finally {
         this.#claimedPorts.delete(listenPort);
@@ -1140,11 +1153,37 @@ export class ArtifactService {
     };
   }
 
-  #retireChangedConfig(current: LocalArtifactIntent, next: LocalArtifactIntent): void {
+  // The old id must be journaled with the old secret. Advance only after
+  // committing the intent, before awaiting a probe or a mesh operation.
+  #rotate(entry: LocalArtifactIntent) {
+    if (!this.#rotateAppRoute || !entry.published?.data) return;
+    this.#routes.delete(entry.artifactId);
+    this.#rotateAppRoute(entry.artifactId);
+  }
+
+  /** Caller has revoked the entire door epoch synchronously. Drain any
+   * stranded ids on the next serialized reconciliation, including relinks
+   * which occurred while a prior pass was waiting for the native floor. */
+  refreshAppRoutes() {
+    this.#routes.clear();
+    return this.#enqueue(async () => {
+      this.#strandedSwept = false;
+      await this.#reconcile();
+    });
+  }
+
+  #retireChangedConfig(
+    current: LocalArtifactIntent,
+    next: LocalArtifactIntent,
+    renew = false,
+  ): boolean {
     const previewDir = this.#previewDir(current.artifactId);
     const oldId = artifactServeId(current, previewDir, this.#routeOf(current));
     const nextId = artifactServeId(next, previewDir, this.#routeOf(next));
-    if (oldId !== nextId) next.retiringServeIds = appendRetiring(next.retiringServeIds, oldId);
+    const rotate = renew && !!this.#rotateAppRoute && current.published?.data === true;
+    if (rotate || oldId !== nextId)
+      next.retiringServeIds = appendRetiring(next.retiringServeIds, oldId);
+    return rotate;
   }
 
   async #allocatePort(artifactId: string): Promise<number> {

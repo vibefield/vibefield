@@ -1,13 +1,22 @@
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { copyFile, link, mkdir, open, rename, statfs, unlink, writeFile } from "node:fs/promises";
+import { copyFile, link, lstat, mkdir, open, rename, statfs, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { storageFor } from "./adapters";
 import { rekeyRestoredMarks } from "./marks";
-import { directory, exists } from "./migration-io";
+import { directory, exists, fingerprint } from "./migration-io";
 import { type Companions, verifyOwners } from "./owners";
 import { makePrivateRoot } from "./privacy";
-import { recoveryKey, seal, syncDirectory, unseal, writeChunk } from "./seal";
+import { bindingIdentity, destinationIdentity, fileIdentity, review } from "./review";
+import {
+  createRecoveryKey,
+  recoveryKey,
+  seal,
+  syncDirectory,
+  unlinkOwned,
+  unseal,
+  writeChunk,
+} from "./seal";
 import { maxManifest, type Snapshot, snapshot, validateSnapshot } from "./snapshot";
 import { assertUnmanagedDestination, inside, Vault } from "./storage";
 
@@ -15,9 +24,22 @@ function absolute(path: string) {
   if (!isAbsolute(path) || resolve(path) !== path || dirname(path) === path)
     throw new Error("Use absolute canonical file paths");
 }
-async function room(dir: string, bytes: number) {
+async function capacity(dir: string, bytes: number) {
   const disk = await statfs(dir, { bigint: true });
-  if (disk.bavail * disk.bsize < BigInt(bytes) + 64n * 1024n * 1024n)
+  const freeBytes = Number(disk.bavail * disk.bsize);
+  const requiredBytes = bytes + 64 * 1024 * 1024;
+  if (
+    disk.bsize <= 0n ||
+    disk.blocks <= 0n ||
+    !Number.isSafeInteger(requiredBytes) ||
+    !Number.isSafeInteger(freeBytes) ||
+    freeBytes < 0
+  )
+    throw new Error("Unknown recovery capacity");
+  return { freeBytes, requiredBytes, enoughSpace: freeBytes >= requiredBytes };
+}
+async function room(dir: string, bytes: number) {
+  if (!(await capacity(dir, bytes)).enoughSpace)
     throw new Error("Insufficient available space for recovery operation");
 }
 function summary(m: Snapshot) {
@@ -31,7 +53,62 @@ function summary(m: Snapshot) {
   };
 }
 
-export async function backup(
+async function inspectBackup(
+  profile: string,
+  vault: Vault,
+  path: string,
+  identity: string,
+  tools: Companions,
+  fresh: boolean,
+  expected?: string,
+) {
+  for (const item of [path, profile, identity]) absolute(item);
+  await directory(profile);
+  await directory(dirname(path));
+  for (const item of [identity, path]) {
+    if (inside(profile, item) || inside(vault.root, item))
+      throw new Error("Store the recovery file and key outside both profile and vault");
+    assertUnmanagedDestination(item);
+  }
+  if (await exists(path)) throw new Error("A backup already exists at that path");
+
+  if (inside(path, identity) || inside(identity, path))
+    throw new Error("Choose separate recovery files");
+  if (fresh && (await exists(identity))) throw new Error("Choose a new recovery key path");
+  const targets = [await destinationIdentity(path), await destinationIdentity(identity)];
+  const catalog = vault.catalog();
+  const owners = await verifyOwners(profile, vault.root, catalog, tools);
+  const { manifest, encode } = await snapshot(profile, vault, owners);
+
+  // A carrier without hard links needs room for both the verified partial
+  // and the final ciphertext. Include this in the desktop estimate.
+  const bytes = Math.ceil(manifest.bytes * 1.001) + maxManifest;
+  const plan = await capacity(dirname(path), fresh ? bytes * 2 : bytes);
+  if (fresh && !(await capacity(dirname(identity), 4096)).enoughSpace) plan.enoughSpace = false;
+  const confirmation = review(
+    "backup",
+    [
+      profile,
+      bindingIdentity(vault),
+      targets,
+      manifest.owners,
+      manifest.entries,
+      plan.requiredBytes,
+      plan.enoughSpace,
+    ],
+    expected,
+  );
+  return {
+    report: { ...plan, bytes: manifest.bytes, entries: manifest.entries.length, confirmation },
+    manifest,
+    encode,
+    catalog,
+    owners,
+    targets,
+  };
+}
+
+export async function planBackup(
   profile: string,
   vault: Vault,
   path: string,
@@ -40,28 +117,58 @@ export async function backup(
 ) {
   const release = vault.pin();
   try {
-    for (const item of [path, profile, identity]) absolute(item);
-    await directory(profile);
-    await directory(dirname(path));
-    for (const item of [identity, path]) {
-      if (inside(profile, item) || inside(vault.root, item))
-        throw new Error("Store the recovery file and key outside both profile and vault");
-      assertUnmanagedDestination(item);
+    return (await inspectBackup(profile, vault, path, identity, tools, true)).report;
+  } finally {
+    release();
+  }
+}
+
+export async function backup(
+  profile: string,
+  vault: Vault,
+  path: string,
+  identity: string,
+  tools: Companions,
+  expected?: string,
+) {
+  const release = vault.pin();
+  try {
+    const { report, manifest, encode, catalog, owners, targets } = await inspectBackup(
+      profile,
+      vault,
+      path,
+      identity,
+      tools,
+      expected !== undefined,
+      expected,
+    );
+    if (!report.enoughSpace) throw new Error("Insufficient available space for recovery operation");
+    async function checkTargets() {
+      if (
+        JSON.stringify(targets) !==
+        JSON.stringify([await destinationIdentity(path), await destinationIdentity(identity)])
+      )
+        throw new Error("Recovery destination changed");
     }
-    if (await exists(path)) throw new Error("A backup already exists at that path");
+    await checkTargets();
+    if (expected !== undefined) await createRecoveryKey(identity);
+    const keyStamp = JSON.stringify(await fileIdentity(identity));
     const key = await recoveryKey(identity);
-    const catalog = vault.catalog();
-    const owners = await verifyOwners(profile, vault.root, catalog, tools);
-    const { manifest, encode } = await snapshot(profile, vault, owners);
-    await room(dirname(path), Math.ceil(manifest.bytes * 1.001) + maxManifest);
+    await checkTargets();
     const temp = join(dirname(path), `.partial-${randomUUID()}`);
-    await seal(temp, key, encode());
+    const sealed = await seal(temp, key, encode());
     try {
       const verified = await readSnapshot(temp, identity);
       if (verified.snapshot !== manifest.id) throw new Error("Backup identity changed");
       if ((await verifyOwners(profile, vault.root, catalog, tools)).digest !== owners.digest)
         throw new Error("Vault changed before backup completed");
       vault.check();
+      await checkTargets();
+      if (
+        fingerprint(sealed) !== fingerprint(await lstat(temp, { bigint: true })) ||
+        keyStamp !== JSON.stringify(await fileIdentity(identity))
+      )
+        throw new Error("Recovery inputs changed");
       try {
         // An atomic create without replacing an existing verified archive.
         await link(temp, path);
@@ -86,13 +193,21 @@ export async function backup(
         } finally {
           await handle.close();
         }
-        if ((await readSnapshot(path, identity)).snapshot !== manifest.id)
-          throw new Error("Carrier copy failed verification");
       }
       await syncDirectory(dirname(path));
+      // Authenticate the public name as well as the partial, including
+      // volumes where link() was supported but its source was replaced.
+      if (
+        (await readSnapshot(path, identity)).snapshot !== manifest.id ||
+        keyStamp !== JSON.stringify(await fileIdentity(identity))
+      )
+        throw new Error("Carrier copy failed verification");
+      await checkTargets();
+      vault.check();
       return verified;
     } finally {
-      await unlink(temp);
+      await checkTargets();
+      await unlinkOwned(temp, sealed);
     }
   } finally {
     release();
@@ -127,13 +242,23 @@ class Reader {
 const record = async (path: string, body: unknown) =>
   writeFile(path, JSON.stringify(body) + "\n", { mode: 0o600, flag: "wx", flush: true });
 const create = async (path: string) => mkdir(path, { mode: 0o700 });
-async function prepare(dest: string, m: Snapshot) {
+async function restoreCapacity(dest: string, m: Snapshot) {
+  absolute(dest);
   if (m.platform !== process.platform)
     throw new Error("This owner set requires same-platform restore");
   await directory(dirname(dest));
   assertUnmanagedDestination(dest);
   if (await exists(dest)) throw new Error("Restore requires a fresh private destination");
-  await room(dirname(dest), m.bytes + m.entries.length * 8192);
+  const unit = Math.max(8192, (await statfs(dirname(dest))).bsize);
+  return capacity(
+    dirname(dest),
+    m.bytes + (m.entries.length + 16 * m.catalog.datasets.length) * unit,
+  );
+}
+
+async function prepare(dest: string, m: Snapshot) {
+  if (!(await restoreCapacity(dest, m)).enoughSpace)
+    throw new Error("Insufficient available space for recovery operation");
   await makePrivateRoot(dest);
   const profile = join(dest, "profile"),
     root = join(dest, "vault");
@@ -181,10 +306,14 @@ export async function readSnapshot(
   identity: string,
   dest?: string,
   tools: Companions = {},
+  preview?: { destination: string; confirmation?: string },
+  authenticated?: (manifest: Snapshot) => void,
 ) {
   absolute(path);
   absolute(identity);
   if (dest !== undefined) absolute(dest);
+  const inputs = () => Promise.all([fileIdentity(path), fileIdentity(identity)]);
+  const original = preview ? await inputs() : undefined;
   const stream = unseal(path, await recoveryKey(identity));
   const reader = new Reader(stream);
   try {
@@ -192,6 +321,28 @@ export async function readSnapshot(
     if (length > maxManifest || length < 2) throw new Error("Invalid manifest size");
     const m: Snapshot = JSON.parse((await reader.take(length)).toString("utf8"));
     validateSnapshot(m);
+    async function checkPreview() {
+      if (!preview) return;
+      if (
+        (dest && (!preview.confirmation || preview.destination !== dest)) ||
+        JSON.stringify(original) !== JSON.stringify(await inputs())
+      )
+        throw new Error("Recovery inputs changed");
+      const plan = await restoreCapacity(preview.destination, m);
+      const confirmation = review(
+        "restore",
+        [
+          original,
+          m,
+          await destinationIdentity(preview.destination),
+          plan.requiredBytes,
+          plan.enoughSpace,
+        ],
+        preview.confirmation,
+      );
+      return { ...plan, confirmation };
+    }
+    if (dest && preview) await checkPreview();
     const state = dest ? await prepare(dest, m) : undefined;
     for (const e of m.entries) {
       const target = dest ? join(dest, e.name) : undefined;
@@ -226,7 +377,10 @@ export async function readSnapshot(
       }
     }
     await reader.complete();
-    if (!state || !dest) return summary(m);
+    if (!state || !dest) {
+      authenticated?.(m);
+      return { ...summary(m), ...(await checkPreview()) };
+    }
     const { profile, root, dirs, pending, receipt } = state;
     await rekeyRestoredMarks(profile);
     const restored = await verifyOwners(profile, root, m.catalog, tools, m.owners.history);

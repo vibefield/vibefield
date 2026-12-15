@@ -170,7 +170,11 @@ export class FielddHandleCoordinator {
   /** WP12c (`build-wp12-updater.md` §10 S3/S4; the PM's ruling 13:40Z) — set just before an update stops the daemons:
    * after the daemon stop nothing may call `ensure()`, which SPAWNS (a pair under a possibly armed install), and the
    * auto-recovery below must not either. Released only by an abort that stopped nothing. */
-  private held = false;
+  private stopHeld = false;
+  private maintenanceHeld = false;
+  private get held() {
+    return this.stopHeld || this.maintenanceHeld;
+  }
   /** Item 212 (RV #29) — when each automatic attempt still inside the intensity window started. */
   private automaticAt: number[] = [];
   /** fieldd went away (a death) and no handle has come since: only then does a failed attempt arm the next. */
@@ -199,7 +203,7 @@ export class FielddHandleCoordinator {
     this.reprobeAfterMs = options.reprobeAfterMs ?? FIELDD_REPROBE_AFTER_MS;
     this.intensity = options.intensity ?? FIELDD_RECOVERY_INTENSITY;
     this.now = options.now ?? (() => Date.now());
-    this.held = options.heldAtBirth === true;
+    this.stopHeld = options.heldAtBirth === true;
     if (!Number.isSafeInteger(this.reprobeAfterMs) || this.reprobeAfterMs < 0) {
       throw new Error("fieldd reprobe deadline must be a nonnegative safe integer");
     }
@@ -249,7 +253,27 @@ export class FielddHandleCoordinator {
   /** WP12c, and AL-3 since 2026-10-27 — an update or a person's quit is about to stop the daemons: from now `ensure()`
    * refuses and a closed client recovers nothing. The current handle stays readable for the stop request itself. */
   holdForStop(): FielddHandle | null {
-    this.held = true;
+    this.stopHeld = true;
+    if (this.maintenanceHeld) return null;
+    return this.pauseStarts();
+  }
+
+  /** A quit/update can overlap an offline operation. Neither side may
+   * release the other's hold or start a replacement writer. */
+  holdForMaintenance(): (() => void) | null {
+    if (this.held || this.disposed) return null;
+    this.maintenanceHeld = true;
+    this.pauseStarts();
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.maintenanceHeld = false;
+      this.resumeStarts();
+    };
+  }
+
+  private pauseStarts(): FielddHandle | null {
     this.clearReprobeTimer();
     // RV #29: no spacing may fire after the hold, and whoever waited on it is told
     const spacing = this.takeSpacing();
@@ -263,7 +287,12 @@ export class FielddHandleCoordinator {
   /** WP12c / AL-3 — the update or the quit aborted BEFORE the stop (nothing stopped): recovery and `ensure()` work
    * again. RV #29: a recovery the hold paused goes on where it stood, its spacing armed again. */
   releaseHold(): void {
-    this.held = false;
+    this.stopHeld = false;
+    this.resumeStarts();
+  }
+
+  private resumeStarts(): void {
+    if (this.held || this.disposed) return;
     const paused = this.lost && this.current === null && this.inFlight === null;
     if (paused && this.spacing === null && this.state.kind !== "crash-loop") this.afterFailure();
     // RV #67: a silence (or an answer) the hold did not hear is said now

@@ -1,6 +1,6 @@
 # Local storage vaults
 
-**Pre-release. Use disposable profiles.** Storage reporting and HTTP cache review are available in Settings. Placement, moves, backup and private recovery use an offline CLI. Recovery stops before activation. The default installation keeps its existing layout. **Do not point a released desktop or an older daemon at a bound profile.** Earlier builds have no downgrade guard. Keep the profile and vault together, even when their volumes differ.
+**Pre-release. Use disposable profiles.** Storage reporting and HTTP cache review are available in Settings. A [development desktop with matching companions](storage-vaults-desktop.md) can place or move a vault, make an encrypted backup and restore a private copy. The offline CLI remains available for inspection and repair. Recovery stops before activation. The default installation keeps its existing layout. **Do not point a released desktop or an older daemon at a bound profile.** Earlier builds have no downgrade guard. Keep the profile and vault together, even when their volumes differ.
 
 Read the [implementation review and release criteria](storage-vaults-review.md) for the failure cases, test coverage and remaining work.
 
@@ -27,6 +27,14 @@ Open **Settings → Workspace → Storage**. The local desktop can request `stor
 - **Review History and Sparks** opens the owner controls. Review the individual enrolled profiles, generations and retired stores before clearing data. For a managed vault, the confirmation is valid only for the reviewed target, attachment and enrollment. If it expires, refresh and review the updated selection.
 - **Review HTTP cache** measures the current user's known persistent browser profiles opened during this shell session. The focused window confirms a short-lived, single-use preview. Electron clears the selected sessions' HTTP cache and measures again. Dormant profiles, cookies, login state, site storage and service-worker CacheStorage stay outside this action. The broader browser-cache category can therefore exceed what the preview can clear. Keep persistent browser profiles under Electron's user-data directory. Chromium can fail to persist sessions or create a disk cache outside that tree. A vault move leaves those profiles in place.
 - The visible main window checks `storage.capacity` at startup and about every five minutes. The check reads drive and attachment metadata only, without walking files or changing growth comparisons. At or below the smaller of 2 GiB and 5% free it offers **Review storage**. Dismissing the notice silences that episode until a healthy reading, within this session. It never clears files. A same-volume move does not free space on the device.
+
+### Desktop maintenance
+
+The [desktop coordinator](../packages/electron-shell/src/main/vault-maintenance.ts) owns the file pickers and native consent. The [worker](../packages/fieldd/src/vault/offline.ts) runs in a separate process before daemon startup. A renderer chooses a supported operation by name. The worker accepts only the fixed commands and argument counts for that operation. It emits fixed error categories on failure.
+
+First placement preserves the legacy sources. A move retains the previous vault. Backup creates a new key only after review and refuses both an existing key and an existing archive. Store that key separately. A private restore uses a new destination outside the active profile, including when the original drive is disconnected.
+
+The [review check](../packages/fieldd/src/vault/review.ts) binds the operation to source evidence, destination path and parent identity. A changed attachment, selected file or source state requires another preview. Usable space is checked again. The 15-minute window applies when submitting the decision. A long second verification pass may finish later. The token detects changes between processes. The native dialog and supervisor establish consent and the service stop. Previews do not confer general file access.
 
 ### Storage contract
 
@@ -56,17 +64,25 @@ Provision explicitly with `vault.session(kind, subject, true)`. Omit the last ar
 
 Acquire an area with `session.acquire(area, access)`. Read and write leases pin the attachment, including zero-byte operations. Check before work, after asynchronous steps and before publication. A write lease can reserve an estimated peak, extend before exceeding that amount, report cumulative materialized bytes and settle once the operation is known to be finished. Release each lease. Abandon an unresolved write to fence the attachment and retain the recorded capacity for recovery. The engine remains responsible for the durable commit.
 
-The [capacity journal](../packages/fieldd/src/vault/capacity.ts) coordinates participating profiles under one VibeField root. An injected standalone profile uses its own ledger. Each grant subtracts only unwritten growth from a fresh free-space measurement. The normal safety margin is the smaller of 1 GiB and 2% of the volume. Background work leaves another margin. A move reserves the target peak and 16 MiB for control updates. When the control drive is separate, those bounded updates can use its safety margin so a low system drive can still be evacuated. Concurrent ledger use can defer settlement while retaining the conservative charge.
+The [capacity journal](../packages/fieldd/src/vault/capacity.ts) coordinates participating profiles under one VibeField root. An injected standalone profile uses its own ledger. Each grant subtracts only unwritten growth from a fresh free-space measurement. The safety margin is 2% of the volume, rounded up to whole bytes, with a minimum of 16 MiB and a maximum of 1 GiB. Small APFS volumes can refuse even a 4 KiB write while still reporting several MiB free. Background work leaves another margin. A move reserves the target peak and 16 MiB for control updates. When the control drive is separate, those bounded updates can use its safety margin so a low system drive can still be evacuated. Concurrent ledger use can defer settlement while retaining the conservative charge.
 
 App snapshot writes, publication admission, managed moves and managed History participate. The [History supervisor](../packages/fieldd/src/rosettad-capacity.ts) passes `--capacity-stdio-v1`. The child requires a 64 MiB grant before opening its stores. Known writes request windows of at least 8 MiB. Requests carry a per-spawn sequence, byte count and expired grants. The parent checks the attachment before confirming, and the child rechecks retained directory handles. A lost parent, expired heartbeat or rejected request shuts down the managed child. An ordinary unbound launch retains its existing protocol.
 
-The standing grant provides headroom. It cannot enforce byte-accurate limits on SQLite journals, index builds or other independent writers. Separately configured roots cannot see each other's grants. These reservations coordinate work without preallocating space or setting a vault size cap. Treat operating system write failures as possible even during an admitted job.
+Managed serve and rebuild require the `@vf-capacity/2` request prefix. The supervisor refuses older writers before their first grant. Rosetta verifies its runtime SQLite version and source ID against the headers it built with. The supervisor also requires the tested 3.53.2 source ID at readiness. Updating this dependency requires a matching supervisor update and a fresh test run.
+
+Rosetta wraps the bundled SQLite VFS only in managed mode. It requests capacity before database, WAL, checkpoint, backup, search and temporary file writes. The startup grant still covers incidental metadata. This controls participating writers and does not bound unrelated filesystem activity or actual device allocation. Separately configured roots cannot see each other's grants. These reservations coordinate work without preallocating space or setting a vault size cap. Treat operating system write failures as possible even during an admitted job.
 
 ### Owner behavior
 
 - **History.** One coordinated root holds the existing independent Rosetta stores. Rosetta still resolves profile stores and the shared Sparks store, including generations and retired stores. Keep individual measurements and clear operations behind the History service. Grouping by directory alone would lose this distinction. The supervisor validates the database, export and scratch parents before spawning, passes `--scratch-root`, and requires the managed child's acknowledgment. Supervision covers startup and rebuild as well as a ready child. On attachment failure it withdraws the credential and requests shutdown. An unconfirmed exit blocks a replacement writer. Reconnection requires an explicit verified restart. Unbound launches retain the old arguments. History settings show drive pressure alongside the existing per-bulk controls. Captured pages use the same managed export and serving roots in fieldd and the Files worker. For a local open, Electron verifies an opaque attachment and file fingerprint before handing the URL to the browser. A managed profile cannot fall back to a previously exported legacy page.
 - **App records.** A managed account has its own dataset. Local edits and inbound peer records use the same write queue per document. Loro stages a fork and installs the exact change only after saving the snapshot. Forking adds memory overhead. A failed or incomplete peer record does not advance the advertised vector. If replacement is ambiguous, remount and verify before writing again. A missing current snapshot with an older recovery copy requires manual review. A listed app awaiting its first snapshot cannot serve or edit rows. Switching accounts withdraws grants and registered hosts before loading the replacement.
 - **Publications.** A dry run checks the folder, captures manifest policy and bounds file count and bytes. The Files worker validates them again. A single HTML page becomes `index.html`. URL-only pages stay in the registry. The v1 logical version is still derived from original paths, lengths and BLAKE3 hashes. A repeated publish can reuse a release. The registry changes in memory after its atomic save. Selection restores the original version's policy. Retire old versions after replacement serving succeeds.
+
+### Retrying an app record change
+
+The hosted library accepts a final `{ requestId }` on `add`, `update` and `remove`. A generated ID is available as `error.requestId` on a transport failure. Keep the ID and the original input together when retrying. A direct HTTP client should send the same `Idempotency-Key` header on every attempt.
+
+The [store](../packages/fieldd/src/app-data-store.ts) commits a compact receipt in the same Loro edit as the row. The same caller and input can recover the committed result without a second edit or duplicate events. A changed input conflicts. If another edit superseded the result, read current state and reconcile. A legacy request without a key can repeat. Two disconnected peers cannot use receipts they have not received. Receipts stay with the document and contribute to its size.
 
 ### Indexed publication and HTTP
 
@@ -77,6 +93,16 @@ Mille owns verified immutable stored bytes. The worker tries Brotli quality 5 on
 Managed Mille objects require checked directory and file identities at lookup, reuse and collection. Linux also checks mount identity. Windows uses native handles for identity and deletion. Inventory errors stop collection. VibeField still owns release assembly, retained references and the decision to retire a reader. Keep publication and collection offline from one another.
 
 ### Authorizing live routes
+
+Managed publishing pins the linked principal to the publication dataset in the signed local authority. The pin survives relocation and excludes a different login. Automatic enrollment requires no saved publication registry or release tree. Existing content without a pin requires an operator to stop this profile, verify its linked login and review the app, link and public-share counts. Use the matching Mille and Rosetta companions.
+
+```sh
+node vault.cjs plan-publisher "$PROFILE"
+# Proceed only if this login should serve the existing publications and shares.
+node vault.cjs confirm-publisher "$PROFILE" "$CONFIRMATION"
+```
+
+The confirmation covers the current link, registry, dataset identities and owner evidence. It cannot replace a previously pinned principal. The profile-local grant does not travel with a backup. On an account transition, fieldd invalidates issued route leases, withdraws the data door and closes its streams before mounting the next account. Republishing, switching versions, changing the audience and removing a data-enabled publication retire its private credential. Selecting the old version does not bring its old credential back.
 
 An index establishes which bytes to serve. A separate [route authority](../packages/fieldd/src/vault/route-lease.ts) decides whether a managed table can still serve them. On startup fieldd removes earlier managed listeners before declaring verified versions. Managed add and update requests use a `vaultV1` envelope that lacks the required top-level arguments of an older native companion. The floor checks that Truffle preserves the lease on every sibling route. Protocol 17 is required. Unbound legacy routes keep their existing request shape.
 
@@ -94,7 +120,7 @@ Use an isolated local filesystem with reliable hard links, file identity and ren
 
 | Repository | Branch | Tested revision |
 | --- | --- | --- |
-| Rosetta | `codex/vault-stores-windows` | `f6a7bbcfcc9254b913199445d890ad832250a09b` |
+| Rosetta | `codex/vault-stores-windows` | `126312bccf6b4c185a99b0899c659cf9800f4f62` |
 | Mille | `codex/vault-objects-windows` | `0a4698dd8318d8d4142a3d54e4f4fe76e1c1e329` |
 | Truffle | `codex/vault-encodings` | `ea99203167fd0ed605d0da39e94012d64e89d30a` |
 
@@ -218,6 +244,8 @@ node vault.cjs backup "$PROFILE" "$ARCHIVE" "$KEYFILE"
 node vault.cjs verify "$ARCHIVE" "$KEYFILE"
 ```
 
+The desktop preview budgets for a temporary file and a second encrypted copy on media without hard links. It makes this conservative estimate for all destinations. On a volume that supports hard links, only one archive payload is written. The final name and key are rechecked after publication. A failure after key creation can leave the new key. Preserve the files until you verify the outcome.
+
 The CLI verifies the closed owners, constructs a bounded manifest, streams the encrypted payload to a new temporary file, reads it back and rechecks the owners before publishing without overwriting another backup. A transport disk without hard links may need space for an additional verified copy. An interrupted operation can leave a partial file. Always verify the final archive on the destination medium.
 
 The v1 envelope uses [age v1](https://age-encryption.org/v1) via [age-encryption](https://github.com/FiloSottile/typage) with an X25519 recipient. A separate random 256-bit key authenticates the format header and ciphertext with HMAC-SHA-256 before decryption. The recovery file holds both secrets. Verification checks the envelope, structure and every file digest without extraction. It cannot establish account ownership, identify a replayed older backup or predict whether a new machine's owner adapters will accept the data. The active vault and extracted files still require local disk protection.
@@ -229,9 +257,14 @@ The archive includes durable dataset `data`, internal links, enrollment, validat
 ```sh
 node vault.cjs restore "$ARCHIVE" "$KEYFILE" "$FRESH_DEST"
 node vault.cjs status "$FRESH_DEST/profile"
+node vault.cjs review-recovery "$ARCHIVE" "$KEYFILE" "$FRESH_DEST"
+# Optional comparison when the original stopped profile is available
+node vault.cjs review-recovery "$ARCHIVE" "$KEYFILE" "$FRESH_DEST" "$PROFILE"
 ```
 
 Use a new private destination on the same OS family. The original machine is unnecessary. The CLI reconstructs `profile` and `vault`, restores internal hard links and read-only flags, creates empty derived/work directories, rebinds Rosetta receipts and verifies the resulting owners. It never grants executable bits from the archive. The verified private copy has redundant recovery markers. The daemon refuses to start it, including after an interrupted restore. Do not remove markers to activate it. Account authorization, newer deletion reconciliation, source mapping, consent and explicit re-publication remain separate steps before activation can ship.
+
+`review-recovery` authenticates the archive again and checks the private receipt, exact catalog, snapshot ID, private registry and owner digests after reopening. An unrelated profile is refused. `diverged` means the current local durable content or catalog differs. `matches-local-content` covers only local evidence. Neither result proves the absence of a later deletion on another computer. The command always reports `activationAllowed: false`.
 
 ### Development launch
 
@@ -250,6 +283,7 @@ pnpm exec vitest run --config vitest.vault.config.ts
 pnpm exec vitest run --maxWorkers=2 --minWorkers=1 --testTimeout=120000 --hookTimeout=120000 \
   test/vault-*.test.ts test/app-data-*.test.ts test/publish*.test.ts \
   test/artifact-service.test.ts test/share.test.ts test/rosettad-*.test.ts test/history-bulks-list.test.ts
+node scripts/vault-maintenance-smoke.mjs "$OUT"
 node scripts/vault-smoke.mjs "$OUT" "$MILLE" "$OUT/truffle-sidecar.test"
 # With the full companion bundle
 pnpm run vault:smoke-daemon "$OUT" "$MILLE"
@@ -265,10 +299,10 @@ The [portable workflow](../.github/workflows/vault-storage.yml) runs the bundled
 
 ## Remaining release gates
 
-1. **Desktop and lifecycle.** Finish the placement, offline migration and recovery UI and owner-approved cleanup of retained legacy copies. Verify the complete installed shell and the end-to-end cleanup UI on isolated profiles.
+1. **Desktop and lifecycle.** Qualify the development dialogs, add resumable progress and implement owner-approved cleanup of retained legacy copies. Verify the complete installed shell and the end-to-end cleanup UI on isolated profiles.
 2. **Device safety.** Qualify volume identity, native no-follow handles, reader and writer lifetimes, physical disconnect, crash recovery and resumable moves. Exercise real low-space, power-loss and drive-swap failures on APFS, ext4 and NTFS. Repeat on physically removable media. The Windows creation checks and simulated missing-volume startup do not cover unplugging an active writer or power loss.
 3. **Compatibility.** Publish compatible siblings and update production pins through the normal release process. Ship downgrade protection first. Exercise signed package upgrades, rollback and the live authenticated mesh.
 4. **Recovery activation.** Require owner approval, reconcile remote deletions and consent, and test on a replacement machine. Complete an independent review of the recovery format, key handling and destructive cleanup paths before inviting real data.
-5. **Owner contracts.** Complete retry-safe app writes, account-bound API credentials, native reader retirement and capacity checks for SQLite and worker growth. Verify Stop Sharing through profile storage failures and a restart.
+5. **Owner contracts.** Qualify concurrent multi-peer retries, long-lived receipt growth, account transitions over a live mesh, native reader retirement and capacity across independent workers. Verify Stop Sharing through profile storage failures and a restart.
 
 Plugin data is outside this scope.

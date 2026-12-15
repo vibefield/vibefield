@@ -17,6 +17,8 @@ type Mode =
   | "ok"
   | "no-ack"
   | "no-capacity"
+  | "no-sqlite"
+  | "wrong-sqlite"
   | "no-grant"
   | "unsupported"
   | "mismatch"
@@ -79,7 +81,7 @@ function fixture(mode: Mode = "ok", managed = true) {
     setImmediate(() => {
       if (mode === "startup") return;
       if (managed && mode !== "unsupported" && mode !== "no-grant")
-        stdout.write("@vf-capacity/1 1 67108864\n");
+        stdout.write("@vf-capacity/2 1 67108864\n");
       if (args[0] === "rebuild") {
         if (mode === "rebuilding" || mode === "stuck-rebuild") return;
         return exit(0);
@@ -103,6 +105,15 @@ function fixture(mode: Mode = "ok", managed = true) {
         origin: "http://127.0.0.1:11211",
         auth: { bearer: true, grants: true },
         ...(mode === "no-capacity" ? {} : { vault_capacity: 1 }),
+        ...(mode === "no-sqlite"
+          ? {}
+          : {
+              sqlite_version: "3.53.2",
+              sqlite_source_id:
+                mode === "wrong-sqlite"
+                  ? "unknown"
+                  : "2026-06-03 19:12:13 d6e03d8c777cfa2d35e3b60d8ec3e0187f3e9f99d8e2ee9cac695fd6fcdf1a24",
+            }),
         ...(mode === "no-ack" ? {} : { capture_scratch: 1 }),
       };
       stdout.write(`${JSON.stringify(ready)}\n`);
@@ -229,6 +240,8 @@ describe("managed History child storage", () => {
   it.each([
     "no-ack",
     "no-capacity",
+    "no-sqlite",
+    "wrong-sqlite",
     "no-grant",
     "unsupported",
     "detach",

@@ -240,6 +240,7 @@ function world(
     linked?: boolean;
     storage?: ReturnType<typeof import("../src/vault/adapters").storageFor>["publications"];
     appRoute?: (artifactId: string) => ServeAppApi | undefined;
+    rotateAppRoute?: (artifactId: string) => void;
     dataDir?: string;
     bridge?: Bridge;
   } = {},
@@ -253,6 +254,7 @@ function world(
     ...(options.storage ? { managedReleases: options.storage } : {}),
     bridge,
     ...(options.appRoute !== undefined ? { appRoute: options.appRoute } : {}),
+    ...(options.rotateAppRoute ? { rotateAppRoute: options.rotateAppRoute } : {}),
     linkedLogin: () => (options.linked === false ? null : LOGIN),
     maintenanceMs: false,
     probe: async () => true,
@@ -452,7 +454,8 @@ describe("PB-1 — publish keeps a version and serves it", () => {
     const w = world();
     const dist = write(join(w.root, "dist"), { "index.html": INDEX });
     const { id } = await w.publish.publish({ folder: dist, caller: agent() });
-    await w.artifacts.unpublish(id);
+    await w.artifacts.unpublish({ artifactId: id });
+    expect(w.artifacts.keptIntent(id)).toBeUndefined();
     const again = new PublishService({
       dataDir: w.dataDir,
       files: { keep: keepVersion },
@@ -527,6 +530,51 @@ describe("PB-3 — a published app carries its data route", () => {
       if (!existsSync(file) || !file.endsWith(".json")) continue;
       expect(readFileSync(file, "utf8"), file).not.toContain("boot-secret");
     }
+  });
+
+  it("retires data routes on version changes, rollback, audience change, relink and removal", async () => {
+    let generation = 0;
+    const w = world({
+      appRoute: (id) => route(String(generation))(id),
+      rotateAppRoute: () => {
+        generation++;
+      },
+    });
+    const project = write(join(w.root, "app"), {
+      "index.html": INDEX,
+      "vibefield.app.json": DATA_APP,
+    });
+    const { id } = await w.publish.publish({ folder: project, caller: agent() });
+    const seen = new Set<string>();
+    const check = () => {
+      const spec = w.bridge.desired.find((s) => s.name === "artifact:" + id)!;
+      expect(spec.appApi).toEqual(route(String(generation))(id));
+      expect(seen.has(spec.appApi!.pathSecret)).toBe(false);
+      seen.add(spec.appApi!.pathSecret);
+      expect(w.artifacts.allowsPublication(id, spec)).toBe(true);
+      return spec;
+    };
+    const original = check();
+    writeFileSync(join(project, "index.html"), INDEX + "<p>2</p>");
+    writeFileSync(
+      join(project, "vibefield.app.json"),
+      JSON.stringify({ ...JSON.parse(DATA_APP), id }),
+    );
+    await w.publish.publish({ folder: project, caller: agent() });
+    check();
+    await w.publish.show(id, 1);
+    check();
+    expect(w.artifacts.allowsPublication(id, original)).toBe(false);
+    await w.artifacts.update({ artifactId: id, allow: ["other@example.com"] });
+    check();
+    generation++;
+    await w.artifacts.refreshAppRoutes();
+    check();
+    const old = generation;
+    await w.publish.unpublish(id, agent());
+    expect(generation).toBe(old + 1);
+    expect(w.artifacts.keptIntent(id)).toBeUndefined();
+    expect(w.bridge.desired).toHaveLength(0);
   });
 
   it("a restart is a new serve: the previous boot's, still on the app's port, is removed before the new one", async () => {
