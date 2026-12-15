@@ -40,7 +40,10 @@ async function lines(profile: string) {
 
 /** Verify the entire chain without asking the live store to repair a record or
  * generate a replacement key. Only logical, ordered evidence is compared. */
-export async function marksDigest(profile: string) {
+export async function marksDigest(
+  profile: string,
+  observe?: (digest: string, tomb: boolean) => void,
+) {
   const rows = await lines(profile);
   if (!rows) return null;
   const keyPath = join(profile, ...LAYOUT.INDEX_MARKS_KEY_FILE);
@@ -54,7 +57,9 @@ export async function marksDigest(profile: string) {
   let prev = "";
   for (const { mac, line } of rows) {
     if (!signer.verifies({ prev, line }, mac)) throw invalid();
-    hash.update(canonicalJson(line)).update("\n");
+    const logical = canonicalJson(line);
+    hash.update(logical).update("\n");
+    observe?.(createHash("sha256").update(logical).digest("hex"), line["kind"] === "tomb");
     prev = mac;
   }
   return hash.digest("hex");

@@ -67,6 +67,24 @@ export async function runVault(args: string[], desktop = false) {
     (args.length === 4 || args.length === 5)
   )
     return reviewRecovery(profile, destination, native, tools(), extra);
+  if (
+    action === "review-peer-recovery" &&
+    args.length === 7 &&
+    destination &&
+    native &&
+    extra &&
+    args[5] &&
+    args[6]
+  ) {
+    const account = process.env["VF_RECOVERY_ACCOUNT"];
+    delete process.env["VF_RECOVERY_ACCOUNT"];
+    return reviewRecovery(profile, destination, native, tools(), {
+      archive: extra,
+      key: args[5],
+      dest: args[6],
+      ...(account ? { account } : {}),
+    });
+  }
   if (action === "recovery-key" && args.length === 2) return createRecoveryKey(profile);
   if (desktop && (action === "verify" || action === "restore")) {
     const active = process.env["VF_VAULT_ACTIVE_PROFILE"];
@@ -224,7 +242,7 @@ export async function runVault(args: string[], desktop = false) {
       }
     }
     throw new Error(
-      "Expected inventory, plan-migration, migrate, init, init-indexed, status, resume-install, recover-writer, reconcile-capacity, plan-move, move, list-moves, resume-move, cancel-move, plan-retire, retire, recovery-key, backup, verify, restore, plan-gc or gc with the documented arguments",
+      "Expected inventory, plan-migration, migrate, init, init-indexed, status, resume-install, recover-writer, reconcile-capacity, plan-move, move, list-moves, resume-move, cancel-move, plan-retire, retire, recovery-key, backup, verify, restore, review-recovery, review-peer-recovery, plan-gc or gc with the documented arguments",
     );
   } finally {
     vault.close();

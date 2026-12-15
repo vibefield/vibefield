@@ -1,8 +1,28 @@
 import { runVault } from "./offline";
 
-runVault(process.argv.slice(2))
+// Recovery can fail inside a JSON parser or a filesystem call. Either
+// diagnostic can contain private data or the location of a recovery key.
+const privateCommands = new Set([
+  "recovery-key",
+  "plan-backup",
+  "backup",
+  "verify",
+  "restore",
+  "review-recovery",
+  "review-peer-recovery",
+]);
+const args = process.argv.slice(2);
+runVault(args)
   .then((value) => process.stdout.write(`${JSON.stringify(value, null, 2)}\n`))
   .catch((error) => {
-    process.stderr.write(`${error instanceof Error ? error.message : "Vault operation failed"}\n`);
+    if (privateCommands.has(args[0] ?? "")) {
+      process.stderr.write(
+        "Private vault operation failed. Check the inputs and storage access.\n",
+      );
+    } else {
+      process.stderr.write(
+        `${error instanceof Error ? error.message : "Vault operation failed"}\n`,
+      );
+    }
     process.exitCode = 1;
   });

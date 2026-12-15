@@ -33,6 +33,27 @@ try {
   const reviewed = run("review-recovery", archive, key, restored, profile);
   assert.equal(reviewed.sourceState, "matches-local-content");
   assert.equal(reviewed.activationAllowed, false);
+  const second = join(home, "reference.vfbackup");
+  const reference = join(home, "reference");
+  run("backup", profile, second, key);
+  run("restore", second, key, reference);
+  const peer = run("review-peer-recovery", archive, key, restored, second, key, reference);
+  assert.equal(peer.comparison.kind, "same-vault-backup");
+  assert.equal(peer.activationAllowed, false);
+  const missing = join(home, "private-key-must-not-leak.key");
+  for (const args of [
+    ["review-recovery", archive, missing, restored],
+    ["review-peer-recovery", archive, key, restored, second, missing, reference],
+  ]) {
+    assert.throws(
+      () => execFileSync(process.execPath, [cli, ...args], { stdio: "pipe", timeout: 60000 }),
+      (error) =>
+        error.status === 1 &&
+        !error.stdout.length &&
+        error.stderr.toString().trim() ===
+          "Private vault operation failed. Check the inputs and storage access.",
+    );
+  }
   mkdirSync(join(profile, "fieldd"), { recursive: true });
   const link = join(profile, "fieldd", "link.json");
   const login = (value) => writeFileSync(link, JSON.stringify({ login: value }));

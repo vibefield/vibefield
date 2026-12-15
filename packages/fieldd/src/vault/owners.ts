@@ -11,7 +11,7 @@ import {
 import { setMilleNativePath } from "../workspace/host/native-path";
 import { openPublicationDrive } from "../workspace/host/publication-objects";
 import { marksDigest } from "./marks";
-import { verifyAppData } from "./migration-app-data";
+import { type AppSnapshotObserver, verifyAppData } from "./migration-app-data";
 import { inspect } from "./migration-history";
 import { directory, entries, exists, optionalJson, readSafe, sha256 } from "./migration-io";
 import { verifyReleases } from "./migration-publish";
@@ -26,7 +26,13 @@ export type Companions = { mille?: string; rosettad?: string };
 export type HistoryProof = { digest: string; contentDigest: string };
 export const registryPath = [...LAYOUT.REGISTRIES_DIR, PUBLISHED_APP_REGISTRY_FILE];
 /** The source retains its enrollment. Only the copied receipts can be rebound. */
-async function history(profile: string, data: string, bin?: string, source?: HistoryProof) {
+async function history(
+  profile: string,
+  data: string,
+  bin?: string,
+  source?: HistoryProof,
+  observe?: RecoveryObserver,
+) {
   const enrollment = join(profile, ...LAYOUT.INDEX_ENROLLMENT_FILE);
   const enrolled = await exists(enrollment);
   const contents = await entries(data);
@@ -39,6 +45,7 @@ async function history(profile: string, data: string, bin?: string, source?: His
     (source && result.contentDigest !== source.contentDigest)
   )
     throw new Error("Incomplete or inconsistent History snapshot");
+  observe?.stores(result.stores);
   return { digest: String(result.digest), contentDigest: String(result.contentDigest) };
 }
 
@@ -73,12 +80,23 @@ export async function privateRegistry(profile: string) {
   return Buffer.from(JSON.stringify({ v: 1, apps: records, links: pages, shares: [] }));
 }
 
+/** Ephemeral facts for offline recovery only. Never include these in the
+ * archive or trust them until the complete owner verification succeeds. */
+export type RecoveryObserver = {
+  application: (subject: string, data: string) => AppSnapshotObserver;
+  publication: (registry: Buffer | undefined) => void;
+  mark: (digest: string, tomb: boolean) => void;
+  stores: (rows: unknown[]) => void;
+  enrollment: (digest: string | null) => void;
+};
+
 export async function verifyOwners(
   profile: string,
   root: string,
   catalog: Catalog,
   tools: Companions,
   prior?: HistoryProof | null,
+  observe?: RecoveryObserver,
 ) {
   const reports = [];
   let proof: HistoryProof | null = null;
@@ -92,12 +110,16 @@ export async function verifyOwners(
     const data = join(root, "datasets", d.id, "data");
     switch (d.kind) {
       case "history": {
-        proof = await history(profile, data, tools.rosettad, prior ?? undefined);
+        proof = await history(profile, data, tools.rosettad, prior ?? undefined, observe);
         reports.push({ id: d.id, kind: d.kind, content: proof?.contentDigest ?? null });
         break;
       }
       case "app-data":
-        reports.push({ id: d.id, kind: d.kind, ...(await verifyAppData(data)) });
+        reports.push({
+          id: d.id,
+          kind: d.kind,
+          ...(await verifyAppData(data, undefined, observe?.application(d.subject, data))),
+        });
         break;
       case "publications": {
         const releases = join(data, "releases");
@@ -106,6 +128,7 @@ export async function verifyOwners(
           throw new Error("Unrecognized or missing publication storage");
         for (const dir of expected) await directory(join(data, dir));
         const registry = await privateRegistry(profile);
+        observe?.publication(registry);
         let versions = 0;
         if (catalog.indexed) {
           if (!tools.mille || !isAbsolute(tools.mille))
@@ -134,10 +157,11 @@ export async function verifyOwners(
     }
   }
   const enrollment = join(profile, ...LAYOUT.INDEX_ENROLLMENT_FILE);
-  const evidence = [
-    (await exists(enrollment)) ? sha256(await readSafe(enrollment, 16 * 1024 * 1024)) : null,
-    await marksDigest(profile),
-  ];
+  const enrollmentDigest = (await exists(enrollment))
+    ? sha256(await readSafe(enrollment, 16 * 1024 * 1024))
+    : null;
+  observe?.enrollment(enrollmentDigest);
+  const evidence = [enrollmentDigest, await marksDigest(profile, observe?.mark)];
   return { digest: sha256(JSON.stringify([reports, evidence])), history: proof };
 }
 

@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { blake3 } from "@noble/hashes/blake3.js";
 import { LAYOUT, PUBLISHED_APP_REGISTRY_FILE } from "@vibefield/contracts";
+import { LoroDoc } from "loro-crdt";
 import { afterEach, expect, it } from "vitest";
 import { AppDataStore } from "../src/app-data-store";
 import { RecordSigner } from "../src/signed-record";
@@ -25,7 +26,9 @@ import { initializeStorage, storageFor } from "../src/vault/adapters";
 import { backup, readSnapshot } from "../src/vault/backup";
 import { assertNoDaemons, enterDaemon } from "../src/vault/maintenance";
 import { marksDigest } from "../src/vault/marks";
+import { sha256 } from "../src/vault/migration-io";
 import { moveVerified, verifyOwners } from "../src/vault/owners";
+import { RecoveryApps } from "../src/vault/recovery-apps";
 import { reviewRecovery } from "../src/vault/recovery-review";
 import { retirement } from "../src/vault/retirement";
 import { createRecoveryKey, recoveryKey, seal } from "../src/vault/seal";
@@ -212,6 +215,19 @@ it("streams a multi-chunk payload, preserving link identity and read-only status
   expect(readFileSync(file).equals(body)).toBe(true);
   expect(statSync(file).nlink).toBe(2);
   expect(statSync(file).mode & 0o222).toBe(0);
+  recovered.close();
+  writeFileSync(
+    join(profile, ...LAYOUT.REGISTRIES_DIR, PUBLISHED_APP_REGISTRY_FILE),
+    JSON.stringify({ v: 1, apps: [] }),
+  );
+  rmSync(join(data, "releases", artifactId), { recursive: true, force: true });
+  vault.close();
+  const changes = await reviewRecovery(out, key, dest, {}, profile);
+  expect(changes).toMatchObject({
+    inventory: { publications: { artifacts: 1, versions: 1 } },
+    comparison: { publications: { artifactsOnlyInBackup: 1, versionsOnlyInBackup: 1 } },
+  });
+  expect(() => Vault.assertRunnable(join(dest, "profile"))).toThrow(/private/);
 }, 120000);
 
 it("rejects wrong keys, ciphertext tampering, truncation, and overwrites without extracting", async () => {
@@ -350,6 +366,12 @@ it.skipIf(!real)(
     expect(final.contentDigest).toEqual(source.contentDigest);
     expect(final.stores).toHaveLength(source.stores.length);
     expect(final.receipts).toBeGreaterThan(0);
+    restored.close();
+    const report = await reviewRecovery(out, key, dest, { rosettad });
+    expect(report).toMatchObject({
+      inventory: { history: { stores: source.stores.length, enrollmentPresent: true } },
+      activationAllowed: false,
+    });
   },
   120000,
 );
@@ -372,6 +394,43 @@ it("rekeys a verified History chain without transferring the local signing key",
   expect(readFileSync(join(recovered, ...LAYOUT.INDEX_MARKS_KEY_FILE), "utf8")).not.toBe(
     seed.toString("hex"),
   );
+  const tomb = {
+    seq: 2,
+    v: 1,
+    at: line.at,
+    kind: "tomb",
+    agent: "claude-code",
+    session: "22222222-0000-0000-0000-123456789abc",
+    bulk: "ran:claude-code",
+    store: "cleared",
+  };
+  const next = signer.sign({ prev: mac, line: tomb });
+  writeFileSync(
+    marks,
+    JSON.stringify({ ...line, mac }) + "\n" + JSON.stringify({ ...tomb, mac: next }) + "\n",
+  );
+  const reference = { archive: out + ".new", key, dest: dest + ".new" };
+  await backup(profile, vault, reference.archive, key, {});
+  await readSnapshot(reference.archive, key, reference.dest);
+  const report = await reviewRecovery(out, key, dest, {}, reference);
+  expect(report).toMatchObject({
+    comparison: {
+      kind: "same-vault-backup",
+      history: { marks: "reference-extends", additionalTombstones: 1 },
+    },
+    activationAllowed: false,
+  });
+  expect(JSON.stringify(report)).not.toContain(tomb.session);
+  const reversed = await reviewRecovery(
+    reference.archive,
+    key,
+    reference.dest,
+    {},
+    { archive: out, key, dest },
+  );
+  expect(reversed.comparison).toMatchObject({
+    history: { marks: "backup-extends", additionalTombstones: null },
+  });
   writeFileSync(marks, JSON.stringify({ ...line, mac: "0".repeat(64) }) + "\n");
   await expect(backup(profile, vault, out + "2", key, {})).rejects.toThrow("History marks");
 });
@@ -503,4 +562,161 @@ it("flags local divergence after recovery without silently authorizing activatio
     JSON.stringify({ ...JSON.parse(readFileSync(receipt, "utf8")), phase: "incomplete" }),
   );
   await expect(reviewRecovery(out, key, dest, {})).rejects.toThrow(/incomplete/);
+});
+
+const account = "login:example@example.invalid";
+const rowId = "01JDQ8W3Z5K9V2M4N6P8R0T2X4";
+async function appFixture({ profile, vault }: Awaited<ReturnType<typeof fixture>>) {
+  const store = new AppDataStore({
+    dataDir: profile,
+    storage: storageFor(vault).appData,
+    register: () => () => {},
+  });
+  await store.mount(account);
+  const app = await store.open("trip");
+  return { store, app };
+}
+async function addTrip(input: Awaited<ReturnType<typeof fixture>>, id = rowId) {
+  const { store, app } = await appFixture(input);
+  await app.add("trips", id, { city: "Osaka" }, "alice", "2026-12-03T23:40:11.204Z");
+  await store.dispose();
+}
+async function removeTrip(input: Awaited<ReturnType<typeof fixture>>) {
+  const { store, app } = await appFixture(input);
+  expect(await app.remove("trips", rowId, "alice")).toBe(true);
+  await store.dispose();
+}
+async function save(input: Awaited<ReturnType<typeof fixture>>) {
+  const { profile, vault, out, key, dest } = input;
+  await backup(profile, vault, out, key, {});
+  await readSnapshot(out, key, dest);
+  return { archive: out, key, dest };
+}
+
+it("detects Loro deletions from the stopped source and leaves the restored private data untouched", async () => {
+  const input = await fixture();
+  const { profile, vault, out, key, dest } = input;
+  await addTrip(input);
+  await save(input);
+  await removeTrip(input);
+  vault.close();
+  const report = await reviewRecovery(out, key, dest, {}, profile);
+  expect(report).toMatchObject({
+    sourceState: "diverged",
+    inventory: { appData: { accounts: 1, documents: 1, rows: 1 } },
+    comparison: {
+      appData: {
+        referenceAhead: 1,
+        rowsAbsentFromReference: 1,
+        rowsRemovedByMerge: 1,
+        rowsReintroducedByMerge: 0,
+      },
+    },
+    activationAllowed: false,
+    peerDeletions: "unverified",
+  });
+  expect((await reviewRecovery(out, key, dest, {})).inventory).toEqual(report.inventory);
+  expect(() => Vault.assertRunnable(join(dest, "profile"))).toThrow(/private/);
+  const unexpected = join(dest, "profile", "private-token");
+  writeFileSync(unexpected, "not allowed");
+  await expect(reviewRecovery(out, key, dest, {})).rejects.toThrow(/private/);
+  expect(readFileSync(unexpected, "utf8")).toBe("not allowed");
+}, 120000);
+
+it("compares concurrent peer changes only for matching linked accounts with independent private evidence", async () => {
+  const a = await fixture(),
+    b = await fixture();
+  await addTrip(a);
+  cpSync(
+    a.vault.dataset("app-data", account).data,
+    b.vault.dataset("app-data", account, true).data,
+    { recursive: true },
+  );
+  await addTrip(a, "01JDQ8W3Z5K9V2M4N6P8R0T2X5");
+  await removeTrip(b);
+  const local = await save(a),
+    peer = await save(b);
+  a.vault.close();
+  b.vault.close();
+  const review = (reference: typeof peer & { account?: string }) =>
+    reviewRecovery(a.out, a.key, a.dest, {}, reference);
+  await expect(review(local)).rejects.toThrow(/independent snapshot/);
+  await expect(review(peer)).rejects.toThrow(/linked account/);
+  await expect(review({ ...peer, account: "login:wrong" })).rejects.toThrow(/not present/);
+  const report = await review({ ...peer, account });
+  expect(report).toMatchObject({
+    sourceState: "not-compared",
+    comparison: {
+      kind: "peer-account",
+      appData: {
+        matchingAccounts: 1,
+        concurrent: 1,
+        rowsAbsentFromReference: 2,
+        rowsRemovedByMerge: 1,
+        rowsReintroducedByMerge: 1,
+        rowsRemovedFromBackupByMerge: 1,
+        rowsRemovedFromReferenceByMerge: 0,
+        rowsReintroducedIntoBackupByMerge: 0,
+        rowsReintroducedIntoReferenceByMerge: 1,
+      },
+      history: null,
+      publications: null,
+    },
+    activationAllowed: false,
+    peerDeletions: "unverified",
+  });
+  const reversed = await reviewRecovery(b.out, b.key, b.dest, {}, { ...local, account });
+  expect(reversed).toMatchObject({
+    comparison: {
+      kind: "peer-account",
+      appData: {
+        concurrent: 1,
+        rowsMissingFromBackup: 2,
+        rowsRemovedByMerge: 1,
+        rowsReintroducedByMerge: 1,
+        rowsRemovedFromBackupByMerge: 0,
+        rowsRemovedFromReferenceByMerge: 1,
+        rowsReintroducedIntoBackupByMerge: 1,
+        rowsReintroducedIntoReferenceByMerge: 0,
+      },
+    },
+    activationAllowed: false,
+  });
+  const text = JSON.stringify([report, reversed]);
+  for (const detail of [rowId, account, "Osaka"]) expect(text).not.toContain(detail);
+  expect(() => Vault.assertRunnable(join(a.dest, "profile"))).toThrow(/private/);
+  expect(() => Vault.assertRunnable(join(b.dest, "profile"))).toThrow(/private/);
+  await expect(review({ ...peer, account, key: local.key })).rejects.toThrow(/authentication/);
+}, 120000);
+
+it("distinguishes equal Loro frontiers and visible rows from identical snapshots", async () => {
+  function evidence(deleted: string) {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "vf-recovery-vector-")));
+    homes.push(root);
+    const apps = new RecoveryApps();
+    const doc = new LoroDoc();
+    try {
+      doc.setPeerId("123");
+      const map = doc.getMap("apps");
+      map.set(deleted, 1);
+      doc.commit();
+      map.delete(deleted);
+      doc.commit();
+      const bytes = Buffer.from(doc.export({ mode: "snapshot" }));
+      writeFileSync(join(root, "index.loro"), bytes);
+      apps.collect("account", root)("index", "index", sha256(bytes), 0);
+      return apps;
+    } finally {
+      doc.free();
+    }
+  }
+  const backup = evidence("a".repeat(64));
+  expect(await backup.compare(backup)).toMatchObject({
+    equal: 1,
+    matchingFrontierDifferentSnapshot: 0,
+  });
+  expect(await backup.compare(evidence("b".repeat(64)))).toMatchObject({
+    equal: 0,
+    matchingFrontierDifferentSnapshot: 1,
+  });
 });

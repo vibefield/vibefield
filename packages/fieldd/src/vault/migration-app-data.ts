@@ -67,7 +67,13 @@ function inspect(bytes: Buffer): Snapshot {
 
 type Family = { id: string; files: string[]; snapshot: Snapshot; digest: string };
 /** Private import only, with no host registration, synchronization or repair. */
-async function families(root: string): Promise<Family[]> {
+export type AppSnapshotObserver = (
+  id: string,
+  kind: "index" | "app",
+  digest: string,
+  rows: number,
+) => void;
+async function families(root: string, observe?: AppSnapshotObserver): Promise<Family[]> {
   const names = await entries(root);
   const groups = new Map<string, string[]>();
   for (const name of names) {
@@ -86,10 +92,12 @@ async function families(root: string): Promise<Family[]> {
     let snapshot: Snapshot | undefined;
     for (const name of files) {
       const bytes = await readSafe(join(root, name), 256 * 1024 * 1024);
-      hash.update(JSON.stringify([name, sha256(bytes)]));
+      const digest = sha256(bytes);
+      hash.update(JSON.stringify([name, digest]));
       // Torn evidence is copied and hashed, never opened as the live document.
       if (name.includes(".torn-")) continue;
       const current = inspect(bytes);
+      if (name === id + ".loro") observe?.(id, current.kind, digest, current.rows);
       if (snapshot && snapshot.kind !== current.kind)
         throw new Error("App-data recovery type mismatch");
       snapshot ??= current; // The current file sorts before its recovery siblings.
@@ -112,9 +120,9 @@ function expectedDocs(index: Family, account: string) {
   return new Set(index.snapshot.keys.map((hash) => appDataDocId("app", account, hash)));
 }
 
-export async function verifyAppData(root: string, account?: string) {
+export async function verifyAppData(root: string, account?: string, observe?: AppSnapshotObserver) {
   await directory(root);
-  const group = await families(root);
+  const group = await families(root, observe);
   if (group.length === 0) return report(group);
   const indexes = group.filter((row) => row.snapshot.kind === "index");
   const index = indexes[0];
