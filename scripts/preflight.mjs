@@ -172,6 +172,7 @@ const PIN_EXPECTATIONS = [
   // The desktop EL8 to 0.7.30 (2026-11-26) brings live route replacement and public Funnel serving.
   // 0.7.30 → 0.7.31 on 2026-11-30: the crate and the five npm sidecars move together (protocol 15 stands; five
   // fixes to the serve engine, #277 to #282); the Swift row stays 0.7.29, which ghosttea 0.16.3 declares.
+  // Truffle 0.8.0 supplies vault-aware leases and indexed routes on desktop. Ghosttea 0.16.3 requires Swift 0.7.29.
   // The Swift row stands aside while the dev overlay links truffle and renders it nil (RD-3).
   // Cargo.toml's closure note carries every event and every place they touched.
   {
@@ -261,16 +262,17 @@ const PIN_EXPECTATIONS = [
   // 0.1.13 since 2026-12-04 (v0.1.13 = a9f256ac, rosetta PR #71: the publish's icon word, projection schema 31), its
   // rosettad built from the same revision. The kit's row below moved in its own EL8 the same day (0.1.13 changes no
   // Swift path; the three name one revision).
+  // Rosetta 0.1.14 (3e9677292) keeps both npm packages, Swift and the managed daemon on one release.
   {
     file: "pnpm-workspace.yaml",
-    re: /"@vibefield\/rosetta-protocol":\s*0\.1\.13\s*$/m,
-    label: '"@vibefield/rosetta-protocol": 0.1.13',
+    re: /"@vibefield\/rosetta-protocol":\s*0\.1\.14\s*$/m,
+    label: '"@vibefield/rosetta-protocol": 0.1.14',
     package: "@vibefield/rosetta-protocol",
   },
   {
     file: "pnpm-workspace.yaml",
-    re: /"@vibefield\/rosetta-room":\s*0\.1\.13\s*$/m,
-    label: '"@vibefield/rosetta-room": 0.1.13',
+    re: /"@vibefield\/rosetta-room":\s*0\.1\.14\s*$/m,
+    label: '"@vibefield/rosetta-room": 0.1.14',
     package: "@vibefield/rosetta-room",
   },
   // The kit pins release.swift independently (DECISIONS RD). The dev overlay renders it nil.

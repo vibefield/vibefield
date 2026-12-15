@@ -35,7 +35,7 @@
         "link": "apps/ios/VibeFieldKit/.window/rosetta"
       },
       "release": {
-        "npm": "0.1.13",
+        "npm": "0.1.14",
         "swift": "0.1.14"
       }
     },

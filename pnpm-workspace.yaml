@@ -426,8 +426,9 @@ overrides:
   # rebuilt from its ledger at the first start (fieldd's rosettad supervisor runs the rebuild; a record of stores
   # rebuilds each store itself). Protocol 30 does not move, and nothing of the Swift client moves; the kit's
   # `rosettaRelease` is 0.1.13 since its own EL8 the same day, so the three planes name one revision.
-  "@vibefield/rosetta-protocol": 0.1.13
-  "@vibefield/rosetta-room": 0.1.13
+  # Rosetta 0.1.14 (3e9677292) keeps both npm packages, the Swift client and rosettad on one release.
+  "@vibefield/rosetta-protocol": 0.1.14
+  "@vibefield/rosetta-room": 0.1.14
   # puppeteer — EXACT registry pins since 2026-10-26 (RD-5's exit for its npm
   # plane; packages ask for "*"). 0.2.3 was published from the tag v0.2.3
   # (ee785ec1, the commit npm's SLSA provenance names for every package) under
@@ -586,6 +587,7 @@ overrides:
   # `release.npm`), preflight's PIN_EXPECTATIONS, the lock's sha, and
   # minimumReleaseAgeExclude for a version published this week. (Corrected
   # 2026-10-07: this comment still called the FS-1b rows an exact registry pin.)
+  # Mille 0.3.7 (2f1ab7b73) includes managed publication storage in all eight native packages.
   "@vibecook/mille": 0.3.7
   "@vibecook/mille-ui": 0.3.7
   # ---- SIBLING MODE (AR-0, 2026-09-12) --------------------------------------
@@ -651,6 +653,9 @@ catalog:
 verifyDepsBeforeRun: prompt
 minimumReleaseAgeStrict: true
 minimumReleaseAgeExclude:
+  # rosetta 0.1.14 (3e9677292) reviewed for the vault release.
+  - '@vibefield/rosetta-protocol@0.1.14'
+  - '@vibefield/rosetta-room@0.1.14'
   # mille 0.3.7 (2f1ab7b73) reviewed for the vault release.
   - '@vibecook/mille@0.3.7'
   - '@vibecook/mille-darwin-arm64@0.3.7'
