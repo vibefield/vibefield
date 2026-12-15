@@ -155,8 +155,10 @@ describe("the happy path", () => {
     await first;
     const pid = pidOf();
     if (pid !== undefined) await waitDead(pid);
-    // the exit event races the settle by design — wait for it
-    await new Promise<void>((resolve) => setTimeout(resolve, 50));
+    // The process may disappear before Node delivers close for its pipes.
+    await vi.waitFor(() => expect(lifecycle()).toContain("screenshot.helper.exited"), {
+      timeout: 3_000,
+    });
     expect(t.busy).toBe(false);
     expect((await t.capture()).status).toBe("ok");
   });
@@ -178,7 +180,10 @@ describe("one capture at a time", () => {
     const pid = pidOf();
     expect(pid).toBeDefined();
     expect(await waitDead(pid!)).toBe(true);
-    await new Promise<void>((resolve) => setTimeout(resolve, 50));
+    // The process may disappear before Node delivers close for its pipes.
+    await vi.waitFor(() => expect(lifecycle()).toContain("screenshot.helper.exited"), {
+      timeout: 3_000,
+    });
     expect(t.busy).toBe(false);
     expect(lifecycle()).toContain("screenshot.helper.killed");
   });
@@ -295,13 +300,11 @@ describe("the still ring (SNAP-D4)", () => {
       paths.push(result.path);
       const pid = pidOf();
       if (pid !== undefined) await waitDead(pid);
-      await new Promise<void>((resolve) => setTimeout(resolve, 30));
+      await vi.waitFor(() => expect(t.busy).toBe(false), { timeout: 3_000 });
       events.length = 0;
     }
-    // unlink is asynchronous and best-effort; give it a moment
-    await new Promise<void>((resolve) => setTimeout(resolve, 100));
     expect(t.retainedStills).toEqual(paths.slice(1));
-    expect(existsSync(paths[0]!)).toBe(false);
+    await vi.waitFor(() => expect(existsSync(paths[0]!)).toBe(false), { timeout: 3_000 });
     expect(existsSync(paths[1]!)).toBe(true);
     expect(existsSync(paths[2]!)).toBe(true);
   });
@@ -317,10 +320,11 @@ describe("the still ring (SNAP-D4)", () => {
       expect((await t.capture()).status).toBe("ok");
       const pid = pidOf();
       if (pid !== undefined) await waitDead(pid);
-      await new Promise<void>((resolve) => setTimeout(resolve, 30));
+      await vi.waitFor(() => expect(t.busy).toBe(false), { timeout: 3_000 });
     }
-    await new Promise<void>((resolve) => setTimeout(resolve, 50));
-    expect(lifecycle()).toContain("screenshot.still.unlink_failed");
+    await vi.waitFor(() => expect(lifecycle()).toContain("screenshot.still.unlink_failed"), {
+      timeout: 3_000,
+    });
   });
 });
 
