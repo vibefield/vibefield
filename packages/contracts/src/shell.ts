@@ -740,6 +740,7 @@ export const FielddVaultState = z.enum([
   "vault-busy",
   "vault-maintenance",
   "vault-private",
+  "vault-incompatible",
 ]);
 export type FielddVaultState = z.infer<typeof FielddVaultState>;
 export const FIELDD_VAULT_EXIT = Object.freeze({
@@ -747,6 +748,7 @@ export const FIELDD_VAULT_EXIT = Object.freeze({
   "vault-busy": 81,
   "vault-maintenance": 82,
   "vault-private": 83,
+  "vault-incompatible": 84,
 } satisfies Record<FielddVaultState, number>);
 
 export const FielddLinkState = z.enum([

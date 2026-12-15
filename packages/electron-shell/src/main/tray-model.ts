@@ -149,6 +149,8 @@ function serviceStatus(snapshot: TraySnapshot): string {
       return "Field service: Restarting…";
     case "vault-offline":
       return "Vault offline";
+    case "vault-incompatible":
+      return "Vault requires a compatible build";
     case "vault-private":
       return "Restored vault awaiting review";
     case "vault-maintenance":

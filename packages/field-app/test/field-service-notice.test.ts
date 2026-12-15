@@ -54,6 +54,9 @@ describe("the field service on the status line (item 212, RV #29)", () => {
     teller.tell({ service: "fieldd", state: "vault-private" });
     expect(getStatusNotice()?.text).toContain("private");
     expect(getStatusNotice()?.act).toBeUndefined();
+    teller.tell({ service: "fieldd", state: "vault-incompatible" });
+    expect(getStatusNotice()?.text).toContain("matching build");
+    expect(getStatusNotice()?.act).toBeUndefined();
     teller.tell(null);
     expect(getStatusNotice()).toBeNull();
   });

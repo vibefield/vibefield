@@ -262,6 +262,7 @@ import { readUpdateIdentity } from "./updates/identity";
 import { createElectronApplyPort, installUpdateController } from "./updates/install";
 import { bundlePathOf } from "./updates/location";
 import { applyProfileUpdate, dealOwedFace } from "./users-profile";
+import { updateCompatible } from "./vault-compatibility";
 import { vaultDialogs, vaultRunner, vaultScope } from "./vault-desktop";
 import { VaultMaintenance } from "./vault-maintenance";
 import { ViewRegistry } from "./view";
@@ -3316,6 +3317,13 @@ async function main(
     updateIdentity === null
       ? undefined
       : createElectronApplyPort({
+          storageCompatible: () =>
+            !maintenance.busy &&
+            updateCompatible(() => {
+              const roster = readUsersFile(attached.rootReal);
+              if (!roster?.users.some((record) => record.userId === attached.userId)) return [];
+              return roster.users.map((record) => userRootFor(attached.rootReal, record));
+            }),
           platform: process.platform,
           fieldd: {
             ensure: () => ensureFieldd(),

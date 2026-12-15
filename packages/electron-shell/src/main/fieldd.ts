@@ -17,6 +17,8 @@ import type { CustodyProvider } from "./custody/provider";
 import { isSmokeLike, type ShellMode, shutdownPolicy } from "./modes";
 import { type DesktopResources, readBundledTrust } from "./resources";
 import { SMOKE_HOME_PREFIX, type SmokeProfile, smokeHomeParent } from "./smoke-profile";
+import { guardVaultSupervisor, requiresVault } from "./vault-compatibility";
+import { pairingPin, vaultStage } from "./vault-pairing";
 
 // The supervisor owns adopt/spawn/probe/readiness (ESR §5.3); this builder
 // owns only what a supervisor must never know: Electron paths, the runner
@@ -141,14 +143,24 @@ export function buildSupervisor(opts: {
     process.env["FIELDD_ROSETTAD_BIN"] ||
     (rosettadPath !== null && existsSync(rosettadPath) ? rosettadPath : undefined);
   const launchTarget = nodeMode ? args[0] : command;
-  if (launchTarget === undefined || !existsSync(launchTarget)) {
+  const pairingRequested = !opts.resources.packaged && process.env[pairingPin] !== undefined;
+  if (
+    (launchTarget === undefined || !existsSync(launchTarget)) &&
+    !pairingRequested &&
+    !requiresVault(opts.root)
+  ) {
     throw new Error(`fieldd bin missing (build it): ${launchTarget ?? "(unset)"}`);
   }
   // Item 134b — a missing field-native is handed to no one (`nativeExecutable` below), and fieldd then waits its
   // whole readiness deadline for a floor nothing starts. Development tolerates that on purpose (the dev runner builds
   // and starts the floor itself; resources.ts's assertPackagedResources); a smoke has no runner, so it says the path
   // at once instead of "did not come up" ten seconds later.
-  if (isSmokeLike(opts.mode) && !existsSync(nativeBin)) {
+  if (
+    isSmokeLike(opts.mode) &&
+    !existsSync(nativeBin) &&
+    !pairingRequested &&
+    !requiresVault(opts.root)
+  ) {
     throw new Error(
       `field-native bin missing (build it: cargo build -p field-native): ${nativeBin}`,
     );
@@ -179,8 +191,18 @@ export function buildSupervisor(opts: {
   // The build identity a fieldd must record to be adopted: the dev runner's in development; the staged identity's
   // in a packaged app (WP12 D10), where a fieldd of another build — the one an app update left running — is
   // REPLACED (asked to stop, then superseded at field-native), never adopted with the old app's roots and anchor.
-  const expectedBuildId =
-    opts.mode === "dev"
+  // Capture the exact paths the supervisor will actually use. A verified
+  // preview can adopt only a daemon started with this same content identity.
+  const stage = pairingRequested ? vaultStage(opts.resources, process.env) : null;
+  const matched =
+    stage &&
+    stage.sidecar === baseEnvironment["FIELD_NATIVE_SIDECAR_PATH"] &&
+    (!baseEnvironment["VF_MILLE_BINDING"] || stage.mille === baseEnvironment["VF_MILLE_BINDING"])
+      ? stage
+      : null;
+  const expectedBuildId = matched
+    ? "vault-" + matched.pin
+    : opts.mode === "dev"
       ? process.env["VIBEFIELD_DEV_BUILD_ID"]
       : packaged
         ? trust?.buildId
@@ -207,7 +229,7 @@ export function buildSupervisor(opts: {
         FIELDD_PLUGIN_DEV_ROOTS:
           process.env["FIELDD_PLUGIN_DEV_ROOTS"] ?? pluginRoots.devLinked.join(delimiter),
       };
-  return createFielddSupervisor({
+  const upstream = createFielddSupervisor({
     dataRoot: opts.root,
     spawn: { command, args: args.filter((a): a is string => a !== undefined) },
     environment: {
@@ -287,4 +309,5 @@ export function buildSupervisor(opts: {
       }
     },
   });
+  return guardVaultSupervisor(upstream, opts.root, matched, pairingRequested);
 }

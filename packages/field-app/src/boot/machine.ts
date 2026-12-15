@@ -274,6 +274,7 @@ export function createBootMachine(deps: BootMachineDeps): BootMachine {
       if (
         state === "vault-offline" ||
         state === "vault-busy" ||
+        state === "vault-incompatible" ||
         state === "vault-private" ||
         state === "vault-maintenance"
       ) {

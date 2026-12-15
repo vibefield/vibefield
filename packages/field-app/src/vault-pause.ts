@@ -15,6 +15,9 @@ export const vaultPause: Record<FielddVaultState, { text: string; action?: strin
     text: "Vault maintenance is pending. Finish or recover the operation before trying again.",
     action: "Check again",
   },
+  "vault-incompatible": {
+    text: "This build cannot verify the vault tools. Quit VibeField and reopen the matching build with all its components. Keep your vault and profile together.",
+  },
   "vault-private": {
     text: "This restored vault is private. It must be reviewed before it can be opened.",
   },

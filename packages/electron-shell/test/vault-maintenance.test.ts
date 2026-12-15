@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -9,6 +9,12 @@ import {
 import type { DesktopResources } from "../src/main/resources";
 import { vaultRunner, vaultScope } from "../src/main/vault-desktop";
 import { VaultMaintenance, VaultRefusal, type VaultRunner } from "../src/main/vault-maintenance";
+import {
+  describeVaultPairing,
+  pairingFile,
+  pairingPin,
+  vaultMilleName,
+} from "../src/main/vault-pairing";
 
 const token = "a".repeat(76);
 function rig() {
@@ -35,9 +41,9 @@ const preview = { confirmation: token, requiredBytes: 4096, freeBytes: 16384, en
 
 describe("vault maintenance", () => {
   it("hides the preview without an explicit, complete, colocated development tool set", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "vf-tools-"));
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "vf-tools-")));
     try {
-      const file = (name: string, value = "") => {
+      const file = (name: string, value = "fixture") => {
         const path = join(dir, name);
         writeFileSync(path, value);
         return path;
@@ -49,10 +55,12 @@ describe("vault maintenance", () => {
         fielddArgs: [],
         fielddCommand: process.execPath,
       } as unknown as DesktopResources;
-      const env = {
+      const env: NodeJS.ProcessEnv = {
         FIELDD_BIN: file(
           "bin.cjs",
-          "process.stdout.write(JSON.stringify({args:process.argv.slice(2), token:process.env.VF_VAULT_CONFIRMATION, secret:process.env.SECRET, profile:process.env.VF_VAULT_ACTIVE_PROFILE}))",
+          'if(process.argv[3]==="nospace"){console.error("Vault operation failed [space]");process.exit(1);}' +
+            'if(process.argv[3]==="other"){console.error("private details");process.exit(1);}' +
+            "process.stdout.write(JSON.stringify({args:process.argv.slice(2), token:process.env.VF_VAULT_CONFIRMATION, secret:process.env.SECRET, profile:process.env.VF_VAULT_ACTIVE_PROFILE}))",
         ),
         FIELDD_NATIVE_BIN: exe("field-native"),
         FIELDD_ROSETTAD_BIN: exe("rosettad"),
@@ -60,18 +68,24 @@ describe("vault maintenance", () => {
         SECRET: "never inherited",
       };
       file("vf_record_acl.node");
-      file("files-host.cjs");
+      for (const name of [
+        "files-host.cjs",
+        "agent-forwarder.cjs",
+        "agent-shim.cjs",
+        "flows-host.cjs",
+        "transcript-host.cjs",
+        "service-harness.mjs",
+        "vault.cjs",
+      ])
+        file(name);
       file("loro_wasm_bg.wasm");
-      file(
-        "mille." +
-          process.platform +
-          "-" +
-          process.arch +
-          (process.platform === "win32" ? "-msvc" : process.platform === "linux" ? "-gnu" : "") +
-          ".node",
-      );
+      file(vaultMilleName());
       expect(vaultRunner(resources, env)).toBeNull();
       file("vault-tools.v1.json", '{"version":1}');
+      expect(vaultRunner(resources, env)).toBeNull();
+      const { content, pin } = await describeVaultPairing(dir);
+      file(pairingFile, content);
+      env[pairingPin] = pin;
       expect(vaultRunner({ ...resources, packaged: true }, env)).toBeNull();
       expect(vaultRunner(resources, { ...env, FIELDD_NATIVE_BIN: "elsewhere" })).toBeNull();
       const worker = vaultRunner(resources, env)!;
@@ -83,13 +97,11 @@ describe("vault maintenance", () => {
         args: ["--vault", "verify"],
         profile: dir,
       });
-      file("bin.cjs", 'console.error("Vault operation failed [space]"); process.exitCode=1');
-      await expect(worker(["plan-move"])).rejects.toMatchObject({ reason: "space" });
-      file("bin.cjs", 'console.error("private details"); process.exitCode=1');
-      await expect(worker(["move"], token)).rejects.toMatchObject({ reason: "operation" });
-      await expect(worker(["plan-move"])).rejects.toMatchObject({ reason: "verification" });
-      file("vault-tools.v1.json", '{"version":2}');
-      await expect(worker(["move"])).rejects.toMatchObject({ reason: "verification" });
+      await expect(worker(["nospace"])).rejects.toMatchObject({ reason: "space" });
+      await expect(worker(["other"], token)).rejects.toMatchObject({ reason: "operation" });
+      await expect(worker(["other"])).rejects.toMatchObject({ reason: "verification" });
+      file("bin.cjs", 'process.stdout.write("{}")');
+      await expect(worker(["move"], token)).rejects.toMatchObject({ reason: "verification" });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -4,6 +4,7 @@ import { strict as assert } from "node:assert";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -19,12 +20,12 @@ import { setTimeout as wait } from "node:timers/promises";
 import { FIELDD_VAULT_EXIT } from "@vibefield/contracts";
 import { LAYOUT, LOG_STREAMS } from "@vibefield/contracts/registries";
 import { FielddClient } from "@vibefield/fieldd-client";
-
 import {
   aliasParentEnv,
   makeRunAliasParent,
   removeRunAliasParent,
 } from "../../../scripts/run-alias-parent.mjs";
+import { disposableAPFS } from "./vault-apfs-fixture.mjs";
 
 const [bin, addon] = process.argv.slice(2);
 const windows = process.platform === "win32";
@@ -39,6 +40,7 @@ for (const name of [
 ])
   assert(existsSync(join(bin, name)), "Missing local companion " + name);
 
+const image = process.argv[4] === "--detach-test-image" ? disposableAPFS() : undefined;
 const root = mkdtempSync(join(realpathSync(tmpdir()), "vf-boot-"));
 const profile = join(root, "profile");
 const cwd = join(root, "work");
@@ -142,6 +144,7 @@ function expectPaused(userRoot, state) {
         error.status === FIELDD_VAULT_EXIT[state] &&
         line.includes(`fieldd: startup paused (${state})`) &&
         !line.includes(root) &&
+        (!image || !line.includes(image.mount)) &&
         !line.includes("ENOENT") &&
         !error.stdout?.toString().includes('"ready":true')
       );
@@ -151,6 +154,9 @@ function expectPaused(userRoot, state) {
   assert(!existsSync(join(env.HOME, "launched")));
 }
 
+function location(name) {
+  return join(image && name === "moved" ? image.mount : root, name);
+}
 async function boot(name, interrupt = false) {
   const initial = historyBoots();
   const native = spawn(join(bin, executable("field-native")), [], {
@@ -183,11 +189,12 @@ async function boot(name, interrupt = false) {
       const deadline = Date.now() + 90000;
       while (live(daemon) && !ready() && Date.now() < deadline) await wait(200);
       assert(live(daemon) && live(native) && ready(), "Expected a new fieldd and History writer");
-      assert(existsSync(join(root, name, "LOCK")));
+      assert(existsSync(join(location(name), "LOCK")));
       if (interrupt) {
-        const header = join(root, name, "vault.json");
+        const header = join(location(name), "vault.json");
         const saved = join(root, "withheld-header");
-        renameSync(header, saved);
+        if (image) image.interrupt();
+        else renameSync(header, saved);
         try {
           const limit = Date.now() + 60000;
           while (live(daemon) && Date.now() < limit) await wait(100);
@@ -196,7 +203,7 @@ async function boot(name, interrupt = false) {
           assert.equal(code, FIELDD_VAULT_EXIT["vault-offline"], "unexpected vault exit");
           assert(!existsSync(header), "a lost header must never be manufactured");
         } finally {
-          renameSync(saved, header);
+          if (!image) renameSync(saved, header);
         }
       }
       if (name === "vault") {
@@ -213,10 +220,28 @@ async function boot(name, interrupt = false) {
   } finally {
     await stop(native, ended);
   }
-  if (!interrupt) assert(!existsSync(join(root, name, "LOCK")));
+  if (image && interrupt) {
+    // Wait for both writers to be gone. While the old volume is absent
+    // a fresh launch must neither initialize a new vault nor drop the pin.
+    const before = readFileSync(join(profile, "storage-vault.v1.json"));
+    expectPaused(profile, "vault-offline");
+    assert(!existsSync(location(name)));
+    assert.deepEqual(readFileSync(join(profile, "storage-vault.v1.json")), before);
+    image.withReplacement(() => {
+      const moved = location(name);
+      cpSync(join(root, "copy"), moved, { recursive: true, force: false, errorOnExist: true });
+      const header = readFileSync(join(moved, "vault.json"));
+      expectPaused(profile, "vault-offline");
+      assert(!existsSync(join(moved, "LOCK")));
+      assert.deepEqual(readFileSync(join(moved, "vault.json")), header);
+      assert.deepEqual(readFileSync(join(profile, "storage-vault.v1.json")), before);
+    });
+    image.attach();
+  }
+  if (!interrupt) assert(!existsSync(join(location(name), "LOCK")));
   else cli("reconcile-capacity", profile);
   const status = cli("status", profile);
-  assert.equal(status.root, join(root, name));
+  assert.equal(status.root, location(name));
   assert.deepEqual(status.datasets.map((x) => x.kind).sort(), [
     "app-data",
     "history",
@@ -228,7 +253,8 @@ try {
   if (windows) for (const path of [env.APPDATA, env.LOCALAPPDATA]) mkdirSync(path);
   if (!windows) writeFileSync(sentinel, '#!/bin/sh\ntouch "$HOME/launched"\n', { mode: 0o700 });
   const vault = join(root, "vault"),
-    moved = join(root, "moved");
+    moved = location("moved");
+  image?.attach();
   cli("init-indexed", profile, vault, addon);
   await boot("vault");
   assert(cli("plan-move", profile, moved).enoughSpace);
@@ -237,13 +263,15 @@ try {
   await boot("moved");
 
   // Simulate a missing volume while stopped. This does not model a hot unplug.
-  renameSync(moved, join(root, "offline"));
+  const offline = location("moved") + ".offline";
+  renameSync(moved, offline);
   try {
     expectPaused(profile, "vault-offline");
     assert(!existsSync(moved), "a disconnected vault must never be recreated");
   } finally {
-    renameSync(join(root, "offline"), moved);
+    renameSync(offline, moved);
   }
+  if (image) cpSync(moved, join(root, "copy"), { recursive: true });
   await boot("moved", true);
   await boot("moved");
 
@@ -259,7 +287,9 @@ try {
   console.log(
     JSON.stringify({
       boots: 4,
-      liveHeaderLoss: true,
+      liveHeaderLoss: !image,
+      liveTestVolumeDetached: !!image,
+      replacementVolumeRefused: !!image,
       concurrentWriterRefused: true,
       missingVolumeRefused: true,
       reconnected: true,
@@ -268,6 +298,7 @@ try {
     }),
   );
 } finally {
+  image?.close();
   const left = removeRunAliasParent(aliasParent);
   rmSync(root, { recursive: true, force: true, maxRetries: 5 });
   assert.equal(left, null);

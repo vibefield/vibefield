@@ -1,6 +1,4 @@
 import { execFile } from "node:child_process";
-import { lstatSync, readFileSync } from "node:fs";
-import { basename, dirname, isAbsolute, join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import type { BrowserWindow, Dialog } from "electron";
 import type { FielddHandleCoordinator } from "./fieldd-handle-coordinator";
@@ -13,74 +11,18 @@ import {
   type VaultScope,
 } from "./vault-maintenance";
 
-function tools(resources: DesktopResources, env: NodeJS.ProcessEnv) {
-  // Preview only. Never send an unrecognised verb to a released fieldd:
-  // an older binary would interpret this as a request to start the daemon.
-  if (resources.packaged || !resources.fielddNeedsNodeMode) return null;
-  const entry = env["FIELDD_BIN"] ?? resources.fielddArgs[0];
-  if (!entry || !isAbsolute(entry) || basename(entry) !== "bin.cjs") return null;
-  const dir = dirname(entry);
-  const exe = (name: string) => join(dir, process.platform === "win32" ? name + ".exe" : name);
-  const rosettad = exe("rosettad");
-  const native = exe("field-native");
-  const sidecar = exe("truffle-sidecar");
-  if (
-    (env["FIELDD_ROSETTAD_BIN"] || resources.rosettadPath) !== rosettad ||
-    (env["FIELDD_NATIVE_BIN"] ?? resources.fieldNativePath) !== native ||
-    env["FIELD_NATIVE_SIDECAR_PATH"] !== sidecar
-  )
-    return null;
-  try {
-    const path = join(dir, "vault-tools.v1.json");
-    const marker = lstatSync(path);
-    if (
-      !marker.isFile() ||
-      marker.size > 2048 ||
-      JSON.parse(readFileSync(path, "utf8"))?.version !== 1
-    )
-      return null;
-    const suffixes =
-      process.platform === "win32"
-        ? ["-msvc"]
-        : process.platform === "linux"
-          ? ["-gnu", "-musl"]
-          : [""];
-    const bindings = suffixes
-      .map((suffix) =>
-        join(dir, "mille." + process.platform + "-" + process.arch + suffix + ".node"),
-      )
-      .filter((name) => lstatSync(name, { throwIfNoEntry: false })?.isFile());
-    const mille = bindings[0];
-    if (
-      !mille ||
-      bindings.length !== 1 ||
-      (env["VF_MILLE_BINDING"] && env["VF_MILLE_BINDING"] !== mille)
-    )
-      return null;
-    if (
-      ![
-        entry,
-        rosettad,
-        native,
-        sidecar,
-        join(dir, "vf_record_acl.node"),
-        join(dir, "files-host.cjs"),
-        join(dir, "loro_wasm_bg.wasm"),
-      ].every((file) => lstatSync(file).isFile())
-    )
-      return null;
-    return { entry, rosettad, mille };
-  } catch {
-    return null;
-  }
-}
+import { vaultStage } from "./vault-pairing";
 
 export function vaultRunner(resources: DesktopResources, env = process.env): VaultRunner | null {
-  if (!tools(resources, env)) return null;
-  return (args, confirmation, activeProfile) =>
-    new Promise((resolve, reject) => {
-      const bound = tools(resources, env);
-      if (!bound) throw new VaultRefusal("verification");
+  const bound = vaultStage(resources, env);
+  if (!bound) return null;
+  return async (args, confirmation, activeProfile) => {
+    try {
+      await bound.verify();
+    } catch {
+      throw new VaultRefusal("verification");
+    }
+    return new Promise((resolve, reject) => {
       const workerEnv: NodeJS.ProcessEnv = {
         ELECTRON_RUN_AS_NODE: "1",
         FIELDD_ROSETTAD_BIN: bound.rosettad,
@@ -140,6 +82,7 @@ export function vaultRunner(resources: DesktopResources, env = process.env): Vau
         },
       );
     });
+  };
 }
 
 export function vaultDialogs(owner: BrowserWindow, dialog: Dialog): VaultDialogs {

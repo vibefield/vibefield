@@ -897,6 +897,7 @@ describe("tray shell commands and app preferences", () => {
       "vault-busy",
       "vault-maintenance",
       "vault-private",
+      "vault-incompatible",
     ]);
     for (const state of FielddLinkState.options.filter((k) => k.startsWith("vault-"))) {
       expect(withFieldd({ service: "fieldd", state }).success).toBe(true);
