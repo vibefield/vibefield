@@ -2,7 +2,7 @@
 
 Reviewed 14 December 2026. This review covers VibeField with its Windows compatibility changes, Rosetta, Mille and Truffle. The baseline was VibeField `8b86606a0`, Rosetta `8645c2f3`, Mille `37362be` and Truffle `2514730`. VibeField `09e385205` includes the Windows changes from `d91aab9a1`. The [operator guide](storage-vaults.md) identifies the companion revisions to use together. The six design drafts are under `draft/storage-vaults` in the design workspace. Section and line references below identify the review criteria even in checkouts without the drafts.
 
-**Release decision — keep the build opt-in for disposable profiles.** Remaining release risks include physical drive removal under load, rollback of the entire profile, full installed upgrade compatibility and incomplete knowledge of other devices’ deletions. Keep production dependency pins and automatic migration unchanged. No private restore was activated.
+**Rollout decision.** The packaged desktop now prepares each local account automatically. The tests below describe the earlier development builds. Remaining release risks include physical drive removal under load, rollback of the entire profile, full installed upgrade compatibility and incomplete knowledge of other devices’ deletions. No private restore was activated.
 
 ## How to read the evidence
 
@@ -80,7 +80,7 @@ Coverage is incomplete at process boundaries. Migration and backup still contain
 **Criteria** from `storage-experience.md` §§ What the Storage page should answer, When to interrupt, Free space without surprises and Three distinct operations (20–89), and `vault-storage.md` §§ Capacity accounting and backpressure, Storage settings and local access (328–445).
 
 - **P2 fixed for growth across restarts.** [Storage history](../packages/fieldd/src/storage-history.ts) retains the first complete on-demand measurement per UTC day for up to 30 days, at most 31 observations per owner. [Usage](../packages/fieldd/src/storage-usage.ts) compares against the oldest comparable observation and includes categories that shrank to zero. Losing an attachment, changing the instance or accounting method, or receiving a partial scan invalidates the relevant comparison. Free-space polling does not crawl the tree or write samples. See [usage tests](../packages/fieldd/test/storage-usage.test.ts).
-- **Preview only.** [Guided maintenance](storage-vaults-desktop.md) can stop and restart the selected services, review a placement, move or backup and verify a private restore. Test actual native dialogs and interrupted sessions in signed packages. Capacity warnings never authorize deletion. There is no hard allocation cap.
+- **Desktop maintenance.** [Guided maintenance](storage-vaults-desktop.md) can stop and restart the selected services, review a placement, move or backup and verify a private restore. Test actual native dialogs and interrupted sessions in signed packages. Capacity warnings never authorize deletion. There is no hard allocation cap.
 
 ## Maintenance and owner verification
 
@@ -100,11 +100,11 @@ A disposable 176 MiB APFS disk image returned ENOSPC on a 4 KiB write with 4,444
 
 **Recovery review.** [Evidence](../packages/fieldd/src/vault/recovery-evidence.ts) compares a verified private restore against a stopped original or another independently verified private restore. History checks signed mark prefixes, store enrollment and closed reports. Publishing compares selections, releases and links without transferring public authority. [App comparison](../packages/fieldd/src/vault/recovery-apps.ts) computes both merge directions in memory, reports removals and reintroductions from each side and separates byte-identical snapshots from equal frontiers with different bytes. A peer account can only provide app evidence for a selected linked identity. A peer backup cannot prove current ownership, global freshness or absence of later clears. Activation remains disabled.
 
-**Desktop compatibility.** [The shell](../packages/electron-shell/src/main/vault-compatibility.ts) requires an independently pinned set of companions for the development preview. It refuses adoption with an incompatible build and holds update installation when an affected profile cannot safely upgrade. The [Electron main-process fixture](../packages/electron-shell/scripts/vault-desktop-smoke.mjs) ran on macOS arm64 and Windows x64 with real workers, simulated pickers and pause callbacks. It exercised placement, move, backup, private restore, update hold and invalid-build refusal. Signing, installer rollback and visible native dialogs still require release qualification.
+**Desktop compatibility.** [The shell](../packages/electron-shell/src/main/vault-compatibility.ts) checks its packaged workers automatically and requires an independent digest for a hand-selected development stage. It refuses adoption with an incompatible build and holds update installation when an affected profile cannot safely upgrade. The [Electron main-process fixture](../packages/electron-shell/scripts/vault-desktop-smoke.mjs) ran on macOS arm64 and Windows x64 with real workers, simulated pickers and pause callbacks. It exercised placement, move, backup, private restore, update hold and invalid-build refusal. Signing, installer rollback and visible native dialogs still require release qualification.
 
-### Verification of the current changes
+### Verification before automatic preparation
 
-VibeField `fba70a7a0` includes the full code changes. The [operator guide](storage-vaults.md#compatible-source-revisions) identifies the matching Rosetta, Mille and Truffle revisions. The test runs used disposable profiles. The macOS run loaded the staged native storage helper. Windows used NTFS work directories and an exFAT archive destination. Linux ran under WSL2 Alpine as an unprivileged user with the musl storage helper.
+The following integration checks used VibeField `fba70a7a0`, Rosetta `126312bc`, Mille `0a4698dd` and Truffle `05e8b4fc`. See the [operator guide](storage-vaults.md#released-dependencies) for the release inputs. The test runs used disposable profiles. The macOS run loaded the staged native storage helper. Windows used NTFS work directories and an exFAT archive destination. Linux ran under WSL2 Alpine as an unprivileged user with the musl storage helper.
 
 | Gate | macOS arm64 | Windows x64 | Linux x64 |
 | --- | --- | --- | --- |

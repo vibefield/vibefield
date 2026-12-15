@@ -1,12 +1,12 @@
 # Local storage vaults
 
-**Pre-release. Use disposable profiles.** Storage reporting and HTTP cache review are available in Settings. A [development desktop with matching companions](storage-vaults-desktop.md) can place or move a vault, make an encrypted backup and restore a private copy. The offline CLI remains available for inspection and repair. Recovery stops before activation. The default installation keeps its existing layout. **Do not point a released desktop or an older daemon at a bound profile.** Earlier builds have no downgrade guard. Keep the profile and vault together, even when their volumes differ.
+The [desktop](storage-vaults-desktop.md) prepares a vault automatically before starting each local account. Existing data is copied and verified before switching. The originals remain in place. Use Settings to inspect growth, move the vault or make an encrypted backup. Recovery produces a private copy and stops before activation. **Keep older builds away from migrated profiles.** They may write to the previous location.
 
 Read the [implementation review and release criteria](storage-vaults-review.md) for the failure cases, test coverage and remaining work.
 
 ## What changes
 
-The profile is the control plane. It retains identity, settings, consent, the publish registry, network grants, daemon discovery and a small local binding. The vault is a private directory on a chosen volume. It holds large datasets. The application never reserves a fixed portion of the drive. A missing bound volume stops attachment. An unbound profile continues to work as before.
+The profile is the control plane. It retains identity, settings, consent, the publish registry, network grants, daemon discovery and a small local binding. The vault is a private directory on a chosen volume. It holds large datasets. The application never reserves a fixed portion of the drive. A missing bound volume stops attachment. The desktop [prepares an unbound profile](../packages/fieldd/src/vault/prepare.ts) under `vaults/<user-id>` or an existing external parent selected with `VF_VAULT_PARENT`. An offline volume never triggers automatic replacement.
 
 | Component | Responsibility | Location |
 | --- | --- | --- |
@@ -116,23 +116,23 @@ A registry row alone cannot grant access. [Public grants](../packages/fieldd/src
 
 An interrupted commit may leave a finished view without a registry entry. `plan-gc` reports these views. [The audit](../packages/fieldd/src/vault/publication-audit.ts) checks every registered index and verifies that its file links still match the checked Mille inodes. `gc` refuses ambiguous views and a missing registry. Only verified single-link objects in the managed repository qualify for collection. Do not manually unlink a view to force collection. There is no automatic disposal of orphan views or placement hints.
 
-## Build the pre-release stack
+## Build and test the release stack
 
 Use an isolated local filesystem with reliable hard links, file identity and rename semantics. The integration runs cover Apple silicon macOS and x64 Windows. The portable suite also runs under Linux on WSL ext4. Keep all companion processes stopped for offline commands. Use absolute, canonical paths. A real backup of important data is still necessary.
 
-### Compatible source revisions
+### Released dependencies
 
-| Repository | Branch | Tested revision |
-| --- | --- | --- |
-| Rosetta | `codex/vault-stores-windows` | `126312bccf6b4c185a99b0899c659cf9800f4f62` |
-| Mille | `codex/vault-objects-windows` | `0a4698dd8318d8d4142a3d54e4f4fe76e1c1e329` |
-| Truffle | `codex/vault-encodings` | `05e8b4fcf249c1746dc50dad1a6146b1cae5a8cd` |
+Use the repository's Node and pnpm versions. Put temporary files, Cargo targets and package caches on the work volume. The release build consumes these exact inputs.
 
-Use the repository's Node and pnpm versions and run `pnpm install --frozen-lockfile`. Build in separate development directories. Put `TMPDIR`, `CARGO_TARGET_DIR`, `GOCACHE` and the package caches on the work volume. Use a separate Cargo target for each repository. These revisions extend the released APIs, so matching version strings alone are insufficient.
+| Component | Pin and verification |
+| --- | --- |
+| Rosetta | [Sibling lock](../siblings.lock.json) for the release commit used to build `rosettad` with Cargo, exact npm protocol and room packages, and the Swift release |
+| Mille | [Workspace overrides](../pnpm-workspace.yaml) and [pnpm lock](../pnpm-lock.yaml) for the engine, UI and target-specific native packages |
+| Truffle | [Cargo manifest](../Cargo.toml) and [lock](../Cargo.lock) for the registry crate, plus the matching [desktop sidecars](../apps/desktop/package.json). Swift follows Ghosttea's exact constraint separately. |
 
-1. Build `rosettad` with `cargo build --locked -p rosettad`. Build the Mille addon with `cargo build --locked -p mille-binding --features git,drive` and stage the dynamic library with the platform's Node addon filename.
-2. In Truffle's `packages/sidecar-slim` build the sidecar with `go build -o "$OUT/truffle-sidecar" .` and its fixture runner with `go test -c -o "$OUT/truffle-sidecar.test" .`.
-3. In a disposable copy of the VibeField Rust workspace add a Cargo `[patch.crates-io]` override for `truffle-core` pointing to the Truffle checkout's `crates/truffle-core`. Build and test `field-native` there. Leave the production lockfile and sibling pins intact. The released crate can compile legacy routes and will reject an indexed declaration.
+1. Run `pnpm install --frozen-lockfile`. Fetch the pinned Rosetta release with `node scripts/siblings.mjs fetch rosetta` and run `pnpm siblings:build`. Verify the release rows with `pnpm preflight`.
+2. For integration fixtures only, use the matching Truffle tag. In `packages/sidecar-slim`, compile its fixture runner with `go test -c -o "$OUT/truffle-sidecar.test" .`. Stage the host sidecar from npm under the fixture name `truffle-sidecar`. The packaged filename is `sidecar-slim`. Append `.exe` on Windows.
+3. Build `field-native` and `vf-record-acl` with `cargo build --locked -p field-native -p vf-record-acl`. Stage the platform addon as `vf_record_acl.node` and use the Mille native binding installed for that platform. Keep developer overlays out of the release build.
 4. In `packages/fieldd` run `pnpm build` to assemble the worker, daemon and runtime assets. The `pnpm vault` wrapper stages Loro WASM, builds the CLI and runs it. To package the CLI separately after the daemon build, run `pnpm exec esbuild src/vault/cli.ts --bundle --platform=node --format=cjs --outfile=dist/vault.cjs`. On **every platform** copy the bundles, `vf_record_acl.node` and `loro_wasm_bg.wasm` to a private development directory named by `OUT` and place the rebuilt platform addon beside `files-host.cjs` **after** the build stages its normal dependency. Set `MILLE` to that absolute addon path.
 
 ### Windows placement and backup media
@@ -249,7 +249,7 @@ node vault.cjs backup "$PROFILE" "$ARCHIVE" "$KEYFILE"
 node vault.cjs verify "$ARCHIVE" "$KEYFILE"
 ```
 
-The desktop preview budgets for a temporary file and a second encrypted copy on media without hard links. It makes this conservative estimate for all destinations. On a volume that supports hard links, only one archive payload is written. The final name and key are rechecked after publication. A failure after key creation can leave the new key. Preserve the files until you verify the outcome.
+The desktop budgets for a temporary file and a second encrypted copy on media without hard links. It makes this conservative estimate for all destinations. On a volume that supports hard links, only one archive payload is written. The final name and key are rechecked after publication. A failure after key creation can leave the new key. Preserve the files until you verify the outcome.
 
 The CLI verifies the closed owners, constructs a bounded manifest, streams the encrypted payload to a new temporary file, reads it back and rechecks the owners before publishing without overwriting another backup. A transport disk without hard links may need space for an additional verified copy. An interrupted operation can leave a partial file. Always verify the final archive on the destination medium.
 
@@ -326,9 +326,9 @@ The [portable workflow](../.github/workflows/vault-storage.yml) runs the bundled
 
 ## Remaining release gates
 
-1. **Desktop and lifecycle.** Qualify the development dialogs, add resumable progress and implement owner-approved cleanup of retained legacy copies. Verify the complete installed shell and the end-to-end cleanup UI on isolated profiles.
+1. **Desktop and lifecycle.** Qualify the installed dialogs, add resumable progress and implement owner-approved cleanup of retained legacy copies. Verify the complete installed shell and the end-to-end cleanup UI on isolated profiles.
 2. **Device safety.** Qualify volume identity, native no-follow handles, reader and writer lifetimes, physical disconnect, crash recovery and resumable moves. Exercise real low-space, power-loss and drive-swap failures on APFS, ext4 and NTFS. Repeat on physically removable media. The Windows creation checks and simulated missing-volume startup do not cover unplugging an active writer or power loss.
-3. **Compatibility.** Publish compatible siblings and update production pins through the normal release process. The development shell verifies a pinned companion set and holds updates for managed profiles. Ship compatible guards before adoption and test signed installation, upgrade and rollback on each supported OS.
+3. **Compatibility.** Verify published dependency versions, artifact checksums and the signed release manifest. Test installation, compatible upgrades and downgrade refusal on each supported OS.
 4. **Recovery activation.** Require owner approval, reconcile remote deletions and consent, and test on a replacement machine. Complete an independent review of the recovery format, key handling and destructive cleanup paths before inviting real data.
 5. **Owner contracts.** Qualify concurrent multi-peer retries, long-lived receipt growth, account transitions over a live mesh, native reader retirement and capacity across independent workers. Qualify public network withdrawal and offline controls when the drive is already missing at boot.
 

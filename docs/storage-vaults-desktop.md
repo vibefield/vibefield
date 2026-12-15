@@ -1,8 +1,24 @@
-# Desktop vault preview
+# Desktop vaults
 
-Use this preview only with a disposable local profile. It changes the profile’s durable storage binding. Opening that profile in an older build can cause writes to the wrong location. The packaged desktop keeps these controls hidden.
+## What happens on first launch
 
-## Enable the preview in a development build
+The packaged desktop prepares storage for each local account the first time it starts that account. No enable switch is required. For a new account the default is `vaults/<user-id>` beside the machine's `users` directory. For an existing account, quit older copies of VibeField and its background services before starting the upgrade. Leave space for a verified copy. The small profile and the original managed data stay in place. New writes go to the vault after the binding commits.
+
+To start directly on a separate disk, set `VF_VAULT_PARENT` for the first launch to an existing, absolute, private directory outside the machine data root. Each user gets a separate numeric subdirectory. The desktop never creates a missing external parent. A previously bound account keeps its recorded location. Use **Move vault** to change it. Reconnect the original drive if the account is offline.
+
+**Do not downgrade a migrated profile.** Its original files stop receiving updates. An older app can write a second, divergent history. A private restore is available for inspection and recovery, and stays separate from the active account.
+
+## Check the packaged build
+
+The desktop checks the [required runtime files](../packages/electron-shell/src/main/vault-layout.mjs) in its own resources and probes the maintenance worker before starting the account. The worker reports the preparation format `vf-vault-prepare/1`. A packaged launch ignores a development pairing digest. Run the windowless integration test against an isolated, complete installation with the repository's Node runtime.
+
+```sh
+node packages/electron-shell/scripts/vault-desktop-smoke.mjs "/absolute/path/to/resources/bin" --packaged
+```
+
+## Test a custom development stage
+
+The normal development runner stages its own components. The following instructions apply to a hand-selected external worker only. Use a disposable profile.
 
 Build the matching companions described in [Local storage vaults](storage-vaults.md) on the target platform. Use one private, canonical stage directory per tested build. Keep the stage unchanged while a desktop or daemon can use it. Include these 14 regular files.
 
@@ -29,7 +45,7 @@ node packages/electron-shell/scripts/vault-desktop-smoke.mjs "/absolute/path/to/
 
 The script bundles the desktop maintenance adapter and supervisor into a separate Electron main process with a disposable home. It drives placement, move, backup and private restore through the real workers, checks the update hold and rejects a mismatched launch. The run prints `VAULT_ELECTRON_OK` on success and removes its scratch home on exit. Pickers, confirmation and service pauses are simulated. Run live daemon, renderer and signed installation tests separately.
 
-### Launch the preview
+### Launch the custom stage
 
 Launch the development shell with its own isolated Electron user-data directory. Keep the disposable profile under that directory so Chromium can persist test sessions. Set the following environment variables for this launch only.
 
@@ -42,21 +58,21 @@ Launch the development shell with its own isolated Electron user-data directory.
 | `FIELDD_ROSETTAD_BIN` | Absolute path to the staged `rosettad` executable |
 | `FIELD_NATIVE_SIDECAR_PATH` | Absolute path to the staged `truffle-sidecar` executable |
 
-If set, `VF_MILLE_BINDING` must name that same staged binding. Before a daemon can be adopted or started, and before each maintenance command, the desktop checks all paths and verifies the seal against the externally supplied digest. It reuses a successful hash only while the files' identities, sizes, timestamps and modes remain unchanged. It probes worker capabilities before showing any picker. A `vault-tools.v1.json` marker alone no longer enables the preview.
+If set, `VF_MILLE_BINDING` must name that same staged binding. Before a daemon can be adopted or started, and before each maintenance command, the desktop checks all paths and verifies the seal against the externally supplied digest. It reuses a successful hash only while the files' identities, sizes, timestamps and modes remain unchanged. It probes worker capabilities before showing any picker. A `vault-tools.v1.json` marker alone no longer authorizes the worker.
 
 ## When a build cannot open a profile
 
-If you see **Vault requires a compatible build**, quit VibeField. Finish closing the previous session using its own matching build. Keep the profile and vault in their original locations, including any migration or recovery files. Reopen the profile with the complete tested build and its recorded digest. If a component is missing or verification fails, restore the whole tested set from a trusted source and run the verification command above. Do not delete control files, reseal a changed installation, start an older daemon or create a replacement vault to dismiss this message.
+If you see **Vault requires a compatible build**, quit VibeField. Finish closing the previous session using its own matching build. Keep the profile and vault in their original locations, including any migration or recovery files. Reopen the profile with the complete matching installation. For an external development stage, also verify its independently recorded digest. Do not delete control files, reseal a changed installation, start an older daemon or create a replacement vault to dismiss this message.
 
-The [desktop compatibility check](../packages/electron-shell/src/main/vault-compatibility.ts) looks for local authority, binding, required, recovery and migration files before contacting a daemon. Even a damaged marker keeps a profile protected. A development launch with an invalid requested pairing also pauses on an empty profile. The current packaged desktop cannot open managed profiles or enable the preview through environment variables. A normal unbound profile needs no pairing.
+The [desktop compatibility check](../packages/electron-shell/src/main/vault-compatibility.ts) looks for local authority, binding, required, recovery and migration files before contacting a daemon. Even a damaged marker keeps a profile protected. Preparation checks the saved binding on subsequent launches. A stopped November build can leave Unix sockets. The worker accepts only known, user-owned, unchanged endpoints that refuse a connection. An active or ambiguous endpoint blocks migration.
 
-The in-app updater holds application of an update while maintenance is running, a registered profile has vault evidence or the user roster cannot be verified. It checks inactive users too, and checks again before arming quit, stopping services and handing the payload to Squirrel. This cannot prevent a manual downgrade, a handoff already made to the OS or an older binary ignoring the markers.
+On macOS the in-app updater checks the registered profiles, including inactive users. For managed storage, the downloaded version must match a verified release that declares compatible workers. Maintenance, an unreadable roster or an incompatible update can hold installation. Manual downgrades and a handoff already made to the OS are outside that guard.
 
-### Before enabling a packaged release
+### Qualify a packaged release
 
-Keep packaged controls disabled until the signed build binds its workers and supported storage versions to the trusted release identity. On each supported operating system, qualify the installed artifacts with disposable profiles and retain version, signature, target and test evidence with the release.
+Keep the version, signature, target and test results with the release. Use disposable profiles for these checks.
 
-1. Upgrade an unbound profile, place the vault, restart, then upgrade with the vault attached. Check the binding, history stores, app records and published objects before and after each restart.
+1. Upgrade an unbound profile, verify automatic placement, restart, then upgrade with the vault attached. Check the binding, history stores, app records and published objects before and after each restart.
 2. Repeat with another registered user attached to the same installation and an inactive vault on an unplugged disk. Verify that an incompatible update stays held after download and on quit.
 3. Exercise a missing or substituted companion, an older resident daemon, a partial migration, a private restore and an attempted downgrade. Check that each incompatible case pauses before a writer starts and leaves the original profile and vault intact.
 4. Restore the matching installation, reconnect the disk and verify normal access. Test backup and private restore to another machine independently of the update.
@@ -74,7 +90,7 @@ Keep packaged controls disabled until the signed build binds its workers and sup
 
 ## Recover without the original drive
 
-Choose **Restore privately** from Storage or **Restore privately (preview)** on the offline startup screen. Select the archive, the matching key and a destination outside the active profile. The worker verifies the backup and estimates recovery space before asking for confirmation. It unpacks a new private copy in a timestamped folder. It does not activate the copy, sign in to accounts, publish content or replace the original binding. Reconnect the original drive to resume the existing workspace.
+Choose **Restore privately** from Storage or **Restore privately** on the offline startup screen. Select the archive, the matching key and a destination outside the active profile. The worker verifies the backup and estimates recovery space before asking for confirmation. It unpacks a new private copy in a timestamped folder. It does not activate the copy, sign in to accounts, publish content or replace the original binding. Reconnect the original drive to resume the existing workspace.
 
 If a check fails, verify the selected files, key and available space. If a copy or restart fails, preserve both locations and any partial output. Check the active binding and [offline recovery instructions](storage-vaults.md) before retrying. A failed restart can follow a successful switch.
 
