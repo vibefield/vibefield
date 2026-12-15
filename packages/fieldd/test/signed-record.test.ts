@@ -112,6 +112,32 @@ describe("Windows access to a signed record", () => {
     }
   });
 
+  it("refuses a data-read denial for this account even on an elevated process", () => {
+    const deny = (rights: string, flags = "") => ({ ...entry(user, flags, "D"), rights });
+    for (const rights of [
+      "CC",
+      "CCDC",
+      "FR",
+      "FA",
+      "GR",
+      "GA",
+      "KR",
+      "KA",
+      "KX",
+      "0x10000000",
+      "0x1",
+      "0x120089",
+      "0x80000000",
+    ]) {
+      for (const flags of ["", "ID"])
+        expect(() => aclExposed([deny(rights, flags), entry(user)], user)).toThrow(/denied/);
+      expect(aclExposed([deny(rights, "OIIO"), entry(user)], user)).toBe(false);
+    }
+    for (const rights of ["DC", "FW", "0x2"])
+      expect(aclExposed([deny(rights), entry(user)], user)).toBe(false);
+    expect(aclExposed([entry(profileAccount, "", "D"), entry(user)], user)).toBe(false);
+  });
+
   it("does not mistake a denial for a grant or quarantine a record with ambiguous access", () => {
     const deny = entry("WD", "", "D");
     expect(aclExposed([deny, entry(user)], user)).toBe(false);

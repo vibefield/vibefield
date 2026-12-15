@@ -43,7 +43,11 @@ export function shareRecordParent(path: string): void {
   }
   setAcl(path, "/grant", "*S-1-1-0:(OI)(CI)R");
   expect(windowsAcl(path)).toContainEqual(
-    expect.objectContaining({ sid: "WD", type: "A", flags: "OICI" }),
+    expect.objectContaining({
+      sid: expect.stringMatching(/^(?:WD|S-1-1-0)$/),
+      type: "A",
+      flags: "OICI",
+    }),
   );
 }
 

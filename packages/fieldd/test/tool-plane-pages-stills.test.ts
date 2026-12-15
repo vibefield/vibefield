@@ -62,7 +62,11 @@ function keeper(opts: { audit?: "fails" } = {}) {
 function expectExposed(path: string): void {
   if (process.platform === "win32") {
     expect(windowsAcl(path)).toContainEqual(
-      expect.objectContaining({ type: "A", sid: "WD", rights: "FR" }),
+      expect.objectContaining({
+        type: "A",
+        sid: expect.stringMatching(/^(?:WD|S-1-1-0)$/),
+        rights: "FR",
+      }),
     );
   } else expect(statSync(path).mode & 0o777).toBe(0o755);
 }

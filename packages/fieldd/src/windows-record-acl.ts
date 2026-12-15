@@ -201,10 +201,31 @@ const SHARED = new Set([
   "S-1-5-7",
 ]);
 
+// SDDL can render FILE_READ_DATA (bit 0) as CC, a compound mask, or hex.
+// GENERIC_READ and GENERIC_ALL also include file data after generic mapping.
+const READ_DATA = new Set(["CC", "FA", "FR", "GA", "GR", "KA", "KR", "KX"]);
+
+function includesReadData(rights: string): boolean {
+  if (rights.startsWith("0x")) return (Number(rights) & 0x90000001) !== 0;
+  return rights.match(/../g)?.some((right) => READ_DATA.has(right)) ?? false;
+}
+
 /** Only permissions applying to this file count. A denial never grants access.
  * A mixed allow/deny ACL needs an access check for each affected token; leave
  * the record in place and refuse the read rather than guessing. */
 export function aclExposed(acl: readonly Ace[], user: string): boolean {
+  // An elevated Node process can read through an explicit account denial.
+  // Refuse the read without treating the file as exposed or rotating its key.
+  if (
+    acl.some(
+      (ace) =>
+        ace.type === "D" &&
+        ace.sid === user &&
+        !ace.flags.includes("IO") &&
+        includesReadData(ace.rights),
+    )
+  )
+    throw new Error("Windows record data read denied for this account");
   const grants = acl.filter(
     (ace) =>
       ace.type === "A" && !ace.flags.includes("IO") && ace.sid !== user && !PRIVILEGED.has(ace.sid),
