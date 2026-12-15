@@ -4,21 +4,63 @@ Use this preview only with a disposable local profile. It changes the profile’
 
 ## Enable the preview in a development build
 
-Build and stage the matching companions described in [Local storage vaults](storage-vaults.md). Use one private stage directory. Include the complete daemon bundle, `files-host.cjs`, `loro_wasm_bg.wasm`, `vf_record_acl.node`, the platform’s `mille.<triple>.node`, `field-native`, `rosettad` and `truffle-sidecar`. Executables on Windows use the `.exe` suffix.
+Build the matching companions described in [Local storage vaults](storage-vaults.md) on the target platform. Use one private, canonical stage directory per tested build. Keep the stage unchanged while a desktop or daemon can use it. Include these 14 regular files.
 
-Use a stage with the tested `vault-tools.v1.json` marker containing `{"version":1}`. The marker signals that the bundled entry point recognizes `--vault`. Never add it to an old stage. An older entry point can interpret an unknown argument as a normal service launch. The marker is an opt-in for local development and conveys no signature or trust.
+- `bin.cjs`, `vault.cjs`, `files-host.cjs`, `flows-host.cjs`, `transcript-host.cjs`, `service-harness.mjs`, `agent-shim.cjs` and `agent-forwarder.cjs`
+- `loro_wasm_bg.wasm`, `vf_record_acl.node` and exactly one matching `mille.<triple>.node`
+- `field-native`, `rosettad` and `truffle-sidecar` with the `.exe` suffix on Windows
+
+After testing the set together, run the [pairing tool](../packages/electron-shell/scripts/vault-pairing.mjs) from the repository root with the repository's Node runtime. Replace the stage directory in these examples with its absolute path. Record the printed SHA-256 alongside the build's test results **outside** the stage. For subsequent verification, supply that previously recorded value.
+
+```sh
+node packages/electron-shell/scripts/vault-pairing.mjs seal "/absolute/path/to/stage"
+node packages/electron-shell/scripts/vault-pairing.mjs verify "/absolute/path/to/stage" "recorded-64-character-sha256"
+```
+
+The tool checks for expected feature markers without running a worker. It creates `vault-pairing.v1.json` once, covering the target platform, architecture and SHA-256 of each file listed above. Profiles, logs, mutable state and documentation stay outside the digest. A stage sealed with different contents requires a new directory and fresh qualification. A local digest detects accidental mixing. It cannot establish provenance, prove feature support or protect against concurrent hostile changes. Keep write access restricted.
+
+### Test the desktop adapter
+
+Set the system's temporary directory for this command to a private local volume with room for the test. Run the [windowless smoke test](../packages/electron-shell/scripts/vault-desktop-smoke.mjs) with the independently recorded digest.
+
+```sh
+node packages/electron-shell/scripts/vault-desktop-smoke.mjs "/absolute/path/to/stage" "recorded-64-character-sha256"
+```
+
+The script bundles the desktop maintenance adapter and supervisor into a separate Electron main process with a disposable home. It drives placement, move, backup and private restore through the real workers, checks the update hold and rejects a mismatched launch. The run prints `VAULT_ELECTRON_OK` on success and removes its scratch home on exit. Pickers, confirmation and service pauses are simulated. Run live daemon, renderer and signed installation tests separately.
+
+### Launch the preview
 
 Launch the development shell with its own isolated Electron user-data directory. Keep the disposable profile under that directory so Chromium can persist test sessions. Set the following environment variables for this launch only.
 
 | Variable | Value |
 | --- | --- |
+| `VF_VAULT_PAIRING_SHA256` | The value recorded for this tested stage |
 | `FIELDD_DATA_DIR` | Absolute path to a fresh test data root |
 | `FIELDD_BIN` | Absolute path to the staged `bin.cjs` |
 | `FIELDD_NATIVE_BIN` | Absolute path to the staged `field-native` executable |
 | `FIELDD_ROSETTAD_BIN` | Absolute path to the staged `rosettad` executable |
 | `FIELD_NATIVE_SIDECAR_PATH` | Absolute path to the staged `truffle-sidecar` executable |
 
-The shell checks these paths together before enabling the preview. It rechecks on every invocation and probes the worker’s capabilities before showing any picker. If a tool is missing, keep the stage intact for diagnosis and rebuild it as a set.
+If set, `VF_MILLE_BINDING` must name that same staged binding. Before a daemon can be adopted or started, and before each maintenance command, the desktop checks all paths and verifies the seal against the externally supplied digest. It reuses a successful hash only while the files' identities, sizes, timestamps and modes remain unchanged. It probes worker capabilities before showing any picker. A `vault-tools.v1.json` marker alone no longer enables the preview.
+
+## When a build cannot open a profile
+
+If you see **Vault requires a compatible build**, quit VibeField. Finish closing the previous session using its own matching build. Keep the profile and vault in their original locations, including any migration or recovery files. Reopen the profile with the complete tested build and its recorded digest. If a component is missing or verification fails, restore the whole tested set from a trusted source and run the verification command above. Do not delete control files, reseal a changed installation, start an older daemon or create a replacement vault to dismiss this message.
+
+The [desktop compatibility check](../packages/electron-shell/src/main/vault-compatibility.ts) looks for local authority, binding, required, recovery and migration files before contacting a daemon. Even a damaged marker keeps a profile protected. A development launch with an invalid requested pairing also pauses on an empty profile. The current packaged desktop cannot open managed profiles or enable the preview through environment variables. A normal unbound profile needs no pairing.
+
+The in-app updater holds application of an update while maintenance is running, a registered profile has vault evidence or the user roster cannot be verified. It checks inactive users too, and checks again before arming quit, stopping services and handing the payload to Squirrel. This cannot prevent a manual downgrade, a handoff already made to the OS or an older binary ignoring the markers.
+
+### Before enabling a packaged release
+
+Keep packaged controls disabled until the signed build binds its workers and supported storage versions to the trusted release identity. On each supported operating system, qualify the installed artifacts with disposable profiles and retain version, signature, target and test evidence with the release.
+
+1. Upgrade an unbound profile, place the vault, restart, then upgrade with the vault attached. Check the binding, history stores, app records and published objects before and after each restart.
+2. Repeat with another registered user attached to the same installation and an inactive vault on an unplugged disk. Verify that an incompatible update stays held after download and on quit.
+3. Exercise a missing or substituted companion, an older resident daemon, a partial migration, a private restore and an attempted downgrade. Check that each incompatible case pauses before a writer starts and leaves the original profile and vault intact.
+4. Restore the matching installation, reconnect the disk and verify normal access. Test backup and private restore to another machine independently of the update.
+
 
 ## Use Settings → Storage
 

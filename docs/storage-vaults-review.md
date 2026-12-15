@@ -2,7 +2,7 @@
 
 Reviewed 14 December 2026. This review covers VibeField with its Windows compatibility changes, Rosetta, Mille and Truffle. The baseline was VibeField `8b86606a0`, Rosetta `8645c2f3`, Mille `37362be` and Truffle `2514730`. VibeField `09e385205` includes the Windows changes from `d91aab9a1`. The [operator guide](storage-vaults.md) identifies the companion revisions to use together. The six design drafts are under `draft/storage-vaults` in the design workspace. Section and line references below identify the review criteria even in checkouts without the drafts.
 
-**Release decision — keep the build opt-in for disposable profiles.** The strongest remaining risks concern a disconnected volume, an old route that can still serve a release, and activating a restored copy after another machine has deleted data. Keep production dependency pins and automatic migration unchanged. No private restore was activated.
+**Release decision — keep the build opt-in for disposable profiles.** Remaining release risks include physical drive removal under load, rollback of the entire profile, full installed upgrade compatibility and incomplete knowledge of other devices’ deletions. Keep production dependency pins and automatic migration unchanged. No private restore was activated.
 
 ## How to read the evidence
 
@@ -14,12 +14,12 @@ P0 marks a risk of exposing another user's data, conflicting writers, or silentl
 
 | Severity | Required outcome | Evidence and next acceptance test |
 | --- | --- | --- |
-| P0 | A retired private or public route cannot serve or mutate data. | [Managed grants](../packages/fieldd/src/vault/serve-authorization.ts) cover the current verified table, policy and attachment. Test real mesh traffic during a disconnect, revocation, restart and reconnect with an older copy. Persist offline denial independently of the volume and require reader retirement evidence. Verify the private API credential changes across generations. |
+| P0 | A retired private or public route cannot serve or mutate data. | [Managed grants](../packages/fieldd/src/vault/serve-authorization.ts) cover the current verified table, policy and attachment. A three-node private network exercises delivery and cancellation. [Signed public approvals](../packages/fieldd/src/vault/public-grants.ts) cover failed saves and restarts. Exercise external delivery, a real account switch, rollback and native reader retirement under load. |
 | P0 | Only the intended attachment can write, even through a crash or replacement. | [Vault attachment](../packages/fieldd/src/vault/storage.ts) now checks signed local pins, volume and instance identity, OS exclusion and the current epoch. Validate handle-relative operations inside every engine, hot removal and reinsertion, a stuck child, real reboot and full profile rollback. A timeout cannot authorize takeover. |
 | P0 | Restore and old-copy removal cannot revive erased data or erase the last good copy. | [Signed moves](../packages/fieldd/src/vault/move-journal.ts) support verified cutover recovery and [retirement](../packages/fieldd/src/vault/retirement.ts) requires a fresh preview for an exact remaining tree. Test power loss and single-disk recovery. Destination writes still invalidate the removal proof. Require owner review and reconciliation of newer deletions before activating a restore. |
 | P1 | A lost acknowledgement cannot apply an app write twice. | [Atomic Loro receipts](../packages/fieldd/src/app-data-store.ts) cover keyed retries after remount and replication. Test unsynchronized peers, receipt growth and old clients without a request key. |
 | P1 | Writers, readers and recovery share one capacity and lifetime contract. | [The shared ledger](../packages/fieldd/src/vault/capacity.ts) now admits managed History, snapshot writes, publication jobs and moves in a machine root. The managed VFS covers WAL and index growth. Prove independent worker budgets, cleanup under range requests and concurrent growth on a full filesystem. |
-| P1 | A missing drive leaves a useful local application. | [The desktop](../packages/field-app/src/vault-pause.ts) explains why startup is paused and supports a per-user retry. Full offline settings, local revocation, a verified locate workflow and physical disconnect qualification remain open. |
+| P1 | A missing drive leaves a useful local application. | [The desktop](../packages/field-app/src/vault-pause.ts) explains why startup is paused and supports a per-user retry. Full offline settings, revocation before daemon startup, a verified locate workflow and physical disconnect qualification remain open. |
 
 ## Architecture and scope
 
@@ -72,7 +72,8 @@ Coverage is incomplete at process boundaries. Migration and backup still contain
 - **P2 fixed for empty ranges.** The pinned Go server returned impossible successful ranges for a zero suffix or empty identity asset. Truffle `packages/sidecar-slim/static_encoding.go` corrects these single ranges to 416 after evaluating preconditions. The static index tests cover GET, HEAD, matching and stale validators, 304 and 412. The existing policy chooses Brotli only for eligible text with measurable savings. Identity remains available to clients. Representation-specific ETags and `Vary: Accept-Encoding` keep variants distinct.
 - **P0 fixed for managed inventory and identity.** Mille now uses handle-backed Windows identity and deletion, verifies the Linux mount, and rejects incomplete collection evidence. A partially completed sweep needs a fresh plan. Only the managed object path is covered. Release construction, reference ownership and reader retirement remain VibeField responsibilities.
 - **P0 fixed for managed listener adoption and renewal.** [Native route tests](../packages/fieldd/test/vault-native-routes.test.ts) cover stale listeners, replacement, a late acknowledgment, rejection by an older native companion and preservation of independent live servers. [Lease tests](../packages/fieldd/test/vault-route-lease.test.ts) include a cross-language challenge. [The share tests](../packages/fieldd/test/share.test.ts) cover retry after a full profile and a failed native removal. Truffle refuses protocol versions below 17 for leased routes and checks delayed writes. A timer flush or interim header cannot throw on a transport goroutine.
-- **Open.** Test end-to-end delivery and cancellation through a real authenticated mesh, including delayed streams and failed renewal after a backend response starts. Stop Sharing is only durable after a successful profile write. Qualify account changes with real mesh connections and reconcile peer deletions before recovery activation.
+- **Verified on a private test network.** [The lease fixture](../packages/fieldd/test/vault-route-lease.test.ts) drives three independent tsnet nodes through an isolated controller with a real Go proxy and a fieldd signing authority. Alice fetched a Brotli representation and received a conditional 304. Bob supplied Alice's login header and was denied. An idle event stream closed on withdrawal. The retired lease stayed invalid on reauthorization. When the fixture withheld the header, the active grant failed and did not revive when the header returned. The fixture controls policy and identity lifecycle. Public ingress and a real account switch during a transfer remain separate tests.
+- **Verified for managed profiles.** Only an exact approved target and key may return after clean shutdown. A managed session records its active state before issuing access. Failures during withdrawal cannot turn an old registry row into consent after a crash. A damaged registry with multiple keys for one target is refused. The desktop distinguishes retrying a pending Stop from explicitly creating a new link. An old profile and vault replayed together remain a risk.
 
 ## Storage experience
 
@@ -93,7 +94,33 @@ The managed Rosetta build uses SQLite 3.53.2, checked by version and source ID. 
 
 A disposable 176 MiB APFS disk image returned ENOSPC on a 4 KiB write with 4,444,160 bytes still advertised free. The former 2% reserve allowed a small move preview. After raising the minimum to 16 MiB, usable capacity was zero. Migration, move, backup and restore all refused without creating their targets. The binding, app index, Loro document and archive hashes stayed unchanged. Releasing the filler cleared the warning. Cleanly ejecting the image while stopped blocked access and preserved the binding. Remount, verification and private restore reproduced the two Loro files byte for byte. A mounted image does not exercise controller loss while writing.
 
-### Verified development builds
+### Additional release checks
+
+**Drive identity and reconnect.** The macOS [APFS fixture](../packages/fieldd/scripts/vault-apfs-fixture.mjs) detached its own sparse image while the native companion, fieldd and a managed History writer were running. The daemon exited with the expected offline status. Startup refused both the missing drive and a second filesystem carrying the copied vault at the original path. The profile binding and replacement header remained unchanged. After the original volume returned, the fixture reconciled capacity, started the owners again and verified an encrypted backup and private restore. The standard daemon fixture also passed on Windows with the header withheld. A file-backed disk cannot reproduce a controller dropping writes or a power cut.
+
+**Recovery review.** [Evidence](../packages/fieldd/src/vault/recovery-evidence.ts) compares a verified private restore against a stopped original or another independently verified private restore. History checks signed mark prefixes, store enrollment and closed reports. Publishing compares selections, releases and links without transferring public authority. [App comparison](../packages/fieldd/src/vault/recovery-apps.ts) computes both merge directions in memory, reports removals and reintroductions from each side and separates byte-identical snapshots from equal frontiers with different bytes. A peer account can only provide app evidence for a selected linked identity. A peer backup cannot prove current ownership, global freshness or absence of later clears. Activation remains disabled.
+
+**Desktop compatibility.** [The shell](../packages/electron-shell/src/main/vault-compatibility.ts) requires an independently pinned set of companions for the development preview. It refuses adoption with an incompatible build and holds update installation when an affected profile cannot safely upgrade. The [Electron main-process fixture](../packages/electron-shell/scripts/vault-desktop-smoke.mjs) ran on macOS arm64 and Windows x64 with real workers, simulated pickers and pause callbacks. It exercised placement, move, backup, private restore, update hold and invalid-build refusal. Signing, installer rollback and visible native dialogs still require release qualification.
+
+### Verification of the current changes
+
+VibeField `fba70a7a0` includes the full code changes. The [operator guide](storage-vaults.md#compatible-source-revisions) identifies the matching Rosetta, Mille and Truffle revisions. The test runs used disposable profiles. The macOS run loaded the staged native storage helper. Windows used NTFS work directories and an exFAT archive destination. Linux ran under WSL2 Alpine as an unprivileged user with the musl storage helper.
+
+| Gate | macOS arm64 | Windows x64 | Linux x64 |
+| --- | --- | --- | --- |
+| Fieldd, owner, recovery and route suites, 23 files | 357 passed, 4 skipped | 357 passed, 4 skipped | 350 passed, 11 skipped |
+| Authenticated three-node private mesh, included above | Passed | Passed | Passed |
+| Targeted shell, contracts and field app tests | 674 passed | 674 passed | 674 passed |
+| Sealed stage with Electron 45.6.0 main process | Passed | Passed | Not run |
+| Native daemon, four boots and offline startup | Passed | Passed | Not run |
+| Live test-volume removal and replacement | Passed on APFS image | Not run | Not run |
+| Go sidecar package | Passed, including a separate lease race run | Passed | Mesh fixture only |
+
+The skips include platform-specific filesystem checks and optional companion fixtures. The WSL run covered the bundled maintenance path. It did not run a native Linux desktop or the full Rosetta and Mille stack. The desktop count combines 495 shell, 121 contract and 58 field app cases. These are targeted checks. The earlier figures below describe other builds.
+
+A macOS run started before the duplicate-target guard was added and then loaded its new test. The test failed against that process's earlier validator. A fresh run with the final sources passed the 26 sharing cases and the whole suite. The audit regressions include a delayed Share overtaken by Stop, rollback after an outcome failure, preservation of a later reapproval and shutdown while an audit is pending. No test bypasses private recovery to start a restored profile.
+
+### Previous development builds
 
 | Check | macOS arm64 | Windows x64 | Linux x64 |
 | --- | --- | --- | --- |
