@@ -198,9 +198,13 @@ jobs:
       - name: Fetch sibling checkouts at the pinned revisions (EL8, siblings.lock.json)
         run: |
           set -euo pipefail
-          for name in rosetta; do  # puppeteer: released on npm since 2026-10-26, no checkout
+          for name in rosetta truffle mille; do  # puppeteer: released on npm since 2026-10-26, no checkout
             node scripts/siblings.mjs fetch "$name"
           done
+      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
+        with:
+          go-version: '1.27.4'
+          cache: false
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -230,7 +234,7 @@ jobs:
       # (item 240, run 42398362320).
       - name: Electron's binary (its own install.js; path.txt and an executable binary)
         run: node scripts/electron-binary.mjs
-      - name: Build rosettad and the Ghosttea renderer from their pinned siblings
+      - name: Build the pinned History, object storage and mesh companions
         run: pnpm siblings:build
       # field-native's release build is NOT a step here: `package:stage` runs THE one entry, `build:native-release`
       # (apps/desktop/packaging/build-native-release.mjs: --locked; no C harfbuzz since ghosttea 0.13.5), on the signed path and the unsigned

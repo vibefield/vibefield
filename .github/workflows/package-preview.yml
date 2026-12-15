@@ -80,17 +80,14 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
 
-      # This job compiles no Rust (`pnpm build` is fieldd + electron-shell; field-native has no
-      # Nx target), so it has no toolchain step, no cargo-typify and no rust-cache. Its one Rust
-      # build was mille's native addon, inside prepare-mille, until the EL8 to mille 0.3.6
-      # (2026-11-17): the addon comes from npm with the install since, and the composite retired.
-      # WHEN field-native staging lands (WP4 stages a `cargo build --release` binary into
-      # resources/bin/), this job needs verify.yml's rust-toolchain.toml step and
-      # Swatinem/rust-cache restored — copy them from verify.yml. cargo-typify stays
-      # verify.yml's business: it drives contracts codegen freshness, which is not a
-      # packaging concern.
-
+      - run: node scripts/siblings.mjs fetch truffle
+      - run: node scripts/siblings.mjs fetch mille
+      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
+        with:
+          go-version: '1.27.4'
+          cache: false
       - run: pnpm install --frozen-lockfile
+      - run: node scripts/build-vault-companions.mjs
       # puppeteer's packages come from npm with the install above since 2026-10-26 (0.2.3 exact),
       # so the prepare-puppeteer step this job needed while they were link: rows (PR #1,
       # 2026-10-21) retired with them.

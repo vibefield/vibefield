@@ -21,7 +21,7 @@
     "rosetta": {
       "path": "../rosetta-pin",
       "repository": "https://github.com/vibefield/rosetta.git",
-      "sha": "5eb98b05000d1adf8b9a54e456feb1ad05959dc8",
+      "sha": "126312bccf6b4c185a99b0899c659cf9800f4f62",
       "packages": {
         "@vibefield/rosetta-protocol": "clients/ts",
         "@vibefield/rosetta-room": "clients/room"
@@ -42,7 +42,9 @@
     "truffle": {
       "path": "../truffle-rfc025",
       "repository": "https://github.com/vibecook-dev/truffle.git",
-      "sha": "6d485b753da160c9eef10245be37eadb85e2f7af",
+      "sha": "4387b9863c2eb0bef8fb3fa40ef0cffe9afabc54",
+      "patch": { "truffle-core": "crates/truffle-core" },
+      "go": { "module": "packages/sidecar-slim", "binary": "sidecar-slim" },
       "swift": {
         "manifest": "apps/ios/VibeFieldKit/Package.swift",
         "link": "apps/ios/VibeFieldKit/.window/truffle"
@@ -90,7 +92,8 @@
     "mille": {
       "path": "../mille-pin",
       "repository": "https://github.com/vibecook-dev/mille.git",
-      "sha": "85c35e7da27ece66f4d4856d4161b20117d42c37",
+      "sha": "8f446e0179a671d1211d4967ac9783993d64f082",
+      "vaultNative": true,
       "packages": {
         "@vibecook/mille": "packages/mille",
         "@vibecook/mille-ui": "packages/mille-ui"

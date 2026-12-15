@@ -2000,8 +2000,6 @@ dependencies = [
 [[package]]
 name = "truffle-core"
 version = "0.7.31"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3cc89907a45c9e46f0d4fbcc681bbdb50cde262a93d4d5318e78a101c7b0e0c4"
 dependencies = [
  "base64",
  "blake3",

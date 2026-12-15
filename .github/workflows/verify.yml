@@ -1,42 +1,5 @@
-# THE gate (CLAUDE.md "Commands"): `pnpm verify`, run VERBATIM. macOS runner so CI
-# mirrors the dev machine (darwin) exactly — the desktop/Electron tests and the
-# @vibecook/truffle-sidecar-darwin-* bits are native; green here must mean green there.
-# AR-0 SIBLING MODE (2026-09-12): this repo consumes TWO sibling checkouts again —
-# ../puppeteer (the agent runtime; its packages are `link:` rows) and ../rosetta-pin (agent
-# history; `rosettad` is built from its source) — both pinned by revision in
-# siblings.lock.json. EL8: the pins move only as deliberate upgrade events, and preflight
-# hard-fails when a checkout does not match the lock. The clone step below is the
-# truffle-era step (retired 7fcdfd2c) revived for the two repos.
-# RD-5a (2026-10-14): rosetta's TypeScript packages are exact registry pins
-# (`@vibefield/rosetta-*`), so its checkout serves rosettad's build alone (until RD-D7 ships
-# it as a release asset); both repos are PUBLIC now, so the clone needs no token and
-# SIBLINGS_TOKEN is retired.
-# 2026-10-26 (RD-5's exit for puppeteer's npm plane): puppeteer's packages are exact registry
-# pins too (`@vibefield/puppeteer-*` 0.2.3), so no job fetches ../puppeteer, and the
-# prepare-puppeteer composite retired with its link: rows.
-# 2026-11-17 (RD-5's exit for mille's npm plane, the EL8 to 0.3.6): mille's packages are exact
-# registry pins (`@vibecook/mille*` 0.3.6), so no job fetches or builds ../mille-pin, and the
-# prepare-mille composite retired with its link: rows.
-#
-# RFC 025 WINDOW (2026-09-16) — READ THIS BEFORE TRUSTING A RED RUN. truffle 0.7.14 closed
-# the cargo and npm halves the same day (UA-P-X): the [patch.crates-io] row is gone and the
-# sidecars come from npm. The SWIFT half stayed open — ghosttea pins truffle exactly at
-# 0.7.12 in every published tag, so the kit can move neither forward nor back (Cargo.toml's
-# closure note has both errors) — so the lock STILL names ../truffle-rfc025. The cargo and npm
-# planes are at 0.7.19, the lock pins that checkout at the PUBLISHED tag truffle-v0.7.19
-# (1218b64) and records its public `repository`, so the fetch step below creates it at the
-# tag; the release that frees the kit is a ghosttea Swift one at truffle 0.7.19. And truffle
-# was not the only blocker:
-# `pnpm siblings:pin` warns when a pinned revision is unpushed, and on 2026-09-16 it warned
-# for ALL THREE siblings — puppeteer's and rosetta's pins are unpushed too, so this workflow
-# could not be green with or without truffle. Stated rather than patched around: teaching the
-# loop to skip a sibling would make CI verify a DIFFERENT TREE than the one the gate ran on,
-# which is the whole thing this step exists to prevent.
-# CLOSED 2026-10-23 (the EL8 to ghosttea 0.13.1, G28's exit): ghosttea v0.13.1 declares truffle
-# exact 0.7.19, so the kit's truffle row is that exact version, and the lock records the release.
-# No job fetches ../truffle-rfc025 any more: nothing builds from it, and preflight reads it only
-# while `pnpm siblings use truffle` stands. The same lane released ghosttea on every plane, so
-# ../ghosttea-0.11.2 is not fetched either.
+# Verify the same pinned native companions used by the release stage.
+# The registry clients stay pinned independently of the vault storage engines.
 name: verify
 
 on:
@@ -63,25 +26,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The sibling checkouts, at the EXACT pinned SHAs, in the relative locations the
-      # lock names (preflight resolves ../rosetta-pin from siblings.lock.json).
-      # Both repos are PUBLIC (verified 2026-10-14), so `siblings.mjs fetch` clones each from
-      # the lock's own `repository` with no token and checks out the pin detached; a pin that
-      # is on no remote FAILS this step loudly — a verify that ran without the siblings would
-      # be a verify of a different tree. Fresh detached checkouts are clean and at the pin, so
-      # preflight's revision + dirty checks both pass. No shallow clone: a pin may sit behind
-      # the branch tip. truffle was fetched too from the 0.7.19 bump (2026-10-17) until its Swift
-      # plane closed (2026-10-23, the header's RFC 025 note): its checkout is no longer read.
-      #
-      # No puppeteer checkout since 2026-10-26: its npm plane is released (siblings.lock.json),
-      # so its packages come from npm with this tree's install, and the prepare-puppeteer
-      # composite that fetched it and ran its own install retired with the link: rows.
       - name: Fetch sibling checkouts at the pinned revisions (EL8, siblings.lock.json)
         run: |
           set -euo pipefail
-          for name in rosetta; do
+          for name in rosetta truffle mille; do
             node scripts/siblings.mjs fetch "$name"
           done
+      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
+        with:
+          go-version: '1.27.4'
+          cache: false
 
       # pnpm pinned from the packageManager field (pnpm@11.13.1); node from .nvmrc.
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
@@ -116,7 +70,6 @@ jobs:
       - if: steps.typify.outputs.cache-hit != 'true'
         run: cargo install cargo-typify --version 0.7.0 --locked
 
-      # Registry/git/target cache for the Rust builds: field-native (+ truffle-core source)
       # here, and the rosetta sibling's rosettad (its own workspace, its own target dir).
       # cache-bin off: the typify binary is owned by the dedicated cache step above.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -137,7 +90,7 @@ jobs:
       # rosettad from the pinned sibling (rustup picks its rust-toolchain.toml). The fieldd
       # supervisor's kill matrix runs against a scripted daemon in every gate; the one row
       # against the REAL binary is opt-in through FIELDD_ROSETTAD_BIN, and CI opts in.
-      - name: Build rosettad and the Ghosttea renderer from their pinned siblings
+      - name: Build the pinned History, object storage and mesh companions
         run: pnpm siblings:build
       - name: Name the built rosettad for the live supervisor rows
         # `set -e` + a separate assignment: a `bin` that fails (not built) fails THIS step,

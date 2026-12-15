@@ -18,6 +18,7 @@
 // dies on its first import).
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { vaultMilleNative } from "../../../scripts/build-vault-companions.mjs";
 
 export const FIELDD_ROOT = resolve(import.meta.dirname, "..");
 export const FILES_HOST_ENTRY = join(FIELDD_ROOT, "src", "workspace", "host", "entry.ts");
@@ -113,10 +114,20 @@ function isMusl() {
   }
 }
 
+/** Select the pinned native Drive for both the watcher and distribution.
+ * Registry and locally linked JS packages still use the same loader shim. */
+export function stagedMilleNativeFile(fielddRoot = FIELDD_ROOT) {
+  const triple = milleTriple(process.platform, process.arch, isMusl());
+  if (triple === null) return null;
+  return (
+    vaultMilleNative(resolve(fielddRoot, "../.."), triple) ?? installedMilleNativeFile(fielddRoot)
+  );
+}
+
 /** Stage the addon beside a bundle as `mille.<triple>.node` (launch.ts reads
  * it there). Answers the staged path, or null where mille ships none. */
 export function stageMilleNative(distDir = dirname(FILES_HOST_OUTFILE), fielddRoot = FIELDD_ROOT) {
-  const found = installedMilleNativeFile(fielddRoot);
+  const found = stagedMilleNativeFile(fielddRoot);
   if (found === null) return null;
   mkdirSync(distDir, { recursive: true });
   const target = join(distDir, `mille.${found.triple}.node`);

@@ -429,3 +429,7 @@ ghosttea = "=0.16.3"
 # 2026-10-22, cargo 1.99.1). Building from crates.io, `ghosttea-vt-sys` fetches the
 # Ghostty VT tarball as before the window (G12, above); only a checkout build takes
 # `Prefix::Repository`.
+
+# Vault route leases require the core and sidecar from the same pinned checkout.
+[patch.crates-io]
+truffle-core = { path = "../truffle-rfc025/crates/truffle-core" }

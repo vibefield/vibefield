@@ -357,6 +357,23 @@ test("field-native's release build: plain without the switch; under it, the chec
   );
 });
 
+test("field-native remaps the pinned external truffle-core and its resolved checkout", (t) => {
+  const repo = mkdtempSync(join(tmpdir(), "vf-release-root-"));
+  t.after(() => rmSync(repo, { recursive: true, force: true }));
+  const path = join(repo, "..", "truffle-rfc025");
+  const resolved = join(repo, "..", "real-worktree");
+  const truffle = { path: "../truffle-rfc025", patch: { "truffle-core": "crates/truffle-core" } };
+  writeFileSync(join(repo, "siblings.lock.json"), JSON.stringify({ siblings: { truffle } }));
+  const invocation = releaseInvocation({
+    repo,
+    env: { ...ON, ...HOST },
+    realpath: (dir) => (dir === path ? resolved : null),
+  });
+  for (const prefix of [path, resolved]) {
+    assert.ok(invocation.flags.includes("--remap-path-prefix=" + prefix + "=/truffle"));
+  }
+});
+
 test("rosettad's build: plain without the switch; under it, its checkout (/rosetta) and its own target (/target) remapped", () => {
   const args = ["build", "--release", "-p", "rosettad"];
   const off = siblingCargoInvocation({

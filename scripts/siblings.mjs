@@ -222,7 +222,7 @@ export function cargoRelease(entry) {
  * is released needs none: its checkout is then only the overlay's coordinate, read when `use NAME` links it
  * (2026-10-22, the ghosttea 0.13.0 EL8 — what lets a machine without `../truffle-rfc025` build the iOS plane). */
 export function needsCheckout(entry, linked = false) {
-  if (linked || entry.cargo || entry.go) return true;
+  if (linked || entry.cargo || entry.go || entry.vaultNative) return true;
   const planes = [npmPlane(entry), cargoPlane(entry), swiftPlane(entry)].filter(
     (p) => p !== "none",
   );
@@ -2378,7 +2378,7 @@ function buildCargo(root) {
   const invocation = siblingCargoInvocation({
     name: bin.name,
     dir: bin.dir,
-    args: ["build", `--${entry.cargo.profile ?? "release"}`, "-p", entry.cargo.crate],
+    args: ["build", "--locked", `--${entry.cargo.profile ?? "release"}`, "-p", entry.cargo.crate],
   });
   if (invocation.remap !== null)
     console.log(
@@ -2452,7 +2452,14 @@ function build(root) {
     return 1;
   }
   // Report all declared builds even when one fails; return the first failure.
-  const results = [buildJavaScript(root), buildCargo(root), buildGo(root)];
+  const buildNative = () =>
+    readLock(root).siblings.mille?.vaultNative
+      ? (spawnSync(process.execPath, [join(root, "scripts/build-vault-companions.mjs")], {
+          cwd: root,
+          stdio: "inherit",
+        }).status ?? 1)
+      : buildGo(root);
+  const results = [buildJavaScript(root), buildCargo(root), buildNative()];
   if (results.every((r) => r === null)) {
     console.error(`siblings:build FAIL: no javascript, cargo or go sibling in ${LOCK_FILE}`);
     return 1;

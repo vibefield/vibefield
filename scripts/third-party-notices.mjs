@@ -87,6 +87,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { FIELDD_EXE } from "../apps/desktop/packaging/fieldd-sidecars.mjs";
+import { goSidecar } from "./siblings.mjs";
 
 const RULE = "=".repeat(80);
 const THIN = "-".repeat(80);
@@ -1135,7 +1136,7 @@ export function siblingRow({ ecosystem, name, version, licence, texts, role, own
  */
 export function collectCargo(
   ledger,
-  { lockFile, workspaceRoot, roots, target, registryDirs, role, sibling = null },
+  { lockFile, workspaceRoot, roots, target, registryDirs, role, sibling = null, patches = {} },
 ) {
   let lock;
   try {
@@ -1150,6 +1151,18 @@ export function collectCargo(
     byName.get(p.name).push(p);
   }
   const { members, root } = workspaceMembers(workspaceRoot);
+  // Path-patched crates have no registry source in Cargo.lock. Use the
+  // matching checkout for their manifests, target conditions and license.
+  for (const [name, dir] of Object.entries(patches)) {
+    const patch = workspaceMembers(dir);
+    const member = patch.members.get(name);
+    const texts = licenceFiles(dir);
+    if (!member || !texts.length) {
+      ledger.gaps.push(name + " requires its source checkout and license");
+      continue;
+    }
+    members.set(name, { ...member, patch: { texts, licence: patch.root?.workspace?.license } });
+  }
   const sourceDir = (p) => {
     for (const reg of registryDirs) {
       const dir = join(reg, `${p.name}-${p.version}`);
@@ -1214,6 +1227,11 @@ export function collectCargo(
     if (!p.source) {
       seen.add(key);
       siblingSeen = true;
+      const patch = members.get(p.name)?.patch;
+      if (patch) {
+        ledger.add({ ecosystem: "crate", name: p.name, version: p.version, role, ...patch });
+        crates++;
+      }
     } else if (p.source.startsWith("registry+")) {
       const dir = sourceDir(p);
       if (!dir) {
@@ -1537,6 +1555,14 @@ export function goRefresh({ repoRoot, checkouts, artifacts, cache = null, record
     const bin = readdirSync(join(dir, "bin")).find((f) => f.startsWith("sidecar-slim"));
     const info = bin ? goBuildInfo(readFileSync(join(dir, "bin", bin))) : null;
     if (info) infos.push(info);
+  }
+  // Retain platform-specific modules observed in published sidecars as well
+  // as dependencies introduced by the pinned, source-built desktop proxy.
+  const source = goSidecar(repoRoot);
+  if (source) {
+    const info = existsSync(source.path) ? goBuildInfo(readFileSync(source.path)) : null;
+    if (!info) problems.push("missing source-built sidecar — run pnpm siblings:build first");
+    else infos.push(info);
   }
   if (infos.length === 0)
     problems.push("no installed sidecar binary to read — `pnpm install` first");
@@ -2137,7 +2163,7 @@ function addVendored(ledger, rows, repoRoot) {
 // ---- the desktop -----------------------------------------------------------------------------------
 /**
  * Where the mille engine a stage ships was made, read off the addon itself: fieldd's build copies it from
- * `@vibecook/mille` as fieldd resolves it (packages/fieldd/scripts/files-host-build.mjs `installedMilleNativeFile`,
+ * the file fieldd selects (packages/fieldd/scripts/files-host-build.mjs `stagedMilleNativeFile`,
  * the one reader, so the two never disagree). An addon inside a checkout was built there by cargo, so the nearest
  * Cargo.lock above it is its graph (`{ cargo }`); one inside node_modules is a released platform package, whose own
  * licence and notices files speak for it (`{ npm }`). Never the lock's checkout by name: at mille's release
@@ -2148,10 +2174,10 @@ export async function milleEngine(repoRoot) {
   const fielddRoot = join(repoRoot, "packages/fieldd");
   let found;
   try {
-    const { installedMilleNativeFile } = await import(
+    const { stagedMilleNativeFile } = await import(
       "../packages/fieldd/scripts/files-host-build.mjs"
     );
-    found = installedMilleNativeFile(fielddRoot);
+    found = stagedMilleNativeFile(fielddRoot);
   } catch (error) {
     return {
       problem: `mille's native engine is not installed beside fieldd (${error.code ?? error.message}) — its crates cannot be read`,
@@ -2197,8 +2223,10 @@ export async function desktopInputs(repoRoot, { sidecarPath = null, env = proces
   const rosettad = rosettadBinary(repoRoot);
   const rosettadBuilt = Boolean(rosettad?.path && existsSync(rosettad.path));
   const platform = `${process.platform}-${process.arch}`;
+  const builtSidecar = goSidecar(repoRoot);
   const sidecar =
     sidecarPath ??
+    builtSidecar?.path ??
     join(
       repoRoot,
       "apps/desktop/node_modules/@vibecook",
@@ -2227,6 +2255,9 @@ export async function desktopInputs(repoRoot, { sidecarPath = null, env = proces
         lockFile: join(repoRoot, "Cargo.lock"),
         workspaceRoot: repoRoot,
         roots: ["field-native", "vf-record-acl"],
+        patches: lock?.siblings?.truffle?.patch?.["truffle-core"]
+          ? { "truffle-core": sibling("truffle") }
+          : {},
         role: "field-native, terminal cell, freeway host and native storage helper",
       },
       ...(rosetta && rosettadBuilt
@@ -2265,6 +2296,10 @@ export async function desktopInputs(repoRoot, { sidecarPath = null, env = proces
       : [],
     problems: mille?.problem ? [mille.problem] : [],
     sidecar,
+    sidecarSource:
+      builtSidecar && sidecar === builtSidecar.path
+        ? { dir: builtSidecar.dir, version: lock.siblings[builtSidecar.name].sha }
+        : null,
     goSnapshotFile: join(repoRoot, GO_SNAPSHOT),
     goCache: stageGoCache(env),
     vendored: DESKTOP_VENDORED,
@@ -2303,7 +2338,20 @@ export function desktopNotices(inputs, { externals = [] } = {}) {
       ledger.gaps.push(`no mesh sidecar at ${relativeTo(repoRoot, inputs.sidecar)}`);
     else {
       const pkgDir = nodeModulesPackage(inputs.sidecar.split(sep).join("/"));
-      if (pkgDir) addNpmPackage(ledger, resolve(pkgDir), { repoRoot, role: "the mesh sidecar" });
+      if (inputs.sidecarSource) {
+        const { dir, version } = inputs.sidecarSource;
+        const texts = licenceFiles(dir);
+        if (!texts.length) ledger.gaps.push("The pinned mesh sidecar has no source license");
+        else
+          ledger.add({
+            ecosystem: "go",
+            name: "Truffle sidecar",
+            version,
+            texts,
+            role: "the mesh sidecar",
+          });
+      } else if (pkgDir)
+        addNpmPackage(ledger, resolve(pkgDir), { repoRoot, role: "the mesh sidecar" });
       else
         ledger.gaps.push(
           "the mesh sidecar is not an installed package — its own licence is not read",

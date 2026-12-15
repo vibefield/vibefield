@@ -30,6 +30,12 @@ jobs:
           cache: pnpm
       - run: rustup toolchain install --no-self-update
       - run: node scripts/siblings.mjs fetch rosetta
+      - run: node scripts/siblings.mjs fetch truffle
+      - run: node scripts/siblings.mjs fetch mille
+      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
+        with:
+          go-version: '1.27.4'
+          cache: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: |

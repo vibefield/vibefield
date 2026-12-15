@@ -61,6 +61,7 @@ import {
   hostTargetMarkers,
 } from "../../../scripts/host-links.mjs";
 import { FLOOR_BINARIES } from "../../../scripts/native-floor.mjs";
+import { readLock, siblingDir } from "../../../scripts/siblings.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
@@ -80,9 +81,13 @@ export function releaseInvocation({
 } = {}) {
   if (!remapRequested(env))
     return { args: [...RELEASE_BUILD_ARGS], env: { ...env }, flags: [], door: null };
+  // A path-patched truffle-core is compiled into field-native from outside
+  // the workspace. Remap both the sibling spelling and its resolved path.
+  const truffle = readLock(repo)?.siblings?.truffle;
   const flags = remapFlags({
     roots: [
       [repo, REMAP_TARGETS.repo],
+      ...(truffle?.patch?.["truffle-core"] ? [[siblingDir(repo, truffle), "/truffle"]] : []),
       [targetDir, REMAP_TARGETS.target],
     ],
     env,
