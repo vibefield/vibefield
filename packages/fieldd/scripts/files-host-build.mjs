@@ -68,6 +68,9 @@ export function filesHostBuildOptions({
 } = {}) {
   return {
     absWorkingDir: fielddRoot,
+    // The shim is reachable directly and through the native loader plugin.
+    // Give both paths the same strict-mode settings regardless of load order.
+    tsconfig: join(fielddRoot, "tsconfig.json"),
     entryPoints: [join(fielddRoot, "src", "workspace", "host", "entry.ts")],
     outfile,
     bundle: true,
