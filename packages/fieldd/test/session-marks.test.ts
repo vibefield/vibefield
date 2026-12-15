@@ -21,7 +21,7 @@ import {
   SESSION_MARKS_LINE_VERSION,
 } from "@vibefield/contracts";
 import type { LogFields, Logger } from "@vibefield/logging";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { SystemAudit } from "../src/agent-runtime";
 import type { AuditMutation } from "../src/audit-service";
 import type { SessionBound } from "../src/run-entry";
@@ -962,14 +962,21 @@ describe("SessionMarks — the marks record's store (HR-V1, 2026-11-26)", () => 
       const kept = rawLinesOf(e.path);
       const before = `${[...kept, "{not a line"].join("\n")}\n`;
       writeFileSync(e.path, before);
+      // These simulated boots share a PID. Give them distinct times so the restart cannot
+      // collide with the first boot's abandoned <pid>-<ms>.tmp on a fast disk.
+      const clock = vi.spyOn(Date, "now").mockReturnValue(T);
+      onTestFinished(() => clock.mockRestore());
       moves.dieAfter = 1;
       e.make().load();
       moves.reset();
       expect(existsSync(e.path), "a record stands at the path after the death").toBe(true);
       expect(textOf(e.path), "the record at the path is the one that was read").toBe(before);
       // the next boot reads it again, sets it aside whole, keeps its prefix, and the seed brings nothing back
+      clock.mockReturnValue(T + 1_000);
       const boot = e.loaded();
       await settle();
+      const unavailable = events(e, "fieldd.index.marks.unavailable");
+      expect(unavailable.map((one) => one.attrs?.["code"])).toEqual(["EDIED"]);
       expect(rawLinesOf(e.path)).toEqual(kept);
       expect(boot.tombs().map((tomb) => tomb.session)).toEqual([cleared.nativeSessionId]);
       expect(boot.seed([live, cleared, later].map((one) => ({ ...one, learned: "seed" })))).toBe(0);
