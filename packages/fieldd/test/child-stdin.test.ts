@@ -78,11 +78,20 @@ const SITES: Record<string, Census> = {
   },
   "rosettad-supervisor.ts": {
     imports: ["spawn"],
-    // The long-lived daemon gets a private shutdown pipe in stop-on-EOF mode.
-    calls: ["this.spawnProcess ignore", "this.spawnProcess pipe|ignore"],
+    // Managed rebuild and serve use a private capacity pipe. Serve can
+    // also use an independent shutdown pipe in stop-on-EOF mode.
+    calls: ["this.spawnProcess pipe|ignore", "this.spawnProcess pipe|ignore"],
   },
   "shell-absence.ts": { imports: ["spawn"], calls: ["spawn ignore"] },
   "transcripts/supervisor.ts": { imports: ["spawn"], calls: ["this.#spawn ignore"] },
+  // Closed-store checks use execFile's private pipes. The orphan check
+  // discards stdin. Both ACL probes use the platform utility's own pipes.
+  "vault/migration-history.ts": { imports: ["execFile"], calls: ["execFileAsync default"] },
+  "vault/orphan.ts": { imports: ["execFileSync"], calls: ["execFileSync ignore"] },
+  "vault/privacy.ts": {
+    imports: ["execFile", "execFileSync"],
+    calls: ["execFileSync default", "exec default"],
+  },
   "windows-record-acl.ts": { imports: ["execFileSync"], calls: ["execFileSync ignore"] },
   "workspace/host/git.ts": { imports: ["execFile"], calls: ["execFile default"] },
   "workspace/host/tree-size.ts": { imports: ["execFile"], calls: ["execFile default"] },

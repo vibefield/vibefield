@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 import { LAYOUT } from "@vibefield/contracts";
 import { directory, entries, exists, readSafe, sha256 } from "./migration-io";
 
-const run = promisify(execFile);
+const execFileAsync = promisify(execFile);
 type Family = {
   version: 1;
   digest: string;
@@ -38,7 +38,7 @@ export async function inspect(
   let result: Family;
   try {
     // Segregate engine diagnostics. The CLI never echoes an enrollment or a raw ledger.
-    const { stdout } = await run(bin, args, {
+    const { stdout } = await execFileAsync(bin, args, {
       maxBuffer: 8 * 1024 * 1024,
       encoding: "utf8",
       windowsHide: true,
