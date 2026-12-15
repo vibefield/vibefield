@@ -435,7 +435,8 @@ describe("the stream file, watched from the spawn to the exit", () => {
     vi.advanceTimersByTime(300);
     // the socket's folder is moved out of the root and a link of its name left in its place: the
     // engine's own writes still land in the folder, through the link, where no read looks
-    const aside = mkdtempSync(join(tmpdir(), "vfw-aside-"));
+    // Keep rename on the socket volume even with a separate build drive.
+    const aside = mkdtempSync(join(dirname(s.root), "vfw-aside-"));
     cleanup.push(aside);
     const run = dirname(s.socketPath);
     renameSync(run, join(aside, "run"));

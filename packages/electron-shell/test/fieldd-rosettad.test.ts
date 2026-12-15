@@ -4,11 +4,9 @@ import { join } from "node:path";
 import { createNoopLogger } from "@vibefield/logging";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-// AR-8 (L3) — which rosettad the shell hands fieldd. The decision is
-// `buildSupervisor`'s: the environment's choice wins, else the layout's when
-// the file is there, else nothing (fieldd's index then says this copy has no
-// agent history). `electron` and the supervisor are mocked, the house way:
-// what is proven is the environment the pair would be spawned with.
+// Packaged History must use the signed companion. Only a development
+// runner may select an external rosettad. Stub the supervisor at creation
+// to inspect the intended environment without starting either process.
 
 const stub = vi.hoisted(() => ({
   created: [] as { environment?: Record<string, string | undefined> }[],
@@ -99,10 +97,11 @@ describe("buildSupervisor — the rosettad fieldd is handed (AR-8, L3)", () => {
     expect("FIELDD_ROSETTAD_BIN" in spawnEnvironment(packagedLayout(false))).toBe(false);
   });
 
-  it("lets the environment's choice win, and reads an empty one as unset", () => {
+  it("ignores inherited daemon overrides even when the package is incomplete", () => {
     const resources = packagedLayout(true);
     process.env["FIELDD_ROSETTAD_BIN"] = "/elsewhere/rosettad";
-    expect(spawnEnvironment(resources)["FIELDD_ROSETTAD_BIN"]).toBe("/elsewhere/rosettad");
+    expect(spawnEnvironment(resources)["FIELDD_ROSETTAD_BIN"]).toBe(resources.rosettadPath);
+    expect("FIELDD_ROSETTAD_BIN" in spawnEnvironment(packagedLayout(false))).toBe(false);
     process.env["FIELDD_ROSETTAD_BIN"] = "";
     expect(spawnEnvironment(resources)["FIELDD_ROSETTAD_BIN"]).toBe(resources.rosettadPath);
   });
@@ -138,5 +137,9 @@ describe("buildSupervisor — the rosettad fieldd is handed (AR-8, L3)", () => {
     const handed = stub.created.at(-1)?.environment;
     expect(handed === undefined).toBe(false);
     expect("FIELDD_ROSETTAD_BIN" in (handed ?? {})).toBe(false);
+    process.env["FIELDD_ROSETTAD_BIN"] = "/elsewhere/rosettad";
+    expect(spawnEnvironment(resources)["FIELDD_ROSETTAD_BIN"]).toBe("/elsewhere/rosettad");
+    process.env["FIELDD_ROSETTAD_BIN"] = "";
+    expect("FIELDD_ROSETTAD_BIN" in spawnEnvironment(resources)).toBe(false);
   });
 });

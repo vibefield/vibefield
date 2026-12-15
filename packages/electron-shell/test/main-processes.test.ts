@@ -59,6 +59,8 @@ const SITES: Record<string, Census> = {
     calls: ["spawn passed", "execFile passed"],
   },
   "updates/display-awake.ts": { imports: ["execFile"], calls: ["execFile default"] },
+  // The verified vault worker runs via an argument vector and a restricted environment.
+  "vault-desktop.ts": { imports: ["execFile"], calls: ["execFile default"] },
 };
 
 /** Where main calls `process.kill`, and how many times. */
@@ -70,6 +72,8 @@ const SIGNALS: Record<string, number> = {
   "live-surfaces/browser-profiles.ts": 1,
   // the login shell's own process group, at its bound
   "login-shell.ts": 1,
+  // Probe for the stopped daemon with signal zero before maintenance.
+  "vault-desktop.ts": 1,
 };
 
 /** Every source file under src/main, by its path from there, with `/` between its parts. */

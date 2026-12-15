@@ -131,11 +131,8 @@ export function buildSupervisor(opts: {
   const nativeBin = packaged
     ? opts.resources.fieldNativePath
     : (process.env["FIELDD_NATIVE_BIN"] ?? opts.resources.fieldNativePath);
-  // AR-8 (L3) — History's index daemon, the same shape: the environment's choice
-  // wins (the dev runner exports the lock's build; a harness points at one), and
-  // otherwise the layout's — beside fieldd in a package — when it is there.
-  // Empty means unset, as fieldd reads it. Neither ⇒ nothing is passed and
-  // fieldd's index says this copy has no agent history.
+  // Packaged History always uses the worker beside fieldd. Development
+  // may explicitly select the runner's lock-matched build.
   const rosettadPath = opts.resources.rosettadPath;
   const rosettadBin =
     (!packaged && process.env["FIELDD_ROSETTAD_BIN"]) ||
@@ -181,7 +178,11 @@ export function buildSupervisor(opts: {
   // is blanked for it (and a packaged fieldd handed one anyway refuses to boot); development passes it through.
   // MK-6: and so is the plugin list's development seam, FIELDD_PLUGIN_REGISTRY_URL and _KEY (fieldd's
   // registry-seam.ts): a package reads the list its build names, never one its launching shell named.
-  const baseEnvironment = opts.environment ?? process.env;
+  const baseEnvironment = { ...(opts.environment ?? process.env) };
+  // Clear inherited overrides even if the package is incomplete. Only
+  // the staged worker below may supply the packaged daemon path.
+  if (packaged || !baseEnvironment["FIELDD_ROSETTAD_BIN"])
+    delete baseEnvironment["FIELDD_ROSETTAD_BIN"];
   const trust = readBundledTrust(opts.resources);
   if (packaged && trust === null) {
     throw new Error("a packaged app has no staged identity to verify its own plugins with");
@@ -190,7 +191,7 @@ export function buildSupervisor(opts: {
   // in a packaged app (WP12 D10), where a fieldd of another build — the one an app update left running — is
   // REPLACED (asked to stop, then superseded at field-native), never adopted with the old app's roots and anchor.
   // Capture the exact paths the supervisor will actually use. A verified
-  // preview can adopt only a daemon started with this same content identity.
+  // vault build can adopt only a daemon with the same content identity.
   const stage = vaultStage(opts.resources, process.env);
   const matched =
     stage &&
