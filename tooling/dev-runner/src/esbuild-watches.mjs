@@ -128,6 +128,14 @@ export function esbuildDefinitions(paths) {
       target: "node22",
     },
     {
+      name: "fieldd-agent-forwarder",
+      entry: "@vibefield/puppeteer-builtin-providers/forwarder",
+      outfile: paths.agentForwarderOutput,
+      cwd: dirname(dirname(paths.fielddEntry)),
+      format: "cjs",
+      target: "node22",
+    },
+    {
       // FS-1a (L1): fieldd's fourth bundle, the files worker, with mille's
       // native engine staged beside it. Its options are fieldd's own
       // (`scripts/files-host-build.mjs` — the plugin that loads the engine by

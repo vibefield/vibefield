@@ -21,6 +21,8 @@ async function fixture(t) {
     serviceHarnessOutput: join(root, "service-harness.mjs"),
     fielddWasm: join(root, "loro_wasm_bg.wasm"),
     agentShimOutput: join(root, "agent-shim.cjs"),
+    storageAddonOutput: join(root, "vf_record_acl.node"),
+    agentForwarderOutput: join(root, "agent-forwarder.cjs"),
     filesHostOutput: join(root, "files-host.cjs"),
     transcriptHostOutput: join(root, "transcript-host.cjs"),
     flowsHostOutput: join(root, "flows-host.cjs"),
@@ -77,4 +79,14 @@ test("a rebuilt sound worker restarts the shell and never the pair (SD-2)", asyn
   await writeFile(paths.soundWorkerOutput, "worker-two");
   assert.notEqual(await shellIdentity(), shellBefore);
   assert.equal(await daemonIdentity(), daemonBefore);
+});
+
+test("the daemon build ID covers the native vault adapter and agent forwarder", async (t) => {
+  const { paths, daemonIdentity } = await fixture(t);
+  for (const member of [paths.storageAddonOutput, paths.agentForwarderOutput]) {
+    const before = await daemonIdentity();
+    await writeFile(member, "changed");
+    assert.notEqual(await daemonIdentity(), before);
+    assert.equal(shellPlaneInputs(paths).includes(member), false);
+  }
 });

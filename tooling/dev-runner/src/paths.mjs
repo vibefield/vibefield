@@ -117,6 +117,8 @@ export const workspacePaths = Object.freeze({
   serviceHarnessOutput: join(repoRoot, "packages", "fieldd", "dist", "service-harness.mjs"),
   fielddWasm: join(repoRoot, "packages", "fieldd", "dist", "loro_wasm_bg.wasm"),
   agentShimOutput: join(repoRoot, "packages", "fieldd", "dist", "agent-shim.cjs"),
+  storageAddonOutput: join(repoRoot, "packages", "fieldd", "dist", "vf_record_acl.node"),
+  agentForwarderOutput: join(repoRoot, "packages", "fieldd", "dist", "agent-forwarder.cjs"),
   // FS-1a (L1) — the files worker's bundle and mille's native engine, beside
   // the daemon's bundle (fieldd resolves both against its own directory)
   filesHostOutput: join(repoRoot, "packages", "fieldd", "dist", "files-host.cjs"),

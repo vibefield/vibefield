@@ -27,6 +27,8 @@ export function daemonPlaneInputs(paths, pluginProjects) {
     paths.serviceHarnessOutput,
     paths.fielddWasm,
     paths.agentShimOutput,
+    paths.agentForwarderOutput,
+    paths.storageAddonOutput,
     // FS-1a — the files worker runs with the daemon: a rebuilt worker bounces the pair
     paths.filesHostOutput,
     paths.milleNativeOutput,

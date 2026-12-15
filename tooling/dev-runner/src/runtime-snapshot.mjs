@@ -16,7 +16,8 @@ import { basename, join } from "node:path";
 // served again it would hand the floor nothing to spawn its terminals from.
 // 7 — F1: the floor's freeway host joins them. A version-6 snapshot has no host, and its floor
 // would say "the freeway host is not installed beside this floor" for as long as it ran.
-const SNAPSHOT_VERSION = 7;
+// 8 includes the native storage adapter and the forwarder beside fieldd.
+const SNAPSHOT_VERSION = 8;
 const BUILD_ID = /^dev-[a-f0-9]{24}$/;
 
 export class RuntimeSnapshotChangedError extends Error {
@@ -66,6 +67,8 @@ export async function stageRuntimeSnapshot({
       copyFile(paths.serviceHarnessOutput, join(temporary, "fieldd", "service-harness.mjs")),
       copyFile(paths.fielddWasm, join(temporary, "fieldd", "loro_wasm_bg.wasm")),
       copyFile(paths.agentShimOutput, join(temporary, "fieldd", "agent-shim.cjs")),
+      copyFile(paths.agentForwarderOutput, join(temporary, "fieldd", "agent-forwarder.cjs")),
+      copyFile(paths.storageAddonOutput, join(temporary, "fieldd", "vf_record_acl.node")),
       // FS-1a — the files worker's bundle and mille's engine, beside bin.cjs
       copyFile(paths.filesHostOutput, join(temporary, "fieldd", basename(paths.filesHostOutput))),
       copyFile(

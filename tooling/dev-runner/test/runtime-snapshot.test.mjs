@@ -38,6 +38,8 @@ async function fixture(t) {
     serviceHarnessOutput: join(source, "service-harness.mjs"),
     fielddWasm: join(source, "loro.wasm"),
     agentShimOutput: join(source, "agent-shim.cjs"),
+    storageAddonOutput: join(source, "vf_record_acl.node"),
+    agentForwarderOutput: join(source, "agent-forwarder.cjs"),
     filesHostOutput: join(source, "files-host.cjs"),
     transcriptHostOutput: join(source, "transcript-host.cjs"),
     flowsHostOutput: join(source, "flows-host.cjs"),
@@ -57,6 +59,8 @@ async function fixture(t) {
     writeFile(paths.serviceHarnessOutput, "harness-one"),
     writeFile(paths.fielddWasm, "wasm-one"),
     writeFile(paths.agentShimOutput, "shim-one"),
+    writeFile(paths.agentForwarderOutput, "forwarder-one"),
+    writeFile(paths.storageAddonOutput, "storage-one"),
     writeFile(paths.filesHostOutput, "files-host-one"),
     writeFile(paths.transcriptHostOutput, "transcript-host-one"),
     writeFile(paths.flowsHostOutput, "flows-host-one"),
@@ -154,6 +158,7 @@ test("hands the daemon fieldd's eight files, the agent shim, the files worker, t
 
   assert.equal(dirname(runtime.fielddOutput), join(runtime.root, "fieldd"));
   assert.deepEqual((await readdir(join(runtime.root, "fieldd"))).sort(), [
+    "agent-forwarder.cjs",
     "agent-shim.cjs",
     "bin.cjs",
     "files-host.cjs",
@@ -162,6 +167,7 @@ test("hands the daemon fieldd's eight files, the agent shim, the files worker, t
     "mille.test-triple.node",
     "service-harness.mjs",
     "transcript-host.cjs",
+    "vf_record_acl.node",
   ]);
 });
 
