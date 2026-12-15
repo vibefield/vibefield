@@ -33,6 +33,12 @@ export interface FielddLinkView {
 export function projectFielddLink(inputs: FielddLinkInputs): FielddLinkView {
   const { recovery } = inputs;
   switch (recovery.kind) {
+    case "vault-paused":
+      return {
+        link: recovery.state,
+        serviceTries: undefined,
+        fieldd: { service: FIELDD_LINK.SERVICE, state: recovery.state },
+      };
     case "crash-loop":
       return {
         link: "crash-loop",

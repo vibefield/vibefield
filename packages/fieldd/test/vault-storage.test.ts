@@ -262,7 +262,15 @@ it("keeps older v1 bindings readable and fences a directory replaced after attac
   await Vault.create(profile, root, datasets, async () => {});
   const file = join(profile, "storage-vault.v1.json");
   const old = JSON.parse(readFileSync(file, "utf8"));
-  delete old.directories;
+  // Model the original v1 files, before profile keys and volume bindings.
+  rmSync(join(profile, "storage-vault.authority.json"));
+  writeFileSync(
+    join(profile, "storage-vault.required.json"),
+    JSON.stringify({ version: 1, id: old.id }),
+  );
+  writeFileSync(join(root, "vault.json"), JSON.stringify({ version: 1, id: old.id }));
+  for (const field of ["profileId", "volumeId", "instanceId", "bindingRevision", "directories"])
+    delete old[field];
   writeFileSync(file, JSON.stringify(old));
   const vault = Vault.attach(profile)!;
   const d = vault.dataset("test", "first");

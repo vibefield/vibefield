@@ -1,4 +1,4 @@
-// Exercise packaged lookup (including the Windows addon) without mesh,
+// Exercise packaged lookup (including the native storage addon) without mesh,
 // enrolled History or a development Mille build. Never use a real profile.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

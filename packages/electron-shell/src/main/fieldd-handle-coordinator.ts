@@ -1,4 +1,10 @@
-import type { FielddHandle, FielddLiveness, FielddSupervisor } from "@vibefield/fieldd-supervisor";
+import { FielddVaultState } from "@vibefield/contracts";
+import {
+  type FielddHandle,
+  type FielddLiveness,
+  type FielddSupervisor,
+  SupervisorError,
+} from "@vibefield/fieldd-supervisor";
 
 type HandleListener = (handle: FielddHandle) => void;
 export const FIELDD_REPROBE_AFTER_MS = 3_000;
@@ -31,6 +37,7 @@ export const FIELDD_RECOVERY_INTENSITY: FielddRecoveryIntensity = Object.freeze(
  *    crash loop, which come after a death, always outrank it. */
 export type FielddRecoveryState =
   | { readonly kind: "ready" }
+  | { readonly kind: "vault-paused"; readonly state: FielddVaultState }
   | { readonly kind: "recovering"; readonly attempt: number; readonly of: number }
   | { readonly kind: "crash-loop"; readonly failures: number; readonly since: number }
   | { readonly kind: "unresponsive" };
@@ -210,6 +217,12 @@ export class FielddHandleCoordinator {
     // revocation's retry, the update's census) never starts or counts an attempt inside a recovery: it joins the one
     // in flight or the one the spacing will start. In the crash loop it is refused and starts nothing; the update's
     // census then reads unknown and holds.
+    if (this.state.kind === "vault-paused") {
+      throw new SupervisorError(
+        this.state.state,
+        "Storage is paused until a person requests another check",
+      );
+    }
     if (this.state.kind === "crash-loop") {
       throw new FielddCrashLoopError(this.state.failures, this.state.since);
     }
@@ -295,6 +308,17 @@ export class FielddHandleCoordinator {
     try {
       handle = await this.upstreamEnsure(upstreamAsk(options));
     } catch (error) {
+      // A missing disk, maintenance or a private restore cannot heal by
+      // crashing through the restart budget. Pause this user only. Explicit
+      // retries still pass custody, binding validation and the writer fence.
+      if (error instanceof SupervisorError && this.current === null) {
+        const state = FielddVaultState.safeParse(error.kind);
+        if (state.success) {
+          this.lost = false;
+          this.automaticAt = [];
+          this.setState({ kind: "vault-paused", state: state.data });
+        }
+      }
       this.onEnsureError?.(error);
       throw error;
     }
@@ -451,7 +475,7 @@ export class FielddHandleCoordinator {
     const spacing = this.takeSpacing();
     if (underWay) this.setState({ kind: "recovering", attempt: 0, of: this.intensity.max });
     const attempt = this.started(this.attempt(options));
-    if (this.lost) this.track(attempt);
+    if (this.lost || this.state.kind === "vault-paused") this.track(attempt);
     if (spacing !== null) {
       for (const waiter of spacing.waiters) void attempt.then(waiter.resolve, waiter.reject);
     }

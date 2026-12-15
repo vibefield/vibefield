@@ -16,8 +16,15 @@ import {
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
+import { FIELDD_VAULT_EXIT } from "@vibefield/contracts";
 import { LAYOUT, LOG_STREAMS } from "@vibefield/contracts/registries";
 import { FielddClient } from "@vibefield/fieldd-client";
+
+import {
+  aliasParentEnv,
+  makeRunAliasParent,
+  removeRunAliasParent,
+} from "../../../scripts/run-alias-parent.mjs";
 
 const [bin, addon] = process.argv.slice(2);
 const windows = process.platform === "win32";
@@ -28,14 +35,16 @@ for (const name of [
   "bin.cjs",
   "vault.cjs",
   ...["field-native", "truffle-sidecar", "rosettad"].map(executable),
-  ...(windows ? ["vf_record_acl.node"] : []),
+  "vf_record_acl.node",
 ])
   assert(existsSync(join(bin, name)), "Missing local companion " + name);
 
 const root = mkdtempSync(join(realpathSync(tmpdir()), "vf-boot-"));
 const profile = join(root, "profile");
 const cwd = join(root, "work");
+const aliasParent = makeRunAliasParent();
 const env = {
+  ...aliasParentEnv(aliasParent),
   HOME: join(root, "home"),
   TMPDIR: join(root, "tmp"),
   PATH: "/usr/bin:/bin",
@@ -114,6 +123,34 @@ function historyBoots() {
   }
   return starts.size;
 }
+const sentinel = join(cwd, executable("native-sentinel"));
+// A missing sentinel also fails to spawn on Windows. Require the specific
+// storage refusal and a redacted diagnostic before any native launch.
+function expectPaused(userRoot, state) {
+  const before = historyBoots();
+  assert.throws(
+    () =>
+      execFileSync(process.execPath, [join(bin, "bin.cjs")], {
+        cwd,
+        env: { ...env, FIELDD_USER_ROOT: userRoot, FIELDD_NATIVE_BIN: sentinel },
+        stdio: "pipe",
+        timeout: 60000,
+      }),
+    (error) => {
+      const line = error.stderr?.toString() ?? "";
+      return (
+        error.status === FIELDD_VAULT_EXIT[state] &&
+        line.includes(`fieldd: startup paused (${state})`) &&
+        !line.includes(root) &&
+        !line.includes("ENOENT") &&
+        !error.stdout?.toString().includes('"ready":true')
+      );
+    },
+  );
+  assert.equal(historyBoots(), before);
+  assert(!existsSync(join(env.HOME, "launched")));
+}
+
 async function boot(name) {
   const initial = historyBoots();
   const native = spawn(join(bin, executable("field-native")), [], {
@@ -147,6 +184,10 @@ async function boot(name) {
       while (live(daemon) && !ready() && Date.now() < deadline) await wait(200);
       assert(live(daemon) && live(native) && ready(), "Expected a new fieldd and History writer");
       assert(existsSync(join(root, name, "LOCK")));
+      if (name === "vault") {
+        expectPaused(profile, "vault-busy");
+        assert(live(daemon) && live(native), "another start must not stop the active vault");
+      }
     } finally {
       const line = text.split("\n").find((row) => row.startsWith('{"ready":true,'));
       const [code] = await stop(daemon, stopped, line ? JSON.parse(line).port : undefined);
@@ -167,6 +208,7 @@ async function boot(name) {
 try {
   for (const path of [profile, env.HOME, env.TMPDIR, cwd, env.FIELD_LOG_DIR]) mkdirSync(path);
   if (windows) for (const path of [env.APPDATA, env.LOCALAPPDATA]) mkdirSync(path);
+  if (!windows) writeFileSync(sentinel, '#!/bin/sh\ntouch "$HOME/launched"\n', { mode: 0o700 });
   const vault = join(root, "vault"),
     moved = join(root, "moved");
   cli("init-indexed", profile, vault, addon);
@@ -177,29 +219,14 @@ try {
   await boot("moved");
 
   // Simulate a missing volume while stopped. This does not model a hot unplug.
-  const sentinel = join(cwd, executable("native-sentinel"));
-  // On Windows a missing sentinel also fails to spawn. Require the startup
-  // failure to identify the missing vault itself, before any native launch.
-  if (!windows) writeFileSync(sentinel, '#!/bin/sh\ntouch "$HOME/launched"\n', { mode: 0o700 });
   renameSync(moved, join(root, "offline"));
   try {
-    assert.throws(
-      () =>
-        execFileSync(process.execPath, [join(bin, "bin.cjs")], {
-          cwd,
-          env: { ...env, FIELDD_NATIVE_BIN: sentinel },
-          stdio: "pipe",
-          timeout: 60000,
-        }),
-      (error) =>
-        error.status === 1 &&
-        error.stderr?.toString().includes("ENOENT") &&
-        (!windows || error.stderr?.toString().includes("moved")),
-    );
-    assert(!existsSync(join(env.HOME, "launched")));
+    expectPaused(profile, "vault-offline");
+    assert(!existsSync(moved), "a disconnected vault must never be recreated");
   } finally {
     renameSync(join(root, "offline"), moved);
   }
+  await boot("moved");
 
   const key = join(root, "user.key"),
     out = join(root, "vault.vfbackup"),
@@ -208,10 +235,20 @@ try {
   const snapshot = cli("backup", profile, out, key);
   assert.equal(cli("verify", out, key).snapshot, snapshot.snapshot);
   assert.equal(cli("restore", out, key, fresh).private, true);
+  expectPaused(join(fresh, "profile"), "vault-private");
   assert.equal(cli("status", join(fresh, "profile")).datasets.length, 3);
   console.log(
-    JSON.stringify({ boots: 2, missingVolumeRefused: true, privateRecovery: true, datasets: 3 }),
+    JSON.stringify({
+      boots: 3,
+      concurrentWriterRefused: true,
+      missingVolumeRefused: true,
+      reconnected: true,
+      privateRecovery: true,
+      datasets: 3,
+    }),
   );
 } finally {
+  const left = removeRunAliasParent(aliasParent);
   rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  assert.equal(left, null);
 }

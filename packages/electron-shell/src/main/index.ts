@@ -1313,6 +1313,11 @@ async function main(
           { userId, attempt: state.attempt, of: state.of },
         );
         return;
+      case "vault-paused":
+        logger.warn("desktop.fieldd.vault_paused", "Storage is paused until the user retries", {
+          state: state.state,
+        });
+        return;
       case "crash-loop":
         logger.error(
           "desktop.fieldd.crash_loop",
@@ -1427,6 +1432,12 @@ async function main(
         pluginProvenance.invalidate();
         healthObservationUnavailable = true;
         evidenceMonitor?.markRemoteUnavailable();
+        // A renderer reload has a fresh preload bridge. A second refused
+        // bootstrap can leave the link unchanged, so replay its current state
+        // to the attached window even if no link transition was published.
+        if (handles === fielddHandles && handles.recovery.kind === "vault-paused") {
+          republishDesktopState?.();
+        }
         logger.error(
           "desktop.fieldd.ensure_failed",
           "A fieldd adoption/spawn attempt failed",

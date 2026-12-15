@@ -38,7 +38,7 @@ import {
 
 async function main(): Promise<void> {
   // Imported in the order the file's top once imported them; none of them writes.
-  const { FIELDD_TRUST_ROOT_ENV, FIELDD_TRUST_ROOT_KEYS_ENV } = await import(
+  const { FIELDD_TRUST_ROOT_ENV, FIELDD_TRUST_ROOT_KEYS_ENV, FIELDD_VAULT_EXIT } = await import(
     "@vibefield/contracts"
   );
   const { pairLogRoot, resolvePlatformLogRoot } = await import("@vibefield/logging");
@@ -102,7 +102,26 @@ async function main(): Promise<void> {
     vibefieldRoot = ensured.rootReal;
   }
   const { enterDaemon, assertStartAllowed } = await import("./vault/maintenance");
-  enterDaemon(dataDir);
+  // No private path or raw OS diagnostic on this route. The desktop stays up
+  // when this child refuses to start. Every retry enters the same guards again.
+  function requireStorage<T>(check: () => T): T {
+    try {
+      return check();
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException | null)?.code;
+      const state =
+        code === "VAULT_BUSY" || code === "VAULT_WRITER_UNCERTAIN"
+          ? "vault-busy"
+          : code === "VAULT_PRIVATE"
+            ? "vault-private"
+            : code === "VAULT_MAINTENANCE"
+              ? "vault-maintenance"
+              : "vault-offline";
+      process.stderr.write(`fieldd: startup paused (${state})\n`);
+      process.exit(FIELDD_VAULT_EXIT[state]);
+    }
+  }
+  requireStorage(() => enterDaemon(dataDir));
   const portEnv = process.env["FIELDD_CONTROL_PORT"];
   // the data lane binds the registered port by default (the daemon's own default
   // is ephemeral, for test isolation) — FIELDD_DATA_PORT overrides, 0 = ephemeral.
@@ -271,6 +290,13 @@ async function main(): Promise<void> {
           child.unref();
           return child.pid;
         };
+  // Acquire the writer fence before a detached native companion can start.
+  // A missing volume must not leave a new companion behind after refusal.
+  const { attachStorage } = await import("./vault/adapters");
+  const attachment = requireStorage(() => {
+    assertStartAllowed(dataDir);
+    return attachStorage(dataDir);
+  });
   // Item 345 — the probe dials, so the socket alias's keeper runs first. This is before fieldd's logger exists, so
   // its two lines go to stderr as this entry's other early lines do; a refused home reads as not alive, and
   // field-native's own boot then refuses in its own words. Neither line names the data root.
@@ -285,11 +311,6 @@ async function main(): Promise<void> {
     const refusal = error instanceof Error ? error.message : String(error);
     process.stderr.write(`fieldd: the socket home was refused before the boot probe: ${refusal}\n`);
   }
-  // Acquire the writer fence before a detached native companion can start.
-  // A missing volume must not leave a new companion behind after refusal.
-  const { attachStorage } = await import("./vault/adapters");
-  assertStartAllowed(dataDir);
-  const attachment = attachStorage(dataDir);
   try {
     if (spawnNative !== undefined && !(homeUsable && (await nativeAlive(mgmtEndpoint)))) {
       nativePid = spawnNative();
@@ -339,6 +360,7 @@ async function main(): Promise<void> {
   // OB custody (C2) — a config that carries what was handed boots sealed (daemon.ts `bootstrap`); one that carries
   // nothing is today's boot
   const sealed = custody === undefined ? undefined : { ...config, custody };
+  attachment?.vault.markExternalWriter();
   const daemon = sealed === undefined ? await bootstrap(config) : await bootstrap(sealed);
   process.stdout.write(
     `${JSON.stringify({ ready: true, port: daemon.controlPort, bootId: daemon.bootId })}\n`,
@@ -350,6 +372,7 @@ async function main(): Promise<void> {
         // A fatal exit can leave Rosetta alive. Leave the fence in place
         // until all writers have confirmed a clean stop.
         await daemon.stop();
+        attachment?.vault.confirmWritersStopped();
         attachment?.vault.close();
       },
       (code) => process.exit(code),

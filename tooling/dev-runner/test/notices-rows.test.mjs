@@ -111,7 +111,7 @@ test("item 178: dropping any one row of any of the three tables reads red, namin
   // host's bundle, flows-host.cjs, joins each table; RV #1, item 203: the agents' forwarder, agent-forwarder.cjs)
   // VT-2 (2026-11-24): the Vitals window's preload, preload/vitals.cjs, is an eleventh notices row and stage row.
   // IN-2 (2026-12-03): an app's window's strip preload, preload/app-window.cjs, a twelfth of each.
-  const sidecarCount = process.platform === "win32" ? 9 : 8;
+  const sidecarCount = 9;
   assert.equal(
     dropped.length,
     12 + 12 + sidecarCount,
@@ -214,16 +214,23 @@ test("item 178: the stage's notices hold each sidecar's declared source, or the 
           "bin/vf_record_acl.node: missing notices for windows-sys",
           "bin/vf_record_acl.node: missing notices for windows-link",
         ]
+      : ["bin/vf_record_acl.node: missing notices for libc"]),
+    ...(process.platform === "linux"
+      ? ["bin/vf_record_acl.node: missing notices for linux-raw-sys"]
       : []),
   ]);
-  const windowsCrates = (ledger) => {
-    if (process.platform === "win32") {
-      for (const name of ["windows-sys", "windows-link"])
-        ledger.add({ ecosystem: "crate", name, version: "1", role: "vf-record-acl" });
-    }
+  const storageCrates = (ledger) => {
+    const crates =
+      process.platform === "win32"
+        ? ["windows-sys", "windows-link"]
+        : process.platform === "linux"
+          ? ["libc", "linux-raw-sys"]
+          : ["libc"];
+    for (const name of crates)
+      ledger.add({ ecosystem: "crate", name, version: "1", role: "vf-record-acl" });
   };
   const ledger = createLedger();
-  windowsCrates(ledger);
+  storageCrates(ledger);
   ledger.add({ ecosystem: "npm", name: "loro-crdt", version: "1.0.0", role: "fieldd" });
   ledger.add({
     ecosystem: "crate",
@@ -234,7 +241,7 @@ test("item 178: the stage's notices hold each sidecar's declared source, or the 
   assert.deepEqual(sidecarNoticesProblems(ledger, SIDECARS), []);
   // the released package's role reads as the engine too
   const released = createLedger();
-  windowsCrates(released);
+  storageCrates(released);
   released.add({ ecosystem: "npm", name: "loro-crdt", version: "1.0.0", role: "fieldd" });
   released.add({
     ecosystem: "npm",

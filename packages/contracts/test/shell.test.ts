@@ -887,7 +887,18 @@ describe("tray shell commands and app preferences", () => {
     expect(DesktopShellState.parse({ tray, fieldd: null }).fieldd).toBeNull();
     expect(DesktopShellState.parse({ tray }).fieldd).toBeUndefined();
     expect(FIELDD_LINK.SERVICE).toBe("fieldd");
-    expect(FielddLinkState.options).toEqual(["recovering", "crash-loop", "unresponsive"]);
+    expect(FielddLinkState.options).toEqual([
+      "recovering",
+      "crash-loop",
+      "unresponsive",
+      "vault-offline",
+      "vault-busy",
+      "vault-maintenance",
+      "vault-private",
+    ]);
+    for (const state of FielddLinkState.options.filter((k) => k.startsWith("vault-"))) {
+      expect(withFieldd({ service: "fieldd", state }).success).toBe(true);
+    }
   });
 
   it("item 212 (RV #29, RV #67) — every fieldd-link fixture parses as the desktop state's fieldd, one per state", () => {

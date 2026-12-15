@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createPrivateDir } from "@vibefield/logging";
 import type { TestProject } from "vitest/node";
+import { storageAddon } from "../../../scripts/cargo-target.mjs";
 import { setupRunAliasParent } from "../../../scripts/run-alias-parent.mjs";
 import { nativeBinPath, nativeBuildEnv } from "./native-harness";
 
@@ -14,8 +15,8 @@ declare module "vitest" {
      * share and no single row owns (the files-host bundle, `files-host-bundle.ts`). A row's own root is the row's
      * to remove (its afterEach); a root here outlives every row of a file but never the run. */
     fielddRunRoot: string;
-    /** Absolute Cargo artifact for the current Windows test run. */
-    windowsRecordAcl: string;
+    /** Absolute path to this run’s copy of the native storage binding. */
+    nativeStoragePath: string;
     /** Item 345: the run's own socket alias parent, `/tmp/vfa-XXXXXX`, made here and removed at the teardown by its
      * maker alone; "" on win32, whose endpoints are pipes. `alias-parent-env.ts` puts it in each worker's
      * environment. */
@@ -60,8 +61,7 @@ export async function setup(project: TestProject): Promise<() => void> {
     // the cargo PACKAGE name — never `.exe`, on any platform. Only the artifact
     // this produces carries the suffix, and only nativeBinPath knows that.
     // into this checkout's own target, where the suites look (`nativeBuildEnv`)
-    const args = ["build", "-p", "field-native"];
-    if (process.platform === "win32") args.push("-p", "vf-record-acl");
+    const args = ["build", "-p", "field-native", "-p", "vf-record-acl"];
     const build = spawn("cargo", args, {
       cwd: ROOT,
       env: nativeBuildEnv(ROOT),
@@ -92,24 +92,22 @@ export async function setup(project: TestProject): Promise<() => void> {
   return setupFielddRun(project);
 }
 
-/** Both suites need a private run root, a fresh ACL binding on Windows and
+/** Both suites need a private run root, a fresh native storage binding and
  * the alias teardown witness. The portable vault suite builds only the binding. */
 export async function setupFielddRun(project: TestProject): Promise<() => void> {
   // Made only once the build is green, so a red setup leaves nothing behind.
   const runRoot = mkdtempSync(join(tmpdir(), "vf-fieldd-run-"));
-  // As in ensureUsersRoot, signed files must inherit a private Windows ACL.
-  if (process.platform === "win32") {
-    try {
-      await createPrivateDir(runRoot);
-      // A loaded DLL is locked on Windows. Keep Cargo's output available to
-      // other builds and give all workers this run's own copy.
-      const acl = join(runRoot, "vf_record_acl.node");
-      copyFileSync(join(dirname(nativeBinPath(ROOT)), "vf_record_acl.dll"), acl);
-      project.provide("windowsRecordAcl", acl);
-    } catch (error) {
-      rmSync(runRoot, { recursive: true, force: true, maxRetries: 3 });
-      throw error;
-    }
+  try {
+    // Signed records must inherit a private Windows ACL.
+    if (process.platform === "win32") await createPrivateDir(runRoot);
+    // Keep Cargo's artifact available to other builds, including on Windows
+    // where a loaded DLL cannot be replaced.
+    const addon = join(runRoot, "vf_record_acl.node");
+    copyFileSync(join(dirname(nativeBinPath(ROOT)), storageAddon()), addon);
+    project.provide("nativeStoragePath", addon);
+  } catch (error) {
+    rmSync(runRoot, { recursive: true, force: true, maxRetries: 3 });
+    throw error;
   }
   project.provide("fielddRunRoot", runRoot);
   // Item 345, the seam slice: the run's own socket alias parent and the witness (scripts/run-alias-parent.mjs). The

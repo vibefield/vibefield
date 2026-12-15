@@ -21,7 +21,11 @@ const INK = {
 export interface SplashStatusView {
   /** null before the document pipeline reports numbers */
   readonly progress: number | null;
-  readonly unavailable: { readonly reason: string; readonly retryable: boolean } | null;
+  readonly unavailable: {
+    readonly reason: string;
+    readonly retryable: boolean;
+    readonly retryLabel?: string;
+  } | null;
 }
 
 /** The bar, alone while a start goes well — and, when the boot failed, the
@@ -61,14 +65,19 @@ export function SplashStatus({
       {failed !== null && (
         <div className="flex flex-col items-center gap-2">
           {/* the boot's one sentence (DESIGN.md §9, item 280); what failed is in the log */}
-          <div className={`text-[11px] font-medium ${INK[ink]}`}>{failed.reason}</div>
+          <div
+            role="alert"
+            className={`max-w-[320px] text-center text-[11px] font-medium ${INK[ink]}`}
+          >
+            {failed.reason}
+          </div>
           {failed.retryable && onRetry !== undefined && (
             <button
               type="button"
               onClick={onRetry}
               className="h-7 rounded-full bg-white/10 px-3 text-[12px] font-medium text-white/70 transition-colors hover:bg-white/20 active:scale-95"
             >
-              Retry
+              {failed.retryLabel ?? "Retry"}
             </button>
           )}
         </div>

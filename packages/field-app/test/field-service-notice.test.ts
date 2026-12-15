@@ -44,6 +44,19 @@ afterEach(() => {
 });
 
 describe("the field service on the status line (item 212, RV #29)", () => {
+  it("keeps the workspace offline until an explicit reconnect and never offers to activate a private restore", () => {
+    const replaceRenderer = vi.fn(async () => ({ replacing: true }));
+    const teller = fieldServiceTeller({ replaceRenderer });
+    teller.tell({ service: "fieldd", state: "vault-offline" });
+    expect(getStatusNotice()?.act?.label).toBe("Reconnect");
+    getStatusNotice()?.act?.run();
+    expect(replaceRenderer).toHaveBeenCalledWith("field-service");
+    teller.tell({ service: "fieldd", state: "vault-private" });
+    expect(getStatusNotice()?.text).toContain("private");
+    expect(getStatusNotice()?.act).toBeUndefined();
+    teller.tell(null);
+    expect(getStatusNotice()).toBeNull();
+  });
   it("holds the stopped notice with Try again, which asks main to replace this window", () => {
     const replaceRenderer = vi.fn(async () => ({ replacing: true }));
     const teller = fieldServiceTeller({ replaceRenderer });

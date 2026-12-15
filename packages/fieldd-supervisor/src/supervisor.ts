@@ -5,6 +5,8 @@ import {
   CUSTODY,
   CustodyHandoff,
   CustodyMarksFrame,
+  FIELDD_VAULT_EXIT,
+  FielddVaultState,
   type ProductInfo,
   type ShellLeaveReason,
   SOCKET_ALIAS_PARENT_ENV,
@@ -100,6 +102,25 @@ interface SpawnGap {
   readonly exited: () => boolean;
   /** woken at that child's exit (and at its ready line, which settles nothing here) */
   readonly exitWaiters: Set<() => void>;
+}
+
+/** A pre-ready storage refusal is not a crash. Preserve only the allowlisted
+ * reason, with no diagnostic tail. Applies to both sealed and files boots. */
+function childExit(
+  exited: { code: number | null; signal: NodeJS.Signals | null },
+  tail: ReturnType<typeof createLogTail>,
+  lastFailure?: ProbeFailure,
+): SupervisorError {
+  if (exited.signal === null) {
+    const state = FielddVaultState.options.find((kind) => FIELDD_VAULT_EXIT[kind] === exited.code);
+    if (state) return new SupervisorError(state, `fieldd: startup paused (${state})`);
+  }
+  return new SupervisorError(
+    "child-exit",
+    `fieldd exited before readiness (code ${exited.code}, signal ${exited.signal})` +
+      (tail.lines().length > 0 ? `\n  ${tail.lines().join("\n  ")}` : ""),
+    lastFailure,
+  );
 }
 
 export function createFielddSupervisor(opts: FielddSupervisorOptions): FielddSupervisor {
@@ -284,13 +305,7 @@ export function createFielddSupervisor(opts: FielddSupervisorOptions): FielddSup
           said = readyState.said;
           if (said !== null) break;
           const exited = exitState.info;
-          if (exited) {
-            throw new SupervisorError(
-              "child-exit",
-              `fieldd exited before readiness (code ${exited.code}, signal ${exited.signal})` +
-                (tail.lines().length > 0 ? `\n  ${tail.lines().join("\n  ")}` : ""),
-            );
-          }
+          if (exited) throw childExit(exited, tail);
           const leftMs = deadline - Date.now();
           if (leftMs <= 0) {
             throw new SupervisorError(
@@ -334,14 +349,7 @@ export function createFielddSupervisor(opts: FielddSupervisorOptions): FielddSup
       while (Date.now() < deadline) {
         throwIfAborted(signal);
         const exited = exitState.info;
-        if (exited) {
-          throw new SupervisorError(
-            "child-exit",
-            `fieldd exited before readiness (code ${exited.code}, signal ${exited.signal})` +
-              (tail.lines().length > 0 ? `\n  ${tail.lines().join("\n  ")}` : ""),
-            lastFailure,
-          );
-        }
+        if (exited) throw childExit(exited, tail, lastFailure);
         const probe = await tryAdopt(
           opts.dataRoot,
           POLL_PROBE_MS,

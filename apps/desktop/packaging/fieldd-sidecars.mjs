@@ -11,6 +11,7 @@
 //   { bundle: true }     an esbuild bundle with its own NODE_BUNDLES row (scripts/third-party-notices.mjs), whose
 //                        module comments name every package inside it;
 //   { npm: "<name>" }    a file a package ships, attributed with that package; the stage's ledger must hold it;
+//   { engine: "vf-record-acl" } the native storage helper and its host-specific crates.
 //   { engine: "mille" }  mille's native engine, attributed by milleEngine (its crates, or its released package).
 //
 // Builtins only, and no TypeScript: the SEA builder imports nothing else (its header).
@@ -121,14 +122,10 @@ export const SIDECARS = [
     why: "puppeteer's builtin forwarder — the executable's agent-forwarder role runs this sealed copy for an agent's hooks and status lines",
     notices: { bundle: true },
   }),
-  ...(process.platform === "win32"
-    ? [
-        sidecar({
-          name: "vf_record_acl.node",
-          why: "fieldd reads Windows record ownership and permissions through Node-API",
-          notices: { engine: "vf-record-acl" },
-          produce: "pnpm --filter @vibefield/fieldd build",
-        }),
-      ]
-    : []),
+  sidecar({
+    name: "vf_record_acl.node",
+    why: "fieldd holds vault writer locks, verifies volumes and reads Windows permissions through Node-API",
+    notices: { engine: "vf-record-acl" },
+    produce: "pnpm --filter @vibefield/fieldd build",
+  }),
 ];

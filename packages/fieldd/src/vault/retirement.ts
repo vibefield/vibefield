@@ -1,96 +1,36 @@
-import { createHash, randomUUID } from "node:crypto";
-import { constants } from "node:fs";
-import { lstat, open, readdir, rmdir, statfs, unlink } from "node:fs/promises";
-import { dirname, isAbsolute, join, resolve } from "node:path";
-import { directory, fingerprint, readSafe, sha256 } from "./migration-io";
-import { VaultLinks } from "./move";
+import { lstat, rmdir, statfs, unlink } from "node:fs/promises";
+import { dirname } from "node:path";
+import { directory, sha256 } from "./migration-io";
+import { checkInactive, sameProof } from "./move";
+import { changed, type Entry, walk } from "./move-evidence";
+import { activeSide, assertCurrent, checkpoint, currentBinding, readMove } from "./move-journal";
+import { type Companions, verifyOwners } from "./owners";
 import { syncDirectory } from "./seal";
-import { inside, type Vault } from "./storage";
+import { lockInactive, type Vault } from "./storage";
 
-const changed = () => new Error("A vault copy changed or is in use. Keep both copies for review.");
-type Entry = {
-  path: string;
-  inode: bigint;
-  kind: "file" | "directory";
-  size: bigint;
-  mtime: bigint;
-};
-
-/** Independent content proof. Excludes the manager lock, which changes on
- * every attachment. Hash hard-linked bytes once, recording the link graph. */
-async function walk(root: string, list?: Entry[]) {
-  const initial = await directory(root);
-  const proof = createHash("sha256");
-  const links = new VaultLinks();
-  let bytes = 0;
-  async function visit(path: string, name: string, depth: number, owner: string) {
-    if (depth > 128) throw changed();
-    const info = await lstat(path, { bigint: true });
-    if (info.dev !== initial.dev || info.ino === 0n) throw changed();
-    if (info.isDirectory()) {
-      await directory(path);
-      proof.update(JSON.stringify(["dir", name]));
-      const children = (await readdir(path)).sort();
-      for (const child of children) {
-        if (!depth && child === "LOCK") continue;
-        if (!depth && child !== "datasets" && child !== "vault.json") throw changed();
-        await visit(
-          join(path, child),
-          name ? `${name}/${child}` : child,
-          depth + 1,
-          depth === 1 ? child : owner,
-        );
-      }
-      if (fingerprint(await lstat(path, { bigint: true })) !== fingerprint(info)) throw changed();
-    } else if (info.isFile()) {
-      const existing = links.visit(info, owner, name);
-      if (existing) {
-        proof.update(JSON.stringify(["link", name, existing]));
-      } else {
-        const file = await open(
-          path,
-          constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
-        );
-        try {
-          const check = async () => {
-            if (fingerprint(await file.stat({ bigint: true })) !== fingerprint(info))
-              throw changed();
-          };
-          await check();
-          const hash = createHash("sha256");
-          for await (const chunk of file.createReadStream({ autoClose: false })) hash.update(chunk);
-          await check();
-          proof.update(
-            JSON.stringify([
-              "file",
-              name,
-              info.size.toString(),
-              (info.mode & 0o222n) === 0n,
-              hash.digest("hex"),
-            ]),
-          );
-          bytes += Number(info.size);
-        } finally {
-          await file.close();
-        }
-      }
-    } else throw changed();
-    if (depth && list)
-      list.push({
-        path,
-        inode: info.ino,
-        kind: info.isFile() ? "file" : "directory",
-        size: info.size,
-        mtime: info.mtimeNs,
-      });
+/** Removal is children first, in the walk's stable order. A crash within
+ * a batch may leave any exact suffix of that order. Commit the allowed
+ * digests before removing a single entry. Directory mtimes and link counts
+ * change naturally during removal, but all remaining paths, identities,
+ * modes and file contents must match, including the marker removed last. */
+function suffixes(entries: Entry[]) {
+  const digests: string[] = [];
+  let next = sha256("");
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const e = entries[i]!;
+    next = sha256(
+      JSON.stringify([
+        e.path,
+        e.kind,
+        e.inode.toString(),
+        e.mode.toString(),
+        ...(e.kind === "file" ? [e.size.toString(), e.mtime.toString(), e.content] : []),
+        next,
+      ]),
+    );
+    digests[i] = next;
   }
-  await visit(root, "", 0, "");
-  links.complete();
-  return { digest: proof.digest("hex"), bytes, inode: initial.ino.toString() };
-}
-
-export async function moveEvidence(root: string) {
-  return walk(root);
+  return digests;
 }
 
 export async function retirement(
@@ -98,73 +38,76 @@ export async function retirement(
   vault: Vault,
   operation: string,
   confirmation?: string,
+  tools: Companions = {},
 ) {
-  if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(operation))
-    throw changed();
-  const receipt = join(profile, `vault-move-${operation}.json`);
-  const body = await readSafe(receipt, 16 * 1024);
-  const move = JSON.parse(body.toString("utf8"));
-  const source = move.source;
+  let receipt = await readMove(profile, operation);
+  const move = receipt.record;
   const catalog = vault.catalog();
   if (
-    move.phase !== "retained" ||
-    move.operation !== operation ||
-    move.id !== catalog.id ||
-    move.destination !== vault.root ||
-    !isAbsolute(source) ||
-    source !== resolve(source) ||
-    dirname(source) === source ||
-    [vault.root, profile].some((path) => inside(path, source) || inside(source, path))
+    (move.phase !== "retained" && move.phase !== "retiring") ||
+    !move.ownerDigest ||
+    activeSide(move, await currentBinding(profile, vault)) !== "destination"
   )
     throw changed();
-  const old = await directory(source);
-  if (old.ino.toString() !== move.original?.inode) throw changed();
-  const marker = JSON.parse((await readSafe(join(source, "vault.json"), 4096)).toString("utf8"));
-  if (marker.id !== catalog.id || marker.version !== 1 || marker.recovery !== undefined)
-    throw changed();
-  const token = randomUUID();
-  const lock = join(source, "LOCK");
-  const held = await open(lock, "wx", 0o600);
-  try {
-    await held.writeFile(token);
-  } finally {
-    await held.close();
-  }
-  let removed = false;
-  async function guard() {
+  const { source } = move;
+  const old = await checkInactive(move, "source");
+  const writer = lockInactive(source);
+  let closed = false;
+  function guard() {
     vault.check();
-    const now = await directory(source);
-    if (
-      now.dev !== old.dev ||
-      now.ino !== old.ino ||
-      (await readSafe(lock, 128)).toString() !== token
-    )
-      throw changed();
+    writer.check();
   }
   try {
     const list: Entry[] = [];
     const before = await walk(source, list);
     const current = await walk(vault.root);
-    await guard();
+    const remaining = suffixes(list);
     if (
-      before.digest !== move.original.digest ||
-      current.digest !== move.replacement?.digest ||
-      current.inode !== move.replacement.inode ||
-      !(await readSafe(receipt, 16 * 1024)).equals(body)
+      !remaining.length ||
+      !sameProof(move.replacement, current) ||
+      (move.phase === "retiring"
+        ? !move.remaining?.includes(remaining[0]!)
+        : !sameProof(move.original, before))
     )
       throw changed();
-    const expected = sha256(body);
+    guard();
+    // Even if neither tree changed, newer enrollment, deletion marks or
+    // publication state can invalidate the consent given at the first preview.
+    if (
+      (await verifyOwners(profile, vault.root, catalog, tools)).digest !== move.ownerDigest ||
+      (move.phase !== "retiring" &&
+        (await verifyOwners(profile, source, catalog, tools)).digest !== move.ownerDigest)
+    )
+      throw changed();
+    await assertCurrent(receipt);
+    guard();
+    const expected = sha256(sha256(receipt.body) + remaining[0]);
     if (confirmation === undefined)
-      return { source, active: vault.root, uniqueBytes: before.bytes, confirmation: expected };
+      return {
+        source,
+        active: vault.root,
+        uniqueBytes: before.bytes,
+        confirmation: expected,
+        interrupted: move.phase === "retiring",
+      };
     if (confirmation !== expected) throw new Error("Review the old-copy removal preview first");
     const free = await statfs(source, { bigint: true });
-    // Only unlink verified entries, children first. Never recursively delete
-    // a directory based solely on the path in a receipt.
-    for (const item of list) {
-      await guard();
+    const batch = 256;
+    for (let i = 0; i < list.length; i++) {
+      if (i % batch === 0) {
+        await assertCurrent(receipt);
+        guard();
+        receipt = checkpoint(receipt, {
+          ...move,
+          phase: "retiring",
+          remaining: remaining.slice(i, i + batch + 1),
+        });
+      }
+      const item = list[i]!;
       await directory(dirname(item.path));
       const now = await lstat(item.path, { bigint: true });
-      if (now.dev !== old.dev || now.ino !== item.inode) throw changed();
+      guard();
+      if (now.dev !== old.dev || now.ino !== item.inode || now.mode !== item.mode) throw changed();
       if (item.kind === "file") {
         if (!now.isFile() || now.size !== item.size || now.mtimeNs !== item.mtime) throw changed();
         await unlink(item.path);
@@ -173,12 +116,14 @@ export async function retirement(
         await rmdir(item.path);
       }
     }
-    await guard();
-    await unlink(lock);
-    removed = true;
+    guard();
+    closed = true;
+    writer.close(true);
     await rmdir(source);
     await syncDirectory(dirname(source));
-    await unlink(receipt);
+    await assertCurrent(receipt);
+    vault.check();
+    await unlink(receipt.path);
     await syncDirectory(profile);
     const after = await statfs(dirname(source), { bigint: true });
     return {
@@ -187,6 +132,6 @@ export async function retirement(
       freeSpaceChange: Number(after.bavail * after.bsize - free.bavail * free.bsize),
     };
   } finally {
-    if (!removed && (await readSafe(lock, 128)).toString() === token) await unlink(lock);
+    if (!closed) writer.close();
   }
 }

@@ -2,6 +2,7 @@ import type { FielddClient } from "@vibefield/fieldd-client";
 import type { DocManager } from "../doc-manager";
 import type { FieldConnection, FieldHost, FieldUserProfile } from "../host";
 import type { PreparedRendererPlugins } from "../plugin-host/staged-loader";
+import { vaultPause } from "../vault-pause";
 
 // The boot machine (ESR §5.4.2; design-03 §4.3 v0.3): explicit states, no
 // scattered nullable globals. Framework-free — BootRoot renders it via
@@ -49,9 +50,10 @@ export type BootPhase =
 
 export interface BootUnavailable {
   phase: BootPhase;
-  /** what a person reads: `FAILED_START`, whatever failed (DESIGN.md §9); what failed is in the log */
+  /** Generic failure unless the shell confirms a specific storage pause. */
   reason: string;
   retryable: boolean;
+  retryLabel?: string;
 }
 
 /** Stable snapshot for useSyncExternalStore — replaced wholesale on change. */
@@ -147,8 +149,8 @@ export interface BootMachine {
  * the splash nor the switch's leaving window draws them (DESIGN.md §8). */
 export const FIRST_STAGE = "waking the daemon";
 
-/** What a start that failed says, whatever failed (DESIGN.md §9, VibeField's insides; item 280): the splash, the
- * Setup Assistant's desk line and the switch draw it over Retry. What failed goes to the log, whole. */
+/** A generic boot failure stays generic. Only an independent shell snapshot
+ * can replace it with specific guidance for a vault pause. */
 export const FAILED_START = "VibeField couldn't start.";
 
 const FRAME_BUDGET_MS = 24; // 60Hz + scheduling slack
@@ -260,9 +262,44 @@ export function createBootMachine(deps: BootMachineDeps): BootMachine {
     }
   }
 
+  // Desktop state is authenticated independently of the failed daemon boot.
+  // Preload replays its latest snapshot, so either IPC ordering is safe.
+  let stopWatchingStorage: (() => void) | undefined;
+  function watchStorage(): void {
+    let paused = false;
+    stopWatchingStorage = deps.host.onDesktopState?.(({ fieldd, quitting }) => {
+      if (quitting || !view.unavailable) return;
+      const state = fieldd?.state;
+      if (
+        state === "vault-offline" ||
+        state === "vault-busy" ||
+        state === "vault-private" ||
+        state === "vault-maintenance"
+      ) {
+        paused = true;
+        const { text, action } = vaultPause[state];
+        if (view.unavailable.reason === text) return;
+        patch({
+          unavailable: {
+            phase: view.phase,
+            reason: text,
+            retryable: !!action,
+            ...(action ? { retryLabel: action } : {}),
+          },
+        });
+      } else if (paused && view.unavailable.retryable && fieldd === null) {
+        // A successful tray reconnect has already passed the writer fence.
+        // Resume through the usual authenticated window bootstrap.
+        void run();
+      }
+    });
+  }
+
   async function run(): Promise<void> {
     if (running) return;
     running = true;
+    stopWatchingStorage?.();
+    stopWatchingStorage = undefined;
     patch({ unavailable: null });
     try {
       if (workspacePromise === null) {
@@ -440,6 +477,13 @@ export function createBootMachine(deps: BootMachineDeps): BootMachine {
           retryable: true,
         },
       });
+      if (conn === null && !pluginCloseRequested) {
+        try {
+          watchStorage();
+        } catch {
+          // A missing desktop bridge leaves the ordinary Retry available.
+        }
+      }
     } finally {
       running = false;
     }
@@ -500,6 +544,8 @@ export function createBootMachine(deps: BootMachineDeps): BootMachine {
       releaseReveal?.();
     },
     closePlugins: () => {
+      stopWatchingStorage?.();
+      stopWatchingStorage = undefined;
       if (pluginCloseTask !== null) return pluginCloseTask;
       pluginCloseRequested = true;
       pluginCloseTask = (async () => {
@@ -515,7 +561,7 @@ export function createBootMachine(deps: BootMachineDeps): BootMachine {
       void run();
     },
     retry: () => {
-      if (view.unavailable === null) return;
+      if (!view.unavailable?.retryable) return;
       void run();
     },
   };

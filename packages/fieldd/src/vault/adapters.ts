@@ -3,10 +3,30 @@ import { join } from "node:path";
 import { provisioningMarker, withProvisioningLock } from "./maintenance";
 import { Vault } from "./storage";
 
+function admit(session: ReturnType<Vault["session"]>, peak: number) {
+  const lease = session.acquire("data", "write");
+  try {
+    const grant = lease.reserve({ peak });
+    return () => {
+      try {
+        grant.settle();
+        lease.release();
+      } catch (error) {
+        lease.abandon();
+        throw error;
+      }
+    };
+  } catch (error) {
+    lease.release();
+    throw error;
+  }
+}
+
 /** Local control state stays in the profile. A dataset's subject is never a path. */
 export function storageFor(vault: Vault) {
   const history = vault.dataset("history", "local");
   const publications = vault.dataset("publications", "local");
+  const publishSession = vault.session("publications", "local");
   const releases = join(publications.data, "releases");
   const sourceRoot = join(history.work, "export");
   const servedRoot = join(history.derived, "captured");
@@ -32,7 +52,7 @@ export function storageFor(vault: Vault) {
     observeVolume: () => vault.observeVolume(),
     measurementIdentity: () => {
       const { id } = vault.catalog();
-      return id + "/" + lstatSync(vault.root, { bigint: true }).ino;
+      return id + "/" + vault.instanceId;
     },
     device: () => {
       vault.check();
@@ -47,17 +67,18 @@ export function storageFor(vault: Vault) {
     },
     appData: (account: string) => {
       const dataset = vault.dataset("app-data", account, true);
+      const session = vault.session("app-data", account);
       return {
         root: dataset.data,
         check: dataset.check,
-        reserve: (bytes: number) => vault.reserve(bytes),
+        reserve: (bytes: number) => admit(session, bytes),
       };
     },
     publications: {
       releases,
       check: checkPublications,
       vaultRoot: vault.root,
-      reserve: (bytes: number) => vault.reserve(bytes),
+      reserve: (bytes: number) => admit(publishSession, bytes),
       ...(vault.indexed
         ? { repository: { root: publications.data, device: "vf-publish-" + publications.id } }
         : {}),

@@ -1,4 +1,9 @@
-import type { FielddHandle, FielddLiveness, FielddSupervisor } from "@vibefield/fieldd-supervisor";
+import {
+  type FielddHandle,
+  type FielddLiveness,
+  type FielddSupervisor,
+  SupervisorError,
+} from "@vibefield/fieldd-supervisor";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FielddCrashLoopError,
@@ -52,6 +57,26 @@ function handle(
 }
 
 describe("fieldd main-process recovery", () => {
+  it("pauses on the first vault refusal and checks again only on an explicit request", async () => {
+    const good = handle("reconnected", []);
+    const upstream = vi
+      .fn<FielddSupervisor["ensure"]>()
+      .mockRejectedValueOnce(new SupervisorError("vault-offline", "offline"))
+      .mockRejectedValueOnce(new SupervisorError("vault-busy", "busy"))
+      .mockResolvedValueOnce(good);
+    const coordinator = new FielddHandleCoordinator({ upstreamEnsure: upstream });
+    await expect(coordinator.ensure()).rejects.toMatchObject({ kind: "vault-offline" });
+    expect(coordinator.recovery).toEqual({ kind: "vault-paused", state: "vault-offline" });
+    await expect(coordinator.ensure()).rejects.toMatchObject({ kind: "vault-offline" });
+    expect(upstream).toHaveBeenCalledTimes(1);
+    await expect(coordinator.ensure({ person: true })).rejects.toMatchObject({
+      kind: "vault-busy",
+    });
+    expect(coordinator.recovery).toEqual({ kind: "vault-paused", state: "vault-busy" });
+    await expect(coordinator.ensure({ person: true })).resolves.toBe(good);
+    expect(coordinator.recovery.kind).toBe("ready");
+    expect(upstream).toHaveBeenCalledTimes(3);
+  });
   it("treats only a changed daemon boot id as an authority transition", () => {
     const fence = new FielddDaemonBootFence();
     const first = handle("boot-1", []);
@@ -429,6 +454,24 @@ function lifetimes(count: number) {
 describe("fieldd recovery under the house intensity (item 212, RV #29)", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
+
+  it("stops automatic recovery if storage is offline after losing a running daemon", async () => {
+    const first = mortal("boot-1");
+    const upstream = vi
+      .fn<FielddSupervisor["ensure"]>()
+      .mockResolvedValueOnce(first.handle)
+      .mockRejectedValue(new SupervisorError("vault-private", "private"));
+    const coordinator = new FielddHandleCoordinator({
+      upstreamEnsure: upstream,
+      reprobeAfterMs: 25,
+    });
+    await coordinator.ensure();
+    first.die();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(coordinator.recovery).toEqual({ kind: "vault-paused", state: "vault-private" });
+    await expect(coordinator.ensure()).rejects.toMatchObject({ kind: "vault-private" });
+    expect(upstream).toHaveBeenCalledTimes(2);
+  });
 
   it("retries a respawn that failed after a death once the spacing has passed", async () => {
     const first = mortal("boot-1");

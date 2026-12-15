@@ -688,13 +688,12 @@
           "bytes": [1350161]
         },
         "dist/vf_record_acl.node": {
-          "platform": "win32",
           "count": 1,
-          "bytes": [129024]
+          "bytes": [430496]
         }
       },
-      "bytes": 29161182,
-      "installedBytes": 29184000
+      "bytes": 29591678,
+      "installedBytes": 29618176
     },
     "plugins/browser-pane": {
       "name": "@vibefield/plugin-browser-pane",
@@ -731,8 +730,8 @@
     }
   },
   "totals": {
-    "files": 177,
-    "bytes": 64059260,
-    "installedBytes": 64450560
+    "files": 178,
+    "bytes": 64489756,
+    "installedBytes": 64884736
   }
 }

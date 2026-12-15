@@ -1,39 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { lstatSync, mkdirSync, readdirSync } from "node:fs";
-import { dirname, isAbsolute, join, resolve } from "node:path";
-import { isSea } from "node:sea";
+import { dirname, join, resolve } from "node:path";
+import { nativeStorage } from "./vault/native";
 
 type CreatePrivate = "createDirectory" | "createKey";
-interface ReadDescriptor {
-  (path: string): string;
-  (path: string, operation: CreatePrivate, sid: string): string;
-}
-let readDescriptor: ReadDescriptor | undefined;
-
-/** The packaged helper sits next to fieldd. Source tests supply the DLL built
- * by their own Cargo invocation, never a location from a launch variable. */
-export function loadWindowsRecordAcl(path: string): void {
-  if (!isAbsolute(path) || !lstatSync(path).isFile())
-    throw new Error("The Windows record ACL helper is not a regular file");
-  const binding: { exports: unknown } = { exports: {} };
-  process.dlopen(binding, path);
-  if (typeof binding.exports !== "function")
-    throw new Error("The Windows record ACL helper does not export a reader");
-  readDescriptor = binding.exports as ReadDescriptor;
-}
-
-function reader(): ReadDescriptor {
-  if (readDescriptor === undefined) {
-    const name = "vf_record_acl.node";
-    if (isSea()) loadWindowsRecordAcl(join(dirname(process.execPath), name));
-    else {
-      const file = typeof __dirname === "string" ? join(__dirname, name) : undefined;
-      if (file && lstatSync(file, { throwIfNoEntry: false })) loadWindowsRecordAcl(file);
-      else readDescriptor = sourceDescriptor;
-    }
-  }
-  if (readDescriptor === undefined) throw new Error("No Windows record ACL reader");
-  return readDescriptor;
+function reader() {
+  return nativeStorage() ?? sourceDescriptor;
 }
 
 // RecordSigner reads synchronously. Like @vibefield/logging's async createPrivateDir,

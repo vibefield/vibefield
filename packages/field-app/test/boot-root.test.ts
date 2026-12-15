@@ -127,6 +127,39 @@ function workspaceWrapper(): HTMLElement | null {
 }
 
 describe("BootRoot reveal (the top-edge click contract)", () => {
+  it("offers a working reconnect on the offline splash, but no activation for a private restore", () => {
+    const { machine, set } = fakeMachine();
+    const retry = vi.spyOn(machine, "retry");
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    act(() => root?.render(createElement(BootRoot, { machine })));
+    act(() =>
+      set({
+        unavailable: {
+          phase: "requesting-bootstrap",
+          reason: "Your vault is offline.",
+          retryable: true,
+          retryLabel: "Reconnect",
+        },
+      }),
+    );
+    const button = host.querySelector<HTMLButtonElement>(".vf-splash button");
+    expect(button?.textContent).toBe("Reconnect");
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe("Your vault is offline.");
+    act(() => button?.click());
+    expect(retry).toHaveBeenCalledOnce();
+    act(() =>
+      set({
+        unavailable: {
+          phase: "requesting-bootstrap",
+          reason: "This restored vault is private.",
+          retryable: false,
+        },
+      }),
+    );
+    expect(host.querySelector(".vf-splash button")).toBeNull();
+  });
   it("keeps Design System controls out of the synchronous product face", () => {
     const { machine } = fakeMachine();
     host = document.createElement("div");

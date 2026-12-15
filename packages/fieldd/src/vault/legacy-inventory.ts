@@ -94,6 +94,7 @@ async function unbound(root: string) {
   for (const name of [
     "storage-vault.v1.json",
     "storage-vault.required.json",
+    "storage-vault.authority.json",
     "storage-recovery.v1.json",
     "storage-migration.v1.lock",
   ]) {

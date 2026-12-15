@@ -41,6 +41,20 @@ const byId = (items: ReturnType<typeof buildTrayMenu>, id: string) => {
 };
 
 describe("buildTrayMenu", () => {
+  it.each(["win32", "darwin", "linux"] as const)(
+    "offers Reconnect Vault only for an offline drive on %s",
+    (platform) => {
+      const retryFieldService = vi.fn();
+      const a = { ...actions(), retryFieldService };
+      const menu = buildTrayMenu(snapshot({ link: "vault-offline" }), a, platform);
+      const button = byId(menu, "retry-field-service");
+      expect(button.label).toBe("Reconnect Vault");
+      button.click?.();
+      expect(retryFieldService).toHaveBeenCalledOnce();
+      const restored = buildTrayMenu(snapshot({ link: "vault-private" }), a, platform);
+      expect(restored.some((item) => item.id === "retry-field-service")).toBe(false);
+    },
+  );
   it("offers a screenshot when a helper exists, and releases the action while quitting", () => {
     const takeScreenshot = vi.fn();
     const a = { ...actions(), takeScreenshot };

@@ -1,7 +1,12 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CONTRACTS_VERSION, SOCKET_ALIAS_PARENT_ENV } from "@vibefield/contracts";
+import {
+  CONTRACTS_VERSION,
+  FIELDD_VAULT_EXIT,
+  FielddVaultState,
+  SOCKET_ALIAS_PARENT_ENV,
+} from "@vibefield/contracts";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   assertDataRootUsable,
@@ -79,6 +84,17 @@ function spawnSup(
 }
 
 describe("spawn: no adoptable fieldd exists", () => {
+  it.each(FielddVaultState.options)("projects %s without attaching the log tail", async (state) => {
+    const events: FielddSupervisorEvent[] = [];
+    const fixture = `console.error("never relay this tail"); process.exit(${FIELDD_VAULT_EXIT[state]});`;
+    const sup = spawnSup(h.mkRoot(), fixture, {}, events);
+    await expect(sup.ensure()).rejects.toMatchObject({
+      kind: state,
+      message: `fieldd: startup paused (${state})`,
+    });
+    trackSpawnedPid(events);
+    expect(hasLifecycle(events, "fieldd.supervisor.ready")).toBe(false);
+  });
   it("spawns the fixture, reaches readiness, ownership spawned + childPid set", async () => {
     const { port, token } = await h.startProduct();
     const root = h.mkRoot();

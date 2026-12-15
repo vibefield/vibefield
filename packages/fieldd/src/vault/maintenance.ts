@@ -91,7 +91,11 @@ export function enterDaemon(profile: string) {
 export function assertStartAllowed(profile: string) {
   Vault.assertRunnable(profile);
   if (!absent(join(profile, provisioningMarker)))
-    throw new Error("Storage migration is active or requires recovery");
+    throw Object.assign(new Error("Storage migration is active or requires recovery"), {
+      code: "VAULT_MAINTENANCE",
+    });
   if (!absent(join(profile, "storage-recovery.v1.json")))
-    throw new Error("Restored data is private and awaits owner review");
+    throw Object.assign(new Error("Restored data is private and awaits owner review"), {
+      code: "VAULT_PRIVATE",
+    });
 }

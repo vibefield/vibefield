@@ -52,6 +52,7 @@ async function offline(profile: string, token?: string) {
   for (const name of [
     "storage-vault.v1.json",
     "storage-vault.required.json",
+    "storage-vault.authority.json",
     "storage-recovery.v1.json",
   ])
     if (await exists(join(profile, name)))

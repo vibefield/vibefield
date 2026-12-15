@@ -1,7 +1,12 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { CONTRACTS_VERSION, CUSTODY, type CustodyHandoff } from "@vibefield/contracts";
+import {
+  CONTRACTS_VERSION,
+  CUSTODY,
+  type CustodyHandoff,
+  FIELDD_VAULT_EXIT,
+} from "@vibefield/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createFielddSupervisor,
@@ -98,6 +103,15 @@ async function refusal(
 }
 
 describe("a sealed spawn hands fieldd custody", () => {
+  it("keeps a sealed vault refusal separate from a crash", async () => {
+    const events: FielddSupervisorEvent[] = [];
+    const fixture = `process.stdin.once('data', () => process.exit(${FIELDD_VAULT_EXIT["vault-offline"]}));`;
+    const error = await refusal(sup(h.mkRoot(), events, {}, fixture), events);
+    expect(error).toMatchObject({
+      kind: "vault-offline",
+      message: "fieldd: startup paused (vault-offline)",
+    });
+  });
   it("on stdin: one line under FIELDD_CUSTODY=stdin, and the child comes up sealed with no token file", async () => {
     const root = h.mkRoot();
     const events: FielddSupervisorEvent[] = [];

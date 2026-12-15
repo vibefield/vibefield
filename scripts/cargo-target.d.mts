@@ -10,3 +10,4 @@ export declare function cargoBinaries(
   names: readonly string[],
   options?: { env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform },
 ): Array<{ name: string; file: string; path: string }>;
+export declare function storageAddon(platform?: NodeJS.Platform): string;

@@ -38,59 +38,64 @@ export async function backup(
   identity: string,
   tools: Companions,
 ) {
-  for (const item of [path, profile, identity]) absolute(item);
-  await directory(profile);
-  await directory(dirname(path));
-  for (const item of [identity, path]) {
-    if (inside(profile, item) || inside(vault.root, item))
-      throw new Error("Store the recovery file and key outside both profile and vault");
-    assertUnmanagedDestination(item);
-  }
-  if (await exists(path)) throw new Error("A backup already exists at that path");
-  const key = await recoveryKey(identity);
-  const catalog = vault.catalog();
-  const owners = await verifyOwners(profile, vault.root, catalog, tools);
-  const { manifest, encode } = await snapshot(profile, vault, owners);
-  await room(dirname(path), Math.ceil(manifest.bytes * 1.001) + maxManifest);
-  const temp = join(dirname(path), `.partial-${randomUUID()}`);
-  await seal(temp, key, encode());
+  const release = vault.pin();
   try {
-    const verified = await readSnapshot(temp, identity);
-    if (verified.snapshot !== manifest.id) throw new Error("Backup identity changed");
-    if ((await verifyOwners(profile, vault.root, catalog, tools)).digest !== owners.digest)
-      throw new Error("Vault changed before backup completed");
-    vault.check();
-    try {
-      // An atomic create without replacing an existing verified archive.
-      await link(temp, path);
-    } catch (error) {
-      // Windows reports EISDIR for CreateHardLink on exFAT even when
-      // the source is a verified ordinary file. COPYFILE_EXCL still
-      // refuses every occupied destination, including directories.
-      const code = (error as NodeJS.ErrnoException).code;
-      if (
-        !(process.platform === "win32" && code === "EISDIR") &&
-        !["EPERM", "ENOTSUP", "EOPNOTSUPP"].includes(code ?? "")
-      )
-        throw error;
-      // Some transport volumes cannot create hard links. Verify the exact
-      // final copy too and never overwrite an earlier backup.
-      await room(dirname(path), Math.ceil(manifest.bytes * 1.001) + maxManifest);
-      await copyFile(temp, path, constants.COPYFILE_EXCL);
-      // Windows FlushFileBuffers needs a writable handle.
-      const handle = await open(path, "r+");
-      try {
-        await handle.sync();
-      } finally {
-        await handle.close();
-      }
-      if ((await readSnapshot(path, identity)).snapshot !== manifest.id)
-        throw new Error("Carrier copy failed verification");
+    for (const item of [path, profile, identity]) absolute(item);
+    await directory(profile);
+    await directory(dirname(path));
+    for (const item of [identity, path]) {
+      if (inside(profile, item) || inside(vault.root, item))
+        throw new Error("Store the recovery file and key outside both profile and vault");
+      assertUnmanagedDestination(item);
     }
-    await syncDirectory(dirname(path));
-    return verified;
+    if (await exists(path)) throw new Error("A backup already exists at that path");
+    const key = await recoveryKey(identity);
+    const catalog = vault.catalog();
+    const owners = await verifyOwners(profile, vault.root, catalog, tools);
+    const { manifest, encode } = await snapshot(profile, vault, owners);
+    await room(dirname(path), Math.ceil(manifest.bytes * 1.001) + maxManifest);
+    const temp = join(dirname(path), `.partial-${randomUUID()}`);
+    await seal(temp, key, encode());
+    try {
+      const verified = await readSnapshot(temp, identity);
+      if (verified.snapshot !== manifest.id) throw new Error("Backup identity changed");
+      if ((await verifyOwners(profile, vault.root, catalog, tools)).digest !== owners.digest)
+        throw new Error("Vault changed before backup completed");
+      vault.check();
+      try {
+        // An atomic create without replacing an existing verified archive.
+        await link(temp, path);
+      } catch (error) {
+        // Windows reports EISDIR for CreateHardLink on exFAT even when
+        // the source is a verified ordinary file. COPYFILE_EXCL still
+        // refuses every occupied destination, including directories.
+        const code = (error as NodeJS.ErrnoException).code;
+        if (
+          !(process.platform === "win32" && code === "EISDIR") &&
+          !["EPERM", "ENOTSUP", "EOPNOTSUPP"].includes(code ?? "")
+        )
+          throw error;
+        // Some transport volumes cannot create hard links. Verify the exact
+        // final copy too and never overwrite an earlier backup.
+        await room(dirname(path), Math.ceil(manifest.bytes * 1.001) + maxManifest);
+        await copyFile(temp, path, constants.COPYFILE_EXCL);
+        // Windows FlushFileBuffers needs a writable handle.
+        const handle = await open(path, "r+");
+        try {
+          await handle.sync();
+        } finally {
+          await handle.close();
+        }
+        if ((await readSnapshot(path, identity)).snapshot !== manifest.id)
+          throw new Error("Carrier copy failed verification");
+      }
+      await syncDirectory(dirname(path));
+      return verified;
+    } finally {
+      await unlink(temp);
+    }
   } finally {
-    await unlink(temp);
+    release();
   }
 }
 

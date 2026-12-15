@@ -20,6 +20,19 @@ const CRASH_LOOP: FielddRecoveryState = { kind: "crash-loop", failures: 3, since
 const UNRESPONSIVE: FielddRecoveryState = { kind: "unresponsive" };
 
 describe("the field service's link, projected (item 212, RV #29)", () => {
+  it.each(["vault-offline", "vault-busy", "vault-maintenance", "vault-private"] as const)(
+    "sends %s without a local path or crash count",
+    (state) => {
+      const view = projectFielddLink({
+        client: "failed",
+        recovery: { kind: "vault-paused", state },
+      });
+      expect(view.link).toBe(state);
+      expect(view.fieldd).toEqual(fixture(`fieldd-link-unavailable.${state}.json`));
+      expect(FielddLinkUnavailable.safeParse(view.fieldd).success).toBe(true);
+    },
+  );
+
   it("says the client's own word while recovery is at rest, and tells the window nothing", () => {
     const linkOf = (client: string | null) => projectFielddLink({ client, recovery: READY });
     expect(linkOf(null).link).toBe("starting");

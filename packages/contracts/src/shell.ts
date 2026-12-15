@@ -694,10 +694,28 @@ export const FIELDD_LINK = {
   STATE_UNRESPONSIVE: "unresponsive",
 } as const;
 
+/** A vault refusal is an expected pause before readiness. Codes fit both POSIX
+ * and Windows process statuses. Only these fixed states cross the shell boundary,
+ * never a path, OS error, owner identifier or untrusted child output. */
+export const FielddVaultState = z.enum([
+  "vault-offline",
+  "vault-busy",
+  "vault-maintenance",
+  "vault-private",
+]);
+export type FielddVaultState = z.infer<typeof FielddVaultState>;
+export const FIELDD_VAULT_EXIT = Object.freeze({
+  "vault-offline": 80,
+  "vault-busy": 81,
+  "vault-maintenance": 82,
+  "vault-private": 83,
+} satisfies Record<FielddVaultState, number>);
+
 export const FielddLinkState = z.enum([
   FIELDD_LINK.STATE_RECOVERING,
   FIELDD_LINK.STATE_CRASH_LOOP,
   FIELDD_LINK.STATE_UNRESPONSIVE,
+  ...FielddVaultState.options,
 ]);
 export type FielddLinkState = z.infer<typeof FielddLinkState>;
 

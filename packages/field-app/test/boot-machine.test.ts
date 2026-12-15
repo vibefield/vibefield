@@ -1,4 +1,4 @@
-import { IPC_CHANNELS } from "@vibefield/contracts";
+import { type DesktopShellState, IPC_CHANNELS } from "@vibefield/contracts";
 import type { FielddClient } from "@vibefield/fieldd-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BootMachineDeps, BootPhase, WorkspaceModule } from "../src/boot/machine";
@@ -101,6 +101,7 @@ function harness(
     /** Absent = a shell with no supervisor bridge, which is the default a
      * browser harness has and the state every pre-UA-3w test ran in. */
     usersUpdate?: FieldHost["usersUpdate"];
+    onDesktopState?: FieldHost["onDesktopState"];
     forceOnboarding?: boolean;
     /** FG-L6's floor; off unless a row is about it. */
     floorMs?: number;
@@ -139,6 +140,7 @@ function harness(
     completeClose: () => {},
     ...(opts.forceOnboarding === undefined ? {} : { forceOnboarding: opts.forceOnboarding }),
     ...(opts.usersUpdate === undefined ? {} : { usersUpdate: opts.usersUpdate }),
+    onDesktopState: opts.onDesktopState,
   } as unknown as FieldHost;
 
   const deps: BootMachineDeps = {
@@ -246,6 +248,60 @@ afterEach(() => {
 });
 
 describe("boot machine (ESR slice 4 — splash-gated boot)", () => {
+  const tray: DesktopShellState["tray"] = {
+    availability: "available",
+    placement: "visible",
+    backgroundShellEffective: false,
+    issue: null,
+  };
+  it("shows an actionable vault refusal on a late desktop snapshot and resumes after a tray reconnect", async () => {
+    let publish!: (state: DesktopShellState) => void;
+    const stop = vi.fn();
+    const h = harness({
+      onDesktopState: (handler) => {
+        publish = handler;
+        return stop;
+      },
+    });
+    h.getConnection
+      .mockRejectedValueOnce(new Error("private volume path"))
+      .mockResolvedValue({ port: 4242, token: "abc" });
+    h.importWorkspace.mockResolvedValue(workspaceModule);
+    h.machine.start();
+    await flush();
+    expect(h.machine.view().unavailable?.reason).toBe(FAILED_START);
+    publish({ tray, fieldd: { service: "fieldd", state: "vault-offline" } });
+    expect(h.machine.view().unavailable).toMatchObject({
+      retryable: true,
+      retryLabel: "Reconnect",
+    });
+    expect(h.machine.view().unavailable?.reason).toContain("original drive");
+    expect(h.machine.view().unavailable?.reason).not.toContain("private volume path");
+    expect(h.makeClient).not.toHaveBeenCalled();
+    publish({ tray, fieldd: null });
+    await flush();
+    expect(h.getConnection).toHaveBeenCalledTimes(2);
+    expect(h.machine.view().unavailable).toBeNull();
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
+  it("does not offer a reconnect for a private restore in the replayed shell snapshot", async () => {
+    const h = harness({
+      onDesktopState: (handler) => {
+        handler({ tray, fieldd: { service: "fieldd", state: "vault-private" } });
+        return () => {};
+      },
+    });
+    h.getConnection.mockRejectedValue(new Error("private"));
+    h.importWorkspace.mockResolvedValue(workspaceModule);
+    h.machine.start();
+    await flush();
+    expect(h.machine.view().unavailable).toMatchObject({ retryable: false });
+    h.machine.retry();
+    await flush();
+    expect(h.getConnection).toHaveBeenCalledOnce();
+    expect(h.makeClient).not.toHaveBeenCalled();
+  });
   it("paints a splash face with an honest stage before bootstrap resolves (delayed fieldd)", async () => {
     const h = harness();
     const conn = deferred<{ port: number; token: string }>();

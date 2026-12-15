@@ -1,24 +1,21 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
-  closeSync,
-  constants,
   existsSync,
-  fstatSync,
-  fsyncSync,
   lstatSync,
   mkdirSync,
-  openSync,
-  readFileSync,
+  readdirSync,
   realpathSync,
-  renameSync,
   rmSync,
   statfsSync,
-  writeFileSync,
 } from "node:fs";
 import { lstat, opendir, statfs } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { directory, fingerprint, readSafe } from "./migration-io";
-import { copyClosedVault } from "./move";
+import { Authority, authorityName, bindingName, requiredName } from "./authority";
+import { type Allocation, CapacityPool, type Request } from "./capacity";
+import { controlStamp, persist, read, syncParent } from "./metadata";
+import { directory } from "./migration-io";
+import { journaledMove, type MoveRequest } from "./move";
+import { acquireNativeLock, nativeVolume } from "./native";
 import { assertRootPermissions, makePrivateRoot } from "./privacy";
 
 export interface Dataset {
@@ -34,7 +31,11 @@ export interface DatasetPaths {
   work: string;
   check: () => void;
 }
-type Binding = {
+export type Binding = {
+  instanceId: string;
+  profileId: string;
+  volumeId: string;
+  bindingRevision: number;
   version: 1;
   recovery?: string;
   root: string;
@@ -47,16 +48,12 @@ type Binding = {
 };
 type MoveProof = { digest: string; bytes: number; inode: string };
 const marker = "vault.json";
-const bindingName = "storage-vault.v1.json";
-const requiredName = "storage-vault.required.json";
+
+function present(path: string) {
+  return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+}
 function requiresVault(profile: string) {
-  try {
-    lstatSync(join(profile, requiredName));
-    return true;
-  } catch (e) {
-    if (absent(e)) return false;
-    throw e;
-  }
+  return present(join(profile, requiredName)) || present(join(profile, authorityName));
 }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -77,6 +74,7 @@ export function assertUnmanagedDestination(path: string) {
     if (
       present(bindingName) ||
       present(requiredName) ||
+      present(authorityName) ||
       present("storage-recovery.v1.json") ||
       (present(marker) && present("datasets"))
     )
@@ -92,49 +90,6 @@ function verifyDirectory(path: string) {
   if (!s.isDirectory() || realpathSync(path) !== path)
     throw new Error("Vault directory was replaced");
   return s;
-}
-
-function controlStamp(path: string) {
-  const s = lstatSync(path, { bigint: true });
-  if (!s.isFile() || s.nlink !== 1n || !s.ino) throw new Error("Unexpected vault metadata link");
-  return fingerprint(s) + ":" + s.mtimeNs;
-}
-
-function read(path: string) {
-  const before = lstatSync(path, { bigint: true });
-  if (!before.isFile() || before.nlink !== 1n) throw new Error("Unexpected vault metadata link");
-  const file = openSync(
-    path,
-    constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
-  );
-  try {
-    const s = fstatSync(file, { bigint: true });
-    if (!s.isFile() || s.dev !== before.dev || s.ino !== before.ino || s.size > 4n * 1024n * 1024n)
-      throw new Error("Invalid vault metadata");
-    return JSON.parse(readFileSync(file, "utf8"));
-  } finally {
-    closeSync(file);
-  }
-}
-
-function persist(path: string, data: unknown, create = false) {
-  const tmp = create ? path : path + "." + randomUUID();
-  const body = JSON.stringify(data) + "\n";
-  if (Buffer.byteLength(body) > 4 * 1024 * 1024) throw new Error("Vault metadata too large");
-  writeFileSync(tmp, body, { mode: 0o600, flag: "wx", flush: true });
-  if (!create) renameSync(tmp, path);
-  syncParent(path);
-}
-
-function syncParent(path: string) {
-  if (process.platform !== "win32") {
-    const d = openSync(dirname(path), "r");
-    try {
-      fsyncSync(d);
-    } finally {
-      closeSync(d);
-    }
-  }
 }
 
 function datasetKey(kind: string, subject: string) {
@@ -174,25 +129,176 @@ function validate(b: Binding) {
     keys.add(d.subject);
   }
 }
+function identity(root: string) {
+  return {
+    profileId: randomUUID(),
+    instanceId: randomUUID(),
+    bindingRevision: 1,
+    volumeId: nativeVolume(root),
+  };
+}
+function header(b: Binding) {
+  return {
+    version: 1,
+    id: b.id,
+    instanceId: b.instanceId,
+    profileId: b.profileId,
+    volumeId: b.volumeId,
+    ...(b.recovery === undefined ? {} : { recovery: b.recovery }),
+  };
+}
 function checkRoot(b: Binding) {
   const s = verifyDirectory(b.root);
   assertRootPermissions(b.root, s, false);
-  const m = read(join(b.root, marker));
-  if (s.ino.toString() !== b.inode || m.id !== b.id || m.version !== 1 || m.recovery !== b.recovery)
+  if (
+    s.ino.toString() !== b.inode ||
+    nativeVolume(b.root) !== b.volumeId ||
+    JSON.stringify(read(join(b.root, marker))) !== JSON.stringify(header(b))
+  )
     throw new Error("Wrong vault attached");
   if (verifyDirectory(join(b.root, "datasets")).dev !== s.dev)
     throw new Error("Unexpected nested vault mount");
   return s;
 }
-function createDataset(b: Binding, kind: string, subject: string): Dataset {
-  const d = { kind, subject: datasetKey(kind, subject), format: 1, id: randomUUID() };
-  // The new directory identity is known only after all four directories exist.
+export function checkCatalog(b: Binding) {
+  validate(b);
+  if (
+    !uuid.test(b.instanceId) ||
+    !uuid.test(b.profileId) ||
+    !b.volumeId ||
+    !Number.isSafeInteger(b.bindingRevision) ||
+    b.bindingRevision < 1 ||
+    !b.directories
+  )
+    throw new Error("Invalid vault identity");
+  const root = checkRoot(b);
+  assertRootPermissions(b.root, root, true);
+  for (const d of b.datasets) pathsFor(b, d, () => {});
+  return root;
+}
+
+/** Only an existing v1 binding with its original required marker qualifies.
+ * A partially missing authenticated profile can never take this path. */
+function upgradeLegacy(profile: string, b: Binding) {
+  const old = read(join(profile, requiredName));
+  const original = JSON.stringify(b);
+  if (
+    !old ||
+    old.version !== 1 ||
+    old.id !== b.id ||
+    old.recovery !== b.recovery ||
+    [b.instanceId, b.profileId, b.volumeId, b.bindingRevision].some((v) => v !== undefined)
+  )
+    throw new Error("Missing vault authority");
+  const root = verifyDirectory(b.root);
+  assertRootPermissions(b.root, root, true);
+  const prior = read(join(b.root, marker));
+  if (
+    !prior ||
+    prior.id !== b.id ||
+    prior.version !== 1 ||
+    prior.recovery !== b.recovery ||
+    b.inode !== String(root.ino) ||
+    verifyDirectory(join(b.root, "datasets")).dev !== root.dev
+  )
+    throw new Error("Wrong vault attached");
+  const guard = lockInactive(b.root);
+  try {
+    for (const d of b.datasets) pathsFor(b, d, () => guard.check());
+    const candidate = {
+      ...b,
+      ...identity(b.root),
+      directories: captureDirectories(b.root, b.datasets),
+    };
+    const upgrade = Authority.upgrade(profile, b, candidate);
+    const next = upgrade.b;
+    const legacy = Object.keys(prior).every((k) => ["version", "id", "recovery"].includes(k));
+    if (!legacy && (!upgrade.retry || JSON.stringify(prior) !== JSON.stringify(header(next))))
+      throw new Error("Unexpected legacy header");
+    if (
+      JSON.stringify(read(join(profile, bindingName))) !== original ||
+      JSON.stringify(read(join(profile, requiredName))) !== JSON.stringify(old)
+    )
+      throw new Error("Binding changed during upgrade");
+    guard.check();
+    upgrade.begin();
+    if (legacy) persist(join(b.root, marker), header(next));
+    checkCatalog(next);
+    guard.check();
+    upgrade.commit();
+    return next;
+  } finally {
+    guard.close();
+  }
+}
+
+/** An inactive copy has no profile-local proof that a prior child stopped.
+ * Refuse every outstanding writer record, even if its pid no longer exists. */
+export function lockInactive(root: string) {
+  const guard = acquireNativeLock(root);
+  const path = join(root, ".vault-writer");
+  const check = () => {
+    guard.check();
+    if (present(join(root, "LOCK"))) throw new Error("Inactive vault has an unresolved writer");
+  };
+  try {
+    check();
+  } catch (e) {
+    guard.close();
+    throw e;
+  }
+  return {
+    check,
+    close(retire = false) {
+      let stamp: string | undefined;
+      try {
+        if (retire) {
+          check();
+          stamp = controlStamp(path);
+        }
+      } finally {
+        guard.close();
+      }
+      if (retire) {
+        if (controlStamp(path) !== stamp) throw new Error("Vault writer changed during retirement");
+        rmSync(path);
+        syncParent(path);
+      }
+    },
+  };
+}
+function createDataset(b: Binding, kind: string, subject: string, authority?: Authority): Dataset {
+  const pending = authority?.creating;
+  const key = datasetKey(kind, subject);
+  if (pending && (pending.kind !== kind || pending.subject !== key))
+    throw new Error("A different dataset is awaiting provisioning");
+  const d = pending ?? { kind, subject: key, format: 1, id: randomUUID() };
   const { directories: _directories, ...prior } = b;
   validate({ ...prior, datasets: [...b.datasets, d] });
   const root = join(b.root, "datasets", d.id);
-  mkdirSync(root, { mode: 0o700 });
-  for (const name of ["data", "derived", "work"]) mkdirSync(join(root, name), { mode: 0o700 });
-  persist(join(root, "descriptor.json"), d, true);
+  if (!pending) authority?.beginDataset(d);
+  // Only an authenticated retry can complete its exact, still empty layout.
+  // Never treat a pre-existing file as owner data or follow a partial link.
+  const device = checkRoot(b).dev;
+  function prepare(path: string) {
+    if (!pending || !present(path)) mkdirSync(path, { mode: 0o700 });
+    if (verifyDirectory(path).dev !== device) throw new Error("Provisioning volume changed");
+  }
+  prepare(root);
+  const areas = ["data", "derived", "work"];
+  if (readdirSync(root).some((name) => !areas.includes(name) && name !== "descriptor.json"))
+    throw new Error("Unexpected files during dataset provisioning");
+  for (const name of areas) {
+    const path = join(root, name);
+    prepare(path);
+    if (readdirSync(path).length) throw new Error("Unexpected data during dataset provisioning");
+  }
+  const file = join(root, "descriptor.json");
+  if (pending && present(file)) {
+    if (JSON.stringify(read(file)) !== JSON.stringify(d))
+      throw new Error("Unexpected dataset descriptor");
+  } else persist(file, d, true);
+  syncParent(file);
   syncParent(root);
   return d;
 }
@@ -214,38 +320,93 @@ export async function sampleVolume(root: string) {
 }
 
 export class Vault {
-  private readonly token = randomUUID();
+  readonly epoch = randomUUID();
   private readonly dev: bigint;
   private readonly lock: string;
+  private readonly guard: ReturnType<typeof acquireNativeLock>;
+  private readonly authority: Authority;
+  private readonly pool: CapacityPool;
   private held = true;
   private moving = false;
-  private bindingStamp: string;
-  private readonly requiredStamp: string | undefined;
+  private fenced: Error | undefined;
+  private external = false;
   private readonly handles = new Map<string, DatasetPaths>();
-  private reserved = 0;
+  private readonly leases = new Set<string>();
   private constructor(
     private readonly profile: string,
     private readonly binding: Binding,
   ) {
-    validate(binding);
-    const root = checkRoot(binding);
+    this.authority = Authority.open(profile, binding);
+    const root = checkCatalog(binding);
     this.dev = root.dev;
-    assertRootPermissions(binding.root, root, true);
-    this.bindingStamp = controlStamp(join(profile, bindingName));
-    this.requiredStamp = requiresVault(profile)
-      ? controlStamp(join(profile, requiredName))
-      : undefined;
     this.lock = join(binding.root, "LOCK");
-    // A stale file is a recovery case. A PID alone never authorizes lock theft.
-    persist(this.lock, { token: this.token, pid: process.pid }, true);
+    this.guard = acquireNativeLock(binding.root);
+    let installed = false;
     try {
-      if (JSON.stringify(read(join(profile, bindingName))) !== JSON.stringify(binding))
-        throw new Error("Binding changed during attachment");
+      this.guard.check();
+      this.authority.finish(binding);
+      checkRoot(binding);
+      // Only our own crash-only record paired with a clean, authenticated
+      // profile can be superseded. The OS lock decides live contention.
+      const leftover = present(this.lock);
+      if (leftover) {
+        const prior = read(this.lock);
+        if (
+          prior?.version !== 2 ||
+          prior.instanceId !== binding.instanceId ||
+          prior.profileId !== binding.profileId ||
+          !uuid.test(prior.token) ||
+          !Number.isSafeInteger(prior.pid) ||
+          prior.pid < 1
+        )
+          throw new Error("Unrecognized vault writer record");
+      }
+      persist(
+        this.lock,
+        {
+          version: 2,
+          token: this.epoch,
+          pid: process.pid,
+          instanceId: binding.instanceId,
+          profileId: binding.profileId,
+        },
+        !leftover,
+      );
+      installed = true;
+      this.pool = new CapacityPool(profile, binding, this.epoch);
       for (const dataset of binding.datasets) this.paths(dataset);
+      this.checkAttachment();
     } catch (error) {
-      this.close();
+      try {
+        if (installed) {
+          this.checkLock();
+          rmSync(this.lock);
+          syncParent(this.lock);
+        }
+      } finally {
+        this.held = false;
+        this.guard.close();
+      }
       throw error;
     }
+  }
+  get instanceId() {
+    return this.binding.instanceId;
+  }
+  get bindingRevision() {
+    return this.binding.bindingRevision;
+  }
+  markExternalWriter() {
+    this.check();
+    this.authority.external(this.epoch, true);
+    this.external = true;
+  }
+  confirmWritersStopped() {
+    if (!this.external) return;
+    // Only the daemon's confirmed stop may clear the local orphan fence.
+    // A disconnected drive must not prevent reporting that fact locally.
+    this.authority.external(this.epoch, false);
+    this.external = false;
   }
   /** Recovery is deliberately separate from activation. An authenticated
    * snapshot never acquires the source computer's network authority. */
@@ -259,23 +420,18 @@ export class Vault {
       throw new Error("Incomplete private recovery");
     const binding: Binding = {
       ...catalog,
+      ...identity(root),
       recovery: receipt.snapshot,
       root,
       inode: verifyDirectory(root).ino.toString(),
       directories: captureDirectories(root, catalog.datasets),
     };
-    validate(binding);
-    checkRoot(binding);
-    for (const d of binding.datasets)
-      pathsFor(binding, d, () => {
-        checkRoot(binding);
-      });
-    persist(
-      join(profile, requiredName),
-      { version: 1, id: binding.id, recovery: binding.recovery },
-      true,
-    );
-    persist(join(profile, bindingName), binding, true);
+    const prior = read(join(root, marker));
+    if (prior.version !== 1 || prior.id !== binding.id || prior.recovery !== binding.recovery)
+      throw new Error("Wrong recovery header");
+    persist(join(root, marker), header(binding));
+    checkCatalog(binding);
+    Authority.install(profile, binding);
   }
   static assertRunnable(profile: string) {
     for (const file of [requiredName, bindingName]) {
@@ -287,7 +443,9 @@ export class Vault {
         throw e;
       }
       if (record?.recovery !== undefined)
-        throw new Error("Restored data is private and awaits owner review");
+        throw Object.assign(new Error("Restored data is private and awaits owner review"), {
+          code: "VAULT_PRIVATE",
+        });
     }
     if (requiresVault(profile) && !existsSync(join(profile, bindingName)))
       throw new Error("Required vault binding is missing");
@@ -303,15 +461,9 @@ export class Vault {
       }
       throw e;
     }
-    if (requiresVault(profile)) {
-      const marker = read(join(profile, requiredName));
-      if (
-        marker?.version !== 1 ||
-        marker?.id !== binding.id ||
-        marker?.recovery !== binding.recovery
-      )
-        throw new Error("Vault identity differs from profile");
-    }
+    validate(binding);
+    if (!present(join(profile, requiredName))) throw new Error("Missing vault identity marker");
+    if (binding.instanceId === undefined) binding = upgradeLegacy(profile, binding);
     return new Vault(profile, binding);
   }
   /** Explicit first use only. Initialization never adopts an existing directory. */
@@ -337,6 +489,7 @@ export class Vault {
     await makePrivateRoot(root);
     mkdirSync(join(root, "datasets"), { mode: 0o700 });
     const b: Binding = {
+      ...identity(root),
       version: 1,
       root,
       id: randomUUID(),
@@ -344,22 +497,29 @@ export class Vault {
       datasets: [],
       indexed,
     };
-    persist(join(root, marker), { id: b.id, version: 1 }, true);
-    for (const { kind, subject } of datasets) b.datasets.push(createDataset(b, kind, subject));
-    b.directories = captureDirectories(root, b.datasets);
-    const prepared = b.datasets.map((d) =>
-      pathsFor(b, d, () => {
-        checkRoot(b);
-      }),
-    );
-    await prepare(prepared);
-    for (const handle of prepared) handle.check();
-    checkRoot(b);
-    syncParent(root);
-    // Publish only after every owner has finished provisioning its paths.
-    // A lost binding must never silently reopen stale retained payloads.
-    persist(join(profile, requiredName), { version: 1, id: b.id }, true);
-    persist(join(profile, bindingName), b, true);
+    persist(join(root, marker), header(b), true);
+    const guard = lockInactive(root);
+    try {
+      for (const { kind, subject } of datasets) b.datasets.push(createDataset(b, kind, subject));
+      b.directories = captureDirectories(root, b.datasets);
+      const prepared = b.datasets.map((d) =>
+        pathsFor(b, d, () => {
+          guard.check();
+          checkRoot(b);
+        }),
+      );
+      await prepare(prepared);
+      for (const handle of prepared) handle.check();
+      checkRoot(b);
+      syncParent(root);
+      // Publish only after every owner has finished provisioning its paths.
+      // A lost binding must never silently reopen stale retained payloads.
+      guard.check();
+      checkCatalog(b);
+      await Authority.installFirst(profile, b, guard.check);
+    } finally {
+      guard.close();
+    }
   }
   catalog() {
     this.check();
@@ -377,29 +537,34 @@ export class Vault {
     return this.binding.root;
   }
   private checkLock() {
-    if (
-      !this.held ||
-      checkRoot(this.binding).dev !== this.dev ||
-      read(this.lock).token !== this.token
-    )
+    if (!this.held) throw new Error("Vault unavailable or attachment expired");
+    this.guard.check();
+    if (checkRoot(this.binding).dev !== this.dev || read(this.lock).token !== this.epoch)
       throw new Error("Vault unavailable or attachment expired");
   }
-  private checkControl() {
-    if (
-      controlStamp(join(this.profile, bindingName)) !== this.bindingStamp ||
-      (this.requiredStamp === undefined
-        ? requiresVault(this.profile)
-        : controlStamp(join(this.profile, requiredName)) !== this.requiredStamp)
-    )
-      throw new Error("Vault binding changed during attachment");
+  private protect<T>(action: () => T) {
+    if (this.fenced) throw this.fenced;
+    try {
+      return action();
+    } catch (error) {
+      this.fenced = error instanceof Error ? error : new Error("Vault attachment expired");
+      throw this.fenced;
+    }
   }
   private checkAttachment() {
-    this.checkLock();
-    this.checkControl();
+    this.protect(() => {
+      this.checkLock();
+      this.authority.check();
+    });
   }
   check() {
     if (this.moving) throw new Error("Vault move in progress");
     this.checkAttachment();
+  }
+  private busy() {
+    return (
+      this.external || this.leases.size > 0 || !!this.authority.creating || this.pool.outstanding()
+    );
   }
   private paths(d: Dataset) {
     const existing = this.handles.get(d.id);
@@ -407,7 +572,14 @@ export class Vault {
       existing.check();
       return existing;
     }
-    const handle = pathsFor(this.binding, d, () => this.check());
+    const raw = pathsFor(this.binding, d, () => {});
+    const handle = Object.freeze({
+      ...raw,
+      check: () => {
+        this.check();
+        this.protect(raw.check);
+      },
+    });
     this.handles.set(d.id, handle);
     return handle;
   }
@@ -416,78 +588,174 @@ export class Vault {
     const key = datasetKey(kind, subject);
     let d = this.binding.datasets.find((v) => v.kind === kind && v.subject === key);
     if (!d && create) {
-      const prior =
-        this.binding.directories ?? captureDirectories(this.root, this.binding.datasets);
-      if (!this.binding.directories) for (const handle of this.handles.values()) handle.check();
-      d = createDataset(this.binding, kind, subject);
+      if (this.pool.outstanding()) throw new Error("Vault capacity requires reconciliation");
+      const prior = this.binding.directories;
+      d = createDataset(this.binding, kind, subject, this.authority);
       const next = [...this.binding.datasets, d];
       const directories = { ...prior, [d.id]: directoryIdentity(this.root, d.id, this.dev) };
       this.check();
-      const path = join(this.profile, bindingName);
-      persist(path, { ...this.binding, datasets: next, directories });
-      this.bindingStamp = controlStamp(path);
-      this.binding.datasets = next;
-      this.binding.directories = directories;
+      const binding = {
+        ...this.binding,
+        datasets: next,
+        directories,
+        bindingRevision: this.bindingRevision + 1,
+      };
+      this.protect(() => this.authority.commit(binding));
+      Object.assign(this.binding, binding);
     }
     if (d?.format !== 1) throw new Error("Dataset missing or unsupported");
     return this.paths(d);
   }
   /** Used only for notices. Never turn this observation into a write grant. */
   async observeVolume() {
-    const volume = await sampleVolume(this.root);
-    if (!this.held || volume.device !== String(this.dev) || volume.inode !== this.binding.inode)
-      throw new Error("Vault volume changed");
-    const manifest = JSON.parse((await readSafe(join(this.root, marker), 4096)).toString("utf8"));
-    const lock = JSON.parse((await readSafe(this.lock, 4096)).toString("utf8"));
-    if (
-      !this.held ||
-      manifest.id !== this.binding.id ||
-      manifest.version !== 1 ||
-      manifest.recovery !== this.binding.recovery ||
-      lock.token !== this.token
-    )
-      throw new Error("Vault attachment changed");
-    this.checkControl();
-    return volume;
+    this.check();
+    const volume = await sampleVolume(this.root).catch((error) =>
+      this.protect(() => {
+        throw error;
+      }),
+    );
+    this.check();
+    return this.protect(() => {
+      if (volume.device !== String(this.dev) || volume.inode !== this.binding.inode)
+        throw new Error("Vault volume changed");
+      return volume;
+    });
   }
   space() {
     this.check();
-    const { bsize, bavail, blocks } = statfsSync(this.root, { bigint: true });
-    const free = Number(bsize * bavail);
-    const total = Number(bsize * blocks);
-    if (!Number.isSafeInteger(free) || !Number.isSafeInteger(total) || total <= 0)
-      throw new Error("Unknown vault capacity");
-    const reserve = Math.min(2 ** 30, Math.ceil(total * 0.02));
-    return {
-      free,
-      total,
-      reserved: this.reserved,
-      available: Math.max(0, free - this.reserved - reserve),
-      low: free <= reserve,
+    return this.pool.space();
+  }
+  /** A reader pins the current incarnation even when it reserves zero bytes. */
+  pin() {
+    this.check();
+    const id = randomUUID();
+    this.leases.add(id);
+    return () => {
+      this.leases.delete(id);
     };
   }
+  session(kind: string, subject: string, create = false) {
+    const paths = this.dataset(kind, subject, create);
+    const descriptor = this.binding.datasets.find((d) => d.id === paths.id)!;
+    const epoch = this.epoch;
+    return Object.freeze({
+      epoch,
+      instanceId: this.instanceId,
+      profileId: this.binding.profileId,
+      descriptor: Object.freeze({ ...descriptor }),
+      acquire: (area: "data" | "derived" | "work", access: "read" | "write") => {
+        if (!["data", "derived", "work"].includes(area) || !["read", "write"].includes(access))
+          throw new Error("Unsupported vault access");
+        paths.check();
+        const id = randomUUID();
+        this.leases.add(id);
+        const check = () => {
+          if (!this.leases.has(id)) throw new Error("Vault lease expired");
+          paths.check();
+        };
+        const grants = new Set<string>();
+        return Object.freeze({
+          id,
+          epoch,
+          instanceId: this.instanceId,
+          bindingRevision: this.bindingRevision,
+          datasetId: paths.id,
+          area,
+          access,
+          check,
+          get path() {
+            check();
+            return paths[area];
+          },
+          reserve: (request: Request): Allocation => {
+            check();
+            if (access !== "write") throw new Error("Read leases cannot reserve capacity");
+            const grant = this.pool.reserve(paths.id, id, request);
+            grants.add(grant.id);
+            return Object.freeze({
+              id: grant.id,
+              extend: (additional: number) => {
+                check();
+                if (!grants.has(grant.id)) throw new Error("Vault grant expired");
+                grant.extend(additional);
+              },
+              report: (total: number) => {
+                check();
+                if (!grants.has(grant.id)) throw new Error("Vault grant expired");
+                grant.report(total);
+              },
+              settle: () => {
+                if (!grants.has(grant.id)) return;
+                check();
+                grant.settle();
+                grants.delete(grant.id);
+              },
+            });
+          },
+          release: () => {
+            if (grants.size) throw new Error("Unsettled vault reservation");
+            this.leases.delete(id);
+          },
+          // A failed disk or writer may leave an indeterminate write. Drop
+          // the handle, fence this generation and retain its durable charge.
+          abandon: () => {
+            if (!this.leases.delete(id)) return;
+            if (grants.size) this.fenced ??= new Error("Vault capacity requires reconciliation");
+          },
+        });
+      },
+    });
+  }
+  /** Compatibility for vault-wide operations. Owners use a scoped session. */
   reserve(peak: number) {
-    if (!Number.isSafeInteger(peak) || peak < 0 || peak > this.space().available)
-      throw new Error("Insufficient free space for this operation");
-    this.reserved += peak;
+    const release = this.pin();
+    let grant: Allocation;
+    try {
+      grant = this.pool.reserve(this.binding.id, randomUUID(), { peak });
+    } catch (error) {
+      release();
+      throw error;
+    }
     let live = true;
     return () => {
-      if (live) {
-        this.reserved -= peak;
+      if (!live) return;
+      try {
+        this.check();
+        this.protect(() => grant.settle());
+      } finally {
         live = false;
+        release();
       }
     };
   }
   async inventory() {
-    const seen = new Set<string>();
-    const rows = [];
-    for (const d of this.binding.datasets) {
-      const paths = this.paths(d);
-      const { logical, allocated } = await measureTree(dirname(paths.data), seen);
-      paths.check();
-      rows.push({ kind: d.kind, id: d.id, logical, allocated });
+    const release = this.pin();
+    try {
+      const seen = new Set<string>();
+      const rows = [];
+      for (const d of this.binding.datasets) {
+        const paths = this.paths(d);
+        const { logical, allocated } = await measureTree(dirname(paths.data), seen);
+        paths.check();
+        rows.push({ kind: d.kind, id: d.id, logical, allocated });
+      }
+      return { space: this.space(), datasets: rows };
+    } finally {
+      release();
     }
-    return { space: this.space(), datasets: rows };
+  }
+  async reconcileCapacity() {
+    this.check();
+    if (this.external || this.leases.size) throw new Error("Reconciliation requires an idle vault");
+    this.moving = true;
+    try {
+      const scan = await measureTree(this.root);
+      this.checkAttachment();
+      checkCatalog(this.binding);
+      return { reconciled: this.pool.reconcile(), observedBytes: scan.unique };
+    } finally {
+      this.moving = false;
+    }
   }
   /** Estimate peak growth independently on each affected disk. Files with
    * multiple names are copied once. A same-volume move offers no disk relief. */
@@ -499,7 +767,7 @@ export class Vault {
     if (
       !isAbsolute(destination) ||
       resolve(destination) !== destination ||
-      this.reserved !== 0 ||
+      this.busy() ||
       inside(this.root, destination) ||
       inside(destination, this.root) ||
       inside(this.profile, destination) ||
@@ -510,129 +778,126 @@ export class Vault {
     assertUnmanagedDestination(destination);
     if (existsSync(destination)) throw new Error("A move requires a fresh destination");
     const drive = statfsSync(dirname(destination), { bigint: true });
-    const control = statfsSync(this.profile, { bigint: true });
-    if (drive.bsize <= 0n || drive.blocks <= 0n || control.bsize <= 0n)
-      throw new Error("Unknown move capacity");
+    if (drive.bsize <= 0n || drive.blocks <= 0n) throw new Error("Unknown move capacity");
     const { unique, entries } = await measureTree(this.root);
-    const required = BigInt(unique) + (BigInt(entries) + 8n) * drive.bsize;
-    const floor = (drive.bsize * drive.blocks) / 50n;
-    const reserve = floor < 2n ** 30n ? floor : 2n ** 30n;
-    const local = 16n * 1024n * 1024n;
-    const free = drive.bsize * drive.bavail;
-    const profileFree = control.bsize * control.bavail;
-    const profileShares = parent.dev === verifyDirectory(this.profile).dev;
+    const requiredBytes = Number(BigInt(unique) + (BigInt(entries) + 8n) * drive.bsize);
+    const { freeBytes, profileFreeBytes, enoughSpace } = this.pool.planTransfer(
+      dirname(destination),
+      requiredBytes,
+    );
     this.checkAttachment();
     return {
       sameVolume: parent.dev === this.dev,
       uniqueBytes: unique,
-      requiredBytes: Number(required),
-      freeBytes: Number(free),
-      profileFreeBytes: Number(profileFree),
-      enoughSpace:
-        profileFree >= local && free >= required + reserve + (profileShares ? local : 0n),
+      requiredBytes,
+      freeBytes,
+      profileFreeBytes,
+      enoughSpace,
     };
   }
   /** Offline only. The local binding is the commit point. The old copy
    * remains untouched and a failed destination is never auto-adopted. */
   async moveOffline(
     destination: string,
-    verify?: (staged: string) => Promise<{ original: MoveProof; replacement: MoveProof }>,
+    verify?: (
+      staged: string,
+    ) => Promise<{ original: MoveProof; replacement: MoveProof; ownerDigest?: string }>,
+    request?: MoveRequest,
   ) {
     this.check();
-    if (!isAbsolute(destination) || this.reserved !== 0)
+    if (!isAbsolute(destination) || this.busy())
       throw new Error("A move requires an idle vault and an absolute path");
     for (const handle of this.handles.values()) handle.check();
     // Stop admissions before the first asynchronous walk, including lazy
     // provisioning, concurrent moves and reservations released before commit.
     this.moving = true;
     try {
-      return await this.relocate(destination, verify);
+      return await this.relocate(destination, verify, request);
     } finally {
       this.moving = false;
     }
   }
   private async relocate(
     destination: string,
-    verify?: (staged: string) => Promise<{ original: MoveProof; replacement: MoveProof }>,
+    verify?: (
+      staged: string,
+    ) => Promise<{ original: MoveProof; replacement: MoveProof; ownerDigest?: string }>,
+    request?: MoveRequest,
   ) {
-    const next = resolve(destination);
-    if (!(await this.estimateMove(destination)).enoughSpace)
-      throw new Error("Insufficient free space for a verified move");
-    verifyDirectory(dirname(next));
-    if (
-      inside(this.root, next) ||
-      inside(next, this.root) ||
-      inside(this.profile, next) ||
-      inside(next, this.profile)
-    )
-      throw new Error("Move destination overlaps the existing vault or profile");
-    const operation = randomUUID();
-    const intent = join(this.profile, "vault-move-" + operation + ".json");
-    persist(
-      intent,
-      { operation, source: this.root, destination: next, id: this.binding.id, phase: "copying" },
-      true,
-    );
-    assertUnmanagedDestination(next);
-    await makePrivateRoot(next);
-    const target = verifyDirectory(next);
-    await copyClosedVault(this.root, next, () => this.checkAttachment());
-    syncParent(next);
-    const binding = {
+    const plan = request ? undefined : await this.estimateMove(destination);
+    if (plan && !plan.enoughSpace) throw new Error("Insufficient free space for a verified move");
+    this.checkAttachment();
+    const release = plan ? this.pool.transfer(dirname(destination), plan.requiredBytes) : undefined;
+    try {
+      return await journaledMove(
+        {
+          profile: this.profile,
+          source: this.binding,
+          destination,
+          check: () => {
+            this.checkAttachment();
+            if (this.busy()) throw new Error("Vault changed during relocation");
+          },
+          prepare: (instance, existing) => this.prepareMove(destination, instance, existing),
+          commit: (binding) => {
+            release?.();
+            this.commitMove(binding);
+          },
+        },
+        verify,
+        request,
+      );
+    } finally {
+      release?.();
+    }
+  }
+  private prepareMove(next: string, instance: string, existing = false): Binding {
+    this.checkAttachment();
+    if (!uuid.test(instance) || instance === this.instanceId)
+      throw new Error("Invalid destination instance");
+    const binding: Binding = {
       ...this.binding,
       root: next,
-      inode: target.ino.toString(),
+      instanceId: instance,
+      volumeId: nativeVolume(next),
+      bindingRevision: this.bindingRevision + 1,
+      inode: verifyDirectory(next).ino.toString(),
       directories: captureDirectories(next, this.binding.datasets),
     };
-    const proof = await verify?.(next);
-    const ready = checkRoot(binding);
-    if (ready.dev !== target.dev) throw new Error("Destination mount changed");
-    assertUnmanagedDestination(next);
-    assertRootPermissions(next, ready, true);
-    for (const d of binding.datasets)
-      pathsFor(binding, d, () => {
-        checkRoot(binding);
-      });
+    if (!existing) {
+      if (JSON.stringify(read(join(next, marker))) !== JSON.stringify(header(this.binding)))
+        throw new Error("Staged vault header changed");
+      persist(join(next, marker), header(binding));
+      syncParent(next);
+    }
+    checkCatalog(binding);
+    return binding;
+  }
+  private commitMove(binding: Binding) {
     this.checkAttachment();
-    if (
-      this.reserved !== 0 ||
-      JSON.stringify(read(join(this.profile, bindingName))) !== JSON.stringify(this.binding)
-    )
-      throw new Error("Vault changed during relocation");
-    persist(intent, {
-      operation,
-      ...proof,
-      source: this.root,
-      destination: next,
-      id: this.binding.id,
-      phase: "verified",
-    });
-    this.checkAttachment();
-    persist(join(this.profile, bindingName), binding);
-    this.releaseLock();
-    persist(intent, {
-      operation,
-      ...proof,
-      source: this.root,
-      destination: next,
-      id: this.binding.id,
-      phase: "retained",
-    });
-    return operation;
+    if (this.busy()) throw new Error("Vault changed during relocation");
+    checkCatalog(binding);
+    this.releaseLock(() => this.authority.commit(binding));
   }
   close() {
     if (!this.held) return;
     if (this.moving) throw new Error("Vault move in progress");
+    if (this.external || this.leases.size)
+      throw new Error("Vault still has active writers, readers or reservations");
     this.releaseLock();
   }
-  private releaseLock() {
-    // A move intentionally replaces the binding before releasing the old
-    // lock. Only verify that this exact lock and vault are still ours.
-    this.checkLock();
-    if (this.reserved !== 0) throw new Error("Vault still has outstanding reservations");
-    rmSync(this.lock);
-    this.held = false;
-    syncParent(this.lock);
+  private releaseLock(commit?: () => void) {
+    try {
+      this.checkLock();
+      this.pool.flush();
+      rmSync(this.lock);
+      syncParent(this.lock);
+      this.guard.check();
+      commit?.();
+    } finally {
+      this.held = false;
+      this.guard.close();
+    }
   }
 }
 

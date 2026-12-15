@@ -7,13 +7,11 @@ import { nativeBuildEnv } from "./native-harness";
 
 export async function setup(project: TestProject) {
   const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
-  if (process.platform === "win32") {
-    execFileSync("cargo", ["build", "--locked", "-p", "vf-record-acl"], {
-      cwd: root,
-      env: nativeBuildEnv(root),
-      stdio: "inherit",
-      windowsHide: true,
-    });
-  }
+  execFileSync("cargo", ["build", "--locked", "-p", "vf-record-acl"], {
+    cwd: root,
+    env: nativeBuildEnv(root),
+    stdio: "inherit",
+    windowsHide: true,
+  });
   return setupFielddRun(project);
 }

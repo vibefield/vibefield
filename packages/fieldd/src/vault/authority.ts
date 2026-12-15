@@ -1,0 +1,332 @@
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { lstatSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { assertPrivateWindowsAcl, createPrivateWindowsPath } from "../windows-record-acl";
+import {
+  authenticateInstall,
+  type Installer,
+  type Intent,
+  installIntent,
+  resumeVerified,
+} from "./install";
+import { controlStamp, persist, read, syncParent } from "./metadata";
+import { type WriterBoot, withStoppedWriter, writerBootProof } from "./orphan";
+import type { Binding, Dataset } from "./storage";
+
+export const authorityName = "storage-vault.authority.json";
+export const requiredName = "storage-vault.required.json";
+export const bindingName = "storage-vault.v1.json";
+type Pin = { revision: number; digest: string };
+type Anchor = {
+  version: 1;
+  id: string;
+  profileId: string;
+  recovery?: string;
+  current: Pin;
+  installer?: Installer;
+  pending?: Pin;
+  creating?: Dataset;
+  writerEpoch?: string;
+  writerBoot?: WriterBoot;
+};
+
+function pin(binding: Binding): Pin {
+  return {
+    revision: binding.bindingRevision,
+    digest: createHash("sha256").update(JSON.stringify(binding)).digest("hex"),
+  };
+}
+function matches(a: Pin | undefined, b: Pin) {
+  return a?.revision === b.revision && a.digest === b.digest;
+}
+function sign(key: Buffer, anchor: Anchor) {
+  return createHmac("sha256", key)
+    .update("vf/vault/anchor/1\0")
+    .update(JSON.stringify(anchor))
+    .digest("hex");
+}
+function keyAt(path: string): Buffer {
+  if (process.platform === "win32") assertPrivateWindowsAcl(path, false);
+  else {
+    const stat = lstatSync(path);
+    if (stat.uid !== process.geteuid?.() || (stat.mode & 0o7777) !== 0o600)
+      throw new Error("Vault authority requires owner-only permissions");
+  }
+  const record = read(path);
+  if (record?.version !== 1 || typeof record.key !== "string" || !/^[0-9a-f]{64}$/.test(record.key))
+    throw new Error("Invalid vault authority");
+  return Buffer.from(record.key, "hex");
+}
+function anchorFor(b: Binding): Anchor {
+  return {
+    version: 1,
+    id: b.id,
+    profileId: b.profileId,
+    ...(b.recovery ? { recovery: b.recovery } : {}),
+    current: pin(b),
+  };
+}
+
+type Upgrade = { old: string; next: string; profileId: string; instanceId: string };
+function writeKey(path: string, key: Buffer, upgrade?: Upgrade, install?: Intent) {
+  const tmp = path + "." + randomBytes(16).toString("hex");
+  const body = JSON.stringify({ version: 1, key: key.toString("hex"), upgrade, install }) + "\n";
+  if (process.platform === "win32") createPrivateWindowsPath(tmp, "createKey");
+  writeFileSync(tmp, body, {
+    flag: process.platform === "win32" ? "r+" : "wx",
+    mode: 0o600,
+    flush: true,
+  });
+  if (!keyAt(tmp).equals(key)) throw new Error("Vault authority changed");
+  renameSync(tmp, path);
+  syncParent(path);
+}
+
+/** This key never travels with the storage volume or the transfer archive.
+ * Signed local pins authorize the complete binding, including the expected
+ * header and dataset identities. They cannot detect rollback of an entire
+ * trusted local profile or protect against a process that can read the key. */
+export class Authority {
+  private readonly keyFile: string;
+  private readonly marker: string;
+  private readonly file: string;
+  private stamps: string;
+  private constructor(
+    profile: string,
+    private readonly key: Buffer,
+    private anchor: Anchor,
+  ) {
+    this.keyFile = join(profile, authorityName);
+    this.marker = join(profile, requiredName);
+    this.file = join(profile, bindingName);
+    this.stamps = this.stamp();
+  }
+  private stamp() {
+    return [this.keyFile, this.marker, this.file].map(controlStamp).join("/");
+  }
+  check() {
+    if (this.stamps !== this.stamp()) throw new Error("Vault binding changed during attachment");
+  }
+  static async installFirst(profile: string, b: Binding, check: () => void) {
+    const path = join(profile, authorityName);
+    const key = randomBytes(32);
+    const intent = await installIntent(profile, b, key, check);
+    if (
+      [path, join(profile, bindingName), join(profile, requiredName)].some((f) =>
+        lstatSync(f, { throwIfNoEntry: false }),
+      )
+    )
+      throw new Error("Profile authority already exists");
+    writeKey(path, key, undefined, intent);
+    Authority.publishFirst(profile, key, intent);
+  }
+  private static publishFirst(profile: string, key: Buffer, intent: Intent) {
+    const { binding: b, installer } = authenticateInstall(intent, key);
+    const a = { ...anchorFor(b), ...(installer ? { installer } : {}) };
+    const path = join(profile, authorityName);
+    if (!keyAt(path).equals(key) || JSON.stringify(read(path).install) !== JSON.stringify(intent))
+      throw new Error("Vault installation changed");
+    for (const [file, expected] of [
+      [join(profile, requiredName), { ...a, signature: sign(key, a) }],
+      [join(profile, bindingName), b],
+    ] as const) {
+      if (!lstatSync(file, { throwIfNoEntry: false })) persist(file, expected);
+      else if (JSON.stringify(read(file)) !== JSON.stringify(expected))
+        throw new Error("Vault installation changed");
+    }
+    writeKey(path, key);
+    Authority.open(profile, b);
+  }
+  static async resumeInstall(profile: string) {
+    const path = join(profile, authorityName);
+    const stamp = controlStamp(path);
+    const key = keyAt(path);
+    const record = read(path);
+    if (record.install !== undefined) {
+      const { binding, installer } = authenticateInstall(record.install, key);
+      return resumeVerified(profile, binding, installer, record.install, () => {
+        if (controlStamp(path) !== stamp) throw new Error("Vault installation changed");
+        Authority.publishFirst(profile, key, record.install);
+      });
+    }
+    // A crash after binding commit can leave only the provisioning marker.
+    // This route never recreates a missing catalog or an authority file.
+    const b = read(join(profile, bindingName));
+    const live = Authority.open(profile, b);
+    if (!live.anchor.installer || live.anchor.pending || live.anchor.creating)
+      throw new Error("No interrupted installation");
+    return resumeVerified(profile, b, live.anchor.installer, undefined, () => live.check());
+  }
+  static install(profile: string, b: Binding) {
+    const path = join(profile, authorityName);
+    if (lstatSync(path, { throwIfNoEntry: false }))
+      throw new Error("Profile authority already exists");
+    const key = randomBytes(32);
+    writeKey(path, key);
+    const a = anchorFor(b);
+    persist(join(profile, requiredName), { ...a, signature: sign(key, a) }, true);
+    persist(join(profile, bindingName), b, true);
+    return Authority.open(profile, b);
+  }
+  /** The initial key binds both exact catalogs and the chosen IDs before
+   * the old header changes. Only those two states may resume the upgrade. */
+  static upgrade(profile: string, old: Binding, candidate: Binding) {
+    const path = join(profile, authorityName);
+    const retry = lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+    const key = retry ? keyAt(path) : randomBytes(32);
+    const pending: Upgrade = retry
+      ? read(path).upgrade
+      : {
+          old: pin(old).digest,
+          next: pin(candidate).digest,
+          profileId: candidate.profileId,
+          instanceId: candidate.instanceId,
+        };
+    if (!pending || pending.old !== pin(old).digest)
+      throw new Error("Missing vault authority for legacy upgrade");
+    const b = { ...candidate, profileId: pending.profileId, instanceId: pending.instanceId };
+    if (pending.next !== pin(b).digest) throw new Error("Vault changed during legacy upgrade");
+    const a = anchorFor(b);
+    const signed = { ...a, signature: sign(key, a) };
+    const prior = read(join(profile, requiredName));
+    const legacy =
+      prior?.version === 1 &&
+      prior.id === b.id &&
+      prior.recovery === b.recovery &&
+      Object.keys(prior).every((k) => ["version", "id", "recovery"].includes(k));
+    if (!legacy && (!retry || JSON.stringify(prior) !== JSON.stringify(signed)))
+      throw new Error("Invalid legacy profile identity");
+    return {
+      b,
+      retry,
+      begin: () => {
+        if (!retry) writeKey(path, key, pending);
+      },
+      commit: () => {
+        if (!keyAt(path).equals(key)) throw new Error("Vault authority changed");
+        persist(join(profile, requiredName), signed);
+        persist(join(profile, bindingName), b);
+      },
+    };
+  }
+  private static authenticated(profile: string, b: Binding) {
+    const marker = join(profile, requiredName);
+    const file = join(profile, bindingName);
+    const path = join(profile, authorityName);
+    const before = [path, marker, file].map(controlStamp).join("/");
+    const key = keyAt(path);
+    if (read(path).install !== undefined)
+      throw new Error("Vault installation requires resume-install");
+    const { signature, ...a } = read(marker);
+    if (
+      typeof signature !== "string" ||
+      !/^[0-9a-f]{64}$/.test(signature) ||
+      !timingSafeEqual(Buffer.from(signature, "hex"), Buffer.from(sign(key, a), "hex")) ||
+      a.version !== 1 ||
+      a.id !== b.id ||
+      a.profileId !== b.profileId ||
+      a.recovery !== b.recovery ||
+      !(matches(a.current, pin(b)) || matches(a.pending, pin(b))) ||
+      JSON.stringify(read(file)) !== JSON.stringify(b)
+    )
+      throw new Error("Vault identity differs from profile");
+    const result = new Authority(profile, key, a);
+    if (result.stamps !== before) throw new Error("Vault binding changed during attachment");
+    return result;
+  }
+  static open(profile: string, b: Binding) {
+    const result = Authority.authenticated(profile, b);
+    if (result.anchor.writerEpoch !== undefined || result.anchor.writerBoot !== undefined)
+      throw Object.assign(new Error("Vault needs confirmation that external writers stopped"), {
+        code: "VAULT_WRITER_UNCERTAIN",
+      });
+    return result;
+  }
+  /** Offline recovery has no force option. Both the previous boot evidence
+   * and the writer epoch are covered by the profile's signed binding pin. */
+  static async recoverWriter(profile: string) {
+    const binding: Binding = read(join(profile, bindingName));
+    const authority = Authority.authenticated(profile, binding);
+    const { writerEpoch, writerBoot } = authority.anchor;
+    if (!writerEpoch) throw new Error("No uncertain vault writer to recover");
+    const current = writerBootProof(authority.key);
+    if (
+      !writerBoot ||
+      !current ||
+      !/^[0-9a-f]{64}$/.test(writerBoot.session) ||
+      current.host !== writerBoot.host
+    )
+      throw new Error("Cannot prove the original machine and boot session");
+    if (current.session === writerBoot.session)
+      throw new Error("Restart this computer before recovering an uncertain vault writer");
+    await withStoppedWriter(profile, binding, writerEpoch, () => {
+      authority.check();
+      // Resolve an interrupted catalog commit from the exact authenticated
+      // binding. Only the final durable write drops the orphan evidence.
+      authority.finish(binding);
+      authority.external(writerEpoch, false);
+    });
+    return { recovered: true };
+  }
+  get creating() {
+    return this.anchor.creating;
+  }
+  beginDataset(descriptor: Dataset) {
+    this.check();
+    if (this.anchor.creating) throw new Error("Another vault dataset is awaiting provisioning");
+    this.write({ ...this.anchor, creating: descriptor });
+  }
+  private write(a: Anchor) {
+    persist(this.marker, { ...a, signature: sign(this.key, a) });
+    this.anchor = a;
+    this.stamps = this.stamp();
+  }
+  /** Complete an interrupted two-phase change only under the native lock.
+   * The binding rename is the sole commit point. Both exact states were
+   * authorized before it, and no third version can be opened. */
+  finish(b: Binding) {
+    this.check();
+    if (this.anchor.pending) {
+      const { pending: _, ...base } = this.anchor;
+      if (base.creating && b.datasets.some((d) => d.id === base.creating?.id)) delete base.creating;
+      this.write({ ...base, current: pin(b) });
+    }
+    if (read(this.keyFile).upgrade !== undefined) {
+      writeKey(this.keyFile, this.key);
+      this.stamps = this.stamp();
+    }
+  }
+  commit(b: Binding) {
+    this.check();
+    if (
+      b.bindingRevision !== this.anchor.current.revision + 1 ||
+      b.profileId !== this.anchor.profileId ||
+      b.id !== this.anchor.id
+    )
+      throw new Error("Invalid vault binding revision");
+    const { creating, ...prior } = this.anchor;
+    if (creating && !b.datasets.some((d) => JSON.stringify(d) === JSON.stringify(creating)))
+      throw new Error("Unexpected provisioning identity");
+    const next = { ...prior, current: pin(b) };
+    this.write({ ...this.anchor, pending: next.current });
+    persist(this.file, b);
+    this.write(next);
+  }
+  external(epoch: string, active: boolean) {
+    this.check();
+    if (active && this.anchor.writerEpoch === epoch) return;
+    if (active ? this.anchor.writerEpoch !== undefined : this.anchor.writerEpoch !== epoch)
+      throw new Error("External vault writer generation changed");
+    const { writerEpoch: _, writerBoot: _prior, ...base } = this.anchor;
+    const boot = active ? writerBootProof(this.key) : undefined;
+    this.write(
+      active ? { ...base, writerEpoch: epoch, ...(boot ? { writerBoot: boot } : {}) } : base,
+    );
+  }
+}
+
+export function moveSigner(profile: string) {
+  const key = keyAt(join(profile, authorityName));
+  return (body: string) =>
+    createHmac("sha256", key).update("vf/vault/move/2\0").update(body).digest("hex");
+}

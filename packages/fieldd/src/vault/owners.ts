@@ -15,8 +15,9 @@ import { verifyAppData } from "./migration-app-data";
 import { inspect } from "./migration-history";
 import { directory, entries, exists, optionalJson, readSafe, sha256 } from "./migration-io";
 import { verifyReleases } from "./migration-publish";
+import { moveEvidence } from "./move-evidence";
+import { readMove } from "./move-journal";
 import { checkPublicationLinks } from "./publication-audit";
-import { moveEvidence } from "./retirement";
 import type { Vault } from "./storage";
 
 export type Catalog = ReturnType<Vault["catalog"]>;
@@ -111,7 +112,7 @@ export async function verifyOwners(
           setMilleNativePath(tools.mille);
           const drive = await openPublicationDrive(
             join(data, "mille"),
-            "vf-publish-" + d.id,
+            `vf-publish-${d.id}`,
             "existing",
           );
           try {
@@ -144,15 +145,43 @@ export async function moveVerified(vault: Vault, profile: string, to: string, to
   const before = await verifyOwners(profile, vault.root, catalog, tools);
   const original = await moveEvidence(vault.root);
   return vault.moveOffline(to, async (next) => {
-    if (
-      (await moveEvidence(next)).digest !== original.digest ||
-      (await moveEvidence(vault.root)).digest !== original.digest
-    )
+    if ((await moveEvidence(next)).payloadDigest !== original.payloadDigest)
       throw new Error("Staged tree differs from source");
     const after = await verifyOwners(profile, next, catalog, tools, before.history);
     const current = await verifyOwners(profile, vault.root, catalog, tools);
-    if (after.digest !== before.digest || current.digest !== before.digest)
+    if (
+      after.digest !== before.digest ||
+      current.digest !== before.digest ||
+      (await moveEvidence(vault.root)).digest !== original.digest
+    )
       throw new Error("Owner verification failed before relocation");
-    return { original, replacement: await moveEvidence(next) };
+    return { original, replacement: await moveEvidence(next), ownerDigest: before.digest };
   });
+}
+
+export async function recoverMove(
+  profile: string,
+  vault: Vault,
+  operation: string,
+  action: "resume" | "cancel",
+  tools: Companions = {},
+) {
+  const receipt = await readMove(profile, operation);
+  const { source, destination } = receipt.record;
+  const catalog = vault.catalog();
+  const owners = async () => {
+    const before = await verifyOwners(profile, source, catalog, tools);
+    const after = await verifyOwners(profile, destination, catalog, tools);
+    if (before.digest !== after.digest)
+      throw new Error("Owner verification failed during move recovery");
+    return before.digest;
+  };
+  await vault.moveOffline(
+    destination,
+    undefined,
+    action === "cancel" ? { action, receipt } : { action, receipt, owners },
+  );
+  return action === "cancel"
+    ? { operation, cancelled: true, untouched: destination }
+    : { operation, moved: true, previousRetained: source };
 }

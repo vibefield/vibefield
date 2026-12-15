@@ -1,4 +1,4 @@
-import type { SoundPlayerState, UpdateView } from "@vibefield/contracts";
+import type { FielddVaultState, SoundPlayerState, UpdateView } from "@vibefield/contracts";
 import { stagedTrayLabel } from "./updates/apply";
 
 /** The status item's service row (DESIGN.md §9 "The field service's words"). Item 212 (RV #29): `recovering`
@@ -11,7 +11,8 @@ export type TrayLinkState =
   | "unavailable"
   | "recovering"
   | "crash-loop"
-  | "unresponsive";
+  | "unresponsive"
+  | FielddVaultState;
 export type TrayEvidenceState = "healthy" | "degraded";
 export type TrayUpdateState =
   | { readonly kind: "idle" }
@@ -146,6 +147,14 @@ function serviceStatus(snapshot: TraySnapshot): string {
     // Item 212 (RV #29; DESIGN.md §9 "The field service's words", at the lean, ruled: rv-service-recovery, 11-06)
     case "recovering":
       return "Field service: Restarting…";
+    case "vault-offline":
+      return "Vault offline";
+    case "vault-private":
+      return "Restored vault awaiting review";
+    case "vault-maintenance":
+      return "Vault maintenance pending";
+    case "vault-busy":
+      return "Vault in use";
     case "crash-loop":
       return snapshot.serviceTries === undefined
         ? "Field service: Stopped"
@@ -170,11 +179,19 @@ function retryItem(
   actionable: boolean,
 ): TrayMenuItem[] {
   const retry = actions.retryFieldService;
-  if (snapshot.link !== "crash-loop" || retry === undefined) return [];
+  const action =
+    snapshot.link === "vault-offline"
+      ? "Reconnect Vault"
+      : snapshot.link === "vault-maintenance" || snapshot.link === "vault-busy"
+        ? "Check Again"
+        : snapshot.link === "crash-loop"
+          ? "Try Again"
+          : undefined;
+  if (action === undefined || retry === undefined) return [];
   return [
     {
       id: "retry-field-service",
-      label: "Try Again",
+      label: action,
       ...availability(platform, actionable),
       ...(actionable ? { click: retry } : {}),
     },

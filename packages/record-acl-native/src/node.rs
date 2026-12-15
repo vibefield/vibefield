@@ -1,8 +1,9 @@
-//! Resolve the five stable Node-API exports from the running executable
-//! (node.exe or the fieldd SEA). There is no node.dll or build-time node.lib.
+//! Resolve the stable Node-API exports from Node or the fieldd SEA.
+//! No build-time Node headers, import library or separate runtime needed.
 use std::ffi::{c_char, c_void};
 use std::ptr::{null, null_mut};
 use std::sync::OnceLock;
+#[cfg(windows)]
 use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 
 type Env = *mut c_void;
@@ -39,10 +40,24 @@ impl Api {
         // SAFETY: null requests the executable itself. Its module remains loaded
         // throughout the lifetime of the addon. Signatures match js_native_api.h.
         unsafe {
+            #[cfg(windows)]
             let module = GetModuleHandleW(null());
+            #[cfg(windows)]
             if module.is_null() {
                 return None;
             }
+            #[cfg(unix)]
+            macro_rules! symbol {
+                ($name:literal,$ty:ty) => {{
+                    let address =
+                        libc::dlsym(libc::RTLD_DEFAULT, concat!($name, "\0").as_ptr().cast());
+                    if address.is_null() {
+                        return None;
+                    }
+                    std::mem::transmute::<*mut c_void, $ty>(address)
+                }};
+            }
+            #[cfg(windows)]
             macro_rules! symbol {
                 ($name:literal,$ty:ty) => {
                     std::mem::transmute::<unsafe extern "system" fn() -> isize, $ty>(
@@ -79,7 +94,7 @@ unsafe fn argument(api: &Api, env: Env, arg: Value, max: usize) -> Option<Vec<u1
     (!text.contains(&0)).then_some(text)
 }
 
-unsafe extern "C" fn read_acl(env: Env, info: CallbackInfo) -> Value {
+unsafe extern "C" fn command(env: Env, info: CallbackInfo) -> Value {
     let Some(api) = API.get() else {
         return null_mut();
     };
@@ -101,12 +116,18 @@ unsafe extern "C" fn read_acl(env: Env, info: CallbackInfo) -> Value {
             {
                 return None;
             }
-            if !matches!(count, 1 | 3) {
+            if !(1..=3).contains(&count) {
                 return None;
             }
             let path = argument(api, env, args[0], 32767)?;
             match count {
-                1 => Some(super::descriptor(&path)),
+                #[cfg(windows)]
+                1 => Some(super::acl::descriptor(&path)),
+                2 => {
+                    let op = String::from_utf16(&argument(api, env, args[1], 32)?).ok()?;
+                    Some(super::vault::command(&path, &op))
+                }
+                #[cfg(windows)]
                 3 => {
                     let op = String::from_utf16(&argument(api, env, args[1], 32)?).ok()?;
                     let sid = String::from_utf16(&argument(api, env, args[2], 184)?).ok()?;
@@ -121,11 +142,24 @@ unsafe extern "C" fn read_acl(env: Env, info: CallbackInfo) -> Value {
             }
         };
         match read() {
-            Some(Ok(sddl)) => {
-                if (api.write)(env, sddl.as_ptr(), sddl.len(), &mut result) == 0 {
+            Some(Ok(text)) => {
+                if (api.write)(env, text.as_ptr(), text.len(), &mut result) == 0 {
                     return result;
                 }
             }
+            Some(Err(error)) if count == 2 => {
+                let (code, message) = if error.kind() == std::io::ErrorKind::WouldBlock {
+                    (c"VAULT_BUSY", c"Vault already has a writer")
+                } else {
+                    (
+                        c"VAULT_UNAVAILABLE",
+                        c"Could not verify vault volume or writer",
+                    )
+                };
+                (api.error)(env, code.as_ptr(), message.as_ptr());
+                return null_mut();
+            }
+            #[cfg(windows)]
             Some(Err(error)) if error.kind() == std::io::ErrorKind::Unsupported => {
                 (api.error)(
                     env,
@@ -134,6 +168,7 @@ unsafe extern "C" fn read_acl(env: Env, info: CallbackInfo) -> Value {
                 );
                 return null_mut();
             }
+            #[cfg(windows)]
             Some(Err(error)) if error.kind() == std::io::ErrorKind::AlreadyExists => {
                 (api.error)(
                     env,
@@ -144,7 +179,9 @@ unsafe extern "C" fn read_acl(env: Env, info: CallbackInfo) -> Value {
             }
             _ => {}
         }
-        let message = if count == 1 {
+        let message = if count == 2 {
+            c"Invalid vault request"
+        } else if count == 1 {
             c"Could not read Windows record permissions"
         } else {
             c"Could not create private Windows record"
@@ -175,7 +212,7 @@ pub unsafe extern "C" fn napi_register_module_v1(env: Env, _exports: Value) -> V
             env,
             name.as_ptr(),
             name.to_bytes().len(),
-            read_acl,
+            command,
             null_mut(),
             &mut function,
         )

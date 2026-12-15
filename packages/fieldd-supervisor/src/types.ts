@@ -1,4 +1,9 @@
-import type { CustodyHandoff, ProductInfo, ShellLeaveReason } from "@vibefield/contracts";
+import type {
+  CustodyHandoff,
+  FielddVaultState,
+  ProductInfo,
+  ShellLeaveReason,
+} from "@vibefield/contracts";
 import type { FielddClient } from "@vibefield/fieldd-client";
 
 // @vibefield/fieldd-supervisor (ESR spec §5.3): Node-only fieldd discovery,
@@ -19,6 +24,8 @@ export type SupervisorErrorKind =
   /** the spawned child exited before readiness — rejected promptly, never
    * waiting out the deadline (slice-0 finding 3 class) */
   | "child-exit"
+  /** The requested profile is paused before its first data writer. */
+  | FielddVaultState
   /** OB custody (C6) — the spawned child was not shown to be this app's own signed code (`custody.verifyChild`
    * said no, threw, or did not answer inside the budget): it was stopped, and nothing was written to it */
   | "child-not-ours"

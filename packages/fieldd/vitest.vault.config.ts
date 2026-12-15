@@ -11,7 +11,12 @@ export default defineConfig({
     fileParallelism: false,
     globalSetup: ["./test/vault-global-setup.ts"],
     include: [
+      "test/vault-native.test.ts",
       "test/vault-storage.test.ts",
+      "test/vault-lifecycle.test.ts",
+      "test/vault-orphan.test.ts",
+      "test/vault-install.test.ts",
+      "test/vault-move-recovery.test.ts",
       "test/vault-privacy.test.ts",
       "test/vault-objects.test.ts",
       "test/vault-legacy-inventory.test.ts",

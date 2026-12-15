@@ -65,3 +65,11 @@ export function cargoBinaries(root, profile, names, options = {}) {
     return { name, file, path: join(dir, file) };
   });
 }
+
+/** Cargo's host cdylib name, before it is staged for Node's addon loader. */
+export function storageAddon(platform = process.platform) {
+  if (platform === "win32") return "vf_record_acl.dll";
+  if (platform === "darwin") return "libvf_record_acl.dylib";
+  if (platform === "linux") return "libvf_record_acl.so";
+  throw new Error(`No native storage helper for ${platform}`);
+}

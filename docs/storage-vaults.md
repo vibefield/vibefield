@@ -30,9 +30,29 @@ Open **Settings → Workspace → Storage**. The local desktop can request `stor
 
 ### Storage contract
 
-`storage-vault.v1.json` lives in the profile. New bindings also install a required-vault marker so loss of the binding blocks startup. The manager rechecks the binding, required marker, lock and dataset directories during use. New bindings also record directory identities for the next attachment. It validates the root, catalog and the corresponding `vault.json`. It creates an exclusive `LOCK` with a random token. A dataset contains `descriptor.json` and three sibling directories under `datasets/<uuid>`. The owner puts durable content in `data`, regenerable content in `derived` and private scratch in `work`. The catalog stores a hash of the kind and subject. Never interpolate a login, app title or project path into a dataset path. The hash separates account names. It does not encrypt the contents.
+The profile holds the binding in `storage-vault.v1.json`, an authenticated revision and digest in `storage-vault.required.json`, and an owner-only local key in `storage-vault.authority.json`. Preserve all three. The binding pins the expected volume, vault instance, directory identities and catalog. The corresponding `vault.json` identifies the physical copy. A move preserves the logical vault and dataset IDs and creates a new instance. A private restore creates its own local authority. The archive omits the source key and device-specific binding.
 
-A new owner requests `vault.dataset(kind, subject, true)` at explicit provisioning. Reads omit the last argument. The owner must call the handle's `check()` before work, stop background writers before detach, and release any `reserve(peakBytes)` grant in a `finally` block. Capacity is volume free space minus outstanding local grants and the smaller of 1 GiB and 2% of total capacity. The desktop warning comes earlier and does not change write limits. Settings also shows pressure when pending reservations have exhausted usable space. Another process can still fill a disk. Rosetta has its own capacity checks and the grants cover only participating writers in fieldd.
+A first attachment of an older v1 vault verifies its original marker, catalog and directories before adding these fields. The upgrade writes a private record that authorizes only the original and upgraded catalogs. A later catalog change pins both digests before renaming the binding. The rename selects the authorized state to keep after a crash. These checks detect an altered binding and a stale individual file. Restoring an entire old profile and vault can also restore their trust evidence. Keep a separate backup and avoid downgrading a bound profile.
+
+Every attachment gets a fresh epoch. The [native helper](../packages/record-acl-native/src/vault.rs) holds the operating system lock on `.vault-writer` and validates the retained directory handle. The separate `LOCK` record identifies the current process and epoch for other trusted readers. A mismatched or legacy leftover record requires review. The daemon records possible child writers locally before starting engines. Only confirmed shutdown or verified offline recovery may clear that evidence.
+
+| Platform | Checks in the current helper | Limits |
+| --- | --- | --- |
+| macOS | Volume UUID and retained directory and writer handles | Validate physical removal and sleep on supported external media |
+| Linux | Filesystem type and ID, device and inode, live mount ID and no-follow opens | Requires the supported kernel interfaces including `openat2` and `STATX_MNT_ID`. A filesystem ID can be cloned |
+| Windows | Local volume identity, directory and file handles, reparse checks and private DACLs | Use NTFS for active data. Boot proof is unavailable on systems that cannot return the expected boot identifier |
+
+These are cooperating-writer protections. A privileged process or another process able to read the secret and modify the profile can defeat them. A detected identity failure permanently fences that epoch. Reconnecting the same drive requires a fresh attachment. Device checks do not yet cover every native engine operation after its files are open.
+
+### Dataset access and capacity
+
+Provision explicitly with `vault.session(kind, subject, true)`. Omit the last argument to open an existing dataset. Only a retry for the recorded subject can finish an interrupted, still empty dataset. Each `datasets/<uuid>` contains a descriptor and three areas. Choose `data` for durable owner files, `derived` for rebuildable output and `work` for scratch. The catalog records a hash of kind and subject. Never interpolate account names or project paths into directory names.
+
+Acquire an area with `session.acquire(area, access)`. Read and write leases pin the attachment, including zero-byte operations. Check before work, after asynchronous steps and before publication. A write lease can reserve an estimated peak, extend before exceeding that amount, report cumulative materialized bytes and settle once the operation is known to be finished. Release each lease. Abandon an unresolved write to fence the attachment and retain the recorded capacity for recovery. The engine remains responsible for the durable commit.
+
+The [capacity journal](../packages/fieldd/src/vault/capacity.ts) coordinates participating profiles under one VibeField root. An injected standalone profile uses its own ledger. Each grant subtracts only unwritten growth from a fresh free-space measurement. The normal safety margin is the smaller of 1 GiB and 2% of the volume. Background work leaves another margin. A move reserves the target peak and 16 MiB for control updates. When the control drive is separate, those bounded updates can use its safety margin so a low system drive can still be evacuated. Concurrent ledger use can defer settlement while retaining the conservative charge.
+
+App snapshot writes, publication admission and managed moves participate. Rosetta, other native writers and separately configured roots can still consume space independently. These reservations coordinate work without preallocating space or setting a vault size cap. Treat operating system write failures as possible even during an admitted job.
 
 ### Owner behavior
 
@@ -65,7 +85,7 @@ Use the repository's Node and pnpm versions and run `pnpm install --frozen-lockf
 1. Build `rosettad` with `cargo build --locked -p rosettad`. Build the Mille addon with `cargo build --locked -p mille-binding --features git,drive` and stage the dynamic library with the platform's Node addon filename.
 2. In Truffle's `packages/sidecar-slim` build the sidecar with `go build -o "$OUT/truffle-sidecar" .` and its fixture runner with `go test -c -o "$OUT/truffle-sidecar.test" .`.
 3. In a disposable copy of the VibeField Rust workspace add a Cargo `[patch.crates-io]` override for `truffle-core` pointing to the Truffle checkout's `crates/truffle-core`. Build and test `field-native` there. Leave the production lockfile and sibling pins intact. The released crate can compile legacy routes and will reject an indexed declaration.
-4. In `packages/fieldd` run `pnpm build` to assemble the worker, daemon and runtime assets. The `pnpm vault` wrapper stages Loro WASM, builds the CLI and runs it. To package the CLI separately after the daemon build, run `pnpm exec esbuild src/vault/cli.ts --bundle --platform=node --format=cjs --outfile=dist/vault.cjs`. Copy the bundles and `loro_wasm_bg.wasm` to a private development directory named by `OUT` and place the rebuilt platform addon beside `files-host.cjs` **after** the build stages its normal dependency. Set `MILLE` to that absolute addon path.
+4. In `packages/fieldd` run `pnpm build` to assemble the worker, daemon and runtime assets. The `pnpm vault` wrapper stages Loro WASM, builds the CLI and runs it. To package the CLI separately after the daemon build, run `pnpm exec esbuild src/vault/cli.ts --bundle --platform=node --format=cjs --outfile=dist/vault.cjs`. On **every platform** copy the bundles, `vf_record_acl.node` and `loro_wasm_bg.wasm` to a private development directory named by `OUT` and place the rebuilt platform addon beside `files-host.cjs` **after** the build stages its normal dependency. Set `MILLE` to that absolute addon path.
 
 ### Windows placement and backup media
 
@@ -139,6 +159,20 @@ Initialization and migration exclude daemon startup with a profile marker. Migra
 
 The old payloads stay in the profile. Legacy migration takes space on the destination and does **not** reclaim the originals. The old-copy retirement command below applies only to later moves between managed vaults. Never delete arbitrary directories under the legacy profile. For indexed storage, `gc PROFILE MILLE` explicitly deletes eligible unlinked objects after a fresh audit. Review `plan-gc` first.
 
+### Reconnect or recover an interrupted operation
+
+A refused attachment pauses the affected user at startup. The shell distinguishes an offline vault, possible active writer, maintenance and private recovery. Reconnect through the boot screen or tray after the original drive and permissions are back. Other profiles have independent startup state. No substitute data directory is created. Full profile settings and route revocation while offline remain release work.
+
+Stop VibeField and its companions before using offline tools. Never remove lock, key or required-marker files to try to start the app. Select only the command matching the recorded condition.
+
+| Condition | Offline command | What it verifies |
+| --- | --- | --- |
+| First installation interrupted after its signed intent became durable | `node vault.cjs resume-install "$PROFILE"` | Exact approved binding, unchanged source fingerprints and staged payload, exclusive access and matching installer state. A verified stale provisioning marker can also be retired after commit. A missing binding after completed setup requires review |
+| Prior child writer may have survived a crash | `node vault.cjs recover-writer "$PROFILE"` | After a full restart of the original machine, compare the signed boot evidence, writer record, catalog, OS guard and daemon state. Missing evidence, same boot or another host refuses recovery |
+| A prior grant remains after a crash | `node vault.cjs reconcile-capacity "$PROFILE"` | Scan the idle attachment without following links, recheck identities, then retire eligible stale charges for this profile. No payloads are removed |
+
+During enrollment the profile scan rejects unsupported links or special files. An interruption before the signed first-install intent exists, a damaged key or an unknown writer requires manual investigation. Keep both copies. No force-unlock or automatic activation is provided.
+
 ### Move a managed vault
 
 ```sh
@@ -151,7 +185,9 @@ node vault.cjs plan-retire "$PROFILE" "$OPERATION"
 
 Move records intent, recreates internal hard links, preserves read-only payloads, verifies SHA-256 and the link graph, and runs every owner check. It refuses unsupported entries, nested mounts and links outside the vault. The local binding is the commit point. The original vault remains available for inspection. A failure can leave a partial destination or a retained source. The binding determines which copy is current. Never guess from timestamps or break a lock based only on a PID.
 
-To **permanently remove the previous copy**, review the source, active path, verified backup and byte count first. While both trees still match the receipt, `retire PROFILE OPERATION CONFIRMATION` accepts the confirmation from `plan-retire`. It takes the old writer lock, rechecks both trees, verifies the entries again as it removes them and reports the observed change in free space. Reopening the app can change the active copy and invalidate the proof. A changed tree or interrupted removal requires inspection. A confirmation is a digest of the local receipt. It grants no independent authority.
+Use `node vault.cjs list-moves "$PROFILE"` to inspect signed move receipts. With both disks connected, `resume-move PROFILE OPERATION` verifies the two trees and owners again before completing a verified switch or recording an already committed switch. Set `VF_MILLE_BINDING` and `FIELDD_ROSETTAD_BIN` for the owners that need them, including retirement. When only a partial copy exists, use `cancel-move PROFILE OPERATION` while the source remains active and choose a fresh destination. Cancellation retains all bytes. Never resume by modifying a receipt.
+
+To **permanently remove the previous copy**, review the source, active path, verified backup and byte count first. While both trees still match the receipt, `retire PROFILE OPERATION CONFIRMATION` accepts the confirmation from `plan-retire`. It takes the old writer lock, rechecks both trees, verifies the entries again as it removes them and reports the observed change in free space. Reopening the app can change the active copy and invalidate the proof. An interrupted removal needs a fresh preview. Only an exact recorded remainder with a verified active copy is eligible. The confirmation binds both the receipt and that remainder. It grants no independent authority.
 
 ### Back up and verify
 
@@ -200,7 +236,7 @@ pnpm run vault:smoke-daemon "$OUT" "$MILLE"
 
 The publication smoke test uses temporary data. It starts the actual bundled worker, publishes twice, moves the vault, checks collection before and after registering the release, creates and verifies an encrypted backup, restores into a fresh private directory and issues loopback HTTPS requests against that restored release through the Go fixture. Its final negative test replaces a hard link with an equal copy. A safe collector must refuse that layout. The test intentionally prints two collection refusals before the success report. This fixture does not exercise an authenticated live mesh or an installed Electron build.
 
-The daemon smoke test bundles the shell client and boots isolated, mesh-disabled companions before and after moving. It uses the fixture’s authenticated shutdown RPC so the Windows daemon can finish stopping its History writer and release the vault lock. It checks the writer lock, waits for a new History child to become ready, simulates an absent vault at startup and runs backup, verification and private recovery. It leaves the selected development binaries unchanged.
+The daemon smoke test bundles the shell client and boots isolated, mesh-disabled companions before and after moving. It uses the fixture’s authenticated shutdown RPC so the Windows daemon can finish stopping its History writer and release the vault lock. It refuses a competing writer, waits for a new History child, simulates a missing vault at startup, reconnects the original volume and checks that private recovery remains offline. It leaves the selected development binaries unchanged.
 
 From `packages/electron-shell`, run `node scripts/vault-cache-smoke.mjs` with the repository’s Electron installation. The hidden window uses a disposable home and two private sessions against a loopback server. It checks the selected HTTP cache shrinks, a second cache stays intact, both synthetic cookies survive and local storage survives a reload. The direct fixture exercises the cache owner. Window focus and sender authorization are covered separately in IPC tests.
 

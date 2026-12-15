@@ -4,6 +4,7 @@ import {
   type RendererReplaceReason,
 } from "@vibefield/contracts";
 import { getRendererLogger } from "../logging";
+import { vaultPause } from "../vault-pause";
 import { type StatusNotice, sayStatus, withdrawStatus } from "./status-line";
 
 // THE FIELD SERVICE, IN THE WINDOW (item 212, RV #29; DESIGN.md §8 "The status line", amended 2026-11-06, the words at
@@ -30,6 +31,16 @@ export function fieldServiceNotice(
 ): StatusNotice | null {
   if (fieldd === null || fieldd === undefined) return null;
   switch (fieldd.state) {
+    case "vault-offline":
+    case "vault-busy":
+    case "vault-maintenance":
+    case "vault-private": {
+      const { text, action } = vaultPause[fieldd.state];
+      const id = `field-service:${fieldd.state}`;
+      return action && retry
+        ? { id, text, act: { label: action, run: retry } }
+        : { id, text, hold: true };
+    }
     case FIELDD_LINK.STATE_RECOVERING:
       return {
         id: "field-service:recovering",

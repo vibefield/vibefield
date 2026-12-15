@@ -1,6 +1,6 @@
 //! Construct a protected, single-user security descriptor before creation.
 //! Neither inheritance followed by repair nor opening an existing key is safe.
-use super::{descriptor_from_handle, Local};
+use super::acl::{descriptor_from_handle, Local};
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::mem::size_of;
@@ -120,7 +120,7 @@ fn check_ntfs(file: &File) -> io::Result<()> {
     Ok(())
 }
 
-fn open_directory(path: &str, read_acl: bool) -> io::Result<File> {
+pub(super) fn open_directory(path: &str, read_acl: bool) -> io::Result<File> {
     let file = OpenOptions::new()
         .access_mode(FILE_READ_ATTRIBUTES | if read_acl { READ_CONTROL } else { 0 })
         .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
@@ -133,10 +133,9 @@ fn open_directory(path: &str, read_acl: bool) -> io::Result<File> {
     Ok(file)
 }
 
-pub(super) fn create(path: &[u16], directory: bool, sid: &str) -> io::Result<Vec<u16>> {
-    if sid != token_sid()? {
-        return Err(io::Error::other("record owner is not the current account"));
-    }
+/// Validate the drive and keep every ancestor pinned without delete sharing
+/// until the caller has opened the final component.
+pub(super) fn checked_parent(path: &[u16]) -> io::Result<(String, Vec<File>)> {
     let path = String::from_utf16(path)
         .map_err(io::Error::other)?
         .replace('/', "\\");
@@ -171,6 +170,14 @@ pub(super) fn create(path: &[u16], directory: bool, sid: &str) -> io::Result<Vec
         ancestors.push(open_directory(&path[..i], false)?);
     }
     check_ntfs(ancestors.last().unwrap())?;
+    Ok((path, ancestors))
+}
+
+pub(super) fn create(path: &[u16], directory: bool, sid: &str) -> io::Result<Vec<u16>> {
+    if sid != token_sid()? {
+        return Err(io::Error::other("record owner is not the current account"));
+    }
+    let (path, _ancestors) = checked_parent(path)?;
     let flags = if directory { "OICI" } else { "" };
     let expected = format!("O:{sid}D:P(A;{flags};FA;;;{sid})");
     let mut raw = null_mut();
@@ -264,7 +271,7 @@ mod tests {
         }
         for (path, directory, flags) in [(&root, true, "OICI"), (&key, false, "")] {
             let created = create(&units(path), directory, &sid).unwrap();
-            assert_eq!(created, crate::descriptor(&units(path)).unwrap());
+            assert_eq!(created, crate::acl::descriptor(&units(path)).unwrap());
             assert_eq!(
                 String::from_utf16(&created)
                     .unwrap()

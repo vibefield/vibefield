@@ -194,6 +194,7 @@ it("tracks comparable totals per device and suppresses growth after a lost attac
           low: false,
           available: 0,
           reserved: 250_000_000,
+          recoveryRequired: false,
         },
         datasets: [
           { kind: "private-kind", id: "private-id", logical: amount, allocated: amount },
