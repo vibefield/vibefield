@@ -43,11 +43,11 @@ catalogs:
 overrides:
   loro-crdt: ^1.13.8
   '@vibecook/ice': 0.25.0
-  '@vibecook/ghosttea-client': 0.16.3
-  '@vibecook/ghosttea-electron': 0.16.3
-  '@vibecook/ghosttea-react': 0.16.3
-  '@vibecook/ghosttea-protocol': 0.16.3
-  '@vibecook/ghosttea-frame': 0.16.3
+  '@vibecook/ghosttea-client': 0.16.4
+  '@vibecook/ghosttea-electron': 0.16.4
+  '@vibecook/ghosttea-react': 0.16.4
+  '@vibecook/ghosttea-protocol': 0.16.4
+  '@vibecook/ghosttea-frame': 0.16.4
   '@vibefield/rosetta-protocol': 0.1.14
   '@vibefield/rosetta-room': 0.1.14
   '@vibefield/puppeteer-runtime': 0.4.17
@@ -314,8 +314,8 @@ importers:
   packages/electron-shell:
     dependencies:
       '@vibecook/ghosttea-electron':
-        specifier: 0.16.3
-        version: 0.16.3(electron@45.6.0)
+        specifier: 0.16.4
+        version: 0.16.4(electron@45.6.0)
       '@vibefield/audit':
         specifier: workspace:*
         version: link:../audit
@@ -363,8 +363,8 @@ importers:
         specifier: ^8.5.0
         version: 8.18.1
       '@vibecook/ghosttea-client':
-        specifier: 0.16.3
-        version: 0.16.3
+        specifier: 0.16.4
+        version: 0.16.4
       '@vibefield/fieldd':
         specifier: workspace:*
         version: link:../fieldd
@@ -402,11 +402,11 @@ importers:
   packages/field-app:
     dependencies:
       '@vibecook/ghosttea-protocol':
-        specifier: 0.16.3
-        version: 0.16.3
+        specifier: 0.16.4
+        version: 0.16.4
       '@vibecook/ghosttea-react':
-        specifier: 0.16.3
-        version: 0.16.3(react@19.2.7)
+        specifier: 0.16.4
+        version: 0.16.4(react@19.2.7)
       '@vibecook/ice':
         specifier: 0.25.0
         version: 0.25.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -523,8 +523,8 @@ importers:
         specifier: 2.2.0
         version: 2.2.0
       '@vibecook/ghosttea-client':
-        specifier: 0.16.3
-        version: 0.16.3
+        specifier: 0.16.4
+        version: 0.16.4
       '@vibecook/mille':
         specifier: 0.3.7
         version: 0.3.7(react@19.2.7)
@@ -1004,11 +1004,11 @@ importers:
   tooling/terminal-perf:
     dependencies:
       '@vibecook/ghosttea-client':
-        specifier: 0.16.3
-        version: 0.16.3
+        specifier: 0.16.4
+        version: 0.16.4
       '@vibecook/ghosttea-frame':
-        specifier: 0.16.3
-        version: 0.16.3
+        specifier: 0.16.4
+        version: 0.16.4
       '@vibefield/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -2371,28 +2371,28 @@ packages:
   '@types/ws@8.18.1':
     resolution: {integrity: sha512-ThVF6DCVhA8kUGy+aazFQ4kXQ7E1Ty7A3ypFOe0IcJV8O/M511G99AW24irKrW56Wt44yG9+ij8FaqoBGkuBXg==}
 
-  '@vibecook/ghosttea-client@0.16.3':
-    resolution: {integrity: sha512-iat5zs9lUTUbHi1RlJYCi5+OX4rb0Xo6apwvJavBkZjr/XJxoS/GfHmTFYsQCJD1ChKhJRiI05mrTi4dALPEBQ==}
+  '@vibecook/ghosttea-client@0.16.4':
+    resolution: {integrity: sha512-hdIZEkUZ5XcX0eB/LaR5O6yMX20URMM/iMPjlJZxHaEVym0TTdFelUsfy6BUjYedPRTZMumc0ODy2y6XFkyndQ==}
     engines: {node: '>=22'}
 
-  '@vibecook/ghosttea-electron@0.16.3':
-    resolution: {integrity: sha512-bbh9JB5QgcYP8eO6peDZCT2NJtkL4n16kP3Fws+LuL0+yBCnGd1Mv2pV0UYu5pHhBZKFcqQ7ybD+3r4hMBLtiA==}
+  '@vibecook/ghosttea-electron@0.16.4':
+    resolution: {integrity: sha512-ZPjX44CfIbumxrC5dobKov06bY80dut6OZym/nHdp1gEY07hLjMxgNFR8RfmmkTw3gO+kAB+rx/CT2j1eUqUSg==}
     peerDependencies:
       electron: '>=35'
 
-  '@vibecook/ghosttea-frame@0.16.3':
-    resolution: {integrity: sha512-LgeKxKMv1RHwKOLZsGoiMcI6C0YP3i7XOJ1R3Yxv7Mh/rJGS2PJj9TJQx7DZnH0A4zQo1t25S91pR3KURh1KnQ==}
+  '@vibecook/ghosttea-frame@0.16.4':
+    resolution: {integrity: sha512-lrmXtRlsvUGL53XY3MTHM5OZF7+ki5Tvswxt0znrjngD7UQ1wxzURcslPVgLsEq8lzry8CKO4rXIZ3nko72kwg==}
 
-  '@vibecook/ghosttea-protocol@0.16.3':
-    resolution: {integrity: sha512-j5lsMRiqKhT4czrq4kh7JtKKKa+XNNS7a0Cmgai6Umd1+f2NAmgiuuz2HcPMj03tqXYti1yGXhmFd9GnaYH0sQ==}
+  '@vibecook/ghosttea-protocol@0.16.4':
+    resolution: {integrity: sha512-OPwTWByvTq/o0Ll3AGwMMvaGgWPDPICVyQFXnvF6zeQLP7DcpayvXEGrWXMCd2CoP0bkiYmZIEp6TH/zG57yfQ==}
 
-  '@vibecook/ghosttea-react@0.16.3':
-    resolution: {integrity: sha512-Y3iyb/5JG1Q4IUP0rnhWzYOBmT8zHl4XrikwdTZccz6/eKoJ00vhgdZJL0ZuQ20Veuat7uxZsNYedSQfJZmVVQ==}
+  '@vibecook/ghosttea-react@0.16.4':
+    resolution: {integrity: sha512-6tnLnAQIiD8ch2z1J1c0ZO4V0x3cLXYrf8FX8RnJEKyB0q46hzwQHh5KrVNhj9v558UrL3sRwrt9gbC1gTFcNQ==}
     peerDependencies:
       react: '>=19'
 
-  '@vibecook/ghosttea@0.16.3':
-    resolution: {integrity: sha512-tHXqwqzpcm69ItZfmyfV4uWbRoJymUBCxnla0mNon6rIfLV1i9PXdztIPMVBcewdj57/ZNUWESuKS610fJ+RHg==}
+  '@vibecook/ghosttea@0.16.4':
+    resolution: {integrity: sha512-TGRSSrZv4h262DUWhu1DHnhGOl36AHGd06b3DVBc5xkyTQ08XEvYnnFnLbotVHXfF7R089ReDWX9JPMMmGcqgw==}
 
   '@vibecook/ice@0.25.0':
     resolution: {integrity: sha512-DA7rdjP+V6bgx5drkGdT6mxKMrvq+rlntKMb2hlKJRiNzUQYfaM1mTvmjuWO0iTKNeE85F1nbMn4qjRkYNhSaQ==}
@@ -5419,30 +5419,30 @@ snapshots:
     dependencies:
       '@types/node': 24.13.3
 
-  '@vibecook/ghosttea-client@0.16.3':
+  '@vibecook/ghosttea-client@0.16.4':
     dependencies:
-      '@vibecook/ghosttea-protocol': 0.16.3
+      '@vibecook/ghosttea-protocol': 0.16.4
 
-  '@vibecook/ghosttea-electron@0.16.3(electron@45.6.0)':
+  '@vibecook/ghosttea-electron@0.16.4(electron@45.6.0)':
     dependencies:
-      '@vibecook/ghosttea-client': 0.16.3
-      '@vibecook/ghosttea-protocol': 0.16.3
+      '@vibecook/ghosttea-client': 0.16.4
+      '@vibecook/ghosttea-protocol': 0.16.4
       electron: 45.6.0(supports-color@7.2.0)
 
-  '@vibecook/ghosttea-frame@0.16.3': {}
+  '@vibecook/ghosttea-frame@0.16.4': {}
 
-  '@vibecook/ghosttea-protocol@0.16.3': {}
+  '@vibecook/ghosttea-protocol@0.16.4': {}
 
-  '@vibecook/ghosttea-react@0.16.3(react@19.2.7)':
+  '@vibecook/ghosttea-react@0.16.4(react@19.2.7)':
     dependencies:
-      '@vibecook/ghosttea': 0.16.3
-      '@vibecook/ghosttea-frame': 0.16.3
-      '@vibecook/ghosttea-protocol': 0.16.3
+      '@vibecook/ghosttea': 0.16.4
+      '@vibecook/ghosttea-frame': 0.16.4
+      '@vibecook/ghosttea-protocol': 0.16.4
       react: 19.2.7
 
-  '@vibecook/ghosttea@0.16.3':
+  '@vibecook/ghosttea@0.16.4':
     dependencies:
-      '@vibecook/ghosttea-protocol': 0.16.3
+      '@vibecook/ghosttea-protocol': 0.16.4
 
   '@vibecook/ice@0.25.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
     dependencies:

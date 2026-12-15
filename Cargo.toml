@@ -253,7 +253,7 @@ opt-level = 3
 # (apps/desktop/packaging/notices/go-modules.json) rides this event: it names sidecar 0.7.31, and its
 # modules and texts are what they were (the five sidecars embed the modules 0.7.30's did).
 # Vault lease and indexed serving require the crate and all five desktop sidecars
-# at the same release (truffle-v0.8.0, eb7f4bd4a). Ghosttea pins Swift separately.
+# at the same release (truffle-v0.8.0, eb7f4bd4a). Ghosttea 0.16.4 pins the same Swift release.
 truffle-core = "=0.8.0"
 # NF-0 (native-floor spec NF-D1): ghosttea graduated to crates.io the same way,
 # 2026-07-29 — exact pin, upgrades are deliberate events. NF-7 (2026-08-01) bumped
@@ -390,7 +390,8 @@ truffle-core = "=0.8.0"
 # six crates changed between the tags. Tag v0.16.1 = 55c63c53. Cargo.lock moves by the six crates alone.
 # 0.16.2 fixes power-state notification delivery in the iOS terminal.
 # 0.16.3 ships continuous session switching in the desktop renderer.
-ghosttea = "=0.16.3"
+# 0.16.4 aligns the Swift dependency on Truffle with desktop at 0.8.0.
+ghosttea = "=0.16.4"
 # RETIRED 2026-09-14 (TM-1): `ghosttea-truffle = "=0.11.1"`, GT-4's mesh half of
 # the terminal floor. It served TSP1 against an IN-PROCESS session registry
 # (`TruffleTerminalMesh::serve` takes ghosttea's `Registry` by value), which is

@@ -172,7 +172,7 @@ const PIN_EXPECTATIONS = [
   // The desktop EL8 to 0.7.30 (2026-11-26) brings live route replacement and public Funnel serving.
   // 0.7.30 → 0.7.31 on 2026-11-30: the crate and the five npm sidecars move together (protocol 15 stands; five
   // fixes to the serve engine, #277 to #282); the Swift row stays 0.7.29, which ghosttea 0.16.3 declares.
-  // Truffle 0.8.0 supplies vault-aware leases and indexed routes on desktop. Ghosttea 0.16.3 requires Swift 0.7.29.
+  // Truffle 0.8.0 supplies vault-aware leases and indexed routes on desktop. Ghosttea 0.16.4 uses the same release on Swift.
   // The Swift row stands aside while the dev overlay links truffle and renders it nil (RD-3).
   // Cargo.toml's closure note carries every event and every place they touched.
   {
@@ -182,9 +182,9 @@ const PIN_EXPECTATIONS = [
   },
   {
     file: "apps/ios/VibeFieldKit/Package.swift",
-    re: /^let truffleRelease: Version\? = "0\.7\.29"$/m,
+    re: /^let truffleRelease: Version\? = "0\.8\.0"$/m,
     label:
-      'let truffleRelease: Version? = "0.7.29" (matches Ghosttea 0.16.3; desktop Rust/sidecar at 0.8.0)',
+      'let truffleRelease: Version? = "0.8.0" (matches Ghosttea 0.16.4 and all desktop Truffle pins)',
     overlay: "truffle",
   },
   // The FINAL 0.16.0 on `latest` since PORTALS PT-6b (M24 LT1–LT5; LT5 — I52 — the reference
@@ -222,37 +222,37 @@ const PIN_EXPECTATIONS = [
   // 0.16.0 → 0.16.1 on 2026-11-21: the Swift package's Truffle 0.7.29 (#109); no engine, Rust or protocol change.
   // 0.16.2 delivers iOS terminal power notifications on the main actor.
   // 0.16.3 retains the terminal canvas across switches and can reuse a routed attachment.
-  { file: "Cargo.toml", re: /^ghosttea\s*=\s*"=0\.16\.3"\s*$/m, label: 'ghosttea = "=0.16.3"' },
+  { file: "Cargo.toml", re: /^ghosttea\s*=\s*"=0\.16\.4"\s*$/m, label: 'ghosttea = "=0.16.4"' },
   // TM-1 (2026-09-14): the ghosttea-truffle row is GONE with the crate — the TSP1
   // adapter left the floor (`thinking-terminal-mesh-cells.md`, TM-D1 ruled T), so
   // there is no second ghosttea consumer to keep in lockstep; the ghosttea row
   // alone carries truffle-core's version agreement now.
   {
     file: "pnpm-workspace.yaml",
-    re: /"@vibecook\/ghosttea-client":\s*0\.16\.3\s*$/m,
-    label: '"@vibecook/ghosttea-client": 0.16.3',
+    re: /"@vibecook\/ghosttea-client":\s*0\.16\.4\s*$/m,
+    label: '"@vibecook/ghosttea-client": 0.16.4',
   },
   {
     file: "pnpm-workspace.yaml",
-    re: /"@vibecook\/ghosttea-electron":\s*0\.16\.3\s*$/m,
-    label: '"@vibecook/ghosttea-electron": 0.16.3',
+    re: /"@vibecook\/ghosttea-electron":\s*0\.16\.4\s*$/m,
+    label: '"@vibecook/ghosttea-electron": 0.16.4',
   },
   {
     file: "pnpm-workspace.yaml",
-    re: /"@vibecook\/ghosttea-react":\s*0\.16\.3\s*$/m,
-    label: '"@vibecook/ghosttea-react": 0.16.3',
+    re: /"@vibecook\/ghosttea-react":\s*0\.16\.4\s*$/m,
+    label: '"@vibecook/ghosttea-react": 0.16.4',
     package: "@vibecook/ghosttea-react",
   },
   {
     file: "pnpm-workspace.yaml",
-    re: /"@vibecook\/ghosttea-protocol":\s*0\.16\.3\s*$/m,
-    label: '"@vibecook/ghosttea-protocol": 0.16.3',
+    re: /"@vibecook\/ghosttea-protocol":\s*0\.16\.4\s*$/m,
+    label: '"@vibecook/ghosttea-protocol": 0.16.4',
   },
   // The EL8 to 0.13.1 (2026-10-22/23): terminal-perf's frame reader joins the event (it had no row; the lock held 0.10.1).
   {
     file: "pnpm-workspace.yaml",
-    re: /"@vibecook\/ghosttea-frame":\s*0\.16\.3\s*$/m,
-    label: '"@vibecook/ghosttea-frame": 0.16.3',
+    re: /"@vibecook\/ghosttea-frame":\s*0\.16\.4\s*$/m,
+    label: '"@vibecook/ghosttea-frame": 0.16.4',
   },
   // RD-5a (2026-10-14): rosetta's TypeScript packages are exact registry pins,
   // published from the revision the lock still pins for rosettad's build. Anchored

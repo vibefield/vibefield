@@ -616,9 +616,9 @@ dependencies = [
 
 [[package]]
 name = "ghosttea"
-version = "0.16.3"
+version = "0.16.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d05dec7fdd9ea290c8707cd88680a46160865a01e9133708563fdf096ac31638"
+checksum = "7ff9e8755c989f86895a71984e81f8bc1a3ab813543fa1e5b85a9909abe38ec3"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -639,9 +639,9 @@ dependencies = [
 
 [[package]]
 name = "ghosttea-config"
-version = "0.16.3"
+version = "0.16.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f18cfa481f084f480612dc48975b9504db5897bffe8565d7e8ddc2032853a2f6"
+checksum = "ca8e83f3747e3e18b552c4899358e34882ff427bcc82c96ed282d7d35f64a2c3"
 dependencies = [
  "libc",
  "serde",
@@ -652,9 +652,9 @@ dependencies = [
 
 [[package]]
 name = "ghosttea-core"
-version = "0.16.3"
+version = "0.16.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "83561e727e96804f573e20d0b49bacb3c4f59a8c9c3163f1cdba1175a3176e31"
+checksum = "a4d81d2167052bc6a114a2cfece35a1b9b72835b749a51aab1855f9169c34dd0"
 dependencies = [
  "anyhow",
  "ghosttea-text",
@@ -665,9 +665,9 @@ dependencies = [
 
 [[package]]
 name = "ghosttea-text"
-version = "0.16.3"
+version = "0.16.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9adc12ec38076e062042d72eef270b6d26a27ad4be0456b1ff185c057623a2bf"
+checksum = "fe9a4e270dcae857291f3e4611bd883267762283d58b0165c0f3c1313e3e7828"
 dependencies = [
  "anyhow",
  "fontdb",
@@ -679,18 +679,18 @@ dependencies = [
 
 [[package]]
 name = "ghosttea-vt"
-version = "0.16.3"
+version = "0.16.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c3d49378f77b1a5228ec01cd663b6980488f1c4e5449d569d730dffaa43f275c"
+checksum = "c28ec5ab2c6ff10cc4821d20af634f9d5cb8fb7fe10e3ad81496a10f706c6f99"
 dependencies = [
  "ghosttea-vt-sys",
 ]
 
 [[package]]
 name = "ghosttea-vt-sys"
-version = "0.16.3"
+version = "0.16.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8871db913ad5ed37522baa5d580120ac13ddfde71abe20bb921570554a1ef30a"
+checksum = "8509b868af7d4236afcd663026cc68ea62c09c51d2685efc61cd5ab2395987b3"
 dependencies = [
  "cc",
  "serde",

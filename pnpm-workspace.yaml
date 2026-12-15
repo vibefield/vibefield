@@ -355,26 +355,26 @@ overrides:
   # EL8 2026-11-18: 0.16.0 (v0.16.0 = 3e719397), a host tells a session its colors; protocol 1.20 (not adopted here).
   # EL8 2026-11-21: 0.16.1 (v0.16.1 = 55c63c53), the Swift package's Truffle 0.7.29 (#109); no npm surface moves.
   # EL8 2026-11-23 at 652cae2a ships the session-switch fixes in the published renderer.
-  "@vibecook/ghosttea-client": 0.16.3
+  "@vibecook/ghosttea-client": 0.16.4
   # GT-0 (2026-08-01): the Godview terminal planes join at the same exact version
   # (one-version law) — electron-shell consumes ghosttea-electron, field-app
   # consumes ghosttea-react; packages ask for "*".
-  "@vibecook/ghosttea-electron": 0.16.3
+  "@vibecook/ghosttea-electron": 0.16.4
   # ghosttea-react: a link: row into the Godview performance window's checkout
   # (2026-09-27) until ghosttea 0.13.0 published the window's renderer fixes.
-  "@vibecook/ghosttea-react": 0.16.3
+  "@vibecook/ghosttea-react": 0.16.4
   # GT-3m (2026-08-04): field-app declares the wire vocabulary directly — the
   # monitor's rows ARE floor sessions, so `SessionSummary` is the honest type for
   # them. Types-and-constants only (zero dependencies), already resolved at this
   # version transitively; declaring it puts it under the one-version law rather
   # than leaving a hoisted transitive to drift.
-  "@vibecook/ghosttea-protocol": 0.16.3
+  "@vibecook/ghosttea-protocol": 0.16.4
   # The EL8 to 0.13.1 found this row MISSING: tooling/terminal-perf asks
   # `@vibecook/ghosttea-frame: "*"`, and with no row the lock had held it at
   # 0.10.1 while the renderer's own frame moved on — two copies. It joins the
   # one-version law here. FRAME_PROTOCOL_VERSION is 1 in both, so the committed
   # TRF1 corpus (captured at 0.10.1) stays readable; the bench is the proof.
-  "@vibecook/ghosttea-frame": 0.16.3
+  "@vibecook/ghosttea-frame": 0.16.4
   # rosetta — EXACT registry pins since RD-5a (2026-10-14; W-D8's exit shape under
   # RL5's `@vibefield` scope; packages ask for "*"). `@vibefield/rosetta-protocol`
   # is the TypeScript client (types + the REST/WS client); `@vibefield/rosetta-room`
@@ -677,13 +677,13 @@ minimumReleaseAgeExclude:
   # EL8 2026-12-10: reviewed ICE 0.25.0 (published 2026-12-10T00:47:45Z, inside the release-age window, which ends
   # 2026-12-11T00:47:45Z; a one-row commit drops this row then). 0.24.0's row was dropped before this event.
   - '@vibecook/ice@0.25.0'
-  # Reviewed Ghosttea 0.16.3 for routed reattachment and continuous terminal rendering.
-  - '@vibecook/ghosttea-client@0.16.3'
-  - '@vibecook/ghosttea-protocol@0.16.3'
-  - '@vibecook/ghosttea-electron@0.16.3'
-  - '@vibecook/ghosttea-react@0.16.3'
-  - '@vibecook/ghosttea-frame@0.16.3'
-  - '@vibecook/ghosttea@0.16.3'
+  # Ghosttea 0.16.4 at f552ea4f aligns the Swift Truffle pin with desktop 0.8.0.
+  - '@vibecook/ghosttea-client@0.16.4'
+  - '@vibecook/ghosttea-protocol@0.16.4'
+  - '@vibecook/ghosttea-electron@0.16.4'
+  - '@vibecook/ghosttea-react@0.16.4'
+  - '@vibecook/ghosttea-frame@0.16.4'
+  - '@vibecook/ghosttea@0.16.4'
   # puppeteer (RD-5's exit for its npm plane, 0.2.3 on 2026-10-26): our own packages, reviewed as an EL8 pin.
   # Every `@vibefield/puppeteer-*` package the seven rows reach is here, the adapters included: they are the
   # rows' dependencies, and the window applies to each. (Corrected 2026-11-29: that holds while the pinned version

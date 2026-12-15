@@ -1,13 +1,13 @@
 {
-  "originHash" : "909cc74934a8d3d3ceb487b51a53c59199c2da3ea65bfd8836efd24bec14d972",
+  "originHash" : "2228dbe17312784530dc916bbfd52e5d5dc06d0a117169faf74560400af92752",
   "pins" : [
     {
       "identity" : "ghosttea",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/vibecook-dev/ghosttea.git",
       "state" : {
-        "revision" : "652cae2a1a70604b6443e4c5fa67d179637437f0",
-        "version" : "0.16.3"
+        "revision" : "f552ea4fc0309fef82191debf69d7da63251171d",
+        "version" : "0.16.4"
       }
     },
     {
@@ -24,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/vibecook-dev/truffle.git",
       "state" : {
-        "revision" : "6d485b753da160c9eef10245be37eadb85e2f7af",
-        "version" : "0.7.29"
+        "revision" : "eb7f4bd4a096e37881eaa0993bade44e4b876d63",
+        "version" : "0.8.0"
       }
     }
   ],

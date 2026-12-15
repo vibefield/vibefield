@@ -6,17 +6,10 @@
     "version": "0.8.0"
   },
   "tailscaleKit": {
-    "truffle": "0.7.29",
+    "truffle": "0.8.0",
     "revision": "d1dc45d039edb7759ecbee6ba2aea0c4bca884b8"
   },
   "go": [
-    {
-      "version": "go1.27.4",
-      "texts": [
-        "08c323783124",
-        "f1a3af7e2570"
-      ]
-    },
     {
       "version": "go1.27.5",
       "texts": [
@@ -238,14 +231,6 @@
     },
     {
       "path": "golang.org/x/crypto",
-      "version": "v0.57.0",
-      "texts": [
-        "08c323783124",
-        "f1a3af7e2570"
-      ]
-    },
-    {
-      "path": "golang.org/x/crypto",
       "version": "v0.60.0",
       "texts": [
         "08c323783124",
@@ -255,14 +240,6 @@
     {
       "path": "golang.org/x/exp",
       "version": "v0.0.0-20260908205506-85c1c2202aba",
-      "texts": [
-        "08c323783124",
-        "f1a3af7e2570"
-      ]
-    },
-    {
-      "path": "golang.org/x/net",
-      "version": "v0.60.0",
       "texts": [
         "08c323783124",
         "f1a3af7e2570"
@@ -285,23 +262,7 @@
     },
     {
       "path": "golang.org/x/sync",
-      "version": "v0.23.0",
-      "texts": [
-        "08c323783124",
-        "f1a3af7e2570"
-      ]
-    },
-    {
-      "path": "golang.org/x/sync",
       "version": "v0.25.0",
-      "texts": [
-        "08c323783124",
-        "f1a3af7e2570"
-      ]
-    },
-    {
-      "path": "golang.org/x/sys",
-      "version": "v0.48.0",
       "texts": [
         "08c323783124",
         "f1a3af7e2570"
@@ -317,23 +278,7 @@
     },
     {
       "path": "golang.org/x/term",
-      "version": "v0.46.0",
-      "texts": [
-        "08c323783124",
-        "f1a3af7e2570"
-      ]
-    },
-    {
-      "path": "golang.org/x/term",
       "version": "v0.48.0",
-      "texts": [
-        "08c323783124",
-        "f1a3af7e2570"
-      ]
-    },
-    {
-      "path": "golang.org/x/text",
-      "version": "v0.42.0",
       "texts": [
         "08c323783124",
         "f1a3af7e2570"

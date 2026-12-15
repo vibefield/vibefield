@@ -26,7 +26,8 @@ import PackageDescription
 // *2026-11-18 (the EL8 to ghosttea 0.16.0):* it still stays 0.7.26, which 0.16.0 declares exact too.
 // *2026-11-21 (the EL8 to ghosttea 0.16.1):* it moves to 0.7.29, which 0.16.1 declares exact (ghosttea #109); the
 // desktop's core and sidecars stay 0.7.28.
-let truffleRelease: Version? = "0.7.29"
+// Ghosttea 0.16.4 and VibeFieldKit both require Truffle 0.8.0.
+let truffleRelease: Version? = "0.8.0"
 let truffleDependency: Package.Dependency =
   if let release = truffleRelease {
     .package(url: "https://github.com/vibecook-dev/truffle.git", exact: release)
@@ -38,7 +39,7 @@ let truffleDependency: Package.Dependency =
 // siblings.lock.json's ghosttea `release.swift`, never by hand: the exact tag in the committed shape, and the checkout
 // (`../ghosttea-0.11.2`, reached through `.window/ghosttea` so the path package keeps the package's own identity, as
 // `.window/truffle` does) while `pnpm siblings use ghosttea` renders it nil.
-let ghostteaRelease: Version? = "0.16.3"
+let ghostteaRelease: Version? = "0.16.4"
 let ghostteaDependency: Package.Dependency =
   if let release = ghostteaRelease {
     .package(url: "https://github.com/vibecook-dev/ghosttea.git", exact: release)
