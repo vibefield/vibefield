@@ -21,7 +21,7 @@
     "rosetta": {
       "path": "../rosetta-pin",
       "repository": "https://github.com/vibefield/rosetta.git",
-      "sha": "5eb98b05000d1adf8b9a54e456feb1ad05959dc8",
+      "sha": "3e96772921551dd5c5b77d34fbaed363cd62477e",
       "packages": {
         "@vibefield/rosetta-protocol": "clients/ts",
         "@vibefield/rosetta-room": "clients/room"
@@ -36,7 +36,7 @@
       },
       "release": {
         "npm": "0.1.13",
-        "swift": "0.1.13"
+        "swift": "0.1.14"
       }
     },
     "truffle": {

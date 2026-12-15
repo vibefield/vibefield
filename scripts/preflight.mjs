@@ -279,8 +279,8 @@ const PIN_EXPECTATIONS = [
   // since its own EL8 the same day, and the split of 2026-11-14 ends.)
   {
     file: "apps/ios/VibeFieldKit/Package.swift",
-    re: /^let rosettaRelease: Version\? = "0\.1\.13"$/m,
-    label: 'let rosettaRelease: Version? = "0.1.13"',
+    re: /^let rosettaRelease: Version\? = "0\.1\.14"$/m,
+    label: 'let rosettaRelease: Version? = "0.1.14"',
     overlay: "rosetta",
   },
   // RD-5's exit for mille's npm plane (the EL8 to 0.3.6, 2026-11-17): the two rows are exact, published
