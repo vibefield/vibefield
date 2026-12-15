@@ -129,7 +129,7 @@ const nameOf = (row: Element): string | null | undefined =>
 /** The leave's length from the DOM's own times (item 267): a MutationObserver over the host stamps the layer's flip
  * to its leave and the layer's removal as each change is handed to it, so a row's `until` only waits for the length
  * and a late look cannot move it. */
-function leaveLength(): () => number | null {
+function watchLeave() {
   const target = host;
   if (target === null) throw new Error("no host to watch");
   let flipped: number | null = null;
@@ -149,7 +149,7 @@ function leaveLength(): () => number | null {
     attributes: true,
     attributeFilter: ["data-phase"],
   });
-  return () => length;
+  return { started: () => flipped, length: () => length };
 }
 
 /** The sample, once its room has drawn the demo's projects and opened at its chosen session. */
@@ -330,7 +330,7 @@ describe("History's motions before its past (HG-2; HG-D5, HG-D6; DESIGN.md §6)"
     const room = createRef<HistoryRoomHandle>();
     await mount(view(ports, { roomRef: room }));
     await until(glass, "the layer");
-    const length = leaveLength();
+    const { length } = watchLeave();
     grant();
     // a session is listed: the controller says the room is no longer before its past
     await rerender(view(ports, { roomRef: room, before: false }));
@@ -367,17 +367,17 @@ describe("History's motions before its past (HG-2; HG-D5, HG-D6; DESIGN.md §6)"
     const room = createRef<HistoryRoomHandle>();
     await mount(view(ports, { roomRef: room }));
     await until(glass, "the layer");
-    const length = leaveLength();
+    const { started, length } = watchLeave();
     grant();
     await rerender(view(ports, { roomRef: room, before: false }));
     await act(async () => room.current?.refreshStatus());
-    await until(
-      () => host?.querySelector('.vf-history-glass[data-phase="leave"]'),
-      "the leave",
-      4_000,
-    );
-    // one 120ms fade, timed by the DOM however late the row looks
-    expect(await until(length, "the layer gone", 4_000)).toBeLessThan(400);
+    // React can finish the 120ms fade before the first poll. Check the
+    // observer's recorded transition after removal, when a live query
+    // can no longer see the leave phase.
+    const elapsed = await until(length, "the layer gone", 4_000);
+    expect(started()).not.toBeNull();
+    expect(glass()).toBeNull();
+    expect(elapsed).toBeLessThan(400);
   }, 20_000);
 });
 
@@ -443,7 +443,7 @@ describe("the first reading holds behind the glass (History QA, 2026-11-24)", ()
     await mount(view(ports, { hold: HOLD, before: false }));
     await act(async () => signed("Discovering conversations", "1,333 files checked"));
     await until(glass, "the layer");
-    const length = leaveLength();
+    const { length } = watchLeave();
     await rerender(view(ports, { hold: null, before: false }));
     const leaving = await until(
       () => host?.querySelector('.vf-history-glass[data-phase="leave"]'),
