@@ -90,7 +90,7 @@
     "mille": {
       "path": "../mille-pin",
       "repository": "https://github.com/vibecook-dev/mille.git",
-      "sha": "85c35e7da27ece66f4d4856d4161b20117d42c37",
+      "sha": "2f1ab7b732a6d3c4dd344c8b44dce33e576a48cf",
       "packages": {
         "@vibecook/mille": "packages/mille",
         "@vibecook/mille-ui": "packages/mille-ui"
@@ -104,7 +104,7 @@
         }
       },
       "release": {
-        "npm": "0.3.6"
+        "npm": "0.3.7"
       }
     },
     "ice": {

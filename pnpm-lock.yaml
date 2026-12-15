@@ -57,8 +57,8 @@ overrides:
   '@vibefield/puppeteer-monitor': 0.4.17
   '@vibefield/puppeteer-view-sdk': 0.4.17
   '@vibefield/puppeteer-views': 0.4.17
-  '@vibecook/mille': 0.3.6
-  '@vibecook/mille-ui': 0.3.6
+  '@vibecook/mille': 0.3.7
+  '@vibecook/mille-ui': 0.3.7
 
 patchedDependencies:
   '@vibefield/puppeteer-runtime@0.4.17': 4800ea55df22a89b639b3640075433112d6881233e9cac430082810200495532
@@ -411,11 +411,11 @@ importers:
         specifier: 0.25.0
         version: 0.25.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@vibecook/mille':
-        specifier: 0.3.6
-        version: 0.3.6(react@19.2.7)
+        specifier: 0.3.7
+        version: 0.3.7(react@19.2.7)
       '@vibecook/mille-ui':
-        specifier: 0.3.6
-        version: 0.3.6(@radix-ui/react-context-menu@2.4.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(@radix-ui/react-dialog@1.3.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(@radix-ui/react-tooltip@1.4.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(@tanstack/react-virtual@3.14.18(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(@vibecook/mille@0.3.6(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+        specifier: 0.3.7
+        version: 0.3.7(@radix-ui/react-context-menu@2.4.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(@radix-ui/react-dialog@1.3.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(@radix-ui/react-tooltip@1.4.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(@tanstack/react-virtual@3.14.18(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(@vibecook/mille@0.3.7(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@vibefield/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -526,8 +526,8 @@ importers:
         specifier: 0.16.3
         version: 0.16.3
       '@vibecook/mille':
-        specifier: 0.3.6
-        version: 0.3.6(react@19.2.7)
+        specifier: 0.3.7
+        version: 0.3.7(react@19.2.7)
       '@vibefield/audit':
         specifier: workspace:*
         version: link:../audit
@@ -2406,55 +2406,55 @@ packages:
       react-dom:
         optional: true
 
-  '@vibecook/mille-darwin-arm64@0.3.6':
-    resolution: {integrity: sha512-/lvObSsdSStGVmcATa9Erx2coxLz3tSNjG6rT/FMBPPbXiA4wZ3tG/p2fyjFqsrKeE0B6yovFpxNLCiTh0lzGg==}
+  '@vibecook/mille-darwin-arm64@0.3.7':
+    resolution: {integrity: sha512-UtDKebOGmnj/5zaOI/JK3HhCNYrHeH+DaQagemwvZeqMR6ISmet2laDxJAvG5WyOJQw1YldiJBgWxCPgr6king==}
     engines: {node: '>=18'}
     cpu: [arm64]
     os: [darwin]
 
-  '@vibecook/mille-darwin-x64@0.3.6':
-    resolution: {integrity: sha512-tXzFvT8bqu1gIXugzheP9Zwxqts0n6ec9nehG7N6yGgYwSK0gSD4qccz68Ppa3JvOZFayhSOi953E2JsFKZTLQ==}
+  '@vibecook/mille-darwin-x64@0.3.7':
+    resolution: {integrity: sha512-/QBKEXav6wGkgDSMyXYT2ULYfbA9v8tgbfCeu7viKQfofhvyVLSM28mtuy7g8VWlbs0dY9eNgNtd0cBvgbSfnA==}
     engines: {node: '>=18'}
     cpu: [x64]
     os: [darwin]
 
-  '@vibecook/mille-linux-arm64-gnu@0.3.6':
-    resolution: {integrity: sha512-od5l9lo883dYnZKP4hs2+qxoEIpsYmItDQ2oxlj9lAZzunuWIQzHLjJ8TNQuX/TjkMs94Y2x9YwLZHKwTpXiJA==}
+  '@vibecook/mille-linux-arm64-gnu@0.3.7':
+    resolution: {integrity: sha512-ClysG3dbJRx2ek7AvL0EM67yvMLD75n79tOH+lRaftiEvlyVcMlZSz583vnfbHrRJRNBagfA89tInVYLLHApTQ==}
     engines: {node: '>=18'}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@vibecook/mille-linux-arm64-musl@0.3.6':
-    resolution: {integrity: sha512-kWK2z3OpznlH60e4RbCmdms7AktZDdtLAHe8Uaw+G62KXM90Gey4FFoZlTA2Px6eKOxsZRGuiJDKBVq2VaE5Zw==}
+  '@vibecook/mille-linux-arm64-musl@0.3.7':
+    resolution: {integrity: sha512-XR7nmkU/Su/CzP/HRTSJbpughtaiyR8HW1HT5KuxopUdgs9JkWVck6c3SjN5uIe0mY2/LP+cH7aA+S8B1Z8+jg==}
     engines: {node: '>=18'}
     cpu: [arm64]
     os: [linux]
     libc: [musl]
 
-  '@vibecook/mille-linux-x64-gnu@0.3.6':
-    resolution: {integrity: sha512-LFraRKp9I8EKkBgnMTmMRC2etZV5QzIxBxmXlt7rp2uK6iHSui5tnrhXykBEKHTNxFVrWrh9iRli7OqQWdN5aQ==}
+  '@vibecook/mille-linux-x64-gnu@0.3.7':
+    resolution: {integrity: sha512-lgadX/RofbY1OCKzei1vHIlWQKM08SWBWRb6uBHXOsYvFlzmR+5T1ZScEzV2hP3XNrkIFqdgTeP7AS+Lgp34uw==}
     engines: {node: '>=18'}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@vibecook/mille-linux-x64-musl@0.3.6':
-    resolution: {integrity: sha512-DLuNaqpx+ldwZnP7tAnxru9PHspZAYkOvZmDOs9ODJIGSEY2KFvpPb9QB8oHTb7h3F02ZCUFJ/5NzV9DSlJihA==}
+  '@vibecook/mille-linux-x64-musl@0.3.7':
+    resolution: {integrity: sha512-eTNj2FpnE9OESeiC4I/Ikj5q6oXv/xefU5tbiH7G+vQkXkqzqGniZw6JlRamENDBugAvKpfTgOHFnW88EUoTPg==}
     engines: {node: '>=18'}
     cpu: [x64]
     os: [linux]
     libc: [musl]
 
-  '@vibecook/mille-ui@0.3.6':
-    resolution: {integrity: sha512-kdowMocb5/gcRs1M4rnCTZ3FTgpCZATiuG1vNpL9rK9vM6jjZ70+qKvK+75NxzjwC6VPe1J+FmS6M9eq0t7sJQ==}
+  '@vibecook/mille-ui@0.3.7':
+    resolution: {integrity: sha512-U8KBGzqTam7TEcvKE1pHRVWiENKx0alXw2qIixZREpKw9Pnro+MBBhktF5+d4VafFFMXkwc/7dcdKANBUupjjQ==}
     engines: {node: '>=20'}
     peerDependencies:
       '@radix-ui/react-context-menu': ^2.0.0
       '@radix-ui/react-dialog': ^1.0.0
       '@radix-ui/react-tooltip': ^1.0.0
       '@tanstack/react-virtual': ^3.0.0
-      '@vibecook/mille': 0.3.6
+      '@vibecook/mille': 0.3.7
       react: '>=19.0.0'
       react-dom: '>=19.0.0'
     peerDependenciesMeta:
@@ -2465,20 +2465,20 @@ packages:
       '@radix-ui/react-tooltip':
         optional: true
 
-  '@vibecook/mille-win32-arm64-msvc@0.3.6':
-    resolution: {integrity: sha512-AMbuAj8taubp/xyEkoFGo/8pBJlVKOyrqrNgH1kBTRQBtRWRl1gEms01tJpEW2z0LFb/UhuO5PLND9Q32Jq/8g==}
+  '@vibecook/mille-win32-arm64-msvc@0.3.7':
+    resolution: {integrity: sha512-rA1mkIVNJZ5Pul40HfMZmm1vNfLg1vEBxA/zMrOBFyywvK/WxQn9oLUbDA8oLV05zLcOPtVUx96mU+cEDtiWIQ==}
     engines: {node: '>=18'}
     cpu: [arm64]
     os: [win32]
 
-  '@vibecook/mille-win32-x64-msvc@0.3.6':
-    resolution: {integrity: sha512-o4AGsVN9YZFh+S8u20OViw7knCT54dn0eJ8v4AwutbeyQjT95EMBPWrLRal1JKn+FzBQ1JDYzj1bshRk9+vIpw==}
+  '@vibecook/mille-win32-x64-msvc@0.3.7':
+    resolution: {integrity: sha512-lS5zf59EFE5bCxsnQrXM3xPvbMLVgBrkUcKLYw2ccxs9e77AgMA2m5wtA2BArlseDXIlbkIIQ/m4iTbH4dThfw==}
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
 
-  '@vibecook/mille@0.3.6':
-    resolution: {integrity: sha512-tZqfsF/CNhM8DZnh0TGhjU5Q7cxMZhlx9jTThg8PcfapOM8RRy3pZ4et/eqe1l3TTcMhGvG1wlE4q/jYMfUd/g==}
+  '@vibecook/mille@0.3.7':
+    resolution: {integrity: sha512-qcGR6tPmSrMLoZYuvtD/pp/UcCQDeqR9fXMcQKOSFHphUYytFu1oDqcxiJoNdAETCSl/4lO94Qdc8jaNglgjQg==}
     engines: {node: '>=20'}
     peerDependencies:
       react: '>=18'
@@ -5454,28 +5454,28 @@ snapshots:
       react: 19.2.7
       react-dom: 19.2.7(react@19.2.7)
 
-  '@vibecook/mille-darwin-arm64@0.3.6':
+  '@vibecook/mille-darwin-arm64@0.3.7':
     optional: true
 
-  '@vibecook/mille-darwin-x64@0.3.6':
+  '@vibecook/mille-darwin-x64@0.3.7':
     optional: true
 
-  '@vibecook/mille-linux-arm64-gnu@0.3.6':
+  '@vibecook/mille-linux-arm64-gnu@0.3.7':
     optional: true
 
-  '@vibecook/mille-linux-arm64-musl@0.3.6':
+  '@vibecook/mille-linux-arm64-musl@0.3.7':
     optional: true
 
-  '@vibecook/mille-linux-x64-gnu@0.3.6':
+  '@vibecook/mille-linux-x64-gnu@0.3.7':
     optional: true
 
-  '@vibecook/mille-linux-x64-musl@0.3.6':
+  '@vibecook/mille-linux-x64-musl@0.3.7':
     optional: true
 
-  '@vibecook/mille-ui@0.3.6(@radix-ui/react-context-menu@2.4.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(@radix-ui/react-dialog@1.3.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(@radix-ui/react-tooltip@1.4.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(@tanstack/react-virtual@3.14.18(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(@vibecook/mille@0.3.6(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
+  '@vibecook/mille-ui@0.3.7(@radix-ui/react-context-menu@2.4.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(@radix-ui/react-dialog@1.3.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(@radix-ui/react-tooltip@1.4.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(@tanstack/react-virtual@3.14.18(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(@vibecook/mille@0.3.7(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
     dependencies:
       '@tanstack/react-virtual': 3.14.18(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
-      '@vibecook/mille': 0.3.6(react@19.2.7)
+      '@vibecook/mille': 0.3.7(react@19.2.7)
       react: 19.2.7
       react-dom: 19.2.7(react@19.2.7)
     optionalDependencies:
@@ -5483,22 +5483,22 @@ snapshots:
       '@radix-ui/react-dialog': 1.3.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@radix-ui/react-tooltip': 1.4.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
 
-  '@vibecook/mille-win32-arm64-msvc@0.3.6':
+  '@vibecook/mille-win32-arm64-msvc@0.3.7':
     optional: true
 
-  '@vibecook/mille-win32-x64-msvc@0.3.6':
+  '@vibecook/mille-win32-x64-msvc@0.3.7':
     optional: true
 
-  '@vibecook/mille@0.3.6(react@19.2.7)':
+  '@vibecook/mille@0.3.7(react@19.2.7)':
     optionalDependencies:
-      '@vibecook/mille-darwin-arm64': 0.3.6
-      '@vibecook/mille-darwin-x64': 0.3.6
-      '@vibecook/mille-linux-arm64-gnu': 0.3.6
-      '@vibecook/mille-linux-arm64-musl': 0.3.6
-      '@vibecook/mille-linux-x64-gnu': 0.3.6
-      '@vibecook/mille-linux-x64-musl': 0.3.6
-      '@vibecook/mille-win32-arm64-msvc': 0.3.6
-      '@vibecook/mille-win32-x64-msvc': 0.3.6
+      '@vibecook/mille-darwin-arm64': 0.3.7
+      '@vibecook/mille-darwin-x64': 0.3.7
+      '@vibecook/mille-linux-arm64-gnu': 0.3.7
+      '@vibecook/mille-linux-arm64-musl': 0.3.7
+      '@vibecook/mille-linux-x64-gnu': 0.3.7
+      '@vibecook/mille-linux-x64-musl': 0.3.7
+      '@vibecook/mille-win32-arm64-msvc': 0.3.7
+      '@vibecook/mille-win32-x64-msvc': 0.3.7
       react: 19.2.7
 
   '@vibecook/strata-ecs@0.13.0(loro-crdt@1.13.8)(react@19.2.7)':
@@ -5664,8 +5664,8 @@ snapshots:
       '@radix-ui/react-dialog': 1.3.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@radix-ui/react-tooltip': 1.4.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@tanstack/react-virtual': 3.14.18(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
-      '@vibecook/mille': 0.3.6(react@19.2.7)
-      '@vibecook/mille-ui': 0.3.6(@radix-ui/react-context-menu@2.4.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(@radix-ui/react-dialog@1.3.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(@radix-ui/react-tooltip@1.4.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(@tanstack/react-virtual@3.14.18(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(@vibecook/mille@0.3.6(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      '@vibecook/mille': 0.3.7(react@19.2.7)
+      '@vibecook/mille-ui': 0.3.7(@radix-ui/react-context-menu@2.4.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(@radix-ui/react-dialog@1.3.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(@radix-ui/react-tooltip@1.4.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(@tanstack/react-virtual@3.14.18(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(@vibecook/mille@0.3.7(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@vibefield/rosetta-protocol': 0.1.13
       react: 19.2.7
       react-dom: 19.2.7(react@19.2.7)

@@ -283,18 +283,17 @@ const PIN_EXPECTATIONS = [
     label: 'let rosettaRelease: Version? = "0.1.14"',
     overlay: "rosetta",
   },
-  // RD-5's exit for mille's npm plane (the EL8 to 0.3.6, 2026-11-17): the two rows are exact, published
-  // from the tag v0.3.6 (85c35e7d), the revision the lock pins. Anchored to the line's end like rosetta's.
+  // The engine, UI and native packages come from v0.3.7 (2f1ab7b73).
   {
     file: "pnpm-workspace.yaml",
-    re: /"@vibecook\/mille":\s*0\.3\.6\s*$/m,
-    label: '"@vibecook/mille": 0.3.6',
+    re: /"@vibecook\/mille":\s*0\.3\.7\s*$/m,
+    label: '"@vibecook/mille": 0.3.7',
     package: "@vibecook/mille",
   },
   {
     file: "pnpm-workspace.yaml",
-    re: /"@vibecook\/mille-ui":\s*0\.3\.6\s*$/m,
-    label: '"@vibecook/mille-ui": 0.3.6',
+    re: /"@vibecook\/mille-ui":\s*0\.3\.7\s*$/m,
+    label: '"@vibecook/mille-ui": 0.3.7',
     package: "@vibecook/mille-ui",
   },
   // RD-5's exit for puppeteer's npm plane (2026-10-26, 0.2.3): the seven rows are exact `@vibefield/puppeteer-*`,

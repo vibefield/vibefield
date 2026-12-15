@@ -586,8 +586,8 @@ overrides:
   # `release.npm`), preflight's PIN_EXPECTATIONS, the lock's sha, and
   # minimumReleaseAgeExclude for a version published this week. (Corrected
   # 2026-10-07: this comment still called the FS-1b rows an exact registry pin.)
-  "@vibecook/mille": 0.3.6
-  "@vibecook/mille-ui": 0.3.6
+  "@vibecook/mille": 0.3.7
+  "@vibecook/mille-ui": 0.3.7
   # ---- SIBLING MODE (AR-0, 2026-09-12) --------------------------------------
   # chopsticks and spaghetti retired on 2026-09-04 (James): the agent runtime is
   # puppeteer, agent history is rosetta. Neither is published, so they enter as
@@ -651,6 +651,17 @@ catalog:
 verifyDepsBeforeRun: prompt
 minimumReleaseAgeStrict: true
 minimumReleaseAgeExclude:
+  # mille 0.3.7 (2f1ab7b73) reviewed for the vault release.
+  - '@vibecook/mille@0.3.7'
+  - '@vibecook/mille-darwin-arm64@0.3.7'
+  - '@vibecook/mille-darwin-x64@0.3.7'
+  - '@vibecook/mille-linux-arm64-gnu@0.3.7'
+  - '@vibecook/mille-linux-arm64-musl@0.3.7'
+  - '@vibecook/mille-linux-x64-gnu@0.3.7'
+  - '@vibecook/mille-linux-x64-musl@0.3.7'
+  - '@vibecook/mille-ui@0.3.7'
+  - '@vibecook/mille-win32-arm64-msvc@0.3.7'
+  - '@vibecook/mille-win32-x64-msvc@0.3.7'
   # truffle 0.8.0 (eb7f4bd4a) reviewed for the vault release.
   - '@vibecook/truffle-sidecar-darwin-arm64@0.8.0'
   - '@vibecook/truffle-sidecar-darwin-x64@0.8.0'
@@ -661,22 +672,6 @@ minimumReleaseAgeExclude:
   # EL8 2026-12-10: reviewed ICE 0.25.0 (published 2026-12-10T00:47:45Z, inside the release-age window, which ends
   # 2026-12-11T00:47:45Z; a one-row commit drops this row then). 0.24.0's row was dropped before this event.
   - '@vibecook/ice@0.25.0'
-  # EL8 2026-11-17: reviewed mille 0.3.6 (tag v0.3.6 = 85c35e7d, published 2026-11-12). (Corrected 2026-11-18,
-  # item 531: this said "inside the window". The registry dates 0.3.6 at 2026-11-12T06:40:04Z, read 2026-11-18:
-  # five days before the EL8, and this file sets no minimumReleaseAge, so pnpm 11.13.1's default of 1440 minutes
-  # held and 0.3.6 was OUTSIDE the window. The ten rows below were not needed by that reading; they stand.)
-  # RD-5's exit for its npm plane, so there is no older row to drop (the rows were link:). The eight platform
-  # packages are mille's optionalDependencies, each in the lock whatever this host installs.
-  - '@vibecook/mille@0.3.6'
-  - '@vibecook/mille-ui@0.3.6'
-  - '@vibecook/mille-darwin-arm64@0.3.6'
-  - '@vibecook/mille-darwin-x64@0.3.6'
-  - '@vibecook/mille-linux-arm64-gnu@0.3.6'
-  - '@vibecook/mille-linux-arm64-musl@0.3.6'
-  - '@vibecook/mille-linux-x64-gnu@0.3.6'
-  - '@vibecook/mille-linux-x64-musl@0.3.6'
-  - '@vibecook/mille-win32-arm64-msvc@0.3.6'
-  - '@vibecook/mille-win32-x64-msvc@0.3.6'
   # Reviewed Ghosttea 0.16.3 for routed reattachment and continuous terminal rendering.
   - '@vibecook/ghosttea-client@0.16.3'
   - '@vibecook/ghosttea-protocol@0.16.3'
