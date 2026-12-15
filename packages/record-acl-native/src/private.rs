@@ -12,10 +12,7 @@ use std::ptr::null_mut;
 use windows_sys::Win32::{
     Foundation::INVALID_HANDLE_VALUE,
     Security::{
-        Authorization::{
-            ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
-            SDDL_REVISION_1,
-        },
+        Authorization::{ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1},
         GetTokenInformation, TokenUser, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER,
     },
     Storage::FileSystem::{
@@ -60,24 +57,10 @@ fn token_sid() -> io::Result<String> {
     {
         return Err(io::Error::last_os_error());
     }
-    let mut text = null_mut();
     // SAFETY: the returned TOKEN_USER and its SID remain live in buffer.
     let user = unsafe { &*buffer.as_ptr().cast::<TOKEN_USER>() };
-    if unsafe { ConvertSidToStringSidW(user.User.Sid, &mut text) } == 0 {
-        return Err(io::Error::last_os_error());
-    }
-    let _sid = Local(text.cast());
-    let mut units = Vec::new();
-    for i in 0..=184 {
-        // SAFETY: ConvertSidToStringSidW returned a NUL-terminated string
-        // owned by _sid. Stop immediately upon reaching the terminator.
-        let unit = unsafe { *text.add(i) };
-        if unit == 0 {
-            return String::from_utf16(&units).map_err(io::Error::other);
-        }
-        units.push(unit);
-    }
-    Err(io::Error::other("invalid token SID"))
+    // SAFETY: GetTokenInformation placed this user SID in the live token buffer.
+    unsafe { super::acl::numeric_sid(user.User.Sid) }
 }
 
 // CREATE_NEW may return ACCESS_DENIED for a directory. Only classify an
@@ -262,6 +245,8 @@ mod tests {
         let sid = token_sid().unwrap();
         for invalid in [
             "BA",
+            "LA",
+            "SY",
             "S-1-1-0",
             "S-1-5-32-544",
             &format!("{sid}D:NO_ACCESS_CONTROL"),
