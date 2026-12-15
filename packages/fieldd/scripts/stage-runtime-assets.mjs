@@ -16,7 +16,7 @@
 // path: the store layout is an implementation detail of the package manager,
 // and EL8 pins the loro VERSION, not its location on disk.
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { storageAddon, workspaceTargetDir } from "../../../scripts/cargo-target.mjs";
@@ -41,5 +41,16 @@ execFileSync("cargo", ["build", "--locked", "--release", "-p", "vf-record-acl"],
   windowsHide: true,
   stdio: ["ignore", "inherit", "inherit"],
 });
-const addon = join(workspaceTargetDir(root), "release", storageAddon());
+const target = workspaceTargetDir(root);
+const addon = join(target, "release", storageAddon());
+// A target outside the checkout is invisible to the package census's
+// workspace-path check. Verify the Mach-O identity before copying it.
+if (process.platform === "darwin") {
+  const bytes = readFileSync(addon);
+  if (
+    !bytes.includes(Buffer.from("@rpath/vf_record_acl.node\0")) ||
+    bytes.includes(Buffer.from(target))
+  )
+    throw new Error("The storage addon must use a portable Mach-O install name");
+}
 copyFileSync(addon, join(dist, "vf_record_acl.node"));
