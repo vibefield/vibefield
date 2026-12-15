@@ -27,11 +27,13 @@ afterEach(() => {
 });
 
 function tool(mode: string, extra: Partial<ConstructorParameters<typeof ScreenshotTool>[0]> = {}) {
+  // A late close belongs to this test even after beforeEach replaces events.
+  const sink = events;
   return new ScreenshotTool({
     helperPath: "/fake/field-screenshot-helper",
     spawn: fake.spawnFor(mode),
     access: accept,
-    onEvent: (event) => events.push(event),
+    onEvent: (event) => sink.push(event),
     ...extra,
   });
 }

@@ -19,12 +19,14 @@ function service(
   mode = "service",
   options: Partial<ConstructorParameters<typeof ScreenshotTool>[0]> = {},
 ) {
+  // A late close belongs to this test even after beforeEach replaces events.
+  const sink = events;
   const tool = new ScreenshotTool({
     helperPath: "/fake/helper",
     persistent: true,
     access: async () => {},
     spawn: fake.spawnFor(mode),
-    onEvent: (event) => events.push(event),
+    onEvent: (event) => sink.push(event),
     ...options,
   });
   tools.push(tool);
