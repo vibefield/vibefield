@@ -44,6 +44,12 @@ Every attachment gets a fresh epoch. The [native helper](../packages/record-acl-
 
 These are cooperating-writer protections. A privileged process or another process able to read the secret and modify the profile can defeat them. A detected identity failure permanently fences that epoch. Reconnecting the same drive requires a fresh attachment. Device checks do not yet cover every native engine operation after its files are open.
 
+### If a running vault disappears
+
+[The daemon](../packages/fieldd/src/bin.ts) checks attachment, required datasets and owner directories once per second, even when idle. A failed probe permanently invalidates that attachment. It stops authorizing native routes, closes the app API and drains the writers. When writer shutdown is confirmed, fieldd releases the retained handle without removing a lock through an untrusted path. A clean disconnect reports `vault-offline`. A failed stop keeps the writer fence. A hung filesystem can delay detection and shutdown.
+
+Reconnect the original drive and use the desktop retry for that user. A fresh attach rechecks volume, instance and directory identity. Never create another vault at the missing path. If recovery reports outstanding writes, stop all companions and use the offline checks below before reconciling capacity. Reconnection cannot renew a retired route or reuse a prior attachment.
+
 ### Dataset access and capacity
 
 Provision explicitly with `vault.session(kind, subject, true)`. Omit the last argument to open an existing dataset. Only a retry for the recorded subject can finish an interrupted, still empty dataset. Each `datasets/<uuid>` contains a descriptor and three areas. Choose `data` for durable owner files, `derived` for rebuildable output and `work` for scratch. The catalog records a hash of kind and subject. Never interpolate account names or project paths into directory names.
@@ -52,7 +58,9 @@ Acquire an area with `session.acquire(area, access)`. Read and write leases pin 
 
 The [capacity journal](../packages/fieldd/src/vault/capacity.ts) coordinates participating profiles under one VibeField root. An injected standalone profile uses its own ledger. Each grant subtracts only unwritten growth from a fresh free-space measurement. The normal safety margin is the smaller of 1 GiB and 2% of the volume. Background work leaves another margin. A move reserves the target peak and 16 MiB for control updates. When the control drive is separate, those bounded updates can use its safety margin so a low system drive can still be evacuated. Concurrent ledger use can defer settlement while retaining the conservative charge.
 
-App snapshot writes, publication admission and managed moves participate. Rosetta, other native writers and separately configured roots can still consume space independently. These reservations coordinate work without preallocating space or setting a vault size cap. Treat operating system write failures as possible even during an admitted job.
+App snapshot writes, publication admission, managed moves and managed History participate. The [History supervisor](../packages/fieldd/src/rosettad-capacity.ts) passes `--capacity-stdio-v1`. The child requires a 64 MiB grant before opening its stores. Known writes request windows of at least 8 MiB. Requests carry a per-spawn sequence, byte count and expired grants. The parent checks the attachment before confirming, and the child rechecks retained directory handles. A lost parent, expired heartbeat or rejected request shuts down the managed child. An ordinary unbound launch retains its existing protocol.
+
+The standing grant provides headroom. It cannot enforce byte-accurate limits on SQLite journals, index builds or other independent writers. Separately configured roots cannot see each other's grants. These reservations coordinate work without preallocating space or setting a vault size cap. Treat operating system write failures as possible even during an admitted job.
 
 ### Owner behavior
 
@@ -66,6 +74,16 @@ Mille owns verified immutable stored bytes. The worker tries Brotli quality 5 on
 
 `.vf-index.json` lists logical paths, lengths and both digests for original and stored representations. The private registry pins the SHA-256 of the exact index. Field-native rejects a Truffle build that drops this field. Truffle protocol 16 requires the digest, verifies the mapping and contents, and serves indexed routes without falling back to directory listing. It negotiates `br` over HTTPS and decodes to identity on demand. Strong ETags distinguish representations and serving policy. Responses vary on `Accept-Encoding`. The sidecar tests cover conditional requests, HEAD, ranges including unsatisfiable empty ranges, invalid paths and corruption.
 
+Managed Mille objects require checked directory and file identities at lookup, reuse and collection. Linux also checks mount identity. Windows uses native handles for identity and deletion. Inventory errors stop collection. VibeField still owns release assembly, retained references and the decision to retire a reader. Keep publication and collection offline from one another.
+
+### Authorizing live routes
+
+An index establishes which bytes to serve. A separate [route authority](../packages/fieldd/src/vault/route-lease.ts) decides whether a managed table can still serve them. On startup fieldd removes earlier managed listeners before declaring verified versions. Managed add and update requests use a `vaultV1` envelope that lacks the required top-level arguments of an older native companion. The floor checks that Truffle preserves the lease on every sibling route. Protocol 17 is required. Unbound legacy routes keep their existing request shape.
+
+Each table pins an ephemeral Ed25519 public key and a random identifier. After checking the caller, the Go sidecar challenges fieldd on loopback for every request. Fieldd checks the active table, owner policy, linked state and attachment. The proof covers a fresh nonce, with no file paths on this channel. Lost authorization on a new request returns 503 with `no-store`. Delayed headers, writes and flushes recheck after a second. Already delivered or buffered bytes cannot be recalled. Managed routes do not support WebSocket upgrades.
+
+**Stop Sharing** denies the previous table before saving. If the profile is full, keep the daemon running, make room on the profile drive and retry. A failed save leaves no durable guarantee across restart. A failed listener removal after a successful save also requires a retry. Other links on the same listener may be briefly unavailable during replacement.
+
 An interrupted commit may leave a finished view without a registry entry. `plan-gc` reports these views. [The audit](../packages/fieldd/src/vault/publication-audit.ts) checks every registered index and verifies that its file links still match the checked Mille inodes. `gc` refuses ambiguous views and a missing registry. Only verified single-link objects in the managed repository qualify for collection. Do not manually unlink a view to force collection. There is no automatic disposal of orphan views or placement hints.
 
 ## Build the pre-release stack
@@ -76,9 +94,9 @@ Use an isolated local filesystem with reliable hard links, file identity and ren
 
 | Repository | Branch | Tested revision |
 | --- | --- | --- |
-| Rosetta | `codex/vault-stores-windows` | `8748c3dc0d6293a0666ed6c7b8d4294256c3f8ba` |
-| Mille | `codex/vault-objects-windows` | `37362bee4702377f89e34821279bb8e889610e9a` |
-| Truffle | `codex/vault-encodings` | `b353d3238de9bb4a2698ef0abf9fe7a3e0d1794b` |
+| Rosetta | `codex/vault-stores-windows` | `f6a7bbcfcc9254b913199445d890ad832250a09b` |
+| Mille | `codex/vault-objects-windows` | `0a4698dd8318d8d4142a3d54e4f4fe76e1c1e329` |
+| Truffle | `codex/vault-encodings` | `ea99203167fd0ed605d0da39e94012d64e89d30a` |
 
 Use the repository's Node and pnpm versions and run `pnpm install --frozen-lockfile`. Build in separate development directories. Put `TMPDIR`, `CARGO_TARGET_DIR`, `GOCACHE` and the package caches on the work volume. Use a separate Cargo target for each repository. These revisions extend the released APIs, so matching version strings alone are insufficient.
 
@@ -112,6 +130,7 @@ $mille = Join-Path $bundle 'mille.win32-x64-msvc.node'
 $env:FIELDD_ROSETTAD_BIN = Join-Path $bundle 'rosettad.exe'
 $env:FIELDD_MANAGED_ROSETTAD_BIN = $env:FIELDD_ROSETTAD_BIN
 $env:VF_MILLE_BINDING = $mille
+$env:VF_LEASE_TEST_BIN = Join-Path $bundle 'truffle-sidecar.test.exe'
 pnpm exec vitest run --config vitest.vault.config.ts
 node scripts/vault-smoke.mjs $bundle $mille (Join-Path $bundle 'truffle-sidecar.test.exe')
 pnpm run vault:smoke-daemon $bundle $mille
@@ -226,6 +245,8 @@ From `packages/fieldd`, with the built artifacts above, run the following on a d
 export VF_MILLE_BINDING="$MILLE"
 export FIELDD_ROSETTAD_BIN="$OUT/rosettad"
 export FIELDD_MANAGED_ROSETTAD_BIN="$FIELDD_ROSETTAD_BIN"
+export VF_LEASE_TEST_BIN="$OUT/truffle-sidecar.test"
+pnpm exec vitest run --config vitest.vault.config.ts
 pnpm exec vitest run --maxWorkers=2 --minWorkers=1 --testTimeout=120000 --hookTimeout=120000 \
   test/vault-*.test.ts test/app-data-*.test.ts test/publish*.test.ts \
   test/artifact-service.test.ts test/share.test.ts test/rosettad-*.test.ts test/history-bulks-list.test.ts
@@ -234,9 +255,9 @@ node scripts/vault-smoke.mjs "$OUT" "$MILLE" "$OUT/truffle-sidecar.test"
 pnpm run vault:smoke-daemon "$OUT" "$MILLE"
 ```
 
-The publication smoke test uses temporary data. It starts the actual bundled worker, publishes twice, moves the vault, checks collection before and after registering the release, creates and verifies an encrypted backup, restores into a fresh private directory and issues loopback HTTPS requests against that restored release through the Go fixture. Its final negative test replaces a hard link with an equal copy. A safe collector must refuse that layout. The test intentionally prints two collection refusals before the success report. This fixture does not exercise an authenticated live mesh or an installed Electron build.
+The publication smoke test uses temporary data. It starts the actual bundled worker, publishes twice, moves the vault, checks collection before and after registering the release, creates and verifies an encrypted backup, restores into a fresh private directory and issues loopback HTTPS requests against that restored release through the Go fixture. Its final negative test replaces a hard link with an equal copy. A safe collector must refuse that layout. The test intentionally prints collection refusals before the success report. This fixture does not exercise an authenticated live mesh or an installed Electron build.
 
-The daemon smoke test bundles the shell client and boots isolated, mesh-disabled companions before and after moving. It uses the fixture’s authenticated shutdown RPC so the Windows daemon can finish stopping its History writer and release the vault lock. It refuses a competing writer, waits for a new History child, simulates a missing vault at startup, reconnects the original volume and checks that private recovery remains offline. It leaves the selected development binaries unchanged.
+The daemon smoke test bundles the shell client and boots isolated, mesh-disabled companions before and after moving. It uses the fixture’s authenticated shutdown RPC so the Windows daemon can finish stopping its History writer and release the vault lock. It refuses a competing writer, waits for a new History child, simulates a missing vault at startup, hides the test header while running, verifies automatic shutdown, reconciles abandoned capacity and reconnects the original volume. It also checks that private recovery remains offline. It leaves the selected development binaries unchanged.
 
 From `packages/electron-shell`, run `node scripts/vault-cache-smoke.mjs` with the repository’s Electron installation. The hidden window uses a disposable home and two private sessions against a loopback server. It checks the selected HTTP cache shrinks, a second cache stays intact, both synthetic cookies survive and local storage survives a reload. The direct fixture exercises the cache owner. Window focus and sender authorization are covered separately in IPC tests.
 
@@ -248,5 +269,6 @@ The [portable workflow](../.github/workflows/vault-storage.yml) runs the bundled
 2. **Device safety.** Qualify volume identity, native no-follow handles, reader and writer lifetimes, physical disconnect, crash recovery and resumable moves. Exercise real low-space, power-loss and drive-swap failures on APFS, ext4 and NTFS. Repeat on physically removable media. The Windows creation checks and simulated missing-volume startup do not cover unplugging an active writer or power loss.
 3. **Compatibility.** Publish compatible siblings and update production pins through the normal release process. Ship downgrade protection first. Exercise signed package upgrades, rollback and the live authenticated mesh.
 4. **Recovery activation.** Require owner approval, reconcile remote deletions and consent, and test on a replacement machine. Complete an independent review of the recovery format, key handling and destructive cleanup paths before inviting real data.
+5. **Owner contracts.** Complete retry-safe app writes, account-bound API credentials, native reader retirement and capacity checks for SQLite and worker growth. Verify Stop Sharing through profile storage failures and a restart.
 
 Plugin data is outside this scope.

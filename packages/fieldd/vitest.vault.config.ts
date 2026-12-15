@@ -12,6 +12,13 @@ export default defineConfig({
     globalSetup: ["./test/vault-global-setup.ts"],
     include: [
       "test/vault-native.test.ts",
+      "test/share.test.ts",
+      "test/publish.test.ts",
+      "test/made-app-service.test.ts",
+      "test/vault-native-routes.test.ts",
+      "test/vault-route-lease.test.ts",
+      "test/rosettad-capacity.test.ts",
+      "test/rosettad-storage.test.ts",
       "test/vault-storage.test.ts",
       "test/vault-lifecycle.test.ts",
       "test/vault-orphan.test.ts",

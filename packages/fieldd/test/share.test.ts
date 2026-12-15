@@ -61,7 +61,7 @@ async function floor(): Promise<{ mock: MockMgmtServer; dir: string }> {
 /** One fieldd's view: its link, its MeshClient and a share service whose door port is the daemon's. */
 async function fieldd(
   dir: string,
-  store: { records: ShareRecord[] },
+  store: { records: ShareRecord[]; failWrite?: boolean },
   options: {
     linked?: boolean;
     pages?: boolean;
@@ -98,6 +98,7 @@ async function fieldd(
     store: {
       shares: () => store.records,
       setShares: (next) => {
+        if (store.failWrite) throw new Error("ENOSPC");
         store.records = [...next];
       },
     },
@@ -171,6 +172,46 @@ const publicAdds = (mock: MockMgmtServer) =>
   mock.meshAddParams.filter((p) => (p["target"] as { kind?: string }).kind === "public");
 
 describe("PB-2 — one public door, a secret path per share", () => {
+  it("denies the old public table and requires a durable retry when storage is full", async () => {
+    const { mock, dir } = await floor();
+    const store = { records: [] as ShareRecord[], failWrite: false };
+    const f = await fieldd(dir, store);
+    await f.shares.start();
+    await f.shares.open(app(A));
+    const routes = [
+      { prefix: PUBLIC_SHARE.PATH_PREFIX + store.records[0]!.key, dir: "/kept/a/v1" },
+    ];
+    expect(f.shares.permitsPublicRoutes(routes)).toBe(true);
+    store.failWrite = true;
+    const stopping = f.shares.close(app(A));
+    expect(f.shares.permitsPublicRoutes(routes)).toBe(false);
+    await expect(stopping).rejects.toMatchObject({ kind: "UNAVAILABLE" });
+    expect(store.records).toHaveLength(1);
+    expect(f.shares.view(app(A)).state).toBe("unavailable");
+    await f.shares.sync();
+    expect(mock.meshServes.has(PUBLIC_SHARE.SERVE_ID)).toBe(false);
+    await expect(f.shares.open(app(A))).rejects.toMatchObject({ kind: "UNAVAILABLE" });
+    store.failWrite = false;
+    await expect(f.shares.close(app(A))).resolves.toMatchObject({ state: "stopped" });
+    expect(store.records).toEqual([]);
+    await f.shares.open(app(A));
+    expect(PUBLIC_SHARE.PATH_PREFIX + store.records[0]!.key).not.toBe(routes[0]!.prefix);
+  });
+
+  it("requires a confirmed removal after persisting the last Stop, including a retry", async () => {
+    const { mock, dir } = await floor();
+    const store = { records: [] as ShareRecord[] };
+    const f = await fieldd(dir, store);
+    await f.shares.start();
+    await f.shares.open(app(A));
+    mock.failNextServeRemove = true;
+    await expect(f.shares.close(app(A))).rejects.toMatchObject({ kind: "UNAVAILABLE" });
+    expect(store.records).toEqual([]);
+    expect(mock.meshServes.has(PUBLIC_SHARE.SERVE_ID)).toBe(true);
+    await expect(f.shares.close(app(A))).resolves.toMatchObject({ state: "stopped" });
+    expect(mock.meshServes.has(PUBLIC_SHARE.SERVE_ID)).toBe(false);
+  });
+
   it("opens the door with the first share; the link and its code come from the daemon", async () => {
     const { mock, dir } = await floor();
     const store = { records: [] as ShareRecord[] };

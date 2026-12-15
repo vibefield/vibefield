@@ -12,8 +12,10 @@ import {
   ServeConfig,
   ServeStatus,
 } from "@vibefield/contracts";
+import { isMeshNodeGate } from "./mesh-stream";
 import type { NativeLink, NativeSubscribeOptions } from "./native-link";
 import { RpcCallError } from "./native-link";
+import { VaultServes, vaultRoute } from "./vault/serve-authorization";
 
 // MeshClient (design-02 §3.4, C2/C3): fieldd's face of the mesh facade.
 // The serve set is DECLARATIVE and owned here — "re-serving is re-creating":
@@ -34,6 +36,8 @@ import { RpcCallError } from "./native-link";
 // name remains the compatibility identity.
 
 export interface ServeSpec {
+  /** Set only on the final wire request; never retained in desired or observed UI state. */
+  vaultLease?: string;
   /** Engine identity. Omitted by legacy callers, where it defaults to name. */
   serveId?: string;
   name: string;
@@ -141,8 +145,15 @@ export class MeshClient extends EventEmitter {
    * `undefined` before the first report. */
   private nodeUp: boolean | undefined;
 
-  constructor(private readonly link: NativeLink) {
+  private readonly vault: VaultServes | undefined;
+
+  constructor(
+    private readonly link: NativeLink,
+    checkVault?: () => void,
+    authorizeVault?: (spec: ServeSpec) => ServeSpec,
+  ) {
     super();
+    if (checkVault) this.vault = new VaultServes(checkVault, authorizeVault);
     link.on("connected", () => {
       void this.reconcile(); // fresh native boot may have an empty node — replay
     });
@@ -188,9 +199,102 @@ export class MeshClient extends EventEmitter {
     };
   }
 
+  /** The authorization server checks this synchronously on every renewal.
+   * The old table ceases to authorize as soon as desired intent changes. */
+  setVaultPolicy(check: (spec: ServeSpec) => boolean) {
+    this.vault?.setPolicy(check);
+  }
+
+  authorizesVaultLease(token: string): boolean {
+    return this.vault?.accepts(token) ?? false;
+  }
+
+  private async removeNative(id: string) {
+    try {
+      await this.link.request("native.mesh.serve.remove", { serveId: id });
+    } catch (error) {
+      if (!(error instanceof RpcCallError && error.kind === "NOT_FOUND")) throw error;
+    }
+    this.placed.delete(id);
+    this.states.delete(id);
+    this.runtime.delete(id);
+  }
+
+  /** A matching serveId cannot prove a fieldd boot or attachment identity.
+   * Keep only this process's exact, still-authorized generation. */
+  private async sweepVault(live: Map<string, ListedServe>, strict = true) {
+    if (!this.vault) return;
+    let refused = false;
+    for (const [id, entry] of live) {
+      const wanted = this.desired.get(id);
+      if (
+        !vaultRoute(id, entry.target, true) &&
+        !vaultRoute(id, wanted?.target) &&
+        !vaultRoute(id, this.states.get(id)?.target)
+      )
+        continue;
+      if (wanted && this.placed.has(id)) {
+        if (this.vault.current(id, wanted)) continue;
+        // Keep the existing public listener during an authorized table
+        // change. The old token has already been revoked by retain().
+        if (wanted.target.kind === "public" && wanted.publicRoutes) {
+          try {
+            await this.replaceVaultTable(id, wanted);
+            continue;
+          } catch {
+            // A refusal or superseded response requires removal.
+          }
+        }
+      }
+      this.vault.revoke(id);
+      try {
+        await this.removeNative(id);
+        live.delete(id);
+      } catch {
+        refused = true;
+        if (wanted)
+          this.states.set(id, {
+            ...wanted,
+            status: "error",
+            error: "Unconfirmed vault route removal",
+          });
+      }
+    }
+    if (strict && refused) throw new Error("Unconfirmed vault route removal");
+  }
+
+  /** Run before loading even a malformed registry. Mesh-disabled boot has
+   * no live proxy. A later node-up event must sweep before any add. */
+  prepareVaultRoutes(): Promise<void> {
+    if (!this.vault) return Promise.resolve();
+    return this.enqueue(async () => {
+      let listed: { serves: ListedServe[] };
+      try {
+        listed = (await this.link.request("native.mesh.serve.list", {})) as {
+          serves: ListedServe[];
+        };
+      } catch (error) {
+        if (isMeshNodeGate(error)) return;
+        throw error;
+      }
+      await this.sweepVault(new Map(listed.serves.map((s) => [s.serveId ?? s.name, s])));
+    });
+  }
+
+  suspendVaultRoutes(): Promise<void> {
+    if (!this.vault) return Promise.resolve();
+    this.vault.suspend();
+    for (const [id, spec] of this.desired) if (vaultRoute(id, spec.target)) this.desired.delete(id);
+    this.emitServesChanged();
+    return this.prepareVaultRoutes();
+  }
+
   /** Replace the desired serve set and reconcile now. */
   async setServes(specs: ServeSpec[]): Promise<ServeState[]> {
+    if (this.vault && !this.vault.healthy())
+      specs = specs.filter((s) => !vaultRoute(serveKey(s), s.target));
     this.desired = new Map(specs.map((s) => [serveKey(s), s]));
+    this.vault?.retain(this.desired);
     await this.reconcile();
     return this.serves();
   }
@@ -198,16 +302,13 @@ export class MeshClient extends EventEmitter {
   /** Remove one engine identity directly. ArtifactService uses this for its
    * crash-safe retiringServeIds queue before declaring a replacement config. */
   removeServe(serveId: string): Promise<{ removed: boolean }> {
-    return this.enqueue(async () => {
-      try {
-        await this.link.request("native.mesh.serve.remove", { serveId });
-      } catch (error) {
-        if (!(error instanceof RpcCallError && error.kind === "NOT_FOUND")) throw error;
-      }
+    if (this.vault && vaultRoute(serveId, this.desired.get(serveId)?.target)) {
+      this.vault.revoke(serveId);
       this.desired.delete(serveId);
-      this.states.delete(serveId);
-      this.runtime.delete(serveId);
-      this.placed.delete(serveId);
+    }
+    return this.enqueue(async () => {
+      await this.removeNative(serveId);
+      this.desired.delete(serveId);
       this.emitServesChanged();
       return { removed: true };
     });
@@ -219,10 +320,34 @@ export class MeshClient extends EventEmitter {
    * over a newer one. Throws the floor's refusal: NOT_FOUND while the door is not placed. */
   updatePublicRoutes(serveId: string, publicRoutes: PublicServeRoute[]): Promise<void> {
     const spec = this.desired.get(serveId);
-    if (spec !== undefined) this.desired.set(serveId, { ...spec, publicRoutes });
+    const next = spec ? { ...spec, publicRoutes } : undefined;
+    if (next) this.desired.set(serveId, next);
+    this.vault?.retain(this.desired);
     return this.enqueue(async () => {
-      await this.link.request("native.mesh.serve.update", { serveId, publicRoutes });
+      if (!this.vault) {
+        await this.link.request("native.mesh.serve.update", { serveId, publicRoutes });
+        return;
+      }
+      if (!next || !vaultRoute(serveId, next.target) || !this.placed.has(serveId))
+        throw new RpcCallError("NOT_FOUND", "The managed public door is not active", false);
+      await this.replaceVaultTable(serveId, next);
     });
+  }
+
+  private async replaceVaultTable(serveId: string, next: ServeSpec) {
+    if (!this.vault || !next.publicRoutes) throw new Error("Invalid public door");
+    try {
+      const { vaultLease } = this.vault.authorize(serveId, next, this.desired);
+      await this.link.request("native.mesh.serve.update", {
+        vaultV1: { serveId, publicRoutes: next.publicRoutes, vaultLease },
+      });
+      if (!this.vault.current(serveId, next)) throw new Error("Vault route update superseded");
+      const state = this.states.get(serveId);
+      if (state) this.states.set(serveId, { ...state, publicRoutes: next.publicRoutes });
+    } catch (error) {
+      this.vault.revoke(serveId);
+      throw error;
+    }
   }
 
   /** PB-2 — whether this node may open a public door (`native.mesh.funnel.status`). Throws the floor's refusal: the
@@ -302,6 +427,15 @@ export class MeshClient extends EventEmitter {
       };
       const live = new Map(listed.serves.map((s) => [s.serveId ?? s.name, s]));
 
+      if (this.vault) {
+        if (!this.vault.healthy()) {
+          for (const [id, spec] of this.desired)
+            if (vaultRoute(id, spec.target)) this.desired.delete(id);
+        }
+        // The background reconcile retries removal later. A refused
+        // predecessor stays unauthorized and cannot be adopted below.
+        await this.sweepVault(live, false);
+      }
       // Remove managed strays before adding replacements. A failure deliberately
       // retains states[id], so the next reconcile really retries it.
       for (const [serveId] of live) {
@@ -330,6 +464,8 @@ export class MeshClient extends EventEmitter {
 
       for (const [serveId, spec] of this.desired) {
         const existing = live.get(serveId);
+        const gate = this.vault && vaultRoute(serveId, spec.target) ? this.vault : undefined;
+        if (gate && existing && !gate.current(serveId, spec)) continue;
         // F1 (FW-L10) — A FREEWAY-DOOR SERVE IS THE FLOOR'S. Its target is the
         // floor-held listener and its secret the floor boot's, and the floor
         // admits no other freeway-door serve (`serve.add`), so one the node
@@ -395,12 +531,21 @@ export class MeshClient extends EventEmitter {
           this.runtime.delete(serveId);
         }
         try {
+          // A pre-lease companion ignores unknown fields. It must see no
+          // usable legacy parameters and fail before placing a listener.
+          const params = contractValidSpec(
+            gate ? gate.authorize(serveId, spec, this.desired) : spec,
+          );
           const added = (await this.link.request(
             "native.mesh.serve.add",
-            contractValidSpec(spec),
+            gate ? { vaultV1: params } : params,
           )) as {
             url?: string;
           };
+          if (gate && !gate.current(serveId, spec)) {
+            await this.removeNative(serveId);
+            continue;
+          }
           this.placed.add(serveId);
           this.states.set(serveId, {
             ...spec,
@@ -411,10 +556,11 @@ export class MeshClient extends EventEmitter {
           // event refreshes it (this is how a stopped serve "flips back")
           this.runtime.delete(serveId);
         } catch (e) {
+          gate?.revoke(serveId);
           this.states.set(serveId, {
             ...spec,
             status: "error",
-            error: e instanceof Error ? e.message : String(e),
+            error: gate ? "Vault route unavailable" : e instanceof Error ? e.message : String(e),
           });
         }
       }
@@ -759,7 +905,7 @@ interface ListedServe {
   name: string;
   url?: string;
   listenPort?: number;
-  target?: { kind?: string; port?: number } | null;
+  target?: { kind?: string; port?: number; path?: string; staticIndexSha256?: string } | null;
   allow?: string[] | null;
   tls?: boolean;
 }

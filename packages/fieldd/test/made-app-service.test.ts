@@ -758,6 +758,10 @@ describe("MadeAppService (MA-3b unit)", () => {
     expect(p.exporter.calls.map((c) => c.into)).toEqual([into, into]);
     expect(p.view.calls.map((c) => c.folder)).toEqual([folder, folder]);
     expect(svc.sharedView(row.appId)?.folder).toBe(folder);
+    const captured = appSpecOf(p.bridge, row.appId)!;
+    expect(svc.allowsVaultRoute(captured)).toBe(true);
+    expect(svc.allowsVaultRoute({ ...captured, allow: [] })).toBe(false);
+    expect(svc.allowsVaultRoute(previewsSpecOf(p.bridge)!)).toBe(true);
     expect(existsSync(join(folder, MADE_APP_VIEW.LOCAL_FILE))).toBe(true);
     expect(existsSync(join(folder, MADE_APP_VIEW.FILE))).toBe(true);
     expect(existsSync(madeFolder(p, row))).toBe(false);
@@ -765,6 +769,7 @@ describe("MadeAppService (MA-3b unit)", () => {
     // A replaced app directory is never a cached serve, or a target for cleanup.
     renameSync(join(servedRoot, row.appId), join(servedRoot, "moved"));
     linkDirectory(join(servedRoot, "moved"), join(servedRoot, row.appId));
+    expect(svc.allowsVaultRoute(captured)).toBe(false);
     expect(svc.sharedView(row.appId)).toBeUndefined();
     await expect(svc.open(asked)).rejects.toMatchObject({ kind: "UNAVAILABLE" });
     renameSync(join(servedRoot, row.appId), join(servedRoot, "alias"));

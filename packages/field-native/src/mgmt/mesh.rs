@@ -678,7 +678,7 @@ async fn mesh_start(state: &Arc<DaemonState>, params: &Value, id: Option<Value>)
                 ),
                 false,
                 None,
-            )
+            );
         }
     };
     let login = parsed.login.as_ref().map(|l| l.as_str().to_owned());
@@ -716,7 +716,7 @@ async fn mesh_start(state: &Arc<DaemonState>, params: &Value, id: Option<Value>)
                 "linked mode requires the captured login it scopes to",
                 false,
                 None,
-            )
+            );
         }
         (MeshMode::Capture, Some(_)) => {
             return err(
@@ -726,7 +726,7 @@ async fn mesh_start(state: &Arc<DaemonState>, params: &Value, id: Option<Value>)
                 "capture mode names no login — the tailnet has not answered who this node is yet",
                 false,
                 None,
-            )
+            );
         }
         _ => {}
     }
@@ -973,6 +973,38 @@ fn spawn_funnel_forwarder(tx: Tx, sub_id: String, mut rx: broadcast::Receiver<Fu
     });
 }
 
+/// An older companion accepts unknown fields. Keep all required legacy
+/// parameters inside the envelope so it cannot accidentally serve a vault
+/// declaration without authorization.
+fn serve_params(params: &Value) -> Result<&Value, &'static str> {
+    match params.get("vaultV1") {
+        Some(inner)
+            if params.as_object().is_some_and(|p| p.len() == 1)
+                && inner.get("vaultLease").is_some_and(Value::is_string) =>
+        {
+            Ok(inner)
+        }
+        None if params.get("vaultLease").is_none() => Ok(params),
+        _ => Err("invalid managed serve envelope"),
+    }
+}
+
+#[test]
+fn managed_envelope_fails_closed_on_old_and_mixed_declarations() {
+    let legacy = json!({"name":"folder"});
+    assert_eq!(serve_params(&legacy).unwrap(), &legacy);
+    let managed = json!({"vaultV1":{"name":"a","serveId":"a","vaultLease":"lease"}});
+    assert!(managed.get("name").is_none() && managed.get("serveId").is_none());
+    assert_eq!(serve_params(&managed).unwrap(), &managed["vaultV1"]);
+    for bad in [
+        json!({"vaultV1":{"name":"a"}}),
+        json!({"name":"a","vaultLease":"lease"}),
+        json!({"name":"a","vaultV1":managed["vaultV1"]}),
+    ] {
+        assert!(serve_params(&bad).is_err());
+    }
+}
+
 /// PB-2 (PB-D5 (a)) — `native.mesh.serve.update`: the public door's whole route table, replaced in place. Only a serve
 /// this floor added with `target.kind: "public"` changes this way; every other keeps remove-then-add.
 async fn serve_update(
@@ -981,6 +1013,10 @@ async fn serve_update(
     params: &Value,
     id: Option<Value>,
 ) -> Value {
+    let params = match serve_params(params) {
+        Ok(p) => p,
+        Err(msg) => return err(id, "PRECONDITION_FAILED", -32005, msg, false, None),
+    };
     let Some(serve_id) = params
         .get("serveId")
         .and_then(Value::as_str)
@@ -1005,10 +1041,13 @@ async fn serve_update(
             None,
         );
     };
-    let routes = match parse_public_routes(declared) {
+    let mut routes = match parse_public_routes(declared) {
         Ok(routes) => routes,
         Err(msg) => return err(id, "PRECONDITION_FAILED", -32005, &msg, false, None),
     };
+    if let Err(msg) = apply_vault_lease(params, &mut routes) {
+        return err(id, "PRECONDITION_FAILED", -32005, &msg, false, None);
+    }
     match state.mesh.serve_config(serve_id).await {
         Some(record) if serve_kind(&record) == Some("public") => {}
         Some(_) => {
@@ -1019,7 +1058,7 @@ async fn serve_update(
                 "only a public serve's routes change in place",
                 false,
                 Some(json!({ "code": "NOT_PUBLIC" })),
-            )
+            );
         }
         None => return err(id, "NOT_FOUND", -32003, "serve not found", false, None),
     }
@@ -1173,6 +1212,10 @@ async fn serve_add(
     params: &Value,
     id: Option<Value>,
 ) -> Value {
+    let params = match serve_params(params) {
+        Ok(p) => p,
+        Err(msg) => return err(id, "PRECONDITION_FAILED", -32005, msg, false, None),
+    };
     let Some(name) = params.get("name").and_then(Value::as_str) else {
         return err(
             id,
@@ -1212,7 +1255,7 @@ async fn serve_add(
                     "listenPort must be an unsigned integer",
                     false,
                     None,
-                )
+                );
             }
         },
     };
@@ -1228,7 +1271,7 @@ async fn serve_add(
                     "previewDir must be a string",
                     false,
                     None,
-                )
+                );
             }
         },
     };
@@ -1253,7 +1296,7 @@ async fn serve_add(
                 "a public serve takes publicRoutes, never routes",
                 false,
                 None,
-            )
+            );
         }
         (false, _, Some(_)) => {
             return err(
@@ -1263,7 +1306,7 @@ async fn serve_add(
                 "publicRoutes are only for a public serve",
                 false,
                 None,
-            )
+            );
         }
         (true, None, declared) => declared.cloned().unwrap_or_else(|| json!([])),
         (false, declared, None) => declared.cloned().unwrap_or(Value::Null),
@@ -1298,6 +1341,9 @@ async fn serve_add(
         Ok(Some(route)) => cfg.routes.push(route),
         Ok(None) => {}
         Err(msg) => return err(id, "PRECONDITION_FAILED", -32005, &msg, false, None),
+    }
+    if let Err(msg) = apply_vault_lease(params, &mut cfg.routes) {
+        return err(id, "PRECONDITION_FAILED", -32005, &msg, false, None);
     }
     // F1 (FW-L10) — a freeway-door serve goes onto THIS floor boot's listener with its path secret,
     // or nowhere. A freeway serve the node lists is then this boot's own, so a fieldd that restarts
@@ -1590,6 +1636,76 @@ fn parse_cell_routes(routes: &Value) -> Result<Vec<ProxyRoute>, String> {
         });
     }
     Ok(out)
+}
+
+/// Protect the entire table, including preview and app API siblings. Serde
+/// drops unknown fields with older dependencies, so require a round trip.
+fn apply_vault_lease(params: &Value, routes: &mut [ProxyRoute]) -> Result<(), String> {
+    let Some(lease) = params.get("vaultLease") else {
+        return Ok(());
+    };
+    let invalid = || "invalid vault lease".to_string();
+    let raw = lease.as_str().ok_or_else(invalid)?;
+    let parts: Vec<_> = raw.split('.').collect();
+    if raw.len() > 138
+        || parts.len() != 4
+        || parts[0] != "v1"
+        || !parts[1]
+            .parse::<u16>()
+            .is_ok_and(|p| p >= 1024 && p.to_string() == parts[1])
+        || parts[2..].iter().any(|s| {
+            s.len() != 64
+                || !s
+                    .bytes()
+                    .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+        })
+    {
+        return Err(invalid());
+    }
+    for route in routes {
+        let mut wire = serde_json::to_value(&*route).map_err(|_| invalid())?;
+        wire["vaultLease"] = lease.clone();
+        *route = serde_json::from_value(wire).map_err(|_| invalid())?;
+        if serde_json::to_value(&*route)
+            .map_err(|_| invalid())?
+            .get("vaultLease")
+            != Some(lease)
+        {
+            return Err("this Truffle build cannot enforce vault leases".to_string());
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn vault_lease_is_preserved_or_explicitly_refused() {
+    let mut routes = vec![
+        route_defaults(&Value::Null).unwrap(),
+        route_defaults(&Value::Null).unwrap(),
+    ];
+    let invalid = serde_json::json!({"vaultLease":"http://invalid"});
+    assert!(apply_vault_lease(&invalid, &mut routes).is_err());
+    let valid =
+        serde_json::json!({"vaultLease":format!("v1.64000.{}.{}","a".repeat(64),"b".repeat(64))});
+    let result = apply_vault_lease(&valid, &mut routes);
+    let probe: ProxyRoute =
+        serde_json::from_value(serde_json::json!({"prefix":"/","vaultLease":valid["vaultLease"]}))
+            .unwrap();
+    if serde_json::to_value(probe)
+        .unwrap()
+        .get("vaultLease")
+        .is_some()
+    {
+        result.unwrap();
+        for r in routes {
+            assert_eq!(
+                serde_json::to_value(r).unwrap()["vaultLease"],
+                valid["vaultLease"]
+            );
+        }
+    } else {
+        assert!(result.is_err());
+    }
 }
 
 /// Construct the optional route fields through the wire contract so the released
@@ -3212,7 +3328,9 @@ mod tests {
             .expect("the route is mounted");
         assert_eq!(
             api.target_url.as_deref(),
-            Some("http://127.0.0.1:52811/a/p.01JDQ8W3Z5K9V2M4N6P8R0T2X4.Zq3vTq0xk2W9yR5uN8bM1aLcD4eF6gH")
+            Some(
+                "http://127.0.0.1:52811/a/p.01JDQ8W3Z5K9V2M4N6P8R0T2X4.Zq3vTq0xk2W9yR5uN8bM1aLcD4eF6gH"
+            )
         );
         assert!(api.strip_prefix);
         assert!(api.dir.is_none() && api.fallback.is_none());

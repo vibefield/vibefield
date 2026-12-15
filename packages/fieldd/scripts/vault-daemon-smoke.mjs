@@ -151,7 +151,7 @@ function expectPaused(userRoot, state) {
   assert(!existsSync(join(env.HOME, "launched")));
 }
 
-async function boot(name) {
+async function boot(name, interrupt = false) {
   const initial = historyBoots();
   const native = spawn(join(bin, executable("field-native")), [], {
     cwd,
@@ -184,19 +184,37 @@ async function boot(name) {
       while (live(daemon) && !ready() && Date.now() < deadline) await wait(200);
       assert(live(daemon) && live(native) && ready(), "Expected a new fieldd and History writer");
       assert(existsSync(join(root, name, "LOCK")));
+      if (interrupt) {
+        const header = join(root, name, "vault.json");
+        const saved = join(root, "withheld-header");
+        renameSync(header, saved);
+        try {
+          const limit = Date.now() + 60000;
+          while (live(daemon) && Date.now() < limit) await wait(100);
+          assert(!live(daemon), "live vault loss must drain fieldd");
+          const [code] = await stopped;
+          assert.equal(code, FIELDD_VAULT_EXIT["vault-offline"], "unexpected vault exit");
+          assert(!existsSync(header), "a lost header must never be manufactured");
+        } finally {
+          renameSync(saved, header);
+        }
+      }
       if (name === "vault") {
         expectPaused(profile, "vault-busy");
         assert(live(daemon) && live(native), "another start must not stop the active vault");
       }
     } finally {
       const line = text.split("\n").find((row) => row.startsWith('{"ready":true,'));
-      const [code] = await stop(daemon, stopped, line ? JSON.parse(line).port : undefined);
-      assert.equal(code, 0, "fieldd shutdown failed");
+      if (!interrupt || live(daemon)) {
+        const [code] = await stop(daemon, stopped, line ? JSON.parse(line).port : undefined);
+        assert.equal(code, 0, "fieldd shutdown failed");
+      }
     }
   } finally {
     await stop(native, ended);
   }
-  assert(!existsSync(join(root, name, "LOCK")));
+  if (!interrupt) assert(!existsSync(join(root, name, "LOCK")));
+  else cli("reconcile-capacity", profile);
   const status = cli("status", profile);
   assert.equal(status.root, join(root, name));
   assert.deepEqual(status.datasets.map((x) => x.kind).sort(), [
@@ -226,6 +244,7 @@ try {
   } finally {
     renameSync(join(root, "offline"), moved);
   }
+  await boot("moved", true);
   await boot("moved");
 
   const key = join(root, "user.key"),
@@ -239,7 +258,8 @@ try {
   assert.equal(cli("status", join(fresh, "profile")).datasets.length, 3);
   console.log(
     JSON.stringify({
-      boots: 3,
+      boots: 4,
+      liveHeaderLoss: true,
       concurrentWriterRefused: true,
       missingVolumeRefused: true,
       reconnected: true,

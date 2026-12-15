@@ -561,6 +561,15 @@ export class Vault {
     if (this.moving) throw new Error("Vault move in progress");
     this.checkAttachment();
   }
+  /** A missing mount, replaced area or invalid control permanently ends
+   * this attachment. Normal admissions also check synchronously. */
+  probe(checkOwners: () => void) {
+    this.check();
+    this.protect(() => {
+      for (const handle of this.handles.values()) handle.check();
+      checkOwners();
+    });
+  }
   private busy() {
     return (
       this.external || this.leases.size > 0 || !!this.authority.creating || this.pool.outstanding()
@@ -885,6 +894,14 @@ export class Vault {
     if (this.external || this.leases.size)
       throw new Error("Vault still has active writers, readers or reservations");
     this.releaseLock();
+  }
+  /** A detach must not try to clean up by a path that might now point to
+   * another drive. A verified future mount can supersede the old LOCK. */
+  detachLost() {
+    if (!this.held) return;
+    if (this.external || this.moving || !this.fenced) throw new Error("Unconfirmed vault detach");
+    this.held = false;
+    this.guard.close();
   }
   private releaseLock(commit?: () => void) {
     try {

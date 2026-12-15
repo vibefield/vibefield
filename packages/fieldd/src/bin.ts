@@ -292,7 +292,7 @@ async function main(): Promise<void> {
         };
   // Acquire the writer fence before a detached native companion can start.
   // A missing volume must not leave a new companion behind after refusal.
-  const { attachStorage } = await import("./vault/adapters");
+  const { attachStorage, watchAttachment } = await import("./vault/adapters");
   const attachment = requireStorage(() => {
     assertStartAllowed(dataDir);
     return attachStorage(dataDir);
@@ -366,18 +366,30 @@ async function main(): Promise<void> {
     `${JSON.stringify({ ready: true, port: daemon.controlPort, bootId: daemon.bootId })}\n`,
   );
 
-  const shutdown = () => {
+  let stopping = false;
+  let lost = false;
+  const stopWatching = attachment
+    ? watchAttachment(attachment, () => {
+        lost = true;
+        shutdown();
+      })
+    : undefined;
+  function shutdown() {
+    if (stopping) return;
+    stopping = true;
+    stopWatching?.();
     void exitAfterStop(
       async () => {
         // A fatal exit can leave Rosetta alive. Leave the fence in place
         // until all writers have confirmed a clean stop.
         await daemon.stop();
         attachment?.vault.confirmWritersStopped();
-        attachment?.vault.close();
+        if (lost) attachment?.vault.detachLost();
+        else attachment?.vault.close();
       },
-      (code) => process.exit(code),
+      (code) => process.exit(lost && code === 0 ? FIELDD_VAULT_EXIT["vault-offline"] : code),
     );
-  };
+  }
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
   // WIN-D5 — the same graceful path, reachable as a VERB: SIGTERM never fires

@@ -27,11 +27,13 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import {
   AgentProviderId,
   APP_PUBLISH,
@@ -49,6 +51,7 @@ import {
   madeAppPolicyFromManifest,
   madeAppServeHeaders,
   type PagePublishOutput,
+  PUBLIC_SHARE,
   PUBLISHED_APP_REGISTRY_FILE,
   PublishedAppRecord,
   type PublishedAppSession,
@@ -67,7 +70,11 @@ import { ulid } from "@vibefield/users";
 import { APP_DATA_BRIEFING } from "./app-data-briefing";
 import type { ArtifactLinkPage, KeptArtifactParams } from "./artifact-service";
 import type { AppProjectJoin } from "./index-apps-mesh";
+import type { MadeAppService } from "./made-app-service";
+import type { ServeSpec } from "./mesh-client";
 import { RpcCallError } from "./native-link";
+import { verifyLegacyRelease } from "./vault/legacy-release";
+import { controlStamp } from "./vault/metadata";
 import { managedPublicationRecords } from "./vault/publication-format";
 import type { KeepVersionArgs, KeepVersionValue } from "./workspace/protocol";
 
@@ -111,6 +118,7 @@ export interface PublishFiles {
 
 /** The artifact service's half: the serve, and the rows the shelves read. */
 export interface PublishArtifacts {
+  allowsPublication?(artifactId: string, spec: ServeSpec): boolean;
   publishKept(params: KeptArtifactParams): Promise<ArtifactStatus>;
   unpublish(artifactId: string): Promise<{ removed: boolean }>;
   statuses(): ArtifactStatus[];
@@ -335,6 +343,11 @@ export class PublishService {
   readonly #root: string;
   readonly #registryPath: string;
   #registryDigest: string | undefined;
+  #registryStamp: string | undefined;
+  readonly #verified = new Map<
+    string,
+    { app: PublishedAppRecord; manifest: unknown; ready: boolean }
+  >();
   #apps = new Map<string, PublishedAppRecord>();
   /** PB-8 — the URL pages, by artifact id */
   #links = new Map<string, PublishedLinkPage>();
@@ -364,12 +377,14 @@ export class PublishService {
   /** Re-point every app whose serve is not on its version, and remove the staging folders a crash left. */
   start(): Promise<void> {
     return this.#enqueue(async () => {
-      this.#sweepStaging();
+      this.#assertRegistryCurrent();
+      if (!this.#opts.storage) this.#sweepStaging();
       this.#opts.artifacts.setLinks(this.#linkRows());
       const statuses = new Map(this.#opts.artifacts.statuses().map((s) => [s.artifactId, s]));
       for (const app of this.#apps.values()) {
         const status = statuses.get(app.artifactId);
         if (
+          !this.#opts.storage &&
           status?.published?.version === app.current &&
           status.title === app.title &&
           status.published.sessionId === app.session?.sessionId &&
@@ -755,7 +770,7 @@ export class PublishService {
     });
     this.#opts.storage?.check();
     this.#put(app);
-    const status = await this.#serve(app);
+    const status = await this.#serve(app, { manifest: kept.manifest });
     this.#tell(artifactId);
     // After rollback the oldest release can still be serving. Retire it only once
     // both the registry and the replacement serve have accepted the new version.
@@ -880,25 +895,9 @@ export class PublishService {
       this.#opts.storage?.check();
       const selected = app.versions.find((v) => v.version === version);
       let next = { ...app, current: version, updatedAt: this.#now() };
-      if (selected?.staticIndexSha256) {
-        const verified = await this.#keep({
-          artifactId,
-          source: join(this.#root, artifactId, selected.digest),
-          dryRun: true,
-          verifyRelease: selected,
-        });
-        if (
-          !verified.ok ||
-          verified.digest !== selected.digest ||
-          verified.staticIndexSha256 !== selected.staticIndexSha256 ||
-          (app.kind !== "page" && appDataOf(verified.manifest).declares) !== Boolean(selected.data)
-        )
-          throw new RpcCallError(
-            "PRECONDITION_FAILED",
-            "The retained release failed verification",
-            false,
-          );
-        this.#opts.storage?.check();
+      let verified: { manifest: unknown } | undefined;
+      if (selected && (selected.staticIndexSha256 || this.#opts.storage)) {
+        verified = await this.#verify(app, selected);
         const manifest = readPublishManifest(verified.manifest);
         const { fallback: _previous, ...rest } = next;
         next = {
@@ -908,7 +907,7 @@ export class PublishService {
         };
       }
       this.#put(next);
-      const status = await this.#serve(next);
+      const status = await this.#serve(next, verified);
       this.#tell(artifactId);
       return status;
     });
@@ -934,8 +933,9 @@ export class PublishService {
         versions: app.versions.filter((v) => v.version !== version),
         updatedAt: this.#now(),
       });
+      const proof = this.#opts.storage ? await this.#verify(next, shownOf(next)) : undefined;
       this.#put(next);
-      await this.#serve(next);
+      await this.#serve(next, proof);
       this.#removeFolder(artifactId, gone.digest);
       return { dropped: true };
     });
@@ -945,11 +945,14 @@ export class PublishService {
    * publish. */
   served(artifactId: string): PublishedServe | undefined {
     const app = this.#apps.get(artifactId);
-    const shown = app?.versions.find((v) => v.version === app.current);
-    if (app === undefined || shown === undefined) return undefined;
+    return app && this.#active(app) ? this.#release(app) : undefined;
+  }
+
+  #release(app: PublishedAppRecord): PublishedServe {
+    const shown = shownOf(app);
     return {
-      artifactId,
-      folder: join(this.#root, artifactId, shown.digest),
+      artifactId: app.artifactId,
+      folder: join(this.#root, app.artifactId, shown.digest),
       ...(shown.staticIndexSha256 ? { staticIndexSha256: shown.staticIndexSha256 } : {}),
       ...(app.fallback !== undefined ? { fallback: app.fallback } : {}),
       headers: publishedHeaders(app.network),
@@ -979,9 +982,11 @@ export class PublishService {
       name: app.title,
       version: app.current,
       folder: shown.folder,
-      ...(version.staticIndexSha256
-        ? { indexedManifest: { value: version["indexedManifest"] ?? undefined } }
-        : {}),
+      ...(this.#opts.storage
+        ? { indexedManifest: { value: this.#verified.get(artifactId)?.manifest } }
+        : version.staticIndexSha256
+          ? { indexedManifest: { value: version["indexedManifest"] ?? undefined } }
+          : {}),
     };
   }
 
@@ -1030,41 +1035,183 @@ export class PublishService {
     }
   }
 
-  async #serve(app: PublishedAppRecord): Promise<ArtifactStatus> {
+  async #verify(app: PublishedAppRecord, selected: AppVersion) {
+    this.#opts.storage?.check();
+    this.#assertRegistryCurrent();
+    const source = join(this.#root, app.artifactId, selected.digest);
+    if (realpathSync(source) !== source)
+      throw new Error("The retained release failed verification");
+    let manifest: unknown;
+    if (selected.staticIndexSha256) {
+      const verified = await this.#keep({
+        artifactId: app.artifactId,
+        source,
+        dryRun: true,
+        verifyRelease: selected,
+      });
+      if (
+        !verified.ok ||
+        verified.digest !== selected.digest ||
+        verified.staticIndexSha256 !== selected.staticIndexSha256 ||
+        !isDeepStrictEqual(verified.manifest ?? null, selected["indexedManifest"] ?? null)
+      )
+        throw new RpcCallError(
+          "PRECONDITION_FAILED",
+          "The retained release failed verification",
+          false,
+        );
+      manifest = verified.manifest;
+    } else {
+      manifest = await verifyLegacyRelease(source, app, selected);
+    }
+    if ((app.kind !== "page" && appDataOf(manifest).declares) !== Boolean(selected.data))
+      throw new Error("Invalid release data declaration");
+    this.#opts.storage?.check();
+    this.#assertRegistryCurrent();
+    return { manifest };
+  }
+
+  #active(app: PublishedAppRecord) {
+    if (!this.#opts.storage) return true;
+    const current = this.#verified.get(app.artifactId);
+    return current?.app === app && current.ready && this.#available();
+  }
+
+  #available() {
+    try {
+      this.#opts.storage?.check();
+      return this.#registryStamp === controlStamp(this.#registryPath);
+    } catch {
+      return false;
+    }
+  }
+
+  /** Verify desired references on native authorization too. Changing the
+   * durable current version or deleting a share denies the previous token
+   * immediately, even before the async mesh update has run. */
+  allowsVaultRoute(
+    spec: ServeSpec,
+    made?: Pick<MadeAppService, "allowsVaultRoute" | "sharedView"> | null,
+  ) {
+    if (!this.#opts.storage || !this.#opts.linked()) return false;
+    if (spec.serveId?.startsWith("artifact-made-")) return made?.allowsVaultRoute(spec) ?? false;
+    if (!this.#available()) return false;
+    if (spec.serveId === PUBLIC_SHARE.SERVE_ID && spec.target.kind === "public") {
+      if (spec.appApi || spec.routes || spec.previewDir || spec.pathSecret) return false;
+      const shares = new Map(
+        this.#shares.map((record) => [PUBLIC_SHARE.PATH_PREFIX + record.key, record.target]),
+      );
+      // Check the registry and vault once for this synchronous renewal, not
+      // once per route. One door can represent a thousand shares.
+      const pages = new Map<string, string>();
+      if (this.#shares.some(({ target }) => target.kind === "page")) {
+        for (const app of this.#apps.values())
+          if (app.kind === "page") pages.set(publishedPageId(app.artifactId), app.artifactId);
+        for (const link of this.#links.values())
+          pages.set(publishedPageId(link.artifactId), link.artifactId);
+      }
+      return (
+        !!spec.publicRoutes?.length &&
+        spec.publicRoutes.every((route) => {
+          const target = shares.get(route.prefix);
+          if (!target) return false;
+          const id = target.kind === "app" ? target.artifactId : pages.get(target.appId);
+          if (id === undefined && target.kind === "page") {
+            const folder = made?.sharedView(target.appId);
+            return (
+              !!folder &&
+              folder.folder === route.dir &&
+              route.staticIndexSha256 === undefined &&
+              folder.fallback === route.fallback &&
+              isDeepStrictEqual(folder.headers, route.headers ?? [])
+            );
+          }
+          if (id === undefined) return false;
+          const app = this.#apps.get(id);
+          const active = this.#verified.get(id);
+          if (!app || active?.app !== app || !active.ready) return false;
+          const folder = this.#release(app);
+          return (
+            folder.folder === route.dir &&
+            folder.staticIndexSha256 === route.staticIndexSha256 &&
+            folder.fallback === route.fallback &&
+            isDeepStrictEqual(folder.headers, route.headers ?? [])
+          );
+        })
+      );
+    }
+    if (spec.target.kind !== "dir") return false;
+    const id = basename(dirname(spec.target.path));
+    const app = this.#apps.get(id);
+    if (
+      !app ||
+      this.#verified.get(id)?.app !== app ||
+      !this.#opts.artifacts.allowsPublication?.(id, spec)
+    )
+      return false;
+    const current = shownOf(app);
+    return (
+      spec.target.path === join(this.#root, id, current.digest) &&
+      spec.target.staticIndexSha256 === current.staticIndexSha256 &&
+      spec.target.fallback === app.fallback &&
+      isDeepStrictEqual(spec.headers ?? [], publishedHeaders(app.network)) &&
+      (!spec.appApi || Boolean(current.data))
+    );
+  }
+
+  async #serve(app: PublishedAppRecord, verified?: { manifest: unknown }): Promise<ArtifactStatus> {
     this.#opts.storage?.check();
     const shown = app.versions.find((v) => v.version === app.current);
     if (shown === undefined) throw notFound(app.artifactId);
-    return await this.#opts.artifacts.publishKept({
-      artifactId: app.artifactId,
-      title: app.title,
-      folder: join(this.#root, app.artifactId, shown.digest),
-      ...(shown.staticIndexSha256 ? { staticIndexSha256: shown.staticIndexSha256 } : {}),
-      ...(app.fallback !== undefined ? { fallback: app.fallback } : {}),
-      headers: publishedHeaders(app.network),
-      published: {
-        version: app.current,
-        versions: app.versions.length,
-        by: shown.by,
-        // PB-8b — the agent that published the version on show (its seal): both kinds carry it; an app's is unread
-        ...shownMaker(shown),
-        // PB-8 — the declared kind: a page says so and names its target id; an app names its icon word
-        ...(app.kind === "page"
-          ? { kind: "page" as const, pageId: publishedPageId(app.artifactId) }
-          : app.iconWord !== undefined
-            ? { iconWord: app.iconWord }
-            : {}),
-        // PB-3 — the version on show declares data: its private serve carries the data route (artifact-service.ts)
-        ...(shown.data === true && app.kind !== "page" ? { data: true as const } : {}),
-        // PB-1 — the session that last published it: its row stands in that session's project and at its foot
-        ...(app.session !== undefined ? publishedSessionFacts(app.session) : {}),
-      },
-    });
+    if (this.#opts.storage) {
+      const proof = verified ?? (await this.#verify(app, shown));
+      this.#opts.storage.check();
+      this.#assertRegistryCurrent();
+      this.#verified.set(app.artifactId, { app, manifest: proof.manifest, ready: false });
+    }
+    try {
+      const status = await this.#opts.artifacts.publishKept({
+        artifactId: app.artifactId,
+        title: app.title,
+        folder: join(this.#root, app.artifactId, shown.digest),
+        ...(shown.staticIndexSha256 ? { staticIndexSha256: shown.staticIndexSha256 } : {}),
+        ...(app.fallback !== undefined ? { fallback: app.fallback } : {}),
+        headers: publishedHeaders(app.network),
+        published: {
+          version: app.current,
+          versions: app.versions.length,
+          by: shown.by,
+          // PB-8b — the agent that published the version on show (its seal): both kinds carry it; an app's is unread
+          ...shownMaker(shown),
+          // PB-8 — the declared kind: a page says so and names its target id; an app names its icon word
+          ...(app.kind === "page"
+            ? { kind: "page" as const, pageId: publishedPageId(app.artifactId) }
+            : app.iconWord !== undefined
+              ? { iconWord: app.iconWord }
+              : {}),
+          // PB-3 — the version on show declares data: its private serve carries the data route (artifact-service.ts)
+          ...(shown.data === true && app.kind !== "page" ? { data: true as const } : {}),
+          // PB-1 — the session that last published it: its row stands in that session's project and at its foot
+          ...(app.session !== undefined ? publishedSessionFacts(app.session) : {}),
+        },
+      });
+      if (this.#opts.storage) {
+        this.#opts.storage.check();
+        this.#assertRegistryCurrent();
+        const active = this.#verified.get(app.artifactId);
+        if (active?.app === app) active.ready = true;
+      }
+      return status;
+    } catch (error) {
+      this.#verified.delete(app.artifactId);
+      throw error;
+    }
   }
 
   /** PB-3 — whether the app's version on show declares its data, so its private serve carries `/.vibefield/v1`. */
   carriesData(artifactId: string): boolean {
     const app = this.#apps.get(artifactId);
-    if (app?.kind === "page") return false;
+    if (!app || app.kind === "page" || !this.#active(app)) return false;
     return app?.versions.find((v) => v.version === app.current)?.data === true;
   }
 
@@ -1076,6 +1223,7 @@ export class PublishService {
     const apps = new Map(this.#apps);
     apps.delete(artifactId);
     this.#commit({ apps, shares: this.#shares.filter((share) => !sharesThing(share, artifactId)) });
+    this.#verified.delete(artifactId);
   }
 
   #tell(artifactId: string): void {
@@ -1133,9 +1281,18 @@ export class PublishService {
   #managedRegistry(): Buffer | undefined {
     try {
       const stat = lstatSync(this.#registryPath);
-      if (!stat.isFile() || stat.size > 128 * 1024 * 1024)
+      if (
+        !stat.isFile() ||
+        stat.nlink !== 1 ||
+        realpathSync(this.#registryPath) !== this.#registryPath ||
+        stat.size > 128 * 1024 * 1024
+      )
         throw new Error("Invalid managed publication registry");
-      return readFileSync(this.#registryPath);
+      const stamp = controlStamp(this.#registryPath);
+      const bytes = readFileSync(this.#registryPath);
+      if (controlStamp(this.#registryPath) !== stamp)
+        throw new Error("Publication registry changed during read");
+      return bytes;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
       throw error;
@@ -1161,13 +1318,18 @@ export class PublishService {
     try {
       if (this.#opts.storage) {
         const saved = this.#managedRegistry();
-        if (!saved) return;
+        if (!saved) {
+          if (readdirSync(this.#root).length)
+            throw new Error("Missing managed publication registry");
+          return;
+        }
+        this.#registryStamp = controlStamp(this.#registryPath);
         this.#registryDigest = createHash("sha256").update(saved).digest("hex");
         raw = JSON.parse(saved.toString("utf8"));
       } else raw = JSON.parse(readFileSync(this.#registryPath, "utf8"));
     } catch (error) {
-      if ((error as { code?: unknown } | null)?.code === "ENOENT") return;
       if (this.#opts.storage) throw new Error("Cannot read managed publication registry");
+      if ((error as { code?: unknown } | null)?.code === "ENOENT") return;
       this.#quarantine();
       return;
     }
@@ -1245,7 +1407,10 @@ export class PublishService {
       throw new RpcCallError("PRECONDITION_FAILED", "The publication registry is full", false);
     this.#assertRegistryCurrent();
     (this.#opts.writeFile ?? atomicWrite)(this.#registryPath, body);
-    if (this.#opts.storage) this.#registryDigest = createHash("sha256").update(body).digest("hex");
+    if (this.#opts.storage) {
+      this.#registryDigest = createHash("sha256").update(body).digest("hex");
+      this.#registryStamp = controlStamp(this.#registryPath);
+    }
     this.#apps = apps;
     this.#links = links;
     this.#shares = shares;

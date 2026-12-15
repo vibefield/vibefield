@@ -1069,6 +1069,11 @@ export const ServeConfig = z
     headers: ServeHeaders.optional(),
     /** PB-3 — the app API route (`ServeAppApi`): only a `dir` serve may name it. */
     appApi: ServeAppApi.optional(),
+    /** Managed declarations travel as the only property of a { vaultV1: params } envelope. */
+    vaultLease: z
+      .string()
+      .regex(/^v1\.[1-9]\d{3,4}\.[0-9a-f]{64}\.[0-9a-f]{64}$/)
+      .optional(),
     /** C3 provenance proof: when set, the serve is ONE route — the bare root `/` → the target with
      * `/<door>/<pathSecret>` as the TARGET's path, strip_prefix OFF — so the sidecar adds the secret
      * on forward, the caller dials the root knowing nothing, and the backend sees the secret on every
@@ -1114,6 +1119,11 @@ export type ServeEntry = z.infer<typeof ServeEntry>;
  * cannot change routes in place answers UNAVAILABLE `{service: "mesh", state: MESH_PUBLIC.STATE_UNSUPPORTED}`. */
 export const NativeMeshServeUpdateParams = z
   .object({
+    /** Managed declarations travel as the only property of a { vaultV1: params } envelope. */
+    vaultLease: z
+      .string()
+      .regex(/^v1\.[1-9]\d{3,4}\.[0-9a-f]{64}\.[0-9a-f]{64}$/)
+      .optional(),
     serveId: z.string().min(1),
     publicRoutes: z.array(PublicServeRoute).max(MESH_PUBLIC.ROUTES_MAX),
   })

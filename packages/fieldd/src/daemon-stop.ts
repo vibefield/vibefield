@@ -8,6 +8,7 @@ import type { Logger } from "@vibefield/logging";
 
 /** Every step of the daemon's stop, in the order it runs. */
 export const STOP_STEPS = [
+  "vault-routes",
   "shell-absence",
   "shell-lease",
   "product-record",

@@ -15,6 +15,7 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { createNoopLogger, type Logger } from "@vibefield/logging";
+import { HistoryCapacity, type ReserveHistory } from "./rosettad-capacity";
 
 // RosettadSupervisor (AR-0, thinking-ar-agent-plane §3/§9): fieldd owns ONE
 // rosettad generation per user root — the agent-history daemon that indexes
@@ -204,7 +205,7 @@ const GRANT_KEY_BYTES = 32;
 /** An older rosettad does not know RO-1's flags and says so before it binds
  * (`rosettad: unknown flag --token-file`, main.rs). Retrying cannot teach it. */
 const UNKNOWN_REQUIRED_FLAG =
-  /unknown flag (--(?:token-file|grant-key-file|allow-origin|scratch-root))\b/;
+  /unknown flag (--(?:token-file|grant-key-file|allow-origin|scratch-root|capacity-stdio-v1))\b/;
 
 /** DEBTS — rosetta's own words for a projection of another schema
  * (`StoreError::SchemaVersionMismatch`, store/src/lib.rs at the pin): the Debug
@@ -355,6 +356,8 @@ export interface RosettadSupervisorOptions {
   scratchRoot?: string | undefined;
   /** Throw if the original attachment can no longer be used. */
   checkStorage?: (() => void) | undefined;
+  /** Only the trusted parent can allocate capacity under this attachment. */
+  reserveHistory?: ReserveHistory | undefined;
   /** the wire version fieldd's client speaks (`@vibefield/rosetta-protocol`
    * PROTOCOL_VERSION); a daemon that announces another is the wrong binary. */
   expectedProtocolVersion: number;
@@ -875,8 +878,9 @@ export class RosettadSupervisor extends EventEmitter {
    * ever created here, including during a delayed retry after a drive removal. */
   private verifyStorage(): void {
     const { scratchRoot, checkStorage, dbPath, exportRoot } = this.opts;
-    if (scratchRoot === undefined && checkStorage === undefined) return;
-    if (scratchRoot === undefined || checkStorage === undefined) {
+    if (scratchRoot === undefined && checkStorage === undefined && !this.opts.reserveHistory)
+      return;
+    if (scratchRoot === undefined || checkStorage === undefined || !this.opts.reserveHistory) {
       throw new Error("History requires a verified storage attachment and scratch directory");
     }
     checkStorage();
@@ -924,7 +928,9 @@ export class RosettadSupervisor extends EventEmitter {
       "rebuild",
       "--db",
       this.opts.dbPath,
-      ...(this.opts.scratchRoot !== undefined ? ["--scratch-root", this.opts.scratchRoot] : []),
+      ...(this.opts.scratchRoot !== undefined
+        ? ["--scratch-root", this.opts.scratchRoot, "--capacity-stdio-v1"]
+        : []),
       ...(this.opts.home !== undefined ? ["--home", this.opts.home] : []),
       ...(this.opts.enrollFile !== undefined ? ["--enroll", this.opts.enrollFile] : []),
     ];
@@ -944,7 +950,7 @@ export class RosettadSupervisor extends EventEmitter {
       this.verifyStorage();
       proc = this.spawnProcess(this.opts.bin, args, {
         env: this.temporaryEnvironment(),
-        stdio: ["ignore", "pipe", "pipe"],
+        stdio: [this.opts.reserveHistory ? "pipe" : "ignore", "pipe", "pipe"],
         windowsHide: true,
       });
     } catch (error) {
@@ -957,11 +963,30 @@ export class RosettadSupervisor extends EventEmitter {
       expected: mismatch.expected,
       pid: proc.pid ?? null,
     });
+    let interrupted: string | undefined;
+    const capacity = this.opts.reserveHistory
+      ? new HistoryCapacity(
+          proc,
+          () => {
+            if (this.rebuildProc !== proc || this.stopped)
+              throw new Error("Stopped History rebuild");
+            this.verifyStorage();
+          },
+          this.opts.reserveHistory,
+          (detail) => {
+            if (this.stopped || this.rebuildProc !== proc || interrupted) return;
+            interrupted = detail;
+            failed(detail);
+            void this.putDownChild(proc).catch(() => failed("rosettad rebuild did not exit"));
+          },
+        )
+      : null;
     const tail: string[] = [];
     const refusals: string[] = [];
     let partial = "";
     proc.stdout?.setEncoding("utf8");
     proc.stdout?.on("data", (chunk: string) => {
+      capacity?.accept(chunk);
       for (const line of chunk.split("\n")) {
         if (line.trim().length > 0) {
           this.logger.debug("fieldd.rosettad.rebuild_stdout", "rosettad rebuild stdout", {
@@ -994,7 +1019,6 @@ export class RosettadSupervisor extends EventEmitter {
     });
     return new Promise((resolve) => {
       let done = false;
-      let interrupted: string | undefined;
       const storageTimer = this.watchStorage(() => {
         if (done || this.stopped) return;
         interrupted = "History storage became unavailable during rebuild";
@@ -1039,6 +1063,10 @@ export class RosettadSupervisor extends EventEmitter {
         partial = "";
         if (interrupted) {
           finish(false, interrupted);
+          return;
+        }
+        if (code === 0 && capacity && !capacity.confirmed()) {
+          finish(false, "rosettad rebuilt without a managed capacity handshake");
           return;
         }
         if (code === 0) {
@@ -1116,11 +1144,12 @@ export class RosettadSupervisor extends EventEmitter {
       generation.killTimer.unref?.();
     }, this.t.SHUTDOWN_TIMEOUT_MS);
     generation.killTimer.unref?.();
-    // Windows terminates the process immediately on SIGINT. EOF lets the
+    // Windows terminates on SIGINT. A managed drain command or legacy EOF lets the
     // daemon finish its commit and remove its own announcement. The same
     // deadline above still bounds an old or unresponsive child.
     if (this.stopOnEof && generation.proc.stdin) {
-      generation.proc.stdin.end();
+      if (this.opts.reserveHistory) generation.proc.stdin.write("stop\n");
+      else generation.proc.stdin.end();
     } else {
       this.signal(generation, "SIGINT");
     }
@@ -1270,7 +1299,9 @@ export class RosettadSupervisor extends EventEmitter {
       "serve",
       "--db",
       this.opts.dbPath,
-      ...(this.opts.scratchRoot !== undefined ? ["--scratch-root", this.opts.scratchRoot] : []),
+      ...(this.opts.scratchRoot !== undefined
+        ? ["--scratch-root", this.opts.scratchRoot, "--capacity-stdio-v1"]
+        : []),
       "--addr",
       "127.0.0.1:0",
       "--json",
@@ -1313,7 +1344,7 @@ export class RosettadSupervisor extends EventEmitter {
         env: this.stopOnEof
           ? { ...this.temporaryEnvironment(), ROSETTAD_STOP_ON_STDIN_EOF: "1" }
           : this.temporaryEnvironment(),
-        stdio: [this.stopOnEof ? "pipe" : "ignore", "pipe", "pipe"],
+        stdio: [this.stopOnEof || this.opts.reserveHistory ? "pipe" : "ignore", "pipe", "pipe"],
         // WIN-3 — a background daemon never flashes a console window.
         windowsHide: true,
       });
@@ -1487,8 +1518,21 @@ export class RosettadSupervisor extends EventEmitter {
       this.scheduleRetry(generation);
     };
 
+    const capacity = this.opts.reserveHistory
+      ? new HistoryCapacity(
+          proc,
+          () => {
+            if (this.current !== generation || generation.exited)
+              throw new Error("Expired History generation");
+            this.verifyStorage();
+          },
+          this.opts.reserveHistory,
+          (detail) => fail(detail, true),
+        )
+      : null;
     proc.stdout?.setEncoding("utf8");
     proc.stdout?.on("data", (chunk: string) => {
+      if (this.current === generation) capacity?.accept(chunk);
       if (this.current !== generation || generation.settled || generation.terminating) {
         // after the ready line stdout is the daemon's own evidence, not protocol
         for (const line of chunk.split("\n")) {
@@ -1519,6 +1563,7 @@ export class RosettadSupervisor extends EventEmitter {
                 origin?: unknown;
                 protocol_version?: unknown;
                 capture_scratch?: unknown;
+                vault_capacity?: unknown;
                 announce?: unknown;
                 auth?: unknown;
               })
@@ -1538,6 +1583,10 @@ export class RosettadSupervisor extends EventEmitter {
             `rosettad speaks protocol ${String(ready.protocol_version)} but this fieldd expects ${this.opts.expectedProtocolVersion} — rebuild the sibling (pnpm siblings:build)`,
             true,
           );
+          return;
+        }
+        if (capacity && (!capacity.confirmed() || ready.vault_capacity !== 1)) {
+          fail("rosettad did not confirm managed History capacity (vault_capacity: 1)", true);
           return;
         }
         if (this.opts.scratchRoot !== undefined && ready.capture_scratch !== 1) {

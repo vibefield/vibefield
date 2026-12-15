@@ -21,6 +21,7 @@ import {
 import { connect as connectTcp } from "node:net";
 import { basename, dirname, join, resolve } from "node:path";
 import { connect as connectTls } from "node:tls";
+import { isDeepStrictEqual } from "node:util";
 import {
   ARTIFACT_INTENT_FILE,
   ARTIFACT_LIMITS,
@@ -315,6 +316,10 @@ export function artifactServeId(
 
 export class ArtifactService {
   readonly #bridge: ArtifactServeBridge;
+  // A retained entry reserves its port and audience. Only PublishService's
+  // verified registry + owner check can authorize a directory this boot.
+  readonly #pendingPublications = new Set<string>();
+  readonly #managed: ArtifactServiceOptions["managedReleases"];
   readonly #catalog: ArtifactCatalogBridge | undefined;
   readonly #logger: Logger;
   readonly #now: () => number;
@@ -421,6 +426,7 @@ export class ArtifactService {
     this.#legacyPath = join(this.#registryDir, `${STORES.ARTIFACTS}.json`);
     this.#catalogCachePath = join(this.#registryDir, CATALOG_CACHE_FILE);
     this.#previewRoot = join(opts.dataDir, ...LAYOUT.ARTIFACT_PREVIEWS_DIR);
+    this.#managed = opts.managedReleases;
     this.#load(opts.managedReleases);
     this.#loadCatalogCache();
   }
@@ -615,6 +621,7 @@ export class ArtifactService {
    * The Live doors refuse to change such an app's source (`publishedAppRefusal`). */
   publishKept(params: KeptArtifactParams): Promise<ArtifactStatus> {
     const kept = this.#enqueue(async () => {
+      this.#managed?.check();
       const headers = ServeHeaders.safeParse([...params.headers]);
       if (!headers.success)
         throw new RpcCallError(
@@ -648,6 +655,15 @@ export class ArtifactService {
         true,
         true,
       );
+      if (
+        this.#managed &&
+        (source.kind !== "folder" ||
+          source.path !== params.folder ||
+          dirname(source.path) !== join(this.#managed.releases, params.artifactId) ||
+          !/^[a-f0-9]{64}$/.test(basename(source.path)) ||
+          Boolean(this.#managed.repository) !== Boolean(params.staticIndexSha256))
+      )
+        throw new RpcCallError("PRECONDITION_FAILED", "Invalid managed release", false);
       const allow =
         existing !== undefined && existing.desired === "published"
           ? existing.allow
@@ -677,14 +693,18 @@ export class ArtifactService {
           published: params.published,
           ...(existing?.public === true ? { public: true } : {}),
         });
-        if (existing !== undefined) this.#retireChangedConfig(existing, next);
+        if (existing !== undefined && !this.#pendingPublications.has(existing.artifactId))
+          this.#retireChangedConfig(existing, next);
         const entries = new Map(this.#entries);
         entries.set(next.artifactId, next);
+        this.#managed?.check();
         this.#commit(entries);
+        this.#pendingPublications.delete(next.artifactId);
       } finally {
         this.#claimedPorts.delete(listenPort);
       }
       const moved =
+        this.#managed !== undefined ||
         existing === undefined ||
         existing.source.kind !== "folder" ||
         existing.source.path !== source.path;
@@ -729,7 +749,23 @@ export class ArtifactService {
   /** PB-1 — a published app's intent as this desktop holds it (its kept folder, its facts), or undefined. */
   keptIntent(artifactId: string): LocalArtifactIntent | undefined {
     const entry = this.#entries.get(artifactId);
-    return entry?.published !== undefined && entry.desired === "published" ? entry : undefined;
+    return entry?.published !== undefined &&
+      entry.desired === "published" &&
+      !this.#pendingPublications.has(artifactId)
+      ? entry
+      : undefined;
+  }
+
+  /** A lease binds the audience, preview root and process-local data door
+   * just as tightly as the publication's version and immutable path. */
+  allowsPublication(artifactId: string, spec: ServeSpec): boolean {
+    const intent = this.keptIntent(artifactId);
+    return (
+      !!intent &&
+      !this.#disposed &&
+      !intent.retiringServeIds.length &&
+      isDeepStrictEqual(this.#serveSpec(intent), spec)
+    );
   }
 
   refreshPreview(artifactId: string): Promise<ArtifactRefreshPreviewResult> {
@@ -908,6 +944,7 @@ export class ArtifactService {
 
   statuses(): ArtifactStatus[] {
     return [...this.#entries.values()]
+      .filter((entry) => !this.#pendingPublications.has(entry.artifactId))
       .map((entry) => this.#statusFor(entry))
       .sort((a, b) => b.updatedAt - a.updatedAt || a.title.localeCompare(b.title));
   }
@@ -1204,7 +1241,10 @@ export class ArtifactService {
   async #retireStranded(): Promise<void> {
     if (this.#strandedSwept) return;
     const published = [...this.#entries.values()].filter(
-      (entry) => entry.published !== undefined && entry.desired === "published",
+      (entry) =>
+        entry.published !== undefined &&
+        entry.desired === "published" &&
+        !this.#pendingPublications.has(entry.artifactId),
     );
     if (published.length === 0) {
       this.#strandedSwept = true;
@@ -1307,7 +1347,12 @@ export class ArtifactService {
 
     const eligible: LocalArtifactIntent[] = [];
     for (const entry of this.#entries.values()) {
-      if (entry.desired !== "published" || entry.retiringServeIds.length > 0) continue;
+      if (
+        this.#pendingPublications.has(entry.artifactId) ||
+        entry.desired !== "published" ||
+        entry.retiringServeIds.length > 0
+      )
+        continue;
       try {
         this.#ensurePreviewDir(this.#previewDir(entry.artifactId));
         this.#previewErrors.delete(entry.artifactId);
@@ -1340,7 +1385,12 @@ export class ArtifactService {
     );
     let entries: Map<string, LocalArtifactIntent> | null = null;
     for (const entry of this.#entries.values()) {
-      if (entry.desired !== "published" || entry.retiringServeIds.length > 0) continue;
+      if (
+        this.#pendingPublications.has(entry.artifactId) ||
+        entry.desired !== "published" ||
+        entry.retiringServeIds.length > 0
+      )
+        continue;
       const id = this.#serveIdOf(entry);
       const url = states.get(id)?.url;
       if (
@@ -1359,7 +1409,12 @@ export class ArtifactService {
   // ---- source health -----------------------------------------------------
 
   async #probeOne(entry: LocalArtifactIntent): Promise<void> {
-    if (entry.desired === "absent" || this.#disposed) return;
+    if (
+      this.#pendingPublications.has(entry.artifactId) ||
+      entry.desired === "absent" ||
+      this.#disposed
+    )
+      return;
     let ready = false;
     try {
       ready = await this.#probe(entry.source);
@@ -1885,32 +1940,21 @@ export class ArtifactService {
           const parsed = LocalArtifactIntent.safeParse(raw);
           if (parsed.success) {
             try {
-              let source = parsed.data.source;
-              if (managedReleases && parsed.data.published) {
-                if (
-                  source.kind !== "folder" ||
-                  Boolean(managedReleases.repository) !== Boolean(source.staticIndexSha256) ||
-                  !/^[a-f0-9]{64}$/.test(basename(source.path)) ||
-                  basename(dirname(source.path)) !== parsed.data.artifactId
-                )
-                  throw new Error("Invalid retained publication path");
-                source = {
-                  ...source,
-                  path: join(
-                    managedReleases.releases,
-                    parsed.data.artifactId,
-                    basename(source.path),
-                  ),
-                };
-              }
+              const source = parsed.data.source;
+              const pending = managedReleases && parsed.data.published !== undefined;
+              if (pending && source.kind !== "folder")
+                throw new Error("Invalid retained publication");
               const normalized = LocalArtifactIntent.parse({
                 ...parsed.data,
-                source: normalizeSource(source, false, parsed.data.published !== undefined),
+                source: pending
+                  ? source
+                  : normalizeSource(source, false, parsed.data.published !== undefined),
                 allow: canonicalAllow(parsed.data.allow),
               });
               if (this.#entries.has(normalized.artifactId)) {
                 throw new Error("duplicate artifact id");
               }
+              if (pending) this.#pendingPublications.add(normalized.artifactId);
               this.#entries.set(normalized.artifactId, normalized);
               this.#probes.set(normalized.artifactId, "pending");
             } catch (error) {

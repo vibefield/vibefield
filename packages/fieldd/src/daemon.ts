@@ -541,6 +541,7 @@ import { TRANSCRIPT_SERVE_ID, TranscriptServeDriver } from "./transcripts/serve"
 import { TranscriptHostSupervisor, type TranscriptHostTimings } from "./transcripts/supervisor";
 import { SparkTranscriptTickets } from "./transcripts/tickets";
 import { userMe } from "./user-me";
+import { routeAuthority } from "./vault/route-lease";
 import { VitalsIncidents } from "./vitals-incidents";
 import { VitalsProfiler } from "./vitals-profile";
 import { type VitalsNamedProcess, VitalsService } from "./vitals-service";
@@ -1396,6 +1397,7 @@ export async function bootstrap(
             ? {
                 scratchRoot: config.storage.history.scratchRoot,
                 checkStorage: config.storage.history.checkStorage,
+                reserveHistory: config.storage.history.reserveHistory,
               }
             : {}),
           // fieldd's PRIVATE announce dir (EL7 — never rosetta's shared one);
@@ -1468,6 +1470,7 @@ export async function bootstrap(
   // client exists (below): another desktop's daemon is answered the tailnet
   // set of the index serve as it stands.
   let meshForTickets: MeshClient | null = null;
+  let vaultRoutes: Awaited<ReturnType<typeof routeAuthority>> | undefined;
   const indexTickets = new IndexTicketMinter({
     enabled: config.indexDirectPlane !== false,
     supervisor: rosettad,
@@ -1895,7 +1898,18 @@ export async function bootstrap(
     });
     diagnostics = diagnosticsService;
     await diagnosticsService.start();
-    const mesh = new MeshClient(native);
+    if (config.storage) {
+      const storage = config.storage;
+      vaultRoutes = await routeAuthority(
+        () => {
+          storage.publications.check();
+          storage.history.checkStorage();
+        },
+        (token) => meshForTickets?.authorizesVaultLease(token) ?? false,
+      );
+    }
+    const mesh = new MeshClient(native, config.storage?.publications.check, vaultRoutes?.issue);
+    if (config.storage) await mesh.prepareVaultRoutes();
     meshForTickets = mesh; // DS-7 — the index minter's serve view
     // WG-D4 — while the floor was held unresponsive its doors were refused, a
     // reconcile's among them: when it answers again, what they would have
@@ -10200,6 +10214,13 @@ export async function bootstrap(
       logger,
     });
     publishRef = publish;
+    if (config.storage)
+      mesh.setVaultPolicy(
+        (spec) =>
+          (spec.target.kind !== "public" ||
+            !!sharesRef?.permitsPublicRoutes(spec.publicRoutes ?? [])) &&
+          publish.allowsVaultRoute(spec, madeAppsRef),
+      );
     // PB-2 — the shares and the one public door (share-service.ts): a person's press from a window or the phone, never an
     // agent's. The records live in the published apps' file; the door rides the daemon's desired serves and changes its
     // routes in place.
@@ -10427,6 +10448,7 @@ export async function bootstrap(
       if (fatalReason) return;
       fatalReason = "superseded: another fieldd took over this device's native plane";
       supersessionReported = true;
+      vaultRoutes?.close();
       logger.fatal(
         "fieldd.lifecycle.superseded",
         "fieldd was superseded by another native-plane owner",
@@ -11668,6 +11690,19 @@ export async function bootstrap(
           // longer skips the rest of the teardown; the stop rejects at its END, with the first
           // failure.
           const steps: Array<readonly [StopStep, () => unknown]> = [
+            [
+              "vault-routes",
+              async () => {
+                if (!vaultRoutes) return;
+                // Stop issuing proofs and close the data API before draining
+                // writers. A disconnected native plane cannot renew its leases.
+                vaultRoutes.close();
+                await Promise.all([
+                  appData.door.close(),
+                  native.superseded ? Promise.resolve() : mesh.suspendVaultRoutes(),
+                ]);
+              },
+            ],
             // AL-5 — a stopping pair watches for nothing
             ["shell-absence", () => shellAbsenceRef?.dispose()],
             // AL-7 — the sockets this stop closes are no shell leaving, and a record already
@@ -11959,6 +11994,9 @@ export async function bootstrap(
       },
     };
   } catch (e) {
+    vaultRoutes?.close();
+    if (vaultRoutes && !native.superseded)
+      await meshForTickets?.suspendVaultRoutes().catch(() => {});
     detachHealthSources?.();
     diagnostics?.dispose();
     vitals?.dispose();

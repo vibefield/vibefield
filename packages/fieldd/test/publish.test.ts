@@ -18,7 +18,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   APP_PUBLISH,
+  ARTIFACT_INTENT_FILE,
   LAYOUT,
+  PUBLIC_SHARE,
   PUBLISHED_APP_REGISTRY_FILE,
   type ServeAppApi,
 } from "@vibefield/contracts";
@@ -753,6 +755,81 @@ describe("PB-1 — a published app names the session that published it", () => {
   });
 });
 
+it("withholds all managed paths until a registry-backed release verifies and revokes on changed authority", async () => {
+  const { Vault } = await import("../src/vault/storage");
+  const { initializeStorage, storageFor } = await import("../src/vault/adapters");
+  const root = realpathSync(tempRoot());
+  const dataDir = join(root, "profile");
+  mkdirSync(dataDir);
+  await initializeStorage(dataDir, join(root, "vault"));
+  const vault = Vault.attach(dataDir)!;
+  try {
+    const storage = storageFor(vault).publications;
+    const options = { dataDir, storage, linked: true };
+    const w = world(options);
+    const project = write(join(root, "src"), { "index.html": INDEX });
+    const { id } = await w.publish.publish({ folder: project, caller: agent() });
+    const spec = w.bridge.desired[0]!;
+    const folder = w.publish.served(id)!;
+    expect(w.publish.allowsVaultRoute(spec)).toBe(true);
+    expect(w.publish.allowsVaultRoute({ ...spec, allow: [] })).toBe(false);
+    const key = "a".repeat(26);
+    w.publish.setShares([{ key, target: { kind: "app", artifactId: id }, openedAt: 1 }]);
+    const route = {
+      dir: folder.folder,
+      headers: [...folder.headers],
+      prefix: PUBLIC_SHARE.PATH_PREFIX + key,
+    };
+    const door: ServeSpec = {
+      serveId: PUBLIC_SHARE.SERVE_ID,
+      name: PUBLIC_SHARE.SERVE_NAME,
+      target: { kind: "public" },
+      publicRoutes: [route],
+    };
+    expect(w.publish.allowsVaultRoute(door)).toBe(true);
+    options.linked = false;
+    expect(w.publish.allowsVaultRoute(door)).toBe(false);
+    expect(w.publish.allowsVaultRoute(spec)).toBe(false);
+    options.linked = true;
+    expect(
+      w.publish.allowsVaultRoute({
+        ...door,
+        appApi: { targetPort: 1234, pathSecret: "s".repeat(24) },
+      }),
+    ).toBe(false);
+    expect(
+      w.publish.allowsVaultRoute({ ...door, publicRoutes: [{ ...route, dir: project }] }),
+    ).toBe(false);
+    w.publish.setShares([]);
+    expect(w.publish.allowsVaultRoute(door)).toBe(false);
+    const registry = join(dataDir, ...LAYOUT.REGISTRIES_DIR, PUBLISHED_APP_REGISTRY_FILE);
+    const intents = join(dataDir, ...LAYOUT.REGISTRIES_DIR, ARTIFACT_INTENT_FILE);
+    const state = JSON.parse(readFileSync(intents, "utf8"));
+    state.artifacts[0].source.path = join(root, "outside", id, folder.folder.split(/[\\/]/).pop()!);
+    writeFileSync(intents, JSON.stringify(state));
+    const bad = world({ dataDir, storage });
+    await bad.artifacts.start();
+    expect(bad.bridge.desired).toEqual([]);
+    writeFileSync(join(folder.folder, "index.html"), "different bytes");
+    await bad.publish.start();
+    expect(bad.bridge.desired).toEqual([]);
+    expect(bad.artifacts.keptIntent(id)).toBeUndefined();
+    expect(bad.publish.served(id)).toBeUndefined();
+    expect(bad.publish.servedApp(id)).toBeUndefined();
+    expect(bad.publish.allowsVaultRoute(spec)).toBe(false);
+    writeFileSync(registry, "{}");
+    expect(w.publish.allowsVaultRoute(spec)).toBe(false);
+    expect(w.publish.servedApp(id)).toBeUndefined();
+    expect(() => world({ dataDir, storage })).toThrow("publication registry");
+    rmSync(registry);
+    expect(() => world({ dataDir, storage })).toThrow("publication registry");
+    await bad.artifacts.dispose();
+    await w.artifacts.dispose();
+  } finally {
+    vault.close();
+  }
+});
+
 it.skipIf(!process.env["VF_MILLE_BINDING"])(
   "holds indexed apps across publish, rollback and offline relocation",
   async () => {
@@ -810,6 +887,11 @@ it.skipIf(!process.env["VF_MILLE_BINDING"])(
     await vault.moveOffline(join(root, "moved"));
     const moved = Vault.attach(dataDir)!;
     const reloaded = world({ dataDir, storage: storageFor(moved).publications });
+    expect(reloaded.publish.served(id)).toBeUndefined();
+    expect(reloaded.artifacts.keptIntent(id)).toBeUndefined();
+    await reloaded.artifacts.start();
+    expect(reloaded.bridge.desired).toEqual([]);
+    await reloaded.publish.start();
     expect(reloaded.publish.served(id)?.folder.startsWith(moved.root)).toBe(true);
     expect(reloaded.artifacts.keptIntent(id)?.source).toMatchObject({
       kind: "folder",

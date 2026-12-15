@@ -3,10 +3,14 @@ import { join } from "node:path";
 import { provisioningMarker, withProvisioningLock } from "./maintenance";
 import { Vault } from "./storage";
 
-function admit(session: ReturnType<Vault["session"]>, peak: number) {
+function admit(
+  session: ReturnType<Vault["session"]>,
+  peak: number,
+  priority: "foreground" | "background" = "foreground",
+) {
   const lease = session.acquire("data", "write");
   try {
-    const grant = lease.reserve({ peak });
+    const grant = lease.reserve({ peak, priority });
     return () => {
       try {
         grant.settle();
@@ -26,6 +30,7 @@ function admit(session: ReturnType<Vault["session"]>, peak: number) {
 export function storageFor(vault: Vault) {
   const history = vault.dataset("history", "local");
   const publications = vault.dataset("publications", "local");
+  const historySession = vault.session("history", "local");
   const publishSession = vault.session("publications", "local");
   const releases = join(publications.data, "releases");
   const sourceRoot = join(history.work, "export");
@@ -63,6 +68,7 @@ export function storageFor(vault: Vault) {
       dbPath: join(history.data, "rosetta.db"),
       scratchRoot,
       checkStorage: checkHistory,
+      reserveHistory: (peak: number) => admit(historySession, peak, "background"),
       roots: { sourceRoot, servedRoot },
     },
     appData: (account: string) => {
@@ -142,4 +148,32 @@ export function attachStorage(profile: string) {
     vault.close();
     throw error;
   }
+}
+
+/** A bounded probe covers an idle desktop. Hot-path checks remain mandatory
+ * because a worker may discover a change between probes. */
+export function watchAttachment(
+  attachment: NonNullable<ReturnType<typeof attachStorage>>,
+  lost: () => void,
+) {
+  let stopped = false;
+  const timer = setInterval(() => {
+    if (stopped) return;
+    const { vault, storage } = attachment;
+    try {
+      vault.probe(() => {
+        storage.history.checkStorage();
+        storage.publications.check();
+      });
+    } catch {
+      stop();
+      lost();
+    }
+  }, 1000);
+  timer.unref();
+  function stop() {
+    stopped = true;
+    clearInterval(timer);
+  }
+  return stop;
 }

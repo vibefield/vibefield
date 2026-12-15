@@ -188,6 +188,9 @@ export class ShareService {
   #chain: Promise<void> = Promise.resolve();
   /** the door is in the desired set (this process declared it) */
   #declared = false;
+  /** A last close can persist before a native refusal. Retry the removal
+   * before reporting "stopped", including on a repeated close. */
+  readonly #stopping = new Map<string, string>();
   /** when this process saw the door it opened answer active: the start of its first reach */
   #openedAt: number | undefined;
   /** the door was already active when this process first saw it (adopted across a restart): no first reach */
@@ -235,6 +238,8 @@ export class ShareService {
       return this.#unavailable(target, PUBLIC_SHARE.REASON_NO_FILE);
     const id = shareTargetKey(target);
     const records = this.#opts.store.shares();
+    if (this.#stopping.has(id))
+      throw new RpcCallError("UNAVAILABLE", "Retry Stop Sharing before opening another link", true);
     if (!records.some((record) => shareTargetKey(record.target) === id)) {
       if (records.length >= PUBLIC_SHARE.SHARES)
         throw new RpcCallError(
@@ -258,11 +263,36 @@ export class ShareService {
     const id = shareTargetKey(target);
     const records = this.#opts.store.shares();
     const kept = records.filter((record) => shareTargetKey(record.target) !== id);
-    if (kept.length !== records.length) {
-      this.#opts.store.setShares(kept);
-      await this.sync();
+    const previous = records.find((record) => shareTargetKey(record.target) === id);
+    if (previous) {
+      // Stop granting access synchronously, even if the registry volume is
+      // full. A failed write must never be reported as a durable Stop.
+      this.#stopping.set(id, PUBLIC_SHARE.PATH_PREFIX + previous.key);
+      try {
+        this.#opts.store.setShares(kept);
+      } catch {
+        await this.sync();
+        throw new RpcCallError(
+          "UNAVAILABLE",
+          "Could not save Stop Sharing. Retry before restarting or the link may reopen.",
+          true,
+        );
+      }
+    }
+    if (this.#stopping.has(id)) {
+      await this.sync(true);
+      this.#stopping.delete(id);
     }
     return { target, state: "stopped", ...this.#device() };
+  }
+
+  /** A native table may outlive its owner or a failed update. A pending
+   * Stop denies that table even if the old record remains on disk. */
+  permitsPublicRoutes(routes: readonly PublicServeRoute[]) {
+    if (this.#disposed) return false;
+    if (!this.#stopping.size) return true;
+    const pending = new Set(this.#stopping.values());
+    return routes.every((route) => !pending.has(route.prefix));
   }
 
   /** A share's state as this desktop holds it. */
@@ -303,11 +333,14 @@ export class ShareService {
   }
 
   /** One pass: the records held to what still exists, the door declared or closed, its table replaced, the marks set.
-   * Serialized; never rejects (a failed step is the door's state, said by every share). */
-  sync(): Promise<void> {
-    const run = this.#chain.then(() => this.#pass());
+   * Background repairs update share state. A user's Stop must confirm the
+   * replacement or removal, or explicitly report a retryable failure. */
+  sync(confirmStop = false): Promise<void> {
+    const run = this.#chain.then(() => this.#pass(confirmStop));
     this.#chain = run.catch(() => undefined);
     return run.catch((error: unknown) => {
+      if (confirmStop)
+        throw new RpcCallError("UNAVAILABLE", "Could not confirm removal of the shared link", true);
       this.#log.warn(
         "fieldd.share.sync_failed",
         "The public door could not be brought up to date",
@@ -318,28 +351,32 @@ export class ShareService {
     });
   }
 
-  async #pass(): Promise<void> {
-    if (this.#disposed) return;
+  async #pass(confirmStop: boolean): Promise<void> {
+    if (this.#disposed) {
+      if (confirmStop) throw new Error("Public door stopped");
+      return;
+    }
     const door = this.#opts.door;
     // a share of an app this desktop no longer publishes goes with it
     const records = this.#opts.store.shares();
-    const live = records.filter(
+    const retained = records.filter(
       (record) =>
         record.target.kind !== "app" || this.#opts.targets.hasApp(record.target.artifactId),
     );
-    if (live.length !== records.length) this.#opts.store.setShares(live);
+    if (retained.length !== records.length) this.#opts.store.setShares(retained);
+    const live = retained.filter(({ target }) => !this.#stopping.has(shareTargetKey(target)));
 
     await this.#mark(live);
     if (live.length === 0 || !this.#opts.linked()) {
       this.#offFunnel?.();
       this.#offFunnel = null;
       this.#problem = undefined;
-      if (this.#declared) {
-        this.#declared = false;
+      if (this.#declared || (confirmStop && (await door.present()))) {
         this.#openedAt = undefined;
         this.#adopted = false;
         await door.declare(null);
         await door.remove();
+        this.#declared = false;
       } else if (!this.#swept && (await door.present().catch(() => false))) {
         // a door the floor kept with no share behind it (fieldd stopped between the last Stop and the close): closed
         await door.remove().catch(() => undefined);
@@ -380,6 +417,8 @@ export class ShareService {
         (error instanceof RpcCallError && error.kind === "NOT_FOUND"
           ? undefined
           : problemOfRefusal(error));
+      if (confirmStop && !(error instanceof RpcCallError && error.kind === "NOT_FOUND"))
+        throw error;
     }
     this.#emit();
   }
@@ -473,6 +512,8 @@ export class ShareService {
 
   #viewOf(record: ShareRecord): ShareView {
     const target = record.target;
+    if (this.#stopping.has(shareTargetKey(target)))
+      return this.#unavailable(target, PUBLIC_SHARE.REASON_FAILED, record.openedAt);
     if (!this.#opts.linked())
       return this.#unavailable(target, PUBLIC_SHARE.REASON_NOT_LINKED, record.openedAt);
     if (this.#folderOf(target) === undefined)

@@ -57,6 +57,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import {
   ARTIFACT_LIMITS,
   type ArtifactOpenResult,
@@ -674,6 +675,37 @@ export class MadeAppService {
     const port = this.#registry.previewsListenPort;
     if (this.#previewsDeclared === undefined || port === undefined) return undefined;
     return this.#liveUrl(this.#previewsDeclared, port);
+  }
+
+  /** A native renewal must still match the exact capture, policy and linked
+   * login. A historic serve id alone never authorizes a retained view. */
+  allowsVaultRoute(spec: ServeSpec): boolean {
+    const login = this.#linkedLogin();
+    if (!this.#historyStorage || this.#disposed || login === null || !spec.serveId) return false;
+    this.#historyStorage.checkStorage();
+    if (spec.serveId === this.#previewsDeclared) {
+      const listenPort = this.#registry.previewsListenPort;
+      return (
+        listenPort !== undefined &&
+        realpathSync(this.#madePreviewsRoot) === this.#madePreviewsRoot &&
+        isDeepStrictEqual(
+          spec,
+          previewsSpec({ listenPort, allow: [serveAllowGlob(login)], dir: this.#madePreviewsRoot }),
+        )
+      );
+    }
+    if (!spec.name.startsWith(MADE_APP_SERVE_NAME_PREFIX)) return false;
+    const id = spec.name.slice(MADE_APP_SERVE_NAME_PREFIX.length);
+    const record = this.#registry.apps.get(id);
+    if (
+      !record ||
+      this.#declared.get(id) !== spec.serveId ||
+      record.retiringServeIds.length ||
+      (record.state !== "open" && spec.serveId !== this.#transient?.serveId)
+    )
+      return false;
+    const input = this.#appInput(record, login);
+    return !!input && isDeepStrictEqual(spec, appSpec(input));
   }
 
   /** PB-2 (PB-D5 (a)) — a page's held file for a public share (share-service.ts): the folder this desktop built for the

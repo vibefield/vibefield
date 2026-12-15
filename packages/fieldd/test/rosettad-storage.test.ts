@@ -16,6 +16,8 @@ afterEach(async () => {
 type Mode =
   | "ok"
   | "no-ack"
+  | "no-capacity"
+  | "no-grant"
   | "unsupported"
   | "mismatch"
   | "detach"
@@ -43,12 +45,14 @@ function fixture(mode: Mode = "ok", managed = true) {
     const first = launches.length === 1;
     const stdout = new PassThrough();
     const stderr = new PassThrough();
+    const stdin = new PassThrough();
     const child = Object.assign(new EventEmitter(), {
       pid: 7654,
       exitCode: null as number | null,
       signalCode: null,
       stdout,
       stderr,
+      stdin,
       kill: () => {
         signals++;
         if (mode === "stuck" || mode === "stuck-rebuild") {
@@ -67,9 +71,15 @@ function fixture(mode: Mode = "ok", managed = true) {
       child.emit("exit", code, null);
       child.emit("close", code, null);
     }
+    stdin.on("finish", () => child.kill());
+    stdin.on("data", (chunk) => {
+      if (chunk.toString() === "stop\n") child.kill();
+    });
     releaseChild = () => exit(0);
     setImmediate(() => {
       if (mode === "startup") return;
+      if (managed && mode !== "unsupported" && mode !== "no-grant")
+        stdout.write("@vf-capacity/1 1 67108864\n");
       if (args[0] === "rebuild") {
         if (mode === "rebuilding" || mode === "stuck-rebuild") return;
         return exit(0);
@@ -92,6 +102,7 @@ function fixture(mode: Mode = "ok", managed = true) {
         protocol_version: PROTOCOL_VERSION,
         origin: "http://127.0.0.1:11211",
         auth: { bearer: true, grants: true },
+        ...(mode === "no-capacity" ? {} : { vault_capacity: 1 }),
         ...(mode === "no-ack" ? {} : { capture_scratch: 1 }),
       };
       stdout.write(`${JSON.stringify(ready)}\n`);
@@ -104,6 +115,7 @@ function fixture(mode: Mode = "ok", managed = true) {
     ...(managed
       ? {
           scratchRoot,
+          reserveHistory: () => () => {},
           checkStorage: () => {
             if (!attached) throw new Error("attachment lost");
           },
@@ -202,6 +214,7 @@ describe("managed History child storage", () => {
     expect(launches.map(({ args }) => args[0])).toEqual(["serve", "rebuild", "serve"]);
     for (const { args, env } of launches) {
       expect(args).toContain("--scratch-root");
+      expect(args).toContain("--capacity-stdio-v1");
       expect(args[args.indexOf("--scratch-root") + 1]).toBe(scratchRoot);
       expect(env).toMatchObject({
         TMPDIR: scratchRoot,
@@ -213,20 +226,24 @@ describe("managed History child storage", () => {
     }
   });
 
-  it.each(["no-ack", "unsupported", "detach", "detach-before-rebuild"] as const)(
-    "fails closed without credentials or a retry on %s",
-    async (mode) => {
-      const { supervisor, launches, tokenFile, grantKeyFile } = fixture(mode);
-      expect(await supervisor.start()).toBeNull();
-      await vi.waitFor(() => expect(supervisor.state().phase).toBe("failed"), { timeout: 10_000 });
-      expect(supervisor.state().origin).toBeNull();
-      expect(supervisor.credentials()).toBeNull();
-      await supervisor.stop();
-      expect(launches).toHaveLength(1);
-      expect(existsSync(tokenFile)).toBe(false);
-      expect(existsSync(grantKeyFile)).toBe(false);
-    },
-  );
+  it.each([
+    "no-ack",
+    "no-capacity",
+    "no-grant",
+    "unsupported",
+    "detach",
+    "detach-before-rebuild",
+  ] as const)("fails closed without credentials or a retry on %s", async (mode) => {
+    const { supervisor, launches, tokenFile, grantKeyFile } = fixture(mode);
+    expect(await supervisor.start()).toBeNull();
+    await vi.waitFor(() => expect(supervisor.state().phase).toBe("failed"), { timeout: 10_000 });
+    expect(supervisor.state().origin).toBeNull();
+    expect(supervisor.credentials()).toBeNull();
+    await supervisor.stop();
+    expect(launches).toHaveLength(1);
+    expect(existsSync(tokenFile)).toBe(false);
+    expect(existsSync(grantKeyFile)).toBe(false);
+  });
 
   it.each(["data", "scratchRoot"] as const)("never recreates a missing managed %s", async (key) => {
     const rig = fixture();
@@ -283,12 +300,19 @@ it.skipIf(!managedBin)(
       }),
     );
     let attached = true;
+    let heldBytes = 0;
     const supervisor = new RosettadSupervisor({
       bin: managedBin as string,
       home,
       dbPath: join(data, "rosetta.db"),
       scratchRoot,
       exportRoot,
+      reserveHistory(peak) {
+        heldBytes += peak;
+        return () => {
+          heldBytes -= peak;
+        };
+      },
       checkStorage() {
         if (!attached) throw new Error("attachment lost");
       },
@@ -304,6 +328,7 @@ it.skipIf(!managedBin)(
       rmSync(root, { recursive: true, force: true });
     });
     const origin = await supervisor.start();
+    expect(heldBytes).toBeGreaterThanOrEqual(64 * 1024 * 1024);
     expect(origin ?? "", supervisor.state().detail ?? "").toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
     const response = await fetch(`${origin}/api/stores`, {
       headers: { authorization: supervisor.credentials()?.authorization ?? "" },
@@ -322,6 +347,7 @@ it.skipIf(!managedBin)(
     expect(existsSync(join(profile, "rosetta.db.stores"))).toBe(false);
     attached = false;
     expect(await supervisor.requestRestart()).toBeNull();
+    expect(heldBytes).toBe(0);
     expect(supervisor.state().phase).toBe("failed");
     expect(supervisor.credentials()).toBeNull();
   },
