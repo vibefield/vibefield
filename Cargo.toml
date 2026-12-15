@@ -252,7 +252,9 @@ opt-level = 3
 # declares exact; the Swift plane has no serve engine. The Go licence record
 # (apps/desktop/packaging/notices/go-modules.json) rides this event: it names sidecar 0.7.31, and its
 # modules and texts are what they were (the five sidecars embed the modules 0.7.30's did).
-truffle-core = "=0.7.31"
+# Vault lease and indexed serving require the crate and all five desktop sidecars
+# at the same release (truffle-v0.8.0, eb7f4bd4a). Ghosttea pins Swift separately.
+truffle-core = "=0.8.0"
 # NF-0 (native-floor spec NF-D1): ghosttea graduated to crates.io the same way,
 # 2026-07-29 — exact pin, upgrades are deliberate events. NF-7 (2026-08-01) bumped
 # 0.6.0 → 0.7.0 for the G7/G8/G9 petition landings (shutdown drain, silent serve,

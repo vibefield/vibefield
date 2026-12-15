@@ -101,20 +101,20 @@ importers:
         version: 1.0.0-alpha.6
     optionalDependencies:
       '@vibecook/truffle-sidecar-darwin-arm64':
-        specifier: 0.7.31
-        version: 0.7.31
+        specifier: 0.8.0
+        version: 0.8.0
       '@vibecook/truffle-sidecar-darwin-x64':
-        specifier: 0.7.31
-        version: 0.7.31
+        specifier: 0.8.0
+        version: 0.8.0
       '@vibecook/truffle-sidecar-linux-arm64':
-        specifier: 0.7.31
-        version: 0.7.31
+        specifier: 0.8.0
+        version: 0.8.0
       '@vibecook/truffle-sidecar-linux-x64':
-        specifier: 0.7.31
-        version: 0.7.31
+        specifier: 0.8.0
+        version: 0.8.0
       '@vibecook/truffle-sidecar-win32-x64':
-        specifier: 0.7.31
-        version: 0.7.31
+        specifier: 0.8.0
+        version: 0.8.0
 
   apps/plugin-playground:
     dependencies:
@@ -2498,32 +2498,32 @@ packages:
       react:
         optional: true
 
-  '@vibecook/truffle-sidecar-darwin-arm64@0.7.31':
-    resolution: {integrity: sha512-HZp6OI7lk5G7FxOnNSh9uWSoIo9SGfcJhNmC/4K4fZjJWmZc0VeMD9xCL/JLhM9Y/le6wTbS85YhNaDjbchvyQ==}
+  '@vibecook/truffle-sidecar-darwin-arm64@0.8.0':
+    resolution: {integrity: sha512-d4vMZoit1rd5F8TyWrUAGnv5KeLu259kQ60djCSqR2bL2oCSQ0BXmOMD6POrTC45NgDS8JzdRIA9vxcg0Fef3Q==}
     engines: {node: '>=18'}
     cpu: [arm64]
     os: [darwin]
 
-  '@vibecook/truffle-sidecar-darwin-x64@0.7.31':
-    resolution: {integrity: sha512-yvvS0trPpm0znVXjLYfw0kz2gIsOJMb+NNj6u+dqTiX+1va8mZa+uBnSO7eIWdqPfDUkzc+ebZnZmQkt6A3kUQ==}
+  '@vibecook/truffle-sidecar-darwin-x64@0.8.0':
+    resolution: {integrity: sha512-J2DZpl9b5x84nRXd14FHh721RKbF2KT5GY6MEYrUDXKTRp/tHbqffQYWood8xkqju+kYOWYTsUfKTZbdleBdLQ==}
     engines: {node: '>=18'}
     cpu: [x64]
     os: [darwin]
 
-  '@vibecook/truffle-sidecar-linux-arm64@0.7.31':
-    resolution: {integrity: sha512-YJF98YxS9usaENMm8u+v2kf5pSrNEvcusY+7v7WYzEPyYq7DDMi+R7cInfTNGBAr6iVb9rBdJVdwx4VJdBKatw==}
+  '@vibecook/truffle-sidecar-linux-arm64@0.8.0':
+    resolution: {integrity: sha512-105m2QX28jg9WTpcjKnEyvhGQG5+4NJS7Ud0TDnMGGpcbeoqd6tDMTFVm43B7hJqlE0ZABvcp+WeUBjB5dLO9Q==}
     engines: {node: '>=18'}
     cpu: [arm64]
     os: [linux]
 
-  '@vibecook/truffle-sidecar-linux-x64@0.7.31':
-    resolution: {integrity: sha512-W+9USzb7j8SlR51G5kBPKgsLTSnbxJkf2bfGcNprqYwCGKgT0uN7ik79fVQvaGj6wc5wGSZUZLZSxIlL2YxNXA==}
+  '@vibecook/truffle-sidecar-linux-x64@0.8.0':
+    resolution: {integrity: sha512-9EoVXloSQk+9ep/2EluOdF1CriCKWPzJHlQarCTBOdSqDIP0pquqNuFgNUQz6ERSsrs+PUP/FBr6uRkf3qBuAg==}
     engines: {node: '>=18'}
     cpu: [x64]
     os: [linux]
 
-  '@vibecook/truffle-sidecar-win32-x64@0.7.31':
-    resolution: {integrity: sha512-XSQKK4FiWdttwnqIK1kKwqa+n+Pe47lMRW7KCXMSoW8bkvtPNFnuk4Lj8kEmVleAbWCzG7sdWsyDIY2PoW7Bzg==}
+  '@vibecook/truffle-sidecar-win32-x64@0.8.0':
+    resolution: {integrity: sha512-0zq1cAQQC16SF9VgxYRl7gXl1UyAtjzxuLn1zJJ0Pu8+pszjm9S5vVTEpHj8V/tndfz/nj4e6jjPq7reI2ex0g==}
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
@@ -5506,19 +5506,19 @@ snapshots:
       loro-crdt: 1.13.8
       react: 19.2.7
 
-  '@vibecook/truffle-sidecar-darwin-arm64@0.7.31':
+  '@vibecook/truffle-sidecar-darwin-arm64@0.8.0':
     optional: true
 
-  '@vibecook/truffle-sidecar-darwin-x64@0.7.31':
+  '@vibecook/truffle-sidecar-darwin-x64@0.8.0':
     optional: true
 
-  '@vibecook/truffle-sidecar-linux-arm64@0.7.31':
+  '@vibecook/truffle-sidecar-linux-arm64@0.8.0':
     optional: true
 
-  '@vibecook/truffle-sidecar-linux-x64@0.7.31':
+  '@vibecook/truffle-sidecar-linux-x64@0.8.0':
     optional: true
 
-  '@vibecook/truffle-sidecar-win32-x64@0.7.31':
+  '@vibecook/truffle-sidecar-win32-x64@0.8.0':
     optional: true
 
   '@vibefield/puppeteer-adapter-acp@0.4.17(zod@4.6.7)':

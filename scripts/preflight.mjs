@@ -176,14 +176,14 @@ const PIN_EXPECTATIONS = [
   // Cargo.toml's closure note carries every event and every place they touched.
   {
     file: "Cargo.toml",
-    re: /^truffle-core\s*=\s*"=0\.7\.31"$/m,
-    label: 'truffle-core = "=0.7.31"',
+    re: /^truffle-core\s*=\s*"=0\.8\.0"$/m,
+    label: 'truffle-core = "=0.8.0"',
   },
   {
     file: "apps/ios/VibeFieldKit/Package.swift",
     re: /^let truffleRelease: Version\? = "0\.7\.29"$/m,
     label:
-      'let truffleRelease: Version? = "0.7.29" (matches Ghosttea 0.16.3; desktop Rust/sidecar at 0.7.31)',
+      'let truffleRelease: Version? = "0.7.29" (matches Ghosttea 0.16.3; desktop Rust/sidecar at 0.8.0)',
     overlay: "truffle",
   },
   // The FINAL 0.16.0 on `latest` since PORTALS PT-6b (M24 LT1–LT5; LT5 — I52 — the reference

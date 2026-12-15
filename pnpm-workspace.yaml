@@ -651,6 +651,12 @@ catalog:
 verifyDepsBeforeRun: prompt
 minimumReleaseAgeStrict: true
 minimumReleaseAgeExclude:
+  # truffle 0.8.0 (eb7f4bd4a) reviewed for the vault release.
+  - '@vibecook/truffle-sidecar-darwin-arm64@0.8.0'
+  - '@vibecook/truffle-sidecar-darwin-x64@0.8.0'
+  - '@vibecook/truffle-sidecar-linux-arm64@0.8.0'
+  - '@vibecook/truffle-sidecar-linux-x64@0.8.0'
+  - '@vibecook/truffle-sidecar-win32-x64@0.8.0'
   - '@vibecook/strata-ecs@0.13.0'
   # EL8 2026-12-10: reviewed ICE 0.25.0 (published 2026-12-10T00:47:45Z, inside the release-age window, which ends
   # 2026-12-11T00:47:45Z; a one-row commit drops this row then). 0.24.0's row was dropped before this event.
