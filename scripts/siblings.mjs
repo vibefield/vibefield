@@ -62,7 +62,7 @@
 //   install-js  frozen npm workspace installs for source-linked dist packages
 //   build-js    build those workspaces in the lock's dependency order
 //   build   the JavaScript packages above and every sibling's binary:
-//           `cargo build --release -p <crate>` in the
+//           `cargo build --locked --release -p <crate>` in the
 //           cargo sibling, `go build -o <repo>/target/debug/<binary>` in the go
 //           sibling's module
 //   bin     print the built rosettad path (exit 1 when it is not built)
@@ -2378,7 +2378,7 @@ function buildCargo(root) {
   const invocation = siblingCargoInvocation({
     name: bin.name,
     dir: bin.dir,
-    args: ["build", `--${entry.cargo.profile ?? "release"}`, "-p", entry.cargo.crate],
+    args: ["build", "--locked", `--${entry.cargo.profile ?? "release"}`, "-p", entry.cargo.crate],
   });
   if (invocation.remap !== null)
     console.log(
