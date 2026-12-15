@@ -13,6 +13,8 @@
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { blake3 } from "@noble/hashes/blake3.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import { LAYOUT, PUBLISHED_APP_REGISTRY_FILE, SOCKETS } from "@vibefield/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { bootstrap } from "../src/index";
@@ -23,8 +25,23 @@ import { TEST_LOGIN, writeLinkFixture } from "./link-fixture";
 import { nativeEndpoint } from "./native-harness";
 
 const ID = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
-const DIGEST = "8f3c2a7d9b1e4f6a0c5d8e2b7a9f1c3e5d7b9a1c3e5f7d9b1a3c5e7f9d1b3a5c";
 const MANIFEST = JSON.stringify({ id: ID, name: "Trips", uses: ["data"], rules: { trips: {} } });
+// Construct a real v1 digest. Managed boots verify each byte before serving.
+const FILES = [
+  ["index.html", "<!doctype html><p>Trips</p>"],
+  ["vibefield.app.json", MANIFEST],
+] as const;
+const BYTES = FILES.reduce((n, [, body]) => n + Buffer.byteLength(body), 0);
+const DIGEST = bytesToHex(
+  blake3(
+    Buffer.concat(
+      FILES.map(([path, body]) => {
+        const content = Buffer.from(body);
+        return Buffer.from(`${path}\0${content.length}\0${bytesToHex(blake3(content))}\n`);
+      }).sort(Buffer.compare),
+    ),
+  ),
+);
 
 let cleanup: Array<() => void | Promise<void>> = [];
 afterEach(async () => {
@@ -36,8 +53,7 @@ afterEach(async () => {
 function seedPublished(dataDir: string, releases: string): void {
   const folder = join(releases, ID, DIGEST);
   mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, "index.html"), "<!doctype html><p>Trips</p>");
-  writeFileSync(join(folder, "vibefield.app.json"), MANIFEST);
+  for (const [path, body] of FILES) writeFileSync(join(folder, path), body);
   const registries = join(dataDir, ...LAYOUT.REGISTRIES_DIR);
   mkdirSync(registries, { recursive: true });
   const now = Date.now();
@@ -56,8 +72,8 @@ function seedPublished(dataDir: string, releases: string): void {
             {
               version: 1,
               digest: DIGEST,
-              files: 2,
-              bytes: 100,
+              files: FILES.length,
+              bytes: BYTES,
               publishedAt: now,
               by: "agent",
               data: true,
@@ -149,6 +165,10 @@ describe("PB-3's wiring — a published app's data route over a real daemon", ()
       mkdirSync(join(dataDir, "native", "run"), { recursive: true });
       writeFileSync(join(dataDir, "native", "pairing"), "ab".repeat(32));
       writeLinkFixture(dataDir);
+      // A real managed publication binds its owner before its first write.
+      // A populated registry alone cannot authorize the next linked login.
+      if (vault)
+        expect(storageFor(vault).publications.enrollNewPublisher(dataDir, TEST_LOGIN)).toBe(true);
       seedPublished(dataDir, releases);
       const mock = new MockMgmtServer(nativeEndpoint(dataDir, SOCKETS.MGMT));
       await mock.start();
@@ -160,6 +180,8 @@ describe("PB-3's wiring — a published app's data route over a real daemon", ()
         if (!firstStopped) await first.stop();
       });
       const add = await routedAdd(mock);
+      if (managed) expect(add["vaultLease"]).toBeTruthy();
+      else expect(add["vaultLease"]).toBeUndefined();
       // the serve: the kept folder, and the private route (never the public door's `g.`)
       expect(add["target"]).toMatchObject({ kind: "dir" });
       const api = add["appApi"] as { targetPort: number; pathSecret: string };
@@ -197,14 +219,18 @@ describe("PB-3's wiring — a published app's data route over a real daemon", ()
         await vault.moveOffline(join(root, "moved"));
         vault = Vault.attach(dataDir);
         expect(vault?.root).toBe(join(root, "moved"));
+        expect(vault && storageFor(vault).publications.isPublisher(TEST_LOGIN)).toBe(true);
       }
       const second = await boot(dataDir, vault);
       cleanup.push(() => second.stop());
       const again = await routedAdd(mock, addsBefore);
-      if (vault)
+      if (vault) {
+        expect(again["vaultLease"]).toBeTruthy();
+        expect(again["vaultLease"]).not.toBe(add["vaultLease"]);
         expect(again["target"]).toMatchObject({
           path: join(storageFor(vault).publications.releases, ID, DIGEST),
         });
+      }
       expect(again["serveId"]).not.toBe(before);
       expect(again["listenPort"]).toBe(add["listenPort"]);
       expect((again["appApi"] as { pathSecret: string }).pathSecret).not.toBe(api.pathSecret);

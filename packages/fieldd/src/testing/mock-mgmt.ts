@@ -1125,7 +1125,24 @@ export class MockMgmtServer {
       notUp("starting");
       return;
     }
-    const p = msg.params ?? {};
+    let p = msg.params ?? {};
+    // Match field-native's serve_params before recording or applying a
+    // declaration. A mixed envelope must never become a legacy serve.
+    if (msg.method === "native.mesh.serve.add" || msg.method === "native.mesh.serve.update") {
+      const inner = p["vaultV1"];
+      if (
+        Object.keys(p).length === 1 &&
+        typeof inner === "object" &&
+        inner !== null &&
+        "vaultLease" in inner &&
+        typeof inner.vaultLease === "string"
+      ) {
+        p = inner as Record<string, unknown>;
+      } else if ("vaultV1" in p || "vaultLease" in p) {
+        reply({ error: { code: -32602, message: "invalid managed serve envelope" } });
+        return;
+      }
+    }
     switch (msg.method) {
       // the floor's unlink: the node is retired and its serves with it
       case "native.mesh.retire":
