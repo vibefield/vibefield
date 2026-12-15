@@ -77,6 +77,7 @@ import { verifyLegacyRelease } from "./vault/legacy-release";
 import { controlStamp } from "./vault/metadata";
 import { PublicGrants } from "./vault/public-grants";
 import { managedPublicationRecords } from "./vault/publication-format";
+import { parseVaultRegistry } from "./vault/publication-limits";
 import type { KeepVersionArgs, KeepVersionValue } from "./workspace/protocol";
 
 /** Who asks: an agent run, under its Agent Profiles, or the person at a window.
@@ -1338,17 +1339,19 @@ export class PublishService {
       this.#quarantine();
       return;
     }
-    const read = PublishedAppsRegistry.safeParse(raw);
-    if (!read.success) {
-      if (this.#opts.storage) throw new Error("Cannot read managed publication registry");
-      this.#quarantine();
-      return;
-    }
     if (this.#opts.storage) {
-      const records = managedPublicationRecords(read.data, Boolean(this.#opts.storage.repository));
+      const records = managedPublicationRecords(
+        parseVaultRegistry(raw),
+        Boolean(this.#opts.storage.repository),
+      );
       for (const app of records.apps) this.#apps.set(app.artifactId, app);
       for (const link of records.links) this.#links.set(link.artifactId, link);
       this.#shares = records.shares;
+      return;
+    }
+    const read = PublishedAppsRegistry.safeParse(raw);
+    if (!read.success) {
+      this.#quarantine();
       return;
     }
     let dropped = 0;

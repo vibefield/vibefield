@@ -1,5 +1,5 @@
 import { isAbsolute, join, resolve } from "node:path";
-import { LAYOUT, PublishedAppsRegistry } from "@vibefield/contracts";
+import { LAYOUT } from "@vibefield/contracts";
 import { nativeAlive, nativeMgmtEndpoint } from "../boot-env";
 import { setMilleNativePath } from "../workspace/host/native-path";
 import { openPublicationDrive } from "../workspace/host/publication-objects";
@@ -21,6 +21,7 @@ import {
 } from "./owners";
 import { prepareDesktopVault } from "./prepare";
 import { checkPublicationLinks } from "./publication-audit";
+import { parseVaultRegistry } from "./publication-limits";
 import { reviewRecovery } from "./recovery-review";
 import { retirement } from "./retirement";
 import { bindingIdentity, checkSubmission, review } from "./review";
@@ -180,7 +181,7 @@ export async function runVault(args: string[], desktop = false) {
       if (typeof link?.login !== "string" || !link.login.trim())
         throw new Error("A linked account is required");
       const registry = await optionalJson(profile, registryPath);
-      const records = registry === undefined ? undefined : PublishedAppsRegistry.parse(registry);
+      const records = registry === undefined ? undefined : parseVaultRegistry(registry);
       const proof = await verifyOwners(profile, vault.root, vault.catalog(), tools());
       const confirmation = review(
         "publisher",

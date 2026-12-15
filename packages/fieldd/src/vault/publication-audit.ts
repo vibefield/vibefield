@@ -11,7 +11,6 @@ import {
   ArtifactId,
   LAYOUT,
   PUBLISHED_APP_REGISTRY_FILE,
-  PublishedAppsRegistry,
   VIBEFIELD_APP_MANIFEST_FILE,
 } from "@vibefield/contracts";
 import type { VerifiedDrive } from "../workspace/host/publication-objects";
@@ -21,6 +20,7 @@ import {
   invalidReleasePath,
   managedPublicationRecords,
 } from "./publication-format";
+import { parseVaultRegistry } from "./publication-limits";
 
 const hex = /^[0-9a-f]{64}$/;
 async function readRegular(path: string, maxBytes: number) {
@@ -154,10 +154,8 @@ export async function checkPublicationLinks(
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
   const records = snapshot
-    ? managedPublicationRecords(
-        PublishedAppsRegistry.parse(JSON.parse(snapshot.toString("utf8"))),
-        true,
-      ).apps
+    ? managedPublicationRecords(parseVaultRegistry(JSON.parse(snapshot.toString("utf8"))), true)
+        .apps
     : [];
   const expected = new Map<string, AppVersion>();
   for (const app of records) {

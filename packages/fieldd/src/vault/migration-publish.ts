@@ -9,12 +9,12 @@ import {
   LocalArtifactIntent,
   PUBLISHED_APP_REGISTRY_FILE,
   type PublishedAppRecord,
-  PublishedAppsRegistry,
 } from "@vibefield/contracts";
 import { publishedHeaders } from "../publish-service";
 import { verifyLegacyRelease } from "./legacy-release";
 import { entries, optionalJson, sha256 } from "./migration-io";
 import { managedPublicationRecords } from "./publication-format";
+import { intentWithinLimits, parseVaultRegistry } from "./publication-limits";
 
 const damaged = () =>
   new Error(
@@ -23,14 +23,12 @@ const damaged = () =>
 
 async function registry(profile: string) {
   const raw = await optionalJson(profile, [...LAYOUT.REGISTRIES_DIR, PUBLISHED_APP_REGISTRY_FILE]);
-  const read = PublishedAppsRegistry.safeParse(raw === undefined ? { v: 1, apps: [] } : raw);
-  if (!read.success) throw damaged();
   // Use the same strict checks as managed startup, including duplicate
   // target and key rejection. No cutover if the daemon would refuse it.
   const apps = new Map<string, PublishedAppRecord>();
   try {
-    for (const app of managedPublicationRecords(read.data, false).apps)
-      apps.set(app.artifactId, app);
+    const records = parseVaultRegistry(raw === undefined ? { v: 1, apps: [] } : raw);
+    for (const app of managedPublicationRecords(records, false).apps) apps.set(app.artifactId, app);
   } catch {
     throw damaged();
   }
@@ -76,6 +74,7 @@ export async function verifyLegacyIntents(profile: string) {
     throw damaged();
   const seen = new Set<string>();
   for (const row of raw.artifacts) {
+    if (!intentWithinLimits(row)) throw damaged();
     const parsed = LocalArtifactIntent.safeParse(row);
     if (!parsed.success) throw damaged();
     const intent = parsed.data;

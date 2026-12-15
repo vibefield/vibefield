@@ -19,6 +19,10 @@ export const ARTIFACT_LIMITS = {
   TITLE_CHARS: 128,
   PATH_CHARS: 4096,
   ALLOW_GLOBS: 32,
+  INTENT_HEADERS: 32,
+  RETIRING_SERVE_IDS: 16,
+  ORIGIN_PROFILES: 16,
+  PUBLISHED_NETWORK_HOSTS: 64,
   ALLOW_GLOB_CHARS: 256,
   URL_CHARS: 2048,
   ERROR_CHARS: 256,
@@ -210,7 +214,7 @@ export type ArtifactPublishedFacts = z.infer<typeof ArtifactPublishedFacts>;
  * the record's shape, so this file need not import that one. */
 const ArtifactIntentHeaders = z
   .array(z.object({ name: z.string().min(1), value: z.string().min(1) }).passthrough())
-  .max(32);
+  .max(ARTIFACT_LIMITS.INTENT_HEADERS);
 
 export const LocalArtifactIntent = z
   .object({
@@ -225,7 +229,7 @@ export const LocalArtifactIntent = z
     allow: ArtifactAllow.default([]),
     publicTls: z.literal(true),
     desired: z.enum(["published", "absent"]),
-    retiringServeIds: z.array(z.string().min(1)).max(16),
+    retiringServeIds: z.array(z.string().min(1)).max(ARTIFACT_LIMITS.RETIRING_SERVE_IDS),
     lastPublishedUrl: z.string().max(ARTIFACT_LIMITS.URL_CHARS).optional(),
     previewRevision: z.number().int().nonnegative().safe().optional(),
     createdAt: z.number().int().nonnegative(),

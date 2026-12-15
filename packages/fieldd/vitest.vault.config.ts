@@ -28,6 +28,7 @@ export default defineConfig({
       "test/vault-objects.test.ts",
       "test/vault-legacy-inventory.test.ts",
       "test/vault-migration.test.ts",
+      "test/vault-publication-limits.test.ts",
       "test/vault-recovery.test.ts",
       "test/app-data-vault.test.ts",
       "test/app-data-store.test.ts",

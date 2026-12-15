@@ -5,7 +5,6 @@ import {
   PUBLISHED_APP_REGISTRY_FILE,
   PublishedAppRecord,
   PublishedAppSession,
-  PublishedAppsRegistry,
   PublishedLinkPage,
 } from "@vibefield/contracts";
 import { setMilleNativePath } from "../workspace/host/native-path";
@@ -18,6 +17,7 @@ import { verifyReleases } from "./migration-publish";
 import { moveEvidence } from "./move-evidence";
 import { readMove } from "./move-journal";
 import { checkPublicationLinks } from "./publication-audit";
+import { parseVaultRegistry } from "./publication-limits";
 import { bindingIdentity, destinationIdentity, review } from "./review";
 import type { Vault } from "./storage";
 
@@ -55,7 +55,7 @@ async function history(
 export async function privateRegistry(profile: string) {
   const raw = await optionalJson(profile, registryPath);
   if (raw === undefined) return undefined;
-  const { apps, links } = PublishedAppsRegistry.parse(raw);
+  const { apps, links } = parseVaultRegistry(raw);
   function details(row: PublishedAppRecord | PublishedLinkPage) {
     return {
       origin: { by: row.origin.by, profiles: row.origin.profiles },

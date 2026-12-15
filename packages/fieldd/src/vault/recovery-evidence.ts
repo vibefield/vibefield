@@ -1,11 +1,7 @@
-import {
-  canonicalJson,
-  PublishedAppRecord,
-  PublishedAppsRegistry,
-  PublishedLinkPage,
-} from "@vibefield/contracts";
+import { canonicalJson, PublishedAppRecord, PublishedLinkPage } from "@vibefield/contracts";
 import { sha256 } from "./migration-io";
 import type { RecoveryObserver } from "./owners";
+import { parseVaultRegistry } from "./publication-limits";
 import { RecoveryApps } from "./recovery-apps";
 
 function missing<T, U>(a: Map<string, T>, b: Map<string, U>) {
@@ -56,7 +52,7 @@ export class RecoveryEvidence {
     publication: (registry) => {
       if (!registry) return;
       this.registry = sha256(registry);
-      const { apps, links } = PublishedAppsRegistry.parse(JSON.parse(registry.toString("utf8")));
+      const { apps, links } = parseVaultRegistry(JSON.parse(registry.toString("utf8")));
       for (const row of apps) {
         const app = PublishedAppRecord.parse(row);
         if (this.selections.has(app.artifactId)) throw new Error("Duplicate publication");

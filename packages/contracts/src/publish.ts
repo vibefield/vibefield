@@ -152,14 +152,17 @@ export const PublishedAppRecord = z
     /** PB-8 — an app's icon word, as its last publish that named one gave it. A page has none. */
     iconWord: PublishedIconWord.optional().catch(undefined),
     origin: z
-      .object({ by: Publisher, profiles: z.array(z.string().min(1).max(128)).max(16) })
+      .object({
+        by: Publisher,
+        profiles: z.array(z.string().min(1).max(128)).max(ARTIFACT_LIMITS.ORIGIN_PROFILES),
+      })
       .passthrough(),
     session: PublishedAppSession.optional().catch(undefined),
     current: AppVersionNumber,
     next: AppVersionNumber,
     versions: z.array(AppVersion).min(1).max(APP_PUBLISH.VERSIONS_KEPT),
     fallback: z.literal("/index.html").optional(),
-    network: z.array(z.string().min(1).max(253)).max(64),
+    network: z.array(z.string().min(1).max(253)).max(ARTIFACT_LIMITS.PUBLISHED_NETWORK_HOSTS),
     createdAt: z.number().int().nonnegative(),
     updatedAt: z.number().int().nonnegative(),
   })
@@ -192,7 +195,10 @@ export const PublishedLinkPage = z
     /** PB-8b — the agent that published the URL on show (`AppVersion.provider`'s rule) */
     provider: AgentProviderId.optional().catch(undefined),
     origin: z
-      .object({ by: Publisher, profiles: z.array(z.string().min(1).max(128)).max(16) })
+      .object({
+        by: Publisher,
+        profiles: z.array(z.string().min(1).max(128)).max(ARTIFACT_LIMITS.ORIGIN_PROFILES),
+      })
       .passthrough(),
     session: PublishedAppSession.optional().catch(undefined),
     createdAt: z.number().int().nonnegative(),

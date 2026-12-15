@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { LAYOUT, PublishedAppsRegistry } from "@vibefield/contracts";
+import { LAYOUT } from "@vibefield/contracts";
 import { nativeAlive, nativeMgmtEndpoint } from "../boot-env";
 import { authorityName, bindingName, requiredName } from "./authority";
 import { readSnapshot } from "./backup";
@@ -8,6 +8,7 @@ import { assertNoDaemons, assertStartAllowed } from "./maintenance";
 import { directory, entries, optionalJson, readSafe, sha256 } from "./migration-io";
 import { type Companions, registryPath, verifyOwners } from "./owners";
 import { assertRootPermissions } from "./privacy";
+import { parseVaultRegistry } from "./publication-limits";
 import { RecoveryEvidence } from "./recovery-evidence";
 import type { Snapshot } from "./snapshot";
 import { Vault } from "./storage";
@@ -61,7 +62,7 @@ async function controls(dest: string, profile: string, m: Snapshot) {
     const bytes = await readSafe(join(profile, ...registryPath), 32 * 1024 * 1024, true);
     if (
       sha256(bytes) !== registry.digest ||
-      PublishedAppsRegistry.parse(JSON.parse(bytes.toString("utf8"))).shares.length
+      parseVaultRegistry(JSON.parse(bytes.toString("utf8"))).shares.length
     )
       throw invalid();
   }
