@@ -1,6 +1,6 @@
 import type { SpawnOptions, spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -290,13 +290,13 @@ describe("managed History child storage", () => {
   });
 });
 
-// The released standalone rosettad may predate managed capture. This opt-in
-// runs against the matching sibling build without changing the release pin.
-const managedBin = process.env["FIELDD_MANAGED_ROSETTAD_BIN"];
+// The pinned Rosetta release supports managed capture. Exercise it whenever
+// the normal verification job provides a binary, honoring a dedicated test build.
+const managedBin = process.env["FIELDD_MANAGED_ROSETTAD_BIN"] || process.env["FIELDD_ROSETTAD_BIN"];
 it.skipIf(!managedBin)(
   "serves a managed family and fences a detached restart with the real rosettad",
   async () => {
-    const root = mkdtempSync(join(tmpdir(), "rosettad-vault-real-"));
+    const root = mkdtempSync(join(realpathSync(tmpdir()), "rosettad-vault-real-"));
     const profile = join(root, "profile");
     const data = join(root, "attachment", "data");
     const scratchRoot = join(root, "attachment", "work", "history");
