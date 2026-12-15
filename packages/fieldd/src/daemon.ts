@@ -10874,21 +10874,26 @@ export async function bootstrap(
     api.register("artifact.share.open", async (ctx, params) => {
       admitApps(ctx, "artifact.share.open", true);
       const target = parseShare("artifact.share.open", params);
-      return await audit.required(
-        ctx,
-        { action: "artifact.share.open", target: shareAuditTarget(target) },
-        () => shares.open(target),
-        (view) => ({ outcome: "succeeded", attrs: { state: view.state } }),
+      return await shares.openAudited(target, (effect, rollback) =>
+        audit.required(
+          ctx,
+          { action: "artifact.share.open", target: shareAuditTarget(target) },
+          effect,
+          (view) => ({ outcome: "succeeded", attrs: { state: view.state } }),
+          rollback,
+        ),
       );
     });
     api.register("artifact.share.close", async (ctx, params) => {
       admitApps(ctx, "artifact.share.close", true);
       const target = parseShare("artifact.share.close", params);
-      return await audit.required(
-        ctx,
-        { action: "artifact.share.close", target: shareAuditTarget(target) },
-        () => shares.close(target),
-        () => ({ outcome: "succeeded" }),
+      return await shares.closeAudited(target, (effect) =>
+        audit.required(
+          ctx,
+          { action: "artifact.share.close", target: shareAuditTarget(target) },
+          effect,
+          () => ({ outcome: "succeeded" }),
+        ),
       );
     });
     api.register("artifact.share.state", (ctx, params) => {

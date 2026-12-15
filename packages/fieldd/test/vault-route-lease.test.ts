@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { createPublicKey, randomBytes, verify } from "node:crypto";
 import {
   mkdirSync,
@@ -12,10 +12,12 @@ import {
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 import { expect, it, vi } from "vitest";
 import { attachStorage, initializeStorage, watchAttachment } from "../src/vault/adapters";
 import { routeAuthority } from "../src/vault/route-lease";
+import { VaultServes } from "../src/vault/serve-authorization";
 import { Vault } from "../src/vault/storage";
 
 function challenge(lease: string, magic = "VFL1") {
@@ -140,4 +142,98 @@ it.skipIf(!sidecar)(
     await run(false);
   },
   60000,
+);
+
+// A distinct opt-in lets portable runs omit the authenticated tsnet fixture.
+// No user auth or existing Tailscale state is required on either side.
+const meshBinary = process.env["VF_MESH_TEST_BIN"];
+it.skipIf(!meshBinary)(
+  "authenticates real mesh peers, cancels idle readers and fences a reconnected volume",
+  async () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), "vf-mesh-")));
+    const profile = join(home, "profile"),
+      root = join(home, "vault"),
+      header = join(root, "vault.json");
+    try {
+      mkdirSync(profile);
+      await initializeStorage(profile, root);
+      const { storage, vault } = attachStorage(profile)!;
+      const check = () => storage.publications.check();
+      let grants: VaultServes;
+      const gate = await routeAuthority(check, (token) => grants.accepts(token));
+      try {
+        const spec = {
+          name: "fixture",
+          target: { kind: "dir" as const, path: storage.publications.releases },
+        };
+        const desired = new Map([[spec.name, spec]]);
+        const tokens = [gate.issue(spec), gate.issue(spec)];
+        const [first, next] = tokens.map((spec) => spec.vaultLease!);
+        grants = new VaultServes(check, () => tokens.shift()!);
+        grants.setPolicy(() => true);
+        grants.authorize(spec.name, spec, desired);
+        const child = spawn(
+          meshBinary!,
+          ["-test.run=^TestFielddVaultTailnet$", "-test.v", "-test.timeout=100s"],
+          {
+            env: { ...process.env, VF_TEST_MESH_LEASE: first!, VF_TEST_MESH_NEXT: next! },
+            timeout: 110000,
+            windowsHide: true,
+          },
+        );
+        const events: string[] = [];
+        const lines = createInterface({ input: child.stdout });
+        let output = "",
+          failed: unknown;
+        child.stderr.on("data", (data) => {
+          output = (output + String(data)).slice(-4000);
+        });
+        child.stdin.on("error", () => {});
+        lines.on("line", (line) => {
+          if (!line.startsWith("VF_MESH_EVENT ")) {
+            output = (output + line + "\n").slice(-4000);
+            return;
+          }
+          const event = line.slice("VF_MESH_EVENT ".length);
+          try {
+            events.push(event);
+            switch (event) {
+              case "revoke":
+                grants.invalidate();
+                break;
+              case "renew":
+                grants.authorize(spec.name, spec, desired);
+                break;
+              case "detach":
+                renameSync(header, header + ".away");
+                break;
+              case "return":
+                renameSync(header + ".away", header);
+                break;
+              default:
+                throw new Error("Unknown mesh test event");
+            }
+            child.stdin.write("ok\n");
+          } catch (e) {
+            failed = e;
+            child.stdin.end();
+          }
+        });
+        const code = await new Promise<number | null>((resolve, reject) => {
+          child.once("error", reject);
+          child.once("close", resolve);
+        });
+        if (failed) throw failed;
+        expect(code, output).toBe(0);
+        expect(events).toEqual(["revoke", "renew", "detach", "return"]);
+        expect(grants.healthy()).toBe(false);
+      } finally {
+        gate.close();
+        vault.close();
+      }
+    } finally {
+      rmSync(home, { recursive: true, force: true, maxRetries: 5 });
+    }
+  },
+  120000,
 );

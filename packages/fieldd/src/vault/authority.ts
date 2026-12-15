@@ -17,6 +17,8 @@ export const authorityName = "storage-vault.authority.json";
 export const requiredName = "storage-vault.required.json";
 export const bindingName = "storage-vault.v1.json";
 type Pin = { revision: number; digest: string };
+/** Only opaque fingerprints in the profile. No secrets or payload paths. */
+export type OwnerGrants = { revision: number; armed: boolean; hashes: readonly string[] };
 type Anchor = {
   version: 1;
   id: string;
@@ -24,6 +26,7 @@ type Anchor = {
   recovery?: string;
   current: Pin;
   principals?: Record<string, string>;
+  grants?: Record<string, OwnerGrants>;
   installer?: Installer;
   pending?: Pin;
   creating?: Dataset;
@@ -285,6 +288,32 @@ export class Authority {
     if (!enroll) return false;
     this.write({ ...this.anchor, principals: { ...this.anchor.principals, [dataset]: identity } });
     return true;
+  }
+  grantsFor(dataset: string) {
+    this.check();
+    if (this.anchor.recovery) throw new Error("Private recovery cannot issue grants");
+    const record = this.anchor.grants?.[dataset];
+    return record
+      ? { ...record, hashes: [...record.hashes] }
+      : { revision: 0, armed: false, hashes: [] };
+  }
+  grantRevision(dataset: string) {
+    return this.anchor.grants?.[dataset]?.revision ?? 0;
+  }
+  /** A profile-only checkpoint. A disconnected vault cannot prevent denial. */
+  checkpointGrants(dataset: string, expected: number, armed: boolean, hashes: readonly string[]) {
+    this.check();
+    if (
+      this.anchor.recovery ||
+      this.grantRevision(dataset) !== expected ||
+      !Number.isSafeInteger(expected + 1) ||
+      hashes.length > 4096 ||
+      hashes.some((hash) => !/^[a-f0-9]{64}$/.test(hash))
+    )
+      throw new Error("Invalid owner grant revision");
+    const next = { revision: expected + 1, armed, hashes: [...hashes] };
+    this.write({ ...this.anchor, grants: { ...this.anchor.grants, [dataset]: next } });
+    return next.revision;
   }
   beginDataset(descriptor: Dataset) {
     this.check();

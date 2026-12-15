@@ -13,6 +13,7 @@ import {
   APP_WINDOW_SHARE_STATES,
   type AppWindowAct,
   AppWindowFrame,
+  PUBLIC_SHARE,
   SHARE_UNAVAILABLE_REASONS,
 } from "@vibefield/contracts";
 import { act, createElement } from "react";
@@ -171,6 +172,33 @@ describe("IN-2 — the card, ⋯ and the ask", () => {
     expect(asked).toEqual([{ act: "share-allow" }]);
     render({ ...APP_WINDOW_FIXTURE, share: { state: "needs-approval" } }, [], "card");
     expect(host.querySelector(".vf-appwin-card__go")).toBeNull();
+  });
+
+  it("retries a pending Stop without asking for a link and only renews an inactive link on Share again", () => {
+    const pending = render(
+      {
+        ...APP_WINDOW_FIXTURE,
+        share: { state: "unavailable", reason: PUBLIC_SHARE.REASON_STOP_PENDING },
+      },
+      [],
+      "card",
+    );
+    expect(host.querySelector(".vf-appwin-card__go")?.textContent).toContain("Retry stop sharing");
+    press(host.querySelector(".vf-appwin-card__go"));
+    expect(pending).toEqual([{ act: "share-stop" }]);
+    const inactive = render(
+      {
+        ...APP_WINDOW_FIXTURE,
+        share: { state: "unavailable", reason: PUBLIC_SHARE.REASON_INACTIVE_LINK },
+      },
+      [],
+      "card",
+    );
+    expect(host.querySelector(".vf-appwin-card__need")?.textContent).toContain("new link");
+    expect(host.querySelector(".vf-appwin-card__go")?.textContent).toContain("Share again");
+    expect(inactive).toEqual([]);
+    press(host.querySelector(".vf-appwin-card__go"));
+    expect(inactive).toEqual([{ act: "share" }]);
   });
 
   it("shows the QR code first once shared, with the link, Copy, Send… and Stop sharing", () => {

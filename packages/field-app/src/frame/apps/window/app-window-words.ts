@@ -60,13 +60,21 @@ export function faceWords(frame: Pick<AppWindowFrame, "page" | "desktop">): {
 
 /** Share's words on the card, by its state (DESIGN.md §9 "Share's words", each from its contract value):
  *  - head: the state's own heading; line: what it means; go: the act that starts a share (Share);
+ *  - retryStop: the action repeats a failed Stop instead of requesting a new link;
  *  - allow: Tailscale's page for allowing this Mac to share, present only when the share names one;
  *  - wait: a share on its way (a spinner beside it). */
 export function shareWords(
   share: AppWindowShare,
   app: string,
   desktop: string,
-): { head?: string; line?: string; go?: string; allow?: string; wait?: boolean } {
+): {
+  head?: string;
+  line?: string;
+  go?: string;
+  allow?: string;
+  wait?: boolean;
+  retryStop?: boolean;
+} {
   switch (share.state) {
     case "unready":
       return { go: "Share", line: "Sharing isn’t on this Mac yet." };
@@ -109,8 +117,21 @@ function unavailableWords(
   share: AppWindowShare,
   app: string,
   desktop: string,
-): { head?: string; line?: string; go?: string } {
+): { head?: string; line?: string; go?: string; retryStop?: boolean } {
   switch (share.reason) {
+    case PUBLIC_SHARE.REASON_INACTIVE_LINK:
+      return {
+        head: "This link is inactive",
+        line: "Share again to create a new link. Anyone with the new link can open it.",
+        go: "Share again",
+      };
+    case PUBLIC_SHARE.REASON_STOP_PENDING:
+      return {
+        head: "Stop sharing needs confirmation",
+        line: "Retry to finish removing this link.",
+        go: "Retry stop sharing",
+        retryStop: true,
+      };
     case PUBLIC_SHARE.REASON_NOT_LINKED:
       return { line: `Sign in to Tailscale on ${desktop} to share.` };
     case PUBLIC_SHARE.REASON_NO_MESH:

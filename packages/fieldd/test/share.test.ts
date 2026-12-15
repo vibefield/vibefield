@@ -3,12 +3,22 @@
 // against the mock floor (`src/testing/mock-mgmt.ts`), with its door port spelled as daemon.ts spells it. The live
 // door is NOT here: no node, no Funnel, no relay and no visitor were seen; what a request through the door carries
 // is truffle's, read in its source, never measured.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   isPipeEndpoint,
+  LAYOUT,
   PUBLIC_SHARE,
+  PUBLISHED_APP_REGISTRY_FILE,
   type ShareBoard,
   type ShareRecord,
   SOCKETS,
@@ -17,8 +27,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { MeshClient, type ServeSpec } from "../src/mesh-client";
 import { MeshStream } from "../src/mesh-stream";
 import { NativeLink } from "../src/native-link";
+import { PublishService } from "../src/publish-service";
 import { mintShareKey, type SharedFolder, ShareService } from "../src/share-service";
 import { MockMgmtServer } from "../src/testing/mock-mgmt";
+import { initializeStorage, storageFor } from "../src/vault/adapters";
+import { Vault } from "../src/vault/storage";
 import { nativeEndpoint } from "./native-harness";
 
 let cleanup: Array<() => void | Promise<void>> = [];
@@ -64,6 +77,7 @@ async function fieldd(
   store: { records: ShareRecord[]; failWrite?: boolean },
   options: {
     linked?: boolean;
+    managedStore?: PublishService;
     pages?: boolean;
     /** PB-8 — pages this desktop published, by their target id: a kept one's folder, or none for a URL page */
     published?: Map<string, { artifactId: string; folder?: SharedFolder }>;
@@ -95,7 +109,7 @@ async function fieldd(
     [B, { folder: "/kept/b/v1", headers: [] }],
   ]);
   const shares = new ShareService({
-    store: {
+    store: options.managedStore ?? {
       shares: () => store.records,
       setShares: (next) => {
         if (store.failWrite) throw new Error("ENOSPC");
@@ -446,5 +460,329 @@ describe("PB-2 — one public door, a secret path per share", () => {
     const keys = new Set(Array.from({ length: 64 }, () => mintShareKey()));
     expect(keys.size).toBe(64);
     for (const key of keys) expect(key).toMatch(/^[a-z2-7]{26}$/);
+  });
+});
+
+/** Real signed grant checkpoint and publication registry with disposable
+ * native endpoints. Store failures are injected at the two write boundaries. */
+async function managed() {
+  const { mock, dir } = await floor();
+  const root = realpathSync(dir);
+  const dataDir = join(root, "profile"),
+    vaultRoot = join(root, "vault");
+  mkdirSync(dataDir);
+  await initializeStorage(dataDir, vaultRoot);
+  const registry = join(dataDir, ...LAYOUT.REGISTRIES_DIR, PUBLISHED_APP_REGISTRY_FILE);
+  const marker = join(dataDir, "storage-vault.required.json");
+  const state = { full: false, failedCheckpoint: false };
+  async function boot() {
+    const vault = Vault.attach(dataDir)!;
+    cleanup.push(() => vault.close());
+    const storage = storageFor(vault).publications;
+    const save = storage.grantControl.write;
+    storage.grantControl.write = (...args) => {
+      if (state.failedCheckpoint) throw new Error("ENOSPC");
+      return save(...args);
+    };
+    const publish = new PublishService({
+      storage,
+      dataDir,
+      linked: () => true,
+      files: {
+        keep: async () => {
+          throw new Error("No publish");
+        },
+      },
+      artifacts: {
+        statuses: () => [],
+        setLinks: () => {},
+        unpublish: async () => ({ removed: false }),
+        publishKept: async () => {
+          throw new Error("No publish");
+        },
+      },
+      writeFile: (path, body) => {
+        if (state.full) throw new Error("ENOSPC");
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, body, { mode: 0o600 });
+      },
+    });
+    const f = await fieldd(dir, { records: [] }, { managedStore: publish });
+    await f.shares.start();
+    return {
+      ...f,
+      vault,
+      publish,
+      storage,
+      stop() {
+        f.shares.dispose();
+        vault.close();
+      },
+    };
+  }
+  return { mock, boot, state, registry, marker, vaultRoot };
+}
+
+describe("managed public grant recovery", () => {
+  it("preserves only approved records across a clean exit and never restores the old registry's revoked key", async () => {
+    const h = await managed();
+    const first = await h.boot();
+    await first.shares.open(app(A));
+    await first.shares.open(app(B));
+    const [a, b] = first.publish.shares();
+    const stale = readFileSync(h.registry);
+    await first.shares.close(app(A));
+    first.stop();
+    expect(readFileSync(h.marker, "utf8")).not.toContain(a!.key);
+    expect(readFileSync(h.marker, "utf8")).not.toContain(b!.key);
+    writeFileSync(h.registry, stale);
+    const second = await h.boot();
+    expect(second.shares.view(app(A))).toMatchObject({
+      state: "unavailable",
+      reason: PUBLIC_SHARE.REASON_INACTIVE_LINK,
+      text: expect.stringContaining("Share again"),
+    });
+    expect(second.shares.view(app(A)).link).toBeUndefined();
+    expect(second.shares.view(app(B)).link).toContain(b!.key);
+    expect(second.shares.isShared(app(A))).toBe(false);
+    expect(second.shares.isShared(app(B))).toBe(true);
+    await second.shares.open(app(A));
+    const renewed = second.publish
+      .shares()
+      .find((r) => r.target.kind === "app" && r.target.artifactId === A)!;
+    expect(renewed.key).not.toBe(a!.key);
+    expect(second.shares.view(app(A)).link).toContain(renewed.key);
+  });
+  it("rejects a stale row shadowing an approved key for the same target before startup", async () => {
+    const h = await managed();
+    const first = await h.boot();
+    await first.shares.open(app(A));
+    const current = first.publish.shares()[0]!;
+    first.stop();
+    const registry = JSON.parse(readFileSync(h.registry, "utf8"));
+    registry.shares.unshift({ ...current, key: KEYS[2] });
+    writeFileSync(h.registry, JSON.stringify(registry));
+    await expect(h.boot()).rejects.toThrow("Invalid managed publication format");
+  });
+  it("keeps approved links across a clean offline vault move", async () => {
+    const h = await managed();
+    const first = await h.boot();
+    await first.shares.open(app(A));
+    const record = first.publish.shares()[0]!;
+    first.shares.dispose();
+    await first.vault.moveOffline(join(dirname(h.vaultRoot), "moved"));
+    first.vault.close();
+    const second = await h.boot();
+    expect(second.shares.view(app(A)).link).toContain(record.key);
+  });
+  it("refuses to accept Stop if a clean prior checkpoint cannot be armed at startup", async () => {
+    const h = await managed();
+    const first = await h.boot();
+    await first.shares.open(app(A));
+    first.stop();
+    h.state.failedCheckpoint = true;
+    await expect(h.boot()).rejects.toThrow("writable profile");
+  });
+  function latch() {
+    let release!: () => void;
+    const wait = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return { wait, release };
+  }
+  it("cancels an earlier unaudited Share at Stop admission even before the first grant exists", async () => {
+    const h = await managed();
+    const { shares, publish } = await h.boot();
+    const beforeShare = latch(),
+      beforeStop = latch();
+    const opening = shares.openAudited(app(A), async (effect) => {
+      await beforeShare.wait;
+      return effect();
+    });
+    const stopping = shares.closeAudited(app(A), async (effect) => {
+      await beforeStop.wait;
+      return effect();
+    });
+    beforeShare.release();
+    await expect(opening).rejects.toMatchObject({ kind: "UNAVAILABLE" });
+    beforeStop.release();
+    await expect(stopping).resolves.toMatchObject({ state: "stopped" });
+    expect(publish.shares()).toHaveLength(0);
+    expect(h.mock.meshServes.has(PUBLIC_SHARE.SERVE_ID)).toBe(false);
+  });
+  it("rolls back only a newly minted grant if the audit outcome cannot be saved", async () => {
+    const h = await managed();
+    const first = await h.boot();
+    await first.shares.open(app(B));
+    const existing = first.publish.shares()[0]!;
+    for (const target of [app(B), app(A)]) {
+      await expect(
+        first.shares.openAudited(target, async (effect, rollback) => {
+          await effect();
+          expect(first.shares.isShared(target)).toBe(true);
+          await rollback!();
+          throw new Error("audit outcome unavailable");
+        }),
+      ).rejects.toThrow("audit outcome unavailable");
+    }
+    expect(first.publish.shares()).toEqual([existing]);
+    first.stop();
+    const second = await h.boot();
+    expect(second.shares.view(app(A)).link).toBeUndefined();
+    expect(second.shares.view(app(B)).link).toContain(existing.key);
+  });
+  it("does not revoke a newer approved Share when an older audit fails late", async () => {
+    const h = await managed();
+    const { shares } = await h.boot();
+    const applied = latch(),
+      finish = latch();
+    const opening = shares.openAudited(app(A), async (effect, rollback) => {
+      await effect();
+      applied.release();
+      await finish.wait;
+      await rollback!();
+      throw new Error("older audit failed");
+    });
+    await applied.wait;
+    const original = shares.view(app(A)).link;
+    await shares.closeAudited(app(A), (effect) => effect());
+    const next = await shares.openAudited(app(A), (effect) => effect());
+    expect(next.link).toBeDefined();
+    expect(next.link).not.toBe(original);
+    finish.release();
+    await expect(opening).rejects.toThrow("older audit failed");
+    expect(shares.view(app(A)).link).toBe(next.link);
+  });
+  it("never seals an unconfirmed Share if the daemon shuts down during audit", async () => {
+    const h = await managed();
+    const first = await h.boot();
+    const applied = latch(),
+      finish = latch();
+    const opening = first.shares.openAudited(app(A), async (effect) => {
+      const view = await effect();
+      applied.release();
+      await finish.wait;
+      return view;
+    });
+    await applied.wait;
+    first.stop();
+    finish.release();
+    await expect(opening).rejects.toMatchObject({ kind: "UNAVAILABLE" });
+    const second = await h.boot();
+    expect(second.shares.view(app(A)).link).toBeUndefined();
+  });
+  it("a delayed audit cannot close a new link approved after another Stop", async () => {
+    const h = await managed();
+    const first = await h.boot();
+    await first.shares.open(app(A));
+    let resume!: () => void;
+    const wait = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    const delayed = first.shares.closeAudited(app(A), async (effect) => {
+      await wait;
+      return effect();
+    });
+    await first.shares.close(app(A));
+    const next = await first.shares.open(app(A));
+    expect(next.link).toBeDefined();
+    resume();
+    await expect(delayed).rejects.toMatchObject({ kind: "UNAVAILABLE" });
+    expect(first.shares.view(app(A)).link).toBe(next.link);
+  });
+  it("denies immediately while audit is pending and never reopens a blocked link after audit failure", async () => {
+    const h = await managed();
+    const first = await h.boot();
+    await first.shares.open(app(A));
+    const previous = first.publish.shares()[0]!;
+    const audit = first.shares.closeAudited(app(A), async () => {
+      throw new Error("audit full");
+    });
+    expect(first.publish.publicGrants!.allows(previous)).toBe(false);
+    await expect(audit).rejects.toThrow("audit full");
+    expect(h.mock.meshServes.has(PUBLIC_SHARE.SERVE_ID)).toBe(false);
+    expect(first.publish.shares()).toHaveLength(1);
+    first.stop();
+    const next = await h.boot();
+    expect(next.shares.view(app(A)).link).toBeUndefined();
+    expect(h.mock.meshServes.has(PUBLIC_SHARE.SERVE_ID)).toBe(false);
+  });
+  it("a registry write failure does not revive the old share even on a new attachment", async () => {
+    const h = await managed();
+    const first = await h.boot();
+    await first.shares.open(app(A));
+    await first.shares.open(app(B));
+    const [a, b] = first.publish.shares();
+    h.state.full = true;
+    await expect(first.shares.close(app(A))).rejects.toMatchObject({ kind: "UNAVAILABLE" });
+    expect(first.shares.view(app(A))).toMatchObject({
+      state: "unavailable",
+      reason: PUBLIC_SHARE.REASON_STOP_PENDING,
+    });
+    expect(first.publish.publicGrants!.allows(a!)).toBe(false);
+    expect(first.publish.publicGrants!.allows(b!)).toBe(true);
+    first.stop();
+    h.state.full = false;
+    const next = await h.boot();
+    expect(next.shares.view(app(A)).link).toBeUndefined();
+    expect(next.shares.view(app(B)).link).toContain(b!.key);
+    await expect(next.shares.close(app(A))).resolves.toMatchObject({ state: "stopped" });
+    expect(next.publish.shares()).toHaveLength(1);
+  });
+  it("a failed authority write, even during shutdown, leaves the previous public table unusable", async () => {
+    const h = await managed();
+    const first = await h.boot();
+    await first.shares.open(app(A));
+    const old = first.publish.shares()[0]!;
+    h.state.failedCheckpoint = true;
+    await expect(first.shares.close(app(A))).rejects.toMatchObject({ kind: "UNAVAILABLE" });
+    expect(first.publish.publicGrants!.allows(old)).toBe(false);
+    first.stop();
+    h.state.failedCheckpoint = false;
+    const second = await h.boot();
+    expect(second.shares.view(app(A)).state).toBe("unavailable");
+    expect(h.mock.meshServes.has(PUBLIC_SHARE.SERVE_ID)).toBe(false);
+    expect((await second.shares.open(app(A))).link).not.toContain(old.key);
+  });
+  it("does not adopt a stale listener after a crash, even with the same persisted share key", async () => {
+    const h = await managed();
+    const first = await h.boot();
+    await first.shares.open(app(A));
+    const prior = first.publish.shares()[0]!;
+    expect(h.mock.meshServes.has(PUBLIC_SHARE.SERVE_ID)).toBe(true);
+    // Lose this process before ShareService.dispose seals the checkpoint.
+    first.vault.close();
+    const second = await h.boot();
+    expect(h.mock.meshServes.has(PUBLIC_SHARE.SERVE_ID)).toBe(false);
+    expect(second.shares.view(app(A)).link).toBeUndefined();
+    expect(second.publish.publicGrants!.allows(prior)).toBe(false);
+    expect(second.marks).toContainEqual([A, false]);
+    expect(
+      second.shares.permitsPublicRoutes([
+        { prefix: PUBLIC_SHARE.PATH_PREFIX + prior.key, dir: "/kept/a/v1" },
+      ]),
+    ).toBe(false);
+    await second.shares.open(app(A));
+    expect(second.shares.view(app(A)).link).not.toContain(prior.key);
+  });
+  it("can revoke from the local profile after losing the managed volume", async () => {
+    const h = await managed();
+    const first = await h.boot();
+    await first.shares.open(app(A));
+    const old = readFileSync(h.registry);
+    const header = join(h.vaultRoot, "vault.json");
+    renameSync(header, header + ".offline");
+    try {
+      expect(() => first.storage.check()).toThrow();
+      await expect(first.shares.close(app(A))).resolves.toMatchObject({ state: "stopped" });
+      expect(h.mock.meshServes.has(PUBLIC_SHARE.SERVE_ID)).toBe(false);
+      first.shares.dispose();
+    } finally {
+      renameSync(header + ".offline", header);
+    }
+    first.vault.close();
+    writeFileSync(h.registry, old);
+    const second = await h.boot();
+    expect(second.shares.view(app(A)).link).toBeUndefined();
   });
 });

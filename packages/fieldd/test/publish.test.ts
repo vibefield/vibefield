@@ -821,8 +821,9 @@ it("withholds all managed paths until a registry-backed release verifies and rev
     const folder = w.publish.served(id)!;
     expect(w.publish.allowsVaultRoute(spec)).toBe(true);
     expect(w.publish.allowsVaultRoute({ ...spec, allow: [] })).toBe(false);
-    const key = "a".repeat(26);
-    w.publish.setShares([{ key, target: { kind: "app", artifactId: id }, openedAt: 1 }]);
+    const fresh = w.publish.publicGrants!.mint({ kind: "app", artifactId: id }, "a".repeat(26), 1);
+    const key = fresh.key;
+    w.publish.setShares([fresh]);
     const route = {
       dir: folder.folder,
       headers: [...folder.headers],

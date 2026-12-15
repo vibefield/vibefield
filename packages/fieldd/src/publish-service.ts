@@ -75,6 +75,7 @@ import type { ServeSpec } from "./mesh-client";
 import { RpcCallError } from "./native-link";
 import { verifyLegacyRelease } from "./vault/legacy-release";
 import { controlStamp } from "./vault/metadata";
+import { PublicGrants } from "./vault/public-grants";
 import { managedPublicationRecords } from "./vault/publication-format";
 import type { KeepVersionArgs, KeepVersionValue } from "./workspace/protocol";
 
@@ -352,6 +353,7 @@ export class PublishService {
   /** PB-8 — the URL pages, by artifact id */
   #links = new Map<string, PublishedLinkPage>();
   #shares: ShareRecord[] = [];
+  readonly publicGrants: PublicGrants | undefined;
   #chain: Promise<void> = Promise.resolve();
   readonly #listeners = new Set<(artifactId: string) => void>();
 
@@ -362,6 +364,7 @@ export class PublishService {
     this.#root = opts.storage?.releases ?? join(opts.dataDir, ...LAYOUT.ARTIFACT_PUBLISHED_DIR);
     this.#registryPath = join(opts.dataDir, ...LAYOUT.REGISTRIES_DIR, PUBLISHED_APP_REGISTRY_FILE);
     this.#load();
+    if (opts.storage) this.publicGrants = new PublicGrants(opts.storage.grantControl, this.#shares);
   }
 
   /** The published root, made 0700 when it is not there (the files worker makes nothing above an app's folder). */
@@ -1099,7 +1102,9 @@ export class PublishService {
     if (spec.serveId === PUBLIC_SHARE.SERVE_ID && spec.target.kind === "public") {
       if (spec.appApi || spec.routes || spec.previewDir || spec.pathSecret) return false;
       const shares = new Map(
-        this.#shares.map((record) => [PUBLIC_SHARE.PATH_PREFIX + record.key, record.target]),
+        this.#shares
+          .filter((record) => this.publicGrants?.allows(record))
+          .map((record) => [PUBLIC_SHARE.PATH_PREFIX + record.key, record.target]),
       );
       // Check the registry and vault once for this synchronous renewal, not
       // once per route. One door can represent a thousand shares.
@@ -1405,6 +1410,8 @@ export class PublishService {
     })}\n`;
     if (this.#opts.storage && Buffer.byteLength(body) > 128 * 1024 * 1024)
       throw new RpcCallError("PRECONDITION_FAILED", "The publication registry is full", false);
+    const activate =
+      shares !== this.#shares ? this.publicGrants?.stage(this.#shares, shares) : undefined;
     this.#assertRegistryCurrent();
     (this.#opts.writeFile ?? atomicWrite)(this.#registryPath, body);
     if (this.#opts.storage) {
@@ -1414,6 +1421,7 @@ export class PublishService {
     this.#apps = apps;
     this.#links = links;
     this.#shares = shares;
+    activate?.();
   }
 
   #enqueue<T>(operation: () => Promise<T>): Promise<T> {

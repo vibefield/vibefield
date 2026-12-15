@@ -404,6 +404,31 @@ export class Vault {
     if (!this.binding.datasets.some((d) => d.id === dataset)) return false;
     return this.authority.principal(dataset, subject, enroll);
   }
+  /** The owner keeps only hashed authority on the control drive. Restrict
+   * new grants to a healthy attachment. A withdrawal or shutdown can still
+   * checkpoint while the data drive is missing, until we surrender ownership. */
+  grantControl(dataset: string) {
+    this.check();
+    if (!this.binding.datasets.some((d) => d.id === dataset)) throw new Error("Unknown dataset");
+    const local = () => {
+      if (!this.held || this.moving) throw new Error("Vault ownership expired");
+    };
+    return {
+      read: () => {
+        local();
+        return this.authority.grantsFor(dataset);
+      },
+      current: (expected: number) =>
+        this.held && !this.moving && this.authority.grantRevision(dataset) === expected,
+      write: (expected: number, armed: boolean, hashes: readonly string[]) => {
+        local();
+        const old = this.authority.grantsFor(dataset);
+        const prior = new Set(old.hashes);
+        if (hashes.some((hash) => !prior.has(hash))) this.check();
+        return this.authority.checkpointGrants(dataset, expected, armed, hashes);
+      },
+    };
+  }
   markExternalWriter() {
     this.check();
     this.authority.external(this.epoch, true);

@@ -126,7 +126,14 @@ export function managedPublicationRecords(registry: PublishedAppsRegistry, index
   const shares = registry.shares.map((row) => ShareRecord.parse(row));
   if (
     ids.size > ARTIFACT_LIMITS.LOCAL_OBJECTS ||
-    new Set(shares.map((s) => s.key)).size !== shares.length
+    new Set(shares.map((s) => s.key)).size !== shares.length ||
+    // Stop addresses one logical target. A stale row must never hide a
+    // second approved key behind the first matching row.
+    new Set(
+      shares.map(({ target }) =>
+        target.kind === "app" ? "app:" + target.artifactId : "page:" + target.appId,
+      ),
+    ).size !== shares.length
   )
     throw new Error("Invalid managed publication format");
   return { apps, links, shares };

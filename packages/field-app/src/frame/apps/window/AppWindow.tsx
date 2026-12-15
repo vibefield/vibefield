@@ -178,9 +178,9 @@ function Card({
             type="button"
             className="vf-appwin-card__go"
             disabled={share.state === "unready"}
-            onClick={() => act({ act: "share" })}
+            onClick={() => act(words.retryStop ? { act: "share-stop" } : { act: "share" })}
           >
-            <FieldGlyph name="globe" size={15} />
+            {words.retryStop ? null : <FieldGlyph name="globe" size={15} />}
             {words.go}
           </button>
         ) : null}

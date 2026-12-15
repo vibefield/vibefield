@@ -84,6 +84,7 @@ export function storageFor(vault: Vault) {
     publications: {
       releases,
       check: checkPublications,
+      grantControl: vault.grantControl(publications.id),
       isPublisher: (login: string) => vault.principal(publications.id, login),
       // Automatic enrollment is for a new owner only. A prior publication
       // registry requires an offline review with the linked user present.

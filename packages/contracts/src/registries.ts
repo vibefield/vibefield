@@ -1124,6 +1124,10 @@ export const PUBLIC_SHARE = {
   REASON_CONTROL: "control",
   /** VibeField does not hold the app's or the page's file */
   REASON_NO_FILE: "no-file",
+  /** a prior approval could not be verified; Share must issue a new link */
+  REASON_INACTIVE_LINK: "inactive-link",
+  /** access is blocked locally but Stop still needs durable or native confirmation */
+  REASON_STOP_PENDING: "stop-pending",
   /** the door was asked and did not open */
   REASON_FAILED: "failed",
 } as const;

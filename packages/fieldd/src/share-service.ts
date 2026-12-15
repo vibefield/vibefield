@@ -37,6 +37,7 @@ import { createNoopLogger, type Logger } from "@vibefield/logging";
 import type { ServeSpec, ServeState } from "./mesh-client";
 import { isMeshNodeGate } from "./mesh-stream";
 import { RpcCallError } from "./native-link";
+import type { PublicGrants } from "./vault/public-grants";
 
 /** What one share serves: a folder this desktop keeps, with its policy. */
 export interface SharedFolder {
@@ -63,6 +64,7 @@ export interface ShareTargets {
 
 /** Where the share records live: the published apps' registry (PublishService), one durable write each. */
 export interface ShareStore {
+  readonly publicGrants?: PublicGrants | undefined;
   shares(): readonly ShareRecord[];
   setShares(shares: readonly ShareRecord[]): void;
 }
@@ -180,6 +182,8 @@ function problemOfRefusal(error: unknown): DoorProblem {
   return { state: "unavailable", reason: PUBLIC_SHARE.REASON_FAILED };
 }
 
+type PendingShare = { created?: ShareRecord };
+
 export class ShareService {
   readonly #opts: ShareServiceOptions;
   readonly #log: Logger;
@@ -188,9 +192,10 @@ export class ShareService {
   #chain: Promise<void> = Promise.resolve();
   /** the door is in the desired set (this process declared it) */
   #declared = false;
+  readonly #opening = new Map<string, PendingShare>();
   /** A last close can persist before a native refusal. Retry the removal
    * before reporting "stopped", including on a repeated close. */
-  readonly #stopping = new Map<string, string>();
+  readonly #stopping = new Map<string, { prefix: string; target: ShareTarget }>();
   /** when this process saw the door it opened answer active: the start of its first reach */
   #openedAt: number | undefined;
   /** the door was already active when this process first saw it (adopted across a restart): no first reach */
@@ -222,15 +227,78 @@ export class ShareService {
 
   dispose(): void {
     this.#disposed = true;
+    // An unconfirmed audit outcome cannot become an approved restart.
+    for (const { created } of this.#opening.values())
+      if (created) this.#opts.store.publicGrants?.withdraw(created);
+    this.#opening.clear();
+    try {
+      this.#opts.store.publicGrants?.finish();
+    } catch {
+      this.#log.warn(
+        "fieldd.share.checkpoint_failed",
+        "Links require a new Share decision on restart",
+        {},
+      );
+    }
     this.#offServes?.();
     this.#offFunnel?.();
     this.#offFunnel = null;
     if (this.#timer !== null) clearTimeout(this.#timer);
   }
 
+  /** A Stop invalidates an earlier Share even if its audit attempt has
+   * not reached the mutation yet. Roll back only this attempt's new key,
+   * never a pre-existing approval or a later explicit Share. */
+  async openAudited(
+    target: ShareTarget,
+    audit: (effect: () => Promise<ShareView>, rollback?: () => Promise<void>) => Promise<ShareView>,
+  ) {
+    if (!this.#opts.store.publicGrants) return audit(() => this.open(target));
+    const id = shareTargetKey(target);
+    if (this.#opening.has(id) || this.#stopping.has(id))
+      return audit(async () => {
+        throw new RpcCallError("UNAVAILABLE", "A sharing change is already in progress", true);
+      });
+    const pending: PendingShare = {};
+    this.#opening.set(id, pending);
+    const check = () => {
+      if (this.#disposed || this.#opening.get(id) !== pending)
+        throw new RpcCallError("UNAVAILABLE", "Share was cancelled", true);
+    };
+    const rollback = async () => {
+      if (
+        this.#opening.get(id) === pending &&
+        pending.created &&
+        this.#opts.store.shares().includes(pending.created)
+      )
+        await this.close(target);
+    };
+    try {
+      const result = await audit(async () => {
+        check();
+        const view = await this.#open(target, pending);
+        check();
+        return view;
+      }, rollback);
+      check();
+      return result;
+    } catch (error) {
+      // The audit service invokes rollback on outcome failures. Also cover
+      // an exception in the effect itself, preserving the original failure.
+      await rollback().catch(() => undefined);
+      throw error;
+    } finally {
+      if (this.#opening.get(id) === pending) this.#opening.delete(id);
+    }
+  }
+
   /** The person's press: a share opened (or the one standing, with its key), answered with its state. A target this
    * desktop cannot serve answers `unavailable` and keeps nothing; an app it does not publish is NOT_FOUND. */
-  async open(target: ShareTarget): Promise<ShareView> {
+  open(target: ShareTarget): Promise<ShareView> {
+    return this.#open(target);
+  }
+
+  async #open(target: ShareTarget, pending?: PendingShare): Promise<ShareView> {
     if (!this.#opts.linked()) return this.#unavailable(target, PUBLIC_SHARE.REASON_NOT_LINKED);
     if (target.kind === "app" && !this.#opts.targets.hasApp(target.artifactId))
       throw new RpcCallError("NOT_FOUND", "no app by that id is published on this computer", false);
@@ -240,8 +308,9 @@ export class ShareService {
     const records = this.#opts.store.shares();
     if (this.#stopping.has(id))
       throw new RpcCallError("UNAVAILABLE", "Retry Stop Sharing before opening another link", true);
-    if (!records.some((record) => shareTargetKey(record.target) === id)) {
-      if (records.length >= PUBLIC_SHARE.SHARES)
+    const prior = records.find((record) => shareTargetKey(record.target) === id);
+    if (!prior || !this.#allowed(prior)) {
+      if (!prior && records.length >= PUBLIC_SHARE.SHARES)
         throw new RpcCallError(
           "RESOURCE_EXHAUSTED",
           "this computer shares as many as it can",
@@ -252,14 +321,80 @@ export class ShareService {
           },
         );
       const key = (this.#opts.mintKey ?? mintShareKey)();
-      this.#opts.store.setShares([...records, { target, key, openedAt: this.#now() }]);
+      const openedAt = this.#now();
+      const fresh = this.#opts.store.publicGrants?.mint(target, key, openedAt) ?? {
+        target,
+        key,
+        openedAt,
+      };
+      this.#opts.store.setShares([...records.filter((row) => row !== prior), fresh]);
+      if (pending) pending.created = fresh;
     }
     await this.sync();
     return this.view(target);
   }
 
+  #allowed(record: ShareRecord) {
+    return (
+      !this.#stopping.has(shareTargetKey(record.target)) &&
+      (this.#opts.store.publicGrants?.allows(record) ?? true)
+    );
+  }
+
+  #withhold(previous: ShareRecord) {
+    this.#stopping.set(shareTargetKey(previous.target), {
+      target: previous.target,
+      prefix: PUBLIC_SHARE.PATH_PREFIX + previous.key,
+    });
+    this.#opts.store.publicGrants?.withdraw(previous);
+  }
+
+  /** Only after caller admission and parameter validation. Suspend consent in
+   * memory before audit can stall or fail. The audit gate still owns every
+   * registry edit. Until clean shutdown the profile is already armed. */
+  async closeAudited(
+    target: ShareTarget,
+    audit: (effect: () => Promise<ShareView>) => Promise<ShareView>,
+  ) {
+    this.#opening.delete(shareTargetKey(target));
+    const prior =
+      this.#opts.store.publicGrants &&
+      this.#opts.store
+        .shares()
+        .find((row) => shareTargetKey(row.target) === shareTargetKey(target));
+    if (prior) this.#withhold(prior);
+    let entered = false;
+    try {
+      return await audit(() => {
+        entered = true;
+        // A second Stop might have completed and the person explicitly
+        // shared again while this audit was blocked. Never revoke a newer grant.
+        if (
+          this.#opts.store.publicGrants &&
+          this.#opts.store
+            .shares()
+            .find((row) => shareTargetKey(row.target) === shareTargetKey(target)) !== prior
+        )
+          throw new RpcCallError(
+            "UNAVAILABLE",
+            "The shared link changed. Review the current link.",
+            true,
+          );
+        return this.#close(target);
+      });
+    } catch (error) {
+      if (prior && !entered) await this.sync();
+      throw error;
+    }
+  }
+
   /** The person's Stop: the route goes at once, the link opens nothing, and the key is never used again. */
-  async close(target: ShareTarget): Promise<ShareView> {
+  close(target: ShareTarget): Promise<ShareView> {
+    this.#opening.delete(shareTargetKey(target));
+    return this.#close(target);
+  }
+
+  async #close(target: ShareTarget): Promise<ShareView> {
     const id = shareTargetKey(target);
     const records = this.#opts.store.shares();
     const kept = records.filter((record) => shareTargetKey(record.target) !== id);
@@ -267,14 +402,16 @@ export class ShareService {
     if (previous) {
       // Stop granting access synchronously, even if the registry volume is
       // full. A failed write must never be reported as a durable Stop.
-      this.#stopping.set(id, PUBLIC_SHARE.PATH_PREFIX + previous.key);
+      this.#withhold(previous);
       try {
         this.#opts.store.setShares(kept);
       } catch {
         await this.sync();
         throw new RpcCallError(
           "UNAVAILABLE",
-          "Could not save Stop Sharing. Retry before restarting or the link may reopen.",
+          this.#opts.store.publicGrants
+            ? "The link is blocked. Retry Stop Sharing to finish removing it."
+            : "Could not save Stop Sharing. Retry before restarting or the link may reopen.",
           true,
         );
       }
@@ -282,6 +419,7 @@ export class ShareService {
     if (this.#stopping.has(id)) {
       await this.sync(true);
       this.#stopping.delete(id);
+      this.#emit();
     }
     return { target, state: "stopped", ...this.#device() };
   }
@@ -290,8 +428,17 @@ export class ShareService {
    * Stop denies that table even if the old record remains on disk. */
   permitsPublicRoutes(routes: readonly PublicServeRoute[]) {
     if (this.#disposed) return false;
+    if (this.#opts.store.publicGrants) {
+      const allowed = new Set(
+        this.#opts.store
+          .shares()
+          .filter((row) => this.#allowed(row))
+          .map((row) => PUBLIC_SHARE.PATH_PREFIX + row.key),
+      );
+      return routes.every((route) => allowed.has(route.prefix));
+    }
     if (!this.#stopping.size) return true;
-    const pending = new Set(this.#stopping.values());
+    const pending = new Set([...this.#stopping.values()].map((row) => row.prefix));
     return routes.every((route) => !pending.has(route.prefix));
   }
 
@@ -299,13 +446,20 @@ export class ShareService {
   view(target: ShareTarget): ShareView {
     const id = shareTargetKey(target);
     const record = this.#opts.store.shares().find((r) => shareTargetKey(r.target) === id);
+    if (this.#opts.store.publicGrants && this.#stopping.has(id)) return this.#stoppingView(target);
     if (record === undefined) return { target, state: "off", ...this.#device() };
     return this.#viewOf(record);
   }
 
   /** The door and every share, whole (`artifact.share.subscribe`'s value). */
   board(): ShareBoard {
-    const shares = this.#opts.store.shares().map((record) => this.#viewOf(record));
+    const records = this.#opts.store.shares();
+    const shares = records.map((record) => this.#viewOf(record));
+    if (this.#opts.store.publicGrants && this.#stopping.size) {
+      const shown = new Set(records.map((row) => shareTargetKey(row.target)));
+      for (const [id, { target }] of this.#stopping)
+        if (!shown.has(id)) shares.push(this.#stoppingView(target));
+    }
     return { door: this.#doorView(shares), shares };
   }
 
@@ -321,7 +475,9 @@ export class ShareService {
   /** Whether an app's or a page's share stands (the rows' public mark). */
   isShared(target: ShareTarget): boolean {
     const id = shareTargetKey(target);
-    return this.#opts.store.shares().some((record) => shareTargetKey(record.target) === id);
+    return this.#opts.store
+      .shares()
+      .some((record) => shareTargetKey(record.target) === id && this.#allowed(record));
   }
 
   /** `artifact.share.subscribe`: every whole board that differs from the last; the answer stops listening. */
@@ -364,7 +520,7 @@ export class ShareService {
         record.target.kind !== "app" || this.#opts.targets.hasApp(record.target.artifactId),
     );
     if (retained.length !== records.length) this.#opts.store.setShares(retained);
-    const live = retained.filter(({ target }) => !this.#stopping.has(shareTargetKey(target)));
+    const live = retained.filter((record) => this.#allowed(record));
 
     await this.#mark(live);
     if (live.length === 0 || !this.#opts.linked()) {
@@ -391,7 +547,7 @@ export class ShareService {
     const routes = this.#routes(live);
     if (!this.#declared) {
       // a door the floor kept across a fieldd restart is adopted as it stands: no first reach, and its routes replaced
-      this.#adopted = await door.present().catch(() => false);
+      this.#adopted = confirmStop ? await door.present() : await door.present().catch(() => false);
       if (!this.#adopted) {
         // a new door opens only when the node may funnel; a share kept meanwhile opens at the Funnel stream's change
         try {
@@ -406,7 +562,15 @@ export class ShareService {
       }
       this.#declared = true;
     }
+    // Marking, discovery and declaration all yield. Stop invalidates
+    // consent synchronously and queues the next repair behind this pass.
+    const checkCurrent = () => {
+      if (this.#opts.store.publicGrants && live.some((record) => !this.#allowed(record)))
+        throw new Error("Public grants changed during renewal");
+    };
+    checkCurrent();
     await door.declare(this.#spec(routes));
+    checkCurrent();
     try {
       await door.update(routes);
       this.#problem = undefined;
@@ -462,6 +626,14 @@ export class ShareService {
         return row === undefined ? [] : [row];
       }),
     );
+    if (!this.#swept && this.#opts.store.publicGrants) {
+      // Clear stale public badges left behind by an interrupted session.
+      for (const { target } of this.#opts.store.shares()) {
+        const id =
+          target.kind === "app" ? target.artifactId : this.#opts.targets.rowOfPage?.(target.appId);
+        if (id !== undefined && !shared.has(id)) this.#marked.add(id);
+      }
+    }
     for (const artifactId of shared) {
       if (this.#marked.has(artifactId)) continue;
       await this.#opts.targets.markApp(artifactId, true).catch(() => undefined);
@@ -510,10 +682,23 @@ export class ShareService {
     };
   }
 
+  #stoppingView(target: ShareTarget): ShareView {
+    return {
+      ...this.#unavailable(target, PUBLIC_SHARE.REASON_STOP_PENDING),
+      text: "Stop Sharing needs confirmation. Retry to finish removing this link.",
+    };
+  }
   #viewOf(record: ShareRecord): ShareView {
     const target = record.target;
     if (this.#stopping.has(shareTargetKey(target)))
-      return this.#unavailable(target, PUBLIC_SHARE.REASON_FAILED, record.openedAt);
+      return this.#opts.store.publicGrants
+        ? this.#stoppingView(target)
+        : this.#unavailable(target, PUBLIC_SHARE.REASON_FAILED, record.openedAt);
+    if (!this.#allowed(record))
+      return {
+        ...this.#unavailable(target, PUBLIC_SHARE.REASON_INACTIVE_LINK, record.openedAt),
+        text: "This link is inactive. Choose Share again to create a new link.",
+      };
     if (!this.#opts.linked())
       return this.#unavailable(target, PUBLIC_SHARE.REASON_NOT_LINKED, record.openedAt);
     if (this.#folderOf(target) === undefined)
