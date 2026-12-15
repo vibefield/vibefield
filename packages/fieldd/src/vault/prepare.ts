@@ -1,0 +1,111 @@
+import { lstat } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { rootAboveUserRoot } from "@vibefield/users";
+import { setMilleNativePath } from "../workspace/host/native-path";
+import { openPublicationDrive } from "../workspace/host/publication-objects";
+import { Authority, authorityName, bindingName } from "./authority";
+import { assertStartAllowed, provisioningMarker } from "./maintenance";
+import { read } from "./metadata";
+import { desktopUser, migrateProfile } from "./migration";
+import { directory, exists } from "./migration-io";
+import type { Companions } from "./owners";
+import { assertRootPermissions, makePrivateRoot } from "./privacy";
+import { assertUnmanagedDestination, inside, Vault } from "./storage";
+
+async function checkTools(tools: Companions) {
+  const { mille, rosettad } = tools;
+  if (
+    !mille ||
+    !rosettad ||
+    !isAbsolute(mille) ||
+    !isAbsolute(rosettad) ||
+    !(await lstat(mille)).isFile() ||
+    !(await lstat(rosettad)).isFile()
+  )
+    throw new Error("Automatic storage preparation requires the matching desktop tools");
+  return { mille, rosettad };
+}
+
+/** The supervisor may call again while a verified daemon is running. Read
+ * its profile evidence without acquiring a writer or replacing a binding.
+ * The daemon still owns attachment, including offline and private refusal. */
+async function existing(profile: string) {
+  if (await exists(join(profile, "storage-recovery.v1.json")))
+    throw new Error("A private restore cannot be activated");
+  const key = join(profile, authorityName);
+  if (await exists(key)) {
+    // Only the verified installer may remove its own interrupted guard.
+    // Missing keys or a staging copy alone are never enough to resume.
+    if ((await exists(join(profile, provisioningMarker))) || read(key).install !== undefined)
+      await Authority.resumeInstall(profile);
+  }
+  assertStartAllowed(profile);
+  const file = join(profile, bindingName);
+  if (!(await exists(file))) return undefined;
+  // Older unsigned v1 catalogs can also have an interrupted upgrade
+  // with an authority key already written. Only the regular attachment
+  // path checks the saved old catalog and the exact next volume header.
+  if (read(file).instanceId === undefined) {
+    const upgraded = Vault.attach(profile);
+    if (!upgraded) throw new Error("Missing storage binding");
+    upgraded.close();
+  }
+  return Authority.prepared(profile);
+}
+
+async function destinationParent(root: string, destination: string) {
+  const parent = dirname(destination);
+  if (parent === join(root, "vaults")) {
+    assertUnmanagedDestination(parent);
+    // The only auto-created parent is the machine's private sibling of
+    // users/. A disconnected external mount must never be recreated.
+    if (!(await exists(parent))) {
+      try {
+        await makePrivateRoot(parent);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      }
+    }
+    assertRootPermissions(parent, await directory(parent), true);
+  } else {
+    if (inside(root, destination) || inside(destination, root) || !(await exists(parent)))
+      throw new Error("Choose an available, separate vault destination");
+    await directory(parent);
+  }
+}
+
+/** Called by the verified desktop worker before it launches either writer.
+ * Preparing an empty owner set and migrating real data share one admission,
+ * copy, verification and commit path. Originals remain in the profile. */
+export async function prepareDesktopVault(profile: string, destination: string, tools: Companions) {
+  const root = rootAboveUserRoot(profile);
+  if (
+    !root ||
+    !isAbsolute(profile) ||
+    resolve(profile) !== profile ||
+    !isAbsolute(destination) ||
+    resolve(destination) !== destination ||
+    basename(destination) !== basename(profile)
+  )
+    throw new Error("Expected separate canonical storage paths for this user");
+  await directory(profile);
+  const userId = await desktopUser(profile);
+  const binding = await existing(profile);
+  if (binding) {
+    return { prepared: true, created: false, indexed: binding.indexed, files: 0, bytes: 0 };
+  }
+  const { mille, rosettad } = await checkTools(tools);
+  await destinationParent(root, destination);
+  const { indexed, files, bytes } = await migrateProfile(profile, destination, {
+    rosettadBin: rosettad,
+    desktop: {
+      userId,
+      async createDrive(path, device) {
+        setMilleNativePath(mille);
+        const drive = await openPublicationDrive(path, device, "create");
+        await drive.dispose();
+      },
+    },
+  });
+  return { prepared: true, created: true, indexed, files, bytes };
+}

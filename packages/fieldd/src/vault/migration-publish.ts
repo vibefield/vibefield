@@ -8,14 +8,13 @@ import {
   LAYOUT,
   LocalArtifactIntent,
   PUBLISHED_APP_REGISTRY_FILE,
-  PublishedAppRecord,
+  type PublishedAppRecord,
   PublishedAppsRegistry,
-  PublishedLinkPage,
-  ShareRecord,
 } from "@vibefield/contracts";
 import { publishedHeaders } from "../publish-service";
 import { verifyLegacyRelease } from "./legacy-release";
 import { entries, optionalJson, sha256 } from "./migration-io";
+import { managedPublicationRecords } from "./publication-format";
 
 const damaged = () =>
   new Error(
@@ -26,37 +25,15 @@ async function registry(profile: string) {
   const raw = await optionalJson(profile, [...LAYOUT.REGISTRIES_DIR, PUBLISHED_APP_REGISTRY_FILE]);
   const read = PublishedAppsRegistry.safeParse(raw === undefined ? { v: 1, apps: [] } : raw);
   if (!read.success) throw damaged();
+  // Use the same strict checks as managed startup, including duplicate
+  // target and key rejection. No cutover if the daemon would refuse it.
   const apps = new Map<string, PublishedAppRecord>();
-  const ids = new Set<string>();
-  for (const row of read.data.apps) {
-    const parsed = PublishedAppRecord.safeParse(row);
-    if (!parsed.success) throw damaged();
-    const app = parsed.data;
-    // The ordinary loader tolerates some fields it cannot parse. Migration
-    // must preserve every record exactly, including old grants and provenance.
-    if (!isDeepStrictEqual(app, row)) throw damaged();
-    if (
-      ids.has(app.artifactId) ||
-      !app.versions.some((v) => v.version === app.current) ||
-      app.versions.some((v) => v.staticIndexSha256 !== undefined || v.version >= app.next) ||
-      new Set(app.versions.map((v) => v.version)).size !== app.versions.length ||
-      new Set(app.versions.map((v) => v.digest)).size !== app.versions.length
-    )
-      throw damaged();
-    ids.add(app.artifactId);
-    apps.set(app.artifactId, app);
-  }
-  for (const row of read.data.links) {
-    const parsed = PublishedLinkPage.safeParse(row);
-    if (!parsed.success || !isDeepStrictEqual(parsed.data, row) || ids.has(parsed.data.artifactId))
-      throw damaged();
-    ids.add(parsed.data.artifactId);
-  }
-  if (
-    ids.size > ARTIFACT_LIMITS.LOCAL_OBJECTS ||
-    read.data.shares.some((row) => !ShareRecord.safeParse(row).success)
-  )
+  try {
+    for (const app of managedPublicationRecords(read.data, false).apps)
+      apps.set(app.artifactId, app);
+  } catch {
     throw damaged();
+  }
   return { apps, digest: sha256(JSON.stringify(raw ?? null)) };
 }
 

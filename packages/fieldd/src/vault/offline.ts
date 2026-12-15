@@ -19,6 +19,7 @@ import {
   registryPath,
   verifyOwners,
 } from "./owners";
+import { prepareDesktopVault } from "./prepare";
 import { checkPublicationLinks } from "./publication-audit";
 import { reviewRecovery } from "./recovery-review";
 import { retirement } from "./retirement";
@@ -29,6 +30,7 @@ import { inside, Vault } from "./storage";
 // The desktop worker has a deliberately smaller vocabulary than the offline
 // operator CLI. In particular it cannot override companion paths in argv.
 const operations = new Map<string, number>([
+  ["prepare", 3],
   ["plan-migration", 3],
   ["migrate", 3],
   ["plan-move", 3],
@@ -43,10 +45,17 @@ export async function runVault(args: string[], desktop = false) {
   const [action, profile, destination, native, extra] = args;
   let confirmation: string | undefined;
   if (desktop) {
-    if (action === "capabilities" && args.length === 1) return { version: 1, maintenance: true };
+    if (action === "capabilities" && args.length === 1)
+      return { version: 1, maintenance: true, prepare: true, format: "vf-vault-prepare/1" };
     if (!action || operations.get(action) !== args.length || !args.slice(1).every(isAbsolute))
       throw new Error("Unsupported storage operation");
-    if (!action.startsWith("plan-") && action !== "verify") {
+    if (action === "prepare") {
+      if (
+        profile !== process.env["VF_VAULT_ACTIVE_PROFILE"] ||
+        process.env["VF_VAULT_CONFIRMATION"]
+      )
+        throw new Error("Unverified automatic storage profile");
+    } else if (!action.startsWith("plan-") && action !== "verify") {
       confirmation = process.env["VF_VAULT_CONFIRMATION"];
       if (!confirmation) throw new Error("Storage preview changed");
       checkSubmission(confirmation);
@@ -60,6 +69,8 @@ export async function runVault(args: string[], desktop = false) {
   }
   if (!profile || !isAbsolute(profile) || !action)
     throw new Error("An action and an absolute profile directory are required");
+  if (action === "prepare" && destination && args.length === 3)
+    return prepareDesktopVault(profile, destination, tools());
   if (
     action === "review-recovery" &&
     destination &&
@@ -242,7 +253,7 @@ export async function runVault(args: string[], desktop = false) {
       }
     }
     throw new Error(
-      "Expected inventory, plan-migration, migrate, init, init-indexed, status, resume-install, recover-writer, reconcile-capacity, plan-move, move, list-moves, resume-move, cancel-move, plan-retire, retire, recovery-key, backup, verify, restore, review-recovery, review-peer-recovery, plan-gc or gc with the documented arguments",
+      "Expected prepare, inventory, plan-migration, migrate, init, init-indexed, status, resume-install, recover-writer, reconcile-capacity, plan-move, move, list-moves, resume-move, cancel-move, plan-retire, retire, recovery-key, backup, verify, restore, review-recovery, review-peer-recovery, plan-gc or gc with the documented arguments",
     );
   } finally {
     vault.close();

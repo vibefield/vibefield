@@ -1,27 +1,43 @@
 import { execFileSync } from "node:child_process";
+import { once } from "node:events";
 import {
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:net";
 import { join } from "node:path";
-import { ARTIFACT_INTENT_FILE, LAYOUT, PUBLISHED_APP_REGISTRY_FILE } from "@vibefield/contracts";
-import { afterEach, expect, it, vi } from "vitest";
+import {
+  ARTIFACT_INTENT_FILE,
+  cellSocketFile,
+  LAYOUT,
+  PUBLISHED_APP_REGISTRY_FILE,
+  SOCKET_ALIAS_PARENT_ENV,
+  SOCKETS,
+} from "@vibefield/contracts";
+import { afterEach, expect, inject, it, vi } from "vitest";
 import { AppDataStore, appDataDocId, appDataKeyHash } from "../src/app-data-store";
 import { ArtifactService } from "../src/artifact-service";
+import { ensureNativeSocketDir, nativeEndpoint } from "../src/boot-env";
 import { PublishService } from "../src/publish-service";
 import { storageFor } from "../src/vault/adapters";
+import { bindingName } from "../src/vault/authority";
 import { enterDaemon } from "../src/vault/maintenance";
+import * as metadata from "../src/vault/metadata";
 import { migrateProfile, planMigration } from "../src/vault/migration";
 import * as documents from "../src/vault/migration-app-data";
 import { verifyAppData } from "../src/vault/migration-app-data";
 import { verifyReleases } from "../src/vault/migration-publish";
+import { runVault } from "../src/vault/offline";
+import { prepareDesktopVault } from "../src/vault/prepare";
 import { Vault } from "../src/vault/storage";
 import { keepVersion } from "../src/workspace/host/keep-version";
 import { tempRoot } from "./app-data-fixture";
@@ -37,13 +53,31 @@ const old = "login:previous@example.test";
 const local = "local:default";
 const appKey = "trips";
 
-function fixture() {
+const userId = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+const mille = process.env["VF_MILLE_BINDING"];
+const rosettad = process.env["FIELDD_ROSETTAD_BIN"];
+
+function fixture(desktop = false) {
   const home = tempRoot("vf-upgrade-");
   clean.push(home.done);
   const root = realpathSync(home.dir);
-  const profile = join(root, "profile");
-  const destination = join(root, "target");
-  mkdirSync(profile);
+  const profile = desktop ? join(root, "users", "1") : join(root, "profile");
+  const destination = desktop ? join(root, "vaults", "1") : join(root, "target");
+  mkdirSync(profile, { recursive: true });
+  if (desktop) {
+    const user = {
+      fuid: 1,
+      userId,
+      name: "test",
+      resident: true,
+      onboarded: true,
+      createdAt: new Date().toISOString(),
+    };
+    writeFileSync(
+      join(root, ...LAYOUT.USERS_FILE),
+      JSON.stringify({ version: 1, nextFuid: 2, lastAttached: userId, users: [user] }),
+    );
+  }
   writeLinkFixture(profile, alice.slice(6));
   const records = join(profile, ...LAYOUT.DOCS_DIR, ".app-data");
   const releases = join(profile, ...LAYOUT.ARTIFACT_PUBLISHED_DIR);
@@ -331,4 +365,188 @@ it.skipIf(!process.env["VF_MIGRATION_HISTORY_FIXTURE"])(
       expect(existsSync(join(stores, name, "store.db"))).toBe(true);
   },
   120000,
+);
+
+it("requires the actual registered profile and a complete installation, never falling back to legacy storage", async () => {
+  const f = fixture(true);
+  await expect(prepareDesktopVault(f.profile, f.destination, {})).rejects.toThrow(
+    "matching desktop tools",
+  );
+  expect(existsSync(f.destination)).toBe(false);
+  await expect(prepareDesktopVault(f.profile, join(f.root, "vaults", "2"), {})).rejects.toThrow(
+    "canonical",
+  );
+  vi.stubEnv("VF_VAULT_ACTIVE_PROFILE", join(f.root, "users", "2"));
+  try {
+    await expect(runVault(["prepare", f.profile, f.destination], true)).rejects.toThrow(
+      "Unverified",
+    );
+  } finally {
+    vi.unstubAllEnvs();
+  }
+  writeFileSync(join(f.profile, "storage-recovery.v1.json"), "{}");
+  await expect(prepareDesktopVault(f.profile, f.destination, {})).rejects.toThrow(
+    "private restore",
+  );
+  expect(existsSync(f.destination)).toBe(false);
+});
+
+it("resumes a signed first install and never replaces a binding lost after commit", async () => {
+  const { profile, destination, root } = fixture(true);
+  const original = join(root, "first");
+  const persist = metadata.persist;
+  const spy = vi.spyOn(metadata, "persist").mockImplementation((path, data, create) => {
+    if (path === join(profile, bindingName)) throw new Error("interruption");
+    persist(path, data, create);
+  });
+  try {
+    await expect(migrateProfile(profile, original)).rejects.toThrow("interruption");
+  } finally {
+    spy.mockRestore();
+  }
+  expect(await prepareDesktopVault(profile, destination, {})).toEqual({
+    prepared: true,
+    created: false,
+    indexed: false,
+    files: 0,
+    bytes: 0,
+  });
+  expect(existsSync(destination)).toBe(false);
+  const active = Vault.attach(profile)!;
+  try {
+    expect(active.root).toBe(original);
+    active.markExternalWriter();
+    expect((await prepareDesktopVault(profile, destination, {})).created).toBe(false);
+    active.confirmWritersStopped();
+  } finally {
+    active.close();
+  }
+  rmSync(join(profile, bindingName));
+  await expect(prepareDesktopVault(profile, destination, {})).rejects.toThrow("missing");
+  expect(existsSync(destination)).toBe(false);
+}, 60000);
+
+it.skipIf(!mille || !rosettad)(
+  "prepares local and linked Loro accounts with indexed storage on a separate disk root",
+  async () => {
+    const { profile, root, records, destination: defaultRoot } = fixture(true);
+    const localId = "local:" + userId;
+    await seedRecords(profile, [localId, alice]);
+    const tools = { mille: mille!, rosettad: rosettad! };
+    const external = tempRoot("vf-other-");
+    clean.push(external.done);
+    const parent = join(realpathSync(external.dir), "external");
+    const destination = join(parent, "1");
+    await expect(prepareDesktopVault(profile, destination, tools)).rejects.toThrow("destination");
+    expect(existsSync(parent)).toBe(false);
+    await expect(
+      prepareDesktopVault(profile, join(root, "users", "other", "1"), tools),
+    ).rejects.toThrow("destination");
+    mkdirSync(parent);
+    const prepared = await prepareDesktopVault(profile, destination, tools);
+    expect(prepared).toMatchObject({ prepared: true, created: true, indexed: true });
+    expect(prepared.files).toBeGreaterThanOrEqual(4);
+    const vault = Vault.attach(profile)!;
+    clean.push(() => vault.close());
+    const storage = storageFor(vault);
+    expect(vault.root).toBe(destination);
+    for (const account of [localId, alice]) {
+      const id = appDataDocId("app", account, appDataKeyHash(appKey)) + ".loro";
+      expect(readFileSync(join(storage.appData(account).root, id))).toEqual(
+        readFileSync(join(records, id)),
+      );
+    }
+    expect(storage.publications.repository).toBeDefined();
+    expect((await prepareDesktopVault(profile, defaultRoot, tools)).created).toBe(false);
+    expect(existsSync(defaultRoot)).toBe(false);
+  },
+  60000,
+);
+
+it.skipIf(!mille || !rosettad)(
+  "keeps existing desktop releases byte-for-byte without issuing an automatic publisher grant",
+  async () => {
+    const f = fixture(true);
+    const app = await seedApp(f);
+    const prepared = await prepareDesktopVault(f.profile, f.destination, {
+      mille: mille!,
+      rosettad: rosettad!,
+    });
+    expect(prepared).toMatchObject({ created: true, indexed: false });
+    const vault = Vault.attach(f.profile)!;
+    clean.push(() => vault.close());
+    const { publications } = storageFor(vault);
+    expect((await verifyReleases(f.profile, publications.releases)).versions).toBe(2);
+    expect(publications.isPublisher(alice.slice(6))).toBe(false);
+    expect(readFileSync(join(app.folder, "index.html"), "utf8")).toBe("<main>two</main>");
+  },
+  60000,
+);
+
+async function socketFixture(profile: string, name: string) {
+  expect(process.env[SOCKET_ALIAS_PARENT_ENV]).toBe(inject("socketAliasParent"));
+  const run = join(profile, ...LAYOUT.NATIVE_RUN_DIR);
+  mkdirSync(run, { recursive: true });
+  ensureNativeSocketDir(profile, { warn: () => {} });
+  const path = join(run, name);
+  const server = createServer((socket) => socket.destroy());
+  server.listen(nativeEndpoint(profile, name));
+  await once(server, "listening");
+  return async () => {
+    // Closing a Node server unlinks its original address. Temporarily
+    // rename it to leave the original, now inert, inode behind.
+    const saved = path + ".saved";
+    renameSync(path, saved);
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    renameSync(saved, path);
+    return path;
+  };
+}
+
+it.skipIf(process.platform === "win32")(
+  "rejects live writers, then migrates a stopped November profile without copying or unlinking its Unix sockets",
+  async () => {
+    const { profile, destination } = fixture();
+    const sockets: string[] = [];
+    for (const name of [
+      SOCKETS.MGMT,
+      ...[1, 2].flatMap((id) => [
+        cellSocketFile(SOCKETS.TERMINAL_CONTROL, id),
+        cellSocketFile(SOCKETS.TERMINAL_FRAME, id),
+      ]),
+    ]) {
+      const close = await socketFixture(profile, name);
+      try {
+        await expect(migrateProfile(profile, destination)).rejects.toThrow(/field-native/);
+        expect(existsSync(destination)).toBe(false);
+      } finally {
+        sockets.push(await close());
+      }
+    }
+    const identities = sockets.map((path) => lstatSync(path).ino);
+    const report = await migrateProfile(profile, destination);
+    expect(report.files).toBe(0);
+    expect(sockets.map((path) => lstatSync(path).ino)).toEqual(identities);
+    const vault = Vault.attach(profile)!;
+    clean.push(() => vault.close());
+    expect(vault.root).toBe(destination);
+  },
+  120000,
+);
+
+it.skipIf(process.platform === "win32")(
+  "never treats an arbitrary socket as an old native control endpoint",
+  async () => {
+    const { profile, destination } = fixture();
+    const close = await socketFixture(profile, "other.sock");
+    const socket = await close();
+    await expect(migrateProfile(profile, destination)).rejects.toThrow("socket");
+    expect(existsSync(destination)).toBe(false);
+    const made = join(profile, ...LAYOUT.ARTIFACT_MADE_DIR);
+    mkdirSync(made, { recursive: true });
+    renameSync(socket, join(made, SOCKETS.MGMT));
+    await expect(migrateProfile(profile, destination)).rejects.toThrow("special file");
+    expect(existsSync(destination)).toBe(false);
+  },
+  60000,
 );

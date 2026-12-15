@@ -9,6 +9,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,7 +19,7 @@ const home = mkdtempSync(join(realpathSync(tmpdir()), "vf-维护-"));
 const call = (token, fail, ...args) => {
   const env = { ...process.env };
   delete env.VF_VAULT_CONFIRMATION;
-  env.VF_VAULT_ACTIVE_PROFILE = join(home, "profile");
+  env.VF_VAULT_ACTIVE_PROFILE = args[0] === "prepare" ? args[1] : join(home, "profile");
   if (token) env.VF_VAULT_CONFIRMATION = token;
   const result = spawnSync(process.execPath, [bundle, "--vault", ...args], {
     encoding: "utf8",
@@ -42,7 +43,41 @@ function review(...args) {
   return plan.confirmation;
 }
 try {
-  assert.deepEqual(call(undefined, false, "capabilities"), { version: 1, maintenance: true });
+  assert.deepEqual(call(undefined, false, "capabilities"), {
+    version: 1,
+    maintenance: true,
+    prepare: true,
+    format: "vf-vault-prepare/1",
+  });
+  // The portable smoke omits linked companions. The matched desktop runs
+  // the automatic worker twice, using its real profile layout and roster.
+  if (process.env.VF_MILLE_BINDING && process.env.FIELDD_ROSETTAD_BIN) {
+    const profile = join(home, "users", "1");
+    const dest = join(home, "vaults", "1");
+    mkdirSync(profile, { recursive: true });
+    const user = {
+      fuid: 1,
+      userId: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+      name: "Fixture",
+      resident: true,
+      onboarded: false,
+      createdAt: new Date().toISOString(),
+    };
+    writeFileSync(
+      join(home, "users.json"),
+      JSON.stringify({ version: 1, nextFuid: 2, lastAttached: user.userId, users: [user] }),
+    );
+    for (const created of [true, false]) {
+      assert.deepEqual(call(undefined, false, "prepare", profile, dest), {
+        prepared: true,
+        created,
+        indexed: true,
+        files: 0,
+        bytes: 0,
+      });
+    }
+    assert.ok(existsSync(join(dest, "vault.json")));
+  }
   const profile = join(home, "profile");
   const folder = join(home, "fresh");
   const root = join(folder, "vault");

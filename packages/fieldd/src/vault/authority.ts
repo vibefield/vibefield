@@ -238,6 +238,14 @@ export class Authority {
     if (result.stamps !== before) throw new Error("Vault binding changed during attachment");
     return result;
   }
+  // Inspect only the signed profile state. The supervisor can revisit an
+  // already-running writer, so this check must not acquire its lock, advance
+  // its epoch or try to clear an orphan fence. Attachment remains authoritative.
+  static prepared(profile: string): Binding {
+    const binding: Binding = read(join(profile, bindingName));
+    Authority.authenticated(profile, binding);
+    return binding;
+  }
   static open(profile: string, b: Binding) {
     const result = Authority.authenticated(profile, b);
     if (result.anchor.writerEpoch !== undefined || result.anchor.writerBoot !== undefined)

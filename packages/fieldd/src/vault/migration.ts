@@ -1,8 +1,10 @@
 import { mkdir, statfs } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { LAYOUT } from "@vibefield/contracts";
+import { LAYOUT, UsersFile } from "@vibefield/contracts";
+import { rootAboveUserRoot } from "@vibefield/users";
 import { nativeAlive, nativeMgmtEndpoint } from "../boot-env";
 import { safetyFloor } from "./capacity";
+import { closedSockets } from "./closed-sockets";
 import { assertNoDaemons, provisioningMarker as lock, withProvisioningLock } from "./maintenance";
 import { appDataGroups, verifyAppData } from "./migration-app-data";
 import { type MigrationSource, scanMigration } from "./migration-copy";
@@ -15,6 +17,11 @@ import { assertUnmanagedDestination, type DatasetPaths, inside, Vault } from "./
 export interface MigrationOptions {
   confirmation?: string;
   rosettadBin?: string;
+  /** Only an unbound desktop profile may opt into indexing its first releases. */
+  desktop?: {
+    userId: string;
+    createDrive: (path: string, device: string) => Promise<void>;
+  };
   /** Old linked accounts cannot be inferred from hashed document IDs. */
   accounts?: readonly string[];
 }
@@ -66,15 +73,38 @@ async function offline(profile: string, token?: string) {
   )
     throw busy();
   if (await nativeAlive(nativeMgmtEndpoint(profile))) throw busy();
+  await closedSockets(profile);
   const marker = join(profile, lock);
   if (token === undefined) {
     if (await exists(marker)) throw busy();
   } else if ((await readSafe(marker, 256)).toString() !== token) throw busy();
 }
 
+/** Users directories are named by short numeric fuids. Local Loro IDs use
+ * the durable account ID from the machine roster, even before linking. */
+export async function desktopUser(profile: string) {
+  const root = rootAboveUserRoot(profile);
+  if (!root) throw new Error("Missing desktop profile");
+  const file = UsersFile.parse(await optionalJson(root, LAYOUT.USERS_FILE));
+  const rows = file.users.filter((row) => String(row.fuid) === basename(profile));
+  const candidate = rows[0];
+  if (
+    rows.length !== 1 ||
+    !candidate ||
+    file.users.filter((row) => row.userId === candidate.userId).length !== 1
+  )
+    throw new Error("Unknown or ambiguous user profile");
+  return candidate.userId;
+}
+
 async function owners(profile: string, options: MigrationOptions) {
   const link = (await optionalJson(profile, LAYOUT.LINK_FILE)) as { login?: unknown } | undefined;
   const accounts = ["local:default", `local:${basename(profile)}`, ...(options.accounts ?? [])];
+  if (options.desktop) {
+    const userId = await desktopUser(profile);
+    if (options.desktop.userId !== userId) throw new Error("Storage profile changed");
+    accounts.push("local:" + userId);
+  }
   if (typeof link?.login === "string") accounts.push(`login:${link.login}`);
   const index = join(profile, ...LAYOUT.INDEX_DIR);
   for (const name of await entries(index)) {
@@ -182,7 +212,7 @@ async function inspect(
       options.confirmation,
     ),
     layout: "legacy" as const,
-    indexed: false,
+    indexed: options.desktop !== undefined && input.published.versions === 0,
     files: scan.files,
     bytes: Number(scan.bytes),
     requiredBytes: Number(required),
@@ -234,38 +264,57 @@ export async function migrateProfile(
       { kind: "publications", subject: "local" },
       ...input.data.map((group) => ({ kind: "app-data", subject: group.account })),
     ];
-    await Vault.create(profile, destination, datasets, async (handles) => {
-      const copies = await input.prepare(handles);
-      const check = () => handles[0]!.check();
-      const copied = await scanMigration(copies, root.dev, volume.bsize, {
-        device: parent.dev,
-        check,
-      });
-      if (copied.signature !== scan.signature)
-        throw new Error("Migration source changed during copy");
-      await input.history?.verifyCopy(handles[0]!.data);
-      const releases = await verifyReleases(profile, copies[3]!.destination);
-      if (releases.digest !== input.published.digest)
-        throw new Error("Publication registry changed");
-      for (const [i, group] of input.data.entries()) {
-        const result = await verifyAppData(handles[i + 2]!.data, group.account);
-        if (result.digest !== group.digest) throw new Error("App-data copy differs from source");
-      }
-      const final = await owners(profile, options);
-      const scanned = await scanMigration(final.sources, root.dev, volume.bsize);
-      const current = await directory(profile);
-      if (
-        current.ino !== root.ino ||
-        current.dev !== root.dev ||
-        final.state !== input.state ||
-        scanned.signature !== scan.signature
-      )
-        throw new Error("Source changed after verification");
-      if ((await profileSpace(profile)) < controlHeadroom)
-        throw new Error("Insufficient space for the profile binding");
-      for (const handle of handles) handle.check();
-      await offline(profile, token);
-    });
+    await Vault.create(
+      profile,
+      destination,
+      datasets,
+      async (handles) => {
+        const copies = await input.prepare(handles);
+        const check = () => handles[0]!.check();
+        const copied = await scanMigration(copies, root.dev, volume.bsize, {
+          device: parent.dev,
+          check,
+        });
+        if (copied.signature !== scan.signature)
+          throw new Error("Migration source changed during copy");
+        await input.history?.verifyCopy(handles[0]!.data);
+        const releases = await verifyReleases(profile, copies[3]!.destination);
+        if (releases.digest !== input.published.digest)
+          throw new Error("Publication registry changed");
+        for (const [i, group] of input.data.entries()) {
+          const result = await verifyAppData(handles[i + 2]!.data, group.account);
+          if (result.digest !== group.digest) throw new Error("App-data copy differs from source");
+        }
+        // The profile's original released folders and policy are immutable.
+        // No prior versions means there is no legacy index to translate.
+        if (report.indexed) {
+          const publication = handles[1];
+          if (!options.desktop || !publication) throw new Error("Missing publication owner");
+          publication.check();
+          await mkdir(join(publication.data, "placements"), { mode: 0o700 });
+          await options.desktop.createDrive(
+            join(publication.data, "mille"),
+            "vf-publish-" + publication.id,
+          );
+          publication.check();
+        }
+        const final = await owners(profile, options);
+        const scanned = await scanMigration(final.sources, root.dev, volume.bsize);
+        const current = await directory(profile);
+        if (
+          current.ino !== root.ino ||
+          current.dev !== root.dev ||
+          final.state !== input.state ||
+          scanned.signature !== scan.signature
+        )
+          throw new Error("Source changed after verification");
+        if ((await profileSpace(profile)) < controlHeadroom)
+          throw new Error("Insufficient space for the profile binding");
+        for (const handle of handles) handle.check();
+        await offline(profile, token);
+      },
+      report.indexed,
+    );
     return { ...report, migrated: true, sourceRetained: true };
   });
 }

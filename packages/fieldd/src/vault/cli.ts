@@ -3,6 +3,7 @@ import { runVault } from "./offline";
 // Recovery can fail inside a JSON parser or a filesystem call. Either
 // diagnostic can contain private data or the location of a recovery key.
 const privateCommands = new Set([
+  "prepare",
   "recovery-key",
   "plan-backup",
   "backup",

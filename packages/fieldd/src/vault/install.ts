@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { lstatSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { nativeAlive, nativeMgmtEndpoint } from "../boot-env";
+import { closedSockets } from "./closed-sockets";
 import { assertNoDaemons, provisioningMarker } from "./maintenance";
 import { controlStamp, read, syncParent } from "./metadata";
 import { scanMigration } from "./migration-copy";
@@ -39,7 +40,12 @@ async function source(profile: string) {
       !/^storage-vault\.(?:v1|required|authority)\.json(?:\.[0-9a-f-]{32,36})?$/.test(n) &&
       !/^storage-daemon-/.test(n),
   );
-  const scan = await scanMigration([{ source: profile, destination: "", include }], info.dev, 1n);
+  const stoppedSockets = await closedSockets(profile);
+  const scan = await scanMigration(
+    [{ source: profile, destination: "", include, stoppedSockets }],
+    info.dev,
+    1n,
+  );
   return sha256(JSON.stringify([profile, String(info.ino), scan.signature]));
 }
 

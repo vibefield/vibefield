@@ -8,6 +8,8 @@ export interface MigrationSource {
   source: string;
   include: string[];
   destination: string;
+  /** Only used by the installation fingerprint, never by a copy. */
+  stoppedSockets?: ReadonlyMap<string, string>;
 }
 
 const changed = () =>
@@ -86,12 +88,19 @@ export async function scanMigration(
     if ((await directory(path)).dev !== device)
       throw new Error("Nested mounts are unsupported in migration");
   };
-  const visit = async (path: string, dest: string, depth: number): Promise<void> => {
+  const visit = async (
+    path: string,
+    dest: string,
+    depth: number,
+    sockets?: ReadonlyMap<string, string>,
+  ): Promise<void> => {
     const s = await lstat(path, { bigint: true });
-    if (depth > 128 || s.dev !== sourceDev || (!s.isFile() && !s.isDirectory()))
+    const stopped = !target && s.isSocket() && sockets?.get(path) === fingerprint(s);
+    if (depth > 128 || s.dev !== sourceDev || (!s.isFile() && !s.isDirectory() && !stopped))
       throw new Error("Unsupported link, mount or special file in migration");
     const expected = fingerprint(s);
     signature.update(JSON.stringify([path, expected]));
+    if (stopped) return;
     if (s.isDirectory()) {
       if (target) {
         target.check();
@@ -99,7 +108,7 @@ export async function scanMigration(
         await dir(dest, target.device);
       }
       for (const name of await entries(path))
-        await visit(join(path, name), join(dest, name), depth + 1);
+        await visit(join(path, name), join(dest, name), depth + 1, sockets);
       if (target) await flush(dest);
       required += blockSize;
     } else {
@@ -117,7 +126,7 @@ export async function scanMigration(
     if (set.include.length) await dir(set.source, sourceDev);
     if (target) await dir(set.destination, target.device);
     for (const name of set.include)
-      await visit(join(set.source, name), join(set.destination, name), 0);
+      await visit(join(set.source, name), join(set.destination, name), 0, set.stoppedSockets);
     if (target) await flush(set.destination);
   }
   return { signature: signature.digest("hex"), files, bytes, required };
