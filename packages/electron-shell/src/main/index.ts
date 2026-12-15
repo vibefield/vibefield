@@ -3321,13 +3321,13 @@ async function main(
     updateIdentity === null
       ? undefined
       : createElectronApplyPort({
-          storageCompatible: () =>
+          storageCompatible: (supportsVault) =>
             !maintenance.busy &&
             updateCompatible(() => {
               const roster = readUsersFile(attached.rootReal);
               if (!roster?.users.some((record) => record.userId === attached.userId)) return [];
               return roster.users.map((record) => userRootFor(attached.rootReal, record));
-            }),
+            }, supportsVault),
           platform: process.platform,
           fieldd: {
             ensure: () => ensureFieldd(),

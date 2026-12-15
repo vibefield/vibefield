@@ -8,12 +8,25 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import electron from "electron";
 import { build } from "esbuild";
-import { pairingPin, pinnedStage } from "../src/main/vault-pairing.ts";
+import { pairingPin, pinnedStage, vaultMilleName } from "../src/main/vault-pairing.ts";
 
 const [stagePath, pin, ...rest] = process.argv.slice(2);
-if (!stagePath || !pin || rest.length) throw new Error("Expected STAGE_DIRECTORY TRUSTED_SHA256");
-const stage = pinnedStage(realpathSync(stagePath), pin);
-await stage.verify();
+if (!stagePath || !pin || rest.length)
+  throw new Error("Expected STAGE_DIRECTORY and --automatic, --packaged or a trusted SHA256");
+const bin = realpathSync(stagePath);
+const packaged = pin === "--packaged";
+const automatic = packaged || pin === "--automatic";
+const exe = process.platform === "win32" ? ".exe" : "";
+const stage = automatic
+  ? {
+      entry: join(bin, packaged ? "fieldd" + exe : "bin.cjs"),
+      native: join(bin, "field-native" + exe),
+      rosettad: join(bin, "rosettad" + exe),
+      sidecar: join(bin, (packaged ? "sidecar-slim" : "truffle-sidecar") + exe),
+      mille: join(bin, vaultMilleName()),
+    }
+  : pinnedStage(bin, pin);
+if (!automatic) await stage.verify();
 const root = mkdtempSync(join(realpathSync(tmpdir()), "vf-el-"));
 try {
   const main = join(root, "smoke.cjs");
@@ -45,7 +58,8 @@ try {
     FIELDD_ROSETTAD_BIN: stage.rosettad,
     VF_MILLE_BINDING: stage.mille,
     FIELD_NATIVE_SIDECAR_PATH: stage.sidecar,
-    [pairingPin]: pin,
+    ...(packaged ? { VF_TEST_PACKAGED_BIN: bin } : {}),
+    ...(automatic ? { VIBEFIELD_DEV_BUILD_ID: "vault-test-runner" } : { [pairingPin]: pin }),
   };
   if (process.platform === "win32") {
     const system = process.env.SystemRoot ?? "C:\\Windows";

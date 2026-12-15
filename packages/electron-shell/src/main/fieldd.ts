@@ -18,6 +18,7 @@ import { isSmokeLike, type ShellMode, shutdownPolicy } from "./modes";
 import { type DesktopResources, readBundledTrust } from "./resources";
 import { SMOKE_HOME_PREFIX, type SmokeProfile, smokeHomeParent } from "./smoke-profile";
 import { guardVaultSupervisor, requiresVault } from "./vault-compatibility";
+import { vaultRunner } from "./vault-desktop";
 import { pairingPin, vaultStage } from "./vault-pairing";
 
 // The supervisor owns adopt/spawn/probe/readiness (ESR §5.3); this builder
@@ -116,23 +117,20 @@ export function buildSupervisor(opts: {
    * of it rides the environment or the arguments built here. */
   custody?: Pick<CustodyProvider, "handoff" | "verifyChild" | "noted">;
 }): FielddSupervisor {
-  // Env overrides still win — they are how smoke harnesses and a developer
-  // testing a packaged layout redirect the daemon — but the DEFAULT now comes
-  // from the injected layout, never from a path this file derives. That is the
-  // §4.3 law: a packaged build must not be able to reach a repository, even by
-  // accident, so `repoRoot` is no longer an input here.
-  // FIELDD_BIN overrides the ARGUMENT in node mode (a .cjs bundle) and the
-  // COMMAND when fieldd is its own executable — the two shapes the launcher
-  // takes on either side of EDP-14.
+  // Runtime overrides are for development. Installed companions must
+  // come from the same application as the supervisor.
+  const packaged = opts.resources.packaged;
   const nodeMode = opts.resources.fielddNeedsNodeMode;
-  const override = process.env["FIELDD_BIN"];
+  const override = packaged ? undefined : process.env["FIELDD_BIN"];
   const command = nodeMode
     ? opts.resources.fielddCommand
     : (override ?? opts.resources.fielddCommand);
   const args = nodeMode
     ? [override ?? opts.resources.fielddArgs[0]]
     : [...opts.resources.fielddArgs];
-  const nativeBin = process.env["FIELDD_NATIVE_BIN"] ?? opts.resources.fieldNativePath;
+  const nativeBin = packaged
+    ? opts.resources.fieldNativePath
+    : (process.env["FIELDD_NATIVE_BIN"] ?? opts.resources.fieldNativePath);
   // AR-8 (L3) — History's index daemon, the same shape: the environment's choice
   // wins (the dev runner exports the lock's build; a harness points at one), and
   // otherwise the layout's — beside fieldd in a package — when it is there.
@@ -140,10 +138,11 @@ export function buildSupervisor(opts: {
   // fieldd's index says this copy has no agent history.
   const rosettadPath = opts.resources.rosettadPath;
   const rosettadBin =
-    process.env["FIELDD_ROSETTAD_BIN"] ||
+    (!packaged && process.env["FIELDD_ROSETTAD_BIN"]) ||
     (rosettadPath !== null && existsSync(rosettadPath) ? rosettadPath : undefined);
   const launchTarget = nodeMode ? args[0] : command;
-  const pairingRequested = !opts.resources.packaged && process.env[pairingPin] !== undefined;
+  const pairingRequested =
+    packaged || process.env[pairingPin] !== undefined || !!process.env["VIBEFIELD_DEV_BUILD_ID"];
   if (
     (launchTarget === undefined || !existsSync(launchTarget)) &&
     !pairingRequested &&
@@ -182,7 +181,6 @@ export function buildSupervisor(opts: {
   // is blanked for it (and a packaged fieldd handed one anyway refuses to boot); development passes it through.
   // MK-6: and so is the plugin list's development seam, FIELDD_PLUGIN_REGISTRY_URL and _KEY (fieldd's
   // registry-seam.ts): a package reads the list its build names, never one its launching shell named.
-  const packaged = opts.resources.packaged;
   const baseEnvironment = opts.environment ?? process.env;
   const trust = readBundledTrust(opts.resources);
   if (packaged && trust === null) {
@@ -193,14 +191,16 @@ export function buildSupervisor(opts: {
   // REPLACED (asked to stop, then superseded at field-native), never adopted with the old app's roots and anchor.
   // Capture the exact paths the supervisor will actually use. A verified
   // preview can adopt only a daemon started with this same content identity.
-  const stage = pairingRequested ? vaultStage(opts.resources, process.env) : null;
+  const stage = vaultStage(opts.resources, process.env);
   const matched =
     stage &&
-    stage.sidecar === baseEnvironment["FIELD_NATIVE_SIDECAR_PATH"] &&
-    (!baseEnvironment["VF_MILLE_BINDING"] || stage.mille === baseEnvironment["VF_MILLE_BINDING"])
+    (packaged ||
+      (stage.sidecar === baseEnvironment["FIELD_NATIVE_SIDECAR_PATH"] &&
+        (!baseEnvironment["VF_MILLE_BINDING"] ||
+          stage.mille === baseEnvironment["VF_MILLE_BINDING"])))
       ? stage
       : null;
-  const expectedBuildId = matched
+  const expectedBuildId = matched?.pin
     ? "vault-" + matched.pin
     : opts.mode === "dev"
       ? process.env["VIBEFIELD_DEV_BUILD_ID"]
@@ -240,6 +240,21 @@ export function buildSupervisor(opts: {
       // cannot honour (ESP §9.3).
       ...(nodeMode ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
       ...pluginEnvironment,
+      ...(matched
+        ? {
+            FIELD_NATIVE_SIDECAR_PATH: matched.sidecar,
+            VF_MILLE_BINDING: matched.mille,
+          }
+        : {}),
+      ...(packaged
+        ? {
+            FIELDD_BIN: undefined,
+            ELECTRON_RUN_AS_NODE: undefined,
+            TRUFFLE_SIDECAR_PATH: undefined,
+          }
+        : {}),
+      VF_VAULT_PARENT: undefined,
+      VF_VAULT_PAIRING_SHA256: undefined,
       // RV item 354 (F1): FIELDD_AGENT_BREW_PREFIXES is a harness's seam. A package's fieldd is
       // spawned WITHOUT it, so its inventory probes the person's own Homebrew (puppeteer's
       // default): left out, never blanked, since fieldd reads "" as "probe no prefix". Node's
@@ -309,5 +324,12 @@ export function buildSupervisor(opts: {
       }
     },
   });
-  return guardVaultSupervisor(upstream, opts.root, matched, pairingRequested);
+  const run = matched ? vaultRunner(opts.resources, process.env, matched) : null;
+  return guardVaultSupervisor(
+    upstream,
+    opts.root,
+    matched,
+    pairingRequested,
+    run ? { run, parent: process.env["VF_VAULT_PARENT"] } : undefined,
+  );
 }

@@ -98,6 +98,7 @@ class FakeUpdater implements UpdaterPort {
 }
 
 class FakeApply implements ApplyPort {
+  verifiedVault = vi.fn<(version: string | null) => void>();
   wired = true;
   readonly timeline: string[];
   snapshot: CensusSnapshot = { known: true, sessions: [] };
@@ -276,6 +277,17 @@ class FakeCache {
     return this.bytes;
   }
 }
+
+it("requires the signed storage capability on the staged platform and again on quit", async () => {
+  const rig = await stagedController({ nativePlane: SOME_PLANE });
+  rig.fx.putManifest(NIGHTLY, STAGED_VERSION, SOME_PLANE, { vault: 1 });
+  await rig.controller.check("manual");
+  expect(rig.apply.verifiedVault).toHaveBeenLastCalledWith(STAGED_VERSION);
+  rig.fx.putManifest(NIGHTLY, STAGED_VERSION, SOME_PLANE, { vault: 2 });
+  await rig.controller.installOnQuit({ ended: 0 });
+  expect(rig.apply.verifiedVault).toHaveBeenLastCalledWith(null);
+  rig.controller.dispose();
+});
 
 async function staged(sessions: CensusSnapshot = { known: true, sessions: [] }) {
   const rig = await stagedController();

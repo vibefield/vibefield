@@ -14,12 +14,14 @@ import {
   requiresVault,
   updateCompatible,
 } from "../src/main/vault-compatibility";
+import { vaultLayout } from "../src/main/vault-layout.mjs";
 import {
   describeVaultPairing,
   pairingFile,
   pairingPin,
   pinnedStage,
   vaultMilleName,
+  vaultStage,
 } from "../src/main/vault-pairing";
 
 vi.mock("electron", () => ({
@@ -76,6 +78,100 @@ function writeStage() {
 }
 
 describe("desktop vault downgrade protection", () => {
+  it("uses fixed SEA paths in packages and refuses a changed companion before adoption", async () => {
+    const bin = join(dir, "bin");
+    mkdirSync(bin);
+    for (const [name, features] of Object.entries(
+      vaultLayout(vaultMilleName(), process.platform === "win32"),
+    )) {
+      writeFileSync(join(bin, name), features.join(" ") || "asset");
+    }
+    const pkg = resources.resolvePackagedResources({
+      resourcesPath: dir,
+      electronExecPath: process.execPath,
+    });
+    const stage = vaultStage(pkg, {
+      FIELDD_BIN: "ambient",
+      FIELDD_ROSETTAD_BIN: "ambient",
+      FIELDD_NATIVE_BIN: "ambient",
+      FIELD_NATIVE_SIDECAR_PATH: "ambient",
+      VF_MILLE_BINDING: "ambient",
+      VF_VAULT_PAIRING_SHA256: "ambient",
+    });
+    expect(stage?.entry).toBe(pkg.fielddCommand);
+    expect(stage?.rosettad).toBe(pkg.rosettadPath);
+    expect(stage?.native).toBe(pkg.fieldNativePath);
+    await stage!.verify();
+    writeFileSync(stage!.sidecar, "old proxy");
+    await expect(stage!.verify()).rejects.toThrow();
+    await expect(vaultStage(pkg, {})!.verify()).rejects.toThrow();
+    rmSync(stage!.mille);
+    expect(vaultStage(pkg, {})).toBeNull();
+  });
+  it("prepares once before any writer and retries only the uncommitted setup", async () => {
+    const profile = join(dir, "users", "17");
+    mkdirSync(profile, { recursive: true });
+    writeStage();
+    const { pin, content } = await describeVaultPairing(dir);
+    writeFileSync(join(dir, pairingFile), content);
+    const stage = pinnedStage(dir, pin);
+    const daemon = supervisor();
+    const caps = { version: 1, maintenance: true, prepare: true, format: "vf-vault-prepare/1" };
+    const run = vi
+      .fn()
+      .mockResolvedValueOnce(caps)
+      .mockRejectedValueOnce(new Error("private diagnostic"))
+      .mockResolvedValueOnce(caps)
+      .mockImplementationOnce(async () => {
+        writeFileSync(join(profile, "storage-vault.v1.json"), "installed");
+        return { prepared: true };
+      });
+    const shell = guardVaultSupervisor(daemon, profile, stage, true, { run, parent: undefined });
+    await expect(shell.ensure()).rejects.toMatchObject({ kind: "vault-offline" });
+    expect(daemon.ensure).not.toHaveBeenCalled();
+    await Promise.all([shell.ensure(), shell.ensure()]);
+    expect(run).toHaveBeenCalledTimes(4);
+    expect(run).toHaveBeenLastCalledWith(
+      ["prepare", profile, join(dir, "vaults", "17")],
+      undefined,
+      profile,
+    );
+    await shell.ensure();
+    expect(run).toHaveBeenCalledTimes(4);
+    rmSync(join(profile, "storage-vault.v1.json"));
+    await expect(shell.ensure()).rejects.toMatchObject({ kind: "vault-incompatible" });
+    await shell.dispose();
+  });
+  it("honors the first-run destination while blocking old and incomplete workers", async () => {
+    const profile = join(dir, "users", "2"),
+      parent = join(dir, "external");
+    mkdirSync(profile, { recursive: true });
+    writeStage();
+    const { pin, content } = await describeVaultPairing(dir);
+    writeFileSync(join(dir, pairingFile), content);
+    const stage = pinnedStage(dir, pin);
+    const daemon = supervisor();
+    const run = vi
+      .fn()
+      .mockResolvedValueOnce({ version: 1, maintenance: true })
+      .mockResolvedValueOnce({
+        version: 1,
+        maintenance: true,
+        prepare: true,
+        format: "vf-vault-prepare/1",
+      })
+      .mockResolvedValueOnce({ prepared: true });
+    const shell = guardVaultSupervisor(daemon, profile, stage, true, { run, parent });
+    await expect(shell.ensure()).rejects.toMatchObject({ kind: "vault-incompatible" });
+    await expect(shell.ensure()).rejects.toMatchObject({ kind: "vault-incompatible" });
+    expect(run).toHaveBeenLastCalledWith(
+      ["prepare", profile, join(parent, "2")],
+      undefined,
+      profile,
+    );
+    expect(daemon.ensure).not.toHaveBeenCalled();
+    await shell.dispose();
+  });
   it("seals an independently qualified stage without executing it and refuses to refresh changed files", () => {
     const script = fileURLToPath(new URL("../scripts/vault-pairing.mjs", import.meta.url));
     const run = (action: string, ...args: string[]) =>
@@ -187,7 +283,7 @@ describe("desktop vault downgrade protection", () => {
     const quitFlow = vi.fn();
     const apply = createElectronApplyPort({
       platform: "darwin",
-      storageCompatible: () => updateCompatible(() => [dir, inactive]),
+      storageCompatible: (supports) => updateCompatible(() => [dir, inactive], supports),
       fieldd,
       quitFlow,
       quitApp: vi.fn(),
@@ -196,6 +292,11 @@ describe("desktop vault downgrade protection", () => {
     });
     expect(apply.wired).toBe(true);
     writeFileSync(join(inactive, "storage-vault.required.json"), "");
+    expect(apply.wired).toBe(false);
+    apply.verifiedVault?.("1.0.2");
+    expect(apply.wired).toBe(true);
+    await expect(apply.stopDaemons([], "1.0.1", true)).resolves.toMatchObject({ ok: false });
+    apply.verifiedVault?.(null);
     expect(apply.wired).toBe(false);
     expect(
       apply.quitForUpdate({

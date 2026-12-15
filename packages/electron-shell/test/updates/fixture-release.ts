@@ -162,7 +162,13 @@ export class FixtureOrigin {
     tag: string,
     version: string,
     native: { readonly digest: string; readonly members: readonly string[] },
-    opts: { signer?: Key; nameTag?: string; nameVersion?: string; notes?: unknown } = {},
+    opts: {
+      signer?: Key;
+      nameTag?: string;
+      nameVersion?: string;
+      vault?: number;
+      notes?: unknown;
+    } = {},
   ): void {
     const hex = (c: string) => c.repeat(64);
     this.putJson(
@@ -177,7 +183,7 @@ export class FixtureOrigin {
         builds: {
           "mac-arm64": {
             shell: { digest: hex("1"), files: 2 },
-            fieldd: { digest: hex("2"), files: 1 },
+            fieldd: { digest: hex("2"), files: 1, ...(opts.vault ? { vault: opts.vault } : {}) },
             "field-native": {
               digest: native.digest,
               files: native.members.length,

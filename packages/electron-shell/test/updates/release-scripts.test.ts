@@ -68,6 +68,7 @@ import { verifyReleaseDir } from "../../../../scripts/release-verify.mjs";
 // over a directory. DEV keys minted per run; no secret leaves the test.
 import { testBash } from "../../../../scripts/test-bash.mjs";
 import * as keygen from "../../../../scripts/trust-keygen.mjs";
+import { vaultLayout } from "../../src/main/vault-layout.mjs";
 import { machO } from "./macho-fixture";
 
 const NOW = Date.parse("2026-10-16T03:00:00Z");
@@ -554,6 +555,18 @@ describe("release-manifest (D11): the planes are computed from bytes", () => {
     writeFileSync(join(res, "bin", "field-native"), nativeBytes);
     return app;
   }
+
+  it("marks a platform compatible only when its shipped vault binaries and runtime assets qualify", () => {
+    const app = fakeApp("legacy");
+    const bin = join(app, "Contents", "Resources", "bin");
+    expect(hashPlanes(app).fieldd.vault).toBeUndefined();
+    for (const [name, features] of Object.entries(vaultLayout("mille.darwin-arm64.node"))) {
+      writeFileSync(join(bin, name), features.join(" ") || "fixture");
+    }
+    expect(hashPlanes(app).fieldd.vault).toBe(1);
+    writeFileSync(join(bin, "rosettad"), "incompatible");
+    expect(hashPlanes(app).fieldd.vault).toBeUndefined();
+  });
 
   it("a first release touches every plane; a byte change in the floor touches field-native alone", () => {
     const before = hashPlanes(fakeApp("native-1"));

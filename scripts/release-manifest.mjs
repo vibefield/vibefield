@@ -65,6 +65,7 @@ import {
   lineOf,
   memberDigest,
 } from "../packages/electron-shell/src/main/updates/code-directory.mjs";
+import { releaseVaultInspector } from "../packages/electron-shell/src/main/vault-layout.mjs";
 import { FLOOR_BINARIES } from "./native-floor.mjs";
 
 export const PLANES = ["shell", "fieldd", "field-native"];
@@ -119,6 +120,7 @@ export function hashPlanes(app, log = () => {}, { requireCdhash = false } = {}) 
   walk(app, app, files);
   const lines = { shell: [], fieldd: [], "field-native": [] };
   const nativeMembers = [];
+  const vault = releaseVaultInspector();
   const byBytes = [];
   for (const path of files) {
     const inResources = path.startsWith(resources + sep);
@@ -130,6 +132,8 @@ export function hashPlanes(app, log = () => {}, { requireCdhash = false } = {}) 
     const content = stat.isSymbolicLink()
       ? Buffer.from(`link:${readlinkSync(path)}`)
       : readFileSync(path);
+    if (inResources && stat.isFile() && /^bin\/[^/]+$/.test(rel))
+      vault.member(rel.slice(4), content);
     if (plane === "field-native") {
       const member = memberDigest(content);
       lines[plane].push(lineOf(rel, member));
@@ -153,6 +157,7 @@ export function hashPlanes(app, log = () => {}, { requireCdhash = false } = {}) 
     planes[plane] = {
       digest: createHash("sha256").update(lines[plane].sort().join("\n")).digest("hex"),
       files: lines[plane].length,
+      ...(plane === "fieldd" && vault.supported() ? { vault: 1 } : {}),
       ...(plane === "field-native" ? { members: nativeMembers.sort() } : {}),
     };
   }

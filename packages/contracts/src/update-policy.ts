@@ -123,6 +123,8 @@ const ReleasePlaneDigest = z.object({
   files: z.number().int().nonnegative(),
   /** the plane's members, resources-relative and sorted (REQUIRED for field-native: B3 compares the set itself) */
   members: z.array(z.string().min(1).max(256)).max(64).optional(),
+  /** Signed fieldd reader/writer family. Older manifests omit it. */
+  vault: z.number().int().positive().optional(),
 });
 export const ReleaseManifest = z
   .object({

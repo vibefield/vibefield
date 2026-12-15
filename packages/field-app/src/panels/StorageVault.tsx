@@ -97,8 +97,8 @@ export function StorageVault({
             : "";
   return (
     <SettingsSection
-      title="Local vault · Developer preview"
-      description="Use only with a disposable test profile. The vault holds History, app records and published apps and pages. Settings stay on this computer."
+      title="Local vault"
+      description="Your vault holds History, app records and published apps and pages. Your profile and settings stay on this computer."
     >
       <SettingsRow
         title={managed ? "Move your vault" : "Choose a vault location"}

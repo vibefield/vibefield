@@ -130,6 +130,8 @@ it("offers only supported vault actions and refreshes after a verified switch", 
   await render(
     createElement(StorageVault, { key: "preview", host: preview, managed: true, remeasure }),
   );
+  expect(container.textContent).toContain("Local vault");
+  expect(container.textContent).not.toContain("Developer preview");
   expect(button("Move vault…").disabled).toBe(false);
   expect(button("Back up…").disabled).toBe(false);
   expect(container.textContent).not.toContain("Choose location…");
@@ -161,7 +163,7 @@ it("offers private restore without waiting for the disconnected drive to start",
       },
     }),
   );
-  await act(async () => button("Restore privately (preview)…").click());
+  await act(async () => button("Restore privately…").click());
   expect(host.mock.calls).toEqual([[{ action: "status" }], [{ action: "restore" }]]);
 });
 

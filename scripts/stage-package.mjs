@@ -1,4 +1,23 @@
 #!/usr/bin/env node
+import { spawnSync } from "node:child_process";
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+// WP8-D6: the bundled list's one home, shared with smoke:bundled's stager.
+import { BUNDLED_PLUGINS } from "../apps/desktop/packaging/bundled-list.mjs";
+// Item 178 — fieldd's sidecars, one table with the SEA builder's: the PLAN below spreads it, and the executable's name
+// and mille's triple come from it too.
+import { FIELDD_EXE, MILLE_NATIVE, SIDECARS } from "../apps/desktop/packaging/fieldd-sidecars.mjs";
 // Deterministic package stager (WP4; distribution spec §7.2 build/stage pipeline, §7.3 ASAR
 // allowlist + the must-never-ship list, §7.4 external resources; the layout it produces is
 // electron-security-packaging.md §10.1's, which owns resource ownership and §10.2's ASAR policy).
@@ -20,25 +39,7 @@
 //   --require-release-key  refuse a stage whose bundled index and trust-root are DEV-keyed (WP8-D4)
 //
 // Node >=22 ESM, builtins only — no new dependencies, no glob library.
-import { spawnSync } from "node:child_process";
-import {
-  chmodSync,
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-// WP8-D6: the bundled list's one home, shared with smoke:bundled's stager.
-import { BUNDLED_PLUGINS } from "../apps/desktop/packaging/bundled-list.mjs";
-// Item 178 — fieldd's sidecars, one table with the SEA builder's: the PLAN below spreads it, and the executable's name
-// and mille's triple come from it too.
-import { FIELDD_EXE, MILLE_NATIVE, SIDECARS } from "../apps/desktop/packaging/fieldd-sidecars.mjs";
+import { vaultLayout } from "../packages/electron-shell/src/main/vault-layout.mjs";
 // LP-6b (item 170) — mille's .node leaves the stage with no build path as its own install name.
 import { setInstallName } from "./build-paths.mjs";
 // Tooling (a) — field-native's binaries are read where cargo builds them, never `<repo>/target` by guess.
@@ -864,6 +865,22 @@ const verify = ({ files, manifest }, produced, notices) => {
     problems.push(...auditHostLinks(outAbs));
     if (nativeStaged.length === nativeStages.length)
       for (const p of launchCheck(join(outAbs, "bin"))) problems.push(`LAUNCH  ${p}`);
+  }
+
+  // An incomplete local stage can still be inspected. A release must
+  // ship the whole vault runtime built by files-host-build and siblings.
+  if (requireComplete) {
+    const layout = vaultLayout(MILLE_NATIVE, process.platform === "win32");
+    for (const [name, features] of Object.entries(layout)) {
+      const rel = "bin/" + name;
+      if (!present.has(rel)) {
+        problems.push("MISSING  " + rel + " — required for storage migration");
+        continue;
+      }
+      const data = readFileSync(join(outAbs, rel));
+      if (!data.length || features.some((feature) => !data.includes(feature)))
+        problems.push("INCOMPATIBLE  " + rel + " — missing vault capabilities");
+    }
   }
 
   // The manifest is generated, so its contents are an assertion rather than a copy check.

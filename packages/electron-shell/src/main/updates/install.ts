@@ -141,7 +141,7 @@ const STOP_DAEMONS_BOUND_MS = 20_000;
 
 /** WP12c (L2b-ii, `build-wp12-updater.md` §10) — the apply's world, from Electron. macOS only (§10 S5). */
 export function createElectronApplyPort(deps: {
-  readonly storageCompatible: () => boolean;
+  readonly storageCompatible: (supportsVault: boolean) => boolean;
   readonly platform: NodeJS.Platform;
   readonly fieldd: {
     /** the live handle (may spawn — only ever called BEFORE the stop) */
@@ -155,9 +155,17 @@ export function createElectronApplyPort(deps: {
   readonly restore: () => void;
   readonly log: UpdateControllerOptions["log"];
 }): ApplyPort {
+  let vaultVersion: string | null = null;
+  const compatible = (version?: string) =>
+    deps.storageCompatible(
+      vaultVersion !== null && (version === undefined || version === vaultVersion),
+    );
   return {
+    verifiedVault(version) {
+      vaultVersion = version;
+    },
     get wired() {
-      return deps.platform === "darwin" && deps.storageCompatible();
+      return deps.platform === "darwin" && compatible();
     },
 
     census(native): Promise<CensusSnapshot> {
@@ -182,7 +190,7 @@ export function createElectronApplyPort(deps: {
     },
 
     quitForUpdate(plan) {
-      if (!deps.storageCompatible()) return false;
+      if (!compatible()) return false;
       const flow = deps.quitFlow();
       if (flow === null || !flow.armUpdate(plan)) return false;
       deps.quitApp();
@@ -190,7 +198,7 @@ export function createElectronApplyPort(deps: {
     },
 
     async stopDaemons(sessions, version, native): Promise<StopOutcome> {
-      if (!deps.storageCompatible())
+      if (!compatible(version))
         return { ok: false, reason: "Storage requires a compatible update" };
       // the hold FIRST: when fieldd goes, its client closes, and an unheld coordinator would start a new pair
       const handle = deps.fieldd.holdForStop();
@@ -221,7 +229,7 @@ export function createElectronApplyPort(deps: {
     stage(boundMs): Promise<StageOutcome> {
       // The app can remain open between downloading and applying. Check
       // all profiles again immediately before arming Squirrel, also on quit.
-      if (!deps.storageCompatible()) return Promise.resolve({ kind: "refused" });
+      if (!compatible()) return Promise.resolve({ kind: "refused" });
       return new Promise<StageOutcome>((resolve) => {
         let settled = false;
         const done = (outcome: StageOutcome): void => {

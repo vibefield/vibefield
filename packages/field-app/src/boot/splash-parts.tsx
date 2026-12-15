@@ -65,11 +65,7 @@ function OfflineRestore({
           .finally(() => setWorking(false));
       }}
     >
-      {working
-        ? "Restoring privately…"
-        : error
-          ? "Retry private restore…"
-          : "Restore privately (preview)…"}
+      {working ? "Restoring privately…" : error ? "Retry private restore…" : "Restore privately…"}
     </button>
   );
 }

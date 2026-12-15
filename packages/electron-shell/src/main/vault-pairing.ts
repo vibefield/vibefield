@@ -2,10 +2,11 @@
 // A colocated marker alone is insufficient. No binary, including fieldd with
 // --vault capabilities, may run before the pairing has been checked.
 import { createHash } from "node:crypto";
-import { type BigIntStats, lstatSync, realpathSync } from "node:fs";
+import { type BigIntStats, createReadStream, lstatSync, realpathSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import type { DesktopResources } from "./resources";
+import { vaultLayout } from "./vault-layout.mjs";
 
 export const pairingFile = "vault-pairing.v1.json";
 export const pairingPin = "VF_VAULT_PAIRING_SHA256";
@@ -156,10 +157,113 @@ export function pinnedStage(dir: string, pin: string) {
 }
 
 export type PinnedStage = ReturnType<typeof pinnedStage>;
+export type VaultStage = PinnedStage | ReturnType<typeof automaticStage>;
+
+// The signed package and development runner own their build identities.
+// Never redirect packaged workers with inherited environment variables.
+// Check each component before executing the first migration worker. Native
+// signing can change bytes after staging, so the development-only digest
+// override is intentionally separate from this path.
+function automaticStage(resources: DesktopResources, env: NodeJS.ProcessEnv) {
+  const packaged = resources.packaged;
+  const entry = packaged ? resources.fielddCommand : (env["FIELDD_BIN"] ?? resources.fielddArgs[0]);
+  const windows = process.platform === "win32";
+  const exe = windows ? ".exe" : "";
+  if (
+    !entry ||
+    !isAbsolute(entry) ||
+    resources.fielddNeedsNodeMode === packaged ||
+    basename(entry) !== (packaged ? "fieldd" + exe : "bin.cjs")
+  )
+    throw invalid();
+  const dir = dirname(entry);
+  const native = packaged
+    ? resources.fieldNativePath
+    : (env["FIELDD_NATIVE_BIN"] ?? resources.fieldNativePath);
+  const rosettad = packaged
+    ? resources.rosettadPath
+    : env["FIELDD_ROSETTAD_BIN"] || resources.rosettadPath;
+  const sidecar = packaged ? join(dir, "sidecar-slim" + exe) : env["FIELD_NATIVE_SIDECAR_PATH"];
+  const { binding } = layout(dir);
+  const mille = join(dir, binding);
+  if (
+    !native ||
+    !rosettad ||
+    !sidecar ||
+    (!packaged && env["VF_MILLE_BINDING"] && env["VF_MILLE_BINDING"] !== mille)
+  )
+    throw invalid();
+  const paths: Record<string, string> = {
+    ["fieldd" + exe]: entry,
+    ["field-native" + exe]: native,
+    ["rosettad" + exe]: rosettad,
+    ["sidecar-slim" + exe]: sidecar,
+  };
+  const members = Object.entries(vaultLayout(binding, windows)).map(([name, features]) => {
+    const path = paths[name] ?? join(dir, name);
+    if (!isAbsolute(path) || (packaged && path !== join(dir, name))) throw invalid();
+    return { path, features, initial: identity(path) };
+  });
+  function current() {
+    if (
+      layout(dir).binding !== binding ||
+      members.some(({ path, initial }) => identity(path) !== initial)
+    )
+      throw invalid();
+  }
+  let verification: Promise<void> | undefined;
+  async function check() {
+    for (const { path, features } of members) {
+      if (!features.length) continue;
+      const pending = new Set(features);
+      let tail: Buffer = Buffer.alloc(0);
+      for await (const part of createReadStream(path, { highWaterMark: 512 * 1024 })) {
+        const bytes = Buffer.concat([tail, part]);
+        for (const marker of pending) if (bytes.includes(marker)) pending.delete(marker);
+        if (!pending.size) break;
+        tail = bytes.subarray(-128);
+      }
+      if (pending.size) throw invalid();
+    }
+  }
+  return {
+    pin: null,
+    dir,
+    entry,
+    native,
+    rosettad,
+    mille,
+    sidecar,
+    async verify() {
+      current();
+      verification ??= check().catch((error) => {
+        verification = undefined;
+        throw error;
+      });
+      await verification;
+      current();
+    },
+  };
+}
 
 export function vaultStage(resources: DesktopResources, env: NodeJS.ProcessEnv) {
-  if (resources.packaged || !resources.fielddNeedsNodeMode) return null;
   const pin = env[pairingPin];
+  if (resources.packaged || pin === undefined) {
+    // A hand-selected external worker still requires an explicit pin.
+    if (
+      !resources.packaged &&
+      env["FIELDD_BIN"] &&
+      !env["VIBEFIELD_DEV_BUILD_ID"] &&
+      env["FIELDD_BIN"] !== resources.fielddArgs[0]
+    )
+      return null;
+    try {
+      return automaticStage(resources, env);
+    } catch {
+      return null;
+    }
+  }
+  if (!resources.fielddNeedsNodeMode) return null;
   const entry = env["FIELDD_BIN"] ?? resources.fielddArgs[0];
   if (!pin || !entry || !isAbsolute(entry) || basename(entry) !== "bin.cjs") return null;
   try {

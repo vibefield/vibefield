@@ -13,8 +13,11 @@ import {
 
 import { vaultStage } from "./vault-pairing";
 
-export function vaultRunner(resources: DesktopResources, env = process.env): VaultRunner | null {
-  const bound = vaultStage(resources, env);
+export function vaultRunner(
+  resources: DesktopResources,
+  env = process.env,
+  bound = vaultStage(resources, env),
+): VaultRunner | null {
   if (!bound) return null;
   return async (args, confirmation, activeProfile) => {
     try {
@@ -24,7 +27,7 @@ export function vaultRunner(resources: DesktopResources, env = process.env): Vau
     }
     return new Promise((resolve, reject) => {
       const workerEnv: NodeJS.ProcessEnv = {
-        ELECTRON_RUN_AS_NODE: "1",
+        ...(resources.fielddNeedsNodeMode ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
         FIELDD_ROSETTAD_BIN: bound.rosettad,
         VF_MILLE_BINDING: bound.mille,
         ...(confirmation ? { VF_VAULT_CONFIRMATION: confirmation } : {}),
@@ -45,7 +48,7 @@ export function vaultRunner(resources: DesktopResources, env = process.env): Vau
       }
       execFile(
         resources.fielddCommand,
-        [bound.entry, "--vault", ...args],
+        [...(resources.fielddNeedsNodeMode ? [bound.entry] : []), "--vault", ...args],
         {
           env: workerEnv,
           windowsHide: true,

@@ -355,6 +355,7 @@ export class UpdateController {
   /** WP12c — set once the daemons' consented stop succeeded: from then on nothing here may reach fieldd */
   private daemonsStopped = false;
   /** B3 — the staged release's verdict on the native plane (touched until a signed manifest says otherwise) */
+  private vaultFeed: string | null = null;
   private native: NativeVerdict = { touched: true, why: "no-manifest" };
   /** the installed native plane, hashed once per process (the bundle does not change under a running app) */
   private localNative: Promise<NativePlane | null> | null = null;
@@ -731,6 +732,8 @@ export class UpdateController {
     const state = this.stateValue;
     this.lastVerified = null;
     this.native = { touched: true, why: "no-manifest" };
+    this.vaultFeed = null;
+    this.options.apply?.verifiedVault?.(null);
     this.prepared = null;
     if (state.kind === "downloading") this.cancelDownload();
     // `checking` stays until that check settles (`checkOutlived` lands it on idle): electron-updater hands a second
@@ -1163,6 +1166,7 @@ export class UpdateController {
       };
     }
     this.lastVerified = fresh.chain;
+    this.checkVault(fresh.chain, version);
     const policy = leversOf(fresh.chain.policy);
     const lever = leverRefusal(version, policy, this.options.hostOsVersion?.() ?? null);
     if (lever !== null) {
@@ -1314,6 +1318,7 @@ export class UpdateController {
     if (fresh.kind !== "verified")
       return heldAtQuit(fresh.kind === "unreachable" ? "policy-unreachable" : "policy-unverified");
     this.lastVerified = fresh.chain;
+    this.checkVault(fresh.chain, version);
     const policy = leversOf(fresh.chain.policy);
     const lever = leverRefusal(version, policy, this.options.hostOsVersion?.() ?? null);
     if (lever !== null) {
@@ -1517,6 +1522,21 @@ export class UpdateController {
           lever === "killed" ? UPDATES_SERVICE.STATE_KILLED : UPDATES_SERVICE.STATE_FLOOR_UNMET,
       },
     });
+  }
+
+  // A capability from a different build, channel, architecture or a
+  // republished feed at the same version cannot authorize this installer.
+  private checkVault(chain: VerifiedChain | null, version: string) {
+    const key = this.options.platformKey;
+    const supported =
+      key !== undefined &&
+      chain !== null &&
+      chain.feedText === this.vaultFeed &&
+      chain.headVersion === version &&
+      chain.manifest?.version === version &&
+      chain.manifest.channel === this.channel &&
+      chain.manifest.builds[key]?.fieldd?.vault === 1;
+    this.options.apply?.verifiedVault?.(supported ? version : null);
   }
 
   /** B3 — the verdict on the native plane for `version`, from a verified chain whose head IS that version. */
@@ -1872,6 +1892,7 @@ export class UpdateController {
   private async startDownload(version: string): Promise<void> {
     // the download is the state from the first moment, so a second door call (a double click) finds it underway
     const token = this.options.newCancellationToken();
+    const source = this.lastVerified;
     this.download = token;
     this.setState({ kind: "downloading", version, percent: 0 });
     // a collection in flight empties the directory the download writes: let it finish first (B6); a decline, the off
@@ -1905,6 +1926,8 @@ export class UpdateController {
       },
     );
     // B3 — the verdict from the chain that found this version (its head IS the staged one, or it reads touched)
+    this.vaultFeed = source?.feedText ?? null;
+    this.checkVault(source, version);
     await this.judgeNative(this.lastVerified, version);
     if (this.options.apply?.wired === true) {
       // WP12c — the census decides what the tray offers (the verb, the consent, or a hold)

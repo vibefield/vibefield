@@ -1,16 +1,21 @@
 // Bundled by vault-desktop-smoke.mjs alone. Every picker is confined to
 // an empty private scratch home. No daemon is required for offline work.
 import assert from "node:assert/strict";
-import { mkdirSync, readdirSync, realpathSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { createNoopLogger } from "@vibefield/logging";
+import { ensureUsersRoot } from "@vibefield/users";
 import { app, BrowserWindow } from "electron";
 import { buildSupervisor } from "../src/main/fieldd.ts";
 import { resolveDevelopmentResources } from "../src/main/resources.ts";
-import { requiresVault, updateCompatible } from "../src/main/vault-compatibility.ts";
+import {
+  guardVaultSupervisor,
+  requiresVault,
+  updateCompatible,
+} from "../src/main/vault-compatibility.ts";
 import { vaultRunner } from "../src/main/vault-desktop.ts";
 import { VaultMaintenance } from "../src/main/vault-maintenance.ts";
-import { pairingPin } from "../src/main/vault-pairing.ts";
+import { pairingPin, vaultStage } from "../src/main/vault-pairing.ts";
 
 if (process.platform === "darwin") app.setActivationPolicy("prohibited");
 async function run() {
@@ -20,13 +25,57 @@ async function run() {
   app.setAppLogsPath(root);
   await app.whenReady();
   assert.equal(realpathSync(app.getPath("userData")), join(root, "session"));
-  const resources = resolveDevelopmentResources({
+  const dev = resolveDevelopmentResources({
     repoRoot: root,
     electronExecPath: process.execPath,
   });
+  const resources = process.env.VF_TEST_PACKAGED_BIN
+    ? {
+        ...dev,
+        packaged: true,
+        fielddNeedsNodeMode: false,
+        fielddCommand: process.env.FIELDD_BIN,
+        fielddArgs: [],
+        fieldNativePath: process.env.FIELDD_NATIVE_BIN,
+        rosettadPath: process.env.FIELDD_ROSETTAD_BIN,
+      }
+    : dev;
   const runWorker = vaultRunner(resources);
   assert(runWorker);
-  assert.equal(vaultRunner({ ...resources, packaged: true }), null);
+  assert.equal(vaultRunner({ ...dev, packaged: true }), null);
+  if (!process.env[pairingPin]) {
+    const { userRoot, rootReal, user } = await ensureUsersRoot(join(root, "machine"));
+    const stage = vaultStage(resources, process.env);
+    assert(stage && stage.pin === null);
+    const expected = join(rootReal, "vaults", String(user.fuid));
+    const binding = join(userRoot, "storage-vault.v1.json");
+    let count = 0;
+    const boot = () =>
+      guardVaultSupervisor(
+        {
+          async ensure() {
+            assert.equal(JSON.parse(readFileSync(binding, "utf8")).root, expected);
+            count++;
+          },
+          async dispose() {},
+        },
+        userRoot,
+        stage,
+        true,
+        { run: runWorker, parent: undefined },
+      );
+    const first = boot();
+    await Promise.all([first.ensure(), first.ensure()]);
+    await first.dispose();
+    const snapshot = readFileSync(binding);
+    const restart = boot();
+    await restart.ensure();
+    await restart.dispose();
+    assert.deepEqual(readFileSync(binding), snapshot);
+    assert.equal(count, 3);
+    assert(updateCompatible(() => [userRoot], true));
+    console.log("VAULT_AUTO_OK", resources.packaged ? "SEA" : "development");
+  }
   const maintenance = new VaultMaintenance(runWorker);
   function make(name) {
     const path = join(root, name);
@@ -83,7 +132,7 @@ async function run() {
     mode: "smoke",
     rendererPolicyMode: "smoke",
     root: profile,
-    resources,
+    resources: dev,
     viteUrl: "http://localhost:5173",
     logRoot: root,
     logger: createNoopLogger(),

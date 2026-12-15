@@ -87,6 +87,8 @@ export interface BoxContent {
 }
 
 export interface ApplyPort {
+  /** The exact staged version whose signed platform manifest supports this vault family. */
+  verifiedVault?(version: string | null): void;
   /** The apply exists on this platform: macOS's Squirrel (§10 S5). Elsewhere a staged update stays `apply-unbuilt`. */
   readonly wired: boolean;
   /** ONE census of the stop the release needs, bounded (2 s): `native` — the floor's, `terminal.list` read by
