@@ -33,16 +33,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - run: node scripts/siblings.mjs fetch truffle
-      - run: node scripts/siblings.mjs fetch mille
-      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
-        with:
-          go-version: '1.27.4'
-          cache: false
       - run: rustup toolchain install --no-self-update
       - run: cargo test --locked -p vf-record-acl
       - run: pnpm install --frozen-lockfile
-      - run: node scripts/build-vault-companions.mjs
       - name: Build and run the bundled inventory CLI on a disposable profile
         working-directory: packages/fieldd
         run: |
