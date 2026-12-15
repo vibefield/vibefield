@@ -454,7 +454,10 @@ interface Parts {
 function parts(over: Partial<Parts> = {}): Parts {
   let dataDir = over.dataDir;
   if (dataDir === undefined) {
-    const fresh = privateTempDir(join(tmpdir(), "vf-ma3b-"));
+    // A managed preview route requires a canonical profile, even when
+    // macOS gives the test runner a TMPDIR under the /var symlink.
+    const parent = process.platform === "darwin" ? realpathSync(tmpdir()) : tmpdir();
+    const fresh = privateTempDir(join(parent, "vf-ma3b-"));
     cleanup.push(() => rmSync(fresh, { recursive: true, force: true }));
     dataDir = fresh;
   }

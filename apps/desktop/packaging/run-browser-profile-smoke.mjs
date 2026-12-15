@@ -327,7 +327,7 @@ async function main(argv) {
   if (!argv.includes("--app") || appArg === undefined)
     throw new Error("usage: --app <VibeField.app | .zip>");
   const keep = argv.includes("--keep");
-  const run = mkdtempSync(join(tmpdir(), "vf-bp-"));
+  const run = mkdtempSync(join(realpathSync(tmpdir()), "vf-bp-"));
   const home = join(run, "home");
   const scratch = join(run, "scratch");
   for (const dir of [home, scratch]) mkdirSync(dir, { recursive: true });

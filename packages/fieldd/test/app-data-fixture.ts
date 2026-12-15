@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,7 +16,10 @@ export const LOGIN = "ada@example.com";
 
 /** A temp root, removed by the returned cleanup. */
 export function tempRoot(prefix: string): { dir: string; done: () => void } {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+  // macOS may spell TMPDIR through /var. Resolve only the OS parent so
+  // a link introduced inside a managed dataset still fails verification.
+  const parent = process.platform === "darwin" ? realpathSync(tmpdir()) : tmpdir();
+  const dir = mkdtempSync(join(parent, prefix));
   return { dir, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
 

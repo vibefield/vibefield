@@ -11,8 +11,8 @@
 // and removes the root: whole when green; kept and named (`SMOKE_STUDIO_ROOT`) when red, for its logs.
 
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { constants, tmpdir } from "node:os";
+import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { constants } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -21,11 +21,12 @@ import {
   removeRunAliasParent,
 } from "../../../scripts/run-alias-parent.mjs";
 import { leftByRun, leftNames, SMOKE_RUN_ENV } from "./smoke-daemons.mjs";
+import { smokeHomeParent } from "./smoke-profile.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
-const root = mkdtempSync(
-  process.platform === "win32" ? join(tmpdir(), "vf-studio-") : "/tmp/vf-studio-",
-);
+// Use the same canonical parent as mintSmokeHome. The vault worker
+// verifies the development binaries by their exact path under this root.
+const root = mkdtempSync(join(realpathSync(smokeHomeParent()), "vf-studio-"));
 const mark = basename(root);
 
 // the dev shell's VibeField root is the runner's `data` (it hands the shell FIELDD_DATA_DIR = <root>/data)

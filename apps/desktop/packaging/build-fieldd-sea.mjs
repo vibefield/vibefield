@@ -30,6 +30,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -1288,7 +1289,7 @@ async function verify({ exe, manifest }) {
     process.exit(1);
   }
 
-  const sandbox = mkdtempSync(join(tmpdir(), "fieldd-sea-verify-"));
+  const sandbox = mkdtempSync(join(realpathSync(tmpdir()), "fieldd-sea-verify-"));
   const nativeBin = join(sandbox, "native", "field-native");
   mkdirSync(dirname(nativeBin), { recursive: true });
   copyFileSync(nativeSource, nativeBin);
