@@ -1,4 +1,12 @@
-import { realpathSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  realpathSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { acquireUsersLock, canonicalRoot, UsersError, usersLockPath, withUsersLock } from "../src";
@@ -8,6 +16,16 @@ const root = () => canonicalRoot(tempDir("vf-users-lock-"));
 const noSleep = (_ms: number) => Promise.resolve();
 
 describe("the users.json lock (§3.3)", () => {
+  it("uses the filesystem identity expected by async profile readers", async () => {
+    const home = tempDir("vf-users-path-");
+    const dir = join(home, "MixedCase");
+    mkdirSync(dir);
+    const other = join(home, "MIXEDCASE");
+    // A Windows directory can opt in to case sensitivity.
+    const spelling = process.platform === "win32" && existsSync(other) ? other : dir;
+    expect(canonicalRoot(spelling)).toBe(await realpath(dir));
+  });
+
   it("stale (dead pid) is reclaimed silently", async () => {
     const r = root();
     writeFileSync(usersLockPath(r), JSON.stringify({ pid: 999_999_999, role: "mutate" }));
@@ -78,7 +96,7 @@ describe("the users.json lock (§3.3)", () => {
     const link = join(linkParent, "alias");
     symlinkSync(real, link, process.platform === "win32" ? "junction" : "dir");
     const viaLink = canonicalRoot(link);
-    expect(viaLink).toBe(realpathSync(real));
+    expect(viaLink).toBe(realpathSync.native(real));
     const release = await acquireUsersLock(real, "mutate", { sleep: noSleep });
     await expect(
       acquireUsersLock(viaLink, "mutate", {

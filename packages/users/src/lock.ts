@@ -53,7 +53,9 @@ const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(r
 export function canonicalRoot(root: string): string {
   try {
     mkdirSync(root, { recursive: true });
-    return realpathSync(root);
+    // Use the same native path as the async vault checks. On Windows,
+    // realpathSync alone can retain 8.3 names and the caller's casing.
+    return realpathSync.native(root);
   } catch (error) {
     throw new UsersError("users-unwritable", `the VibeField root is unusable: ${root}`, error);
   }
