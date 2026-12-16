@@ -54,7 +54,7 @@ function meridianDistance(x: number, y: number, cx: number, bow: 1 | -1): number
 }
 
 /** A point's distance (grid units) to the globe's strokes' centre lines: the nearest of the rim, the equator, the meridians. */
-export function globeDistance(x: number, y: number): number {
+function globeDistance(x: number, y: number): number {
   const [cx, cy] = GLOBE.centre;
   const rim = Math.abs(Math.hypot(x - cx, y - cy) - GLOBE.rim);
   const ex = Math.min(Math.max(x, GLOBE.equator[0]), GLOBE.equator[1]);
