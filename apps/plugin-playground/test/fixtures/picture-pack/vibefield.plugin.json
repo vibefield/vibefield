@@ -1,0 +1,11 @@
+{
+  "manifestVersion": 1,
+  "id": "vibefield.fixture-picture-pack",
+  "version": "0.1.0",
+  "title": "Picture fixture",
+  "description": "A pack of no object of its own whose picture lays the engine's: what --picture draws and --check holds.",
+  "engines": { "app": ">=0.0.0", "contracts": "^0.1.0" },
+  "activation": [],
+  "capabilities": [],
+  "contributes": {}
+}
