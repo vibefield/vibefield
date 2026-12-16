@@ -15,7 +15,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { Authority, authorityName, bindingName, requiredName } from "./authority";
 import { type Allocation, CapacityPool, type Request } from "./capacity";
 import { controlStamp, persist, read, syncParent } from "./metadata";
-import { directory } from "./migration-io";
+import { directory, isLitter } from "./migration-io";
 import { journaledMove, type MoveRequest } from "./move";
 import { acquireNativeLock, nativeVolume } from "./native";
 import { assertRootPermissions, makePrivateRoot } from "./privacy";
@@ -309,12 +309,14 @@ function createDataset(b: Binding, kind: string, key: string, authority?: Author
   }
   prepare(root);
   const areas = ["data", "derived", "work"];
-  if (readdirSync(root).some((name) => !areas.includes(name) && name !== "descriptor.json"))
+  const ours = (name: string) => areas.includes(name) || name === "descriptor.json";
+  if (readdirSync(root).some((name) => !ours(name) && !isLitter(name)))
     throw new Error("Unexpected files during dataset provisioning");
   for (const name of areas) {
     const path = join(root, name);
     prepare(path);
-    if (readdirSync(path).length) throw new Error("Unexpected data during dataset provisioning");
+    if (readdirSync(path).some((name) => !isLitter(name)))
+      throw new Error("Unexpected data during dataset provisioning");
   }
   const file = join(root, "descriptor.json");
   let found: unknown;

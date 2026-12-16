@@ -23,12 +23,13 @@ export async function directory(path: string) {
 /** What a file browser leaves in a folder it shows (2026-12-16). In a folder that holds an owner's own files it is
  * nothing: never listed, carried or named. */
 const LITTER = new Set([".DS_Store", "Thumbs.db", "desktop.ini"]);
+export const isLitter = (name: string) => LITTER.has(name);
 
 /** An owner's own files in a folder. A missing subtree is empty. A broken symlink, unreadable tree or a redirected
  * parent is never silently classified as missing. */
 export async function entries(path: string) {
   return (await listing(path))
-    .filter((entry) => !(entry.isFile() && LITTER.has(entry.name)))
+    .filter((entry) => !(entry.isFile() && isLitter(entry.name)))
     .map((entry) => entry.name)
     .sort();
 }

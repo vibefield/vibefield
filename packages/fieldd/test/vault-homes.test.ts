@@ -138,6 +138,15 @@ it.each([
   ["nothing made", () => {}],
   ["its folder made", (dir: string) => mkdirSync(dir, { mode: 0o700 })],
   [
+    "a file browser's litter in what was made",
+    (dir: string) => {
+      for (const path of [dir, join(dir, "data")]) {
+        mkdirSync(path, { mode: 0o700 });
+        writeFileSync(join(path, ".DS_Store"), "litter");
+      }
+    },
+  ],
+  [
     "a descriptor cut short",
     (dir: string) => {
       for (const path of [dir, ...["data", "derived", "work"].map((area) => join(dir, area))])
