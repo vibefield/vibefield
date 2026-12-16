@@ -198,6 +198,8 @@ describe("the phone's world half", () => {
     // words first landed, never again at each record
     expect(words.asked).toHaveLength(1);
     expect(t.n.remake).toEqual([1]);
+    // a mark takes no lines: no act's capsule lies under it, and a reader of the lines (a smoke's) never takes it for words
+    expect(local.lines(1 as Entity)).toBe(0);
     // an iPhone 8 shows it on its LCD, set by its own screen's width (a phone of its own: a change of model would morph)
     const eight = ctxOf(
       { model: `${TYPE}iPhone-8`, finish: "silver-8" },

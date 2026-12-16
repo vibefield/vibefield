@@ -217,7 +217,7 @@ export const noticeKey = (n: NoticeSpec): string =>
           n.ink,
         ].join("|");
 
-/** A face's words as the raster drew them: opaque sRGB rgba8 rows from the top (the words' light over black), the block of the screen (points) they cover, and how many lines the line took (a mark: one). */
+/** A face's words as the raster drew them: opaque sRGB rgba8 rows from the top (the words' light over black), the block of the screen (points) they cover, and how many lines the line took (a mark: none). */
 export interface NoticeBitmap {
   readonly bytes: Uint8Array<ArrayBuffer>;
   readonly width: number;

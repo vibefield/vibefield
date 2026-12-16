@@ -93,7 +93,8 @@ export interface SimulatorLocal extends KindLocal, PhoneKeeper {
     words: NoticeWords,
     ink: string,
   ): NoticePlan | undefined;
-  /** How many lines `e`'s words last took (the act's capsule lies under them), or undefined: no words drawn. */
+  /** How many lines `e`'s words last took (the act's capsule lies under them; PK-4: an unset phone's mark, none), or
+   * undefined: no words drawn. */
   lines(e: Entity): number | undefined;
   /** The act `e`'s face offers now (the record says it) — what a release over its capsule in hand runs. */
   offer(e: Entity, act: (() => void) | undefined): void;

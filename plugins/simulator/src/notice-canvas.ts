@@ -227,7 +227,8 @@ function holdsGlyph(glyph: Ink, unheld: Ink): boolean {
 /**
  * PK-4 (2026-12-16; MK-S6) — an UNSET phone's mark drawn into `canvas` (resized to its block's texels), light over black: its
  * one glyph in `family` at the size that makes its ink `share` of the screen's width, the ink's centre on the screen's. Its
- * block is the ink and a margin round it. Undefined where the font does not hold the glyph: nothing is drawn.
+ * block is the ink and a margin round it, and it takes no lines (no act's capsule lies under it, and a reader of the lines
+ * never takes a mark for words). Undefined where the font does not hold the glyph: nothing is drawn.
  */
 function drawMark(
   canvas: WordsCanvas,
@@ -277,7 +278,7 @@ function drawMark(
   ctx.textBaseline = "alphabetic";
   // the origin left of the ink's left edge by `left`, above its foot by `descent`: the ink's centre on the screen's
   ctx.fillText(m.mark, W / 2 - w / 2 + ink.left, H / 2 + h / 2 - ink.descent);
-  return { width, height, block, lines: 1 };
+  return { width, height, block, lines: 0 };
 }
 
 /**

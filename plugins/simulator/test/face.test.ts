@@ -339,7 +339,8 @@ describe("the words on the screen — laid in its points, wrapped to three lines
     const canvas = { width: 1, height: 1 };
     const drawn = drawWords(canvas, ctx, spec, "SFNS");
     if (drawn === undefined) throw new Error("the mark was not drawn");
-    expect(drawn.lines).toBe(1);
+    // no lines: no act's capsule lies under a mark, and a reader of the lines never takes it for words
+    expect(drawn.lines).toBe(0);
     // one glyph, the logo itself, in the family named — nothing else drawn
     expect(at.texts.map((t) => t[0])).toEqual([LOGO]);
     const [, x, y, font] = at.texts[0] ?? [];

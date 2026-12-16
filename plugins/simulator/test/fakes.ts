@@ -120,14 +120,14 @@ export function fakeWords() {
   const raster: WordsRaster = {
     notice(spec) {
       asked.push(spec);
-      // (WO-5: a covered phone's readout, its name and its verb, is counted as one line here; PK-4: a mark is one)
+      // (WO-5: a covered phone's readout, its name and its verb, is counted as one line here; PK-4: a mark takes none)
       const said =
         "line" in spec.words
           ? spec.words.line
           : "mark" in spec.words
-            ? spec.words.mark
+            ? ""
             : `${spec.words.name} ${spec.words.verb}`;
-      const lines = said.length > 30 ? 2 : 1;
+      const lines = "mark" in spec.words ? 0 : said.length > 30 ? 2 : 1;
       return {
         bytes: new Uint8Array(8 * 4 * 4),
         width: 8,
