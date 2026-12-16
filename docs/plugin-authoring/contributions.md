@@ -32,7 +32,7 @@ by ONE export name; `tray` hangs it on the pegboard. `objects.md` is the deep en
 | `arrives` | string | no | at least 1 character; at most 240 characters |
 | `agent` | object | no | — |
 | `sticker` | `{ art: string, radius: number, paint?: object[], name?: string }` | no | — |
-| `card` | { stock: `low-iron` \| `cosmic` \| `ivory` \| `sage` \| `clay` \| `rose` \| `lilac` \| `sky` \| `ochre` \| `dial` \| `petrol` \| `oxblood` \| `graphite` } | no | — |
+| `card` | { stock: `house` \| `note` \| `kraft` \| `photo` \| `mat` \| `low-iron` \| `cosmic` \| `ivory` \| `sage` \| `clay` \| `rose` \| `lilac` \| `sky` \| `ochre` \| `dial` \| `petrol` \| `oxblood` \| `graphite` } | no | — |
 | `lives` | `everywhere` \| `where-made` | no | — |
 | `elsewhere` | `placeholder` \| `own` | no | — |
 | `travels` | `string[]` | no | at most 64 item(s) |

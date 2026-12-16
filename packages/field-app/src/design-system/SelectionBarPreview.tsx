@@ -1,5 +1,6 @@
 import type { ActChoice } from "@vibecook/ice";
 import type { MenuSlot } from "@vibecook/ice/desk";
+import { type CardStockName, PLAIN_CARD_STOCK } from "@vibefield/contracts";
 import { type ReactElement, useMemo, useState } from "react";
 import { type HeldAnchor, type HeldSlot, handCells } from "../field/desk/bar/bar-hand";
 import {
@@ -19,7 +20,6 @@ import {
 } from "../field/desk/bar/SelectionBarView";
 import { deskLook } from "../field/desk/desk-layer";
 import type { ObjectWords } from "../field/desk/desk-object-words";
-import { selectionStock } from "../field/desk/kind-stock";
 
 // The selection bar's fixture ADAPTER (DK-11; docs/UI_SYSTEM.md): the shipping bar — `SelectionBarView` — over
 // fixture selections, its cells and its grown menu's rows read by the PRODUCT's own model (`barCells`,
@@ -39,6 +39,16 @@ import { selectionStock } from "../field/desk/kind-stock";
 const STOPWATCH = "M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM12 13l3-3M10 2h4M12 2v3";
 
 const NOTE: ObjectWords = { type: "desk.note", title: "Note", state: null, label: "Note" };
+/** What each fixture kind's card is printed on, as its pack's manifest says: the catalog reads no pack. */
+const STOCKS: Readonly<Record<string, CardStockName>> = {
+  "desk.note": "note",
+  "vibefield.comment-pad": "ivory",
+  "vibefield.browser-pane": "low-iron",
+  "vibefield.simulator": "cosmic",
+};
+/** Several objects' card is the mat's, as the product's is (`selectionStock`). */
+const stockOf = (count: number, type: string | undefined): CardStockName =>
+  count > 1 ? "mat" : (STOCKS[type ?? ""] ?? PLAIN_CARD_STOCK);
 const PAD: ObjectWords = {
   type: "vibefield.comment-pad",
   title: "Comment pad",
@@ -395,7 +405,7 @@ export function SelectionBarPlate({ state }: { state: BarState }): ReactElement 
         cells={cells}
         groups={groups}
         eyebrow={eyebrow}
-        stock={selectionStock(plate.facts.count, plate.facts.words[0]?.type)}
+        stock={stockOf(plate.facts.count, plate.facts.words[0]?.type)}
         shown
         stepAside={false}
         open={open}
