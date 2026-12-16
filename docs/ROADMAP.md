@@ -2814,6 +2814,8 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
   deadline — LANDED, the person's own work in the vault.
 - A board another desktop compacted is hidden here until its content arrives; if its only holder never comes back it
   stays hidden, and nothing says so — LANDED, the person's own work in the vault.
+- When a crash leaves a grant of the vault unsettled, History and app records take no writes until `reconcile-capacity` is run
+  by hand, and nothing in the app says so (`recoveryRequired` has no reader) — LANDED, the person's own work in the vault.
 - A picture on a board is not carried between a person's desktops — LANDED, the person's own work in the vault.
 - The phone's share card has no button for a share that answers `failed`; the Mac's offers Share — LANDED M632.
 - `agent-session.test.ts` with eight other fieldd files printed nothing for 20 minutes under a load of 226 and was
