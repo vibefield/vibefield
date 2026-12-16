@@ -145,7 +145,7 @@ export type LaidRead =
   | { readonly ok: false; readonly detail: string };
 
 /** A picture's size, CSS px: a mat by the columns its manifest takes (one when it says none), a page the page's. */
-export function pictureSize(
+function pictureSize(
   name: PictureName,
   picture: PackPicture | undefined,
 ): { readonly w: number; readonly h: number } {

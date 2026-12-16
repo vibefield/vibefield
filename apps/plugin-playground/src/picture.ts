@@ -66,10 +66,10 @@ import { messageOf, type StillTheme } from "./verdict";
 
 /** A picture's file is lossy WebP at this quality: the mat's weave and the objects' edges hold, and a mat of five objects
  * stays well under `PACK_PICTURE_BYTES`. */
-export const PICTURE_QUALITY = 90;
+const PICTURE_QUALITY = 90;
 
 /** A pixel MOVED, for `--check`, when a colour channel is more than this off the new drawing's. */
-export const PICTURE_MOVED = 24;
+const PICTURE_MOVED = 24;
 /** A picture is STALE, for `--check`, when more than this share of its pixels moved: a look that changed moves far more, two
  * hosts' GPUs far fewer. */
 export const PICTURE_STALE_SHARE = 0.005;
@@ -117,7 +117,7 @@ export const pictureFile = (name: PictureName, theme: StillTheme): string =>
 // ---------------------------------------------------------------------------------------------------- files
 
 /** Encode a picture as the pack carries it (lossy WebP, `PICTURE_QUALITY`). */
-export async function encodePicture(p: PicturePixels): Promise<Buffer> {
+async function encodePicture(p: PicturePixels): Promise<Buffer> {
   const { createCanvas } = await import("@napi-rs/canvas");
   const canvas = createCanvas(p.width, p.height);
   const g = canvas.getContext("2d");
@@ -139,7 +139,7 @@ export async function decodePicture(bytes: Uint8Array): Promise<PicturePixels> {
 
 /** The bytes of an image's picture file: its own, or decoded from its base64 text (`.b64`, how the product keeps its sample
  * print). */
-export function pictureBytes(file: string): Uint8Array {
+function pictureBytes(file: string): Uint8Array {
   const raw = readFileSync(file);
   return file.endsWith(".b64") ? Buffer.from(raw.toString("utf8"), "base64") : raw;
 }
