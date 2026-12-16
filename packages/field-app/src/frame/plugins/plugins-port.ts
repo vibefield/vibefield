@@ -77,9 +77,14 @@ export interface PluginsPort {
   discard(candidate: string): Promise<void>;
   /** O2-C: this desktop's roster, which the card's desktops are read from. */
   desktops(): Promise<readonly DeviceInfo[]>;
-  /** MK-4f: remove a plugin from every desktop (`plugins.uninstall`), its settings and data deleted on this one
-   * alone when `removeData`: settles when fieldd has answered. */
-  uninstall(id: string, removeData: boolean): Promise<void>;
+  /** MK-4f: remove a plugin from every desktop (`plugins.uninstall`), its settings and data kept (MK-E10): settles when
+   * fieldd has answered. MK-S1 (2026-12-16): a pack asks once, so its data is never deleted from here. */
+  uninstall(id: string): Promise<void>;
+  /** MK-D9 (built 2026-12-16): take an object off the pegboard on every desktop of the account, or hang it again
+   * (`plugins.pegboard.set`): settles when fieldd has answered. The switch moves on the snapshot's `offPegboard`, never on
+   * this answer. An older fieldd has no such method and its snapshot carries no `offPegboard`, so the popup draws no
+   * switch and never sends it; one sent anyway is refused, and said as a switch's refusal is. */
+  pegboard(object: string, on: boolean): Promise<void>;
   /** BP-S6: send a settings row's request to the plugin method that serves it (`x.<pluginId>.<name>`); its answer as
    * fieldd gave it, for the row's door to parse. A port without it reaches no plugin's method, so such a row is not
    * drawn. */
@@ -141,8 +146,11 @@ export function pluginsPortOver(client: PluginsDoorClient): PluginsPort {
     async desktops() {
       return DeviceListResult.parse(await client.request("device.list", {})).devices;
     },
-    async uninstall(id, removeData) {
-      await client.request("plugins.uninstall", { id, removeData });
+    async uninstall(id) {
+      await client.request("plugins.uninstall", { id, removeData: false });
+    },
+    async pegboard(object, on) {
+      await client.request("plugins.pegboard.set", { object, on });
     },
     serve(method, request) {
       return client.request(method, SettingsRowRequest.parse(request));

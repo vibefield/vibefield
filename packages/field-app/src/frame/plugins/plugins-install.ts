@@ -8,7 +8,8 @@ import {
 } from "@vibefield/contracts";
 import { osOf } from "../../godview/monitor/devices";
 import type { MonitorDeviceFacet } from "../../godview/monitor/types";
-import { type PageLine, type PluginPage, powerWords } from "./plugins-model";
+import type { Pack } from "./packs-model";
+import { type PageLine, powerWords } from "./plugins-model";
 import { CARD_WORDS, INSTALL_WORDS, PAGE_WORDS, REMOVE_WORDS } from "./plugins-words";
 
 // THE INSTALL CARD'S WINDOW HALF (O2-C; DESIGN.md §8 "Every install asks first", "Real progress",
@@ -21,8 +22,9 @@ import { CARD_WORDS, INSTALL_WORDS, PAGE_WORDS, REMOVE_WORDS } from "./plugins-w
 // first install at a desktop that hasn't shown the community statement shows it once the download
 // is in, where the card would stand; its Continue brings the card. A community set's Install while
 // community plugins are off says why. Pure: the controller holds the flow, and the tests read the
-// same functions. MK-4d: an installed plugin's act also carries the set the pegboard is shown
-// (`boardSet`, Show them on the pegboard).
+// same functions. MK-S2 (2026-12-16; §8 "In packs"): the act stands on a pack's page, and an
+// installed pack's act is Put one on the desk (`packs-band.ts`), so Show them on the pegboard and
+// its set went.
 
 /** Where one install stands, for the plugin whose page holds it. The card's step keeps the row
  * fieldd answered and the roster read with it (null: it couldn't be read); the card's words are
@@ -208,35 +210,17 @@ export function installCard(
   };
 }
 
-/** What stands where a page's act stands (§8, the act drawn under "Real progress"): words, a
- * control, or the card. `live`: whether its control takes a press. Installed's `show` is the set
- * Show them on the pegboard hands the board (MK-4d; `boardSet`): empty, it offers no such act. */
+/** What stands where a page's act stands while a pack is not installed (§8, the act drawn under "Real
+ * progress"): words, a control, or the card. `live`: whether its control takes a press. */
 export type PageAct =
   | { readonly kind: "none" }
-  | { readonly kind: "installed"; readonly show: readonly string[] }
   | { readonly kind: "install"; readonly live: boolean; readonly note: string | null }
   | { readonly kind: "needs-newer" }
   | { readonly kind: "downloading" }
   | { readonly kind: "statement"; readonly heading: string; readonly live: boolean }
   | { readonly kind: "card"; readonly card: InstallCard; readonly live: boolean }
   | { readonly kind: "installing"; readonly words: string }
-  | { readonly kind: "failed"; readonly words: string; readonly live: boolean }
-  /** MK-UC's UC-C: an installed plugin's page whose update waits; `asks` when the list says it
-   * removes an object (Update…) */
-  | { readonly kind: "update"; readonly live: boolean; readonly asks: boolean };
-
-/** SHOW THEM ON THE PEGBOARD (MK-4d; MK-D8, ruled A by James 2026-11-11, its fallback B; DESIGN.md
- * §8 "The pegboard", "After an install"): the object types an installed plugin's act hands the
- * board, in the set's own order — those with a pegboard entry, for an object with none hangs
- * nowhere (contracts `TrayEntryContribution`). None while the plugin is off, turned off or held
- * off while community plugins are off (`state`, the one truth every reader decides by): the desk
- * is mounted without its kinds (P3c), so a board shown them would wait for nothing. */
-export function boardSet(record: PluginRecord | undefined): string[] {
-  if (record === undefined || record.state !== "enabled") return [];
-  return record.contributions.objects
-    .filter((object) => object.tray !== undefined)
-    .map((object) => object.type);
-}
+  | { readonly kind: "failed"; readonly words: string; readonly live: boolean };
 
 /** Whether an Install may be pressed now: fieldd answers, and the list held is neither offline nor
  * past its date (§8 "The read on open": offline an Install waits, saying why; a list past its date
@@ -245,32 +229,29 @@ export function installLive(state: PluginsCatalogState | null, away: boolean): b
   return !away && state !== "unreachable" && state !== "stale";
 }
 
-/** A page's act, from the page, the list held, the install under way and whether fieldd answers. An
- * installed plugin's act is Installed, whatever an install said last: the snapshot is the one truth
- * (the P5 law). */
+/** A pack's install act, from the pack, the list held, the install under way and whether fieldd answers. An installed pack
+ * has none here (`none`): the snapshot is the one truth (the P5 law). A pack whose files are on this desktop installs by
+ * one request with no card (`packs-band.ts`); this act is a listed pack's. */
 export function pageAct(input: {
-  readonly page: PluginPage;
+  readonly pack: Pack;
   readonly entry: PluginsCatalogEntry | undefined;
   readonly state: PluginsCatalogState | null;
   readonly flow: InstallFlow | null;
   readonly away: boolean;
-  /** whether community plugins are on (null: not read); a community set installs only while on */
+  /** whether community plugins are on (null: not read); a community pack installs only while on */
   readonly community: boolean | null;
   readonly snapshot: PluginRegistrySnapshot | null;
   readonly onMac: boolean;
 }): PageAct {
-  const { page, entry, state, flow, away, community, snapshot, onMac } = input;
-  if (page.installed) {
-    const record = snapshot?.plugins.find((plugin) => plugin.id === page.id);
-    return { kind: "installed", show: boardSet(record) };
-  }
-  // a page of a set this desktop doesn't have is read from the list's entry, so it always has one
+  const { pack, entry, state, flow, away, community, snapshot, onMac } = input;
+  if (pack.installed || pack.from !== "list") return { kind: "none" };
+  // a pack this desktop doesn't have is read from the list's entry, so it always has one
   if (entry === undefined) return { kind: "none" };
-  // a community set installs only while community plugins are on (fieldd refuses it otherwise,
+  // a community pack installs only while community plugins are on (fieldd refuses it otherwise,
   // MK-2c); while they are off its Install says why (MK-O3D), and while they are unread it says
   // nothing, since they may be on
   const closed = entry.listedAs === "community" && community !== true;
-  if (flow !== null && flow.id === page.id) {
+  if (flow !== null && flow.id === pack.id) {
     switch (flow.at.step) {
       case "downloading":
         return { kind: "downloading" };
@@ -299,13 +280,13 @@ export function pageAct(input: {
           ? { kind: "needs-newer" }
           : {
               kind: "failed",
-              words: INSTALL_WORDS.failed(page.title),
+              words: INSTALL_WORDS.failed(pack.title),
               live: installLive(state, away) && !closed,
             };
     }
   }
   if (!entry.compatible) return { kind: "needs-newer" };
-  // one install at a time: another plugin's, once its card's Install was pressed, holds every other
+  // one install at a time: another pack's, once its card's Install was pressed, holds every other
   // Install
   const busy = flow !== null && flow.at.step === "installing";
   return {

@@ -43,7 +43,6 @@ import { FramePeek } from "../frame/Peek";
 import type { FrameActRun } from "../frame/palette-acts";
 import { publishPluginPageDoor } from "../frame/plugin-page-door";
 import { FramePlugins } from "../frame/plugins/Plugins";
-import type { PluginsTab } from "../frame/plugins/plugins-model";
 import { StatusLine } from "../frame/StatusLine";
 import { useStorageNotice } from "../frame/storage-notice";
 import { runSystemControl } from "../frame/system-control-door";
@@ -66,6 +65,7 @@ import { SelectionBar } from "./desk/bar/SelectionBar";
 import { followDeskHomes } from "./desk/homes/follow-homes";
 import { homeDoorOver } from "./desk/homes/home-door";
 import { followRoster } from "./desk/homes/home-roster";
+import { packOfGroup } from "./desk/pack-groups";
 import { useBoardFacts } from "./desk/pegboard/board-door";
 import { Pegboard } from "./desk/pegboard/Pegboard";
 import { PaneProfileMenu, profileMenuHidden } from "./desk/profiles/PaneProfileMenu";
@@ -215,45 +215,41 @@ export function ChromeLayer({
     [onSurfaceChange, setShowSettings],
   );
   // MK-4b — the Plugins popup's one way in (DESIGN.md §9 "The doors"): the Me
-  // menu's Plugins… opens it on Discover, the palette's Plugins… too, and its
-  // Check plugins for updates on Updates (MK-E7); the pegboard's More in
-  // Plugins… on Discover (MK-4d), on the board's chosen category (item 433:
-  // Discover's categories are the pegboard's; every other door opens on All,
-  // `""`). Every door calls this; nothing else outside the popup's own files
-  // hands the frame `plugins`. BP mend 2 (2026-11-28): a door may name a
-  // plugin's page, which the popup opens on, from its tab: a pane's badge's
-  // Browser settings… opens the Browser's page from Installed, through the
-  // door published below. Every other door names none. BD-4 (2026-12-05;
-  // BD-D9 (a)): a door may carry words Discover opens searching — the
-  // pegboard's empty search's offer and its More in Plugins while a search
-  // stands. Every other door carries none.
-  const [pluginsOpenOn, setPluginsOpenOn] = useState<PluginsTab>("discover");
-  const [pluginsCategory, setPluginsCategory] = useState("");
+  // menu's Plugins…, the palette's Plugins… and Check plugins for updates
+  // (opening it is the read, MK-D5), the pegboard's More in Plugins…, and a
+  // pane's badge's Browser settings…. Every door calls this; nothing else
+  // outside the popup's own files hands the frame `plugins`. MK-S7
+  // (2026-12-16; §8 "In packs"): the popup is one page of mats, so a door
+  // names no tab. It may name the pack whose first thing is picked as it
+  // opens (the pegboard's More in Plugins…, by its filter: a pack's group,
+  // `pack-groups.ts`), the words it opens searching (BD-4: the pegboard's
+  // search's), or the pack whose page it opens on (BP mend 2: Browser
+  // settings…, through the door published below).
+  const [pluginsPack, setPluginsPack] = useState<string | null>(null);
   const [pluginsQuery, setPluginsQuery] = useState("");
   const [pluginsPage, setPluginsPage] = useState<string | null>(null);
   const openPlugins = useCallback(
-    (tab: PluginsTab, category = "", page: string | null = null, words = "") => {
-      setPluginsOpenOn(tab);
-      setPluginsCategory(category);
+    (pack: string | null = null, page: string | null = null, words = "") => {
+      setPluginsPack(pack);
       setPluginsQuery(words);
       setPluginsPage(page);
       onSurfaceChange("plugins");
     },
     [onSurfaceChange],
   );
-  const openPluginsOnDiscover = useCallback(() => openPlugins("discover"), [openPlugins]);
+  const openPluginsPlain = useCallback(() => openPlugins(), [openPlugins]);
   // DV-4 — the Devices map's one way in, the Me menu's Devices row (DV-D1; DESIGN.md §8 "The Me menu"), and its own
   // way out to Settings → Devices (the head's gear and Add a device)
   const openDevices = useCallback(() => onSurfaceChange("devices"), [onSurfaceChange]);
   const openDevicesSettings = useCallback(() => openSettings("devices"), [openSettings]);
   const openPluginsFromBoard = useCallback(
-    (category: string, words = "") => openPlugins("discover", category, null, words),
+    (category: string, words = "") => openPlugins(packOfGroup(category) ?? null, null, words),
     [openPlugins],
   );
   // BP mend 2: the desk's way in, for a page its host names (the badge's Browser
   // settings…: the page of the plugin whose kind the pane is; frame/plugin-page-door.ts)
   useEffect(
-    () => publishPluginPageDoor((plugin: string) => openPlugins("installed", "", plugin)),
+    () => publishPluginPageDoor((plugin: string) => openPlugins(null, plugin)),
     [openPlugins],
   );
   // AO-6b — the limit moment's Add a profile…, handed to the cover while
@@ -422,7 +418,7 @@ export function ChromeLayer({
           openSettings("general");
           return;
         case "plugins":
-          openPlugins(run.tab);
+          openPlugins();
       }
     },
     [head, openSettings, openPlugins],
@@ -536,14 +532,13 @@ export function ChromeLayer({
           (MK-4b) are the Me menu's Plugins… and the palette's two acts, and
           the pegboard's More in Plugins… (MK-4d), and (BP mend 2) a pane's
           badge's Browser settings…, each through `openPlugins` above, which
-          says the tab it opens on, (item 433) Discover's category and the page
-          a door names. */}
+          says the pack it picks, the words it searches and the page a door
+          names (MK-S7: one page, no tab). */}
       <FramePlugins
         view={view}
         surface={surface}
         onSurfaceChange={onSurfaceChange}
-        openOn={pluginsOpenOn}
-        openCategory={pluginsCategory}
+        openPack={pluginsPack}
         openQuery={pluginsQuery}
         openPage={pluginsPage}
         onMac={getHost().platform === "darwin"}
@@ -600,7 +595,7 @@ export function ChromeLayer({
           open={meOpen}
           onOpenChange={onMeOpenChange}
           onOpenSettings={openSettings}
-          onOpenPlugins={openPluginsOnDiscover}
+          onOpenPlugins={openPluginsPlain}
           onOpenDevices={openDevices}
           // AU-2 — the update row: null where no updater runs (R1), absent
           // until the desktop's state arrives (no row yet)

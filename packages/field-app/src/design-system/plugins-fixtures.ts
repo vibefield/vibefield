@@ -306,6 +306,8 @@ export function pluginsFixturePort(
     discard: () => Promise.resolve(),
     desktops: () => Promise.resolve(PLUGINS_FIXTURE_ROSTER),
     uninstall: () => settle(install.uninstall ?? "answers", undefined),
+    // MK-D9: an object on the pegboard, or off it; the answer moves nothing, as fieldd's moves nothing: only a snapshot does
+    pegboard: () => act(),
     // BP-S6: no fixture plugin serves a settings row from its own service, so fieldd refuses the method
     serve: () => Promise.reject(new Error(PLUGINS_FIXTURE_REFUSAL)),
   };
@@ -349,6 +351,9 @@ function record(fields: {
   settings?: Record<string, Record<string, unknown>>;
   /** BP-S6: the settings rows it declares that keep no value */
   rows?: readonly Record<string, unknown>[];
+  /** MK-S2: its manifest's own words, and its picture's declaration */
+  description?: string;
+  picture?: Record<string, unknown>;
 }): Record<string, unknown> {
   const enabled = fields.enabled ?? true;
   const granted = fields.granted ?? [];
@@ -357,6 +362,8 @@ function record(fields: {
     id: fields.id,
     version: fields.version,
     title: fields.title,
+    ...(fields.description !== undefined ? { description: fields.description } : {}),
+    ...(fields.picture !== undefined ? { picture: fields.picture } : {}),
     source: fields.source,
     manifestHash: PIN,
     installRevision: "fixture",
@@ -387,11 +394,90 @@ function record(fields: {
   };
 }
 
+/** An object's agent half, as Plugins reads it: what your agents can do, one sentence (`says`). */
+function agentSays(says: string): Record<string, unknown> {
+  return {
+    summary: says,
+    concurrency: "many",
+    faces: [{ id: "live", label: "Live", type: "ref" }],
+    tools: [],
+    says,
+  };
+}
+
+/** THE ESSENTIAL PACK as it ships (MK-S1, 2026-12-16; `plugins/essential`'s manifest, its words §9's "In packs"): five
+ * objects on one mat three columns wide, each where its picture lays it. The engine draws four of them, so their rows say
+ * nothing of their own size or hook; the image and the comment pad say how one comes to the desk instead. */
+const ESSENTIAL_OBJECTS = [
+  {
+    type: "desk.photo",
+    title: "Image",
+    description: "Any picture, laid down like a photo.",
+    arrives: "Drop or paste a picture on the desk.",
+    agent: agentSays("Your agents can see the picture."),
+  },
+  {
+    type: "desk.note",
+    title: "Note",
+    description: "A sticky note. Tap it and write.",
+    agent: agentSays("Your agents can read it, write on it, mark its words and lay new ones."),
+  },
+  {
+    type: "vibefield.comment-pad",
+    title: "Comment pad",
+    description: "Your comments on something, one to a line.",
+    arrives: "Select anything on the desk and press Comment.",
+    agent: agentSays("Your agents can read your comments and add their own."),
+  },
+  {
+    type: "desk.board",
+    title: "Whiteboard",
+    description: "Draw on it in four colours, and wipe it clean.",
+    agent: agentSays(
+      "Your agents can see what you drew and lay an empty one. They can't draw on it yet.",
+    ),
+  },
+  {
+    type: "desk.minimat",
+    title: "Mini mat",
+    description: "A smaller desk with a name, to keep notes and pads together.",
+    agent: agentSays("Your agents can lay one and name it. What's inside stays yours."),
+  },
+].map((row) => ({
+  schemaVersion: 1,
+  size: { w: 200, h: 200 },
+  binding: { kind: row.title.replaceAll(" ", "") },
+  ...row,
+}));
+
+const ESSENTIAL_RECORD = record({
+  id: "vibefield.essential",
+  title: "Essential pack",
+  description: "What every desk has: images, notes, comment pads, whiteboards and mini mats.",
+  version: "0.1.0",
+  source: "bundled",
+  objects: ESSENTIAL_OBJECTS,
+  picture: {
+    columns: 3,
+    places: [
+      { object: "desk.photo", x: 30, y: 93, w: 138, h: 103.5 },
+      { object: "desk.note", x: 218, y: 127.5, w: 69, h: 69 },
+      { object: "vibefield.comment-pad", x: 336.5, y: 100, w: 76, h: 96.5 },
+      { object: "desk.board", x: 462, y: 86, w: 165.5, h: 110.5 },
+      { object: "desk.minimat", x: 677, y: 31, w: 221, h: 165.5 },
+    ],
+  },
+});
+
 /** The iOS Simulator's one object as it ships (item 573; plugins/simulator's manifest, its title and label after
  * item 572): a phone the default model's size, on a shelf under Devices at 0.4 of that size. */
 const SIMULATOR_OBJECT = {
   type: "vibefield.simulator",
   title: "iOS Simulator",
+  description: "An iPhone from Xcode that you tap and type into. Pick the model and iOS version.",
+  agent: agentSays(
+    "Your agents can open a phone of their own, tap, swipe, type and take screenshots.",
+  ),
   schemaVersion: 1,
   size: { w: 188.71, h: 393.7 },
   binding: { kind: "simulator" },
@@ -436,13 +522,7 @@ export const PLUGINS_FIXTURE_SNAPSHOT = PluginRegistrySnapshot.parse({
       objects: [SIMULATOR_OBJECT],
       granted: SIMULATOR_POWERS,
     }),
-    record({
-      id: "vibefield.comment-pad",
-      title: "Comment pad",
-      version: "0.1.0",
-      source: "bundled",
-      objects: [object("Comment pad", "commentPad")],
-    }),
+    ESSENTIAL_RECORD,
     record({
       id: "example.desk-clock",
       title: "Desk clock",
@@ -574,7 +654,7 @@ export const PLUGINS_FIXTURE_RUNTIME = PluginRuntimeDiagnosticsSnapshot.parse({
       issues: [doctorIssue("controller-failed", "service")],
     }),
     runtimeOf({
-      id: "vibefield.comment-pad",
+      id: "vibefield.essential",
       renderer: "active",
       service: "none",
       renderers: [failedRenderer("fixture-gone", false)],
@@ -699,13 +779,7 @@ export const PLUGINS_FIXTURE_SWITCHES_SNAPSHOT = PluginRegistrySnapshot.parse({
       denied: [{ capability: "process.spawn", reason: "entry-kind" }],
       requested: ["canvas.read", "process.spawn"],
     }),
-    record({
-      id: "vibefield.comment-pad",
-      title: "Comment pad",
-      version: "0.1.0",
-      source: "bundled",
-      objects: [object("Comment pad", "commentPad")],
-    }),
+    ESSENTIAL_RECORD,
     record({
       id: "example.desk-clock",
       title: "Desk clock",
@@ -786,13 +860,7 @@ export const PLUGINS_FIXTURE_SETTINGS_SNAPSHOT = PluginRegistrySnapshot.parse({
         },
       },
     }),
-    record({
-      id: "vibefield.comment-pad",
-      title: "Comment pad",
-      version: "0.1.0",
-      source: "bundled",
-      objects: [object("Comment pad", "commentPad")],
-    }),
+    ESSENTIAL_RECORD,
     record({
       id: "example.desk-clock",
       title: "Desk clock",
@@ -856,6 +924,10 @@ export const PLUGINS_FIXTURE_SETTINGS_UNREAD: PluginsFixtureSettings = {
 const BROWSER_OBJECT = {
   type: "vibefield.browser-pane",
   title: "Browser",
+  description: "A live web page at any screen size. Each profile keeps its own sign-ins.",
+  agent: agentSays(
+    "Your agents can open pages of their own and work them. They never touch yours.",
+  ),
   schemaVersion: 1,
   size: { w: 698.16, h: 461.94 },
   binding: { kind: "browserPane" },
@@ -947,15 +1019,65 @@ export const PLUGINS_FIXTURE_BROWSER_SNAPSHOT = PluginRegistrySnapshot.parse({
       objects: [SIMULATOR_OBJECT],
       granted: SIMULATOR_POWERS,
     }),
+    ESSENTIAL_RECORD,
+  ],
+});
+
+/** MK-S1 (2026-12-16): the packs a desktop has as VibeField ships them — the Essential pack, the Browser and the iOS
+ * Simulator, every one installed and every object on the pegboard. */
+export const PACKS_FIXTURE_SNAPSHOT = PluginRegistrySnapshot.parse({
+  generation: 7,
+  problems: [],
+  offPegboard: [],
+  plugins: [
+    ESSENTIAL_RECORD,
     record({
-      id: "vibefield.comment-pad",
-      title: "Comment pad",
+      id: "vibefield.browser-pane",
+      title: "Browser",
+      description: "A live web page at any screen size, on your desk.",
       version: "0.1.0",
       source: "bundled",
-      objects: [object("Comment pad", "commentPad")],
+      objects: [BROWSER_OBJECT],
+      granted: ["surface.attach", "surface.browser"],
+      rows: BROWSER_SETTINGS_ROWS,
+      picture: { columns: 1 },
+    }),
+    record({
+      id: "vibefield.simulator",
+      title: "iOS Simulator",
+      description: "An iPhone from Xcode on your desk.",
+      version: "0.1.0",
+      source: "bundled",
+      objects: [SIMULATOR_OBJECT],
+      granted: SIMULATOR_POWERS,
+      picture: { columns: 1 },
     }),
   ],
 });
+
+/** The same desktop with the Browser removed: it came with VibeField, so it is turned off, and its mat offers Install. */
+export const PACKS_FIXTURE_REMOVED_SNAPSHOT = PluginRegistrySnapshot.parse({
+  ...PACKS_FIXTURE_SNAPSHOT,
+  generation: 8,
+  plugins: PACKS_FIXTURE_SNAPSHOT.plugins.map((plugin) =>
+    plugin.id === "vibefield.browser-pane"
+      ? { ...plugin, enabled: false, state: "disabled", grantedCapabilities: [] }
+      : plugin,
+  ),
+});
+
+/** A desktop's snapshot with the packs VibeField ships beside its own plugins (one it holds already is its own). */
+export function withPacks(snapshot: PluginRegistrySnapshot): PluginRegistrySnapshot {
+  const own = new Set(snapshot.plugins.map((plugin) => plugin.id));
+  return {
+    ...snapshot,
+    offPegboard: snapshot.offPegboard ?? [],
+    plugins: [
+      ...PACKS_FIXTURE_SNAPSHOT.plugins.filter((plugin) => !own.has(plugin.id)),
+      ...snapshot.plugins,
+    ],
+  };
+}
 
 /** BP-S6: how a plate's or a test's browser profiles answer (main's door from BP-S3, in memory): each change at once,
  * refused as main refuses one (`refusal`), or never; and a list main can't read. BP-S7 (2026-11-27): `named`, how many

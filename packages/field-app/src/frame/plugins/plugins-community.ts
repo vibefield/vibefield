@@ -4,7 +4,7 @@ import {
   CommunityStatement,
   type PluginsCatalog,
 } from "@vibefield/contracts";
-import type { ShelfState } from "./plugins-model";
+import type { ListState } from "./plugins-model";
 import type { PluginsDoorClient } from "./plugins-port";
 import { COMMUNITY_WORDS } from "./plugins-words";
 
@@ -31,7 +31,7 @@ export function communityCount(catalog: PluginsCatalog | null): number {
   return (catalog?.plugins ?? []).filter((entry) => entry.listedAs === "community").length;
 }
 
-/** Discover's community tile, as it stands now. */
+/** The community tile, after the last mat (MK-S7: the order's end), as it stands now. */
 export interface CommunityTile {
   /** the switch as fieldd says it */
   readonly on: boolean;
@@ -42,17 +42,17 @@ export interface CommunityTile {
 }
 
 /** Whether the tile stands, and what it says (§8 "Where it stands until the shelf"): with a list
- * held (Discover's count, the shelf's stand-in), while the list names a plugin by other people or
+ * held, while the list names a plugin by other people or
  * while community plugins are on, so they can always be turned off here. No tile with nothing to
  * discover, a read with no list held, or VibeField's plugins not answering; and none before this
  * window has read the switch (its preferences loading, refused, or a snapshot it can't read), as
  * for fieldd away: a tile then would say off for a switch that may be on. */
 export function communityTile(
-  shelf: ShelfState,
+  list: ListState,
   catalog: PluginsCatalog | null,
   on: boolean | null,
 ): CommunityTile | null {
-  if (shelf.kind !== "counted" || on === null) return null;
+  if (list.kind !== "held" || on === null) return null;
   const count = communityCount(catalog);
   if (count === 0 && !on) return null;
   return {

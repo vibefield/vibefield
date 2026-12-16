@@ -977,16 +977,16 @@ describe("UI system ownership boundaries", () => {
     expect(opens).toBeGreaterThan(-1);
     expect(hits[0]).toBeGreaterThan(opens);
     expect(hits[0]).toBeLessThan(closes);
-    // every door reaches it, and the popup opens on the tab its door asked for — the pegboard's More in Plugins…
-    // (MK-4d) on Discover, as the Me menu's row does, and (item 433) on the board's category, which only it hands
-    expect(chrome).toMatch(/onOpenPlugins=\{openPluginsOnDiscover\}/u);
-    expect(chrome).toMatch(/case "plugins":\s*openPlugins\(run\.tab\)/u);
-    expect(chrome).toMatch(/openOn=\{pluginsOpenOn\}/u);
-    expect(chrome).toMatch(/openCategory=\{pluginsCategory\}/u);
+    // every door reaches it; MK-S7 (2026-12-16): the popup is one page, so a door names no tab — the Me menu's row and
+    // the palette's two acts open it plainly, and the pegboard's More in Plugins… (MK-4d) picks the pack of the board's
+    // filter (its group, `pack-groups.ts`), which only it hands
+    expect(chrome).toMatch(/onOpenPlugins=\{openPluginsPlain\}/u);
+    expect(chrome).toMatch(/case "plugins":\s*openPlugins\(\)/u);
+    expect(chrome).toMatch(/openPack=\{pluginsPack\}/u);
     expect(chrome).toMatch(/<Pegboard\s[^>]*onMorePlugins=\{openPluginsFromBoard\}/u);
-    // BD-4 (2026-12-05; BD-D9 (a)): and the board's search's words, which Discover opens searching (`openQuery`)
+    // BD-4 (2026-12-05; BD-D9 (a)): and the board's search's words, which the popup opens searching (`openQuery`)
     expect(chrome).toMatch(
-      /\(category: string, words = ""\) => openPlugins\("discover", category, null, words\)/u,
+      /\(category: string, words = ""\) => openPlugins\(packOfGroup\(category\) \?\? null, null, words\)/u,
     );
     expect(chrome).toMatch(/openQuery=\{pluginsQuery\}/u);
     // BP mend 2 (2026-11-28): the badge's Browser settings… — the desk's way in is the door the frame publishes
@@ -994,7 +994,7 @@ describe("UI system ownership boundaries", () => {
     // popup that page; the desk names no surface and spells no plugin's id (CanvasStage asks the registry whose kind
     // the pane is), and the door's own file hands the frame nothing
     expect(chrome).toMatch(
-      /publishPluginPageDoor\(\(plugin: string\) => openPlugins\("installed", "", plugin\)\)/u,
+      /publishPluginPageDoor\(\(plugin: string\) => openPlugins\(null, plugin\)\)/u,
     );
     expect(chrome).toMatch(/openPage=\{pluginsPage\}/u);
     const stage = source("field/CanvasStage.tsx");
@@ -1035,12 +1035,11 @@ describe("UI system ownership boundaries", () => {
     expect(taken).toEqual(["PegboardView.tsx: ../../../frame/plugins/plugins-words"]);
   });
 
-  it("lets the popup take only Show them on the pegboard's door and the board's names from the desk (MK-4d)", () => {
-    // The page's act hands the board a set (`showOnBoard`), and the pegboard's controller does the rest (Canvas
-    // first, the rise, the lay), so the popup takes nothing else of the desk's: never the board's anchor, its facts,
-    // its line door or its controller.
-    // MK-4d's names (James's MK-O10 pick A): the controller reads the board's names from the same
-    // door (`useBoardNames`) and hands them to the model, which imports nothing of the desk.
+  it("lets the popup take only the mounted desk and the host's one maker from the desk, in Put one on the desk's file (MK-S2)", () => {
+    // MK-S2 (2026-12-16; §8 "In packs", "The act"): Put one on the desk lays one in the middle of the desk you see, picked,
+    // through the host's one maker (`makeHere`), on the desk the window has mounted (`currentDesk`). That one file is the
+    // popup's whole reach into the desk: never the board's anchor, its facts, its door or its controller (MK-4d's Show
+    // them on the pegboard and the board's names went with the tabs).
     const fromDesk = /from "((?:\.\.\/)+field\/[^"]+)"/gu;
     const taken: string[] = [];
     for (const name of readdirSync(join(PACKAGE_ROOT, "src", "frame", "plugins"))) {
@@ -1049,9 +1048,12 @@ describe("UI system ownership boundaries", () => {
         taken.push(`${name}: ${match[1]}`);
       }
     }
-    expect(taken).toEqual(["Plugins.tsx: ../../field/desk/pegboard/board-door"]);
-    expect(source("frame/plugins/Plugins.tsx")).toMatch(
-      /import \{ showOnBoard, useBoardNames \} from "\.\.\/\.\.\/field\/desk\/pegboard\/board-door";/u,
+    expect(taken.sort()).toEqual([
+      "plugins-lay.ts: ../../field/desk/desk-door",
+      "plugins-lay.ts: ../../field/desk/homes/host-make",
+    ]);
+    expect(source("frame/plugins/plugins-lay.ts")).toMatch(
+      /import \{ currentDesk, type MountedDesk \} from "\.\.\/\.\.\/field\/desk\/desk-door";/u,
     );
   });
 

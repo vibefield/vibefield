@@ -1,18 +1,10 @@
 import { type ReactElement, useLayoutEffect, useRef } from "react";
 import { OsMark } from "../../godview/os-marks";
 import type { InstallCard, PageAct } from "./plugins-install";
-import {
-  CARD_WORDS,
-  COMMUNITY_WORDS,
-  INSTALL_WORDS,
-  PAGE_WORDS,
-  SHELF_WORDS,
-  showWords,
-  UPDATE_WORDS,
-} from "./plugins-words";
+import { CARD_WORDS, COMMUNITY_WORDS, INSTALL_WORDS, PACK_WORDS } from "./plugins-words";
 
 // A PAGE'S ACT, AND THE INSTALL CARD, AS DRAWN (O2-C; DESIGN.md §8 "Real progress" and the act
-// drawn under it, "Every install asks first"): where a page's act stands — Installed, Install,
+// drawn under it, "Every install asks first"): where a listed pack's act stands on its page — Install,
 // Downloading…, the card, Installing… or a failure with Try again — and the card that grows there
 // after the download, read from the plugin downloaded. Its numbers are §8's, in `plugins.css`; its
 // words are `plugins-words.ts`'s. The view holds no state: the controller (`Plugins.tsx`) owns the
@@ -21,35 +13,30 @@ import {
 // desktop's first community install, the community statement stands where the card would, in its
 // chrome, with the tile's ask's acts; its Continue brings the card.
 // MK-UC's UC-C: the update card is this card (one card, never a second drawing), its ask, its lead
-// and its act's word its own, and the objects it would leave missing under its powers; a page whose
-// update waits says Update where Installed stood; and Updates' rows draw their acts and their card
-// with the same two parts (`PluginsUpdates.tsx`).
-// MK-4d: after Installed, Show them on the pegboard for a set the board hangs (DESIGN.md §8 "The
-// pegboard", "After an install"), the act's own look; a press hands the board the set.
+// and its act's word its own, and the objects it would leave missing under its powers. MK-S2
+// (2026-12-16): an installed pack's act is the band's (`PackBand.tsx`), so Installed and Show them
+// on the pegboard went from here.
 
-/** A page's act, the foot's act's look, ↵ printed on it; one that takes no press says so in
- * tertiary ink. MK-UC: an Updates row that is not the hot one prints no ↵ (`printed`). */
-export function ActButton({
+/** A page's act, ↵ printed on it; one that takes no press says so in tertiary ink. */
+function ActButton({
   words,
   live,
   onPress,
-  printed = true,
 }: {
   words: string;
   live: boolean;
   onPress: () => void;
-  printed?: boolean;
 }): ReactElement {
   return (
     <button
       type="button"
       className="vf-plugins-act"
-      aria-keyshortcuts={printed ? "Enter" : undefined}
+      aria-keyshortcuts="Enter"
       disabled={!live}
       onClick={onPress}
     >
       {words}
-      {printed && <kbd className="vf-plugins-act-key">↵</kbd>}
+      <kbd className="vf-plugins-act-key">↵</kbd>
     </button>
   );
 }
@@ -123,7 +110,7 @@ export function InstallCardView({
         <button type="button" className="vf-plugins-card-cancel" onClick={onCancel}>
           {CARD_WORDS.cancel}
         </button>
-        <ActButton words={card.confirm ?? SHELF_WORDS.install} live={live} onPress={onConfirm} />
+        <ActButton words={card.confirm ?? PACK_WORDS.install} live={live} onPress={onConfirm} />
       </div>
     </section>
   );
@@ -168,7 +155,6 @@ function StatementView({
 
 export function PageActView({
   act,
-  onShow,
   onInstall,
   onConfirm,
   onCancel,
@@ -176,9 +162,7 @@ export function PageActView({
   takeFocus,
 }: {
   act: PageAct;
-  /** MK-4d: Show them on the pegboard — hands the board the set's objects it hangs */
-  onShow: (types: readonly string[]) => void;
-  /** Install, Update, or Try again: download it (again) */
+  /** Install, or Try again: download it (again) */
   onInstall: () => void;
   /** the card's Install, or its Update */
   onConfirm: () => void;
@@ -192,21 +176,8 @@ export function PageActView({
   switch (act.kind) {
     case "none":
       return null;
-    case "installed": {
-      // words, not a control (VF-PM 13:56:27Z, 4); then (MK-4d) Show them on the pegboard, 12 after
-      // them in the act's row, for a set the board hangs
-      const set = act.show;
-      return (
-        <>
-          <p className="vf-plugins-page-act">{PAGE_WORDS.installed}</p>
-          {set.length > 0 && (
-            <ActButton words={showWords(set.length)} live onPress={() => onShow(set)} />
-          )}
-        </>
-      );
-    }
     case "needs-newer":
-      return <p className="vf-plugins-page-act">{SHELF_WORDS.needsNewer}</p>;
+      return <p className="vf-plugins-page-act">{INSTALL_WORDS.needsNewer}</p>;
     case "downloading":
       return <p className="vf-plugins-page-act">{INSTALL_WORDS.downloading}</p>;
     case "statement":
@@ -224,18 +195,8 @@ export function PageActView({
     case "install":
       return (
         <div className="vf-plugins-page-act-stack">
-          <ActButton words={SHELF_WORDS.install} live={act.live} onPress={onInstall} />
+          <ActButton words={PACK_WORDS.install} live={act.live} onPress={onInstall} />
           {act.note !== null && <p className="vf-plugins-page-note">{act.note}</p>}
-        </div>
-      );
-    case "update":
-      return (
-        <div className="vf-plugins-page-act-stack">
-          <ActButton
-            words={act.asks ? UPDATE_WORDS.updateAsks : UPDATE_WORDS.update}
-            live={act.live}
-            onPress={onInstall}
-          />
         </div>
       );
     case "failed":

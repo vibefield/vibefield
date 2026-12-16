@@ -8,7 +8,6 @@ import {
   type PluginRegistrySnapshot,
   type PluginRuntimeDiagnosticsSnapshot,
   type PluginRuntimeDoctorIssueCode,
-  type PluginSource,
   type PluginsCatalog,
   pluginOwnPowerLine,
   pluginPowerWords,
@@ -18,32 +17,23 @@ import {
   CATALOG_FOOT,
   COMMUNITY_WORDS,
   HELD_LINE,
-  hangsUnder,
-  hasWords,
-  INSTALLED_LINE,
-  installedFootWords,
   listCount,
   listTime,
   NO_LIST,
   PAGE_WORDS,
   READING,
   SETTINGS_WORDS,
-  SOURCE_WORDS,
   SWITCH_WORDS,
 } from "./plugins-words";
 
-// THE PLUGINS POPUP'S MODEL (MK-4a; DESIGN.md §8 "Plugins — the frame's second
-// popup"): its size in a window (MK-E1), what Discover and Updates show for
-// each state of the read, the foot's sentence, Installed's rows from the
-// registry snapshot the window already holds, (MK-4c) a plugin's page and the
-// walk of Installed's hot row, (MK-4c2a) which plugins carry switches here
-// and where each switch stands, and (MK-4c2b) a plugin's settings on its page.
-// MK-4d's names: where a set hangs, on its row and its page, by the pegboard's
-// own names, which the controller reads from the board's door and hands in.
-// MK-5b: which plugins' runtime fieldd says failed, read from its runtime read,
-// and which rows offer Try again. BP-S6: a plugin's settings rows that keep no
-// value, a list and an act that asks first, each with what serves it here.
-// Pure: the controller and the tests read the same functions.
+// THE PLUGINS POPUP'S MODEL (MK-4a; DESIGN.md §8 "Plugins — the frame's second popup"): its size in
+// a window (MK-E1), where the read of the plugin list stands and the line that says it, which
+// plugins carry switches here and where each switch stands (MK-4c2a), what a plugin's powers are
+// called (MK-4c), which plugins' runtime fieldd says failed (MK-5b), and a plugin's settings on its
+// pack's page (MK-4c2b; BP-S6: the rows that keep no value). MK-S1…MK-S7 (2026-12-16; §8 "In
+// packs"): the popup is one page of mats, a pack each (`packs-model.ts`), so Discover, Installed and
+// Updates, their rows, the shelf and the foot went with their words. Pure: the controller and the
+// tests read the same functions.
 
 /** The popup as drawn (MK-D2): 960 × 640. */
 export const PLUGINS_SIZE = { width: 960, height: 640 } as const;
@@ -71,9 +61,6 @@ export function pluginsLayout(width: number, height: number): PluginsLayout {
   return { width: w, height: h, top: PLUGINS_TOP_CLEAR + (band - h) / 2 };
 }
 
-export type PluginsTab = "discover" | "installed" | "updates";
-export const PLUGINS_TABS: readonly PluginsTab[] = ["discover", "installed", "updates"];
-
 /** Where the window's read of the plugin list stands: no answer yet, a list
  * fieldd answered with (held or not), or neither door answered. */
 export type PluginsRead =
@@ -81,15 +68,13 @@ export type PluginsRead =
   | { readonly kind: "answered"; readonly catalog: PluginsCatalog }
   | { readonly kind: "away" };
 
-/** What Discover and Updates show in their body (§8 "Its states, in the
- * body"). MK-4a stops before Discover's shelf and Updates' rows, so a held
- * list is said by its count. MK-4e: over a held list Discover draws its shelf
- * (`plugins-shelf.ts`) when it has a set to show; Updates still says the count. */
-export type ShelfState =
+/** Where the plugin list stands for the popup (§8 "Its states"): none configured, being read with
+ * none held, none held and why, a list held (with its count), or neither door answered. */
+export type ListState =
   | { readonly kind: "unconfigured" }
   | { readonly kind: "reading" }
   | { readonly kind: "no-list"; readonly words: string }
-  | { readonly kind: "counted"; readonly words: string }
+  | { readonly kind: "held"; readonly words: string }
   | { readonly kind: "away" };
 
 /** A list is held when fieldd says when it was read. */
@@ -105,18 +90,18 @@ function countWords(catalog: PluginsCatalog): string {
   return listCount(catalog.plugins.length, catalogObjects(catalog));
 }
 
-export function shelfState(read: PluginsRead, reading: boolean): ShelfState {
+export function listState(read: PluginsRead, reading: boolean): ListState {
   if (read.kind === "asking") return { kind: "reading" };
   if (read.kind === "away") return { kind: "away" };
   const { catalog } = read;
   if (catalog.state === "unconfigured") return { kind: "unconfigured" };
-  if (held(catalog)) return { kind: "counted", words: countWords(catalog) };
+  if (held(catalog)) return { kind: "held", words: countWords(catalog) };
   if (reading || catalog.state === "unread" || catalog.state === "reading") {
     return { kind: "reading" };
   }
   if (catalog.state === "unreachable") return { kind: "no-list", words: NO_LIST.unreachable };
   if (catalog.state === "refused") return { kind: "no-list", words: NO_LIST.refused };
-  return { kind: "counted", words: countWords(catalog) };
+  return { kind: "held", words: countWords(catalog) };
 }
 
 export interface FootSentence {
@@ -125,10 +110,10 @@ export interface FootSentence {
   readonly attention: boolean;
 }
 
-/** Discover's and Updates' foot: what the tab holds and when the list was
- * read (§9 "Reading the list"); none while nothing was read. MK-O3D: a read
- * list's foot ends "· community off" while the switch is read and off. */
-export function catalogFoot(
+/** The list's line after the last mat (§8 "In packs", "The list's line"; §9 "Reading the list"):
+ * what the list holds and when it was read; none while no list is configured or neither door
+ * answered. MK-O3D: a read list's line ends "· community off" while the switch is read and off. */
+export function listLine(
   read: PluginsRead,
   reading: boolean,
   now: number,
@@ -154,93 +139,9 @@ export function catalogFoot(
   return say(communityOff ? `${ready} · ${COMMUNITY_WORDS.footOff}` : ready);
 }
 
-export interface InstalledRow {
-  readonly id: string;
-  readonly title: string;
-  /** the source pill's word (§8 "The plugin source badge") */
-  readonly source: string;
-  /** "Community", beside a community plugin's publisher */
-  readonly community: boolean;
-  readonly line: string;
-  /** MK-5 (N21): its line is said in the attention ink (§2.5), for a plugin stopped after it kept crashing */
-  readonly attention?: true;
-  /** its one switch: on or off; null when it has none here (MK-4c2a) */
-  readonly onOff: boolean | null;
-  /** MK-5b: Try again stands on its row, which turns it off and on (`retryable`) */
-  readonly retry?: true;
-}
-
-/** What the signed list says of a plugin: whether VibeField publishes it, its
- * publisher's name as a person reads it (`listing.publisherName`), and its own
- * words (`listing.summary`). */
-interface Listed {
-  readonly listedAs: "vibefield" | "community";
-  readonly name: string | undefined;
-  readonly summary: string | undefined;
-}
-
-/** The signed list held, by plugin id: the one source of a registry plugin's
- * pill, its maker and its own words (item 321). */
-function listedFrom(catalog: PluginsCatalog | null): ReadonlyMap<string, Listed> {
-  return new Map<string, Listed>(
-    (catalog?.plugins ?? []).map((entry) => [
-      entry.id,
-      {
-        listedAs: entry.listedAs,
-        name: entry.listing?.publisherName,
-        summary: entry.listing?.summary,
-      },
-    ]),
-  );
-}
-
-/** A registry plugin's pill (§8 "The plugin source badge"). Every word in it
- * comes from the signed list held, or is the fixed word "Community"; nothing
- * is read from the installed record, which a folder can say of itself (item
- * 321). Listed as VibeField's: "VibeField" alone. Listed as a community
- * plugin: the list's name for its publisher, with "Community" beside it, or
- * "Community" alone when the list names none. Not in the list held (none held,
- * still being read, or no entry): "Community" alone. */
-function sourceOf(
-  record: PluginRecord,
-  listed: ReadonlyMap<string, Listed>,
-): { source: string; community: boolean } {
-  const from: PluginSource = record.source;
-  if (from !== "registry") return { source: SOURCE_WORDS[from], community: false };
-  const entry = listed.get(record.id);
-  if (entry?.listedAs === "vibefield") return { source: SOURCE_WORDS.vibefield, community: false };
-  if (entry?.listedAs === "community" && entry.name !== undefined) {
-    return { source: entry.name, community: true };
-  }
-  return { source: SOURCE_WORDS.community, community: false };
-}
-
-/** How many tools a plugin brings your agents: its MCP tools
- * (`contributions.mcp.tools`), which What it adds counts (James's MK-O14 pick
- * B, 2026-11-11 23:03:25Z). */
-function toolCount(record: PluginRecord): number {
-  return record.contributions.mcp?.tools.length ?? 0;
-}
-
-/** Whether a plugin brings tools: tools for your agents, its MCP tools
- * (`contributions.mcp.tools`). A command is a palette entry, not a tool (VF-PM
- * 2026-11-11 16:05:52Z): MK-4a's line counted commands, and Installed's line
- * and the page now say the same of one plugin. */
-export function bringsTools(record: PluginRecord): boolean {
-  return toolCount(record) > 0;
-}
-
 /** Whether a plugin runs a service of its own. */
 function runsService(record: PluginRecord): boolean {
   return record.service !== "none";
-}
-
-/** The commands a plugin puts in the palette, in its own order: each placed
- * there, as the palette reads them (`hud/CommandPalette.tsx`). One placed only
- * somewhere else is not among them. The palette lists them only while the
- * plugin is on; this list does not ask. */
-function paletteCommands(record: PluginRecord): PluginRecord["contributions"]["commands"] {
-  return record.contributions.commands.filter((command) => command.placements.includes("palette"));
 }
 
 /** Whether a plugin's switches stand in Plugins (MK-4c2a; N18, the MK inventory's A2 at its lean): every plugin's,
@@ -256,11 +157,13 @@ export function controlsHere(record: PluginRecord): boolean {
   return heldLine(record) === null;
 }
 
-/** A switch's key, never shown: a plugin's one switch, or one of its powers'.
+/** A switch's key, never shown: a plugin's one switch (its Install and Remove for a pack whose
+ * files are here, and its Try again), one of its powers', or an object's on the pegboard (MK-D9).
  * The controller keeps what is under way and what fieldd refused by it. */
 export const switchKey = {
   one: (id: string): string => `one:${id}`,
   power: (id: string, capability: string): string => `power:${id}:${capability}`,
+  peg: (object: string): string => `peg:${object}`,
 } as const;
 
 /** A switch fieldd refused to move: whose it is (a power's, or the plugin's
@@ -271,6 +174,10 @@ export interface Refusal {
   readonly turningOn: boolean;
   /** fieldd refused it because the plugin is updating (`PLUGIN_UPDATING`, item 440): said in its own words */
   readonly updating?: boolean;
+  /** MK-S1: the plugin's one switch turned as Install (`install`) or Remove (`remove`) of its pack, said in those words */
+  readonly as?: "install" | "remove";
+  /** MK-D9: an object's switch on the pegboard, by its type (`capability` null) */
+  readonly object?: string;
 }
 
 /** Whether a snapshot shows a refused switch the way it was being turned, so
@@ -278,6 +185,8 @@ export interface Refusal {
  * MK-4c2a's rider). A plugin gone from the snapshot, or a switch gone from its
  * page, keeps nothing to say either. */
 export function refusalStale(refusal: Refusal, snapshot: PluginRegistrySnapshot): boolean {
+  if (refusal.object !== undefined)
+    return !(snapshot.offPegboard ?? []).includes(refusal.object) === refusal.turningOn;
   const record = snapshot.plugins.find((plugin) => plugin.id === refusal.id);
   if (record === undefined) return true;
   const shown =
@@ -352,33 +261,6 @@ export function heldLine(record: PluginRecord): string | null {
   return runsService(record) ? HELD_LINE.service : HELD_LINE.bare;
 }
 
-/** The pegboard's names (MK-4d's names; James's MK-O10 pick A, "Names now, places with MK-4d"):
- * each category the board hangs, by its id — never shown — and the board's own name for it, in the
- * board's order. The controller reads them from the board's door (`useBoardNames`); null while the
- * window reads no board (no desk mounted: the catalog, a harness, a remount's gap). */
-export type BoardNames = ReadonlyMap<string, string>;
-
-/** Where one of a plugin's objects hangs, by the board's own name for its category: null where it
- * hangs nowhere (no pegboard entry), where the board names no such category now, and while the
- * plugin is off, for the board hangs no kind of an off plugin (P3c; `boardSet` reads the same
- * `state`). */
-function placeOf(
-  object: PluginRecord["contributions"]["objects"][number],
-  record: PluginRecord,
-  names: BoardNames | null,
-): string | null {
-  if (names === null || record.state !== "enabled" || object.tray === undefined) return null;
-  return names.get(object.tray.category) ?? null;
-}
-
-/** Where a plugin's set hangs, for Installed's line: the board's names of its objects' places,
- * each once, in the board's order; none while none is named (`placeOf`). */
-function placesOf(record: PluginRecord, names: BoardNames | null): string[] {
-  if (names === null) return [];
-  const hung = record.contributions.objects.map((object) => placeOf(object, record, names));
-  return [...new Set(names.values())].filter((name) => hung.includes(name));
-}
-
 /** The plugins that cannot start in THIS WINDOW (item 476), by id: one whose update lane would not
  * open, whose module would not import or whose activation failed. fieldd's record cannot say it of
  * one window, so the window keeps the set (`plugin-host/unstarted-plugins.ts`) and hands it in; why
@@ -387,15 +269,11 @@ export interface UnstartedHere {
   has(id: string): boolean;
 }
 
-const NONE_UNSTARTED: UnstartedHere = new Set<string>();
-
 /** MK-5b: the plugins whose runtime fieldd says failed, by id (`runtimeFailures`), which the frame
  * reads while the popup stands and hands in beside the window's own set; why is never shown. */
 export interface FailedHere {
   has(id: string): boolean;
 }
-
-const NONE_FAILED: FailedHere = new Set<string>();
 
 /** MK-5b (§8 "Installed", MK-5b's drawing): the Doctor's codes that say a plugin's runtime failed —
  * a controller that failed, a behavior generation that failed, a breaker suspended. A warning, or
@@ -437,147 +315,8 @@ export function runtimeFailures(runtime: PluginRuntimeDiagnosticsSnapshot): Read
   return failed;
 }
 
-/** MK-5b: whether a plugin's row offers Try again (§8 "Installed", MK-5b's drawing): it isn't
- * working — its runtime failed, or it cannot start in this window (item 476) — while it is on and
- * fieldd runs it, it was not stopped after it kept crashing (that row's own line says to turn it
- * on), and its switches stand here (`controlsHere`). A press turns it off and on. */
-function retryable(record: PluginRecord, notWorking: boolean): boolean {
-  return (
-    notWorking &&
-    controlsHere(record) &&
-    record.enabled &&
-    record.state === "enabled" &&
-    !stoppedAfterCrashes(record)
-  );
-}
-
-/** Installed's line for a plugin (§9 "Installed, off and Remove…"); a set says where it hangs once
- * the board names a place of it (MK-4d's names), and the set alone otherwise, as MK-4a's line.
- * Item 476: a plugin that is on and cannot start in this window says it isn't working; one that
- * is off says it is off, as before. MK-5b: so does one whose runtime failed (`notWorking` holds
- * both), and an invalid or incompatible plugin, which turning off and on can't mend, says a line
- * of its own. */
-function rowLine(record: PluginRecord, names: BoardNames | null, notWorking: boolean): string {
-  const objects = record.contributions.objects.length;
-  const builtIn = record.source === "bundled";
-  if (record.state === "invalid" || record.state === "incompatible") {
-    return INSTALLED_LINE.cantRun(record.title);
-  }
-  const held = heldLine(record);
-  if (held !== null) return held;
-  if (!record.enabled) return objects > 0 ? INSTALLED_LINE.off : INSTALLED_LINE.offNoObject;
-  if (notWorking) return INSTALLED_LINE.broken(record.title);
-  if (objects === 0) {
-    if (builtIn) return INSTALLED_LINE.builtInNoObject;
-    return INSTALLED_LINE.noObject(hasWords(runsService(record), bringsTools(record)));
-  }
-  const places = placesOf(record, names);
-  const set =
-    places.length > 0
-      ? INSTALLED_LINE.placed(objects, places, record.version)
-      : INSTALLED_LINE.set(objects, record.version);
-  return builtIn ? `${set} · ${INSTALLED_LINE.builtIn}` : set;
-}
-
-/** MK-5 (N21; §8 "The read on open": a plugin "stopped after it kept failing and
- * one no longer listed each say so on their row"): what a plugin that is on and
- * working says in place of its set — that fieldd stopped its service after it
- * kept crashing, in the attention ink, or, for a plugin from the plugin list,
- * that the list held names it no more. Null for any other; a plugin that is off
- * or isn't working says that first (`lineOf`), and with no list held nothing is
- * said of a listing. Item 476: one that cannot start in this window says it
- * isn't working before a listing's line, and AFTER the stopped line: a plugin
- * fieldd stopped that also cannot start here is likely one fault seen twice,
- * and the stopped line keeps its place and its ink. MK-5b: so does one whose
- * runtime failed (`notWorking` holds both). */
-function honestLine(
-  record: PluginRecord,
-  listed: ReadonlyMap<string, Listed>,
-  listHeld: boolean,
-  notWorking: boolean,
-): { readonly line: string; readonly attention?: true } | null {
-  if (!record.enabled || record.state !== "enabled") return null;
-  if (stoppedAfterCrashes(record)) return { line: INSTALLED_LINE.stopped, attention: true };
-  if (notWorking) return null;
-  if (record.source === "registry" && listHeld && !listed.has(record.id)) {
-    return { line: INSTALLED_LINE.unlisted };
-  }
-  return null;
-}
-
-/** Whether a plugin holds every typed word, in its title or in one of its
- * objects' names — its title or its label on the pegboard (Q6, ruled at
- * MK's lean 2026-11-11 11:40:58Z; §8: search finds a set by its objects). */
-export function installedMatches(record: PluginRecord, query: string): boolean {
-  const words = query
-    .toLowerCase()
-    .split(/\s+/u)
-    .filter((word) => word !== "");
-  if (words.length === 0) return true;
-  const names = [
-    record.title,
-    ...record.contributions.objects.flatMap((object) => [object.title, object.tray?.label ?? ""]),
-  ]
-    .join("\n")
-    .toLowerCase();
-  return words.every((word) => names.includes(word));
-}
-
-/** Installed's rows: every plugin this desktop has that holds the typed
- * words, Built in first, then by title (§8 "Installed"). MK-4d's names: each
- * row's line says where its set hangs by the board's `names`. Item 476: a
- * plugin in `unstarted`, the window's own set, says it isn't working before a
- * listing's line; one fieldd stopped after it kept crashing keeps that line
- * (`honestLine`). MK-5b: so does a plugin in `failed`, whose runtime fieldd
- * says failed, and a row of either offers Try again when `retryable`. */
-export function installedRows(
-  snapshot: PluginRegistrySnapshot,
-  catalog: PluginsCatalog | null,
-  query = "",
-  names: BoardNames | null = null,
-  unstarted: UnstartedHere = NONE_UNSTARTED,
-  failed: FailedHere = NONE_FAILED,
-): InstalledRow[] {
-  const notWorking = (record: PluginRecord): boolean =>
-    unstarted.has(record.id) || failed.has(record.id);
-  const lineOf = (record: PluginRecord): string => rowLine(record, names, notWorking(record));
-  const listed = listedFrom(catalog);
-  const listHeld = catalog !== null && held(catalog);
-  return snapshot.plugins
-    .filter((record) => installedMatches(record, query))
-    .sort((a, b) => {
-      const built = Number(b.source === "bundled") - Number(a.source === "bundled");
-      return built !== 0 ? built : a.title.localeCompare(b.title);
-    })
-    .map((record) => ({
-      id: record.id,
-      title: record.title,
-      ...sourceOf(record, listed),
-      ...(honestLine(record, listed, listHeld, notWorking(record)) ?? { line: lineOf(record) }),
-      onOff: switchable(record) ? shownOn(record) : null,
-      ...(retryable(record, notWorking(record)) ? { retry: true as const } : {}),
-    }));
-}
-
-/** Installed's foot: "6 plugins, 14 objects · 1 off" (§9). */
-export function installedFoot(snapshot: PluginRegistrySnapshot): string {
-  const objects = snapshot.plugins.reduce((n, p) => n + p.contributions.objects.length, 0);
-  const off = snapshot.plugins.filter((p) => !p.enabled).length;
-  return installedFootWords(snapshot.plugins.length, objects, off);
-}
-
-/** Installed's hot row after ↑ or ↓: one step, held at the first row and the
- * last (§8 "Installed", drawn at MK-4c). */
-export function walkHot(at: number, key: "ArrowUp" | "ArrowDown", rows: number): number {
-  if (rows <= 0) return 0;
-  return Math.min(rows - 1, Math.max(0, key === "ArrowDown" ? at + 1 : at - 1));
-}
-
-/** One line of What it adds: an object, a command it puts in the palette, its
- * tools or its service. `key` tells lines apart and is never shown. `under` is
- * said under a command's words: where it is (James's MK-O20 pick A); and under
- * an object's, where it hangs on the pegboard (MK-4d's names; his MK-O10 pick
- * A). No other line has one. */
+/** One line the install card says of what a plugin adds: an object, its tools. `key` tells lines
+ * apart and is never shown. */
 export interface PageLine {
   readonly key: string;
   readonly words: string;
@@ -596,91 +335,6 @@ export interface PagePower {
   readonly whose: string | null;
   readonly switch: boolean | null;
   readonly cant: string | null;
-}
-
-/** A plugin's page, read only (MK-4c; DESIGN.md §8 "Read only first", §9
- * MK-4c's block). */
-export interface PluginPage {
-  readonly id: string;
-  readonly title: string;
-  /** the source pill's word, as Installed's row says it */
-  readonly source: string;
-  readonly community: boolean;
-  /** its own words: the signed list's summary, for a registry plugin in the
-   * list held alone; null otherwise */
-  readonly summary: string | null;
-  /** What it adds: each object, then each command it puts in the palette, its tools and its
-   * service, or "No objects" */
-  readonly adds: readonly PageLine[];
-  /** What it can do: with switches here, each power it asked for; held while community plugins are off, with none,
-   * each it would hold once on (MK-O3D; N18; `powersListed`) */
-  readonly powers: readonly PagePower[];
-  /** said under What it can do when that list is empty; null when it lists any, named or not */
-  readonly nothing: string | null;
-  /** Made by; null when the window can name no maker */
-  readonly madeBy: string | null;
-  readonly version: string;
-  /** its one switch: on or off; null when it has none here (MK-4c2a) */
-  readonly onOff: boolean | null;
-  /** whether its powers' switches take a press: switches here, and it is on */
-  readonly powersLive: boolean;
-  /** MK-O3D: said under its act while it is held because community plugins are off: its row's line */
-  readonly held: string | null;
-  /** item 494 (2026-11-18): said under its act while its row says it isn't working or can't run here: the row's
-   * own line, in its own words; null while the row says anything else */
-  readonly notWorking: string | null;
-  /** said under its act, for a Built in plugin, or (N18) one from the plugin list, with switches: they reach your
-   * other desktops */
-  readonly elsewhere: string | null;
-  /** said under What it can do's head while it is off and its powers have switches */
-  readonly offLine: string | null;
-  /** MK-4c2b: its settings, when its switches stand here and it declares one; null otherwise */
-  readonly settings: PageSettings | null;
-  /** MK-4e: whether this desktop has it. A set it doesn't have opens from Discover, read from the list held
-   * (`plugins-shelf.ts`, `listedPage`), and says no power */
-  readonly installed: boolean;
-}
-
-/** Made by (§9 MK-4c's block): a Built in plugin's sentence; for a registry
- * plugin, the signed list's word for its maker, never what its folder says of
- * itself (item 321: `record.registry`'s display copies are not read); none for
- * a Development or Sideloaded plugin, or a registry one the list held does not
- * name. */
-function madeByOf(record: PluginRecord, listed: ReadonlyMap<string, Listed>): string | null {
-  if (record.source === "bundled") return PAGE_WORDS.builtIn;
-  if (record.source !== "registry") return null;
-  const entry = listed.get(record.id);
-  if (entry?.listedAs === "vibefield") return SOURCE_WORDS.vibefield;
-  if (entry?.listedAs === "community" && entry.name !== undefined) return entry.name;
-  return null;
-}
-
-/** What it adds: each object by its pegboard label (`tray.label`), or by its
- * title when it hangs nowhere, with where it hangs under it while the board
- * names its place (`placeOf`; MK-4d's names, James's MK-O10 pick A, 2026-11-11
- * 23:03:24Z); then each command it puts in the palette, by its own title, with
- * where it is under it (James's MK-O20 pick A, 2026-11-11 23:03:26Z), whether
- * the plugin is on or off, as its objects are; then its tools, with their count
- * (MK-O14 B), and its service; "No objects" with none of them. */
-function addsOf(record: PluginRecord, onMac: boolean, names: BoardNames | null): PageLine[] {
-  const adds: PageLine[] = [
-    ...record.contributions.objects.map((object): PageLine => {
-      const place = placeOf(object, record, names);
-      return {
-        key: `object:${object.type}`,
-        words: object.tray?.label ?? object.title,
-        ...(place === null ? {} : { under: hangsUnder(place) }),
-      };
-    }),
-    ...paletteCommands(record).map((command) => ({
-      key: `command:${command.id}`,
-      words: command.title,
-      under: PAGE_WORDS.inPalette(onMac),
-    })),
-    ...(bringsTools(record) ? [{ key: "tools", words: PAGE_WORDS.tools(toolCount(record)) }] : []),
-    ...(runsService(record) ? [{ key: "service", words: PAGE_WORDS.service }] : []),
-  ];
-  return adds.length > 0 ? adds : [{ key: "none", words: INSTALLED_LINE.noObject(null) }];
 }
 
 /** A power's words on a page, never its id (§9 "The powers' plain words"): a
@@ -735,11 +389,11 @@ function powersListed(record: PluginRecord): readonly string[] {
   );
 }
 
-/** What it can do. A plugin held while community plugins are off has no switches here, and lists
+/** What it can do, on its pack's page. A plugin held while community plugins are off has no switches here, and lists
  * `powersListed`'s powers, read only (MK-O3D). Every other (MK-4c2a; N18; §8 "Its switches") lists
  * each power it asked for: its switch as `powerSwitchOf` reads it, and for one it can't have here
  * (any reason but `revoked`), no switch and why. */
-function powersOf(
+export function packPowers(
   record: PluginRecord,
   snapshot: PluginRegistrySnapshot,
   onMac: boolean,
@@ -765,73 +419,6 @@ function powersOf(
     powers.push({ ...said, switch: powerSwitchOf(record, id)?.on ?? null, cant });
   }
   return powers;
-}
-
-/** A plugin's page, from the registry snapshot the window holds and the plugin
- * list the popup already read: nothing here asks fieldd anything. MK-4d's
- * names: What it adds says where each object hangs by the board's `names`.
- * Item 494: it reads the window's own set of plugins that cannot start here and
- * the plugins whose runtime failed, as Installed's rows do, and says its row's
- * line while that line says it isn't working or can't run. */
-export function pluginPage(
-  record: PluginRecord,
-  catalog: PluginsCatalog | null,
-  snapshot: PluginRegistrySnapshot,
-  onMac: boolean,
-  names: BoardNames | null = null,
-  unstarted: UnstartedHere = NONE_UNSTARTED,
-  failed: FailedHere = NONE_FAILED,
-): PluginPage {
-  const listed = listedFrom(catalog);
-  // item 494: the row's own line, read as `installedRows` reads it, and said on the page only while it says the
-  // plugin isn't working or can't run, so the page never says other words than its row
-  const failing = unstarted.has(record.id) || failed.has(record.id);
-  const rowSays =
-    honestLine(record, listed, catalog !== null && held(catalog), failing)?.line ??
-    rowLine(record, names, failing);
-  const notWorking =
-    rowSays === INSTALLED_LINE.broken(record.title) ||
-    rowSays === INSTALLED_LINE.cantRun(record.title)
-      ? rowSays
-      : null;
-  const powers = powersOf(record, snapshot, onMac);
-  const objects = record.contributions.objects.length;
-  const switches = controlsHere(record);
-  const onOff = switchable(record) ? shownOn(record) : null;
-  const powerSwitches = powers.some((power) => power.switch !== null);
-  // whether its powers' switches take a press: `powerSwitchOf`'s `live`, the same for each of them
-  const live = powers.some((power) => powerSwitchOf(record, power.key)?.live === true);
-  // the install-set carries a Built in plugin's choices and (N18) a plugin from the plugin list's, never a
-  // Development or Sideloaded one's (`fieldd/src/install-reconciler.ts`, `publishInner` and `applyEntry`)
-  const synced = record.source === "bundled" || record.source === "registry";
-  return {
-    id: record.id,
-    title: record.title,
-    ...sourceOf(record, listed),
-    summary: record.source === "registry" ? (listed.get(record.id)?.summary ?? null) : null,
-    adds: addsOf(record, onMac, names),
-    powers,
-    // "nothing" is decided by the list the page reads, not by what it can say: a power this build cannot name is
-    // said as one VibeField can't describe (James's MK-O34 pick B), and the page never says it holds none (VF-PM
-    // 18:13:11Z, 1). With switches here, that list is every power it asked for (MK-4c2a); off with
-    // none here, every one it would hold once on (MK-O3D).
-    nothing:
-      powersListed(record).length > 0
-        ? null
-        : objects > 0
-          ? PAGE_WORDS.nothing
-          : PAGE_WORDS.nothingNoObject,
-    madeBy: madeByOf(record, listed),
-    version: record.version,
-    onOff,
-    powersLive: live,
-    held: heldLine(record),
-    notWorking,
-    elsewhere: synced && (onOff !== null || powerSwitches) ? SWITCH_WORDS.elsewhere : null,
-    offLine: switches && !record.enabled && powerSwitches ? SWITCH_WORDS.off : null,
-    settings: settingsOf(record),
-    installed: true,
-  };
 }
 
 /** How the page draws a value a plugin keeps (MK-4c2b; §8 "Its settings"): the kinds Settings → Plugins' form drew,

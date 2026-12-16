@@ -14,24 +14,35 @@ import {
 export const PLUGINS_NAME = "Plugins";
 /** Its close's name (MK's, ‹draft›; the Peek's says "Close search", Settings' "Close settings"). */
 export const PLUGINS_CLOSE = "Close plugins";
-/** The field (§9 "The popup"). */
-export const PLUGINS_PLACEHOLDER = "Search plugins and objects…";
-
-export const PLUGINS_TAB_WORDS = {
-  discover: "Discover",
-  installed: "Installed",
-  updates: "Updates",
-} as const;
-/** The switch's name to assistive tech: its three parts, as §8 writes the switch. */
-export const PLUGINS_SWITCH_NAME = "Discover · Installed · Updates";
-
-/** No build configures a plugin list (§9 "Nothing to discover yet", ‹draft›; James's MK-O5 pick: the popup never
- * says "registry"). */
-export const NO_REGISTRY = {
-  title: "Nothing to discover yet",
-  description: "The plugins that come with VibeField are in Installed.",
-  act: "Show installed",
-  updates: "Plugins that come with VibeField update with it.",
+/** Plugins in packs (MK-S1…MK-S7, 2026-12-16; DESIGN.md §9 "In packs"): §9's words, from James's picks on the page
+ * *Plugin packs*. A pack is said by its plugin's title; "Plugin" names the popup and the thing an author writes. */
+export const PACK_WORDS = {
+  /** the field */
+  placeholder: "Search packs and objects…",
+  /** the body, to assistive tech */
+  body: "Packs",
+  /** after a mat's name, to assistive tech, for a pack you don't have */
+  notInstalled: ", not installed",
+  /** after the Essential pack's name on its mat */
+  always: "Always installed",
+  install: "Install",
+  update: "Update",
+  installing: "Installing…",
+  updating: "Updating…",
+  /** the band's act */
+  lay: "Put one on the desk",
+  /** the band's switch */
+  onPegboard: "On the pegboard",
+  /** the band's door to a pack's page */
+  details: "Details",
+  /** a page's way back */
+  back: "All packs",
+  can: "What it can do",
+  /** What it can do, for a pack that asks for no power */
+  canNothing: "Nothing outside your desk. It asks for no permissions.",
+  madeBy: "Made by",
+  /** nothing holds every typed word */
+  noMatch: (words: string) => `Nothing matches “${words.trim()}”.`,
 } as const;
 
 /** §9 "Reading the list". */
@@ -312,29 +323,6 @@ export const SIGN_INS_UNTIL_QUIT = {
     "Sites on your desk stay signed in only until VibeField quits. This copy keeps its data outside its browser's own folder, and the browser saves sign-ins to disk only inside it. To keep them, start VibeField with its data inside that folder.",
 } as const;
 
-/** Discover's shelf (MK-4e; DESIGN.md §8 "Discover", §9 "The popup"'s MK-4e block). A tile's act is "Install" (§9
- * "Installing, and after"), or "Installed" (`PAGE_WORDS.installed`), or, for a set the list says can't run here,
- * MK's words; a mat says its count as Installed's line does; "Has Watch" and the community line are §9's. The rest
- * are MK's, ‹draft›, for James's eye. */
-export const SHELF_WORDS = {
-  install: "Install",
-  /** a set the list says can't run on this VibeField (MK's) */
-  needsNewer: "Needs a newer VibeField",
-  /** the mat's count: "3 objects", "1 object" */
-  count: (objects: number) => plural(objects, "object", "objects"),
-  /** a set typed words found by one of its objects (§9 "The popup") */
-  has: (label: string) => `Has ${label}`,
-  /** no set holds every typed word (MK's; Installed's line below is its pattern) */
-  none: (query: string) => `No plugin in the list matches “${query.trim()}”.`,
-  /** while community plugins are off, at the results' end (§9 "Community plugins") */
-  communityOff: "Community plugins are off, so their objects aren't searched.",
-  /** Discover's categories (item 433; §9 "The popup"): the first, the pegboard's filters' own word (§8 "The
-   * pegboard"); each other is the board's own name for it */
-  all: "All",
-  /** the categories' row, to assistive tech (item 433; MK's, ‹draft›) */
-  categories: "Categories",
-} as const;
-
 /** The install card (O2-C; DESIGN.md §9 "The install card", and its O2-C block under "Installing, and after"): §9's
  * words, one of a thing said as one (MK's), and, for a power it can't name, the word James picked for the page
  * (MK-O34, B, ‹draft›). "‹plugin›" is the title the downloaded plugin's manifest writes. */
@@ -353,13 +341,6 @@ export const CARD_WORDS = {
   cancel: "Cancel",
 } as const;
 
-/** The act after Installed on a plugin's page whose objects hang on the pegboard (MK-4d; MK-D8, ruled A, its
- * fallback B): §9's words ("Installing, and after"), "Show on the pegboard" for a set of one. It completes as pressed
- * and wears no "…" (§9 "The '…'"). */
-export function showWords(objects: number): string {
-  return objects === 1 ? "Show on the pegboard" : "Show them on the pegboard";
-}
-
 /** An install's steps on a page's act (O2-C; §9 "Installing, and after"). "Downloading…" stands for §9's
  * "Downloading · 42%", since fieldd says nothing of a download's bytes (MK's, ‹draft›); the failure's line and Try
  * again are §9's (‹draft›); "Installing needs the internet" is §9's ruled offline word. Never fieldd's own text: a
@@ -377,6 +358,8 @@ export const INSTALL_WORDS = {
   communityOff: "Installing needs community plugins turned on",
   firstCommunity: (desktop: string) => `First community plugin on ${desktop}`,
   goOn: "Continue",
+  /** a pack the list says can't run on this VibeField (MK's, ‹draft›) */
+  needsNewer: "Needs a newer VibeField",
 } as const;
 
 /** Updates (MK-UC's UC-C; DESIGN.md §9 "Updates" and its UC-C block): §9's words — the head, a row's line and what
@@ -420,25 +403,15 @@ export function listNames(names: readonly string[]): string {
   return `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
 }
 
-/** Remove… and its two questions (MK-4f; DESIGN.md §9 "Installed, off and Remove…", ruled with MK-E10's change and
- * MK-O4's ‹draft› sentences): §9's words, ‹this desktop› said as the card says it ("this Mac", MK's), one other
- * desktop said as one ("mini removes …", MK's, ‹draft›), and the refusal in the switches' pattern (MK's, ‹draft›).
- * "‹plugin›" is the installed plugin's title. */
+/** Remove this pack… and its question (MK-S1, 2026-12-16; DESIGN.md §9 "In packs", "Removing"): §9's words, ‹this desktop›
+ * said as the card says it ("this Mac", "this PC"), and a refusal in the switches' pattern (MK's, ‹draft›). "‹pack›" is the
+ * pack's name. */
 export const REMOVE_WORDS = {
-  act: "Remove…",
-  ask: (title: string) => `Remove ${title}?`,
-  kept: "Its settings and data stay on your desktops, so installing it again brings them back.",
-  missing: (objects: string) =>
-    `${objects} objects on your desks draw as missing on your desktops until then.`,
+  act: "Remove this pack…",
+  /** `here`: the one desktop it goes from; null: every desktop of the person's */
+  ask: (pack: string, here: string | null) =>
+    `Remove ${pack}? It goes from ${here ?? "all your desktops"}. The ones on your desks stay, and draw as missing until you install it again.`,
   confirm: "Remove",
-  further: "Remove it and its data…",
-  askData: (title: string) => `Remove ${title} and its data?`,
-  deletes: (here: string) => `This deletes its settings and data on ${here}. It can't be undone.`,
-  others: (desktops: readonly string[], title: string) =>
-    desktops.length === 1
-      ? `${listNames(desktops)} removes ${title} too, and keeps its copy of its data.`
-      : `${listNames(desktops)} remove ${title} too, and keep their copy of its data.`,
-  confirmData: "Remove data",
   cancel: "Cancel",
   /** ‹this desktop›, as the install card says it */
   here: (onMac: boolean) => (onMac ? "this Mac" : "this PC"),

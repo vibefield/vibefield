@@ -100,42 +100,6 @@
   color: var(--vf-text-tertiary);
 }
 
-/* the small switch, cut as the Peek's: the ready fill as its track, padding 2,
-   corners 10; each part 26 tall, padded 0 10, corners 8, at 12/500 in secondary
-   ink; the chosen one solid in primary ink with the hairline and a 1px shadow,
-   changing at once */
-.vf-plugins-seg {
-  display: inline-flex;
-  flex: none;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--vf-foreground) 8%, transparent);
-}
-
-.vf-plugins-seg button {
-  height: 26px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 8px;
-  color: var(--vf-text-secondary);
-  background: none;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.vf-plugins-seg button[aria-checked="true"] {
-  color: var(--vf-text-primary);
-  background: var(--vf-chrome-solid);
-  box-shadow:
-    0 0 0 1px var(--vf-hairline),
-    0 1px 3px rgb(0 0 0 / 8%);
-}
-
 /* close — a 40 circle, esc printed under its glyph */
 .vf-plugins-esc {
   position: relative;
@@ -178,17 +142,8 @@
   background: color-mix(in srgb, var(--vf-foreground) 8%, transparent);
 }
 
-/* Updates' count (MK-4c, ‹draft›): after its word, 4 apart, in the part's own
-   ink and weight, its figures tabular (§2's Data small) */
-.vf-plugins-count {
-  margin-left: 4px;
-  font-variant-numeric: tabular-nums;
-}
-
 .vf-plugins-esc:focus-visible,
-.vf-plugins-seg button:focus-visible,
-.vf-plugins-act:focus-visible,
-.vf-plugins-back:focus-visible {
+.vf-plugins-act:focus-visible {
   outline: 2px solid var(--vf-select);
   outline-offset: 2px;
 }
@@ -203,465 +158,8 @@
   scrollbar-width: thin;
 }
 
-/* a state: the kit's EmptyState, centred in the body (§8 "Its states, in the body") */
-.vf-plugins-state {
-  display: grid;
-  flex: 1;
-  place-items: center;
-  padding: 24px;
-}
-
-/* ── Installed: a Peek row's shape — padding 10 12, corners 14, 2 apart, the
-   hot row in the ready fill; the picture slot 32, corners 8, on the ready fill,
-   holding the `plugin` glyph 16 in tertiary ink; 12 after it, the title at
-   14/600, the source pill 8 after it, and the one line at 12/400 in tertiary
-   ink (§8 "Installed", drawn 2026-11-11, ‹draft›). MK-4c: each row is a press
-   that opens its page, the hot row and the pointer's in the ready fill, and the
-   `chevron` 12 in tertiary ink at its end, 12 after its text. MK-4c2a: a Built
-   in or Development plugin's row carries its one switch, the kit's, 12 after its
-   text and 12 before its chevron, beside the press and never inside it; the
-   ready fill is the row's, under the press, the switch and the chevron alike.
-   A row with no switch keeps its chevron inside its press (VF-PM 19:05:12Z, 2):
-   the press then runs to the row's end ── */
-.vf-plugins-list {
-  display: grid;
-  align-content: start;
-  gap: 2px;
-  margin: 0;
-  padding: 8px;
-  list-style: none;
-}
-
-.vf-plugins-item {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 12px;
-  border-radius: 14px;
-}
-
-.vf-plugins-item:hover,
-.vf-plugins-item[data-hot="true"] {
-  background: color-mix(in srgb, var(--vf-foreground) 8%, transparent);
-}
-
-/* the row's press: its picture, its title and its line (and, on a row with no
-   switch, its chevron) */
-.vf-plugins-row {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border: 0;
-  border-radius: 14px;
-  color: inherit;
-  background: none;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
 .vf-plugins-switch {
   flex: none;
-}
-
-.vf-plugins-chevron {
-  flex: none;
-  color: var(--vf-text-tertiary);
-}
-
-/* a row with a switch: the press ends at its text, the switch 12 after it, and
-   the chevron 12 after the switch, saying where the press goes and no control
-   of its own; the row ends 12 after it */
-.vf-plugins-item[data-switch="true"] > .vf-plugins-row {
-  padding-right: 0;
-  border-radius: 14px 0 0 14px;
-}
-
-.vf-plugins-item > .vf-plugins-chevron {
-  margin-right: 12px;
-  pointer-events: none;
-}
-
-.vf-plugins-slot {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  flex: none;
-  place-items: center;
-  border-radius: 8px;
-  color: var(--vf-text-tertiary);
-  background: color-mix(in srgb, var(--vf-foreground) 8%, transparent);
-}
-
-.vf-plugins-row-text {
-  display: grid;
-  min-width: 0;
-  flex: 1;
-  gap: 2px;
-}
-
-.vf-plugins-row-head {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
-}
-
-.vf-plugins-title {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--vf-text-primary);
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.vf-plugins-source {
-  flex: none;
-}
-
-.vf-plugins-line {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--vf-text-tertiary);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.3;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* a switch fieldd refused to move: its line says so, in the attention ink (§2.5) */
-.vf-plugins-line[data-tone="attention"] {
-  color: var(--vf-ink-attention);
-}
-
-/* ── Discover's shelf (MK-4e; §8 "Discover", drawn 2026-11-14, ‹draft›): the
-   body's grid, padded 16, as many columns as fit 200 wide with 12 between them
-   (the controller's, projected inline), its tiles 12 apart; the featured tile
-   takes its first row whole. A tile is one press, padded 12, corners 16, the
-   hot one and the pointer's in the ready fill: the mat on top, 96 tall, corners
-   10, on the ready fill, the `plugin` glyph 24 in tertiary ink and the count 8
-   in from its foot and its start at §2's Data small (12/500, tabular) in
-   secondary ink; 10 under it the title at 14/600 with its act at the line's end
-   at 12/600 in tertiary ink; 4 under it the summary at 12/400 in secondary ink,
-   two lines at most; 8 under it its pills, 8 apart; 6 under them the object it
-   was found by, at 12/400 in tertiary ink. The featured tile lays them side by
-   side: its mat 240 × 136, its words 16 after it, its title at 15/600 (§2's
-   Title). Typed words that find none: the state centred in the body, as
-   Installed's is. ── */
-.vf-plugins-shelf {
-  display: grid;
-  align-content: start;
-  gap: 12px;
-  padding: 16px;
-}
-
-.vf-plugins-shelf[data-none="true"] {
-  flex: 1;
-  align-content: center;
-}
-
-.vf-plugins-grid {
-  display: grid;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.vf-plugins-tile-item {
-  display: flex;
-  min-width: 0;
-  border-radius: 16px;
-}
-
-.vf-plugins-tile-item[data-featured="true"] {
-  grid-column: 1 / -1;
-}
-
-.vf-plugins-tile-item:hover,
-.vf-plugins-tile-item[data-hot="true"] {
-  background: color-mix(in srgb, var(--vf-foreground) 8%, transparent);
-}
-
-.vf-plugins-tile {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  border: 0;
-  border-radius: 16px;
-  color: inherit;
-  background: none;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.vf-plugins-tile-item[data-featured="true"] .vf-plugins-tile {
-  flex-direction: row;
-  align-items: flex-start;
-  gap: 16px;
-}
-
-.vf-plugins-mat {
-  position: relative;
-  display: grid;
-  height: 96px;
-  flex: none;
-  place-items: center;
-  border-radius: 10px;
-  color: var(--vf-text-tertiary);
-  background: color-mix(in srgb, var(--vf-foreground) 8%, transparent);
-}
-
-.vf-plugins-tile-item[data-featured="true"] .vf-plugins-mat {
-  width: 240px;
-  height: 136px;
-}
-
-.vf-plugins-mat-count {
-  position: absolute;
-  bottom: 8px;
-  left: 8px;
-  color: var(--vf-text-secondary);
-  font-size: 12px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-
-.vf-plugins-tile-text {
-  display: grid;
-  min-width: 0;
-  flex: 1;
-  align-content: start;
-}
-
-.vf-plugins-tile-head {
-  display: flex;
-  min-width: 0;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.vf-plugins-tile-title {
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-  color: var(--vf-text-primary);
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.vf-plugins-tile-item[data-featured="true"] .vf-plugins-tile-title {
-  font-size: 15px;
-}
-
-.vf-plugins-tile-act {
-  flex: none;
-  color: var(--vf-text-tertiary);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.2;
-}
-
-.vf-plugins-tile-summary {
-  display: -webkit-box;
-  margin-top: 4px;
-  overflow: hidden;
-  color: var(--vf-text-secondary);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.45;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.vf-plugins-tile-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.vf-plugins-tile-has {
-  margin-top: 6px;
-  color: var(--vf-text-tertiary);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.45;
-}
-
-/* while community plugins are off, the results end with why their sets aren't there */
-.vf-plugins-shelf-note {
-  margin: 0;
-  color: var(--vf-text-tertiary);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.45;
-  text-align: center;
-}
-
-/* ── Discover's categories (item 433; §8 "Discover", drawn 2026-11-17, ‹draft›): a row of its own
-   across the grid, after the featured set and before the other sets, 12 from each (the grid's
-   gap): the kit's segmented control at its small size, at the row's start, its segments at their
-   own widths and never stretched, scrolling inside the row past its width, the end where more lies
-   fading over 24 (the shelf's view measures which, as the pegboard's view does for its filters).
-   Its look is the kit's (primitives.css); this is its place alone. ── */
-.vf-plugins-categories {
-  display: flex;
-  min-width: 0;
-  grid-column: 1 / -1;
-}
-
-.vf-plugins-cats.vf-ui-segmented {
-  display: flex;
-  max-width: 100%;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-
-.vf-plugins-cats.vf-ui-segmented::-webkit-scrollbar {
-  display: none;
-}
-
-/* past the row's width the end where more lies fades over 24 (`data-more`, the shelf's measure) */
-.vf-plugins-cats.vf-ui-segmented[data-more="end"] {
-  mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
-}
-
-.vf-plugins-cats.vf-ui-segmented[data-more="start"] {
-  mask-image: linear-gradient(to left, black calc(100% - 24px), transparent);
-}
-
-.vf-plugins-cats.vf-ui-segmented[data-more="both"] {
-  mask-image: linear-gradient(
-    to right,
-    transparent,
-    black 24px,
-    black calc(100% - 24px),
-    transparent
-  );
-}
-
-.vf-plugins-cats.vf-ui-segmented button {
-  flex: none;
-  white-space: nowrap;
-}
-
-/* ── a plugin's page, read only (MK-4c; §8 "Read only first", drawn 2026-11-11,
-   ‹draft›): its back row at its top, 36 tall, padded 0 10, corners 10, the
-   `chevron` 12 turned back and the tab's word at 12/500 in secondary ink, the
-   ready fill under the pointer; its two columns padded 8 24 24 under it, 32
-   apart, the second 280 wide and the first the rest, stacking — the second
-   above — in a popup narrower than 720; the second's head (the row's 32 slot,
-   the title at 15/600, its pill 8 under the title), and 12 under it
-   "Installed" at 12.5/600 in tertiary ink, 32 tall, words and not a control;
-   sections 20 apart, each head at 12/600 in secondary ink, its lines 6 under
-   it at 13/400 in primary ink. MK-4c's rider draws the rest in §8: the back
-   row 8 under the body's top and 14 in (its chevron, padded 10, on the
-   columns' 24), its glyph and word 6 apart; the title at 15/600 (§2's Title),
-   the slot beside it 12 apart, two pills 8 apart; a column's parts 20 apart, a
-   section's lines 6 apart at §2's Body 1.45, a head's 1.3, the title's 1.2; a
-   power's note under it at 12/400 in tertiary ink. ── */
-.vf-plugins-page {
-  display: grid;
-  align-content: start;
-  container-type: inline-size;
-}
-
-.vf-plugins-back {
-  display: inline-flex;
-  height: 36px;
-  align-items: center;
-  justify-self: start;
-  gap: 6px;
-  margin: 8px 0 0 14px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 10px;
-  color: var(--vf-text-secondary);
-  background: none;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.vf-plugins-back:hover {
-  background: color-mix(in srgb, var(--vf-foreground) 8%, transparent);
-}
-
-.vf-plugins-page-columns {
-  display: grid;
-  align-items: start;
-  gap: 32px;
-  padding: 8px 24px 24px;
-  grid-template-columns: minmax(0, 1fr) 280px;
-}
-
-.vf-plugins-page-column {
-  display: grid;
-  min-width: 0;
-  align-content: start;
-  gap: 20px;
-}
-
-.vf-plugins-page-top {
-  display: grid;
-  gap: 12px;
-}
-
-.vf-plugins-page-name {
-  display: flex;
-  min-width: 0;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.vf-plugins-page-name-text {
-  display: grid;
-  min-width: 0;
-  gap: 8px;
-}
-
-.vf-plugins-page-title {
-  margin: 0;
-  color: var(--vf-text-primary);
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.2;
-  overflow-wrap: anywhere;
-}
-
-.vf-plugins-page-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-/* MK-4c2a (§8 "Its switches"): the one switch 12 after "Installed", centred
-   on its 32; under them, 12 apart, a refusal in the attention ink, the away
-   sentence, and the read-only or other-desktops line, each at 12/400 in
-   tertiary ink (§2's Body under-note) */
-.vf-plugins-page-act-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
 }
 
 .vf-plugins-page-note,
@@ -703,37 +201,12 @@
   line-height: 1.3;
 }
 
-.vf-plugins-page-words,
-.vf-plugins-page-lines {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  color: var(--vf-text-primary);
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 1.45;
-  list-style: none;
-}
-
 .vf-plugins-page-under {
   display: block;
   color: var(--vf-text-tertiary);
   font-size: 12px;
   font-weight: 400;
   line-height: 1.45;
-}
-
-/* MK-4c2a: a power's line, its switch at its end 12 after its words */
-.vf-plugins-power {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.vf-plugins-power-text {
-  min-width: 0;
-  flex: 1;
 }
 
 /* MK-4c2b (§8 "Its settings", as corrected for James's MK-O6 pick: no Undo, no
@@ -985,46 +458,6 @@ button.vf-plugins-badge:focus-visible,
   cursor: default;
 }
 
-@container (max-width: 719px) {
-  .vf-plugins-page-columns {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .vf-plugins-page-column[data-column="second"] {
-    order: -1;
-  }
-}
-
-/* ── the foot: 52 tall over a hairline — one sentence at 12/400 in tertiary
-   ink, and the act, 32 tall, corners 16, 12.5/600 on the ready fill (14% under
-   the pointer), ↵ printed on it in tertiary ink ── */
-.vf-plugins-foot {
-  display: flex;
-  height: 52px;
-  flex: none;
-  align-items: center;
-  gap: 12px;
-  padding: 0 12px 0 22px;
-  border-top: 1px solid var(--vf-hairline);
-}
-
-.vf-plugins-said {
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-  color: var(--vf-text-tertiary);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.3;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* a list past its date is said in the attention ink (§2.5) */
-.vf-plugins-said[data-tone="attention"] {
-  color: var(--vf-ink-attention);
-}
-
 .vf-plugins-act {
   display: inline-flex;
   height: 32px;
@@ -1254,118 +687,6 @@ button.vf-plugins-badge:focus-visible,
   outline-offset: 2px;
 }
 
-/* ── Updates (MK-UC's UC-C; §8 "Updates", drawn 2026-11-14, ‹draft›): its
-   head padded 14 22 6 — how many and when, at 12/500 in secondary ink with
-   tabular figures, and Update all at its end in the card's Cancel's look; its
-   rows Installed's shape, each line at 12/400 (the versions tabular, what it
-   changes in secondary ink), its act 12 after its text and 12 in from the
-   row's end; the update card under a row's lines, inset to its text (56) and
-   12 from its end, at most 440 wide; the note 16 under the last row, padded
-   0 22, at 12/400 in tertiary ink. ── */
-.vf-plugins-updates {
-  display: grid;
-  align-content: start;
-}
-
-.vf-plugins-updates-head {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 22px 6px;
-}
-
-.vf-plugins-updates-said {
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-  color: var(--vf-text-secondary);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 500;
-  line-height: 1.3;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.vf-plugins-updates-all {
-  height: 32px;
-  flex: none;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 16px;
-  color: var(--vf-text-secondary);
-  background: none;
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.vf-plugins-updates-all:not(:disabled):hover {
-  background: color-mix(in srgb, var(--vf-foreground) 8%, transparent);
-}
-
-.vf-plugins-updates-all:disabled {
-  color: var(--vf-text-tertiary);
-  cursor: default;
-}
-
-.vf-plugins-updates-all:focus-visible {
-  outline: 2px solid var(--vf-select);
-  outline-offset: 2px;
-}
-
-/* a row holds its press and its act; a card standing takes a line of its own under them */
-.vf-plugins-update {
-  flex-wrap: wrap;
-}
-
-.vf-plugins-update-line {
-  font-variant-numeric: tabular-nums;
-}
-
-.vf-plugins-update-changes {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--vf-text-secondary);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.3;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.vf-plugins-update-act {
-  display: flex;
-  flex: none;
-  align-items: center;
-  margin-right: 12px;
-}
-
-.vf-plugins-update-act:empty {
-  display: none;
-}
-
-.vf-plugins-update-card {
-  display: flex;
-  width: 100%;
-  padding: 0 12px 10px 56px;
-}
-
-.vf-plugins-update-card > .vf-plugins-card {
-  max-width: 440px;
-}
-
-.vf-plugins-updates-note {
-  margin: 16px 22px;
-  color: var(--vf-text-tertiary);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.45;
-}
-
 /* ── Remove… (MK-4f; §8, drawn 2026-11-14, ‹draft›): at the second column's
    foot, the card's Cancel's look, its refusal 6 under it in the attention ink;
    pressed, its question in the card's look, Remove trailing in the act's look
@@ -1388,31 +709,589 @@ button.vf-plugins-badge:focus-visible,
   color: var(--vf-ink-danger);
 }
 
-.vf-plugins-remove-data {
-  height: 32px;
-  justify-self: start;
-  padding: 0 14px;
+/* ── IN PACKS (MK-S1…MK-S7, 2026-12-16; §8 "Plugins — the frame's second popup", "In packs"): one page — the body,
+   which scrolls, padded 2 16 12, a grid of three columns of 302, 11 apart, its rows 10 apart (two, then one, in a
+   narrower popup, the controller's `gridColumns`); each pack a mat (`PackMat.tsx`); the band under it over a hairline. ── */
+.vf-plugins-body[data-page="false"] {
+  padding: 2px 16px 12px;
+}
+
+.vf-pack-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 302px);
+  align-content: start;
+  align-items: start;
+  gap: 10px 11px;
+}
+
+.vf-pack-waiting {
+  margin: auto;
+  color: var(--vf-text-tertiary);
+  font-size: 13px;
+}
+
+/* A MAT: corners 16, its picture by the app's theme (the two files ride as custom properties, `pictureStyle`), the desk's
+   own ground while a picture is not there yet, and the ready fill for a pack that carries none. */
+.vf-pack-slot {
+  position: relative;
+}
+
+.vf-pack-mat {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
   border: 0;
   border-radius: 16px;
-  color: var(--vf-ink-danger);
+  color: var(--vf-mat-name);
+  background-color: var(--vf-mat-ground);
+  background-image: var(--vf-mat-lattice);
+  background-size: var(--vf-mat-lattice-size);
+  font: inherit;
+  text-align: left;
+}
+
+.vf-pack-mat[data-ground="picture"] {
+  background-image: var(--vf-pack-day);
+  background-size: 100% 100%;
+}
+
+.dark .vf-pack-mat[data-ground="picture"] {
+  background-image: var(--vf-pack-night);
+}
+
+.vf-pack-mat[data-ground="ready"] {
+  color: var(--vf-text-primary);
+  background: color-mix(in srgb, var(--vf-foreground) 8%, transparent);
+}
+
+button.vf-pack-mat {
+  cursor: pointer;
+}
+
+/* its name 12 from its top and 16 from its left at 15/600; Always installed 10 after it at 12.5/400; a 1px shade under
+   words on the vinyl, by day and by night */
+.vf-pack-head {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  left: 16px;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.vf-pack-name {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.vf-pack-said {
+  color: var(--vf-mat-said);
+  font-size: 12.5px;
+  line-height: 1.2;
+}
+
+.vf-pack-mat:not([data-ground="ready"]) :is(.vf-pack-name, .vf-pack-said, .vf-pack-object-name) {
+  text-shadow: 0 1px 1px var(--vf-mat-shade);
+}
+
+/* a pack that isn't working, or is held: the attention ink's dot, 6 wide, before its name */
+.vf-pack-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  align-self: center;
+  border-radius: 3px;
+  background: var(--vf-ink-attention);
+}
+
+/* a pack that carries no picture: its objects' names under the `plugin` glyph, on the ready fill */
+.vf-pack-names {
+  position: absolute;
+  inset: 40px 16px 16px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  color: var(--vf-text-secondary);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+/* an object on a mat of several: its own press, its name centred 6 under it at 12/600 */
+.vf-pack-object {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  color: var(--vf-mat-name);
   background: none;
+  cursor: pointer;
+}
+
+.vf-pack-object-name {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 14px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+/* THE RING (§8 "The ring"): an object picked wears a 2px ring in the select ink, 5 outside it, corners 8; a whole mat
+   2.5px round it; under the pointer the ring is white at 34%; keyboard focus wears the select ring with a 2px gap. */
+.vf-pack-mat::after,
+.vf-pack-object::after {
+  position: absolute;
+  border-radius: inherit;
+  content: "";
+  pointer-events: none;
+  transition: box-shadow 120ms var(--vf-ease-island);
+}
+
+.vf-pack-mat::after {
+  inset: 0;
+}
+
+.vf-pack-object::after {
+  inset: -5px;
+  border-radius: 8px;
+}
+
+button.vf-pack-mat:hover::after {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--vf-mat-pill) 34%, transparent);
+}
+
+.vf-pack-object:hover::after {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--vf-mat-pill) 34%, transparent);
+}
+
+.vf-pack-mat[aria-pressed="true"]::after {
+  box-shadow: 0 0 0 2.5px var(--vf-select);
+}
+
+.vf-pack-object[aria-pressed="true"]::after {
+  box-shadow: 0 0 0 2px var(--vf-select);
+}
+
+.vf-pack-mat:focus-visible,
+.vf-pack-object:focus-visible {
+  outline: none;
+}
+
+.vf-pack-mat:focus-visible::after,
+.vf-pack-object:focus-visible::after {
+  box-shadow:
+    0 0 0 2px var(--vf-chrome-solid),
+    0 0 0 4px var(--vf-select);
+}
+
+/* SEARCH (§8 "Search"): what doesn't match stands under its mat's own colour at 72%; nothing is hidden, nothing moves */
+.vf-pack-mat[data-dim="true"]::before,
+.vf-pack-object[data-dim="true"]::before {
+  position: absolute;
+  z-index: 1;
+  border-radius: inherit;
+  background: var(--vf-mat-ground);
+  content: "";
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.vf-pack-mat[data-dim="true"]::before {
+  inset: 0;
+}
+
+.vf-pack-object[data-dim="true"]::before {
+  inset: -8px;
+  box-shadow: 0 0 10px 6px var(--vf-mat-ground);
+}
+
+.vf-pack-mat[data-ground="ready"][data-dim="true"]::before {
+  background: var(--vf-chrome-solid);
+}
+
+/* WHAT A MAT NEEDS: a pill at its top right, 8 in: 28 tall, corners 14, padded 0 13, at 12.5/600, white with the app's
+   ink in both themes, for it stands on a picture */
+.vf-pack-pill {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 14px;
+  color: var(--vf-mat-pill-ink);
+  background: var(--vf-mat-pill);
+  box-shadow: 0 1px 3px var(--vf-mat-shade);
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 600;
   line-height: 1;
+}
+
+button.vf-pack-pill {
   cursor: pointer;
 }
 
-.vf-plugins-remove-data:not(:disabled):hover {
+button.vf-pack-pill:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+button.vf-pack-pill:focus-visible {
+  outline: 2px solid var(--vf-select);
+  outline-offset: 2px;
+}
+
+/* the list's line, after the last mat: what the list holds and when, and Check again */
+.vf-pack-list-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  color: var(--vf-text-tertiary);
+  font-size: 12px;
+}
+
+.vf-pack-list-line [data-tone="attention"] {
+  color: var(--vf-ink-attention);
+}
+
+/* the community tile stands in the grid as a mat of one column does */
+.vf-pack-grid > .vf-plugins-community {
+  min-height: 184px;
+  margin: 0;
+}
+
+/* THE BAND (§8 "The band"): under the body over a hairline, 138 tall, padded 14 24 10; left, its name at 21/600, one
+   line at 15/22, and 10 down the `agents` glyph at 16 with one line at 13.5/20 in secondary ink; right, a column of 268 */
+.vf-pack-band {
+  display: grid;
+  height: 138px;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr) 268px;
+  align-content: start;
+  gap: 28px;
+  padding: 14px 24px 10px;
+  border-top: 1px solid var(--vf-hairline);
+}
+
+.vf-pack-band-said {
+  min-width: 0;
+}
+
+.vf-pack-band-name,
+.vf-pack-page-name {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+
+.vf-pack-line {
+  max-width: 54ch;
+  margin: 4px 0 0;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.vf-pack-agents {
+  display: grid;
+  max-width: 64ch;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 8px;
+  margin: 10px 0 0;
+  color: var(--vf-text-secondary);
+  font-size: 13.5px;
+  line-height: 20px;
+}
+
+.vf-pack-agents > .vf-glyph {
+  margin-top: 2px;
+}
+
+.vf-pack-acts {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+}
+
+/* the act: 38 tall, the kit's primary button, ↵ printed on it */
+.vf-ui-button.vf-pack-act {
+  width: 100%;
+  height: 38px;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.vf-pack-act-key {
+  font: inherit;
+  font-weight: 500;
+  opacity: 0.66;
+}
+
+/* how one comes to the desk, for an object that hangs on no hook, on the ready fill, corners 14 */
+.vf-pack-how {
+  margin: 0;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--vf-foreground) 8%, transparent);
+  font-size: 13.5px;
+  line-height: 19px;
+}
+
+/* On the pegboard and its switch, 34 tall; Details 28, a chevron at its end */
+.vf-pack-row {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.vf-pack-row > span {
+  flex: 1;
+}
+
+.vf-pack-details,
+.vf-pack-back {
+  display: flex;
+  min-height: 28px;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  color: var(--vf-text-secondary);
+  background: none;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.vf-pack-details > span {
+  flex: 1;
+  text-align: left;
+}
+
+.vf-pack-details:hover,
+.vf-pack-back:hover {
+  color: var(--vf-text-primary);
+}
+
+.vf-pack-details:focus-visible,
+.vf-pack-back:focus-visible,
+.vf-pack-remove:focus-visible {
+  border-radius: 6px;
+  outline: 2px solid var(--vf-select);
+  outline-offset: 2px;
+}
+
+.vf-pack-note {
+  margin: 4px 0 0;
+  color: var(--vf-text-tertiary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.vf-pack-note[data-tone="refused"],
+.vf-pack-line[data-tone="attention"] {
+  color: var(--vf-ink-attention);
+}
+
+/* A PACK'S PAGE (§8 "Details"): All packs at its top; left, its picture 560 × 264, corners 14, then its settings; right,
+   320 wide; 32 apart, stacking in a popup too narrow for both */
+.vf-pack-page {
+  padding: 0 24px 20px;
+}
+
+.vf-pack-back {
+  height: 32px;
+  margin-left: -4px;
+  font-size: 13px;
+}
+
+.vf-pack-cols {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px 32px;
+  margin-top: 8px;
+}
+
+.vf-pack-left {
+  display: grid;
+  min-width: 0;
+  max-width: 560px;
+  flex: 1 1 400px;
+  align-content: start;
+  gap: 18px;
+}
+
+.vf-pack-right {
+  min-width: 0;
+  max-width: 320px;
+  flex: 1 1 280px;
+}
+
+.vf-pack-big {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 560 / 264;
+  border-radius: 14px;
+  background-color: var(--vf-mat-ground);
+  background-image: var(--vf-mat-lattice);
+  background-size: var(--vf-mat-lattice-size);
+}
+
+.vf-pack-big[data-ground="picture"] {
+  background-image: var(--vf-pack-day);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+
+.vf-pack-big[data-ground="picture"][data-fit="mat"] {
+  background-size: contain;
+}
+
+.dark .vf-pack-big[data-ground="picture"] {
+  background-image: var(--vf-pack-night);
+}
+
+.vf-pack-big[data-ground="ready"] {
   background: color-mix(in srgb, var(--vf-foreground) 8%, transparent);
 }
 
-.vf-plugins-remove-data:disabled {
-  color: var(--vf-text-tertiary);
-  cursor: default;
+.vf-pack-page-name {
+  font-size: 22px;
 }
 
-.vf-plugins-remove-data:focus-visible {
+.vf-pack-right > .vf-pack-line {
+  margin-top: 6px;
+}
+
+.vf-pack-block {
+  margin-top: 18px;
+}
+
+.vf-pack-head5 {
+  margin: 0 0 4px;
+  color: var(--vf-text-tertiary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.vf-pack-say {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.vf-pack-powers {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+
+.vf-pack-power {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 12px;
+}
+
+.vf-pack-power-said {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+
+.vf-pack-under {
+  color: var(--vf-text-tertiary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* Remove this pack…, in the red; its question in place on the ready fill, Cancel first */
+.vf-pack-remove {
+  height: 34px;
+  padding: 0;
+  border: 0;
+  color: var(--vf-red);
+  background: none;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.vf-pack-remove:not(:disabled):hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.vf-pack-sure {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--vf-foreground) 8%, transparent);
+  font-size: 13.5px;
+  line-height: 19px;
+}
+
+.vf-pack-sure > p {
+  margin: 0;
+}
+
+.vf-pack-sure-acts {
+  display: flex;
+  gap: 8px;
+}
+
+.vf-pack-sure-act {
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 16px;
+  color: var(--vf-text-primary);
+  background: var(--vf-chrome-solid);
+  box-shadow: 0 0 0 1px var(--vf-hairline-strong);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.vf-pack-sure-act[data-tone="danger"] {
+  color: var(--vf-red);
+}
+
+.vf-pack-sure-act:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.vf-pack-sure-act:focus-visible {
   outline: 2px solid var(--vf-select);
   outline-offset: 2px;
 }
@@ -1432,6 +1311,12 @@ button.vf-plugins-badge:focus-visible,
   /* O2-C: the install card fades in over 120ms */
   .vf-plugins-card {
     animation: vf-plugins-fade 120ms ease;
+  }
+
+  /* MK-S2: a ring changes at once */
+  .vf-pack-mat::after,
+  .vf-pack-object::after {
+    transition: none;
   }
 }
 
