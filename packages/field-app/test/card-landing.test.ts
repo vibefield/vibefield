@@ -114,7 +114,6 @@ describe("landing: §4.4's table", () => {
       noun: "the picture's path",
     });
     expect(landing(ADDRESS, AGENT)).toEqual({ lands: true, verb: "Paste", noun: "the address" });
-    expect(landing(SESSION, AGENT)).toEqual({ lands: true, verb: "Paste", noun: "the session" });
   });
 
   it("hands a live object only to an agent the door can name, and refuses the rest in words", () => {
@@ -251,13 +250,91 @@ describe("bloomOf and dragLabelOf (the drop's model)", () => {
   it("names a session card the way a place names it", () => {
     const agent = sessionCardOf({ who: "agent", handle: "claude·2" }, BASE);
     expect(bloomOf(agent, DESK).hub).toBeNull();
-    expect(bloomOf(agent, AGENT).onlyFit).toBe("session");
+    expect(bloomOf(agent, AGENT).onlyFit).toBe("live");
   });
 
   it("finds a face by its id, the first when the id names none", () => {
     const both = card(OUTLINE, OPML);
     expect(faceOf(both, "opml")).toBe(OPML);
     expect(faceOf(both, "gone")).toBe(OUTLINE);
+  });
+});
+
+describe('a live session\'s card, wherever it is let go (CF, 2026-12-16; DESIGN.md §8 "Make a card, in Godview and in Chat")', () => {
+  const AGENT_CARD = sessionCardOf(
+    { who: "agent", handle: "vibe-field", run: "run-1", agent: "claude", project: "vibe-field" },
+    BASE,
+  );
+  const TERMINAL_CARD = sessionCardOf(
+    { who: "terminal", terminal: "pty-2", folder: "rosetta" },
+    BASE,
+  );
+  const SPARK_CARD = sessionCardOf({ who: "spark", spark: "sp-1", name: "Vela", seed: 7 }, BASE);
+  const sessionOf = (card: Card): SessionFace => {
+    const [face] = card.faces;
+    if (face.type !== "session") throw new Error("not a session's card");
+    return face;
+  };
+
+  it("hands an agent's and a spark's live thing over, by name, to an agent's pane or a spark's chat", () => {
+    for (const [card, noun] of [
+      [AGENT_CARD, "the live session"],
+      [SPARK_CARD, "the live spark"],
+    ] as const) {
+      expect(landing(sessionOf(card), AGENT)).toEqual({ lands: true, verb: "Hand over", noun });
+      expect(landing(sessionOf(card), CHAT)).toEqual({ lands: true, verb: "Add", noun });
+    }
+  });
+
+  it("says why each lands nowhere else: a shell has nobody to hand it to, the desk holds none, and a terminal's lands nowhere yet", () => {
+    for (const card of [AGENT_CARD, TERMINAL_CARD, SPARK_CARD])
+      expect(landing(sessionOf(card), SHELL)).toEqual({
+        lands: false,
+        reason: "Nothing in this pane can work on it",
+      });
+    expect(landing(sessionOf(AGENT_CARD), DESK)).toEqual({
+      lands: false,
+      reason: "The desk can't hold an agent yet",
+    });
+    expect(landing(sessionOf(TERMINAL_CARD), DESK)).toEqual({
+      lands: false,
+      reason: "The desk can't hold a terminal yet",
+    });
+    expect(landing(sessionOf(SPARK_CARD), DESK)).toEqual({
+      lands: false,
+      reason: "The desk can't hold a spark yet",
+    });
+    for (const to of [AGENT, CHAT])
+      expect(landing(sessionOf(TERMINAL_CARD), to)).toEqual({
+        lands: false,
+        reason: "An agent can't work in a terminal yet",
+      });
+  });
+
+  it("deals one face, so a drop that fits plays at once in the place's own sentence, and one that does not goes home with its reason", () => {
+    for (const card of [AGENT_CARD, SPARK_CARD]) {
+      const onPane = bloomOf(card, AGENT);
+      expect(onPane.onlyFit).toBe("live");
+      expect(dragLabelOf(onPane, "claude·2")).toEqual({ ok: true, label: "Paste into claude·2" });
+      expect(dragLabelOf(bloomOf(card, CHAT), "Vela")).toEqual({
+        ok: true,
+        label: "Add to your message to Vela",
+      });
+    }
+    const terminal = bloomOf(TERMINAL_CARD, AGENT);
+    expect([terminal.hub, terminal.onlyFit]).toEqual([null, null]);
+    expect(dragLabelOf(terminal, "claude·2")).toEqual({
+      ok: false,
+      label: "An agent can't work in a terminal yet",
+    });
+    expect(dragLabelOf(bloomOf(TERMINAL_CARD, SHELL), "zsh")).toEqual({
+      ok: false,
+      label: "Nothing in this pane can work on it",
+    });
+    expect(dragLabelOf(bloomOf(SPARK_CARD, DESK), "The desk")).toEqual({
+      ok: false,
+      label: "The desk can't hold a spark yet",
+    });
   });
 });
 

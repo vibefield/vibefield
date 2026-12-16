@@ -1469,6 +1469,89 @@ describe("the drop (OB-1b, §4.3)", () => {
   });
 });
 
+describe('a live session\'s card on a pane (CF, 2026-12-16; DESIGN.md §8 "Make a card, in Godview and in Chat")', () => {
+  // pane-1 holds Claude Code's run "run-1" (vibe-field); pane-2 is a plain shell (rosetta)
+  const door = (): ReturnType<typeof doorOf> => {
+    const plain = doorOf();
+    const [agentPane, shell] = plain.panes;
+    if (agentPane === undefined || shell === undefined) throw new Error("the door names two panes");
+    return {
+      ...plain,
+      pasted: plain.pasted,
+      panes: [{ ...agentPane, agent: "claude", run: "run-1" }, shell],
+    };
+  };
+  const stub = (id: string) => ({ id, origin: ORIGIN, at: 0 });
+  const OTHER_AGENT = sessionCardOf(
+    { who: "agent", handle: "rosetta", run: "run-9", agent: "claude", project: "rosetta" },
+    stub("card-agent-9"),
+  );
+  const VELA = sessionCardOf(
+    { who: "spark", spark: "sp-vela", name: "Vela", seed: 7, run: "run-v" },
+    stub("card-spark-1"),
+  );
+  const SHELL = sessionCardOf(
+    { who: "terminal", terminal: "pty-2", folder: "rosetta", shell: "zsh" },
+    stub("card-term-1"),
+  );
+
+  it("answers in the place's own sentence on an agent's pane, and in the table's words where it cannot land", () => {
+    const { root } = deckOf();
+    const target = paneCardTarget({ root: () => root, door: () => door() });
+    const onAgent = { x: 300, y: 300 };
+    const onShell = { x: 900, y: 300 };
+    for (const card of [OTHER_AGENT, VELA])
+      expect(target.answer(card, onAgent)).toMatchObject({
+        ok: true,
+        label: "Paste into vibe-field",
+      });
+    expect(target.answer(SHELL, onAgent)).toMatchObject({
+      ok: false,
+      label: "An agent can't work in a terminal yet",
+    });
+    for (const card of [OTHER_AGENT, VELA, SHELL])
+      expect(target.answer(card, onShell)).toMatchObject({
+        ok: false,
+        label: "Nothing in this pane can work on it",
+      });
+  });
+
+  it("pastes an agent's and a spark's session into an agent's pane by name, and gives a terminal's to no one", async () => {
+    const { root } = deckOf();
+    const into = door();
+    const target = paneCardTarget({ root: () => root, door: () => into });
+    const onAgent = { x: 300, y: 300 };
+    await expect(target.play(OTHER_AGENT, "live", onAgent)).resolves.toEqual({
+      ok: true,
+      note: OUTCOME_WORDS.pasted("vibe-field"),
+    });
+    await expect(target.play(VELA, "live", onAgent)).resolves.toEqual({
+      ok: true,
+      note: OUTCOME_WORDS.pasted("vibe-field"),
+    });
+    expect(into.pasted).toEqual([
+      ["pane-1", "Claude Code in rosetta (session run-9)"],
+      ["pane-1", "the spark Vela (session run-v)"],
+    ]);
+    await expect(target.play(SHELL, "live", onAgent)).resolves.toEqual({
+      ok: false,
+      note: "An agent can't work in a terminal yet",
+    });
+    await expect(target.play(VELA, "live", { x: 900, y: 300 })).resolves.toEqual({
+      ok: false,
+      note: "Nothing in this pane can work on it",
+    });
+    expect(into.pasted, "nothing more was pasted").toHaveLength(2);
+    // a spark not started yet is named alone
+    const waking = sessionCardOf(
+      { who: "spark", spark: "sp-vela", name: "Vela", seed: 7 },
+      stub("card-spark-2"),
+    );
+    expect(paneTextOf(waking)).toBe("the spark Vela");
+    expect(paneTextOf(SHELL)).toBeNull();
+  });
+});
+
 describe("a pane plays the chosen face (OB-1b, §4.4)", () => {
   afterEach(() => resetHandOverForTest());
   const agentDoor = (): ReturnType<typeof doorOf> => {

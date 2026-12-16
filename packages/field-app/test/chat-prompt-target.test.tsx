@@ -7,7 +7,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { AGENT_CATALOG, type SparkSummary } from "@vibefield/contracts";
+import { AGENT_CATALOG, catalogEntry, type SparkSummary } from "@vibefield/contracts";
 import { act, type ReactElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -26,7 +26,12 @@ import {
   startCardDrag,
 } from "../src/frame/cards/card-drag";
 import { type CardTarget, CardTargets, cardTargets } from "../src/frame/cards/card-targets";
-import { type Card, namedTextCardOf, pictureCardOf } from "../src/frame/cards/cards-model";
+import {
+  type Card,
+  namedTextCardOf,
+  pictureCardOf,
+  sessionCardOf,
+} from "../src/frame/cards/cards-model";
 import { waitingCardOf } from "../src/frame/cards/cards-outside";
 import { cardsStore } from "../src/frame/cards/cards-store";
 import type { FrameSurface } from "../src/frame/frame-surface";
@@ -216,8 +221,9 @@ describe('the composer as a place for cards (DESIGN.md §8 "Chat\'s composer", a
     );
     expect(played).toEqual({ ok: true, note: "Added to your message to Vela" });
     const chip = editor().querySelector<HTMLElement>('[data-chip="card"]');
-    expect(chip?.dataset.card).toBe("text");
-    // its mark is its type's glyph (§13 "The six types"), the card's own head's (item 405)
+    // it names its card by who made it (CF, 2026-12-16: `makerOf`)
+    expect(chip?.dataset.card).toBe("words");
+    // its mark is the glyph of the face it carries (§13 "The six types")
     expect(chip?.querySelector("[data-glyph]")?.getAttribute("data-glyph")).toBe("type-text");
     expect(chip?.querySelector(".vf-chat-chip-label")?.textContent).toBe("Ship it");
     // HN-D4: the card stays in the hand — the place never touches the store
@@ -355,5 +361,86 @@ describe('the composer as a place for cards (DESIGN.md §8 "Chat\'s composer", a
       delete (document as unknown as Record<string, unknown>)["elementsFromPoint"];
       vi.useRealTimers();
     }
+  });
+});
+
+describe('a live session\'s card on the composer (CF, 2026-12-16; DESIGN.md §8 "Make a card, in Godview and in Chat")', () => {
+  const from = { origin: { view: "godview", place: "vibe-field", how: "copy" }, at: 0 } as const;
+  const agentId = AGENT_CATALOG[0].id;
+  const AGENT = sessionCardOf(
+    { who: "agent", handle: "vibe-field", run: "run-7", agent: agentId, project: "vibe-field" },
+    { id: "s-agent", ...from },
+  );
+  const LYRA = sessionCardOf(
+    { who: "spark", spark: "sp-lyra0001", name: "Lyra", seed: 3, run: "run-lyra" },
+    { id: "s-spark", ...from, origin: { view: "assistant", place: "Lyra", how: "copy" } },
+  );
+  const SHELL = sessionCardOf(
+    { who: "terminal", terminal: "pty-2", folder: "rosetta", shell: "zsh" },
+    { id: "s-shell", ...from },
+  );
+
+  it("answers an agent's and a spark's card yes in the place's own sentence, and a terminal's in the table's words", async () => {
+    const targets = new CardTargets();
+    await mount(targets);
+    const target = only(targets);
+    for (const card of [AGENT, LYRA])
+      expect(target.answer(card, POINT)).toEqual({
+        ok: true,
+        label: "Add to your message to Vela",
+      });
+    expect(target.answer(SHELL, POINT)).toEqual({
+      ok: false,
+      label: "An agent can't work in a terminal yet",
+    });
+    let refused: unknown;
+    await act(async () => {
+      refused = await target.play(SHELL, "live", POINT);
+    });
+    expect(refused).toEqual({ ok: false, note: "An agent can't work in a terminal yet" });
+    expect(editor().querySelector('[data-chip="card"]')).toBeNull();
+  });
+
+  it("lands an agent's and a spark's card as chips that name their maker and wear `session`, carrying each by name", async () => {
+    const targets = new CardTargets();
+    const send = await mount(targets);
+    const played: unknown[] = [];
+    for (const card of [AGENT, LYRA])
+      await act(async () => {
+        played.push(await only(targets).play(card, "live", POINT));
+      });
+    expect(played).toEqual([
+      { ok: true, note: "Added to your message to Vela" },
+      { ok: true, note: "Added to your message to Vela" },
+    ]);
+    const chips = [...editor().querySelectorAll<HTMLElement>('[data-chip="card"]')];
+    expect(chips.map((chip) => chip.dataset.card)).toEqual(["agent", "spark"]);
+    expect(
+      chips.map((chip) => chip.querySelector("[data-glyph]")?.getAttribute("data-glyph")),
+    ).toEqual(["session", "session"]);
+    expect(chips.map((chip) => chip.querySelector(".vf-chat-chip-label")?.textContent)).toEqual([
+      "vibe-field",
+      "Lyra",
+    ]);
+    act(() => {
+      editor().dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+      );
+    });
+    await act(async () => undefined);
+    const label = catalogEntry(agentId)?.label;
+    const agentWords = `${label} in vibe-field (session run-7)`;
+    const sparkWords = "the spark Lyra (session run-lyra)";
+    // each by its name, which the agent's own History tools read; a chip set at the caret leaves a space after it
+    expect(send).toHaveBeenCalledWith(
+      {
+        text: `${agentWords} ${sparkWords}`,
+        chips: [
+          { start: 0, length: agentWords.length, kind: "card" },
+          { start: agentWords.length + 1, length: sparkWords.length, kind: "card" },
+        ],
+      },
+      [],
+    );
   });
 });

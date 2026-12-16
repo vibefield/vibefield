@@ -114,18 +114,20 @@
   text-overflow: ellipsis;
 }
 
-/* a session's handle, and a terminal card's name, in mono */
+/* a session's handle, and a plain terminal's card's name (its folder), in mono (CF, 2026-12-16: a card's chip names its
+   maker) */
 .vf-chat-chip[data-chip="session"] .vf-chat-chip-label,
-.vf-chat-chip[data-card="term"] .vf-chat-chip-label {
+.vf-chat-chip[data-card="terminal"] .vf-chat-chip-label {
   font-family: var(--vf-font-mono);
 }
 
-.vf-chat-chip[data-card="pict"] {
+/* a chip that carries a picture is on the select blue at 14% (DESIGN.md §8 "Chat's composer", the chip) */
+.vf-chat-chip[data-chip="card"]:has(> [data-glyph="type-image"]) {
   background: color-mix(in srgb, var(--vf-select) 14%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vf-select) 22%, transparent);
 }
 
-.vf-chat-chip[data-card="pict"] > .vf-glyph {
+.vf-chat-chip[data-chip="card"] > [data-glyph="type-image"] {
   color: var(--vf-select);
 }
 

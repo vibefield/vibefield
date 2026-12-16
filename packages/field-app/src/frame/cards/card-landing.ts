@@ -1,6 +1,6 @@
 import type { ChipType, ObjectRef } from "@vibefield/contracts";
 import { catalogEntry, doorCanName } from "@vibefield/contracts";
-import type { Card, Face, ImageFace, RefFace } from "./cards-model";
+import type { Card, Face, ImageFace, RefFace, SessionFace } from "./cards-model";
 import { OUTSIDE_WORDS, PLACE_WORDS, TARGET_WORDS } from "./cards-words";
 
 // WHERE A FACE LANDS (OB-1b; `draft/thinking-objects-at-work.md` §4.3, §4.4, OB-D12): the one authority for what each
@@ -99,8 +99,8 @@ function liveNoun(face: RefFace): string {
 }
 
 /** What a face offers a place that takes it as words: a pane's paste, or a chip in a draft. Null when it holds nothing
- * to give. */
-function asWords(face: Face): string | null {
+ * to give. The live object and a live session are handed over, never given as words (`landing`). */
+function asWords(face: Exclude<Face, RefFace | SessionFace>): string | null {
   switch (face.type) {
     case "text":
       return itsNoun(face.label);
@@ -114,10 +114,6 @@ function asWords(face: Face): string | null {
         : `the ${spoken(face.label)}'s path`;
     case "link":
       return "the address";
-    case "session":
-      return `the live ${face.who === "agent" ? "session" : face.who}`;
-    case "ref":
-      return `the ${liveNoun(face)}`;
   }
 }
 
