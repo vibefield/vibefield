@@ -49,8 +49,11 @@ describe("the glyph set", () => {
   it("has every name drawn, in one box, in currentColor and nothing else", () => {
     // SD-2 (DESIGN.md §13): `sound`, Settings → Sound's rail, was the 65th; CS-D10 A's three made 68; IK's three — the
     // words bar's marks — made 71; round two's `highlighter`, the Highlight act's, 72; SG-D1 A's `session` came and
-    // `panes` retired (2026-12-01), 72 still; IN-2's `star`, Favorites (Keep renamed, 2026-12-03), 73
-    expect(GLYPH_NAMES.length).toBe(73);
+    // `panes` retired (2026-12-01), 72 still; IN-2's `star`, Favorites (Keep renamed, 2026-12-03), 73; the object menus' thirteen
+    // (2026-12-16: the tape drawn as tape, so the padlock is `lock`; Open, Download, Wipe, front, behind, tidy, muted, the four
+    // screens and a size typed), 86
+    expect(GLYPH_NAMES.length).toBe(86);
+    expect(GLYPH_META.lock.label).toBe("Lock");
     expect(GLYPHS.star.kind).toBe("instrument");
     expect(GLYPH_NAMES).toContain("session");
     expect(GLYPH_NAMES).not.toContain("panes");

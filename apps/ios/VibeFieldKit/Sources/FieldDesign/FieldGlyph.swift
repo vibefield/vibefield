@@ -34,9 +34,9 @@ public enum FieldGlyphName: String, CaseIterable, Sendable {
   case package
   case outward
   case document
-  /// WI-3 — Settings › This phone › Lock: the desk's shut padlock, `tape` (DESIGN.md §13; ICE's `lock` is drawn by
-  /// it too).
-  case lock = "tape"
+  /// WI-3 — Settings › This phone › Lock: a padlock, shut (DESIGN.md §13). It was the set's `tape` until that was drawn as
+  /// tape (OM-D8, 2026-12-16); the drawing is the same.
+  case lock
   /// IOS-12c — the phone's thread (DESIGN.md §8 "The phone's Chat", §13's drawings): a turn's tools (`code`),
   /// VibeField's notify (`message`) and a crew's start (`agents`); the earlier conversations' `chevron`; and the
   /// hello's three starters (`agents`, `session`, `duplicate`; the second wore `panes` until SG-D1 A, 2026-12-01).

@@ -148,7 +148,7 @@ describe("an app's icon word and the glyph it names", () => {
   });
 
   it("names a §13 glyph only when the set holds one of that name; any other word leaves the picture alone", () => {
-    expect(DEALT_ICON_GLYPHS).toHaveLength(73);
+    expect(DEALT_ICON_GLYPHS).toHaveLength(86);
     for (const name of DEALT_ICON_GLYPHS) {
       expect(DealtIconGlyph.safeParse(name).success, name).toBe(true);
       expect(dealtIconGlyphOf(name), name).toBe(name);

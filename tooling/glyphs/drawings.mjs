@@ -133,8 +133,8 @@ const SOLID_CHEV = "M3 5l8.5 7L3 19v-4.3l4.6-2.7L3 9.3Z";
 // with an arrow leaving it is already `outward`.
 const WIN_GAP = "M3 10V8a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3v-2";
 // Chrome on the Mat (2026-09-28, MC-D8): ICE's selection glyphs redrawn in the
-// Instrument construction. The tape is a padlock, shut; the lift the same
-// padlock opened. Their Hardware records are drawn here (none shipped).
+// Instrument construction. The padlock's body, which the tape and its lift wore
+// until OM-D8 (2026-12-16) drew the tape; `lock` keeps it.
 const LOCK_BODY =
   "A2.5 2.5 0 0 1 20 12.5v6a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5v-6A2.5 2.5 0 0 1 6.5 10Z";
 
@@ -277,22 +277,166 @@ export const DRAWINGS = {
       d: `M5.5 3H13a2.5 2.5 0 0 1 2.5 2.5V7H7v8.5H5.5A2.5 2.5 0 0 1 3 13V5.5A2.5 2.5 0 0 1 5.5 3Z${rectPath(8.5, 8.5, 12.5, 12.5, 2.5)}`,
     },
   },
+  // OM-D8 (2026-12-16; DESIGN.md §13 "The object menus' drawings"): the tape is drawn as tape. A sheet with a strip laid over its
+  // corner, and the strip come off it. Until then both were ICE's padlock, shut and open, under the words "Tape it down".
   tape: {
     label: "Tape it down",
     group: "actions",
-    role: "The desk's selection bar: tape the selection down where it lies (⇧⌘L)",
-    instrument: { s: `${R(4.5, 10.5, 15, 10, 3)}${P("M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2")}` },
+    role: "The desk's More: tape the selection down where it lies (⇧⌘L)",
+    instrument: {
+      s: `${P("M14 5.5h3.5a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3V14")}${P("M2.8 9.6 9.6 2.8l3.6 3.6-6.8 6.8Z")}`,
+    },
     hardware: {
-      d: `M6.5 10V8a5.5 5.5 0 0 1 11 0v2${LOCK_BODY}M9 10V8a3 3 0 0 1 6 0v2Z${capsule(12, 14.4, 12, 16.6, 1.1)}`,
+      d: `M1.8 9.4 9.4 1.800l4.4 4.4-7.6 7.600ZM15.4 5H18a3.5 3.5 0 0 1 3.5 3.500V18a3.5 3.5 0 0 1-3.5 3.500H8.500A3.5 3.5 0 0 1 5 18v-2.600Z`,
     },
   },
   lift: {
     label: "Lift the tape",
     group: "actions",
-    role: "The tape button while the selection is taped: on, and lifting the tape",
-    instrument: { s: `${R(4.5, 10.5, 15, 10, 3)}${P("M8 10.5V8a4 4 0 0 1 7.7-1.5M12 14.5v2")}` },
+    role: "The desk's selection bar while the selection is taped, in Duplicate's place: the strip come off the sheet (⇧⌘L)",
+    instrument: {
+      s: `${P("M14.5 9h3a3 3 0 0 1 3 3v5.5a3 3 0 0 1-3 3H12a3 3 0 0 1-3-3v-3")}${P("M2.6 8.4 8.4 2.6l3.2 3.2-5.8 5.8Z")}`,
+    },
     hardware: {
-      d: `M6.5 10V8a5.5 5.5 0 0 1 10.6-2.07L14.78 6.87A3 3 0 0 0 9 8v2h8.5${LOCK_BODY}${capsule(12, 14.4, 12, 16.6, 1.1)}`,
+      d: `M1.4 8.4 8.4 1.400l4.2 4.2-7 7ZM15 8.500h3a3.5 3.5 0 0 1 3.5 3.500v6a3.5 3.5 0 0 1-3.5 3.500h-6A3.5 3.5 0 0 1 8.5 18v-3Z`,
+    },
+  },
+  // The padlock the tape wore until OM-D8: the phone's Lock alone (Settings › This phone), where it means a lock.
+  lock: {
+    label: "Lock",
+    group: "objects",
+    role: "The phone's Settings › This phone › Lock: a padlock, shut",
+    instrument: { s: `${R(4.5, 10.5, 15, 10, 3)}${P("M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2")}` },
+    hardware: {
+      d: `M6.5 10V8a5.5 5.5 0 0 1 11 0v2${LOCK_BODY}M9 10V8a3 3 0 0 1 6 0v2Z${capsule(12, 14.4, 12, 16.6, 1.1)}`,
+    },
+  },
+  // The object menus' (2026-12-16; DESIGN.md §8 "The selection bar", §13): what the bar and its More do to an object, each drawn.
+  open: {
+    label: "Open",
+    group: "actions",
+    role: "The desk's selection bar: the one selected object opened, into the hand or into the mini mat (↩)",
+    instrument: {
+      s: P("M14 4.5h5.5V10M19.5 4.5 13.5 10.5M10 19.5H4.5V14M4.5 19.5l6-6"),
+    },
+    hardware: {
+      d: "M13 3.500h7.500V11h-2.700V8.100l-4.4 4.4-1.9-1.9 4.4-4.400H13ZM11 20.500H3.500V13h2.700v2.900l4.4-4.4 1.9 1.9-4.4 4.400H11Z",
+    },
+  },
+  download: {
+    label: "Download",
+    group: "actions",
+    role: "The desk's selection bar and the tools in hand: a print's picture saved where you choose",
+    instrument: { s: P("M12 4v10.5M7.5 10.5 12 15l4.5-4.5M5 19.5h14") },
+    hardware: {
+      d: `M10.5 3h3v7h4L12 15.6 6.5 10h4Z${rectPath(4, 18, 16, 3, 1.4)}`,
+    },
+  },
+  wipe: {
+    label: "Wipe",
+    group: "actions",
+    role: "A whiteboard wiped clean, on the desk's selection bar and in hand (⌘⌫); a kind declares it by this name",
+    instrument: {
+      s: P(
+        "M20.5 11.5V7A2.5 2.5 0 0 0 18 4.5H6A2.5 2.5 0 0 0 3.5 7v8A2.5 2.5 0 0 0 6 17.5h6.5M16 15.5l5 5M21 15.5l-5 5",
+      ),
+    },
+    hardware: {
+      d: `M5.5 4h13A2.5 2.5 0 0 1 21 6.500v5.300l-2.5-1.3-5 5 .6 2.500H5.500A2.5 2.5 0 0 1 3 15.500v-9A2.5 2.5 0 0 1 5.5 4Z${xPoly(18.5, 18.5, 3.2, 1.2)}`,
+    },
+  },
+  // The sheet that moves is filled to the edge its stroke would reach, never stroked as well: an ink that is not opaque would lay twice.
+  front: {
+    label: "Bring to front",
+    group: "actions",
+    role: "The desk's More: the selection over everything on the desk",
+    instrument: {
+      s: P("M6.5 15.5H6A2.5 2.5 0 0 1 3.5 13V6A2.5 2.5 0 0 1 6 3.5h7A2.5 2.5 0 0 1 15.5 6v.5"),
+      f: R(8.5, 8.5, 13, 13, 3.5),
+    },
+    hardware: {
+      d: `M5.5 3H13a2.5 2.5 0 0 1 2.5 2.5V7H7v8.5H5.5A2.5 2.5 0 0 1 3 13V5.5A2.5 2.5 0 0 1 5.5 3Z${rectPath(9, 9, 12, 12, 2.5)}`,
+    },
+  },
+  behind: {
+    label: "Send to back",
+    group: "actions",
+    role: "The desk's More: the selection under everything on the desk",
+    instrument: {
+      s: R(9.5, 9.5, 11, 11, 2.5),
+      f: P(
+        "M6 2.5h7a3.5 3.5 0 0 1 3.5 3.5v.8H10A3.2 3.2 0 0 0 6.8 10v6.5H6A3.5 3.5 0 0 1 2.5 13V6A3.5 3.5 0 0 1 6 2.5Z",
+      ),
+    },
+    hardware: {
+      d: `M5.5 3H13a2.5 2.5 0 0 1 2.5 2.5V7H7v8.5H5.5A2.5 2.5 0 0 1 3 13V5.5A2.5 2.5 0 0 1 5.5 3Z${rectPath(9, 9, 12, 12, 2.5)}${rectPath(11.2, 11.2, 7.6, 7.6, 1)}`,
+    },
+  },
+  tidy: {
+    label: "Clean up",
+    group: "actions",
+    role: "The desk's selection bar over two objects or more: the selection tidied into rows",
+    instrument: {
+      s: `${R(4, 4, 6.5, 6.5, 1.6)}${R(13.5, 4, 6.5, 6.5, 1.6)}${R(4, 13.5, 6.5, 6.5, 1.6)}${R(13.5, 13.5, 6.5, 6.5, 1.6)}`,
+    },
+    hardware: {
+      d: `${rectPath(3, 3, 8, 8, 2)}${rectPath(13, 3, 8, 8, 2)}${rectPath(3, 13, 8, 8, 2)}${rectPath(13, 13, 8, 8, 2)}`,
+    },
+  },
+  muted: {
+    label: "Muted",
+    group: "actions",
+    role: "A pane's sound off, its button lit: `sound`'s speaker, the answer struck out",
+    instrument: { s: P("M4 9.5h3l5-4v13l-5-4H4ZM16 9.5l5 5M21 9.5l-5 5") },
+    hardware: { d: `M3.5 9H7l5.5-4.500v15L7 15H3.500Z${xPoly(18.5, 12, 3.4, 1.15)}` },
+  },
+  laptop: {
+    label: "Laptop",
+    group: "objects",
+    role: "A browser pane cut to a laptop's screen",
+    instrument: { s: `${R(5, 5, 14, 10, 2)}${P("M2.5 18.5h19")}` },
+    hardware: {
+      d: `${rectPath(4, 4, 16, 12, 2.5)}${rectPath(6.4, 6.4, 11.2, 7.2, 0.6)}${capsule(2.6, 19, 21.4, 19, 1.2)}`,
+    },
+  },
+  desktop: {
+    label: "Desktop",
+    group: "objects",
+    role: "A browser pane cut to a desktop's screen",
+    instrument: { s: `${R(3, 4, 18, 12, 2.5)}${P("M12 16v3.5M8 19.5h8")}` },
+    hardware: {
+      d: `${rectPath(2, 3, 20, 14, 3)}${rectPath(4.4, 5.4, 15.2, 9.2, 1)}${rectPath(10.8, 17, 2.4, 2, 0)}${capsule(8, 20, 16, 20, 1.1)}`,
+    },
+  },
+  tablet: {
+    label: "Tablet",
+    group: "objects",
+    role: "A browser pane cut to a tablet's screen",
+    instrument: { s: `${R(5, 3, 14, 18, 2.5)}${P("M10.8 17.8h2.4")}` },
+    hardware: {
+      d: `${rectPath(4, 2, 16, 20, 3)}${rectPath(6.4, 4.4, 11.2, 12.4, 0.8)}${capsule(11, 19.4, 13, 19.4, 0.9)}`,
+    },
+  },
+  phone: {
+    label: "Phone",
+    group: "objects",
+    role: "A browser pane cut to a phone's screen",
+    instrument: { s: `${R(7, 2.5, 10, 19, 3)}${P("M11 18.3h2")}` },
+    hardware: {
+      d: `${rectPath(6, 1.5, 12, 21, 3.2)}${rectPath(8.4, 4, 7.2, 13.4, 0.8)}${capsule(11.2, 19.9, 12.8, 19.9, 0.9)}`,
+    },
+  },
+  size: {
+    label: "Custom size",
+    group: "actions",
+    role: "The desk's More: a browser pane cut to a size you type",
+    instrument: {
+      s: P(
+        "M4.5 9V6.5a2 2 0 0 1 2-2H9M15 4.5h2.5a2 2 0 0 1 2 2V9M19.5 15v2.5a2 2 0 0 1-2 2H15M9 19.500H6.500a2 2 0 0 1-2-2V15",
+      ),
+    },
+    hardware: {
+      d: "M3 10V6.500A3.5 3.5 0 0 1 6.5 3H10v3H6.500a.5.5 0 0 0-.5.5V10ZM14 3h3.500A3.5 3.5 0 0 1 21 6.500V10h-3V6.500a.5.5 0 0 0-.5-.5H14ZM21 14v3.500a3.5 3.5 0 0 1-3.5 3.500H14v-3h3.500a.5.5 0 0 0 .5-.5V14ZM10 21H6.500A3.5 3.5 0 0 1 3 17.500V14h3v3.500a.5.5 0 0 0 .5.5H10Z",
     },
   },
   trash: {

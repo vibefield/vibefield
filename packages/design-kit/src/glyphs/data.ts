@@ -20,7 +20,7 @@ export interface GlyphMeta {
   readonly role: string;
 }
 
-export const GLYPH_NAMES = ["plus","close","check","search","pencil","undo","reset","outward","link","return","backspace","ellipsis","start","resume","jump","duplicate","tape","lift","trash","pen","eraser","today","strike","underline","clear-marks","highlighter","minimize","maximize","restore","chevron","arrow","gear","person","sliders","canvas","agents","profiles","plugin","mesh","terminal","pulse","code","sun","moon","clipboard","package","capture","session","history","sidepanel","bug","globe","folder","keyboard","mic","scantext","snippets","prompt","sound","type-text","type-image","type-ref","message","key","question","exclaim","flame","missing","importing","document","layers","sparkle","star"] as const;
+export const GLYPH_NAMES = ["plus","close","check","search","pencil","undo","reset","outward","link","return","backspace","ellipsis","start","resume","jump","duplicate","tape","lift","lock","open","download","wipe","front","behind","tidy","muted","laptop","desktop","tablet","phone","size","trash","pen","eraser","today","strike","underline","clear-marks","highlighter","minimize","maximize","restore","chevron","arrow","gear","person","sliders","canvas","agents","profiles","plugin","mesh","terminal","pulse","code","sun","moon","clipboard","package","capture","session","history","sidepanel","bug","globe","folder","keyboard","mic","scantext","snippets","prompt","sound","type-text","type-image","type-ref","message","key","question","exclaim","flame","missing","importing","document","layers","sparkle","star"] as const;
 export type GlyphName = (typeof GLYPH_NAMES)[number];
 
 export const GLYPH_META: Readonly<Record<GlyphName, GlyphMeta>> = {
@@ -40,8 +40,21 @@ export const GLYPH_META: Readonly<Record<GlyphName, GlyphMeta>> = {
   resume: {"label":"Resume","group":"actions","role":"The chosen session's act on its row, ④'s head and the palette: a past session resumed, the window holding play"},
   jump: {"label":"Jump to","group":"actions","role":"Go to a session that is running: a live row in History, a link in running text"},
   duplicate: {"label":"Duplicate","group":"actions","role":"Duplicate on the desk's selection bar (⌘D); a taped selection does not offer it; Chat's third starter"},
-  tape: {"label":"Tape it down","group":"actions","role":"The desk's selection bar: tape the selection down where it lies (⇧⌘L)"},
-  lift: {"label":"Lift the tape","group":"actions","role":"The tape button while the selection is taped: on, and lifting the tape"},
+  tape: {"label":"Tape it down","group":"actions","role":"The desk's More: tape the selection down where it lies (⇧⌘L)"},
+  lift: {"label":"Lift the tape","group":"actions","role":"The desk's selection bar while the selection is taped, in Duplicate's place: the strip come off the sheet (⇧⌘L)"},
+  lock: {"label":"Lock","group":"objects","role":"The phone's Settings › This phone › Lock: a padlock, shut"},
+  open: {"label":"Open","group":"actions","role":"The desk's selection bar: the one selected object opened, into the hand or into the mini mat (↩)"},
+  download: {"label":"Download","group":"actions","role":"The desk's selection bar and the tools in hand: a print's picture saved where you choose"},
+  wipe: {"label":"Wipe","group":"actions","role":"A whiteboard wiped clean, on the desk's selection bar and in hand (⌘⌫); a kind declares it by this name"},
+  front: {"label":"Bring to front","group":"actions","role":"The desk's More: the selection over everything on the desk"},
+  behind: {"label":"Send to back","group":"actions","role":"The desk's More: the selection under everything on the desk"},
+  tidy: {"label":"Clean up","group":"actions","role":"The desk's selection bar over two objects or more: the selection tidied into rows"},
+  muted: {"label":"Muted","group":"actions","role":"A pane's sound off, its button lit: `sound`'s speaker, the answer struck out"},
+  laptop: {"label":"Laptop","group":"objects","role":"A browser pane cut to a laptop's screen"},
+  desktop: {"label":"Desktop","group":"objects","role":"A browser pane cut to a desktop's screen"},
+  tablet: {"label":"Tablet","group":"objects","role":"A browser pane cut to a tablet's screen"},
+  phone: {"label":"Phone","group":"objects","role":"A browser pane cut to a phone's screen"},
+  size: {"label":"Custom size","group":"actions","role":"The desk's More: a browser pane cut to a size you type"},
   trash: {"label":"Delete","group":"actions","role":"Delete, at the far end of the desk's selection bar (⌫); red only while hovered"},
   pen: {"label":"Pen","group":"actions","role":"A held kind's pen as a mode (the calendar's): on is the inverted solid"},
   eraser: {"label":"Eraser","group":"actions","role":"A held kind's eraser as a mode (the whiteboard's): on is the inverted solid"},
@@ -116,8 +129,21 @@ export const GLYPHS: Readonly<Record<GlyphName, GlyphDrawing>> = {
   resume: {"kind":"instrument","strokes":[["path",{"d":"M11.5 19H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v3.5M7 9.5l3 2.5-3 2.5M15.5 14.5v7l6-3.5Z"}]],"fills":[]},
   jump: {"kind":"instrument","strokes":[["path",{"d":"M3 10V8a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3v-2M2.5 12h8M7.5 9l3 3-3 3M13.5 15.5h4"}]],"fills":[]},
   duplicate: {"kind":"instrument","strokes":[["rect",{"x":"8.5","y":"8.5","width":"12","height":"12","rx":"3"}],["path",{"d":"M15.5 8.5V6.5a3 3 0 0 0-3-3h-6a3 3 0 0 0-3 3v6a3 3 0 0 0 3 3h2"}]],"fills":[]},
-  tape: {"kind":"instrument","strokes":[["rect",{"x":"4.5","y":"10.5","width":"15","height":"10","rx":"3"}],["path",{"d":"M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2"}]],"fills":[]},
-  lift: {"kind":"instrument","strokes":[["rect",{"x":"4.5","y":"10.5","width":"15","height":"10","rx":"3"}],["path",{"d":"M8 10.5V8a4 4 0 0 1 7.7-1.5M12 14.5v2"}]],"fills":[]},
+  tape: {"kind":"instrument","strokes":[["path",{"d":"M14 5.5h3.5a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3V14"}],["path",{"d":"M2.8 9.6 9.6 2.8l3.6 3.6-6.8 6.8Z"}]],"fills":[]},
+  lift: {"kind":"instrument","strokes":[["path",{"d":"M14.5 9h3a3 3 0 0 1 3 3v5.5a3 3 0 0 1-3 3H12a3 3 0 0 1-3-3v-3"}],["path",{"d":"M2.6 8.4 8.4 2.6l3.2 3.2-5.8 5.8Z"}]],"fills":[]},
+  lock: {"kind":"instrument","strokes":[["rect",{"x":"4.5","y":"10.5","width":"15","height":"10","rx":"3"}],["path",{"d":"M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2"}]],"fills":[]},
+  open: {"kind":"instrument","strokes":[["path",{"d":"M14 4.5h5.5V10M19.5 4.5 13.5 10.5M10 19.5H4.5V14M4.5 19.5l6-6"}]],"fills":[]},
+  download: {"kind":"instrument","strokes":[["path",{"d":"M12 4v10.5M7.5 10.5 12 15l4.5-4.5M5 19.5h14"}]],"fills":[]},
+  wipe: {"kind":"instrument","strokes":[["path",{"d":"M20.5 11.5V7A2.5 2.5 0 0 0 18 4.5H6A2.5 2.5 0 0 0 3.5 7v8A2.5 2.5 0 0 0 6 17.5h6.5M16 15.5l5 5M21 15.5l-5 5"}]],"fills":[]},
+  front: {"kind":"instrument","strokes":[["path",{"d":"M6.5 15.5H6A2.5 2.5 0 0 1 3.5 13V6A2.5 2.5 0 0 1 6 3.5h7A2.5 2.5 0 0 1 15.5 6v.5"}]],"fills":[["rect",{"x":"8.5","y":"8.5","width":"13","height":"13","rx":"3.5"}]]},
+  behind: {"kind":"instrument","strokes":[["rect",{"x":"9.5","y":"9.5","width":"11","height":"11","rx":"2.5"}]],"fills":[["path",{"d":"M6 2.5h7a3.5 3.5 0 0 1 3.5 3.5v.8H10A3.2 3.2 0 0 0 6.8 10v6.5H6A3.5 3.5 0 0 1 2.5 13V6A3.5 3.5 0 0 1 6 2.5Z"}]]},
+  tidy: {"kind":"instrument","strokes":[["rect",{"x":"4","y":"4","width":"6.5","height":"6.5","rx":"1.6"}],["rect",{"x":"13.5","y":"4","width":"6.5","height":"6.5","rx":"1.6"}],["rect",{"x":"4","y":"13.5","width":"6.5","height":"6.5","rx":"1.6"}],["rect",{"x":"13.5","y":"13.5","width":"6.5","height":"6.5","rx":"1.6"}]],"fills":[]},
+  muted: {"kind":"instrument","strokes":[["path",{"d":"M4 9.5h3l5-4v13l-5-4H4ZM16 9.5l5 5M21 9.5l-5 5"}]],"fills":[]},
+  laptop: {"kind":"instrument","strokes":[["rect",{"x":"5","y":"5","width":"14","height":"10","rx":"2"}],["path",{"d":"M2.5 18.5h19"}]],"fills":[]},
+  desktop: {"kind":"instrument","strokes":[["rect",{"x":"3","y":"4","width":"18","height":"12","rx":"2.5"}],["path",{"d":"M12 16v3.5M8 19.5h8"}]],"fills":[]},
+  tablet: {"kind":"instrument","strokes":[["rect",{"x":"5","y":"3","width":"14","height":"18","rx":"2.5"}],["path",{"d":"M10.8 17.8h2.4"}]],"fills":[]},
+  phone: {"kind":"instrument","strokes":[["rect",{"x":"7","y":"2.5","width":"10","height":"19","rx":"3"}],["path",{"d":"M11 18.3h2"}]],"fills":[]},
+  size: {"kind":"instrument","strokes":[["path",{"d":"M4.5 9V6.5a2 2 0 0 1 2-2H9M15 4.5h2.5a2 2 0 0 1 2 2V9M19.5 15v2.5a2 2 0 0 1-2 2H15M9 19.500H6.500a2 2 0 0 1-2-2V15"}]],"fills":[]},
   trash: {"kind":"instrument","strokes":[["path",{"d":"M4.5 6.5h15M9.5 6.5V5a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 14.5 5v1.5M6.5 6.5l.9 12.2a2 2 0 0 0 2 1.8h5.2a2 2 0 0 0 2-1.8l.9-12.2M10 10.5v6M14 10.5v6"}]],"fills":[]},
   pen: {"kind":"instrument","strokes":[["path",{"d":"M5 19l1.2-4.2L15.6 5.4a2 2 0 0 1 2.8 0l.2.2a2 2 0 0 1 0 2.8L9.2 17.8z"}],["path",{"d":"M13.5 7.5l3 3"}]],"fills":[]},
   eraser: {"kind":"instrument","strokes":[["path",{"d":"M4.5 15.5l7-7a2 2 0 0 1 2.8 0l4.2 4.2a2 2 0 0 1 0 2.8l-4 4H9.3l-4.8-4z"}],["path",{"d":"M9 19.5h11"}]],"fills":[]},
