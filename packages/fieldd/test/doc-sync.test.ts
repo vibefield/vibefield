@@ -28,6 +28,7 @@ import { LoroDoc } from "loro-crdt";
 import { afterEach, describe, expect, it } from "vitest";
 import { DocumentService } from "../src/doc-service";
 import { RpcCallError } from "../src/native-link";
+import { profileHomes } from "../src/store-homes";
 
 let dirs: string[] = [];
 afterEach(() => {
@@ -41,7 +42,7 @@ afterEach(() => {
 function service(): { docs: DocumentService; dataDir: string } {
   const dataDir = mkdtempSync(join(tmpdir(), "vf-docsync-"));
   dirs.push(dataDir);
-  return { docs: new DocumentService({ dataDir }), dataDir };
+  return { docs: new DocumentService({ home: profileHomes(dataDir).boards }), dataDir };
 }
 
 /** An ICE1 envelope as far as fieldd is concerned: the magic gate is the ONLY
@@ -243,7 +244,7 @@ describe("the epoch fence (S4)", () => {
     current.baseEpoch = 1;
     writeFileSync(currentPath, JSON.stringify(current));
 
-    const reopened = new DocumentService({ dataDir });
+    const reopened = new DocumentService({ home: profileHomes(dataDir).boards });
     expect(reopened.list()[0]?.baseEpoch).toBe(1);
     const payload = edit(1n, "a", "b");
     const attempt = reopened.writeDoc(docId, payload, {

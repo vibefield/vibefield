@@ -17,6 +17,7 @@ import { DocumentService, type DocumentServiceOptions } from "../src/doc-service
 import { liftIce1, wrapIce1 } from "../src/ice1-envelope";
 import { LibraryDocService, systemAccount, systemDocId } from "../src/library-doc";
 import { decodeVersion, EMPTY_VERSION, loroBlobMode } from "../src/loro-host";
+import { profileHomes } from "../src/store-homes";
 import { HEADER, Renderer, replay } from "./loro-renderer";
 
 let dirs: string[] = [];
@@ -51,7 +52,7 @@ function dataDir(): string {
 }
 
 function service(dir = dataDir(), opts: Partial<DocumentServiceOptions> = {}): DocumentService {
-  return new DocumentService({ residency: false, ...opts, dataDir: dir });
+  return new DocumentService({ residency: false, ...opts, home: profileHomes(dir).boards });
 }
 
 async function put(
@@ -290,7 +291,10 @@ const json = (v: VersionVector): Record<string, number> =>
   Object.fromEntries([...v.toJSON()].map(([p, c]) => [String(p), c]));
 
 async function withLibrary(dir: string, docs: DocumentService): Promise<LibraryDocService> {
-  const library = new LibraryDocService({ dataDir: dir, docId: systemDocId("library", ACCOUNT) });
+  const library = new LibraryDocService({
+    home: profileHomes(dir).boards,
+    docId: systemDocId("library", ACCOUNT),
+  });
   await library.ready();
   await docs.attachLibrary(library);
   return library;

@@ -43,6 +43,7 @@ import { bootstrap, DocumentService, type FielddDaemon, verifyAuditSegment } fro
 import { systemAccount, systemDocId } from "../src/library-doc";
 import { computeAckMac } from "../src/pairing";
 import { SettingsDocService } from "../src/settings-doc";
+import { profileHomes } from "../src/store-homes";
 import { MockMgmtServer } from "../src/testing/mock-mgmt";
 import { TEST_LOGIN, writeLinkFixture } from "./link-fixture";
 import { nativeEndpoint } from "./native-harness";
@@ -325,7 +326,11 @@ describe("lane ticket security", () => {
     const dir = mkdtempSync(join(tmpdir(), "vf-doc-unit-"));
     cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
     let clock = 1_000_000;
-    const svc = new DocumentService({ dataDir: dir, now: () => clock, ticketTtlMs: 30_000 });
+    const svc = new DocumentService({
+      home: profileHomes(dir).boards,
+      now: () => clock,
+      ticketTtlMs: 30_000,
+    });
     cleanup.push(() => svc.dispose());
     const doc = await svc.create("Unit");
 
@@ -492,10 +497,8 @@ describe("lane write validation (leaves prior bytes untouched)", () => {
     expect(doc.kind).toBe(LANE_FRAME.DOC);
     expect(Buffer.from(doc.payload).equals(Buffer.from(good))).toBe(true);
 
-    const debris = readdirSync(join(dataDir, "docs", made.docId)).filter((n) =>
-      n.startsWith("snapshot.ice1.tmp"),
-    );
-    expect(debris).toEqual([]);
+    const names = readdirSync(join(dataDir, "docs", made.docId), { recursive: true }).map(String);
+    expect(names.filter((name) => name.includes(".tmp-"))).toEqual([]);
   });
 
   it("a payload without the ICE1 magic is rejected and nothing is persisted", async () => {
@@ -522,7 +525,7 @@ describe("lane write validation (leaves prior bytes untouched)", () => {
     const reply = await w.probe.next();
     expect(reply.kind).toBe(LANE_FRAME.ERR);
     expect(LaneErr.parse(decodeJsonPayload(reply.payload)).kind).toBe("NOT_FOUND");
-    expect(existsSync(join(dataDir, "docs", made.docId, "snapshot.ice1"))).toBe(false);
+    expect(existsSync(join(dataDir, "docs", made.docId))).toBe(false);
     expect(await daemon.docs.readDoc(made.docId)).toBeNull();
   });
 });
@@ -693,7 +696,7 @@ describe("doc.setSyncIntent (UA-D7)", () => {
     // had the same hole; nothing had ever raced it.
     const dataDir = mkdtempSync(join(tmpdir(), "vf-doc-intent-"));
     cleanup.push(() => rmSync(dataDir, { recursive: true, force: true }));
-    const docs = new DocumentService({ dataDir });
+    const docs = new DocumentService({ home: profileHomes(dataDir).boards });
     const entry = await docs.create("Journal");
     const bytes = new Uint8Array([0x49, 0x43, 0x45, 0x31, 7, 7, 7]);
 
@@ -713,7 +716,7 @@ describe("doc.setSyncIntent (UA-D7)", () => {
 
     expect(docs.syncIntentOf(entry.docId)).toBe("local");
     // …and durably, not merely in memory: a restart reads the file.
-    const reloaded = new DocumentService({ dataDir });
+    const reloaded = new DocumentService({ home: profileHomes(dataDir).boards });
     expect(reloaded.syncIntentOf(entry.docId)).toBe("local");
   });
 });
@@ -879,7 +882,7 @@ describe("a peer desktop's settings on the daemon's host (DS-5b, PA-32)", () => 
     const settings = new SettingsDocService({ dataDir });
     await settings.ready();
     cleanup.push(() => settings.dispose());
-    const docs = new DocumentService({ dataDir });
+    const docs = new DocumentService({ home: profileHomes(dataDir).boards });
     cleanup.push(() => docs.dispose());
     docs.registerSystemDoc(SETTINGS_ID, "Settings", settings.hostDoc(), settings.hostOwner());
     return { settings, docs };

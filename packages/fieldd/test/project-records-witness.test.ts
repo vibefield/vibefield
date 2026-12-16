@@ -36,6 +36,7 @@ import { ProjectDoors } from "../src/projects/project-doors";
 import { ProjectGroups } from "../src/projects/project-groups";
 import { ProjectRecords, projectIntentWriter } from "../src/projects/project-records";
 import { PROJECT_MAPS } from "../src/projects/records-doc";
+import { profileHomes } from "../src/store-homes";
 import { Device, Mesh } from "./doc-mesh-harness";
 
 let dirs: string[] = [];
@@ -108,7 +109,7 @@ let clock = 1_000;
 async function desk(mesh: Mesh, name: string, peer: () => Desk | undefined): Promise<Desk> {
   const dataDir = tmp(name);
   const device = new Device(name, mesh, dataDir);
-  const library = new LibraryDocService({ dataDir, docId: LIBRARY });
+  const library = new LibraryDocService({ home: profileHomes(dataDir).boards, docId: LIBRARY });
   await library.ready();
   device.docs.registerSystemDoc(LIBRARY, "Library", library.doc, library.hostOwner());
   mesh.devices.set(name, device);
@@ -295,7 +296,7 @@ describe("PJ-2 — the two-desktop witness (D7)", () => {
     // C runs an older build: it holds the library and writes only canvases
     const cDir = tmp("C");
     const c = new Device("C", mesh, cDir);
-    const older = new LibraryDocService({ dataDir: cDir, docId: LIBRARY });
+    const older = new LibraryDocService({ home: profileHomes(cDir).boards, docId: LIBRARY });
     await older.ready();
     c.docs.registerSystemDoc(LIBRARY, "Library", older.doc, older.hostOwner());
     mesh.devices.set("C", c);

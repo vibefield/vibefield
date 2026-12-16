@@ -39,6 +39,7 @@ import WebSocket from "ws";
 import { bootstrap, DocumentService, type FielddDaemon } from "../src/index";
 import { systemAccount, systemDocId } from "../src/library-doc";
 import { SettingsDocService } from "../src/settings-doc";
+import { profileHomes } from "../src/store-homes";
 import { MockMgmtServer } from "../src/testing/mock-mgmt";
 import { productDoorPath, TEST_LOGIN, writeLinkFixture } from "./link-fixture";
 import { nativeEndpoint } from "./native-harness";
@@ -686,7 +687,7 @@ describe("406 — Remove for a phone, on a booted daemon", () => {
     cleanup.push(() => rmSync(peerDir, { recursive: true, force: true }));
     const peer = new SettingsDocService({ dataDir: peerDir });
     cleanup.push(() => peer.dispose());
-    const peerDocs = new DocumentService({ dataDir: peerDir });
+    const peerDocs = new DocumentService({ home: profileHomes(peerDir).boards });
     cleanup.push(() => peerDocs.dispose());
     peerDocs.registerSystemDoc(SETTINGS_ID, "Settings", peer.hostDoc(), peer.hostOwner());
     const wrote = await peer.refuseDevice("remove", "dev-phone", ["node-phone"], "dev-desk-b");

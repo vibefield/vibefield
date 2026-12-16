@@ -1,29 +1,37 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
-import { mkdir, open, readFile, rm, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { randomBytes, randomUUID } from "node:crypto";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { open, readdir, readFile, rm } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import {
   DOC_HOST,
   DOC_SYNC_RECORD,
   type DocElsewhere,
   type DocHolding,
   type DocLibraryEntry,
-  DocMeta,
+  type DocMeta,
   DocRegistryEntry,
   type DocSyncIntent,
   type DocSyncRecord,
   LANE_MAX_FRAME_BYTES,
-  LAYOUT,
   type LanePutMeta,
-  STORES,
 } from "@vibefield/contracts";
-import {
-  createNoopLogger,
-  durableRename,
-  durableRenameSync,
-  type Logger,
-} from "@vibefield/logging";
+import { createNoopLogger, durableRename, type Logger } from "@vibefield/logging";
 import type { LoroDoc, VersionVector } from "loro-crdt";
+import {
+  arrivingFor,
+  arrivingName,
+  BOARD_POINTER,
+  BOARD_REVISIONS,
+  type CurrentRevision,
+  contentIdOf,
+  damagedName,
+  filesOf,
+  isDamagedCopy,
+  isRevisionFile,
+  type JournalRevision,
+  parseCurrentRevision,
+  storedSize,
+} from "./board-revision";
 import { hasIce1Magic, liftIce1, wrapIce1 } from "./ice1-envelope";
 import {
   covers,
@@ -45,6 +53,7 @@ import {
   watermark,
 } from "./loro-host";
 import { RpcCallError } from "./native-link";
+import type { BoardsHome } from "./store-homes";
 
 // DocumentService (design-02 §3.5, B3 shape A): fieldd owns the board's at-rest
 // bytes and NOTHING about their meaning. A doc is an OPAQUE ICE1 checkpoint plus
@@ -56,7 +65,14 @@ import { RpcCallError } from "./native-link";
 // Durability is the whole point (P0 exit criterion — the board survives restarts):
 // every write is tmp-file → fsync → rename → dir-fsync, so a crash mid-write can
 // never leave a torn snapshot, only the prior whole one. The registry read on boot
-// is a tolerant reader — a corrupt catalog is moved aside, never fatal.
+// is a tolerant reader of CONTENT — a corrupt catalog is kept aside, never fatal.
+//
+// Since 2026-12-16 a board's files live in its HOME (store-homes.ts): the storage vault, which can be a drive that is
+// unplugged between any two lines here. So a read that fails for any reason but a real absence THROWS (never "never
+// saved", never an empty list, never "no host": each of those lets the next write replace what could not be read), and
+// a write the disk refused is the caller's `UNAVAILABLE {service: "docs", state: "storage"}`, with memory left where
+// the disk is. The board list is not the only place a board is known: one that reads as damaged, or is gone, is rebuilt
+// from the boards' own folders, and the library says the rest (`restoreRows`).
 //
 // DS-5 (DS-D18 RULED (a), 2026-09-30) — the opaque half above now has a MERGING
 // half beside it. A checkpoint the ICE1 frame rule can lift (every checkpoint
@@ -263,7 +279,8 @@ export interface HostAnswer {
 }
 
 export interface DocumentServiceOptions {
-  dataDir: string;
+  /** Where the boards are kept: in the storage vault, or in the profile of a fieldd with none (store-homes.ts). */
+  home: BoardsHome;
   /** injectable clock — the ticket-expiry unit tests drive it directly */
   now?: () => number;
   /** one-shot lane ticket lifetime (default 30s) */
@@ -318,25 +335,6 @@ interface TicketRecord {
   expiresAt: number;
 }
 
-interface CurrentRevision extends DocMeta {
-  revisionId: string;
-  file: string;
-  committedAt: number;
-  /** sha256 of the stored bytes. Absent on revisions written before C6-3h —
-   * a tolerant reader fills it in from the file when something asks. */
-  contentId?: string;
-  updates: JournalRevision[];
-}
-
-interface JournalRevision {
-  revisionId: string;
-  file: string;
-  committedAt: number;
-  savedAt: number;
-  byteLength: number;
-  contentId?: string;
-}
-
 /** What one device holds, by CONTENT rather than by its own revision ids.
  *
  * revisionIds are minted per device — re-framing a peer's record gives it a
@@ -350,31 +348,66 @@ export interface DocRecordDigest {
   records: string[];
 }
 
-/** Exported for DocSyncService (C6-4): an arriving record retires its own
- * entry from the expected set by the SAME identity the digests speak. */
-export function contentIdOf(bytes: Uint8Array): string {
-  // 16 bytes of sha256. A HAVE is O(journal length), so the digest width is
-  // the message size: 32 hex chars keeps 1000 records near 32 KB. Collision
-  // risk at that width is far below the risk of the disk lying to us.
-  return createHash("sha256").update(bytes).digest("hex").slice(0, 32);
+/** The columns of a board's row that its pointer decides: the list only repeats them. */
+const pointerColumns = (current: CurrentRevision) => ({
+  updatedAt: current.committedAt,
+  engineSchema: current.engineSchema,
+  sizeBytes: storedSize(current),
+  baseEpoch: current.baseEpoch,
+});
+
+type Rows = Map<string, DocRegistryEntry>;
+/** One row as it will be, over the row as it is when the change lands. */
+const changeRow =
+  (docId: string, change: (row: DocRegistryEntry) => DocRegistryEntry) =>
+  (rows: Rows): void => {
+    const row = rows.get(docId);
+    if (row !== undefined) rows.set(docId, change(row));
+  };
+
+/** A row rebuilt from a board's folder (`restoreRows`) until the library, or an act of the person, has spoken for it. */
+const REBUILT = "rebuilt";
+const isRebuilt = (row: DocRegistryEntry): boolean => row[REBUILT] === true;
+const spokenFor = ({ [REBUILT]: _rebuilt, ...row }: DocRegistryEntry): DocRegistryEntry => row;
+
+/** A row once the library has spoken for it: deleted, or under the library's name and intent, its own intent standing
+ * where the library has none. A rebuilt row's "stay home" was a guard and no answer, so it does not stand. */
+function heardFromLibrary(held: DocRegistryEntry, said: DocLibraryEntry): DocRegistryEntry {
+  if (held.deletedAt !== undefined) return held;
+  const { syncIntent: own, ...row } = spokenFor(held);
+  const syncIntent = said.syncIntent ?? (isRebuilt(held) ? undefined : own);
+  return {
+    ...row,
+    name: said.name,
+    ...(isRebuilt(held) ? { createdAt: said.createdAt } : {}),
+    ...(syncIntent !== undefined ? { syncIntent } : {}),
+    ...(said.tombstone !== undefined ? { deletedAt: said.tombstone } : {}),
+  };
 }
 
 export class DocumentService {
-  private readonly dataDir: string;
+  private readonly home: BoardsHome;
   private readonly now: () => number;
   private readonly ticketTtlMs: number;
   private readonly docsDir: string;
-  private readonly registryDir: string;
-  private readonly registryFile: string;
-  private readonly registryPath: string;
   private readonly logger: Logger;
   private readonly onCommit: ((commit: DocCommit) => void) | undefined;
-  /** file name → content id, for revisions whose manifest predates C6-3h.
-   * Computed once rather than on every HAVE. */
-  private readonly contentIds = new Map<string, string>();
 
   /** insertion-ordered so list() reads back in creation order */
-  private registry = new Map<string, DocRegistryEntry>();
+  private readonly registry: Rows = new Map();
+  /** One catalog write at a time, each made of the rows as they are when it RUNS: two at once could land the older last. */
+  private catalogWrites: Promise<void> = Promise.resolve();
+  /** A refresh of the derived columns asked for and not started: a later one joins it. */
+  private catalogRefresh: Promise<void> | null = null;
+  /** The last refresh did not land: the next write carries it, or the stop's last try. */
+  private catalogBehind = false;
+  /** A list that could not be read as one, kept until it is on disk beside the list rebuilt in its place. */
+  private damagedCatalog: Buffer | null = null;
+  /** Temp files being written now: the sweep of a dead process's leaves these alone. */
+  private readonly arriving = new Set<string>();
+  /** File work no save waits for (a replaced revision's removal, the sweep): the stop does. */
+  private readonly loose = new Set<Promise<void>>();
+  private stopping: Promise<void> | null = null;
   private tickets = new Map<string, TicketRecord>();
   /** docIds with a live write lane — the single-writer lock (design-02 §3.5) */
   private writers = new Set<string>();
@@ -385,6 +418,8 @@ export class DocumentService {
   /** DS-5 — docs whose current checkpoint the frame rule cannot lift: opaque
    * custody, remembered so a HAVE does not re-read the file every time. */
   private readonly opaque = new Set<string>();
+  /** Boards whose stored records could not be replayed. A save over one keeps the files it replaces. */
+  private readonly unreplayed = new Set<string>();
   /** DS-5 — system documents (settings, library), merged here, owned elsewhere. */
   private readonly system = new Map<string, SystemDoc>();
   // An unmounted account's IDs stay reserved for the lifetime of this
@@ -451,7 +486,8 @@ export class DocumentService {
   private readonly behindNotified = new Map<string, number>();
 
   constructor(opts: DocumentServiceOptions) {
-    this.dataDir = opts.dataDir;
+    this.home = opts.home;
+    this.docsDir = this.home.docs;
     this.now = opts.now ?? Date.now;
     this.ticketTtlMs = opts.ticketTtlMs ?? 30_000;
     this.logger = opts.logger ?? createNoopLogger();
@@ -468,24 +504,17 @@ export class DocumentService {
       retirementMs:
         (compaction === false ? undefined : compaction.retirementMs) ?? DOC_HOST.RETIREMENT_MS,
     };
-    this.docsDir = join(this.dataDir, ...LAYOUT.DOCS_DIR);
-    this.registryDir = join(this.dataDir, ...LAYOUT.REGISTRIES_DIR);
-    this.registryFile = `${STORES.DOCS}.json`;
-    this.registryPath = join(this.registryDir, this.registryFile);
-    try {
-      mkdirSync(this.docsDir, { recursive: true });
-      mkdirSync(this.registryDir, { recursive: true });
-      this.storageOk = true;
-    } catch (e) {
-      // honest degraded state — health() reports "failed", boot does not die
-      this.logger.error(
-        "fieldd.docs.storage_initialization_failed",
-        "Document storage initialization failed",
-        e,
-      );
-    }
+    // A list that cannot be read is no empty list, and a home that is gone is no new one: either ends this start, and
+    // nothing was written over what is there.
+    this.home.mkdir(this.docsDir);
+    this.home.mkdir(dirname(this.home.catalog));
     this.loadRegistry();
-    this.reconcileRegistry();
+    const reconciled = this.reconcileRegistry();
+    const restored = this.restoreRows();
+    this.home.check(); // all of that was read from the home that was opened
+    this.storageOk = true;
+    if (reconciled || restored || this.damagedCatalog !== null) void this.refreshCatalog();
+    this.later("sweep", this.sweepArriving());
     const residency = opts.residency ?? {};
     this.idleMs =
       residency === false ? Number.POSITIVE_INFINITY : (residency.idleMs ?? DOC_HOST.IDLE_MS);
@@ -559,6 +588,7 @@ export class DocumentService {
   // ---- catalog ----
 
   async create(name: string): Promise<DocRegistryEntry> {
+    if (this.stopping !== null) throw stoppingError();
     const docId = randomUUID();
     const createdAt = this.now();
     const entry: DocRegistryEntry = {
@@ -570,14 +600,8 @@ export class DocumentService {
       sizeBytes: 0,
       createdAt,
     };
-    try {
-      await mkdir(join(this.docsDir, docId), { recursive: true });
-      this.registry.set(docId, entry);
-      await this.persistRegistry();
-    } catch (err) {
-      this.registry.delete(docId);
-      throw this.storageError("create", err);
-    }
+    // The row is the whole of it: the board's folder is made with its first content (`commitRevision`).
+    await this.changeCatalog("create", (rows) => rows.set(docId, entry));
     // DS-5 (DS-D6) — the canvas EXISTS for every desktop of the account from here.
     await this.toLibrary("create", (library) =>
       library.upsert({ docId, name, createdAt, engineSchema: null, baseEpoch: 0 }, "create"),
@@ -637,64 +661,55 @@ export class DocumentService {
    * canvas leaves every desktop's list and its lanes stop. The bytes stay on
    * disk — deleting is an act, and no settings undo can reach it (D29′). */
   async delete(docId: string): Promise<DocRegistryEntry> {
+    if (this.stopping !== null) throw stoppingError();
     const entry = this.registry.get(docId);
     if (!entry || entry.deletedAt !== undefined) {
       throw new RpcCallError("NOT_FOUND", `no such doc: ${docId}`, false);
     }
     const deletedAt = this.now();
-    const tombstoned: DocRegistryEntry = { ...entry, deletedAt };
-    this.registry.set(docId, tombstoned);
-    try {
-      await this.persistRegistry();
-    } catch (err) {
-      this.registry.set(docId, entry);
-      throw this.storageError("delete", err);
-    }
+    await this.changeCatalog(
+      "delete",
+      changeRow(docId, (row) => ({ ...spokenFor(row), deletedAt })),
+    );
     this.host.delete(docId);
     this.wantsCompaction.delete(docId);
     this.failedTrims.delete(docId);
     this.servedEpoch.delete(docId);
     await this.toLibrary("delete", (library) => library.tombstone(docId, deletedAt, "delete"));
-    return tombstoned;
+    return this.registry.get(docId) ?? { ...entry, deletedAt };
   }
 
   /** Relabels a doc in place. Deliberately does NOT bump updatedAt: recency means
    * content (the last accepted PUT), not the label — the explorer sorts by it, so a
    * rename must never reorder the list. Insertion order is preserved (same key). */
   async rename(docId: string, name: string): Promise<DocRegistryEntry> {
+    if (this.stopping !== null) throw stoppingError();
     const entry = this.registry.get(docId);
     if (!entry) throw new RpcCallError("NOT_FOUND", `no such doc: ${docId}`, false);
-    const renamed: DocRegistryEntry = { ...entry, name };
-    this.registry.set(docId, renamed);
-    try {
-      await this.persistRegistry();
-    } catch (err) {
-      this.registry.set(docId, entry);
-      throw this.storageError("rename", err);
-    }
+    await this.changeCatalog(
+      "rename",
+      changeRow(docId, (row) => ({ ...spokenFor(row), name })),
+    );
     await this.toLibrary("rename", (library) => library.rename(docId, name, "rename"));
-    return renamed;
+    return this.registry.get(docId) ?? { ...entry, name };
   }
 
   /** UA-D7 — says whether this doc may leave the device. A posture edit, so it
    * follows rename's shape exactly: updatedAt stays put (nothing about the
-   * content changed, and the explorer must not reorder), and a failed persist
-   * rolls the in-memory entry back rather than leaving the two disagreeing.
+   * content changed, and the explorer must not reorder), and memory takes the
+   * answer only once the list on disk has it.
    *
    * DURABLE BEFORE ANY GATE MOVES: the registry file is the answer a restart
    * reads, and a doc that was told to stay home must not start syncing again
    * because the write failed quietly. */
   async setSyncIntent(docId: string, intent: DocSyncIntent): Promise<DocRegistryEntry> {
+    if (this.stopping !== null) throw stoppingError();
     const entry = this.registry.get(docId);
     if (!entry) throw new RpcCallError("NOT_FOUND", `no such doc: ${docId}`, false);
-    const next: DocRegistryEntry = { ...entry, syncIntent: intent };
-    this.registry.set(docId, next);
-    try {
-      await this.persistRegistry();
-    } catch (err) {
-      this.registry.set(docId, entry);
-      throw this.storageError("setSyncIntent", err);
-    }
+    await this.changeCatalog(
+      "setSyncIntent",
+      changeRow(docId, (row) => ({ ...spokenFor(row), syncIntent: intent })),
+    );
     // DS-5 — the intent converges across desktops with the canvas's library row
     // (UA-D7's named follow-up); this device's registry answers first, so the
     // gates move the instant the local write is durable. DS-5c (DS-D7): a
@@ -708,7 +723,7 @@ export class DocumentService {
         intent === "local" ? this.selfDevice() : undefined,
       ),
     );
-    return next;
+    return this.registry.get(docId) ?? { ...entry, syncIntent: intent };
   }
 
   /** The doc's OWN answer, or undefined when it has never given one — the
@@ -814,7 +829,11 @@ export class DocumentService {
    * to `sync` (an empty holding the version exchange fills); a tombstone
    * removes; a name or intent the library changed is taken. The library is
    * the truth for existence, names and intent — the registry is this device's
-   * derived cache plus the content columns only it can know. */
+   * derived cache plus the content columns only it can know.
+   *
+   * A row REBUILT from its folder knows neither its name nor whether it may
+   * travel, so it never speaks to the library: it takes the library's whole
+   * word when there is one, and otherwise waits. */
   reconcileLibrary(): Promise<void> {
     const run = this.catalogChain.catch(() => {}).then(() => this.reconcileLibraryNow());
     this.catalogChain = run;
@@ -829,6 +848,7 @@ export class DocumentService {
     for (const entry of [...this.registry.values()]) {
       if (known.has(entry.docId) || entry.deletedAt !== undefined || entry.system === true)
         continue;
+      if (isRebuilt(entry)) continue;
       await this.toLibrary("seed", (lib) =>
         lib.upsert(
           {
@@ -846,7 +866,7 @@ export class DocumentService {
       );
     }
     const change: CatalogChange = { adopted: [], removed: [] };
-    let dirty = false;
+    const edits: Array<(rows: Rows) => void> = [];
     const behind: string[] = [];
     for (const row of known.values()) {
       const local = this.registry.get(row.docId);
@@ -863,28 +883,10 @@ export class DocumentService {
         this.behindNotified.set(row.docId, row.baseEpoch);
         behind.push(row.docId);
       }
-      if (row.tombstone !== undefined) {
-        if (local !== undefined && local.deletedAt === undefined) {
-          this.registry.set(row.docId, { ...local, deletedAt: row.tombstone });
-          this.host.delete(row.docId);
-          change.removed.push(row.docId);
-          dirty = true;
-        }
-        continue;
-      }
       if (local === undefined) {
+        if (row.tombstone !== undefined) continue;
         if (this.libraryIntent(row) !== "sync") continue; // lives elsewhere: listed, not held
-        try {
-          await mkdir(join(this.docsDir, row.docId), { recursive: true });
-        } catch (err) {
-          this.logger
-            .child({ docId: row.docId })
-            .warn("fieldd.docs.adopt_failed", "A library canvas could not be held here", {
-              error: errMsg(err),
-            });
-          continue;
-        }
-        this.registry.set(row.docId, {
+        const adopted: DocRegistryEntry = {
           docId: row.docId,
           name: row.name,
           updatedAt: row.createdAt,
@@ -893,34 +895,41 @@ export class DocumentService {
           sizeBytes: 0,
           createdAt: row.createdAt,
           ...(row.syncIntent !== undefined ? { syncIntent: row.syncIntent } : {}),
-        });
+        };
+        edits.push((rows) => rows.set(row.docId, adopted));
         change.adopted.push(row.docId);
-        dirty = true;
         continue;
       }
-      if (local.deletedAt !== undefined) continue;
-      const name = row.name !== local.name ? row.name : local.name;
-      const syncIntent = row.syncIntent ?? local.syncIntent;
-      if (name !== local.name || syncIntent !== local.syncIntent) {
-        this.registry.set(row.docId, {
-          ...local,
-          name,
-          ...(syncIntent !== undefined ? { syncIntent } : {}),
-        });
-        dirty = true;
-      }
+      const next = heardFromLibrary(local, row);
+      if (
+        next.name === local.name &&
+        next.syncIntent === local.syncIntent &&
+        next.deletedAt === local.deletedAt &&
+        !isRebuilt(local)
+      )
+        continue;
+      // Heard again as the change lands: a rename of this desktop's own may have reached the library meanwhile.
+      edits.push(
+        changeRow(row.docId, (held) => heardFromLibrary(held, library.get(row.docId) ?? row)),
+      );
+      if (next.deletedAt !== undefined) change.removed.push(row.docId);
     }
     for (const docId of behind) this.emitEpoch(docId, "behind");
-    if (!dirty) return;
+    if (edits.length === 0) return;
     try {
-      await this.persistRegistry();
+      await this.changeCatalog("library reconcile", (rows) => {
+        for (const edit of edits) edit(rows);
+      });
     } catch (err) {
+      // Nothing was taken, in memory or on disk: the library still says it at the next reconcile.
       this.logger.error(
         "fieldd.docs.library_reconcile_persist_failed",
         "The library-derived registry could not be persisted",
         err,
       );
+      return;
     }
+    for (const docId of change.removed) this.host.delete(docId);
     for (const fn of this.catalogListeners) {
       try {
         fn(change);
@@ -1012,10 +1021,11 @@ export class DocumentService {
       throw new RpcCallError("PRECONDITION_FAILED", "another writer holds the doc lane", false, {
         docId,
       });
+    const hasDoc = this.hasStoredDoc(docId);
     this.sweepTickets();
     const ticket = randomBytes(24).toString("base64url"); // 192-bit, one-shot
     this.tickets.set(ticket, { docId, expiresAt: this.now() + this.ticketTtlMs });
-    return { docId, ticket, hasDoc: this.hasStoredDoc(docId) };
+    return { docId, ticket, hasDoc };
   }
 
   /** Authoritative single-writer gate: a ticket is consumed on the first redeem
@@ -1057,60 +1067,20 @@ export class DocumentService {
   // ---- payload ----
 
   async readDocMeta(docId: string): Promise<DocMeta | null> {
-    try {
-      const current = await this.readCurrent(docId);
-      if (current !== null) return currentMeta(current);
-      const legacy = this.snapshotPath(docId);
-      if (!existsSync(legacy)) return null;
-      const info = await stat(legacy);
-      return { ...this.readMeta(docId, info.size), journalEntries: 0 };
-    } catch (err) {
-      if (err instanceof RpcCallError) throw err;
-      throw this.storageError("inspect", err);
-    }
+    const current = await this.readCurrent(docId);
+    return current === null ? null : currentMeta(current);
   }
 
   async readDoc(
     docId: string,
   ): Promise<{ bytes: Uint8Array; updates: Uint8Array[]; meta: DocMeta } | null> {
-    try {
-      const current = await this.readCurrent(docId);
-      if (current !== null) {
-        const bytes = await readFile(join(this.revisionsDir(docId), current.file));
-        if (bytes.byteLength !== current.byteLength) {
-          throw new RpcCallError(
-            "INTERNAL",
-            `revision ${current.revisionId} length ${bytes.byteLength} does not match manifest ${current.byteLength}`,
-            false,
-          );
-        }
-        const updates = await Promise.all(
-          current.updates.map(async (update) => {
-            const updateBytes = await readFile(join(this.revisionsDir(docId), update.file));
-            if (updateBytes.byteLength !== update.byteLength) {
-              throw new RpcCallError(
-                "INTERNAL",
-                `journal revision ${update.revisionId} length ${updateBytes.byteLength} does not match manifest ${update.byteLength}`,
-                false,
-              );
-            }
-            return new Uint8Array(updateBytes);
-          }),
-        );
-        return { bytes, updates, meta: currentMeta(current) };
-      }
-      const legacy = this.snapshotPath(docId);
-      if (!existsSync(legacy)) return null;
-      const bytes = await readFile(legacy);
-      return {
-        bytes,
-        updates: [],
-        meta: { ...this.readMeta(docId, bytes.byteLength), journalEntries: 0 },
-      };
-    } catch (err) {
-      if (err instanceof RpcCallError) throw err;
-      throw this.storageError("read", err);
-    }
+    const current = await this.readCurrent(docId);
+    if (current === null) return null;
+    const bytes = await this.readRevision(docId, current);
+    const updates = await Promise.all(
+      current.updates.map((update) => this.readRevision(docId, update)),
+    );
+    return { bytes, updates, meta: currentMeta(current) };
   }
 
   /** Validates then persists atomically, then updates the registry. Any validation
@@ -1128,6 +1098,7 @@ export class DocumentService {
    * writes, a peer's merges, and (DS-5) the host reads that must see disk and
    * host agree. Nothing on it may call back into `serialize` for the same doc. */
   private serialize<T>(docId: string, op: () => Promise<T>): Promise<T> {
+    if (this.stopping !== null) return Promise.reject(stoppingError());
     const prior = this.writes.get(docId) ?? Promise.resolve();
     const run = prior.catch(() => {}).then(op);
     const tail = run.then(
@@ -1145,9 +1116,12 @@ export class DocumentService {
     bytes: Uint8Array,
     putMeta: LanePutMeta,
     origin: "local" | "peer",
+    /** A bootstrap's lineage (DS-5d): the epoch of the base it was handed. */
+    bootstrapEpoch?: number,
   ): Promise<DocMeta> {
     const entry = this.registry.get(docId);
     if (!entry) throw new RpcCallError("NOT_FOUND", `no such doc: ${docId}`, false);
+    const baseEpoch = bootstrapEpoch ?? entry.baseEpoch;
     if (bytes.byteLength !== putMeta.byteLength)
       throw new RpcCallError(
         "PRECONDITION_FAILED",
@@ -1166,6 +1140,9 @@ export class DocumentService {
     if (!hasIce1Magic(bytes))
       throw new RpcCallError("PRECONDITION_FAILED", "payload is not an ICE1 envelope", false);
 
+    // Read before the host takes anything in: from the import to the commit nothing may fail that does not drop the
+    // host, or an edit only memory holds would read as held, and its retry be answered without being written.
+    const previous = await this.readableCurrent(docId);
     // DS-5 — into the host first, so the journal this checkpoint replaces can
     // be replaced without loss: what the host holds beyond the checkpoint (a
     // peer's edits the window never saw) becomes the new journal's one record.
@@ -1197,71 +1174,28 @@ export class DocumentService {
       engineSchema: putMeta.engineSchema,
       savedAt: putMeta.savedAt,
       byteLength: stored.byteLength,
-      baseEpoch: entry.baseEpoch,
+      baseEpoch,
       updates: residual === null ? [] : [residual],
     };
-    const dir = join(this.docsDir, docId);
-    const revisions = this.revisionsDir(docId);
-    let previous: CurrentRevision | null = null;
-    try {
-      previous = await this.readCurrent(docId);
-    } catch {
-      // A successful new commit repairs a corrupt pointer. Unknown orphan
-      // revisions are retained for later maintenance rather than guessed at.
-    }
-    try {
-      await mkdir(revisions, { recursive: true });
-      if (residual !== null && folded?.residual != null) {
-        await atomicWrite(revisions, residual.file, folded.residual);
-      }
-      await atomicWrite(revisions, meta.file, stored);
-      // `current.json` is the sole commit point. Until this rename lands the
-      // previous complete revision remains authoritative.
-      await atomicWrite(dir, "current.json", `${JSON.stringify(meta, null, 2)}\n`);
-    } catch (err) {
-      // The host already took the checkpoint in; disk did not. Rebuild the host
-      // from disk on next use rather than let the two disagree.
-      this.host.delete(docId);
-      throw this.storageError("write", err);
-    }
-
-    this.commitRegistryColumns(docId, entry, {
-      updatedAt: meta.committedAt,
-      engineSchema: putMeta.engineSchema,
-      sizeBytes: storedSize(meta),
-    });
-    try {
-      await this.persistRegistry();
-    } catch (err) {
-      // The revision is already committed. Boot reconciliation repairs the
-      // derived registry; report failure now so the writer retries its ACK.
-      throw this.storageError("registry refresh", err);
-    }
-    if (previous !== null) {
-      const obsolete = [previous.file, ...previous.updates.map((update) => update.file)];
-      for (const file of obsolete) {
-        if (file === meta.file) continue;
-        void rm(join(revisions, file), { force: true }).catch((error) => {
-          this.logger
-            .child({ docId })
-            .warn(
-              "fieldd.docs.revision_cleanup_failed",
-              "An obsolete document revision could not be removed",
-              { error },
-            );
-        });
-      }
-    }
-    // Legacy files are no longer authoritative after current.json commits.
-    void rm(this.snapshotPath(docId), { force: true }).catch(() => {});
-    void rm(join(dir, "meta.json"), { force: true }).catch(() => {});
+    // A whole save repairs a damaged pointer. What it cannot name it does not remove: revisions nobody could read stay
+    // for a person, or a later build, to look at.
+    const unreplayed = this.unreplayed.has(docId);
+    await this.commitRevision("write", docId, meta, [
+      ...(residual !== null && folded?.residual != null
+        ? ([[residual.file, folded.residual]] as const)
+        : []),
+      [meta.file, stored],
+    ]);
+    this.unreplayed.delete(docId);
+    await this.refreshCatalog();
+    if (previous !== null && !unreplayed) this.removeReplaced(docId, previous, meta);
     this.announce({
       docId,
       origin,
       kind: "checkpoint",
       payload: stored,
       meta: currentMeta(meta),
-      baseEpoch: entry.baseEpoch,
+      baseEpoch,
       ...(folded?.delta !== undefined ? { delta: folded.delta } : {}),
     });
     // DS-5d — a window's checkpoint proves it holds the whole of it.
@@ -1367,15 +1301,18 @@ export class DocumentService {
       return cached;
     }
     if (this.opaque.has(docId)) return null;
-    const revisions = this.revisionsDir(docId);
+    // A read the disk refused throws from here. Answering "no host" for it told the next whole save that nothing was
+    // held, and the save replaced a journal that still had a peer's records in it.
     let current: CurrentRevision | null;
     let checkpoint: Uint8Array;
     try {
       current = await this.readCurrent(docId);
       if (current === null) return null;
-      checkpoint = new Uint8Array(await readFile(join(revisions, current.file)));
-    } catch {
-      return null; // unreadable at-rest bytes: the next whole write repairs them
+      checkpoint = await this.readRevision(docId, current);
+    } catch (error) {
+      if (refusedByStorage(error)) throw error;
+      this.unreplayed.add(docId); // damaged, not refused: the next whole write repairs it
+      return null;
     }
     const lifted = liftIce1(checkpoint);
     // DS-5d — a shallow payload too: a compacted base, or the checkpoint of a
@@ -1389,9 +1326,11 @@ export class DocumentService {
     try {
       hosted.import(lifted.payload);
       for (const update of current.updates) {
-        hosted.import(new Uint8Array(await readFile(join(revisions, update.file))));
+        hosted.import(await this.readRevision(docId, update));
       }
     } catch (error) {
+      if (refusedByStorage(error)) throw error;
+      this.unreplayed.add(docId);
       this.logger
         .child({ docId })
         .warn(
@@ -1444,16 +1383,8 @@ export class DocumentService {
       if (last?.revisionId !== putMeta.revisionId || last.byteLength !== bytes.byteLength) {
         throw new RpcCallError("PRECONDITION_FAILED", "revision id was reused", false);
       }
-      this.commitRegistryColumns(docId, entry, {
-        updatedAt: current.committedAt,
-        engineSchema: current.engineSchema,
-        sizeBytes: storedSize(current),
-      });
-      try {
-        await this.persistRegistry();
-      } catch (err) {
-        throw this.storageError("registry refresh", err);
-      }
+      this.followPointer(docId, current);
+      await this.refreshCatalog();
       return currentMeta(current);
     }
     // A stale head is NOT an error here (see LanePutMeta.baseRevisionId): with
@@ -1547,29 +1478,8 @@ export class DocumentService {
       savedAt: stamp.savedAt,
       updates: [...current.updates, update],
     };
-    const dir = join(this.docsDir, docId);
-    const revisions = this.revisionsDir(docId);
-    try {
-      await atomicWrite(revisions, update.file, bytes);
-      await atomicWrite(dir, "current.json", `${JSON.stringify(next, null, 2)}\n`);
-    } catch (err) {
-      // A host that already merged these bytes is now ahead of disk: rebuild
-      // it from disk on next use (a peer's lost record comes back on the next
-      // version exchange; a window's comes back as its retry).
-      this.host.delete(docId);
-      throw this.storageError("append", err);
-    }
-
-    this.commitRegistryColumns(docId, entry, {
-      updatedAt: committedAt,
-      engineSchema: stamp.engineSchema,
-      sizeBytes: storedSize(next),
-    });
-    try {
-      await this.persistRegistry();
-    } catch (err) {
-      throw this.storageError("registry refresh", err);
-    }
+    await this.commitRevision("append", docId, next, [[update.file, bytes]]);
+    await this.refreshCatalog();
     const committed = currentMeta(next);
     this.announce({
       docId,
@@ -1637,14 +1547,12 @@ export class DocumentService {
     if (this.systemIds.has(docId)) return null;
     const entry = this.registry.get(docId);
     if (entry === undefined) return null;
-    const current = await this.readCurrent(docId).catch(() => null);
+    // A pointer the disk refused is no "nothing held here": a peer would answer that with everything it has.
+    const current = await this.readableCurrent(docId);
     if (current === null) {
       return { baseEpoch: entry.baseEpoch, hasCheckpoint: false, records: [] };
     }
-    const records: string[] = [];
-    for (const update of current.updates) {
-      records.push(await this.contentIdFor(docId, update.file, update.contentId));
-    }
+    const records = current.updates.map((update) => update.contentId);
     return { baseEpoch: entry.baseEpoch, hasCheckpoint: true, records };
   }
 
@@ -1676,9 +1584,8 @@ export class DocumentService {
     const current = await this.readCurrent(docId);
     const updates: Uint8Array[] = [];
     for (const [index, update] of (current?.updates ?? []).entries()) {
-      const contentId = await this.contentIdFor(docId, update.file, update.contentId);
       const bytes = stored.updates[index];
-      if (bytes !== undefined && !held.has(contentId)) updates.push(bytes);
+      if (bytes !== undefined && !held.has(update.contentId)) updates.push(bytes);
     }
     return {
       meta: {
@@ -1689,18 +1596,6 @@ export class DocumentService {
       checkpoint: theirs.hasCheckpoint ? null : stored.bytes,
       updates,
     };
-  }
-
-  private async contentIdFor(docId: string, file: string, known?: string): Promise<string> {
-    if (known !== undefined) return known;
-    const cached = this.contentIds.get(file);
-    if (cached !== undefined) return cached;
-    // A revision written before C6-3h. Read it once, remember it — a manifest
-    // rewrite on a READ path would be a worse trade than a small cache.
-    const bytes = await readFile(join(this.revisionsDir(docId), file));
-    const contentId = contentIdOf(bytes);
-    this.contentIds.set(file, contentId);
-    return contentId;
   }
 
   /** What became of a peer's record. Declining is a normal outcome, not a
@@ -1793,9 +1688,6 @@ export class DocumentService {
         if (record.meta.baseEpoch < entry.baseEpoch) {
           return { applied: false, reason: "epoch-mismatch" };
         }
-        if (record.meta.baseEpoch > entry.baseEpoch) {
-          this.registry.set(docId, { ...entry, baseEpoch: record.meta.baseEpoch });
-        }
         const meta = await this.writeDocNow(
           docId,
           record.payload,
@@ -1807,6 +1699,7 @@ export class DocumentService {
             byteLength: record.payload.byteLength,
           },
           "peer",
+          record.meta.baseEpoch,
         );
         this.peerMerged(docId);
         return { applied: true, meta };
@@ -1863,10 +1756,8 @@ export class DocumentService {
     // journal grows forever; content identity is what makes the whole protocol
     // idempotent, and idempotence is what makes redelivery free.
     const incoming = contentIdOf(record.payload);
-    for (const update of current.updates) {
-      if ((await this.contentIdFor(docId, update.file, update.contentId)) === incoming) {
-        return { applied: false, reason: "already-held" };
-      }
+    if (current.updates.some((update) => update.contentId === incoming)) {
+      return { applied: false, reason: "already-held" };
     }
 
     // RE-FRAMED, never appended verbatim: the peer's revision ids belong to the
@@ -1901,6 +1792,12 @@ export class DocumentService {
     bytes: Uint8Array,
     stamp: { engineSchema: number | null; savedAt: number },
   ): Promise<RemoteRecordOutcome> {
+    // before the import, as in `writeDocNow`
+    const current = await this.readCurrent(entry.docId);
+    if (current === null) {
+      this.host.delete(entry.docId);
+      return { applied: false, reason: "would-clobber" };
+    }
     let imported: HostImport;
     try {
       imported = hosted.import(bytes);
@@ -1910,11 +1807,6 @@ export class DocumentService {
     }
     if (!imported.changed) {
       return { applied: false, reason: imported.pending ? "pending" : "already-held" };
-    }
-    const current = await this.readCurrent(entry.docId);
-    if (current === null) {
-      this.host.delete(entry.docId);
-      return { applied: false, reason: "would-clobber" };
     }
     const meta = await this.appendNow(
       entry,
@@ -1994,7 +1886,7 @@ export class DocumentService {
    * keeps the canvas WANTED: the next append past the threshold and the close
    * of the window that held it both ask again. */
   private requestCompaction(docId: string): void {
-    if (!this.compaction.on) return;
+    if (!this.compaction.on || this.stopping !== null) return;
     this.wantsCompaction.add(docId);
     if (this.compacting.has(docId) || this.writers.has(docId)) return;
     this.compacting.add(docId);
@@ -2041,16 +1933,17 @@ export class DocumentService {
     // A window holds the canvas: it appends against the epoch it read, and
     // the base it read is the one a compaction would replace under it.
     if (this.writers.has(docId)) return { compacted: false, reason: "window-open" };
-    const hosted = await this.hostedNow(docId);
-    if (hosted === null) return { compacted: false, reason: "opaque" };
-    // Ops pending their base are the one thing a host holds that disk does not.
-    if (hosted.hasPending()) return { compacted: false, reason: "pending" };
+    let hosted: HostedDoc | null;
     let current: CurrentRevision | null;
     let checkpoint: Uint8Array;
     try {
+      hosted = await this.hostedNow(docId);
+      if (hosted === null) return { compacted: false, reason: "opaque" };
+      // Ops pending their base are the one thing a host holds that disk does not.
+      if (hosted.hasPending()) return { compacted: false, reason: "pending" };
       current = await this.readCurrent(docId);
       if (current === null) return { compacted: false, reason: "opaque" };
-      checkpoint = new Uint8Array(await readFile(join(this.revisionsDir(docId), current.file)));
+      checkpoint = await this.readRevision(docId, current);
     } catch (error) {
       this.logger.child({ docId }).warn("fieldd.docs.compaction_unreadable", "No base to compact", {
         error: String(error),
@@ -2109,14 +2002,9 @@ export class DocumentService {
       baseEpoch,
       updates: [],
     };
-    const dir = join(this.docsDir, docId);
-    const revisions = this.revisionsDir(docId);
     try {
-      await atomicWrite(revisions, next.file, envelope);
-      // `current.json` is the commit point: until it lands, the old base stands.
-      await atomicWrite(dir, "current.json", `${JSON.stringify(next, null, 2)}\n`);
+      await this.commitRevision("compact", docId, next, [[next.file, envelope]]);
     } catch (error) {
-      void rm(join(revisions, next.file), { force: true }).catch(() => {});
       this.logger
         .child({ docId })
         .error("fieldd.docs.compaction_write_failed", "A compacted base was not written", error);
@@ -2125,25 +2013,8 @@ export class DocumentService {
     // From here the trimmed base IS the canvas — on disk and in the host.
     this.host.set(new HostedDoc(docId, trimmed.doc));
     this.touch(docId);
-    this.registry.set(docId, {
-      ...(this.registry.get(docId) ?? entry),
-      baseEpoch,
-      sizeBytes: storedSize(next),
-    });
-    try {
-      await this.persistRegistry();
-    } catch (error) {
-      // The revision is committed; boot reconciliation takes the epoch from it.
-      this.logger.error(
-        "fieldd.docs.compaction_registry_failed",
-        "The registry did not record a compaction; the stored revision did",
-        error,
-      );
-    }
-    for (const file of [current.file, ...current.updates.map((update) => update.file)]) {
-      if (file === next.file) continue;
-      void rm(join(revisions, file), { force: true }).catch(() => {});
-    }
+    await this.refreshCatalog();
+    this.removeReplaced(docId, current, next);
     // The library carries the epoch to every desktop. Never backwards: a
     // desktop that compacted further first already wrote a higher one.
     await this.toLibrary("compact", async (library) => {
@@ -2241,25 +2112,15 @@ export class DocumentService {
       baseEpoch,
       updates: carried === null ? [] : [carried],
     };
-    let previous: CurrentRevision | null = null;
-    try {
-      previous = await this.readCurrent(docId);
-    } catch {
-      // the new commit repairs a corrupt pointer
-    }
-    const dir = join(this.docsDir, docId);
-    const revisions = this.revisionsDir(docId);
-    try {
-      await mkdir(revisions, { recursive: true });
-      if (carried !== null && rebased.residual !== null) {
-        await atomicWrite(revisions, carried.file, rebased.residual);
-      }
-      await atomicWrite(revisions, next.file, record.payload);
-      // `current.json` is the commit point: until it lands, the old copy stands.
-      await atomicWrite(dir, "current.json", `${JSON.stringify(next, null, 2)}\n`);
-    } catch (err) {
-      throw this.storageError("re-bootstrap", err);
-    }
+    const previous = await this.readableCurrent(docId);
+    const unreplayed = this.unreplayed.has(docId);
+    await this.commitRevision("re-bootstrap", docId, next, [
+      ...(carried !== null && rebased.residual !== null
+        ? ([[carried.file, rebased.residual]] as const)
+        : []),
+      [next.file, record.payload],
+    ]);
+    this.unreplayed.delete(docId);
     this.host.set(new HostedDoc(docId, rebased.doc));
     this.opaque.delete(docId);
     this.touch(docId);
@@ -2267,28 +2128,8 @@ export class DocumentService {
     this.rebootstrapDeferred.delete(docId);
     // A window that stayed open sits on the new base now (its floor covers the root).
     if (this.writers.has(docId)) this.servedEpoch.set(docId, baseEpoch);
-    this.commitRegistryColumns(docId, entry, {
-      updatedAt: committedAt,
-      engineSchema: record.meta.engineSchema,
-      sizeBytes: storedSize(next),
-    });
-    this.registry.set(docId, { ...(this.registry.get(docId) ?? entry), baseEpoch });
-    try {
-      await this.persistRegistry();
-    } catch (err) {
-      // The revision is committed; boot reconciliation takes the epoch from it.
-      this.logger.error(
-        "fieldd.docs.rebootstrap_registry_failed",
-        "The registry did not record a re-bootstrap; the stored revision did",
-        err,
-      );
-    }
-    if (previous !== null) {
-      for (const file of [previous.file, ...previous.updates.map((update) => update.file)]) {
-        if (file === next.file || file === carried?.file) continue;
-        void rm(join(revisions, file), { force: true }).catch(() => {});
-      }
-    }
+    await this.refreshCatalog();
+    if (previous !== null && !unreplayed) this.removeReplaced(docId, previous, next);
     if (rebased.lostOps > 0) {
       this.logger
         .child({ docId })
@@ -2470,9 +2311,7 @@ export class DocumentService {
       // and the records since, and re-bootstraps from them.
       const s4 = theirs.baseEpoch < entry.baseEpoch;
       if (!theirs.hasCheckpoint || s4) {
-        const checkpoint = new Uint8Array(
-          await readFile(join(this.revisionsDir(docId), current.file)),
-        );
+        const checkpoint = await this.readRevision(docId, current);
         const lifted = liftIce1(checkpoint);
         const base = lifted.ok ? snapshotVersion(lifted.payload) : null;
         if (base === null) return null;
@@ -2528,61 +2367,204 @@ export class DocumentService {
     return { state: this.storageOk ? "ready" : "failed", docCount: this.registry.size };
   }
 
-  dispose(): void {
-    // writes are per-call and already durable; only in-memory admission state to drop
+  /** Waits for every write already asked for, the last refresh of the list included, and takes no new one. It NEVER
+   * throws: a write the disk refused has told whoever asked for it, and one failed step of fieldd's stop would leave the
+   * vault's writer record signed. */
+  dispose(): Promise<void> {
+    this.stopping ??= this.drain();
+    return this.stopping;
+  }
+
+  private async drain(): Promise<void> {
     this.tickets.clear();
     this.writers.clear();
     if (this.sweepTimer !== null) clearInterval(this.sweepTimer);
     this.sweepTimer = null;
+    this.detachLibrary?.();
+    // Each tail swallows its own failure. A board's chain takes nothing new from here (`serialize`).
+    await Promise.all([...this.writes.values(), this.catalogChain.catch(() => {})]);
+    await this.catalogWrites;
+    if (this.catalogBehind) await this.refreshCatalog();
+    while (this.loose.size > 0) await Promise.all([...this.loose]);
   }
 
   // ---- internals ----
 
-  private snapshotPath(docId: string): string {
-    return join(this.docsDir, docId, "snapshot.ice1");
+  private boardDir(docId: string): string {
+    return join(this.docsDir, docId);
   }
 
-  private revisionsDir(docId: string): string {
-    return join(this.docsDir, docId, "revisions");
+  private pointerPath(docId: string): string {
+    return join(this.boardDir(docId), BOARD_POINTER);
   }
 
-  private currentPath(docId: string): string {
-    return join(this.docsDir, docId, "current.json");
-  }
-
+  /** Was this canvas ever saved here? THROWS when the disk cannot say. */
   private hasStoredDoc(docId: string): boolean {
-    return existsSync(this.currentPath(docId)) || existsSync(this.snapshotPath(docId));
-  }
-
-  private async readCurrent(docId: string): Promise<CurrentRevision | null> {
-    const path = this.currentPath(docId);
-    if (!existsSync(path)) return null;
-    return parseCurrentRevision(JSON.parse(await readFile(path, "utf8")), docId);
-  }
-
-  private readMeta(docId: string, byteLength: number): DocMeta {
-    const metaPath = join(this.docsDir, docId, "meta.json");
-    if (existsSync(metaPath)) {
-      try {
-        const parsed = DocMeta.safeParse(JSON.parse(readFileSync(metaPath, "utf8")));
-        if (parsed.success) return parsed.data;
-      } catch {
-        /* fall through to the synthesized sidecar below */
-      }
-      this.logger
-        .child({ docId })
-        .warn(
-          "fieldd.docs.metadata_unreadable",
-          "Document metadata was unreadable; registry metadata was used",
-        );
+    try {
+      this.home.check();
+      if (statSync(this.pointerPath(docId), { throwIfNoEntry: false }) !== undefined) return true;
+      this.home.check(); // an absence counts only in a home that is still there
+      return false;
+    } catch (error) {
+      throw this.storageError("read", error);
     }
-    const entry = this.registry.get(docId);
-    return {
-      engineSchema: entry?.engineSchema ?? null,
-      savedAt: entry?.updatedAt ?? this.now(),
-      byteLength,
-      baseEpoch: entry?.baseEpoch ?? 0,
-    };
+  }
+
+  /** The pointer, or null for a canvas never saved. THROWS the storage's refusal, and INTERNAL for a damaged one. */
+  private async readCurrent(docId: string): Promise<CurrentRevision | null> {
+    let bytes: Buffer;
+    try {
+      this.home.check();
+      try {
+        bytes = await readFile(this.pointerPath(docId));
+      } catch (error) {
+        if (!isAbsent(error)) throw error;
+        this.home.check();
+        return null;
+      }
+    } catch (error) {
+      throw this.storageError("read", error);
+    }
+    try {
+      return parseCurrentRevision(bytes.toString("utf8"), docId);
+    } catch (error) {
+      throw new RpcCallError("INTERNAL", errMsg(error), false);
+    }
+  }
+
+  /** The pointer as a save reads the one it replaces: a damaged one names nothing. */
+  private async readableCurrent(docId: string): Promise<CurrentRevision | null> {
+    try {
+      return await this.readCurrent(docId);
+    } catch (error) {
+      if (refusedByStorage(error)) throw error;
+      return null;
+    }
+  }
+
+  /** A file its pointer names. One that is missing or short is DAMAGE, said as such: no retry brings it back. */
+  private async readRevision(
+    docId: string,
+    named: { file: string; byteLength: number },
+  ): Promise<Uint8Array> {
+    let bytes: Uint8Array | null = null;
+    try {
+      this.home.check();
+      try {
+        bytes = new Uint8Array(
+          await readFile(join(this.boardDir(docId), BOARD_REVISIONS, named.file)),
+        );
+      } catch (error) {
+        if (!isAbsent(error)) throw error;
+        this.home.check();
+      }
+    } catch (error) {
+      throw this.storageError("read", error);
+    }
+    if (bytes?.byteLength !== named.byteLength) {
+      throw new RpcCallError(
+        "INTERNAL",
+        bytes === null
+          ? `revision ${named.file} is missing`
+          : `revision ${named.file} length ${bytes.byteLength} does not match manifest ${named.byteLength}`,
+        false,
+      );
+    }
+    return bytes;
+  }
+
+  /** THE COMMIT, the one every save goes through: the files a pointer will name, then the pointer, which is the sole
+   * commit point. A kill before its rename leaves the previous revision whole and some files nobody names; a kill after
+   * it leaves this one whole and the list's columns behind, which the next start takes from the pointer.
+   *
+   * On a failure the disk may hold EITHER revision (the rename can land and the flush after it fail), so nothing is
+   * removed, the host is dropped to be rebuilt from whichever is there, and the row follows it. The caller refreshes the
+   * list once its host is the revision committed here. */
+  private async commitRevision(
+    op: string,
+    docId: string,
+    next: CurrentRevision,
+    files: ReadonlyArray<readonly [name: string, bytes: Uint8Array]>,
+  ): Promise<void> {
+    const dir = this.boardDir(docId);
+    const revisions = join(dir, BOARD_REVISIONS);
+    try {
+      // A whole board may be the first thing in its folder. An edit extends one that is there.
+      if (files.some(([name]) => name === next.file)) {
+        this.home.mkdir(dir);
+        this.home.mkdir(revisions);
+      }
+      for (const [name, bytes] of files) await this.putFile(revisions, name, bytes);
+      await this.putFile(dir, BOARD_POINTER, `${JSON.stringify(next, null, 2)}\n`);
+    } catch (error) {
+      const refused = this.storageError(op, error);
+      this.host.delete(docId);
+      const landed = await this.readableCurrent(docId).catch(() => null);
+      if (landed !== null) this.followPointer(docId, landed);
+      throw refused;
+    }
+    this.followPointer(docId, next);
+  }
+
+  /** Files a newer pointer no longer names. No save waits for it; the stop does. */
+  private removeReplaced(docId: string, old: CurrentRevision, next: CurrentRevision): void {
+    const kept = new Set(filesOf(next));
+    const replaced = filesOf(old).filter((file) => !kept.has(file));
+    this.later(
+      "revision cleanup",
+      (async () => {
+        for (const file of replaced) {
+          this.home.check();
+          await rm(join(this.boardDir(docId), BOARD_REVISIONS, file), { force: true });
+        }
+      })(),
+    );
+  }
+
+  private later(what: string, work: Promise<void>): void {
+    const settled: Promise<void> = work
+      .catch((error: unknown) => {
+        this.logger.warn("fieldd.docs.cleanup_failed", "Files no document names were not removed", {
+          what,
+          error: String(error),
+        });
+      })
+      .finally(() => this.loose.delete(settled));
+    this.loose.add(settled);
+  }
+
+  /** What a killed process was still writing, under the names this service gives such files and no other. Each board's
+   * two folders and the list's own, in the background: nothing reads these files, so no start waits for them. */
+  private async sweepArriving(): Promise<void> {
+    const list = basename(this.home.catalog);
+    await this.sweepFolder(
+      dirname(this.home.catalog),
+      (name) => name === list || isDamagedCopy(name, list),
+    );
+    for (const docId of await readdir(this.docsDir)) {
+      if (this.stopping !== null) return;
+      if (!isDocId(docId)) continue;
+      const dir = this.boardDir(docId);
+      await this.sweepFolder(dir, (name) => name === BOARD_POINTER);
+      await this.sweepFolder(join(dir, BOARD_REVISIONS), isRevisionFile);
+    }
+  }
+
+  private async sweepFolder(dir: string, ours: (name: string) => boolean): Promise<void> {
+    let names: string[];
+    try {
+      names = await readdir(dir);
+    } catch (error) {
+      if (isAbsent(error)) return;
+      throw error;
+    }
+    for (const name of names) {
+      const target = arrivingFor(name);
+      const path = join(dir, name);
+      if (target === null || !ours(target) || this.arriving.has(path)) continue;
+      this.home.check();
+      await rm(path, { force: true });
+    }
   }
 
   private sweepTickets(): void {
@@ -2592,250 +2574,257 @@ export class DocumentService {
     }
   }
 
-  /** Write back the columns this commit owns, over the registry entry AS IT IS
+  /** Write back the columns the pointer decides, over the registry entry AS IT IS
    * NOW — not over the copy captured before the write's I/O.
    *
    * Found landing UA-6: a write is async, and a registry edit can land inside
    * that window. `doc.setSyncIntent` during a save spread the pre-save entry
    * back over itself on completion, so a doc told to stay home quietly went on
    * syncing. Rename had the same hole and had simply never been raced. The
-   * content-derived columns are still this write's to state (`reconcileRegistry`
-   * says current.json is authoritative for exactly these); everything else on
-   * the entry belongs to whoever touched it last. */
-  private commitRegistryColumns(
-    docId: string,
-    captured: DocRegistryEntry,
-    columns: { updatedAt: number; engineSchema: number | null; sizeBytes: number },
-  ): void {
-    this.registry.set(docId, { ...(this.registry.get(docId) ?? captured), ...columns });
+   * content-derived columns are still this write's to state (the pointer is
+   * authoritative for exactly these); everything else on the entry belongs to
+   * whoever touched it last. Answers whether the row moved. */
+  private followPointer(docId: string, current: CurrentRevision): boolean {
+    const row = this.registry.get(docId);
+    const columns = pointerColumns(current);
+    if (
+      row === undefined ||
+      (row.updatedAt === columns.updatedAt &&
+        row.engineSchema === columns.engineSchema &&
+        row.sizeBytes === columns.sizeBytes &&
+        row.baseEpoch === columns.baseEpoch)
+    )
+      return false;
+    this.registry.set(docId, { ...row, ...columns });
+    return true;
   }
 
-  private async persistRegistry(): Promise<void> {
-    await atomicWrite(
-      this.registryDir,
-      this.registryFile,
-      `${JSON.stringify([...this.registry.values()], null, 2)}\n`,
+  // ---- the list on disk ----
+
+  /** A change only the LIST knows (a canvas made, named, kept home, deleted): on disk first, then in memory, so a
+   * refused one was never true for anybody. `edit` lands twice, on the rows as they are when the write runs and on the
+   * live ones after it, so it says only what it changes. */
+  private async changeCatalog(op: string, edit: (rows: Rows) => unknown): Promise<void> {
+    try {
+      await this.inCatalogOrder(async () => {
+        const rows = new Map(this.registry);
+        edit(rows);
+        await this.putCatalog(rows);
+        edit(this.registry);
+      });
+    } catch (error) {
+      throw this.storageError(op, error);
+    }
+  }
+
+  /** The columns the pointers decide, brought up to date on disk. The boards themselves are already there, so a refresh
+   * that fails is logged and tried again with the next write, and never makes a save that landed read as refused. */
+  private refreshCatalog(): Promise<void> {
+    this.catalogRefresh ??= this.inCatalogOrder(async () => {
+      this.catalogRefresh = null; // started: a later change asks again
+      await this.putCatalog(this.registry);
+    }).catch((error: unknown) => {
+      this.catalogBehind = true;
+      this.storageError("registry refresh", error);
+    });
+    return this.catalogRefresh;
+  }
+
+  private inCatalogOrder(write: () => Promise<void>): Promise<void> {
+    const run = this.catalogWrites.then(write);
+    this.catalogWrites = run.catch(() => {});
+    return run;
+  }
+
+  private async putCatalog(rows: Rows): Promise<void> {
+    const dir = dirname(this.home.catalog);
+    const name = basename(this.home.catalog);
+    if (this.damagedCatalog !== null) {
+      // The damaged list keeps its own name until a whole one takes it: a kill here finds it again.
+      await this.putFile(dir, damagedName(name, this.now()), this.damagedCatalog);
+      this.damagedCatalog = null;
+    }
+    await this.putFile(dir, name, `${JSON.stringify([...rows.values()], null, 2)}\n`);
+    this.catalogBehind = false;
+    this.storageOk = true;
+  }
+
+  /** Tolerant reader (design-00), of a list's CONTENT alone: a list that is not there is a first start, one that could
+   * not be read at all throws, and one that reads as damaged (whole, or one row of it) is kept aside while the boards
+   * say what they can (`restoreRows`). Passthrough keeps unknown fields on the rows that are valid. */
+  private loadRegistry(): void {
+    let raw: Buffer;
+    this.home.check();
+    try {
+      raw = readFileSync(this.home.catalog);
+    } catch (error) {
+      if (!isAbsent(error)) throw error;
+      this.home.check();
+      return;
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw.toString("utf8"));
+    } catch {
+      parsed = undefined;
+    }
+    const rows = Array.isArray(parsed) ? parsed : [];
+    let refused = Array.isArray(parsed) ? 0 : 1;
+    for (const item of rows) {
+      const entry = DocRegistryEntry.safeParse(item);
+      if (entry.success) this.registry.set(entry.data.docId, entry.data);
+      else refused += 1;
+    }
+    if (refused === 0) return;
+    this.damagedCatalog = raw;
+    this.logger.warn(
+      "fieldd.docs.registry_damaged",
+      "The document list was damaged; it is kept aside and rebuilt from the boards",
+      { kept: this.registry.size, refused },
     );
   }
 
-  /** `current.json` is authoritative for content-derived registry columns. */
-  private reconcileRegistry(): void {
+  /** The pointer is authoritative for content-derived registry columns, and for
+   * the epoch (DS-5d): a compaction commits it there first, so a crash before
+   * the registry write must not boot the canvas at the epoch it left. */
+  private reconcileRegistry(): boolean {
     let changed = false;
-    for (const [docId, entry] of this.registry) {
-      const path = this.currentPath(docId);
-      if (!existsSync(path)) continue;
-      try {
-        const current = parseCurrentRevision(JSON.parse(readFileSync(path, "utf8")), docId);
-        // DS-5d — the epoch too: a compaction commits it in `current.json`
-        // first, so a crash before the registry write must not boot the
-        // canvas at the epoch it left.
-        if (
-          entry.updatedAt !== current.committedAt ||
-          entry.engineSchema !== current.engineSchema ||
-          entry.sizeBytes !== storedSize(current) ||
-          entry.baseEpoch !== current.baseEpoch
-        ) {
-          this.registry.set(docId, {
-            ...entry,
-            updatedAt: current.committedAt,
-            engineSchema: current.engineSchema,
-            sizeBytes: storedSize(current),
-            baseEpoch: current.baseEpoch,
-          });
-          changed = true;
-        }
-      } catch (err) {
+    for (const docId of [...this.registry.keys()]) {
+      const current = this.pointerAtStart(docId);
+      if (current !== null && this.followPointer(docId, current)) changed = true;
+    }
+    return changed;
+  }
+
+  /** A board's folder that holds a board and has no row: the list that named it was damaged or lost. Rows are never
+   * taken out of the list, so nothing else leaves one. The pointer says when it was last saved, its size, its schema
+   * and its epoch. It cannot say the board's NAME, when it was made, whether it was DELETED, or whether it may leave
+   * this device; those the library says, when it loads and knows the board (`reconcileLibraryNow`). Until then the row
+   * is "Untitled" and stays home: an answer nobody can read any more is never taken as leave to travel. */
+  private restoreRows(): boolean {
+    let restored = 0;
+    this.home.check();
+    for (const docId of readdirSync(this.docsDir)) {
+      if (!isDocId(docId) || this.registry.has(docId)) continue;
+      const current = this.pointerAtStart(docId);
+      if (current === null) continue; // never saved, or not readable now (said there) and looked at again next time
+      this.registry.set(docId, {
+        docId,
+        name: "Untitled",
+        ...pointerColumns(current),
+        syncIntent: "local",
+        [REBUILT]: true,
+      });
+      restored += 1;
+    }
+    if (restored > 0) {
+      this.logger.warn(
+        "fieldd.docs.registry_rows_restored",
+        "Boards missing from the list were listed again",
+        {
+          restored,
+        },
+      );
+    }
+    return restored > 0;
+  }
+
+  /** One pointer, read while the service opens. A home that is gone ends the start; one board's unreadable pointer is
+   * that board's own trouble, said here and again at its open, and never the others'. */
+  private pointerAtStart(docId: string): CurrentRevision | null {
+    try {
+      return parseCurrentRevision(readFileSync(this.pointerPath(docId), "utf8"), docId);
+    } catch (error) {
+      this.home.check();
+      if (!isAbsent(error)) {
         this.logger
           .child({ docId })
           .error(
             "fieldd.docs.current_revision_unreadable",
             "The current document revision was unreadable",
-            err,
+            error,
           );
       }
+      return null;
     }
-    if (changed)
-      void this.persistRegistry().catch((err) => {
-        this.logger.error(
-          "fieldd.docs.reconcile_persist_failed",
-          "The reconciled document registry could not be persisted",
-          err,
-        );
-      });
   }
 
+  /** One file, whole or not at all: written beside under a name nothing reads, flushed, renamed, and its folder flushed.
+   * The home is asked before the first byte and again before the rename, so an unplugged vault's path never gains a
+   * file; and once more after, so a commit the caller is told of is on the drive that was opened. */
+  private async putFile(dir: string, name: string, data: Uint8Array | string): Promise<void> {
+    const tmp = join(dir, arrivingName(name, randomBytes(6).toString("hex")));
+    this.home.check();
+    this.arriving.add(tmp);
+    try {
+      const fd = await open(tmp, "wx", 0o600);
+      try {
+        await fd.writeFile(data);
+        await fd.sync();
+      } finally {
+        await fd.close();
+      }
+      this.home.check();
+      // `durableRename`, never a bare `rename`: the win32 retry it carries is not
+      // a nicety here. This is where the miss was FOUND — a real commit failure
+      // under full-suite load, `document storage append failed: EPERM ... rename
+      // current.json.tmp-… -> current.json`, which on a user's machine is a LOST
+      // DOCUMENT SAVE rather than a flaky test. Atomicity is untouched: each
+      // attempt is the same all-or-nothing rename (@vibefield/logging owns the
+      // budget and the reasoning).
+      await durableRename(tmp, join(dir, name));
+    } catch (error) {
+      await rm(tmp, { force: true }).catch(() => {});
+      throw error;
+    } finally {
+      this.arriving.delete(tmp);
+    }
+    // Directory fsync persists the rename. Windows cannot open a directory handle
+    // for fsync (EPERM); the atomic rename still holds, so skip it there — the
+    // same durability posture the audit store takes (audit/src/index.ts
+    // syncDirectory), with packaged-Windows durability proven by its own gate.
+    if (process.platform !== "win32") {
+      const folder = await open(dir, "r");
+      try {
+        await folder.sync();
+      } finally {
+        await folder.close();
+      }
+    }
+    this.home.check();
+  }
+
+  /** The disk's refusal, as every caller hears it. Logged when it begins, not at every retry. */
   private storageError(op: string, err: unknown): RpcCallError {
+    if (err instanceof RpcCallError) return err;
+    if (this.storageOk) {
+      this.logger.error(
+        "fieldd.docs.storage_refused",
+        "Document storage refused an operation",
+        err,
+        {
+          op,
+        },
+      );
+    }
     this.storageOk = false;
-    return new RpcCallError("INTERNAL", `document storage ${op} failed: ${errMsg(err)}`, true);
-  }
-
-  /** Tolerant reader (design-00): missing → empty; corrupt → moved aside, boot lives;
-   * per-entry safeParse drops the invalid, passthrough keeps unknown fields on the valid. */
-  private loadRegistry(): void {
-    if (!existsSync(this.registryPath)) return;
-    let raw: string;
-    try {
-      raw = readFileSync(this.registryPath, "utf8");
-    } catch (e) {
-      this.logger.error(
-        "fieldd.docs.registry_unreadable",
-        "The document registry was unreadable; an empty registry was started",
-        e,
-      );
-      return;
-    }
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      this.quarantineRegistry("corrupt JSON");
-      return;
-    }
-    if (!Array.isArray(parsed)) {
-      this.quarantineRegistry("registry is not an array");
-      return;
-    }
-    for (const item of parsed) {
-      const entry = DocRegistryEntry.safeParse(item);
-      if (entry.success) this.registry.set(entry.data.docId, entry.data);
-      else
-        this.logger.warn(
-          "fieldd.docs.registry_entry_rejected",
-          "An invalid document registry entry was rejected",
-          { issueCount: entry.error.issues.length },
-        );
-    }
-  }
-
-  private quarantineRegistry(why: string): void {
-    const aside = `${this.registryPath}.corrupt-${this.now()}`;
-    try {
-      durableRenameSync(this.registryPath, aside);
-      this.logger.warn(
-        "fieldd.docs.registry_quarantined",
-        "A corrupt document registry was quarantined",
-        { reason: why, quarantinePath: aside },
-      );
-    } catch (e) {
-      this.logger.error(
-        "fieldd.docs.registry_quarantine_failed",
-        "A corrupt document registry could not be quarantined",
-        e,
-        { reason: why },
-      );
-    }
+    return new RpcCallError("UNAVAILABLE", `document storage ${op} failed: ${errMsg(err)}`, true, {
+      service: "docs",
+      state: "storage",
+    });
   }
 }
 
-/** tmp-in-same-dir → fsync file → rename → fsync dir. No partial file is ever
- * observable at the target path; a failure before rename leaves only the tmp,
- * which is removed. (design-00 durability law; the restart test depends on it.) */
-async function atomicWrite(dir: string, name: string, data: Uint8Array | string): Promise<void> {
-  const target = join(dir, name);
-  const tmp = join(dir, `${name}.tmp-${randomBytes(6).toString("hex")}`);
-  try {
-    const fd = await open(tmp, "w", 0o600);
-    try {
-      await fd.writeFile(data);
-      await fd.sync();
-    } finally {
-      await fd.close();
-    }
-    // `durableRename`, never a bare `rename`: the win32 retry it carries is not
-    // a nicety here. This is where the miss was FOUND — a real commit failure
-    // under full-suite load, `document storage append failed: EPERM ... rename
-    // current.json.tmp-… -> current.json`, which on a user's machine is a LOST
-    // DOCUMENT SAVE rather than a flaky test. Atomicity is untouched: each
-    // attempt is the same all-or-nothing rename (@vibefield/logging owns the
-    // budget and the reasoning).
-    await durableRename(tmp, target);
-  } catch (e) {
-    await rm(tmp, { force: true }).catch(() => {});
-    throw e;
-  }
-  // Directory fsync persists the rename. Windows cannot open a directory handle
-  // for fsync (EPERM); the atomic rename still holds, so skip it there — the
-  // same durability posture the audit store takes (audit/src/index.ts
-  // syncDirectory), with packaged-Windows durability proven by its own gate.
-  if (process.platform !== "win32") {
-    const dirFd = await open(dir, "r");
-    try {
-      await dirFd.sync();
-    } finally {
-      await dirFd.close();
-    }
-  }
-}
-
-function parseCurrentRevision(value: unknown, docId: string): CurrentRevision {
-  if (value === null || typeof value !== "object") {
-    throw new Error(`current revision for ${docId} is not an object`);
-  }
-  const record = value as Record<string, unknown>;
-  const meta = DocMeta.safeParse(record);
-  const revisionId = record["revisionId"];
-  const file = record["file"];
-  const committedAt = record["committedAt"];
-  if (
-    !meta.success ||
-    typeof revisionId !== "string" ||
-    !/^[0-9a-f-]{36}$/i.test(revisionId) ||
-    typeof file !== "string" ||
-    !/^[0-9a-f-]{36}\.ice1$/i.test(file) ||
-    !Number.isSafeInteger(committedAt) ||
-    (committedAt as number) < 0
-  ) {
-    throw new Error(`current revision for ${docId} is malformed`);
-  }
-  const rawUpdates = record["updates"] ?? [];
-  if (!Array.isArray(rawUpdates)) {
-    throw new Error(`current revision journal for ${docId} is malformed`);
-  }
-  const updates: JournalRevision[] = rawUpdates.map((value) => {
-    if (value === null || typeof value !== "object") {
-      throw new Error(`current revision journal for ${docId} is malformed`);
-    }
-    const item = value as Record<string, unknown>;
-    const updateRevisionId = item["revisionId"];
-    const updateFile = item["file"];
-    const updateCommittedAt = item["committedAt"];
-    const savedAt = item["savedAt"];
-    const byteLength = item["byteLength"];
-    if (
-      typeof updateRevisionId !== "string" ||
-      !/^[0-9a-f-]{36}$/i.test(updateRevisionId) ||
-      updateFile !== `${updateRevisionId}.loro` ||
-      !Number.isSafeInteger(updateCommittedAt) ||
-      !Number.isSafeInteger(savedAt) ||
-      !Number.isSafeInteger(byteLength) ||
-      (updateCommittedAt as number) < 0 ||
-      (savedAt as number) < 0 ||
-      (byteLength as number) <= 0
-    ) {
-      throw new Error(`current revision journal for ${docId} is malformed`);
-    }
-    const updateContentId = item["contentId"];
-    return {
-      revisionId: updateRevisionId,
-      file: updateFile as string,
-      committedAt: updateCommittedAt as number,
-      savedAt: savedAt as number,
-      byteLength: byteLength as number,
-      // Tolerant: revisions written before C6-3h carry none, and that is a
-      // thing to fill in later rather than a malformed manifest.
-      ...(typeof updateContentId === "string" ? { contentId: updateContentId } : {}),
-    };
+const isDocId = (name: string): boolean => DocRegistryEntry.shape.docId.safeParse(name).success;
+const isAbsent = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === "ENOENT";
+/** The storage said no (`storageError`), as opposed to bytes it gave that are not a board. */
+const refusedByStorage = (error: unknown): boolean =>
+  error instanceof RpcCallError && error.kind === "UNAVAILABLE";
+const stoppingError = (): RpcCallError =>
+  new RpcCallError("UNAVAILABLE", "the document service is stopping", true, {
+    service: "docs",
+    state: "stopping",
   });
-  const checkpointContentId = record["contentId"];
-  return {
-    ...meta.data,
-    revisionId,
-    file,
-    committedAt: committedAt as number,
-    ...(typeof checkpointContentId === "string" ? { contentId: checkpointContentId } : {}),
-    updates,
-  };
-}
 
 /** DS-5c (DS-D7) — "listed, not openable here": the honest UNAVAILABLE, naming
  * the desktop the canvas lives on when one is known. Not retryable — the
@@ -2857,12 +2846,6 @@ function currentMeta(current: CurrentRevision): DocMeta {
     baseEpoch: current.baseEpoch,
     journalEntries: current.updates.length,
   };
-}
-
-function storedSize(current: CurrentRevision): number {
-  return (
-    current.byteLength + current.updates.reduce((total, update) => total + update.byteLength, 0)
-  );
 }
 
 function errMsg(e: unknown): string {

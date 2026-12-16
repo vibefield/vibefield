@@ -19,6 +19,7 @@ import { join } from "node:path";
 import type { DocLibraryEntry } from "@vibefield/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LibraryDocService, systemAccount, systemDocId } from "../src/library-doc";
+import { profileHomes } from "../src/store-homes";
 
 const gate = vi.hoisted(() => ({
   armed: false,
@@ -106,12 +107,12 @@ async function until(predicate: () => boolean, label: string): Promise<void> {
 describe("DS-5c — the library's file: one writer, fsync'd, the last good copy kept", () => {
   it("a local persist interleaved with a merge persist loses neither", async () => {
     const dataDir = tmp();
-    const library = new LibraryDocService({ dataDir, docId: ID });
+    const library = new LibraryDocService({ home: profileHomes(dataDir).boards, docId: ID });
     await library.ready();
     await library.upsert(row(LOCAL, "Before"), "test"); // the file exists
 
     // A peer desktop's row, merged as the host merges one.
-    const peer = new LibraryDocService({ dataDir: tmp(), docId: ID });
+    const peer = new LibraryDocService({ home: profileHomes(tmp()).boards, docId: ID });
     await peer.upsert(row(MERGED, "From the studio"), "peer");
 
     gate.armed = true;
@@ -128,7 +129,7 @@ describe("DS-5c — the library's file: one writer, fsync'd, the last good copy 
     expect(settled.map((s) => s.status)).toEqual(["fulfilled", "fulfilled"]);
 
     // What a restart reads holds BOTH: the rename and the merged row.
-    const reloaded = new LibraryDocService({ dataDir, docId: ID });
+    const reloaded = new LibraryDocService({ home: profileHomes(dataDir).boards, docId: ID });
     await reloaded.ready();
     expect(reloaded.get(LOCAL)?.name).toBe("Renamed here");
     expect(reloaded.get(MERGED)?.name).toBe("From the studio");
@@ -136,7 +137,7 @@ describe("DS-5c — the library's file: one writer, fsync'd, the last good copy 
 
   it("writes `<file>.<pid>.tmp`, fsyncs it, renames it in, and keeps the previous file beside", async () => {
     const dataDir = tmp();
-    const library = new LibraryDocService({ dataDir, docId: ID });
+    const library = new LibraryDocService({ home: profileHomes(dataDir).boards, docId: ID });
     await library.upsert(row(LOCAL, "First"), "test");
     await library.rename(LOCAL, "Second", "test");
     const tmpPath = join(libraryDir(dataDir), `${ID}.loro.${process.pid}.tmp`);
@@ -145,7 +146,7 @@ describe("DS-5c — the library's file: one writer, fsync'd, the last good copy 
     const files = readdirSync(libraryDir(dataDir)).sort();
     expect(files).toEqual([`${ID}.loro`, `${ID}.loro.last-good`]);
     // the last good copy is the previous version: "First", not "Second"
-    const previous = new LibraryDocService({ dataDir: tmp(), docId: ID });
+    const previous = new LibraryDocService({ home: profileHomes(tmp()).boards, docId: ID });
     previous.doc.import(
       new Uint8Array(readFileSync(join(libraryDir(dataDir), `${ID}.loro.last-good`))),
     );
@@ -154,14 +155,14 @@ describe("DS-5c — the library's file: one writer, fsync'd, the last good copy 
 
   it("a torn file falls back to the last good copy — never to an empty library", async () => {
     const dataDir = tmp();
-    const library = new LibraryDocService({ dataDir, docId: ID });
+    const library = new LibraryDocService({ home: profileHomes(dataDir).boards, docId: ID });
     await library.upsert(row(LOCAL, "Board"), "test");
     await library.tombstone(LOCAL, 42, "test"); // an unsynced tombstone, the review's loss
     await library.rename(MERGED, "Another", "test");
     const file = join(libraryDir(dataDir), `${ID}.loro`);
     truncateSync(file, Math.floor(readFileSync(file).byteLength / 2));
 
-    const reloaded = new LibraryDocService({ dataDir, docId: ID });
+    const reloaded = new LibraryDocService({ home: profileHomes(dataDir).boards, docId: ID });
     await reloaded.ready();
     // the last good copy: everything but the newest write
     expect(reloaded.get(LOCAL)).toMatchObject({ name: "Board", tombstone: 42 });

@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { type DocCommit, DocumentService } from "../src/doc-service";
 import { liftIce1 } from "../src/ice1-envelope";
 import { EMPTY_VERSION, LoroHost, updateCarriesChanges } from "../src/loro-host";
+import { profileHomes } from "../src/store-homes";
 import { Renderer, replay } from "./loro-renderer";
 
 let dirs: string[] = [];
@@ -28,7 +29,10 @@ const META: DocSyncMeta = { baseEpoch: 0, engineSchema: 2, savedAt: 1 };
 function service(onCommit?: (c: DocCommit) => void): DocumentService {
   const dataDir = mkdtempSync(join(tmpdir(), "vf-host-"));
   dirs.push(dataDir);
-  return new DocumentService({ dataDir, ...(onCommit ? { onCommit } : {}) });
+  return new DocumentService({
+    home: profileHomes(dataDir).boards,
+    ...(onCommit ? { onCommit } : {}),
+  });
 }
 
 async function put(
@@ -55,7 +59,7 @@ function resident(clock: { now: number }): { docs: DocumentService; host: LoroHo
   dirs.push(dataDir);
   const host = new LoroHost();
   const docs = new DocumentService({
-    dataDir,
+    home: profileHomes(dataDir).boards,
     host,
     now: () => clock.now,
     residency: { idleMs: 1_000, sweepMs: 10 },

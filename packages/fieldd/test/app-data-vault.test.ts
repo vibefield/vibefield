@@ -12,6 +12,7 @@ import {
   appDataKeyHash,
 } from "../src/app-data-store";
 import { DocumentService, type SystemDocOwner } from "../src/doc-service";
+import { profileHomes } from "../src/store-homes";
 import { verifyAppData } from "../src/vault/migration-app-data";
 import { ACCOUNT, LOGIN, tempRoot } from "./app-data-fixture";
 
@@ -29,7 +30,7 @@ async function setup() {
   const appRoot = join(root.dir, "app-data");
   mkdirSync(appRoot);
   const held = new Map<string, { doc: LoroDoc; owner: SystemDocOwner }>();
-  const docs = new DocumentService({ dataDir: root.dir, residency: false });
+  const docs = new DocumentService({ home: profileHomes(root.dir).boards, residency: false });
   const updates: Array<{ id: string; bytes: Uint8Array }> = [];
   const changes: AppDataChange[] = [];
   let denied = false;

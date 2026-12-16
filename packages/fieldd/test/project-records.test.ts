@@ -20,6 +20,7 @@ import { LibraryDocService, systemAccount, systemDocId } from "../src/library-do
 import { provisionalInk } from "../src/projects/normalize";
 import { ProjectGroups } from "../src/projects/project-groups";
 import { ProjectRecords, ProjectRecordsRefusal } from "../src/projects/project-records";
+import { profileHomes } from "../src/store-homes";
 
 // Torn down in reverse, each step awaited: the records' running act lands,
 // then the library's writes drain (`dispose`), and only then is its folder
@@ -75,7 +76,7 @@ async function desktop(places: PlaceFacts[], opts: { library?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "vf-precords-"));
   cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
   const library = new LibraryDocService({
-    dataDir: dir,
+    home: profileHomes(dir).boards,
     docId: systemDocId("library", systemAccount(null, "fuid")),
   });
   cleanup.push(() => library.dispose());

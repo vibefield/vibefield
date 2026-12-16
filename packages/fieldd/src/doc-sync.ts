@@ -22,7 +22,8 @@ import {
 } from "@vibefield/contracts";
 import { createNoopLogger, type Logger } from "@vibefield/logging";
 import type { VersionVector } from "loro-crdt";
-import { contentIdOf, type DocCommit, type DocumentService } from "./doc-service";
+import { contentIdOf } from "./board-revision";
+import type { DocCommit, DocumentService } from "./doc-service";
 import { covers, decodeVersion } from "./loro-host";
 import { DEFAULT_SEND_MAX_BUFFERED_BYTES as SEND_WATERMARK_BYTES } from "./mesh-lane";
 

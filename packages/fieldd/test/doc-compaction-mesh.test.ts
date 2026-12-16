@@ -26,6 +26,7 @@ import {
   systemDocId,
 } from "../src/library-doc";
 import { versionFromBase64 } from "../src/loro-host";
+import { profileHomes } from "../src/store-homes";
 import { Device, Mesh } from "./doc-mesh-harness";
 import { FakeHoldersStore } from "./holders-store";
 import { HEADER, Renderer, replay } from "./loro-renderer";
@@ -95,7 +96,7 @@ class World {
       { beatMs: 40, answerTimeoutMs: 150, regreetMaxMs: 600 },
       { residency: false, compaction: opts.compaction ?? false, now: () => this.clock.now },
     );
-    const library = new LibraryDocService({ dataDir, docId: LIBRARY });
+    const library = new LibraryDocService({ home: profileHomes(dataDir).boards, docId: LIBRARY });
     await library.ready();
     device.docs.registerSystemDoc(LIBRARY, "Library", library.doc, library.hostOwner());
     // As the daemon wires it: an adopted canvas is fetched on adoption.

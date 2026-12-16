@@ -151,7 +151,11 @@ export class DocLane {
       conn.chain = conn.chain
         .then(() => this.onMessage(ws, conn, data, isBinary))
         .catch((err: unknown) => {
-          this.sendErr(ws, "INTERNAL", err instanceof Error ? err.message : "document lane failed");
+          this.sendErr(
+            ws,
+            err instanceof RpcCallError ? (err.kind as ErrorKind) : "INTERNAL",
+            err instanceof Error ? err.message : "document lane failed",
+          );
           ws.close(1011, "document storage failed");
         });
     });

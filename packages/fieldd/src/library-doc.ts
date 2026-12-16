@@ -7,7 +7,6 @@ import {
   type DocHolding,
   DocLibraryEntry,
   type DocSyncIntent,
-  LAYOUT,
   STORES,
 } from "@vibefield/contracts";
 import { createNoopLogger, type Logger } from "@vibefield/logging";
@@ -23,6 +22,7 @@ import {
   projectCopyWrites,
   readProjectIntents,
 } from "./projects/records-doc";
+import type { BoardsHome } from "./store-homes";
 import { SystemDocFile } from "./system-doc-file";
 
 // The LIBRARY (DS-5, DS-D6 RULED (a); thinking-desktop-sync-plane §5.2) — a
@@ -87,7 +87,7 @@ export function systemAccount(linkedLogin: string | null, userId: string | undef
  * from one login's library into another's — that would leak it — and nothing
  * for the local account itself. Answers how many records were copied. */
 export async function carryLocalProjects(opts: {
-  dataDir: string;
+  home: BoardsHome;
   userId: string | undefined;
   account: string;
   into: LibraryDocService;
@@ -96,7 +96,7 @@ export async function carryLocalProjects(opts: {
   const local = systemAccount(null, opts.userId);
   if (opts.account === local) return 0;
   const unlinked = new LibraryDocService({
-    dataDir: opts.dataDir,
+    home: opts.home,
     docId: systemDocId("library", local),
     ...(opts.logger !== undefined ? { logger: opts.logger } : {}),
   });
@@ -108,7 +108,8 @@ export async function carryLocalProjects(opts: {
 }
 
 export interface LibraryDocConfig {
-  dataDir: string;
+  /** The boards' home: the library is kept beside the boards it lists (store-homes.ts). */
+  home: BoardsHome;
   /** systemDocId("library", account) — names the file too, so a relink to
    * another account opens another library rather than leaking this one. */
   docId: string;
@@ -128,13 +129,16 @@ export class LibraryDocService extends EventEmitter {
   private readonly log: Logger;
   private readyPromise: Promise<void> | null = null;
   private disposed = false;
+  /** The newest write did not land: the document holds it, and the next write, or the stop's last try, carries it. */
+  private owed = false;
 
   constructor(cfg: LibraryDocConfig) {
     super();
     this.docId = cfg.docId;
     this.log = (cfg.logger ?? createNoopLogger()).child({ component: "docs.library" });
     this.file = new SystemDocFile({
-      path: join(cfg.dataDir, ...LAYOUT.DOCS_DIR, ".library", `${cfg.docId}.loro`),
+      path: join(cfg.home.library, `${cfg.docId}.loro`),
+      home: cfg.home,
       snapshot: () => this.doc.export({ mode: "snapshot" }),
       logger: this.log,
     });
@@ -284,6 +288,15 @@ export class LibraryDocService extends EventEmitter {
     this.removeAllListeners();
     // DS-5c — a write already asked for lands before the daemon goes.
     await this.file.drained();
+    if (!this.owed) return;
+    // One the disk refused is tried once more, and never stops the stop.
+    await this.file.persist().catch((error: unknown) => {
+      this.log.error(
+        "fieldd.docs.library_unwritten",
+        "The library's last change was not written",
+        error,
+      );
+    });
   }
 
   // ---- internals ----
@@ -331,7 +344,13 @@ export class LibraryDocService extends EventEmitter {
    * is taken when the write runs. */
   private async persistNow(): Promise<void> {
     if (this.disposed) return;
-    await this.file.persist();
+    try {
+      await this.file.persist();
+      this.owed = false;
+    } catch (error) {
+      this.owed = true;
+      throw error;
+    }
   }
 }
 

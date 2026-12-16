@@ -27,7 +27,8 @@ import type { LogFields, Logger } from "@vibefield/logging";
 import { LoroDoc } from "loro-crdt";
 import { afterEach, describe, expect, it } from "vitest";
 import { resolveSyncIntent } from "../src/app-preferences";
-import { contentIdOf, type DocCommit, DocumentService } from "../src/doc-service";
+import { contentIdOf } from "../src/board-revision";
+import { type DocCommit, DocumentService } from "../src/doc-service";
 import {
   type DocSyncOptions,
   DocSyncService,
@@ -35,6 +36,7 @@ import {
   type LaneControl,
   type LaneInfo,
 } from "../src/doc-sync";
+import { profileHomes } from "../src/store-homes";
 import { Renderer } from "./loro-renderer";
 
 let dirs: string[] = [];
@@ -171,7 +173,7 @@ function harness(
   let sync: DocSyncService | undefined;
   const commits: DocCommit[] = [];
   const docs = new DocumentService({
-    dataDir,
+    home: profileHomes(dataDir).boards,
     onCommit: (c) => {
       commits.push(c);
       sync?.onCommit(c);

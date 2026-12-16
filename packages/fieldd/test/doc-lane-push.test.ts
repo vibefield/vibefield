@@ -26,6 +26,7 @@ import { DocLane, type DocLaneOptions, type DocumentPresenceRooms } from "../src
 import { DocumentService } from "../src/doc-service";
 import { liftIce1 } from "../src/ice1-envelope";
 import { PresenceRoomRouter } from "../src/presence-room";
+import { profileHomes } from "../src/store-homes";
 import { Renderer } from "./loro-renderer";
 
 const cleanup: Array<() => void | Promise<void>> = [];
@@ -64,7 +65,7 @@ async function stack(
   extra: Pick<DocLaneOptions, "rooms" | "logger"> = {},
 ): Promise<{ docs: DocumentService; port: number }> {
   const dataDir = mkdtempSync(join(tmpdir(), "vf-push-"));
-  const docs = new DocumentService({ dataDir });
+  const docs = new DocumentService({ home: profileHomes(dataDir).boards });
   const lane = new DocLane({ dataPort: 0, docs, ...extra });
   const port = await lane.listen();
   cleanup.push(() => rmSync(dataDir, { recursive: true, force: true }));

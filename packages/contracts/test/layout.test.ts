@@ -55,6 +55,8 @@ describe("LAYOUT (golden vector)", () => {
 const LAYOUT_CONSUMERS = [
   "packages/fieldd/src/bin.ts",
   "packages/fieldd/src/daemon.ts",
+  // boards, sparks, flow runs and plugin data join their folders here alone (2026-12-16); the services are handed them
+  "packages/fieldd/src/store-homes.ts",
   "packages/fieldd/src/doc-service.ts",
   "packages/fieldd/src/device-service.ts",
   "packages/fieldd/src/settings-doc.ts",

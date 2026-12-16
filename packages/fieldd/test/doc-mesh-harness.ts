@@ -16,6 +16,7 @@ import {
   type LaneControl,
   type LaneInfo,
 } from "../src/doc-sync";
+import { profileHomes } from "../src/store-homes";
 
 /** One device's end of the plane. */
 export class Device {
@@ -38,7 +39,7 @@ export class Device {
     let sync: DocSyncService | undefined;
     this.docs = new DocumentService({
       ...docsOptions,
-      dataDir,
+      home: profileHomes(dataDir).boards,
       onCommit: (c) => sync?.onCommit(c),
     });
     let nextLaneId = 1;

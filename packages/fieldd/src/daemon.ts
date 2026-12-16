@@ -2010,7 +2010,7 @@ export async function bootstrap(
     // current on every settings change.
     let syncPosture: MeshSyncPosture = DEFAULT_APP_PREFERENCES.syncPosture;
     const docs = new DocumentService({
-      dataDir: config.dataDir,
+      home: homes.boards,
       logger: logger.child({ component: "docs.service" }),
       // DS-5c (DS-D7) — the home a `local` canvas is given here, and what tells
       // one living elsewhere apart; the roster binds further down (lazy read).
@@ -2511,7 +2511,7 @@ export async function bootstrap(
         if (requestedAccount !== account) return;
       }
       const library = new LibraryDocService({
-        dataDir: config.dataDir,
+        home: homes.boards,
         docId: systemDocId("library", account),
         logger: logger.child({ component: "docs.library" }),
       });
@@ -2525,7 +2525,7 @@ export async function bootstrap(
       // stays as it was, and the next mount carries again)
       try {
         const carried = await carryLocalProjects({
-          dataDir: config.dataDir,
+          home: homes.boards,
           userId: config.userId,
           account,
           into: library,
@@ -10616,7 +10616,7 @@ export async function bootstrap(
         needsQueue?.stop();
         docSync?.stop();
         laneLink.close();
-        docs.dispose();
+        await docs.dispose();
         shares.dispose(); // PB-2 — the door stays up for the successor, which adopts it
         const artifactDrain = artifacts.dispose();
         // MA-3e — the made serves stay up for the successor, which adopts them
@@ -10719,7 +10719,7 @@ export async function bootstrap(
       needsQueue?.stop();
       docSync?.stop();
       laneLink.close();
-      docs.dispose();
+      await docs.dispose();
       shares.dispose(); // PB-2
       const artifactDrain = artifacts.dispose();
       const madeAppsDrain = madeAppsRef?.dispose(); // MA-3e

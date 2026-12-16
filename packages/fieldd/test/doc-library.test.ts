@@ -14,6 +14,7 @@ import { DocumentService } from "../src/doc-service";
 import { LibraryDocService, systemAccount, systemDocId } from "../src/library-doc";
 import { MadeAppKeptIntents } from "../src/made-app-intents";
 import { SettingsDocService } from "../src/settings-doc";
+import { profileHomes } from "../src/store-homes";
 import { Device, Mesh } from "./doc-mesh-harness";
 import { Renderer, replay } from "./loro-renderer";
 
@@ -79,11 +80,11 @@ describe("the library document", () => {
   it("persists every write and reads it back on the next boot", async () => {
     const dataDir = tmp("persist");
     const id = systemDocId("library", ACCOUNT);
-    const first = new LibraryDocService({ dataDir, docId: id });
+    const first = new LibraryDocService({ home: profileHomes(dataDir).boards, docId: id });
     await first.upsert(row(DOC, "Studio board"), "test");
     await first.setSyncIntent(DOC, "local", "test");
     await first.rename(DOC, "Renamed", "test");
-    const second = new LibraryDocService({ dataDir, docId: id });
+    const second = new LibraryDocService({ home: profileHomes(dataDir).boards, docId: id });
     await second.ready();
     expect(second.get(DOC)).toMatchObject({ name: "Renamed", syncIntent: "local" });
     await second.tombstone(DOC, 42, "test");
@@ -92,8 +93,8 @@ describe("the library document", () => {
 
   it("merges per field: a rename on one desktop and an intent on another both survive", async () => {
     const id = systemDocId("library", ACCOUNT);
-    const a = new LibraryDocService({ dataDir: tmp("a"), docId: id });
-    const b = new LibraryDocService({ dataDir: tmp("b"), docId: id });
+    const a = new LibraryDocService({ home: profileHomes(tmp("a")).boards, docId: id });
+    const b = new LibraryDocService({ home: profileHomes(tmp("b")).boards, docId: id });
     await a.upsert(row(DOC, "Board"), "test");
     b.doc.import(a.doc.export({ mode: "snapshot" }));
     // Offline, concurrently.
@@ -110,8 +111,11 @@ describe("the library document", () => {
 describe("the catalog derives from the library", () => {
   async function catalog(): Promise<{ docs: DocumentService; library: LibraryDocService }> {
     const dataDir = tmp("cat");
-    const docs = new DocumentService({ dataDir });
-    const library = new LibraryDocService({ dataDir, docId: systemDocId("library", ACCOUNT) });
+    const docs = new DocumentService({ home: profileHomes(dataDir).boards });
+    const library = new LibraryDocService({
+      home: profileHomes(dataDir).boards,
+      docId: systemDocId("library", ACCOUNT),
+    });
     await library.ready();
     return { docs, library };
   }
@@ -140,7 +144,10 @@ describe("the catalog derives from the library", () => {
     const adopted: string[][] = [];
     docs.onCatalogChanged((change) => adopted.push(change.adopted));
     // Rows arriving from a peer desktop — merged into the library, then told.
-    const peer = new LibraryDocService({ dataDir: tmp("peer"), docId: library.docId });
+    const peer = new LibraryDocService({
+      home: profileHomes(tmp("peer")).boards,
+      docId: library.docId,
+    });
     await peer.upsert(
       {
         docId: "6f1c2b0e-7c1a-4f0e-9d0b-2b8f5a1c3d4e",
@@ -201,7 +208,10 @@ describe("two desktops — the library and settings on the host", () => {
     for (const name of ["A", "B"]) {
       const dataDir = tmp(name);
       const device = new Device(name, mesh, dataDir);
-      const library = new LibraryDocService({ dataDir, docId: libraryId });
+      const library = new LibraryDocService({
+        home: profileHomes(dataDir).boards,
+        docId: libraryId,
+      });
       await library.ready();
       const settings = new SettingsDocService({ dataDir });
       await settings.ready();

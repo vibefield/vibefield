@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DocumentService } from "../src/doc-service";
 import { LibraryDocService, systemAccount, systemDocId } from "../src/library-doc";
 import { RpcCallError } from "../src/native-link";
+import { profileHomes } from "../src/store-homes";
 import { Device, Mesh } from "./doc-mesh-harness";
 
 let dirs: string[] = [];
@@ -57,7 +58,7 @@ async function pair(): Promise<{ a: Device; b: Device }> {
   for (const name of ["A", "B"]) {
     const dataDir = tmp(name);
     const device = new Device(name, mesh, dataDir, {}, { selfDevice: () => `dev-${name}` });
-    const library = new LibraryDocService({ dataDir, docId: LIBRARY });
+    const library = new LibraryDocService({ home: profileHomes(dataDir).boards, docId: LIBRARY });
     await library.ready();
     device.docs.registerSystemDoc(LIBRARY, "Library", library.doc, library.hostOwner());
     device.docs.onCatalogChanged((change) => {
@@ -100,10 +101,13 @@ describe("DS-5c (DS-D7) — a local canvas held elsewhere is listed, not openabl
 
   it("a library canvas this desktop never held answers held-elsewhere, not NOT_FOUND", async () => {
     const dataDir = tmp("solo");
-    const docs = new DocumentService({ dataDir, selfDevice: () => "dev-B" });
-    const library = new LibraryDocService({ dataDir, docId: LIBRARY });
+    const docs = new DocumentService({
+      home: profileHomes(dataDir).boards,
+      selfDevice: () => "dev-B",
+    });
+    const library = new LibraryDocService({ home: profileHomes(dataDir).boards, docId: LIBRARY });
     await docs.attachLibrary(library);
-    const peer = new LibraryDocService({ dataDir: tmp("peer"), docId: LIBRARY });
+    const peer = new LibraryDocService({ home: profileHomes(tmp("peer")).boards, docId: LIBRARY });
     const docId = "0b7e8a52-39c4-4b8e-8f3a-6d2e1c9a7b10";
     await peer.upsert(
       { docId, name: "Only on A", createdAt: 2, engineSchema: null, baseEpoch: 0 },

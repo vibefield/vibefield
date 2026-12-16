@@ -19,6 +19,7 @@ import {
   systemDocId,
 } from "../src/library-doc";
 import { PROJECT_MAPS, type ProjectWrite } from "../src/projects/records-doc";
+import { profileHomes } from "../src/store-homes";
 
 let dirs: string[] = [];
 afterEach(() => {
@@ -35,7 +36,7 @@ const tmp = (tag: string): string => {
 const ACCOUNT = systemAccount("ada@example.com", "fuid-a");
 const LIBRARY = systemDocId("library", ACCOUNT);
 const library = (dataDir = tmp("lib"), docId = LIBRARY) =>
-  new LibraryDocService({ dataDir, docId });
+  new LibraryDocService({ home: profileHomes(dataDir).boards, docId });
 
 const canvas = (docId: string, name: string): DocLibraryEntry => ({
   docId,
@@ -217,7 +218,12 @@ describe("PJ-2 — project records in the library", () => {
     const mount = async (login: string | null) => {
       const account = systemAccount(login, userId);
       const into = library(dataDir, systemDocId("library", account));
-      const carried = await carryLocalProjects({ dataDir, userId, account, into });
+      const carried = await carryLocalProjects({
+        home: profileHomes(dataDir).boards,
+        userId,
+        account,
+        into,
+      });
       return { into, carried };
     };
     // the local account itself: nothing to carry

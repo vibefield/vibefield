@@ -39,6 +39,7 @@ import { systemAccount, systemDocId } from "../src/library-doc";
 import type { RegistryInstallService } from "../src/plugin-install";
 import type { PluginRegistryService } from "../src/plugin-registry";
 import { SettingsDocService } from "../src/settings-doc";
+import { profileHomes } from "../src/store-homes";
 import { MockMgmtServer } from "../src/testing/mock-mgmt";
 import { type CapturedLog, captureLogger } from "./drive-fakes";
 import { nativeEndpoint } from "./native-harness";
@@ -403,7 +404,7 @@ async function desktop(
   cleanup.push(() => settings.dispose());
   const announced: Uint8Array[] = [];
   const docs = new DocumentService({
-    dataDir,
+    home: profileHomes(dataDir).boards,
     onCommit: (commit) => {
       if (commit.docId === SETTINGS_ID) announced.push(commit.payload);
     },
@@ -1790,7 +1791,7 @@ async function bootedDesk(registry: { registryUrl: string; publicKey: string }) 
   const peer = new SettingsDocService({ dataDir: peerDir });
   await peer.ready();
   cleanup.push(() => peer.dispose());
-  const peerDocs = new DocumentService({ dataDir: peerDir });
+  const peerDocs = new DocumentService({ home: profileHomes(peerDir).boards });
   cleanup.push(() => peerDocs.dispose());
   peerDocs.registerSystemDoc(settingsId, "Settings", peer.hostDoc(), peer.hostOwner());
   /** One way of the exchange: `to` merges what it lacks of `from`, and its listeners hear it (a walk, on fieldd). */

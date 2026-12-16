@@ -19,6 +19,7 @@ import { decodeImportBlobMeta, LoroDoc } from "loro-crdt";
 import { afterEach, describe, expect, it } from "vitest";
 import { DocumentService } from "../../../src/doc-service";
 import { liftIce1, wrapIce1 } from "../../../src/ice1-envelope";
+import { profileHomes } from "../../../src/store-homes";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURES = join(HERE, "fixtures-compacted");
@@ -88,7 +89,11 @@ describe("DS-5d — a compacted canvas's ICE1 envelope", () => {
   it("fieldd keeps it all in Loro custody: the base is hosted, ICE's checkpoint folds, ICE's appends land", async () => {
     const dataDir = mkdtempSync(join(tmpdir(), "vf-ice1-compacted-"));
     dirs.push(dataDir);
-    const docs = new DocumentService({ dataDir, residency: false, compaction: false });
+    const docs = new DocumentService({
+      home: profileHomes(dataDir).boards,
+      residency: false,
+      compaction: false,
+    });
     const { docId } = await docs.create("board");
     const put = async (kind: "checkpoint" | "update", bytes: Uint8Array): Promise<void> => {
       await docs.writeDoc(docId, bytes, {

@@ -1,6 +1,7 @@
 import { mkdir, open, readdir, readFile, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { createNoopLogger, durableRename, type Logger } from "@vibefield/logging";
+import type { StoreHome } from "./store-homes";
 import { exists, readSafe } from "./vault/migration-io";
 
 // SystemDocFile (DS-5c, 2026-10-01 — the DS wave 1 review's DS-5 list) — the
@@ -28,9 +29,21 @@ import { exists, readSafe } from "./vault/migration-io";
 //     gone.
 //
 // Stale `<file>.<pid>.tmp` files a crashed process left are swept at load.
+//
+// IN A VAULT (2026-12-16) the folder can be on a drive that is unplugged at any moment, and the two owners that keep
+// documents there want different things of a crash between the two renames:
+//   · `storage` (an account's app data) is STRICT: a document whose newest copy is missing or torn is refused until it
+//     is recovered, because an older copy can bring back a row somebody deleted. A mount that fails costs the apps'
+//     data, not the start.
+//   · `home` (the library, store-homes.ts) RECOVERS as above, because fieldd waits for it: refusing would keep the
+//     whole desktop from starting over a write nobody was ever told had landed. What it never does is take a drive that
+//     went away, or a file it was refused, for a missing or a torn one.
 
 export interface SystemDocFileOptions {
+  /** A managed document that is refused rather than recovered (above). */
   storage?: { check(): void; reserve(bytes: number): () => void };
+  /** The home this file is in, when its store has one: recovered as ever, and never across a home that is gone. */
+  home?: Pick<StoreHome, "check" | "mkdir">;
   /** The document's file. */
   path: string;
   /** The bytes to persist, taken when a write RUNS (a full snapshot). */
@@ -44,6 +57,7 @@ export type SystemDocLoad = "current" | "last-good" | "none";
 export class SystemDocFile {
   readonly #path: string;
   readonly #storage: SystemDocFileOptions["storage"];
+  readonly #home: SystemDocFileOptions["home"];
   readonly #lastGood: string;
   readonly #snapshot: () => Uint8Array;
   readonly #log: Logger;
@@ -58,12 +72,19 @@ export class SystemDocFile {
 
   checkAvailable(): void {
     if (this.#uncertain) throw new Error("Reopen the document to reconcile an interrupted save");
+    this.#check();
+  }
+
+  /** The folder is still the one that was opened. Nothing to ask of a file in the profile. */
+  #check(): void {
     this.#storage?.check();
+    this.#home?.check();
   }
 
   constructor(opts: SystemDocFileOptions) {
     this.#path = opts.path;
     this.#storage = opts.storage;
+    this.#home = opts.home;
     this.#lastGood = `${opts.path}.last-good`;
     this.#snapshot = opts.snapshot;
     this.#log = (opts.logger ?? createNoopLogger()).child({ component: "docs.system_file" });
@@ -73,7 +94,7 @@ export class SystemDocFile {
    * bytes it cannot take (`LoroDoc.import`). "none" only when neither copy
    * exists or can be taken — logged loudly when one existed. */
   async load(apply: (bytes: Uint8Array) => void): Promise<SystemDocLoad> {
-    this.#storage?.check();
+    this.#check();
     await this.#sweepTmp();
     for (const [file, which] of [
       [this.#path, "current"],
@@ -87,9 +108,12 @@ export class SystemDocFile {
         bytes = this.#storage
           ? await readSafe(file, Number.MAX_SAFE_INTEGER, true)
           : new Uint8Array(await readFile(file));
-        this.#storage?.check();
+        this.#check(); // read from the home that was opened, so a newer copy that was absent is absent
       } catch (error) {
         if (this.#storage) throw error;
+        // A copy this process was refused is not a lost one: falling back to the older would let the next write put it
+        // over the newest.
+        if (this.#home && (error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
           this.#log.error(
             "fieldd.docs.system_file_unreadable",
@@ -121,7 +145,10 @@ export class SystemDocFile {
           },
         );
         if (this.#storage) throw error;
-        await durableRename(file, `${file}.torn-${Date.now()}`).catch(() => undefined);
+        await durableRename(file, `${file}.torn-${Date.now()}`).catch((refused: unknown) => {
+          // Left where it is, the next write would rename the torn copy over the good one.
+          if (this.#home) throw refused;
+        });
         continue;
       }
       if (which === "last-good") {
@@ -133,7 +160,7 @@ export class SystemDocFile {
       }
       return which;
     }
-    this.#storage?.check();
+    this.#check();
     return "none";
   }
 
@@ -215,7 +242,8 @@ export class SystemDocFile {
   async #commit(bytes: Uint8Array, check?: () => void): Promise<void> {
     const dir = dirname(this.#path);
     if (!this.#dirReady && !this.#storage) {
-      await mkdir(dir, { recursive: true });
+      if (this.#home) this.#home.mkdir(dir);
+      else await mkdir(dir, { recursive: true });
       this.#dirReady = true;
     }
     const tmp = `${this.#path}.${process.pid}.tmp`;
@@ -232,13 +260,13 @@ export class SystemDocFile {
       }
       // The previous file becomes the last good copy, then the new one lands:
       // each step one atomic rename.
-      this.#storage?.check();
+      this.#check();
       check?.();
       replacing = true;
       await durableRename(this.#path, this.#lastGood).catch((error: NodeJS.ErrnoException) => {
         if (error.code !== "ENOENT") throw error; // first write: nothing to keep yet
       });
-      this.#storage?.check();
+      this.#check();
       await durableRename(tmp, this.#path);
       created = false;
       // The renames persist with the directory. Windows cannot fsync one (EPERM);
@@ -251,12 +279,12 @@ export class SystemDocFile {
           await dirFd.close();
         }
       }
-      this.#storage?.check();
+      this.#check();
     } catch (error) {
       if (this.#storage && replacing) this.#uncertain = true;
       if (created) {
         try {
-          this.#storage?.check();
+          this.#check();
           await rm(tmp, { force: true });
         } catch {
           // A detached volume or failed cleanup leaves the file for recovery.
@@ -278,7 +306,7 @@ export class SystemDocFile {
     for (const entry of entries) {
       if (!entry.startsWith(`${name}.`) || !/^\d+\.tmp$/.test(entry.slice(name.length + 1)))
         continue;
-      this.#storage?.check();
+      this.#check();
       await rm(join(dirname(this.#path), entry), { force: true }).catch(() => undefined);
     }
   }

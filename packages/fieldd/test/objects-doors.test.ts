@@ -14,6 +14,7 @@ import {
   type ObjectDoorsAudit,
   registerObjectDoors,
 } from "../src/objects/doors";
+import { profileHomes } from "../src/store-homes";
 import type { ToolPlaneAudit } from "../src/tool-plane";
 import { createDeskVerbs } from "../src/tool-plane/rooms/desk/verbs";
 import { cleanupWorlds, DOC, ordinaryWindow, type Survivor, world } from "./desk-fixtures";
@@ -512,7 +513,7 @@ describe("a board fieldd does not hold has no intents feed (item 521)", () => {
   it("reads a board deleted from fieldd's documents as one it does not hold, through the daemon's own wiring", async () => {
     const dataDir = mkdtempSync(join(tmpdir(), "vf-doors-boards-"));
     trails.push(dataDir);
-    const docs = new DocumentService({ dataDir });
+    const docs = new DocumentService({ home: profileHomes(dataDir).boards });
     try {
       const known = boardKnownIn(docs);
       const made = await docs.create("Q3 plan");

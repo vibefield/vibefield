@@ -29,6 +29,7 @@ import { bootstrap, DocumentService } from "../src/index";
 import { systemAccount, systemDocId } from "../src/library-doc";
 import type { MeshClient } from "../src/mesh-client";
 import { SettingsDocService } from "../src/settings-doc";
+import { profileHomes } from "../src/store-homes";
 import { MockMgmtServer } from "../src/testing/mock-mgmt";
 import { CLAUDE, fixtureRoutes, freshFloor, ZSH } from "./inventory-age-fixture";
 import { productPathSecret } from "./link-fixture";
@@ -1355,7 +1356,7 @@ describe("406 — a refused phone leaves the roster, and a known phone keeps its
     const peerDir = makeDataDir();
     const peer = new SettingsDocService({ dataDir: peerDir });
     cleanup.push(() => peer.dispose());
-    const peerDocs = new DocumentService({ dataDir: peerDir });
+    const peerDocs = new DocumentService({ home: profileHomes(peerDir).boards });
     cleanup.push(() => peerDocs.dispose());
     peerDocs.registerSystemDoc(SETTINGS_ID, "Settings", peer.hostDoc(), peer.hostOwner());
     const removed = await peer.refuseDevice("remove", "dev-phone", ["node-phone"], "dev-desk");

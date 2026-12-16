@@ -86,14 +86,14 @@ describe("fieldd process-owned logging", () => {
       expect.arrayContaining([
         "fieldd.lifecycle.boot_started",
         "fieldd.native_link.connected",
-        "fieldd.docs.registry_entry_rejected",
+        "fieldd.docs.registry_damaged",
         "fieldd.lifecycle.ready",
         "fieldd.lifecycle.stopping",
         "fieldd.lifecycle.stopped",
       ]),
     );
     expect(
-      records.find((record) => record.event === "fieldd.docs.registry_entry_rejected")?.component,
+      records.find((record) => record.event === "fieldd.docs.registry_damaged")?.component,
     ).toBe("docs.service");
     expect(raw).not.toContain(shellToken);
     expect(raw).not.toContain(pairingSecret);
