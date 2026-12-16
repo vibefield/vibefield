@@ -145,14 +145,22 @@ export interface AtWorkFramedKind {
 }
 
 /** An object's silhouette in world units: `kind.frame` over the geometry the desk drew, when both exist, else the rect
- * square to the mat. PURE but for its arguments. */
+ * square to the mat. So too where the kind cannot read that geometry (2026-12-16): an object drawn as the missing face, its
+ * plugin off or its kind faulted, keeps ICE's record and not the kind's, while the catalog still has the kind. PURE but
+ * for its arguments. */
 export function atWorkWorldFrame(
   kind: AtWorkFramedKind | undefined,
   geometry: unknown,
   pos: { readonly x: number; readonly y: number } | undefined,
   size: { readonly w: number; readonly h: number } | undefined,
 ): ScreenFrame | null {
-  if (kind?.frame !== undefined && geometry !== undefined) return kind.frame(geometry as never);
+  if (kind?.frame !== undefined && geometry !== undefined) {
+    try {
+      return kind.frame(geometry as never);
+    } catch {
+      // a kind's strike is ICE's to tell; the missing face is the object's rect
+    }
+  }
   if (pos === undefined || size === undefined) return null;
   return rectFrame(rectOf(pos, size));
 }

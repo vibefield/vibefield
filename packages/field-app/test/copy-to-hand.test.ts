@@ -727,6 +727,32 @@ describe("how a kind's card is printed (copy-to-hand.ts, kindCardOf)", () => {
   });
 });
 
+describe('a missing face\'s card (DESIGN.md §8 "The missing face")', () => {
+  it("is dealt all the same, its still whole, where the desk kept the missing face's geometry and the kind is still known", async () => {
+    const missing = { missing: true, cx: 500, cy: 375, hx: 100, hy: 75, fade: 1 };
+    const frame = vi.fn((g: { readonly box: readonly number[] }) => ({ r: g.box[0] }));
+    const widget = ce.catalog.widget("vibefield.comment-pad") as { object?: { frame?: unknown } };
+    const kind = widget.object as { frame?: unknown };
+    const own = kind.frame;
+    kind.frame = frame;
+    try {
+      const off: MountedDesk = {
+        ...desk,
+        handle: { ...desk.handle, geometryOf: () => missing } as unknown as MountedDesk["handle"],
+        words: (type) => words(type, "Comment pad", "plugin off"),
+      };
+      expect(copySelection(off, "bar", seams())).toBe(true);
+      await flush();
+    } finally {
+      kind.frame = own;
+    }
+    expect(frame).toHaveBeenCalled();
+    expect(store.snapshot().cards.map((card) => [card.title, card.object?.preview])).toEqual([
+      ["Comment pad", { as: "still", corner: 0 }],
+    ]);
+  });
+});
+
 describe("an object's corner as the desk drew it (copy-to-hand.ts, cornerOf)", () => {
   const E = 7 as Entity;
   /** The desk's reads for one object: its silhouette as drawn, world units, and where the hand draws it. */

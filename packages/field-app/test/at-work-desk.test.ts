@@ -104,6 +104,29 @@ describe("an object's silhouette, as the desk drew it", () => {
     expect(called).toBe(0);
     expect(atWorkWorldFrame(undefined, undefined, undefined, size)).toBeNull();
   });
+
+  it("is the rect where the kind cannot read what the desk kept: its plugin off or the kind faulted, the missing face's", () => {
+    // ICE's missing face keeps a record of its own in the kind's place (`{ missing: true, … }`), and the catalog still has the kind
+    const kind = {
+      frame: (g: { readonly box: readonly number[] }) => ({
+        cx: g.box[0] as number,
+        cy: 0,
+        hx: 1,
+        hy: 1,
+        angle: 0,
+        r: 9,
+      }),
+    };
+    const missing = { missing: true, cx: 60, cy: 50, hx: 50, hy: 30 };
+    expect(atWorkWorldFrame(kind, missing, { x: 10, y: 20 }, { w: 100, h: 60 })).toEqual({
+      cx: 60,
+      cy: 50,
+      hx: 50,
+      hy: 30,
+      angle: 0,
+      r: 0,
+    });
+  });
 });
 
 /** A desk as placement reads it: objects by key, frames by entity, a hand. */

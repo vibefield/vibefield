@@ -655,6 +655,14 @@ export async function deskCopyRows(d: CopyRowsDriver): Promise<string[]> {
   // ── HAND: the whiteboard in hand, copied from the tools in hand — it stays in hand ─────────────────────────────
   {
     const row = (p: string): string => `HAND: ${p}`;
+    // the cards the rows above dealt stand at the window's foot, over the whiteboard's clear points there: a press on one
+    // reached a card and the board took no selection (seen 2026-12-16: "in the desk false, in the cards true")
+    await js("globalThis.__vfCards?.clear()");
+    await until(
+      "the hand emptied before the whiteboard",
+      5_000,
+      `document.querySelector(".vf-cards .vf-card") === null`,
+    );
     await select("desk.board");
     await barShown("the bar over the whiteboard", `globalThis.__vfDesk.anchor()?.count === 1`);
     await key("Return");
