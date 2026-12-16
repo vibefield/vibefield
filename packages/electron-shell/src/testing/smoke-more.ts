@@ -563,6 +563,23 @@ export interface MoreRowsDriver {
   readonly say: (line: string) => void;
 }
 
+/** `run` with the window's page told it is focused, as a person's is while they use it (PT-5d, M25): the smoke's window is
+ * shown inactive, so its page shows no focus. Where the debugger was attached before, what it told the page stands. */
+async function asFocused<T>(win: BrowserWindow, run: () => Promise<T>): Promise<T> {
+  const dbg = win.webContents.debugger;
+  if (dbg.isAttached()) {
+    await dbg.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });
+    return await run();
+  }
+  dbg.attach("1.3");
+  try {
+    await dbg.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });
+    return await run();
+  } finally {
+    dbg.detach(); // the emulation goes with the session
+  }
+}
+
 /** MORE, PEG and PICTURES (above), over smoke:canvas's first board after DK-13's rows. The problems, in words. */
 export async function moreRows(d: MoreRowsDriver): Promise<string[]> {
   const hands = handsOver(d.win, d.shotDir);
@@ -682,12 +699,15 @@ export async function moreRows(d: MoreRowsDriver): Promise<string[]> {
         problems.push("MORE: ⇧Tab from the board did not reach More in Plugins");
       // ↵ as a person's Enter reaches a focused button: its key down, its character and its key up. A
       // key down alone is no press to a button (the browser clicks one on the character), so More
-      // took none and Plugins never opened (item 649, 2026-11-21)
-      d.win.webContents.sendInputEvent({ type: "keyDown", keyCode: "Return" });
-      d.win.webContents.sendInputEvent({ type: "char", keyCode: "\r" });
-      d.win.webContents.sendInputEvent({ type: "keyUp", keyCode: "Return" });
-      await sleep(80);
-      const keyed = await opened("↵", null);
+      // took none and Plugins never opened (item 649, 2026-11-21). In a page that is focused, as theirs is: the desk's
+      // keymap leaves ↵ to a button whose focus is SEEN (`:focus-visible`, desk-keys.ts), and an inactive window's is not
+      const keyed = await asFocused(d.win, async () => {
+        d.win.webContents.sendInputEvent({ type: "keyDown", keyCode: "Return" });
+        d.win.webContents.sendInputEvent({ type: "char", keyCode: "\r" });
+        d.win.webContents.sendInputEvent({ type: "keyUp", keyCode: "Return" });
+        await sleep(80);
+        return await opened("↵", null);
+      });
 
       // ── PRESS from a chosen pack: the board on Essential, More in Plugins pressed ─────────────────
       part = "PRESS";

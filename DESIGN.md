@@ -17003,7 +17003,10 @@ VibeField and open it again." (§8 "The status line").
   chose Godview's profile tabs, and the tabs left the bar for search's scope row (GV-D3; the row's filters
   became the field's tokens and + Filter at SE-D1, 2026-11-06, which take no ⌥ key either), so ⌥ and
   every digit reach the pane — a fresh pane's launcher keeps its own ⌥n there (QL-D2); nothing
-  prints them. **The head's keys** (DK-D24; One Frame §6) are
+  prints them. **⏎ on a button is the button's** (*2026-12-16, PK-9*): wherever the keyboard's ring stands on one, in any
+  view, ⏎ presses it as Space does, and only elsewhere is ⏎ the desk's, which picks the selected object up. The desk's
+  keymap hears the whole window, and until then took ⏎ from every button reached by Tab. **The head's keys** (DK-D24; One
+  Frame §6) are
   the zoom's, SAID in its menu and the palette, never printed: **⌘+** (⌘= or ⌘+, the keypad's too)
   zooms in, **⌘−** out, **⌘0** to actual size and **⇧1** to fit — Ctrl+Plus, Ctrl+Minus, Ctrl+0
   and Shift+1 off the Mac. They are Canvas's, not the product's chords: heard on the window's

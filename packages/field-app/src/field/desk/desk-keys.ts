@@ -33,3 +33,26 @@ const duplicate = (engine: CanvasEngine): void => {
 export const DESK_KEYMAP: readonly KeymapEntry[] = Object.freeze([
   { key: "d", mod: true, run: unlessInert(duplicate) },
 ]);
+
+/** What ⏎ presses when the keyboard stands on it. */
+const PRESSED_BY_ENTER = ["button", "a[href]", "summary", '[role="button"]']
+  .map((what) => `${what}:focus-visible`)
+  .join(",");
+
+/**
+ * ⏎ ON A BUTTON IS THE BUTTON'S (PK-9, 2026-12-16). ICE's keymap holds ⏎ (it picks up the one object selected) and, before it
+ * looks at the desk, prevents the key for whatever has the keyboard but a field; the desk is mounted behind every view, so a
+ * button reached by Tab could be pressed by Space and never by ⏎, on the pegboard, in Plugins or anywhere else. The key is
+ * stopped on the document: after every handler of the frame's own, and before the window, where the keymap listens. Only for
+ * a button the KEYBOARD stands on (`:focus-visible`): one a pointer pressed keeps the focus unseen, and ⏎ is then still the
+ * desk's. Answers the way back.
+ */
+export function cedeEnterToButtons(doc: Document = document): () => void {
+  const onKey = (event: KeyboardEvent): void => {
+    if (event.key !== "Enter" || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.target instanceof Element && event.target.matches(PRESSED_BY_ENTER))
+      event.stopPropagation();
+  };
+  doc.addEventListener("keydown", onKey);
+  return () => doc.removeEventListener("keydown", onKey);
+}

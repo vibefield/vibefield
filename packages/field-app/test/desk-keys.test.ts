@@ -7,8 +7,8 @@
 import type { Entity } from "@vibecook/ice";
 import { KEYBOARD_CLAIM_ATTR } from "@vibecook/ice/dom";
 import { attachKeymap } from "@vibecook/ice/react";
-import { afterEach, describe, expect, it } from "vitest";
-import { DESK_KEYMAP } from "../src/field/desk/desk-keys";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cedeEnterToButtons, DESK_KEYMAP } from "../src/field/desk/desk-keys";
 import { publishHomes } from "../src/field/desk/homes/homes";
 import { subscribeActiveView } from "../src/frame/view-state";
 import { type FieldHost, peekHost, setHost } from "../src/host";
@@ -122,5 +122,65 @@ describe("the desk's ⌘D takes the desk's selection alone (WO mend B2)", () => 
     const lease = focusable("div");
     lease.setAttribute(KEYBOARD_CLAIM_ATTR, "");
     expect(await cmdD(a, focusable("div", lease))).toEqual([]);
+  });
+});
+
+describe("⏎ on a button the keyboard stands on is the button's (PK-9)", () => {
+  /** ⏎ typed with `on` holding the keyboard; answers whether the desk's keymap took it (a key it prevents presses no button) */
+  const enter = (on: HTMLElement, more: KeyboardEventInit = {}): boolean => {
+    on.focus();
+    const key = new KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+      ...more,
+    });
+    on.dispatchEvent(key);
+    return key.defaultPrevented;
+  };
+
+  it("was the desk's wherever the keyboard stood but in a field: the bug, and what stays so on the desk itself", async () => {
+    await board();
+    expect(enter(focusable("button"))).toBe(true);
+    expect(enter(focusable("input"))).toBe(false);
+    offs.push(cedeEnterToButtons());
+    expect(enter(focusable("div"))).toBe(true);
+  });
+
+  it("is left to a button, a link and what is drawn as a button, after every handler of the frame's own", async () => {
+    await board();
+    offs.push(cedeEnterToButtons());
+    const heard = vi.fn();
+    const button = focusable("button");
+    button.addEventListener("keydown", heard);
+    expect(enter(button)).toBe(false);
+    expect(heard).toHaveBeenCalledTimes(1);
+    const link = focusable("a");
+    link.href = "#there";
+    expect(enter(link)).toBe(false);
+    const drawn = focusable("div");
+    drawn.setAttribute("role", "button");
+    expect(enter(drawn)).toBe(false);
+  });
+
+  it("is still the desk's on a button a pointer pressed, whose focus is not seen, and with a modifier", async () => {
+    await board();
+    offs.push(cedeEnterToButtons());
+    const pressed = focusable("button");
+    // the browser shows no ring on what a pointer focused: `:focus-visible` does not match it
+    vi.spyOn(pressed, "matches").mockReturnValue(false);
+    expect(enter(pressed)).toBe(true);
+    const heard = vi.fn();
+    const hear = (event: KeyboardEvent): void => heard(event.metaKey);
+    window.addEventListener("keydown", hear);
+    offs.push(() => window.removeEventListener("keydown", hear));
+    enter(focusable("button"), { metaKey: true });
+    expect(heard).toHaveBeenCalledWith(true);
+  });
+
+  it("goes with the stage that asked for it", async () => {
+    await board();
+    cedeEnterToButtons()();
+    expect(enter(focusable("button"))).toBe(true);
   });
 });

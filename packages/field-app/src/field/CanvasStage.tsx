@@ -47,7 +47,7 @@ import { DeskUnavailableView } from "./desk/DeskUnavailableView";
 import { deskCensus, installDeskDoor, type MountedDesk, publishDesk } from "./desk/desk-door";
 import { type DeskFeed, feedDesk } from "./desk/desk-feed";
 import { deskGpu, HEAL_DELAYS_MS, type HealKind, healDelay, healKind } from "./desk/desk-gpu";
-import { DESK_KEYMAP } from "./desk/desk-keys";
+import { cedeEnterToButtons, DESK_KEYMAP } from "./desk/desk-keys";
 import { deskHold, deskLook, fieldDeskLayer } from "./desk/desk-layer";
 import { useDeskLight } from "./desk/desk-light-live";
 import { announceMissing } from "./desk/desk-notices";
@@ -137,6 +137,8 @@ export function CanvasStage({
   const themeRef = useRef(theme);
   /** The theme the mounted layer wears — made in it, or last re-dressed to it. */
   const wornRef = useRef(theme);
+  // the desk's keymap hears the whole window while a stage stands: ⏎ on a button the keyboard stands on is the button's
+  useEffect(() => cedeEnterToButtons(), []);
   // Item 583 — the light the desk wears: the person's rows (a row of Settings → Canvas in hand included), `null`
   // until they have been read once. A ref for the mount and the feed, so a change of light never remounts the desk.
   const light = useDeskLight();
