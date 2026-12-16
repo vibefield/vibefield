@@ -4290,8 +4290,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     - **Live**: the object as it lies on the desk, its still; an agent's or a terminal's pane as it is now, **watched** and never typed into,
       under its band's facts (§8 "Search — the Peek", the live pane), at half its size; a spark's thread as Chat heads it, its star in its
       state, its name, its state's word and its last words. State is the thing's and belongs there: the card beside it still
-      has none. What cannot be shown says why in the picture's place, in words ("This window has no terminals to show it with."),
-      never a blank.
+      has none. What cannot be shown says why in the picture's place, in words ("This window has no terminals to show it with.",
+      "That desktop is asleep."), never a blank. Another desktop's session is watched as its pane is, through its owner.
     - **Its words**, and any text: the words on a slip of the card's own stock, a note's in its own hand, an outline as it is
       written, fading after seven lines.
     - **A picture**: the print, tilted −1.6°. **A file**: its name over its first lines.
@@ -6984,11 +6984,12 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   **On a pane**, in its band: the paper card alone, bare, at 0.82 of its size, before the band's verbs and shown as they
   are, under the pointer or with the pane's keyboard; "Make a card". On a pane whose session is an agent's it deals the
   agent's card; on a plain shell's, the terminal's. A pane that has ended, or that shows another desktop's session, deals its card
-  all the same: the card names the session, wherever it runs. **In Chat's head**, after Jump to or Wake: the paper card and
+  all the same: the card names the session, wherever it runs (another desktop's agent is its row on the window's model board;
+  with no row there, the pane deals its terminal's card). **In Chat's head**, after Jump to or Wake: the paper card and
   "Make a card", as that row's acts stand; it deals the spark's card, from before the spark has started too.
   **The card leaves from the thing**, the pane's own box or the head's star, and arcs to the hand's right end as every
   deal does (§6). **A second press lifts the card already held** and says "Already in your hand" (HN-D10's twin), and
-  deals nothing. It writes nothing to the system clipboard: a session is not a copy. A press takes no keyboard from the
+  deals nothing; the card lifted takes what is known by then, a spark's session once it has started, an agent's new title. It writes nothing to the system clipboard: a session is not a copy. A press takes no keyboard from the
   terminal and does not choose the pane.
   **What each gives where it is dropped** (the landing table, `card-landing.ts`): an agent's card hands over the live
   session, and a spark's the live spark, to an agent's pane or a spark's chat, by name ("Claude Code in vibe-field
