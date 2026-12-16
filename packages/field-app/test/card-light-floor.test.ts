@@ -338,9 +338,18 @@ describe("turned to the lamp, the ink still reads (§5 'The lamp, live'; item 61
       y: (Math.PI / 2) * ((at % 61) / 30 - 1),
     })),
   ];
-  const SHOWN = [false, true].flatMap((night) =>
-    FACING.map((turn) => ({ night, shown: Math.max(FLOOR, lampAlone(turn, night)) })),
-  );
+  /** Every light those turns show, by day and by night: what an ink reads at follows how brightly the card is lit and
+   * not which turn lit it so, and the light moves without a step, so it is swept from its least to its most. */
+  const STEPS = 240;
+  const SHOWN = [false, true].flatMap((night) => {
+    const lit = FACING.map((turn) => Math.max(FLOOR, lampAlone(turn, night)));
+    const least = Math.min(...lit);
+    const most = Math.max(...lit);
+    return Array.from({ length: STEPS + 1 }, (_, at) => ({
+      night,
+      shown: least + ((most - least) * at) / STEPS,
+    }));
+  });
   /** The stocks whose paper takes the lamp: the book's, and a plain terminal's black. */
   const PAPERS = STOCKS.filter(({ name }) => name !== "holo");
 

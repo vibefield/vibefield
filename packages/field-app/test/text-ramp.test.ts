@@ -137,6 +137,9 @@ const T4_USES: Readonly<Record<string, number>> = {
   // BP-S5b (2026-11-28; DESIGN.md §8 "Its list"): the badge's list's Create while its name is empty — a control that is
   // off, faint as the bar's Use is (BP mend 4, 2026-11-29: its row named here)
   "packages/field-app/src/field/desk/profiles/profile-menu.css · .vf-profile-menu-make[data-waits]": 1,
+  // CF (2026-12-16; DESIGN.md §8 "Picking one up"): the dot beside a watched pane's state, idle or a shell, as the work
+  // column's — a mark, its word in t2
+  "packages/field-app/src/frame/cards/inspect/inspect.css · .vf-card-inspect-state > i": 1,
   'packages/field-app/src/frame/composer.css · .vf-line-snapshot[aria-disabled="true"]:hover': 1,
   'packages/field-app/src/frame/composer.css · .vf-line-create[aria-disabled="true"]:hover': 1,
   "packages/field-app/src/frame/head.css · .vf-head-sep": 1,

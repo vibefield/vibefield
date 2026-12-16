@@ -373,6 +373,10 @@ describe("the glyph set", () => {
     // desktop's sessions orbiting its circle are the map's geometry, placed by its layout (`devices/map-layout.ts`) —
     // one file, two <svg>; its marks stay the OS marks and FieldGlyph. The phone's mark joins the OS marks beside the
     // others in their construction (`PhoneMark`), until The Device Mark is ruled — os-marks.tsx's second.
+    // CF (2026-12-16; DESIGN.md §8 "A card", "Picking one up"): a note's words in the desk's hand are writing, a letter
+    // each in its place; the inspect's lines from a mark to its picture are geometry laid each frame; and a plain
+    // terminal's card draws the kit's own `terminal` strokes in their three parts, so its cursor can blink alone, which
+    // FieldGlyph's one path cannot — one view, one <svg> each.
     const allow = new Map<string, number>([
       // TS-D4 (DESIGN.md §13): Tailscale's logomark, a vendor mark kept exact
       ["account/tailscale-mark.tsx", 1],
@@ -381,6 +385,9 @@ describe("the glyph set", () => {
       ["field/desk/peers/PeersView.tsx", 1],
       ["frame/HistoryImportSign.tsx", 2],
       ["devices/DevicesView.tsx", 2],
+      ["frame/cards/face/HandWords.tsx", 1],
+      ["frame/cards/face/TerminalCard.tsx", 1],
+      ["frame/cards/inspect/LeaderLines.tsx", 1],
       ["godview/os-marks.tsx", 2],
       ["godview/profiles-column/BandsCircle.tsx", 1],
       ["panels/agents/PlanTierMark.tsx", 1],
