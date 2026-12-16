@@ -15,10 +15,11 @@
 //    named flag — it reads none of the hand a still lends, so it is drawn as a still always was (its desk state would read
 //    the wall clock); and, staged exactly as ICE stages its own clock still, it draws ICE's committed golden byte for byte —
 //    the port, the product's type build and the still door all ICE's, pixel for pixel;
-//  - the comment pad (plugins/comment-pad — VibeField's own first kind): held to ITS golden over its four playground states,
-//    blessed once by the named flag — its dress AND its writing (DK-17b; ICE I35): a still lends the desk's hand
-//    (`TEXT_RASTER`, the product's faces on a Node canvas) and the pad reads it, so `written` and `long` carry their
-//    comments, each inside the pad's own box;
+//  - the Essential pack's comment pad (plugins/essential — VibeField's own first kind): held to ITS golden over its four
+//    playground states, blessed once by the named flag — its dress AND its writing (DK-17b; ICE I35): a still lends the
+//    desk's hand (`TEXT_RASTER`, the product's faces on a Node canvas) and the pad reads it, so `written` and `long` carry
+//    their comments, each inside the pad's own box. The pack's four other objects are the engine's (MK-S1, 2026-12-16):
+//    the run draws no still of them, and each one's declaration says so;
 //  - the mind map (plugins/mind-map — WW-1, 2026-12-06): held to ITS golden over its five playground states, blessed once
 //    by the named flag — a still lends the desk's text raster and no hand's face, so every idea goes the raster's road:
 //    the written states differ from the blank sheet and from each other (a tree is not a web, one ink is not a colour
@@ -71,7 +72,7 @@ const BIN = resolve(HERE, "..", "bin", "plugin-playground.mjs");
 const REPO = resolve(HERE, "..", "..", "..");
 const FIXTURE = join(HERE, "fixtures", "still-kinds");
 const CLOCK = join(REPO, "examples", "plugins", "desk-clock");
-const PAD = join(REPO, "plugins", "comment-pad");
+const ESSENTIAL = join(REPO, "plugins", "essential");
 const PANE = join(REPO, "plugins", "browser-pane");
 const MAP = join(REPO, "plugins", "mind-map");
 const SIMULATOR = join(REPO, "plugins", "simulator");
@@ -134,6 +135,7 @@ interface MapDesk {
 
 interface Ran {
   readonly code: number;
+  readonly verdicts: Verdict[];
   readonly stills: StillVerdict[];
   readonly summary: RunSummary;
   readonly stderr: string;
@@ -167,6 +169,7 @@ async function still(
     throw new Error(`no summary line — exit ${out.code}: ${out.stderr}`);
   return {
     code: out.code,
+    verdicts: rows,
     stills: rows.filter((v): v is StillVerdict => v.kind === "still"),
     summary,
     stderr: out.stderr,
@@ -703,10 +706,10 @@ describe("the mind map opened: what is selected is one shape (WW-2)", () => {
   });
 });
 
-describe("the comment pad — VibeField's own first kind", () => {
+describe("the Essential pack's comment pad — VibeField's own first kind", () => {
   let ran: Ran;
   beforeAll(async () => {
-    ran = await still(PAD);
+    ran = await still(ESSENTIAL);
   });
 
   it("is held to its golden: its four playground states by day and by night, blessed once by the named flag", () => {
@@ -721,6 +724,21 @@ describe("the comment pad — VibeField's own first kind", () => {
       "long · night: ok",
       "pink · night: ok",
     ]);
+  });
+
+  it("draws no still of the engine's four objects, and says so in each one's declaration (MK-S1)", () => {
+    const engine = ran.verdicts.filter(
+      (v): v is Extract<Verdict, { kind: "kind" }> =>
+        v.kind === "kind" && v.type !== "vibefield.comment-pad",
+    );
+    expect(engine.map((v) => `${v.type} · ${v.subject}: ${v.status}`)).toEqual([
+      "desk.photo · declaration: pass",
+      "desk.note · declaration: pass",
+      "desk.board · declaration: pass",
+      "desk.minimat · declaration: pass",
+    ]);
+    for (const v of engine) expect(v.detail, v.type).toContain("the engine draws it");
+    expect(new Set(ran.stills.map((s) => s.type))).toEqual(new Set(["vibefield.comment-pad"]));
   });
 
   it("draws its dress AND its writing (DK-17b; ICE I35): it reads the desk's hand a still lends, so each state is its own", () => {
@@ -741,18 +759,16 @@ describe("the comment pad — VibeField's own first kind", () => {
     const gpu: StillGpu = await stillGpu();
     try {
       const text = await stillTextRaster();
-      const mod = (await import(/* @vite-ignore */ join(PAD, "src", "index.ts"))) as {
+      const mod = (await import(/* @vite-ignore */ join(ESSENTIAL, "src", "index.ts"))) as {
         readonly commentPad: ObjectBinding;
-        readonly commentPadManifest: {
-          readonly contributes?: { readonly objects?: readonly ObjectContribution[] };
-        };
+        readonly commentPadRow: ObjectContribution;
       };
       const states = (
-        (await import(/* @vite-ignore */ join(PAD, "playground", "states.ts"))) as {
+        (await import(/* @vite-ignore */ join(ESSENTIAL, "playground", "states.ts"))) as {
           readonly default: Record<string, Record<string, Readonly<Record<string, unknown>>>>;
         }
       ).default["vibefield.comment-pad"];
-      const row = mod.commentPadManifest.contributes?.objects?.[0] as ObjectContribution;
+      const row = mod.commentPadRow;
       const type: WidgetType = buildObjectType({ ...row, behaviors: [] }, mod.commentPad);
       const frame = stillFrame(row.size, kindOfBinding(mod.commentPad)?.reach ?? 0);
       const draw = (props: Readonly<Record<string, unknown>>) =>

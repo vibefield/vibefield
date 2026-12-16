@@ -6,7 +6,9 @@
 // (fixtures/disc-kind.ts); the unbroken disc — the create-plugin template's kind — passes.
 import { FIT, lod, objectKindOf, ZOOM_MAX, ZOOM_MIN } from "@vibecook/ice/desk";
 import { DESK_OBJECTS } from "@vibecook/ice/desk/objects";
+import type { ObjectContribution } from "@vibefield/contracts";
 import { describe, expect, it } from "vitest";
+import { engineObject } from "../src/desk";
 import {
   bindingsUsedBy,
   checkKindDeclaration,
@@ -94,7 +96,7 @@ describe("the unbroken disc — the create-plugin template's kind — passes", (
     const [v] = checkKindDeclaration({ kind: discKind() }, discRow(), "/contributes/objects/0");
     expect(v).toMatchObject({ status: "pass", subject: "declaration" });
     expect(v?.detail).toBe(
-      `\`Disc\` is a desk kind named by its type, lying in the things; hangs on "things" by a hook (96 × 96); provides ${DISC_TYPE} + desk.object`,
+      `\`Disc\` is a desk kind named by its type, lying in the things; hangs by a hook (96 × 96); provides ${DISC_TYPE} + desk.object`,
     );
   });
 });
@@ -132,7 +134,7 @@ describe("(a) the declaration — each refusal earned by a fixture broken that w
   });
 
   it("object-tray-hang-missing: a MISSING HANG — the tray entry says nothing of how its specimen hangs", async () => {
-    const row = discRow({ tray: { category: "things", label: "Disc" } as never });
+    const row = discRow({ tray: { label: "Disc" } as never });
     const r = await run({}, { row });
     expect(refusals(r)).toEqual(["object-tray-hang-missing"]);
     expect(refusal(r, "object-tray-hang-missing")?.pointer).toBe(
@@ -145,24 +147,18 @@ describe("(a) the declaration — each refusal earned by a fixture broken that w
       { w: 96, h: 96, accessory: "hook", pegs: [] },
     ])
       expect(
-        refusals(
-          await run(
-            {},
-            { row: discRow({ tray: { category: "things", label: "Disc", hang } as never }) },
-          ),
-        ),
+        refusals(await run({}, { row: discRow({ tray: { label: "Disc", hang } as never }) })),
       ).toEqual(["object-tray-hang-missing"]);
   });
 
-  it("object-tray-category-invalid: a category past the pegboard's 64 characters", async () => {
-    const row = discRow({
-      tray: {
-        category: "x".repeat(65),
-        label: "Disc",
-        hang: { w: 96, h: 96, accessory: "hook", pegs: [[0, -0.5]] },
-      } as never,
-    });
-    expect(refusals(await run({}, { row }))).toEqual(["object-tray-category-invalid"]);
+  it("a tray category is not judged (MK-S1, 2026-12-16): an object's group on the pegboard is its pack", () => {
+    const tray = {
+      category: "things",
+      label: "Disc",
+      hang: { w: 96, h: 96, accessory: "hook", pegs: [[0, -0.5]] },
+    };
+    const named = checkKindDeclaration({ kind: discKind() }, discRow({ tray } as never));
+    expect(named).toEqual(checkKindDeclaration({ kind: discKind() }, discRow()));
   });
 
   it("object-provides-no-desk-object: a row that does not provide desk.object, which the desk places by", async () => {
@@ -171,6 +167,69 @@ describe("(a) the declaration — each refusal earned by a fixture broken that w
     expect(refusal(r, "object-provides-no-desk-object")?.pointer).toBe(
       "/contributes/objects/0/provides",
     );
+  });
+});
+
+describe("(a) an object the ENGINE draws (MK-S1) — its declaration is its binding naming its type, and its agent half", () => {
+  const tool = {
+    name: "read_text",
+    readOnly: true,
+    description: "Read what it says.",
+    input: { type: "object", properties: {}, additionalProperties: false },
+    output: { type: "object" },
+  };
+  const row = (over: Partial<ObjectContribution> = {}): ObjectContribution =>
+    ({
+      type: "desk.note",
+      title: "Note",
+      schemaVersion: 1,
+      size: { w: 200, h: 200 },
+      props: {},
+      groups: {},
+      agent: {
+        summary: "A note.",
+        concurrency: "many",
+        faces: [{ type: "ref", id: "live", label: "Live" }],
+        tools: [tool],
+      },
+      binding: { kind: "note" },
+      ...over,
+    }) as ObjectContribution;
+  const half = { summary: () => ({}), read: { read_text: () => ({ text: "" }) } };
+
+  it("passes with no kind, no program, no tray and no state: the engine draws it and keeps its props", async () => {
+    const r = await runKindConformance({ binding: engineObject("desk.note", half), row: row() });
+    expect(r.verdicts.map((v) => [v.status, v.subject])).toEqual([["pass", "declaration"]]);
+    expect(r.verdicts[0]?.detail).toContain("the engine's own desk.note");
+    expect(r.states).toBe(0);
+    expect(r.plan.fixtures).toEqual([]);
+    expect(await checkKindProgram(engineObject("desk.note", half))).toEqual([]);
+  });
+
+  it("object-kind-misnamed: an engine binding for another of the engine's objects", () => {
+    const [v] = checkKindDeclaration(
+      engineObject("desk.board", half),
+      row(),
+      "/contributes/objects/1",
+    );
+    expect(v).toMatchObject({
+      status: "refused",
+      code: "object-kind-misnamed",
+      pointer: "/contributes/objects/1/binding/kind",
+      expected: 'engineObject("desk.note", …)',
+    });
+  });
+
+  it("object-kind-invalid: an engine binding for something the engine does not draw", () => {
+    const binding = engineObject("vendor.fixture.thing" as never, half);
+    expect(refusals(checkKindDeclaration(binding, row({ type: "vendor.fixture.thing" })))).toEqual([
+      "object-kind-invalid",
+    ]);
+  });
+
+  it("its agent half is judged as any binding's: a declared tool with no handler is refused", () => {
+    const bare = engineObject("desk.note", { summary: () => ({}) });
+    expect(refusals(checkKindDeclaration(bare, row()))).toEqual(["object-agent-tool-unbound"]);
   });
 });
 

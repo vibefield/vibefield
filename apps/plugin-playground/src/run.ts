@@ -31,6 +31,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { type ObjectContribution, PluginManifestV1 } from "@vibefield/contracts";
 import { RENDERER_SOURCES } from "@vibefield/plugin-build/build";
+import { isEngineBinding } from "@vibefield/plugin-sdk/desk";
 import {
   activateWithMockHost,
   type KindRefusalCode,
@@ -406,8 +407,9 @@ export async function runPlayground(options: RunOptions): Promise<RunResult> {
         ...(v.expected !== undefined && v.status !== "pass" ? { expected: v.expected } : {}),
         detail: v.detail,
       });
-    // …and its stills, of the fixtures the harness drove (DK-11): a refused kind is not drawn
-    if (stills !== undefined)
+    // …and its stills, of the fixtures the harness drove (DK-11): a refused kind is not drawn, and an object the engine
+    // draws (MK-S1, 2026-12-16) has none here — its declaration's row says so — for its pixels are the engine's
+    if (stills !== undefined && !isEngineBinding(namespace[object.binding.kind]))
       verdicts.push(
         ...(await stills.kind({
           row: object,

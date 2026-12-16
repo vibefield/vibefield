@@ -349,7 +349,6 @@ export function discRow(over: Partial<ObjectContribution> = {}): ObjectContribut
     props: { color: { kind: "string", default: "#e4c46a", maxLength: 32 } },
     groups: {},
     tray: {
-      category: "things",
       label: "Disc",
       hang: { w: 96, h: 96, accessory: "hook", pegs: [[0, -0.5]] },
     },

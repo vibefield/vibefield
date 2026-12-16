@@ -4,8 +4,10 @@
 //
 //  (a) the DECLARATION, as the host reads it before it calls `defineObject` (build-widget.ts): a desk
 //      kind (`isObjectKind`, in a stratum the ground draws) whose registry name IS the row's type, a
-//      tray entry that says how it hangs (`hang`) under a category of at most 64 characters, and a row
-//      that provides `desk.object` — the key the desk places by;
+//      tray entry that says how it hangs (`hang`), and a row that provides `desk.object` — the key the
+//      desk places by. An object the ENGINE draws (`engineObject`, MK-S1, 2026-12-16) brings no kind:
+//      its declaration is its binding naming the row's own type, and its agent half; it has no program
+//      and no state of its own to drive, for its durable half and its pixels are the engine's;
 //  (b) its PROGRAM: `create` run on a recording device (kind-gpu.ts) — the kit pieces it names exist
 //      (`kitWgsl` refuses one that does not), its WGSL arrives as text and READS (its entry points,
 //      its bindings against the layout its pipeline is made with, its overrides), and its bind groups
@@ -44,8 +46,9 @@ import { DEFAULT_GRID, lampOf, MatUniforms } from "@vibecook/ice/desk/kit";
 import type { JsonShape, ObjectContribution, PropSpec } from "@vibefield/contracts";
 import {
   agentFaceHasHandler,
+  ENGINE_OBJECTS,
+  isEngineObject,
   OBJECT_LIMITS,
-  PLUGIN_LIMITS,
   TRAY_ACCESSORIES,
 } from "@vibefield/contracts";
 import {
@@ -54,7 +57,9 @@ import {
   type AgentToolInput,
   agentActStillHolds,
   agentReadApi,
+  type EngineObjectBinding,
   isAgentToolRefusal,
+  isEngineBinding,
   recordAgentAct,
 } from "./desk";
 import { type GpuProblem, holdGpuConstants, type RecordingGpu, recordingGpu } from "./kind-gpu";
@@ -71,7 +76,6 @@ export type KindRefusalCode =
   | "object-kind-invalid"
   | "object-kind-misnamed"
   | "object-tray-hang-missing"
-  | "object-tray-category-invalid"
   | "object-provides-no-desk-object"
   | "object-tool-invalid"
   | "object-tool-inert"
@@ -145,7 +149,6 @@ export const KIND_EXPECTED: Readonly<Record<KindRefusalCode | KindNoteCode, stri
   "object-kind-misnamed": "name the kind exactly as the row's type — one id, no second namespace",
   "object-tray-hang-missing":
     "say how the specimen hangs: `tray.hang` with w and h (> 0, CSS px), an accessory (hook, shelf, clip, rail) and 1–8 pegs",
-  "object-tray-category-invalid": `a tray category of 1–${PLUGIN_LIMITS.ID_MAX} characters — the pegboard's chip`,
   "object-provides-no-desk-object":
     "provide `desk.object` (DESK_OBJECT) — the desk places by what a row provides, never by its type",
   "object-tool-invalid":
@@ -442,6 +445,7 @@ export function checkKindDeclaration(
 ): KindVerdict[] {
   const subject = "declaration";
   const name = row.binding.kind;
+  if (isEngineBinding(binding)) return engineDeclaration(binding, row, at);
   if (typeof binding !== "object" || binding === null || !("kind" in binding))
     return [
       refused(
@@ -487,7 +491,8 @@ export function checkKindDeclaration(
         { pointer: `${at}/binding/kind`, expected: `name the kind "${row.type}"` },
       ),
     );
-  const tray = row.tray as { readonly category?: unknown; readonly hang?: unknown } | undefined;
+  // the tray's `category` is retired (MK-S1, 2026-12-16): an object's group on the pegboard is its pack, so it is not judged
+  const tray = row.tray as { readonly hang?: unknown } | undefined;
   if (tray !== undefined) {
     const problem = hangProblem(tray.hang);
     if (problem !== undefined)
@@ -495,20 +500,6 @@ export function checkKindDeclaration(
         refused("object-tray-hang-missing", subject, `${row.type}'s tray entry ${problem}`, {
           pointer: `${at}/tray/hang`,
         }),
-      );
-    const category = tray.category;
-    if (
-      typeof category !== "string" ||
-      category.length < 1 ||
-      category.length > PLUGIN_LIMITS.ID_MAX
-    )
-      out.push(
-        refused(
-          "object-tray-category-invalid",
-          subject,
-          `${row.type}'s tray category is ${typeof category === "string" ? `${category.length} characters` : String(category)}`,
-          { pointer: `${at}/tray/category` },
-        ),
       );
   }
   const provides = row.provides ?? [];
@@ -528,11 +519,53 @@ export function checkKindDeclaration(
   const hangs =
     row.tray === undefined || hang === undefined
       ? "hangs nowhere (no tray entry)"
-      : `hangs on "${row.tray.category}" by a ${hang.accessory} (${hang.w} × ${hang.h})`;
+      : `hangs by a ${hang.accessory} (${hang.w} × ${hang.h})`;
   return [
     passed(
       subject,
       `\`${name}\` is a desk kind named by its type, lying in the ${kind.stratum}; ${hangs}; provides ${provides.join(" + ")}`,
+    ),
+  ];
+}
+
+/**
+ * The declaration of an object the ENGINE draws (MK-S1, 2026-12-16): its binding names the row's own type, one the engine
+ * draws, and carries the agent half the row declares. It brings no kind, so nothing else of a kind's is asked of it: no
+ * program, no tray entry, no state, for its durable half and its pixels are the engine's. Which plugin may bind one is the
+ * manifest's law (contracts' `keepsOlderName`).
+ */
+function engineDeclaration(
+  binding: EngineObjectBinding,
+  row: ObjectContribution,
+  at: string,
+): KindVerdict[] {
+  const subject = "declaration";
+  const name = row.binding.kind;
+  const pointer = `${at}/binding/kind`;
+  if (!isEngineObject(binding.engine))
+    return [
+      refused(
+        "object-kind-invalid",
+        subject,
+        `\`${name}\` binds "${binding.engine}" to the engine, which draws no such object (it draws ${ENGINE_OBJECTS.join(", ")})`,
+        { pointer },
+      ),
+    ];
+  if (binding.engine !== row.type)
+    return [
+      refused(
+        "object-kind-misnamed",
+        subject,
+        `${row.type}'s binding is the engine's ${binding.engine} — an engine binding names the row's own type`,
+        { pointer, expected: `engineObject("${row.type}", …)` },
+      ),
+    ];
+  const problems = agentProblems(binding, row, at);
+  if (problems.length > 0) return problems;
+  return [
+    passed(
+      subject,
+      `\`${name}\` is the engine's own ${row.type}: the engine draws it and keeps its props, so it has no program or state here`,
     ),
   ];
 }
