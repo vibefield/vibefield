@@ -34,6 +34,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { settingsShown } from "./bar-settings";
 import { choosePaneDevice, pressPaneHead } from "./browser-pane-chrome";
 import {
   FIXTURE_COOKIE,
@@ -696,12 +697,7 @@ export async function devicePaneRows(d: DeviceRowsDriver): Promise<string[]> {
     ok: (r: FixtureReport) => boolean,
   ): Promise<{ heard: FixtureReport | null; loads: number; favicon: string | null }> => {
     await select(e);
-    const act = `[data-selection-bar] .vf-bar-row [data-act="act:device"]`;
-    await until(
-      `the bar's ${device} act`,
-      10_000,
-      `document.querySelector(${JSON.stringify(act)}) !== null && document.querySelector("[data-selection-bar]")?.getAttribute("data-shown") === "true"`,
-    );
+    await until(`the bar's ${device} act`, 10_000, settingsShown("act", "device"));
     await sleep(300);
     const loads = d.fixture.served("/page");
     await choosePaneDevice(h, device);

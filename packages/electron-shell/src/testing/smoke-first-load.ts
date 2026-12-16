@@ -44,6 +44,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { settingsShown } from "./bar-settings";
 import { choosePaneDevice, paneHeadControl, pressPaneHead } from "./browser-pane-chrome";
 import { FIXTURE_HOLD_MS, type FixtureReport, ZOOM_SCALE } from "./live-fixture";
 import { PANE, type PaneHands, paneHands } from "./smoke-browser-pane";
@@ -1359,13 +1360,8 @@ export async function firstLoadRows(d: FirstLoadDriver): Promise<string[]> {
       (await js<Record<string, number>>("globalThis.__vfDesk.live()?.stats ?? {}")).emulations ?? 0;
     // the bar's own act, on the pane at rest
     await select(waiter);
-    const act = `[data-selection-bar] .vf-bar-row [data-act="act:device"]`;
     const offered = await h
-      .until(
-        `the bar's ${FIRST_ROWS.switchTo} act`,
-        10_000,
-        `document.querySelector(${JSON.stringify(act)}) !== null && document.querySelector("[data-selection-bar]")?.getAttribute("data-shown") === "true"`,
-      )
+      .until(`the bar's ${FIRST_ROWS.switchTo} act`, 10_000, settingsShown("act", "device"))
       .then(
         () => true,
         () => false,

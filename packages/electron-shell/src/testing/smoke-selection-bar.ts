@@ -1,22 +1,25 @@
 // DK-11 — THE SELECTION BAR, ITS MENU, RIGHT-CLICK AND THE STATUS LINE, IN THE PRODUCT (smoke:canvas; DESIGN.md §8 "The
-// selection bar", "The bar grown — More, and right-click", "The status line", "The missing face"; R5–R12, R24, R26).
+// selection bar", "More, and a choice's menu", "An act that is a choice", "The status line", "The missing face"; R5–R12, R24, R26;
+// OM-D4 … OM-D9).
 //
 // Driven by the desk's own input — a primary tap selects, ⇧ adds, a secondary press is a point the desk never acts
 // on (ICE I28) that VibeField's `contextmenu` listener turns into its menu — over the first board at its arrival fit,
 // each row read back off the DOM the chrome drew and off the desk's door (`window.__vfDesk`: the anchor it published,
 // the bar's counters, the status line's said notices):
 //   ONE      — the clock selected: the bar over its brackets (centred, its foot 10 above them, or 10 below under the
-//              safe top; 16 from the sides; 40 tall), in the canon's order with the clock's own act drawn by the bar's
-//              ONE path renderer and no key printed for it; "Tape it down  ⇧⌘L" and "Make a card  ⌘C" printed
-//              (R23 reversed; HN-D3, CS-D11 A);
-//   TWO      — ⇧ and the note: one Make a card for both (never counted), and More grows "Clean up" under
-//              "2 OBJECTS";
-//   TAPED    — the note taped from the bar: "Lift the tape" wearing `lift`, no Duplicate; lifted again;
-//   MENU     — More on the note: the grown menu nearest first under "NOTE", at least 244 wide, inside 94…the line's
-//              reserve, the bar's own row unmoved; Esc folds it;
-//   RIGHT    — the whiteboard right-clicked, unselected: selected FIRST by the desk's pick, then the same menu grown;
+//              safe top; 16 from the sides; 40 tall), in the canon's order, Open first, the clock's dials a track and its
+//              seconds hand a switch drawn by the bar's ONE path renderer, unlit (the first board lays the clock without it) and no
+//              key printed for it; "Duplicate  ⌘D" and "Make a card  ⌘C" printed (R23 reversed; HN-D3, CS-D11 A);
+//   TRY      — the pointer on the graphite dial: the clock wears it while it is there and is itself again when it leaves, the
+//              document never written (ICE I68);
+//   LIT      — the seconds hand's switch pressed on, then off: lit while it is on, its name the same both times (OM-D7);
+//   TWO      — ⇧ and the note: one Make a card for both (never counted), and Clean up leading the bar;
+//   TAPED    — the note taped from More: "Lift the tape" wearing `lift` where Duplicate stood, the bar no narrower; lifted again;
+//   MENU     — More on the note: the small menu hung from More, holding only what the bar does not show, as wide as its rows,
+//              inside 94…the line's reserve, 8 off the bar; the bar unmoved and no wider; Esc folds it;
+//   RIGHT    — the whiteboard right-clicked, unselected: selected FIRST by the desk's pick, then the same menu opened;
 //   MISSING  — the example clock's plugin turned off: the desk remounts, the status line says "Clock · plugin off" ONCE,
-//              the clock's missing face selected names its type and word where its act stood, Duplicate offered; on
+//              the clock's missing face selected names its type and word where its acts stood, Duplicate offered; on
 //              again, drawn;
 //   COUNTERS — the bar's placements ≤ the anchor's publishes; its renders a handful (never a render per frame).
 // The stills: dk-11-bar-{light,dark}.png, dk-11-menu-{light,dark}.png, dk-11-missing.png.
@@ -34,8 +37,9 @@ import {
 
 /** The example plugin's clock: its plugin id and its type are one (DK-6 input (b)). */
 export const BAR_CLOCK = "vibefield.example.desk-clock";
-/** The clock's act in the selection menu (examples/plugins/desk-clock `CLOCK_SECONDS_ACT`). */
+/** The clock's acts on the selection bar (examples/plugins/desk-clock `CLOCK_SECONDS_ACT`, `CLOCK_DIAL_ACT`). */
 export const BAR_CLOCK_ACT = "desk-clock.seconds";
+export const BAR_CLOCK_DIAL = "desk-clock.dial";
 
 /** A rect on screen, CSS px (window coordinates — the desk's view is the window). */
 export interface ScreenRect {
@@ -59,19 +63,21 @@ export interface BarSeen {
   readonly open: boolean;
   /** the bar's own row (the 40 tall glass), window CSS px */
   readonly row: ScreenRect | null;
-  /** the grown element (the solid), when open */
-  readonly panel: ScreenRect | null;
+  /** the small menu, when open */
+  readonly menu: ScreenRect | null;
   readonly dir: string | null;
-  /** the cells in order: their acts, `|` for a rule, `words:<label>` for a missing face's words */
+  /** the cells in order: their acts, `track:<act>` for a choice's settings, `|` for a rule, `words:<label>` for a missing face's words */
   readonly cells: readonly string[];
   /** the Make a card pill's word (HN-D3, CS-D11 A) */
   readonly copy: string | null;
   readonly tips: Readonly<Record<string, string>>;
   /** each kind act's drawn glyph (`data-glyph`) */
   readonly glyphs: Readonly<Record<string, string | null>>;
-  /** the menu's rows, nearest first, and its eyebrow */
+  /** the switches that are lit */
+  readonly lit: readonly string[];
+  /** the menu's rows, as they are read, and its name (what it acts on) */
   readonly rows: readonly string[];
-  readonly eyebrow: string | null;
+  readonly menuName: string | null;
 }
 
 /** The bar's counters (`__vfDesk.bar()`). */
@@ -91,7 +97,8 @@ const PLACE = {
   sides: 16,
   lowest: 120,
   foot: 80,
-  minWidth: 244,
+  /** the small menu this far off the bar */
+  menuGap: 8,
 } as const;
 const near = (a: number, b: number, eps = 1.5): boolean => Math.abs(a - b) <= eps;
 
@@ -126,30 +133,49 @@ export function judgeBarPlace(anchor: DoorAnchor, row: ScreenRect | null): strin
   return problems;
 }
 
-/** Is the grown menu where the canon grows it from this bar? ≥ 244 wide (the bar's when wider), 16 from the sides,
- * inside the safe top and the line's reserve, and the bar's own row where it stood. */
+/** Is the small menu where the canon hangs it from this bar? 8 off it, above or below; inside the safe top, the line's reserve and the
+ * 16 at the sides; and the bar's own row where it stood, as wide as it was. */
 export function judgeMenuPlace(
   view: { readonly width: number; readonly height: number },
   rowBefore: ScreenRect,
   seen: BarSeen,
 ): string[] {
   const problems: string[] = [];
-  const { panel, row } = seen;
-  if (!seen.open || panel === null) return ["the bar did not grow into its menu"];
-  if (row === null || !near(row.x0, rowBefore.x0, 0.5) || !near(row.y0, rowBefore.y0, 0.5))
-    problems.push(`the bar's own row moved as it grew (${JSON.stringify({ rowBefore, row })})`);
-  const width = panel.x1 - panel.x0;
-  const barWidth = rowBefore.x1 - rowBefore.x0;
-  if (!near(width, Math.max(PLACE.minWidth, barWidth)))
-    problems.push(`the menu is ${width} wide, not ${Math.max(PLACE.minWidth, barWidth)}`);
-  if (panel.x0 < PLACE.sides - 0.5 || panel.x1 > view.width - PLACE.sides + 0.5)
-    problems.push(`the menu leaves the 16 at the sides (${panel.x0}…${panel.x1})`);
-  if (panel.y0 < PLACE.safeTop - 0.5)
-    problems.push(`the menu's top ${panel.y0} crosses the safe top (94)`);
-  if (panel.y1 > view.height - PLACE.foot + 0.5)
+  const { menu, row } = seen;
+  if (!seen.open || menu === null) return ["the bar opened no menu"];
+  if (
+    row === null ||
+    !near(row.x0, rowBefore.x0, 0.5) ||
+    !near(row.x1, rowBefore.x1, 0.5) ||
+    !near(row.y0, rowBefore.y0, 0.5)
+  )
+    problems.push(`the bar moved as its menu opened (${JSON.stringify({ rowBefore, row })})`);
+  const off = menu.y1 <= rowBefore.y0 ? rowBefore.y0 - menu.y1 : menu.y0 - rowBefore.y1;
+  if (!near(off, PLACE.menuGap)) problems.push(`the menu is ${off} off the bar, not 8`);
+  if (menu.x0 < PLACE.sides - 0.5 || menu.x1 > view.width - PLACE.sides + 0.5)
+    problems.push(`the menu leaves the 16 at the sides (${menu.x0}…${menu.x1})`);
+  if (menu.y0 < PLACE.safeTop - 0.5)
+    problems.push(`the menu's top ${menu.y0} crosses the safe top (94)`);
+  if (menu.y1 > view.height - PLACE.foot + 0.5)
     problems.push(
-      `the menu's foot ${panel.y1} is over the line's reserve (${view.height - PLACE.foot})`,
+      `the menu's foot ${menu.y1} is over the line's reserve (${view.height - PLACE.foot})`,
     );
+  return problems;
+}
+
+/** A setting tried on and taken off again: the mean light of the object's own pixels before, while it is pointed at, and after. The
+ * graphite dial is the dark one, so the clock's face falls by far more than its hands or the lamp move it. */
+export function judgeTried(light: {
+  readonly before: number;
+  readonly on: number;
+  readonly after: number;
+}): string[] {
+  const problems: string[] = [];
+  const { before, on, after } = light;
+  if (before - on < 40)
+    problems.push(`the clock did not wear the dial pointed at (its light ${before}, then ${on})`);
+  if (Math.abs(after - before) > 8)
+    problems.push(`the clock was not itself again (its light ${before}, then ${after})`);
   return problems;
 }
 
@@ -172,7 +198,8 @@ const READ_BAR = `(() => {
   if (bar === null) return null;
   const rect = (el) => { if (el === null) return null; const r = el.getBoundingClientRect(); return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }; };
   const cells = [...bar.querySelectorAll(".vf-bar-row > *")].map((el) =>
-    el.classList.contains("vf-bar-rule") ? "|" : el.hasAttribute("data-bar-words") ? "words:" + el.textContent : el.getAttribute("data-act"));
+    el.classList.contains("vf-bar-rule") ? "|" : el.hasAttribute("data-bar-words") ? "words:" + el.textContent
+      : el.hasAttribute("data-track") ? "track:" + el.getAttribute("data-track") : el.getAttribute("data-act"));
   const tips = {}, glyphs = {};
   for (const el of bar.querySelectorAll(".vf-bar-row [data-act]")) {
     tips[el.getAttribute("data-act")] = el.getAttribute("title") ?? "";
@@ -183,14 +210,15 @@ const READ_BAR = `(() => {
     shown: bar.getAttribute("data-shown") === "true",
     open,
     row: rect(bar.querySelector(".vf-bar-row")),
-    panel: open ? rect(bar.querySelector(".vf-bar-panel")) : null,
+    menu: open ? rect(bar.querySelector(".vf-bar-menu")) : null,
     dir: bar.getAttribute("data-dir"),
     cells,
     copy: bar.querySelector('[data-act="copy"]')?.textContent ?? null,
     tips,
     glyphs,
-    rows: [...bar.querySelectorAll(".vf-bar-list [data-row]")].map((el) => el.getAttribute("data-row")),
-    eyebrow: bar.querySelector(".vf-bar-eye")?.textContent ?? null,
+    lit: [...bar.querySelectorAll('.vf-bar-row [data-act][aria-pressed="true"]')].map((el) => el.getAttribute("data-act")),
+    rows: open ? [...bar.querySelectorAll(".vf-bar-menu [data-row]")].map((el) => el.getAttribute("data-row")) : [],
+    menuName: open ? bar.querySelector(".vf-bar-menu")?.getAttribute("aria-label") ?? null : null,
   };
 })()`;
 
@@ -335,20 +363,39 @@ export async function selectionBarRows(d: BarRowsDriver): Promise<string[]> {
         `(desk ${facts})`,
     );
   };
-  /** A cell of the bar pressed where it stands. */
-  const pressCell = async (act: string): Promise<void> => {
+  /** The middle of one thing the bar draws. */
+  const middleOf = async (selector: string): Promise<{ x: number; y: number }> => {
     const at = await js<{ x: number; y: number } | null>(`(() => {
-      const el = document.querySelector('[data-selection-bar] .vf-bar-row [data-act="${act}"]');
+      const el = document.querySelector('[data-selection-bar] ' + ${JSON.stringify(selector)});
       if (el === null) return null;
       const r = el.getBoundingClientRect();
       return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
     })()`);
-    if (at === null) throw new Error(`the bar has no ${act} cell`);
-    await press(at);
+    if (at === null) throw new Error(`the bar draws no ${selector}`);
+    return at;
+  };
+  /** A cell of the bar pressed where it stands, or a row of its open menu. */
+  const pressCell = async (act: string): Promise<void> =>
+    press(await middleOf(`.vf-bar-row [data-act="${act}"]`));
+  const pressRow = async (id: string): Promise<void> =>
+    press(await middleOf(`.vf-bar-menu [data-row="${id}"]`));
+  /** The mean light (0 to 255) of a box of the window as it is drawn. */
+  const lightOf = async (box: ScreenRect): Promise<number> => {
+    const image = await win.capturePage({
+      x: Math.round(box.x0),
+      y: Math.round(box.y0),
+      width: Math.round(box.x1 - box.x0),
+      height: Math.round(box.y1 - box.y0),
+    });
+    const px = image.toBitmap();
+    let sum = 0;
+    for (let i = 0; i + 2 < px.length; i += 4)
+      sum += 0.0722 * (px[i] ?? 0) + 0.7152 * (px[i + 1] ?? 0) + 0.2126 * (px[i + 2] ?? 0);
+    return Math.round(sum / (px.length / 4));
   };
   const settled = async (label: string, expression: string): Promise<BarSeen> => {
     await until(label, 10_000, expression);
-    await sleep(450); // the bar's fade (180 ms) and a grow (600 ms) mostly done; the rows' stagger past
+    await sleep(450); // the bar's fade (180 ms) and its menu's (220 ms) past
     return bar();
   };
   const theme = async (name: "light" | "dark"): Promise<void> => {
@@ -408,7 +455,7 @@ export async function selectionBarRows(d: BarRowsDriver): Promise<string[]> {
   await theme("light");
   await deselect();
 
-  // ── ONE: the clock — its own act drawn by the bar's one path renderer ────────────────────────────────────────
+  // ── ONE: the clock — its dials a track, its seconds hand a switch drawn by the bar's one path renderer ─────────
   await select(BAR_CLOCK);
   const one = await settled(
     "the bar over the clock",
@@ -418,9 +465,11 @@ export async function selectionBarRows(d: BarRowsDriver): Promise<string[]> {
   const oneOrder = [
     "copy",
     "|",
+    "open",
+    `track:act:${BAR_CLOCK_DIAL}`,
     `act:${BAR_CLOCK_ACT}`,
+    "|",
     "duplicate",
-    "tape",
     "more",
     "|",
     "delete",
@@ -442,10 +491,15 @@ export async function selectionBarRows(d: BarRowsDriver): Promise<string[]> {
     problems.push(
       `ONE: the clock's act printed ${JSON.stringify(one.tips[`act:${BAR_CLOCK_ACT}`])} — a kind's act prints no key (R1)`,
     );
-  if (one.tips["tape"] !== "Tape it down  ⇧⌘L")
-    problems.push(`ONE: the tape's tip read ${JSON.stringify(one.tips["tape"])}`);
+  // the first board lays the clock without its seconds hand (field-app's desk-seed.ts `SEED_CLOCK`)
+  if (one.lit.includes(`act:${BAR_CLOCK_ACT}`))
+    problems.push(
+      `ONE: the seconds hand's switch was lit, its hand off (${JSON.stringify(one.lit)})`,
+    );
+  if (one.tips["duplicate"] !== "Duplicate  ⌘D")
+    problems.push(`ONE: Duplicate's tip read ${JSON.stringify(one.tips["duplicate"])}`);
   say(
-    `SMOKE_CANVAS_BAR_ONE ${JSON.stringify({ anchor: oneAnchor, row: one.row, cells: one.cells, tips: one.tips, glyphs: one.glyphs })}`,
+    `SMOKE_CANVAS_BAR_ONE ${JSON.stringify({ anchor: oneAnchor, row: one.row, cells: one.cells, tips: one.tips, glyphs: one.glyphs, lit: one.lit })}`,
   );
   if (oneAnchor.box !== null && one.row !== null) {
     const frame = union(oneAnchor.box, one.row, 48);
@@ -455,37 +509,77 @@ export async function selectionBarRows(d: BarRowsDriver): Promise<string[]> {
     await theme("light");
   }
 
-  // ── TWO: ⇧ and the note — one Make a card for both, and More grows Clean up under "2 OBJECTS" ─────────────
+  // ── TRY: the pointer on a dial — the clock wears it while it is there, and nothing is written ───────────────────
+  if (oneAnchor.box !== null) {
+    const { x0, y0, x1, y1 } = oneAnchor.box;
+    // the dial's middle, clear of the bezel and the brackets
+    const [w, h] = [(x1 - x0) * 0.22, (y1 - y0) * 0.22];
+    const face = { x0: x0 + w, y0: y0 + h, x1: x1 - w, y1: y1 - h };
+    const dialNow = `globalThis.__vfDesk.objects(${JSON.stringify(BAR_CLOCK)})[0]?.props.style ?? null`;
+    const styled = await js<string | null>(dialNow);
+    const before = await lightOf(face);
+    const at = await middleOf(`[data-track="act:${BAR_CLOCK_DIAL}"] [data-choice="graphite"]`);
+    win.webContents.sendInputEvent({ type: "mouseMove", x: at.x, y: at.y });
+    await sleep(700); // the pointer's rest (120 ms) and a few frames of the desk's
+    const on = await lightOf(face);
+    await shoot("om-try-dial.png", union(oneAnchor.box, one.row ?? oneAnchor.box, 48));
+    const styledOn = await js<string | null>(dialNow);
+    win.webContents.sendInputEvent({ type: "mouseMove", x: at.x, y: at.y + 400 });
+    await sleep(700);
+    const after = await lightOf(face);
+    problems.push(...judgeTried({ before, on, after }).map((p) => `TRY: ${p}`));
+    if (styledOn !== styled)
+      problems.push(`TRY: pointing at a dial wrote it (${styled} became ${styledOn})`);
+    say(`SMOKE_CANVAS_BAR_TRY ${JSON.stringify({ before, on, after, styled, styledOn })}`);
+  }
+
+  // ── LIT: the seconds hand's switch pressed on, then off — lit while it is on, and its name never changes (OM-D7) ─
+  {
+    const act = `act:${BAR_CLOCK_ACT}`;
+    const handNow = `globalThis.__vfDesk.objects(${JSON.stringify(BAR_CLOCK)})[0]?.props.seconds ?? null`;
+    const litIs = (on: boolean): string =>
+      `(() => { const b = ${READ_BAR}; return b !== null && b.shown && b.lit.includes(${JSON.stringify(act)}) === ${on}; })()`;
+    const pressed: { tip: string | undefined; hand: boolean | null }[] = [];
+    for (const on of [true, false]) {
+      await pressCell(act);
+      const seen = await settled(`the seconds hand's switch ${on ? "lit" : "unlit"}`, litIs(on));
+      const hand = await js<boolean | null>(handNow);
+      pressed.push({ tip: seen.tips[act], hand });
+      if (hand !== on)
+        problems.push(`LIT: the switch was ${on ? "lit" : "unlit"} and the clock's hand ${hand}`);
+      if (seen.tips[act] !== "Seconds hand")
+        problems.push(
+          `LIT: ${on ? "on" : "off"}, the switch was named ${JSON.stringify(seen.tips[act])}`,
+        );
+    }
+    say(
+      `SMOKE_CANVAS_BAR_LIT ${JSON.stringify({ pressed, counters: await js<BarCounters>("globalThis.__vfDesk.bar()") })}`,
+    );
+  }
+
+  // ── TWO: ⇧ and the note — one Make a card for both, and Clean up leads ─────────────────────────────────────
   await select("desk.note", ["shift"]);
   const two = await settled(
     "the bar over two",
     `(() => { const b = ${READ_BAR}; return b !== null && b.shown && b.copy === "Make a card" && globalThis.__vfDesk.anchor()?.count === 2; })()`,
   );
-  await pressCell("more");
-  const twoMenu = await settled(
-    "the menu for two",
-    `(() => { const b = ${READ_BAR}; return b !== null && b.open && b.rows.includes("cleanup"); })()`,
-  );
-  if (twoMenu.eyebrow !== "2 OBJECTS")
-    problems.push(`TWO: the eyebrow read ${JSON.stringify(twoMenu.eyebrow)}`);
-  say(
-    `SMOKE_CANVAS_BAR_TWO ${JSON.stringify({ copy: two.copy, rows: twoMenu.rows, eyebrow: twoMenu.eyebrow })}`,
-  );
-  await key("Escape");
-  await until(
-    "the menu folded by Esc",
-    5_000,
-    `(() => { const b = ${READ_BAR}; return b !== null && !b.open; })()`,
-  );
+  if (two.cells[2] !== "cleanup" || two.cells.includes("open"))
+    problems.push(`TWO: Clean up does not lead the bar (${JSON.stringify(two.cells)})`);
+  say(`SMOKE_CANVAS_BAR_TWO ${JSON.stringify({ copy: two.copy, cells: two.cells })}`);
   await deselect();
 
-  // ── TAPED: the note taped from the bar — Lift the tape, no Duplicate — then lifted ──────────────────────────
+  // ── TAPED: the note taped from More — Lift the tape where Duplicate stood — then lifted ─────────────────────
   await select("desk.note");
-  await settled(
+  const loose = await settled(
     "the bar over the note",
     `(() => { const b = ${READ_BAR}; return b !== null && b.shown && b.cells.includes("duplicate"); })()`,
   );
-  await pressCell("tape");
+  await pressCell("more");
+  await settled(
+    "the menu with the tape",
+    `(() => { const b = ${READ_BAR}; return b !== null && b.open && b.rows.includes("tape"); })()`,
+  );
+  await pressRow("tape");
   const taped = await settled(
     "the bar over the taped note",
     `(() => { const b = ${READ_BAR}; return b !== null && b.shown && b.tips["tape"] === "Lift the tape  ⇧⌘L"; })()`,
@@ -493,8 +587,19 @@ export async function selectionBarRows(d: BarRowsDriver): Promise<string[]> {
   const tapedGlyph = await js<string | null>(
     `document.querySelector('[data-selection-bar] [data-act="tape"] [data-glyph]')?.getAttribute("data-glyph") ?? null`,
   );
-  if (taped.cells.includes("duplicate"))
-    problems.push("TAPED: Duplicate was offered for a taped selection");
+  if (
+    JSON.stringify(taped.cells) !==
+    JSON.stringify(loose.cells.map((c) => (c === "duplicate" ? "tape" : c)))
+  )
+    problems.push(
+      `TAPED: the bar changed more than Duplicate for the tape (${JSON.stringify({ loose: loose.cells, taped: taped.cells })})`,
+    );
+  if (
+    loose.row !== null &&
+    taped.row !== null &&
+    !near(taped.row.x1 - taped.row.x0, loose.row.x1 - loose.row.x0, 0.5)
+  )
+    problems.push("TAPED: the bar changed its width as the note was taped");
   if (tapedGlyph !== "lift")
     problems.push(`TAPED: Lift the tape wore ${JSON.stringify(tapedGlyph)}, not lift`);
   say(
@@ -506,31 +611,29 @@ export async function selectionBarRows(d: BarRowsDriver): Promise<string[]> {
     `(() => { const b = ${READ_BAR}; return b !== null && b.cells.includes("duplicate"); })()`,
   );
 
-  // ── MENU: More on the note — nearest first under NOTE, inside its reserves, the row unmoved ────────────────
+  // ── MENU: More on the note — only what the bar does not show, inside its reserves, the bar unmoved ─────────
   const before = (await bar()).row;
   await pressCell("more");
   const menu = await settled(
-    "the bar grown into its menu",
-    `(() => { const b = ${READ_BAR}; return b !== null && b.open && b.eyebrow === "NOTE"; })()`,
+    "the note's menu",
+    `(() => { const b = ${READ_BAR}; return b !== null && b.open && b.menuName === "Note"; })()`,
   );
-  await sleep(400); // the grow's 600 ms and the rows' stagger, whole
-  const grown = await bar();
   const view = await js<{ width: number; height: number }>(
     "({ width: innerWidth, height: innerHeight })",
   );
   if (before !== null)
-    problems.push(...judgeMenuPlace(view, before, grown).map((p) => `MENU: ${p}`));
-  const nearestFirst = ["comment", "copy", "duplicate", "front", "back", "tape", "delete"];
-  if (JSON.stringify(menu.rows) !== JSON.stringify(nearestFirst))
+    problems.push(...judgeMenuPlace(view, before, menu).map((p) => `MENU: ${p}`));
+  const wanted = ["comment", "front", "back", "tape"];
+  if (JSON.stringify(menu.rows) !== JSON.stringify(wanted))
     problems.push(
-      `MENU: the rows were ${JSON.stringify(menu.rows)}, not ${JSON.stringify(nearestFirst)}`,
+      `MENU: the rows were ${JSON.stringify(menu.rows)}, not ${JSON.stringify(wanted)}`,
     );
   say(
-    `SMOKE_CANVAS_BAR_MENU ${JSON.stringify({ rows: grown.rows, eyebrow: grown.eyebrow, dir: grown.dir, row: grown.row, panel: grown.panel })}`,
+    `SMOKE_CANVAS_BAR_MENU ${JSON.stringify({ rows: menu.rows, name: menu.menuName, dir: menu.dir, row: menu.row, menu: menu.menu })}`,
   );
-  if (grown.panel !== null && grown.row !== null) {
+  if (menu.menu !== null && menu.row !== null) {
     const noteBox = (await js<DoorAnchor>(ANCHOR)).box;
-    const frame = union(noteBox ?? grown.panel, grown.panel, 48);
+    const frame = union(union(noteBox ?? menu.menu, menu.menu, 0), menu.row, 48);
     await shoot("dk-11-menu-light.png", frame);
     await theme("dark");
     await shoot("dk-11-menu-dark.png", frame);
@@ -544,12 +647,12 @@ export async function selectionBarRows(d: BarRowsDriver): Promise<string[]> {
   );
   await deselect();
 
-  // ── RIGHT: the whiteboard right-clicked — selected FIRST by the desk's pick, then the same menu grown ─────────
+  // ── RIGHT: the whiteboard right-clicked — selected FIRST by the desk's pick, then the same menu ────────────────
   const whiteboardAt = await point("desk.board");
   await press(whiteboardAt, "right");
   const right = await settled(
-    "the whiteboard selected and the menu grown by a right-click",
-    `(() => { const b = ${READ_BAR}; return b !== null && b.open && b.eyebrow === "WHITEBOARD"; })()`,
+    "the whiteboard selected and its menu opened by a right-click",
+    `(() => { const b = ${READ_BAR}; return b !== null && b.open && b.menuName === "Whiteboard"; })()`,
   );
   const rightAnchor = await js<DoorAnchor>(ANCHOR);
   const whiteboardBox = await js<ScreenRect | null>(BOX_OF("desk.board"));
@@ -563,7 +666,7 @@ export async function selectionBarRows(d: BarRowsDriver): Promise<string[]> {
       `RIGHT: the right-click did not select the whiteboard (${JSON.stringify({ rightAnchor, whiteboardBox })})`,
     );
   say(
-    `SMOKE_CANVAS_BAR_RIGHT ${JSON.stringify({ at: whiteboardAt, count: rightAnchor.count, eyebrow: right.eyebrow, rows: right.rows })}`,
+    `SMOKE_CANVAS_BAR_RIGHT ${JSON.stringify({ at: whiteboardAt, count: rightAnchor.count, name: right.menuName, rows: right.rows })}`,
   );
   await key("Escape");
   await deselect();
@@ -593,7 +696,7 @@ export async function selectionBarRows(d: BarRowsDriver): Promise<string[]> {
     );
   if (!missing.cells.includes("duplicate"))
     problems.push("MISSING: Duplicate was not offered for the missing face (R11)");
-  if (missing.cells.some((c) => c.startsWith("act:")))
+  if (missing.cells.some((c) => c.startsWith("act:") || c.startsWith("track:")))
     problems.push(
       `MISSING: the missing face's kind acts were offered (${JSON.stringify(missing.cells)})`,
     );

@@ -1379,7 +1379,7 @@ describe("PT-S3 — SIM-STOPPED's word (P8 amended)", () => {
 
 describe("the simulator setup smoke", () => {
   // track OM, OM-2 (2026-11-25): Simulator settings… picks the phone up and its settings rise as a sheet on its glass,
-  // chosen through its pills' lists; Finish is the bar's choice, a row taken from its list
+  // chosen through its pills' lists; Finish is the bar's choice, another finish taken from it (bar-settings.ts)
   it("picks the phone up, chooses the staged runtime and model through the held sheet's pills, then commits and undoes", () => {
     const row = SOURCE.slice(
       SOURCE.indexOf('await row("SIM-ATTACH"'),
@@ -1401,8 +1401,7 @@ describe("the simulator setup smoke", () => {
       'sheet} button[type="submit"]`);',
       "await putDown()",
       "await undoKey()",
-      "await h.pressSelector(finishPill);",
-      "await h.pressSelector(finishRow);",
+      'await takeSetting(h, "act", "finish", otherFinish);',
       "await undoKey()",
     ];
     let start = 0;

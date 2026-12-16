@@ -15,7 +15,7 @@
 //   CLOCK   — any other kind: a PICTURE card titled by its name ("Clock"), on the house paper (its manifest names no
 //             stock), dealt as Live and its Picture, its still the anchor's box less the brackets' 6 at the view's
 //             device px, drawn WITHOUT the selection's marks by ICE's capture (`marks: false`, I40);
-//   TWO     — the clock and the note, copied from the bar grown into its MENU: ONE picture card, "2 objects", on the
+//   TWO     — the clock and the note, copied from the bar over both: ONE picture card, "2 objects", on the
 //             mat's stock, the union's 10 off; the note's words on the system clipboard, beside the picture in its one
 //             write (LC-19);
 //   HAND    — the whiteboard IN HAND, copied from the tools in hand: a picture card "Whiteboard" on the photo stock, of
@@ -595,11 +595,11 @@ export async function deskCopyRows(d: CopyRowsDriver): Promise<string[]> {
     say(`SMOKE_CANVAS_COPY_CLOCK ${JSON.stringify({ copied: record, box })}`);
   }
 
-  // ── TWO: the clock and the note, copied from the bar grown into its MENU — ONE card, "2 objects" ─────────────
+  // ── TWO: the clock and the note, copied from the bar over both — ONE card, "2 objects" ─────────────────────
   {
     const row = (p: string): string => `TWO: ${p}`;
     // The seed layout can put this group's bar in the hand's reach band. Clear the previous rows' output
-    // before moving the pointer there: a card rising on hover would cover More between down and up.
+    // before moving the pointer there: a card rising on hover would cover the bar between down and up.
     await js("globalThis.__vfCards?.clear()");
     await until(
       "the preceding cards cleared",
@@ -609,17 +609,10 @@ export async function deskCopyRows(d: CopyRowsDriver): Promise<string[]> {
     await select("desk.note", ["shift"]);
     await barShown("the bar over two", `globalThis.__vfDesk.anchor()?.count === 2`);
     const box = await js<Box | null>("globalThis.__vfDesk.anchor()?.box ?? null");
-    await pressAt('[data-selection-bar] .vf-bar-row [data-act="more"]');
-    await until(
-      "the menu grown",
-      5_000,
-      `document.querySelector('[data-selection-bar] .vf-bar-list [data-row="copy"]') !== null && document.querySelector("[data-selection-bar]")?.hasAttribute("data-open") === true`,
-    );
-    await sleep(700); // the grow and the rows' stagger
     const seq = await seqNow();
     const handed = d.copies?.length ?? 0;
     const handedPictures = d.pictures?.length ?? 0;
-    await pressCopy('[data-selection-bar] .vf-bar-list [data-row="copy"]');
+    await pressCopy(BAR_COPY);
     const record = await dealt("the two's card dealt", seq);
     // the union's 10 out, where the judge takes the one's 6
     const union =
@@ -635,8 +628,8 @@ export async function deskCopyRows(d: CopyRowsDriver): Promise<string[]> {
       ...judgeSelectionKept(await recorded()).map(row),
       ...judgePictured(record, d.pictures, handedPictures).map(row),
     );
-    if (record.from !== "menu")
-      problems.push(row(`the act was recorded from ${record.from}, not the menu`));
+    if (record.from !== "bar")
+      problems.push(row(`the act was recorded from ${record.from}, not the bar`));
     const types = record.objects.map((o) => o.type).sort();
     if (JSON.stringify(types) !== JSON.stringify(["desk.note", CLOCK].sort()))
       problems.push(row(`the copy carried ${JSON.stringify(types)}, not the note and the clock`));

@@ -95,9 +95,9 @@ export async function browserPaneUi(
       "Active header has wrong state",
     );
     const tools = await h.js<string[]>(
-      `[...document.querySelectorAll('[data-face-row="hand"] [data-tool]')].map(e=>e.dataset.tool)`,
+      `[...document.querySelectorAll('[data-face-row="hand"] [data-tool], [data-face-row="hand"] [data-track], [data-face-row="hand"] [data-act^="tool:"]')].map(e=>e.dataset.tool??(e.dataset.track??e.dataset.act).slice(5))`,
     );
-    check(tools.join(",") === "device,sound", `Unexpected toolbar controls: ${tools}`);
+    check(tools.join(",") === "profile,device,sound", `Unexpected toolbar controls: ${tools}`);
     await snap("active");
     if (!mediaOnly) {
       await h.press(await paneHeadPoint(h, "address"));
@@ -324,7 +324,7 @@ export async function browserPaneUi(
       const after = await media();
       check(
         !page.isAudioMuted() && after.origin === before.origin && after.frames > muted.frames,
-        "Unmute reloaded or interrupted video",
+        "Mute taken off reloaded or interrupted video",
       );
       report.afterUnmute = {
         ...after,

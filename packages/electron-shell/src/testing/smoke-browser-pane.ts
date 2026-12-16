@@ -30,6 +30,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { BrowserWindow } from "electron";
+import { settingsShown } from "./bar-settings";
 import { choosePaneDevice } from "./browser-pane-chrome";
 import { FILTERS_READ, type FilterSeen, filterChosen, filterSelector } from "./smoke-pegboard";
 
@@ -425,11 +426,11 @@ export const FACE = (rect: {
   return { px: w * h, colors: colors.size, lumaRange: Math.round(hi - lo), lumaMean: Math.round(sum / Math.max(1, w * h)) };
 })()`;
 
-/** The held bar's tools as shown: each slot's id and whether it is dim (declared only — ICE's bar marks it). */
+/** The held bar's tools as shown: each slot's id, a choice's among them, and whether it is dim (declared only — ICE's bar marks it). */
 const READ_HAND_TOOLS = `(() => {
   const row = document.querySelector('[data-selection-bar] [data-face-row="hand"]');
-  return [...(row?.querySelectorAll("[data-tool]") ?? [])].map((el) => ({
-    id: el.getAttribute("data-tool"),
+  return [...(row?.querySelectorAll('[data-tool], [data-track], [data-act^="tool:"]') ?? [])].map((el) => ({
+    id: el.getAttribute("data-tool") ?? (el.getAttribute("data-track") ?? el.getAttribute("data-act")).slice("tool:".length),
     dim: el.getAttribute("data-look") === "faint" && el.getAttribute("aria-disabled") === "true",
   }));
 })()`;
@@ -899,11 +900,7 @@ export async function browserPaneRows(d: PaneRowsDriver): Promise<string[]> {
     if (fResized !== null) await shoot("pt-1-pane-resized.png", fResized);
 
     // ── DEVICE: the bar's iPhone act; then ONE ⌘Z ──────────────────────────────────────────────────────────────
-    await until(
-      "the selection bar over the pane",
-      10_000,
-      `document.querySelector('[data-selection-bar] .vf-bar-row [data-act="act:device"]') !== null && document.querySelector("[data-selection-bar]")?.getAttribute("data-shown") === "true"`,
-    );
+    await until("the selection bar over the pane", 10_000, settingsShown("act", "device"));
     await sleep(300);
     await choosePaneDevice(h, "phone");
     await sleep(900);

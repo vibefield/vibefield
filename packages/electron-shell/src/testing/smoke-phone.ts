@@ -21,6 +21,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { settingsShown, takeSetting } from "./bar-settings";
 import type { LiveFixture } from "./live-fixture";
 import {
   FACE,
@@ -3412,11 +3413,8 @@ export async function phoneRows(d: PhoneRowsDriver): Promise<string[]> {
         await undoKey();
         await sleep(800);
         const undone = bindingRead((await props())["binding"]);
-        // FINISH, a choice (track OM, OM-2): the bar's swatch pill, a row of another finish, one undo step
-        const finishPill =
-          '[data-selection-bar] [data-face-row="selection"] [data-act="act:finish"]';
-        const finishList = '[data-selection-bar][data-open] .vf-bar-list[data-choices="finish"]';
-        const finishShown = `document.querySelector(${JSON.stringify(finishPill)}) !== null && document.querySelector("[data-selection-bar]")?.getAttribute("data-shown") === "true"`;
+        // FINISH, a choice (DESIGN.md §9 "The simulator's acts"): another finish taken from the bar, one undo step
+        const finishShown = settingsShown("act", "finish");
         if (!(await js<boolean>(finishShown))) {
           const again = await placeOf(a);
           if (again === null) throw new Error("φA left the board");
@@ -3424,24 +3422,13 @@ export async function phoneRows(d: PhoneRowsDriver): Promise<string[]> {
         }
         await until("the bar's Finish", 5_000, finishShown);
         const finish0 = (await props())["finish"];
-        await h.pressSelector(finishPill);
-        /** A row of the list settled where it stands (the rows fade and rise in, nearest first). */
-        const settled = (selector: string): string =>
-          `(() => { const r = document.querySelector(${JSON.stringify(selector)}); return r !== null && getComputedStyle(r).opacity === "1"; })()`;
-        await until("the finish list", 5_000, settled(`${finishList} [role="menuitemradio"]`));
+        // the fixture's model has few enough finishes to stand on the bar
         const otherFinish = await js<string | null>(
-          `document.querySelector(${JSON.stringify(`${finishList} [role="menuitemradio"]:not([aria-checked="true"])`)})?.getAttribute("data-row") ?? null`,
+          `document.querySelector('[data-selection-bar] [data-track="act:finish"] [data-choice][aria-checked="false"]')?.getAttribute("data-choice") ?? null`,
         );
         if (otherFinish === null)
-          throw new PhoneStop("SIM-ATTACH: the fixture model has one finish");
-        const finishRow = `${finishList} [data-row=${JSON.stringify(otherFinish)}]`;
-        await until("the finish row", 5_000, settled(finishRow));
-        await h.pressSelector(finishRow);
-        await until(
-          "the finish list folded",
-          5_000,
-          `document.querySelector("[data-selection-bar]")?.hasAttribute("data-open") === false`,
-        );
+          throw new PhoneStop("SIM-ATTACH: the fixture model's finishes do not stand on the bar");
+        await takeSetting(h, "act", "finish", otherFinish);
         await sleep(800);
         const finish1 = (await props())["finish"];
         await undoKey();
@@ -3454,7 +3441,7 @@ export async function phoneRows(d: PhoneRowsDriver): Promise<string[]> {
             before: finish0,
             after: finish1,
             undone: (await props())["finish"],
-            taken: otherFinish.replace(/^choice:/u, ""),
+            taken: otherFinish,
           },
           want: { deviceType: typeOf(3), runtime: env.runtime },
         };

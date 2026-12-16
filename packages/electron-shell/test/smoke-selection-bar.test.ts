@@ -1,6 +1,6 @@
 /**
  * DK-11 — the smoke's own judges (testing/smoke-selection-bar.ts): where the canon puts the bar over an anchor, where
- * the grown menu may stand, and the counters' witness. A judge that passed a wrong place would let smoke:canvas's
+ * its small menu may hang, a setting tried on the object, and the counters' witness. A judge that passed a wrong place would let smoke:canvas's
  * BAR rows read green over a misplaced bar — so each is held here against the canon's numbers at the default window.
  */
 import { describe, expect, it } from "vitest";
@@ -9,6 +9,7 @@ import {
   judgeBarPlace,
   judgeCounters,
   judgeMenuPlace,
+  judgeTried,
 } from "../src/testing/smoke-selection-bar";
 
 const view = { width: 1180, height: 780 };
@@ -90,65 +91,60 @@ describe("the bar's place, judged (R7)", () => {
   });
 });
 
-describe("the grown menu's place, judged (R6, R20)", () => {
-  const row = { x0: 370, y0: 250, x1: 630, y1: 290 };
+describe("the small menu's place, judged (OM-D6)", () => {
+  const row = { x0: 370, y0: 350, x1: 630, y1: 390 };
   const seen = (over: Partial<BarSeen>): BarSeen => ({
     shown: true,
     open: true,
     row,
-    panel: { x0: 370, y0: 100, x1: 630, y1: 290 },
+    menu: { x0: 500, y0: 192, x1: 700, y1: 342 },
     dir: "up",
     cells: [],
     copy: null,
     tips: {},
     glyphs: {},
+    lit: [],
     rows: [],
-    eyebrow: null,
+    menuName: null,
     ...over,
   });
 
-  it("passes a menu the bar's width (≥ 244), inside 94 and the line's reserve, the row unmoved", () => {
+  it("passes a menu 8 off the bar, above or below it, inside 94 and the line's reserve, the bar unmoved", () => {
     expect(judgeMenuPlace(view, row, seen({}))).toEqual([]);
+    expect(
+      judgeMenuPlace(view, row, seen({ menu: { x0: 500, y0: 398, x1: 700, y1: 548 } })),
+    ).toEqual([]);
   });
 
-  it("names a moved row, a narrow menu, a top over 94 and a foot over the line", () => {
-    expect(judgeMenuPlace(view, row, seen({ row: { ...row, y0: 240, y1: 280 } }))[0]).toContain(
-      "row moved",
-    );
+  it("names a bar that moved or grew, a menu on the bar, a top over 94, a foot over the line and a side", () => {
+    for (const moved of [
+      { ...row, y0: 340, y1: 380 },
+      { ...row, x1: 700 },
+    ])
+      expect(judgeMenuPlace(view, row, seen({ row: moved }))[0]).toContain("the bar moved");
     expect(
-      judgeMenuPlace(
-        view,
-        { x0: 400, y0: 250, x1: 600, y1: 290 },
-        seen({
-          row: { x0: 400, y0: 250, x1: 600, y1: 290 },
-          panel: { x0: 400, y0: 100, x1: 600, y1: 290 },
-        }),
-      ),
-    ).toEqual(["the menu is 200 wide, not 244"]);
+      judgeMenuPlace(view, row, seen({ menu: { x0: 500, y0: 200, x1: 700, y1: 350 } })),
+    ).toEqual(["the menu is 0 off the bar, not 8"]);
     expect(
-      judgeMenuPlace(view, row, seen({ panel: { x0: 370, y0: 80, x1: 630, y1: 290 } })),
+      judgeMenuPlace(view, row, seen({ menu: { x0: 500, y0: 80, x1: 700, y1: 342 } })),
     ).toEqual(["the menu's top 80 crosses the safe top (94)"]);
     expect(
-      judgeMenuPlace(
-        view,
-        row,
-        seen({ dir: "down", panel: { x0: 370, y0: 250, x1: 630, y1: 720 } }),
-      ),
+      judgeMenuPlace(view, row, seen({ menu: { x0: 500, y0: 398, x1: 700, y1: 720 } })),
     ).toEqual(["the menu's foot 720 is over the line's reserve (700)"]);
-    expect(judgeMenuPlace(view, row, seen({ open: false }))).toEqual([
-      "the bar did not grow into its menu",
-    ]);
+    expect(
+      judgeMenuPlace(view, row, seen({ menu: { x0: 990, y0: 192, x1: 1180, y1: 342 } })),
+    ).toEqual(["the menu leaves the 16 at the sides (990…1180)"]);
+    expect(judgeMenuPlace(view, row, seen({ open: false }))).toEqual(["the bar opened no menu"]);
   });
+});
 
-  it("keeps it 16 from the sides since the edges left the frame (HN-8)", () => {
-    const left = { x0: 16, y0: 250, x1: 276, y1: 290 };
-    expect(
-      judgeMenuPlace(view, left, seen({ row: left, panel: { x0: 16, y0: 100, x1: 276, y1: 290 } })),
-    ).toEqual([]);
-    const over = { x0: 10, y0: 250, x1: 270, y1: 290 };
-    expect(
-      judgeMenuPlace(view, over, seen({ row: over, panel: { x0: 10, y0: 100, x1: 270, y1: 290 } })),
-    ).toEqual(["the menu leaves the 16 at the sides (10…270)"]);
+describe("a setting tried on, judged (ICE I68)", () => {
+  it("passes a face that darkened while the dark dial was pointed at and came back", () => {
+    expect(judgeTried({ before: 190, on: 60, after: 189 })).toEqual([]);
+  });
+  it("names one that never wore it, and one that kept it", () => {
+    expect(judgeTried({ before: 190, on: 188, after: 190 })[0]).toContain("did not wear the dial");
+    expect(judgeTried({ before: 190, on: 60, after: 61 })[0]).toContain("not itself again");
   });
 });
 

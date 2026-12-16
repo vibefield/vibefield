@@ -1,3 +1,10 @@
+import {
+  type BarHands,
+  openSettingRow,
+  type SettingOf,
+  settingRow,
+  takeSetting,
+} from "./bar-settings";
 import type { PaneHands } from "./smoke-browser-pane";
 import type { HeldFrameSeen } from "./smoke-use-pane";
 
@@ -56,55 +63,28 @@ export function paneHeadControl(h: Pick<PaneHands, "js">, part: "back" | "reload
   })()`);
 }
 
-/** The pane's Device pill (track OM, OM-1; DESIGN.md §8 "An act that is a choice"): on the selection bar, or the tool in
- * hand. */
-const DEVICE_PILL = {
-  bar: '[data-selection-bar] [data-face-row="selection"] [data-act="act:device"]',
-  hand: '[data-selection-bar] [data-face-row="hand"] [data-tool="device"]',
-} as const;
-/** A row of the Device list, grown in the bar. */
-const deviceRow = (id: string): string =>
-  `[data-selection-bar][data-open] .vf-bar-list[data-choices="device"] [data-row="choice:${id}"]`;
-/** Custom's fields, open under its row. */
+/** Where the pane's Device is taken: the selection bar's act, or the tool in hand (DESIGN.md §9 "The browser pane's acts"). */
+const DEVICE_OF = { bar: "act", hand: "tool" } as const satisfies Record<string, SettingOf>;
+/** Custom size's fields, open under its row. */
 const CUSTOM_FIELDS = "[data-selection-bar] [data-choice-fields]";
 const folded = `document.querySelector("[data-selection-bar]")?.hasAttribute("data-open") === false`;
 
-type DeviceHands = Pick<PaneHands, "js" | "until" | "pressSelector">;
-
-/** The Device list grown from its pill as a person grows it — the pill pressed — and its rows settled (they fade in
- * nearest first), so a press lands on the row it aims at. */
-export async function openPaneDevices(
-  h: DeviceHands,
-  where: keyof typeof DEVICE_PILL = "bar",
-): Promise<void> {
-  await h.pressSelector(DEVICE_PILL[where]);
-  await h.until(
-    "the device list",
-    5000,
-    `(() => { const r = document.querySelector(${JSON.stringify(deviceRow("custom"))}); return r !== null && getComputedStyle(r).opacity === "1"; })()`,
-  );
-}
-
-/** Choose a device from the pane's Device list, as a person does (OM-1): the pill, then its row. */
-export async function choosePaneDevice(
-  h: DeviceHands,
+/** Choose a device for the pane, as a person does: one press on the bar, or its row in More (a phone's turn). */
+export const choosePaneDevice = (
+  h: BarHands,
   device: string,
-  where: keyof typeof DEVICE_PILL = "bar",
-): Promise<void> {
-  await openPaneDevices(h, where);
-  await h.pressSelector(deviceRow(device));
-  await h.until("the device list folded", 5000, folded);
-}
+  where: keyof typeof DEVICE_OF = "bar",
+): Promise<void> => takeSetting(h, DEVICE_OF[where], "device", device);
 
-/** Custom's fields opened from the Device list: its row taken, the fields standing under it. */
+/** Custom size's fields opened from the bar's More: its row taken, the fields standing under it. */
 export async function openPaneCustom(
-  h: DeviceHands,
-  where: keyof typeof DEVICE_PILL = "bar",
+  h: BarHands,
+  where: keyof typeof DEVICE_OF = "bar",
 ): Promise<void> {
-  await openPaneDevices(h, where);
-  await h.pressSelector(deviceRow("custom"));
+  await openSettingRow(h, DEVICE_OF[where], "device", "custom");
+  await h.pressSelector(settingRow("device", "custom"));
   await h.until(
-    "Custom's fields",
+    "Custom size's fields",
     5000,
     `document.querySelector(${JSON.stringify(`${CUSTOM_FIELDS} input[name="width"]`)}) !== null`,
   );
@@ -112,7 +92,7 @@ export async function openPaneCustom(
 
 /** Custom's fields typed: each value set and its input heard, as the page's own typing reaches React. */
 export async function typePaneCustom(
-  h: DeviceHands,
+  h: BarHands,
   values: { readonly width: number; readonly height: number; readonly agent: string },
 ): Promise<void> {
   const typed = { width: String(values.width), height: String(values.height), agent: values.agent };
@@ -122,7 +102,7 @@ export async function typePaneCustom(
 }
 
 /** Custom's Use pressed, the list folding. */
-export async function takePaneCustom(h: DeviceHands): Promise<void> {
+export async function takePaneCustom(h: BarHands): Promise<void> {
   await h.pressSelector(`${CUSTOM_FIELDS} [data-act="use"]`);
   await h.until("Custom used", 5000, folded);
 }

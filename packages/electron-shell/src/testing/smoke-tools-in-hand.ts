@@ -48,13 +48,23 @@ export const HAND_SPECIMENS: readonly HandSpecimen[] = [
   {
     name: "whiteboard",
     type: "desk.board",
-    tools: ["marker:black", "marker:blue", "marker:red", "marker:green", "+eraser", "undo", "redo"],
+    tools: [
+      "marker:black",
+      "marker:blue",
+      "marker:red",
+      "marker:green",
+      "+eraser",
+      "tip",
+      "wipe",
+      "+undo",
+      "redo",
+    ],
     readout: null,
   },
   {
     name: "clock",
     type: "vibefield.example.desk-clock",
-    tools: ["seconds", "ring24", "zone-back", "zone-ahead", "dial"],
+    tools: ["dial", "seconds", "ring24", "zone-back", "zone-ahead"],
     readout: /^\d{1,2}:\d{2}(:\d{2})?$/u,
   },
 ];
@@ -299,7 +309,7 @@ const READ_HAND = `(() => {
   const rect = (el) => { if (el === null) return null; const r = el.getBoundingClientRect(); return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }; };
   const cells = row === null ? [] : [...row.children].map((el) =>
     el.classList.contains("vf-bar-rule") ? "|" : el.hasAttribute("data-readout") ? "“" + el.textContent + "”"
-      : (el.hasAttribute("data-gap") ? "+" : "") + (el.getAttribute("data-tool") ?? el.getAttribute("data-act")));
+      : (el.hasAttribute("data-gap") ? "+" : "") + (el.getAttribute("data-tool") ?? el.getAttribute("data-track")?.slice("tool:".length) ?? el.getAttribute("data-act")));
   const tips = {}, pressed = {}, on = [], dots = [];
   for (const el of row?.querySelectorAll("[data-tool], [data-act]") ?? []) {
     const id = el.getAttribute("data-tool") ?? el.getAttribute("data-act");
@@ -597,7 +607,7 @@ export async function toolsInHandRows(d: HandRowsDriver): Promise<string[]> {
       "copy",
       "|",
       ...s.tools,
-      ...(s.readout === null ? [] : ["READOUT"]),
+      ...(s.readout === null ? [] : ["|", "READOUT"]),
       "|",
       "done",
     ];
