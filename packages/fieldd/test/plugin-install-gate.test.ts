@@ -261,6 +261,8 @@ describe("the install gate (MK-2c)", () => {
         }),
         // MK-2d: the reconciler's removal half reads this; nothing here is removed
         removedPlugins: async () => new Set<string>(),
+        // MK-D9: each walk reads the objects off the pegboard; none here
+        offPegboard: async () => [],
       } as unknown as SettingsDocService,
       plugins,
       installer,
@@ -296,6 +298,8 @@ describe("the install gate (MK-2c)", () => {
           [KV_ID]: { pluginId: KV_ID, source: "registry", enabled: true, grants: [] },
         }),
         removedPlugins: async () => new Set<string>(),
+        // MK-D9: each walk reads the objects off the pegboard; none here
+        offPegboard: async () => [],
       } as unknown as SettingsDocService,
       plugins,
       installer,

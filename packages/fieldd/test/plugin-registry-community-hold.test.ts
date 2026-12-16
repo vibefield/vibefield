@@ -232,6 +232,8 @@ describe("a synced wish for a held plugin (MK-O3, O3-C)", () => {
       settingsDoc: {
         installSet: async () => ({ [COMMUNITY]: entry() }),
         removedPlugins: async () => new Set<string>(),
+        // MK-D9: each walk reads the objects off the pegboard; none here
+        offPegboard: async () => [],
       } as unknown as SettingsDocService,
       plugins: registry,
       installer: {} as unknown as RegistryInstallService,
