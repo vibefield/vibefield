@@ -4,6 +4,7 @@ import { Plugins } from "../frame/plugins/Plugins";
 import { hostRows } from "../frame/plugins/plugins-host-rows";
 import { runtimeFailures } from "../frame/plugins/plugins-model";
 import type { HostRows } from "../frame/plugins/plugins-rows";
+import { PACK_PICTURES_FIXTURE } from "./pack-pictures-fixtures";
 import {
   browserProfilesFixtureHost,
   CATALOG_FIXTURES,
@@ -38,7 +39,7 @@ import {
 // pack's install card; a pack that isn't working; a held pack; a development plugin with nothing to lay; the Browser's page
 // with its settings rows over a fixture main (`hostRows`, `browserProfilesFixtureHost`) and with its removal's question; a
 // pack's page with its settings and its powers' switches; the read's states; and a narrow popup. The packs' pictures are
-// the pictures builder's to hand in (`pictures`): with none a mat keeps its ground, as the product's does until they come.
+// the files the packs ship, through the plate's port (`pack-pictures-fixtures.ts`).
 
 export type PluginsPlateState =
   | "packs"
@@ -155,14 +156,15 @@ const communityPlate = (state: PluginsPlateState): boolean =>
 export function PluginsPlate({ state }: { state: PluginsPlateState }): ReactElement {
   const [surface, setSurface] = useState<FrameSurface | null>("plugins");
   const [plate, setPlate] = useState<HTMLDivElement | null>(null);
-  const [port] = useState(() =>
-    pluginsFixturePort(
+  const [port] = useState(() => ({
+    ...pluginsFixturePort(
       PLATE_READS[state],
       "answers",
       PLUGINS_FIXTURE_SETTINGS,
       PLATE_INSTALLS[state] ?? {},
     ),
-  );
+    pictures: async () => PACK_PICTURES_FIXTURE,
+  }));
   const now = useCallback(() => PLUGINS_FIXTURE_NOW, []);
   const [communityDoor] = useState(() =>
     communityPlate(state) ? communityFixtureDoor() : undefined,

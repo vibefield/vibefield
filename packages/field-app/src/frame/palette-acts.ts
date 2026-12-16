@@ -24,7 +24,8 @@ export type FrameActRun =
   | { readonly kind: "zoom"; readonly act: ZoomAct }
   | { readonly kind: "system-control" }
   | { readonly kind: "settings" }
-  | { readonly kind: "plugins"; readonly tab: "discover" | "updates" };
+  // one page (MK-S7): both of its rows open it, for opening it is the read (MK-D5)
+  | { readonly kind: "plugins" };
 
 export interface FrameAct {
   readonly id: string;
@@ -159,7 +160,7 @@ export function frameActGroups(
       key: null,
       waits: null,
       sub: PLUGINS_DOOR.nameWhere,
-      run: { kind: "plugins", tab: "discover" },
+      run: { kind: "plugins" },
     },
     {
       id: "plugins-updates",
@@ -168,7 +169,7 @@ export function frameActGroups(
       key: null,
       waits: null,
       sub: PLUGINS_DOOR.checkWhere,
-      run: { kind: "plugins", tab: "updates" },
+      run: { kind: "plugins" },
     },
   ];
   return [

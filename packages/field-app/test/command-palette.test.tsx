@@ -166,9 +166,9 @@ describe("the palette (One Frame §7)", () => {
     expect(plugins?.querySelector(".vf-menu-key")).toBeNull();
     expect(check?.querySelector(".vf-menu-key")).toBeNull();
     act(() => (plugins as HTMLButtonElement).click());
-    expect(onAct).toHaveBeenLastCalledWith({ kind: "plugins", tab: "discover" });
+    expect(onAct).toHaveBeenLastCalledWith({ kind: "plugins" });
     act(() => (check as HTMLButtonElement).click());
-    expect(onAct).toHaveBeenLastCalledWith({ kind: "plugins", tab: "updates" });
+    expect(onAct).toHaveBeenLastCalledWith({ kind: "plugins" });
     expect(onAct).toHaveBeenCalledTimes(2);
   });
 

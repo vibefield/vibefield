@@ -8,7 +8,8 @@ import type { PluginsPort } from "./plugins-port";
 // for every pack it found, on or off, so one a person does not have shows itself. This reads them through the popup's own
 // port: when the popup opens, and again whenever the registry's generation moves while it stands (a pack installed,
 // removed or redrawn mints new URLs). Until an answer lands, and for a pack that carries none, a pack has no picture here,
-// and Plugins shows its objects' names on the ready fill instead. The app's theme picks the day's file or the night's.
+// and Plugins shows its objects' names on the ready fill instead (a mat waiting for its files keeps the desk's ground). The
+// app's theme picks the day's file or the night's, in the stylesheet (`plugins.css`).
 
 /** The pictures by pack id. */
 export type PackPictures = ReadonlyMap<string, PackPictureUrls>;
@@ -18,18 +19,6 @@ const NONE: PackPictures = new Map();
 /** fieldd's answer, by pack. */
 export function packPicturesOf(result: PluginPicturesResult): PackPictures {
   return new Map(result.pictures.map((picture) => [picture.pluginId, picture]));
-}
-
-/** One picture's URL in the app's theme — its mat, or its page — or undefined when the pack carries none. */
-export function packPictureUrl(
-  pictures: PackPictures,
-  pluginId: string,
-  which: "mat" | "page",
-  theme: "light" | "dark",
-): string | undefined {
-  const urls = pictures.get(pluginId)?.[which];
-  if (urls === undefined) return undefined;
-  return theme === "dark" ? urls.night : urls.day;
 }
 
 /**

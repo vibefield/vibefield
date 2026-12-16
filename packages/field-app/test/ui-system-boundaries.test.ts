@@ -978,15 +978,15 @@ describe("UI system ownership boundaries", () => {
     expect(hits[0]).toBeGreaterThan(opens);
     expect(hits[0]).toBeLessThan(closes);
     // every door reaches it; MK-S7 (2026-12-16): the popup is one page, so a door names no tab — the Me menu's row and
-    // the palette's two acts open it plainly, and the pegboard's More in Plugins… (MK-4d) picks the pack of the board's
-    // filter (its group, `pack-groups.ts`), which only it hands
+    // the palette's two acts open it plainly, and the pegboard's More in Plugins… (MK-4d) names the pack it picks, which
+    // only it hands
     expect(chrome).toMatch(/onOpenPlugins=\{openPluginsPlain\}/u);
     expect(chrome).toMatch(/case "plugins":\s*openPlugins\(\)/u);
     expect(chrome).toMatch(/openPack=\{pluginsPack\}/u);
     expect(chrome).toMatch(/<Pegboard\s[^>]*onMorePlugins=\{openPluginsFromBoard\}/u);
     // BD-4 (2026-12-05; BD-D9 (a)): and the board's search's words, which the popup opens searching (`openQuery`)
     expect(chrome).toMatch(
-      /\(category: string, words = ""\) => openPlugins\(packOfGroup\(category\) \?\? null, null, words\)/u,
+      /\(at: BoardPluginsAt\) => openPlugins\(at\.pack \?\? null, null, at\.words \?\? ""\)/u,
     );
     expect(chrome).toMatch(/openQuery=\{pluginsQuery\}/u);
     // BP mend 2 (2026-11-28): the badge's Browser settings… — the desk's way in is the door the frame publishes

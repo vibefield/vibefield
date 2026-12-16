@@ -1,7 +1,8 @@
 import { UiButton } from "@vibefield/design-kit";
 import { FieldGlyph } from "@vibefield/design-kit/glyphs";
 import type { KeyboardEvent, ReactElement, ReactNode, RefObject } from "react";
-import { PackMat, type PackPictures } from "./PackMat";
+import { PackMat } from "./PackMat";
+import type { PackPictures } from "./pack-pictures";
 import type { Pill } from "./packs-band";
 import type { LaidMat, Pack, Pick } from "./packs-model";
 import type { FootSentence, PluginsLayout } from "./plugins-model";

@@ -26,10 +26,10 @@ import { type FrameSurface, foldSurface } from "../frame-surface";
 import { CommunityTileView, useCommunitySwitch } from "./CommunityTile";
 import { PageActView } from "./InstallCard";
 import { PackBand } from "./PackBand";
-import type { PackPictures } from "./PackMat";
 import { PackPage } from "./PackPage";
 import { PluginSettings } from "./PluginSettings";
 import { PluginsView } from "./PluginsView";
+import { usePackPictures } from "./pack-pictures";
 import { type ActsInput, bandOf, pillOf } from "./packs-band";
 import {
   firstPick,
@@ -113,7 +113,6 @@ function boxOf(container: HTMLElement | null | undefined): { width: number; heig
   return { width: window.innerWidth, height: window.innerHeight };
 }
 
-const NO_PICTURES: PackPictures = new Map();
 const NO_SNAPSHOT: PluginRegistrySnapshot = { generation: 0, plugins: [], problems: [] };
 
 export interface PluginsProps {
@@ -127,8 +126,6 @@ export interface PluginsProps {
   unstarted?: UnstartedHere;
   /** MK-5b: the plugins whose runtime fieldd says failed, by id; none passed: none. */
   failed?: FailedHere | undefined;
-  /** MK-S2: each pack's pictures, by plugin id; none passed: none, and each mat keeps its ground. */
-  pictures?: PackPictures | undefined;
   /** Whether Esc is heard on the window. A catalog plate binds none. */
   bindKeys?: boolean;
   /** Where the scrim and the popup are drawn: the document's body in the product, a catalog plate's box in the catalog. */
@@ -181,7 +178,6 @@ export function Plugins({
   snapshot,
   unstarted,
   failed,
-  pictures = NO_PICTURES,
   bindKeys = true,
   container,
   takeFocus = true,
@@ -343,6 +339,8 @@ export function Plugins({
 
   const catalog = read.kind === "answered" ? read.catalog : null;
   const list = listState(read, reading);
+  // MK-S2: each pack's pictures, read as the popup opens and again as the registry's generation moves while it stands
+  const pictures = usePackPictures(port, open, snapshot?.generation);
 
   // ── the packs, their order and what is picked ─────────────────────────────────────────────────────────────────────────
   const all = useMemo(
@@ -1236,7 +1234,7 @@ function RuntimeRead({ onRead }: { onRead: (failed: ReadonlySet<string>) => void
  * those whose runtime failed. BP-S6: what the host serves a plugin's settings rows. Its doors hand it the pack whose first
  * thing is picked as it opens (`openPack`: the pegboard's More in Plugins… hands its filter's), the words it opens searching
  * (`openQuery`, BD-4) and the page it opens on (`openPage`: a pane's badge's Browser settings…); a note kept as the window
- * came back fresh opens it once where it stood (MK-E6). MK-S2: and each pack's pictures (`pictures`). */
+ * came back fresh opens it once where it stood (MK-E6). */
 export function FramePlugins({
   view,
   surface,
@@ -1246,7 +1244,6 @@ export function FramePlugins({
   openPage = null,
   onMac = false,
   browserSignIns,
-  pictures,
 }: {
   view: FrameView;
   surface: FrameSurface | null;
@@ -1259,8 +1256,6 @@ export function FramePlugins({
   onMac?: boolean;
   /** BP-1c: whether this desktop's browser keeps sign-ins across a restart, as main found it; absent: it said nothing */
   browserSignIns?: DesktopBrowserSignIns | undefined;
-  /** MK-S2: each pack's pictures, by plugin id */
-  pictures?: PackPictures | undefined;
 }): ReactElement | null {
   const fieldd = useFielddClient();
   const port = useMemo(() => pluginsPortOver(fieldd), [fieldd]);
@@ -1308,7 +1303,6 @@ export function FramePlugins({
         snapshot={snapshot}
         unstarted={unstarted}
         failed={failed}
-        pictures={pictures}
         initialPack={carried === null ? openPack : null}
         initialQuery={carried === null ? openQuery : ""}
         initialPage={carried === null ? openPage : carried.page}

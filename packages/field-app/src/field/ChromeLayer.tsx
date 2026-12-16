@@ -65,9 +65,8 @@ import { SelectionBar } from "./desk/bar/SelectionBar";
 import { followDeskHomes } from "./desk/homes/follow-homes";
 import { homeDoorOver } from "./desk/homes/home-door";
 import { followRoster } from "./desk/homes/home-roster";
-import { packOfGroup } from "./desk/pack-groups";
 import { useBoardFacts } from "./desk/pegboard/board-door";
-import { Pegboard } from "./desk/pegboard/Pegboard";
+import { type BoardPluginsAt, Pegboard } from "./desk/pegboard/Pegboard";
 import { PaneProfileMenu, profileMenuHidden } from "./desk/profiles/PaneProfileMenu";
 import { useSettingsChord } from "./me-menu-wiring";
 import { isCommandPaletteChord, listenForProductChord } from "./product-chords";
@@ -221,10 +220,10 @@ export function ChromeLayer({
   // outside the popup's own files hands the frame `plugins`. MK-S7
   // (2026-12-16; §8 "In packs"): the popup is one page of mats, so a door
   // names no tab. It may name the pack whose first thing is picked as it
-  // opens (the pegboard's More in Plugins…, by its filter: a pack's group,
-  // `pack-groups.ts`), the words it opens searching (BD-4: the pegboard's
-  // search's), or the pack whose page it opens on (BP mend 2: Browser
-  // settings…, through the door published below).
+  // opens (the pegboard's More in Plugins…, which names the pack itself), the
+  // words it opens searching (BD-4: the pegboard's search's), or the pack
+  // whose page it opens on (BP mend 2: Browser settings…, through the door
+  // published below).
   const [pluginsPack, setPluginsPack] = useState<string | null>(null);
   const [pluginsQuery, setPluginsQuery] = useState("");
   const [pluginsPage, setPluginsPage] = useState<string | null>(null);
@@ -243,7 +242,7 @@ export function ChromeLayer({
   const openDevices = useCallback(() => onSurfaceChange("devices"), [onSurfaceChange]);
   const openDevicesSettings = useCallback(() => openSettings("devices"), [openSettings]);
   const openPluginsFromBoard = useCallback(
-    (category: string, words = "") => openPlugins(packOfGroup(category) ?? null, null, words),
+    (at: BoardPluginsAt) => openPlugins(at.pack ?? null, null, at.words ?? ""),
     [openPlugins],
   );
   // BP mend 2: the desk's way in, for a page its host names (the badge's Browser

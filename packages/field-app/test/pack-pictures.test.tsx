@@ -3,7 +3,7 @@
 // popup's port when the popup opens, and again when the registry's generation moves while it stands — never while it is
 // closed; an answer that lands after the popup closed, or after a newer read began, is dropped; a read that fails keeps
 // the last answer; a port that reads no pictures answers none. The port parses `plugins.pictures` as it parses every
-// answer. The theme picks the day's file or the night's. The catalog's fixture names the files the Essential pack carries.
+// answer. The catalog's fixture names the files the packs carry.
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { ESSENTIAL_PACK, type PluginPicturesResult } from "@vibefield/contracts";
@@ -11,12 +11,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PACK_PICTURES_FIXTURE } from "../src/design-system/pack-pictures-fixtures";
-import {
-  type PackPictures,
-  packPicturesOf,
-  packPictureUrl,
-  usePackPictures,
-} from "../src/frame/plugins/pack-pictures";
+import { type PackPictures, usePackPictures } from "../src/frame/plugins/pack-pictures";
 import { type PluginsPort, pluginsPortOver } from "../src/frame/plugins/plugins-port";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -117,27 +112,6 @@ describe("usePackPictures", () => {
   });
 });
 
-describe("a pack's picture by theme", () => {
-  it("is the day's file in the light and the night's in the dark, and none for a pack without one", () => {
-    const pictures = packPicturesOf({
-      generation: 1,
-      pictures: [
-        {
-          pluginId: "p",
-          mat: { day: url(1), night: url(2) },
-          page: { day: url(3), night: url(4) },
-        },
-      ],
-    });
-    expect(packPictureUrl(pictures, "p", "mat", "light")).toBe(url(1));
-    expect(packPictureUrl(pictures, "p", "mat", "dark")).toBe(url(2));
-    expect(packPictureUrl(pictures, "p", "page", "dark")).toBe(url(4));
-    expect(packPictureUrl(pictures, "q", "mat", "light")).toBeUndefined();
-    const matOnly = packPicturesOf(answer(1, ["e"]));
-    expect(packPictureUrl(matOnly, "e", "page", "light")).toBeUndefined();
-  });
-});
-
 describe("the port's read", () => {
   it("asks fieldd for `plugins.pictures` and parses what it answers", async () => {
     const request = vi.fn(async () => answer(7, [ESSENTIAL_PACK]));
@@ -150,19 +124,28 @@ describe("the port's read", () => {
 });
 
 describe("the catalog's fixture", () => {
-  it("names the files the Essential pack carries, each one there", () => {
-    const [essential] = PACK_PICTURES_FIXTURE.pictures;
-    expect(essential?.pluginId).toBe(ESSENTIAL_PACK);
-    for (const theme of ["day", "night"] as const) {
-      const href = essential?.mat[theme] ?? "";
-      expect(href).toMatch(new RegExp(`/plugins/essential/assets/picture/mat-${theme}\\.webp$`));
-      // a file: URL in Node, the file's own path under Vite's dev server (`/@fs/…`)
-      const url = new URL(href);
-      const path =
-        url.protocol === "file:"
-          ? fileURLToPath(url)
-          : decodeURIComponent(url.pathname).replace(/^\/@fs/, "");
-      expect(existsSync(path), href).toBe(true);
-    }
+  it("names the files each pack carries, every one there: its mat by day and by night, and its page where it has one", () => {
+    expect(
+      PACK_PICTURES_FIXTURE.pictures.map((one) => [one.pluginId, one.page !== undefined]),
+    ).toEqual([
+      [ESSENTIAL_PACK, false],
+      ["vibefield.browser-pane", true],
+      ["vibefield.simulator", true],
+    ]);
+    for (const { mat, page } of PACK_PICTURES_FIXTURE.pictures)
+      for (const [name, files] of Object.entries(page === undefined ? { mat } : { mat, page }))
+        for (const theme of ["day", "night"] as const) {
+          const href = files[theme];
+          expect(href).toMatch(
+            new RegExp(`/plugins/[a-z-]+/assets/picture/${name}-${theme}\\.webp$`, "u"),
+          );
+          // a file: URL in Node, the file's own path under Vite's dev server (`/@fs/…`)
+          const url = new URL(href);
+          const path =
+            url.protocol === "file:"
+              ? fileURLToPath(url)
+              : decodeURIComponent(url.pathname).replace(/^\/@fs/, "");
+          expect(existsSync(path), href).toBe(true);
+        }
   });
 });

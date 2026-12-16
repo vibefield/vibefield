@@ -1,8 +1,9 @@
+import type { PackPictureUrls } from "@vibefield/contracts";
 import { UiSwitch } from "@vibefield/design-kit";
 import { FieldGlyph } from "@vibefield/design-kit/glyphs";
 import type { ReactElement, ReactNode, Ref } from "react";
 import { PackActView, PegRow } from "./PackBand";
-import { type PackPictureFiles, pictureStyle } from "./PackMat";
+import { pictureStyle } from "./PackMat";
 import type { Band } from "./packs-band";
 import type { Pack } from "./packs-model";
 import { type PagePower, type Refusal, switchKey } from "./plugins-model";
@@ -89,7 +90,7 @@ export function PackPage({
   onTurnPower,
 }: {
   pack: Pack;
-  picture: PackPictureFiles | undefined;
+  picture: PackPictureUrls | undefined;
   /** the band of what the page acts on: its name, line, act and switch */
   band: Band;
   /** an install or an update under way, standing where the act stands; null: the act */

@@ -1,3 +1,4 @@
+import type { PackPictureUrls } from "@vibefield/contracts";
 import { FieldGlyph } from "@vibefield/design-kit/glyphs";
 import type { CSSProperties, ReactElement } from "react";
 import type { Pill } from "./packs-band";
@@ -19,16 +20,6 @@ import { PACK_WORDS } from "./plugins-words";
 // under it. A picture not there yet keeps the mat's size and ground; a pack that carries none (one being written, or one
 // read from the plugin list alone) shows its objects' names on the ready fill, with the `plugin` glyph. Numbers are
 // `plugins.css`'s; where things lie is the controller's grid (`layMats`) and the manifest's places, scaled with the mat.
-
-/** A pack's picture files, as the window reaches them through main's plugin scheme (MK-E9), by theme: its mat, and the
- * wider picture its page shows. */
-export interface PackPictureFiles {
-  readonly mat: { readonly day: string; readonly night: string };
-  readonly page?: { readonly day: string; readonly night: string } | undefined;
-}
-
-/** Each pack's pictures, by its plugin id; a pack with none is absent. */
-export type PackPictures = ReadonlyMap<string, PackPictureFiles>;
 
 /** The two files of one picture as the stylesheet picks them by the app's theme. */
 export function pictureStyle(files: {
@@ -73,7 +64,7 @@ export function PackMat({
 }: {
   pack: Pack;
   laid: LaidMat;
-  picture: PackPictureFiles | undefined;
+  picture: PackPictureUrls | undefined;
   pick: Pick | null;
   query: string;
   pill: Pill | null;
