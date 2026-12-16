@@ -15,8 +15,10 @@ judged by the SDK's **kind-conformance harness** (`@vibefield/plugin-sdk/testing
 `binding.kind` names) against its durable half (the row), with no GPU and no DOM:
 
 1. **its declaration**, as the host reads it — a desk kind (`isObjectKind`) named by
-   its type, a tray entry that says how it hangs under a category of 1–64
-   characters, a row that provides `desk.object`;
+   its type, a tray entry that says how it hangs, a row that provides `desk.object`.
+   An object the engine draws (the Essential pack's image, note, whiteboard and mini
+   mat, bound by `engineObject`) brings no kind: its declaration is its binding naming
+   its type and its agent half, and nothing below is asked of it, its still included;
 2. **its program** — `create` on a RECORDING device that answers every call as
    WebGPU does short of compiling: the kit pieces it names exist, its WGSL arrives
    as text and READS (its entry points and bindings — regular expressions, the way
@@ -179,7 +181,7 @@ status, code, pointer?, expected?, detail }`, `subject` being `declaration`,
 `program`, `dispose` or a fixture's name. The codes are the SDK's
 (`KIND_EXPECTED` says what each would have passed): `object-export-missing`,
 `object-kind-invalid`, `object-kind-misnamed`, `object-tray-hang-missing`,
-`object-tray-category-invalid`, `object-provides-no-desk-object`,
+`object-provides-no-desk-object`,
 `object-create-failed`, `object-kit-piece-unknown`, `object-wgsl-not-text`,
 `object-wgsl-unread`, `object-wgsl-binding-unlaid`, `object-bind-group-mismatch`,
 `object-dispose-failed`, `state-invalid`, `state-spawn-failed` (a world half threw

@@ -42,9 +42,9 @@ export const manifest: PluginManifestV1 = {
           color: { kind: "string", default: "#e4c46a", maxLength: 32 },
         },
         groups: {}, // group-less: every prop rides the default `props` component
-        // the pegboard hangs it on a hook among the desk's things, drawn by the kind itself
+        // the pegboard hangs it on a hook among its pack's objects (this plugin is its pack: one group on the
+        // board, under the plugin's title), drawn by the kind itself
         tray: {
-          category: "things",
           label: "{{title}}",
           hang: { w: 96, h: 96, accessory: "hook", pegs: [[0, -0.5]] },
         },

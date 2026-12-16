@@ -18,11 +18,11 @@ plugin code never does.
 
 Every door ACCEPTS the contract below: fieldd lists the plugin's kinds, `check`
 activates it like any plugin, and the renderer compiles each kind through
-`defineObject` before the desk's first frame. What no door does yet is LAY one: the
-pegboard that hangs your `tray` entry is not wired into the desk's chrome, so nothing
-a person can do puts your object on a board. `vibefield-plugin try <dir>` does it for
-you — the app, on a fresh profile with your plugin staged alone, lays one object of
-each of your kinds on a fresh board and says whether each is DRAWN (`cli.md`).
+`defineObject` before the desk's first frame. The pegboard hangs your `tray` entry
+among your pack's objects, and a person takes one off it onto the desk.
+`vibefield-plugin try <dir>` does it for you — the app, on a fresh profile with your
+plugin staged alone, lays one object of each of your kinds on a fresh board and says
+whether each is DRAWN (`cli.md`).
 
 ## Declaring
 
@@ -43,8 +43,9 @@ One entry per kind under `contributes.objects`:
 | `props` | object mapping name → one of `string`, `number`, `boolean`, `enum`, `json`, `entity-ref`, `session-ref`, `terminal-ref`, `artifact-ref`, `file-ref` | no | discriminated by `kind`; defaults to `{}` |
 | `groups` | `object mapping name → string[]` | no | at least 1 item(s); defaults to `{}` |
 | `behaviors` | `{ id: string, data?: object mapping name → recursive shape }[]` | no | at most 16 item(s) |
-| `tray` | { category: string, label: string, order?: number, hang: object, props?: object mapping name → one of string, number, boolean, take?: one of `"face"`, object mapping name → one of string, number, boolean, local?: boolean } | no | — |
-| `agent` | { summary: string, concurrency: `many` \| `one`, faces: object[], guide?: string, tools: object[], room?: `pages` \| `simulator` } | no | — |
+| `tray` | { category?: string, label: string, order?: number, hang: object, props?: object mapping name → one of string, number, boolean, take?: one of `"face"`, object mapping name → one of string, number, boolean, local?: boolean } | no | — |
+| `arrives` | string | no | at least 1 character; at most 240 characters |
+| `agent` | object | no | — |
 | `sticker` | `{ art: string, radius: number, paint?: object[], name?: string }` | no | — |
 | `card` | { stock: `low-iron` \| `cosmic` \| `ivory` \| `sage` \| `clay` \| `rose` \| `lilac` \| `sky` \| `ochre` \| `dial` \| `petrol` \| `oxblood` \| `graphite` } | no | — |
 | `lives` | `everywhere` \| `where-made` | no | — |
@@ -81,7 +82,7 @@ The old canvas face's view fields are RETIRED on an object and refused by name:
 | `surface` | surface is retired on an object: its kind IS the face — the desk draws it, there is no dom or gl |
 | `sizeMode` | sizeMode is retired on an object: an object is its size (declare size; resizable is interaction.resizable) |
 | `preview` | preview is retired on an object: the tray draws the kind's own specimen (declare tray) |
-| `category` | category is retired on an object: the tray's chip is tray.category |
+| `category` | category is retired on an object: its group on the pegboard is its pack |
 | `defaultSize` | defaultSize is called size on an object |
 | `maxSize` | maxSize never had engine support and is dropped on an object |
 
@@ -451,7 +452,7 @@ defaults.
 
 | field | type | required | rules |
 | --- | --- | --- | --- |
-| `category` | string | yes | at least 1 character; at most 64 characters |
+| `category` | string | no | at least 1 character; at most 64 characters |
 | `label` | string | yes | at least 1 character; at most 80 characters |
 | `order` | number | no | finite |
 | `hang` | { w: number, h: number, accessory: `hook` \| `shelf` \| `clip` \| `rail`, pegs: [number, number][] } | yes | — |
@@ -459,8 +460,8 @@ defaults.
 | `take` | one of `"face"`, object mapping name → one of string, number, boolean | no | — |
 | `local` | boolean | no | — |
 
-- `category` is the chip on the tray's bar: a plugin's own string is its own chip,
-  or name a built-in's (`paper`, `surfaces`, `things`) to join it.
+- `category` is retired and read by nothing: an object hangs among its pack's objects,
+  under the plugin's title (`check` notes one a manifest still names).
 - `hang` is how it hangs, and every entry says it: its size on the board in CSS px,
   the accessory (`hook`, `shelf`, `clip`, `rail`) and the pegs in pitches from the hang point
   (a pitch is the board's hole spacing; the hang point is the specimen's top edge's centre,
@@ -761,7 +762,6 @@ Its manifest row — the durable half (`src/manifest.ts`, emitted to `vibefield.
   },
   "title": "Clock",
   "tray": {
-    "category": "things",
     "hang": {
       "accessory": "hook",
       "h": 110,
@@ -1503,7 +1503,7 @@ as for any plugin, and holds each object row to the BUILT module with the harnes
 declaration and program checks: `binding.kind` names a real export
 (`object-export-missing`) holding a desk kind (`object-kind-invalid`) whose registry name
 is the row's type (`object-kind-misnamed`), hanging by a tray entry that says how
-(`object-tray-hang-missing`, `object-tray-category-invalid`), providing `desk.object`
+(`object-tray-hang-missing`), providing `desk.object`
 (`object-provides-no-desk-object`), its held tools ones ICE takes and runs
 (`object-tool-invalid`, `object-tool-inert`); every name the built module imports from the
 door one the door exports (`import-name-unknown`); its `create`, run on a RECORDING device that answers

@@ -136,7 +136,7 @@ describe("the scaffolded tree", () => {
         objects: Array<{
           type: string;
           provides: string[];
-          tray: { category: string; hang: { accessory: string } };
+          tray: { label: string; category?: string; hang: { accessory: string } };
         }>;
       };
     };
@@ -145,8 +145,10 @@ describe("the scaffolded tree", () => {
     expect(manifest.contributes.objects[0]).toMatchObject({
       type: "vendor.demo.disc",
       provides: ["vendor.demo.disc", "desk.object"],
-      tray: { category: "things", hang: { accessory: "hook" } },
+      tray: { label: "Demo", hang: { accessory: "hook" } },
     });
+    // an object's group on the pegboard is its pack (MK-S1): the template names no category
+    expect(manifest.contributes.objects[0]?.tray).not.toHaveProperty("category");
     // the README says the ten-minute path; the kind test runs the SDK's kind-conformance harness over
     // the playground states, and its STILL is real since DK-11 (ICE's I30 landed): the kit's `--still` over the
     // plugin's own directory, held to its golden — the playground a devDependency, its Dawn the playground's alone

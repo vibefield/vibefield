@@ -22,8 +22,7 @@ import {
 import { canonicalJson } from "@vibefield/plugin-build";
 import { kindOfBinding, kindPlan } from "@vibefield/plugin-sdk/testing";
 
-/** DK-0f — an object kind as the host will see it: its durable half, the chip
- * it hangs under, the export that draws it, and what THIS build answers when
+/** DK-0f — an object kind as the host will see it: its durable half, the export that draws it, and what THIS build answers when
  * asked to activate it (the stable refusal code; null once the desk draws).
  * DK-6 adds how it hangs and what it provides — the two things the desk reads
  * to hang it on the pegboard and to place it. */
@@ -34,9 +33,8 @@ export interface InspectedObject {
   readonly props: number;
   readonly groups: string[];
   readonly ports: number;
-  /** its chip on the pegboard's bar (the tray entry's category), or null: it hangs nowhere */
-  readonly tray: string | null;
-  /** how it hangs — its size on the board in CSS px, the accessory, the pegs — or null */
+  /** how it hangs on the pegboard — its size on the board in CSS px, the accessory, the pegs — or null: it hangs
+   * nowhere. It hangs among its pack's objects (MK-S1, 2026-12-16): a row's own category is read by nothing */
   readonly hang: {
     readonly w: number;
     readonly h: number;
@@ -178,7 +176,6 @@ export async function inspectPlugin(
     props: Object.keys(o.props).length,
     groups: Object.keys(o.groups),
     ports: (o.ports ?? []).length,
-    tray: o.tray?.category ?? null,
     hang:
       o.tray === undefined
         ? null
@@ -269,11 +266,14 @@ export function formatInspection(result: InspectionResult): string {
 
   const c = result.contributions;
   for (const o of c.objects) {
-    const hang = o.hang === null ? "" : ` (${o.hang.accessory} ${o.hang.w} × ${o.hang.h})`;
+    const hang =
+      o.hang === null
+        ? "hangs nowhere"
+        : `hangs by a ${o.hang.accessory} (${o.hang.w} × ${o.hang.h})`;
     const provides = o.provides.length === 0 ? "nothing" : o.provides.join(" + ");
     push(
       "object",
-      `${o.type} — v${o.schemaVersion}, ${o.props} prop(s), ${o.ports} port(s), tray ${o.tray ?? "none"}${hang}, provides ${provides}, export ${o.binding}, ${o.states === null ? "its states unknown (no kind in the built module — run check)" : `${o.states} state(s) for the kind harness`}${o.refusal === null ? "" : ` — ${o.refusal}: ${OBJECTS_NEED_DESK.message}`}`,
+      `${o.type} — v${o.schemaVersion}, ${o.props} prop(s), ${o.ports} port(s), ${hang}, provides ${provides}, export ${o.binding}, ${o.states === null ? "its states unknown (no kind in the built module — run check)" : `${o.states} state(s) for the kind harness`}${o.refusal === null ? "" : ` — ${o.refusal}: ${OBJECTS_NEED_DESK.message}`}`,
     );
   }
   for (const x of c.commands) push("command", `${x.id} [${x.placements.join(", ")}]`);

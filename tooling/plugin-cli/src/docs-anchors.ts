@@ -458,7 +458,6 @@ export const INVARIANT_PROBES: readonly InvariantProbe[] = [
         objects: [
           object({
             tray: {
-              category: "things",
               label: "Clock",
               props: { style: "bogus" },
               hang: { w: 110, h: 110, accessory: "hook", pegs: [[0, -0.5]] },
@@ -466,6 +465,29 @@ export const INVARIANT_PROBES: readonly InvariantProbe[] = [
           }),
         ],
       },
+    },
+  },
+  // --- packs (MK-S1, MK-S2) ---
+  {
+    topic:
+      "an object the engine draws is the Essential pack's, and its row declares none of what the engine keeps",
+    manifest: {
+      ...base(),
+      id: "vibefield.essential",
+      contributes: {
+        objects: [object({ type: "desk.note", title: "Note", binding: { kind: "note" } })],
+      },
+    },
+  },
+  {
+    topic: "a pack's picture places the objects its manifest declares",
+    manifest: {
+      ...base(),
+      picture: {
+        columns: 2,
+        places: [{ object: "com.example.demo.lamp", x: 30, y: 60, w: 120, h: 120 }],
+      },
+      contributes: { objects: [object()] },
     },
   },
 ];

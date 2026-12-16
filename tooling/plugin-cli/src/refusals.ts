@@ -117,6 +117,14 @@ export const REFUSAL_CATALOG = {
     meaning: "a single-segment dev-era id — valid locally, refused by distribution (§6.1)",
     guidance: "use a dotted, distributable id (`vendor.plugin`) before publishing",
   },
+  "manifest-tray-category-retired": {
+    check: "manifest",
+    level: "note",
+    meaning:
+      "an object's `tray.category`, which nothing reads: an object's group on the pegboard is its pack, the plugin that declares it",
+    guidance:
+      "remove `category` from the row's `tray`; the board hangs the object under the plugin's title",
+  },
 
   // --- import wall (R10) -------------------------------------------------------
   "wall-violation": {
@@ -201,12 +209,6 @@ export const REFUSAL_CATALOG = {
       "the row's tray entry does not say how its specimen hangs: no size, no accessory the pegboard has, or no pegs",
     guidance:
       "`tray.hang` with w and h (> 0, CSS px), an accessory (hook, shelf, clip, rail) and 1–8 pegs",
-  },
-  "object-tray-category-invalid": {
-    check: "activation",
-    level: "refuse",
-    meaning: "the row's tray category is empty or longer than the pegboard's 64 characters",
-    guidance: "a tray category of 1–64 characters — the pegboard's chip",
   },
   "object-provides-no-desk-object": {
     check: "activation",

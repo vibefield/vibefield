@@ -80,11 +80,9 @@ describe("the desk clock's BINDING, through the SDK's /desk door alone (K-L1, K-
   });
 
   it("its manifest row hangs it on the pegboard, lays it on the desk and lets it into a mini mat by what it provides", () => {
-    expect(row?.tray).toMatchObject({
-      label: "Clock",
-      category: "things",
-      hang: { accessory: "hook" },
-    });
+    expect(row?.tray).toMatchObject({ label: "Clock", hang: { accessory: "hook" } });
+    // its group on the board is its pack (MK-S1): the row names no category of its own
+    expect(row?.tray).not.toHaveProperty("category");
     expect(row?.provides).toEqual(expect.arrayContaining([CLOCK_TYPE, DESK_OBJECT, CONTAINABLE]));
     expect(row?.size).toEqual({ w: CLOCK.size, h: CLOCK.size });
   });

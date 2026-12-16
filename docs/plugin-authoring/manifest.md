@@ -28,6 +28,7 @@ plugin's `manifestHash` and its packed artifact's sha256 both derive from them.
 | `backgroundReason` | string | no | at least 1 character; at most 500 characters |
 | `capabilities` | `string[]` | yes | `each item: at most 72 characters; each item: capability must be a core scope or x.<pluginId>.<name>; at most 32 item(s)` |
 | `contributes` | `{ capabilities?: object[], objects?: object[], behaviors?: object[], commands?: object[], surfaces?: object[], settings?: object, services?: object[], mcp?: object }` | no | — |
+| `picture` | { columns: one of `1`, `2`, `3`, places?: object[] } | no | — |
 
 `engines.app` and `engines.contracts` are semver ranges the host checks before
 a plugin loads; `engines.platforms` narrows to `darwin`/`linux`/`win32`.
@@ -67,6 +68,8 @@ the schema itself says — `check` prints it verbatim with a pointer.
 | the retired widget-context command placement is refused by name — it is object-context | `contributes.commands.0.placements.0` | placement widget-context is retired: a command on an object's context menu is placed object-context |
 | the old canvas face's view fields are retired on an object, each refused by name | `contributes.objects.0.surface` | surface is retired on an object: its kind IS the face — the desk draws it, there is no dom or gl |
 | a tray entry's face names declared props, each a value of its prop's kind | `contributes.objects.0.tray.props.style` | tray props value for style is not one of its options |
+| an object the engine draws is the Essential pack's, and its row declares none of what the engine keeps | `contributes.objects.0.props` | desk.note is drawn by the engine, which declares its props |
+| a pack's picture places the objects its manifest declares | `picture.places.0` | the picture places com.example.demo.lamp, which no object row declares |
 
 ## Activation events
 

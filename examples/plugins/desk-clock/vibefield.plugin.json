@@ -102,7 +102,6 @@
         },
         "title": "Clock",
         "tray": {
-          "category": "things",
           "hang": {
             "accessory": "hook",
             "h": 110,

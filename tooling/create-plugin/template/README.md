@@ -1,9 +1,12 @@
 # {{title}}
 
 `{{id}}` — a VibeField plugin that puts an OBJECT on the desk: a disc drawn by its own WGSL, lying where
-the desk lays it, hanging on the pegboard among the desk's things. Everything it imports of the engine
-comes through `@vibefield/plugin-sdk/desk`; the host compiles it exactly as it compiles the desk's own
-kinds.
+the desk lays it, hanging on the pegboard. Everything it imports of the engine comes through
+`@vibefield/plugin-sdk/desk`; the host compiles it exactly as it compiles the desk's own kinds.
+
+A plugin is a **pack**: what a person installs and removes, whole, under its `title`. Its objects hang together on
+the pegboard under that name, and Plugins shows it as one mat with its objects lying on it. Add a second object as a
+second `objects` row in the same manifest.
 
 ## The ten-minute path
 
@@ -36,8 +39,7 @@ copy they run from, as the app's import map does. Only this package's own `pnpm`
    and by night in `.vibefield-try/`. Well under a minute while the app's build is cached.
 
 A person's dev session (`pnpm dev` in a checkout) finds the plugin through `vibefield-plugin dev-link <this
-directory>` (`FIELDD_PLUGIN_DEV_ROOTS`); nothing a person can do lays one on the desk yet — the pegboard will, under
-"things", once VibeField wires it into the desk's chrome.
+directory>` (`FIELDD_PLUGIN_DEV_ROOTS`): it hangs on the pegboard under this pack's name, and Plugins shows its mat.
 
 ## Make it yours
 

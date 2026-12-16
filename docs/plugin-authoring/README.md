@@ -22,6 +22,26 @@ schema this app actually enforces (contracts 0.1.0).
 | `cli.md` | the kit's commands: emit, build, check, judge, and `try` — your object ON THE DESK; then pack and dev-link |
 | `refusals.md` | every refusal code the kit can emit, and what fixes it |
 
+## A plugin is a pack
+
+What a person installs and removes, whole, is a PACK, and a pack is one plugin: one
+directory, one manifest, one version, and every object it adds. Plugins shows it as one
+mat under the plugin's `title`, its objects lying on it, and the pegboard hangs them
+together under that name. Several objects are several `contributes.objects` rows; a row
+names no group of its own (`tray.category` is retired and read by nothing).
+
+- `picture` lays the pack's objects on its mat: the grid `columns` it takes and, for a
+  pack of several, each object's place. The desk's engine draws it from the shipping code
+  into `assets/picture/` when the pack is built; absent, Plugins shows its objects' names.
+- `arrives`, on an object that hangs on no hook: one sentence of how one comes to the desk,
+  which Plugins says in place of its act.
+- `agent.says`: one sentence to a PERSON of what their agents can do with the object
+  (`agent.summary` is the model's).
+
+The engine's own objects (the image, the note, the whiteboard and the mini mat) are the
+Essential pack's alone: it binds each with `engineObject(type, agentHalf)` and declares none
+of their props, for the engine keeps them. No other plugin may declare one.
+
 ## The shortest real plugin
 
 An OBJECT on the desk: the manifest DECLARES it, the renderer module EXPORTS it,

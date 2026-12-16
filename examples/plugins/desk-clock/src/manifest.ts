@@ -50,10 +50,10 @@ export const deskClockManifest: PluginManifestV1 = {
           zone: { kind: "string", default: "local" },
         },
         groups: {},
-        // on the pegboard (ICE design-017 §8): a clock on a hook among the desk's things, showing the
-        // shop's 10:10:30 — a specimen is its kind's stateless drawing; one taken off shows the desk's time
+        // on the pegboard (ICE design-017 §8): a clock on a hook, showing the shop's 10:10:30 — a specimen is its
+        // kind's stateless drawing; one taken off shows the desk's time. It hangs among its pack's objects: an
+        // object's group on the board is its pack (MK-S1, 2026-12-16), never a category of its own
         tray: {
-          category: "things",
           label: "Clock",
           order: 0,
           hang: { w: 110, h: 110, accessory: "hook", pegs: [[0, -0.5]] },

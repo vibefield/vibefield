@@ -94,6 +94,21 @@ export function checkManifest(plugin: LoadedPlugin): ManifestRowResult {
     );
   }
 
+  // MK-S1 (2026-12-16): `tray.category` is retired. A manifest that still names one is taken as it was, and told that
+  // nothing reads it: an object's group on the pegboard is its pack.
+  for (const [index, row] of (manifest.contributes?.objects ?? []).entries()) {
+    const category = row.tray?.category;
+    if (category === undefined) continue;
+    verdicts.push(
+      note(
+        "manifest",
+        "manifest-tray-category-retired",
+        `${row.type}'s tray category "${category}" is read by nothing: it hangs among its pack's objects`,
+        { pointer: `/contributes/objects/${index}/tray/category` },
+      ),
+    );
+  }
+
   // §6.1/§21.2 — a single-segment id is legal here and refused by distribution.
   // A note, not a refusal: the dev aliases in this repo are exactly this shape.
   if (!isDistributablePluginId(manifest.id)) {

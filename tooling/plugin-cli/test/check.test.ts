@@ -4,7 +4,7 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { OBJECTS_NEED_DESK, OFFERED_CARD_STOCKS } from "@vibefield/contracts";
+import { ESSENTIAL_PACK, OBJECTS_NEED_DESK, OFFERED_CARD_STOCKS } from "@vibefield/contracts";
 import { describe, expect, it } from "vitest";
 import { emittedSpecifiers } from "../src/artifact-check";
 import { checkPlugin } from "../src/check";
@@ -398,7 +398,6 @@ describe("check — object kinds on the desk build", () => {
       size: { w: 160, h: 160 },
       provides: ["desk.object"],
       tray: {
-        category: "things",
         label: "Clock",
         hang: { w: 110, h: 110, accessory: "hook", pegs: [[0, -0.5]] },
       },
@@ -467,7 +466,7 @@ describe("check — object kinds on the desk build", () => {
     const verdicts = await checkPlugin({ dir: objectPlugin(objectRendererModule()) });
     expect(activation(verdicts).map((v) => v.detail)).toEqual(
       expect.arrayContaining([
-        `${CLOCK}: \`clock\` is a desk kind named by its type, lying in the things; hangs on "things" by a hook (110 × 110); provides desk.object`,
+        `${CLOCK}: \`clock\` is a desk kind named by its type, lying in the things; hangs by a hook (110 × 110); provides desk.object`,
         `${CLOCK}: its create made a pass that compiles no shader — a kind that draws nothing`,
       ]),
     );
@@ -560,10 +559,92 @@ describe("check — object kinds on the desk build", () => {
     expect(noted?.detail).toContain("OffscreenCanvas is not defined");
   });
 
+  it("MK-S1 — takes a row that still names a tray category, and says that nothing reads it", async () => {
+    const [row] = objects;
+    const named = { ...row, tray: { ...row?.tray, category: "things" } };
+    const dir = makePlugin({
+      manifest: { activation: [`onObject:${CLOCK}`], contributes: { objects: [named] } },
+      files: { "dist/renderer.js": objectRendererModule() },
+    });
+    const verdicts = await checkPlugin({ dir });
+    expect(refusalCodes(verdicts)).toEqual([]);
+    const retired = verdicts.find((v) => v.code === "manifest-tray-category-retired");
+    expect(retired).toMatchObject({
+      level: "note",
+      check: "manifest",
+      pointer: "/contributes/objects/0/tray/category",
+    });
+    expect(retired?.detail).toContain('"things" is read by nothing');
+  });
+
+  it("MK-S1 — an object the engine draws: its binding names the row's type, so check asks no program of it", async () => {
+    const dir = makePlugin({
+      manifest: {
+        id: ESSENTIAL_PACK,
+        activation: [],
+        contributes: {
+          objects: [
+            {
+              type: "desk.board",
+              title: "Whiteboard",
+              schemaVersion: 1,
+              size: { w: 480, h: 320 },
+              agent: {
+                summary: "A whiteboard.",
+                concurrency: "many",
+                faces: [{ type: "ref", id: "live", label: "Live" }],
+                tools: [],
+              },
+              binding: { kind: "whiteboard" },
+            },
+          ],
+        },
+      },
+      files: {
+        "dist/renderer.js": `export const whiteboard = { engine: "desk.board", agent: { summary: () => ({}) } };\n${rendererModule({ binds: [] })}`,
+      },
+    });
+    const verdicts = activation(await checkPlugin({ dir }));
+    expect(refusalCodes(verdicts)).toEqual([]);
+    const objectRows = verdicts.filter((v) => v.detail.includes("desk.board"));
+    expect(objectRows.map((v) => [v.level, v.code])).toEqual([["pass", "ok"]]);
+    expect(objectRows[0]?.detail).toContain("the engine's own desk.board");
+
+    const misnamed = makePlugin({
+      manifest: {
+        id: ESSENTIAL_PACK,
+        activation: [],
+        contributes: {
+          objects: [
+            {
+              type: "desk.board",
+              title: "Whiteboard",
+              schemaVersion: 1,
+              size: { w: 480, h: 320 },
+              agent: {
+                summary: "A whiteboard.",
+                concurrency: "many",
+                faces: [{ type: "ref", id: "live", label: "Live" }],
+                tools: [],
+              },
+              binding: { kind: "whiteboard" },
+            },
+          ],
+        },
+      },
+      files: {
+        "dist/renderer.js": `export const whiteboard = { engine: "desk.note", agent: { summary: () => ({}) } };\n${rendererModule({ binds: [] })}`,
+      },
+    });
+    expect(refusalCodes(activation(await checkPlugin({ dir: misnamed })))).toEqual([
+      "object-kind-misnamed",
+    ]);
+  });
+
   it("DK-7 — every code the object rows can say is in the catalog, at the level it is said", () => {
+    expect(REFUSAL_CATALOG["manifest-tray-category-retired"].level).toBe("note");
     for (const [code, level] of [
       ["object-tray-hang-missing", "refuse"],
-      ["object-tray-category-invalid", "refuse"],
       ["object-provides-no-desk-object", "refuse"],
       ["object-create-failed", "refuse"],
       ["object-kit-piece-unknown", "refuse"],

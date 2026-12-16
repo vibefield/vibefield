@@ -174,7 +174,8 @@ describe("the two registers", () => {
       contributions: { objects: Array<{ type: string; binding: string; refusal: unknown }> };
     };
     // the field stays so an agent branches on it (plan §5 DK-6 inputs (f)); the desk draws objects.
-    // DK-6: the row says, beside its chip and its export, how it hangs and what it provides
+    // DK-6: the row says, beside its export, how it hangs and what it provides (its own category, which this row
+    // still names, is read by nothing since MK-S1: an object hangs among its pack's objects)
     expect(result.contributions.objects).toEqual([
       {
         type: clock,
@@ -183,7 +184,6 @@ describe("the two registers", () => {
         props: 0,
         groups: [],
         ports: 0,
-        tray: "things",
         hang: { w: 110, h: 110, accessory: "hook", pegs: [[0, -0.5]] },
         provides: ["desk.object"],
         binding: "clock",
@@ -195,7 +195,7 @@ describe("the two registers", () => {
     const human = capture();
     expect(await runCli(["inspect", root], human)).toBe(EXIT_OK);
     expect(human.lines.join("\n")).toContain(
-      `${clock} — v1, 0 prop(s), 0 port(s), tray things (hook 110 × 110), provides desk.object, export clock`,
+      `${clock} — v1, 0 prop(s), 0 port(s), hangs by a hook (110 × 110), provides desk.object, export clock`,
     );
   });
 
