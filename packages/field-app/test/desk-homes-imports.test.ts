@@ -213,6 +213,7 @@ describe("only an import the host makes is a peer's word (WO mend A5, b)", () =>
       lastPutAt: 0,
       put: async () => {},
       putUpdate: async () => {},
+      onStatusChange: () => () => {},
       onPush: (fn: (update: Uint8Array) => void) => {
         pushes.add(fn);
         return () => pushes.delete(fn);

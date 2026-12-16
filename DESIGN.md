@@ -6375,6 +6375,16 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   the notice goes when it is back (and gives way to the ones above if it does not come back at
   once). One VibeField found already running is only said, and opening VibeField again takes it
   over. The status item says the same (§9 "The field service's words").
+  *Added 2026-12-16 (with the storage vaults):* **a field that could not be saved** is said here. The drive a field is
+  kept on can be full, or refuse a save for a moment; until then the window went on reading as saving, and nobody was
+  told. From the first refused save the line holds **"This field isn't saved yet. Keep this window open while VibeField
+  tries again."**, with no act: VibeField tries again by itself, after 2 seconds, then twice as long each time, at most
+  30 seconds apart, and with the next edit. It is one notice through every try, never said again for each. The
+  moment a save lands it goes, and the line says **"Saved"** once. An ordinary save says nothing. Settings → System
+  status says the same of the field ("unsaved", its dot `--vf-red`, §2.5's failed, with the time it was last saved).
+  Closing the window still saves first and asks when it can't, and opening another field still waits for this one's
+  save. While the field service is away the line has its words instead (above), and the save is owed the moment it is
+  back.
 - **The selection bar** (Chrome on the Mat §3.1; MC-D2 the line's glass, ruled 2026-10-01; MC-D1;
   One Frame §7; R1, R2, R3, R7–R10, R23, R25; DK-11): one element over `handle.selection`'s anchor,
   placed imperatively each time the anchor publishes — never a render per frame.

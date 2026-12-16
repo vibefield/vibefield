@@ -491,6 +491,10 @@ export class DocLaneClient {
       }).catch((e) => {
         this.lastError =
           e instanceof FielddRpcError ? e : new FielddRpcError("INTERNAL", String(e));
+        // The lane is back and the daemon refused that one save (a full disk): it stays attached, and the caller's
+        // next save is the retry. Scheduling another attach over the open socket would only mark it reconnecting,
+        // and an open socket is never dialed again, so no save would ever leave this window.
+        if (this.status === "attached") return;
         this.scheduleReattach();
       });
     }, delay);

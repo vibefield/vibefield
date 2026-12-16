@@ -449,6 +449,7 @@ describe("an acknowledged save owes the board a still", () => {
           release = () => resolve({ revisionId: "r1" });
         }),
       putUpdate: async () => ({ revisionId: "r2" }),
+      onStatusChange: () => () => undefined,
       onPush: () => () => undefined,
     } as unknown as DocLaneClient;
     const manager = {

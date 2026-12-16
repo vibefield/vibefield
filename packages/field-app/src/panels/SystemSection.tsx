@@ -37,6 +37,7 @@ function floorState(state: string): string {
 const BOARD_DOT: Record<string, string> = {
   live: "ready",
   saving: "saving", // transitional → orange
+  unsaved: "failed", // a save was refused; it is tried again
   booting: "booting",
   detached: "detached",
   readonly: "detached", // same edits-don't-persist tone (P2: disabled-plugin boards)

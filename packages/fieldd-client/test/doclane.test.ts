@@ -372,6 +372,35 @@ describe("DocLaneClient", () => {
     client.close();
   });
 
+  it("stays attached when the daemon refuses the re-put: the next save goes, and lands", async () => {
+    const store = { bytes: null as Uint8Array | null };
+    const happy = happyServer(store);
+    FakeLaneWs.handler = happy;
+    const { client, openLane } = makeClient();
+    await client.attach();
+    await client.put(envelope(1), { engineSchema: 2, savedAt: 1 });
+    store.bytes = null;
+
+    // the daemon that comes back has a full disk
+    FakeLaneWs.handler = (ws, frame) => {
+      if (frame.kind !== LANE_FRAME.PUT) return happy(ws, frame);
+      ws.receive(encodeJsonFrame(LANE_FRAME.ERR, 0, { kind: "UNAVAILABLE", message: "ENOSPC" }));
+    };
+    FakeLaneWs.instances[0]?.drop();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(client.lastError?.kind).toBe("UNAVAILABLE");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(client.status).toBe("attached");
+    expect(openLane).toHaveBeenCalledTimes(2);
+    await expect(client.put(envelope(2), { engineSchema: 2, savedAt: 2 })).rejects.toMatchObject({
+      kind: "UNAVAILABLE",
+    });
+    FakeLaneWs.handler = happy;
+    await client.put(envelope(3), { engineSchema: 2, savedAt: 3 });
+    expect(Array.from(store.bytes ?? [])).toEqual(Array.from(envelope(3)));
+    client.close();
+  });
+
   it("DS-5: routes DOC_PUSH to push listeners, never to the persistence waiter", async () => {
     const store: MemoryDoc = { bytes: envelope(2), updates: [] };
     const happy = happyServer(store);
