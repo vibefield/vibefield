@@ -104,6 +104,8 @@ export interface DocManagerApi {
 export interface DocPersistenceLease {
   flush(): Promise<void>;
   close(): Promise<void>;
+  /** The board was deleted: nothing of it is saved any more, or said to be owed. */
+  abandon(): void;
 }
 
 /** DK-9 — the open board's REOPEN, per generation (the workspace session's): what a remount on a new
@@ -402,12 +404,16 @@ export class DocManager {
   /** DS-5's tombstone: the board leaves every list (its bytes stay on disk). Deleting the board in
    * view — a refused one from before the desk — moves the field to the newest openable board, or a
    * new one when none is left. DK-5: its STILL leaves the explorer and the shelf with it — after
-   * the switch, whose close may have taken one. */
+   * the switch, whose close may have taken one.
+   * 2026-12-16: what the deleted board still owed a disk that refuses it goes with it. Every switch
+   * saves the board it leaves first, and this one would never have let the window go. */
   async deleteDoc(docId: string): Promise<void> {
     await this.request("doc.delete", { docId });
     this.refused.delete(docId);
     const docs = await this.refreshDocs();
     if (this.state.doc?.docId === docId) {
+      this.activePersistence?.lease.abandon();
+      this.state.pending?.lane?.close();
       const next = docs.find((d) => d.deletedAt === undefined && !this.isBeforeTheDesk(d));
       if (next !== undefined) await this.switchTo(next.docId);
       else await this.createDoc();
@@ -723,9 +729,9 @@ export class DocManager {
   }
 
   private installSession(pending: DocSessionPending): void {
-    // the outgoing lane retires only after the successor's content is applied
+    // the outgoing lane retires only after the successor's content is applied (a deleted board's is closed already)
     const prev = this.state.pending?.lane;
-    if (prev && prev !== pending.lane) this.retiring.push(prev);
+    if (prev && prev !== pending.lane && prev.status !== "closed") this.retiring.push(prev);
     this.offLane?.();
     this.offLane = null;
     if (pending.lane !== null) {

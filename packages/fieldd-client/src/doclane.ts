@@ -363,7 +363,14 @@ export class DocLaneClient {
     );
     this.send(encodeLaneFrame(LANE_FRAME.PUT, 0, bytes));
     const reply = await this.nextFrame();
-    if (reply.kind === LANE_FRAME.ERR) throw this.toError(reply.payload);
+    if (reply.kind === LANE_FRAME.ERR) {
+      const refused = this.toError(reply.payload);
+      // Refused for good (2026-12-16): said again at each re-attach it would be refused each time, and one over the lane's
+      // ceiling ends the socket too, so the lane would dial and send it for ever.
+      if (refused.kind === "PRECONDITION_FAILED" && this.lastPut?.meta === meta)
+        this.lastPut = null;
+      throw refused;
+    }
     if (reply.kind !== LANE_FRAME.PUT_OK) throw this.protocolError(reply.kind);
     const ok = LanePutOk.parse(decodeJsonPayload(reply.payload));
     if (ok.revisionId !== meta.revisionId || ok.byteLength !== bytes.byteLength) {

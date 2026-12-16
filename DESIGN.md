@@ -6386,6 +6386,12 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   Closing the window still saves first and asks when it can't, and opening another field still waits for this one's
   save. While the field service is away the line has its words instead (above), and the save is owed the moment it is
   back.
+  *Added 2026-12-16:* a save can also be **refused for good**: this field's history was trimmed while this window was away
+  from the field service, or the field is larger than a save can be. Nothing is tried again, so
+  nothing is promised, and the line holds **"This field can't be saved from this window any more. Copy what you need from
+  it, then close the window and open it again."**, with no act. Reopened, the field is as it was last saved, with what
+  your other desktops did since. Settings → System status adds "can't be saved from this window". A field deleted while it
+  could not be saved leaves at once, and what it owed goes with it.
 - **The selection bar** (Chrome on the Mat §3.1; MC-D2 the line's glass, ruled 2026-10-01; MC-D1;
   One Frame §7; R1, R2, R3, R7–R10, R23, R25; DK-11): one element over `handle.selection`'s anchor,
   placed imperatively each time the anchor publishes — never a render per frame.

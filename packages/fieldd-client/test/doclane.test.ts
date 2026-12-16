@@ -401,6 +401,33 @@ describe("DocLaneClient", () => {
     client.close();
   });
 
+  it("does not say again what was refused for good, though the refusal ended the socket", async () => {
+    const happy = happyServer({ bytes: null });
+    let puts = 0;
+    // a frame over the lane's ceiling: refused, and the socket closed (fieldd doc-lane.ts)
+    FakeLaneWs.handler = (ws, frame) => {
+      if (frame.kind !== LANE_FRAME.PUT) return happy(ws, frame);
+      puts += 1;
+      ws.receive(
+        encodeJsonFrame(LANE_FRAME.ERR, 0, {
+          kind: "PRECONDITION_FAILED",
+          message: "frame exceeds lane ceiling",
+        }),
+      );
+      ws.drop();
+    };
+    const { client, openLane } = makeClient();
+    await client.attach();
+    await expect(client.put(envelope(1), { engineSchema: 2, savedAt: 1 })).rejects.toMatchObject({
+      kind: "PRECONDITION_FAILED",
+    });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(client.status).toBe("attached");
+    expect(puts).toBe(1);
+    expect(openLane).toHaveBeenCalledTimes(2);
+    client.close();
+  });
+
   it("DS-5: routes DOC_PUSH to push listeners, never to the persistence waiter", async () => {
     const store: MemoryDoc = { bytes: envelope(2), updates: [] };
     const happy = happyServer(store);

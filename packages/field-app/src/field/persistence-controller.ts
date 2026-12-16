@@ -1,4 +1,5 @@
 import { type CanvasEngine, ENGINE_SCHEMA_VERSION } from "@vibecook/ice";
+import { FielddRpcError } from "@vibefield/fieldd-client";
 import type { DocLaneClient } from "@vibefield/fieldd-client/doclane";
 import { setBoardStatus } from "../board-status";
 import type { DocManager, DocSessionPending } from "../doc-manager";
@@ -30,10 +31,15 @@ import { importPeer } from "./desk/homes/home-guard";
 // answers a refused edit at once with the whole board and, when that is refused too, waits for the next edit: the board
 // read "saving" for as long as nobody touched it. So a refused whole save says the board is not saved and is tried again
 // here, a little later each time, until one lands. While the lane itself is away there is nothing to try: the board is
-// `detached`, the field service's own words say why, and the save is owed the moment the lane is back.
+// `detached`, the field service's own words say why, and the save is owed the moment the lane is back. A save fieldd
+// refuses for good (its board was compacted under this window, or it is over the lane's ceiling) is never tried again by
+// itself: the line says so, and the person's next edit is the next try.
 
 /** How long a refused save waits before it is tried again, doubling to the most. */
 export const SAVE_RETRY_MS = { first: 2_000, most: 30_000 } as const;
+
+/** The refusals another try can end: the drive's, a reply that did not come, a fault inside fieldd. */
+const PASSING = new Set(["UNAVAILABLE", "TIMEOUT", "INTERNAL"]);
 
 export function bindPersistence(opts: {
   ce: CanvasEngine;
@@ -45,6 +51,8 @@ export function bindPersistence(opts: {
   let bound = true;
   /** A save was refused and none has landed since. */
   let owed = false;
+  /** …and fieldd refused it for good. */
+  let unsavable = false;
   let tries = 0;
   let retry: ReturnType<typeof setTimeout> | null = null;
   const tryAgainIn = (ms: number): void => {
@@ -60,24 +68,38 @@ export function bindPersistence(opts: {
     retry = null;
     tries = 0;
     owed = false;
+    unsavable = false;
     sayBoardSaved();
   };
+  const sayRefused = (): void => {
+    setBoardStatus({
+      state: "unsaved",
+      ...(unsavable ? { detail: "can't be saved from this window" } : {}),
+      lastSavedAt: lane.lastPutAt,
+    });
+    sayBoardUnsaved(unsavable);
+  };
   const refused = (error: unknown): void => {
+    const was = unsavable;
     owed = true;
-    if (lane.status !== "attached") {
+    unsavable = error instanceof FielddRpcError && !PASSING.has(error.kind);
+    if (lane.status !== "attached" && !unsavable) {
       setBoardStatus({ state: "detached", detail: "reconnecting", lastSavedAt: lane.lastPutAt });
       return;
     }
-    setBoardStatus({ state: "unsaved", lastSavedAt: lane.lastPutAt });
-    sayBoardUnsaved();
-    if (tries === 0) {
+    sayRefused();
+    if (tries === 0 || was !== unsavable) {
       getRendererLogger()
         .child({ component: "board.session", docId: pending.docId })
-        .error(
-          "renderer.board.save_refused",
-          "A board's save was refused; it is tried again",
-          error,
-        );
+        .error("renderer.board.save_refused", "A board's save was refused", error, {
+          forGood: unsavable,
+        });
+    }
+    if (unsavable) {
+      if (retry !== null) clearTimeout(retry);
+      retry = null;
+      tries = 1;
+      return;
     }
     tryAgainIn(Math.min(SAVE_RETRY_MS.first * 2 ** tries, SAVE_RETRY_MS.most));
     tries += 1;
@@ -106,10 +128,15 @@ export function bindPersistence(opts: {
   const unregister = manager.registerPersistence(pending.generation, {
     flush: () => autosave.flush(),
     close: () => autosave.close(),
+    abandon: () => {
+      stop();
+      setBoardStatus({ state: "detached", detail: "deleted" });
+    },
   });
   const offLane = lane.onStatusChange(() => {
-    // behind whatever the lane sends for itself as it comes back
-    if (lane.status === "attached" && owed) tryAgainIn(0);
+    if (lane.status !== "attached" || !owed) return;
+    if (unsavable) sayRefused();
+    else tryAgainIn(0); // behind whatever the lane sends for itself as it comes back
   });
   const offPush = lane.onPush((update) => {
     const session = ce.docs.current();
@@ -124,13 +151,17 @@ export function bindPersistence(opts: {
       });
     }
   });
-  return () => {
+  const stop = (): void => {
+    if (!bound) return;
     bound = false;
     if (retry !== null) clearTimeout(retry);
     withdrawBoardUnsaved();
     offLane();
     offPush();
-    unregister();
     autosave.stop();
+  };
+  return () => {
+    stop();
+    unregister();
   };
 }

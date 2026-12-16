@@ -14,12 +14,16 @@ import { getStatusNotice, resetStatusLineForTest, statusLineSaid } from "../src/
 
 const refusal = () => new FielddRpcError("UNAVAILABLE", "document storage write failed: ENOSPC");
 const UNSAVED = "This field isn't saved yet. Keep this window open while VibeField tries again.";
+const UNSAVABLE =
+  "This field can't be saved from this window any more. Copy what you need from it, then close the window and open it again.";
 
 /** A lane that takes saves, or refuses them, or is away. */
 class Lane {
   status: DocLaneStatus = "attached";
   lastPutAt: number | null = null;
   refuses = false;
+  /** refuses with this instead: what fieldd answers for good, or what passes */
+  with: () => FielddRpcError = refusal;
   /** refuses edits alone, as fieldd refuses one whose base it lacks */
   refusesEdits = false;
   readonly kept: Array<{ kind: "checkpoint" | "update"; bytes: Uint8Array }> = [];
@@ -29,7 +33,8 @@ class Lane {
     this.asked += 1;
     if (this.status !== "attached")
       return Promise.reject(new FielddRpcError("UNAVAILABLE", "doc lane not attached", true));
-    if (this.refuses || (this.refusesEdits && kind === "update")) return Promise.reject(refusal());
+    if (this.refuses || (this.refusesEdits && kind === "update"))
+      return Promise.reject(this.with());
     this.kept.push({ kind, bytes });
     this.lastPutAt = Date.now();
     return Promise.resolve({ revisionId: "r", byteLength: bytes.byteLength });
@@ -197,6 +202,74 @@ describe("a save the drive refused", () => {
     await pass(120_000);
     expect(lane.asked).toBe(settled);
     expect(getBoardStatus().state).toBe("live");
+  });
+
+  it("is not promised another try when fieldd refused it for good, and nothing is tried but the next edit", async () => {
+    await pass(1_000);
+    lane.refuses = true;
+    edit(ce);
+    await pass(1_000);
+    expect(getStatusNotice()?.text).toBe(UNSAVED);
+    // the board was compacted while this window's lane was away (fieldd's own answer)
+    lane.with = () =>
+      new FielddRpcError(
+        "PRECONDITION_FAILED",
+        "checkpoint was built across this document's compacted base; reopen the document",
+      );
+    await pass(SAVE_RETRY_MS.first * 2);
+    expect(getStatusNotice()?.text).toBe(UNSAVABLE);
+    expect(getBoardStatus()).toMatchObject({
+      state: "unsaved",
+      detail: "can't be saved from this window",
+    });
+    const asked = lane.asked;
+    await pass(3_600_000);
+    expect(lane.asked).toBe(asked);
+    expect(getStatusNotice()?.text).toBe(UNSAVABLE);
+    // the lane going and coming back changes nothing of it
+    lane.goes("reconnecting");
+    setBoardStatus({ state: "live", lastSavedAt: null }); // as DocManager says of a lane that is back
+    lane.goes("attached");
+    await pass(60_000);
+    expect(lane.asked).toBe(asked);
+    expect(getBoardStatus().state).toBe("unsaved");
+    edit(ce);
+    await pass(1_000);
+    expect(lane.asked).toBeGreaterThan(asked);
+    expect(getStatusNotice()?.text).toBe(UNSAVABLE);
+    // and a save that does land ends it
+    lane.refuses = false;
+    edit(ce);
+    await pass(1_000);
+    expect(getStatusNotice()?.text).toBe("Saved");
+    expect(getBoardStatus().state).toBe("live");
+  });
+
+  it("keeps trying for a reply that did not come and a fault inside fieldd", async () => {
+    await pass(1_000);
+    lane.refuses = true;
+    for (const kind of ["TIMEOUT", "INTERNAL", "UNAVAILABLE"]) {
+      lane.with = () => new FielddRpcError(kind, "no");
+      const asked = lane.asked;
+      edit(ce);
+      await pass(60_000);
+      expect(lane.asked, kind).toBeGreaterThan(asked + 1);
+      expect(getStatusNotice()?.text, kind).toBe(UNSAVED);
+    }
+  });
+
+  it("is over with the board: one that was deleted saves nothing more", async () => {
+    await pass(1_000);
+    lane.refuses = true;
+    edit(ce);
+    await pass(1_000);
+    lease.abandon();
+    expect(getStatusNotice()).toBeNull();
+    await lease.flush(); // the switch away from it
+    const settled = lane.asked;
+    edit(ce);
+    await pass(120_000);
+    expect(lane.asked).toBe(settled);
   });
 
   it("takes its notice away with the board it was about", async () => {
