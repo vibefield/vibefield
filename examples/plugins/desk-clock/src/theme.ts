@@ -67,17 +67,27 @@ export const CLOCK_PALETTE: Readonly<Record<ClockStyle, DialTokens>> = {
   },
 };
 
-/** The look the record reads: every style's colours, parsed. */
+/** The look the record reads: every style's colours, parsed — and each dial as a host's bar paints it (`dialFace`). */
 export interface ClockLook {
   readonly styles: Readonly<Record<ClockStyle, DialColours>>;
+  readonly faces: Readonly<Record<ClockStyle, string>>;
+}
+
+/** A dial small (VibeField's own — ICE petition I67's swatch, a gradient of a few stops): its enamel in its case, two hands at three
+ * o'clock. CSS, from the dial's tokens. */
+export function dialFace(d: DialTokens): string {
+  const hand = `linear-gradient(${d.hands.css},${d.hands.css})`;
+  return `${hand} 50% 24%/9% 34% no-repeat,${hand} 74% 50%/28% 9% no-repeat,radial-gradient(${d.dial.css} 57%,${d.case.css} 60%)`;
 }
 
 export function clockLook(
   dials: Readonly<Record<ClockStyle, DialTokens>> = CLOCK_PALETTE,
 ): ClockLook {
   const styles = {} as Record<ClockStyle, DialColours>;
+  const faces = {} as Record<ClockStyle, string>;
   for (const s of CLOCK_STYLES) {
     const d = dials[s] ?? CLOCK_PALETTE[s];
+    faces[s] = dialFace(d);
     const c = (x: TokenRef): RGB => rgb(x.css);
     styles[s] = {
       dial: c(d.dial),
@@ -91,5 +101,5 @@ export function clockLook(
       glow: d.glow,
     };
   }
-  return { styles };
+  return { styles, faces };
 }

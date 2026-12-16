@@ -23,6 +23,7 @@ import {
   type MenuActionDef,
   type ObjectDomHost,
   PENS,
+  SHEET_PEN_ACT,
 } from "@vibefield/plugin-sdk/desk";
 import { describe, expect, it } from "vitest";
 import {
@@ -156,9 +157,11 @@ function fakeWriting() {
 describe("the pad's words and their acts", () => {
   it("take every mark the kit has, and its acts are the words bar's: Pen, Highlight, Strike, Underline, Clear — on the words", () => {
     expect([...PAD_MARKS]).toEqual([...INK_FIELDS]);
-    const acts = padActs().map((a) => [a.id, a.on]);
+    // the sheet's own pen first (the object's act), then the words'
+    const [pen, ...acts] = padActs().map((a) => [a.id, a.on]);
+    expect(pen).toEqual([SHEET_PEN_ACT, undefined]);
     expect(acts).toEqual(Object.values(INK_ACTS).map((id) => [id, "words"]));
-    expect(commentPad.menu?.map((a) => a.id)).toEqual(Object.values(INK_ACTS));
+    expect(commentPad.menu?.map((a) => a.id)).toEqual([SHEET_PEN_ACT, ...Object.values(INK_ACTS)]);
   });
 
   it("their choices carry the pad's own inks as CSS swatches (round two): none before its kind made a look, then the theme's — and a theme change follows", () => {

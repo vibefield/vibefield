@@ -1,9 +1,9 @@
-// THE SIMULATOR'S ACTS (track OM, OM-2, 2026-11-25; DESIGN.md §9 "The simulator's acts", §8 "An act that is a choice",
-// §13's drawings kinds hand the bar's renderer): SIMULATOR SETTINGS…, which wears its own drawing (a phone with a slider)
-// and picks the phone up to reading size through the desk's hold, its settings rising as a sheet on its glass
-// (setup-dialog.ts); and FINISH, a choice (ICE I62) of the model's launch finishes by name, each with its dot (a swatch
-// pill on the bar), the current one checked where every selected phone wears it — a finish taken sets every selected
-// phone in ONE transaction, one undo step. The same two stand on the selection bar and in the tools in hand beside Home.
+// THE SIMULATOR'S ACTS (track OM, OM-2, 2026-11-25; redrawn by OM-D4 and OM-D6, 2026-12-16; DESIGN.md §9 "The simulator's acts", §8
+// "An act that is a choice"): FINISH, a choice (ICE I62) of the model's launch finishes, each its colour, the current one marked where
+// every selected phone wears it, the phone wearing one while it is pointed at (ICE I67) — a finish taken sets every selected
+// phone in ONE transaction, one undo step; and SIMULATOR SETTINGS…, the kit's gear, as every other settings wears it,
+// which picks the phone up to reading size through the desk's hold, its settings rising as a sheet on its glass
+// (setup-dialog.ts). The same two, in the same order, stand on the selection bar and in the tools in hand after Home.
 //
 // Superseded here: Finish turned each phone to its model's next launch colour, one undo step a phone (`nextFinish`,
 // `finishPhones`), and Simulator settings… opened the form in the window's dialog unless the phone was in hand.
@@ -26,11 +26,9 @@ import { SIMULATOR_FINISHES } from "./theme";
 export const SETUP_ACT = "simulator-settings";
 export const FINISH_ACT = "finish";
 
-/** Simulator settings…'s own drawing (DESIGN.md §13, track OM): a phone with a slider — its body, its earpiece, and a knob on
- * the slider's rail — stroked 2 in the 24 box. */
-export const SETTINGS_GLYPH = {
-  path: "M8 3.5h8a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z M10.5 6.5h3M9.5 13h5M12 11.2v3.6",
-};
+/** Simulator settings… wears the kit's gear (DESIGN.md §13: one drawing for settings). Until OM-D4 it drew a phone with a slider, which
+ * read as a button that adds something. */
+export const SETTINGS_GLYPH = "gear";
 
 /** What a finish write reads and writes through: the world and the transaction (a menu act's api, a tool's). */
 export type PhoneWriteApi = Pick<HeldToolApi, "world" | "transact">;
@@ -85,6 +83,7 @@ export function finishChoices(phones: readonly Props[]): ActChoice[] {
         id: key,
         label: finishName(key),
         swatch: token.css,
+        tries: { props: { [PROP.finish]: key } },
         ...(on === key ? { current: true } : {}),
       },
     ];
@@ -128,17 +127,8 @@ const settingsNow = (world: World) =>
     ? { enabled: false }
     : undefined;
 
-/** THE SELECTION BAR'S ACTS (DESIGN.md §9 "The simulator's acts"): Simulator settings…, then Finish. */
+/** THE SELECTION BAR'S ACTS (DESIGN.md §9 "The simulator's acts"): Finish, then Simulator settings…. */
 export const PHONE_ACTS: readonly MenuActionDef[] = [
-  {
-    id: SETUP_ACT,
-    label: "Simulator settings…",
-    glyph: SETTINGS_GLYPH,
-    state: (c) => settingsNow(c.world),
-    run: (api) => {
-      simulatorSettings(api.world, api.entities);
-    },
-  },
   {
     id: FINISH_ACT,
     label: "Finish",
@@ -152,19 +142,20 @@ export const PHONE_ACTS: readonly MenuActionDef[] = [
       chooseFinish(api, api.entities, taken);
     },
   },
-];
-
-/** THE SAME TWO IN HAND (DESIGN.md §8 "Tools in hand"; ICE I62), after Home: the phone in hand's settings and its finish. */
-export const PHONE_HELD_ACTS: readonly HeldToolDef[] = [
   {
     id: SETUP_ACT,
     label: "Simulator settings…",
-    kind: "action",
     glyph: SETTINGS_GLYPH,
+    state: (c) => settingsNow(c.world),
     run: (api) => {
-      configureSimulators(api.world, [api.entity]);
+      simulatorSettings(api.world, api.entities);
     },
   },
+];
+
+/** THE SAME TWO IN HAND, in the same order (DESIGN.md §8 "Tools in hand"; ICE I62), after Home: the phone in hand's finish and its
+ * settings. */
+export const PHONE_HELD_ACTS: readonly HeldToolDef[] = [
   {
     id: FINISH_ACT,
     label: "Finish",
@@ -173,6 +164,15 @@ export const PHONE_HELD_ACTS: readonly HeldToolDef[] = [
     state: (c) => finishNow(c.world, [c.props()]),
     run: (api, taken) => {
       chooseFinish(api, [api.entity], taken);
+    },
+  },
+  {
+    id: SETUP_ACT,
+    label: "Simulator settings…",
+    kind: "action",
+    glyph: SETTINGS_GLYPH,
+    run: (api) => {
+      configureSimulators(api.world, [api.entity]);
     },
   },
 ];

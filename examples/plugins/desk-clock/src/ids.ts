@@ -14,3 +14,7 @@ export const CLOCK_KIND = CLOCK_TYPE;
 
 /** Its selection-menu act (`ops.runMenuAction`): the seconds hand on or off. */
 export const CLOCK_SECONDS_ACT = "desk-clock.seconds";
+/** …and its dial, one of three. */
+export const CLOCK_DIAL_ACT = "desk-clock.dial";
+/** The dial's tool in hand. */
+export const CLOCK_DIAL_TOOL = "dial";

@@ -21,6 +21,7 @@ import {
 import { describe, expect, it } from "vitest";
 import {
   CLOCK,
+  CLOCK_DIAL_ACT,
   CLOCK_KIND,
   CLOCK_SECONDS_ACT,
   CLOCK_TOOLS,
@@ -87,21 +88,52 @@ describe("the desk clock's BINDING, through the SDK's /desk door alone (K-L1, K-
     expect(row?.size).toEqual({ w: CLOCK.size, h: CLOCK.size });
   });
 
-  it("its menu act and its held tools carry its OWN glyphs; it opens, and the bar's tools are its", () => {
-    expect(clock.menu?.map((a) => a.id)).toEqual([CLOCK_SECONDS_ACT]);
-    expect(clock.menu?.[0]?.glyph).toEqual({ path: SECONDS_GLYPH });
+  it("its menu acts and its held tools carry its OWN glyphs; it opens, and the bar's tools are its", () => {
+    expect(clock.menu?.map((a) => a.id)).toEqual([CLOCK_DIAL_ACT, CLOCK_SECONDS_ACT]);
+    expect(clock.menu?.[1]?.glyph).toEqual({ path: SECONDS_GLYPH });
     expect(kind.open?.tools?.map((t) => t.id)).toEqual([
+      "dial",
       "seconds",
       "ring24",
       "zone-back",
       "zone-ahead",
-      "dial",
     ]);
     for (const t of kind.open?.tools ?? [])
       expect(typeof t.glyph === "object" && t.glyph !== null && "path" in t.glyph, t.id).toBe(true);
   });
 
-  it("its menu act flips the seconds hand of every selected clock to the first's opposite, one write each", () => {
+  it("its DIAL is a choice: the one every selected clock wears marked, each saying what it would make of the clock, in its face's colours", () => {
+    const dial = clock.menu?.[0];
+    const worn = (...styles: string[]) =>
+      dial?.choices?.({
+        entities: styles.map((_, i) => i as Entity),
+        props: (e: Entity) => ({ style: styles[e as number] }),
+      } as never);
+    const ids = ["classic", "station", "graphite"];
+    expect(worn("station", "station")?.map((c) => [c.id, c.current === true, c.tries])).toEqual(
+      ids.map((id) => [id, id === "station", { props: { style: id } }]),
+    );
+    expect(worn("classic", "graphite")?.some((c) => c.current === true)).toBe(false);
+    // the look names each dial's paint, for the bar's act and for the tool in hand
+    const look = clockLook() as never;
+    const paints = kind.choiceSwatches?.(look, { ground: [0, 0, 0] as never }) ?? {};
+    for (const act of [CLOCK_DIAL_ACT, "dial"])
+      for (const id of ids) expect(paints[`${act}.${id}`], `${act}.${id}`).toContain("gradient(");
+    const writes: unknown[] = [];
+    dial?.run(
+      {
+        entities: [1, 2] as Entity[],
+        setProps: (e: Entity, p: unknown) => writes.push([e, p]) > 0,
+      } as unknown as MenuActionApi,
+      { id: "graphite" },
+    );
+    expect(writes).toEqual([
+      [1, { style: "graphite" }],
+      [2, { style: "graphite" }],
+    ]);
+  });
+
+  it("its SECONDS HAND is a switch: lit while every selected clock shows its hand; over clocks that differ a press shows them all", () => {
     const writes: [number, Record<string, unknown>][] = [];
     const props: Record<number, Record<string, unknown>> = {
       1: { seconds: true },
@@ -117,8 +149,18 @@ describe("the desk clock's BINDING, through the SDK's /desk door alone (K-L1, K-
       },
       transact: () => true,
     } as unknown as MenuActionApi;
-    clock.menu?.[0]?.run(api);
+    const seconds = clock.menu?.[1];
+    const lit = () => seconds?.state?.(api as never)?.pressed;
+    expect(lit()).toBe(false);
+    seconds?.run(api);
     expect(writes).toEqual([
+      [1, { seconds: true }],
+      [2, { seconds: true }],
+    ]);
+    props[2] = { seconds: true };
+    expect(lit()).toBe(true);
+    seconds?.run(api);
+    expect(writes.slice(2)).toEqual([
       [1, { seconds: false }],
       [2, { seconds: false }],
     ]);

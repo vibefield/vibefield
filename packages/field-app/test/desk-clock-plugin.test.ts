@@ -64,17 +64,17 @@ describe("the host compiles the example plugin's clock as ICE compiles a built-i
     ce.dispose();
   });
 
-  it("its menu act and its held tools are the binding's, each with its own glyph; it opens", () => {
+  it("its menu acts and its held tools are the binding's, each with its own glyph; it opens", () => {
     const clock = withClock().allWidgets().get(CLOCK_TYPE);
-    expect(clock?.menu.map((a) => a.id)).toEqual([CLOCK_SECONDS_ACT]);
-    expect(clock?.menu[0]?.glyph).toEqual({ path: deskClock.SECONDS_GLYPH });
+    expect(clock?.menu.map((a) => a.id)).toEqual([deskClock.CLOCK_DIAL_ACT, CLOCK_SECONDS_ACT]);
+    expect(clock?.menu[1]?.glyph).toEqual({ path: deskClock.SECONDS_GLYPH });
     expect(clock?.openable).toBe(true);
     expect(clock?.heldTools.map((t) => t.id)).toEqual([
+      "dial",
       "seconds",
       "ring24",
       "zone-back",
       "zone-ahead",
-      "dial",
     ]);
   });
 });

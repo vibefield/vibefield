@@ -347,7 +347,7 @@ describe("the device switch — re-cut to that screen about the pane's centre", 
     }
   });
 
-  it("its acts are Device, a choice, and Mute, which says Unmute — on the bar and in hand (OM-1; navigation stays on the pane)", () => {
+  it("its acts are Device, a choice, and Mute, a switch — on the bar and in hand (OM-1; navigation stays on the pane)", () => {
     for (const acts of [PANE_ACTS, PANE_HELD_ACTS]) {
       // BP-S5b (2026-11-28; BP-D16 B): Browser profile, a choice, before Device
       expect(acts.map((a) => [a.id, a.label])).toEqual([
@@ -357,9 +357,8 @@ describe("the device switch — re-cut to that screen about the pane's centre", 
       ]);
       for (const a of acts) {
         expect(typeof a.run).toBe("function");
-        expect(typeof a.glyph === "object" && a.glyph !== null && a.glyph.path.length > 0).toBe(
-          true,
-        );
+        // each a drawing of the set's or its own
+        expect(a.glyph, a.id).toBeTruthy();
       }
       expect(typeof acts[0]?.choices).toBe("function");
       expect(typeof acts[1]?.choices).toBe("function");
@@ -368,7 +367,7 @@ describe("the device switch — re-cut to that screen about the pane's centre", 
     for (const t of PANE_HELD_ACTS) expect(t.kind).toBe("action");
   });
 
-  it("Mute says Unmute, its speaker struck through, once every pane is muted — never while one can sound", () => {
+  it("Mute is a switch under its one name: lit, its speaker struck through, once every pane is muted — never while one can sound", () => {
     const [, , sound] = PANE_ACTS;
     const ctx = (muted: boolean[]) => ({
       world: undefined as never,
@@ -376,11 +375,11 @@ describe("the device switch — re-cut to that screen about the pane's centre", 
       props: (e: unknown) => ({ muted: muted[e as number] }),
       local: undefined,
     });
-    expect(sound?.state?.(ctx([false]))).toBeUndefined();
-    expect(sound?.state?.(ctx([true, false]))).toBeUndefined();
-    const unmute = sound?.state?.(ctx([true, true]));
-    expect(unmute?.label).toBe("Unmute");
-    expect(unmute?.glyph).not.toEqual(sound?.glyph);
+    expect(sound?.state?.(ctx([false]))).toEqual({ pressed: false });
+    expect(sound?.state?.(ctx([true, false]))).toEqual({ pressed: false });
+    const on = sound?.state?.(ctx([true, true]));
+    expect([on?.pressed, on?.label]).toEqual([true, undefined]);
+    expect(on?.glyph).not.toEqual(sound?.glyph);
     const [, , held] = PANE_HELD_ACTS;
     const one = (muted: boolean) => ({
       world: undefined as never,
@@ -388,8 +387,8 @@ describe("the device switch — re-cut to that screen about the pane's centre", 
       props: () => ({ muted }),
       local: undefined,
     });
-    expect(held?.state?.(one(false))).toBeUndefined();
-    expect(held?.state?.(one(true))?.label).toBe("Unmute");
+    expect(held?.state?.(one(false))).toEqual({ pressed: false });
+    expect(held?.state?.(one(true))?.pressed).toBe(true);
   });
 
   it("the Device choices: every preset with its size, the current one marked, Turn for a phone, and Custom last with its fields", () => {
@@ -405,8 +404,15 @@ describe("the device switch — re-cut to that screen about the pane's centre", 
       ["desktop", "Desktop", "1440 × 900", false, "devices"],
       ["tablet", "iPad Air 11″", "820 × 1180", false, "devices"],
       ["phone", "iPhone 17 Pro", "402 × 874", false, "devices"],
-      ["custom", "Custom", "your size and agent", false, "custom"],
+      ["custom", "Custom size", undefined, false, "custom"],
     ]);
+    // each preset by its own drawing, so the four stand on the bar, and each says the size it would cut the pane to
+    expect(laptop.slice(0, 4).map((c) => [c.glyph, c.tries?.size])).toEqual(
+      ["laptop", "desktop", "tablet", "phone"].map((id) => {
+        const cut = cutOf(deviceById(id) ?? CUSTOM_DEVICE);
+        return [id, { w: cut.w, h: cut.h }];
+      }),
+    );
     expect(laptop.at(-1)?.fields?.map((f) => [f.id, f.kind, f.value, f.min, f.max])).toEqual([
       ["width", "number", 1280, 320, 8192],
       ["height", "number", 800, 240, 8192],

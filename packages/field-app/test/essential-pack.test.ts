@@ -38,6 +38,7 @@ import {
   strikeOf,
   underlineOf,
 } from "@vibecook/ice/desk";
+import { SHEET_PEN_ACT } from "@vibecook/ice/desk/kit";
 import { BOARD_TYPE, MINIMAT_TYPE, NOTE_TYPE, PHOTO_TYPE } from "@vibecook/ice/desk/objects";
 import {
   agentFaceHasHandler,
@@ -614,9 +615,11 @@ describe("the host compiles VibeField's comment pad as ICE compiles a built-in (
     expect(typeof driversOf(widget)).toBe("function");
     expect(driversOf(widget)).not.toBe(pad.padDriver);
     expect(typeof hostOf(widget)?.text).toBe("function");
-    expect(widget?.menu.map((a) => [a.id, a.on])).toEqual(
-      Object.values(INK_ACTS).map((id) => [id, "words"]),
-    );
+    // the sheet's own pen, on the object; then the words' acts
+    expect(widget?.menu.map((a) => [a.id, a.on])).toEqual([
+      [SHEET_PEN_ACT, undefined],
+      ...Object.values(INK_ACTS).map((id) => [id, "words"]),
+    ]);
     expect(widget?.openable).toBe(false); // a pad is written in place, never picked up to be set
   });
 

@@ -26,6 +26,7 @@ import {
   DEFAULT_PHONE,
   deviceName,
   glassOf,
+  HOME_GLYPH,
   heldPartAt,
   modelOf,
   NOTICE_SCALE,
@@ -116,17 +117,15 @@ describe("the phone's kind, judged by the kind-conformance harness WITH the prod
     expect(objectKindOf(type)?.name).toBe("vibefield.simulator");
     expect(type.openable).toBe(true);
     expect(simulator.kind.open?.wheel).toBe("kind");
-    // track OM, OM-2 (2026-11-25): in hand, Home and the phone's two acts — Simulator settings… in its own drawing, and Finish
-    // a choice (a swatch pill, no glyph)
-    expect(type.heldTools.map((t) => t.id)).toEqual(["home", "simulator-settings", "finish"]);
-    expect(type.heldTools.map((t) => t.glyph)).toEqual([undefined, SETTINGS_GLYPH, undefined]);
+    // in hand, Home and the phone's two acts — Finish, a choice of painted settings (no glyph), and Simulator settings…
+    expect(type.heldTools.map((t) => t.id)).toEqual(["home", "finish", "simulator-settings"]);
+    expect(type.heldTools.map((t) => t.glyph)).toEqual([undefined, undefined, SETTINGS_GLYPH]);
     expect(type.heldTools.map((t) => t.kind)).toEqual(["action", "action", "action"]);
     expect(typeof type.heldTools.find((t) => t.id === "finish")?.choices).toBe("function");
-    // its menu (no Model act), each in the words DESIGN.md §9 says: Simulator settings… wears its own drawing (§13, a phone
-    // with a slider), Finish a choice (a swatch pill, no glyph)
-    expect(type.menu.map((a) => a.id)).toEqual(["simulator-settings", "finish"]);
-    expect(type.menu.map((a) => a.label)).toEqual(["Simulator settings…", "Finish"]);
-    expect(type.menu.map((a) => a.glyph)).toEqual([SETTINGS_GLYPH, undefined]);
+    // its menu (no Model act), each in the words DESIGN.md §9 says
+    expect(type.menu.map((a) => a.id)).toEqual(["finish", "simulator-settings"]);
+    expect(type.menu.map((a) => a.label)).toEqual(["Finish", "Simulator settings…"]);
+    expect(type.menu.map((a) => a.glyph)).toEqual([undefined, SETTINGS_GLYPH]);
     expect(typeof type.menu.find((a) => a.id === "finish")?.choices).toBe("function");
     // and its driver factory is the menu's bridge alone: core's drag carries the phone, no driver of its own is made
     expect(typeof simulator.drivers).toBe("function");
@@ -465,19 +464,20 @@ describe("the phone's world half", () => {
     expect(deviceName({ deviceType: `${TYPE}iPhone-18-Pro`, runtime: "x" }, modelOf(""))).toBe(
       "iPhone 18 Pro",
     );
-    // the one tool: touch, declared and DISABLED, saying View only (ICE I49) — IN WORDS: neither it nor its state names a
+    // the one tool: touch, declared and DISABLED, saying View only (ICE I49) — IN WORDS: neither it nor that state names a
     // glyph, so the bar draws the state's label as the slot's text (field-app's bar, R3), never a pictogram with "View only"
     // only in its tooltip
     expect(SIMULATOR_TOOLS.map((tool) => tool.id)).toEqual([
       "home",
-      "simulator-settings",
       "finish",
+      "simulator-settings",
     ]);
     const tool = SIMULATOR_TOOLS[0];
     const state = tool?.state?.({} as HeldToolStateContext);
     expect(state).toEqual({ enabled: false, label: VIEW_ONLY });
     const interactive = { local: { interactive: () => true } } as unknown as HeldToolStateContext;
-    expect(tool?.state?.(interactive)).toEqual({ enabled: true, label: "Home" });
+    // taking input, it is Home, by its drawing
+    expect(tool?.state?.(interactive)).toEqual({ enabled: true, label: "Home", glyph: HOME_GLYPH });
     expect(tool?.glyph).toBeUndefined();
     expect(state?.glyph).toBeUndefined();
     expect(VIEW_ONLY).toBe("View only");

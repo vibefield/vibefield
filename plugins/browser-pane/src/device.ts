@@ -1,7 +1,7 @@
-// THE PANE'S ACTS (track OM, OM-1, 2026-11-25; DESIGN.md §9 "The browser pane's acts", §8 "An act that is a
-// choice"): DEVICE, a choice (ICE I62) — the presets of devices.ts, each with its size; Turn, for a phone or a tablet;
-// and Custom, which asks for a width, a height and a user agent — and MUTE, which says Unmute, its speaker struck
-// through, once every selected pane is muted (ICE I61). The same two stand on the selection bar and in the tools in
+// THE PANE'S ACTS (track OM, OM-1, 2026-11-25; redrawn by OM-D6 and OM-D7, 2026-12-16; DESIGN.md §9 "The browser pane's acts", §8
+// "An act that is a choice"): DEVICE, a choice (ICE I62) — the presets of devices.ts, each drawn (ICE I67), its size said, and the
+// pane's frame under it shown while it is pointed at; Turn, for a phone or a tablet; and Custom size, which asks for a width, a height
+// and a user agent — and MUTE, a switch: lit, its speaker struck through, once every selected pane is muted. The same two stand on the selection bar and in the tools in
 // hand. Each write lands a pane's Size, about its centre, and its props in ONE transaction: one undo step. This module
 // owns the canvas components; page navigation stays in its own URL cell.
 //
@@ -83,13 +83,16 @@ export const urlCell = (): WidgetType["groups"][number]["component"] | undefined
 /** What the acts write through — the world they read and the transaction they write in (a menu act's api, a tool's). */
 export type PaneWriteApi = Pick<HeldToolApi, "world" | "transact">;
 
-export const DEVICE_GLYPH = {
-  path: "M3 5 H16 V15 H3 Z M6 19 H12 M9 15 V19 M17 9 H21 V20 H14 V9 Z",
+/** The acts' drawings, the kit's own by name (DESIGN.md §13): Device's, each preset's, and Mute's two. */
+export const DEVICE_GLYPH = "desktop";
+const PRESET_GLYPHS: Readonly<Record<string, string>> = {
+  laptop: "laptop",
+  desktop: "desktop",
+  tablet: "tablet",
+  phone: "phone",
 };
-export const SOUND_ON = {
-  path: "M3 9 H7 L12 5 V19 L7 15 H3 Z M16 8 C19 10 19 14 16 16 M18 5 C23 8 23 16 18 19",
-};
-export const SOUND_OFF = { path: "M3 9 H7 L12 5 V19 L7 15 H3 Z M16 9 L22 15 M22 9 L16 15" };
+export const SOUND_ON = "sound";
+export const SOUND_OFF = "muted";
 
 /** Custom's bounds (DESIGN.md §9): a viewport 320 to 8192 by 240 to 8192 CSS px, an agent of at most 512 characters —
  * what the host's bounded device reader takes. */
@@ -135,21 +138,28 @@ export function paneOn(world: World, e: Entity, props: Readonly<Record<string, u
 const turns = (device: Device): boolean => device.width < device.height;
 
 /**
- * THE DEVICE CHOICES NOW (ICE I62): the presets in the list's order, each with its size, the current one marked when
- * every pane is on it; Turn to landscape (or to portrait, once turned) when every pane is on the same phone or tablet;
- * and Custom last, its fields holding the first pane's viewport and agent. Undefined with no pane.
+ * THE DEVICE CHOICES NOW (ICE I62, I67): the presets in the list's order, each its drawing, its size and the frame it would cut a pane
+ * to, the current one marked when every pane is on it — the four the bar stands side by side; then, for More, Turn to landscape (or to
+ * portrait, once turned) when every pane is on the same phone or tablet, and Custom size last, its fields holding the first pane's
+ * viewport and agent, its size said while the panes are on it. Undefined with no pane.
  */
 export function deviceChoices(panes: readonly PaneOn[]): ActChoice[] | undefined {
   const first = panes[0];
   if (first === undefined) return undefined;
   const on = panes.every((p) => p.device.id === first.device.id) ? first.device.id : undefined;
-  const choices: ActChoice[] = DEVICES.map((d) => ({
-    id: d.id,
-    label: d.name,
-    hint: `${d.width} × ${d.height}`,
-    group: "devices",
-    ...(on === d.id ? { current: true } : {}),
-  }));
+  const choices: ActChoice[] = DEVICES.map((d) => {
+    const cut = sizeOf([d.width, d.height], d);
+    const glyph = PRESET_GLYPHS[d.id];
+    return {
+      id: d.id,
+      label: d.name,
+      hint: `${d.width} × ${d.height}`,
+      group: "devices",
+      ...(glyph === undefined ? {} : { glyph }),
+      tries: { size: { w: hundredth(cut.w), h: hundredth(cut.h) } },
+      ...(on === d.id ? { current: true } : {}),
+    };
+  });
   if (on !== undefined && turns(first.device)) {
     const landscape = first.viewport[0] > first.viewport[1];
     choices.push({
@@ -161,10 +171,10 @@ export function deviceChoices(panes: readonly PaneOn[]): ActChoice[] | undefined
   const custom = on === CUSTOM_DEVICE.id;
   choices.push({
     id: CUSTOM_DEVICE.id,
-    label: CUSTOM_DEVICE.name,
-    hint: custom ? `${first.viewport[0]} × ${first.viewport[1]}` : "your size and agent",
+    label: "Custom size",
+    glyph: "size",
     group: "custom",
-    ...(custom ? { current: true } : {}),
+    ...(custom ? { hint: `${first.viewport[0]} × ${first.viewport[1]}`, current: true } : {}),
     fields: [
       {
         id: "width",
@@ -311,9 +321,11 @@ export function togglePaneSound(api: PaneWriteApi, entities: readonly Entity[]):
   });
 }
 
-/** Unmute, its speaker struck through, once every pane is muted (ICE I61 — an action whose name changes, R10). */
-const soundNow = (muted: readonly boolean[]) =>
-  muted.length > 0 && muted.every((m) => m) ? { label: "Unmute", glyph: SOUND_OFF } : undefined;
+/** Mute is a SWITCH (OM-D7): on once every pane is muted, its speaker struck through then, its name the same either way. */
+const soundNow = (muted: readonly boolean[]) => {
+  const on = muted.length > 0 && muted.every((m) => m);
+  return { pressed: on, ...(on ? { glyph: SOUND_OFF } : {}) };
+};
 
 /** THE SELECTION BAR'S ACTS (DESIGN.md §9 "The browser pane's acts"): Device, then Mute. BP-S5b (2026-11-28; BP-D16 B):
  * Browser profile first, before Device (profile.ts). */

@@ -443,7 +443,7 @@ describe("WO mend C6 — nothing of a removed pane is written", () => {
 // in field-app's desk-homes-kinds.test.ts, "WO mend B — the pane's acts write where each prop lives", over the real type the
 // host builds from this manifest. *Corrected 2026-11-28 (WO mend B):* no row there held them until then.)
 describe("WO-5 — its acts read what it keeps", () => {
-  it("Mute says Unmute for a pane muted on this desktop, whatever the board says; the Custom agent offered is the one kept here", () => {
+  it("Mute is lit for a pane muted on this desktop, whatever the board says; the Custom agent offered is the one kept here", () => {
     const h = fakeHomes({
       here: true,
       kept: { muted: true, userAgentMode: "custom", userAgent: "Agent/1.0" },
@@ -457,7 +457,7 @@ describe("WO-5 — its acts read what it keeps", () => {
       props: () => ({ muted: false }),
       local,
     } as never);
-    expect(state?.label).toBe("Unmute");
+    expect(state?.pressed).toBe(true);
     const device = PANE_ACTS.find((a) => a.id === "device");
     const choices = device?.choices?.({
       world: { get: () => undefined } as unknown as World,

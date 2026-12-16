@@ -4,7 +4,7 @@
 // with what this export carries: the kind, whole (kind.ts); its AGENT HALF (agent.ts); its DRIVER — the hand onto
 // the kind's state the desk makes once per desk (the pad's membership and its writing); its DOM HALF, declared — its
 // sheet, the TEXT PART the desk routes a tap to and lends its one editor (body.ts: the kit's written part); and its
-// MENU — the kit's ink acts on its selected words, the words bar's (typing.ts; IK, 2026-11-25). Static, never
+// MENU — its own pen, and the kit's ink acts on its selected words, the words bar's (typing.ts). Static, never
 // registered from `activate`: the desk creates every kind's pass together at its mount, so the host reads this export
 // by name.
 
@@ -38,7 +38,7 @@ export const commentPad: ObjectBinding<PadGeometry, PadInstance, PadLook> = {
       return sheet === undefined ? [] : [sheet];
     },
   },
-  // the words bar's acts on the selected words (DESIGN.md §8): Pen ▾, Highlight ▾, Strike, Underline, Clear — the kit's
+  // its own pen on the selection, and the words bar's acts on the selected words (DESIGN.md §8) — the kit's
   menu: padActs(),
   agent: commentPadAgent,
 };

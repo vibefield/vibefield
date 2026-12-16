@@ -785,22 +785,33 @@ selection-menu act:
 
 ```ts
 /**
- * THE BINDING — the clock's kind and its selection-menu act (K8a — a plugin's act, declared as a
- * built-in's: the selected clocks' seconds hand flips, the first's deciding so a mixed selection ends
- * alike, each clock one undo step — with its own glyph, a stopwatch).
+ * THE BINDING — the clock's kind and its two selection-menu acts (K8a — a plugin's acts, declared as a
+ * built-in's). DIAL is a CHOICE: the bar stands its three settings side by side, the one every selected
+ * clock wears marked, and the clock wears one while it is pointed at. SECONDS HAND is a SWITCH: lit while
+ * every selected clock shows its hand, its name the same on and off; over clocks that differ a press shows
+ * every hand, so the selection ends alike. Each clock is one undo step.
  */
 export const clock: ObjectBinding<ClockGeometry, ClockInstance, ClockLook> = {
   kind: clockKind(),
   menu: [
     {
+      id: CLOCK_DIAL_ACT,
+      label: "Dial",
+      glyph: { path: DIAL_GLYPH },
+      choices: (c) => dialChoices(c.entities.map((e) => styleOf(c.props(e)))),
+      run: (api: MenuActionApi, taken) => {
+        if (taken === undefined) return;
+        for (const e of api.entities) api.setProps(e, { style: taken.id });
+      },
+    },
+    {
       id: CLOCK_SECONDS_ACT,
       label: "Seconds hand",
       keys: "S",
       glyph: { path: SECONDS_GLYPH },
+      state: (c) => ({ pressed: c.entities.every((e) => flagProp(c.props(e), "seconds", true)) }),
       run: (api: MenuActionApi) => {
-        const first = api.entities[0];
-        if (first === undefined) return;
-        const next = !flagProp(api.props(first), "seconds", true);
+        const next = !api.entities.every((e) => flagProp(api.props(e), "seconds", true));
         for (const e of api.entities) api.setProps(e, { seconds: next });
       },
     },
@@ -899,6 +910,13 @@ export function clockKind(
     }),
     theme: (palette: Palette, _name: ThemeName): ClockLook =>
       clockLook((palette as ClockPalette).clocks ?? CLOCK_PALETTE),
+    // each dial small, for the bar's choice of them (ICE I67), by the act's id and the tool's
+    choiceSwatches: (look) =>
+      Object.fromEntries(
+        CLOCK_STYLES.flatMap((s) =>
+          [CLOCK_DIAL_ACT, CLOCK_DIAL_TOOL].map((act) => [`${act}.${s}`, look.faces[s]]),
+        ),
+      ),
     // picked up, it is set: the held bar's tools are its own (a flat kind: the held slot's camera frames the case); its word in hand
     // is the time it shows (I22)
     open: {

@@ -1,5 +1,6 @@
 // PORTED VERBATIM from ICE's worked third-party kind (`infinite-canvas-engine/examples/desk-clock/src/kind.ts`, design-016 K8b) — re-wrapped by this repo's formatter,
-// its imports moved to the SDK's `/desk` door and its kind named by its type (ids.ts) — nothing else changed.
+// its imports moved to the SDK's `/desk` door and its kind named by its type (ids.ts). VibeField's own since 2026-12-16: the dial is a
+// choice, and the seconds hand and the 24-hour ring are switches (ICE I62, I67).
 
 // The DESK CLOCK as a kind (design-016 K8b — a third party's, on the SDK alone): its render half (`clockProgram` — its own pass
 // and WGSL, made on the root's mat, spawned into every other slot) and its world half — `resolve` the case where it lies (lifted
@@ -13,6 +14,7 @@
 // 10:10:30.
 
 import {
+  type ActChoice,
   type ChildShape,
   type HeldToolDef,
   type KindProgram,
@@ -34,7 +36,7 @@ import {
   ZONE_AHEAD_GLYPH,
   ZONE_BACK_GLYPH,
 } from "./glyphs";
-import { CLOCK_KIND } from "./ids";
+import { CLOCK_DIAL_ACT, CLOCK_DIAL_TOOL, CLOCK_KIND } from "./ids";
 import {
   CLOCK,
   CLOCK_STYLES,
@@ -129,12 +131,46 @@ export function resolveClock(
 export const onClock = (G: ClockGeometry, wx: number, wy: number): boolean =>
   Math.hypot(wx - G.centre[0], wy - G.centre[1]) <= G.radius;
 
+/** A dial's name on the bar. */
+const DIAL_NAMES: Readonly<Record<ClockStyle, string>> = {
+  classic: "Classic dial",
+  station: "Station dial",
+  graphite: "Graphite dial",
+};
+
+/** The dials as a choice (ICE I62): the one every clock wears marked, and what each would make of the clock (I67: a host shows it while
+ * the person points at it). Their colours are the look's (`choiceSwatches`, below). */
+export function dialChoices(worn: readonly ClockStyle[]): ActChoice[] {
+  return CLOCK_STYLES.map((style) => ({
+    id: style,
+    label: DIAL_NAMES[style],
+    tries: { props: { style } },
+    ...(worn.length > 0 && worn.every((s) => s === style) ? { current: true } : {}),
+  }));
+}
+
 /**
- * THE CLOCK'S TOOLS IN HAND (its opening — design-015 §8 as a plugin declares it): picked up, the clock is SET — the seconds hand
- * on or off, the 24-hour ring, the zone an hour back or ahead, the next dial — each an ACTION (one transaction, one undo step), each
+ * THE CLOCK'S TOOLS IN HAND (its opening — design-015 §8 as a plugin declares it): picked up, the clock is SET — its dial, the seconds
+ * hand on or off, the 24-hour ring, the zone an hour back or ahead — each an ACTION (one transaction, one undo step), each
  * with its OWN glyph (K8a's `HeldGlyph { path }`) and its key while held.
  */
 export const CLOCK_TOOLS: readonly HeldToolDef[] = [
+  {
+    // a CHOICE of its three dials (ICE I62, I67); its key, with none taken, turns to the next
+    id: CLOCK_DIAL_TOOL,
+    label: "Dial",
+    kind: "action",
+    keys: ["f"],
+    hint: "F",
+    glyph: { path: DIAL_GLYPH },
+    choices: (c) => dialChoices([styleOf(c.props())]),
+    run: (api, taken) => {
+      const s = styleOf(api.props());
+      api.setProps({
+        style: taken?.id ?? CLOCK_STYLES[(CLOCK_STYLES.indexOf(s) + 1) % CLOCK_STYLES.length],
+      });
+    },
+  },
   {
     id: "seconds",
     label: "Seconds hand",
@@ -142,6 +178,8 @@ export const CLOCK_TOOLS: readonly HeldToolDef[] = [
     keys: ["s"],
     hint: "S",
     glyph: { path: SECONDS_GLYPH },
+    // a SWITCH (ICE I67): the bar lights it while the hand is shown
+    state: (c) => ({ pressed: flagProp(c.props(), "seconds", true) }),
     run: (api) => {
       api.setProps({ seconds: !flagProp(api.props(), "seconds", true) });
     },
@@ -153,6 +191,7 @@ export const CLOCK_TOOLS: readonly HeldToolDef[] = [
     keys: ["h"],
     hint: "H",
     glyph: { path: RING24_GLYPH },
+    state: (c) => ({ pressed: flagProp(c.props(), "ring24", false) }),
     run: (api) => {
       api.setProps({ ring24: !flagProp(api.props(), "ring24", false) });
     },
@@ -181,18 +220,6 @@ export const CLOCK_TOOLS: readonly HeldToolDef[] = [
       api.setProps({
         zone: zoneOf(offsetAt(stringProp(api.props(), "zone", "local"), Date.now()) + 60),
       });
-    },
-  },
-  {
-    id: "dial",
-    label: "Next dial",
-    kind: "action",
-    keys: ["f"],
-    hint: "F",
-    glyph: { path: DIAL_GLYPH },
-    run: (api) => {
-      const s = styleOf(api.props());
-      api.setProps({ style: CLOCK_STYLES[(CLOCK_STYLES.indexOf(s) + 1) % CLOCK_STYLES.length] });
     },
   },
 ];
@@ -298,6 +325,13 @@ export function clockKind(
     }),
     theme: (palette: Palette, _name: ThemeName): ClockLook =>
       clockLook((palette as ClockPalette).clocks ?? CLOCK_PALETTE),
+    // each dial small, for the bar's choice of them (ICE I67), by the act's id and the tool's
+    choiceSwatches: (look) =>
+      Object.fromEntries(
+        CLOCK_STYLES.flatMap((s) =>
+          [CLOCK_DIAL_ACT, CLOCK_DIAL_TOOL].map((act) => [`${act}.${s}`, look.faces[s]]),
+        ),
+      ),
     // picked up, it is set: the held bar's tools are its own (a flat kind: the held slot's camera frames the case); its word in hand
     // is the time it shows (I22)
     open: {

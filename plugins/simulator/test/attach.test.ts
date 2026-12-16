@@ -241,19 +241,17 @@ const heldFinish = PHONE_HELD_ACTS.find((a) => a.id === FINISH_ACT)!;
 
 describe("the simulator's acts — Simulator settings… and Finish, on the bar and in hand", () => {
   it("are the two DESIGN.md §9 names in bold, on the selection bar and beside Home in the tools in hand", () => {
-    expect(PHONE_ACTS.map((a) => a.id)).toEqual([SETUP_ACT, FINISH_ACT]);
-    expect(PHONE_HELD_ACTS.map((a) => a.id)).toEqual([SETUP_ACT, FINISH_ACT]);
-    expect(simulator.kind.open?.tools?.map((a) => a.id)).toEqual(["home", SETUP_ACT, FINISH_ACT]);
+    expect(PHONE_ACTS.map((a) => a.id)).toEqual([FINISH_ACT, SETUP_ACT]);
+    expect(PHONE_HELD_ACTS.map((a) => a.id)).toEqual([FINISH_ACT, SETUP_ACT]);
+    expect(simulator.kind.open?.tools?.map((a) => a.id)).toEqual(["home", FINISH_ACT, SETUP_ACT]);
     for (const act of [...PHONE_ACTS, ...PHONE_HELD_ACTS])
       expect(MENU_WORDS).toContain(`**${act.label}**`);
     expect(MENU_WORDS).toContain("**Home**");
     expect(simulator.menu).toBe(PHONE_ACTS);
-    // Simulator settings… wears its own drawing (§13, a phone with a slider) on the bar and in hand; Finish is a swatch pill
+    // Simulator settings… wears the set's gear, as every settings door does; Finish is its settings, each painted
     expect(setupAct.glyph).toBe(SETTINGS_GLYPH);
-    expect(PHONE_HELD_ACTS[0]?.glyph).toBe(SETTINGS_GLYPH);
-    expect(SETTINGS_GLYPH.path).toBe(
-      "M8 3.5h8a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z M10.5 6.5h3M9.5 13h5M12 11.2v3.6",
-    );
+    expect(PHONE_HELD_ACTS[1]?.glyph).toBe(SETTINGS_GLYPH);
+    expect(SETTINGS_GLYPH).toBe("gear");
     expect(finishAct.glyph).toBeUndefined();
     expect(typeof finishAct.choices).toBe("function");
     expect(typeof heldFinish.choices).toBe("function");
@@ -437,7 +435,10 @@ describe("SIMULATOR SETTINGS… — the phone picked up through the desk's hold,
     expect(d.sheet().open).toBe(true);
     d.sheet().close();
     // and the tool in hand is the same sheet
-    PHONE_HELD_ACTS[0]?.run?.({ world: d.world, entity: 1 as Entity } as never);
+    PHONE_HELD_ACTS.find((a) => a.id === SETUP_ACT)?.run?.({
+      world: d.world,
+      entity: 1 as Entity,
+    } as never);
     expect(d.sheet().open).toBe(true);
   });
 });

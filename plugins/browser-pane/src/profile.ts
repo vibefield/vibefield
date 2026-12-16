@@ -33,16 +33,16 @@ export const PROFILE_WORDS = {
   label: "Browser profile",
   create: "New browser profile…",
   name: "Name",
+  /** the word on the button that makes it, as the badge's list says it (2026-12-16; ICE I67) */
+  make: "Create",
   /** BP mend 3: the bar's list's foot, as the badge's list's (DESIGN.md §8 "The bar's cell": its list is the badge's) */
   settings: "Browser settings…",
   /** BP mend 3: a pane's profile this Mac's list does not hold, where its host says no words for it (‹draft›). */
   gone: "Not on this Mac",
 } as const;
 
-/** `person` (DESIGN.md §8 "The bar's cell": its glyph as the page drew it, ‹draft›): a head over shoulders, 24 square. */
-export const PROFILE_GLYPH = {
-  path: "M8 8 A4 4 0 1 0 16 8 A4 4 0 1 0 8 8 M4.5 20.5 A7.5 7.5 0 0 1 19.5 20.5",
-};
+/** The kit's `person` (DESIGN.md §13), by name: a head over shoulders. */
+export const PROFILE_GLYPH = "person";
 
 /**
  * THE CELL'S CHOICES NOW: each of this Mac's profiles by name alone (Default first; BP mend 3, 2026-11-28, DESIGN.md
@@ -91,6 +91,7 @@ export function profileChoices(
         maxLength: PROFILE_NAME_MAX,
       },
     ],
+    verb: PROFILE_WORDS.make,
   });
   if (profiles.openSettings !== undefined)
     foot.push({ id: BROWSER_SETTINGS, label: PROFILE_WORDS.settings, group: "new" });

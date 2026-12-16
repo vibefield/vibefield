@@ -113,8 +113,11 @@ export const simulatorSpec = (
 export const nativeOf = (binding: Binding, model: PhoneModel): readonly [number, number] =>
   (phoneById(binding.deviceType) ?? model).screen.px;
 
+/** Home's drawing: a house (OM-D4, 2026-12-16; it was the one word among the bar's drawings). */
+export const HOME_GLYPH = { path: "M4 11.5 12 4.5l8 7M6.5 9.5V19h11V9.5M10.5 19v-5h3v5" } as const;
+
 /** Home is a hardware action on the held device. A window-only capture has no input connection. Beside it the phone's two
- * acts, Simulator settings… and Finish (acts.ts). */
+ * acts, Finish and Simulator settings… (acts.ts). */
 export const SIMULATOR_TOOLS: readonly HeldToolDef[] = [
   {
     id: "home",
@@ -131,7 +134,7 @@ export const SIMULATOR_TOOLS: readonly HeldToolDef[] = [
       }),
     state: (api) =>
       (api.local as SimulatorLocal | undefined)?.interactive(api.entity)
-        ? { enabled: true, label: "Home" }
+        ? { enabled: true, label: "Home", glyph: HOME_GLYPH }
         : { enabled: false, label: VIEW_ONLY },
   },
   ...PHONE_HELD_ACTS,
