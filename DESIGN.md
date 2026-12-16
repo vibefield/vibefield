@@ -6801,7 +6801,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   Devices, Things) are gone. Choosing one shows that pack's objects alone, by the door a search holds its matches by
   (`tray.only`), and **All** lays the packs one after another in the same order. The app no longer asks ICE for its own
   groups: the engine's four objects keep the engine's words there, which nothing shows. A search scores **4** for a word of
-  its pack's name where it did for its category's, and the word of its plugin's name goes, for the two are one. **More in Plugins…** opens the popup with the first object of the board's chosen pack
+  its pack's name where it did for its category's, and the word of its plugin's name goes, for the two are one. Its
+  own line, and its pack's where the pack holds that object alone, are its descriptions: the Essential pack's line names all
+  five, so read for each it would find the Whiteboard by "note". **More in Plugins…** opens the popup with the first object of the board's chosen pack
   picked, or while a search stands, searching its words. **An object switched off the pegboard** in Plugins (MK-D9)
   hangs nowhere, is found by no search here and counts for no filter (`tray.hide`).
   - **The search field** (BD-D6 (a)): at rest the kit's `search` glyph at 14 and **Search** at 600 12.5 px, 7 apart,
