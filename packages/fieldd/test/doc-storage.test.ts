@@ -132,7 +132,7 @@ const refused = { kind: "UNAVAILABLE", details: { service: "docs", state: "stora
 const fault = (code: string) => Object.assign(new Error(`${code}: the disk said no`), { code });
 
 /** A window's whole save and its edit, as the lane hands them over. */
-const put = (bytes: Uint8Array) => ({
+const wholeSave = (bytes: Uint8Array) => ({
   revisionId: crypto.randomUUID(),
   kind: "checkpoint" as const,
   engineSchema: 3,
@@ -140,10 +140,10 @@ const put = (bytes: Uint8Array) => ({
   byteLength: bytes.byteLength,
 });
 const save = (docs: DocumentService, docId: string, bytes: Uint8Array) =>
-  docs.writeDoc(docId, bytes, put(bytes));
+  docs.writeDoc(docId, bytes, wholeSave(bytes));
 const append = async (docs: DocumentService, docId: string, bytes: Uint8Array) =>
   docs.writeDoc(docId, bytes, {
-    ...put(bytes),
+    ...wholeSave(bytes),
     kind: "update",
     baseRevisionId: (await docs.readDocMeta(docId))?.revisionId ?? "",
   });
@@ -199,7 +199,7 @@ describe("a drive that went away", () => {
     const edit = window.edit("window", "second");
     await expect(save(docs, docId, window.checkpoint())).rejects.toMatchObject(refused);
     await expect(
-      docs.writeDoc(docId, edit, { ...put(edit), kind: "update", baseRevisionId: docId }),
+      docs.writeDoc(docId, edit, { ...wholeSave(edit), kind: "update", baseRevisionId: docId }),
     ).rejects.toMatchObject(refused);
     await expect(peerUpdate(docs, docId, edit)).rejects.toMatchObject(refused);
     await expect(docs.create("Another")).rejects.toMatchObject(refused);
@@ -261,6 +261,32 @@ describe("a drive that went away", () => {
   });
 });
 
+describe("the documents' standing", () => {
+  it("is failed for a read the disk refused only until a board reads again, and for a write until one lands", async () => {
+    const home = drive();
+    const docs = open(home);
+    const { docId, window } = await boardWithPeerEdit(docs);
+    disk.before = ({ op }) => {
+      if (op === "read") throw fault("EIO");
+    };
+    await expect(docs.readDoc(docId)).rejects.toMatchObject(refused);
+    expect(docs.health().state).toBe("failed");
+    disk.before = null;
+    await docs.readDoc(docId);
+    expect(docs.health().state).toBe("ready");
+
+    disk.before = ({ op }) => {
+      if (op === "open") throw fault("ENOSPC");
+    };
+    await expect(save(docs, docId, window.checkpoint())).rejects.toMatchObject(refused);
+    disk.before = null;
+    await docs.readDoc(docId);
+    expect(docs.health().state).toBe("failed"); // that it reads says nothing of a save
+    await save(docs, docId, window.checkpoint());
+    expect(docs.health().state).toBe("ready");
+  });
+});
+
 describe("a save the disk refused", () => {
   it("leaves the board as it was, says so, and the next one lands", async () => {
     const home = drive();
@@ -296,7 +322,7 @@ describe("a save the disk refused", () => {
       checkpoint: (docs: DocumentService) => save(docs, docId, whole),
       // the lane says the same record again after a drop
       edit: (docs: DocumentService) =>
-        docs.writeDoc(docId, edit, { ...put(edit), kind: "update", baseRevisionId: docId }),
+        docs.writeDoc(docId, edit, { ...wholeSave(edit), kind: "update", baseRevisionId: docId }),
       peer: (docs: DocumentService) => peerUpdate(docs, docId, edit),
     };
     for (const [kind, act] of Object.entries(acts)) {
@@ -352,6 +378,34 @@ describe("a save the disk refused", () => {
     expect(landed?.updates).toHaveLength(1); // the peer's, carried over
     await append(docs, docId, window.edit("window", "third"));
     expect((await replay(docs, docId)).board()).toEqual({ window: "third", peer: "theirs" });
+  });
+
+  it("keeps a compacted board readable when the same save, said again, meets a full drive", async () => {
+    const home = drive();
+    const docs = open(home);
+    const { docId, window } = await boardWithPeerEdit(docs);
+    expect(await docs.compact(docId)).toMatchObject({ compacted: true });
+    // A window that holds the whole history: what is stored of its save is the compacted board's own base.
+    const whole = window.checkpoint();
+    const put = { ...wholeSave(whole), revisionId: crypto.randomUUID() };
+    await docs.writeDoc(docId, whole, put);
+    const peer = await replay(docs, docId, 3n);
+    const edit = peer.edit("peer", "theirs, later");
+    await docs.applyRemoteRecord(docId, {
+      kind: DOC_SYNC_RECORD.UPDATE,
+      meta: { baseEpoch: 1, engineSchema: 3, savedAt: 2 },
+      payload: edit,
+    });
+    disk.before = ({ op, path }) => {
+      if (op === "open" && path.includes("current.json.tmp-")) throw fault("ENOSPC");
+    };
+    await expect(docs.writeDoc(docId, whole, put)).rejects.toMatchObject(refused);
+    disk.before = null;
+    const now = { window: "first", peer: "theirs, later" };
+    expect((await replay(docs, docId)).board()).toEqual(now);
+    await verifyBoards(home.data);
+    await docs.writeDoc(docId, whole, put);
+    expect((await replay(docs, docId)).board()).toEqual(now);
   });
 
   it("does not take a board that is saved back because only the list could not be refreshed", async () => {
@@ -529,6 +583,34 @@ describe("the list of boards", () => {
     expect(docs.list()).toEqual(rows(home));
   });
 
+  it("does not delete at the next start what the person was told could not be deleted", async () => {
+    for (const end of ["stop", "kill"]) {
+      const home = drive();
+      const docs = open(home);
+      const { docId } = await boardWithPeerEdit(docs);
+      // the list's rename lands and the flush after it does not
+      let failed = false;
+      disk.before = ({ op, path }) => {
+        if (op !== "sync" || path !== home.data || failed) return;
+        failed = true;
+        throw fault("EIO");
+      };
+      await expect(docs.delete(docId)).rejects.toMatchObject(refused);
+      expect(docs.list().map((row) => row.docId)).toEqual([docId]);
+      if (end === "stop") await docs.dispose();
+      else await vi.waitFor(() => expect(rows(home)[0]).not.toHaveProperty("deletedAt"));
+      disk.before = null;
+      const data = folder("vf-board-kill-");
+      cpSync(home.data, data, { recursive: true });
+      expect(
+        open(drive(data))
+          .list()
+          .map((row) => row.docId),
+        end,
+      ).toEqual([docId]);
+    }
+  });
+
   it("does not forget a board the pointer knows because a refused change was joined to its save", async () => {
     const home = drive();
     const docs = open(home);
@@ -665,6 +747,149 @@ describe("the list of boards", () => {
       [other.docId, "Other"],
       [docId, "Untitled"],
     ]);
+  });
+});
+
+describe("a name, a keep-home or a delete", () => {
+  const LIBRARY = systemDocId("library", "local:me");
+  /** fieldd's start on one home: the boards, then the library that is the truth for these three. */
+  async function start(home: Drive) {
+    const docs = open(home, { selfDevice: () => "this-desktop" });
+    const library = new LibraryDocService({ home, docId: LIBRARY });
+    await library.ready();
+    await docs.attachLibrary(library);
+    return { docs, library };
+  }
+  /** What the list says of a board, and what every other desktop hears of it. */
+  const both = ({ docs, library }: Awaited<ReturnType<typeof start>>, docId: string) => {
+    const row = docs.list().find((entry) => entry.docId === docId);
+    const told = library.get(docId);
+    return [
+      row === undefined ? "deleted" : `${row.name}, ${row.syncIntent}`,
+      told?.tombstone !== undefined
+        ? "deleted"
+        : `${told?.name}, ${told?.syncIntent}${told?.home === undefined ? "" : ` on ${told.home}`}`,
+    ];
+  };
+  const acts: Array<
+    [string, (docs: DocumentService, docId: string) => Promise<unknown>, string[]]
+  > = [
+    ["rename", (docs, docId) => docs.rename(docId, "New"), ["New, sync", "New, sync"]],
+    [
+      "keep home",
+      (docs, docId) => docs.setSyncIntent(docId, "local"),
+      ["Old, local", "Old, local on this-desktop"],
+    ],
+    ["delete", (docs, docId) => docs.delete(docId), ["deleted", "deleted"]],
+  ];
+  const before = ["Old, sync", "Old, sync"];
+  async function board() {
+    const home = drive();
+    const world = await start(home);
+    const { docId } = await world.docs.create("Old");
+    await world.docs.setSyncIntent(docId, "sync");
+    await world.docs.dispose();
+    await world.library.dispose();
+    return { home, docId, ...(await start(home)) };
+  }
+
+  it("is there or not yet at every kill, the same for this desktop and every other, and there once it was answered", async () => {
+    for (const [name, act, after] of acts) {
+      const { home, docId, docs, library } = await board();
+      const copies: Array<{ answered: boolean; data: string }> = [];
+      let answered = false;
+      const keep = () => {
+        const data = folder("vf-board-kill-");
+        cpSync(home.data, data, { recursive: true });
+        copies.push({ answered, data });
+      };
+      disk.before = ({ op, path }) => {
+        if (op !== "read" && path.startsWith(home.data)) keep();
+      };
+      await act(docs, docId);
+      answered = true;
+      await docs.dispose();
+      await library.dispose();
+      disk.before = null;
+      keep();
+      const seen: string[][] = [];
+      for (const copy of copies) {
+        await verifyBoards(copy.data);
+        const later = await start(drive(copy.data));
+        const now = both(later, docId);
+        if (copy.answered) expect(now, name).toEqual(after);
+        if (String(seen.at(-1)) !== String(now)) seen.push(now);
+        await later.docs.dispose();
+        await later.library.dispose();
+        // said, and nothing is owed any more
+        expect(rows(drive(copy.data))[0], name).not.toHaveProperty("unsaid");
+      }
+      expect(copies.length, name).toBeGreaterThan(8);
+      expect(seen, name).toEqual([before, after]);
+    }
+  }, 60_000);
+
+  it("stands though the drive took the list and not the library, whose file is the larger", async () => {
+    for (const [name, act, after] of acts) {
+      const { home, docId, docs, library } = await board();
+      disk.before = ({ op, path }) => {
+        if (op === "open" && path.includes(".loro.")) throw fault("ENOSPC");
+      };
+      await act(docs, docId);
+      expect(both({ docs, library }, docId), name).toEqual(after);
+      await vi.waitFor(() => expect(rows(home)[0], name).toHaveProperty("unsaid"));
+      const data = folder("vf-board-kill-");
+      cpSync(home.data, data, { recursive: true });
+      // a start on a drive that is still full: said to the account from memory, still owed to the disk
+      const full = await start(drive(data));
+      expect(both(full, docId), name).toEqual(after);
+      expect(rows(drive(data))[0], name).toHaveProperty("unsaid");
+      disk.before = null;
+      const again = await start(drive(data));
+      expect(both(again, docId), name).toEqual(after);
+      await vi.waitFor(() => expect(rows(drive(data))[0], name).not.toHaveProperty("unsaid"));
+      for (const world of [full, again, { docs, library }]) {
+        await world.docs.dispose();
+        await world.library.dispose();
+      }
+    }
+  });
+
+  it("gives way to a later word of another desktop's, and does not come back over it at the next start", async () => {
+    const { home, docId, docs, library } = await board();
+    disk.before = ({ op, path }) => {
+      if (op === "open" && path.includes(".loro.")) throw fault("ENOSPC");
+    };
+    await docs.rename(docId, "Here");
+    disk.before = null;
+    const peer = new LibraryDocService({ home: drive(), docId: LIBRARY });
+    peer.doc.import(library.doc.export({ mode: "snapshot" }));
+    expect(peer.get(docId)?.name).toBe("Here"); // the account heard it, though this drive did not keep it
+    await peer.rename(docId, "Later, there", "peer");
+    library.doc.import(peer.doc.export({ mode: "update" }));
+    await library.hostOwner().persist();
+    await docs.reconcileLibrary();
+    expect(docs.list()[0]?.name).toBe("Later, there");
+    await docs.dispose();
+    await library.dispose();
+    const later = await start(home);
+    expect(both(later, docId)).toEqual(["Later, there, sync", "Later, there, sync"]);
+    await later.docs.dispose();
+    await later.library.dispose();
+    await peer.dispose();
+  });
+
+  it("is said to the library that is mounted next when the one it was made under is gone", async () => {
+    const { home, docId, docs, library } = await board();
+    await library.dispose(); // a relink disposes it before the next one is mounted
+    await docs.rename(docId, "Between two");
+    const next = new LibraryDocService({ home, docId: LIBRARY });
+    await next.ready();
+    await docs.attachLibrary(next);
+    expect(next.get(docId)?.name).toBe("Between two");
+    expect(docs.list()[0]).toMatchObject({ name: "Between two" });
+    await docs.dispose();
+    await next.dispose();
   });
 });
 

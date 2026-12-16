@@ -7,7 +7,7 @@ import {
   DOC_SYNC_RECORD,
   type DocElsewhere,
   type DocHolding,
-  type DocLibraryEntry,
+  DocLibraryEntry,
   type DocMeta,
   DocRegistryEntry,
   type DocSyncIntent,
@@ -370,19 +370,42 @@ const REBUILT = "rebuilt";
 const isRebuilt = (row: DocRegistryEntry): boolean => row[REBUILT] === true;
 const spokenFor = ({ [REBUILT]: _rebuilt, ...row }: DocRegistryEntry): DocRegistryEntry => row;
 
+/** What an act of the person said and the library may not have on disk (2026-12-16): kept on the row, in the same write as
+ * the act, until it has. The library is the truth for a board's name, intent and deletion, so a start that found its older
+ * word took the act back: a board kept home travelled again, and a delete was never told to another desktop. */
+const UNSAID = "unsaid";
+const Unsaid = DocLibraryEntry.pick({ name: true, syncIntent: true, home: true, tombstone: true })
+  .partial()
+  .catch({});
+type Unsaid = ReturnType<typeof Unsaid.parse>;
+const unsaidOf = (row: DocRegistryEntry): Unsaid => Unsaid.parse(row[UNSAID] ?? {});
+/** `row` with `words` still to say, or with no mark when there are none. */
+function owing({ [UNSAID]: _unsaid, ...row }: DocRegistryEntry, words: Unsaid): DocRegistryEntry {
+  const some = Object.values(words).some((word) => word !== undefined);
+  return some ? { ...row, [UNSAID]: words } : row;
+}
+
 /** A row once the library has spoken for it: deleted, or under the library's name and intent, its own intent standing
- * where the library has none. A rebuilt row's "stay home" was a guard and no answer, so it does not stand. */
+ * where the library has none. A rebuilt row's "stay home" was a guard and no answer, so it does not stand. The library in
+ * memory has heard every act of this desktop by then, so one it no longer says was followed by another's, and is over. */
 function heardFromLibrary(held: DocRegistryEntry, said: DocLibraryEntry): DocRegistryEntry {
   if (held.deletedAt !== undefined) return held;
   const { syncIntent: own, ...row } = spokenFor(held);
   const syncIntent = said.syncIntent ?? (isRebuilt(held) ? undefined : own);
-  return {
-    ...row,
-    name: said.name,
-    ...(isRebuilt(held) ? { createdAt: said.createdAt } : {}),
-    ...(syncIntent !== undefined ? { syncIntent } : {}),
-    ...(said.tombstone !== undefined ? { deletedAt: said.tombstone } : {}),
-  };
+  const unsaid = unsaidOf(held);
+  return owing(
+    {
+      ...row,
+      name: said.name,
+      ...(isRebuilt(held) ? { createdAt: said.createdAt } : {}),
+      ...(syncIntent !== undefined ? { syncIntent } : {}),
+      ...(said.tombstone !== undefined ? { deletedAt: said.tombstone } : {}),
+    },
+    {
+      ...(unsaid.name === said.name ? { name: said.name } : {}),
+      ...(unsaid.syncIntent === syncIntent ? { syncIntent, home: unsaid.home } : {}),
+    },
+  );
 }
 
 export class DocumentService {
@@ -399,7 +422,8 @@ export class DocumentService {
   private catalogWrites: Promise<void> = Promise.resolve();
   /** A refresh of the derived columns asked for and not started: a later one joins it. */
   private catalogRefresh: Promise<void> | null = null;
-  /** The last refresh did not land: the next write carries it, or the stop's last try. */
+  /** The list on disk may not be the rows in memory: the last write did not land whole. The next write carries them, or the
+   * stop's last try. */
   private catalogBehind = false;
   /** A list that could not be read as one, kept until it is on disk beside the list rebuilt in its place. */
   private damagedCatalog: Buffer | null = null;
@@ -412,7 +436,8 @@ export class DocumentService {
   /** docIds with a live write lane — the single-writer lock (design-02 §3.5) */
   private writers = new Set<string>();
   private writes = new Map<string, Promise<void>>();
-  private storageOk = false;
+  /** What the disk last refused: a list that lands ends either, a pointer that reads ends a read. */
+  private refusing: "read" | "write" | null = null;
   /** DS-5 — one LoroDoc per doc in Loro custody. */
   private readonly host: LoroHost;
   /** DS-5 — docs whose current checkpoint the frame rule cannot lift: opaque
@@ -512,7 +537,6 @@ export class DocumentService {
     const reconciled = this.reconcileRegistry();
     const restored = this.restoreRows();
     this.home.check(); // all of that was read from the home that was opened
-    this.storageOk = true;
     if (reconciled || restored || this.damagedCatalog !== null) void this.refreshCatalog();
     this.later("sweep", this.sweepArriving());
     const residency = opts.residency ?? {};
@@ -667,15 +691,11 @@ export class DocumentService {
       throw new RpcCallError("NOT_FOUND", `no such doc: ${docId}`, false);
     }
     const deletedAt = this.now();
-    await this.changeCatalog(
-      "delete",
-      changeRow(docId, (row) => ({ ...spokenFor(row), deletedAt })),
-    );
+    await this.act("delete", docId, (row) => ({ ...row, deletedAt }), { tombstone: deletedAt });
     this.host.delete(docId);
     this.wantsCompaction.delete(docId);
     this.failedTrims.delete(docId);
     this.servedEpoch.delete(docId);
-    await this.toLibrary("delete", (library) => library.tombstone(docId, deletedAt, "delete"));
     return this.registry.get(docId) ?? { ...entry, deletedAt };
   }
 
@@ -686,11 +706,7 @@ export class DocumentService {
     if (this.stopping !== null) throw stoppingError();
     const entry = this.registry.get(docId);
     if (!entry) throw new RpcCallError("NOT_FOUND", `no such doc: ${docId}`, false);
-    await this.changeCatalog(
-      "rename",
-      changeRow(docId, (row) => ({ ...spokenFor(row), name })),
-    );
-    await this.toLibrary("rename", (library) => library.rename(docId, name, "rename"));
+    await this.act("rename", docId, (row) => ({ ...row, name }), { name });
     return this.registry.get(docId) ?? { ...entry, name };
   }
 
@@ -701,28 +717,20 @@ export class DocumentService {
    *
    * DURABLE BEFORE ANY GATE MOVES: the registry file is the answer a restart
    * reads, and a doc that was told to stay home must not start syncing again
-   * because the write failed quietly. */
+   * because the write failed quietly, the library's write included (`UNSAID`). */
   async setSyncIntent(docId: string, intent: DocSyncIntent): Promise<DocRegistryEntry> {
     if (this.stopping !== null) throw stoppingError();
     const entry = this.registry.get(docId);
     if (!entry) throw new RpcCallError("NOT_FOUND", `no such doc: ${docId}`, false);
-    await this.changeCatalog(
-      "setSyncIntent",
-      changeRow(docId, (row) => ({ ...spokenFor(row), syncIntent: intent })),
-    );
     // DS-5 — the intent converges across desktops with the canvas's library row
     // (UA-D7's named follow-up); this device's registry answers first, so the
     // gates move the instant the local write is durable. DS-5c (DS-D7): a
     // canvas kept home is kept HERE — this desktop is its home, in the same
     // library commit as the intent.
-    await this.toLibrary("setSyncIntent", (library) =>
-      library.setSyncIntent(
-        docId,
-        intent,
-        "setSyncIntent",
-        intent === "local" ? this.selfDevice() : undefined,
-      ),
-    );
+    await this.act("setSyncIntent", docId, (row) => ({ ...row, syncIntent: intent }), {
+      syncIntent: intent,
+      home: intent === "local" ? this.selfDevice() : undefined,
+    });
     return this.registry.get(docId) ?? { ...entry, syncIntent: intent };
   }
 
@@ -736,6 +744,48 @@ export class DocumentService {
     const entry = this.registry.get(docId);
     if (entry?.deletedAt !== undefined) return "local";
     return entry?.syncIntent;
+  }
+
+  /** An act of the person on one board: the list has it first, with what the library is still owed beside it, and then the
+   * library is told. One act or reconcile at a time, so neither finds the other half done. */
+  private act(
+    op: string,
+    docId: string,
+    change: (row: DocRegistryEntry) => DocRegistryEntry,
+    words: Unsaid,
+  ): Promise<void> {
+    return this.inTurn(async () => {
+      await this.changeCatalog(
+        op,
+        changeRow(docId, (row) => owing(change(spokenFor(row)), { ...unsaidOf(row), ...words })),
+      );
+      await this.tell(op, docId, words);
+    });
+  }
+
+  /** Tell the library, and strike the row's mark once the library has it on disk. Until then the mark stays for the next
+   * start. In this life it is said once: the library has it in memory, and saying it again would undo a later word. */
+  private async tell(op: string, docId: string, words: Unsaid): Promise<void> {
+    const { name, syncIntent, home, tombstone } = words;
+    const landed = await this.toLibrary(op, async (library) => {
+      await Promise.all([
+        name !== undefined && library.rename(docId, name, op),
+        syncIntent !== undefined && library.setSyncIntent(docId, syncIntent, op, home),
+        tombstone !== undefined && library.tombstone(docId, tombstone, op),
+      ]);
+    });
+    if (!landed) return;
+    changeRow(docId, (row) => owing(row, {}))(this.registry);
+    void this.refreshCatalog();
+  }
+
+  private inTurn<T>(run: () => Promise<T>): Promise<T> {
+    const turn = this.catalogChain.then(run);
+    this.catalogChain = turn.then(
+      () => {},
+      () => {},
+    );
+    return turn;
   }
 
   // ---- system documents and the library (DS-5, DS-D6) ----
@@ -799,7 +849,6 @@ export class DocumentService {
     resolveIntent?: (entry: DocLibraryEntry) => DocSyncIntent,
   ): Promise<void> {
     this.detachLibrary?.();
-    this.library = library;
     if (resolveIntent !== undefined) this.libraryIntent = resolveIntent;
     const onChanged = (change: { origin: "local" | "remote" }): void => {
       if (change.origin === "remote") void this.reconcileLibrary();
@@ -809,7 +858,10 @@ export class DocumentService {
       library.off("changed", onChanged);
       if (this.library === library) this.library = null;
     };
-    await this.reconcileLibrary();
+    await this.inTurn(async () => {
+      this.library = library;
+      await this.reconcileLibraryNow(true);
+    });
   }
 
   /** Where another device's holders slice says a canvas lives. */
@@ -823,7 +875,7 @@ export class DocumentService {
     return () => this.catalogListeners.delete(fn);
   }
 
-  /** The library → catalog fold, on its own chain. Local rows the library
+  /** The library → catalog fold, in turn with the acts. Local rows the library
    * lacks are SEEDED into it (canvases older than the library, or made while
    * it was away); library rows this device lacks are ADOPTED when they resolve
    * to `sync` (an empty holding the version exchange fills); a tombstone
@@ -835,18 +887,17 @@ export class DocumentService {
    * travel, so it never speaks to the library: it takes the library's whole
    * word when there is one, and otherwise waits. */
   reconcileLibrary(): Promise<void> {
-    const run = this.catalogChain.catch(() => {}).then(() => this.reconcileLibraryNow());
-    this.catalogChain = run;
-    return run;
+    return this.inTurn(() => this.reconcileLibraryNow(false));
   }
 
-  private async reconcileLibraryNow(): Promise<void> {
+  /** `opened`: the library was just read from its file, and may lack what an earlier life said last (`UNSAID`). */
+  private async reconcileLibraryNow(opened: boolean): Promise<void> {
     const library = this.library;
     if (library === null) return;
-    const known = new Map(library.entries().map((entry) => [entry.docId, entry]));
+    const listed = new Set(library.entries().map((entry) => entry.docId));
     const self = this.selfDevice();
     for (const entry of [...this.registry.values()]) {
-      if (known.has(entry.docId) || entry.deletedAt !== undefined || entry.system === true)
+      if (listed.has(entry.docId) || entry.deletedAt !== undefined || entry.system === true)
         continue;
       if (isRebuilt(entry)) continue;
       await this.toLibrary("seed", (lib) =>
@@ -865,10 +916,13 @@ export class DocumentService {
         ),
       );
     }
+    if (opened)
+      for (const entry of [...this.registry.values()])
+        if (entry[UNSAID] !== undefined) await this.tell("unsaid", entry.docId, unsaidOf(entry));
     const change: CatalogChange = { adopted: [], removed: [] };
     const edits: Array<(rows: Rows) => void> = [];
     const behind: string[] = [];
-    for (const row of known.values()) {
+    for (const row of library.entries()) {
       const local = this.registry.get(row.docId);
       // DS-5d — the library names a newer epoch than this desktop holds: a
       // fresher holder has compacted, and its base is this desktop's to ask
@@ -908,10 +962,7 @@ export class DocumentService {
         !isRebuilt(local)
       )
         continue;
-      // Heard again as the change lands: a rename of this desktop's own may have reached the library meanwhile.
-      edits.push(
-        changeRow(row.docId, (held) => heardFromLibrary(held, library.get(row.docId) ?? row)),
-      );
+      edits.push(changeRow(row.docId, (held) => heardFromLibrary(held, row)));
       if (next.deletedAt !== undefined) change.removed.push(row.docId);
     }
     for (const docId of behind) this.emitEpoch(docId, "behind");
@@ -982,20 +1033,23 @@ export class DocumentService {
 
   /** A library write that fails is LOGGED, never thrown into the catalog
    * write that caused it: this device's registry is already durable, and the
-   * next reconcile seeds whatever the library missed. */
+   * next start says what the library missed (a seed, a row's `UNSAID`).
+   * Answers whether the library has it on disk. */
   private async toLibrary(
     op: string,
     write: (library: DocLibraryPort) => Promise<void>,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const library = this.library;
-    if (library === null) return;
+    if (library === null) return false;
     try {
       await write(library);
+      return true;
     } catch (error) {
       this.logger.warn("fieldd.docs.library_write_failed", "A library write failed", {
         op,
         error: String(error),
       });
+      return false;
     }
   }
 
@@ -1168,7 +1222,9 @@ export class DocumentService {
         : null;
     const meta: CurrentRevision = {
       revisionId,
-      file: `${revisionId}.ice1`,
+      // Never the caller's id: a window whose answer was lost says the same save again, and `stored` may be other bytes
+      // by then. Over the file the pointer names, a commit refused after it left a board nobody could open.
+      file: `${randomUUID()}.ice1`,
       contentId: contentIdOf(stored),
       committedAt,
       engineSchema: putMeta.engineSchema,
@@ -2364,7 +2420,7 @@ export class DocumentService {
   // ---- health / lifecycle ----
 
   health(): DocServiceHealth {
-    return { state: this.storageOk ? "ready" : "failed", docCount: this.registry.size };
+    return { state: this.refusing === null ? "ready" : "failed", docCount: this.registry.size };
   }
 
   /** Waits for every write already asked for, the last refresh of the list included, and takes no new one. It NEVER
@@ -2382,7 +2438,7 @@ export class DocumentService {
     this.sweepTimer = null;
     this.detachLibrary?.();
     // Each tail swallows its own failure. A board's chain takes nothing new from here (`serialize`).
-    await Promise.all([...this.writes.values(), this.catalogChain.catch(() => {})]);
+    await Promise.all([...this.writes.values(), this.catalogChain]);
     await this.catalogWrites;
     if (this.catalogBehind) await this.refreshCatalog();
     while (this.loose.size > 0) await Promise.all([...this.loose]);
@@ -2425,6 +2481,7 @@ export class DocumentService {
     } catch (error) {
       throw this.storageError("read", error);
     }
+    if (this.refusing === "read") this.refusing = null;
     try {
       return parseCurrentRevision(bytes.toString("utf8"), docId);
     } catch (error) {
@@ -2613,7 +2670,11 @@ export class DocumentService {
         edit(this.registry);
       });
     } catch (error) {
-      throw this.storageError(op, error);
+      const refused = this.storageError(op, error);
+      // The rename can land and the flush after it fail: the rows memory kept go back over it, or a delete the person was
+      // told had failed would be one at the next start.
+      void this.refreshCatalog();
+      throw refused;
     }
   }
 
@@ -2624,7 +2685,6 @@ export class DocumentService {
       this.catalogRefresh = null; // started: a later change asks again
       await this.putCatalog(this.registry);
     }).catch((error: unknown) => {
-      this.catalogBehind = true;
       this.storageError("registry refresh", error);
     });
     return this.catalogRefresh;
@@ -2637,6 +2697,7 @@ export class DocumentService {
   }
 
   private async putCatalog(rows: Rows): Promise<void> {
+    this.catalogBehind = true;
     const dir = dirname(this.home.catalog);
     const name = basename(this.home.catalog);
     if (this.damagedCatalog !== null) {
@@ -2646,7 +2707,7 @@ export class DocumentService {
     }
     await this.putFile(dir, name, `${JSON.stringify([...rows.values()], null, 2)}\n`);
     this.catalogBehind = false;
-    this.storageOk = true;
+    this.refusing = null;
   }
 
   /** Tolerant reader (design-00), of a list's CONTENT alone: a list that is not there is a first start, one that could
@@ -2763,7 +2824,7 @@ export class DocumentService {
   /** The disk's refusal, as every caller hears it. Logged when it begins, not at every retry. */
   private storageError(op: string, err: unknown): RpcCallError {
     if (err instanceof RpcCallError) return err;
-    if (this.storageOk) {
+    if (this.refusing === null) {
       this.logger.error(
         "fieldd.docs.storage_refused",
         "Document storage refused an operation",
@@ -2773,7 +2834,8 @@ export class DocumentService {
         },
       );
     }
-    this.storageOk = false;
+    if (op !== "read") this.refusing = "write";
+    else this.refusing ??= "read";
     return new RpcCallError("UNAVAILABLE", `document storage ${op} failed: ${errMsg(err)}`, true, {
       service: "docs",
       state: "storage",

@@ -378,7 +378,7 @@ describe("lane PUT / GET", () => {
       file: string;
       byteLength: number;
     };
-    expect(current.file).toBe(`${current.revisionId}.ice1`);
+    expect(current.file).toMatch(/^[0-9a-f-]{36}\.ice1$/);
     expect(current.revisionId).toBe(putOk.revisionId);
     expect(current.byteLength).toBe(env.byteLength);
     expect(existsSync(join(dataDir, "docs", made.docId, "revisions", current.file))).toBe(true);
@@ -417,7 +417,7 @@ describe("lane PUT / GET", () => {
       readFileSync(join(dataDir, "docs", made.docId, "current.json"), "utf8"),
     ) as { revisionId: string; file: string; updates: unknown[] };
     expect(current.revisionId).toBe(compactedRevision.revisionId);
-    expect(current.file).toBe(`${compactedRevision.revisionId}.ice1`);
+    expect(current.file).toMatch(/^[0-9a-f-]{36}\.ice1$/);
     expect(current.updates).toEqual([]);
   });
 

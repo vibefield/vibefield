@@ -334,6 +334,8 @@ export class LibraryDocService extends EventEmitter {
   }
 
   private async commit(by: string): Promise<void> {
+    // nothing writes this file again: the change must not be answered as kept
+    if (this.disposed) throw new Error("the library was re-mounted; the change was not written");
     this.doc.commit({ origin: `library:${by}` });
     await this.persistNow();
     this.emit("changed", { origin: "local" } satisfies LibraryChange);
