@@ -6803,12 +6803,14 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   the one group an object has: no plugin says a category any more, and the board's old ones (Paper, Surfaces, Portals,
   Devices, Things) are gone. Choosing one shows that pack's objects alone, by the door a search holds its matches by
   (`tray.only`), and **All** lays the packs one after another in the same order. The app no longer asks ICE for its own
-  groups: the engine's four objects keep the engine's words there, which nothing shows. A search scores **4** for a word of
-  its pack's name where it did for its category's, and the word of its plugin's name goes, for the two are one. Its
-  own line, and its pack's where the pack holds that object alone, are its descriptions: the Essential pack's line names all
-  five, so read for each it would find the Whiteboard by "note". **More in Plugins…** opens the popup with the first object of the board's chosen pack
-  picked, or while a search stands, searching its words. **An object switched off the pegboard** in Plugins (MK-D9)
-  hangs nowhere, is found by no search here and counts for no filter (`tray.hide`).
+  groups: the engine's four objects keep the engine's words there, which nothing shows. A search reads every pack and
+  wins over the one chosen, which waits under it: its words gone, the board shows that pack again. The board folding ends
+  both, and it rises on All. A search scores **4** for a word of its pack's name where it did for its category's, and the
+  word of its plugin's name goes, for the two are one. An object's own line, and its pack's where the pack holds that
+  object alone, are its descriptions: the Essential pack's line names all five, so read for each it would find the
+  Whiteboard by "note". **More in Plugins…** opens the popup with the first object of the board's chosen pack picked, or
+  while a search stands, searching its words. **An object switched off the pegboard** in Plugins (MK-D9) hangs nowhere, is
+  found by no search here and counts for no filter (`tray.hide`, which the board alone calls).
   - **The search field** (BD-D6 (a)): at rest the kit's `search` glyph at 14 and **Search** at 600 12.5 px, 7 apart,
     carved and filled whole at the band's left end. **In use** — while it holds the caret or words — **a slot is
     routed into the wood under it**: 248 × 32 from 12 left of the band's left end, corners 16, its floor
