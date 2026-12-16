@@ -6798,9 +6798,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   *Amended 2026-12-16 (MK-S1, MK-S7):* **the filters are your packs.** After **All** stands each pack that hangs
   something here, by its name, Essential pack first as **Essential**, the rest in the order of their names. A pack is
   the one group an object has: no plugin says a category any more, and the board's old ones (Paper, Surfaces, Portals,
-  Devices, Things) are gone. `tray.category` is set by the app to the object's pack as it builds the type, and the
-  filter's word is the pack's name, for ICE would capitalise an id. A search scores **4** for a word of its pack's name
-  where it did for its category's. **More in Plugins…** opens the popup with the first object of the board's chosen pack
+  Devices, Things) are gone. Choosing one shows that pack's objects alone, by the door a search holds its matches by
+  (`tray.only`), and **All** lays the packs one after another in the same order. The app no longer asks ICE for its own
+  groups: the engine's four objects keep the engine's words there, which nothing shows. A search scores **4** for a word of
+  its pack's name where it did for its category's, and the word of its plugin's name goes, for the two are one. **More in Plugins…** opens the popup with the first object of the board's chosen pack
   picked, or while a search stands, searching its words. **An object switched off the pegboard** in Plugins (MK-D9)
   hangs nowhere, is found by no search here and counts for no filter (`tray.hide`).
   - **The search field** (BD-D6 (a)): at rest the kit's `search` glyph at 14 and **Search** at 600 12.5 px, 7 apart,
