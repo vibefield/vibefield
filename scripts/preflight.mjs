@@ -201,11 +201,13 @@ const PIN_EXPECTATIONS = [
   // state and be a choice. 0.23.0 (2026-11-26, petitions I59 and I60) gives the desk a pen read
   // from a baked atlas and makes its ink editable. 0.24.0 (2026-12-04, petition I63) lets a
   // host draw inside the desk's frame. 0.25.0 (2026-12-10, petition I64) lays the pegboard in
-  // walnut. The anchor rejects prereleases and longer version suffixes.
+  // walnut. 0.26.0 (petition I63-d) draws a moving host mark from the kept copy of the desk's
+  // picture, and 0.27.0 (2026-12-16, petition I66) lays the pegboard in teak, its header a plank;
+  // one EL8 took both. The anchor rejects prereleases and longer version suffixes.
   {
     file: "pnpm-workspace.yaml",
-    re: /"@vibecook\/ice":\s*0\.25\.0\s*$/m,
-    label: '"@vibecook/ice": 0.25.0',
+    re: /"@vibecook\/ice":\s*0\.27\.0\s*$/m,
+    label: '"@vibecook/ice": 0.27.0',
   },
   // The EL8 to ghosttea 0.13.1 (2026-10-22/23): the five ghosttea rows move together, and since this event each is
   // anchored to the line's end like ice's, so a later `0.13.1-…` never passes for the release. The cargo row and the

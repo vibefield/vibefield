@@ -42,7 +42,7 @@ catalogs:
 
 overrides:
   loro-crdt: ^1.13.8
-  '@vibecook/ice': 0.25.0
+  '@vibecook/ice': 0.27.0
   '@vibecook/ghosttea-client': 0.16.4
   '@vibecook/ghosttea-electron': 0.16.4
   '@vibecook/ghosttea-react': 0.16.4
@@ -119,8 +119,8 @@ importers:
   apps/plugin-playground:
     dependencies:
       '@vibecook/ice':
-        specifier: 0.25.0
-        version: 0.25.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+        specifier: 0.27.0
+        version: 0.27.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@vibefield/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -408,8 +408,8 @@ importers:
         specifier: 0.16.4
         version: 0.16.4(react@19.2.7)
       '@vibecook/ice':
-        specifier: 0.25.0
-        version: 0.25.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+        specifier: 0.27.0
+        version: 0.27.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@vibecook/mille':
         specifier: 0.3.7
         version: 0.3.7(react@19.2.7)
@@ -727,8 +727,8 @@ importers:
   packages/plugin-sdk:
     dependencies:
       '@vibecook/ice':
-        specifier: 0.25.0
-        version: 0.25.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+        specifier: 0.27.0
+        version: 0.27.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@vibefield/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -2394,8 +2394,8 @@ packages:
   '@vibecook/ghosttea@0.16.4':
     resolution: {integrity: sha512-TGRSSrZv4h262DUWhu1DHnhGOl36AHGd06b3DVBc5xkyTQ08XEvYnnFnLbotVHXfF7R089ReDWX9JPMMmGcqgw==}
 
-  '@vibecook/ice@0.25.0':
-    resolution: {integrity: sha512-DA7rdjP+V6bgx5drkGdT6mxKMrvq+rlntKMb2hlKJRiNzUQYfaM1mTvmjuWO0iTKNeE85F1nbMn4qjRkYNhSaQ==}
+  '@vibecook/ice@0.27.0':
+    resolution: {integrity: sha512-6aGiuk/FINic/UJ0eX2vCCpCRbw9mQi8rkYKHdKRvTXVH0nfKfdejtCeBcaDkJzHACbR9gea8qtgkAiWbKe1JQ==}
     engines: {node: '>=20'}
     peerDependencies:
       react: '>=19'
@@ -5444,7 +5444,7 @@ snapshots:
     dependencies:
       '@vibecook/ghosttea-protocol': 0.16.4
 
-  '@vibecook/ice@0.25.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
+  '@vibecook/ice@0.27.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
     dependencies:
       '@vibecook/strata-ecs': 0.13.0(loro-crdt@1.13.8)(react@19.2.7)
       '@webgpu/types': 0.1.74

@@ -1,6 +1,6 @@
 {
   "spike": "DS-5 ICE1 envelope, 2026-09-30; regenerated on the desk at DK-4, 2026-10-03",
-  "ice": "0.25.0",
+  "ice": "0.27.0",
   "loro": "1.13.8",
   "objectType": "desk.note",
   "golden": {
@@ -119,15 +119,15 @@
     "file": "merged-roundtrip.ice1",
     "headerFrom": "a-checkpoint-1.ice1",
     "oplogVersion": {
-      "16680774061915399860": 69,
-      "13759213396447008491": 20
+      "17067891824065000764": 69,
+      "7481613356997910387": 20
     },
     "iceOpenedWidgets": 7
   },
   "livePush": {
     "file": "push-to-window-a.loro",
     "windowFrom": {
-      "16680774061915399860": 69
+      "17067891824065000764": 69
     },
     "widgetsBefore": 5,
     "widgetsAfter": 7,

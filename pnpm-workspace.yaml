@@ -272,7 +272,17 @@ overrides:
   # host's clear rects (`clear(rects)`). The redrawn pegboard (track BD) is its first use, in the commits on this one.
   # Nothing under 0.25.0's `### Changed`. Published from 42881665 (the lock's sha, the release commit; tag v0.25.0 is on
   # the merge dedcfe37). strata 0.13.0 and loro ^1.13.8 are unchanged.
-  "@vibecook/ice": 0.25.0
+  # EL8 2026-12-16: 0.25.0 → 0.27.0, one event: 0.26.0 was never pinned here, and is folded into this one. 0.26.0
+  # (petition I63-d, the kept copy): while only a host's pass moves, a frame lays the kept copy of the desk's own
+  # picture and draws the hosts' passes and the marks over it, byte for byte a whole frame. Its `### Changed`:
+  # `redraws()` counts whole frames only (`perf().frames` counts both); `DeskLayerHandle.due(now)`, `DeskReflectorStats`
+  # and `DeskLayerPerf` gain `kept` (`DeskLayerPerf` `keptMs` too), and `DeskReflector` `kept()`. This repository counts
+  # no `redraws()`, passes `perf()` and `due(now)` through from ICE, and builds none of them as ICE's type (its tests'
+  # fake handles are typed loosely). 0.27.0 (petition I66, the pegboard in teak, its header a plank), by addition:
+  # `tray.board: "teak"` and `tray.plank`. The teak (track BD, BD-9, BD-10) is its first use, in the commits on this
+  # one. Published from 4493d479 (the lock's sha, the release commit; tag v0.27.0 is on the merge 642c741c). strata
+  # 0.13.0 and loro ^1.13.8 are unchanged.
+  "@vibecook/ice": 0.27.0
   # NF-0 (native-floor spec NF-D1): Ghosttea graduated to registry releases at
   # 0.6.0 (2026-07-29, one version across crates/npm/SwiftPM) — same EL8 posture
   # as ice above. fieldd consumes ghosttea-client since NF-3. NF-7 (2026-08-01)
@@ -674,9 +684,10 @@ minimumReleaseAgeExclude:
   - '@vibecook/truffle-sidecar-linux-x64@0.8.0'
   - '@vibecook/truffle-sidecar-win32-x64@0.8.0'
   - '@vibecook/strata-ecs@0.13.0'
-  # EL8 2026-12-10: reviewed ICE 0.25.0 (published 2026-12-10T00:47:45Z, inside the release-age window, which ends
-  # 2026-12-11T00:47:45Z; a one-row commit drops this row then). 0.24.0's row was dropped before this event.
-  - '@vibecook/ice@0.25.0'
+  # EL8 2026-12-16: reviewed ICE 0.27.0 (published 2026-12-16T13:24:31Z, inside the release-age window, which ends
+  # 2026-12-17T13:24:31Z; a one-row commit drops this row then). 0.25.0's row is dropped by this event; 0.26.0 is not
+  # installed, so it has none.
+  - '@vibecook/ice@0.27.0'
   # Ghosttea 0.16.4 at f552ea4f aligns the Swift Truffle pin with desktop 0.8.0.
   - '@vibecook/ghosttea-client@0.16.4'
   - '@vibecook/ghosttea-protocol@0.16.4'
