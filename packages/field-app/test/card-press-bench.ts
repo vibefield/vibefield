@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SparkPalette } from "@vibefield/design-kit/spark-face";
@@ -96,6 +97,15 @@ export const shadersOf = (made: FakeGl | undefined): unknown[] =>
     .filter(([call]) => call === "shaderSource")
     .map(([, args]) => args[1])
     .filter((source) => String(source).includes("outColor"));
+
+/** A byte array as one line, its kind, its length and its bytes' SHA-256, so that two pictures are compared whole and at
+ * once and never a byte at a time (a press's textures are a million and more). Anything else is itself. */
+export const digest = (value: unknown): unknown =>
+  ArrayBuffer.isView(value)
+    ? `${value.constructor.name} ${value.byteLength} ${createHash("sha256")
+        .update(new Uint8Array(value.buffer, value.byteOffset, value.byteLength))
+        .digest("hex")}`
+    : value;
 
 /** Every texture laid, as its upload was asked. */
 export const uploadsOf = (made: FakeGl | undefined): unknown[][] =>

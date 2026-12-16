@@ -18,6 +18,7 @@ import { PRESS_FS } from "../src/frame/cards/press/press-shader";
 import {
   block,
   countOf,
+  digest,
   type FakeGl,
   fakeGl,
   PERIWINKLE,
@@ -336,7 +337,7 @@ describe("what the press prints from", () => {
     const paper = uploadsOf(made[0]).filter((args) => args.length === 9 && args[3] === PAPER_TEX);
     expect(paper).toHaveLength(1);
     expect(paper[0]?.[4]).toBe(PAPER_TEX);
-    expect(paper[0]?.[8]).toEqual(paperTexture());
+    expect(digest(paper[0]?.[8])).toBe(digest(paperTexture()));
     expect(PRESS_FS).toContain(`(2.0 * ${TOOTH_SCALE.toFixed(1)} / 9.6)`);
   });
 });

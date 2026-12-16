@@ -13,6 +13,7 @@ import { PRESS, sizeAt, WORDS } from "../src/frame/cards/press/press-numbers";
 import { PRESS_FS } from "../src/frame/cards/press/press-shader";
 import {
   countOf,
+  digest,
   type FakeGl,
   fakeGl,
   PERIWINKLE,
@@ -240,7 +241,7 @@ const LIT: readonly CardStock[] = [
 const pictureOf = (made: FakeGl | undefined): unknown => ({
   shader: shadersOf(made),
   uniforms: uniforms(made),
-  textures: uploadsOf(made),
+  textures: uploadsOf(made).map((args) => args.map(digest)),
   draws: countOf(made, "drawArrays"),
 });
 
