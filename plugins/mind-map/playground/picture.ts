@@ -1,6 +1,7 @@
-// The Mind map pack's picture (MK-S2, 2026-12-16; DESIGN.md §8 "In packs", "The pictures"): on its mat one sheet with a small
-// map on it, a web of words round its centre, whole at 0.3 of its size; on its page the same sheet larger. A pack of one
-// object places nothing in its manifest (its whole mat is its object's), so this scene says where the sheet lies.
+// The Mind map pack's picture (MK-S2, 2026-12-16; DESIGN.md §8 "In packs", "The pictures"): on its mat one sheet at 0.3 of its
+// size with a small map on it, as a new map is drawn: a tree, a colour a branch, a line each; on its page the same sheet
+// larger. A pack of one object places nothing in its manifest (its whole mat is its object's), so this scene says where the
+// sheet lies.
 // `plugin-playground plugins/mind-map --picture` draws it on Dawn into assets/picture/.
 //
 // Authoring-time only, as states.ts is: this directory never enters a `.vfplugin`.
@@ -9,29 +10,27 @@ import { encodeMap, fromOutline } from "../src/model";
 
 const SEED = 7;
 const LAUNCH = `launch
+  film*
+    four songs
+    one take
   words
     the page
-    the post
     a title
   build
     sign it
     test it
-    old Macs
-  film*
-    four songs
-    one take
-  prices
-    by Friday
   people
     Sam
-    Ana`;
+    Ana
+  prices
+    by Friday`;
 
 const sheet = {
   type: MIND_MAP_TYPE,
   x: -MAP_SIZE.w / 2,
   w: MAP_SIZE.w,
   h: MAP_SIZE.h,
-  props: { map: encodeMap(fromOutline(LAUNCH, SEED)), seed: SEED, shape: "web", leaves: "list" },
+  props: { map: encodeMap(fromOutline(LAUNCH, SEED)), seed: SEED },
 };
 
 export default {

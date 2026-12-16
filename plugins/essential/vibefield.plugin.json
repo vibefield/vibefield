@@ -31,6 +31,9 @@
         "binding": {
           "kind": "image"
         },
+        "card": {
+          "stock": "photo"
+        },
         "description": "Any picture, laid down like a photo.",
         "groups": {},
         "props": {},
@@ -60,11 +63,6 @@
               "id": "words",
               "label": "Its words",
               "type": "text"
-            },
-            {
-              "id": "picture",
-              "label": "Picture",
-              "type": "image"
             }
           ],
           "guide": "./assets/note/guide.md",
@@ -389,6 +387,9 @@
         },
         "binding": {
           "kind": "note"
+        },
+        "card": {
+          "stock": "note"
         },
         "description": "A sticky note. Tap it and write.",
         "groups": {},
@@ -863,6 +864,9 @@
         "binding": {
           "kind": "whiteboard"
         },
+        "card": {
+          "stock": "photo"
+        },
         "description": "Draw on it in four colours, and wipe it clean.",
         "groups": {},
         "props": {},
@@ -931,6 +935,9 @@
         },
         "binding": {
           "kind": "miniMat"
+        },
+        "card": {
+          "stock": "mat"
         },
         "description": "A smaller desk with a name, to keep notes and pads together.",
         "groups": {},
