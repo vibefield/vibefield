@@ -561,12 +561,13 @@ export type FlowsScriptResult = z.infer<typeof FlowsScriptResult>;
 
 // ── a run's journal (CP-4a2a; CP4-S15, CP-D9; DESIGN.md §9 "What VibeField keeps, when it cannot read it", its
 // CP-4a2a note): one JSONL file per run in the flow runs' home (fieldd's `store-homes.ts`: the storage vault, or
-// LAYOUT.FLOWS_DIR in a fieldd with none), written by fieldd alone and never by the run's host. Its first line is the head: the run, the flow, the
-// approved bytes' hash, who started it. Then, in their order, each call the script made, each answer it was given, its
-// `log` lines, and the end. Every line carries `mac` in the passthrough: fieldd's record signer's HMAC-SHA256 under
-// FLOWS_KEY_FILE's secret, hex, over the canonical JSON of {run, prev, line}, with the line's own `mac` left out and
-// `prev` the line before's `mac` ("" for the head). So a line copied from another run, dropped, or moved does not
-// verify, and its run is set aside as lost (CP4-S15). The key and the MACs never reach the host.
+// LAYOUT.FLOWS_DIR in a fieldd with none), written by fieldd alone and never by the run's host. Its first line is the
+// head: the run, the flow, the approved bytes' hash, who started it. Then, in their order, each call the script made,
+// each answer it was given, its `log` lines, and the end. Every line carries `mac` in the passthrough: fieldd's record
+// signer's HMAC-SHA256 under FLOWS_KEY_FILE's secret, hex, over the canonical JSON of {run, prev, line}, with the
+// line's own `mac` left out and `prev` the line before's `mac` ("" for the head). So a line copied from another run,
+// dropped, or moved does not verify, and its run is set aside as lost (CP4-S15). The key and the MACs never reach the
+// host.
 //
 // Replay (CP-D9): a host started again runs the script from the top, and each call the journal already answered is
 // answered from it again by the call's key and its `#n` (the n-th call with that key), never handed on twice. The

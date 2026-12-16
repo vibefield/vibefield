@@ -103,8 +103,8 @@ export const SparkRecord = z
 export type SparkRecord = z.infer<typeof SparkRecord>;
 
 export const SPARK_KEPT_FORMAT = 1;
-/** The kept record's file in the spark's own folder under LAYOUT.SPARK_FILES_DIR, beside what later slices keep there
- * (TH-1's run files). */
+/** The kept record's file in the folder fieldd keeps for the spark (fieldd's store-homes.ts: in the storage vault, or
+ * under LAYOUT.SPARK_FILES_DIR in a fieldd with none), beside what later slices keep there (TH-1's run files). */
 export const SPARK_KEPT_FILE = "kept.json";
 
 /** SP-1e2 (SPE-Q6′ (b), SPE-Q14 (a), SPE-Q5 (a)) — one agent a spark started, as its crew keeps it after the agent

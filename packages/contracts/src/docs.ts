@@ -218,7 +218,8 @@ export const DocPictureRefusal = z
   .passthrough();
 export type DocPictureRefusal = z.infer<typeof DocPictureRefusal>;
 
-/** Sidecar meta persisted next to the envelope (docs/{docId}/meta.json). */
+/** What is said of a board's stored checkpoint: with the bytes on the lane, and by the fields of the board's own pointer
+ * (`<docId>/current.json` in the boards' home: fieldd's board-revision.ts and store-homes.ts). */
 export const DocMeta = z
   .object({
     engineSchema: z.number().int().nullable(),

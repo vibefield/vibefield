@@ -1647,13 +1647,14 @@ export const USER_ME = {
 
 /** Item 172 (DESIGN.md §9 "What VibeField keeps, when it cannot read it") — fieldd's signed stores (a spark's record,
  * LAYOUT.SPARKS_DIR; the needs-you queue, NEEDS_DIR; the sessions' input queues, AGENT_INPUTS_DIR; each spark's kept
- * record, SPARK_FILES_DIR; and, CP-4a1's fifth, the flow records, FLOWS_DIR) when the disk does not answer. READ_TRIES: how many times one read is tried before the
- * store says it cannot read; the file stays where it is, never set aside and never written over. A door that reads a
- * store that cannot answer refuses UNAVAILABLE {service, state: STATE_UNREADABLE}, never with an empty list:
- * SERVICE_COMPOSE for the spark doors (the sparks, read at each ask, so retryable) and for a say or a spark's send (the
- * input queues, read once at boot, so not until fieldd restarts), SERVICE_NEEDS for the needs-you doors (read once at
- * boot), SERVICE_FLOWS for the flow records (read at each ask, so retryable; its doors come with CP-4a2). TS-only: no
- * native reader. */
+ * record, SPARK_FILES_DIR; and, CP-4a1's fifth, the flow records, FLOWS_DIR) when the disk does not answer. With a
+ * storage vault the sparks', their kept records and the flow runs are in it (fieldd's store-homes.ts), and a drive that
+ * went away, or a missing key, is refused alike. READ_TRIES: how many times one read is tried before the store says it
+ * cannot read; the file stays where it is, never set aside and never written over. A door that reads a store that cannot
+ * answer refuses UNAVAILABLE {service, state: STATE_UNREADABLE}, never with an empty list: SERVICE_COMPOSE for the spark
+ * doors (the sparks, read at each ask, so retryable) and for a say or a spark's send (the input queues, read once at
+ * boot, so not until fieldd restarts), SERVICE_NEEDS for the needs-you doors (read once at boot), SERVICE_FLOWS for the
+ * flow records (read at each ask, so retryable; its doors come with CP-4a2). TS-only: no native reader. */
 export const RECORD_STORES = {
   READ_TRIES: 3,
   /** Item 177 — the sessions' records (LAYOUT.AGENT_SESSIONS_DIR, SessionRecordStore), read at each ask, so
@@ -3036,9 +3037,8 @@ export const LAYOUT = {
    * by their SHA-256 and read back only when that hash is their name; each flow's approval and each proposal, one
    * record per file signed with FLOWS_KEY_FILE's secret (0600, made once, never overwritten), its own name inside,
    * so an agent that edits one cannot approve a flow or forge a proposal: an unsigned or forged record is set aside,
-   * never served. Each run's signed journal and record (CP-4a2) are in the flow runs' home: the storage vault, or here in a
-   * fieldd with none. That holds against an edit; the key is 0600 to the same
-   * uid, as the sparks' is (EL7). */
+   * never served. Each run's signed journal and record (CP-4a2) are in the flow runs' home: the storage vault, or here
+   * in a fieldd with none. That holds against an edit; the key is 0600 to the same uid, as the sparks' is (EL7). */
   FLOWS_DIR: ["fieldd", "flows"],
   FLOWS_KEY_FILE: ["fieldd", "flows.key"],
   TERMINAL_CONFIG_FILE: ["native", FILES.TERMINAL_CONFIG],
