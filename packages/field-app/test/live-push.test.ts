@@ -41,7 +41,7 @@ import { DOC_SYNC_RECORD } from "@vibefield/contracts";
 import { bootstrap, type FielddDaemon } from "@vibefield/fieldd";
 import { MockMgmtServer, standInEndpoint } from "@vibefield/fieldd/testing";
 import { FielddClient } from "@vibefield/fieldd-client";
-import { COMMENT_PAD_TYPE } from "@vibefield/plugin-comment-pad";
+import { COMMENT_PAD_TYPE } from "@vibefield/plugin-essential";
 import { LoroDoc } from "loro-crdt";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getBoardStatus } from "../src/board-status";

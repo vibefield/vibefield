@@ -6,7 +6,8 @@ import {
   PluginRegistrySnapshot,
 } from "@vibefield/contracts";
 import { refusedForRoom } from "@vibefield/fieldd-client";
-import type { ObjectBinding, RendererPluginModule } from "@vibefield/plugin-sdk";
+import type { RendererPluginModule } from "@vibefield/plugin-sdk";
+import type { AnyObjectBinding } from "@vibefield/plugin-sdk/desk";
 import { getRendererLogger, type RendererLogger } from "../logging";
 import { objectBindingsFrom } from "./build-widget";
 import { type PluginClientBackend, setPluginClientBackend } from "./plugin-client";
@@ -63,7 +64,7 @@ export interface PreparedStagedPlugin {
    * namespace by export name at import (spec §12.8). Fixed for the artifact this
    * engine generation was built from; an update's kinds arrive with the next
    * generation (DK-9 verifies that remount). */
-  readonly objectBindings?: ReadonlyMap<string, ObjectBinding>;
+  readonly objectBindings?: ReadonlyMap<string, AnyObjectBinding>;
   /** Exact plugin/window lifecycle controller for this imported artifact. */
   readonly controller?: RendererPluginController;
 }
@@ -86,7 +87,7 @@ export interface BundledRendererPlugin {
   readonly manifest: PluginManifestV1;
   readonly mod: RendererPluginModule;
   /** DK-2 — the manifest's object rows' code halves (spec §12.8), when it declares any. */
-  readonly objectBindings?: ReadonlyMap<string, ObjectBinding>;
+  readonly objectBindings?: ReadonlyMap<string, AnyObjectBinding>;
   /** Prepared by the app boot path when a dev fallback needs window-owned behavior intent. */
   readonly activation?: ActivatedRenderer;
 }

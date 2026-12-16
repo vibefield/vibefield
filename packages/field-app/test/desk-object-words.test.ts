@@ -6,11 +6,13 @@
  * "plugin off" (disabled) · "plugin gone" (uninstalled) · "can't draw here" (never registered) · "reload to draw it"
  * (its plugin on, the desk mounted without its kind — I25) · "can't draw" (its kind faulted — I24); nothing more
  * when its kind draws it. MK-4d (the MK inventory's N23): never the type id — with no record, the title the window
- * staged its plugin with, else "Object".
+ * staged its plugin with, an object the engine draws its own name (MK-S1), else "Object". MK-S1 (2026-12-16): the
+ * Essential pack is always installed, so neither "plugin off" nor "plugin gone" is said of its objects.
  */
 import type { PluginRecord, PluginRegistrySnapshot } from "@vibefield/contracts";
 import { describe, expect, it } from "vitest";
 import {
+  ENGINE_OBJECT_NAMES,
   eyebrowOf,
   objectWords,
   stagedTitles,
@@ -36,11 +38,25 @@ const facts = {
   off: new Set<string>(),
   faults: [] as string[],
   kinded: true,
-  builtIn: { "desk.note": "Note" },
 };
 
+const PAD = "vibefield.comment-pad";
+
+/** The Essential pack's record, as fieldd publishes it: the note and the pad, and (never so in a real registry) off. */
+const essentialRecord = (enabled: boolean): PluginRecord =>
+  ({
+    id: "vibefield.essential",
+    enabled,
+    contributions: {
+      objects: [
+        { type: "desk.note", title: "Note" },
+        { type: PAD, title: "Comment pad" },
+      ],
+    },
+  }) as unknown as PluginRecord;
+
 describe("the bar's words for an object (DK-9, DK-11)", () => {
-  it("a kind that draws it: its human name alone — the manifest's title, a built-in's tray label", () => {
+  it("a kind that draws it: its human name alone — its row's title, an object the engine draws its own", () => {
     expect(objectWords(CLOCK, facts)).toEqual({
       type: CLOCK,
       title: "Clock",
@@ -105,6 +121,34 @@ describe("the bar's words for an object (DK-9, DK-11)", () => {
       title: "Object",
       state: null,
     });
+  });
+
+  it("MK-S1: an object the engine draws keeps its own name with no record to read, and its pack's row's name with one", () => {
+    const away = { ...facts, snapshot: null };
+    expect(Object.keys(ENGINE_OBJECT_NAMES)).toEqual([
+      "desk.photo",
+      "desk.note",
+      "desk.board",
+      "desk.minimat",
+    ]);
+    for (const [type, name] of Object.entries(ENGINE_OBJECT_NAMES))
+      expect(objectWords(type, away)).toEqual({ type, title: name, state: null, label: name });
+    const named = { ...facts, snapshot: snapshotWith(essentialRecord(true)) };
+    expect(objectWords("desk.note", named).title).toBe("Note");
+  });
+
+  it('MK-S1: never "plugin off" nor "plugin gone" of an Essential object, whatever its record or its absence says', () => {
+    const off = { ...facts, snapshot: snapshotWith(essentialRecord(false)) };
+    expect(objectWords(PAD, off)).toMatchObject({ title: "Comment pad", state: null });
+    expect(objectWords(PAD, { ...off, off: new Set([PAD]) }).state).toBe("reload to draw it");
+    // left off a mount with no registry to read, or with its record gone: it waits for a mount
+    expect(objectWords(PAD, { ...facts, snapshot: null, off: new Set([PAD]) }).state).toBe(
+      "reload to draw it",
+    );
+    expect(
+      objectWords(PAD, { ...facts, snapshot: snapshotWith(), off: new Set([PAD]) }).state,
+    ).toBe("reload to draw it");
+    expect(objectWords("desk.note", off).state).toBeNull();
   });
 
   it("says the grown menu's eyebrow in capitals: the name, and a missing face's word", () => {

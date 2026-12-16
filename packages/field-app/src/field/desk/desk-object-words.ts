@@ -1,10 +1,16 @@
-import type { PluginRecord, PluginRegistrySnapshot } from "@vibefield/contracts";
+import {
+  type EngineObject,
+  ESSENTIAL_OBJECTS,
+  isEngineObject,
+  type PluginRecord,
+  type PluginRegistrySnapshot,
+} from "@vibefield/contracts";
 
 // THE BAR'S WORDS FOR AN OBJECT (DK-9, DK-11; DK-D18 as amended — "ICE's MISSING FACE is the one face, and
 // VibeField's selection bar prints the type's name"; DESIGN.md §8 "The missing face", R11, R12, R24): what the
-// chrome says of an object, above all of one the desk draws as missing — its type's human name (the manifest's
-// title, a built-in's tray label, the title this window staged its plugin with, else "Object" — never the type id
-// since MK-4d, the MK inventory's N23) and WHY it wears that face, in one of five words:
+// chrome says of an object, above all of one the desk draws as missing — its type's human name (its pack's row's
+// title, the title this window staged its pack with, an object the engine draws its own name, else "Object" — never
+// the type id since MK-4d, the MK inventory's N23) and WHY it wears that face, in one of five words:
 //
 //   "plugin off"          — its plugin is disabled (the desk was remounted without its kind);
 //   "plugin gone"         — its plugin was uninstalled (a staged plugin whose record left the registry);
@@ -18,6 +24,9 @@ import type { PluginRecord, PluginRegistrySnapshot } from "@vibefield/contracts"
 // The bar prints the label where the kind's acts would stand ("Clock · plugin off"), the grown menu's eyebrow
 // says it in capitals, the status line says it once (desk-notices.ts) — each reads THESE words, never the
 // desk's raw fault (the plan's Phase 3 addendum (23)).
+//
+// MK-S1 (2026-12-16): the Essential pack is always installed, so neither "plugin off" nor "plugin gone" is ever said of
+// one of its objects, whatever a record or its absence says.
 
 export type ObjectWordState =
   | "plugin off"
@@ -28,8 +37,8 @@ export type ObjectWordState =
 
 export interface ObjectWords {
   readonly type: string;
-  /** The type's human name: its plugin's object row title, a built-in's tray label, the title this window staged
-   * its plugin with, else `UNNAMED_OBJECT` — never the type id. */
+  /** The type's human name: its pack's object row title, the title this window staged its pack with, an object the
+   * engine draws its own name (`ENGINE_OBJECT_NAMES`), else `UNNAMED_OBJECT` — never the type id. */
   readonly title: string;
   /** Why the desk draws it as missing; null when its kind draws it. */
   readonly state: ObjectWordState | null;
@@ -46,8 +55,6 @@ export interface ObjectWordFacts {
   readonly faults: readonly string[];
   /** the engine catalog has a kind for it (a type with no kind is a ghost stub's) */
   readonly kinded: boolean;
-  /** the desk's own titles, by type (its six) */
-  readonly builtIn?: Readonly<Record<string, string>>;
   /** the titles this window staged its plugins' objects with, by type (`stagedTitles`, read at the desk's mount):
    * with no record to read — its plugin removed, or the registry not read — an object keeps its name until the
    * window opens again (MK-4d, N23) */
@@ -57,6 +64,23 @@ export interface ObjectWordFacts {
 /** What the bar names an object it has no name for (MK-4d, the MK inventory's N23; DESIGN.md §9 "The plugins'
  * words", "Never on screen", MK's word, ‹draft›): never its type id — "Object · can't draw here". */
 export const UNNAMED_OBJECT = "Object";
+
+/** What the objects the engine draws are called with no record to read (MK-S1, 2026-12-16; DESIGN.md §9 "In packs"): the
+ * names their pack's rows give them, so a board's notes are Notes with fieldd away (essential-pack.test.ts holds the two
+ * together). The image's type still says "photo", the engine's word. */
+export const ENGINE_OBJECT_NAMES: Readonly<Record<EngineObject, string>> = {
+  "desk.photo": "Image",
+  "desk.note": "Note",
+  "desk.board": "Whiteboard",
+  "desk.minimat": "Mini mat",
+};
+
+const engineName = (type: string): string | undefined =>
+  isEngineObject(type) ? ENGINE_OBJECT_NAMES[type] : undefined;
+
+/** An object of the Essential pack, which is always installed (contracts' `isAlwaysInstalled`). */
+const alwaysInstalled = (type: string): boolean =>
+  (ESSENTIAL_OBJECTS as readonly string[]).includes(type);
 
 /** The titles a window staged its plugins' objects with, by type — each staged plugin's record at staging
  * (`WindowKinds.current().staged`), which the window keeps after its record leaves the registry. */
@@ -75,7 +99,7 @@ export function objectWords(type: string, facts: ObjectWordFacts): ObjectWords {
     (record.contributions.objects ?? []).some((row) => row.type === type),
   );
   const row = owner?.contributions.objects?.find((candidate) => candidate.type === type);
-  const title = row?.title ?? facts.builtIn?.[type] ?? facts.staged?.[type] ?? UNNAMED_OBJECT;
+  const title = row?.title ?? facts.staged?.[type] ?? engineName(type) ?? UNNAMED_OBJECT;
   const state = stateOf(type, facts, owner?.enabled);
   return { type, title, state, label: state === null ? title : `${title} · ${state}` };
 }
@@ -87,17 +111,17 @@ function stateOf(
   enabled: boolean | undefined,
 ): ObjectWordState | null {
   if (facts.faults.includes(type)) return "can't draw";
-  if (enabled === false) return "plugin off";
+  const always = alwaysInstalled(type);
+  if (enabled === false && !always) return "plugin off";
   if (facts.off.has(type)) {
     // mounted without its kind, its plugin not disabled: with no registry to read (the daemon away) it is off,
-    // as the desk was told; a record gone from the registry was uninstalled; one that is on waits for a mount
+    // as the desk was told; a record gone from the registry was uninstalled; one that is on waits for a mount.
+    // An always-installed pack's is never off nor gone: it waits for a mount
+    if (always) return "reload to draw it";
     if (facts.snapshot === null) return "plugin off";
     return enabled === undefined ? "plugin gone" : "reload to draw it";
   }
-  if (!facts.kinded) {
-    if (enabled === true) return "reload to draw it";
-    if (facts.builtIn?.[type] === undefined) return "can't draw here";
-  }
+  if (!facts.kinded) return enabled === true ? "reload to draw it" : "can't draw here";
   return null;
 }
 

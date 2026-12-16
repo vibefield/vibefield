@@ -1,6 +1,6 @@
 import { type CanvasEngine, type Entity, PrefabId, selectedEntities } from "@vibecook/ice";
 import type { DeskLayerHandle } from "@vibecook/ice/desk";
-import { deskKind, isServedTool, type ObjectRef, TOOLS } from "@vibefield/contracts";
+import { isServedTool, type ObjectRef, TOOLS } from "@vibefield/contracts";
 import {
   blobUrlsOf,
   type Card,
@@ -17,8 +17,8 @@ import { type CopyDeps, type CopyHost, copyToHand } from "../../../frame/cards/c
 import { type RefAsk, refFor } from "../../../frame/cards/hand-over";
 import { sayOnLine } from "../../../frame/line-door";
 import { typeDefinition } from "../../../plugin-host/build-widget";
+import { agentHalfOf } from "../agent/agent-half";
 import { declaredProps } from "../agent/applier";
-import { agentHalfOf } from "../agent-kinds";
 import { type AtWorkDeskReads, deskReadsOf } from "../at-work/at-work-desk";
 import { heldNow, type MountedDesk, plainWords } from "../desk-door";
 import { encodePng, type PngEncoder } from "../desk-stills";
@@ -108,9 +108,10 @@ export function propsNow(
   }
 }
 
-/** What a kind offers an agent: a built-in's declaration or its plugin's, and its handlers. Absent without both. */
+/** What a kind offers an agent: its pack's row's faces, and its handlers (MK-S1: an object the engine draws as a plugin's
+ * kind). Absent without both. */
 function agentOf(type: string): CopiedAgent | undefined {
-  const faces = deskKind(type)?.agent.faces ?? typeDefinition(type)?.agent?.faces;
+  const faces = typeDefinition(type)?.agent?.faces;
   const half = agentHalfOf(type);
   return faces === undefined || half === undefined ? undefined : { faces, half };
 }
@@ -119,13 +120,10 @@ function agentOf(type: string): CopiedAgent | undefined {
 const roomRows = (type: string): number =>
   TOOLS.filter((row) => row.object === type && isServedTool(row.name)).length;
 
-/** How a kind's card is printed (CF, 2026-12-16; DESIGN.md §8 "A card"): a built-in's stock as contracts declare it, a
- * plugin's as its manifest names it, the house paper when it names none; and the tools its agent half gives, absent with
- * none. */
+/** How a kind's card is printed (CF, 2026-12-16; DESIGN.md §8 "A card"): its stock as its pack's row names it, the house
+ * paper when it names none; and the tools its agent half gives, absent with none. */
 export function kindCardOf(type: string): KindCard {
-  const builtIn = deskKind(type);
-  const plugin = typeDefinition(type);
-  const own = builtIn?.agent.tools.length ?? plugin?.agent?.tools.length;
+  const own = typeDefinition(type)?.agent?.tools.length;
   return {
     stock: kindStock(type),
     ...(own === undefined ? {} : { tools: own + roomRows(type) }),

@@ -14,7 +14,7 @@ import {
   PresencePeer,
   Viewport,
 } from "@vibecook/ice";
-import { COMMENT_PAD_TYPE } from "@vibefield/plugin-comment-pad";
+import { COMMENT_PAD_TYPE } from "@vibefield/plugin-essential";
 import { afterEach, describe, expect, it } from "vitest";
 import { setBoardStatus } from "../src/board-status";
 import { atWorkPassDeclined } from "../src/field/desk/at-work/at-work-layer";

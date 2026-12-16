@@ -1,6 +1,7 @@
 import { type AnyBehaviorDef, defineWidget, p, type WidgetType } from "@vibecook/ice";
 import { defineObject, isObjectKind, type KindHost } from "@vibecook/ice/desk";
 import {
+  isEngineObject,
   type ObjectAgentHalf,
   type ObjectCard,
   type ObjectContribution,
@@ -8,7 +9,12 @@ import {
   type PropSpec,
   whereMade,
 } from "@vibefield/contracts";
-import type { ObjectBinding } from "@vibefield/plugin-sdk";
+import {
+  type AnyObjectBinding,
+  isEngineBinding,
+  type ObjectBinding,
+} from "@vibefield/plugin-sdk/desk";
+import { FIELD_DESK_OBJECTS } from "../field/desk/desk-objects";
 import { kindDriversFor, kindHostFor, objectHostFor } from "./kind-homes";
 
 // §12.2 — the HOST builds every prefab from manifest data; plugins never call
@@ -65,11 +71,13 @@ const built = new Map<string, WidgetType>();
  * so a kind change the realm already defined differently — an update's new code or schema, a type a
  * board's ghost stub defined faceless — is a NEW realm's (a replaced renderer), never this one's. */
 export interface TypeDefinition {
-  /** `kind`: drawn by this binding's kind; `faceless`: no kind (a ghost stub, an unbound row). */
+  /** `kind`: drawn by this binding's kind, or by the engine's own (MK-S1); `faceless`: no kind (a ghost stub, an unbound
+   * row). */
   readonly face: "kind" | "faceless";
   readonly schemaVersion: number;
-  /** The binding the kind came from (`kind` only) — an update's is another object. */
-  readonly binding?: ObjectBinding;
+  /** The binding the kind came from (`kind` only) — an update's is another object. For an object the engine draws, its pack's
+   * half: what an agent can do with it (MK-S1, 2026-12-16). */
+  readonly binding?: AnyObjectBinding;
   /** What its manifest says it offers an agent (OB-2): the faces a card of it carries. */
   readonly agent?: ObjectAgentHalf;
   /** CF (2026-12-16): its card in the hand, as its manifest names it: the stock it is printed on (`kind` only; absent, the
@@ -244,20 +252,57 @@ export function buildObjectType(
 
 /** The object rows' code halves, read off a renderer module's NAMESPACE by each row's
  * `binding.kind` export name (spec §12.8: a static export, never a registration from
- * `activate`), keyed by type. A name the module does not export is simply absent here:
- * field-engine then compiles that row faceless, its data preserved, and says why. */
+ * `activate`), keyed by type: a kind's, or since MK-S1 (2026-12-16) the half of an object
+ * the engine draws (`isEngineBinding`). A name the module does not export is simply absent
+ * here: field-engine then compiles that row faceless, its data preserved, and says why. */
 export function objectBindingsFrom(
   namespace: unknown,
   objects: readonly ObjectContribution[],
-): Map<string, ObjectBinding> {
-  const out = new Map<string, ObjectBinding>();
+): Map<string, AnyObjectBinding> {
+  const out = new Map<string, AnyObjectBinding>();
   if (typeof namespace !== "object" || namespace === null) return out;
   for (const o of objects) {
     const value = (namespace as Record<string, unknown>)[o.binding.kind];
-    if (typeof value === "object" && value !== null && "kind" in value)
-      out.set(o.type, value as ObjectBinding);
+    if (isEngineBinding(value) || (typeof value === "object" && value !== null && "kind" in value))
+      out.set(o.type, value as AnyObjectBinding);
   }
   return out;
+}
+
+/** The type ICE defined for an object the engine draws: one of the four every desk registers (`FIELD_DESK_OBJECTS`). */
+export function engineObjectOf(type: string): WidgetType | undefined {
+  return isEngineObject(type)
+    ? FIELD_DESK_OBJECTS.find((object) => object.type === type)
+    : undefined;
+}
+
+/**
+ * An `objects` row the ENGINE draws (MK-S1, 2026-12-16; contracts' `ENGINE_OBJECTS`) and its binding → the ENGINE's own
+ * type, untouched. The host makes no type for it: ICE defined it with every desk, before any pack was read, and its catalog
+ * cannot define a type twice in a realm. What the host adds is the window's reading of it (`typeDefinition`), recorded as for
+ * a kind it compiled: the row's agent half and the binding's handlers, so whatever asks about a plugin's object gets the same
+ * answer about the engine's. Refused (it throws, naming the type) when the binding is not an engine's half or names another
+ * type; the caller still registers the engine's type then, with nothing of the pack's beside it.
+ */
+export function engineObjectType(o: ObjectContribution, binding: AnyObjectBinding): WidgetType {
+  const object = engineObjectOf(o.type);
+  if (object === undefined)
+    throw new Error(`object ${o.type}: the engine draws no object of that type`);
+  if (!isEngineBinding(binding))
+    throw new Error(
+      `object ${o.type}: its export \`${o.binding.kind}\` is a kind, and the engine draws this object (bind it with \`engineObject\`)`,
+    );
+  if (binding.engine !== o.type)
+    throw new Error(
+      `object ${o.type}: its export \`${o.binding.kind}\` binds the engine's ${binding.engine}`,
+    );
+  definitions.set(o.type, {
+    face: "kind",
+    schemaVersion: object.version,
+    binding,
+    ...(o.agent === undefined ? {} : { agent: o.agent }),
+  });
+  return object;
 }
 
 /** A type no kind draws, compiled FACELESS from its durable half and its size — no

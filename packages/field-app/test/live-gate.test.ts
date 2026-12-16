@@ -1,8 +1,8 @@
 // PT-2 — THE LIVE FACE'S GATE (surfaces/live/live-gate.ts; ruling 3): the HOST decides, by the OBJECT a face's durable key names —
 // its entity, its type, the plugin that contributes it, that plugin's effective capabilities — never by a kind's spec. On a REAL
 // engine and document: the browser pane (granted `surface.attach` + `surface.browser`) opens; the comment pad (granted neither) is
-// refused in the plugin door's own words; a desk built-in and an unknown key open nothing; a staged plugin's grants are its
-// record's. PT-S2 — the scopes are the SOURCE's: the simulator's object (granted `surface.attach` + `surface.simulator`, its
+// refused in the plugin door's own words, and so is a note, its pack's since MK-S1 (2026-12-16); a note on a desk with no
+// pack read and an unknown key open nothing; a staged plugin's grants are its record's. PT-S2 — the scopes are the SOURCE's: the simulator's object (granted `surface.attach` + `surface.simulator`, its
 // manifest's since item 569) opens a bound Simulator and no page; the pane opens no Simulator.
 import {
   defineQuery,
@@ -15,7 +15,7 @@ import {
 } from "@vibecook/ice";
 import { LIVE_PAGE_SCOPES } from "@vibefield/contracts";
 import * as pane from "@vibefield/plugin-browser-pane";
-import * as pad from "@vibefield/plugin-comment-pad";
+import * as pad from "@vibefield/plugin-essential";
 import type { RegisteredPlugin } from "@vibefield/plugin-runtime";
 import * as phone from "@vibefield/plugin-simulator";
 import { describe, expect, it } from "vitest";
@@ -30,7 +30,13 @@ import {
 
 const objectsQ = defineQuery([Position, Size, PrefabId, Not(Specimen)]);
 
-function board() {
+/** The board, with the Essential pack read (the product's) or without it (fieldd away). */
+function board(withPack = true) {
+  const essential = {
+    manifest: pad.essentialManifest,
+    mod: pad.essentialRenderer,
+    objectBindings: objectBindingsFrom(pad, pad.essentialManifest.contributes?.objects ?? []),
+  };
   const registry = buildRegistry({
     generation: -1,
     staged: [],
@@ -43,11 +49,7 @@ function board() {
           pane.browserPaneManifest.contributes?.objects ?? [],
         ),
       },
-      {
-        manifest: pad.commentPadManifest,
-        mod: pad.commentPadRenderer,
-        objectBindings: objectBindingsFrom(pad, pad.commentPadManifest.contributes?.objects ?? []),
-      },
+      ...(withPack ? [essential] : []),
       {
         manifest: phone.simulatorManifest,
         mod: phone.simulatorRenderer,
@@ -61,7 +63,8 @@ function board() {
   const ce = createFieldEngine(registry);
   ce.docs.create();
   ce.ops.spawnWidget(pane.BROWSER_PANE_TYPE, { x: 0, y: 0, ...pane.PANE_SIZE, props: {} });
-  ce.ops.spawnWidget(pad.COMMENT_PAD_TYPE, { x: 900, y: 0, w: 220, h: 280, props: {} });
+  if (withPack)
+    ce.ops.spawnWidget(pad.COMMENT_PAD_TYPE, { x: 900, y: 0, w: 220, h: 280, props: {} });
   ce.ops.spawnWidget(phone.SIMULATOR_TYPE, { x: 1400, y: 0, ...phone.PHONE_SIZE, props: {} });
   ce.ops.spawnWidget("desk.note", { x: 0, y: 700, w: 200, h: 200, props: {} });
   ce.world.sync();
@@ -90,13 +93,21 @@ describe("the live face's gate — the host's, by the object (ruling 3)", () => 
   it("refuses an object whose plugin is not granted them — the plugin door's own words", () => {
     const { ce, gate, keyOf } = board();
     expect(gate(keyOf(pad.COMMENT_PAD_TYPE))).toEqual({
-      refused: "FORBIDDEN_SCOPE: plugin vibefield.comment-pad is not granted surface.attach",
+      refused: "FORBIDDEN_SCOPE: plugin vibefield.essential is not granted surface.attach",
     });
     ce.dispose();
   });
 
-  it("refuses a desk built-in (no plugin's) and a key no object on the board holds", () => {
+  it("refuses a note as its pack's (MK-S1): the Essential pack is granted no surface either", () => {
     const { ce, gate, keyOf } = board();
+    expect(gate(keyOf("desk.note"))).toEqual({
+      refused: "FORBIDDEN_SCOPE: plugin vibefield.essential is not granted surface.attach",
+    });
+    ce.dispose();
+  });
+
+  it("refuses a note on a desk with no pack read (no plugin's), and a key no object on the board holds", () => {
+    const { ce, gate, keyOf } = board(false);
     expect(gate(keyOf("desk.note"))).toEqual({
       refused: "desk.note is no plugin's: it opens no page",
     });
@@ -151,7 +162,7 @@ describe("the live face's gate — the host's, by the object (ruling 3)", () => 
     });
     // the comment pad is granted neither: refused at the first
     expect(gate(keyOf(pad.COMMENT_PAD_TYPE), "ios-simulator")).toEqual({
-      refused: "FORBIDDEN_SCOPE: plugin vibefield.comment-pad is not granted surface.attach",
+      refused: "FORBIDDEN_SCOPE: plugin vibefield.essential is not granted surface.attach",
     });
     ce.dispose();
   });

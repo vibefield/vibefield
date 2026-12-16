@@ -8,16 +8,25 @@ import {
 } from "@vibecook/ice";
 import type { BlobStore } from "@vibecook/ice/desk/kit";
 import { DESK_ENGINE } from "@vibecook/ice/desk/objects";
-import type { ObjectContribution, PluginManifestV1, PluginRecord } from "@vibefield/contracts";
+import {
+  isEngineObject,
+  keepsOlderName,
+  type ObjectContribution,
+  type PluginManifestV1,
+  type PluginRecord,
+} from "@vibefield/contracts";
 import { PluginRegistry } from "@vibefield/plugin-runtime";
-import type { ObjectBinding } from "@vibefield/plugin-sdk";
+import { type AnyObjectBinding, isEngineBinding } from "@vibefield/plugin-sdk/desk";
 import { deskBlobs } from "./field/desk/desk-blobs";
 import { FIELD_DESK_OBJECTS, RETIRED_DESK_OBJECTS } from "./field/desk/desk-objects";
 import { type SeedOptions, seedDesk } from "./field/desk/desk-seed";
+import { packGroup } from "./field/desk/pack-groups";
 import { getRendererLogger } from "./logging";
 import {
   buildFacelessObjectType,
   buildObjectType,
+  engineObjectOf,
+  engineObjectType,
   objectBindingsFrom,
 } from "./plugin-host/build-widget";
 import { RendererWindowController } from "./plugin-host/renderer-controller";
@@ -37,36 +46,74 @@ import {
 // blind-seed). `seedField` is the first-run payload — and the persistence
 // tests' named census.
 
+/** A row's tray entry as the host builds it (MK-S1, 2026-12-16; DESIGN.md §8 "The pegboard"): its group is its pack's,
+ * whatever the manifest says, and its order the row's own, else its place among its pack's rows. */
+function inItsPack(
+  o: ObjectContribution,
+  place: number,
+  pack: { readonly id: string; readonly title: string },
+): ObjectContribution {
+  if (o.tray === undefined) return o;
+  return { ...o, tray: { ...o.tray, category: packGroup(pack), order: o.tray.order ?? place } };
+}
+
 /** Build every declared prefab from DECLARATION data (§12.2): an `objects` row compiles through
  * `defineObject` with the kind its module exports (DK-2, desk/landing, ICE 0.14.0). An object
  * whose kind cannot be bound (no export, not a desk kind, a refused binding) still registers
  * FACELESS so its document's data survives (ICE's missing face draws it from 0.15.0), and the host
  * says why. DK-8: the `widgets` rows this built faceless RETIRED with `contributes.widgets` — the
- * manifest refuses the contribution by name, pointing at `objects`. */
+ * manifest refuses the contribution by name, pointing at `objects`.
+ *
+ * MK-S1 (2026-12-16): a row the ENGINE draws is the engine's own type, never built again (`engineObjectType`); one whose
+ * binding is refused is still the engine's, with nothing of its pack's beside it, and a plugin that may not name it is
+ * refused whole (it throws). */
 function buildPrefabs(
   title: string,
   pluginId: string,
   objects: readonly ObjectContribution[],
   activation: ActivatedRenderer,
-  objectBindings: ReadonlyMap<string, ObjectBinding> = new Map(),
+  objectBindings: ReadonlyMap<string, AnyObjectBinding> = new Map(),
 ): Record<string, WidgetType> {
   const owner = { pluginId, pluginTitle: title };
+  const log = getRendererLogger().child({ component: "plugin.host" });
   const built: Record<string, WidgetType> = {};
-  for (const o of objects) {
+  for (const [place, row] of objects.entries()) {
+    const o = inItsPack(row, place, { id: pluginId, title });
     const binding = objectBindings.get(o.type);
-    try {
-      if (binding === undefined)
-        throw new Error(`object ${o.type}: the module exports no \`${o.binding.kind}\``);
-      built[o.type] = buildObjectType(o, binding, owner, activation.behaviors);
-    } catch (error) {
-      getRendererLogger()
-        .child({ component: "plugin.host" })
-        .error(
-          "renderer.plugins.object_kind_unbound",
-          "An object type registered faceless: its kind could not be bound",
+    const engine = engineObjectOf(o.type);
+    if (engine !== undefined) {
+      if (!keepsOlderName(pluginId, o.type))
+        throw new Error(`plugin ${pluginId} declares ${o.type}, an object the engine draws`);
+      try {
+        if (binding === undefined)
+          throw new Error(`object ${o.type}: the module exports no \`${o.binding.kind}\``);
+        built[o.type] = engineObjectType(o, binding);
+      } catch (error) {
+        log.error(
+          "renderer.plugins.engine_object_unbound",
+          "An object the engine draws registered without its pack's half: its binding could not be read",
           error,
           { pluginId, type: o.type },
         );
+        built[o.type] = engine;
+      }
+      continue;
+    }
+    try {
+      if (binding === undefined)
+        throw new Error(`object ${o.type}: the module exports no \`${o.binding.kind}\``);
+      if (isEngineBinding(binding))
+        throw new Error(
+          `object ${o.type}: its export \`${o.binding.kind}\` binds an object the engine draws`,
+        );
+      built[o.type] = buildObjectType(o, binding, owner, activation.behaviors);
+    } catch (error) {
+      log.error(
+        "renderer.plugins.object_kind_unbound",
+        "An object type registered faceless: its kind could not be bound",
+        error,
+        { pluginId, type: o.type },
+      );
       built[o.type] = buildFacelessObjectType(o, owner, activation.behaviors);
     }
   }
@@ -79,7 +126,7 @@ function registerCanonical(
   registry: PluginRegistry<WidgetType>,
   manifest: PluginManifestV1,
   activation: ActivatedRenderer,
-  objectBindings?: ReadonlyMap<string, ObjectBinding>,
+  objectBindings?: ReadonlyMap<string, AnyObjectBinding>,
 ): void {
   registry.registerV1(
     manifest,
@@ -99,7 +146,7 @@ function registerStaged(
   registry: PluginRegistry<WidgetType>,
   record: PluginRecord,
   activation: ActivatedRenderer,
-  objectBindings?: ReadonlyMap<string, ObjectBinding>,
+  objectBindings?: ReadonlyMap<string, AnyObjectBinding>,
 ): void {
   registry.registerRecord(
     record,
@@ -113,9 +160,9 @@ function registerStaged(
   );
 }
 
-/** THE DEV-ONLY BUNDLED SET (P8-D2) — since DK-8 the PRODUCT's plugins: the browser's
- * Artifacts panel and VibeField's comment pad (the note, field-tools and widgetlab
- * retired with their widgets), and since PT-1 the browser PANE (PORTALS' first kind). Until P8b-3 the bundled set rode the app bundle
+/** THE DEV-ONLY BUNDLED SET (P8-D2) — since DK-8 the PRODUCT's plugins: since MK-S1 the
+ * Essential pack (the image, the note, the comment pad, the whiteboard and the mini mat),
+ * and since PT-1 the browser PANE (PORTALS' first kind). Until P8b-3 the bundled set rode the app bundle
  * as static imports and WAS the plugin system; now it is the fallback for a
  * dev run whose artifacts are not built yet, and production ships none of them
  * — the branch folds to `false` at build time, so the dynamic imports below are
@@ -294,14 +341,21 @@ export async function prepareFieldPlugins(
  * `desk.desk` the root canvas type, its tools (`desk.select` in hand, `pan`), the
  * scale-free zoom, scrolling to pan, pinch to zoom, drag to marquee, and zoom-through —
  * with the app's active reference kinds FIRST and VibeField's own types after them.
- * The engine is CREATED here; nothing mounts it until DK-3's `<Desk>`. */
+ * The engine is CREATED here; nothing mounts it until DK-3's `<Desk>`.
+ *
+ * MK-S1 (2026-12-16): the engine's four are registered ALWAYS, whether or not a pack was read, so a board's notes draw with
+ * fieldd away; the Essential pack's registration of them is the same object, so the registry's copy of them is not listed
+ * again (ICE refuses a type listed twice). */
 function fieldEngineOpts(
   registry: PluginRegistry<WidgetType>,
   ghosts: readonly WidgetType[],
 ): CanvasEngineOpts {
+  const plugins = [...registry.allWidgets().values()].filter(
+    (widget) => !isEngineObject(widget.type),
+  );
   return {
     ...DESK_ENGINE,
-    widgets: [...FIELD_DESK_OBJECTS, ...registry.allWidgets().values(), ...ghosts],
+    widgets: [...FIELD_DESK_OBJECTS, ...plugins, ...ghosts],
     retiredWidgets: RETIRED_DESK_OBJECTS,
   };
 }
@@ -374,9 +428,9 @@ function pluginIdForBehavior(behaviorId: string): string | undefined {
 }
 
 /** THE FIRST-RUN BOARD (DK-3's six; DK-8 the product's composition) — ICE's six reference kinds and the
- * comment pad, the print through the byte store, the example clock only where the run asks for the
+ * comment pad, the image through the byte store, the example clock only where the run asks for the
  * examples (field/desk/desk-seed.ts). Requires a live doc session. The composition lands before this
- * returns; the promise resolves once the print is laid. */
+ * returns; the promise resolves once the image is laid. */
 export function seedField(
   ce: CanvasEngine,
   session: DocSession,

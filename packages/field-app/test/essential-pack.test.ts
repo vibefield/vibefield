@@ -1,18 +1,28 @@
-// THE COMMENT PAD IN THE HOST (DK-8, DK-D14) — VibeField's own kind, a PLUGIN's (`plugins/comment-pad`, through
-// `@vibefield/plugin-sdk/desk` alone), compiled by the host exactly as ICE compiles a built-in: the host reads the
-// export its manifest row names (`objectBindingsFrom`), compiles the row's durable half with it through
-// `defineObject` (`buildRegistry`), and the desk's catalog finds the kind by its OBJECT, places it, hangs it on no
-// hook, and carries its DECLARED halves — its driver, its sheet (the text part the desk lends its one editor) and
-// its menu. Then the whole road a line of text takes, on a REAL engine and document: the sheet the compiled
-// object declares, its driver the one it declares, a draft written and landed as ONE transaction through the
-// document's writer's gate — and one undo step takes the line back.
+// THE ESSENTIAL PACK IN THE HOST (MK-S1, 2026-12-16; DK-8, DK-D14) — VibeField's own pack (`plugins/essential`, through
+// `@vibefield/plugin-sdk/desk` alone), read by the host as any plugin is: its record, and the exports its rows name
+// (`objectBindingsFrom`). Five objects. Four the ENGINE draws (the image, the note, the whiteboard, the mini mat): for those the
+// host makes no type, it takes ICE's own, which every desk registers whether or not a pack was read, and lays the pack's half
+// beside it (`typeDefinition`: its agent row and its handlers). The fifth, the comment pad, is a kind of the pack's own,
+// compiled through `defineObject` exactly as ICE compiles a built-in (K-L2): the desk's catalog finds the kind by its OBJECT,
+// places it, hangs it on no hook, and carries its DECLARED halves — its driver, its sheet (the text part the desk lends its one
+// editor) and its menu. Then the whole road a line of text takes, on a REAL engine and document: the sheet the compiled object
+// declares, its driver the one it declares, a draft written and landed as ONE transaction through the document's writer's
+// gate — and one undo step takes the line back.
 //
 // IK (2026-11-25): the pad's writing is the KIT'S (ICE I60 — `inkPart`, `inkTyping`, `inkActs`), its words keep their
 // MARKS (`ink`: the text, its seeds and its marks, one cell): the words bar's acts — Pen, Highlight, Strike, Underline,
 // Clear — each ONE undoable step on the cell through `ops.runMenuAction`, an open draft landed first as its own; a word
 // typed inside a highlight, and over one, keeps it; a copy lifts the words with their marks and a paste lays them back;
 // a typing with its marks undone in one step.
-import { defineQuery, Not, Position, PrefabId, Size, Specimen } from "@vibecook/ice";
+import {
+  defineQuery,
+  Not,
+  Position,
+  PrefabId,
+  Size,
+  Specimen,
+  type WidgetType,
+} from "@vibecook/ice";
 import {
   CONTAINABLE,
   DESK_OBJECT,
@@ -28,27 +38,114 @@ import {
   strikeOf,
   underlineOf,
 } from "@vibecook/ice/desk";
-import * as pad from "@vibefield/plugin-comment-pad";
+import { BOARD_TYPE, MINIMAT_TYPE, NOTE_TYPE, PHOTO_TYPE } from "@vibecook/ice/desk/objects";
+import {
+  agentFaceHasHandler,
+  ENGINE_OBJECTS,
+  ESSENTIAL_OBJECTS,
+  ESSENTIAL_PACK,
+  isEngineObject,
+  type ObjectContribution,
+  type ObjectIntent,
+  type ObjectIntentAnswer,
+  type PluginManifestV1,
+  type PluginRecord,
+} from "@vibefield/contracts";
+import * as browserPane from "@vibefield/plugin-browser-pane";
+import * as pad from "@vibefield/plugin-essential";
+import { engineObject, isEngineBinding } from "@vibefield/plugin-sdk/desk";
 import { describe, expect, it } from "vitest";
-import { buildDevRegistry, buildRegistry, createFieldEngine } from "../src/field-engine";
-import { objectBindingsFrom } from "../src/plugin-host/build-widget";
+import { agentHalfOf } from "../src/field/desk/agent/agent-half";
+import { createDeskApplier } from "../src/field/desk/agent/applier";
+import { capabilityTypes } from "../src/field/desk/desk-capabilities";
+import type { MountedDesk } from "../src/field/desk/desk-door";
+import { ENGINE_OBJECT_NAMES, objectWords } from "../src/field/desk/desk-object-words";
+import { FIELD_DESK_OBJECTS } from "../src/field/desk/desk-objects";
+import { packOfHung } from "../src/field/desk/pack-groups";
+import {
+  buildDevRegistry,
+  buildRegistry,
+  createFieldEngine,
+  loadDevBundledPlugins,
+} from "../src/field-engine";
+import { type RendererLogger, setRendererLogger } from "../src/logging";
+import {
+  engineObjectType,
+  objectBindingsFrom,
+  typeDefinition,
+} from "../src/plugin-host/build-widget";
 
-const { COMMENT_PAD_PART, COMMENT_PAD_TYPE, commentPadManifest } = pad;
-const rows = commentPadManifest.contributes?.objects ?? [];
+const { COMMENT_PAD_PART, COMMENT_PAD_TYPE, essentialManifest } = pad;
+const rows = essentialManifest.contributes?.objects ?? [];
+const bindings = () => objectBindingsFrom(pad, rows);
 
-/** The registry a dev run builds with the pad's plugin ON: the host's own reading of its module. */
+/** The registry a dev run builds with the pack: the host's own reading of its module, as the dev fallback reads it. */
 const withPad = () =>
   buildRegistry({
     generation: -1,
     staged: [],
     bundled: [
+      { manifest: essentialManifest, mod: pad.essentialRenderer, objectBindings: bindings() },
+    ],
+  });
+
+/** The pack as fieldd publishes it: its record (the renderer's registration authority), staged with the module's halves. */
+const stagedPack = () =>
+  buildRegistry({
+    generation: 1,
+    staged: [
       {
-        manifest: commentPadManifest,
-        mod: pad.commentPadRenderer,
-        objectBindings: objectBindingsFrom(pad, rows),
+        record: {
+          id: essentialManifest.id,
+          title: essentialManifest.title,
+          version: essentialManifest.version,
+          enabled: true,
+          contributions: { objects: rows, behaviors: [] },
+        } as unknown as PluginRecord,
+        module: { pluginId: essentialManifest.id } as never,
+        activation: { state: "active", behaviors: new Map() },
+        objectBindings: bindings(),
+      },
+    ],
+    bundled: [],
+  });
+
+/** A desk with NO Essential record: only the browser pane's plugin was read. */
+const withoutPack = () =>
+  buildRegistry({
+    generation: -1,
+    staged: [],
+    bundled: [
+      {
+        manifest: browserPane.browserPaneManifest,
+        mod: browserPane.browserPaneRenderer,
+        objectBindings: objectBindingsFrom(
+          browserPane,
+          browserPane.browserPaneManifest.contributes?.objects ?? [],
+        ),
       },
     ],
   });
+
+const QUIET: RendererLogger = {
+  child: () => QUIET,
+  trace() {},
+  debug() {},
+  info() {},
+  warn() {},
+  error() {},
+  fatal() {},
+  isLevelEnabled: () => false,
+};
+
+/** ICE's own object for an engine type, as every desk registers it. */
+const engineOf = (type: string): WidgetType => {
+  const object = FIELD_DESK_OBJECTS.find((candidate) => candidate.type === type);
+  if (object === undefined) throw new Error(`the desk registers no ${type}`);
+  return object;
+};
+
+const engineRows = (): ObjectContribution[] => rows.filter((row) => isEngineObject(row.type));
 
 const objectsQ = defineQuery([Position, Size, PrefabId, Not(Specimen)]);
 
@@ -217,6 +314,269 @@ function propsOf(p: ReturnType<typeof padDesk>, e: never): Record<string, unknow
     Object.assign(out, (p.ce.world.get(e, g.component) as object | undefined) ?? {});
   return out;
 }
+
+let serial = 0;
+/** An agent's intent, as fieldd hands it to the window. */
+const intent = (rest: Record<string, unknown>): ObjectIntent => {
+  serial += 1;
+  return {
+    intent: `pack${serial}`,
+    run: "run-1",
+    handle: "claude·2",
+    expiresAt: Number.MAX_SAFE_INTEGER,
+    ...rest,
+  } as ObjectIntent;
+};
+
+describe("the pack's five objects, through the dev fallback and through a staged record (MK-S1)", () => {
+  it("are the image, the note, the comment pad, the whiteboard and the mini mat, each under the type it was stored as before the pack", () => {
+    expect(essentialManifest.id).toBe(ESSENTIAL_PACK);
+    expect(rows.map((row) => row.type)).toEqual([
+      PHOTO_TYPE,
+      NOTE_TYPE,
+      COMMENT_PAD_TYPE,
+      BOARD_TYPE,
+      MINIMAT_TYPE,
+    ]);
+    expect(rows.map((row) => row.type).sort()).toEqual([...ESSENTIAL_OBJECTS].sort());
+  });
+
+  it("the dev fallback loads the pack, every row bound: the engine's four by their halves, the pad by its kind", async () => {
+    const essential = (await loadDevBundledPlugins()).find(
+      (plugin) => plugin.manifest.id === ESSENTIAL_PACK,
+    );
+    for (const type of ENGINE_OBJECTS)
+      expect(isEngineBinding(essential?.objectBindings?.get(type)), type).toBe(true);
+    expect(essential?.objectBindings?.get(COMMENT_PAD_TYPE)).toBe(pad.commentPad);
+  });
+
+  it.each([
+    ["the dev fallback", () => buildDevRegistry()],
+    ["a staged record", async () => stagedPack()],
+  ] as const)(
+    "%s registers all five under the pack, the engine's four as ICE's own objects",
+    async (_how, make) => {
+      const registry = await make();
+      for (const row of rows) expect(registry.ownerOf(row.type), row.type).toBe(ESSENTIAL_PACK);
+      const widgets = registry.plugin(ESSENTIAL_PACK)?.widgets;
+      // no type made for them: the very objects the engine registered
+      for (const type of ENGINE_OBJECTS) expect(widgets?.get(type), type).toBe(engineOf(type));
+      // WO mend B2 (2026-11-28): the pad's kind scoped to its own objects, made over the plugin's kind as its prototype
+      expect(Object.getPrototypeOf(objectKindOf(widgets?.get(COMMENT_PAD_TYPE)))).toBe(
+        pad.commentPad.kind,
+      );
+    },
+  );
+
+  it("lays each engine object's half beside its type: the window reads it as it reads a plugin's kind", () => {
+    stagedPack();
+    for (const row of engineRows()) {
+      const definition = typeDefinition(row.type);
+      expect(definition, row.type).toMatchObject({
+        face: "kind",
+        schemaVersion: engineOf(row.type).version,
+        agent: row.agent,
+      });
+      expect(isEngineBinding(definition?.binding), row.type).toBe(true);
+      expect(agentHalfOf(row.type), row.type).toBe(definition?.binding?.agent);
+    }
+  });
+
+  it("lists an engine's type with the engine ONCE (ICE refuses a type listed twice), and its pack marker once", () => {
+    const registry = withPad();
+    const ce = createFieldEngine(registry);
+    for (const type of ENGINE_OBJECTS) expect(ce.catalog.widget(type), type).toBe(engineOf(type));
+    const types = capabilityTypes(registry, null);
+    expect(types).toHaveLength(new Set(types).size);
+    expect(types).toEqual(expect.arrayContaining([...ESSENTIAL_OBJECTS]));
+    ce.dispose();
+  });
+});
+
+describe("the engine's rows are pinned to ICE's own objects (MK-S1)", () => {
+  it("name ICE's own types, in contracts' order", () => {
+    expect([...ENGINE_OBJECTS]).toEqual([PHOTO_TYPE, NOTE_TYPE, BOARD_TYPE, MINIMAT_TYPE]);
+    expect([pad.IMAGE_TYPE, pad.NOTE_TYPE, pad.WHITEBOARD_TYPE, pad.MINI_MAT_TYPE]).toEqual([
+      ...ENGINE_OBJECTS,
+    ]);
+  });
+
+  it.each(ENGINE_OBJECTS.map((type) => [type] as const))(
+    "%s: its row says the engine's version and size, and declares nothing the engine declares",
+    (type) => {
+      const row = rows.find((candidate) => candidate.type === type);
+      const object = engineOf(type);
+      expect(row?.schemaVersion).toBe(object.version);
+      expect(row?.size).toEqual(object.defaultSize);
+      expect(row?.props).toEqual({});
+      expect(row?.tray).toBeUndefined();
+    },
+  );
+
+  it.each(ENGINE_OBJECTS.map((type) => [type] as const))(
+    "%s: its handlers and its declaration agree, both ways",
+    (type) => {
+      const row = rows.find((candidate) => candidate.type === type);
+      const binding = bindings().get(type);
+      if (row?.agent === undefined || !isEngineBinding(binding))
+        throw new Error(`${type}: no agent row or no engine half`);
+      const half = binding.agent;
+      const tools = row.agent.tools;
+      expect(Object.keys(half.read ?? {}).sort()).toEqual(
+        tools
+          .filter((tool) => tool.readOnly)
+          .map((tool) => tool.name)
+          .sort(),
+      );
+      expect(Object.keys(half.act ?? {}).sort()).toEqual(
+        tools
+          .filter((tool) => !tool.readOnly)
+          .map((tool) => tool.name)
+          .sort(),
+      );
+      expect(Object.keys(half.faces ?? {}).sort()).toEqual(
+        row.agent.faces
+          .filter(agentFaceHasHandler)
+          .map((face) => face.id)
+          .sort(),
+      );
+    },
+  );
+
+  it("refuses, by name, a binding that is a kind or that binds another engine object", () => {
+    const note = rows.find((row) => row.type === NOTE_TYPE);
+    if (note === undefined) throw new Error("no note row");
+    expect(() => engineObjectType(note, pad.commentPad)).toThrow(
+      /is a kind, and the engine draws this object/,
+    );
+    expect(() => engineObjectType(note, engineObject(BOARD_TYPE, { summary: () => ({}) }))).toThrow(
+      /binds the engine's desk\.board/,
+    );
+  });
+
+  it("refuses WHOLE a plugin other than the Essential pack that declares an engine object; the desk still draws the type", () => {
+    setRendererLogger(QUIET); // the refusal is said, as it should be
+    const note = rows.find((row) => row.type === NOTE_TYPE);
+    if (note === undefined) throw new Error("no note row");
+    const { picture: _picture, ...pack } = essentialManifest;
+    const rogue: PluginManifestV1 = {
+      ...pack,
+      id: "example.rogue",
+      title: "Rogue",
+      activation: [],
+      contributes: { objects: [note] },
+    };
+    const registry = buildRegistry({
+      generation: -1,
+      staged: [],
+      bundled: [
+        {
+          manifest: rogue,
+          mod: pad.essentialRenderer,
+          objectBindings: new Map([[NOTE_TYPE, pad.note]]),
+        },
+      ],
+    });
+    expect(registry.plugin(rogue.id)).toBeUndefined();
+    expect(registry.ownerOf(NOTE_TYPE)).toBeUndefined();
+    const ce = createFieldEngine(registry);
+    expect(ce.catalog.widget(NOTE_TYPE)).toBe(engineOf(NOTE_TYPE));
+    ce.dispose();
+  });
+});
+
+describe("a desk with NO Essential record (fieldd away, the pack not read)", () => {
+  it("still registers the engine's four, so a board's notes draw, each called by its own name", () => {
+    const registry = withoutPack();
+    expect(registry.plugin(ESSENTIAL_PACK)).toBeUndefined();
+    const ce = createFieldEngine(registry);
+    for (const type of ENGINE_OBJECTS) {
+      expect(ce.catalog.widget(type), type).toBe(engineOf(type));
+      expect(objectKindOf(ce.catalog.widget(type)), type).toBeDefined();
+      const words = objectWords(type, { snapshot: null, off: new Set(), faults: [], kinded: true });
+      expect(words.label).toBe(ENGINE_OBJECT_NAMES[type]);
+    }
+    ce.docs.create();
+    ce.ops.spawnWidget(NOTE_TYPE, {
+      x: 0,
+      y: 0,
+      w: 200,
+      h: 200,
+      props: { text: "kept" },
+      undoable: false,
+    });
+    ce.world.sync();
+    const notes: string[] = [];
+    ce.world.query(objectsQ).each((batch) => {
+      for (const row of batch) {
+        const id = ce.world.get(batch.entity(row), PrefabId)?.id;
+        if (id === NOTE_TYPE) notes.push(id);
+      }
+    });
+    expect(notes).toEqual([NOTE_TYPE]);
+    ce.dispose();
+  });
+
+  it("names them as their pack's rows do, and hangs what it hangs of them as the Essential pack's", () => {
+    for (const row of engineRows())
+      expect(ENGINE_OBJECT_NAMES[row.type as keyof typeof ENGINE_OBJECT_NAMES]).toBe(row.title);
+    for (const type of ENGINE_OBJECTS)
+      expect(packOfHung(type, engineOf(type).tray?.category), type).toBe(ESSENTIAL_PACK);
+  });
+});
+
+describe("a note drawn and worked by an agent, through the pack's half alone (MK-S1)", () => {
+  function deskWithPack() {
+    const ce = createFieldEngine(stagedPack());
+    ce.docs.create();
+    ce.step(1);
+    const desk = {
+      engine: ce,
+      handle: {} as never,
+      generation: 1,
+      mount: 0,
+      theme: "light",
+      docId: "doc-1",
+    } as MountedDesk;
+    const applier = createDeskApplier(desk, { onCanvas: () => true, handOn: () => false });
+    const ok = (rest: Record<string, unknown>) => {
+      const answer: ObjectIntentAnswer = applier.apply(intent(rest));
+      if (!answer.ok) throw new Error(`refused: ${answer.fact}: ${answer.text}`);
+      return answer;
+    };
+    return { ce, applier, ok };
+  }
+
+  it("an agent lays a note drawn by the engine's kind, writes it with the pack's tool and reads it back", () => {
+    const { ce, ok } = deskWithPack();
+    const key = (ok({ op: "place", kind: NOTE_TYPE, props: {} }).value as { key: string }).key;
+    expect(objectKindOf(ce.catalog.widget(NOTE_TYPE))).toBeDefined();
+    ok({ op: "act", key, tool: "write_text", doing: "writing", input: { text: "from the pack" } });
+    expect(ok({ op: "read", key, tool: "read_text", input: {} }).value).toEqual({
+      text: "from the pack",
+    });
+    ce.dispose();
+  });
+
+  it("takes whether one is placeable, and where its title is kept, from its pack's row", () => {
+    const { ce, applier, ok } = deskWithPack();
+    const image = applier.apply(intent({ op: "place", kind: PHOTO_TYPE, props: {} }));
+    expect(image).toMatchObject({
+      ok: false,
+      fact: "needs-you",
+      text: "An image is made from a picture. The user has to place it.",
+    });
+    const key = (
+      ok({ op: "place", kind: MINIMAT_TYPE, props: {}, title: "Inbox" }).value as {
+        key: string;
+      }
+    ).key;
+    expect((ok({ op: "open", key }).value as { now: Record<string, unknown> }).now).toMatchObject({
+      name: "Inbox",
+    });
+    ce.dispose();
+  });
+});
 
 describe("the host compiles VibeField's comment pad as ICE compiles a built-in (K-L2)", () => {
   it("reads the export the row names, and the desk finds the kind by its OBJECT", () => {

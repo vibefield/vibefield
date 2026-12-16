@@ -7,14 +7,14 @@ import type { TypingDocs } from "@vibecook/ice/desk";
 import { inkTyping } from "@vibecook/ice/desk/kit";
 import { NOTE_TYPE } from "@vibecook/ice/desk/objects";
 import type { ObjectIntent, ObjectIntentAnswer, PluginManifestV1 } from "@vibefield/contracts";
-import * as pad from "@vibefield/plugin-comment-pad";
+import * as essential from "@vibefield/plugin-essential";
 import { describe, expect, it } from "vitest";
 import { type ApplierDeps, createDeskApplier } from "../src/field/desk/agent/applier";
 import type { MountedDesk } from "../src/field/desk/desk-door";
 import { buildRegistry, createFieldEngine } from "../src/field-engine";
 import { type RendererLogger, setRendererLogger } from "../src/logging";
 
-const { commentPadManifest } = pad;
+const { commentPadRow, essentialManifest } = essential;
 
 let serial = 0;
 const intent = (rest: Record<string, unknown>): ObjectIntent => {
@@ -33,11 +33,11 @@ const intent = (rest: Record<string, unknown>): ObjectIntent => {
  * another cell cannot be made. It binds no kind, so it registers faceless — its cell is all the applier reads. */
 const SHEET = "test.inksheet";
 const sheetManifest = (): PluginManifestV1 => {
-  const pad0 = commentPadManifest.contributes?.objects?.[0];
-  if (pad0 === undefined) throw new Error("no pad row");
-  const { sticker: _, ...row } = pad0;
+  const { sticker: _, ...row } = commentPadRow;
+  // the pack's picture lays the pack's own objects, none of them this sheet
+  const { picture: _picture, ...pack } = essentialManifest;
   return {
-    ...commentPadManifest,
+    ...pack,
     id: SHEET,
     title: "Ink sheet",
     activation: [`onObject:${SHEET}`],
@@ -74,7 +74,7 @@ function mount(withSheet = false, deps: ApplierDeps = {}) {
     ? buildRegistry({
         generation: -1,
         staged: [],
-        bundled: [{ manifest: sheetManifest(), mod: pad.commentPadRenderer }],
+        bundled: [{ manifest: sheetManifest(), mod: essential.essentialRenderer }],
       })
     : buildRegistry();
   const ce = createFieldEngine(registry);
@@ -176,7 +176,7 @@ describe("the ink tools through the applier", () => {
   it("lands an open draft first, so the agent quotes the words the person is writing", () => {
     const { ce, ok } = mount(true, {
       // the pad's agent half, as the host reads it off the pad's binding
-      halves: (type) => (type === SHEET ? pad.commentPad.agent : undefined),
+      halves: (type) => (type === SHEET ? essential.commentPad.agent : undefined),
     });
     const entity = ce.ops.spawnWidget(SHEET, { x: 0, y: 0, w: 220, h: 280, undoable: false });
     ce.world.sync();

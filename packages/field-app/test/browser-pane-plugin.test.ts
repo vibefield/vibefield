@@ -39,10 +39,11 @@ import {
 import * as pane from "@vibefield/plugin-browser-pane";
 import { productPalette } from "@vibefield/plugin-sdk/testing";
 import { describe, expect, it, vi } from "vitest";
+import { packGroup } from "../src/field/desk/pack-groups";
 import { buildDevRegistry, buildRegistry, createFieldEngine } from "../src/field-engine";
 import { objectBindingsFrom } from "../src/plugin-host/build-widget";
 
-const { BROWSER_PANE_CATEGORY, BROWSER_PANE_TYPE, browserPaneManifest } = pane;
+const { BROWSER_PANE_TYPE, browserPaneManifest } = pane;
 const rows = browserPaneManifest.contributes?.objects ?? [];
 
 /** The registry a dev run builds with the pane's plugin ON: the host's own reading of its module. */
@@ -258,11 +259,11 @@ describe("the host compiles VibeField's browser pane as ICE compiles a built-in 
     expect(widget?.minSize).toEqual(pane.PANE_MIN_SIZE);
   });
 
-  it("hangs it on a SHELF under the new `portals` category and lays it on the desk — never into a mini mat (no chip yet)", () => {
+  it("hangs it on a SHELF in its pack's group (MK-S1) and lays it on the desk — never into a mini mat (no chip yet)", () => {
     const widget = withPane().allWidgets().get(BROWSER_PANE_TYPE);
     expect(widget?.tray).toMatchObject({
       label: "Browser",
-      category: BROWSER_PANE_CATEGORY,
+      category: packGroup(browserPaneManifest),
       hang: { accessory: "shelf" },
       local: true,
     });

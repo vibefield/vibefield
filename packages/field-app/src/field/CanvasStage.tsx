@@ -423,19 +423,12 @@ export function CanvasStage({
     // turned on again draws only at the next mount: "reload to draw it"), the registry and the desk's faults now
     const mountedOff = mountedOffRef.current;
     const staged = mountedStagedRef.current;
-    const builtIn = Object.fromEntries(
-      ce.catalog
-        .widgetTypes()
-        .filter((widget) => widget.type.startsWith("desk."))
-        .map((widget) => [widget.type, widget.tray?.label ?? widget.type] as const),
-    );
     const words = (type: string) =>
       objectWords(type, {
         snapshot: getPluginRegistrySnapshot(),
         off: mountedOff,
         faults: (handle.status().faults ?? []).map((fault) => fault.kind),
         kinded: objectKindOf(ce.catalog.widget(type)) !== undefined,
-        builtIn,
         staged,
       });
     const desk: MountedDesk = {

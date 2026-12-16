@@ -9,7 +9,7 @@
 // manifest) stands — a pane or a pad does not, and no document says nothing stands.
 import type { LiveSurfaceSimulatorDeviceRowV1 } from "@vibefield/contracts";
 import * as pane from "@vibefield/plugin-browser-pane";
-import * as pad from "@vibefield/plugin-comment-pad";
+import * as pad from "@vibefield/plugin-essential";
 import * as phone from "@vibefield/plugin-simulator";
 import { describe, expect, it, vi } from "vitest";
 import { buildRegistry, createFieldEngine } from "../src/field-engine";
@@ -302,12 +302,9 @@ describe("PT-S2 — a phone STANDS: an object whose plugin holds the Simulator's
           ),
         },
         {
-          manifest: pad.commentPadManifest,
-          mod: pad.commentPadRenderer,
-          objectBindings: objectBindingsFrom(
-            pad,
-            pad.commentPadManifest.contributes?.objects ?? [],
-          ),
+          manifest: pad.essentialManifest,
+          mod: pad.essentialRenderer,
+          objectBindings: objectBindingsFrom(pad, pad.essentialManifest.contributes?.objects ?? []),
         },
         {
           manifest: phone.simulatorManifest,

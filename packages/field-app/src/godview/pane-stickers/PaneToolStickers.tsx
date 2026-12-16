@@ -1,5 +1,5 @@
 import { type Entity, PrefabId } from "@vibecook/ice";
-import { deskKind, type ObjectPresence } from "@vibefield/contracts";
+import type { ObjectPresence } from "@vibefield/contracts";
 import { useFielddClient } from "@vibefield/fieldd-client/react";
 import {
   type CSSProperties,
@@ -21,6 +21,7 @@ import {
 } from "../../field/desk/desk-door";
 import { propsHere } from "../../field/desk/homes/home-props";
 import { showOnDesk } from "../../field/desk/look-at-object";
+import { typeDefinition } from "../../plugin-host/build-widget";
 import { useDeckAgentFacts } from "../monitor/GodviewAgentsProvider";
 import {
   type PaneStickerItem,
@@ -251,7 +252,9 @@ export function stickerFace(
   const art = found === undefined ? undefined : arts.get(found.kind);
   const kind =
     found === undefined ? "An object" : (desk?.words?.(found.kind) ?? plainWords(found.kind)).title;
-  const nameProp = found === undefined ? undefined : (deskKind(found.kind)?.titleProp ?? art?.name);
+  // the prop that names one: where its row keeps an agent's title (MK-S1, 2026-12-16), else what its sticker names
+  const nameProp =
+    found === undefined ? undefined : (typeDefinition(found.kind)?.agent?.titleProp ?? art?.name);
   const nameValue = nameProp === undefined ? undefined : found?.props[nameProp];
   const name =
     typeof nameValue === "string" && nameValue.trim().length > 0 ? nameValue.trim() : undefined;

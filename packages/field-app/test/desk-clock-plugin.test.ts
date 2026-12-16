@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import { createDeskBlobStore } from "../src/field/desk/desk-blobs";
 import { deskCensus } from "../src/field/desk/desk-door";
 import { SEED_CLOCK, SEED_PAD, SEED_TYPES } from "../src/field/desk/desk-seed";
+import { packGroup } from "../src/field/desk/pack-groups";
 import {
   buildRegistry,
   createFieldEngine,
@@ -50,11 +51,11 @@ describe("the host compiles the example plugin's clock as ICE compiles a built-i
     expect(clock?.defaultSize).toEqual({ w: 150, h: 150 });
   });
 
-  it("hangs it on the pegboard by its entry, lays it on the desk and lets it into a mini mat by what it provides", () => {
+  it("hangs it on the pegboard by its entry, in its pack's group (MK-S1), lays it on the desk and lets it into a mini mat by what it provides", () => {
     const clock = withClock().allWidgets().get(CLOCK_TYPE);
     expect(clock?.tray).toMatchObject({
       label: "Clock",
-      category: "things",
+      category: packGroup(deskClockManifest),
       hang: { accessory: "hook" },
     });
     expect(clock?.provides).toEqual(expect.arrayContaining([CLOCK_TYPE, DESK_OBJECT, CONTAINABLE]));

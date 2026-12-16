@@ -4,9 +4,10 @@
  *
  *   1. the model: a pane's run matched to the at-work feed's rows, its waits from `waiters`, first held first, past
  *      three the first two and a count, the words, its own angle
- *   2. the art: every built-in kind an agent can hold has its own, sound; a plugin's arrives through `plugins.stickers`
- *      (its contracts fixture, parsed here too); the slots painted from the object's props on a parsed copy, drawn
- *      only as an image
+ *   2. the art: the window keeps none of its own (MK-S1, 2026-12-16): every kind's arrives through `plugins.stickers`,
+ *      the Essential pack's as any plugin's (its contracts fixture, parsed here too), each object an agent can hold with
+ *      its own, sound; the slots painted from the object's props on a parsed copy, drawn only as an image; a sticker
+ *      named from where its row keeps an agent's title
  *   3. the view: one button a sticker, its state on it, its words on pointing and on focus, the count, a click that
  *      goes to the desk
  *   4. the door to the desk: Canvas asked for, then the object centred and selected; nothing for a board not mounted
@@ -16,22 +17,28 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { defineQuery, Not, Position, PrefabId, Size, Specimen } from "@vibecook/ice";
+import { MINIMAT_TYPE } from "@vibecook/ice/desk/objects";
 import {
-  DESK_KINDS,
+  ENGINE_OBJECTS,
+  ESSENTIAL_OBJECTS,
+  ESSENTIAL_PACK,
   type ObjectPresence,
   PluginStickersResult,
   stickerArtProblems,
 } from "@vibefield/contracts";
+import * as essential from "@vibefield/plugin-essential";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getPresence, publishPresence } from "../src/field/desk/agent/presence-store";
-import { BUILT_IN_STICKERS } from "../src/field/desk/agent-kinds/stickers";
 import type { MountedDesk } from "../src/field/desk/desk-door";
 import { lookAtObject, showOnDesk } from "../src/field/desk/look-at-object";
+import { buildRegistry, createFieldEngine } from "../src/field-engine";
 import {
   type PaneStickerFace,
   PaneToolStickersView,
+  stickerFace,
 } from "../src/godview/pane-stickers/PaneToolStickers";
 import {
   paneStickerItems,
@@ -42,12 +49,31 @@ import {
 import {
   connectStickerArt,
   resetStickerArtForTests,
+  type StickerArt,
   stickerArtOf,
   stickerArtUrl,
   stickerFills,
 } from "../src/godview/pane-stickers/sticker-art";
+import { objectBindingsFrom } from "../src/plugin-host/build-widget";
 
 const here = dirname(fileURLToPath(import.meta.url));
+
+const OBJECTS = defineQuery([Position, Size, PrefabId, Not(Specimen)]);
+
+/** What fieldd serves of the Essential pack (`plugins.stickers`): each row's declared sticker, its art read from the pack. */
+const essentialStickers = () =>
+  (essential.essentialManifest.contributes?.objects ?? []).flatMap((row) =>
+    row.sticker === undefined
+      ? []
+      : [
+          {
+            plugin: ESSENTIAL_PACK,
+            kind: row.type,
+            svg: readFileSync(join(here, "../../../plugins/essential", row.sticker.art), "utf8"),
+            radius: row.sticker.radius,
+          },
+        ],
+  );
 const RUN = "run-claude";
 
 const row = (
@@ -136,16 +162,22 @@ describe("what a pane's stickers say", () => {
 describe("the art", () => {
   afterEach(() => resetStickerArtForTests());
 
-  it("gives every built-in kind an agent can hold its own sound art", () => {
-    for (const kind of DESK_KINDS.filter((k) => k.agent !== undefined)) {
-      const sticker = BUILT_IN_STICKERS[kind.type];
-      expect(sticker, kind.type).toBeDefined();
-      expect(stickerArtProblems(sticker?.svg ?? ""), kind.type).toEqual([]);
-      expect(stickerArtOf(kind.type)?.width, kind.type).toBeGreaterThan(0);
-    }
+  it("keeps no art of its own (MK-S1): before the door answers, the engine's objects have none either", () => {
+    for (const type of ENGINE_OBJECTS) expect(stickerArtOf(type), type).toBeUndefined();
   });
 
-  it("takes a plugin's art through plugins.stickers, beside the built-ins", async () => {
+  it("takes the Essential pack's art through plugins.stickers as any plugin's: each object an agent can hold, its own and sound", async () => {
+    const stickers = essentialStickers();
+    expect(stickers.map((sticker) => sticker.kind).sort()).toEqual([...ESSENTIAL_OBJECTS].sort());
+    for (const sticker of stickers)
+      expect(stickerArtProblems(sticker.svg), sticker.kind).toEqual([]);
+    connectStickerArt({ request: async () => ({ stickers }) });
+    await vi.waitFor(() => expect(stickerArtOf(MINIMAT_TYPE)).toBeDefined());
+    for (const sticker of stickers)
+      expect(stickerArtOf(sticker.kind)?.width, sticker.kind).toBeGreaterThan(0);
+  });
+
+  it("takes a plugin's art through plugins.stickers", async () => {
     const fixture = JSON.parse(
       readFileSync(join(here, "../../contracts/fixtures/plugins-stickers.valid.json"), "utf8"),
     );
@@ -160,7 +192,6 @@ describe("the art", () => {
       radius: 6,
       name: "url",
     });
-    expect(stickerArtOf("desk.note")).toBeDefined();
   });
 
   it("paints each slot from the object's prop, else its fallback, on the art's root, drawn as an image", async () => {
@@ -178,6 +209,56 @@ describe("the art", () => {
     const svg = decodeURIComponent(url.slice(url.indexOf(",") + 1));
     expect(svg).toMatch(/<svg[^>]*style="--finish:#2b3c5c"/);
     expect(stickerArtUrl(phone, { finish: "deep-blue" })).toBe(url);
+  });
+});
+
+describe("a sticker's face", () => {
+  it("names a mini mat from where its pack's row keeps an agent's title (MK-S1), its sticker naming no prop", () => {
+    const rows = essential.essentialManifest.contributes?.objects ?? [];
+    const ce = createFieldEngine(
+      buildRegistry({
+        generation: -1,
+        staged: [],
+        bundled: [
+          {
+            manifest: essential.essentialManifest,
+            mod: essential.essentialRenderer,
+            objectBindings: objectBindingsFrom(essential, rows),
+          },
+        ],
+      }),
+    );
+    ce.docs.create();
+    ce.ops.spawnWidget(MINIMAT_TYPE, {
+      x: 0,
+      y: 0,
+      w: 640,
+      h: 480,
+      props: { name: "Inbox" },
+      undoable: false,
+    });
+    ce.world.sync();
+    const store = ce.docs.current()?.store;
+    let key: string | undefined;
+    ce.world.query(OBJECTS).each((batch) => {
+      for (const at of batch) {
+        const e = batch.entity(at);
+        if (ce.world.get(e, PrefabId)?.id === MINIMAT_TYPE)
+          key ??= store?.keyOf(e) as string | undefined;
+      }
+    });
+    if (key === undefined) throw new Error("no mat was laid");
+    const desk = { engine: ce, docId: "doc-1" } as MountedDesk;
+    const art: StickerArt = { kind: MINIMAT_TYPE, svg: "", radius: 2, width: 40, height: 30 };
+    const face = stickerFace(
+      { ref: `vf:obj/${key}`, docId: "doc-1", key, state: "open", since: 0 },
+      RUN,
+      desk,
+      new Map([[MINIMAT_TYPE, art]]),
+      [],
+    );
+    expect(face.name).toBe("Inbox");
+    ce.dispose();
   });
 });
 

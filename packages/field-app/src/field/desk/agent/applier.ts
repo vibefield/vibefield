@@ -24,7 +24,6 @@ import {
   BROWSER_PANE_TYPE,
   BROWSER_PROFILE_PROP,
   DeskInverse,
-  deskKind,
   type IntentListValue,
   type IntentOpenValue,
   type IntentPlaceValue,
@@ -52,7 +51,6 @@ import { getActiveView } from "../../../frame/view-state";
 import { getRendererLogger } from "../../../logging";
 import { typeDefinition } from "../../../plugin-host/build-widget";
 import { askAgain } from "../../../reconnect";
-import { agentHalfOf } from "../agent-kinds";
 import { atWorkStore } from "../at-work/at-work-store";
 import { currentDesk, type MountedDesk, plainWords, subscribeDesk } from "../desk-door";
 import { homeOf, whereMadeOfTypes, writeHome } from "../homes/home-cell";
@@ -67,6 +65,7 @@ import {
 import { desktopOf, type HomeRoster, windowRoster } from "../homes/home-roster";
 import { type DeskHomes, homesFor } from "../homes/homes";
 import { type Made, spawnSplit } from "../homes/host-make";
+import { agentHalfOf } from "./agent-half";
 import { publishPresence } from "./presence-store";
 
 // THE WINDOW'S APPLIER (OB-3c; thinking-objects-at-work.md §5.5, CP-D13, OB-L4, OB-L5). fieldd records an intent and this
@@ -172,7 +171,7 @@ export function deskAgentDoorOver(client: DoorClient): DeskAgentDoor {
 }
 
 export interface ApplierDeps {
-  /** a kind's handlers (undefined: the built-ins' and the plugins') */
+  /** a kind's handlers (undefined: each type's pack's, `agentHalfOf`) */
   readonly halves?: (type: string) => AgentHalf | undefined;
   /** the person's hand on an object (undefined: the desk's own answer) */
   readonly handOn?: (e: Entity) => boolean;
@@ -192,7 +191,8 @@ const WORDS = {
   conflict: "That object has changed since. It was left as it is.",
   noTool: (tool: string): string => `This object has no tool called ${tool}.`,
   readOnly: "This board is read-only in this window.",
-  noPrint: "A print is made from a picture. The user has to place it.",
+  // MK-S3 (2026-12-16): a print is called an image
+  noImage: "An image is made from a picture. The user has to place it.",
   holds: "That object holds things the user put there. The user has to remove it.",
   noContainer: "What that object lay in is no longer on the desk, so it was not put back.",
   late: "That request came too late, so nothing was changed.",
@@ -600,8 +600,9 @@ export function createDeskApplier(desk: MountedDesk, deps: ApplierDeps = {}): De
       return refused(intent, "bad-input", `The desk has no kind called ${intent.kind}.`);
     const said = words(intent.kind);
     if (said.state !== null) return refused(intent, "needs-you", WORDS.off(said.label));
-    if (deskKind(intent.kind)?.placeable === false)
-      return refused(intent, "needs-you", WORDS.noPrint);
+    // MK-S1 (2026-12-16): whether an agent may lay one, and where its title is kept, are its row's (the type's agent half)
+    const agentRow = typeDefinition(intent.kind)?.agent;
+    if (agentRow?.placeable === false) return refused(intent, "needs-you", WORDS.noImage);
     // item 581 overturned (2026-11-24): an iOS Simulator an agent places shows a device of its own, never one of the
     // person's. fieldd's desk door holds its binding so; the window refuses one that would still bind the person's
     if (
@@ -612,7 +613,7 @@ export function createDeskApplier(desk: MountedDesk, deps: ApplierDeps = {}): De
     // EY-1 (1f, 2026-11-24): the pages room places a browser pane with the page main made for
     // the run (`made`). This prevents a bare place from adding
     // a pane on the desk that would open in the person's own signed-in profile: its face mints into its run's session only
-    const room = typeDefinition(intent.kind)?.agent?.room;
+    const room = agentRow?.room;
     if (room === "pages" && intent.made === undefined)
       return refused(intent, "no-tool", WORDS.roomPlaces(said.title, room));
     const props: Record<string, unknown> = { ...intent.props };
@@ -625,7 +626,7 @@ export function createDeskApplier(desk: MountedDesk, deps: ApplierDeps = {}): De
       return refused(intent, "bad-input", WORDS.profile);
     }
     if (intent.title !== undefined) {
-      const titleProp = deskKind(intent.kind)?.titleProp;
+      const titleProp = agentRow?.titleProp;
       if (titleProp === undefined) return refused(intent, "bad-input", WORDS.noTitle(said.title));
       if (props[titleProp] !== undefined && props[titleProp] !== intent.title)
         return refused(intent, "bad-input", WORDS.twoTitles(titleProp));

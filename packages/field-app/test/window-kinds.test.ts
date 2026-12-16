@@ -17,7 +17,7 @@
  */
 import type { PluginRecord, PluginRegistrySnapshot } from "@vibefield/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildRegistry } from "../src/field-engine";
+import { buildDevRegistry, buildRegistry } from "../src/field-engine";
 import type { RendererLogger } from "../src/logging";
 import { buildFacelessType, typeDefinition } from "../src/plugin-host/build-widget";
 import type {
@@ -234,6 +234,31 @@ describe("planKinds — what a registry snapshot asks of a window (I25)", () => 
     } as PluginRecord;
     expect(plan(snapshot({ ...panel, enabled: false } as PluginRecord), [panel])).toEqual({
       kind: "none",
+    });
+  });
+});
+
+describe("planKinds — the Essential pack (MK-S1, 2026-12-16)", () => {
+  const ENGINE = ["desk.photo", "desk.note", "desk.board", "desk.minimat"];
+  const essential = (enabled = true) =>
+    record("vibefield.essential", { enabled, types: [...ENGINE, "vibefield.comment-pad"] });
+
+  it("never takes an always-installed pack off the desk: not when its record says it is off, nor when its record is gone", () => {
+    expect(plan(snapshot(essential(false)), [essential()])).toEqual({ kind: "none" });
+    expect(plan(snapshot(), [essential()])).toEqual({ kind: "none" });
+    // and from the dev fallback alike
+    expect(plan(snapshot(essential(false)), [], { bundled: [essential()] })).toEqual({
+      kind: "none",
+    });
+  });
+
+  it("reads an engine's object as no clash: its type is defined in every realm, and its pack is staged the ordinary way", async () => {
+    await buildDevRegistry(); // the pack read once in this realm: the engine's four are defined here
+    for (const type of ENGINE) expect(typeDefinition(type), type).toBeDefined();
+    const engineOnly = record("vibefield.essential", { types: ENGINE });
+    expect(plan(snapshot(engineOnly), [])).toEqual({
+      kind: "generation",
+      stage: ["vibefield.essential"],
     });
   });
 });

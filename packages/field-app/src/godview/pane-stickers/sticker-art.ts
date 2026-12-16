@@ -4,14 +4,14 @@ import {
   stickerViewBox,
 } from "@vibefield/contracts";
 import { useSyncExternalStore } from "react";
-import { BUILT_IN_STICKERS } from "../../field/desk/agent-kinds/stickers";
 import { subscribePluginRegistry } from "../../plugin-host/plugin-registry-store";
 
 /**
- * OB-D16 (2026-11-25) — EVERY KIND'S STICKER ART, HELD FOR THE WINDOW. The built-ins' art is the app's own
- * (`agent-kinds/stickers`); a plugin kind's comes from its bundle through fieldd (`plugins.stickers`), read once and again
- * on every registry change. The art is text, and it is only ever drawn as an IMAGE (`stickerArtUrl`): an image runs no
- * script and loads nothing, so art that reached the window is a picture whatever it holds.
+ * OB-D16 (2026-11-25) — EVERY KIND'S STICKER ART, HELD FOR THE WINDOW. Every kind's comes from its pack's bundle through
+ * fieldd (`plugins.stickers`), read once and again on every registry change; since MK-S1 (2026-12-16) the image's, the
+ * note's, the whiteboard's and the mini mat's too, from the Essential pack, so the window keeps no art of its own. The art is
+ * text, and it is only ever drawn as an IMAGE (`stickerArtUrl`): an image runs no script and loads nothing, so art that
+ * reached the window is a picture whatever it holds.
  */
 export interface StickerArt {
   readonly kind: string;
@@ -43,14 +43,10 @@ function artOf(
   return { kind, svg, radius, width: box.width, height: box.height, paint, name };
 }
 
-const BUILT_INS: ReadonlyMap<string, StickerArt> = new Map(
-  Object.entries(BUILT_IN_STICKERS).flatMap(([kind, sticker]) => {
-    const art = artOf(kind, sticker.svg, sticker.radius);
-    return art === undefined ? [] : [[kind, art] as const];
-  }),
-);
+/** Before the door first answers: no art, and every sticker a blank paper label. */
+const NONE: ReadonlyMap<string, StickerArt> = new Map();
 
-let byKind: ReadonlyMap<string, StickerArt> = BUILT_INS;
+let byKind: ReadonlyMap<string, StickerArt> = NONE;
 let client: StickerDoorClient | null = null;
 let asking: Promise<void> | null = null;
 let again = false;
@@ -65,7 +61,7 @@ async function ask(door: StickerDoorClient): Promise<void> {
   try {
     const answer = PluginStickersResult.safeParse(await door.request("plugins.stickers", {}));
     if (!answer.success) return;
-    const next = new Map(BUILT_INS);
+    const next = new Map<string, StickerArt>();
     for (const row of answer.data.stickers) {
       const art = artOf(row.kind, row.svg, row.radius, row.paint, row.name);
       if (art !== undefined) next.set(row.kind, art);
@@ -168,7 +164,7 @@ export function stickerArtUrl(art: StickerArt, props: Readonly<Record<string, un
 
 /** Tests only: the store as a fresh window has it. */
 export function resetStickerArtForTests(): void {
-  byKind = BUILT_INS;
+  byKind = NONE;
   client = null;
   asking = null;
   again = false;

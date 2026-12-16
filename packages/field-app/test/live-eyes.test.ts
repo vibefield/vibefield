@@ -14,7 +14,7 @@ import {
   Viewport,
 } from "@vibecook/ice";
 import * as pane from "@vibefield/plugin-browser-pane";
-import * as pad from "@vibefield/plugin-comment-pad";
+import * as pad from "@vibefield/plugin-essential";
 import { describe, expect, it } from "vitest";
 import { buildRegistry, createFieldEngine, fieldPackScope } from "../src/field-engine";
 import { objectBindingsFrom } from "../src/plugin-host/build-widget";
@@ -176,12 +176,9 @@ describe("PT-5b — the cap's eyes", () => {
       staged: [],
       bundled: [
         {
-          manifest: pad.commentPadManifest,
-          mod: pad.commentPadRenderer,
-          objectBindings: objectBindingsFrom(
-            pad,
-            pad.commentPadManifest.contributes?.objects ?? [],
-          ),
+          manifest: pad.essentialManifest,
+          mod: pad.essentialRenderer,
+          objectBindings: objectBindingsFrom(pad, pad.essentialManifest.contributes?.objects ?? []),
         },
       ],
     });

@@ -1,15 +1,15 @@
-import { type CardStockName, deskKind, PLAIN_CARD_STOCK } from "@vibefield/contracts";
+import { type CardStockName, PLAIN_CARD_STOCK } from "@vibefield/contracts";
 import { typeDefinition } from "../../plugin-host/build-widget";
 
 // WHAT A KIND'S CARD IS PRINTED ON (CF, 2026-12-16; DESIGN.md §5 "The stock book", §8 "A card"): the one door that asks a
-// kind for its stock. A built-in names its own (`DESK_KINDS`); a plugin's kind names one from the book in its manifest
-// (`contributes.objects[].card`, kept on this realm's definition); a kind that names none, and a type this window has no
-// kind for, is printed on the house's paper. Several objects at once lie on the mat's stock. The selection bar's paper
+// kind for its stock. Its pack's manifest names it (`contributes.objects[].card`, kept on this realm's definition): the
+// Essential pack's for an object the engine draws, as any pack's for its own; a kind that names none, and a type no pack
+// read here declares, is printed on the house's paper. Several objects at once lie on the mat's stock. The selection bar's paper
 // card and the card the desk deals both read it here.
 
 /** The stock `type`'s card is printed on. */
 export function kindStock(type: string): CardStockName {
-  return deskKind(type)?.card.stock ?? typeDefinition(type)?.card?.stock ?? PLAIN_CARD_STOCK;
+  return typeDefinition(type)?.card?.stock ?? PLAIN_CARD_STOCK;
 }
 
 /** The stock a card of a selection is printed on: one object's kind's, several on the mat's, none on the house's. */

@@ -1,4 +1,9 @@
-import type { PluginRecord, PluginRegistrySnapshot } from "@vibefield/contracts";
+import {
+  isAlwaysInstalled,
+  isEngineObject,
+  type PluginRecord,
+  type PluginRegistrySnapshot,
+} from "@vibefield/contracts";
 import { reaskDelayMs } from "@vibefield/fieldd-client";
 import { getRendererLogger, type RendererLogger } from "../logging";
 import { typeDefinition } from "./build-widget";
@@ -92,7 +97,8 @@ export function planKinds(input: {
     if (rows.length === 0) continue; // no kinds: nothing on the desk moves
     const staged = input.staged.get(record.id);
     const bundled = input.bundled.has(record.id);
-    if (!record.enabled) {
+    // MK-S1 (2026-12-16): a pack that is always installed never goes off the desk, whatever its record says
+    if (!record.enabled && !isAlwaysInstalled(record.id)) {
       // a plugin this realm registered goes OFF the desk; one it never staged has no kind here to take off
       if (staged !== undefined || bundled) for (const type of rows) off.add(type);
       continue;
@@ -101,8 +107,11 @@ export function planKinds(input: {
     if (staged === undefined) {
       // its lane failed: neither staged again at each snapshot nor, over a stub, a renderer replaced
       if (input.laneFailed?.has(record.id) === true) continue;
-      // NEW to this realm — unless a type of it is already defined here (a ghost stub, faceless)
-      const clash = rows.filter((type) => typeDefinition(type) !== undefined);
+      // NEW to this realm — unless a type of it is already defined here (a ghost stub, faceless). An object the engine
+      // draws is no clash (MK-S1): its type is the engine's in every realm, and its pack's half is read at the staging
+      const clash = rows.filter(
+        (type) => !isEngineObject(type) && typeDefinition(type) !== undefined,
+      );
       if (clash.length > 0)
         why.push(`${record.id} enabled: ${clash.join(", ")} already defined in this renderer`);
       else stage.push(record.id);
@@ -118,9 +127,10 @@ export function planKinds(input: {
       );
     }
   }
-  // a staged plugin whose record is gone (uninstalled): its objects wear the missing face
+  // a staged plugin whose record is gone (uninstalled): its objects wear the missing face; never an always-installed pack's
   for (const [id, staged] of input.staged) {
-    if (input.snapshot.plugins.some((record) => record.id === id)) continue;
+    if (isAlwaysInstalled(id) || input.snapshot.plugins.some((record) => record.id === id))
+      continue;
     for (const type of types(staged.record)) off.add(type);
   }
   if (why.length > 0) return { kind: "renderer", why };
@@ -360,7 +370,8 @@ export class WindowKinds {
       const record = snapshot.plugins.find((plugin) => plugin.id === id);
       if (record === undefined || !record.enabled) continue;
       const types = (record.contributions.objects ?? []).map((row) => row.type);
-      if (types.some((type) => typeDefinition(type) !== undefined)) continue;
+      if (types.some((type) => !isEngineObject(type) && typeDefinition(type) !== undefined))
+        continue;
       ids.push(id);
     }
     return ids;

@@ -210,12 +210,18 @@ async function mountStage(refused: boolean = false, kinds?: unknown, seeded = fa
   return ce;
 }
 
-/** The comment pad's record as the window staged it: what names its object while the registry has none (MK-4d). */
-const STAGED_PAD = [
+/** A plugin that can be turned off: the browser pane. Its object's type is its plugin's id. */
+const PANE = "vibefield.browser-pane";
+/** The comment pad, of the Essential pack, which is always installed (MK-S1, 2026-12-16). */
+const PAD = "vibefield.comment-pad";
+
+/** The records as the window staged them: what names their objects while the registry has none (MK-4d). */
+const STAGED = [
+  { record: { id: PANE, contributions: { objects: [{ type: PANE, title: "Browser" }] } } },
   {
     record: {
-      id: "vibefield.comment-pad",
-      contributions: { objects: [{ type: "vibefield.comment-pad", title: "Comment pad" }] },
+      id: "vibefield.essential",
+      contributions: { objects: [{ type: PAD, title: "Comment pad" }] },
     },
   },
 ];
@@ -228,7 +234,7 @@ function fakeKinds(off: readonly string[] = []) {
   return {
     off: () => current,
     /** The plugins the window staged (MK-4d, N23: the bar's words read their titles). */
-    current: () => ({ staged: STAGED_PAD }),
+    current: () => ({ staged: STAGED }),
     version: () => version,
     subscribe: (fn: () => void) => {
       listeners.add(fn);
@@ -601,38 +607,40 @@ describe("the Canvas stage mounts the desk", () => {
   });
 
   it("DK-9: mounts the layer WITHOUT the kinds of a plugin that is off — its objects wear ICE's missing face", async () => {
-    await mountStage(false, fakeKinds(["vibefield.comment-pad"]));
+    await mountStage(false, fakeKinds([PANE]));
     const types = mountedTypes(current());
     expect(types).toContain("desk.note"); // the desk's own, and every kind that is on
-    expect(types).not.toContain("vibefield.comment-pad");
+    expect(types).not.toContain(PANE);
   });
 
   it("DK-9: REMOUNTS when the window's kinds change — a new mount, the layer made with the kinds of what is on", async () => {
     const kinds = fakeKinds();
     await mountStage(false, kinds);
     const first = current();
-    expect(mountedTypes(first)).toContain("vibefield.comment-pad");
-    await act(async () => kinds.move(["vibefield.comment-pad"])); // the pad's plugin turned off
+    expect(mountedTypes(first)).toContain(PANE);
+    await act(async () => kinds.move([PANE])); // the pane's plugin turned off
     expect(layers).toHaveLength(2);
     expect(first.disposed).toBe(true);
     expect(current().opts.name).toBe("vibefield/desk#1");
-    expect(mountedTypes(current())).not.toContain("vibefield.comment-pad");
+    expect(mountedTypes(current())).not.toContain(PANE);
     await act(async () => kinds.move([])); // and on again
     expect(layers).toHaveLength(3);
-    expect(mountedTypes(current())).toContain("vibefield.comment-pad");
+    expect(mountedTypes(current())).toContain(PANE);
   });
 
   it('DK-9: the door says the bar\'s words — a kind that is off: its title and "plugin off"', async () => {
-    await mountStage(false, fakeKinds(["vibefield.comment-pad"]));
+    await mountStage(false, fakeKinds([PANE]));
     const door = (
       globalThis as { __vfDesk?: { words(type: string): { label: string; state: string | null } } }
     ).__vfDesk;
     // MK-4d (N23): with no record to read, its name is the one the window staged its plugin with
-    expect(door?.words("vibefield.comment-pad")).toMatchObject({
+    expect(door?.words(PANE)).toMatchObject({
       state: "plugin off",
-      label: "Comment pad · plugin off",
+      label: "Browser · plugin off",
     });
-    expect(door?.words("desk.note")).toMatchObject({ state: null });
+    // MK-S1: the engine's objects keep their own names with no record to read
+    expect(door?.words("desk.note")).toMatchObject({ state: null, label: "Note" });
+    expect(door?.words("desk.photo")).toMatchObject({ state: null, label: "Image" });
     // and a type nothing here names is "Object", never its type id
     expect(door?.words("vendor.absent.thing")).toMatchObject({
       state: "can't draw here",
@@ -640,9 +648,23 @@ describe("the Canvas stage mounts the desk", () => {
     });
   });
 
+  it('MK-S1: never says "plugin off" of an Essential object — one the mount was made without waits for the next', async () => {
+    await mountStage(false, fakeKinds([PAD]));
+    const door = (
+      globalThis as { __vfDesk?: { words(type: string): { label: string; state: string | null } } }
+    ).__vfDesk;
+    expect(door?.words(PAD)).toMatchObject({
+      state: "reload to draw it",
+      label: "Comment pad · reload to draw it",
+    });
+  });
+
   it("DK-11: says each type the desk draws as missing on the status line ONCE, at the mount's first frame — a remount says nothing again", async () => {
-    const kinds = fakeKinds(["vibefield.comment-pad"]);
-    await mountStage(false, kinds, true);
+    const kinds = fakeKinds([PANE]);
+    const ce = await mountStage(false, kinds, true);
+    // a browser pane on the board, its plugin off
+    ce.ops.spawnWidget(PANE, { x: 900, y: 0, w: 640, h: 400, props: {}, undoable: false });
+    ce.world.sync();
     const presented = async (h: FakeHandle): Promise<void> => {
       h.frames = 1;
       h.device = 1;
@@ -654,16 +676,16 @@ describe("the Canvas stage mounts the desk", () => {
     await presented(current());
     const once = [
       {
-        id: "missing:vibefield.comment-pad:plugin off",
-        text: "Comment pad · plugin off",
+        id: `missing:${PANE}:plugin off`,
+        text: "Browser · plugin off",
       },
     ];
     expect(statusLineSaid()).toEqual(once);
-    expect(getStatusNotice()?.text).toBe("Comment pad · plugin off");
+    expect(getStatusNotice()?.text).toBe("Browser · plugin off");
     await wait(STATUS_STAND_MS + 50); // said, and gone: the line's own dedupe no longer stands in for "once"
     expect(getStatusNotice()).toBeNull();
-    // the window's kinds move again with the pad still off — a new mount: its word is not said a second time
-    await act(async () => kinds.move(["vibefield.comment-pad"]));
+    // the window's kinds move again with the pane still off — a new mount: its word is not said a second time
+    await act(async () => kinds.move([PANE]));
     expect(layers).toHaveLength(2);
     await presented(current());
     expect(statusLineSaid().filter((n) => n.id.startsWith("missing:"))).toEqual(once);

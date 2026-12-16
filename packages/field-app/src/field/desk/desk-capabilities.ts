@@ -1,5 +1,5 @@
 import { type CanvasEngine, gateVerdict, type WidgetType } from "@vibecook/ice";
-import type { PluginRegistrySnapshot } from "@vibefield/contracts";
+import { isAlwaysInstalled, type PluginRegistrySnapshot } from "@vibefield/contracts";
 import type { PluginRegistry } from "@vibefield/plugin-runtime";
 import { getRendererLogger } from "../../logging";
 import {
@@ -31,17 +31,23 @@ const RETRIES = 3;
 
 /** The object types a board should carry the packs of: the desk's kinds, and every registered plugin's object
  * kinds unless its record says it is disabled — no snapshot yet (the daemon away) disables nothing. (DK-8: the
- * widget rows this once skipped — a widget placed nowhere on the desk — retired with `contributes.widgets`.) */
+ * widget rows this once skipped — a widget placed nowhere on the desk — retired with `contributes.widgets`.)
+ * MK-S1 (2026-12-16): each type once, for the Essential pack declares the desk's own four, and a pack that is always
+ * installed is never read as disabled. */
 export function capabilityTypes(
   registry: PluginRegistry<WidgetType>,
   snapshot: PluginRegistrySnapshot | null,
 ): string[] {
-  const types = FIELD_DESK_OBJECTS.map((kind) => kind.type);
+  const types = new Set(FIELD_DESK_OBJECTS.map((kind) => kind.type));
   for (const plugin of registry.all()) {
-    if (snapshot?.plugins.find((record) => record.id === plugin.id)?.enabled === false) continue;
-    for (const object of plugin.objectContributions) types.push(object.type);
+    if (
+      !isAlwaysInstalled(plugin.id) &&
+      snapshot?.plugins.find((record) => record.id === plugin.id)?.enabled === false
+    )
+      continue;
+    for (const object of plugin.objectContributions) types.add(object.type);
   }
-  return types;
+  return [...types];
 }
 
 /** Add the packs the open board lacks (`capabilityTypes`, those this engine compiles). False when nothing was
