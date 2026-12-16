@@ -26,6 +26,7 @@ import {
   removeRunAliasParent,
 } from "../../../scripts/run-alias-parent.mjs";
 import { disposableAPFS } from "./vault-apfs-fixture.mjs";
+import { personsWork, stagePlugin } from "./vault-work-fixture.mjs";
 
 const [bin, addon] = process.argv.slice(2);
 const windows = process.platform === "win32";
@@ -60,7 +61,12 @@ const env = {
   FIELD_LOG_DIR: join(root, "logs"),
   FIELDD_AGENT_SEARCH_PATH: join(root, "home"),
   FIELDD_AGENT_BREW_PREFIXES: "",
+  FIELDD_PLUGIN_ROOTS: join(root, "plugins"),
 };
+/** Every dataset of a vault this smoke makes: each kind once, the person's own app data with them. */
+const kinds = ["app-data", "boards", "flows", "history", "plugins", "publications", "sparks"];
+const shellToken = () => readFileSync(join(profile, ...LAYOUT.SHELL_TOKEN), "utf8").trim();
+const work = personsWork();
 if (windows) {
   const system = process.env.SystemRoot ?? "C:\\Windows";
   Object.assign(env, {
@@ -92,7 +98,7 @@ async function stop(p, ended, port) {
     const client = new FielddClient({
       clientKind: "shell-main",
       url: "ws://127.0.0.1:" + port,
-      token: readFileSync(join(profile, ...LAYOUT.SHELL_TOKEN), "utf8").trim(),
+      token: shellToken(),
     });
     try {
       const answer = await client.request("system.shutdown", {}, { timeoutMs: 15000 });
@@ -157,7 +163,8 @@ function expectPaused(userRoot, state) {
 function location(name) {
   return join(image && name === "moved" ? image.mount : root, name);
 }
-async function boot(name, interrupt = false) {
+/** Run the real programs on the vault, act in them as a window, and stop them; `interrupt` takes the vault away. */
+async function boot(name, act, interrupt = false) {
   const initial = historyBoots();
   const native = spawn(join(bin, executable("field-native")), [], {
     cwd,
@@ -190,6 +197,8 @@ async function boot(name, interrupt = false) {
       while (live(daemon) && !ready() && Date.now() < deadline) await wait(200);
       assert(live(daemon) && live(native) && ready(), "Expected a new fieldd and History writer");
       assert(existsSync(join(location(name), "LOCK")));
+      const said = text.split("\n").find((row) => row.startsWith('{"ready":true,'));
+      await act(JSON.parse(said).port, shellToken());
       if (interrupt) {
         const header = join(location(name), "vault.json");
         const saved = join(root, "withheld-header");
@@ -242,25 +251,22 @@ async function boot(name, interrupt = false) {
   else cli("reconcile-capacity", profile);
   const status = cli("status", profile);
   assert.equal(status.root, location(name));
-  assert.deepEqual(status.datasets.map((x) => x.kind).sort(), [
-    "app-data",
-    "history",
-    "publications",
-  ]);
+  assert.deepEqual(status.datasets.map((x) => x.kind).sort(), kinds);
 }
 try {
   for (const path of [profile, env.HOME, env.TMPDIR, cwd, env.FIELD_LOG_DIR]) mkdirSync(path);
   if (windows) for (const path of [env.APPDATA, env.LOCALAPPDATA]) mkdirSync(path);
   if (!windows) writeFileSync(sentinel, '#!/bin/sh\ntouch "$HOME/launched"\n', { mode: 0o700 });
+  stagePlugin(env.FIELDD_PLUGIN_ROOTS);
   const vault = join(root, "vault"),
     moved = location("moved");
   image?.attach();
   cli("init-indexed", profile, vault, addon);
-  await boot("vault");
+  await boot("vault", work.save);
   assert(cli("plan-move", profile, moved).enoughSpace);
   const { operation } = cli("move", profile, moved);
   assert.equal(cli("plan-retire", profile, operation).source, vault);
-  await boot("moved");
+  await boot("moved", work.find);
 
   // Simulate a missing volume while stopped. This does not model a hot unplug.
   const offline = location("moved") + ".offline";
@@ -272,8 +278,9 @@ try {
     renameSync(offline, moved);
   }
   if (image) cpSync(moved, join(root, "copy"), { recursive: true });
-  await boot("moved", true);
-  await boot("moved");
+  // told it is kept, and then the vault is gone
+  await boot("moved", work.save, true);
+  await boot("moved", work.find);
 
   const key = join(root, "user.key"),
     out = join(root, "vault.vfbackup"),
@@ -283,7 +290,13 @@ try {
   assert.equal(cli("verify", out, key).snapshot, snapshot.snapshot);
   assert.equal(cli("restore", out, key, fresh).private, true);
   expectPaused(join(fresh, "profile"), "vault-private");
-  assert.equal(cli("status", join(fresh, "profile")).datasets.length, 3);
+  const restored = cli("status", join(fresh, "profile"));
+  assert.deepEqual(restored.datasets.map((x) => x.kind).sort(), kinds);
+  assert.deepEqual(work.files(restored), work.files(cli("status", profile)));
+  assert.equal(
+    cli("review-recovery", out, key, fresh, profile).sourceState,
+    "matches-local-content",
+  );
   console.log(
     JSON.stringify({
       boots: 4,
@@ -294,7 +307,8 @@ try {
       missingVolumeRefused: true,
       reconnected: true,
       privateRecovery: true,
-      datasets: 3,
+      datasets: kinds.length,
+      workFoundAfterMoveLossAndRestore: true,
     }),
   );
 } finally {
