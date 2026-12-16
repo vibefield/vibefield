@@ -44,6 +44,8 @@ node apps/plugin-playground/bin/plugin-playground.mjs examples/plugins/desk-cloc
 node apps/plugin-playground/bin/plugin-playground.mjs <plugin> --state <type>:<state>
 node apps/plugin-playground/bin/plugin-playground.mjs <plugin> --still           # draw each state on Dawn
 node apps/plugin-playground/bin/plugin-playground.mjs <plugin> --still --bless   # write its golden, once
+node apps/plugin-playground/bin/plugin-playground.mjs <pack> --picture           # draw a pack's picture files
+node apps/plugin-playground/bin/plugin-playground.mjs <pack> --picture --check   # hold them to a new drawing
 ```
 
 ## The still (`--still`, DK-11)
@@ -105,6 +107,28 @@ production build.
 
 Exit codes are law (P8-D8): **0** every row passed (a note is not a refusal) ·
 **1** at least one refusal · **2** the harness itself failed. Nothing prompts.
+
+## A pack's picture (`--picture`, PK-8)
+
+A pack carries a picture of its objects lying on the desk's mat, by day and by night (DESIGN.md §8 "In packs",
+"The pictures"): `assets/picture/mat-{day,night}.webp`, the mat Plugins shows, and `page-{day,night}.webp`, the wider
+one its page shows, each at two pixels a CSS px. `--picture` draws them on Dawn through ICE's `createStill`, as the
+product's desk draws: the pack's own kinds built as the host builds them and the engine's image, note, whiteboard and
+mini mat, VibeField's palette, its soft light by day and the desk's gentler night (`desk-light.ts`), the desk's text
+raster and baked pen, a blob store for the pictures its images show, and the pack's live faces (`playground/live.ts`).
+It writes the files and prints each one's size; a file over `PACK_PICTURE_BYTES` is refused, not written.
+
+What lies on them is the pack's `playground/picture.ts`, default-exporting `{ mat: { zoom, objects }, page?: { … } }`:
+each object its `type`, its top-left `x`, `y` and size `w`, `h` in world units about the picture's centre (ICE's stage's
+coordinates), its `props`, a board's `strokes`, a container's `inside` (in its own world), and an image's `picture` (a
+file relative to the pack's root; `.b64` its base64 text). On the mat of a pack whose manifest places its objects
+(`picture.places`), each placed object names no place of its own: it lies exactly on the manifest's, so the ring and the
+name Plugins lays over it fit the drawing. A pack of one object places nothing, and its scene says where it lies.
+
+An AUTHORING step, run by hand on a Mac when an object's look changes, as `--still --bless` is: never in CI, never at the
+app's build. `--picture --check` draws again and holds each file to the new drawing: stale when more than 0.5 % of its
+pixels moved by more than 24 in a channel (two hosts' GPUs move far fewer), or at another size; missing when it is not
+there. Exit 1 then; 2 when the host gives no WebGPU device.
 
 ## Authoring states
 
