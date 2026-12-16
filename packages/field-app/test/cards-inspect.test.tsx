@@ -260,6 +260,29 @@ describe("each mark is told by a callout, joined to its pip", () => {
   });
 });
 
+describe("what is told takes a press only while it is seen", () => {
+  it("from the moment it is told until it starts to go: Remove, Done and the callouts alike", () => {
+    // the second press of a double-click on a card in the middle lands where Remove comes to stand
+    const takes = [...INSPECT_CSS.matchAll(/([^{}]+)\{[^{}]*pointer-events: auto;[^{}]*\}/gu)].map(
+      ([, selector = ""]) => selector.replace(/\/\*[\s\S]*?\*\//gu, "").trim(),
+    );
+    expect(takes).toHaveLength(2);
+    for (const selector of takes) {
+      expect(selector).toContain("[data-told]");
+      expect(selector).toContain('[data-phase="up"]');
+    }
+    expect(takes.some((selector) => selector.includes(".vf-card-inspect-foot"))).toBe(true);
+    expect(rule(".vf-card-inspect", INSPECT_CSS)).toContain("pointer-events: none;");
+    const layer = mount();
+    expect(layer.hasAttribute("data-told")).toBe(false);
+    pass(600);
+    expect(layer.hasAttribute("data-told")).toBe(true);
+    show(<CardsView {...props({ held: { ...up(), phase: "home" } })} />);
+    expect(layer.dataset.phase).toBe("home");
+    expect(layer.querySelector(".vf-card-inspect")?.hasAttribute("inert")).toBe(true);
+  });
+});
+
 describe("a mark and its callout light as one", () => {
   it("whichever of them the pointer is on, asked once as it comes and once as it goes", () => {
     const onLight = vi.fn();

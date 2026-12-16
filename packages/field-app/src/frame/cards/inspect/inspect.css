@@ -525,7 +525,8 @@
   transform: translateX(-50%);
 }
 
-.vf-cards-held[data-phase="up"] .vf-card-inspect-foot {
+/* it takes a press only while it is seen: the second of a double-click on a card in the middle lands here */
+.vf-cards-held[data-told][data-phase="up"] .vf-card-inspect-foot {
   pointer-events: auto;
 }
 
