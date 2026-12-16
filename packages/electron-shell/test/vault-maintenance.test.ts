@@ -72,6 +72,7 @@ describe("vault maintenance", () => {
         FIELDD_BIN: file(
           "bin.cjs",
           'if(process.argv[3]==="nospace"){console.error("Vault operation failed [space]");process.exit(1);}' +
+            'if(process.argv[3]==="busy"){console.log(JSON.stringify({file:"sparks/vela/dev.log"}));console.error("Vault operation failed [writing]");process.exit(1);}' +
             'if(process.argv[3]==="odd"){console.error("Vault operation failed [constructor]");process.exit(1);}' +
             'if(process.argv[3]==="other"){console.error("private details");process.exit(1);}' +
             "process.stdout.write(JSON.stringify({args:process.argv.slice(2), token:process.env.VF_VAULT_CONFIRMATION, secret:process.env.SECRET, profile:process.env.VF_VAULT_ACTIVE_PROFILE}))",
@@ -112,6 +113,10 @@ describe("vault maintenance", () => {
         profile: dir,
       });
       await expect(worker(["nospace"])).rejects.toMatchObject({ reason: "space" });
+      await expect(worker(["busy"], token)).rejects.toMatchObject({
+        reason: "operation",
+        says: expect.stringMatching(/^A file kept changing .*\n\nsparks\/vela\/dev\.log$/),
+      });
       await expect(worker(["odd"])).rejects.toMatchObject({
         reason: "verification",
         says: undefined,
@@ -162,12 +167,12 @@ describe("vault maintenance", () => {
     const detail: string = dialogs.confirm.mock.calls[1]?.[1];
     expect(detail).toContain(plan[3]);
     expect(detail).toContain(
-      "In this backup\nYour boards and their pictures, sparks, flow runs, plugin data, History, app records, and published apps and pages. Your settings, terminal settings, agent profiles, MCP servers, skills, spark folders and flow scripts. A key you keep in a file of a skill or a spark folder goes with it.",
+      "In this backup\nYour boards and their pictures, sparks, flow runs, plugin data, History, app records, and published apps and pages. Your settings, terminal settings, agent profiles, MCP servers, skills, spark folders and flow scripts.\nSkills and spark folders go as they are, project settings such as .claude/settings.json included. A key you wrote in one of their files goes too, and one in an MCP server’s command or address can.",
     );
     expect(detail).toContain(
-      "Not in it\nSign-ins, saved keys, plugins you installed and permissions you gave. Your theme and the Godview look. Folders that can be rebuilt, such as node_modules.",
+      "Not in it\nSign-ins, saved keys, plugins you installed and what you allowed them. What you told Claude Code to always allow in a folder. Your theme and the Godview look. Folders that can be rebuilt, such as node_modules.",
     );
-    expect(detail).not.toMatch(/Left out|Carried/);
+    expect(detail).not.toMatch(/Left out|Carried|largest/);
     expect(dialogs.notice.mock.calls[0]?.[1]).not.toContain("Left out");
     expect(run.mock.calls[2]).toEqual([["backup", ...plan.slice(1)], token]);
     expect(result).toEqual({ state: "finished", action: "backup", restarted: false });
@@ -319,6 +324,19 @@ describe("vault maintenance", () => {
       "Carried as they are, because VibeField couldn’t check them: 2 items\n2 flow runs",
     );
   });
+  it("names what fills a backup there is no room for", async () => {
+    const { app, run, scope, dialogs } = rig();
+    const largest = { path: "sparks/robin/vm/disk.img", bytes: 200 * 1024 ** 3 };
+    run.mockResolvedValueOnce({ ...preview, enoughSpace: false, largest });
+    expect(await app.request({ action: "backup" }, scope)).toEqual({
+      state: "failed",
+      reason: "space",
+    });
+    const said = dialogs.notice.mock.calls[0]!;
+    expect(said[0]).toBe("More space is needed");
+    expect(said[1]).toContain("The largest thing in it: sparks/robin/vm/disk.img · 200 GiB");
+    expect(dialogs.notice).toHaveBeenCalledOnce();
+  });
   it.each([
     ["clearing", "Spark history is still being cleared."],
     ["folders", "A folder of the vault’s own is missing."],
@@ -354,7 +372,7 @@ describe("vault maintenance", () => {
       return [...found].map(([, word]) => word!);
     };
     const causes = words("refusal.ts", "export type Cause =", ";");
-    expect(causes).toHaveLength(8);
+    expect(causes).toHaveLength(9);
     for (const word of causes)
       expect(vaultRefusal("Vault operation failed [" + word + "]", "operation").says).toBeDefined();
     const whys = words("carried.ts", "const LEFT_WHY = [", "]");
@@ -368,15 +386,26 @@ describe("vault maintenance", () => {
       expect(await app.request({ action: "backup" }, scope)).toMatchObject({ reason: "space" });
     }
   });
-  it("says first that the services are not back, whatever stopped the work", async () => {
+  it("names the file that would not hold still, and says first that the services are not back", async () => {
     const { app, run, scope, dialogs } = rig();
-    run.mockRejectedValueOnce(vaultRefusal("Vault operation failed [history]", "verification"));
-    scope.resume.mockResolvedValueOnce(false);
+    const refused = () =>
+      vaultRefusal("Vault operation failed [writing]", "operation", "sparks/vela/dev\n.log");
+    run.mockResolvedValueOnce(preview).mockRejectedValueOnce(refused());
     expect(await app.request({ action: "backup" }, scope)).toEqual({
+      state: "failed",
+      reason: "operation",
+    });
+    expect(dialogs.notice.mock.calls[0]?.[1]).toBe(
+      "A file kept changing while the backup was made. Stop the program that writes it, then try again.\n\nsparks/vela/dev\uFFFD.log",
+    );
+    const next = rig();
+    next.run.mockRejectedValueOnce(refused());
+    next.scope.resume.mockResolvedValueOnce(false);
+    expect(await next.app.request({ action: "backup" }, next.scope)).toEqual({
       state: "failed",
       reason: "restart",
     });
-    expect(dialogs.notice.mock.calls[0]?.[1]).toContain("The service did not reconnect.");
+    expect(next.dialogs.notice.mock.calls[0]?.[1]).toContain("The service did not reconnect.");
   });
   it("says what to do with both places when a move stops half way, and of a backup that it changed nothing", async () => {
     const half = rig();

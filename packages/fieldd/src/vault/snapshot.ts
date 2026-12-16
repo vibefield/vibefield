@@ -6,10 +6,12 @@ import { runOfFile } from "../spark-transcript-lines";
 import {
   carried,
   copied,
+  inTrees,
   type Left,
   leave,
   MAX_COPY,
   nothingLeft,
+  permissions,
   profileName,
   RECORDS,
   RESTORED_INTO,
@@ -41,6 +43,8 @@ type FileEntry = {
   size: number;
   digest: string;
   readOnly: boolean;
+  /** The owner may run it: of the profile's folders alone (carried.ts). */
+  executable?: true;
   /** Of a signed store: what did not check out when this was made, so a restore never signs it (holdings.ts). */
   damaged?: true | readonly number[];
 };
@@ -179,6 +183,7 @@ export function validateSnapshot(m: Snapshot) {
         e.size < 0 ||
         (copied(e.name) && e.size > MAX_COPY) ||
         !hash.test(e.digest) ||
+        (e.executable !== undefined && (e.executable !== true || !inTrees(e.name))) ||
         !validDamage(owner, path, e.damaged)
       )
         throw bad();
@@ -199,14 +204,17 @@ export function damageIn(m: Snapshot, dataset: string): Damage {
   return damage;
 }
 
+/** `unsteady`: files of the profile's that changed while an archive was being written, left out of this one. */
 export async function snapshot(
   profile: string,
   vault: Vault,
   owners: Awaited<ReturnType<typeof verifyOwners>>,
+  unsteady: ReadonlySet<string> = new Set(),
 ) {
   const catalog = vault.catalog();
   const entries: Entry[] = [];
-  const payloads: (Stamped | { body: Buffer })[] = [];
+  /** `carried`: one the archive can do without. */
+  const payloads: { name: string; input: Stamped | { body: Buffer }; carried: boolean }[] = [];
   const left = nothingLeft();
   /** Named last: what is the person's own and is not in the backup comes before it. */
   const strays: string[] = [];
@@ -217,6 +225,7 @@ export async function snapshot(
     name: string,
     input: Stamped | { body: Buffer },
     more: Partial<FileEntry> = {},
+    carried = false,
   ) {
     if (entries.length >= limit) throw bad();
     const hash = createHash("sha256");
@@ -234,7 +243,7 @@ export async function snapshot(
       ...more,
       digest: hash.digest("hex"),
     });
-    payloads.push(input);
+    payloads.push({ name, input, carried });
     bytes += size;
   }
   const readOnly = ({ mode }: BigIntStats) => (mode & 0o222n) === 0n;
@@ -337,17 +346,18 @@ export async function snapshot(
   );
   for (const entry of kept) {
     if (entry.kind === "directory") entries.push(entry);
-    else if ("body" in entry) await file(entry.name, { body: entry.body });
+    else if ("body" in entry) await file(entry.name, { body: entry.body }, {}, true);
+    else if (unsteady.has(entry.name)) leave(left, entry.name, "changed");
     else {
       // The person, or a program an agent left running, can still write here.
-      const { name, path, stamp, readOnly: shut } = entry;
+      const { name, path, stamp, ...more } = entry;
       try {
-        await file(name, { path, stamp }, { readOnly: shut });
+        await file(name, { path, stamp }, more, true);
       } catch {
         try {
           const info = await lstat(path, { bigint: true });
           if (!info.isFile()) throw new Error("Snapshot input changed");
-          await file(name, { path, stamp: fingerprint(info) }, { readOnly: readOnly(info) });
+          await file(name, { path, stamp: fingerprint(info) }, permissions(name, info.mode), true);
         } catch (error) {
           leave(left, name, reason(error));
         }
@@ -373,17 +383,40 @@ export async function snapshot(
   validateSnapshot(manifest);
   const body = Buffer.from(JSON.stringify(manifest));
   if (body.length > maxManifest) throw bad();
+  /** What of the profile's changed while it was being written: all of it so far, when one did. */
+  const changed = new Set<string>();
   async function* encode() {
     const header = Buffer.alloc(4);
     header.writeUInt32BE(body.length);
     yield header;
     yield body;
-    for (const input of payloads) {
+    for (const { name, input, carried } of payloads) {
       vault.check();
-      if ("body" in input) yield input.body;
-      else yield* chunks(input);
+      if ("body" in input) {
+        yield input.body;
+        continue;
+      }
+      try {
+        yield* chunks(input);
+      } catch (error) {
+        if (carried && (refusedByDrive(error) || !(await stands(input)))) {
+          changed.add(name);
+          for (const each of payloads)
+            if (each.carried && "path" in each.input && !(await stands(each.input)))
+              changed.add(each.name);
+        }
+        throw error;
+      }
     }
     vault.check();
   }
-  return { manifest, encode };
+  return { manifest, encode, changed };
+}
+
+async function stands({ path, stamp }: Stamped) {
+  try {
+    return fingerprint(await lstat(path, { bigint: true })) === stamp;
+  } catch {
+    return false;
+  }
 }

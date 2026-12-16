@@ -13,6 +13,8 @@ export type Cause =
   | "foreign"
   /** The drive would not give a file of the vault's. */
   | "unreadable"
+  /** A file of the profile's (`file`) changed at every try while it was being written into the archive. */
+  | "writing"
   /** What an older owner's own check refused: History, the apps' records, what is published. */
   | "history"
   | "records"
@@ -22,6 +24,8 @@ export class Refusal extends Error {
   constructor(
     readonly reason: Cause,
     message: string,
+    /** By its name in the profile. The person reads it beside the sentence, as they do what a backup left out. */
+    readonly file?: string,
   ) {
     super(message);
   }

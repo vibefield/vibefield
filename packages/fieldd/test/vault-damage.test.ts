@@ -421,6 +421,9 @@ it("takes a list of damage that is one, and no other", async () => {
     "lines of a journal": (m) => {
       marked(m, `${FLOW}.jsonl`).damaged = [1];
     },
+    "a vault's file that may run": (m) => {
+      marked(m, "current.json").executable = true;
+    },
     "a name no store writes": (m) => {
       marked(m, "kv.json").name += ".mine";
     },
@@ -510,6 +513,6 @@ it("has one fixed word for each refusal, and never a message", async () => {
     ["/Users/me/private: no", "restore", "operation"],
   ] as const)
     expect(reasonOf(new Error(message), action), message).toBe(word);
-  expect(reasonOf(new Refusal("history", "x"), "backup")).toBe("history");
+  expect(reasonOf(new Refusal("writing", "x", "sparks/vela/dev.log"), "backup")).toBe("writing");
   expect(reasonOf(undefined, "backup")).toBe("operation");
 }, 60_000);

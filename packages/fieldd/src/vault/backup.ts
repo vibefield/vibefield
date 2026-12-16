@@ -9,6 +9,7 @@ import { rekeyRestoredMarks } from "./marks";
 import { directory, exists, fingerprint, sha256 } from "./migration-io";
 import { type Companions, verifyOwners } from "./owners";
 import { makePrivateRoot } from "./privacy";
+import { Refusal } from "./refusal";
 import { bindingIdentity, destinationIdentity, fileIdentity, review } from "./review";
 import {
   createRecoveryKey,
@@ -59,6 +60,27 @@ function summary(m: Snapshot, left: Left) {
   };
 }
 
+/** The deepest folder or file that still holds more than half of the largest folder carried from the profile, when that
+ * is a good part of the whole backup: what the person can move away to make room. */
+function largest(m: Snapshot) {
+  const sizes = new Map<string, number>();
+  let most = 0;
+  for (const e of m.entries)
+    if (e.kind === "file")
+      for (let at = e.name; at.startsWith("profile/"); at = dirname(at)) {
+        const size = (sizes.get(at) ?? 0) + e.size;
+        sizes.set(at, size);
+        most = Math.max(most, size);
+      }
+  // Two names that each hold more than half are one inside the other.
+  let found = { path: "", bytes: 0 };
+  for (const [path, bytes] of sizes)
+    if (bytes * 2 > most && path.length > found.path.length) found = { path, bytes };
+  return found.bytes * 4 > m.bytes
+    ? { ...found, path: found.path.slice("profile/".length) }
+    : undefined;
+}
+
 async function inspectBackup(
   profile: string,
   vault: Vault,
@@ -84,7 +106,8 @@ async function inspectBackup(
   const targets = [await destinationIdentity(path), await destinationIdentity(identity)];
   const catalog = vault.catalog();
   const owners = await verifyOwners(profile, vault.root, catalog, tools);
-  const { manifest, encode } = await snapshot(profile, vault, owners);
+  const first = await snapshot(profile, vault, owners);
+  const { manifest } = first;
 
   // A carrier without hard links needs room for both the verified partial
   // and the final ciphertext. Include this in the desktop estimate.
@@ -112,10 +135,10 @@ async function inspectBackup(
       entries: manifest.entries.length,
       left: manifest.left,
       unchecked: owners.unchecked,
+      largest: plan.enoughSpace ? undefined : largest(manifest),
       confirmation,
     },
-    manifest,
-    encode,
+    first,
     catalog,
     owners,
     targets,
@@ -137,6 +160,9 @@ export async function planBackup(
   }
 }
 
+/** How many times an archive is begun while files of the profile's keep changing under it. */
+const TRIES = 4;
+
 export async function backup(
   profile: string,
   vault: Vault,
@@ -146,8 +172,9 @@ export async function backup(
   expected?: string,
 ) {
   const release = vault.pin();
+  let made: { dev: bigint; ino: bigint } | undefined;
   try {
-    const { report, manifest, encode, catalog, owners, targets } = await inspectBackup(
+    const { report, first, catalog, owners, targets } = await inspectBackup(
       profile,
       vault,
       path,
@@ -165,12 +192,38 @@ export async function backup(
         throw new Error("Recovery destination changed");
     }
     await checkTargets();
-    if (expected !== undefined) await createRecoveryKey(identity);
+    if (expected !== undefined) {
+      await createRecoveryKey(identity);
+      made = await lstat(identity, { bigint: true });
+    }
     const keyStamp = JSON.stringify(await fileIdentity(identity));
     const key = await recoveryKey(identity);
     await checkTargets();
     const temp = join(dirname(path), `.partial-${randomUUID()}`);
-    const sealed = await seal(temp, key, encode());
+    /** The archive, begun again without every file of the profile's that changed while it was being written: an agent's
+     * server can go on writing a log in its spark's folder. The vault's own files never may. */
+    async function write() {
+      const unsteady = new Set<string>();
+      let next = first;
+      for (let tries = 1; ; tries++) {
+        const { manifest, encode, changed } = next;
+        try {
+          return { manifest, sealed: await seal(temp, key, encode()) };
+        } catch (error) {
+          const [name] = changed;
+          if (name === undefined) throw error;
+          if (tries === TRIES)
+            throw new Refusal(
+              "writing",
+              "A carried file kept changing",
+              name.slice("profile/".length),
+            );
+          for (const each of changed) unsteady.add(each);
+          next = await snapshot(profile, vault, owners, unsteady);
+        }
+      }
+    }
+    const { manifest, sealed } = await write();
     try {
       const verified = await readSnapshot(temp, identity);
       if (verified.snapshot !== manifest.id) throw new Error("Backup identity changed");
@@ -223,6 +276,11 @@ export async function backup(
       await checkTargets();
       await unlinkOwned(temp, sealed);
     }
+  } catch (error) {
+    // The key was made for an archive that was not: it opens nothing.
+    if (made && !(await exists(path).catch(() => true)))
+      await unlinkOwned(identity, made).catch(() => {});
+    throw error;
   } finally {
     release();
   }
@@ -394,9 +452,10 @@ export async function readSnapshot(
             written.set(e.name, sha256(body));
             if (file) await writeChunk(file, body);
           }
-          // Mille checks read-only status as well as the content digest. Never
-          // transfer source ownership, executable bits or wider permissions.
-          if (e.readOnly) await file?.chmod(0o400);
+          // Mille checks read-only status as well as the content digest. A skill's script and
+          // a repository's own are programs. Never transfer source ownership or wider permissions.
+          const mode = (e.readOnly ? 0o400 : 0o600) | (e.executable ? 0o100 : 0);
+          if (mode !== 0o600) await file?.chmod(mode);
           await file?.sync();
         } finally {
           await file?.close();

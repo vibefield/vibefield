@@ -49,15 +49,24 @@ const causes = new Map([
     "unreadable",
     "The drive didn’t give VibeField one of the vault’s files. Check the drive, then try again.",
   ],
+  [
+    "writing",
+    "A file kept changing while the backup was made. Stop the program that writes it, then try again.",
+  ],
   ["history", "VibeField couldn’t check your History, so it stopped."],
   ["records", "VibeField couldn’t check what your apps saved, so it stopped."],
   ["publications", "VibeField couldn’t check your published apps and pages, so it stopped."],
 ]);
 const outcomes = ["confirmation", "space", "destination", "verification", "operation"] as const;
-/** What the worker's one word says, or `outcome` alone when it is none of the fixed ones. */
-export function vaultRefusal(said: string, outcome: Reason): VaultRefusal {
+/** What the worker's one word says, or `outcome` alone when it is none of the fixed ones. `file`: the person's own, by
+ * its name. */
+export function vaultRefusal(said: string, outcome: Reason, file?: unknown): VaultRefusal {
   const word = /^Vault operation failed \[([a-z]+)\]$/.exec(said.trim())?.[1] ?? "";
-  return new VaultRefusal(outcomes.find((each) => each === word) ?? outcome, causes.get(word));
+  const cause = causes.get(word);
+  return new VaultRefusal(
+    outcomes.find((each) => each === word) ?? outcome,
+    cause && typeof file === "string" ? cause + "\n\n" + shown(file) : cause,
+  );
 }
 
 export class VaultRefusal extends Error {
@@ -203,8 +212,8 @@ function preview(action: VaultAction, report: Report, destination: string, key: 
       );
   } else if (action === "backup") {
     detail.push(
-      "In this backup\nYour boards and their pictures, sparks, flow runs, plugin data, History, app records, and published apps and pages. Your settings, terminal settings, agent profiles, MCP servers, skills, spark folders and flow scripts. A key you keep in a file of a skill or a spark folder goes with it.",
-      "Not in it\nSign-ins, saved keys, plugins you installed and permissions you gave. Your theme and the Godview look. Folders that can be rebuilt, such as node_modules.",
+      "In this backup\nYour boards and their pictures, sparks, flow runs, plugin data, History, app records, and published apps and pages. Your settings, terminal settings, agent profiles, MCP servers, skills, spark folders and flow scripts.\nSkills and spark folders go as they are, project settings such as .claude/settings.json included. A key you wrote in one of their files goes too, and one in an MCP server’s command or address can.",
+      "Not in it\nSign-ins, saved keys, plugins you installed and what you allowed them. What you told Claude Code to always allow in a folder. Your theme and the Godview look. Folders that can be rebuilt, such as node_modules.",
       ...leftOut(report),
       ...asItIs(report),
       "New recovery key\n" + key,
@@ -221,6 +230,13 @@ function preview(action: VaultAction, report: Report, destination: string, key: 
     );
   }
   return detail.join("\n\n");
+}
+/** What takes the most room of what a backup carries from the person's own folders. */
+function fullest(report: Report): string[] {
+  const most = report["largest"] as { path?: unknown; bytes?: unknown } | undefined;
+  return typeof most?.path === "string"
+    ? ["The largest thing in it: " + shown(most.path) + " · " + amount(number(most.bytes))]
+    : [];
 }
 const reasons: Record<Reason, string> = {
   sessions:
@@ -366,7 +382,10 @@ export class VaultMaintenance {
       const detail = preview(action, report, destination, key);
       if (!scope.current()) return { state: "cancelled" };
       if (report["enoughSpace"] === false) {
-        await dialogs.notice("More space is needed", detail + "\n\n" + reasons.space);
+        await dialogs.notice(
+          "More space is needed",
+          [detail, ...fullest(report), reasons.space].join("\n\n"),
+        );
         explainedSpace = true;
         return { state: "failed", reason: "space" };
       }

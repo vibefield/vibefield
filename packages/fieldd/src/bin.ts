@@ -490,10 +490,13 @@ if (role === "vault") {
     .then(({ runVault }) => runVault(process.argv.slice(3), true))
     .then((result) => process.stdout.write(JSON.stringify(result) + "\n"))
     .catch(async (error: unknown) => {
-      // Only a fixed word crosses the boundary. Never echo argv, a path
-      // or a companion's diagnostic into a desktop error.
-      const { reasonOf } = await import("./vault/refusal");
+      // Only a fixed word crosses the boundary as a reason. Never echo argv, a path
+      // or a companion's diagnostic into a desktop error. The one name a refusal can
+      // carry is of the person's own file, and goes where a report's names go.
+      const { Refusal, reasonOf } = await import("./vault/refusal");
       const reason = reasonOf(error, process.argv[3]);
+      if (error instanceof Refusal && error.file !== undefined)
+        process.stdout.write(JSON.stringify({ file: error.file }) + "\n");
       process.stderr.write("Vault operation failed [" + reason + "]\n");
       process.exitCode = 1;
     });

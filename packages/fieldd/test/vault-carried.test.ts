@@ -47,6 +47,17 @@ import { forge } from "./vault-trial";
 // skills, spark folders and flow scripts. Two promises are held here: no credential, key or grant is in an archive or
 // in a restored copy, whoever made the archive; and nothing the profile holds can stop a backup of the vault.
 
+/** A destination with this much room, when a row says so. */
+const drive = vi.hoisted(() => ({ free: undefined as number | undefined }));
+vi.mock("node:fs/promises", async (original) => {
+  const actual = await original<typeof import("node:fs/promises")>();
+  const statfs = async (path: string, options?: object) => {
+    const found = await actual.statfs(path, options as { bigint: true });
+    if (drive.free !== undefined) found.bavail = BigInt(drive.free) / found.bsize;
+    return found;
+  };
+  return { ...actual, statfs };
+});
 /** Runs between the reading of the profile's names and the reading of its files. */
 const between = vi.hoisted(() => ({ run: undefined as (() => void) | undefined }));
 vi.mock("../src/vault/carried", async (original) => {
@@ -67,6 +78,7 @@ const made: string[] = [];
 const open: Vault[] = [];
 const closers: (() => Promise<void>)[] = [];
 beforeEach(() => {
+  drive.free = undefined;
   between.run = undefined;
 });
 afterEach(async () => {
@@ -97,7 +109,6 @@ async function fixture() {
     dest: join(home, "recovered"),
   };
 }
-
 const text = (value: unknown) => (typeof value === "string" ? value : JSON.stringify(value));
 function put(profile: string, name: string, body: unknown, mode = 0o600) {
   const path = join(profile, name);
@@ -272,7 +283,7 @@ const servers = {
 function person(profile: string) {
   put(profile, "fieldd/settings/doc.loro", "");
   writeFileSync(join(profile, ...LAYOUT.SETTINGS_DOC), settings([withheld, kept]));
-  put(profile, "native/config.ghostty", "font-size = 14\n");
+  put(profile, "native/config.ghostty", "font-size = 14\n", 0o755);
   put(profile, "agents/profiles.json", profiles);
   put(profile, "agents/extensions/work.json", servers);
   put(profile, "agents/skills/work/plan/SKILL.md", "---\ndescription: Plans\n---\n");
@@ -281,6 +292,8 @@ function person(profile: string) {
   put(profile, "sparks/robin/CLAUDE.md", "# Robin\n");
   put(profile, "sparks/robin/site/.git/objects/ab/cdef", "unpushed", 0o400);
   put(profile, "sparks/robin/site/.env", "KEY=the person's own file\n");
+  put(profile, "sparks/robin/site/build", "#!/bin/sh\n", 0o555);
+  put(profile, "sparks/robin/site/.claude/settings.json", '{"permissions":{"allow":["Bash(ls)"]}}');
   put(profile, "flows/morning.flow.js", "export const meta = {};\n");
   for (const name of [
     "fieldd/settings/doc.loro.last-good",
@@ -363,11 +376,13 @@ const restoredNames = [
   "sparks/robin/CLAUDE.md",
   "sparks/robin/site",
   "sparks/robin/site/.claude",
+  "sparks/robin/site/.claude/settings.json",
   "sparks/robin/site/.env",
   "sparks/robin/site/.git",
   "sparks/robin/site/.git/objects",
   "sparks/robin/site/.git/objects/ab",
   "sparks/robin/site/.git/objects/ab/cdef",
+  "sparks/robin/site/build",
   "sparks/robin/site/tool",
   "sparks/robin/.claude",
 ].sort();
@@ -535,10 +550,45 @@ it("carries an MCP server without what says its key is held, and names one that 
     ["-H", "X-Api-Key:abc"],
     ["-HCookie: a=b"],
     ["say", "use bearer abc"],
+    // the form Smithery gives, and the same inside a command inside a command
+    ["run", "@smithery-ai/brave-search", "--config", '{"braveApiKey":"abc"}'],
+    ["--config", '{\\"apiKey\\": \\"abc\\"}'],
+    ["--accessToken", "abc"],
+    ["--authToken=abc"],
+    ["--pat", "abc"],
+    ["--env=API_KEY=abc"],
+    ["-c", "export OPENAI_API_KEY=abc; exec notes-mcp"],
+    ["-c", "notes-mcp --token abc"],
+    ["jdbc:postgresql://db.invalid/app?user=me&password=12345"],
+    ["--connection-string", "Server=db;User Id=me;Password=abc;"],
+    ["mcp-remote", "https://mcp.zapier.com/api/mcp/s/N2ZkMzYtZjQ0ZC00MmQyLWE1/mcp"],
   ])
     expect(held(...args), args.join(" ")).toBeUndefined();
-  for (const args of [["--listen", "monkey:8080"], ["-H", "0.0.0.0"], ["http://turnkey:80/mcp"]])
+  for (const args of [
+    ["--listen", "monkey:8080"],
+    ["-H", "0.0.0.0"],
+    ["http://turnkey:80/mcp"],
+    ["-y", "@auth0/auth0-mcp-server", "run"],
+    ["-y", "keycloak-mcp", "--realm", "one"],
+    ["run", "-i", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN", "ghcr.io/github/github-mcp-server"],
+    ["-c", "notes-mcp --listen key:8080"],
+    ["-c", "exec env API_KEY=$NOTES_KEY notes-mcp"],
+    ["mcp-remote", "https://server.smithery.invalid/@upstash/context7-mcp-server/mcp"],
+  ])
     expect(held(...args), args.join(" ")).toBeDefined();
+  const address = (url: string) => {
+    const file = { ...servers, servers: { one: server({ transport: "http", url }) } };
+    return cleanCopy(serversName, Buffer.from(text(file)), none())
+      .toString()
+      .includes(url);
+  };
+  expect(address("https://mcp.zapier.com/api/mcp/s/N2ZkMzYtZjQ0ZC00MmQyLWE1/mcp")).toBe(false);
+  expect(address("https://mcp.pipedream.invalid/3f2a9c1b-7d4e-4c8a-9b1f-0a1b2c3d4e5f/app")).toBe(
+    false,
+  );
+  expect(address("https://mcp.example.invalid/v1/model-context-protocol-2024-11-05/sse")).toBe(
+    true,
+  );
   // nothing is given to an agent, so no key is looked for and none is missed in silence
   expect(await store.launchValues("work", "claude")).toBeUndefined();
   expect(asked).not.toHaveBeenCalled();
@@ -584,13 +634,17 @@ it("restores every kind, and no secret, key or grant, in the archive or on the d
     "agents/skills/work/plan/scripts/run.sh",
     "sparks/robin/CLAUDE.md",
     "sparks/robin/site/.env",
+    "sparks/robin/site/.claude/settings.json",
     "sparks/robin/site/.git/objects/ab/cdef",
     "flows/morning.flow.js",
   ])
     expect(readFileSync(join(user, name)).equals(readFileSync(join(profile, name)))).toBe(true);
   if (posix) {
-    // private, and nothing arrives able to run
-    expect(statSync(join(user, "agents/skills/work/plan/scripts/run.sh")).mode & 0o777).toBe(0o600);
+    // the person's alone, and a program of theirs still runs
+    expect(statSync(join(user, "agents/skills/work/plan/scripts/run.sh")).mode & 0o777).toBe(0o700);
+    expect(statSync(join(user, "sparks/robin/site/build")).mode & 0o777).toBe(0o500);
+    expect(statSync(join(user, "sparks/robin/CLAUDE.md")).mode & 0o777).toBe(0o600);
+    expect(statSync(join(user, "native/config.ghostty")).mode & 0o777).toBe(0o600);
     expect(statSync(join(user, "sparks/robin/site/.git/objects/ab/cdef")).mode & 0o777).toBe(0o400);
     expect(statSync(join(user, "sparks/robin")).mode & 0o777).toBe(0o700);
   }
@@ -857,20 +911,155 @@ it("reads a file again that changed under it, and leaves out one that went away 
   ]);
 });
 
-it("fails cleanly when a carried file changes while the archive is being written", async () => {
-  const { home, profile, vault, key, out } = await fixture();
-  const notes = put(profile, "sparks/robin/notes.md", "before");
+/** Runs `write` each time an archive begins to be written. */
+function whileWriting({ home, vault }: { home: string; vault: Vault }, write: (n: number) => void) {
   const check = vault.check.bind(vault);
+  let began = 0;
+  let writing = false;
   vi.spyOn(vault, "check").mockImplementation(() => {
     check();
-    if (readdirSync(home).some((name) => name.startsWith(".partial-")))
-      appendFileSync(notes, " and after");
+    const now = readdirSync(home).some((name) => name.startsWith(".partial-"));
+    if (now && !writing) write(began++);
+    writing = now;
   });
-  await expect(backup(profile, vault, out, key, {})).rejects.toThrow("Snapshot input changed");
-  expect(readdirSync(home).sort()).toEqual(["user", "user.key", "vault"]);
+  return () => began;
+}
+
+it("begins again without a file that changes while the archive is being written, and names it", async () => {
+  const at = await fixture();
+  const { home, profile, vault, key, out } = at;
+  const log = put(profile, "sparks/robin/dev.log", "started\n");
+  put(profile, "sparks/robin/gone.tmp", "x");
+  put(profile, "sparks/robin/notes.md", "before");
+  // an agent's server goes on writing its log, and takes another file away
+  const began = whileWriting(at, () => {
+    appendFileSync(log, "one more line\n");
+    rmSync(join(profile, "sparks/robin/gone.tmp"), { force: true });
+  });
+  const fresh = join(home, "fresh.key");
+  const plan = await planBackup(profile, vault, out, fresh, {});
+  const { left } = await backup(profile, vault, out, fresh, {}, plan.confirmation);
+  expect(began()).toBe(2);
+  expect(left.items).toEqual([{ path: "sparks/robin/dev.log", why: "changed" }]);
+  const names = named(await manifestOf(out, fresh));
+  expect(names).toContain("profile/sparks/robin/notes.md");
+  expect(names).not.toContain("profile/sparks/robin/dev.log");
   vi.restoreAllMocks();
+  rmSync(out);
   await backup(profile, vault, out, key, {});
-  expect(existsSync(out)).toBe(true);
+  expect(named(await manifestOf(out, key))).toContain("profile/sparks/robin/dev.log");
+});
+
+it("gives up when another file changes at every try, names one, and leaves no key behind", async () => {
+  const at = await fixture();
+  const { home, profile, vault, out } = at;
+  const files = Array.from({ length: 9 }, (_, i) => put(profile, `sparks/robin/${i}`, "x"));
+  const began = whileWriting(at, (n) => appendFileSync(files[n]!, "y"));
+  const fresh = join(home, "fresh.key");
+  const plan = await planBackup(profile, vault, out, fresh, {});
+  await expect(backup(profile, vault, out, fresh, {}, plan.confirmation)).rejects.toMatchObject({
+    reason: "writing",
+    file: "sparks/robin/3",
+  });
+  expect(began()).toBe(4);
+  expect(readdirSync(home).sort()).toEqual(["user", "user.key", "vault"]);
+});
+
+it("stops for a file of the vault's own that changes while the archive is being written", async () => {
+  const at = await fixture();
+  const { home, profile, vault, key, out } = at;
+  const kept = join(vault.dataset("plugins", "local").data, "example.clock", "kv.json");
+  mkdirSync(dirname(kept));
+  writeFileSync(kept, '{"version":1,"entries":{}}\n');
+  const began = whileWriting(at, () => writeFileSync(kept, '{"version":1,"entries":{"a":1}}\n'));
+  await expect(backup(profile, vault, out, key, {})).rejects.toThrow("changed");
+  expect(began()).toBe(1);
+  expect(readdirSync(home).sort()).toEqual(["user", "user.key", "vault"]);
+});
+
+it("is stopped by no name an archive can't hold: a profile called Aux, a plugin of a device's name", async () => {
+  const { profile, vault, key, out, dest } = await fixture();
+  const store = (name: string) => `agents/extensions/${name}.json`;
+  for (const name of ["aux", "con", "work"]) put(profile, store(name), servers);
+  put(profile, "plugins/aux.mixer/config.json", { left: 3 });
+  put(profile, "plugins/com1.port/data.json", "nothing a backup takes");
+  put(profile, "plugins/audio.mixer/config.json", { left: 3 });
+  const { left } = await backup(profile, vault, out, key, {});
+  expect(left.items.filter(({ why }) => why === "name").map(({ path }) => path)).toEqual([
+    store("aux"),
+    store("con"),
+    "plugins/aux.mixer/config.json",
+  ]);
+  await readSnapshot(out, key, dest);
+  expect(readdirSync(join(dest, "profile/plugins"))).toEqual(["audio.mixer"]);
+});
+
+it("names the folder or file that fills a backup the drive has no room for", async () => {
+  const { home, profile, vault, out } = await fixture();
+  const plan = () => planBackup(profile, vault, out, join(home, "fresh.key"), {});
+  put(profile, "sparks/robin/CLAUDE.md", "# Robin\n");
+  put(profile, "sparks/robin/vm/disk.img", Buffer.alloc(2 * 1024 * 1024).toString("latin1"));
+  expect(await plan()).toMatchObject({ enoughSpace: true, largest: undefined });
+  drive.free = 1024 * 1024;
+  expect(await plan()).toMatchObject({
+    enoughSpace: false,
+    largest: { path: "sparks/robin/vm/disk.img", bytes: 2 * 1024 * 1024 },
+  });
+  // many files in one folder are the folder
+  rmSync(join(profile, "sparks/robin/vm"), { recursive: true });
+  for (let i = 0; i < 8; i++) put(profile, `sparks/robin/data/${i}`, "x".repeat(300_000));
+  put(profile, "sparks/zoe/one", "x".repeat(300_000));
+  expect((await plan()).largest).toEqual({ path: "sparks/robin/data", bytes: 2_400_000 });
+  // and what the vault itself needs is nobody's folder
+  const kept = join(vault.dataset("plugins", "local").data, "example.clock", "kv.json");
+  mkdirSync(dirname(kept));
+  writeFileSync(kept, "x".repeat(12_000_000));
+  expect(await plan()).toMatchObject({ enoughSpace: false, largest: undefined });
+});
+
+it("takes no other spelling of the file Claude Code keeps its answers in", async () => {
+  const input = await fixture();
+  const { profile, key, out, dest } = input;
+  const inside = (name: string) => `sparks/robin/.claude/${name}`;
+  for (const name of [
+    "settings.json",
+    "commands/d\u00e9ploiement.md",
+    "\u017fettings.local.json", // a long s
+    "settings.\u200clocal.json",
+    "notes d'\u00e9quipe.md",
+  ])
+    put(profile, inside(name), "{}");
+  put(profile, "sparks/robin/.cl\u200caude/settings.local.json", "{}");
+  put(profile, "sparks/robin/\u017fummary.md", "any name is fine elsewhere");
+  const { left } = await backup(profile, input.vault, out, key, {});
+  expect(left.items.map(({ path, why }) => [path, why]).sort()).toEqual(
+    [
+      [inside("\u017fettings.local.json"), "name"],
+      [inside("settings.\u200clocal.json"), "name"],
+      [inside("notes d'\u00e9quipe.md"), "name"],
+      ["sparks/robin/.cl\u200caude", "name"],
+    ].sort(),
+  );
+  rmSync(out);
+  for (const name of [
+    "profile/sparks/robin/.claude/\u017fettings.local.json",
+    "profile/sparks/robin/.CLAUDE/settings.local.j\u017fon",
+    "profile/sparks/robin/.claude\u200d/settings.local.json",
+    "profile/agents/skills/work/plan/.claude/settings\u00ad.local.json",
+  ])
+    expect(carriedName(name, "file"), JSON.stringify(name)).toBe(false);
+  // an archive of somebody else's making, with such a name in it
+  await expect(
+    forge(
+      input,
+      () => {},
+      (m) => {
+        const brief = m.entries.find(({ name }) => name.endsWith("/settings.json"))!;
+        brief.name = brief.name.replace("settings.json", "\u017fettings.local.json");
+      },
+    ).then(() => readSnapshot(out, key, dest)),
+  ).rejects.toThrow("Invalid or unsupported");
+  expect(existsSync(dest)).toBe(false);
 });
 
 it("makes no backup from a profile whose drive went away", async () => {

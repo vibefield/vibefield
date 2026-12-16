@@ -71,7 +71,9 @@ export function vaultRunner(
             return;
           }
           // Neither argv nor an error (which can contain the full argv) crosses IPC.
-          reject(vaultRefusal(stderr, confirmation ? "operation" : "verification"));
+          reject(
+            vaultRefusal(stderr, confirmation ? "operation" : "verification", answer?.["file"]),
+          );
         },
       );
     });

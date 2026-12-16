@@ -31,8 +31,9 @@ import { registryPath } from "./owners";
 //     so a copy of each is made that holds only what is kept: the settings document, the agent profiles, and each
 //     profile's MCP servers. A restore makes that copy again from what the archive holds and writes only that, so an
 //     archive made by somebody else with the key cannot bring a grant in.
-//  2. NOTHING IN THE PROFILE CAN FAIL A BACKUP. What cannot be carried is left out, counted and named (`Left`). The one
-//     exception is a file that changes after its digest was taken, while the archive is being written (snapshot.ts).
+//  2. NOTHING IN THE PROFILE CAN FAIL A BACKUP. What cannot be carried is left out, counted and named (`Left`), and so is
+//     a file that changes while the archive is being written: the backup starts again without it (backup.ts). Only when
+//     another one has changed at each of a few tries does it stop, and name that file.
 //  3. A link is never followed, with the one exception `sharedSkill` says.
 //  4. None of this is in an owner's digest (owners.ts): a move must not be undone, nor an old copy kept, because a
 //     setting changed.
@@ -55,6 +56,9 @@ const TREES = [
   { name: at(LAYOUT.FLOWS_LIBRARY_DIR), levels: 0 },
 ];
 
+/** Whether a name is in one of those folders, and not the folder itself. */
+export const inTrees = (name: string) => TREES.some((tree) => name.startsWith(`${tree.name}/`));
+
 /** Rebuilt by the tools that made them, at any depth, as a folder with a cache tag is (`rebuilt`), and what a file
  * manager leaves behind. Not named one by one: what a backup never holds is said once, in words. */
 const REBUILT = new Set([
@@ -65,8 +69,24 @@ const REBUILT = new Set([
   "Thumbs.db",
   "desktop.ini",
 ]);
-/** Claude Code's answers of "always allow" in one folder: a grant. An archive that holds one was not made here. */
+/** Claude Code's answers of "always allow" in one folder: a grant. An archive that holds one was not made here. (The
+ * `settings.json` beside it is the project's own and goes with the folder.) */
 const GRANTS = /\/\.claude\/settings\.local\.json$/i;
+/** A drive may open that file by another spelling: macOS takes a long s for an s, and some pass over marks that do not
+ * show. So the folder, and whatever is directly in it, is taken by a plain name or not at all. */
+function disguised(name: string): boolean {
+  const shown = (part = "") =>
+    part
+      .normalize("NFKC")
+      .replace(/\p{Default_Ignorable_Code_Point}/gu, "")
+      .toLowerCase();
+  return name
+    .split("/")
+    .some(
+      (part, i, parts) =>
+        /[^ -~]/.test(part) && (shown(part) === ".claude" || shown(parts[i - 1]) === ".claude"),
+    );
+}
 
 const invalid = () => new Error("Unreadable profile settings");
 
@@ -90,8 +110,8 @@ export function carriedName(name: string, kind: string): boolean {
   if (kind !== "directory" && kind !== "file") return false;
   for (const tree of TREES) {
     if (name === tree.name) return kind === "directory";
-    if (name.startsWith(`${tree.name}/`)) return !GRANTS.test(name);
   }
+  if (inTrees(name)) return !GRANTS.test(name) && !disguised(name);
   const folder = kind === "directory" ? name : dirname(name);
   if (folder.startsWith(`${PLUGINS}/`)) {
     const id = folder.slice(PLUGINS.length + 1);
@@ -291,11 +311,42 @@ function profilesCopy(bytes: Buffer): Buffer {
   });
 }
 
-/** An argument that sends a header (`mcp-remote --header "Authorization: Bearer …"`). `mcpServerDefinition` refuses a
- * header an agent keeps apart, a secret-named flag and a token standing alone, and reads none inside an argument. An
- * address with a port is not one. */
-const HEADER =
-  /^--headers?(?:=|$)|^(?:-H\s*)?[\w-]+:\s|(?:authorization|cookie|key|token|secret)\s*:(?!\/\/|\d+(?:\/|$))|\bbearer\s/i;
+// A DEFINITION THAT MAY HOLD A KEY. `mcpServerDefinition` refuses a header an agent keeps apart, an address with a
+// question in it, a secret-named flag whose words are set apart, and a token standing alone. What it passes and this does
+// not: a header among the arguments, a key named in one word, in JSON, in a connection string or in a command inside a
+// command, and an address that is itself the key. A key in a place of its own, with nothing to say so, passes both.
+
+/** An argument that sends a header (`mcp-remote --header "X-Team: a"`). */
+const HEADER = /^--headers?(?:=|$)|^(?:-H\s*)?[\w-]+:\s/i;
+/** What a key is called, as a word of its own: `apiKey`, `ACCESS_TOKEN` and `--pat`, and neither `monkey` nor
+ * `keycloak`. Asked of text whose capitals were parted (`accessToken` as `access_token`). */
+const KEY_WORD =
+  "(?<![a-z])(?:apikey|key|token|secret|pass|passw(?:or)?d|pwd|passphrase|pat|credential|auth|authorization|cookie)s?";
+const KEPT_KEY = [
+  // key=value, "key": "value". Not a port (`key:8080`), nor a variable's name in place of a value.
+  new RegExp(`${KEY_WORD}["'\\\\]*\\s*(?:=|:(?!//|\\d+(?:/|\\s|$)))\\s*["'\\\\]*[^\\s"'\\\\$]`),
+  // --some-key value
+  new RegExp(`(?:^|[\\s"'])--?(?:[a-z0-9]+[-_.])*${KEY_WORD}\\s+["']?[^\\s"'$-]`),
+  /\bbearer\s+[^\s$]/,
+];
+/** A part of an address's path that nobody would type, letters and digits by turns: Zapier's and Pipedream's addresses
+ * are their own keys. */
+const unguessable = (part: string) =>
+  part.length >= 16 &&
+  part
+    .split(/[^a-z0-9]+/i)
+    .some((piece) => piece.length >= 8 && (piece.match(/\d+|[a-z]+/gi) ?? []).length >= 4);
+function mayHoldKey(words: readonly string[]): boolean {
+  const line = words.join(" ");
+  const parted = line.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
+  return (
+    words.some((word) => HEADER.test(word)) ||
+    KEPT_KEY.some((kept) => kept.test(parted)) ||
+    (line.match(/\bhttps?:\/\/[^\s"'?#]+/gi) ?? []).some((address) =>
+      address.split("/").slice(3).some(unguessable),
+    )
+  );
+}
 
 /** What each server runs or where it is, and the names of what it reads. The lists that say a value is held in the
  * keychain and which agent was given it stay behind: the values do, and a server would be given without its value and
@@ -305,10 +356,8 @@ function serversCopy(bytes: Buffer, name: string, left: Left): Buffer {
   const servers: Record<string, unknown> = {};
   for (const server of Object.keys(keep.servers).sort()) {
     const { definition: from, keptAt } = keep.servers[server]!;
-    const definition =
-      from.transport === "stdio" && from.args.some((arg) => HEADER.test(arg))
-        ? undefined
-        : mcpServerDefinition(from);
+    const words = from.transport === "stdio" ? [from.command, ...from.args] : [from.url];
+    const definition = mayHoldKey(words) ? undefined : mcpServerDefinition(from);
     if (definition) servers[server] = { definition, keptAt };
     else leave(left, `${name}: ${server}`, "server");
   }
@@ -331,7 +380,14 @@ export function cleanCopy(name: string, bytes: Buffer, left: Left): Buffer {
 type CarriedEntry =
   | { kind: "directory"; name: string }
   | { kind: "file"; name: string; body: Buffer }
-  | { kind: "file"; name: string; path: string; stamp: string; readOnly: boolean };
+  | ({ kind: "file"; name: string; path: string; stamp: string } & Permissions);
+type Permissions = { readOnly: boolean; executable?: true };
+/** What of a file's permissions travels: that nobody may write it, and that its owner may run it. A restored file is the
+ * person's alone, so no more. */
+export const permissions = (name: string, mode: bigint): Permissions => ({
+  readOnly: (mode & 0o222n) === 0n,
+  ...(inTrees(name) && (mode & 0o100n) !== 0n ? { executable: true as const } : {}),
+});
 /** How many entries, and how many bytes of the manifest. */
 type Room = { entries: number; bytes: number };
 type Folder = { name: string; path: string; dev: bigint };
@@ -465,7 +521,12 @@ async function gather(from: Folder, to: Part, room: Room): Promise<Folder[]> {
   for (const base of names) {
     const name = `${from.name}/${base}`;
     if (REBUILT.has(base) || GRANTS.test(name)) continue;
-    if (!portable(name) || Buffer.byteLength(name) > LONGEST || taken.has(folded(base))) {
+    if (
+      !portable(name) ||
+      disguised(name) ||
+      Buffer.byteLength(name) > LONGEST ||
+      taken.has(folded(base))
+    ) {
       leave(to.left, name, "name");
       continue;
     }
@@ -484,8 +545,8 @@ async function gather(from: Folder, to: Part, room: Room): Promise<Folder[]> {
     } else if (info.dev !== from.dev) leave(to.left, name, "drive");
     else if (info.isDirectory()) folders.push({ name, path, dev: from.dev });
     else if (info.isFile()) {
-      const readOnly = (info.mode & 0o222n) === 0n;
-      add(to, { kind: "file", name, path, stamp: fingerprint(info), readOnly }, room);
+      const stands = { path, stamp: fingerprint(info), ...permissions(name, info.mode) };
+      add(to, { kind: "file", name, ...stands }, room);
     } else leave(to.left, name, "special");
     taken.add(folded(base));
   }
@@ -559,6 +620,8 @@ export async function carried(
       try {
         const info = await look(path(from));
         if (!info) continue;
+        // An agent profile can be called Aux, and a plugin aux.mixer.
+        if (!portable(name)) return leave(left, name, "name");
         if (!info.isFile() || (info.nlink !== 1n && !copied(name))) {
           why = info.isFile() || info.isSymbolicLink() ? "link" : "special";
           continue;
