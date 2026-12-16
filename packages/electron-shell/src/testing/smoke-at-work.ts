@@ -13,9 +13,10 @@
 //           within its bound; then a row's change is drawn in the desk's own frame within two frames: the pass's
 //           draws grow, the pass's form, its object on screen. By night an acting row's light lies on the bare mat
 //           past its stroke's widest wobble: the window's own capture there is brighter than with the board cleared;
-//   REST  — the M5 row, with the wind stilled: an open mark settled, then 3 s looked at every 50 ms — the desk asleep
-//           at every look, its steps, the steps its timer started, its submits, the pass's draws and the layer's
-//           frames grown by 0; then a reading row is drawn in the desk's frames at the INK's pace (GP-8): once its turn
+//   REST  — the M5 row, with the wind stilled: an open mark settled and the desk's kept copy let go (ICE 0.26.0, I63-d:
+//           a wake of the desk's own timer, once, 5 s after the last frame that used it, drawing nothing), then 3 s
+//           looked at every 50 ms — the desk asleep at every look, its steps, the steps its timer started, its submits,
+//           the pass's draws and the layer's frames grown by 0; then a reading row is drawn in the desk's frames at the INK's pace (GP-8): once its turn
 //           has settled its draws grow, and the pass's draws and the desk's submits stay at about 30 a second (one a
 //           29.17 ms at most, and a slack; the desk's steps are the engine's own and are printed, not judged). Every
 //           delta is printed, and a red names its counter;
@@ -53,6 +54,8 @@ export const AT_WORK_SMOKE = {
   readyMs: 5_000,
   /** M5: the mark's settle, then the window, read every `lookMs` */
   settleMs: 2_000,
+  /** ICE lets the desk's kept copy go 5 s after its last use (`LAYER_IDLE_MS`), on a timer: waited for, this long at most */
+  keptMs: 10_000,
   restMs: 3_000,
   lookMs: 50,
   /** a reading row's window after REST, taken once its turn has settled: the ink at work is drawn at its own pace
@@ -518,6 +521,15 @@ export async function atWorkRows(d: AtWorkRowsDriver): Promise<string[]> {
     }
     return false;
   };
+  /** the desk holds no kept copy: nothing is left for its timer to let go (read in the page: `Infinity` is no JSON) */
+  const keptLetGo = async (boundMs: number): Promise<boolean> => {
+    const deadline = Date.now() + boundMs;
+    while (Date.now() < deadline) {
+      if (await js<boolean>("globalThis.__vfDesk.rest().due.kept === Infinity")) return true;
+      await sleep(AT_WORK_SMOKE.lookMs);
+    }
+    return false;
+  };
   /** the page's capture at a point, its three channels summed, averaged over the pixels there */
   const captured = async (x: number, y: number): Promise<number | null> => {
     const image = await win.webContents.capturePage({
@@ -615,6 +627,8 @@ export async function atWorkRows(d: AtWorkRowsDriver): Promise<string[]> {
     await fixture(null);
     await mark([rowOf(run, "open", next())]);
     await sleep(AT_WORK_SMOKE.settleMs);
+    if (!(await keptLetGo(AT_WORK_SMOKE.keptMs)))
+      row("REST", ["the desk never let its kept copy go after the open mark"]);
     if (!(await asleep(10_000))) row("REST", ["the desk never fell asleep after the open mark"]);
     const looks: RestLook[] = [];
     const t0 = Date.now();
