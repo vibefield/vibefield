@@ -1243,10 +1243,10 @@ function runSelfTest() {
       body: 'import { listRunProcesses } from "../../packages/electron-shell/src/testing/smoke-census.mjs";\n',
     },
     { id: "R9", file: "packages/field-app/src/uses-ws.ts", body: 'import WebSocket from "ws";\n' },
-    // R10 covers BOTH plugin roots (plugins/ and examples/plugins/).
+    // R10 covers BOTH plugin roots (plugins/ and examples/plugins/), and a pack's object folders at their depth.
     {
       id: "R10",
-      file: "plugins/comment-pad/src/uses-runtime.ts",
+      file: "plugins/essential/src/note/uses-runtime.ts",
       body: 'import { PluginRegistry } from "@vibefield/plugin-runtime";\n',
     },
     {
@@ -1289,7 +1289,7 @@ function runSelfTest() {
     },
     {
       id: "R15",
-      file: "plugins/comment-pad/src/raw-console.ts",
+      file: "plugins/essential/src/comment-pad/raw-console.ts",
       body: 'console.info("plugin-origin");\n',
     },
     {
@@ -1821,17 +1821,17 @@ function runSelfTest() {
     },
     // R10 allows the SDK, contracts types, and react under plugins/.
     {
-      file: "plugins/comment-pad/src/clean-sdk.ts",
+      file: "plugins/essential/src/note/clean-sdk.ts",
       body: 'import { defineRendererPlugin } from "@vibefield/plugin-sdk";\nimport type { Scope } from "@vibefield/contracts";\nimport React from "react";\nexport const ok = 1;\n',
     },
     // R10 exempts authoring-time subtrees: emit scripts and tests are Node-side
     // by design, never part of the renderer artifact graph (§11.3 scope).
     {
-      file: "plugins/comment-pad/scripts/emit-something.ts",
+      file: "plugins/essential/scripts/emit-something.ts",
       body: 'import { writeFileSync } from "node:fs";\nexport const emit = () => writeFileSync;\n',
     },
     {
-      file: "plugins/comment-pad/test/uses-node.test.ts",
+      file: "plugins/essential/test/note/uses-node.test.ts",
       body: 'import { readFileSync } from "node:fs";\nimport { PluginRegistry } from "@vibefield/plugin-runtime";\nexport const t = readFileSync;\n',
     },
     // LOG walls: sanctioned first-party console adapters, contained Pino, valid
@@ -1845,7 +1845,7 @@ function runSelfTest() {
       body: 'console.log("CANVAS_READY");\n',
     },
     {
-      file: "plugins/comment-pad/scripts/emit-manifest.ts",
+      file: "plugins/essential/scripts/emit-manifest.ts",
       body: 'console.log("generated manifest");\n',
     },
     {
