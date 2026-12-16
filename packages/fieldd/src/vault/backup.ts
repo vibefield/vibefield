@@ -3,9 +3,10 @@ import { constants } from "node:fs";
 import { copyFile, link, lstat, mkdir, open, rename, statfs, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { storageFor } from "./adapters";
+import { carriedName, cleanCopy, copied, type Left, RESTORED_INTO } from "./carried";
 import { makeOwnerFolders } from "./homes";
 import { rekeyRestoredMarks } from "./marks";
-import { directory, exists, fingerprint } from "./migration-io";
+import { directory, exists, fingerprint, sha256 } from "./migration-io";
 import { type Companions, verifyOwners } from "./owners";
 import { makePrivateRoot } from "./privacy";
 import { bindingIdentity, destinationIdentity, fileIdentity, review } from "./review";
@@ -45,7 +46,7 @@ async function room(dir: string, bytes: number) {
   if (!(await capacity(dir, bytes)).enoughSpace)
     throw new Error("Insufficient available space for recovery operation");
 }
-function summary(m: Snapshot) {
+function summary(m: Snapshot, left: Left) {
   return {
     snapshot: m.id,
     createdAt: m.createdAt,
@@ -53,6 +54,7 @@ function summary(m: Snapshot) {
     bytes: m.bytes,
     entries: m.entries.length,
     datasets: m.catalog.datasets.map((d) => d.kind),
+    left,
   };
 }
 
@@ -95,14 +97,21 @@ async function inspectBackup(
       bindingIdentity(vault),
       targets,
       manifest.owners,
-      manifest.entries,
-      plan.requiredBytes,
+      // What the profile carries can change while the question is open: an editor saves a note in a spark's folder.
+      // The answer still holds. The vault itself is what it was.
+      manifest.entries.filter((e) => !carriedName(e.name, e.kind)),
       plan.enoughSpace,
     ],
     expected,
   );
   return {
-    report: { ...plan, bytes: manifest.bytes, entries: manifest.entries.length, confirmation },
+    report: {
+      ...plan,
+      bytes: manifest.bytes,
+      entries: manifest.entries.length,
+      left: manifest.left,
+      confirmation,
+    },
     manifest,
     encode,
     catalog,
@@ -281,9 +290,7 @@ async function prepare(dest: string, m: Snapshot) {
     await create(path);
     dirs.push(path);
   }
-  await add(join(profile, "registries"));
-  await add(join(profile, "index"));
-  await add(join(profile, "fieldd"));
+  for (const name of RESTORED_INTO.slice(1)) await add(join(dest, name));
   await makePrivateRoot(root);
   dirs.push(root);
   await record(join(root, "vault.json"), { version: 1, id: m.catalog.id, recovery: m.id });
@@ -312,7 +319,7 @@ export async function readSnapshot(
   dest?: string,
   tools: Companions = {},
   preview?: { destination: string; confirmation?: string },
-  authenticated?: (manifest: Snapshot) => void,
+  authenticated?: (manifest: Snapshot, written: ReadonlyMap<string, string>) => void,
 ) {
   absolute(path);
   absolute(identity);
@@ -349,6 +356,12 @@ export async function readSnapshot(
     }
     if (dest && preview) await checkPreview();
     const state = dest ? await prepare(dest, m) : undefined;
+    // The copies carried.ts makes are made again from what the archive holds, and only that is written. A grant in an
+    // archive somebody else built with the key never reaches the disk. Asking for the same bytes instead would refuse
+    // it too, and with it every honest backup older than a change to a rule, or to how Loro writes a document.
+    // `written`: the digest of each copy as it was made here.
+    const written = new Map<string, string>();
+    const left = { total: m.left.total, items: [...m.left.items] };
     for (const e of m.entries) {
       const target = dest ? join(dest, e.name) : undefined;
       if (target) await directory(dirname(target));
@@ -364,14 +377,21 @@ export async function readSnapshot(
       } else {
         const hash = createHash("sha256");
         const file = target ? await open(target, "wx", 0o600) : undefined;
+        const held: Buffer[] = [];
         try {
-          for (let left = e.size; left > 0; ) {
-            const data = await reader.take(Math.min(left, 256 * 1024));
+          for (let rest = e.size; rest > 0; ) {
+            const data = await reader.take(Math.min(rest, 256 * 1024));
             hash.update(data);
-            if (file) await writeChunk(file, data);
-            left -= data.length;
+            if (copied(e.name)) held.push(data);
+            else if (file) await writeChunk(file, data);
+            rest -= data.length;
           }
           if (hash.digest("hex") !== e.digest) throw new Error("Recovered file digest mismatch");
+          if (copied(e.name)) {
+            const body = cleanCopy(e.name, Buffer.concat(held), left);
+            written.set(e.name, sha256(body));
+            if (file) await writeChunk(file, body);
+          }
           // Mille checks read-only status as well as the content digest. Never
           // transfer source ownership, executable bits or wider permissions.
           if (e.readOnly) await file?.chmod(0o400);
@@ -383,8 +403,8 @@ export async function readSnapshot(
     }
     await reader.complete();
     if (!state || !dest) {
-      authenticated?.(m);
-      return { ...summary(m), ...(await checkPreview()) };
+      authenticated?.(m, written);
+      return { ...summary(m, left), ...(await checkPreview()) };
     }
     const { profile, root, dirs, pending, receipt } = state;
     await rekeyRestoredMarks(profile);
@@ -411,7 +431,7 @@ export async function readSnapshot(
     }
     await syncDirectory(dest);
     await syncDirectory(dirname(dest));
-    return { ...summary(m), restored: true, private: true };
+    return { ...summary(m, left), restored: true, private: true };
   } finally {
     await stream.return(undefined);
   }

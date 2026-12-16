@@ -44,6 +44,39 @@ function amount(bytes: number) {
     ["bytes", "KiB", "MiB", "GiB", "TiB"][power]
   );
 }
+/** Why the worker left something out (fieldd's vault/carried.ts), after its name. */
+const whys = new Map([
+  ["link", "a link"],
+  ["special", "not a file"],
+  ["drive", "on another drive"],
+  ["name", "a name not every computer can hold"],
+  ["changed", "still being written"],
+  ["unreadable", "couldn’t be read"],
+  ["many", "too many files"],
+  ["server", "may hold a key"],
+]);
+/** A name is the person's, or a program's: one that holds a line break could write a line of its own in this window. */
+function shown(path: string) {
+  const name = [...path.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, "\uFFFD")];
+  return name.length > 80
+    ? name.slice(0, 39).join("") + "…" + name.slice(-40).join("")
+    : name.join("");
+}
+/** What the backup could not take, the first of it by name. Empty when it took everything. */
+function leftOut(report: Report): string[] {
+  const left = report["left"] as { total?: unknown; items?: unknown } | undefined;
+  const total = number(left?.total);
+  if (total === 0) return [];
+  if (!Array.isArray(left?.items)) throw new VaultRefusal("verification");
+  const lines = left.items.slice(0, 5).map((item: { path?: unknown; why?: unknown } | null) => {
+    const why = whys.get(String(item?.why));
+    if (typeof item?.path !== "string" || !why) throw new VaultRefusal("verification");
+    return shown(item.path) + " · " + why;
+  });
+  if (total > lines.length) lines.push("and " + (total - lines.length) + " more");
+  const head = "Left out of this backup: " + total + (total === 1 ? " item" : " items");
+  return [[head, ...lines].join("\n")];
+}
 const captions = {
   place: "Create vault",
   move: "Move vault",
@@ -86,6 +119,9 @@ function preview(action: VaultAction, report: Report, destination: string, key: 
       );
   } else if (action === "backup") {
     detail.push(
+      "In this backup\nYour boards and their pictures, sparks, flow runs, plugin data, History, app records, and published apps and pages. Your settings, terminal settings, agent profiles, MCP servers, skills, spark folders and flow scripts. A key you keep in a file of a skill or a spark folder goes with it.",
+      "Not in it\nSign-ins, saved keys, plugins you installed and permissions you gave. Your theme and the Godview look. Folders that can be rebuilt, such as node_modules.",
+      ...leftOut(report),
       "New recovery key\n" + key,
       "Keep the key safe and separate. Without it you cannot restore this encrypted backup.",
     );
@@ -94,6 +130,7 @@ function preview(action: VaultAction, report: Report, destination: string, key: 
     if (!Number.isFinite(new Date(created).getTime())) throw new VaultRefusal("verification");
     detail.push(
       "Backup from " + new Date(created).toLocaleString() + " · " + amount(number(report["bytes"])),
+      ...leftOut(report),
       "Only restore a backup you own. This creates an offline copy for review. Your active data stays in place. No accounts are signed in or links shared.",
     );
   }
@@ -143,6 +180,7 @@ export class VaultMaintenance {
     let result: VaultResult = { state: "cancelled" };
     let destination = "";
     let explainedSpace = false;
+    let left: string[] = [];
     const work = async (): Promise<VaultResult> => {
       const caps = await run(["capabilities"]);
       if (caps["version"] !== 1 || caps["maintenance"] !== true) return { state: "unavailable" };
@@ -255,6 +293,8 @@ export class VaultMaintenance {
               : answer["restored"] !== true || answer["private"] !== true
       )
         throw new VaultRefusal("operation");
+      // The person can have written in a spark's folder while the question was open.
+      if (action === "backup") left = leftOut(answer);
       return { state: "finished", action, restarted: true };
     };
     phase("choosing");
@@ -287,10 +327,12 @@ export class VaultMaintenance {
           await dialogs
             .notice(
               "Storage operation complete",
-              complete[action] +
-                "\n\n" +
-                destination +
-                (result.restarted ? "" : "\n\n" + reasons.restart),
+              [
+                complete[action],
+                destination,
+                ...left,
+                ...(result.restarted ? [] : [reasons.restart]),
+              ].join("\n\n"),
             )
             .catch(() => {});
         if (result.state === "failed" && (!explainedSpace || result.reason !== "space"))

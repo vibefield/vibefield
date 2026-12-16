@@ -98,7 +98,7 @@ export function StorageVault({
   return (
     <SettingsSection
       title="Local vault"
-      description="Your vault holds History, app records and published apps and pages. Your profile and settings stay on this computer."
+      description="Your vault holds your boards and their pictures, sparks, flow runs, plugin data, History, app records, and published apps and pages. Your settings, agent profiles, spark folders and sign-ins stay on this computer."
     >
       <SettingsRow
         title={managed ? "Move your vault" : "Choose a vault location"}
@@ -110,8 +110,8 @@ export function StorageVault({
       </SettingsRow>
       {managed && (
         <SettingsRow
-          title="Encrypted vault backup"
-          description="Save one backup file and a separate recovery key. You’ll need both to restore."
+          title="Encrypted backup"
+          description="One file with what your vault holds, and your settings, terminal settings, agent profiles, MCP servers, skills, spark folders and flow scripts. Not in it: sign-ins, saved keys, plugins you installed, your theme and the Godview look. You’ll need its separate recovery key to restore."
         >
           <UiButton disabled={running} onClick={() => void start("backup")}>
             Back up…

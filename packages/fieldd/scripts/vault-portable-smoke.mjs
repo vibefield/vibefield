@@ -2,9 +2,10 @@
 // enrolled History or a development Mille build. Never use a real profile.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { LoroDoc } from "loro-crdt";
 
 const cli = join(import.meta.dirname, "../dist/vault.cjs");
 const run = (...args) =>
@@ -24,6 +25,32 @@ try {
   assert.equal(run("init", profile, location).created, true);
   assert.equal(run("move", profile, moved).previousRetained, location);
   assert.equal(run("status", profile).root, moved);
+  // What a backup carries from the profile, through the bundle: each copy needs a library the CLI brings along.
+  const keep = (name, body) => {
+    mkdirSync(dirname(join(profile, name)), { recursive: true });
+    writeFileSync(join(profile, name), typeof body === "string" ? body : JSON.stringify(body));
+  };
+  const settings = new LoroDoc();
+  settings.getMap("settings.app").set("desktop.sounds", false);
+  settings.getMap("settings.app").set("plugins.community", true);
+  settings.commit();
+  keep("fieldd/settings/doc.loro", "");
+  writeFileSync(join(profile, "fieldd/settings/doc.loro"), settings.export({ mode: "snapshot" }));
+  const createdAt = "2026-12-16T00:00:00.000Z";
+  keep("agents/profiles.json", {
+    version: 2,
+    sets: [{ id: "work", kind: "managed", label: "Work", directory: profile, createdAt }],
+    profiles: [],
+  });
+  const definition = { transport: "stdio", command: "npx", args: ["notes-mcp"] };
+  keep("agents/extensions/work.json", {
+    version: 1,
+    servers: { notes: { definition, keptAt: createdAt } },
+    values: ["NOTES_KEY"],
+    given: {},
+  });
+  keep("sparks/robin/CLAUDE.md", "# Robin\n");
+  keep("sparks/robin/备忘.md", "notes");
   run("recovery-key", key);
   const snapshot = run("backup", profile, archive, key).snapshot;
   assert.ok(snapshot);
@@ -32,6 +59,17 @@ try {
   assert.equal(recovered.private, true);
   assert.equal(recovered.snapshot, snapshot);
   assert.equal(run("status", join(restored, "profile")).root, join(restored, "vault"));
+  const user = (name) => readFileSync(join(restored, "profile", name));
+  const copy = new LoroDoc();
+  copy.import(user("fieldd/settings/doc.loro"));
+  assert.deepEqual(copy.toJSON(), { "settings.app": { "desktop.sounds": false } });
+  assert.deepEqual(JSON.parse(user("agents/profiles.json")).sets, [
+    { id: "work", kind: "managed", label: "Work", createdAt },
+  ]);
+  const servers = JSON.parse(user("agents/extensions/work.json"));
+  assert.deepEqual(servers.servers.notes.definition, definition);
+  assert.deepEqual(servers.values, []);
+  assert.equal(user("sparks/robin/备忘.md").toString(), "notes");
   const reviewed = run("review-recovery", archive, key, restored, profile);
   assert.equal(reviewed.sourceState, "matches-local-content");
   assert.equal(reviewed.activationAllowed, false);

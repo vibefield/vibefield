@@ -131,6 +131,12 @@ it("offers only supported vault actions and refreshes after a verified switch", 
     createElement(StorageVault, { key: "preview", host: preview, managed: true, remeasure }),
   );
   expect(container.textContent).toContain("Local vault");
+  expect(container.textContent).toContain(
+    "Your vault holds your boards and their pictures, sparks, flow runs, plugin data, History, app records, and published apps and pages.",
+  );
+  expect(container.textContent).toContain(
+    "One file with what your vault holds, and your settings, terminal settings, agent profiles, MCP servers, skills, spark folders and flow scripts. Not in it: sign-ins, saved keys, plugins you installed, your theme and the Godview look.",
+  );
   expect(container.textContent).not.toContain("Developer preview");
   expect(button("Move vault…").disabled).toBe(false);
   expect(button("Back up…").disabled).toBe(false);

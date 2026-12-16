@@ -1,22 +1,30 @@
+import { createHash } from "node:crypto";
+import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { LAYOUT } from "@vibefield/contracts";
 import { nativeAlive, nativeMgmtEndpoint } from "../boot-env";
+import { windowsRecordExposed } from "../windows-record-acl";
 import { authorityName, bindingName, requiredName } from "./authority";
 import { readSnapshot } from "./backup";
+import { RESTORED_INTO } from "./carried";
+import { RESTORED_KEYS } from "./homes";
 import { assertNoDaemons, assertStartAllowed } from "./maintenance";
-import { directory, entries, optionalJson, readSafe, sha256 } from "./migration-io";
+import { directory, fingerprint, optionalJson } from "./migration-io";
 import { type Companions, registryPath, verifyOwners } from "./owners";
 import { assertRootPermissions } from "./privacy";
 import { parseVaultRegistry } from "./publication-limits";
 import { RecoveryEvidence } from "./recovery-evidence";
-import type { Snapshot } from "./snapshot";
+import { chunks, type Snapshot } from "./snapshot";
 import { Vault } from "./storage";
 
 type PrivateCopy = { archive: string; key: string; dest: string };
 type Reference = PrivateCopy & { account?: string };
 
-async function controls(dest: string, profile: string, m: Snapshot) {
+/** Each copy a restore made (backup.ts), by its name and the digest of what it wrote. */
+type Written = ReadonlyMap<string, string>;
+
+async function controls(dest: string, profile: string, m: Snapshot, written: Written) {
   assertRootPermissions(dest, await directory(dest), true);
   await directory(profile);
   assertNoDaemons(profile);
@@ -36,39 +44,57 @@ async function controls(dest: string, profile: string, m: Snapshot) {
     })
   )
     throw invalid();
-  // A restored profile may only contain controls emitted by the private
-  // restore path. A copied credential, serving intent or extra grant must
-  // never be silently filtered out by the publication export projection.
-  const files = new Map(
-    m.entries
-      .filter((e) => e.kind === "file" && e.name.startsWith("profile/"))
-      .map((e) => [e.name, e]),
+  // A restored profile holds what the backup names, the controls of the
+  // private restore path and the keys it made, and nothing else. A copied
+  // credential, serving intent or extra grant must never be silently
+  // filtered out by the publication export projection.
+  // Some drives hand a name back with its accents apart.
+  const at = (...parts: string[]) => ["profile", ...parts].join("/").normalize("NFC");
+  const folders = new Set(RESTORED_INTO);
+  const files = new Map<string, string | undefined>(
+    [authorityName, bindingName, requiredName, receiptName].map((name) => [at(name), undefined]),
   );
-  const expected = (parts: readonly string[]) => files.get("profile/" + parts.join("/"));
-  const registry = expected(registryPath);
-  const index: string[] = [];
-  if (expected(LAYOUT.INDEX_ENROLLMENT_FILE)) index.push(LAYOUT.INDEX_ENROLLMENT_FILE[1]);
-  if (expected(LAYOUT.INDEX_MARKS_FILE))
-    index.push(LAYOUT.INDEX_MARKS_FILE[1], LAYOUT.INDEX_MARKS_KEY_FILE[1]);
-  for (const [path, names] of [
-    [
-      profile,
-      [authorityName, bindingName, requiredName, receiptName, "registries", "index", "fieldd"],
-    ],
-    [join(profile, "registries"), registry ? [registryPath.at(-1)!] : []],
-    [join(profile, "index"), index],
-  ] as const) {
+  const keys = [...RESTORED_KEYS, LAYOUT.INDEX_MARKS_KEY_FILE].map((parts) => at(...parts));
+  for (const e of m.entries) {
+    if (!e.name.startsWith("profile/")) continue;
+    const name = e.name.normalize("NFC");
+    if (e.kind === "directory") folders.add(name);
+    // The marks are signed again. The owners' digest holds what they say.
+    if (e.kind === "file")
+      files.set(
+        name,
+        name === at(...LAYOUT.INDEX_MARKS_FILE) ? undefined : (written.get(e.name) ?? e.digest),
+      );
+  }
+  async function visit(path: string, name: string) {
     await directory(path);
-    if (!isDeepStrictEqual(await entries(path), [...names].sort())) throw invalid();
+    if (!folders.delete(name)) throw invalid();
+    for (const base of await readdir(path)) {
+      const file = join(path, base);
+      const entry = `${name}/${base.normalize("NFC")}`;
+      const info = await lstat(file, { bigint: true });
+      if (info.isDirectory()) {
+        await visit(file, entry);
+        continue;
+      }
+      if (!info.isFile() || info.nlink !== 1n) throw invalid();
+      if (keys.includes(entry)) {
+        if (process.platform === "win32" ? windowsRecordExposed(file) : (info.mode & 0o077n) !== 0n)
+          throw invalid();
+        continue;
+      }
+      const digest = files.get(entry);
+      if (!files.delete(entry)) throw invalid();
+      if (digest === undefined) continue;
+      const hash = createHash("sha256");
+      for await (const data of chunks({ path: file, stamp: fingerprint(info) })) hash.update(data);
+      if (hash.digest("hex") !== digest) throw invalid();
+    }
   }
-  if (registry?.kind === "file") {
-    const bytes = await readSafe(join(profile, ...registryPath), 32 * 1024 * 1024, true);
-    if (
-      sha256(bytes) !== registry.digest ||
-      parseVaultRegistry(JSON.parse(bytes.toString("utf8"))).shares.length
-    )
-      throw invalid();
-  }
+  await visit(profile, at());
+  if (folders.size || files.size) throw invalid();
+  const registry = await optionalJson(profile, registryPath);
+  if (registry !== undefined && parseVaultRegistry(registry).shares.length) throw invalid();
 }
 
 async function inspect(vault: Vault, profile: string, tools: Companions) {
@@ -89,14 +115,21 @@ async function inspect(vault: Vault, profile: string, tools: Companions) {
 
 async function openRecovery(input: PrivateCopy, tools: Companions) {
   const { archive, key, dest } = input;
-  let m: Snapshot | undefined;
-  const report = await readSnapshot(archive, key, undefined, tools, undefined, (manifest) => {
-    m = manifest;
-  });
-  if (!m) throw new Error("Missing authenticated backup");
-  const manifest = m;
+  let read: { manifest: Snapshot; written: Written } | undefined;
+  const report = await readSnapshot(
+    archive,
+    key,
+    undefined,
+    tools,
+    undefined,
+    (manifest, written) => {
+      read = { manifest, written };
+    },
+  );
+  if (!read) throw new Error("Missing authenticated backup");
+  const { manifest, written } = read;
   const profile = join(dest, "profile");
-  await controls(dest, profile, manifest);
+  await controls(dest, profile, manifest, written);
   const vault = Vault.attach(profile);
   if (!vault) throw new Error("Missing private binding");
   try {
@@ -115,7 +148,7 @@ async function openRecovery(input: PrivateCopy, tools: Companions) {
       report,
       vault,
       async check() {
-        await controls(dest, profile, manifest);
+        await controls(dest, profile, manifest, written);
         vault.check();
       },
     };

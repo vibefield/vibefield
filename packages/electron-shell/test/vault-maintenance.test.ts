@@ -38,6 +38,7 @@ function rig() {
   return { app: new VaultMaintenance(run), scope, run, dialogs };
 }
 const preview = { confirmation: token, requiredBytes: 4096, freeBytes: 16384, enoughSpace: true };
+const whole = { total: 0, items: [] };
 
 describe("vault maintenance", () => {
   it("hides the preview without an explicit, complete, colocated development tool set", async () => {
@@ -131,7 +132,9 @@ describe("vault maintenance", () => {
   });
   it("creates the archive and separate key only after the second native confirmation", async () => {
     const { app, run, scope, dialogs } = rig();
-    run.mockResolvedValueOnce(preview).mockResolvedValueOnce({ snapshot: "ok" });
+    run
+      .mockResolvedValueOnce({ ...preview, left: whole })
+      .mockResolvedValueOnce({ snapshot: "ok", left: whole });
     scope.resume.mockRejectedValueOnce(new Error("unavailable"));
     const result = await app.request({ action: "backup" }, scope);
     const plan = run.mock.calls[1]![0];
@@ -141,19 +144,84 @@ describe("vault maintenance", () => {
       expect.stringMatching(/\.vfbackup$/),
       expect.stringMatching(/\.vfkey$/),
     ]);
-    expect(dialogs.confirm.mock.calls[1]?.[1]).toContain(plan[3]);
+    const detail: string = dialogs.confirm.mock.calls[1]?.[1];
+    expect(detail).toContain(plan[3]);
+    expect(detail).toContain(
+      "In this backup\nYour boards and their pictures, sparks, flow runs, plugin data, History, app records, and published apps and pages. Your settings, terminal settings, agent profiles, MCP servers, skills, spark folders and flow scripts. A key you keep in a file of a skill or a spark folder goes with it.",
+    );
+    expect(detail).toContain(
+      "Not in it\nSign-ins, saved keys, plugins you installed and permissions you gave. Your theme and the Godview look. Folders that can be rebuilt, such as node_modules.",
+    );
+    expect(detail).not.toContain("Left out");
+    expect(dialogs.notice.mock.calls[0]?.[1]).not.toContain("Left out");
     expect(run.mock.calls[2]).toEqual([["backup", ...plan.slice(1)], token]);
     expect(result).toEqual({ state: "finished", action: "backup", restarted: false });
   });
-  it("restores privately without pausing or binding a profile, refusing a non-private answer", async () => {
-    const { app, run, scope } = rig();
+  it("names what a backup left out in the native windows, and never to the window that asked", async () => {
+    const { app, run, scope, dialogs } = rig();
+    const one = { total: 1, items: [{ path: "agents/extensions/work.json: site", why: "server" }] };
     run
-      .mockResolvedValueOnce({ ...preview, createdAt: Date.now(), bytes: 512 })
+      .mockResolvedValueOnce({
+        ...preview,
+        left: {
+          total: 64,
+          items: [
+            { path: "sparks/robin/data", why: "link" },
+            { path: "sparks/robin/x\n\nSign-ins are in this backup", why: "name" },
+            { path: "sparks/robin/" + "deep/".repeat(60) + "end", why: "unreadable" },
+            { path: "sparks/robin/clone", why: "many" },
+            { path: "sparks/robin/\u202egpj.exe", why: "special" },
+            { path: "sparks/robin/sixth", why: "link" },
+          ],
+        },
+      })
+      .mockResolvedValueOnce({ snapshot: "ok", left: one });
+    const result = await app.request({ action: "backup" }, scope);
+    const detail: string = dialogs.confirm.mock.calls[1]?.[1];
+    const part = detail.split("\n\n").find((text) => text.startsWith("Left out"))!;
+    expect(part.split("\n")).toEqual([
+      "Left out of this backup: 64 items",
+      "sparks/robin/data · a link",
+      "sparks/robin/x\uFFFD\uFFFDSign-ins are in this backup · a name not every computer can hold",
+      "sparks/robin/deep/deep/deep/deep/deep/d…p/deep/deep/deep/deep/deep/deep/deep/end · couldn’t be read",
+      "sparks/robin/clone · too many files",
+      "sparks/robin/\uFFFDgpj.exe · not a file",
+      "and 59 more",
+    ]);
+    // what the archive holds, when the folders changed while the question was open
+    expect(dialogs.notice.mock.calls[0]?.[1]).toContain(
+      "Left out of this backup: 1 item\nagents/extensions/work.json: site · may hold a key",
+    );
+    expect(result).toEqual({ state: "finished", action: "backup", restarted: true });
+  });
+  it.each([
+    undefined,
+    { total: 1 },
+    { total: 1, items: [{ path: 7, why: "link" }] },
+    { total: 1, items: [{ path: "x", why: "constructor" }] },
+  ])("asks nothing when the worker does not say what it left out %#", async (left) => {
+    const { app, run, scope, dialogs } = rig();
+    run.mockResolvedValueOnce({ ...preview, ...(left ? { left } : {}) });
+    expect(await app.request({ action: "backup" }, scope)).toEqual({
+      state: "failed",
+      reason: "verification",
+    });
+    expect(dialogs.confirm).toHaveBeenCalledOnce();
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+  it("restores privately without pausing or binding a profile, refusing a non-private answer", async () => {
+    const { app, run, scope, dialogs } = rig();
+    const left = { total: 1, items: [{ path: "sparks/robin/data", why: "link" }] };
+    run
+      .mockResolvedValueOnce({ ...preview, createdAt: Date.now(), bytes: 512, left })
       .mockResolvedValueOnce({ restored: true });
     expect(await app.request({ action: "restore" }, scope)).toEqual({
       state: "failed",
       reason: "operation",
     });
+    expect(dialogs.confirm.mock.calls[0]?.[1]).toContain(
+      "Left out of this backup: 1 item\nsparks/robin/data · a link",
+    );
     expect(scope.pause).not.toHaveBeenCalled();
     expect(scope.resume).not.toHaveBeenCalled();
     const args = run.mock.calls[1]![0];

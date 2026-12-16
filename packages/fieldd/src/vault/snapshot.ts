@@ -2,10 +2,23 @@ import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, open, readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { LAYOUT } from "@vibefield/contracts";
+import {
+  carried,
+  copied,
+  folded,
+  type Left,
+  leave,
+  MAX_COPY,
+  portable,
+  profileName,
+  RECORDS,
+  RESTORED_INTO,
+  reason,
+  validLeft,
+} from "./carried";
 import { LOCAL_KINDS } from "./homes";
 import { directory, exists, fingerprint, sha256 } from "./migration-io";
-import { type Catalog, privateRegistry, registryPath, type verifyOwners } from "./owners";
+import { type Catalog, privateRegistry, type verifyOwners } from "./owners";
 import type { Vault } from "./storage";
 
 type Entry =
@@ -13,7 +26,7 @@ type Entry =
   | { kind: "file"; name: string; size: number; digest: string; readOnly: boolean }
   | { kind: "link"; name: string; target: number };
 export type Snapshot = {
-  version: 1;
+  version: 2;
   purpose: "private-vault-recovery";
   id: string;
   createdAt: number;
@@ -22,42 +35,26 @@ export type Snapshot = {
   owners: Awaited<ReturnType<typeof verifyOwners>>;
   bytes: number;
   entries: Entry[];
+  /** What the profile holds that this backup does not (carried.ts). */
+  left: Left;
 };
 const limit = 200_000;
 export const maxManifest = 32 * 1024 * 1024;
 const maxBytes = 8 * 1024 ** 4;
+/** Of the manifest, kept for the few folders above what the profile carries, and for what was left out. */
+const spare = { entries: 16, bytes: 512 * 1024 };
 const hash = /^[0-9a-f]{64}$/;
 const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const controls = [registryPath, LAYOUT.INDEX_ENROLLMENT_FILE, LAYOUT.INDEX_MARKS_FILE];
-const names = new Set(controls.map((parts) => `profile/${parts.join("/")}`));
 const bad = () => new Error("Invalid or unsupported vault recovery manifest");
 
-function portable(name: string) {
-  if (typeof name !== "string" || Buffer.byteLength(name) > 4096) throw bad();
-  const parts = name.split("/");
-  if (parts.length > 128) throw bad();
-  for (const part of parts) {
-    if (
-      !part ||
-      part.endsWith(".") ||
-      part.endsWith(" ") ||
-      Buffer.byteLength(part) > 255 ||
-      /[<>:"\\|?*\p{Cc}\uFFFD]/u.test(part) ||
-      /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(part)
-    )
-      throw bad();
-  }
-  return parts;
-}
-
 /** Validate all names and back references before creating even the first file.
- * Only dataset payloads and three explicitly selected control records can be
- * represented. A hard link can only reference a preceding regular file in
+ * Only dataset payloads and the profile's names that carried.ts allows can
+ * be represented. A hard link can only reference a preceding regular file in
  * the very same dataset. */
 export function validateSnapshot(m: Snapshot) {
   const c = m?.catalog;
   if (
-    m?.version !== 1 ||
+    m?.version !== 2 ||
     m.purpose !== "private-vault-recovery" ||
     !idPattern.test(m.id) ||
     !Number.isSafeInteger(m.createdAt) ||
@@ -70,7 +67,8 @@ export function validateSnapshot(m: Snapshot) {
     c.datasets.length > 4096 ||
     !hash.test(m.owners?.digest) ||
     !Array.isArray(m.entries) ||
-    m.entries.length > limit
+    m.entries.length > limit ||
+    !validLeft(m.left)
   )
     throw bad();
   if (
@@ -78,7 +76,7 @@ export function validateSnapshot(m: Snapshot) {
     (!hash.test(m.owners.history?.digest) || !hash.test(m.owners.history?.contentDigest))
   )
     throw bad();
-  const dirs = new Set<string>(),
+  const dirs = new Set(RESTORED_INTO),
     keys = new Set<string>(),
     seen = new Set<string>();
   for (const d of c.datasets) {
@@ -100,10 +98,14 @@ export function validateSnapshot(m: Snapshot) {
   let size = 0;
   for (const [i, e] of m.entries.entries()) {
     const parts = portable(e.name);
-    const key = e.name.normalize("NFC").toLowerCase();
+    if (!parts) throw bad();
+    const key = folded(e.name);
     if (seen.has(key)) throw bad();
     seen.add(key);
-    if (!dirs.has(parts.slice(0, -1).join("/")) && !(names.has(e.name) && e.kind === "file"))
+    if (
+      !dirs.has(parts.slice(0, -1).join("/")) ||
+      (parts[0] === "profile" && !profileName(e.name, e.kind))
+    )
       throw bad();
     if (e.kind === "directory") dirs.add(e.name);
     else if (e.kind === "link") {
@@ -121,6 +123,7 @@ export function validateSnapshot(m: Snapshot) {
         typeof e.readOnly !== "boolean" ||
         !Number.isSafeInteger(e.size) ||
         e.size < 0 ||
+        (copied(e.name) && e.size > MAX_COPY) ||
         !hash.test(e.digest)
       )
         throw bad();
@@ -132,7 +135,8 @@ export function validateSnapshot(m: Snapshot) {
 }
 
 type Payload = { path: string; stamp: string } | { body: Buffer };
-async function* chunks(input: Payload) {
+/** A file's bytes, through no link, or an error when it is not what it was when its stamp was taken. */
+export async function* chunks(input: Payload) {
   if ("body" in input) {
     yield input.body;
     return;
@@ -162,6 +166,7 @@ export async function snapshot(profile: string, vault: Vault, owners: Snapshot["
   const payloads: Payload[] = [];
   let bytes = 0;
   const dev = (await directory(vault.root)).dev;
+  const home = await directory(profile);
   async function file(name: string, input: Payload, readOnly = false) {
     const hash = createHash("sha256");
     let size = 0;
@@ -169,14 +174,15 @@ export async function snapshot(profile: string, vault: Vault, owners: Snapshot["
       hash.update(data);
       size += data.length;
     }
+    if (bytes + size > maxBytes) throw bad();
     entries.push({ kind: "file", name, size, readOnly, digest: hash.digest("hex") });
     payloads.push(input);
     bytes += size;
-    if (bytes > maxBytes) throw bad();
   }
+  const [published, ...records] = RECORDS;
   const registry = await privateRegistry(profile);
-  if (registry) await file(`profile/${registryPath.join("/")}`, { body: registry });
-  for (const parts of controls.slice(1)) {
+  if (registry) await file(`profile/${published!.join("/")}`, { body: registry });
+  for (const parts of records) {
     const path = join(profile, ...parts);
     if (await exists(path)) {
       const info = await lstat(path, { bigint: true });
@@ -196,7 +202,7 @@ export async function snapshot(profile: string, vault: Vault, owners: Snapshot["
       for (const part of before) {
         if (entries.length >= limit) throw bad();
         const name = `${prefix}/${part}`;
-        portable(name);
+        if (!portable(name)) throw bad();
         const path = join(dir, part);
         const info = await lstat(path, { bigint: true });
         if (info.dev !== dev) throw bad();
@@ -227,8 +233,36 @@ export async function snapshot(profile: string, vault: Vault, owners: Snapshot["
     await visit(join(vault.root, "datasets", d.id, "data"), `vault/datasets/${d.id}/data`);
     if (remaining.size) throw new Error("Hard link leaves a durable dataset");
   }
+  // After the vault's own, so nothing in the profile takes the room the vault needs or moves a link's target.
+  const used = Buffer.byteLength(JSON.stringify([catalog, owners, entries]));
+  const { entries: kept, left } = await carried(profile, {
+    entries: limit - entries.length - spare.entries,
+    bytes: maxManifest - used - spare.bytes,
+  });
+  for (const entry of kept) {
+    if (entry.kind === "directory") entries.push(entry);
+    else if ("body" in entry) await file(entry.name, { body: entry.body });
+    else {
+      // The person, or a program an agent left running, can still write here.
+      const { name, path, stamp, readOnly } = entry;
+      try {
+        await file(name, { path, stamp }, readOnly);
+      } catch {
+        try {
+          const info = await lstat(path, { bigint: true });
+          if (!info.isFile()) throw new Error("Snapshot input changed");
+          await file(name, { path, stamp: fingerprint(info) }, (info.mode & 0o222n) === 0n);
+        } catch (error) {
+          leave(left, name, reason(error));
+        }
+      }
+    }
+  }
+  // A profile on a drive that went away has been read as one with nothing in it.
+  const now = await directory(profile);
+  if (now.dev !== home.dev || now.ino !== home.ino) throw new Error("Profile changed");
   const manifest: Snapshot = {
-    version: 1,
+    version: 2,
     purpose: "private-vault-recovery",
     id: randomUUID(),
     createdAt: Date.now(),
@@ -237,6 +271,7 @@ export async function snapshot(profile: string, vault: Vault, owners: Snapshot["
     owners,
     bytes,
     entries,
+    left,
   };
   validateSnapshot(manifest);
   const body = Buffer.from(JSON.stringify(manifest));
