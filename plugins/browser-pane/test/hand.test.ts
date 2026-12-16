@@ -682,6 +682,18 @@ describe("PK-3 — a pane with no address yet takes typing in its capsule at onc
     expect(t.hand.stats()).toMatchObject({ pageLeases: 0, addressLeases: 1 });
   });
 
+  it("its capsule pressed again while the field is open keeps what is typed: a lease already held is never seeded again", () => {
+    for (const t of [unaddressed(), setup()]) {
+      t.hand.follow(0);
+      t.hand.address(1 as Entity);
+      t.element.value = "exa";
+      t.hand.address(1 as Entity);
+      // the next frame asks the lease its value: the field's own (null), never the seed over the typing
+      expect(t.lease().value()).toBeNull();
+      expect(t.element.value).toBe("exa");
+    }
+  });
+
   it("a pane with an address, and a run's pane at a new pane's address (a live page), are lent the page's lease as before", () => {
     const addressed = setup();
     addressed.hand.follow(0);

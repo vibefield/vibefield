@@ -257,10 +257,13 @@ export function createPaneHand(h: KindDriverHost, opts: PaneHandOptions = {}): P
   /** The editor lent for pane `e` — its page's lease or its address's; the one holding it hands over (the focus stays). */
   const lend = (e: Entity, lease: EditorLease): void => {
     if (dom === undefined) return;
+    // PK-3 (2026-12-16): the address's lease already held for this pane is only focused again — never seeded again, or the
+    // next frame's `value()` would put the seed over what is being typed (a capsule pressed while its field is open)
+    const again = leased === e && current === lease && dom.editor.lease() === lease;
     leased = e;
     current = lease;
     sent = "";
-    if (lease === addressLease) {
+    if (lease === addressLease && !again) {
       // WO-5: the address it keeps on this desktop (its board's where no homes are kept for it); PK-3: none (an empty
       // capsule) while it has no address yet
       const saved = propsOf(e)[addressProp(e)];

@@ -112,7 +112,7 @@ import { type AddressInfo, createServer as createTcpServer } from "node:net";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 
-/** The fixture's ground: a saturated blue, far from the mat's green and the sample page's warm whites. */
+/** The fixture's ground: a saturated blue, far from the mat's green and the start page's black. */
 export const FIXTURE_HUE = { r: 29, g: 111, b: 216 } as const;
 
 /** How often the page asks the server (ms) — its pace follows the answer. */

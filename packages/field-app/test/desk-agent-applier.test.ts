@@ -1263,9 +1263,7 @@ describe("EY-1 (1f): the browser pane a run's pages room places", () => {
       expect(kept["agentRun"]).toBe(RUN);
       expect(kept["runAddress"], JSON.stringify(props)).toBe("https://example.com/start");
       // as main's own record reads a pane (isPageUrl): no page, so never a mint into the desk's profile
-      expect(pane.isPageUrl(String(kept["url"]), pane.SAMPLE_URL), JSON.stringify(props)).toBe(
-        false,
-      );
+      expect(pane.isPageUrl(String(kept["url"])), JSON.stringify(props)).toBe(false);
     }
   });
 

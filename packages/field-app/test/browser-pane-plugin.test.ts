@@ -212,19 +212,32 @@ describe("a new browser pane's first address", () => {
     },
   );
 
-  it("cancels the address and restores the shared editor after Escape and release", () => {
+  it("PK-3: picked up, a new pane takes typing at once — the editor is its address's, empty, the capsule's prompt its placeholder", () => {
+    const t = firstUse();
+    try {
+      expect(t.editor.lease()?.part).toBe("vibefield.browser-pane.address");
+      expect(t.editor.element.value).toBe("");
+      expect(t.editor.element.getAttribute("placeholder")).toBe(pane.PROMPT);
+      expect(getComputedStyle(t.editor.element).color).toBe("black");
+      expect(t.opened).not.toHaveBeenCalled();
+    } finally {
+      t.dispose();
+    }
+  });
+
+  it("PK-3: Escape in a new pane's address is the desk's (not taken: the desk puts the pane down), nothing written; a release restores the shared editor", () => {
     const t = firstUse();
     try {
       t.pressAddress();
       t.editor.element.value = "https://cancelled.example/";
-      t.key("Escape");
+      const esc = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+      t.editor.element.dispatchEvent(esc);
+      expect(esc.defaultPrevented).toBe(false);
       expect(t.props().url).toBe(pane.SAMPLE_URL);
       expect(t.opened).not.toHaveBeenCalled();
-      expect(getComputedStyle(t.editor.element).color).toBe("transparent");
-      t.pressAddress();
-      expect(getComputedStyle(t.editor.element).color).toBe("black");
       t.editor.release();
       expect(getComputedStyle(t.editor.element).color).toBe("transparent");
+      expect(t.editor.element.hasAttribute("placeholder")).toBe(false);
     } finally {
       t.dispose();
     }

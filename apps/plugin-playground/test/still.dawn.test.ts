@@ -31,8 +31,8 @@
 //    profile, its lit badge lent, both by the pane's own playground/services.ts — the others),
 //    blessed once by the named flag — it reads none of the desk's hand (its head is its own lent service's, and a Node still
 //    draws the committed heads); and a PHONE-SIZE pane, drawn at a phone's cut, judged by its face's colour count and
-//    contrast, never a hash: its page the phone's own 66.59 mm display across, light with contrast by day and dark by night,
-//    its head frosted;
+//    contrast, never a hash: its page the phone's own 66.59 mm display across, PK-3's start page (dark, its white globe)
+//    by day and by night alike, and nothing cut in its head at rest;
 //  - the iOS Simulator's phone (plugins/simulator — PT-S1, PORTALS' second kind): held to ITS golden over its thirteen
 //    playground states — three unset phones (PK-4: dark, the Apple logo alone in the middle, drawn by the words' raster their
 //    playground/services.ts lends — the system font's character, never a committed picture), the nine honest faces, each a
@@ -820,14 +820,14 @@ describe("the browser pane — PORTALS' first kind (PT-1)", () => {
       "default · day: ok",
       "smoke · day: ok",
       "bronze · day: ok",
-      "blank · day: ok",
+      "film · day: ok",
       "live · day: ok",
       "covered · day: ok",
       "badge · day: ok",
       "default · night: ok",
       "smoke · night: ok",
       "bronze · night: ok",
-      "blank · night: ok",
+      "film · night: ok",
       "live · night: ok",
       "covered · night: ok",
       "badge · night: ok",
@@ -848,7 +848,7 @@ describe("the browser pane — PORTALS' first kind (PT-1)", () => {
     }
   });
 
-  it("draws the phone page at its display width, with day and night contrast and a readable resting address", async () => {
+  it("draws the phone page at its display width — PK-3's start page, dark with its white globe by day and by night — and nothing cut in its head at rest", async () => {
     const gpu: StillGpu = await stillGpu();
     try {
       const mod = (await import(/* @vite-ignore */ join(PANE, "src", "index.ts"))) as {
@@ -936,19 +936,17 @@ describe("the browser pane — PORTALS' first kind (PT-1)", () => {
       const day = await draw("light");
       const night = await draw("dark");
       try {
-        // the page, inset from its edges: a light page with dark bars on it (its contrast), its colours many
-        const page = region(day, pcx - phx + 4, pcy - phy + 4, pcx + phx - 4, pcy + phy - 4);
-        expect(page.colours, "page colours by day").toBeGreaterThan(25);
-        expect(page.max - page.min, "page contrast by day").toBeGreaterThan(150);
-        expect(page.mean, "page mean luma by day").toBeGreaterThan(160);
-        const dark = region(night, pcx - phx + 4, pcy - phy + 4, pcx + phx - 4, pcy + phy - 4);
-        // by night the page follows the desk into its dark scheme: under half the day page's light
-        expect(dark.mean, "page mean luma by night (the desk's scheme)").toBeLessThan(
-          page.mean / 2,
-        );
-        expect(dark.colours, "page colours by night").toBeGreaterThan(20);
-        // the page is the phone's own display across (66.59 mm): from the first light pixel to the last on a row near its
-        // top, where its ground reaches both of its edges
+        // PK-3 — the start page, inset from its edges, by day and by night alike: dark, its white globe over it (its contrast)
+        for (const [when, shot] of [
+          ["by day", day],
+          ["by night", night],
+        ] as const) {
+          const page = region(shot, pcx - phx + 4, pcy - phy + 4, pcx + phx - 4, pcy + phy - 4);
+          expect(page.max - page.min, `page contrast ${when}`).toBeGreaterThan(150);
+          expect(page.mean, `page mean luma ${when}`).toBeLessThan(60);
+        }
+        // the page is the phone's own display across (66.59 mm): from the first dark pixel to the last on a row near its
+        // top, where its ground reaches both of its edges (the clear border shows the mat, far lighter)
         const [, rowY] = px(0, pcy - phy * 0.94);
         let first = -1;
         let last = -1;
@@ -958,7 +956,7 @@ describe("the browser pane — PORTALS' first kind (PT-1)", () => {
             0.2126 * (day.rgba[i] as number) +
             0.7152 * (day.rgba[i + 1] as number) +
             0.0722 * (day.rgba[i + 2] as number);
-          if (luma > 150) {
+          if (luma < 50) {
             if (first < 0) first = x;
             last = x;
           }
@@ -970,12 +968,12 @@ describe("the browser pane — PORTALS' first kind (PT-1)", () => {
           Math.abs(across - display) / display,
           `${across} px across vs ${display}`,
         ).toBeLessThan(0.03);
-        // The compact header draws the resting address directly on the pane.
+        // PK-3 — at rest nothing is cut in the head of a pane with no address: no letter frosts it past the clear glass's
+        // own light over the mat (an address cut there stood 80 over the mat)
         const top = -S.half[1];
         const head = region(day, -S.half[0] + 14, top + 6, S.half[0] - 14, S.band - 6);
         const mat = region(day, -S.half[0] - 60, top - 60, -S.half[0] - 30, top - 30);
-        expect(head.max - mat.mean, "the resting address against the mat").toBeGreaterThan(80);
-        expect(head.colours, "the head's colours").toBeGreaterThan(20);
+        expect(head.max - mat.mean, "nothing cut in the head at rest").toBeLessThan(45);
       } finally {
         day.dispose();
         night.dispose();

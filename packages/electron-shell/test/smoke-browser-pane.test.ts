@@ -1,10 +1,11 @@
 /**
  * PT-1 — the browser pane in the product (testing/smoke-browser-pane.ts): laid from the pegboard by the pointer — one pane
- * more, the one selection, its kind not faulted, the board folded; its FACE drawn by day and by night (judged by its colours
- * and its contrast, never by a hash, the night's page darker than the day's); a resize by the SE knob that writes Size and a
- * readout that FOLLOWS (the viewport the new size cuts, whole CSS px); a device switch re-cut about the centre with the head
- * at the phone's viewport, and ONE ⌘Z taking the size, the place and the device back together; and ICE's pick-up — in hand,
- * settled, its word the address, its five tools live (PT-3) — put down by Esc, still selected.
+ * more, the one selection, its kind not faulted, the board folded; its FACE drawn by day and by night (judged by its
+ * contrast and its light, never by a hash: PK-3's start page, dark with one white mark, alike by day and by night); a resize
+ * by the SE knob that writes Size and a readout that FOLLOWS (the viewport the new size cuts, whole CSS px); a device switch
+ * re-cut about the centre with the head at the phone's viewport, and ONE ⌘Z taking the size, the place and the device back
+ * together; and ICE's pick-up — in hand, settled, its word the prompt (a new pane has no address yet), its tools live
+ * (PT-3) — put down by Esc, still selected.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -21,12 +22,13 @@ import {
   travelAfterSlop,
 } from "../src/testing/smoke-browser-pane";
 
-/** The first product run's numbers (smoke:canvas, PT-1). */
+/** The first product run's numbers (smoke:canvas, PT-1) — but its faces: PK-3's start page as the playground's Dawn stills of
+ * the default pane measure it, FACE's measure over the page inset 4 % (no product run has measured it yet). */
 const SEEN: PaneSeen = {
   laid: { before: 0, after: 1, selected: 1, faulted: false, folded: true, alone: true },
   face: {
-    day: { px: 360_000, colors: 412, lumaRange: 221, lumaMean: 186 },
-    night: { px: 360_000, colors: 268, lumaRange: 182, lumaMean: 54 },
+    day: { px: 360_000, colors: 74, lumaRange: 220, lumaMean: 36 },
+    night: { px: 360_000, colors: 63, lumaRange: 210, lumaMean: 24 },
   },
   resize: {
     before: { x: 520.92, y: 386.063, w: 698.16, h: 461.94 },
@@ -47,8 +49,8 @@ const SEEN: PaneSeen = {
   hand: {
     held: true,
     settled: true,
-    word: "lumen.example",
-    readout: "lumen.example",
+    word: "Search or enter website name",
+    readout: "Search or enter website name",
     tools: PANE.tools.map((id) => ({ id, dim: false })),
     down: true,
     selectedAfter: 1,
@@ -123,19 +125,26 @@ describe("FACE — the page drawn, by day and by night", () => {
     expect(judgeFace(SEEN.face)).toEqual([]);
   });
 
-  it("refuses a flat face (a fill, a film), a capture that answered nothing, a night no darker than the day, a day page that is not light", () => {
-    const flat = { px: 360_000, colors: 6, lumaRange: 30, lumaMean: 20 };
-    expect(judgeFace({ ...SEEN.face, day: flat })[0]).toMatch(/by day the page is flat/);
+  it("refuses a flat face (a fill, the film: no mark), a capture that answered nothing, a light page by day or by night, the missing face", () => {
+    const film = { px: 360_000, colors: 4, lumaRange: 12, lumaMean: 30 };
+    expect(judgeFace({ ...SEEN.face, day: film })).toEqual([
+      "FACE: by day the page is flat — a luma range of 12 (≥ 120): no mark on it",
+    ]);
     expect(judgeFace({ ...SEEN.face, night: null })).toEqual([
       "FACE: no capture answered by night",
     ]);
+    // a light page (the sample's, gone): by night as by day it is no start page
     expect(
-      judgeFace({ day: SEEN.face.day, night: { ...SEEN.face.night, lumaMean: 180 } as never })[0],
-    ).toMatch(/no darker than by day/);
-    // the missing face over the mat (a hatched card on the green grain) has colours and contrast enough — but no light page
+      judgeFace({ day: SEEN.face.day, night: { ...SEEN.face.night, lumaMean: 180 } as never }),
+    ).toEqual([
+      "FACE: by night the page is not the start page's dark screen (its mean luma 180, ≤ 60)",
+    ]);
+    // the missing face over the mat (a hatched card on the green grain) has contrast enough — but it is no dark screen
     expect(
       judgeFace({ ...SEEN.face, day: { px: 966_588, colors: 180, lumaRange: 140, lumaMean: 74 } }),
-    ).toEqual(["FACE: by day the page is not the sample's light page (its mean luma 74, ≥ 150)"]);
+    ).toEqual([
+      "FACE: by day the page is not the start page's dark screen (its mean luma 74, ≤ 60)",
+    ]);
   });
 });
 
@@ -208,11 +217,12 @@ describe("HAND — ICE's pick-up, put down by Esc", () => {
     expect(judgeHand(SEEN.hand)).toEqual([]);
   });
 
-  it("refuses no pick-up, a word that is not the address, tools missing or shown dim, a pane not put down", () => {
+  it("refuses no pick-up, a word that is not the prompt, tools missing or shown dim, a pane not put down", () => {
     expect(judgeHand({ ...SEEN.hand, held: false })[0]).toBe("HAND: ⏎ did not pick the pane up");
     expect(judgeHand({ ...SEEN.hand, settled: false })[0]).toBe("HAND: the pick-up never settled");
-    expect(judgeHand({ ...SEEN.hand, readout: "Search or enter website name" })[0]).toMatch(
-      /held bar prints "Search or enter website name", not the address lumen\.example/,
+    // PK-3: a new pane's address (the one it is made with) is never printed: it has no address yet
+    expect(judgeHand({ ...SEEN.hand, readout: "lumen.example" })[0]).toBe(
+      'HAND: the held bar prints "lumen.example", not the prompt "Search or enter website name"',
     );
     expect(judgeHand({ ...SEEN.hand, tools: [] })[0]).toMatch(/held tools are none/);
     // BP mend 5 (2026-11-30): the profile's cell leads the held bar (BP-S5b); the two tools alone are a red, in its words

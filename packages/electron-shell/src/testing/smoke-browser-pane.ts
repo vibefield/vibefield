@@ -10,18 +10,19 @@
 //             board folded, the pane over no other object;
 //   FACE    — the pane brought to the middle (a Space-drag on the bare mat), at actual size, then its PAGE captured
 //             without the marks (the region inside the clear border and under the engraved head — a flat page fails here
-//             whatever the head and the glass draw): a face by its colours and its contrast, by day and by night — by day
-//             the sample's LIGHT page (never the mat, never the desk's missing face), the night's page (the desk's dark
-//             scheme) darker than the day's; the stills pt-1-pane-{light,dark}.png, whole. A step that cannot go on ends the
-//             rows with what the steps before it found;
+//             whatever the head and the glass draw): a face by its contrast and its light, by day and by night alike — the
+//             START PAGE of a pane with no address yet (PK-3): DARK, with one white mark (the globe) — never the mat, never
+//             the desk's missing face, never a light page; the stills pt-1-pane-{light,dark}.png, whole. A step that cannot
+//             go on ends the rows with what the steps before it found;
 //   RESIZE  — selected, its SE knob dragged by the pointer: its Size grows by what was dragged (its top-left held), and the
 //             head's READOUT follows — the pane's own witness (`said(e)`, what its head says) names the viewport the new size
 //             cuts at the laptop's density, whole CSS px;
 //   DEVICE  — the selection bar's iPhone act: the pane re-cut to the phone's own cut about its centre and `device` written —
 //             the head says 402 × 874 — then ONE ⌘Z takes the size, the place and the device back together (one transaction);
-//   HAND    — ⏎ picks it up (ICE's pick-up, never a camera lean-in): in hand, settled, its word the address as printed, its
-//             five held tools shown LIVE (PT-3: they work — testing/smoke-use-pane.ts presses them); the still
-//             pt-1-pane-held.png; Esc puts it down, still selected.
+//   HAND    — ⏎ picks it up (ICE's pick-up, never a camera lean-in): in hand, settled, its word the capsule's prompt (a new
+//             pane has no address yet, PK-3 — and its address field takes typing at once), its held tools shown LIVE (PT-3:
+//             they work — testing/smoke-use-pane.ts presses them); the still pt-1-pane-held.png; Esc (the desk's, the
+//             address field takes it not) puts it down, still selected.
 // Then the pane is deleted (⌫) and the board is as found: the census back, the theme and the wind as they were.
 // `--browser-pane` beside `--smoke-canvas` runs these rows alone after the boot's (the author's loop; this file's header).
 
@@ -48,16 +49,18 @@ export const PANE = {
   /** the phone's own cut — 402 × 874 at its density, to the hundredth — as a device switch writes it */
   phoneCut: { w: 201.03, h: 421.99 },
   phoneViewport: [402, 874],
-  /** the address the default pane's head prints, and the held tools it declares (ids, in order) */
-  display: "lumen.example",
+  /** what the held bar prints for a new pane — the capsule's prompt: it has no address yet (PK-3) — and the held tools it
+   * declares (ids, in order) */
+  word: "Search or enter website name",
   // BP mend 5 (2026-11-30): a pane's held bar leads with its browser profile's cell since BP-S5b, ahead of Device and
   // Sound. This row still named the two: it had never run on the line that added the cell.
   tools: ["profile", "device", "sound"],
-  /** the face's floors — a page, not a fill: its distinct colours (5 bits a channel) and its luma range */
-  minColors: 40,
+  /** the face's floor — a mark on a page, not a fill (the film, a flat colour): its luma range, the white globe over the
+   * black (PK-3) */
   minLumaRange: 120,
-  /** by day the sample page is LIGHT (its ground near white): its mean luma at least this — never the mat, never the missing face */
-  minDayMean: 150,
+  /** the start page is DARK by day and by night (black, one white mark): its mean luma at most this — never the mat (the
+   * missing face over it measured 74), never a light page */
+  maxMean: 60,
   /** the drag the resize makes on the SE knob, CSS px, in so many moves */
   drag: { dx: 90, dy: 60 },
   dragSteps: 10,
@@ -208,7 +211,7 @@ export function judgeLaid(seen: PaneSeen["laid"]): string[] {
   return problems;
 }
 
-/** FACE: the page by day — many colours, a wide contrast — and by night the page in the desk's dark scheme, darker than by day. */
+/** FACE: by day and by night alike the start page (PK-3) — a wide contrast (its white globe over the black), its light low. */
 export function judgeFace(seen: PaneSeen["face"]): string[] {
   const problems: string[] = [];
   for (const [when, face] of [
@@ -219,19 +222,15 @@ export function judgeFace(seen: PaneSeen["face"]): string[] {
       problems.push(`FACE: no capture answered ${when}`);
       continue;
     }
-    if (face.colors < PANE.minColors || face.lumaRange < PANE.minLumaRange)
+    if (face.lumaRange < PANE.minLumaRange)
       problems.push(
-        `FACE: ${when} the page is flat — ${face.colors} colours over a luma range of ${face.lumaRange} (≥ ${PANE.minColors}, ≥ ${PANE.minLumaRange})`,
+        `FACE: ${when} the page is flat — a luma range of ${face.lumaRange} (≥ ${PANE.minLumaRange}): no mark on it`,
+      );
+    if (face.lumaMean > PANE.maxMean)
+      problems.push(
+        `FACE: ${when} the page is not the start page's dark screen (its mean luma ${face.lumaMean}, ≤ ${PANE.maxMean})`,
       );
   }
-  if (seen.day !== null && seen.day.lumaMean < PANE.minDayMean)
-    problems.push(
-      `FACE: by day the page is not the sample's light page (its mean luma ${seen.day.lumaMean}, ≥ ${PANE.minDayMean})`,
-    );
-  if (seen.day !== null && seen.night !== null && seen.night.lumaMean >= seen.day.lumaMean * 0.75)
-    problems.push(
-      `FACE: by night the page is no darker than by day (its mean luma ${seen.night.lumaMean} against the day's ${seen.day.lumaMean})`,
-    );
   return problems;
 }
 
@@ -296,14 +295,15 @@ export function judgeDevice(resized: DoorRect, seen: PaneSeen["device"]): string
   return problems;
 }
 
-/** HAND: picked up, settled, the address printed in the held bar, its five tools live (PT-3); Esc puts it down, still selected. */
+/** HAND: picked up, settled, the prompt printed in the held bar (PK-3: a new pane has no address), its tools live (PT-3); Esc
+ * puts it down, still selected. */
 export function judgeHand(seen: PaneSeen["hand"]): string[] {
   const problems: string[] = [];
   if (!seen.held) problems.push("HAND: ⏎ did not pick the pane up");
   else if (!seen.settled) problems.push("HAND: the pick-up never settled");
-  if (seen.readout !== PANE.display)
+  if (seen.readout !== PANE.word)
     problems.push(
-      `HAND: the held bar prints ${JSON.stringify(seen.readout)}, not the address ${PANE.display}`,
+      `HAND: the held bar prints ${JSON.stringify(seen.readout)}, not the prompt ${JSON.stringify(PANE.word)}`,
     );
   const ids = seen.tools.map((t) => t.id);
   if (ids.join() !== PANE.tools.join())
@@ -367,7 +367,7 @@ const OTHERS = (beside: readonly string[]): string => `(() => {
 /**
  * THE ADDRESS ACT (2026-11-30), a JS expression answering whether the pane `e` was sent to `url`: as the pane's own
  * address field sends it (the kind's hand, `go`). A pane whose page is LIVE is navigated there by the kind's own desk
- * state, and the page's arrival is what writes its address. A pane with no page yet (on the sample) has the address
+ * state, and the page's arrival is what writes its address. A pane with no page yet (no address yet) has the address
  * kept for it by the door's write, and its page opens there. A prop write alone moves no live page: since the pane's
  * address stays on its desktop the kind follows no url that changes under a page (it did, while a peer's navigation
  * could arrive through the document), so a row that sends a live page somewhere sends it by this.

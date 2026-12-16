@@ -4,72 +4,72 @@
     "vibefield.browser-pane:badge:day": {
       "width": 2996,
       "height": 2524,
-      "sha256": "8cd988414da66ee3cb94954de10166ea55ee01c8e25013b86ce1abd87d0c289a"
+      "sha256": "7c085132683507e8fae9c00ef69ab11886e5047c3b13f9755eb2babe6fc622a3"
     },
     "vibefield.browser-pane:badge:night": {
       "width": 2996,
       "height": 2524,
-      "sha256": "1c53410a3db0c9cebca4e06b530d7371c62fcd770c780229a1753de02b4448b7"
-    },
-    "vibefield.browser-pane:blank:day": {
-      "width": 2996,
-      "height": 2524,
-      "sha256": "3cd9a0c86b76390c025d3081d4013e69e2b150d07384433ac4a3b7edc04e1167"
-    },
-    "vibefield.browser-pane:blank:night": {
-      "width": 2996,
-      "height": 2524,
-      "sha256": "6d543f2617057e636e002ce3a36e583f2278d1b9c86ff820847ef00850b9a620"
+      "sha256": "73f89208ebb1d03edf1bc569efcef73cf03be67ac4dc9370aa7644cafa38c6f8"
     },
     "vibefield.browser-pane:bronze:day": {
       "width": 2996,
       "height": 2524,
-      "sha256": "b1c06a58de1420d8012af80ff1ff027a7787e97b206cedf09a15e65a58828cac"
+      "sha256": "7171cdff13d2df5b154be2fc5300a1dc151fcb48ce28ffdbcea5b3c1f8f6f786"
     },
     "vibefield.browser-pane:bronze:night": {
       "width": 2996,
       "height": 2524,
-      "sha256": "711587fe8608d38111158b48bcbc03f16df00a56058bd3dc8fe85f7466053d2b"
+      "sha256": "78af5c1a98aa5ac644535c60dec396dc8c27f227a0bb1363cfe89a183b21f8c6"
     },
     "vibefield.browser-pane:covered:day": {
       "width": 2996,
       "height": 2524,
-      "sha256": "a5b62069d57f0e52ae7c1880ce08fe1a27ef1d12c51f4576fb157cab5e9c3dcf"
+      "sha256": "909cf47424893986416e3e79c0acc20fcc27a1df8bbc504f04704f37af6deb83"
     },
     "vibefield.browser-pane:covered:night": {
       "width": 2996,
       "height": 2524,
-      "sha256": "6012e34c443ed492357d23a46b2a1ab3cf1b4fdda6c08ff2db0db48b4a921b28"
+      "sha256": "c81a84f9901ef7d12490c98ffc65785f9ef70071a1423216411a2701d6219055"
     },
     "vibefield.browser-pane:default:day": {
       "width": 2996,
       "height": 2524,
-      "sha256": "c525261581b483b2eaaed0d5fd8bc39807e54b6a78534107c86b43ef4fdaa026"
+      "sha256": "25eb2f25629f0d1cead62c5dcdb7342e4fe4a55567d1f4266652456882c33e81"
     },
     "vibefield.browser-pane:default:night": {
       "width": 2996,
       "height": 2524,
-      "sha256": "d49a4c6c4b5de5913eca0b8ea6f93aa70067ed692b13851038b271633391eb3d"
+      "sha256": "0dac1797ec51fe06fecea75eb7c0135d492b74bad508ec864af5dbaed1d11e3c"
+    },
+    "vibefield.browser-pane:film:day": {
+      "width": 2996,
+      "height": 2524,
+      "sha256": "372d95fbebeca8e00735486eb5e143d5a1c8ce51a32d63817b5d8755e4d1f878"
+    },
+    "vibefield.browser-pane:film:night": {
+      "width": 2996,
+      "height": 2524,
+      "sha256": "ed58efb88582a503601f5f4777cd26906c002a97b0b0e907e32b39df75f5e0b5"
     },
     "vibefield.browser-pane:live:day": {
       "width": 2996,
       "height": 2524,
-      "sha256": "628a65021568e1cf2f802df0b1b5b8ed2dafbfd36fc167393801b1046ce5b95e"
+      "sha256": "b365f5b13f0094d0d0820d71d9e94cd3e11a8f7cf6b676486b4d3028348349f1"
     },
     "vibefield.browser-pane:live:night": {
       "width": 2996,
       "height": 2524,
-      "sha256": "4eb064910dae2959568c5fec05c35948b5cf5baa4c7fe3691aa83b6b305b3efe"
+      "sha256": "d06aa16e9ad26aa7b89417cf5be03d32a6fb4de6ab5f735c3ad7bf288ee7d99d"
     },
     "vibefield.browser-pane:smoke:day": {
       "width": 2996,
       "height": 2524,
-      "sha256": "9d8efd5e291daaad113c604ce8b01d8846c7b0703523872d89d9a5216775765f"
+      "sha256": "97fb2ea1c21d6bff75d3595da283a06c40b3dc44348f11faf336e27c2e0420c7"
     },
     "vibefield.browser-pane:smoke:night": {
       "width": 2996,
       "height": 2524,
-      "sha256": "e9da8ef44774e81a4f7fb29a4a2ca06f074496249907f59007551d9ea9ffb928"
+      "sha256": "c7922971eb6e5c72b3daf093c841d9974c6cc7641a68520e065b6d81795feca9"
     }
   }
 }
