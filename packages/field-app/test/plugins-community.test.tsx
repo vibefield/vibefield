@@ -525,7 +525,10 @@ describe("the community tile, in a window (MK-O3D; §8 'The community tile'; MK-
       press(tileSwitch());
       press(askAct(COMMUNITY_WORDS.confirm));
       await settle();
-      expect(asked.filter(([method]) => !String(method).startsWith("plugins.catalog."))).toEqual([
+      // what the opening reads (the list, the packs' pictures) is not the switch's
+      const reads = ["plugins.catalog.", "plugins.pictures"];
+      const rest = asked.filter(([method]) => !reads.some((at) => String(method).startsWith(at)));
+      expect(rest).toEqual([
         ["plugins.community.statement.get", {}],
         ["plugins.community.statement.shown", {}],
         ["storage.appPreferences.set", { key: "plugins.community", value: true }],
