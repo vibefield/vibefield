@@ -1,6 +1,7 @@
 import type { HeldGlyph } from "@vibecook/ice";
 import type { HeldAnchor, HeldSlot } from "@vibecook/ice/desk";
-import { currentChoice, type DeskKeys, MAKE_CARD_LABEL, makeCardTip, tipOf } from "./bar-model";
+import { MAKE_WORDS } from "../../../frame/cards/cards-words";
+import { currentChoice, type DeskKeys, makeCardTip, tipOf } from "./bar-model";
 
 /** The hand as the anchor carries it (`SelectionAnchor["held"]`) and one of its slots — id, label, kind, hint, glyph,
  * swatch, plain data: ICE's own `HeldAnchor` and `HeldSlot`, exported from `@vibecook/ice/desk` since desk.5 (I36), handed
@@ -97,7 +98,7 @@ export function handCells(
   keys: DeskKeys,
 ): HandCell[] {
   const cells: HandCell[] = [
-    { kind: "copy", label: MAKE_CARD_LABEL, tip: makeCardTip(keys) },
+    { kind: "copy", label: MAKE_WORDS.make, tip: makeCardTip(keys) },
     { kind: "rule", at: "lead" },
   ];
   let last: HandRun | undefined;

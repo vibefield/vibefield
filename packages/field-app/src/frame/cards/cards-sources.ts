@@ -1,5 +1,14 @@
 import type { FrameView, ScreenshotCaptureOk } from "@vibefield/contracts";
-import { type Card, pictureCardOf } from "./cards-model";
+import {
+  type AgentSession,
+  type Card,
+  type CardOrigin,
+  pictureCardOf,
+  type SparkSession,
+  sameAs,
+  sessionCardOf,
+  type TerminalSession,
+} from "./cards-model";
 import { type CardStore, cardsStore, type DealFrom } from "./cards-store";
 
 /**
@@ -7,7 +16,8 @@ import { type CardStore, cardsStore, type DealFrom } from "./cards-store";
  * every source goes through here, so a card's origin, its words and the box it
  * leaves from are made one way. A snapshot — the line's own button, ⌃⌘A or the
  * View menu — is a picture card that leaves its region; the desk's Copy and the
- * other sources build their card and deal it with `dealCard`.
+ * other sources build their card and deal it with `dealCard`; Make a card on a
+ * Godview pane and in Chat's head deals a live session with `dealSession`.
  */
 
 interface ScreenBox {
@@ -79,4 +89,31 @@ export function dealCapture(
 /** Deal any card, from its source's box (window px) or from where it will stand. */
 export function dealCard(card: Card, from: DealFrom | null, store: CardStore = cardsStore): void {
   store.deal(card, from);
+}
+
+/** What Make a card did with a live session: dealt its card, or lifted the one the hand already holds. */
+export type SessionDeal = "dealt" | "held";
+
+/**
+ * Make a card on a Godview pane or in Chat's head (CF, 2026-12-16; DESIGN.md §8 "Make a card, in Godview and in Chat"):
+ * the session's card, dealt from the thing's own box — the pane's, the head's star — or, when the hand already holds a
+ * card of that session wherever it stands in the fan, that card lifted with "Already in your hand" and nothing dealt
+ * (HN-D10's twin, asked of every card: a session's card is the same session's whatever it was called when it was made).
+ * Nothing goes on the system clipboard: a session is not a copy. The hand is the frame's, so this deals under a cover
+ * too.
+ */
+export function dealSession(
+  session: AgentSession | TerminalSession | SparkSession,
+  origin: CardOrigin,
+  from: DealFrom | null,
+  store: CardStore = cardsStore,
+): SessionDeal {
+  const card = sessionCardOf(session, { id: store.nextId("session"), origin, at: store.now() });
+  const held = store.snapshot().cards.find((each) => sameAs(each, card));
+  if (held !== undefined) {
+    store.nudge(held.id);
+    return "held";
+  }
+  store.deal(card, from);
+  return "dealt";
 }

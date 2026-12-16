@@ -1,6 +1,7 @@
 import type { ActChoice, ActChoiceField, HeldGlyph } from "@vibecook/ice";
 import type { MenuSlot } from "@vibecook/ice/desk";
 import type { GlyphName } from "@vibefield/design-kit/glyphs";
+import { MAKE_WORDS } from "../../../frame/cards/cards-words";
 import { eyebrowOf, type ObjectWords } from "../desk-object-words";
 
 // THE BAR'S CONTENT (DK-11; DESIGN.md §8 "The selection bar" — Order, Keyboard; "The bar grown" — the order
@@ -37,12 +38,10 @@ const KEYS = {
 export const tipOf = (label: string, key?: string): string =>
   key === undefined ? label : `${label}  ${key}`;
 
-/** Make a card — the bar's one word (CS-D11 A, on HN-D3): the selection dealt into the hand as ONE card. The same words
- * for one object or several — the count is the menu's eyebrow's ("2 OBJECTS"), and the card's own title. */
-export const MAKE_CARD_LABEL = "Make a card";
-
-/** Its tooltip, its key the desk's (⌘C over the desk; product-chords' `desk-copy`): "Make a card  ⌘C". */
-export const makeCardTip = (keys: DeskKeys): string => tipOf(MAKE_CARD_LABEL, KEYS[keys].copy);
+/** Make a card's tooltip — the bar's one word (CS-D11 A, on HN-D3; `MAKE_WORDS`): the selection dealt into the hand as
+ * ONE card, the same words for one object or several (the count is the menu's eyebrow's, "2 OBJECTS", and the card's
+ * own title); its key the desk's (⌘C over the desk; product-chords' `desk-copy`): "Make a card  ⌘C". */
+export const makeCardTip = (keys: DeskKeys): string => tipOf(MAKE_WORDS.make, KEYS[keys].copy);
 
 /** Download… — its ellipsis because it asks where before it acts (the system's save panel; item 578). */
 export const DOWNLOAD_LABEL = "Download…";
@@ -187,7 +186,7 @@ export const missingOf = (f: SelectionFacts): ObjectWords | undefined =>
 export function barCells(f: SelectionFacts, keys: DeskKeys): BarCell[] {
   const k = KEYS[keys];
   const cells: BarCell[] = [
-    { kind: "copy", label: MAKE_CARD_LABEL, tip: makeCardTip(keys) },
+    { kind: "copy", label: MAKE_WORDS.make, tip: makeCardTip(keys) },
     { kind: "rule", at: "lead" },
   ];
   const missing = missingOf(f);
@@ -281,7 +280,7 @@ export function menuGroups(f: SelectionFacts, keys: DeskKeys): MenuRow[][] {
   if (f.openable && !f.elsewhere) near.push({ id: "open", label: "Open", key: k.open });
   if (f.downloadable) near.push({ id: "download", label: DOWNLOAD_LABEL });
   if (f.commentable) near.push({ id: "comment", label: "Comment" });
-  near.push({ id: "copy", label: MAKE_CARD_LABEL, key: k.copy });
+  near.push({ id: "copy", label: MAKE_WORDS.make, key: k.copy });
   const arrange: MenuRow[] = [];
   if (!f.locked) arrange.push({ id: "duplicate", label: "Duplicate", key: k.duplicate });
   arrange.push({ id: "front", label: "Bring to front" }, { id: "back", label: "Send to back" });

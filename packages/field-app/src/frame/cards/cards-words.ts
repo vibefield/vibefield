@@ -305,3 +305,9 @@ export const COPY_PLACES = {
   settings: "Settings",
   setup: "Setup Assistant",
 } as const;
+
+/** Make a card (CS-D11 A; CF, 2026-12-16; DESIGN.md §8 "Make a card", "Make a card, in Godview and in Chat"): the act's one
+ * word, on the selection bar, a Godview pane's band and Chat's head. */
+export const MAKE_WORDS = {
+  make: "Make a card",
+} as const;
