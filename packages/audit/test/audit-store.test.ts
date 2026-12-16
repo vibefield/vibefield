@@ -278,9 +278,11 @@ describe("@vibefield/audit storage", () => {
         url: "https://alice:password@example.test/private?q=secret",
         nested: { privateKey: "must disappear", safe: true },
         hostile,
+        at: "/Volumes/Backup/My Vaults/1/vault.json",
       },
-      undefined,
+      { vault: "/Volumes/Backup/My Vaults/1" },
     );
+    expect(attrs?.["at"]).toBe("<vault>/vault.json");
     expect(getterCalled).toBe(false);
     expect(attrs).not.toHaveProperty("token");
     expect(JSON.stringify(attrs)).not.toContain(rawToken);

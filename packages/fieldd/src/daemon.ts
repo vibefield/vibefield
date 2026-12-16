@@ -1121,6 +1121,15 @@ export async function bootstrap(
   // OB custody — the level is what this process was handed, read once and never from the disk
   const custody = config.custody;
   const custodyLevel = custody === undefined ? "files" : "sealed";
+  const vault = config.storage?.publications.vaultRoot;
+  // what a log line and an audit record say in place of this computer's own paths
+  const aliases = {
+    home: homedir(),
+    temp: tmpdir(),
+    ...(config.logRoot !== undefined ? { logs: config.logRoot } : {}),
+    data: config.dataDir,
+    ...(vault !== undefined ? { vault } : {}),
+  };
   const [logging, pluginLogging] =
     config.logRoot === undefined
       ? [null, null]
@@ -1133,12 +1142,7 @@ export async function bootstrap(
             bootId,
             instanceId: bootId,
             component: "bootstrap",
-            aliases: {
-              home: homedir(),
-              temp: tmpdir(),
-              logs: config.logRoot,
-              data: config.dataDir,
-            },
+            aliases,
           }),
           createNodeLogging({
             logRoot: config.logRoot,
@@ -1148,12 +1152,7 @@ export async function bootstrap(
             bootId,
             instanceId: bootId,
             component: "plugin.service",
-            aliases: {
-              home: homedir(),
-              temp: tmpdir(),
-              logs: config.logRoot,
-              data: config.dataDir,
-            },
+            aliases,
           }),
         ]);
   const pluginLogRouter =
@@ -1244,12 +1243,7 @@ export async function bootstrap(
   const audit = new AuditService({
     dataDir: config.dataDir,
     bootId,
-    aliases: {
-      home: homedir(),
-      temp: tmpdir(),
-      ...(config.logRoot !== undefined ? { logs: config.logRoot } : {}),
-      data: config.dataDir,
-    },
+    aliases,
     ...(config.auditTestHooks !== undefined ? { hooks: config.auditTestHooks } : {}),
   });
   await audit.start();

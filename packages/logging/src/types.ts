@@ -63,6 +63,8 @@ export interface LogSanitizerAliases {
   temp?: string;
   logs?: string;
   data?: string;
+  /** the storage vault, which can be on any drive */
+  vault?: string;
 }
 
 /** Fault seams are intentionally narrow and test-only. Hooks throw an error

@@ -158,6 +158,7 @@ function redactPatterns(value: string, aliases: LogSanitizerAliases | undefined)
     [aliases?.temp, "<temp>"],
     [aliases?.logs, "<logs>"],
     [aliases?.data, "<data>"],
+    [aliases?.vault, "<vault>"],
   ];
   replacements.sort((a, b) => (b[0]?.length ?? 0) - (a[0]?.length ?? 0));
   for (const [prefix, replacement] of replacements) {

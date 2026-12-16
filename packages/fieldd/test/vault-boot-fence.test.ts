@@ -6,9 +6,11 @@
 // the first such program starts, and a floor still starting is waited for.
 //
 // Every row runs fieldd's own entry (src/bin.ts, bundled as its build bundles it) as a real process on a vault.
-import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { LAYOUT } from "@vibefield/contracts";
+import { randomUUID } from "node:crypto";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { LAYOUT, LOG_STREAMS } from "@vibefield/contracts";
+import { pairLogRoot } from "@vibefield/logging";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { LOCAL_KINDS } from "../src/vault/homes";
 import * as metadata from "../src/vault/metadata";
@@ -155,6 +157,38 @@ describe("a program that writes the vault is still guarded against", () => {
     expect(w.fenced()).toBe(false);
   }, 60_000);
 });
+
+it.skipIf(process.platform === "win32")(
+  "a board its drive will not read is named in fieldd's log by the vault, never by where the vault is",
+  async () => {
+    const w = await world(entry);
+    const vault = Vault.attach(w.profile);
+    const board = join(vault?.dataset("boards", "local").data ?? "", "docs", randomUUID());
+    vault?.close();
+    mkdirSync(board);
+    writeFileSync(join(board, "current.json"), "{}", { mode: 0o000 });
+    await w.answer();
+    const { child, stderr } = w.boot({});
+    const record = join(w.profile, ...LAYOUT.PRODUCT_JSON);
+    await until(() => existsSync(record) || child.exitCode !== null, "fieldd's record", 30_000);
+    expect(child.exitCode, stderr()).toBeNull();
+    const log = join(
+      pairLogRoot(join(w.base, "logs"), w.profile),
+      `${LOG_STREAMS.SYSTEM_FIELDD}.ndjson`,
+    );
+    const said = () =>
+      existsSync(log)
+        ? readFileSync(log, "utf8")
+            .split("\n")
+            .find((row) => row.includes("current.json"))
+        : undefined;
+    await until(() => said() !== undefined, "the log's line", 10_000);
+    const line = said();
+    expect(line).toMatch(/open '<vault>\/datasets\/[0-9a-f-]+\/data\/docs\//);
+    expect(line).not.toContain(basename(w.base));
+  },
+  60_000,
+);
 
 describe("a vault bound before boards and sparks lived in one opens again (2026-12-16)", () => {
   // Each is how an earlier run can leave a vault that it had opened without trouble. fieldd answered `vault-offline` to

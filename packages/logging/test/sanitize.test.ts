@@ -168,6 +168,21 @@ describe("logging sanitizer", () => {
     expect(serialized).toContain("<home>/Documents/board.field");
   });
 
+  it("names the storage vault, wherever its drive is, and never the folders above it (2026-12-16)", () => {
+    const vault = "/Volumes/Backup/My Vaults/1";
+    const aliases = { home: "/Users/person", data: "/Users/person/vf/users/1", vault };
+    const path = `${vault}/datasets/ab/data/docs/x/current.json`;
+    const error = serializeError(new Error(`EIO: i/o error, open '${path}'`), { aliases });
+    expect(error.message).toBe(
+      "EIO: i/o error, open '<vault>/datasets/ab/data/docs/x/current.json'",
+    );
+    expect(JSON.stringify(error)).not.toContain("My Vaults");
+    // a vault inside the home folder is still the vault
+    const inside = { home: "/Users/person", vault: "/Users/person/Vault" };
+    const attrs = { path: "/Users/person/Vault/vault.json" };
+    expect(JSON.stringify(record({ attrs, aliases: inside }))).toContain("<vault>/vault.json");
+  });
+
   it("never invokes getters or toJSON and fails closed on hostile proxies", () => {
     let invoked = 0;
     const hostile = Object.create(null) as Record<string, unknown>;

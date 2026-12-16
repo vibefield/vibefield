@@ -48,6 +48,7 @@ export interface AuditPathAliases {
   temp?: string;
   logs?: string;
   data?: string;
+  vault?: string;
 }
 
 export type AuditWriterOperation = "root" | "open" | "write" | "sync" | "checkpoint" | "close";
@@ -129,6 +130,7 @@ function replacePrivateText(value: string, aliases: AuditPathAliases | undefined
     [aliases?.temp, "<temp>"],
     [aliases?.logs, "<logs>"],
     [aliases?.data, "<data>"],
+    [aliases?.vault, "<vault>"],
   ];
   replacements.sort((left, right) => (right[0]?.length ?? 0) - (left[0]?.length ?? 0));
   for (const [prefix, replacement] of replacements) {
