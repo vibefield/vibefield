@@ -1,11 +1,12 @@
 // THE MIND MAP as a kind — written as a third party writes one, through `@vibefield/plugin-sdk/desk` alone: its RENDER
 // half (`mindMapProgram` — its own pass and WGSL, made on the root's mat, spawned into every other slot) and its WORLD
-// half — `resolve` the sheet where it lies (lifted in a hand, fading as a ghost) under the desk's one lamp, as big as
-// its map is drawn; `record` its paper and whose parts it draws, from its look and its writing; `hit` its sheet (what
-// is picked is what is drawn — and, in a hand, which part: an idea's words or the paper); its chip in a container's
-// face; the frame the desk's marks go round; its look from the palette (the host's pens and the desk's highlighters;
-// its own paper — theme.ts); its desk state (the writing — writing.ts); and its OPENING: picked up, the map is read
-// and worked at reading size — the pointer selects, drags and boxes its ideas, and the keys are the map's.
+// half — `resolve` the sheet where it lies (lifted in a hand, fading as a ghost) under the desk's one lamp, and the view
+// the map is drawn at on it; `record` its paper and whose parts it draws, from its look and its writing; `hit` its sheet
+// (and, in a hand, which part: an idea's words or the paper); its chip in a container's face; the frame the desk's marks
+// go round; its look from the palette (the host's pens and the desk's highlighters; its own paper — theme.ts); its desk
+// state (the writing — writing.ts); and its OPENING. Lying on the desk a map is a still: a press on it is the desk's.
+// Opened, as the whiteboard is, its sheet keeps its size and is a view onto an endless map: the wheel slides it, the
+// pointer selects, drags and boxes its ideas, and the keys are the map's.
 
 import {
   type ChildShape,
@@ -25,17 +26,14 @@ import {
   stringProp,
 } from "@vibefield/plugin-sdk/desk";
 import { MAP_TOOLS } from "./acts";
-import type { Pt } from "./geometry";
 import { MIND_MAP_KIND } from "./ids";
-import { SHEET, type SheetLaw, type SheetRect, sheetReach } from "./law";
+import { SHEET, type SheetLaw, sheetReach, VIEW } from "./law";
 import { SheetPass } from "./pass";
 import type { SheetGeometry, SheetInstance } from "./record";
 import { sheetShaders } from "./shaders";
 import { keepMapLook, type MapLook, type MindMapPalette, mapLook } from "./theme";
+import type { View } from "./view";
 import { createMapWriting, type MapWriting } from "./writing";
-
-/** How big an opened map is read at most: device px a sheet unit (the hand's fit never passes it; a big map fits the view). */
-export const OPEN_PX = 3;
 
 /** The sheet's geometry and what a press on it is told in a hand: the part at a point of the sheet. */
 export interface MapGeometry extends SheetGeometry {
@@ -44,25 +42,21 @@ export interface MapGeometry extends SheetGeometry {
 }
 
 /**
- * A map's sheet lying where its rect says under the lamp, in a hand by `lift` (0 … 1), fading by `fade`: the sheet as
- * drawn (`sheet`, about the centre's word, which stands at `anchor` from the rect's top-left; `fit` world units a sheet
- * unit, under 1 for a map drawn in a rect that is not its sheet's yet) — the pass's geometry, the pick's too.
+ * A map's sheet lying where its rect says under the lamp, in a hand by `lift` (0 … 1), fading by `fade`, the map drawn
+ * on it at `view` (the map's point at the sheet's centre, and its size there) — the pass's geometry, the pick's too.
  */
 export function resolveSheet(
   rect: { readonly cx: number; readonly cy: number; readonly w: number; readonly h: number },
   flux: { readonly lift: number; readonly fade: number },
   lamp: Lamp,
-  sheet: SheetRect,
-  anchor: Pt,
+  view: View,
   held: boolean,
   law: SheetLaw = SHEET,
-  fit = 1,
 ): SheetGeometry {
+  // the lift scales the sheet about its own centre, the map on it with it
   const up = 1 + (law.lift.scale - 1) * flux.lift;
-  const scale = up * fit;
-  const root: Pt = [rect.cx - rect.w / 2 + anchor[0], rect.cy - rect.h / 2 + anchor[1]];
-  const cx = root[0] + (sheet.x + sheet.w / 2) * fit;
-  const cy = root[1] + (sheet.y + sheet.h / 2) * fit;
+  const scale = up * view.k;
+  const { cx, cy } = rect;
   const dx = lamp.x - cx;
   const dy = lamp.y - cy;
   const h = Math.max(lamp.h, 1e-6);
@@ -75,9 +69,8 @@ export function resolveSheet(
   }
   return {
     centre: [cx, cy],
-    half: [(sheet.w / 2) * scale, (sheet.h / 2) * scale],
-    // the lift scales the sheet about its own centre: the centre's word moves with it
-    origin: [cx + (root[0] - cx) * up, cy + (root[1] - cy) * up],
+    half: [(rect.w / 2) * up, (rect.h / 2) * up],
+    origin: [cx - view.x * scale, cy - view.y * scale],
     scale,
     lift: law.lift.height * flux.lift,
     radius: law.radius * up,
@@ -131,26 +124,14 @@ export function mindMapKind(
       (c.local as MapWriting | undefined)?.rungOf(c.entity, c.zoom * c.dpr) ?? 0,
     resolve(ctx: ObjectContext): MapGeometry {
       const w = ctx.local as MapWriting | undefined;
-      const at = w?.sheetOf(ctx.entity, ctx.props, ctx.rect);
-      const sheet: SheetRect = at?.sheet ?? {
-        x: -ctx.rect.w / 2,
-        y: -ctx.rect.h / 2,
-        w: ctx.rect.w,
-        h: ctx.rect.h,
+      const view = w?.viewOf(ctx.entity, ctx.props, ctx.rect, ctx.held?.e) ?? {
+        x: 0,
+        y: 0,
+        k: VIEW.own,
       };
-      const anchor: Pt = at?.anchor ?? [ctx.rect.w / 2, ctx.rect.h / 2];
       const e = ctx.entity;
       return {
-        ...resolveSheet(
-          ctx.rect,
-          ctx.flux,
-          ctx.lamp,
-          sheet,
-          anchor,
-          ctx.held !== undefined,
-          law,
-          at?.scale ?? 1,
-        ),
+        ...resolveSheet(ctx.rect, ctx.flux, ctx.lamp, view, ctx.held !== undefined, law),
         partAt: w === undefined ? undefined : (x, y) => w.partAt(e, x, y),
       };
     },
@@ -218,17 +199,20 @@ export function mindMapKind(
     }),
     // the look is kept for the acts' swatches, which are declared with no host
     theme: (palette): MapLook => keepMapLook(mapLook(palette as MindMapPalette)),
-    // picked up, it is worked: the hand reads it at reading size, a press names an idea or the paper, the keys are the
-    // map's (Esc first: it ends a writing, then leaves the map), and the held bar's tools are its own
+    // opened, it is worked: the sheet fills the hand as the whiteboard's face does, and keeps that size whatever the
+    // map; the plain wheel slides the map under it (a pinch, and ⌘ with the wheel, are the map's too — hand.ts); a press
+    // names an idea or the paper; the keys are the map's (Esc first: it ends a writing, then puts the map down); and the
+    // bar's tools are its own
     open: {
       extent: (c) => c.rect,
-      natural: (c) => ({ w: c.rect.w * OPEN_PX, h: c.rect.h * OPEN_PX }),
+      wheel: "kind",
       escape: "kind",
       tools: MAP_TOOLS,
-      cursor: (c) =>
-        c.part === "idea" && (c.local as MapWriting | undefined)?.editor.look()?.writing === true
-          ? "text"
-          : undefined,
+      cursor: (c) => {
+        const w = c.local as MapWriting | undefined;
+        if (w?.carried() === true) return "grabbing";
+        return c.part === "idea" && w?.editor.look()?.writing === true ? "text" : undefined;
+      },
     },
   };
 }

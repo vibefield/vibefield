@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { EM, fitRect } from "../src/law";
 import { checkLaid, layoutMap } from "../src/layout";
 import { layoutCache } from "../src/measure";
 import {
@@ -115,17 +114,5 @@ describe("the layouts: no word on a word, no stroke through a word, no two strok
     expect(lone[0]).toBe(0);
     expect(lone[1]).toBeGreaterThan(0);
     expect(laid.curves.every((c) => c.from === 2)).toBe(true);
-  });
-
-  it("a blank map's sheet is the least sheet, and a sheet is whole units round the map", () => {
-    const blank = layoutMap(viewOf(decodeMap("", 0)), MONO, "tree", { lists: "list" });
-    const r = fitRect(blank.box);
-    expect([r.w, r.h]).toEqual([7 * EM, 154]);
-    const map = fromOutline(WATER, 7);
-    const laid = layoutMap(viewOf(map), MONO, "tree", { lists: "list" });
-    const s = fitRect(laid.box);
-    for (const v of [s.x, s.y, s.w, s.h]) expect(Number.isInteger(v)).toBe(true);
-    expect(s.x).toBeLessThanOrEqual(laid.box.x0 - 1.5 * EM + 1);
-    expect(s.x + s.w).toBeGreaterThanOrEqual(laid.box.x1 + 1.5 * EM - 1);
   });
 });

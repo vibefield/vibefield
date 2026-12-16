@@ -11,13 +11,10 @@ export const MIND_MAP_KIND = MIND_MAP_TYPE;
 export const MIND_MAP_PART = "mind-map.sheet";
 
 /**
- * A NEW map's sheet as it spawns, world units: the fit of a blank tree — an empty centre in the centre's size with its
- * margin (law.ts `fitRect`; test/manifest.test.ts holds the two equal), so a map just laid needs no size written.
+ * A map's SHEET, world units: one size, whatever the map (2026-12-16) — the whiteboard's shape, so it opens as large as
+ * a board does. The map itself is endless: the sheet shows the whole of it on the desk, and is a view onto it opened.
  */
-export const MAP_SIZE = { w: 168, h: 154 } as const;
-
-/** Where a new map's centre stands in its sheet, from its top-left (the sheet's middle). */
-export const MAP_ANCHOR = { x: MAP_SIZE.w / 2, y: MAP_SIZE.h / 2 } as const;
+export const MAP_SIZE = { w: 600, h: 400 } as const;
 
 /** How a map is drawn (WW-D10, an option of each map): a tree of long curves, or a web of words round the centre. */
 export const MAP_SHAPES = ["tree", "web"] as const;

@@ -1,22 +1,30 @@
 # Mind map
 
 `vibefield.mind-map` — a mind map as an OBJECT on the desk: ideas written in the desk's hand on one sheet of paper
-that is as big as the map (track WW, "Pen & Sheet"). It is a plugin kind, built as a third party builds one:
-everything it imports of the engine comes through `@vibefield/plugin-sdk` (`/desk`, and `/canvas` for the object's
-place and size), and the host compiles it exactly as it compiles the desk's own kinds.
+(track WW, "Pen & Sheet"). On the desk it is a still of the whole map. Opened, as the whiteboard is, the sheet keeps its
+size and is a view onto a map with no edge. It is a plugin kind, built as a third party builds one: everything it
+imports of the engine comes through `@vibefield/plugin-sdk` (`/desk`, and `/canvas` for the cell its words live in), and
+the host compiles it exactly as it compiles the desk's own kinds.
 
 ## What it does
 
-- **A map on one sheet.** One idea at the centre, every other idea under another. The paper fits the map: it grows
-  under the pen and is trimmed when the pen is put down, and the centre's word never moves on the desk when it does.
-- **Two shapes, a map's own option** (Shape on the selection bar): a TREE of long curves — the centre's ideas round
+- **One sheet, one size.** 600 × 400, whatever the map. Lying on the desk it shows the whole map and takes no tap, key or
+  wheel: a press is the desk's (select it, move it). One idea stands at the centre, every other idea under another.
+- **Opened, a view with no edge.** ↩ or a double-click opens it, and only then is it worked. Two fingers or the wheel
+  slide the map; a pinch, or ⌘ with the wheel, brings it closer about the pointer; a drag with Space held or with the
+  middle button slides it. A key brings the idea it works onto the sheet, and what is carried to the sheet's edge slides
+  the map. Put down, the sheet flies home showing the whole again.
+- **What is selected is one shape.** One line runs round every idea selected and along the branches between them, in the
+  branches' own colours, and flows from what was selected to what is (`src/contour.ts` says what it goes round; the
+  shader sums a soft field a piece and draws the line where the sum crosses a half).
+- **Two shapes, a map's own option** (Shape on the bar in hand): a TREE of long curves — the centre's ideas round
   it, each idea's leaves in a list under it, sizes by depth — or a WEB of words round the centre joined by lines.
   Two more options: Colour (a colour a branch, or one ink) and Leaves (in a list, or a line each).
 - **Written by the desk's pen.** Each idea is a glyph run read from the hand's face at any zoom: a letter typed is
   written at the hand's pace, words an agent or a paste lays arrive as words do, the curve to a new idea is drawn
   just before it and a keeper's ring just after. Words the face has no letters for (Chinese, an emoji) are drawn by
   the host's text raster.
-- **Worked like a mind-map app.** Pick it up (↩ or a double-click) and its keys are the map's:
+- **Worked like a mind-map app.** Opened, its keys are the map's:
 
   | an idea selected | writing |
   | --- | --- |
@@ -25,13 +33,13 @@ place and size), and the host compiles it exactly as it compiles the desk's own 
   | ⌫ takes it away with what stands under it · ⌘⌫ only it | ↩ on an empty idea starts a new list |
   | the arrows walk · ⇧ and an arrow adds · ⌘A all · ⌥⌘A the ideas under it | ⌫ on an empty idea takes it away |
   | ⌘↑ ⌘↓ move it among the ideas beside it · ⇧⇥ out a level | the arrows are the caret's |
-  | Space folds it · ⌘D copies it beside itself · Esc leaves the map | |
+  | Space (let go with no drag) folds it · ⌘D copies it beside itself · Esc leaves the map | |
 
   Both: ⇧⌘E a ring · ⌘U a line under · ⇧⌘X a line through · ⇧⌘H the highlighter · ⌘Z ⇧⌘Z. With the pointer: a
   click selects, a click on the idea selected (or two clicks) writes there, ⌘-click takes an idea in or out, ⇧-click
   the ideas beside it, a drag on the bare paper draws a box. A drag carries the ideas selected with what stands under
   them: onto an idea they go under it, at its top or bottom edge before or after it, ⌥ lays a copy, on nothing they
-  glide home. A tap on an idea of a map lying on the desk selects it there too, and the keys work without picking it up.
+  glide home.
 - **A copy is three things in one write:** the words as a Markdown list (two spaces a level, a keeper in bold), a
   rich list for a word processor, and the branch itself, which another map lays again with its marks, rings, lists
   and folds. A paste reads a map's own branch first, then a rich list's items, then the text's lines (a tab, an
@@ -57,17 +65,19 @@ pnpm --filter @vibefield/field-app exec vitest run test/mind-map-plugin.test.ts 
 
 | file | what it is |
 | --- | --- |
-| `src/manifest.ts` | the DURABLE half: the `map` cell, the three options, the pen, where the centre stands, the tray entry, the agent's tools |
+| `src/manifest.ts` | the DURABLE half: the `map` cell, the three options, the pen, the sheet's size, the tray entry, the agent's tools |
 | `src/model.ts` | the map: ideas, each its own ink; the cell's rows; the view a fold makes |
 | `src/ops.ts` | what is done to a map: new ideas, taking away, moving, folding, dropping, laying pieces, marks |
 | `src/layout-tree.ts` · `src/layout-web.ts` | the two shapes, pure functions of the ideas and the face |
 | `src/outline.ts` | the map as words: what a copy carries, what a paste reads, the Outline an agent reads |
 | `src/editor.ts` | the keys, the pointer, the clipboard and the session — no DOM, no GPU |
-| `src/writing.ts` | the desk state: each map read, laid and drawn — runs, bitmaps, parts, glides |
-| `src/hand.ts` | the document (a change and the sheet's size in one transaction), the desk's field, the hand that holds a map |
+| `src/view.ts` | how a map lies on its sheet: the whole of it, and the hand's view of it opened |
+| `src/contour.ts` | what the contour goes round: the ideas selected, and what joins them |
+| `src/writing.ts` | the desk state: each map read, laid and drawn — runs, bitmaps, parts, glides, the view, the contour's pieces |
+| `src/hand.ts` | the document (a change, one transaction), the desk's field, the hand a map is opened in |
 | `src/kind.ts` · `src/pass.ts` · `src/record.ts` · `src/*.wgsl` | the kind, its pass, its GPU records and its shader |
-| `src/acts.ts` · `src/agent.ts` | the selection bar's options and the held bar's tools; what an agent can do |
-| `src/cells.ts` | where each prop lives in the document: the cells the hand and the acts write |
+| `src/acts.ts` · `src/agent.ts` | the tools and the three options of the bar in hand; what an agent can do |
+| `src/cells.ts` | where each prop lives in the document: the cell the hand writes |
 
 ## What is not built, and what is not checked
 
@@ -80,10 +90,12 @@ pnpm --filter @vibefield/field-app exec vitest run test/mind-map-plugin.test.ts 
   (the most a map holds) is laid in a noticeable moment at each landing.
 - **The raster's road is plain.** Words drawn by the host's text raster carry no marks (a highlighter, a line) and
   are not written letter by letter: those are the pen's.
-- **While an idea is written the paper is ahead of its size.** The sheet is drawn growing under the pen, and its
-  size lands with the words (↩, ⇥, a second without a key). For that moment the grown strip is past the object's
-  rect: a press there is off the object, and the desk puts the map down with its words landed. The map does not widen
-  its reach to cover it, because the widest kind's reach pads every pick on the desk.
+- **The pinch is taken from the desk.** The kit gives a kind its plain wheel in the hand (`open.wheel: "kind"`) and keeps
+  the pinch for bringing the OBJECT closer. A map's sheet stays as large as it is, so the hand hears a pinch (and ⌘ with
+  the wheel) at the window and takes it before the desk does, only while a map is in the hand. A door in the kit for a
+  kind that zooms inside itself would replace that listener.
+- **The view is not kept.** A map opened again starts from the whole of it (or from its centre's word, when the whole is
+  too small to read), not from where it was left.
 - **By night the colours are the day's.** The night is the desk's light, as for every kind; the branches' hues are
   not lifted for it, and read close to one dark ink.
 - **In a checkout, not in the packaged app.** A run from a checkout (`pnpm dev`, every smoke) loads each plugin under
@@ -92,14 +104,19 @@ pnpm --filter @vibefield/field-app exec vitest run test/mind-map-plugin.test.ts 
   (`apps/desktop/packaging/bundled-list.mjs`), and the map is not on it: that lineup is ruled, not assumed.
 - **Checked.** With no desk (this package's suite): the model, both layouts (no word on a word, no stroke through a
   word or across another), the clipboard's forms, every act, the editor's keys and pointer against a document with a
-  history, the desk state on both roads and in both orders a face can land, the agent's tools, the kind harness over
-  every state. On Dawn (`pnpm still`): each state compiled and drawn by day and by night. In the host
+  history, the view (the whole, a slide, a pinch, an idea brought onto the sheet, the sheet's edge), what the contour
+  goes round, the desk state on both roads and in both orders a face can land, the agent's tools, the kind harness over
+  every state. On Dawn (`pnpm still`): each state compiled and drawn by day and by night, and a map opened with several
+  ideas selected — by its pixels, the contour is one shape, holds each of their words and no other's, and nothing is
+  drawn past the sheet. In the host
   (`packages/field-app/test/mind-map-plugin.test.ts`): the row compiled as the app compiles it, on a real engine and
-  document with ICE's real editor — the sheet's size written after a map with none (no undo step, the centre's word
-  where it was), an option taken on the bar (one step), an idea made and written in a hand (one transaction with its
-  size, one undo), Esc and undo from the field, a tap on a map lying on the desk. In the app (`pnpm plugin try`,
-  2026-12-06): a new map laid, its kind made on the real device, at rest; and a worded map under a scratch id drawn by
-  the pen, coloured by branch, its sheet resized, at rest.
-- **Not checked:** the map under a person's hand in the running app — a real pointer in a hand (a drag, a box, ⌥ for
-  a copy, the keys held with a press), an input method, the system clipboard, a sheet growing while it is held, and two
-  desktops on one map.
+  document with ICE's real editor and its real pointer adapter — nothing on the desk takes a tap, a key or a wheel; a
+  change writes neither place nor size; an idea made and written in the hand (one transaction, one undo), Esc and undo
+  from the field, an act and an option of the bar (one step, on what was selected), a pinch that moves the map and never
+  reaches the desk. In the app (2026-12-16, its window driven by the browser's own events): one click selects the sheet
+  and gives the map nothing, two open it; a map written by keys; all of it, a box and one idea selected; an idea carried
+  onto another and undone; the wheel, a pinch, the middle button and Space with a drag, the opened sheet's frame the same
+  after each; Space alone; Chinese words committed; an idea brought back onto the sheet; Ring and Shape pressed on the
+  bar; Esc, the whole map on the desk again, and not a frame drawn at rest.
+- **Not checked:** the map under a person's hand — a trackpad's own scroll and pinch, a real input method choosing among
+  candidates, ⌥ for a copy, the system clipboard — and two desktops on one map.

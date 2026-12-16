@@ -2,9 +2,9 @@
 //
 // A map is drawn as PARTS, each its own small quad: the paper (and its shadow), each idea's words (the pen's glyph run,
 // read by the kit's `hand_ink` and `ink_marks`), each stroke between words (a web's tick or line, a tree's curve in
-// pieces, a keeper's ring), and the pencil marks the desk draws on it while it is worked (the caret, the brackets
-// round the idea in hand, the slot a dragged idea would drop into, the box). So a map of a thousand ideas shades each
-// pixel for the one idea under it, an idea that glides moves by its part alone, and every idea has a colour of its own.
+// pieces, a keeper's ring), and what the session on it draws (the caret, the contour round what is selected, the box).
+// So a map of a thousand ideas shades each pixel for the one idea under it, an idea that glides moves by its part alone,
+// and every idea has a colour of its own. Every part but the paper is cut at the sheet's edge: the map runs on past it.
 //
 // - `MapSheet`: one a map, a slot's own (the record store's): where the sheet lies as drawn and how high, the lamp's
 //   slope its shadow falls along, its colours (the look's — never a literal in the shader), the epoch its strokes'
@@ -60,15 +60,22 @@ export const PART = {
   tick: 2,
   /** A keeper's ring: a = its centre and radii, b = half width, turn, where the pen sets off, presence. */
   ring: 3,
-  /** A piece of a tree's curve: a = its ends, b = half widths at them and where they lie along the curve, d = presence, the curve's length. */
+  /**
+   * A piece of a tree's curve: a = its ends, b = half widths at them and where they lie along the curve, d = presence, the
+   * curve's length, and the way the curve runs at its two ends (radians; past ±π: the curve's own end).
+   */
   piece: 4,
   /** The caret: a = its left, top, width and height. */
   caret: 5,
-  /** The brackets round an idea: a = its box (centre, half), b = the arms' length, the pencil's half width. */
-  brackets: 6,
-  /** The slot a dragged idea would drop into: a = its box (centre, half), b = the pencil's half width. */
-  slot: 7,
-  /** The box drawn on the paper: a = its corners, b = the pencil's half width. */
+  /**
+   * The contour round what is selected, read from the field its pieces laid (`holdWords`, `holdLine`): a = the box it
+   * covers (centre, half), b = its line's half width (CSS px) and presence, its wash's presence and the wash's where it
+   * pools at the line.
+   */
+  contour: 6,
+  /** A soft wash under the idea that leads several, inside the contour: a = its box (centre, half), b = its pad and presence, c = its colour. */
+  lead: 7,
+  /** The box drawn on the paper: a = its corners, b = the pencil's half width and the corner (CSS px), the wash's presence. */
   box: 8,
   /**
    * An idea's words on the RASTER's road: a = its bitmap's box (centre, half), b = the bitmap's texels in the raster
@@ -77,6 +84,15 @@ export const PART = {
   raster: 9,
   /** A wash under words the pen does not draw (the raster's road): a = its corners. */
   wash: 10,
+  /**
+   * THE CONTOUR'S FIELD, drawn into a target of its own before the frame's pass (pass.ts), never on the paper. A piece
+   * round an idea's words: a = their box (centre, half), b = how far it stands off them across (sheet units; and the least,
+   * CSS px), and its weight as it begins and as it ends (its moment runs it from the one to the other), c = its colour,
+   * d = how far it stands off them up and down.
+   */
+  holdWords: 11,
+  /** A piece along a branch: a = its ends, b = as the words' (its radius), c = its colour. */
+  holdLine: 12,
 } as const;
 
 /** How a part is coloured (`c.w`): the sheet's own pen, the colour it carries, or the centre's run through its stops. */
@@ -106,7 +122,7 @@ export interface SheetGeometry {
   };
   readonly thickness: number;
   readonly alpha: number;
-  /** The object is in a hand: a press names its parts (an idea, the paper), not the object. */
+  /** The object is in a hand, opened: a press names its parts (an idea, the paper), not the object. */
   readonly held: boolean;
 }
 

@@ -1,6 +1,5 @@
 import type { PluginManifestV1 } from "@vibefield/contracts";
 import {
-  MAP_ANCHOR,
   MAP_CELL_MAX,
   MAP_COLOURS,
   MAP_LEAVES,
@@ -10,8 +9,9 @@ import {
   MIND_MAP_TYPE,
 } from "./ids";
 
-/** The specimen that hangs on the pegboard: a sheet with one word at its centre (test/manifest.test.ts holds it to the model's own cell). */
-export const SPECIMEN_CELL = '{"v":1,"n":2,"i":[[1,0,0,0,"ideas"]]}';
+/** The specimen that hangs on the pegboard: a small map, a few branches (test/manifest.test.ts holds it to its outline and the model's own cell). */
+export const SPECIMEN_CELL =
+  '{"v":1,"n":13,"i":[[1,0,0,0,"ideas"],[2,1,0,-1433870574,"make"],[3,2,0,1483092507,"draw"],[4,2,0,-668052796,"build"],[5,1,0,-1195945671,"find"],[6,5,0,527980741,"read"],[7,5,0,-285401771,"ask"],[8,1,0,-765387964,"share"],[9,8,0,-396022512,"show"],[10,8,0,1235937922,"tell"],[11,1,0,-1929848475,"rest"],[12,11,0,-1136342288,"walk"]]}';
 
 const ID = {
   type: "integer",
@@ -21,18 +21,17 @@ const ID = {
 const IDS = { type: "array", items: ID, minItems: 1, maxItems: 200 } as const;
 
 /**
- * THE MIND MAP (track WW) — a map of ideas written in the desk's hand on one sheet of paper that is as big as the
- * map: a plugin kind, built as a third party builds one. This manifest is its DURABLE half:
+ * THE MIND MAP (track WW) — a map of ideas written in the desk's hand on one sheet of paper: a still on the desk, and
+ * opened, as the whiteboard is, a view onto a map with no edge. A plugin kind, built as a third party builds one. This
+ * manifest is its DURABLE half:
  *
  * - its ideas, ONE cell: `map` (model.ts — a row an idea: its id, the idea it stands under, its flags, its hand, its
  *   words, its letters' seeds and marks), in a conflict group of its own, `words`, written whole in one transaction;
  * - each map's three options (settled 2026-12-04: every map keeps its own): its `shape` (a tree, or a web), its
  *   `colour` (a colour a branch, or one ink) and its `leaves` (in a list, or a line each), and its `pen` (the host's
  *   ink, by name) and `seed` (the centre's hand);
- * - where the centre's word stands in the sheet (`ax`, `ay`, in a group of their own, `fit`): written with the sheet's
- *   size whenever the map changes, so the centre never moves on the desk when the paper grows;
- * - its size as a new one spawns (a blank map's sheet), its interaction (movable, selectable, never resized by hand:
- *   the paper is as big as the map), what it PROVIDES (it lies on the desk and goes into a mini mat), how it hangs on
+ * - its size, one for every map (how a map lies on its sheet is never stored: the whole of it on the desk, the hand's
+ *   own view opened), its interaction (movable, selectable, never resized), what it PROVIDES (it lies on the desk and goes into a mini mat), how it hangs on
  *   the pegboard, what an agent can do with it, and its sticker.
  *
  * The code half is the export `binding.kind` names (object.ts). Emitted to `vibefield.plugin.json` by `pnpm
@@ -44,7 +43,7 @@ export const manifest: PluginManifestV1 = {
   version: "0.1.0",
   title: "Mind map",
   description:
-    "A map of ideas written in the desk's hand on one sheet of paper that grows with the map: a tree of long curves or a web of words, a colour a branch, keepers ringed in red",
+    "A map of ideas written in the desk's hand: a tree of long curves or a web of words, a colour a branch, keepers ringed in red. Open it and write; the map has no edge",
   engines: { app: ">=0.0.0", contracts: "^0.1.0" },
   entries: { renderer: "./dist/renderer.js" },
   activation: [`onObject:${MIND_MAP_TYPE}`],
@@ -55,7 +54,7 @@ export const manifest: PluginManifestV1 = {
         type: MIND_MAP_TYPE,
         title: "Mind map",
         description:
-          "A map of ideas on one sheet: pick it up and write — Tab an idea under, Enter one after — and the paper grows with it",
+          "A map of ideas on one sheet: open it and write — Tab an idea under, Enter one after — and go as far as the ideas do",
         schemaVersion: 1,
         size: { w: MAP_SIZE.w, h: MAP_SIZE.h },
         interaction: { selectable: true, movable: true, resizable: false, snap: "both" },
@@ -67,17 +66,15 @@ export const manifest: PluginManifestV1 = {
           leaves: { kind: "enum", options: [...MAP_LEAVES], default: "list" },
           pen: { kind: "enum", options: [...MAP_PENS], default: "ball" },
           seed: { kind: "number", default: 0 },
-          ax: { kind: "number", default: MAP_ANCHOR.x },
-          ay: { kind: "number", default: MAP_ANCHOR.y },
         },
-        groups: { words: ["map"], fit: ["ax", "ay"] },
-        // on the pegboard: a sheet clipped among the desk's papers, one word written at its centre; one lifted off is blank
+        groups: { words: ["map"] },
+        // on the pegboard: a sheet clipped among the desk's papers, a small map on it; one lifted off is blank
         tray: {
           category: "paper",
           label: "Mind map",
           order: 30,
-          hang: { w: 120, h: 110, accessory: "clip", pegs: [[0, -0.5]] },
-          props: { shape: "web", map: SPECIMEN_CELL },
+          hang: { w: 180, h: 120, accessory: "clip", pegs: [[0, -0.5]] },
+          props: { map: SPECIMEN_CELL },
           local: true,
         },
         agent: {

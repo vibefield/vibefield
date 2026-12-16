@@ -118,6 +118,9 @@ export function putRing(
   );
 }
 
+/** A curve's own end: no piece of it lies past there, and the piece is whole. */
+const WHOLE_END = 1_000;
+
 /** A piece of a curve no longer than this, so its quad stays close about it. */
 const PIECE_MOST = 2.5 * EM;
 
@@ -136,8 +139,9 @@ export function curvePieces(c: Curve): number {
 
 /**
  * A tree's curve as parts from part `i` of `out`: a piece a part, each knowing its widths and where it lies along the
- * whole, so the pen draws the curve end to end. It thins from the idea it leaves to the one it reaches. Answers the
- * next free part.
+ * whole, so the pen draws the curve end to end. It thins from the idea it leaves to the one it reaches. Two pieces that
+ * meet are cut along one line, the way the curve runs there, so no pixel is drawn by both: a lap would show as a bead
+ * at every joint. Answers the next free part.
  */
 export function putCurve(
   out: Float32Array,
@@ -158,6 +162,23 @@ export function putCurve(
   const w1 = (TREE.hw[Math.min(TREE.hw.length - 1, c.level + 1)] as number) * EM * 0.85;
   const hw = (u: number): number => w0 + (w1 - w0) * u;
   const col = inkOf(ink);
+  /** The way the curve runs into each of its points, radians; at a joint, the middle of the two. */
+  const dirs: number[] = [];
+  for (let k = 1; k < pts.length; k += 1) {
+    const a = pts[k - 1] as Pt;
+    const b = pts[k] as Pt;
+    dirs.push(
+      (lens[k] as number) - (lens[k - 1] as number) < 1e-6
+        ? (dirs[dirs.length - 1] ?? 0)
+        : Math.atan2(b[1] - a[1], b[0] - a[0]),
+    );
+  }
+  const joint = (k: number): number => {
+    if (k <= 0 || k >= pts.length - 1) return WHOLE_END;
+    const a = dirs[k - 1] as number;
+    const b = dirs[k] as number;
+    return Math.atan2(Math.sin(a) + Math.sin(b), Math.cos(a) + Math.cos(b));
+  };
   let n = i;
   for (let k = 1; k < pts.length; k += 1) {
     const a = pts[k - 1] as Pt;
@@ -182,7 +203,12 @@ export function putCurve(
         ],
         [hw(u0), hw(u1), u0, u1],
         col,
-        [TREE.press, total, 0, 0],
+        [
+          TREE.press,
+          total,
+          q === 0 ? joint(k - 1) : (dirs[k - 1] as number),
+          q === cuts - 1 ? joint(k) : (dirs[k - 1] as number),
+        ],
         at.start,
         at.dur,
       );

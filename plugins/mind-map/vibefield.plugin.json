@@ -309,12 +309,8 @@
         "binding": {
           "kind": "mindMap"
         },
-        "description": "A map of ideas on one sheet: pick it up and write — Tab an idea under, Enter one after — and the paper grows with it",
+        "description": "A map of ideas on one sheet: open it and write — Tab an idea under, Enter one after — and go as far as the ideas do",
         "groups": {
-          "fit": [
-            "ax",
-            "ay"
-          ],
           "words": [
             "map"
           ]
@@ -326,14 +322,6 @@
           "snap": "both"
         },
         "props": {
-          "ax": {
-            "default": 84,
-            "kind": "number"
-          },
-          "ay": {
-            "default": 77,
-            "kind": "number"
-          },
           "colour": {
             "default": "branch",
             "kind": "enum",
@@ -385,8 +373,8 @@
         ],
         "schemaVersion": 1,
         "size": {
-          "h": 154,
-          "w": 168
+          "h": 400,
+          "w": 600
         },
         "sticker": {
           "art": "./assets/sticker.svg",
@@ -397,28 +385,27 @@
           "category": "paper",
           "hang": {
             "accessory": "clip",
-            "h": 110,
+            "h": 120,
             "pegs": [
               [
                 0,
                 -0.5
               ]
             ],
-            "w": 120
+            "w": 180
           },
           "label": "Mind map",
           "local": true,
           "order": 30,
           "props": {
-            "map": "{\"v\":1,\"n\":2,\"i\":[[1,0,0,0,\"ideas\"]]}",
-            "shape": "web"
+            "map": "{\"v\":1,\"n\":13,\"i\":[[1,0,0,0,\"ideas\"],[2,1,0,-1433870574,\"make\"],[3,2,0,1483092507,\"draw\"],[4,2,0,-668052796,\"build\"],[5,1,0,-1195945671,\"find\"],[6,5,0,527980741,\"read\"],[7,5,0,-285401771,\"ask\"],[8,1,0,-765387964,\"share\"],[9,8,0,-396022512,\"show\"],[10,8,0,1235937922,\"tell\"],[11,1,0,-1929848475,\"rest\"],[12,11,0,-1136342288,\"walk\"]]}"
           }
         },
         "type": "vibefield.mind-map"
       }
     ]
   },
-  "description": "A map of ideas written in the desk's hand on one sheet of paper that grows with the map: a tree of long curves or a web of words, a colour a branch, keepers ringed in red",
+  "description": "A map of ideas written in the desk's hand: a tree of long curves or a web of words, a colour a branch, keepers ringed in red. Open it and write; the map has no edge",
   "engines": {
     "app": ">=0.0.0",
     "contracts": "^0.1.0"

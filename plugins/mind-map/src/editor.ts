@@ -2,9 +2,11 @@
 // reads the map as it is drawn through a VIEW (the writing's), and reaches the document and the platform's field through
 // PORTS (the hand's), so its whole behaviour is driven by a test as it is by the desk.
 //
+// A map is worked OPENED, in the hand, and nowhere else (2026-12-16): lying on the desk it is a still.
+//
 // THE KEYS are the mind-map apps' own (the design's check of XMind, FreeMind, Freeplane, MindNode, MindMeister and
 // iThoughts). Two states, as in every one of them:
-//   AN IDEA SELECTED (pencil brackets round it, no caret): ⇥ a new idea under it · ↩ after it · ⇧↩ before it · ⌥⇥ over
+//   AN IDEA SELECTED (the contour round it, no caret): ⇥ a new idea under it · ↩ after it · ⇧↩ before it · ⌥⇥ over
 //   it · typing writes over it · F2 or ⌘↩ writes in it · ⌫ takes it away with what stands under it · ⌘⌫ only it · the
 //   arrows walk (its own family first) · ⌘↑ ⌘↓ move it among the ideas beside it · ⇧⇥ out a level · Space folds it ·
 //   ⌘D copies it beside itself · Esc leaves the map.
@@ -118,6 +120,10 @@ export interface EditorView {
   seed(e: Entity, from: ReadonlyMap<number, Pt>): void;
   /** Are an idea's last words written in lists (a new list can start among them)? */
   lists(e: Entity): boolean;
+  /** Bring an idea onto the sheet if it is off it. */
+  reveal(e: Entity, id: number): void;
+  /** Show the whole map on the sheet. */
+  whole(e: Entity): void;
 }
 
 /** What the editor asks of its host (the hand's doors): the document, its history and the platform's field. */
@@ -136,7 +142,8 @@ export interface EditorPorts {
 
 /** A drag of ideas as it is drawn. */
 export interface DragLook {
-  /** The ideas carried (the top ones, and all under them), and where each was when it was lifted. */
+  /** The ideas carried: the top ones, then all of them (those and all under them), and where each was when it was lifted. */
+  readonly ids: readonly number[];
   readonly moving: ReadonlySet<number>;
   readonly from: ReadonlyMap<number, Pt>;
   readonly delta: Pt;
@@ -228,6 +235,10 @@ const NEAR = { x: 6, y: 4 } as const;
 
 export class MapEditor {
   private s: Session | undefined;
+  /** What was selected when the field was taken from a map still in the hand (a press on the bar takes it): the session goes on with it. */
+  private kept:
+    | { readonly e: Entity; readonly lead: number; readonly ids: readonly number[] }
+    | undefined;
   private readonly view: EditorView;
   private ports: EditorPorts | undefined;
 
@@ -313,6 +324,19 @@ export class MapEditor {
     this.view.setDraft(s.e, undefined);
     return ok;
   }
+  /** The idea leading brought onto the sheet (a key, words, a paste, an act of the bar worked on it). */
+  reveal(): void {
+    if (this.s !== undefined) this.view.reveal(this.s.e, this.s.lead);
+  }
+  /** The words being written land now, the idea selected (the bar is about to change the map another way). */
+  settle(): void {
+    if (this.s?.writing === true) this.finish();
+    else this.land();
+  }
+  /** The whole map on the sheet. */
+  whole(): void {
+    if (this.s !== undefined) this.view.whole(this.s.e);
+  }
   /** One act on the working copy, landed at once: `act` answers false when it changed nothing. */
   private act(fn: (map: MindMap) => boolean, undoable = true): boolean {
     if (this.s?.writing === true) this.finish(true);
@@ -334,7 +358,10 @@ export class MapEditor {
 
   // ------------------------------------------------------------------------------------------------ select and write
 
-  /** Begin on map `e`, an idea selected (its centre by default). A session on another map ends first. */
+  /**
+   * Begin on map `e`, an idea selected: `id`, or what was selected when the field was last taken from it, or its centre.
+   * A session on another map ends first.
+   */
   begin(e: Entity, id?: number): boolean {
     if (this.s !== undefined && this.s.e !== e) this.leave("blur");
     const map = this.view.committed(e);
@@ -354,10 +381,18 @@ export class MapEditor {
         box: undefined,
       };
     this.select(id !== undefined && map.ideas.has(id) ? id : map.root);
+    const kept = this.kept;
+    this.kept = undefined;
+    if (id === undefined && kept?.e === e && map.ideas.has(kept.lead))
+      this.choose(kept.ids, kept.lead);
     return true;
   }
+  /** The map is put down: the next time it is opened begins at its centre. */
+  forget(): void {
+    this.kept = undefined;
+  }
 
-  /** SELECT an idea: pencil brackets round it and no caret; the keys act on the idea. */
+  /** SELECT an idea: the contour round it and no caret; the keys act on the idea. */
   select(id: number): void {
     const s = this.s;
     if (s === undefined) return;
@@ -484,9 +519,11 @@ export class MapEditor {
     this.view.touch(s.e);
   }
 
-  /** The field's lease is over (a blur, another object's turn): the session ends, its draft landed. */
+  /** The field's lease is over (a blur, another object's turn): the session ends, its draft landed, and what was selected is kept. */
   ended(): void {
+    const s = this.s;
     this.drop();
+    if (s !== undefined) this.kept = { e: s.e, lead: s.lead, ids: [...s.picked] };
   }
   /** A second without a key: the words written so far land (one undo step); the writing goes on. */
   idle(): void {
@@ -878,6 +915,7 @@ export class MapEditor {
       this.field(mine.ink.text, at, at);
       this.view.setDraft(s.e, s.draft);
       this.touch();
+      this.reveal();
       return 1;
     }
     const under = s.lead;
@@ -900,6 +938,7 @@ export class MapEditor {
     });
     if (!ok) return 0;
     this.choose(made, made[0]);
+    this.reveal();
     return count;
   }
 
@@ -924,6 +963,7 @@ export class MapEditor {
     if (text !== value) this.field(text, at, at);
     this.show(s.lead);
     this.touch();
+    this.reveal();
   }
   /** The field's range moved (the caret, letters selected). */
   moved(from: number, to: number): void {
@@ -950,6 +990,11 @@ export class MapEditor {
 
   /** A key press: true when the map took it (the platform's own act is prevented), false when it is the field's or the desk's. */
   key(k: KeyPress): boolean {
+    const took = this.press(k);
+    if (took) this.reveal();
+    return took;
+  }
+  private press(k: KeyPress): boolean {
     const s = this.s;
     if (s === undefined) return false;
     const key = k.key;
@@ -1402,26 +1447,5 @@ export class MapEditor {
     if (cancelled) return;
     if (press.again) this.write(press.id, press.index);
     else if (press.many) this.select(press.id);
-  }
-
-  /**
-   * A TAP on a map lying on the desk (not in hand): on an idea's words it selects that idea — or, on the one already
-   * selected, writes there. True: the tap was an idea's, and the field is the map's. False: the bare paper (the desk's).
-   */
-  tap(e: Entity, x: number, y: number, mods: Mods = NO_MODS): boolean {
-    const hit = this.view.ideaAt(e, x, y);
-    if (hit === 0) {
-      if (this.s?.e === e && this.s.writing) this.finish();
-      return false;
-    }
-    if (this.s === undefined || this.s.e !== e) {
-      if (!this.begin(e, isCount(hit) ? countOf(hit) : hit)) return false;
-      if (isCount(hit)) this.fold();
-      return true;
-    }
-    const at: PointerAt = { x, y, count: 1, ...mods };
-    this.down(at);
-    this.up(at);
-    return true;
   }
 }

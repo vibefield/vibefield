@@ -17,8 +17,13 @@
 // their ink; the marks on them (a highlighter, a line) and the letters' arrival are the pen's alone. A desk with
 // neither lays nothing: a map draws its paper, honestly.
 //
+// THE VIEW (view.ts): the sheet is one size and the map is endless. Lying on the desk a map shows whole; opened, the
+// hand's view pans and comes closer, and an idea worked by keys is brought onto the sheet; put down, the view goes back
+// to the whole as the sheet flies home. A view moves the geometry alone: no part and no run is written for it.
+//
 // The EDITOR (editor.ts) works a map through this state: it is the editor's view of the map as drawn, and it draws
-// the editor's session — the draft, the caret, the selected ideas' wash, the brackets, a drag, the box.
+// the editor's session — the draft, the caret, a drag, the box, and THE CONTOUR round what is selected (contour.ts: its
+// pieces, each coming and going by its weight, so the one shape flows from what was selected to what is).
 
 import {
   caretAt,
@@ -51,12 +56,28 @@ import {
   washRun,
 } from "@vibefield/plugin-sdk/desk";
 import { type BranchColours, branchColours } from "./colours";
-import { type EditorView, MapEditor, type Mods, NO_MODS, type SessionLook } from "./editor";
-import type { Pt } from "./geometry";
-import { MAP_ANCHOR, MAP_LEAVES, MAP_SHAPES, MAP_SIZE, type MapLeaves, type MapShape } from "./ids";
-import { EM, type Extent, fitRect, MAP_BLEED, MAP_FACE, SHEET, type SheetRect } from "./law";
+import {
+  type ContourFrom,
+  type ContourInk,
+  type ContourPiece,
+  contourBox,
+  contourOf,
+  joinOf,
+} from "./contour";
+import {
+  type EditorView,
+  MapEditor,
+  type Mods,
+  NO_MODS,
+  type PointerAt,
+  type SessionLook,
+} from "./editor";
+import type { Pt, Tick } from "./geometry";
+import { MAP_LEAVES, MAP_SHAPES, MAP_SIZE, type MapLeaves, type MapShape } from "./ids";
+import { BOX, CONTOUR, EM, type Extent, MAP_BLEED, MAP_FACE, SHEET, VIEW } from "./law";
 import { layoutMap } from "./layout";
 import {
+  type Curve,
   type Face,
   type Laid,
   type LayoutCache,
@@ -64,7 +85,16 @@ import {
   type Measured,
   NOTHING_LAID,
 } from "./measure";
-import { decodeMap, type Idea, isCount, type MapView, type MindMap, order, viewOf } from "./model";
+import {
+  countOf,
+  decodeMap,
+  type Idea,
+  isCount,
+  type MapView,
+  type MindMap,
+  order,
+  viewOf,
+} from "./model";
 import type { MapRoom, RasterAt } from "./pass";
 import { INK, PART, PART_FLOATS, putPart } from "./record";
 import {
@@ -81,24 +111,27 @@ import {
   tickMs,
 } from "./strokes";
 import type { MapLook } from "./theme";
+import {
+  between,
+  broughtIn,
+  edgePush,
+  openView,
+  panned,
+  type SheetSize,
+  toMap,
+  toSheet,
+  type View,
+  wholeView,
+  zoomed,
+} from "./view";
 
 /** What `draw` answers for one map's record. */
 export interface MapDrawn {
-  /** The sheet as drawn, sheet units about the centre's word. */
-  readonly sheet: SheetRect;
   /** The strokes' epoch, ms on the desk's clock. */
   readonly epoch: number;
   /** The centre's words' left and right, sheet units, and its four colours (a map coloured by branch). */
   readonly span: readonly [number, number];
   readonly stops: readonly RGB[];
-}
-
-/** A map's sheet as it should be written: its size, and where the centre's word stands in it. */
-export interface Fit {
-  readonly w: number;
-  readonly h: number;
-  readonly ax: number;
-  readonly ay: number;
 }
 
 export interface MapWritingStats {
@@ -115,14 +148,10 @@ export interface MapWriting extends KindLocal {
   readonly editor: MapEditor;
   readonly view: EditorView;
   /**
-   * A map's sheet for its geometry: its cell read and laid if it moved. `rect`: the object's size; the sheet as drawn
-   * (sheet units about the centre's word) and where that word stands from the rect's top-left.
+   * How a map lies on its sheet now (its cell read and laid if it moved): the whole of it on the desk; in a hand, the
+   * hand's view, reached as the sheet is carried up (`held`: how far, 0 on the desk … 1 in the hand).
    */
-  sheetOf(
-    e: Entity,
-    props: Readonly<Record<string, unknown>>,
-    rect: { readonly w: number; readonly h: number },
-  ): { readonly sheet: SheetRect; readonly anchor: Pt; readonly scale: number };
+  viewOf(e: Entity, props: Readonly<Record<string, unknown>>, rect: SheetSize, held?: number): View;
   /** One map's drawing for its record: its runs and its parts written if they moved. */
   draw(
     e: Entity,
@@ -138,25 +167,28 @@ export interface MapWriting extends KindLocal {
   rungOf(e: Entity, zoomDpr: number): number;
   /** The part of map `e` at a point of its sheet (sheet units): an idea's words, or the paper. */
   partAt(e: Entity, x: number, y: number): "idea" | "sheet";
-  /** A point of the hand (the open extent's units, centred) in map `e`'s sheet units; undefined for a map not drawn. */
-  heldPoint(e: Entity, x: number, y: number): Pt | undefined;
-  /** A point of map `e`'s sheet in the open extent's units, centred (the object's rect: what the hand frames). */
-  toExtent(e: Entity, x: number, y: number): Pt | undefined;
-  /** The object's size as map `e` was last resolved. */
-  rectOf(e: Entity): { readonly w: number; readonly h: number } | undefined;
-  /**
-   * The sheet as map `e` is DRAWN now, in the open extent's units, centred as its rect is: the rect itself at rest, and
-   * while an idea is written the paper grown past it (its size lands with the words).
-   */
-  drawnBox(e: Entity): Extent | undefined;
+  /** Map `e`'s sheet's size, as it was last resolved. */
+  sizeOf(e: Entity): SheetSize | undefined;
+  /** A point of map `e` on its sheet (the open extent's units, centred), and back. */
+  toSheet(e: Entity, x: number, y: number): Pt | undefined;
+  toMap(e: Entity, x: number, y: number): Pt | undefined;
+  /** The sheet slides over the map in the hand by (dx, dy), CSS px: a wheel's way. */
+  pan(e: Entity, dx: number, dy: number): void;
+  /** The map in the hand comes closer (`by` > 1) about a point of the sheet, or goes further. */
+  zoom(e: Entity, x: number, y: number, by: number): void;
   /** The hand's commit landed: `map` is the document's from now, its cell `cell` (no read of it is owed). */
   adopt(e: Entity, cell: string, map: MindMap): void;
-  /** The sheet a map would take, laid as map `e` is (the hand writes it with the map); undefined with no face. */
-  fitOf(e: Entity, map: MindMap): Fit | undefined;
-  /** The maps whose written size is not their sheet's (an agent's change, another desktop's): the hand writes it. */
-  misfits(): ReadonlyMap<Entity, Fit>;
-  /** The keys held, and how far a press may move and still be a click (the hand's word, for the presses the desk tells). */
-  setMods(mods: Mods, slop?: number): void;
+  /** The keys held with a press. */
+  setMods(mods: Mods): void;
+  /** The sheet's units a CSS px, at the size it is read at in the hand. */
+  setPx(px: number): void;
+  /**
+   * The pointer slides the map for now — with a press of its own the desk will tell (`press`: Space held; the one told
+   * next is not the map's), or with none (`point`: the middle button) — or no more (undefined).
+   */
+  setCarried(how: "press" | "point" | undefined): void;
+  /** Is the pointer sliding the map? */
+  carried(): boolean;
   /** The pen's time the slots draw at, ms. */
   penTime(): number;
   stats(): MapWritingStats;
@@ -188,6 +220,22 @@ interface Glide {
   t0: number;
 }
 
+/** A view on its way to another. */
+interface ViewGlide {
+  readonly from: View;
+  readonly to: View;
+  readonly t0: number;
+}
+
+/** A piece of the contour as it comes or goes: its weight runs `from` → `to` from `start` over `dur`, ms. */
+interface Held {
+  piece: ContourPiece;
+  from: number;
+  to: number;
+  start: number;
+  dur: number;
+}
+
 interface State {
   cell: string;
   seed: number;
@@ -205,21 +253,27 @@ interface State {
   view: MapView;
   laid: Laid;
   readonly cache: LayoutCache;
-  fit: SheetRect;
-  sheet: SheetRect;
   rect: { w: number; h: number };
-  anchor: Pt;
-  /**
-   * World units a sheet unit: 1 on a map whose written size is its sheet's. A map drawn in a rect that is not its
-   * sheet's yet (an agent's change not sized, a specimen) is drawn smaller about its centre's word, inside the rect.
-   */
-  scale: number;
+  /** The whole map on the sheet, and the same as it is shown (it glides when the map changes). */
+  whole: View;
+  resting: View;
+  restGlide: ViewGlide | undefined;
+  /** The hand's view while the map is in a hand, its glide, and the idea it is to bring onto the sheet (0: none). */
+  hand: View | undefined;
+  handGlide: ViewGlide | undefined;
+  reveal: number;
+  /** The view drawn now. */
+  at: View;
   readonly shown: Map<number, Pt>;
   readonly glides: Map<number, Glide>;
   seeds: ReadonlyMap<number, Pt> | undefined;
   readonly inks: Map<number, Written>;
   readonly rasters: Map<number, Rastered>;
   readonly strokes: Map<string, StrokeMoment>;
+  /** The contour's pieces, when the last of them going is gone (0: none is), and the idea last selected alone. */
+  readonly contour: Map<string, Held>;
+  contourUntil: number;
+  led: number;
   epoch: number;
   /** Nothing of it was drawn yet: everything on it is shown, not written. */
   first: boolean;
@@ -233,9 +287,11 @@ interface State {
 
 /** The raster's density, texels a sheet unit: the rungs a zoom picks among (a power of two each). */
 const BAND = { min: 0.25, max: 4 } as const;
+/** A map not laid yet: its centre's word in the middle of its sheet. */
+const NO_VIEW: View = { x: 0, y: 0, k: VIEW.own };
 /** The rung of a map the pen writes whole: its record reads no zoom (a power of two's exponent is never this). */
 const PEN_RUNG = 1_000;
-const GLIDE_MS = 240;
+const GLIDE_MS = VIEW.glideMs;
 /** The desk's plain ease (the pen's own): cubic-bezier(.25, .1, .25, 1), near enough for a glide. */
 const ease = (t: number): number => {
   const x = Math.min(1, Math.max(0, t));
@@ -243,6 +299,58 @@ const ease = (t: number): number => {
 };
 const enumOf = <T extends string>(v: unknown, among: readonly T[], fallback: T): T =>
   typeof v === "string" && (among as readonly string[]).includes(v) ? (v as T) : fallback;
+
+/** A colour of the contour as a part carries it: its own, the centre's run, or the pencil. */
+const tint = (ink: ContourInk, pencil: RGB): number[] => {
+  if (ink === "centre") return [0, 0, 0, INK.centre];
+  const c = ink ?? pencil;
+  return [c[0], c[1], c[2], INK.colour];
+};
+
+/** A piece of the contour as parts from part `i`: its words' box, or its line piece by piece. Answers the next free part. */
+function putHeld(out: Float32Array, i: number, h: Held, pencil: RGB, epoch: number): number {
+  const p = h.piece;
+  const ink = tint(p.ink, pencil);
+  const start = h.start - epoch;
+  if (p.kind === "words") {
+    const { x0, y0, x1, y1 } = p.box;
+    const box = [(x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2];
+    putPart(
+      out,
+      i,
+      PART.holdWords,
+      box,
+      [p.pad[0], CONTOUR.least.words, h.from, h.to],
+      ink,
+      [p.pad[1]],
+      start,
+      h.dur,
+    );
+    return i + 1;
+  }
+  // its points no closer than its own breadth: the field is blurred by more than they would add
+  let n = i;
+  let a = p.pts[0];
+  if (a === undefined) return n;
+  for (let k = 1; k < p.pts.length; k += 1) {
+    const b = p.pts[k] as Pt;
+    if (k < p.pts.length - 1 && Math.hypot(b[0] - a[0], b[1] - a[1]) < p.radius) continue;
+    putPart(
+      out,
+      n,
+      PART.holdLine,
+      [a[0], a[1], b[0], b[1]],
+      [p.radius, CONTOUR.least.line, h.from, h.to],
+      ink,
+      [],
+      start,
+      h.dur,
+    );
+    n += 1;
+    a = b;
+  }
+  return n;
+}
 
 type PassDoors = { room?: () => MapRoom };
 const roomOf = (host: KindHost | undefined): MapRoom | undefined => {
@@ -255,7 +363,6 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
   const text = (): TextRaster | undefined => host?.use?.(TEXT_RASTER);
   const clock: PenClock = createPenClock();
   const states = new Map<Entity, State>();
-  const misfit = new Map<Entity, Fit>();
   const metricsOf = new WeakMap<HandAtlas, HandMetrics>();
   const atlasIds = new WeakMap<HandAtlas, number>();
   let nextAtlas = 1;
@@ -264,7 +371,13 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
   let restless = false;
   let seenFaces = faces()?.version() ?? 0;
   let mods: Mods = NO_MODS;
-  let slop = 4;
+  /** The sheet's units a CSS px in the hand. */
+  let px = 1;
+  /** The pointer slides the map, and the press that does is not the map's (until the desk has told its end). */
+  let carried = false;
+  let notMine = false;
+  /** Where the press on the map in hand is (the sheet's units), for what it carries at the sheet's edge. */
+  let pointer: { readonly e: Entity; x: number; y: number } | undefined;
   let counts = { layouts: 0, runs: 0, washes: 0, parts: 0, rasters: 0 };
   /** The densest the raster's road draws: halved when the raster atlas, at its most, could not hold a look. */
   let bandCap: number = BAND.max;
@@ -375,17 +488,23 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
       view: viewOf(map),
       laid: NOTHING_LAID,
       cache: layoutCache(),
-      fit: { x: -MAP_ANCHOR.x, y: -MAP_ANCHOR.y, w: MAP_SIZE.w, h: MAP_SIZE.h },
-      sheet: { x: -MAP_ANCHOR.x, y: -MAP_ANCHOR.y, w: MAP_SIZE.w, h: MAP_SIZE.h },
       rect: { w: MAP_SIZE.w, h: MAP_SIZE.h },
-      anchor: [MAP_ANCHOR.x, MAP_ANCHOR.y],
-      scale: 1,
+      whole: NO_VIEW,
+      resting: NO_VIEW,
+      restGlide: undefined,
+      hand: undefined,
+      handGlide: undefined,
+      reveal: 0,
+      at: NO_VIEW,
       shown: new Map(),
       glides: new Map(),
       seeds: undefined,
       inks: new Map(),
       rasters: new Map(),
       strokes: new Map(),
+      contour: new Map(),
+      contourUntil: 0,
+      led: 0,
       epoch: now,
       first: true,
       colours: undefined,
@@ -430,6 +549,75 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
     }
   };
 
+  /** A view's glide stepped to `now`: the view there, and the glide while it runs. */
+  const glided = (
+    at: View,
+    g: ViewGlide | undefined,
+  ): { readonly at: View; readonly glide: ViewGlide | undefined } => {
+    if (g === undefined) return { at, glide: undefined };
+    const t = (now - g.t0) / GLIDE_MS;
+    return t >= 1
+      ? { at: g.to, glide: undefined }
+      : { at: between(g.from, g.to, ease(t)), glide: g };
+  };
+  const sameView = (a: View, b: View): boolean =>
+    Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01 && Math.abs(a.k - b.k) < 1e-5;
+  /** The hand's view set to glide to another. */
+  const glideTo = (e: Entity, st: State, to: View): void => {
+    if (st.hand === undefined || sameView(st.hand, to)) return;
+    st.handGlide = { from: st.hand, to, t0: now };
+    remake(e);
+  };
+  /** The hand's view moved at once (a wheel, a pinch, a drag at the edge): a glide under way stops where it is. */
+  const moveHand = (e: Entity, st: State, to: View): void => {
+    st.hand = to;
+    st.handGlide = undefined;
+    st.reveal = 0;
+    remake(e);
+  };
+  /** The map's view on its sheet now: whole on the desk, the hand's in a hand, between the two as the sheet is carried. */
+  const viewNow = (st: State, held: number | undefined): View => {
+    const rest = glided(st.resting, st.restGlide);
+    st.resting = rest.at;
+    st.restGlide = rest.glide;
+    if (held === undefined) {
+      st.hand = undefined;
+      st.handGlide = undefined;
+      st.reveal = 0;
+      st.at = st.resting;
+      return st.at;
+    }
+    if (st.hand === undefined) {
+      const c = st.laid.at.get(st.view.root) ?? [0, 0];
+      st.hand = openView(st.whole, c);
+    }
+    const mine = glided(st.hand, st.handGlide);
+    st.hand = mine.at;
+    st.handGlide = mine.glide;
+    // the idea the keys work is brought onto the sheet, from where the view is going
+    if (st.reveal !== 0 && st.laid !== NOTHING_LAID) {
+      const c = st.laid.at.get(st.reveal);
+      const m = st.laid.measured.get(st.reveal);
+      st.reveal = 0;
+      if (c !== undefined && m !== undefined) {
+        const to = st.handGlide?.to ?? st.hand;
+        const box = {
+          x0: c[0] - m.w / 2,
+          y0: c[1] - m.h / 2,
+          x1: c[0] + m.w / 2,
+          y1: c[1] + m.h / 2,
+        };
+        const next = broughtIn(to, box, st.rect);
+        if (!sameView(next, to)) {
+          st.handGlide = { from: st.hand, to: next, t0: now };
+          host?.wake?.();
+        }
+      }
+    }
+    st.at = between(st.resting, st.hand, held);
+    return st.at;
+  };
+
   /** The map READ and LAID for these props, if its cell, its options or the face moved since. */
   const lay = (
     e: Entity,
@@ -441,7 +629,6 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
     let st = states.get(e);
     if (st === undefined) st = blank(e, seed);
     st.rect = { w: rect.w, h: rect.h };
-    st.anchor = [numberProp(props, "ax", MAP_ANCHOR.x), numberProp(props, "ay", MAP_ANCHOR.y)];
     if (cell !== st.cell || seed !== st.seed) {
       st.map = decodeMap(cell, seed, st.draft ?? st.map);
       st.cell = cell;
@@ -455,7 +642,6 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
     const atlas = face();
     const by = faceFor();
     const key = `${st.shape}|${st.lists}|${atlas === undefined ? 0 : idOf(atlas)}|${text()?.version() ?? 0}`;
-    const s = session(e);
     if (st.laidRev !== st.rev || st.laidKey !== key) {
       st.laidRev = st.rev;
       st.laidKey = key;
@@ -463,11 +649,9 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
       st.view = viewOf(active);
       if (by === undefined) {
         st.laid = NOTHING_LAID;
-        st.fit = { x: -st.anchor[0], y: -st.anchor[1], w: st.rect.w, h: st.rect.h };
       } else {
         counts = { ...counts, layouts: counts.layouts + 1 };
         st.laid = layoutMap(st.view, by, st.shape, { lists: st.lists, joins: "line" }, st.cache);
-        st.fit = fitRect(st.laid.box);
       }
       // each idea glides from where it is shown to where it is laid; a new one is written where it stands
       for (const [id, to] of st.laid.at) {
@@ -487,51 +671,21 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
           st.glides.delete(id);
         }
     }
-    // the sheet as drawn: it grows under the pen and is trimmed when the pen is put down (WW-D6 a)
-    if (s === undefined) st.sheet = st.fit;
-    else {
-      const x0 = Math.min(st.sheet.x, st.fit.x);
-      const y0 = Math.min(st.sheet.y, st.fit.y);
-      const x1 = Math.max(st.sheet.x + st.sheet.w, st.fit.x + st.fit.w);
-      const y1 = Math.max(st.sheet.y + st.sheet.h, st.fit.y + st.fit.h);
-      st.sheet = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    // the whole map on the sheet: it glides there when the map changed, as its ideas do
+    if (by !== undefined) {
+      const whole = wholeView(st.laid.box, st.rect);
+      if (!sameView(whole, st.whole)) {
+        st.whole = whole;
+        if (st.first) {
+          st.resting = whole;
+          st.restGlide = undefined;
+        } else st.restGlide = { from: st.resting, to: whole, t0: now };
+      }
     }
-    // inside the rect it has: while no draft is open, a sheet bigger than the object's size is drawn smaller about the
-    // centre's word until its size is written; a draft's sheet grows under the pen at its own size
-    if (st.draft !== undefined || by === undefined) st.scale = 1;
-    else {
-      const [ax, ay] = st.anchor;
-      const f = st.sheet;
-      const room = (have: number, need: number): number =>
-        need > 0.5 ? Math.max(0, have) / need : 1;
-      st.scale = Math.max(
-        0.01,
-        Math.min(
-          1,
-          room(ax, -f.x),
-          room(st.rect.w - ax, f.x + f.w),
-          room(ay, -f.y),
-          room(st.rect.h - ay, f.y + f.h),
-        ),
-      );
-    }
-    // a size that is not the sheet's is the hand's to write (not while a draft is open: its landing writes it)
-    const want: Fit = { w: st.fit.w, h: st.fit.h, ax: -st.fit.x, ay: -st.fit.y };
-    const off =
-      by !== undefined &&
-      st.draft === undefined &&
-      (Math.abs(want.w - st.rect.w) > 0.5 ||
-        Math.abs(want.h - st.rect.h) > 0.5 ||
-        Math.abs(want.ax - st.anchor[0]) > 0.5 ||
-        Math.abs(want.ay - st.anchor[1]) > 0.5);
-    if (off) {
-      if (!misfit.has(e)) host?.wake?.();
-      misfit.set(e, want);
-    } else misfit.delete(e);
     return st;
   };
 
-  /** An idea's wash now: the letters selected in it, or the whole of it when it is one of several selected, or in the box. */
+  /** An idea's wash now: the letters selected in it while it is written (what is selected whole wears the contour). */
   const washOf = (
     s: SessionLook | undefined,
     id: number,
@@ -540,10 +694,7 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
     if (s === undefined) return undefined;
     const n = m.ink.text.length;
     if (n === 0) return undefined;
-    if (s.box?.ids.includes(id) === true) return [0, n];
-    if (s.drag !== undefined) return undefined;
-    if (s.writing) return s.lead === id && s.sel[1] > s.sel[0] ? [s.sel[0], s.sel[1]] : undefined;
-    return s.picked.size > 1 && s.picked.has(id) ? [0, n] : undefined;
+    return s.writing && s.lead === id && s.sel[1] > s.sel[0] ? [s.sel[0], s.sel[1]] : undefined;
   };
   const spansFor = (m: Measured, w: [number, number] | undefined): InkSpan[] =>
     w === undefined ? [] : spansOf(m.L, w[0], w[1]);
@@ -704,8 +855,8 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
         }
         continue;
       }
-      // the idea's own size is in its layout: the density is texels a SHEET unit, at the size the map is drawn
-      const band = bandFor(zoomDpr * st.scale);
+      // the idea's own size is in its layout: the density is texels a SHEET unit, at the size its view draws it
+      const band = bandFor(zoomDpr * st.at.k);
       const had = st.rasters.get(id);
       if (
         had !== undefined &&
@@ -746,6 +897,69 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
     return t === undefined ? 0 : tickMs(t);
   };
 
+  /** How much of a piece of the contour is there now (the shader's own run from one weight to the other). */
+  const weightOf = (h: Held): number => {
+    const t = Math.min(1, Math.max(0, (now - h.start) / Math.max(h.dur, 1e-3)));
+    return h.from + (h.to - h.from) * (h.to >= h.from ? 1 - (1 - t) ** 3 : t * t);
+  };
+  /**
+   * THE CONTOUR kept to what is selected now: a piece that joins comes, one that leaves goes, each over its moment; the
+   * ones further from the idea that leads come a little later, so the contour runs out along the branches.
+   */
+  const keepContour = (st: State, from: ContourFrom, s: SessionLook | undefined): void => {
+    const pieces = s === undefined ? [] : contourOf(from, s);
+    const middle = (p: ContourPiece): Pt => {
+      if (p.kind === "words") return [(p.box.x0 + p.box.x1) / 2, (p.box.y0 + p.box.y1) / 2];
+      const a = p.pts[0] ?? [0, 0];
+      const b = p.pts[p.pts.length - 1] ?? a;
+      return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    };
+    const lead = s === undefined || s.box !== undefined ? undefined : st.shown.get(s.lead);
+    const alone = s !== undefined && s.picked.size === 1 && s.drag === undefined && !s.box;
+    // from one idea to the next: the contour runs along what joins them, and lets go of it as it arrives
+    const way =
+      alone && st.led !== 0 && st.led !== s.lead ? joinOf(from, st.led, s.lead) : undefined;
+    st.led = alone ? s.lead : 0;
+    const held = new Set<string>();
+    for (const piece of pieces) {
+      held.add(piece.key);
+      const had = st.contour.get(piece.key);
+      if (had !== undefined) {
+        had.piece = piece;
+        if (had.to === 1) continue;
+        had.from = weightOf(had);
+        had.to = 1;
+        had.start = now;
+        had.dur = CONTOUR.inMs;
+        reach(now + had.dur);
+        continue;
+      }
+      const c = middle(piece);
+      const off = lead === undefined ? 0 : Math.hypot(c[0] - lead[0], c[1] - lead[1]);
+      const start = now + Math.min(CONTOUR.flowMost, off * CONTOUR.flow);
+      st.contour.set(piece.key, { piece, from: 0, to: 1, start, dur: CONTOUR.inMs });
+      reach(start + CONTOUR.inMs);
+    }
+    const going = (h: Held, from0: number): void => {
+      h.from = from0;
+      h.to = 0;
+      h.start = now;
+      h.dur = CONTOUR.outMs;
+      reach(now + h.dur);
+      st.contourUntil = Math.max(st.contourUntil, now + h.dur);
+    };
+    for (const [key, h] of st.contour) {
+      if (held.has(key)) continue;
+      if (h.to === 1) going(h, weightOf(h));
+      else if (now >= h.start + h.dur) st.contour.delete(key);
+    }
+    if (way !== undefined && !held.has(way.key)) {
+      const h: Held = { piece: way, from: 0, to: 0, start: now, dur: 0 };
+      st.contour.set(way.key, h);
+      going(h, 1);
+    }
+  };
+
   /** A map's parts made for what is shown now, and written when they moved. */
   const parts = (
     e: Entity,
@@ -771,19 +985,129 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
     n += laid.ticks.length;
     for (const c of laid.curves) n += curvePieces(c);
     for (const [id] of laid.at) if (ideas.get(id)?.ring === true) n += 1;
-    n += 8; // the session's pencil: a caret, brackets, a slot, a box
+    const at = (id: number): Pt | undefined => placeOf(st, id, s);
+    const boxOf = (id: number): (Extent & { k: number }) | undefined => {
+      const m = laid.measured.get(id);
+      const c = at(id);
+      return m === undefined || c === undefined
+        ? undefined
+        : {
+            x0: c[0] - m.w / 2,
+            y0: c[1] - m.h / 2,
+            x1: c[0] + m.w / 2,
+            y1: c[1] + m.h / 2,
+            k: m.k,
+          };
+    };
+    const moving = (id: number): { was: Pt; now: Pt } | undefined => {
+      const was = laid.at.get(id);
+      const here = at(id);
+      return was === undefined || here === undefined ? undefined : { was, now: here };
+    };
+    // the strokes between the words: each follows the two words it joins while they glide
+    const tickNow = (t: Tick): Tick => {
+      const from = moving(ideas.get(t.id)?.parent ?? 0);
+      const to = moving(t.id);
+      if (from === undefined || to === undefined) return t;
+      const nearer = (p: Pt): number => {
+        const da = Math.hypot(p[0] - from.was[0], p[1] - from.was[1]);
+        const db = Math.hypot(p[0] - to.was[0], p[1] - to.was[1]);
+        return da / Math.max(da + db, 1e-6);
+      };
+      return {
+        id: t.id,
+        a: follow(t.a, nearer(t.a), from, to),
+        b: follow(t.b, nearer(t.b), from, to),
+      };
+    };
+    const curveNow = (c: Curve): Curve => {
+      const from = moving(c.from);
+      const to = moving(c.id);
+      if (from === undefined || to === undefined || (from.was === from.now && to.was === to.now))
+        return c;
+      const total = Math.max(lengthOf(c.pts), 1e-6);
+      let run = 0;
+      return {
+        ...c,
+        pts: c.pts.map((p, k) => {
+          if (k > 0) {
+            const q = c.pts[k - 1] as Pt;
+            run += Math.hypot(p[0] - q[0], p[1] - q[1]);
+          }
+          return follow(p, run / total, from, to);
+        }),
+      };
+    };
+    const curves = laid.curves.map(curveNow);
+    const ticks = laid.ticks.map(tickNow);
+    const strokes = new Map<number, readonly Pt[]>();
+    for (const c of curves) strokes.set(c.id, c.pts);
+    for (const t of ticks) strokes.set(t.id, [t.a, t.b]);
+    // the contour round what is selected: the colour of each idea's branch on it, or the pencil
+    const tintOf = (id: number): ContourInk =>
+      colours === undefined
+        ? undefined
+        : id === st.view.root || id === laid.lone
+          ? "centre"
+          : colours.line.get(isCount(id) ? countOf(id) : id);
+    if (s !== undefined || st.contour.size > 0 || st.led !== 0)
+      keepContour(
+        st,
+        {
+          view: st.view,
+          laid,
+          boxOf,
+          inkOf: tintOf,
+          strokeOf: (id) => strokes.get(id),
+        },
+        s,
+      );
+    const held = [...st.contour.values()];
+    for (const h of held) n += h.piece.kind === "words" ? 1 : Math.max(0, h.piece.pts.length - 1);
+    n += 5; // the session's own: the contour, the idea that leads, a caret, the box, the place of a drop
     if (st.parts.length < n * PART_FLOATS)
       st.parts = new Float32Array(Math.ceil(n * 1.25) * PART_FLOATS);
     const out = st.parts;
     let i = 0;
     putPart(out, i, PART.paper, []);
     i += 1;
-    const at = (id: number): Pt | undefined => placeOf(st, id, s);
-    const moving = (id: number): { was: Pt; now: Pt } | undefined => {
-      const was = laid.at.get(id);
-      const here = at(id);
-      return was === undefined || here === undefined ? undefined : { was, now: here };
-    };
+    // under the words: the contour's own quad over all its pieces, and a little more wash under the idea that leads several
+    const round = contourBox(held.map((h) => h.piece));
+    if (round !== undefined) {
+      const writing = s?.writing === true && s.picked.size === 1;
+      const [line, wash] = writing ? CONTOUR.writing : [1, 1];
+      putPart(
+        out,
+        i,
+        PART.contour,
+        [
+          (round.x0 + round.x1) / 2,
+          (round.y0 + round.y1) / 2,
+          (round.x1 - round.x0) / 2,
+          (round.y1 - round.y0) / 2,
+        ],
+        [CONTOUR.hw, CONTOUR.alpha * line, CONTOUR.wash * wash, CONTOUR.pool * wash],
+      );
+      i += 1;
+    }
+    const led =
+      s === undefined || s.picked.size < 2 || s.drag !== undefined ? undefined : boxOf(s.lead);
+    if (s !== undefined && led !== undefined && s.box === undefined) {
+      putPart(
+        out,
+        i,
+        PART.lead,
+        [
+          (led.x0 + led.x1) / 2,
+          (led.y0 + led.y1) / 2,
+          (led.x1 - led.x0) / 2,
+          (led.y1 - led.y0) / 2,
+        ],
+        [CONTOUR.words.x * EM * led.k, CONTOUR.lead],
+        tint(tintOf(s.lead), look.pencil),
+      );
+      i += 1;
+    }
     const wordInk = (id: number): number[] => {
       if (colours === undefined) return [0, 0, 0, INK.own];
       if (id === st.view.root || id === laid.lone) return [0, 0, 0, INK.centre];
@@ -830,47 +1154,17 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
       );
       i += 1;
     }
-    // the strokes between the words: each follows the two words it joins while they glide
     const lineInk = (id: number): RGB | undefined => colours?.line.get(id);
-    for (const t of laid.ticks) {
-      const from = moving(ideas.get(t.id)?.parent ?? 0);
-      const to = moving(t.id);
-      let tick = t;
-      if (from !== undefined && to !== undefined) {
-        const nearer = (p: Pt): number => {
-          const da = Math.hypot(p[0] - from.was[0], p[1] - from.was[1]);
-          const db = Math.hypot(p[0] - to.was[0], p[1] - to.was[1]);
-          return da / Math.max(da + db, 1e-6);
-        };
-        tick = {
-          id: t.id,
-          a: follow(t.a, nearer(t.a), from, to),
-          b: follow(t.b, nearer(t.b), from, to),
-        };
-      }
-      putTick(out, i, tick, true, lineInk(t.id), st.strokes.get(`t:${t.id}`) ?? DRAWN);
+    // an idea carried is lifted off its stroke: what it would hang from is the contour's to say
+    const lifted = new Set(s?.drag?.ids ?? []);
+    for (const t of ticks) {
+      if (lifted.has(t.id)) continue;
+      putTick(out, i, t, true, lineInk(t.id), st.strokes.get(`t:${t.id}`) ?? DRAWN);
       i += 1;
     }
-    for (const c of laid.curves) {
-      const from = moving(c.from);
-      const to = moving(c.id);
-      let curve = c;
-      if (from !== undefined && to !== undefined && (from.was !== from.now || to.was !== to.now)) {
-        const total = Math.max(lengthOf(c.pts), 1e-6);
-        let run = 0;
-        curve = {
-          ...c,
-          pts: c.pts.map((p, k) => {
-            if (k > 0) {
-              const q = c.pts[k - 1] as Pt;
-              run += Math.hypot(p[0] - q[0], p[1] - q[1]);
-            }
-            return follow(p, run / total, from, to);
-          }),
-        };
-      }
-      i = putCurve(out, i, curve, lineInk(c.id), st.strokes.get(`t:${c.id}`) ?? DRAWN);
-    }
+    for (const c of curves)
+      if (!lifted.has(c.id))
+        i = putCurve(out, i, c, lineInk(c.id), st.strokes.get(`t:${c.id}`) ?? DRAWN);
     // the keepers' rings, in the red pen, each drawn after its word
     for (const [id] of laid.at) {
       const idea = ideas.get(id);
@@ -894,88 +1188,61 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
       putRing(out, i, id, m, c, red, when);
       i += 1;
     }
-    // the session's pencil
+    // where what is carried would land between two ideas: a pen's line, over the words
+    const bead = held.find((h) => h.piece.key === "w:over" && h.to === 1)?.piece;
+    const over = s?.drag?.over;
+    if (bead?.kind === "words" && over !== undefined && over.where !== "under") {
+      const y = (bead.box.y0 + bead.box.y1) / 2;
+      const k = laid.measured.get(over.id)?.k ?? 1;
+      const c = colours?.line.get(over.id);
+      putPart(
+        out,
+        i,
+        PART.tick,
+        [bead.box.x0, y, bead.box.x1, y],
+        [CONTOUR.beadLine * EM * k, 0, 1, 0],
+        c === undefined ? [0, 0, 0, INK.own] : [c[0], c[1], c[2], INK.colour],
+      );
+      i += 1;
+    }
+    // the caret, and the box drawn to select
     if (s !== undefined) {
-      const boxOf = (id: number): (Extent & { k: number }) | undefined => {
-        const m = laid.measured.get(id);
-        const c = at(id);
-        return m === undefined || c === undefined
-          ? undefined
-          : {
-              x0: c[0] - m.w / 2,
-              y0: c[1] - m.h / 2,
-              x1: c[0] + m.w / 2,
-              y1: c[1] + m.h / 2,
-              k: m.k,
-            };
-      };
-      const frame = (b: Extent & { k: number }): number[] => {
-        const pad = SHEET.bracket.pad * EM * b.k;
-        return [
-          (b.x0 + b.x1) / 2,
-          (b.y0 + b.y1) / 2,
-          (b.x1 - b.x0) / 2 + pad,
-          (b.y1 - b.y0) / 2 + pad * 0.4,
-        ];
-      };
-      const pencil = (b: Extent & { k: number }): number[] => [
-        SHEET.bracket.arm * EM * Math.min(1.6, b.k),
-        SHEET.bracket.hw * EM,
-        0.1 * EM,
-        0,
-      ];
-      const lead = boxOf(s.lead);
-      if (s.drag === undefined && lead !== undefined) {
-        if (s.writing) {
-          const m = laid.measured.get(s.lead);
-          const c = at(s.lead);
-          if (m !== undefined && c !== undefined && s.sel[0] === s.sel[1]) {
-            const ca = caretAt(m.L, Math.min(s.sel[0], m.ink.text.length));
-            const w = SHEET.caret * EM * m.k;
-            putPart(
-              out,
-              i,
-              PART.caret,
-              [c[0] - m.cx + ca.x - w / 2, c[1] - m.cy + ca.y - ca.above, w, ca.above + ca.below],
-              [],
-              wordInk(s.lead),
-            );
-            i += 1;
-          }
-        } else {
-          putPart(out, i, PART.brackets, frame(lead), pencil(lead));
-          i += 1;
-        }
-      }
-      const over = s.drag?.over;
-      const target = over === undefined ? undefined : boxOf(over.id);
-      if (over !== undefined && target !== undefined) {
-        if (over.where === "under") {
-          putPart(out, i, PART.brackets, frame(target), pencil(target));
-        } else {
-          const h = SHEET.slot.h * EM * target.k;
-          const y = over.where === "before" ? target.y0 - h * 0.6 : target.y1 + h * 0.6;
-          putPart(
-            out,
-            i,
-            PART.slot,
-            [
-              (target.x0 + target.x1) / 2,
-              y,
-              (target.x1 - target.x0) / 2 + SHEET.slot.pad * EM,
-              h / 2,
-            ],
-            [SHEET.slot.hw * EM],
-          );
-        }
+      const m = laid.measured.get(s.lead);
+      const c = at(s.lead);
+      if (
+        s.writing &&
+        s.drag === undefined &&
+        m !== undefined &&
+        c !== undefined &&
+        s.sel[0] === s.sel[1]
+      ) {
+        const ca = caretAt(m.L, Math.min(s.sel[0], m.ink.text.length));
+        const w = SHEET.caret * EM * m.k;
+        putPart(
+          out,
+          i,
+          PART.caret,
+          [c[0] - m.cx + ca.x - w / 2, c[1] - m.cy + ca.y - ca.above, w, ca.above + ca.below],
+          [],
+          wordInk(s.lead),
+        );
         i += 1;
       }
       if (s.box !== undefined) {
-        putPart(out, i, PART.box, [s.box.x0, s.box.y0, s.box.x1, s.box.y1], [SHEET.box.hw]);
+        putPart(
+          out,
+          i,
+          PART.box,
+          [s.box.x0, s.box.y0, s.box.x1, s.box.y1],
+          [BOX.hw, BOX.radius, BOX.wash],
+        );
         i += 1;
       }
     }
-    if (room.parts(e, out, i)) counts = { ...counts, parts: counts.parts + 1 };
+    // last, the contour's pieces: drawn into its field, never on the paper
+    const pieces0 = i;
+    for (const h of held) i = putHeld(out, i, h, look.pencil, st.epoch);
+    if (room.parts(e, out, i, i - pieces0)) counts = { ...counts, parts: counts.parts + 1 };
   };
 
   const view: EditorView = {
@@ -1044,22 +1311,58 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
       if (st !== undefined) st.seeds = from;
     },
     lists: (e) => stateOf(e)?.lists !== "each",
+    reveal(e, id) {
+      const st = stateOf(e);
+      if (st === undefined || st.hand === undefined) return;
+      st.reveal = id;
+      remake(e);
+    },
+    whole(e) {
+      const st = stateOf(e);
+      if (st !== undefined) glideTo(e, st, st.whole);
+    },
   };
   const editor: MapEditor = new MapEditor(view);
+  /** Does anything on the map move on its own: its ideas to their places, its view? */
+  const gliding = (st: State): boolean =>
+    st.glides.size > 0 || st.restGlide !== undefined || st.handGlide !== undefined;
 
-  /** A point of the hand (the open extent's units, centred) in a map's sheet units. */
-  const heldPoint = (st: State, x: number, y: number): Pt => [
-    (x + st.rect.w / 2 - st.anchor[0]) / st.scale,
-    (y + st.rect.h / 2 - st.anchor[1]) / st.scale,
-  ];
+  /** The pointer at (x, y) of the sheet, as the editor reads it. */
+  const pointerAt = (st: State, x: number, y: number, count: number): PointerAt => {
+    const [mx, my] = toMap(st.at, x, y);
+    return { x: mx, y: my, count, slop: (4 * px) / st.at.k, ...mods };
+  };
+  /** What is carried (or a box being drawn) at the sheet's edge slides the map, `dt` ms of it: true while it does. */
+  const pushEdge = (dt: number): boolean => {
+    const p = pointer;
+    const st = p === undefined ? undefined : stateOf(p.e);
+    if (p === undefined || st?.hand === undefined) return false;
+    const s = session(p.e);
+    if (s === undefined || (s.drag === undefined && s.box === undefined)) return false;
+    const [fx, fy] = edgePush([p.x, p.y], st.rect, VIEW.edge.zone * px);
+    if (fx === 0 && fy === 0) return false;
+    const step = ((VIEW.edge.speed * Math.min(dt, 50)) / 1000) * px;
+    moveHand(p.e, st, panned(st.hand, fx * step, fy * step));
+    st.at = st.hand ?? st.at;
+    editor.move(pointerAt(st, p.x, p.y, 0));
+    return true;
+  };
+
+  /** Is what is carried at the sheet's edge now? */
+  const pushing = (): boolean => {
+    const p = pointer;
+    const st = p === undefined ? undefined : stateOf(p.e);
+    const s = p === undefined ? undefined : session(p.e);
+    if (p === undefined || st?.hand === undefined || s === undefined) return false;
+    if (s.drag === undefined && s.box === undefined) return false;
+    const [fx, fy] = edgePush([p.x, p.y], st.rect, VIEW.edge.zone * px);
+    return fx !== 0 || fy !== 0;
+  };
 
   return {
     editor,
     view,
-    sheetOf(e, props, rect) {
-      const st = lay(e, props, rect);
-      return { sheet: st.sheet, anchor: st.anchor, scale: st.scale };
-    },
+    viewOf: (e, props, rect, held) => viewNow(lay(e, props, rect), held),
     draw(e, props, rect, look, zoomDpr = 1) {
       const st = lay(e, props, rect);
       advance(st);
@@ -1083,7 +1386,7 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
           host?.wake?.();
         }
         const washed =
-          st.rasters.size === 0 ? "" : `${s?.picked.size ?? 0}|${s?.sel.join(":") ?? ""}`;
+          st.rasters.size === 0 ? "" : `${s?.writing === true}|${s?.sel.join(":") ?? ""}`;
         const key = `${st.rev}|${st.mark}|${coloured ? 1 : 0}|${stringProp(props, "pen", "ball")}|${lookId(look)}|${washed}`;
         if (key !== st.drawn || st.stale || st.glides.size > 0 || s?.drag !== undefined) {
           parts(e, st, look, ink, coloured, room, s);
@@ -1098,7 +1401,6 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
       const half = root === undefined ? EM : root.w / 2;
       const plain: RGB[] = [ink, ink, ink, ink];
       return {
-        sheet: st.sheet,
         epoch: st.epoch,
         span: [c[0] - half, c[0] + half],
         stops: coloured && st.colours !== undefined ? [...st.colours.centre] : plain,
@@ -1113,30 +1415,25 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
           for (const m of st.laid.measured.values()) any ||= m.road === "raster";
         if (!any) return PEN_RUNG;
       }
-      return Math.round(Math.log2(bandFor(zoomDpr * (st?.scale ?? 1))));
+      return Math.round(Math.log2(bandFor(zoomDpr * (st?.at.k ?? 1))));
     },
     partAt: (e, x, y) => (view.ideaAt(e, x, y) !== 0 ? "idea" : "sheet"),
-    heldPoint(e, x, y) {
+    sizeOf: (e) => stateOf(e)?.rect,
+    toSheet(e, x, y) {
       const st = stateOf(e);
-      return st === undefined ? undefined : heldPoint(st, x, y);
+      return st === undefined ? undefined : toSheet(st.at, x, y);
     },
-    toExtent(e, x, y) {
+    toMap(e, x, y) {
       const st = stateOf(e);
-      return st === undefined
-        ? undefined
-        : [
-            x * st.scale + st.anchor[0] - st.rect.w / 2,
-            y * st.scale + st.anchor[1] - st.rect.h / 2,
-          ];
+      return st === undefined ? undefined : toMap(st.at, x, y);
     },
-    rectOf: (e) => stateOf(e)?.rect,
-    drawnBox: (e) => {
+    pan(e, dx, dy) {
       const st = stateOf(e);
-      if (st === undefined) return undefined;
-      // the centre's word stands at the anchor in the rect; the sheet is drawn about it, at its scale
-      const x0 = st.anchor[0] + st.sheet.x * st.scale - st.rect.w / 2;
-      const y0 = st.anchor[1] + st.sheet.y * st.scale - st.rect.h / 2;
-      return { x0, y0, x1: x0 + st.sheet.w * st.scale, y1: y0 + st.sheet.h * st.scale };
+      if (st?.hand !== undefined) moveHand(e, st, panned(st.hand, dx * px, dy * px));
+    },
+    zoom(e, x, y, by) {
+      const st = stateOf(e);
+      if (st?.hand !== undefined) moveHand(e, st, zoomed(st.hand, [x, y], by));
     },
     adopt(e, cell, map) {
       const st = stateOf(e);
@@ -1146,43 +1443,51 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
       st.rev += 1;
       remake(e);
     },
-    fitOf(e, map) {
-      const st = stateOf(e);
-      const by = faceFor();
-      if (st === undefined || by === undefined) return undefined;
-      const laid = layoutMap(
-        viewOf(map),
-        by,
-        st.shape,
-        { lists: st.lists, joins: "line" },
-        st.cache,
-      );
-      const fit = fitRect(laid.box);
-      return { w: fit.w, h: fit.h, ax: -fit.x, ay: -fit.y };
-    },
-    misfits: () => misfit,
-    setMods(m, s) {
+    setMods(m) {
       mods = m;
-      if (s !== undefined && s > 0) slop = s;
     },
+    setPx(p) {
+      if (p > 0 && Number.isFinite(p)) px = p;
+    },
+    setCarried(how) {
+      carried = how !== undefined;
+      if (how === "press") notMine = true;
+    },
+    carried: () => carried,
     penTime,
     stats: () => ({ ...counts }),
     held(e, events: readonly HeldEvent[]) {
       const st = stateOf(e);
       if (st === undefined) return;
       for (const ev of events) {
-        if (ev.type !== "pointer") continue;
-        const [x, y] = heldPoint(st, ev.x, ev.y);
-        const p = { x, y, count: ev.count, slop, ...mods };
+        if (ev.type === "wheel") {
+          // a plain wheel slides the sheet over the map: two fingers, or a mouse's wheel
+          if (st.hand !== undefined) moveHand(e, st, panned(st.hand, ev.dx * px, ev.dy * px));
+          continue;
+        }
+        if (notMine) {
+          // the press that slides the map (Space held), and its end
+          if (ev.phase === "up") notMine = false;
+          continue;
+        }
+        const p = pointerAt(st, ev.x, ev.y, ev.count);
         if (ev.phase === "down") {
           if (ev.button !== 0) continue;
-          if (editor.on() !== e && !editor.begin(e, view.ideaAt(e, x, y) || undefined)) continue;
+          if (editor.on() !== e && !editor.begin(e, view.ideaAt(e, p.x, p.y) || undefined))
+            continue;
+          pointer = { e, x: ev.x, y: ev.y };
           editor.down(p);
-        } else if (ev.phase === "move") editor.move(p);
-        else editor.up(p);
+        } else if (ev.phase === "move") {
+          if (pointer !== undefined) pointer = { e, x: ev.x, y: ev.y };
+          editor.move(p);
+        } else {
+          pointer = undefined;
+          editor.up(p);
+        }
       }
     },
     tick(t) {
+      const dt = Math.max(0, t - now);
       now = t;
       let want = restless;
       restless = false;
@@ -1194,8 +1499,23 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
         seenText = tv;
         want = true;
       }
-      // a glide runs: its map's parts are made again each frame until it lands
-      for (const [e, st] of states) if (st.glides.size > 0) host?.remake?.(e);
+      pushEdge(dt);
+      for (const [e, st] of states) {
+        // a piece of the contour is gone: the map's parts are made again without it
+        if (st.contourUntil !== 0 && t >= st.contourUntil) {
+          st.contourUntil = 0;
+          st.mark += 1;
+          host?.remake?.(e);
+        } else if (gliding(st)) {
+          // a glide runs: the map is made again each frame until it lands. It is stepped here, by the clock, so one on a map
+          // the desk is not drawing ends too, and the desk sleeps
+          advance(st);
+          ({ at: st.resting, glide: st.restGlide } = glided(st.resting, st.restGlide));
+          if (st.hand !== undefined)
+            ({ at: st.hand, glide: st.handGlide } = glided(st.hand, st.handGlide));
+          host?.remake?.(e);
+        }
+      }
       // THE PEN moved since the last tick, or a stroke is being drawn: only its time moves — the frame drawn again with
       // no record remade (`KindHost.redraw`); a host without the door has the records remade instead
       const moved = clock.tick(t);
@@ -1209,7 +1529,9 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
     due(t) {
       if (restless || (faces()?.version() ?? seenFaces) !== seenFaces) return t;
       if ((text()?.version() ?? seenText) !== seenText) return t;
-      for (const st of states.values()) if (st.glides.size > 0) return t;
+      for (const st of states.values())
+        if (gliding(st) || (st.contourUntil !== 0 && t >= st.contourUntil)) return t;
+      if (pushing()) return t;
       if (t < horizon) return t;
       return clock.due(t);
     },
@@ -1224,7 +1546,6 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
       for (const id of st.rasters.keys()) room?.freeRaster(keyOf(e, id));
       room?.freeParts(e);
       states.delete(e);
-      misfit.delete(e);
       if (editor.on() === e) editor.outside(e);
     },
     dispose() {
@@ -1237,7 +1558,6 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
         room?.freeParts(e);
       }
       states.clear();
-      misfit.clear();
       clock.clear();
     },
   };

@@ -4,7 +4,8 @@
 // height, lit by the mat's own light (the kit's `light` piece: the gobo's dapple, the day's chain, the night's); and
 // on it, a part each: an idea's words by the PEN (the kit's `hand_ink` over the idea's glyph run, with `ink_marks`'s
 // highlighters, wash and lines in the paper's order) — or, for a letter the pen's face lacks, by the RASTER's road
-// (their coverage from the raster atlas) — the strokes between and round the words, and the desk's pencil marks. Composed after the kit's view · portal · sdf · light · hand · marks pieces (shaders.ts); y runs down.
+// (their coverage from the raster atlas) — the strokes between and round the words, and what is selected: one contour
+// round it all, read from a field its pieces lay (below). Composed after the kit's view · portal · sdf · light · hand · marks pieces (shaders.ts); y runs down.
 
 const MAP_PAPER: u32 = 0u;
 const MAP_WORDS: u32 = 1u;
@@ -12,11 +13,13 @@ const MAP_TICK: u32 = 2u;
 const MAP_RING: u32 = 3u;
 const MAP_PIECE: u32 = 4u;
 const MAP_CARET: u32 = 5u;
-const MAP_BRACKETS: u32 = 6u;
-const MAP_SLOT: u32 = 7u;
+const MAP_CONTOUR: u32 = 6u;
+const MAP_LEAD: u32 = 7u;
 const MAP_BOX: u32 = 8u;
 const MAP_RASTER: u32 = 9u;
 const MAP_WASH: u32 = 10u;
+const MAP_HOLD_WORDS: u32 = 11u;
+const MAP_HOLD_LINE: u32 = 12u;
 
 // A ring overlaps itself where it closes, by this much of a turn (radians).
 const MAP_RING_OVER: f32 = 0.6;
@@ -135,8 +138,11 @@ fn map_ring(a: vec4f, b: vec4f, p: vec2f, aa: f32) -> vec3f {
   return vec3f(best * b.w, along, total * 0.5 * (R.x + R.y));
 }
 
-// A piece of a curve: from a.xy to a.zw, its half width b.x … b.y, lying b.z … b.w along the whole curve (d.y long).
+// A piece of a curve: from a.xy to a.zw, its half width b.x … b.y, lying b.z … b.w along the whole curve (d.y long). Where
+// it meets the next it is cut across the way the curve runs there (d.z, d.w), and the next begins at the same cut.
 fn map_piece(a: vec4f, b: vec4f, d: vec4f, p: vec2f, aa: f32) -> vec3f {
+  if (d.z < 100.0 && dot(p - a.xy, vec2f(cos(d.z), sin(d.z))) < 0.0) { return vec3f(0.0); }
+  if (d.w < 100.0 && dot(p - a.zw, vec2f(cos(d.w), sin(d.w))) >= 0.0) { return vec3f(0.0); }
   let ab = a.zw - a.xy;
   let l2 = max(dot(ab, ab), 1.0e-8);
   let t = clamp(dot(p - a.xy, ab) / l2, 0.0, 1.0);
@@ -151,17 +157,93 @@ fn map_drawn(since: f32, dur: f32, along: f32, len: f32, aa: f32) -> f32 {
   return clamp(0.5 + (hand_ease(since / max(dur, 1.0e-3)) - along) * len / max(aa, 1.0e-4), 0.0, 1.0);
 }
 
-// A pencil's frame round a box (centre a.xy, half a.zw): its corners alone (`arm` > 0: brackets), or all of it.
-fn map_frame(a: vec4f, hw: f32, arm: f32, r: f32, p: vec2f, aa: f32) -> f32 {
-  let q = abs(p - a.xy);
-  let d = abs(sdf_round_box(p - a.xy, a.zw, r)) - hw;
-  var c = map_cov(d, aa);
-  if (arm > 0.0) {
-    // only within an arm's length of a corner, along either side
-    let fromCorner = a.zw - q;
-    if (max(fromCorner.x, fromCorner.y) > arm) { c = 0.0; }
+// ----------------------------------------------------------------------------------------------------- the contour
+// What is selected is ONE shape, whatever is in it. Each idea and each branch of it lays a soft FIELD: a box blurred by
+// a Gaussian round words, a Gaussian drawn along a line for a branch (its integral, so a curve cut in pieces is the same
+// field as the curve whole). The fields are summed, and the contour runs where the sum crosses a half: it swells round
+// words, narrows along a branch, and has no seam where they meet. A piece comes and goes by its WEIGHT, so the contour
+// flows to an idea and lets one go.
+
+// How far a piece stands off what it goes round, across and up and down; a line, its radius.
+fn map_hold_pad(P: MapPart, least: f32) -> vec2f {
+  if (u32(P.m.x + 0.5) == MAP_HOLD_LINE) { return vec2f(max(P.b.x, P.b.y * least)); }
+  return vec2f(max(P.b.x, P.b.y * least), max(P.d.x, 0.25 * P.b.y * least));
+}
+// Its blur: of a box, by its half height as padded; of a line, by its radius (a Gaussian along it crosses a half at 1.1774 σ).
+fn map_hold_sigma(P: MapPart, least: f32) -> f32 {
+  let pad = map_hold_pad(P, least);
+  if (u32(P.m.x + 0.5) == MAP_HOLD_LINE) { return pad.x / 1.1774; }
+  return 0.5 * min(P.a.z + pad.x, P.a.w + pad.y);
+}
+// How far past a piece its field is worth drawing.
+fn map_hold_reach(P: MapPart, least: f32) -> f32 {
+  return map_hold_pad(P, least).x + 3.0 * map_hold_sigma(P, least);
+}
+fn map_between(x: f32, lo: f32, hi: f32, sigma: f32) -> f32 {
+  let s = max(sigma * 1.4142136, 1.0e-4);
+  return 0.5 * (map_erf((x - lo) / s) - map_erf((x - hi) / s));
+}
+// A piece's field at a point (sheet units): 1 deep in it, a half at its edge, 0 away from it.
+fn map_hold(P: MapPart, l: vec2f, least: f32) -> f32 {
+  let sigma = map_hold_sigma(P, least);
+  if (u32(P.m.x + 0.5) == MAP_HOLD_LINE) {
+    let ab = P.a.zw - P.a.xy;
+    let len = max(length(ab), 1.0e-4);
+    let dir = ab / len;
+    let d = l - P.a.xy;
+    let t = dot(d, dir);
+    let off = d - dir * t;
+    return exp(-0.5 * dot(off, off) / (sigma * sigma)) * map_between(t, 0.0, len, sigma);
   }
-  return c;
+  let h = P.a.zw + map_hold_pad(P, least);
+  let q = l - P.a.xy;
+  return map_between(q.x, -h.x, h.x, sigma) * map_between(q.y, -h.y, h.y, sigma);
+}
+// A piece's weight now: from b.z to b.w over its moment (m.y, m.z — as a stroke's). One that comes is quick to appear and
+// slow to fill, one that goes holds and then lets go: between two ideas the contour is never gone.
+fn map_weight(S: MapSheet, P: MapPart, pen_now: vec2f) -> f32 {
+  let since = (pen_now.x - S.wash.z) * 1000.0 + (pen_now.y - S.wash.w) - P.m.y;
+  let t = clamp(since / max(P.m.z, 1.0e-3), 0.0, 1.0);
+  let left = 1.0 - t;
+  return mix(P.b.z, P.b.w, select(t * t, 1.0 - left * left * left, P.b.w >= P.b.z));
+}
+
+// A smooth noise, 0 … 1, a period a unit: the hand's waver in the contour, kept to the paper.
+fn map_rand(c: vec2i) -> f32 {
+  var h = u32(c.x) * 374761393u + u32(c.y) * 668265263u;
+  h = (h ^ (h >> 13u)) * 1274126177u;
+  return f32((h ^ (h >> 16u)) & 0xffffu) / 65535.0;
+}
+fn map_waver(p: vec2f) -> f32 {
+  let i = vec2i(floor(p));
+  let f = fract(p);
+  let w = f * f * (3.0 - 2.0 * f);
+  return mix(mix(map_rand(i), map_rand(i + vec2i(1, 0)), w.x),
+             mix(map_rand(i + vec2i(0, 1)), map_rand(i + vec2i(1, 1)), w.x), w.y);
+}
+
+// The contour at a framebuffer pixel: its colour and presence — the line where the field crosses a half, the wash inside
+// it, pooled at the line as a wash dries. The colour is its pieces', run together where they meet. `l`: sheet units.
+fn map_contour(P: MapPart, u: MatUniforms, l: vec2f, frag: vec2f, field: texture_2d<f32>, samp: sampler) -> vec4f {
+  let dpr = mat_dpr(u);
+  let size = u.view.xy * dpr;
+  // the hand's waver: the line strays a little off its place, and its weight along it
+  let n = vec2f(map_waver(l / 38.0 + vec2f(11.0, 3.0)), map_waver(l / 38.0 + vec2f(5.0, 29.0))) - vec2f(0.5);
+  let at = frag + n * 2.2 * dpr;
+  let v = textureSampleLevel(field, samp, at / size, 0.0);
+  if (v.a <= 0.02) { return vec4f(0.0); }
+  // the field's slope, a device px: the distance to the half is what is short of it over the slope
+  let e = 2.0;
+  let gx = textureSampleLevel(field, samp, (at + vec2f(e, 0.0)) / size, 0.0).a - textureSampleLevel(field, samp, (at - vec2f(e, 0.0)) / size, 0.0).a;
+  let gy = textureSampleLevel(field, samp, (at + vec2f(0.0, e)) / size, 0.0).a - textureSampleLevel(field, samp, (at - vec2f(0.0, e)) / size, 0.0).a;
+  let slope = max(length(vec2f(gx, gy)) / (2.0 * e), 1.0e-5);
+  let d = (0.5 - v.a) / slope;
+  let hw = P.b.x * dpr * (0.72 + 0.56 * map_waver(l / 21.0 + vec2f(41.0, 17.0)));
+  let line = clamp(hw + 0.5 - abs(d), 0.0, 1.0) * P.b.y;
+  let inside = clamp(0.5 - d, 0.0, 1.0);
+  let pool = 1.0 - smoothstep(0.5, 0.92, v.a);
+  let wash = inside * mix(P.b.z, P.b.w, pool);
+  return vec4f(v.rgb / v.a, line + wash * (1.0 - line));
 }
 
 // THE PAPER and its shadow at world point p: premultiplied colour. px = world units per device px; frag = the
@@ -185,10 +267,11 @@ fn shade_paper(S: MapSheet, u: MatUniforms, p: vec2f, px: f32, frag: vec2f,
 }
 
 // ONE PART of a map at world point p: premultiplied colour, laid over the paper already drawn under it. hand_runs,
-// hand_atlas, hand_samp = the pen's run store, the face's atlas and its sampler; pen_now = the pen's clock.
+// hand_atlas, hand_samp = the pen's run store, the face's atlas and its sampler; pen_now = the pen's clock; hold_tex = the
+// contour's field.
 fn shade_part(S: MapSheet, P: MapPart, u: MatUniforms, p: vec2f, px: f32, frag: vec2f,
               hand_runs: texture_2d<f32>, hand_atlas: texture_2d<f32>, hand_samp: sampler, pen_now: vec2f,
-              raster_tex: texture_2d<f32>, raster_samp: sampler,
+              raster_tex: texture_2d<f32>, raster_samp: sampler, hold_tex: texture_2d<f32>,
               gobo_tex: texture_2d<f32>, gobo_samp: sampler, noise_tex: texture_2d<f32>, noise_samp: sampler, lit: bool) -> vec4f {
   let kind = u32(P.m.x + 0.5);
   if (kind == MAP_PAPER) { return shade_paper(S, u, p, px, frag, gobo_tex, gobo_samp, noise_tex, noise_samp, lit); }
@@ -258,17 +341,24 @@ fn shade_part(S: MapSheet, P: MapPart, u: MatUniforms, p: vec2f, px: f32, frag: 
     let q = l - P.a.xy;
     cover = map_cov(max(max(-q.x, q.x - P.a.z), max(-q.y, q.y - P.a.w)), aa);
     albedo = map_ink(S, P.c, l.x);
-  } else if (kind == MAP_BRACKETS) {
-    cover = map_frame(P.a, P.b.y, P.b.x, P.b.z, l, aa) * S.pencil.w;
-    albedo = S.pencil.xyz;
-  } else if (kind == MAP_SLOT) {
-    cover = map_frame(P.a, P.b.x, 0.0, min(P.a.z, P.a.w), l, aa) * S.pencil.w;
-    albedo = S.pencil.xyz;
+  } else if (kind == MAP_CONTOUR) {
+    let c = map_contour(P, u, l, frag, hold_tex, raster_samp);
+    cover = c.a;
+    albedo = c.rgb;
+  } else if (kind == MAP_LEAD) {
+    let h = P.a.zw + vec2f(P.b.x);
+    let q = l - P.a.xy;
+    let sigma = 0.45 * min(h.x, h.y);
+    let size = u.view.xy * mat_dpr(u);
+    let inside = smoothstep(0.5, 0.8, textureSampleLevel(hold_tex, raster_samp, frag / size, 0.0).a);
+    cover = map_between(q.x, -h.x, h.x, sigma) * map_between(q.y, -h.y, h.y, sigma) * inside * P.b.y;
+    albedo = map_ink(S, P.c, l.x);
   } else if (kind == MAP_BOX) {
+    let css = 1.0 / (mat_zoom(u) * s);             // sheet units a CSS px
     let c = 0.5 * (P.a.xy + P.a.zw);
     let h = 0.5 * abs(P.a.zw - P.a.xy);
-    let inside = map_cov(sdf_box(l - c, h), aa);
-    cover = max(map_frame(vec4f(c, h), P.b.x, 0.0, 0.0, l, aa) * S.pencil.w, inside * S.wash.x * 0.5);
+    let d = sdf_round_box(l - c, h, min(P.b.y * css, min(h.x, h.y)));
+    cover = max(map_cov(abs(d) - P.b.x * css, aa) * S.pencil.w, map_cov(d, aa) * P.b.z);
     albedo = S.pencil.xyz;
   }
   if (cover <= 0.0) { return acc; }

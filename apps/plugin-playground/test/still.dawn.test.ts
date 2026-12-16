@@ -22,7 +22,9 @@
 //  - the mind map (plugins/mind-map — WW-1, 2026-12-06): held to ITS golden over its five playground states, blessed once
 //    by the named flag — a still lends the desk's text raster and no hand's face, so every idea goes the raster's road:
 //    the written states differ from the blank sheet and from each other (a tree is not a web, one ink is not a colour
-//    a branch, a fold is not the whole);
+//    a branch, a fold is not the whole); and a map OPENED with several ideas selected (2026-12-16), lent the product's hand,
+//    judged by its pixels, never a hash: the contour round them and the branches between them is ONE shape, it holds each of
+//    their words and no other's, and nothing of the map is drawn past its sheet;
 //  - the browser pane (plugins/browser-pane — PORTALS' first kind, PT-1): held to ITS golden over its seven playground states (PT-2's
 //    `live` a web page's face, filled by `stillLive` over the pane's own playground/live.ts — one that READS what was lent; WO-5's
 //    `covered` a pane on a desktop it does not live on, lent the desk's homes, and BP-S5a's `badge` a pane in a browser
@@ -45,8 +47,15 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import type { WidgetType } from "@vibecook/ice";
-import { createStill, service, TEXT_RASTER } from "@vibecook/ice/desk";
+import { defineQuery, type Entity, PrefabId, type WidgetType } from "@vibecook/ice";
+import {
+  createStill,
+  HAND_FACES,
+  handFacesOf,
+  readHandAtlas,
+  service,
+  TEXT_RASTER,
+} from "@vibecook/ice/desk";
 import type { ObjectContribution } from "@vibefield/contracts";
 import { buildObjectType } from "@vibefield/field-app/object-types";
 import type { ObjectBinding } from "@vibefield/plugin-sdk";
@@ -65,6 +74,62 @@ const PAD = join(REPO, "plugins", "comment-pad");
 const PANE = join(REPO, "plugins", "browser-pane");
 const MAP = join(REPO, "plugins", "mind-map");
 const SIMULATOR = join(REPO, "plugins", "simulator");
+
+/** The desk's hand as the product ships it (the pen's own face). */
+const HAND_FOLDER = join(REPO, "packages", "field-app", "src", "field", "desk", "assets", "hand");
+const HAND_ATLAS = (() => {
+  const atlas = readHandAtlas(
+    JSON.parse(readFileSync(join(HAND_FOLDER, "caveat-500.hand.json"), "utf8")),
+    new Uint8Array(readFileSync(join(HAND_FOLDER, "caveat-500.hand.bin"))),
+  );
+  if ("error" in atlas) throw new Error(atlas.error);
+  return atlas;
+})();
+
+/** What these rows use of the map's own module (its `src/index.ts`, loaded by its path as every plugin's here is). */
+interface MapModule {
+  readonly manifest: {
+    readonly contributes?: { readonly objects?: readonly ObjectContribution[] };
+  };
+  readonly mindMap: object;
+  readonly mindMapKind: () => {
+    readonly resolve: (ctx: never) => unknown;
+    readonly record: (G: never, ctx: never) => unknown;
+  };
+  readonly createMapWriting: (host: never) => MapDesk;
+  readonly fromOutline: (outline: string, seed: number) => object;
+  readonly encodeMap: (map: never) => string;
+  readonly mapLook: (palette: never) => object;
+}
+/** A map's desk state, as far as a still drives it. */
+interface MapDesk {
+  tick?(now: number): boolean;
+  viewOf(e: Entity, props: object, rect: object, held?: number): unknown;
+  draw(e: Entity, props: object, rect: object, look: never): unknown;
+  pan(e: Entity, dx: number, dy: number): void;
+  toSheet(e: Entity, x: number, y: number): readonly [number, number] | undefined;
+  readonly editor: {
+    attach(ports: object): void;
+    begin(e: Entity): boolean;
+    choose(ids: readonly number[]): void;
+  };
+  readonly view: {
+    committed(e: Entity):
+      | {
+          readonly ideas: ReadonlyMap<
+            number,
+            { readonly id: number; readonly ink: { text: string } }
+          >;
+        }
+      | undefined;
+    boxOf(
+      e: Entity,
+      id: number,
+    ):
+      | { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number }
+      | undefined;
+  };
+}
 
 interface Ran {
   readonly code: number;
@@ -368,6 +433,210 @@ describe("the mind map — ideas in the desk's hand on one sheet (WW-1)", () => 
       expect(new Set(all).size, theme).toBe(5);
     }
     for (const s of ran.stills) expect(s.lent, `${s.state} · ${s.theme}`).toEqual(["text"]);
+  });
+});
+
+describe("the mind map opened: what is selected is one shape (WW-2)", () => {
+  const ZOOM = 1.6;
+  let row: ObjectContribution;
+  let size = { width: 0, height: 0 };
+  let props: Readonly<Record<string, unknown>> = {};
+  let look: never;
+  const HELD = { e: 1, open: true, grow: 1, snap: true };
+  let gpu: StillGpu;
+  /** The kind's desk state in the still being drawn, and the type: the map's own kind, always in the hand. */
+  let writing: MapDesk | undefined;
+  let type: WidgetType;
+  beforeAll(async () => {
+    gpu = await stillGpu();
+    const map = (await import(/* @vite-ignore */ join(MAP, "src", "index.ts"))) as MapModule;
+    row = map.manifest.contributes?.objects?.[0] as ObjectContribution;
+    size = { width: row.size.w * ZOOM + 40, height: row.size.h * ZOOM + 40 };
+    look = map.mapLook(productPalette.light as never) as never;
+    const outline =
+      "water\n  blue\n    sky\n      twilight\n      haze\n    music\n    jazz\n    cyan\n  ice\n    snow\n    polar\n  boat\n    kayak\n    river";
+    props = { map: map.encodeMap(map.fromOutline(outline, 7) as never), seed: 7 };
+    const base = map.mindMapKind();
+    const held = (ctx: object) => ({ ...ctx, held: HELD }) as never;
+    const kind = {
+      ...base,
+      local: (host: never) => {
+        writing = map.createMapWriting(host);
+        return writing;
+      },
+      resolve: (ctx: object) => base.resolve(held(ctx)),
+      record: (G: never, ctx: object) => base.record(G, held(ctx)),
+    };
+    type = buildObjectType({ ...row, behaviors: [] }, { ...map.mindMap, kind } as never);
+  });
+  afterAll(() => gpu.destroy());
+
+  /** The map opened, `pick` selected (none: no session on it), `slide` CSS px of it slid away: its pixels, and where each idea's words lie on them. */
+  async function opened(pick: readonly string[], slide = 0) {
+    const faces = handFacesOf({ caveat: HAND_ATLAS });
+    const words = new Map<string, { x0: number; y0: number; x1: number; y1: number }>();
+    const still = await createStill({
+      device: gpu.device,
+      format: "rgba8unorm",
+      size,
+      dpr: 1,
+      objects: [type],
+      palette: productPalette.light,
+      camera: { x: -size.width / 2 / ZOOM, y: -size.height / 2 / ZOOM, zoom: ZOOM },
+      services: [service(HAND_FACES, faces)],
+      stage: ({ engine, world }) => {
+        const { w, h } = row.size;
+        engine.ops.spawnWidget(row.type, {
+          x: -w / 2,
+          y: -h / 2,
+          w,
+          h,
+          props: props,
+          undoable: false,
+        });
+        engine.step(16);
+        let e: Entity | undefined;
+        world.query(defineQuery([PrefabId])).each((b) => {
+          for (const r of b) e = b.entity(r);
+        });
+        const at = writing;
+        if (e === undefined || at === undefined) throw new Error("no map was laid");
+        const map = e;
+        const step = (t: number): void => {
+          at.tick?.(t);
+          at.viewOf(map, props, row.size, 1);
+          at.draw(map, props, row.size, look);
+        };
+        step(-4000);
+        if (slide !== 0) at.pan(map, slide, 0);
+        if (pick.length > 0) {
+          at.editor.attach({
+            commit: () => false,
+            undo: () => false,
+            redo: () => false,
+            field() {},
+            fresh: () => 1,
+            ended() {},
+          });
+          at.editor.begin(map);
+        }
+        const ids: number[] = [];
+        for (const idea of at.view.committed(map)?.ideas.values() ?? []) {
+          if (pick.includes(idea.ink.text)) ids.push(idea.id);
+          const b = at.view.boxOf(map, idea.id);
+          const lo = b === undefined ? undefined : at.toSheet(map, b.x0, b.y0);
+          const hi = b === undefined ? undefined : at.toSheet(map, b.x1, b.y1);
+          if (lo === undefined || hi === undefined) throw new Error("an idea is not shown");
+          words.set(idea.ink.text, {
+            x0: size.width / 2 + lo[0] * ZOOM,
+            y0: size.height / 2 + lo[1] * ZOOM,
+            x1: size.width / 2 + hi[0] * ZOOM,
+            y1: size.height / 2 + hi[1] * ZOOM,
+          });
+        }
+        if (ids.length > 0) at.editor.choose(ids);
+        step(-3000); // the contour has long come by the still's own clock, 0
+      },
+    });
+    return { still, words };
+  }
+
+  /** The shapes two stills differ by: each run of pixels that moved and touch, the specks of a few left out. */
+  function shapes(
+    a: { readonly width: number; readonly height: number; readonly rgba: Uint8Array },
+    b: { readonly rgba: Uint8Array },
+  ): { readonly of: Int32Array; readonly sizes: readonly number[] } {
+    const { width, height } = a;
+    const of = new Int32Array(width * height).fill(-1);
+    const moved = (i: number): boolean =>
+      [0, 1, 2].some((c) => Math.abs((a.rgba[i * 4 + c] ?? 0) - (b.rgba[i * 4 + c] ?? 0)) > 5);
+    const sizes: number[] = [];
+    for (let from = 0; from < of.length; from += 1) {
+      if (of[from] !== -1 || !moved(from)) continue;
+      const open = [from];
+      let n = 0;
+      of[from] = sizes.length;
+      for (let at = open.pop(); at !== undefined; at = open.pop()) {
+        n += 1;
+        const x = at % width;
+        for (const next of [
+          x > 0 ? at - 1 : -1,
+          x < width - 1 ? at + 1 : -1,
+          at - width,
+          at + width,
+        ])
+          if (next >= 0 && next < of.length && of[next] === -1 && moved(next)) {
+            of[next] = sizes.length;
+            open.push(next);
+          }
+      }
+      sizes.push(n);
+    }
+    return { of, sizes };
+  }
+
+  const ALL = ["water", "blue", "sky", "twilight", "haze", "music", "jazz", "cyan"];
+  for (const { what, pick, count } of [
+    { what: "an idea, two branches of it and their leaves", pick: ALL, count: 1 },
+    {
+      what: "two leaves with others between them in their list",
+      pick: ["music", "cyan"],
+      count: 1,
+    },
+    { what: "an idea and the third of its leaves", pick: ["blue", "cyan"], count: 1 },
+    { what: "two ideas that nothing joins", pick: ["haze", "river"], count: 2 },
+  ])
+    it(`${what}: ${count === 1 ? "one shape" : `${count} shapes`}, round their words and no other's`, async () => {
+      const bare = await opened([]);
+      const { still, words } = await opened(pick);
+      const { of, sizes } = shapes(still, bare.still);
+      const big = sizes.flatMap((n, i) => (n > 60 ? [i] : []));
+      // the inside of a letter is cut off by its ink, which does not move: a shape within another's reach is the other's
+      const reach = big.map((i) => {
+        const r = { x0: still.width, y0: still.height, x1: 0, y1: 0 };
+        of.forEach((v, at) => {
+          if (v !== i) return;
+          r.x0 = Math.min(r.x0, at % still.width);
+          r.x1 = Math.max(r.x1, at % still.width);
+          r.y0 = Math.min(r.y0, Math.floor(at / still.width));
+          r.y1 = Math.max(r.y1, Math.floor(at / still.width));
+        });
+        return r;
+      });
+      const apart = reach.filter(
+        (a) =>
+          !reach.some((b) => b !== a && b.x0 < a.x0 && b.y0 < a.y0 && b.x1 > a.x1 && b.y1 > a.y1),
+      );
+      expect(apart.length).toBe(count);
+      // how much of a word's box the shapes cover: nearly all of one selected, next to none of another's
+      for (const [word, b] of words) {
+        let inside = 0;
+        let all = 0;
+        for (let y = Math.ceil(b.y0 + 3); y < b.y1 - 3; y += 1)
+          for (let x = Math.ceil(b.x0); x < b.x1; x += 1) {
+            all += 1;
+            if (big.includes(of[y * still.width + x] ?? -1)) inside += 1;
+          }
+        const share = inside / Math.max(1, all);
+        if (pick.includes(word)) expect(share, word).toBeGreaterThan(0.75);
+        else expect(share, word).toBeLessThan(0.2);
+      }
+    });
+
+  it("a map slid under its sheet's edge is cut there: past the sheet the desk is as it was", async () => {
+    const here = await opened(ALL);
+    const slid = await opened(ALL, 330);
+    const { of, sizes } = shapes(slid.still, here.still);
+    expect(Math.max(...sizes)).toBeGreaterThan(500);
+    const half = { w: (row.size.w * ZOOM) / 2, h: (row.size.h * ZOOM) / 2 };
+    let past = 0;
+    for (let i = 0; i < of.length; i += 1) {
+      if (of[i] === -1) continue;
+      const x = Math.abs((i % slid.still.width) + 0.5 - size.width / 2);
+      const y = Math.abs(Math.floor(i / slid.still.width) + 0.5 - size.height / 2);
+      if (x > half.w + 1 || y > half.h + 1) past += 1;
+    }
+    expect(past).toBe(0);
   });
 });
 

@@ -1,11 +1,10 @@
-// THE MAP'S ACTS — what the selection bar offers for a map lying on the desk, and what the held bar offers for one in
-// a hand. On the desk, each map's three options (settled 2026-12-04: every map keeps its own): its SHAPE (a tree of
-// long curves, or a web of words round the centre), its COLOUR (a colour a branch, or one ink) and its LEAVES (an
-// idea's last words in a list under it, or a line each) — a choice each, one undo step. In a hand, the acts on the
-// ideas selected, the same the keys do; each says its key in its tip.
+// THE MAP'S ACTS — what the bar offers for a map in a hand: the acts on the ideas selected, the same the keys do, each
+// saying its key in its tip; the whole map on the sheet again; and the map's three options (settled 2026-12-04: every
+// map keeps its own): its SHAPE (a tree of long curves, or a web of words round the centre), its COLOUR (a colour a
+// branch, or one ink) and its LEAVES (an idea's last words in a list under it, or a line each) — a choice each, one undo
+// step. On the desk a map is a still, and the selection bar offers what it offers for any object (2026-12-16).
 
-import type { ActChoice, HeldToolDef, MenuActionDef, World } from "@vibefield/plugin-sdk/desk";
-import { cellOf } from "./cells";
+import type { ActChoice, HeldToolDef, World } from "@vibefield/plugin-sdk/desk";
 import type { MapEditor } from "./editor";
 import { MAP_COLOURS, MAP_LEAVES, MAP_SHAPES } from "./ids";
 
@@ -20,6 +19,7 @@ const RING_GLYPH = { path: "M5 12 C5 7 19 7 19 12 C19 17 5 17 5 12 Z" };
 const HIGHLIGHT_GLYPH = { path: "M6 17 H18 M8 13 L14 5 L18 8 L12 16 Z" };
 const STRIKE_GLYPH = { path: "M5 12 H19 M8 7 H16 M8 17 H16" };
 const FOLD_GLYPH = { path: "M12 5 V19 M5 12 H19" };
+const WHOLE_GLYPH = { path: "M4 9 V4 H9 M15 4 H20 V9 M20 15 V20 H15 M9 20 H4 V15" };
 
 const LABELS: Readonly<Record<string, string>> = {
   tree: "Tree",
@@ -30,58 +30,41 @@ const LABELS: Readonly<Record<string, string>> = {
   each: "A line each",
 };
 
-/** An option's choices now: one a value, the one every selected map is on marked. */
-const choicesOf =
-  (prop: string, values: readonly string[], fallback: string) =>
-  (c: {
-    readonly entities: readonly number[];
-    props(e: number): Readonly<Record<string, unknown>>;
-  }): ActChoice[] => {
-    const now = c.entities.map((e) => {
-      const v = c.props(e)[prop];
-      return typeof v === "string" && values.includes(v) ? v : fallback;
-    });
-    const all = now.every((v) => v === now[0]) ? now[0] : undefined;
-    return values.map((v) => ({
-      id: v,
-      label: LABELS[v] ?? v,
-      ...(v === all ? { current: true } : {}),
-    }));
-  };
-
-/** An option as an act: a choice, and the selected maps set to the one taken (one undo step). */
+/** An option as an act: a choice, the one the map is on marked, and the map set to the one taken (one undo step). */
 const option = (
   id: string,
   label: string,
   glyph: { readonly path: string },
   values: readonly string[],
   fallback: string,
-): MenuActionDef => ({
-  id,
-  label,
-  glyph,
-  choices: choicesOf(id, values, fallback) as NonNullable<MenuActionDef["choices"]>,
-  run: (api, taken) => {
-    if (taken === undefined || !values.includes(taken.id)) return;
-    const cell = cellOf(id);
-    if (cell === undefined) return;
-    // the maps not on it already, written in ONE transaction: one undo step however many are selected (a map's
-    // `setProps` is a transaction of its own, and a transaction does not nest)
-    const writes = api.entities.filter((e) => api.props(e)[id] !== taken.id);
-    if (writes.length === 0) return;
-    api.transact((tx) => {
-      for (const e of writes)
-        tx.edit(e).set(cell, { ...(api.world.get(e, cell) ?? {}), [id]: taken.id });
-    });
-  },
-});
-
-/** THE SELECTION BAR'S ACTS: Shape, Colour, Leaves. */
-export const MAP_ACTS: readonly MenuActionDef[] = [
-  option("shape", "Shape", SHAPE_GLYPH, MAP_SHAPES, "tree"),
-  option("colour", "Colour", COLOUR_GLYPH, MAP_COLOURS, "branch"),
-  option("leaves", "Leaves", LEAVES_GLYPH, MAP_LEAVES, "list"),
-];
+): HeldToolDef => {
+  const now = (props: Readonly<Record<string, unknown>>): string => {
+    const v = props[id];
+    return typeof v === "string" && values.includes(v) ? v : fallback;
+  };
+  return {
+    id,
+    label,
+    kind: "action",
+    glyph,
+    choices: (c): ActChoice[] => {
+      const on = now(c.props());
+      return values.map((v) => ({
+        id: v,
+        label: LABELS[v] ?? v,
+        ...(v === on ? { current: true } : {}),
+      }));
+    },
+    run: (api, taken) => {
+      if (taken === undefined || !values.includes(taken.id) || now(api.props()) === taken.id)
+        return;
+      // the words being written land first, a step of their own
+      const editor = editorOf(api.world);
+      if (editor?.on() === api.entity) editor.settle();
+      api.setProps({ [id]: taken.id });
+    },
+  };
+};
 
 /** The editors by the world they work in — what a held tool's act (handed the world and the object) reaches. */
 const editors = new WeakMap<World, MapEditor>();
@@ -94,24 +77,25 @@ export const editorOf = (world: World): MapEditor | undefined => editors.get(wor
 const tool = (
   id: string,
   label: string,
-  hint: string,
+  hint: string | undefined,
   glyph: { readonly path: string },
   run: (editor: MapEditor) => void,
 ): HeldToolDef => ({
   id,
   label,
   kind: "action",
-  hint,
+  ...(hint === undefined ? {} : { hint }),
   glyph,
   run: (api) => {
     const editor = editorOf(api.world);
     if (editor === undefined) return;
     if (editor.on() !== api.entity && !editor.begin(api.entity)) return;
     run(editor);
+    if (id !== "whole") editor.reveal();
   },
 });
 
-/** THE HELD BAR'S TOOLS: what the keys do to the ideas selected, each one press. */
+/** THE BAR'S TOOLS IN HAND: what the keys do to the ideas selected, each one press; the whole map; its three options. */
 export const MAP_TOOLS: readonly HeldToolDef[] = [
   tool("under", "New idea under", "⇥", UNDER_GLYPH, (e) => e.addUnder()),
   tool("after", "New idea after", "↩", AFTER_GLYPH, (e) => e.addAfter()),
@@ -119,4 +103,8 @@ export const MAP_TOOLS: readonly HeldToolDef[] = [
   tool("highlight", "Highlight", "⇧⌘H", HIGHLIGHT_GLYPH, (e) => e.mark("highlight")),
   tool("strike", "Strike through", "⇧⌘X", STRIKE_GLYPH, (e) => e.mark("strike")),
   tool("fold", "Fold or unfold", "Space", FOLD_GLYPH, (e) => e.fold()),
+  tool("whole", "Show the whole map", undefined, WHOLE_GLYPH, (e) => e.whole()),
+  option("shape", "Shape", SHAPE_GLYPH, MAP_SHAPES, "tree"),
+  option("colour", "Colour", COLOUR_GLYPH, MAP_COLOURS, "branch"),
+  option("leaves", "Leaves", LEAVES_GLYPH, MAP_LEAVES, "list"),
 ];

@@ -8,11 +8,12 @@ import { activateWithMockHost } from "@vibefield/plugin-sdk/testing";
 import { describe, expect, it } from "vitest";
 import { manifest, renderer, SPECIMEN_CELL } from "../src";
 import { MAP_TOOL } from "../src/agent";
-import { MAP_ANCHOR, MAP_CELL_MAX, MAP_PENS, MAP_SIZE, MIND_MAP_TYPE } from "../src/ids";
-import { fitRect } from "../src/law";
+import { MAP_CELL_MAX, MAP_PENS, MAP_SIZE, MIND_MAP_TYPE } from "../src/ids";
+import { VIEW } from "../src/law";
 import { layoutMap } from "../src/layout";
 import { decodeMap, encodeMap, fromOutline, viewOf } from "../src/model";
 import * as rendererModule from "../src/renderer";
+import { wholeView } from "../src/view";
 import { MONO } from "./fixtures";
 
 // The plugin contract in miniature: the CANONICAL manifest V1-validates; its object row names an export of the
@@ -61,31 +62,34 @@ describe("vibefield.mind-map", () => {
     expect(map?.kind === "string" ? map.maxLength : undefined).toBe(MAP_CELL_MAX);
   });
 
-  it("its map is a cell of its own, and so is where its centre stands: three writers of three things never meet", () => {
-    expect(row?.groups).toEqual({ words: ["map"], fit: ["ax", "ay"] });
+  it("its map is a cell of its own, and how it lies on its sheet is no fact of it", () => {
+    expect(row?.groups).toEqual({ words: ["map"] });
+    expect(Object.keys(row?.props ?? {}).sort()).toEqual([
+      "colour",
+      "leaves",
+      "map",
+      "pen",
+      "seed",
+      "shape",
+    ]);
   });
 
-  it("a new map spawns at a blank map's own sheet, its centre in the middle", () => {
-    const blank = layoutMap(viewOf(decodeMap("", 0)), MONO, "tree", { lists: "list" });
-    const fit = fitRect(blank.box);
-    expect(row?.size).toEqual({ w: fit.w, h: fit.h });
-    expect({ w: fit.w, h: fit.h }).toEqual({ ...MAP_SIZE });
-    expect({ x: -fit.x, y: -fit.y }).toEqual({ ...MAP_ANCHOR });
-    const ax = row?.props?.["ax"];
-    const ay = row?.props?.["ay"];
-    expect([
-      ax?.kind === "number" ? ax.default : 0,
-      ay?.kind === "number" ? ay.default : 0,
-    ]).toEqual([MAP_ANCHOR.x, MAP_ANCHOR.y]);
+  it("every map's sheet is one size, the whiteboard's shape, and no hand resizes it", () => {
+    expect(row?.size).toEqual({ ...MAP_SIZE });
+    expect(MAP_SIZE.w / MAP_SIZE.h).toBe(3 / 2);
+    expect(row?.interaction?.resizable).toBe(false);
   });
 
-  it("its specimen on the pegboard is a map the model wrote, and it fits the sheet it hangs at", () => {
-    expect(SPECIMEN_CELL).toBe(encodeMap(fromOutline("ideas", 0)));
+  it("its specimen on the pegboard is a map the model wrote, whole on its sheet at its own size", () => {
+    const outline =
+      "ideas\n  make\n    draw\n    build\n  find\n    read\n    ask\n  share\n    show\n    tell\n  rest\n    walk";
+    expect(SPECIMEN_CELL).toBe(encodeMap(fromOutline(outline, 0)));
     expect(row?.tray?.props?.["map"]).toBe(SPECIMEN_CELL);
-    const laid = layoutMap(viewOf(decodeMap(SPECIMEN_CELL, 0)), MONO, "web", { lists: "list" });
-    const fit = fitRect(laid.box);
-    expect(fit.w).toBeLessThanOrEqual(MAP_SIZE.w);
-    expect(fit.h).toBeLessThanOrEqual(MAP_SIZE.h);
+    const laid = layoutMap(viewOf(decodeMap(SPECIMEN_CELL, 0)), MONO, "tree", { lists: "list" });
+    expect(wholeView(laid.box, MAP_SIZE).k).toBe(VIEW.own);
+    // it hangs in the sheet's own shape
+    const hang = row?.tray?.hang;
+    expect((hang?.w ?? 0) / (hang?.h ?? 1)).toBe(MAP_SIZE.w / MAP_SIZE.h);
   });
 
   it("declares the tools its agent half binds, each by the name the handlers use", () => {

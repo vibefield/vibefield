@@ -722,11 +722,11 @@
       "files": {
         "dist/renderer.js": {
           "count": 1,
-          "bytes": [222828]
+          "bytes": [253163]
         }
       },
-      "bytes": 222828,
-      "installedBytes": 225280
+      "bytes": 253163,
+      "installedBytes": 253952
     },
     "plugins/simulator": {
       "name": "@vibefield/plugin-simulator",
@@ -742,7 +742,7 @@
   },
   "totals": {
     "files": 179,
-    "bytes": 65956423,
-    "installedBytes": 66347008
+    "bytes": 65986758,
+    "installedBytes": 66375680
   }
 }

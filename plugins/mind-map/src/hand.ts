@@ -1,22 +1,19 @@
 // THE MAP'S HAND — its driver on one desk, joined by its object's DOM half: what joins the editor (editor.ts) to the
-// document, to the desk's ONE focused field and to the hand that holds a map.
+// document, to the desk's ONE focused field and to the hand a map is opened in.
 //
-// - THE DOCUMENT. A change lands as ONE transaction on the map's own cells: its `map` cell, and with it the sheet's
-//   size and where the centre's word stands in it, so the paper is always as big as the map (WW-D6) and the centre's
-//   word never moves on the desk when the paper grows. A map changed with no size written (an agent's act, an option
-//   taken on the bar) has its sheet's size written after it, never as an undo step: the size follows from the map.
-// - THE FIELD. While a map is worked the desk's editor is LENT to it (an `EditorLease`): the field holds the words of
+// - THE DOCUMENT. A change lands as ONE transaction on the map's own cell. The object's place and size are never
+//   written here: a map's sheet is one size, whatever the map.
+// - THE FIELD. While a map is opened the desk's editor is LENT to it (an `EditorLease`): the field holds the words of
 //   the idea leading — selected whole while the idea is selected, so a key typed writes over it, a caret while it is
 //   written — and gives the map its keys, its typing (an input method's too), its copy, cut and paste, and the idle
 //   that lands a draft. The field is invisible: the map draws its own words, caret and wash.
-// - THE HAND. A map picked up is lent the field at once, and let go of it when it is put down. On the desk a tap on an
-//   idea's words lends it (the desk routes every tap to the map's text part); the object's own press, drag and marquee
-//   stay the desk's. In a hand the desk tells the map its presses (`KindLocal.held`); the keys held with a press (⌘,
-//   ⇧, ⌥) are read here, where the browser says them.
+// - THE HAND. A map opened is lent the field at once, and lets go of it when it is put down. On the desk a map takes
+//   nothing: no tap, no key, no press. Opened, the desk tells it its presses and its plain wheel (`KindLocal.held`); the
+//   keys held with a press (⌘, ⇧, ⌥) are read here, where the browser says them, and so is what the hand would keep for
+//   itself and an endless map needs: a pinch or ⌘ with the wheel (the desk brings the OBJECT closer with it; here the
+//   sheet stays and the MAP comes closer), and a drag with Space or the middle button, which slides the map.
 
-import { Position, Size } from "@vibefield/plugin-sdk/canvas";
 import {
-  Camera,
   DESK_HOLD,
   type EditorLease,
   type EditorPlace,
@@ -24,42 +21,32 @@ import {
   freshSeed,
   type KindDriver,
   type KindDriverHost,
-  numberProp,
   type ObjectDomHost,
   PEN_FACES,
   type TextPart,
-  type TextTap,
-  type WritableSession,
   writable,
 } from "@vibefield/plugin-sdk/desk";
 import { setEditor } from "./acts";
-import { type Cell, cellOf } from "./cells";
+import { cellOf } from "./cells";
 import type { EditorPorts, Mods } from "./editor";
-import { MAP_ANCHOR, MAP_CELL_MAX, MIND_MAP_PART } from "./ids";
-import { EM, MAP_FACE } from "./law";
+import { MAP_CELL_MAX, MIND_MAP_PART } from "./ids";
+import { EM, MAP_FACE, VIEW } from "./law";
 import { encodeMap, type MindMap } from "./model";
 import { readClipPiece } from "./outline";
-import type { SheetGeometry } from "./record";
-import type { Fit, MapWriting } from "./writing";
+import type { MapWriting } from "./writing";
 
 /** The map's hand on a desk: its driver, which its DOM half joins when it is made. */
 export interface MapHand extends KindDriver {
-  /** The DOM half joins: the field, the container, and the map's text part for the desk's taps. */
+  /** The DOM half joins: the field and the container. Answers the map's text part, which takes no tap. */
   join(dom: ObjectDomHost): TextPart;
   /** What the hand has done (a test's and a smoke's witness). */
   stats(): MapHandStats;
 }
 export interface MapHandStats {
-  /** Changes landed as undo steps, sizes written after a map changed with none, leases lent. */
+  /** Changes landed, and leases lent. */
   readonly commits: number;
-  readonly fits: number;
   readonly leases: number;
 }
-
-/** What a transaction on the document writes through. */
-type Tx = Parameters<Parameters<WritableSession["store"]["transaction"]>[0]>[0];
-
-/** A group's component of the map's type: the cell a prop lives in. */
 
 const isMac = (): boolean =>
   typeof navigator !== "undefined" &&
@@ -81,33 +68,10 @@ export function mapHand(h: KindDriverHost): MapHand {
   let copyOnly = false;
   /** The map last seen in a hand. */
   let wasHeld: Entity | undefined;
-  /** The last size written for each map, and the last one tried (never the same one twice running: a document that
-   * cannot be written leaves a map's size owed, and the desk asleep). */
-  const fitted = new Map<Entity, string>();
-  const tried = new Map<Entity, string>();
-  const fitKey = (fit: Fit): string => `${fit.w}|${fit.h}|${fit.ax}|${fit.ay}`;
-  const counts = { commits: 0, fits: 0, leases: 0 };
-
-  const propsIn = (e: Entity, cell: Cell): Readonly<Record<string, unknown>> =>
-    (h.world.get(e, cell) ?? {}) as Readonly<Record<string, unknown>>;
-
-  /**
-   * The sheet's size written with what the map now takes: its size, where the centre's word stands in it, and its place
-   * moved so that word stays where it is on the desk. Into `tx`, the caller's transaction.
-   */
-  const writeFit = (tx: Tx, e: Entity, fit: Fit): void => {
-    const cell = cellOf("ax");
-    const pos = h.world.get(e, Position);
-    if (cell === undefined || pos === undefined) return;
-    const was = propsIn(e, cell);
-    const ax = numberProp(was, "ax", MAP_ANCHOR.x);
-    const ay = numberProp(was, "ay", MAP_ANCHOR.y);
-    tx.edit(e)
-      .set(cell, { ...was, ax: fit.ax, ay: fit.ay })
-      .set(Position, { x: pos.x + ax - fit.ax, y: pos.y + ay - fit.ay })
-      .set(Size, { w: fit.w, h: fit.h });
-    fitted.set(e, fitKey(fit));
-  };
+  /** Space is down, and whether a drag used it; a drag sliding the map: where it was, and its pointer. */
+  let space: { used: boolean; readonly shift: boolean } | undefined;
+  let slide: { x: number; y: number; readonly pointer: number } | undefined;
+  const counts = { commits: 0, leases: 0 };
 
   const commit: EditorPorts["commit"] = (e, map: MindMap, opts) => {
     const session = writable(h.docs);
@@ -117,11 +81,9 @@ export function mapHand(h: KindDriverHost): MapHand {
     if (session.store.keyOf(e) === undefined) return false;
     const words = encodeMap(map);
     if (words.length > MAP_CELL_MAX) return false;
-    const fit = writing.fitOf(e, map);
     session.store.transaction(
       (tx) => {
-        tx.edit(e).set(cell, { ...propsIn(e, cell), map: words });
-        if (fit !== undefined) writeFit(tx, e, fit);
+        tx.edit(e).set(cell, { ...(h.world.get(e, cell) ?? {}), map: words });
       },
       { undoable: opts.undoable },
     );
@@ -129,27 +91,6 @@ export function mapHand(h: KindDriverHost): MapHand {
     counts.commits += 1;
     h.wake();
     return true;
-  };
-
-  /** The maps whose written size is not their sheet's: written now, no undo step of its own. */
-  const settle = (): void => {
-    if (writing === undefined) return;
-    const session = writable(h.docs);
-    for (const [e, fit] of writing.misfits()) {
-      if (editor?.on() === e && editor.open()) continue;
-      const key = fitKey(fit);
-      if (fitted.get(e) === key || tried.get(e) === key) continue; // written already, or it could not be
-      tried.set(e, key);
-      // a document that cannot be written, or an object it does not hold (a specimen on the pegboard): drawn as it is
-      if (session === undefined || session.store.keyOf(e) === undefined) continue;
-      session.store.transaction(
-        (tx) => {
-          writeFit(tx, e, fit);
-        },
-        { undoable: false },
-      );
-      counts.fits += 1;
-    }
   };
 
   const element = (): HTMLTextAreaElement | undefined => dom?.editor.element;
@@ -171,9 +112,6 @@ export function mapHand(h: KindDriverHost): MapHand {
     const hand = h.hand();
     return hand !== undefined && !hand.landing && h.isKind(hand.entity) ? hand.entity : undefined;
   };
-  const geometry = (e: Entity): SheetGeometry | undefined =>
-    h.geometryOf(e) as SheetGeometry | undefined;
-
   /** Where the field stands (container px): over the words of the idea leading, so an input method opens by them. */
   const place = (): EditorPlace | null => {
     const e = leased;
@@ -184,26 +122,14 @@ export function mapHand(h: KindDriverHost): MapHand {
     if (box === undefined) return null;
     const font = PEN_FACES[MAP_FACE] ?? { family: "Caveat", weight: 500 };
     const hand = h.hand();
-    let x0: number;
-    let y0: number;
-    let s: number;
-    if (hand !== undefined && hand.entity === e) {
-      // in a hand: the open extent (the object's rect) drawn at the hand's frame
-      const at = writing.toExtent(e, box.x0, box.y0);
-      const to = writing.toExtent(e, box.x1, box.y1);
-      if (at === undefined || to === undefined) return null;
-      const k = (to[0] - at[0]) / Math.max(box.x1 - box.x0, 1e-6);
-      s = hand.frame.s * (k > 0 ? k : 1);
-      x0 = hand.frame.cx + at[0] * hand.frame.s;
-      y0 = hand.frame.cy + at[1] * hand.frame.s;
-    } else {
-      const G = geometry(e);
-      const cam = h.world.getResource(Camera);
-      if (G === undefined || cam === undefined) return null;
-      s = G.scale * cam.zoom;
-      x0 = (G.origin[0] + box.x0 * G.scale - cam.x) * cam.zoom;
-      y0 = (G.origin[1] + box.y0 * G.scale - cam.y) * cam.zoom;
-    }
+    // the open extent is the sheet, drawn at the hand's frame
+    const at = writing.toSheet(e, box.x0, box.y0);
+    const to = writing.toSheet(e, box.x1, box.y1);
+    if (hand === undefined || hand.entity !== e || at === undefined || to === undefined)
+      return null;
+    const x0 = hand.frame.cx + at[0] * hand.frame.s;
+    const y0 = hand.frame.cy + at[1] * hand.frame.s;
+    const s = ((to[0] - at[0]) / Math.max(box.x1 - box.x0, 1e-6)) * hand.frame.s;
     return {
       x: x0,
       y: y0,
@@ -244,6 +170,11 @@ export function mapHand(h: KindDriverHost): MapHand {
       keydown(ev) {
         if (editor === undefined || ev.isComposing || ev.keyCode === 229) return false;
         const mod = isMac() ? ev.metaKey : ev.ctrlKey;
+        // Space on an idea selected: held with a drag it slides the map; let go with none, it is the map's key (a fold)
+        if (ev.key === " " && !mod && !ev.altKey && editor.look()?.writing === false) {
+          if (!ev.repeat) space = { used: false, shift: ev.shiftKey };
+          return true;
+        }
         if (ev.key === "Alt") {
           editor.alt(true);
           return false;
@@ -300,7 +231,7 @@ export function mapHand(h: KindDriverHost): MapHand {
     }
     return lease;
   };
-  /** The field lent for map `e`, the session on it begun (its centre selected, or what was selected). */
+  /** The field lent for map `e`, the session on it begun (its centre selected, or what was when the field was last taken). */
   const lend = (e: Entity): void => {
     if (dom === undefined || editor === undefined) return;
     const mine = ready(e);
@@ -334,6 +265,7 @@ export function mapHand(h: KindDriverHost): MapHand {
       lease = undefined;
       leased = undefined;
       want = undefined;
+      space = undefined;
       if (mine !== undefined && dom?.editor.lease() === mine) dom.editor.release(mine);
       // Esc on a map in a hand: the person left the map, so it is put down
       if (how === "esc" && e !== undefined && inHand() === e) {
@@ -353,13 +285,49 @@ export function mapHand(h: KindDriverHost): MapHand {
     alt: ev.altKey,
     mod: isMac() ? ev.metaKey : ev.ctrlKey,
   });
-  /** The keys held with a press, and how far a press may move and still be a click: told to the writing before the desk tells it the press. */
+  /** The map in hand under the pointer's event: its point on the sheet (the open extent's units), and whether it is on it. */
+  const onSheet = (
+    ev: MouseEvent,
+  ):
+    | { readonly e: Entity; readonly x: number; readonly y: number; readonly on: boolean }
+    | undefined => {
+    const e = inHand();
+    const at = h.hand();
+    if (dom === undefined || writing === undefined || e === undefined || at === undefined)
+      return undefined;
+    const r = dom.container.getBoundingClientRect();
+    const x = (ev.clientX - r.left - at.frame.cx) / at.frame.s;
+    const y = (ev.clientY - r.top - at.frame.cy) / at.frame.s;
+    const size = writing.sizeOf(e);
+    const on = size !== undefined && Math.abs(x) <= size.w / 2 && Math.abs(y) <= size.h / 2;
+    return { e, x, y, on };
+  };
+  /** What a press and a wheel are read with: told to the writing before the desk tells it the press. */
+  const sayPx = (): void => {
+    const at = h.hand();
+    if (at !== undefined) writing?.setPx(1 / Math.max(at.frame.s, 1e-3));
+  };
   const onPointer = (ev: PointerEvent): void => {
-    const hand = h.hand();
-    writing?.setMods(modsOf(ev), hand === undefined ? undefined : 4 / Math.max(hand.frame.s, 1e-3));
+    writing?.setMods(modsOf(ev));
+    sayPx();
+    if (slide === undefined || ev.pointerId !== slide.pointer) return;
+    const e = inHand();
+    if (ev.type === "pointerup" || ev.type === "pointercancel" || e === undefined) {
+      slide = undefined;
+      writing?.setCarried(undefined);
+      return;
+    }
+    // the paper's own way: the map goes with the pointer
+    writing?.pan(e, slide.x - ev.clientX, slide.y - ev.clientY);
+    slide.x = ev.clientX;
+    slide.y = ev.clientY;
   };
   const onKeyUp = (ev: KeyboardEvent): void => {
     if (ev.key === "Alt") editor?.alt(false);
+    if (ev.key !== " " || space === undefined) return;
+    const { used, shift } = space;
+    space = undefined;
+    if (!used && holds()) editor?.key({ key: " ", code: "Space", shift, alt: false, mod: false });
   };
   const onPaste = (ev: ClipboardEvent): void => {
     if (ev.target === element() && holds())
@@ -368,54 +336,31 @@ export function mapHand(h: KindDriverHost): MapHand {
   /** A press over the map in hand keeps the field's focus: its default would move the focus off the field and end the lease. */
   const onDown = (ev: PointerEvent): void => {
     onPointer(ev);
-    const e = leased;
-    const hand = h.hand();
-    if (
-      dom === undefined ||
-      writing === undefined ||
-      e === undefined ||
-      hand === undefined ||
-      hand.entity !== e
-    )
-      return;
-    if (ev.target === dom.editor.element) return;
-    // the sheet as drawn (the open extent, and the paper grown past it under the pen) at the hand's frame
-    const box = writing.drawnBox(e);
-    if (box === undefined) return;
-    const r = dom.container.getBoundingClientRect();
-    const x = (ev.clientX - r.left - hand.frame.cx) / hand.frame.s;
-    const y = (ev.clientY - r.top - hand.frame.cy) / hand.frame.s;
-    if (x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1) {
-      if (!holds()) lend(e);
-      ev.preventDefault();
+    if (dom === undefined || ev.target === dom.editor.element) return;
+    const at = onSheet(ev);
+    if (at === undefined || !at.on) return;
+    if (!holds()) lend(at.e);
+    if (ev.button === 1 || (ev.button === 0 && space !== undefined)) {
+      if (space !== undefined) space.used = true;
+      slide = { x: ev.clientX, y: ev.clientY, pointer: ev.pointerId };
+      writing?.setCarried(ev.button === 0 ? "press" : "point");
     }
+    ev.preventDefault();
   };
-
-  /** THE MAP'S TEXT PART: a tap on an idea's words of a map lying on the desk lends it the field. */
-  const part: TextPart = {
-    part: MIND_MAP_PART,
-    tap(t: TextTap) {
-      if (dom === undefined || editor === undefined || !t.found || t.hit === undefined)
-        return undefined;
-      const e = t.hit;
-      if (!h.isKind(e) || !h.world.isAlive(e)) return undefined;
-      const G = geometry(e);
-      if (G === undefined) return undefined;
-      const mine = ready(e);
-      const x = (t.wx - G.origin[0]) / G.scale;
-      const y = (t.wy - G.origin[1]) / G.scale;
-      if (!editor.tap(e, x, y)) {
-        // the bare paper: the desk's own (the press selected the map); a session on it stays as it is
-        if (editor.on() !== e) {
-          lease = undefined;
-          leased = undefined;
-        }
-        return undefined;
-      }
-      counts.leases += dom.editor.lease() === mine ? 0 : 1;
-      seeded = false;
-      return { lease: mine };
-    },
+  /**
+   * A pinch, or ⌘ with the wheel, while a map is in the hand: the MAP comes closer about the pointer, its sheet as large as
+   * it was. The desk would bring the object closer, so the event goes no further: it is heard at the window, before the
+   * desk's own listener. A plain wheel is told to the map by the desk itself (`open.wheel`).
+   */
+  const onWheel = (ev: WheelEvent): void => {
+    sayPx();
+    if (!ev.ctrlKey && !ev.metaKey) return;
+    const at = onSheet(ev);
+    if (at === undefined || dom?.container.contains(ev.target as Node | null) !== true) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const line = ev.deltaMode === 1 ? 16 : 1;
+    writing?.zoom(at.e, at.x, at.y, Math.exp(-ev.deltaY * line * VIEW.rate));
   };
 
   const hand: MapHand = {
@@ -426,34 +371,32 @@ export function mapHand(h: KindDriverHost): MapHand {
       const w = d.container.ownerDocument.defaultView;
       d.container.addEventListener("pointerdown", onDown, { capture: true });
       d.container.addEventListener("pointermove", onPointer, { capture: true });
-      d.container.addEventListener("pointerup", onPointer, { capture: true });
+      w?.addEventListener("wheel", onWheel, { capture: true, passive: false });
+      w?.addEventListener("pointerup", onPointer, true);
+      w?.addEventListener("pointercancel", onPointer, true);
       w?.addEventListener("keyup", onKeyUp, true);
       w?.addEventListener("paste", onPaste, true);
-      return part;
+      // it takes no tap: a map lying on the desk is a still, and the hand leases the field itself
+      return { part: MIND_MAP_PART };
     },
     stats: () => ({ ...counts }),
     follow() {
-      settle();
       if (dom === undefined || editor === undefined) return;
       const e = inHand();
       if (e === undefined) {
         // put down: the pen with it
         if (wasHeld !== undefined && editor.on() === wasHeld) editor.leave("blur");
+        if (wasHeld !== undefined) editor.forget();
         wasHeld = undefined;
         return;
       }
       wasHeld = e;
+      sayPx();
       // a map in a hand holds the field: lent as it is picked up, and again should a blur have ended it
       if (!holds() || leased !== e || editor.on() !== e) lend(e);
     },
-    // nothing to follow: no size owed that was not tried, and the map in hand (if any) holds the field
+    // nothing to follow: the map in hand (if any) holds the field
     idle: () => {
-      if (writing !== undefined)
-        for (const [e, fit] of writing.misfits()) {
-          if (editor?.on() === e && editor.open()) continue;
-          const key = fitKey(fit);
-          if (fitted.get(e) !== key && tried.get(e) !== key) return false;
-        }
       const e = inHand();
       if (e === undefined) return wasHeld === undefined;
       return holds() && leased === e && editor?.on() === e;
@@ -464,7 +407,9 @@ export function mapHand(h: KindDriverHost): MapHand {
       const w = dom?.container.ownerDocument.defaultView;
       dom?.container.removeEventListener("pointerdown", onDown, { capture: true });
       dom?.container.removeEventListener("pointermove", onPointer, { capture: true });
-      dom?.container.removeEventListener("pointerup", onPointer, { capture: true });
+      w?.removeEventListener("wheel", onWheel, { capture: true });
+      w?.removeEventListener("pointerup", onPointer, true);
+      w?.removeEventListener("pointercancel", onPointer, true);
       w?.removeEventListener("keyup", onKeyUp, true);
       w?.removeEventListener("paste", onPaste, true);
       const mine = lease;

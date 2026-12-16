@@ -45,6 +45,8 @@ function desk(src = SRC) {
   let laidFor: MindMap | undefined;
   let laidRev = -1;
   let rev = 0;
+  let shownTo = 0;
+  let wholes = 0;
   let view: MapView = viewOf(committed);
   let laid: Laid = layoutMap(view, MONO, "tree", { lists: "list" });
   const lay = (): Laid => {
@@ -96,6 +98,12 @@ function desk(src = SRC) {
       seeds = from;
     },
     lists: () => true,
+    reveal(_e, id) {
+      shownTo = id;
+    },
+    whole() {
+      wholes += 1;
+    },
   };
   const editor = new MapEditor(seen);
   const read = (next: string): void => {
@@ -183,6 +191,8 @@ function desk(src = SRC) {
     box,
     now,
     log,
+    shownTo: () => shownTo,
+    wholes: () => wholes,
     words: (): string => {
       const m = committed;
       const out: string[] = [];
@@ -606,16 +616,16 @@ describe("the editor: the pointer", () => {
     expect(d.editor.look()?.drag).toBeUndefined();
   });
 
-  it("a tap on a map lying on the desk selects the idea under it, and a second writes there; the bare paper is the desk's", () => {
-    const fresh = desk();
-    const p = fresh.at("b1");
-    expect(fresh.editor.tap(E, p.x, p.y)).toBe(true);
-    expect(fresh.led()).toBe("b1");
-    expect(fresh.editor.look()?.writing).toBe(false);
-    expect(fresh.editor.tap(E, p.x, p.y)).toBe(true);
-    expect(fresh.editor.look()?.writing).toBe(true);
-    expect(fresh.editor.tap(E, p.x + 5000, p.y)).toBe(false);
-    expect(fresh.editor.look()?.writing).toBe(false);
+  it("brings the idea the keys and the words work onto the sheet, and leaves the view to the pointer", () => {
+    d.click(d.at("a1"));
+    expect(d.shownTo()).toBe(0);
+    d.key("ArrowDown");
+    expect(d.shownTo()).toBe(d.id("a2"));
+    d.key("Tab");
+    d.type("new");
+    expect(d.shownTo()).toBe(d.editor.look()?.lead);
+    d.editor.whole();
+    expect(d.wholes()).toBe(1);
   });
 });
 

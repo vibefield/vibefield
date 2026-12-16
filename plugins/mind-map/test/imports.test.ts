@@ -83,15 +83,14 @@ describe("the mind map reaches ICE through the SDK's doors alone (K-L1)", () => 
         "@vibefield/plugin-sdk/canvas",
       ]),
     );
-    // `/canvas` gives the object's place and size, which only its hand reads, and its compiled type, which names the
-    // cells its hand and its acts write
+    // `/canvas` gives the object's compiled type, which names the cell its hand writes: its place and size are the desk's
     expect(
       shipped
         .filter((f) =>
           specifiersOf(readFileSync(f, "utf8")).includes("@vibefield/plugin-sdk/canvas"),
         )
         .map((f) => relative(PKG, f)),
-    ).toEqual(["src/cells.ts", "src/hand.ts"]);
+    ).toEqual(["src/cells.ts"]);
     expect(named.filter((s) => s.endsWith(".wgsl")).sort()).toEqual([
       "./sheet-pass.wgsl",
       "./sheet.wgsl",

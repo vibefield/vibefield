@@ -1,7 +1,8 @@
 // The MIND MAP's law as numbers — pure: no GPU, no DOM. A sheet of writing paper lying on the desk with a map of ideas
-// written on it in the desk's HAND (the kit's `HAND`), the sheet as big as the map and no bigger (WW-D6: it grows under
-// the pen and is trimmed when the pen is put down). Lengths are world units (CSS px at zoom 1) unless they say em: an em
-// is the hand's size. "Sheet units" are the same lengths measured from the centre's word.
+// written on it in the desk's HAND (the kit's `HAND`). The sheet is one size and the map is endless (2026-12-16): lying
+// on the desk it shows the whole map, and opened it is a view onto it (view.ts). Lengths are world units (CSS px at zoom
+// 1) unless they say em: an em is the hand's size. "Sheet units" are the map's own: its words at the hand's size,
+// measured from the centre's word; a view says how many world units one is drawn at.
 
 import { HAND, type HandLaw, PEN_PACE, PHYSICS } from "@vibefield/plugin-sdk/desk";
 
@@ -86,10 +87,6 @@ export const HUE = {
 
 // ------------------------------------------------------------------------------------------------------ the sheet
 export const SHEET = {
-  /** The margin the paper keeps round the map, and the least sheet (em). */
-  margin: 1.5,
-  minW: 7,
-  minH: 4.5,
   /** The paper's cut corner, world units. */
   radius: 2,
   /** The sheet's thickness off the desk — what its shadow is cast from. */
@@ -102,14 +99,69 @@ export const SHEET = {
   shadow: PHYSICS.shadow,
   /** The caret the pass draws (the editor's own is invisible): its width, em of the idea it stands in. */
   caret: 0.055,
-  /** The brackets round the idea in hand (the desk's own mark, drawn in pencil on the sheet): em of the hand. */
-  bracket: { pad: 0.22, arm: 0.34, hw: 0.03 },
-  /** The slot a dragged idea would drop into: a thin pencil capsule, em. */
-  slot: { hw: 0.03, pad: 0.12, h: 0.16 },
-  /** The selection box drawn on the paper: its pencil line, world units. */
-  box: { hw: 0.6 },
 } as const;
 export type SheetLaw = typeof SHEET;
+
+// ------------------------------------------------------------------------------------------------------- the view
+/** How a map lies on its sheet (view.ts): world units a sheet unit, and world units of the sheet. */
+export const VIEW = {
+  /** A map's own size: a whole map is drawn smaller to fit its sheet, never larger than this. */
+  own: 0.55,
+  /** Opened, the ideas are read at this or larger: a map whose whole is smaller opens about its centre's word. */
+  legible: 0.4,
+  /** The furthest and the closest the hand takes it. */
+  least: 0.04,
+  most: 2.4,
+  /** The sheet left clear round a whole map. */
+  margin: 28,
+  /** The sheet left clear round an idea brought onto it. */
+  clear: 24,
+  /** How fast a wheel with ⌘, or a pinch, brings it closer (the hand's own rate). */
+  rate: 0.0105,
+  /** How long a view takes to glide to another, ms: an idea's own glide. */
+  glideMs: 240,
+  /** At the sheet's edge what is carried slides the map: how deep the edge is and how fast it goes, CSS px (a second). */
+  edge: { zone: 40, speed: 900 },
+} as const;
+
+// ---------------------------------------------------------------------------------------------------- the contour
+/**
+ * The contour round what is selected (contour.ts; sheet.wgsl draws it). em of the idea it goes round, and CSS px for
+ * what stays the same at every zoom.
+ */
+export const CONTOUR = {
+  /** Clear of the words (their box is a line tall already), of a keeper's ring past them, and of a branch. */
+  words: { x: 0.3, y: 0.03 },
+  ring: 0.22,
+  line: 0.2,
+  /** Where no stroke joins two words, how broad what joins them is, of a branch: a neck from one to the next, and a lane down a list's margin. */
+  neck: 2,
+  lane: 1.15,
+  /** The contour runs from an idea to the next across a gap of this at most, where no stroke joins them. */
+  leap: 1.2,
+  /** Two strokes part from one place when they start this near each other. */
+  meet: 0.5,
+  /** The bead where what is carried would land, beside an idea, and the pen line drawn through it (its half width). */
+  bead: 0.34,
+  beadLine: 0.055,
+  /** Its line's half width, and the least it stands off a word and a branch, CSS px. */
+  hw: 0.95,
+  least: { words: 4, line: 3 },
+  /** The line's presence, the wash inside it, and the wash where it pools at the line; and, while an idea is written, how much of the line and of the wash. */
+  alpha: 0.85,
+  wash: 0.1,
+  pool: 0.16,
+  writing: [0.6, 0.3],
+  /** Under the idea that leads several: the wash's own more. */
+  lead: 0.14,
+  /** How long it takes to reach an idea and to let one go, ms, and how much later it reaches one further off (ms a sheet unit, at most). */
+  inMs: 240,
+  outMs: 200,
+  flow: 0.22,
+  flowMost: 180,
+} as const;
+/** The box a person draws on the sheet to select: its pencil line and its corner, CSS px, and its wash. */
+export const BOX = { hw: 0.6, radius: 6, wash: 0.07 } as const;
 
 /** A box about the centre's word: its left, top, right and bottom. */
 export interface Extent {
@@ -117,27 +169,6 @@ export interface Extent {
   y0: number;
   x1: number;
   y1: number;
-}
-
-/** A sheet's rect about the centre's word. */
-export interface SheetRect {
-  readonly x: number;
-  readonly y: number;
-  readonly w: number;
-  readonly h: number;
-}
-
-/**
- * The sheet for a box of writing (WW-D6 a): the margin round it, never less than the least sheet, in WHOLE units — so
- * two desktops that lay a map a hair apart agree on its sheet.
- */
-export function fitRect(box: Extent, law: SheetLaw = SHEET): SheetRect {
-  const m = law.margin * EM;
-  const w = Math.ceil(Math.max(box.x1 - box.x0 + 2 * m, law.minW * EM));
-  const h = Math.ceil(Math.max(box.y1 - box.y0 + 2 * m, law.minH * EM));
-  const cx = (box.x0 + box.x1) / 2;
-  const cy = (box.y0 + box.y1) / 2;
-  return { x: Math.round(cx - w / 2), y: Math.round(cy - h / 2), w, h };
 }
 
 /** How long the pen takes to draw a stroke `em` long, ms (the marks' line pace: the kit's). */
@@ -148,10 +179,7 @@ export function strokeMs(em: number): number {
 
 /**
  * How far the map's drawing reaches past its rect, world units: its shadow at full lift (cast along the lamp's capped
- * slope and blurred by its height), and no more. While an idea is written the paper is drawn AHEAD of its size, which
- * lands with the words a moment later: that paper is not counted here. A kind's reach is the desk's reach (the widest
- * kind's pads every pick on the desk), so the map does not widen it for a moment's paper; a press on that paper in
- * that moment is off the object.
+ * slope and blurred by its height), and no more: nothing of the map is drawn past its sheet.
  */
 export function sheetReach(law: SheetLaw = SHEET): number {
   const h = law.thickness + law.lift.height;

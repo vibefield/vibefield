@@ -9,8 +9,11 @@
 // every slot shares: THE PARTS (`MapParts` — every map's parts in sheet units, a map's range rewritten only when its
 // layout, its glide or its marks move), THE PEN (the kit's: the kind's RUN STORE, `createHandRuns` — every idea's glyph
 // run, its marks and its wash — the face the ideas are read in, `handAtlasGpu`, with its sampler), and the pipelines.
+// And a FIELD: while something on a map is selected, the slot that draws it lays the contour's pieces, summed, into a
+// target of half its own pixels before the frame's pass (`vs_hold`, `fs_hold`), and the map's contour part reads it. The
+// target is made when a contour is first drawn and let go when none is.
 // Each slot keeps its own DRAW LIST — instance → (its map's paint index, its part), the maps in paint order and each
-// map's parts in their own (the paper, the words, the strokes, the pencil) — so a run of maps is ONE draw, and its own
+// map's parts in their own (the paper, the contour, the words, the strokes) — so a run of maps is ONE draw, and its own
 // knobs: the pen's clock, the only thing a frame writes while the pen moves.
 
 import {
@@ -60,21 +63,32 @@ const BLEND_PREMUL: GPUBlendState = {
   alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" },
 };
 
+/** The contour's pieces are summed. */
+const BLEND_SUM: GPUBlendState = {
+  color: { srcFactor: "one", dstFactor: "one", operation: "add" },
+  alpha: { srcFactor: "one", dstFactor: "one", operation: "add" },
+};
+/** The field's format (a colour by its weight, and the field: filtered and summed on every device), and its share of the slot's pixels. */
+const FIELD_FORMAT: GPUTextureFormat = "rgba16float";
+const FIELD_SCALE = 0.5;
+
 const PART_BYTES = PART_FLOATS * 4;
 /** Parts the store holds at first, and the most it grows to (a map of two thousand ideas takes some thirty thousand). */
 const PARTS_FIRST = 1024;
 const PARTS_MAX = 1 << 20;
 
-/** A map's parts in the store: where they begin and how many they are. */
+/** A map's parts in the store: where they begin, how many they are, and how many of them, the last, are its contour's pieces. */
 export interface PartRange {
   readonly base: number;
   readonly count: number;
+  readonly held: number;
 }
 
 interface Room {
   base: number;
   room: number;
   count: number;
+  held: number;
   data: Float32Array<ArrayBuffer>;
 }
 
@@ -119,7 +133,9 @@ export class MapParts {
   /** Map `key`'s parts, or the lone paper every map without parts draws. */
   rangeOf(key: PenKey): PartRange {
     const r = this.rooms.get(key);
-    return r === undefined ? { base: 0, count: 1 } : { base: r.base, count: r.count };
+    return r === undefined
+      ? { base: 0, count: 1, held: 0 }
+      : { base: r.base, count: r.count, held: r.held };
   }
   /** Parts written, and the parts the store holds. */
   stats(): { readonly maps: number; readonly used: number; readonly capacity: number } {
@@ -128,12 +144,16 @@ export class MapParts {
     return { maps: this.rooms.size, used, capacity: this.capacity };
   }
 
-  /** Map `key`'s parts written: `count` parts of `data`. False when the device holds no more (the map draws its paper alone). */
-  write(key: PenKey, data: Float32Array, count: number): boolean {
+  /**
+   * Map `key`'s parts written: `count` parts of `data`, the last `held` of them its contour's pieces. False when the
+   * device holds no more (the map draws its paper alone).
+   */
+  write(key: PenKey, data: Float32Array, count: number, held: number): boolean {
     const floats = count * PART_FLOATS;
     let r = this.rooms.get(key);
     if (r !== undefined && count <= r.room) {
       r.count = count;
+      r.held = held;
       if (r.data.length < floats) r.data = new Float32Array(r.room * PART_FLOATS);
       r.data.set(data.subarray(0, floats));
       this.device.queue.writeBuffer(this.buffer, r.base * PART_BYTES, r.data, 0, floats);
@@ -147,7 +167,7 @@ export class MapParts {
     if (this.tail + room > this.capacity && !this.pack(room)) {
       return false;
     }
-    r = { base: this.tail, room, count, data: mine };
+    r = { base: this.tail, room, count, held, data: mine };
     this.tail += room;
     this.rooms.set(key, r);
     this.device.queue.writeBuffer(this.buffer, r.base * PART_BYTES, mine, 0, floats);
@@ -319,7 +339,8 @@ export class MapRaster {
  * selection's wash rewritten alone, the face the ideas are read in bound, the pen's time told to every slot's knobs.
  */
 export interface MapRoom {
-  parts(key: PenKey, data: Float32Array, count: number): boolean;
+  /** A map's parts; the last `held` of them are its contour's pieces. */
+  parts(key: PenKey, data: Float32Array, count: number, held: number): boolean;
   freeParts(key: PenKey): void;
   write(key: PenKey, run: HandRun): number;
   free(key: PenKey): void;
@@ -339,6 +360,8 @@ interface SheetShared {
   readonly pipeline: GPURenderPipeline;
   /** The same, for a slot lit from elsewhere (a mini mat's inside): `LIT_ELSEWHERE` is a pipeline constant. */
   readonly litPipeline: GPURenderPipeline;
+  /** The contour's field: its pieces, summed (`vs_hold`, `fs_hold`). */
+  readonly holdPipeline: GPURenderPipeline;
   readonly goboSampler: GPUSampler;
   readonly noiseSampler: GPUSampler;
   readonly parts: MapParts;
@@ -348,6 +371,8 @@ interface SheetShared {
   /** The face every idea is read in (one a pass) — a texel of nothing until one lands (no idea reads it before). */
   face: { readonly atlas: HandAtlas | undefined; readonly view: GPUTextureView };
   readonly blank: GPUTexture;
+  /** A texel of nothing, where no contour's field is (and in the field's own pass, which draws into it). */
+  readonly noField: GPUTextureView;
   readonly handSampler: GPUSampler;
   faceVersion: number;
   /** The pen's time, ms on the desk's clock (the writing's `at`): every slot's knobs carry it as `penNow`. */
@@ -361,7 +386,7 @@ function roomOf(device: GPUDevice, shared: SheetShared): MapRoom {
     freeRaster: (key) => raster.free(key),
     rasterVersion: () => raster.version(),
     rasterFull: () => raster.full(),
-    parts: (key, data, count) => parts.write(key, data, count),
+    parts: (key, data, count, held) => parts.write(key, data, count, held),
     freeParts: (key) => parts.free(key),
     write: (key, run) => runs.write(key, run),
     free: (key) => {
@@ -386,6 +411,19 @@ export class SheetPass implements KindPass<SheetInstance> {
   private readonly store: RecordStore<SheetInstance>;
   private droppedNow = 0;
   private group!: GPUBindGroup;
+  /** The same with no field bound: the field's own pass. */
+  private holdGroup!: GPUBindGroup;
+  /** The contour's field of this slot, while it draws one. */
+  private field:
+    | {
+        readonly texture: GPUTexture;
+        readonly view: GPUTextureView;
+        readonly w: number;
+        readonly h: number;
+      }
+    | undefined;
+  private fieldVersion = 0;
+  private boundField = -1;
   private boundAssets = -1;
   private boundStore = -1;
   private boundParts = -1;
@@ -400,7 +438,9 @@ export class SheetPass implements KindPass<SheetInstance> {
   private drawsVersion = 0;
   private list = new Uint32Array(512);
   private starts: number[] = [0];
-  /** What the list was made from: each map's key, base and count, and the parts' pack it was read at. */
+  /** Each map's contour's pieces in the list: its first, and how many (none: left out). */
+  private holds: { readonly first: number; readonly count: number }[] = [];
+  /** What the list was made from: each map's key, base and counts, and the parts' pack it was read at. */
   private made: number[] = [];
   private madeAt = -1;
   /** The slot's knobs (the pen's clock), written only when they change: a map at rest costs a frame nothing. */
@@ -459,15 +499,16 @@ export class SheetPass implements KindPass<SheetInstance> {
         { binding: 9, ...HAND_BINDINGS.runs }, // THE PEN: the kind's run store
         { binding: 10, ...HAND_BINDINGS.atlas }, // …the face's atlas, every level
         { binding: 11, ...HAND_BINDINGS.sampler }, // …its sampler
-        { binding: 12, stages: ["fragment"], buffer: "uniform" }, // the slot's knobs: the pen's clock
+        { binding: 12, stages: ["vertex", "fragment"], buffer: "uniform" }, // the slot's knobs: the pen's clock
         { binding: 13, stages: ["fragment"], texture: "float" }, // the raster's road: the raster atlas
         { binding: 14, stages: ["fragment"], sampler: "filtering" },
+        { binding: 15, stages: ["fragment"], texture: "float" }, // the contour's field
       ],
       "mind-map/sheets",
     );
     const module = await compile(device, compose(src));
     const pl = device.createPipelineLayout({ bindGroupLayouts: [layout] });
-    const [pipeline, litPipeline] = await Promise.all([
+    const [pipeline, litPipeline, holdPipeline] = await Promise.all([
       renderPipeline(device, {
         label: "mind-map/sheets",
         layout: pl,
@@ -482,6 +523,15 @@ export class SheetPass implements KindPass<SheetInstance> {
         format,
         blend: BLEND_PREMUL,
         constants: { LIT_ELSEWHERE: 1 },
+      }),
+      renderPipeline(device, {
+        label: "mind-map/contour field",
+        layout: pl,
+        module,
+        vertex: "vs_hold",
+        fragment: "fs_hold",
+        format: FIELD_FORMAT,
+        blend: BLEND_SUM,
       }),
     ]);
     const linear = (label: string, repeat: boolean): GPUSampler =>
@@ -503,6 +553,7 @@ export class SheetPass implements KindPass<SheetInstance> {
       layout,
       pipeline,
       litPipeline,
+      holdPipeline,
       goboSampler: linear("mind-map/gobo", false),
       noiseSampler: linear("mind-map/noise", true),
       parts: new MapParts(device),
@@ -511,6 +562,7 @@ export class SheetPass implements KindPass<SheetInstance> {
       runs: createHandRuns(device, { label: "mind-map/hand runs" }),
       face: { atlas: undefined, view: blank.createView({ dimension: "2d" }) },
       blank,
+      noField: blank.createView({ dimension: "2d" }),
       handSampler: handSampler(device),
       faceVersion: 0,
       penMs: 0,
@@ -537,31 +589,37 @@ export class SheetPass implements KindPass<SheetInstance> {
       this.boundRuns === s.runs.version &&
       this.boundFace === s.faceVersion &&
       this.boundDraws === this.drawsVersion &&
-      this.boundRaster === s.raster.version()
+      this.boundRaster === s.raster.version() &&
+      this.boundField === this.fieldVersion
     )
       return;
-    this.group = bindGroup(
-      this.device,
-      s.layout,
-      [
-        this.mat.view,
-        this.store.records,
-        this.mat.silhouette,
-        s.goboSampler,
-        this.mat.noiseTexture.createView(),
-        s.noiseSampler,
-        this.store.order,
-        this.draws,
-        s.parts.view(),
-        s.runs.view,
-        s.face.view,
-        s.handSampler,
-        this.knobBuf,
-        s.raster.view(),
-        s.rasterSampler,
-      ],
-      "mind-map/sheets",
-    );
+    const group = (field: GPUTextureView): GPUBindGroup =>
+      bindGroup(
+        this.device,
+        s.layout,
+        [
+          this.mat.view,
+          this.store.records,
+          this.mat.silhouette,
+          s.goboSampler,
+          this.mat.noiseTexture.createView(),
+          s.noiseSampler,
+          this.store.order,
+          this.draws,
+          s.parts.view(),
+          s.runs.view,
+          s.face.view,
+          s.handSampler,
+          this.knobBuf,
+          s.raster.view(),
+          s.rasterSampler,
+          field,
+        ],
+        "mind-map/sheets",
+      );
+    this.group = group(this.field?.view ?? s.noField);
+    this.holdGroup = this.field === undefined ? this.group : group(s.noField);
+    this.boundField = this.fieldVersion;
     this.boundAssets = this.mat.assetVersion;
     this.boundStore = this.store.version;
     this.boundParts = s.parts.version();
@@ -578,7 +636,7 @@ export class SheetPass implements KindPass<SheetInstance> {
     let total = 0;
     const ranges = records.map((r, i) => {
       const range = parts.rangeOf(r.key);
-      sig.push(keys?.[i] ?? i, range.base, range.count);
+      sig.push(keys?.[i] ?? i, range.base, range.count, range.held);
       total += range.count;
       return range;
     });
@@ -595,6 +653,7 @@ export class SheetPass implements KindPass<SheetInstance> {
     if (this.list.length < total * 2)
       this.list = new Uint32Array(Math.max(total * 2, this.list.length * 2));
     this.starts = [0];
+    this.holds = [];
     let n = 0;
     ranges.forEach((range, i) => {
       for (let k = 0; k < range.count; k += 1) {
@@ -603,6 +662,7 @@ export class SheetPass implements KindPass<SheetInstance> {
         n += 1;
       }
       this.starts.push(n);
+      if (range.held > 0) this.holds.push({ first: n - range.held, count: range.held });
     });
     if (total > this.drawsRoom) {
       while (this.drawsRoom < total) this.drawsRoom *= 2;
@@ -613,9 +673,55 @@ export class SheetPass implements KindPass<SheetInstance> {
     if (total > 0) this.device.queue.writeBuffer(this.draws, 0, this.list, 0, total * 2);
   }
 
+  /** The field's target for a slot of this size (device px): made at the first contour, again when the slot's size moves; let go with the last. */
+  private fieldFor(view: {
+    readonly width: number;
+    readonly height: number;
+    readonly dpr: number;
+  }): void {
+    const wanted = this.holds.length > 0;
+    const most = this.device.limits?.maxTextureDimension2D ?? 8192;
+    const side = (css: number): number =>
+      Math.min(most, Math.max(1, Math.ceil(css * view.dpr * FIELD_SCALE)));
+    const w = side(view.width);
+    const h = side(view.height);
+    if (this.field !== undefined && wanted && this.field.w === w && this.field.h === h) return;
+    if (this.field === undefined && !wanted) return;
+    this.field?.texture.destroy();
+    this.field = undefined;
+    this.fieldVersion += 1;
+    if (!wanted) return;
+    const texture = this.device.createTexture({
+      label: "mind-map/contour field",
+      size: [w, h],
+      format: FIELD_FORMAT,
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+    });
+    this.field = { texture, view: texture.createView(), w, h };
+  }
+  /** The contours' pieces, summed into the field: before the frame's pass, in its encoder. */
+  private layField(encoder: GPUCommandEncoder): void {
+    if (this.field === undefined) return;
+    const pass = encoder.beginRenderPass({
+      label: "mind-map/contour field",
+      colorAttachments: [
+        {
+          view: this.field.view,
+          loadOp: "clear",
+          storeOp: "store",
+          clearValue: { r: 0, g: 0, b: 0, a: 0 },
+        },
+      ],
+    });
+    pass.setPipeline(this.shared.holdPipeline);
+    pass.setBindGroup(0, this.holdGroup);
+    for (const run of this.holds) pass.draw(6, run.count, 0, run.first);
+    pass.end();
+  }
+
   /** This frame's maps in paint order, through the persistent store (keyed by `extra.keys`; none = packed afresh). */
   prepare(
-    _encoder: GPUCommandEncoder,
+    encoder: GPUCommandEncoder,
     s: SlotContext,
     records: readonly SheetInstance[],
     extra?: KindExtra,
@@ -628,12 +734,14 @@ export class SheetPass implements KindPass<SheetInstance> {
     this.droppedNow = records.length - list.length;
     this.count = this.store.prepare(list, keys);
     this.listFor(list.slice(0, this.count), keys);
+    this.fieldFor(s.view);
     this.rebind(); // after: the store's buffers may have grown, the parts or the runs may have, a face may have landed
     this.litElsewhere = !litByOwn(s.view, s.lit);
     // the pen's time: the writing holds it at the last moment written once nothing moves, so at rest the knobs stand
     const [ps, pms] = penNow(this.shared.penMs);
     this.knobs.set({ pen: [ps, pms, 0, 0] });
     writeChanged(this.device.queue, this.knobBuf, this.knobs, this.knobsSent);
+    this.layField(encoder);
     return this.count;
   }
 
@@ -667,6 +775,8 @@ export class SheetPass implements KindPass<SheetInstance> {
 
   dispose(): void {
     this.store.dispose();
+    this.field?.texture.destroy();
+    this.field = undefined;
     this.knobBuf.destroy();
     this.draws.destroy();
     if (this.root) {

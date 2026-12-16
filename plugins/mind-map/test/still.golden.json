@@ -2,54 +2,54 @@
   "host": "Metal driver on macOS Version 26.7.2 (Build 25G332) (apple metal-3) · darwin-arm64 · webgpu 0.4.0",
   "stills": {
     "vibefield.mind-map:default:day": {
-      "width": 648,
-      "height": 620,
-      "sha256": "6a35b2e91d34dda7319595d2cc49209227f49339dfaea53369b45ff3d10a0e37"
+      "width": 1512,
+      "height": 1112,
+      "sha256": "f06fbee583e86ae477383d0da02e3afc94594d09cd1ac419788024357bdc6000"
     },
     "vibefield.mind-map:default:night": {
-      "width": 648,
-      "height": 620,
-      "sha256": "a1f05f1cde96f762bcd047266f157b5ecb4edae396aaa35155735d595383b3ef"
+      "width": 1512,
+      "height": 1112,
+      "sha256": "1e9d933ce10eabea45d0aa852b41667d641f5b2f189edb01310e3dc71049a281"
     },
     "vibefield.mind-map:folded:day": {
-      "width": 648,
-      "height": 620,
-      "sha256": "c122dc7c874ec6a95cbabfa0348f1b2d808cdbae4ae4d5c50d20051807a59417"
+      "width": 1512,
+      "height": 1112,
+      "sha256": "b5b6eb95b7851a9d2f3d5625e7f8e759939c87a0f6cb867cfb8dea0015bbefa1"
     },
     "vibefield.mind-map:folded:night": {
-      "width": 648,
-      "height": 620,
-      "sha256": "e2d6e96f99e118d892e2e1221acc64b8b288ccf20576f6dbd9ea92dee6d66fe2"
+      "width": 1512,
+      "height": 1112,
+      "sha256": "eeb2c8775336db98122b4a790502d6a2bfe62048b6074ca4fac9a90c68422a72"
     },
     "vibefield.mind-map:ink:day": {
-      "width": 648,
-      "height": 620,
-      "sha256": "c27c1253e8782c639a6117b6c2b6075e33d5862289ae69501b6d66ae964b8b54"
+      "width": 1512,
+      "height": 1112,
+      "sha256": "9ffe9d860c39d5bfd9d66d6a6db7e55c08c227dcb14fa26768fe1aa8b62ec180"
     },
     "vibefield.mind-map:ink:night": {
-      "width": 648,
-      "height": 620,
-      "sha256": "d5d9300e48aae3511e20bdcaa963f9ad1fdf64f88a2d70d67e806231740892c2"
+      "width": 1512,
+      "height": 1112,
+      "sha256": "1aadee5d464d161a71150e6bbeb31b2eb63f1b9f1450337ae01c0b46d6152ec1"
     },
     "vibefield.mind-map:tree:day": {
-      "width": 648,
-      "height": 620,
-      "sha256": "85279208de122cd6f1b5d9772c934d7f91b1bf44883dc74aff7776b155d2e4b0"
+      "width": 1512,
+      "height": 1112,
+      "sha256": "197c4fee6fa9e3cfe4440cc6cf09d5a4df246c523c7b7959c2e8f1a066e01769"
     },
     "vibefield.mind-map:tree:night": {
-      "width": 648,
-      "height": 620,
-      "sha256": "e42b5d8f5ca3dbfb426503127b0572aa6a66027c5f04841f655c03cb42bba008"
+      "width": 1512,
+      "height": 1112,
+      "sha256": "a33b178e1dafdd77aea6fe4455cef6ad59a0d850ece00f3d92d96c1ca5dd748a"
     },
     "vibefield.mind-map:web:day": {
-      "width": 648,
-      "height": 620,
-      "sha256": "aec71bf9397900ce965d9c9cc79596725ba03458f1fbe97ac03bffed2d23a955"
+      "width": 1512,
+      "height": 1112,
+      "sha256": "e06c39a12157d53746e805364de47cb4ae7374b942d1c4418ea46c55bf4917f5"
     },
     "vibefield.mind-map:web:night": {
-      "width": 648,
-      "height": 620,
-      "sha256": "fdb416a3a639f2dd99ae78d24d746183b063ea3d3803ace4d36e89219883d925"
+      "width": 1512,
+      "height": 1112,
+      "sha256": "e6b9ae119567c00c739ad5bba3d17d222dd0e7e819b572a9e98734d0f49d38e6"
     }
   }
 }

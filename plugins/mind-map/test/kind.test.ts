@@ -8,9 +8,9 @@ import {
 import { productPalette, runKindConformance } from "@vibefield/plugin-sdk/testing";
 import { describe, expect, it } from "vitest";
 import states from "../playground/states";
-import { MAP_ANCHOR, MAP_SIZE } from "../src/ids";
+import { MAP_SIZE } from "../src/ids";
 import { mindMapKind, onSheet, resolveSheet } from "../src/kind";
-import { SHEET, sheetReach } from "../src/law";
+import { SHEET, sheetReach, VIEW } from "../src/law";
 import { manifest } from "../src/manifest";
 import { mindMap } from "../src/object";
 import { type MindMapPalette, mapLook } from "../src/theme";
@@ -63,11 +63,9 @@ describe("the mind map's kind, judged by the kind-conformance harness", () => {
     const G = kind.resolve(at({}));
     expect(G.centre).toEqual([100, 80]);
     expect(G.half).toEqual([MAP_SIZE.w / 2, MAP_SIZE.h / 2]);
-    expect(G.origin).toEqual([
-      100 - MAP_SIZE.w / 2 + MAP_ANCHOR.x,
-      80 - MAP_SIZE.h / 2 + MAP_ANCHOR.y,
-    ]);
-    expect([G.scale, G.lift, G.alpha, G.held]).toEqual([1, 0, 1, false]);
+    // the centre's word in the middle of it, at a map's own size
+    expect(G.origin).toEqual([100, 80]);
+    expect([G.scale, G.lift, G.alpha, G.held]).toEqual([VIEW.own, 0, 1, false]);
     expect(kind.hit(G, 100, 80)).toBe("content");
     expect(kind.hit(G, 100 + MAP_SIZE.w / 2 + 3, 80)).toBeNull();
     expect(onSheet(G, 100 - MAP_SIZE.w / 2 + 1, 80)).toBe(true);
@@ -82,36 +80,43 @@ describe("the mind map's kind, judged by the kind-conformance harness", () => {
 
   it("in a hand it rises by the desk's one physics, about its own centre, and it fades as a ghost", () => {
     const rect = { cx: 0, cy: 0, w: 400, h: 200 };
-    const sheet = { x: -100, y: -100, w: 400, h: 200 };
+    const view = { x: 200, y: 0, k: 0.5 };
     const G = resolveSheet(
       rect,
       { lift: 1, fade: 0.5 },
       lampOf(DEFAULT_GRID.mat.plane),
-      sheet,
-      [100, 100],
+      view,
       true,
     );
-    expect(G.scale).toBeCloseTo(PHYSICS.lift.scale, 12);
+    const up = PHYSICS.lift.scale;
+    expect(G.scale).toBeCloseTo(0.5 * up, 12);
     expect(G.lift).toBe(PHYSICS.lift.height);
-    expect(G.half[0]).toBeCloseTo(200 * PHYSICS.lift.scale, 9);
-    // the centre's word stood 100 left of the sheet's centre: it moves out with the scale
-    expect(G.origin[0]).toBeCloseTo(-100 * PHYSICS.lift.scale, 9);
+    expect(G.half).toEqual([200 * up, 100 * up]);
+    // the centre's word lies 200 of the map's units left of the sheet's middle: 100 of the sheet's, out with the scale
+    expect(G.origin[0]).toBeCloseTo(-100 * up, 9);
     expect([G.alpha, G.held]).toEqual([0.5, true]);
-    // a map drawn smaller in a rect that is not its sheet's keeps the centre's word where it is
-    const small = resolveSheet(
-      rect,
-      { lift: 0, fade: 1 },
-      lampOf(DEFAULT_GRID.mat.plane),
-      sheet,
-      [100, 100],
-      false,
-      SHEET,
-      0.5,
-    );
-    expect(small.origin).toEqual([-100, 0]);
-    expect(small.half).toEqual([100, 50]);
-    expect(small.centre).toEqual([-50, 0]);
-    expect(small.scale).toBe(0.5);
+  });
+
+  it("opens as the whiteboard does: the sheet itself, as large as the hand has room for, its wheel and its Esc its own", () => {
+    const open = mindMapKind().open;
+    const rect = { cx: 10, cy: 20, w: MAP_SIZE.w, h: MAP_SIZE.h };
+    expect(open?.extent({ rect, props: {} })).toEqual(rect);
+    expect(open?.natural).toBeUndefined();
+    expect([open?.wheel, open?.escape]).toEqual(["kind", "kind"]);
+    expect(open?.tools?.map((t) => t.id)).toEqual([
+      "under",
+      "after",
+      "ring",
+      "highlight",
+      "strike",
+      "fold",
+      "whole",
+      "shape",
+      "colour",
+      "leaves",
+    ]);
+    // on the desk it is a still: no act of its own on the selection bar
+    expect(mindMap.menu).toBeUndefined();
   });
 
   it("its reach is its shadow's and no more: the widest kind's reach pads every pick on the desk", () => {

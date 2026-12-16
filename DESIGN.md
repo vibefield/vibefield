@@ -7372,16 +7372,25 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   gone, are Mixed as before.
 - **The mind map** (track WW, WW-1, 2026-12-06; the page *Pen & Sheet*. Picked there by James: WW-D1 (a), WW-D2 (b),
   WW-D11 (a), WW-D12 (b); WW-D3, WW-D9 and WW-D10 settled by his word of 2026-12-04 as each map's own options. Every
-  other choice below is the page's lean and is not ruled: WW-D4…D8, WW-D13, WW-D14): **a map of ideas written in the
-  desk's hand on one sheet of paper that is as big as the map.** A plugin kind (`plugins/mind-map`). A run from a
-  checkout loads it and hangs it on the pegboard, clipped among the papers, one word at its centre (one lifted off is
+  other choice below is the page's lean and is not ruled: WW-D4, WW-D5, WW-D7, WW-D8, WW-D13, WW-D14. *Changed
+  2026-12-16 on James's word of that day (WW-2):* a map is worked only when it is opened, as the
+  whiteboard is, and the opened paper is one fixed size that pans without end, which retires WW-D6 (a), the sheet as big
+  as its map; and what is selected is one contour, below): **a map of ideas written in the desk's hand on one sheet of
+  paper: a still on the desk, and opened, a view onto a map with no edge.** A plugin kind (`plugins/mind-map`). A run
+  from a checkout loads it and hangs it on the pegboard, clipped among the papers, a small map on it (one lifted off is
   blank); the packaged app's lineup does not carry it until that is ruled.
   **The sheet** is the comment pad's writing paper (ICE's notebook ivory; a content surface, §2.2), lying square, no
-  rules and no binding. It
-  fits its map with a margin of one and a half ems and is never smaller than seven ems by four and a half. It grows
-  under the pen and is trimmed when the pen is put down, and the centre's word never moves on the desk when it does.
-  A map whose size is not written yet (an agent has just changed it) is drawn smaller inside the sheet it has, never
-  past it, until its size lands.
+  rules and no binding, 600 × 400 whatever the map, and no hand resizes it. **On the desk** it shows the whole map, 28
+  clear round it, never larger than the map's own size (0.55 of the hand's, at zoom 1); when the map changes the whole
+  glides to its new size. It is the desk's there: a press selects or moves the sheet, and nothing on it takes a
+  tap or a key. **Opened** (↩ or a double-click; §8 "Tools in hand") the sheet comes to the hand as large as the
+  whiteboard does and stays that size. The map is seen through it: whole as it lay, or, when its smallest words would be
+  too small to read (under 0.4), about its centre's word at that size. Two fingers or the wheel slide it, without end;
+  so does a drag with Space held or with the middle button. A pinch, or ⌘ with the wheel, brings the map closer about the
+  pointer (0.04 to 2.4), and the sheet stays as large as it was. An idea worked by keys is brought onto the sheet when it
+  is off it, 24 clear of the edge; what is carried, or a box being drawn, within 40 of the edge slides the map. Put down,
+  the view goes back to the whole as the sheet flies home. Nothing of a map is drawn past its sheet's edge, and how it
+  lies there is never stored.
   **The words** are the pen's (§8 "The words bar"): a typed letter at the hand's pace, words that arrive as words
   arrive, an idea after the one before it, and nothing written again at first sight. The curve or line that reaches
   an idea is drawn just before its words. Words the hand's face has no letters for are drawn by the text raster, and
@@ -7401,16 +7410,27 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   The colours are the same by night: the night is the desk's light, and no hue is lifted for it.
   **Its leaves** are its own option: **In a list** under their idea (↩ on an empty idea starts another list), or **A
   line each**.
-  **On the selection bar** the three options are choices (Shape, Colour, Leaves), each one undo step. WW-D11 (a), the
-  choices drawn as pills, and WW-D12 (b), switches in More, wait on the bar: it draws a choice's rows today.
-  **Worked** like the mind-map apps (the page's check of six of them). On the desk a tap on an idea's words selects
-  that idea, and the keys are the map's from there; ↩ or a double-click picks the map up (§8 "Tools in hand") for the
-  pointer: a click selects, a click on the idea selected writes there, ⌘-click and ⇧-click take several, a drag on
+  **On the bar in hand** the three options are choices (Shape, Colour, Leaves), each one undo step, after the acts on
+  the ideas selected and **Show the whole map**. On the desk the selection bar has nothing of the map's own.
+  **Worked** like the mind-map apps (the page's check of six of them), opened and nowhere else: a click selects, a click
+  on the idea selected writes there, ⌘-click and ⇧-click take several, a drag on
   the bare paper draws a box, and a drag carries the ideas selected with what stands under them — onto an idea under
-  it, at its top or bottom edge before or after it, ⌥ a copy, on nothing they glide home (WW-D14 (a)). The pencil
-  (`--vf-tutor`) marks what is selected: brackets round the idea leading, a wash under the others and under selected
-  letters, a thin capsule where a drop would go. Esc puts back what an idea said, then leaves the map and puts it
-  down. The keys are §9's ("The mind map's keys").
+  it, at its top or bottom edge before or after it, ⌥ a copy, on nothing they glide home (WW-D14 (a)). Esc puts back
+  what an idea said, then leaves the map and puts it down. The keys are §9's ("The mind map's keys").
+  **What is selected is one contour** (WW-2, 2026-12-16; James's word of that day: one continuous line through every
+  idea selected and its branches): a drawn line round the words, swelling round each and narrowing along the branch between
+  two, with no seam where they meet, and a faint wash inside that pools at the line as a wash dries. It is made of soft
+  fields, summed: each idea and each branch lays one, and the line runs where the sum crosses a half. It takes the colour
+  of the branch it goes round, and the colours run together where branches meet; round the centre it runs through the
+  centre's own; in a map of one ink it is the desk's pencil (`--vf-tutor`). Its line is a pen's (0.95 half wide at any
+  zoom, its weight and its path wavering a little, fixed to the paper). It joins an idea to the one over it along the
+  branch; ideas side by side, back to where their branches part; leaves in a list, one to the next, and down the list's
+  margin past any between that are not selected. It goes round no word that is not selected, and ideas nothing joins have
+  a contour each. The idea that leads several has a deeper wash; the one being written has the line alone, fainter, and
+  its caret. **It flows:** a piece comes in 240 ms and goes in 200, from the idea that leads outward along the branches
+  (at most 180 later), and from one idea to the next it runs along the branch between them, never gone between the two.
+  Carried ideas wear it with all that stands under them, and it reaches round the idea they would go under; between two
+  ideas, a pen line shows where they would land. A box drawn to select is the pencil's thin line and a faint wash.
   **A copy** is one write of three (WW-D13 (a)): a Markdown list, a rich list, and the branch itself for another map.
   **Agents** read it as an outline and hold an idea by its id (`read_map`, `add_ideas`, `edit_idea`, `mark_ideas`,
   `move_ideas`, `remove_ideas`).
@@ -15864,9 +15884,11 @@ away with what stands under it, ⌘⌫ only it; the arrows walk, ⇧ and an arro
 in its place: **+12**); ⌘D copies it beside itself; Esc leaves the map. **Writing:** ↩ is done, ⇥ is done and an idea
 under it, Esc puts back what it said (an idea just made goes), ↩ on an empty idea starts a new list, ⌫ on an empty
 idea takes it away. **Both:** ⇧⌘E a ring, ⌘U a line under, ⇧⌘X a line through, ⇧⌘H the highlighter, ⌘Z and ⇧⌘Z,
-⌘C, ⌘X, ⌘V, and ⇧⌥⌘C the ideas alone. The bar's acts are **Shape** (Tree, Web), **Colour** (By branch, One ink)
-and **Leaves** (In a list, A line each); in hand: **New idea under**, **New idea after**, **Ring**, **Highlight**,
-**Strike through**, **Fold or unfold**.
+⌘C, ⌘X, ⌘V, and ⇧⌥⌘C the ideas alone. **The view** (2026-12-16): two fingers or the wheel slide the map; a pinch, or
+⌘ with the wheel, brings it closer; a drag with Space held or with the middle button slides it, and Space let go with no
+drag is the fold. All of them are a map's only while it is opened. The bar's acts in hand: **New idea under**, **New
+idea after**, **Ring**, **Highlight**, **Strike through**, **Fold or unfold**, **Show the whole map** ‹draft›, then
+**Shape** (Tree, Web), **Colour** (By branch, One ink) and **Leaves** (In a list, A line each).
 
 **The plugins' words** (track MK, MK-0; MK-D1…D13 ruled A by James 2026-11-11 03:41:23Z from the page *A Place for
 Plugins*, with VF-PM's engineering rulings MK-E1…E9 and MK-E11…E13 of 04:30:39Z, by which MK-D8 ships its fallback and

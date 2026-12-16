@@ -5,12 +5,11 @@
 // DECLARED halves — its driver (the hand), its text part (the desk lends it its one editor), its opening and its menu.
 // Then the roads a map's words take, on a REAL engine and document, through the driver and the DOM half the compiled
 // object declares (each handed the document as a kind is, kind-docs.ts) and ICE's REAL editor:
-//  - a map changed with no size written has its sheet's size written after it, never as an undo step, and the centre's
-//    word stays where it is on the desk;
-//  - an idea made and written in a hand lands as ONE transaction — the words and the sheet's size with them — and one
-//    undo takes both back;
-//  - an option taken on the bar is one undo step, and the size follows it without one;
-//  - a tap on an idea of a map lying on the desk lends it the editor there.
+//  - on the desk a map is a still: nothing of it takes a tap, a key or a wheel, and nothing of its own is on the
+//    selection bar; a change to it writes neither its place nor its size;
+//  - an idea made and written in the hand lands as ONE transaction, and one undo takes it back;
+//  - an option taken on the hand's bar is one undo step;
+//  - a pinch over a map in the hand is the map's: ICE's own pointer adapter, on the same element, never hears of it.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,6 +34,7 @@ import {
   type ServiceKey,
   type TextPart,
 } from "@vibecook/ice/desk";
+import { attachPointerAdapter } from "@vibecook/ice/dom";
 import * as plugin from "@vibefield/plugin-mind-map";
 import { productPalette } from "@vibefield/plugin-sdk/testing";
 import { describe, expect, it } from "vitest";
@@ -118,12 +118,6 @@ function mapDesk(outline = OUTLINE) {
     const s = ce.world.get(e, Size) ?? { w: 0, h: 0 };
     return { x: p.x, y: p.y, w: s.w, h: s.h };
   };
-  /** Where the centre's word stands on the desk: the object's corner and where the word stands in the sheet. */
-  const centre = (): [number, number] => {
-    const at = place();
-    return [at.x + Number(props()["ax"]), at.y + Number(props()["ay"])];
-  };
-
   const kind = objectKindOf(widget);
   if (kind === undefined) throw new Error("the map's object carries no kind");
   const faces = handFacesOf({ caveat: atlas as never });
@@ -165,6 +159,7 @@ function mapDesk(outline = OUTLINE) {
       look,
       theme: { name: "light" },
       lamp: lampOf(DEFAULT_GRID.mat.plane),
+      ...(held === undefined ? {} : { held: { e: 1, open: true, grow: 1, snap: false } }),
       grid: DEFAULT_GRID,
       view: { camX: 0, camY: 0, zoom: 1, width: 1200, height: 800, dpr: 2 },
       local,
@@ -224,13 +219,6 @@ function mapDesk(outline = OUTLINE) {
     throw new Error(`no idea says ${words}`);
   };
   const says = (): string[] => [...map().ideas.values()].map((idea) => idea.ink.text);
-  /** A point on an idea's words, world units. */
-  const on = (id: number): { wx: number; wy: number } => {
-    const box = local.view.boxOf(e, id);
-    if (box === undefined) throw new Error("the idea is not shown");
-    const G = geometry();
-    return { wx: G.origin[0] + (box.x0 + box.x1) / 2, wy: G.origin[1] + (box.y0 + box.y1) / 2 };
-  };
   const key = (value: string, more: KeyboardEventInit = {}) =>
     editor.element.dispatchEvent(
       new KeyboardEvent("keydown", { key: value, cancelable: true, ...more }),
@@ -266,10 +254,11 @@ function mapDesk(outline = OUTLINE) {
     editor,
     props,
     place,
-    centre,
     says,
+    map,
     idOf,
-    on,
+    container,
+    view: () => local.viewOf(e, props(), place(), held === undefined ? undefined : 1),
     key,
     type,
     step,
@@ -299,23 +288,58 @@ describe("the host compiles VibeField's mind map as ICE compiles a built-in (WW-
     if (widget === undefined) return;
     expect(objectKindOf(widget)?.name).toBe(MIND_MAP_TYPE);
     expect(widget.provides).toEqual(expect.arrayContaining([DESK_OBJECT, CONTAINABLE]));
-    // its hand, its text part, its opening and its three options
+    // its hand, its text part and its opening — and nothing of its own on the selection bar: its options are the hand's
     expect(driversOf(widget)).toBeTypeOf("function");
     expect(hostOf(widget)?.text).toBeTypeOf("function");
     expect(objectKindOf(widget)?.open?.escape).toBe("kind");
-    expect(widget.menu.map((act) => act.id)).toEqual(["shape", "colour", "leaves"]);
-    // the map is one cell, and where the centre's word stands in the sheet another
-    expect(widget.groups.map((g) => g.name)).toEqual(expect.arrayContaining(["words", "fit"]));
+    expect(objectKindOf(widget)?.open?.wheel).toBe("kind");
+    expect(widget.menu).toEqual([]);
+    expect(objectKindOf(widget)?.open?.tools?.map((tool) => tool.id)).toEqual(
+      expect.arrayContaining(["whole", "shape", "colour", "leaves"]),
+    );
+    // the map is one cell
+    expect(widget.groups.map((g) => g.name)).toContain("words");
   });
+});
 
-  it("lays one blank at its own sheet's size: nothing is owed, and the driver has nothing to follow", () => {
-    const t = mapDesk("");
+describe("a map lying on the desk is a still", () => {
+  it("takes no tap, no key and no wheel, and the driver has nothing to follow", () => {
+    const t = mapDesk();
     try {
       t.step();
-      expect(t.place()).toEqual({ x: 100, y: 60, w: MAP_SIZE.w, h: MAP_SIZE.h });
-      expect(t.local.misfits().size).toBe(0);
+      expect(t.parts[0]?.part).toBe(MIND_MAP_PART);
+      expect(t.parts[0]?.tap).toBeUndefined();
+      const was = t.view();
+      const wheel = new WheelEvent("wheel", { deltaY: -40, bubbles: true, cancelable: true });
+      Object.defineProperty(wheel, "ctrlKey", { value: true });
+      t.container.dispatchEvent(wheel);
+      expect(wheel.defaultPrevented).toBe(false);
+      t.step();
+      expect(t.view()).toEqual(was);
       expect(t.hand.idle?.()).toBe(true);
-      expect(t.hand.stats().fits).toBe(0);
+      expect(t.hand.stats()).toEqual({ commits: 0, leases: 0 });
+      expect(t.editor.lease()).toBeUndefined();
+      expect(t.ce.docs.undo()).toBe(false);
+    } finally {
+      t.dispose();
+    }
+  });
+
+  it("a change to it writes neither its place nor its size: the whole of it is shown on the same sheet", () => {
+    const t = mapDesk();
+    try {
+      const place = t.place();
+      const was = t.view();
+      const more = plugin.fromOutline(
+        `${OUTLINE}\n${Array.from({ length: 40 }, (_, i) => `    more of it ${i}`).join("\n")}`,
+        7,
+      );
+      t.ce.ops.setWidgetProps(t.e, { map: plugin.encodeMap(more) });
+      for (let i = 0; i < 40; i += 1) t.step();
+      expect(t.place()).toEqual(place);
+      expect(t.view().k).toBeLessThan(was.k);
+      // one step of whoever changed it, and no other
+      expect(t.undo()).toBe(true);
       expect(t.ce.docs.undo()).toBe(false);
     } finally {
       t.dispose();
@@ -323,61 +347,87 @@ describe("the host compiles VibeField's mind map as ICE compiles a built-in (WW-
   });
 });
 
-describe("a map's sheet follows its map on a real document", () => {
-  it("a map with no size written has its sheet's size written after it — no undo step, the centre's word where it was", () => {
+describe("a map in the hand", () => {
+  it("an option taken on the hand's bar is ONE undo step", () => {
     const t = mapDesk();
     try {
-      const was = t.centre();
-      const owed = t.local.misfits().get(t.e);
-      expect(owed?.w).toBeGreaterThan(MAP_SIZE.w);
+      t.ce.ops.open(t.e);
+      t.pickUp();
       t.step();
-      expect(t.hand.stats().fits).toBe(1);
-      const at = t.place();
-      expect([at.w, at.h]).toEqual([owed?.w, owed?.h]);
-      expect([t.props()["ax"], t.props()["ay"]]).toEqual([owed?.ax, owed?.ay]);
-      const now = t.centre();
-      expect(now[0]).toBeCloseTo(was[0], 6);
-      expect(now[1]).toBeCloseTo(was[1], 6);
-      // written once: at its sheet's size nothing is owed and nothing is followed
+      // biome-ignore lint/correctness/useHookAtTopLevel: ICE's op, not a hook
+      t.ce.ops.useHeldTool("shape", { id: "web" });
       t.step();
-      expect(t.local.misfits().size).toBe(0);
-      expect(t.hand.stats().fits).toBe(1);
-      expect(t.hand.idle?.()).toBe(true);
-      // and it is no step of the person's: there is nothing to undo
+      expect(t.props()["shape"]).toBe("web");
+      expect(t.undo()).toBe(true);
+      expect(t.props()["shape"]).toBe("tree");
       expect(t.ce.docs.undo()).toBe(false);
     } finally {
       t.dispose();
     }
   });
 
-  it("an option taken on the bar is ONE undo step, and the sheet's size follows it without one", () => {
+  it("an act pressed on the hand's bar is done to what was selected, though the press took the field away", () => {
     const t = mapDesk();
     try {
+      t.ce.ops.open(t.e);
+      t.pickUp();
       t.step();
-      const tree = t.place();
-      t.ce.ops.setSelection([t.e]);
-      expect(t.ce.ops.runMenuAction("shape", { id: "web" })).toBe(true);
+      t.local.editor.choose([t.idOf("read"), t.idOf("build")]);
+      t.editor.release(); // the press on the bar: the field is blurred
+      expect(t.local.editor.look()).toBeUndefined();
+      // biome-ignore lint/correctness/useHookAtTopLevel: ICE's op, not a hook
+      t.ce.ops.useHeldTool("ring");
       t.step();
-      expect(t.props()["shape"]).toBe("web");
-      t.step();
-      const web = t.place();
-      expect([web.w, web.h]).not.toEqual([tree.w, tree.h]);
-      expect(t.local.misfits().size).toBe(0);
-      // one step takes the option back; the size is the tree's again at the next step, with nothing more to undo
-      expect(t.undo()).toBe(true);
-      expect(t.props()["shape"]).toBe("tree");
-      t.step();
-      t.step();
-      expect([t.place().w, t.place().h]).toEqual([tree.w, tree.h]);
-      expect(t.ce.docs.undo()).toBe(false);
+      const ringed = [...t.map().ideas.values()].filter((i) => i.ring).map((i) => i.ink.text);
+      expect(ringed).toEqual(["read", "build"]);
     } finally {
+      t.dispose();
+    }
+  });
+
+  it("a pinch over it brings the MAP closer, and ICE's own adapter on the same element never hears of it", () => {
+    const t = mapDesk();
+    const told: string[] = [];
+    const canvas = document.createElement("canvas");
+    t.container.append(canvas);
+    const detach = attachPointerAdapter(
+      { container: t.container } as never,
+      { enqueue: (ev: { kind: string }) => told.push(ev.kind) } as never,
+    );
+    // happy-dom's WheelEvent carries no modifier keys: a pinch is a wheel with ctrlKey, so they are said here
+    const wheel = (held: { readonly ctrlKey?: boolean; readonly metaKey?: boolean }) => {
+      const ev = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -40 });
+      for (const key of ["ctrlKey", "metaKey"] as const)
+        Object.defineProperty(ev, key, { value: held[key] === true });
+      canvas.dispatchEvent(ev);
+      return ev;
+    };
+    try {
+      t.step();
+      // on the desk a pinch is the desk's
+      wheel({ ctrlKey: true });
+      expect(told).toEqual(["wheel"]);
+      t.pickUp();
+      t.step();
+      const was = t.view();
+      const place = t.place();
+      expect(wheel({ ctrlKey: true }).defaultPrevented).toBe(true);
+      wheel({ metaKey: true });
+      expect(told).toEqual(["wheel"]);
+      expect(t.view().k).toBeGreaterThan(was.k);
+      expect(t.place()).toEqual(place);
+      // a plain wheel is the desk's to tell: it goes on
+      wheel({});
+      expect(told).toEqual(["wheel", "wheel"]);
+    } finally {
+      detach();
       t.dispose();
     }
   });
 });
 
 describe("a map worked through the desk's one editor", () => {
-  it("in a hand it holds the field; an idea made and written lands as ONE transaction with its sheet's size, and one undo takes both back", () => {
+  it("in a hand it holds the field; an idea made and written lands as ONE transaction, and one undo takes it back", () => {
     const t = mapDesk();
     try {
       t.step();
@@ -393,24 +443,19 @@ describe("a map worked through the desk's one editor", () => {
       t.key("Tab");
       expect(t.local.editor.look()?.writing).toBe(true);
       expect(t.editor.element.value).toBe("");
-      t.type("a third idea, long enough to push the paper out");
+      t.type("a third idea, as long as an idea may well be");
       t.record();
-      // nothing is written yet: the words are a draft, and the paper grows under the pen
+      // nothing is written yet: the words are a draft
       expect(t.props()["map"]).toBe(before.map);
       expect(t.ce.docs.undo()).toBe(false);
-      // Enter: done — the words and the sheet's size land together
+      // Enter: done — the words land, the sheet as it was
       t.key("Enter");
       t.step();
-      expect(t.says()).toContain("a third idea, long enough to push the paper out");
+      expect(t.says()).toContain("a third idea, as long as an idea may well be");
       expect(t.says().length).toBe(before.says.length + 1);
-      const grown = t.place();
-      expect(grown.w * grown.h).toBeGreaterThan(before.place.w * before.place.h);
-      expect(t.local.misfits().size).toBe(0);
-      expect(t.hand.stats().fits).toBe(1); // the first sight's alone: this size landed with the words
-      // ONE undo: the idea and the size both
+      expect(t.place()).toEqual(before.place);
       expect(t.undo()).toBe(true);
       expect(t.says()).toEqual(before.says);
-      expect(t.place()).toEqual(before.place);
       expect(t.ce.docs.undo()).toBe(false);
       // put down: the field is let go
       t.putDown();
@@ -447,33 +492,6 @@ describe("a map worked through the desk's one editor", () => {
       t.step();
       expect(t.says()).not.toContain("gone");
       expect(t.props()["map"]).toBe(before);
-    } finally {
-      t.dispose();
-    }
-  });
-
-  it("lying on the desk, a tap on an idea's words lends it the editor there: typing writes over it, and a blur lands it", () => {
-    const t = mapDesk();
-    try {
-      t.step();
-      const part = t.parts[0];
-      expect(part?.part).toBe(MIND_MAP_PART);
-      const taken = part?.tap?.({ ...t.on(t.idOf("read")), found: true, hit: t.e } as never);
-      expect(taken?.lease.entity).toBe(t.e);
-      if (taken === undefined) return;
-      t.editor.lend(taken.lease);
-      expect(t.editor.element.value).toBe("read");
-      t.type("skim");
-      t.record();
-      expect(t.says()).toContain("read");
-      // the field let go (a click elsewhere): the words land, one step
-      t.editor.release();
-      t.step();
-      expect(t.says()).toContain("skim");
-      expect(t.says()).not.toContain("read");
-      expect(t.undo()).toBe(true);
-      expect(t.says()).toContain("read");
-      expect(t.ce.docs.undo()).toBe(false);
     } finally {
       t.dispose();
     }
