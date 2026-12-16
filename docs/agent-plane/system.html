@@ -2495,7 +2495,10 @@
             <p class="section-note">
               All product state lives under the user, with exactly one named exception. Every path below
               is a <code>LAYOUT</code> segment in <code>packages/contracts/src/registries.ts</code> —
-              nothing spells a path literally.
+              nothing spells a path literally. <em>Amended 2026-12-16:</em> a desktop app binds each user to a
+              storage vault, which may be on another drive. History's stores, published files, app records, boards,
+              spark records and conversations, flow runs and plugin data are there, not at the paths below
+              (<code>docs/storage-vaults.md</code>, <code>packages/fieldd/src/store-homes.ts</code>).
             </p>
             <h3>The user domain</h3>
             <div class="table-wrap">

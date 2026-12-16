@@ -2974,7 +2974,9 @@ export const LAYOUT = {
   AGENT_PROFILE_DRAFTS_FILE: ["fieldd", "profile-drafts.json"],
   /** CP-1c (the compose plane, version 2) — the sparks fieldd keeps, one `SparkRecord` per file, 0600 in a 0700
    * directory, each signed with SPARKS_KEY_FILE's secret (0600, made once, never overwritten), so an agent that edits
-   * one cannot widen its own profiles: an unsigned or forged record is set aside, never served. */
+   * one cannot widen its own profiles: an unsigned or forged record is set aside, never served.
+   * Since 2026-12-16 SPARKS_DIR, SPARK_FILES_DIR and FLOWS_DIR's runs are read here only by a fieldd with no storage
+   * vault; with one, they are in the vault (fieldd's store-homes.ts). Their keys are here either way. */
   SPARKS_DIR: ["fieldd", "sparks"],
   SPARKS_KEY_FILE: ["fieldd", "sparks.key"],
   /** CP-1c — each spark's own folder, `sparks/<slug>/`, made when it hatches: where its session works, with the
@@ -3034,7 +3036,8 @@ export const LAYOUT = {
    * by their SHA-256 and read back only when that hash is their name; each flow's approval and each proposal, one
    * record per file signed with FLOWS_KEY_FILE's secret (0600, made once, never overwritten), its own name inside,
    * so an agent that edits one cannot approve a flow or forge a proposal: an unsigned or forged record is set aside,
-   * never served; and, from CP-4a2, each run's signed journal. That holds against an edit; the key is 0600 to the same
+   * never served. Each run's signed journal and record (CP-4a2) are in the flow runs' home: the storage vault, or here in a
+   * fieldd with none. That holds against an edit; the key is 0600 to the same
    * uid, as the sparks' is (EL7). */
   FLOWS_DIR: ["fieldd", "flows"],
   FLOWS_KEY_FILE: ["fieldd", "flows.key"],

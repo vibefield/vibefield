@@ -87,6 +87,8 @@ function preDeskBoard(): Uint8Array {
 
 /** A lane that acknowledges every save at once (the session binds its persistence to it). */
 const lane = {
+  status: "attached",
+  onStatusChange: () => () => undefined,
   lastPutAt: null,
   put: async () => ({ revisionId: "r-checkpoint" }),
   putUpdate: async () => ({ revisionId: "r-update" }),

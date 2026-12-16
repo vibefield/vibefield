@@ -2259,7 +2259,9 @@
               (<code>LAYOUT.SPARK_FILES_DIR</code>, <code>spark-files/&lt;spark&gt;/</code>, under
               <code>SPARK_FILES_KEY_FILE</code>'s secret), never in the spark's home: its kept record
               (<code>SparkKeptRecord</code>, one signed file) for what later slices keep per spark across a restart, and,
-              with TH-1, its runs' transcript files. No door serves it yet. <em>SP-1e2 (2026-11-05, contracts
+              with TH-1, its runs' transcript files. No door serves it yet. <em>Amended 2026-12-16:</em> with a storage vault
+              bound, the records and these folders are in the vault's <code>sparks</code> dataset
+              (<code>packages/fieldd/src/store-homes.ts</code>); both keys stay in the profile. <em>SP-1e2 (2026-11-05, contracts
               first):</em> its crews (<code>SparkKeptRecord.crews</code>) are served by
               <code>compose.sparks.crews.subscribe</code>, below; its other sections by no door yet. CP-1c <code>f98d0d2b</code> ·
               <code>1060d4b2</code>; IOS-12a <code>8513806fa</code>.

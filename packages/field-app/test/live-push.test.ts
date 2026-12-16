@@ -30,6 +30,7 @@ import {
   PrefabId,
 } from "@vibecook/ice";
 import { inkTyping } from "@vibecook/ice/desk";
+import { createMemoryBlobStore } from "@vibecook/ice/desk/kit";
 import {
   createNoteTyping,
   MINIMAT_TYPE,
@@ -125,7 +126,7 @@ describe("DS-5 — an open window is pushed a peer desktop's edit", () => {
       const session = ce.docs.create();
       ce.world.sync();
       // the desk's first-run board, its print laid before the window's count is taken
-      if (pending.seed) await seedField(ce, session);
+      if (pending.seed) await seedField(ce, session, createMemoryBlobStore());
     }
     ce.world.sync();
     manager.contentApplied(pending.generation);
@@ -228,7 +229,7 @@ async function twoTabs() {
   const a = createFieldEngine(buildRegistry());
   cleanup.push(() => a.dispose());
   const sessionA = a.docs.create();
-  await seedField(a, sessionA, undefined, undefined, { examples: true });
+  await seedField(a, sessionA, createMemoryBlobStore(), undefined, { examples: true });
   a.world.sync();
   manager.contentApplied(pending.generation);
   await until(() => manager.getState().phase === "ready", "the manager to be ready");
