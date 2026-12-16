@@ -1,13 +1,15 @@
 // CF (2026-12-16; DESIGN.md §5 "The stock book") — what a card in the hand is printed on, by its maker's name. A plugin's
-// kind names a stock from the book's offered rows (`contributes.objects[].card.stock`); a built-in's own stock, and the three
-// the window makes (an agent's film, a terminal's black, a spark's night), are no plugin's to name. A manifest that names
-// a stock the book does not offer is refused, and the refusal says the ones it does.
+// kind names a stock from the book's offered rows (`contributes.objects[].card.stock`); a stock of VibeField's own makers is
+// only the engine's objects', which the Essential pack declares (MK-S1; its own manifest test holds which each wears); and
+// the three the window makes (an agent's film, a terminal's black, a spark's night) are no kind's to name. A manifest that
+// names a stock the book does not offer it is refused, and the refusal says the ones it does.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   CARD_STOCKS,
-  DESK_KINDS,
+  cardStockProblem,
+  ENGINE_OBJECTS,
   HOUSE_CARD_STOCKS,
   ObjectCard,
   OFFERED_CARD_STOCKS,
@@ -37,15 +39,15 @@ describe("the stock book's names", () => {
     expect(PLAIN_CARD_STOCK).toBe("house");
   });
 
-  it("prints each built-in kind on a stock of VibeField's own: the note's paper, the print's and the whiteboard's photo, the mat's", () => {
-    expect(DESK_KINDS.map((kind) => [kind.type, kind.card.stock])).toEqual([
-      ["desk.note", "note"],
-      ["desk.photo", "photo"],
-      ["desk.board", "photo"],
-      ["desk.minimat", "mat"],
-    ]);
-    for (const kind of DESK_KINDS)
-      expect(HOUSE_CARD_STOCKS as readonly string[]).toContain(kind.card.stock);
+  it("keeps VibeField's own makers' stocks for the objects the engine draws, and offers those any other too", () => {
+    for (const type of ENGINE_OBJECTS)
+      for (const stock of CARD_STOCKS) expect(cardStockProblem(type, stock), type).toBeUndefined();
+    for (const type of ["vibefield.comment-pad", "com.example.lamp"]) {
+      for (const stock of OFFERED_CARD_STOCKS)
+        expect(cardStockProblem(type, stock), type).toBeUndefined();
+      for (const stock of HOUSE_CARD_STOCKS)
+        expect(cardStockProblem(type, stock), type).toContain(`"${stock}" is not a stock`);
+    }
   });
 });
 

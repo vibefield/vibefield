@@ -42,19 +42,21 @@ export const manifest: PluginManifestV1 = {
   id: MIND_MAP_TYPE,
   version: "0.1.0",
   title: "Mind map",
+  // MK-S1 (2026-12-16): its pack's page says this to a person, as the Browser's and the iOS Simulator's do
   description:
-    "A map of ideas written in the desk's hand: a tree of long curves or a web of words, a colour a branch, keepers ringed in red. Open it and write; the map has no edge",
+    "Mind maps on your desk: write ideas, branch from them, and ring the ones to keep. No account needed.",
   engines: { app: ">=0.0.0", contracts: "^0.1.0" },
   entries: { renderer: "./dist/renderer.js" },
   activation: [`onObject:${MIND_MAP_TYPE}`],
   capabilities: [], // a kind draws what it is handed and writes its own cells through the desk's gate; it asks for nothing
+  picture: { columns: 1 }, // a pack of this one object, so its mat takes one column (MK-S2)
   contributes: {
     objects: [
       {
         type: MIND_MAP_TYPE,
         title: "Mind map",
-        description:
-          "A map of ideas on one sheet: open it and write — Tab an idea under, Enter one after — and go as far as the ideas do",
+        // MK-S1 (2026-12-16; DESIGN.md §9 "In packs"): what it is, to a person
+        description: "Ideas on one sheet of paper that never runs out of room.",
         schemaVersion: 1,
         size: { w: MAP_SIZE.w, h: MAP_SIZE.h },
         interaction: { selectable: true, movable: true, resizable: false, snap: "both" },
@@ -68,11 +70,10 @@ export const manifest: PluginManifestV1 = {
           seed: { kind: "number", default: 0 },
         },
         groups: { words: ["map"] },
-        // on the pegboard: a sheet clipped among the desk's papers, a small map on it; one lifted off is blank
+        // on the pegboard: a sheet on a clip, a small map on it; one lifted off is blank. It names no group: it hangs with
+        // its pack (MK-S1)
         tray: {
-          category: "paper",
           label: "Mind map",
-          order: 30,
           hang: { w: 180, h: 120, accessory: "clip", pegs: [[0, -0.5]] },
           props: { map: SPECIMEN_CELL },
           local: true,
@@ -80,6 +81,7 @@ export const manifest: PluginManifestV1 = {
         agent: {
           summary:
             "A mind map: ideas written on one sheet, each under another, round one centre. Read it as an outline; each idea has an id.",
+          says: "Your agents can read it as an outline, and add, move, mark or remove ideas.",
           concurrency: "many",
           faces: [
             { type: "ref", id: "live", label: "Live" },

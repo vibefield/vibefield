@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ObjectCard } from "./card-stocks";
+import { cardStockProblem, ObjectCard } from "./card-stocks";
 import { SemverString } from "./envelope";
 import { BROWSER_PANE_TYPE } from "./live-surfaces";
 import { ChipType, OBJECT_LIMITS, ObjectConcurrency, ObjectReadInput } from "./objects";
@@ -1936,6 +1936,9 @@ export const PluginManifestV1: z.ZodEffects<typeof PluginManifestV1Shape> =
               ...path,
               field,
             ]);
+      // CF — a house stock is VibeField's own makers': of the kinds, only the engine's objects name one
+      const stock = o.card === undefined ? undefined : cardStockProblem(o.type, o.card.stock);
+      if (stock !== undefined) issue(stock, [...path, "card", "stock"]);
       // OB-D16 — a sticker paints from the kind's own props, each slot once (its art is `check`'s and fieldd's to read)
       if (o.sticker !== undefined)
         for (const problem of stickerDeclarationProblems(o.sticker, Object.keys(o.props)))

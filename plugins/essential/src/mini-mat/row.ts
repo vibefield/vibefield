@@ -42,5 +42,7 @@ export const miniMatRow: ObjectContribution = {
     ],
   },
   sticker: { art: "./assets/mini-mat/sticker.svg", radius: 2.4 },
+  // its card is printed on the mat's own stock (DESIGN.md §5 "The stock book")
+  card: { stock: "mat" },
   binding: { kind: "miniMat" },
 };

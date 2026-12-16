@@ -7541,8 +7541,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   writes a line to every leaf, the contour stands well clear of its words, and a click on the bare paper leaves nothing
   selected): **a map of ideas written in the desk's hand on one sheet of
   paper: a still on the desk, and opened, a view onto a map with no edge.** A plugin kind (`plugins/mind-map`). A run
-  from a checkout loads it and hangs it on the pegboard, clipped among the papers, a small map on it (one lifted off is
-  blank); the packaged app's lineup does not carry it until that is ruled.
+  from a checkout loads it and hangs it on the pegboard on a clip, a small map on it (one lifted off is blank); the
+  packaged app's lineup does not carry it until that is ruled. It is a pack of its own (MK-S1, 2026-12-16; §8 "Plugins —
+  the frame's second popup", "In packs").
   **The sheet** is the comment pad's writing paper (ICE's notebook ivory; a content surface, §2.2), lying square, no
   rules and no binding, 600 × 400 whatever the map, and no hand resizes it. **On the desk** it shows the whole map, 28
   clear round it, never larger than the map's own size (0.55 of the hand's, at zoom 1); when the map changes the whole
@@ -16173,6 +16174,8 @@ mat, a band and a question say the pack's name, or "this pack".
     their own and work them. They never touch yours."
   - **iOS Simulator**: "An iPhone from Xcode that you tap and type into. Pick the model and iOS version." · "Your agents can
     open a phone of their own, tap, swipe, type and take screenshots."
+  - **Mind map**: "Ideas on one sheet of paper that never runs out of room." · "Your agents can read it as an outline, and
+    add, move, mark or remove ideas." (The page drew it before WW-2: "that grows as you write".)
 - **A pack's page**: **All packs** goes back; its sections are **What it can do** (its powers' words, below; with none,
   "Nothing outside your desk. It asks for no permissions."), its settings, **Made by**, and **Remove this pack…**.
 - **Removing** asks "Remove ‹pack›? It goes from all your desktops. The ones on your desks stay, and draw as missing until

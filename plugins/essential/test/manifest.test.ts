@@ -18,7 +18,6 @@ import { isEngineBinding, isObjectKind } from "@vibefield/plugin-sdk/desk";
 import { activateWithMockHost } from "@vibefield/plugin-sdk/testing";
 import { describe, expect, it } from "vitest";
 import {
-  COMMENT_PAD_PALETTE,
   COMMENT_PAD_TYPE,
   ESSENTIAL_PACK,
   essentialManifest,
@@ -142,6 +141,16 @@ describe("the Essential pack", () => {
         arrives: undefined,
         says: "Your agents can lay one and name it. What's inside stays yours.",
       },
+    ]);
+  });
+
+  it("CF: prints each object's card on its own stock: photo paper, the note's, ivory, photo paper, the mat's", () => {
+    expect(rows.map((row) => [row.type, row.card?.stock])).toEqual([
+      [IMAGE_TYPE, "photo"],
+      [NOTE_TYPE, "note"],
+      [COMMENT_PAD_TYPE, "ivory"],
+      [WHITEBOARD_TYPE, "photo"],
+      [MINI_MAT_TYPE, "mat"],
     ]);
   });
 

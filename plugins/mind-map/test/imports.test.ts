@@ -6,7 +6,7 @@
 // imports a built-in; it names another only by its registry name). What it may name: the SDK's root and
 // `/desk` and `/canvas`, the contracts' types (the manifest), and its own modules — its `.wgsl` files among
 // them. Its authoring-time trees (scripts/, test/) may add the build kit, the SDK's testing door, the runner and
-// Node's builtins. The comment pad holds itself to the same wall (`plugins/comment-pad/test/imports.test.ts`).
+// Node's builtins. The comment pad holds itself to the same wall (`plugins/essential/test/imports.test.ts`).
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";

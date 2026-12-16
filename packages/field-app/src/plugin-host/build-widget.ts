@@ -301,6 +301,7 @@ export function engineObjectType(o: ObjectContribution, binding: AnyObjectBindin
     schemaVersion: object.version,
     binding,
     ...(o.agent === undefined ? {} : { agent: o.agent }),
+    ...(o.card === undefined ? {} : { card: o.card }),
   });
   return object;
 }

@@ -20,7 +20,6 @@ export const noteRow: ObjectContribution = {
     faces: [
       { type: "ref", id: "live", label: "Live" },
       { type: "text", id: "words", label: "Its words", format: "plain" },
-      { type: "image", id: "picture", label: "Picture" },
     ],
     guide: "./assets/note/guide.md",
     tools: [
@@ -58,5 +57,7 @@ export const noteRow: ObjectContribution = {
     ],
   },
   sticker: { art: "./assets/note/sticker.svg", radius: 2.4 },
+  // its card is printed on the note's own paper (DESIGN.md §5 "The stock book")
+  card: { stock: "note" },
   binding: { kind: "note" },
 };

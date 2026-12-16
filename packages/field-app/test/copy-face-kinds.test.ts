@@ -1,14 +1,15 @@
 /**
- * OB-D2 — the faces a card of a desk object carries, from the kind's agent half: a built-in's or a plugin's declaration, in
+ * OB-D2 — the faces a card of a desk object carries, from the kind's agent half: its pack's declaration, in
  * the kind's order, and no others (CF, 2026-12-16). No agent half, Picture only and no Live; no name from fieldd, no Live,
  * and the card is still dealt: a note as its words, anything else with its Picture in its Live's place. `text` is read at
  * the press unless it is over budget; `file` always waits for the play; a face that cannot be produced then says `gone`
  * (null). And what the card is made of: its kind, its stock and its preview (`cardObjectOf`).
  */
-import { deskKind, OBJECT_LIMITS, type ObjectRef } from "@vibefield/contracts";
+import { OBJECT_LIMITS, type ObjectRef } from "@vibefield/contracts";
+import { essentialManifest } from "@vibefield/plugin-essential";
 import type { AgentHalf } from "@vibefield/plugin-sdk/desk";
 import { describe, expect, it } from "vitest";
-import { agentHalfOf } from "../src/field/desk/agent-kinds";
+import { agentHalfOf } from "../src/field/desk/agent/agent-half";
 import { type CopiedObject, cardObjectOf, kindFacesOf } from "../src/field/desk/copy/copy-face";
 import type { FileFace, ImageFace, RefFace, TextFace } from "../src/frame/cards/cards-model";
 import { pictureFaceOf } from "../src/frame/cards/cards-model";
@@ -24,6 +25,7 @@ const PICTURE: ImageFace = pictureFaceOf({
 });
 const words = (title: string) => ({ type: "t", title, state: null, label: title });
 
+const NOTE_ROW = essentialManifest.contributes?.objects?.find((row) => row.type === "desk.note");
 const NOTE_HALF: AgentHalf = {
   summary: () => ({}),
   faces: { words: (api) => String(api.props()["text"] ?? "") },
@@ -33,7 +35,7 @@ const NOTE: CopiedObject = {
   words: words("Note"),
   props: { text: "Ship it by Friday. Then the covers." },
   key: "k1",
-  agent: { faces: deskKind("desk.note")?.agent.faces ?? [], half: NOTE_HALF },
+  agent: { faces: NOTE_ROW?.agent?.faces ?? [], half: NOTE_HALF },
   card: { stock: "note", tools: 5 },
   corner: 0.06,
 };

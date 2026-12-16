@@ -107,6 +107,16 @@ describe("vibefield.mind-map", () => {
     expect((hang?.w ?? 0) / (hang?.h ?? 1)).toBe(MAP_SIZE.w / MAP_SIZE.h);
   });
 
+  it("is a pack of this one object: its mat takes one column and places nothing, and it hangs with its pack, naming no group (MK-S1, MK-S2)", () => {
+    expect(manifest.picture).toEqual({ columns: 1 });
+    expect(manifest.contributes?.objects).toHaveLength(1);
+    expect(row?.tray?.category).toBeUndefined();
+    expect(row?.description).toBe("Ideas on one sheet of paper that never runs out of room.");
+    expect(row?.agent?.says).toBe(
+      "Your agents can read it as an outline, and add, move, mark or remove ideas.",
+    );
+  });
+
   it("declares the tools its agent half binds, each by the name the handlers use", () => {
     expect(row?.agent?.tools.map((t) => t.name)).toEqual(Object.values(MAP_TOOL));
     expect(row?.agent?.tools.filter((t) => t.readOnly).map((t) => t.name)).toEqual([MAP_TOOL.read]);

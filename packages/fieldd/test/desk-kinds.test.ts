@@ -97,7 +97,8 @@ const BEFORE = {
     summary: "A paper note: a few lines written by hand.",
     guide:
       "A note holds a few lines written by hand, and its words can be marked: written in another pen, highlighted, struck through or underlined. `object_open` shows what it says now; `read_text` gives you all of it as plain text, and `read_writing` gives it with its marks. To change some words, `edit_text` them by quoting them exactly; to mark words, `mark_text` them the same way. `write_text` replaces the whole note and its marks, so read it first and write back everything you want to keep. Keep it short: a note is a small square of paper.\n",
-    faces: [LIVE, WORDS, PICTURE],
+    // CF (2026-12-16): a note deals Live and its words, and no Picture: a kind deals the faces it declares
+    faces: [LIVE, WORDS],
     tools: [
       {
         name: "read_text",

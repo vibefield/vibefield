@@ -27,5 +27,7 @@ export const imageRow: ObjectContribution = {
     tools: [],
   },
   sticker: { art: "./assets/image/sticker.svg", radius: 1.6 },
+  // its card is printed on photo paper (DESIGN.md §5 "The stock book")
+  card: { stock: "photo" },
   binding: { kind: "image" },
 };

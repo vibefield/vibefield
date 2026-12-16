@@ -23,5 +23,7 @@ export const whiteboardRow: ObjectContribution = {
     tools: [],
   },
   sticker: { art: "./assets/whiteboard/sticker.svg", radius: 2.2 },
+  // its card is printed on photo paper, as the image's is (DESIGN.md §5 "The stock book")
+  card: { stock: "photo" },
   binding: { kind: "whiteboard" },
 };

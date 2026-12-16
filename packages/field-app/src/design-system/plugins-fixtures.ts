@@ -1034,7 +1034,8 @@ export const PACKS_FIXTURE_SNAPSHOT = PluginRegistrySnapshot.parse({
     record({
       id: "vibefield.browser-pane",
       title: "Browser",
-      description: "A live web page at any screen size, on your desk.",
+      description:
+        "Live web pages on your desk: browse them, sign in, and choose the device they're shown at. No account needed.",
       version: "0.1.0",
       source: "bundled",
       objects: [BROWSER_OBJECT],
@@ -1045,7 +1046,8 @@ export const PACKS_FIXTURE_SNAPSHOT = PluginRegistrySnapshot.parse({
     record({
       id: "vibefield.simulator",
       title: "iOS Simulator",
-      description: "An iPhone from Xcode on your desk.",
+      description:
+        "Run iPhones from Xcode on your desk: choose a model and an iOS version, then tap and type into them. No account needed.",
       version: "0.1.0",
       source: "bundled",
       objects: [SIMULATOR_OBJECT],
