@@ -24,12 +24,12 @@
     "vibefield.simulator:cosmic-orange:day": {
       "width": 2369,
       "height": 2779,
-      "sha256": "fe76a589be32faab2cab71fae14f6c3aef29887438be0a8cf1c16c5db74e247b"
+      "sha256": "ac01fdb59348c51ad7032dbe69d72c8fce38bc3a6131bd2fea1c5bb8366c3473"
     },
     "vibefield.simulator:cosmic-orange:night": {
       "width": 2369,
       "height": 2779,
-      "sha256": "65e9768f4c3c287be09282e8074ee17135a5ba0dfc1ec238097728aee645e759"
+      "sha256": "b7ade1bee986c4928a89bdbe87dfcf5de491cc521a90f3593e4fa1dd0ea6e767"
     },
     "vibefield.simulator:covered:day": {
       "width": 2369,
@@ -44,22 +44,22 @@
     "vibefield.simulator:default:day": {
       "width": 2369,
       "height": 2779,
-      "sha256": "13b1b45bc9c98a22ca7cf535d18075063c42166acc9b32c56f8f295b4562f852"
+      "sha256": "839455497feb3c27769199db7c42db6ed5c8f00fc261ae1c7c69c321e381b920"
     },
     "vibefield.simulator:default:night": {
       "width": 2369,
       "height": 2779,
-      "sha256": "1863e9790aedb643c38dbb516ab14d78916d0645fab091bc3dbcca36751f99c1"
+      "sha256": "c720e8812746865f67a269357a2d84a023de676186b58f1c64890997ccda59e5"
     },
     "vibefield.simulator:iphone-8:day": {
       "width": 2369,
       "height": 2779,
-      "sha256": "955ce5524127f0d3124e93b2fccc31d6cbe40f1fdf3eb62a5099ed9cc27afff2"
+      "sha256": "cdea7b327efc650b5c7b788720edc59eba7a194f18c52d9680deb5ec71e8ac03"
     },
     "vibefield.simulator:iphone-8:night": {
       "width": 2369,
       "height": 2779,
-      "sha256": "a336a993c5a84d558442a7635ca43608f0ab5cd9ebfa3d861ed92a4084ac0a5f"
+      "sha256": "f819562a4f4814e94a1337e5ca4f6dce2549598beade5225552a3276267c622d"
     },
     "vibefield.simulator:live:day": {
       "width": 2369,
