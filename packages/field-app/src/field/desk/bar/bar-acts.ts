@@ -20,7 +20,7 @@ import { pasteUnread, wordsMissed } from "./bar-words-more";
 // COMMENT (DK-D24 — the C key's wrap of the selection, which left the keymap with field-tools at DK-8): a comment pad
 // laid at the selection's edge, one undo step, the pad selected so it can be written on.
 
-/** The comment pad's type (plugins/comment-pad — named by its TYPE, as the seed names it; DK-8). */
+/** The comment pad's type (the Essential pack's, plugins/essential — named by its TYPE, as the seed names it; DK-8). */
 export const COMMENT_PAD_TYPE = "vibefield.comment-pad";
 
 /** The comment pad's gap from the selection it comments on (world units — Clean up's own gutter). */
