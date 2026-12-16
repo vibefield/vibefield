@@ -73791,6 +73791,8 @@ for `smoke:studio`.
 - **Not steady, cause not found:** in four runs, DK-11's press on desk.note took no selection once, and DROP's note was not
   where its card was let go once. Main's one run had neither, but DROP runs after HN-3, whose throw ends the copy rows and
   drops the problems they had found: main's NOTE ("a still was taken for a note's words") was hidden by it.
+  *Corrected 2026-12-16 (M640):* DROP's cause was known, and in ROADMAP §6 since 2026-11-30: the row read the desk's pick once,
+  before the desk had drawn the note. It is mended at `f2da0450f`. DK-11's is not known.
 - `smoke:chat-night` (the hand-off, about 3,150 pixels moved over a bar of 1,186, four of four) and `smoke:first-run` (the glass
   beside the browser's, the catalog's contrast) are red on main there with the same readings.
 - `smoke:studio` timed out waiting for its window to show, which a locked screen gives. It is **owed** on an unlocked one.
@@ -73892,3 +73894,16 @@ their code should also be orgnized in such way".
 - **Left.** The plugin list's own pictures wait for the registry rung (TD §9 TD-4). An unset phone's logo, about 1 MB, is
   not charged to the desk's raster budget. ICE is owed two petitions: ⏎ left to a focused button by its keymap, and
   `createStill` taking a night's light and waiting on a print's picture (the picture tool does both by hand).
+
+**The combined run of M639 and M640**, one set of landing smokes for the two, on a test Mac on 2026-12-16, its screen locked all
+through. The whole `pnpm verify` is M640's, exit 0 at `35420615b`.
+
+- At `35420615b`, 17 smokes: 13 green, `smoke:market` and `smoke:bundled` among them in the first run of their rewritten rows.
+  In `smoke:canvas` MORE, HN-3, FILTERS, KEYS, PLUGIN, PEG, PICTURES and the copy rows' stocks and faces read as they should.
+- `smoke:canvas` was red there on two rows, each ahead of the desk it read, and both are mended at `f2da0450f`: TAKE pressed a
+  pack's filter while the board still slid, and DROP asked for the note before the desk had drawn it. Run again there it is red
+  on DOWN-GONE alone, which comes and goes and was red on main the same day (ROADMAP §6).
+- `f2da0450f` changes those two smoke files and nothing else: their tests (28), the package's tsc, biome and the walls ran on
+  it, and the whole verify did not.
+- `smoke:chat-night` and `smoke:first-run` are red as on main there (M638). `smoke:studio` is **owed** on an unlocked screen.
+- `pnpm still` is M640's own, on an M1 Max. `smoke:pages` was not run (no engine there).
