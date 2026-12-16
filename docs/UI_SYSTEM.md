@@ -339,19 +339,18 @@ The catalog currently mounts these shipping views directly:
   that stands open, binding none of the window's closers and taking no focus. And the selection bar's Browser profile
   cell rides `SelectionBarPreview.tsx`'s pane fixture through the product's model. None is a copy of its markup or CSS
   (`ui-system-boundaries.test.ts` holds both).
-- the desk's selection bar (DK-11): `SelectionBarView` over fixture selections, a plate per state —
-  one object with its kind's own act (drawn by the bar's one path renderer), two ("Make a card";
-  *amended 2026-11-14, item 400: this said "Send 2 to…"*), taped ("Lift the tape"), a missing face
-  ("Clock · plugin off"), an act with no glyph and a name the set lacks, and the bar grown up, down
-  near the top, with Clean up, and scrolling where it fits neither way — its cells and rows read by
-  the product's own model (`barCells`, `menuGroups`, `menuEyebrow`); and the status line's notices —
-  a missing face's word, and its place under the tools in hand
+- the desk's selection bar (DK-11; redrawn 2026-12-16, OM-D4 … OM-D9): `SelectionBarView` over fixture selections, a plate per
+  state — the clock (its dials in a track, its seconds hand lit), the note and its pens, a print, two with Clean up, taped with its
+  lift in Duplicate's place, a missing face ("Clock · plugin off"), an act with no glyph and a name the set lacks, the browser pane;
+  and its small menu: More up, down near the top, with what the pane's track leaves out, with Custom size's fields open, scrolling
+  where it fits neither way, and a choice's — its cells and rows read by the product's own model (`barCells`, `menuGroups`,
+  `choiceGroups`); and the status line's notices — a missing face's word, and its place under the tools in hand
 - the tools in hand (DK-12): the same `SelectionBarView` in its hand's role (`HandPlate`) under the
-  head at y 64, over the four specimens' fixture hands — the notebook (‹ › · its four pens as dots in
-  the product's inks · undo, "Page 1"), the whiteboard (four markers · the eraser · undo · redo), the
-  calendar (‹ › · today · the pen, "September") and the example clock (its own five drawings, its
-  time) — the held object's stand-in in the reading fit's band (116 under the top, 100 over the
-  foot); its cells read by the product's own model (`handCells`)
+  head at y 64, over the specimens' fixture hands — the notebook (‹ › · its four pens as dots in
+  the product's inks · undo, "Page 1"), the whiteboard (four markers · the eraser · its tips · wipe · undo · redo), the
+  calendar (‹ › · today · the pen, "September"), the example clock (its dials, its two switches, its
+  time) and the browser pane (its devices, and the hand's own More) — the held object's stand-in in the reading fit's band (116 under
+  the top, 100 over the foot); its cells read by the product's own model (`handCells`, `handMenu`)
 - the pegboard's chrome (DK-13; redrawn at BD-2…BD-6, 2026-12-05): `PegboardView` over a fixture
   tray — a plain board in the wood's colour standing in where the desk draws its own drawer behind
   the line, edge to edge — a plate per state: out (All, the field at rest), a category chosen, the

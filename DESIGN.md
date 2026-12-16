@@ -1462,10 +1462,10 @@ second; the zoom's menu and the palette are the third and fourth (the head, §8;
 the frame: the line's menus grow upward from the line, 8 above it; the head's grow downward from the
 head — the zoom's 4 under it, the palette 16 — and end 8 above the line; the corner's, the Me menu,
 grows upward from your face's column and stands 8 above the line with the face beneath it (FR-4,
-2026-10-03 — it grew around the face until then, over the line's left end). **The desk's grown bar**
-(§8, the bar grown) is the fifth, with two exceptions (R20, 2026-10-03): its corners are 20, the
-bar's own, and it is placed from its own row — the bar's row stays where the bar stood and the rows
-grow away from it — rather than grown from a control in the frame.
+2026-10-03 — it grew around the face until then, over the line's left end). **The desk's small menu**
+(§8 "More, and a choice's menu") is the fifth, with one exception: its corners are 16, its rows' 11 and its 5 of padding,
+because it is a few rows and not a page of them. It hangs 8 from the selection bar, on the button that opened it.
+*(Amended 2026-12-16, OM-D6: this was the desk's grown bar, the bar itself grown into its menu with corners 20, R20.)*
 
 **The liquid glass is withdrawn** (track LG; LG-3, 2026-12-10). From LG-1 (2026-12-03) the frame's four floating
 pieces, the line, the package circle, the closed name pill and the Peek's circle, wore a liquid glass: a lens made in
@@ -6420,39 +6420,61 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     the line's glass (§5) with its hairline and the island shadow; cells **32** × 32, corners 16,
     their glyphs **16** in secondary ink (primary under the pointer); the rule 1 × 18 in the strong
     hairline, 5 clear each side.
-  - **Order** — **Make a card** · rule · the kind's acts · Duplicate (`duplicate`) · Tape it down
-    (`tape`) · More (`ellipsis`) · rule · Delete (`trash`). *Make a card* is the bar's one word
-    (CS-D11 A and CS-D12 E, ruled by James 2026-11-09; it was Copy, `clipboard`, HN-D3, and before
-    that Send to…, `agents`): the paper card (§13) and "Make a card" at 13/500 in
-    primary ink, resting on the ready fill (the foreground at 8%), a 32-tall pill padded 0 12 0 10,
-    gap 7; with several selected it still says Make a card — the card it deals names how many.
-    **The kind's acts** are those every selected object's type declares (the anchor's `menu`, ICE
-    K8a), each a 32 cell wearing its glyph by §13's table (R2) — a `{ path, fill? }` drawing
-    through the bar's one path renderer, a name the set lacks as `missing`, said once — and an act
-    with no glyph as its label alone, a text cell (R3); its label is its tooltip and accessible
-    name; the host prints what the kind declares and adds nothing. **Taped** (the anchor's
-    `locked`: every selected object taped): no Duplicate, and the tape act becomes **Lift the
-    tape**, wearing `lift` — an ACTION whose name changes, never a toggle and never `aria-pressed`
-    (R10).
-  - **What an act says now** *(added 2026-11-25, track OM; ICE I61)* — a kind may say, with the anchor, what one of
-    its acts is at this moment (the slot's `enabled`, `label`, `glyph` and `swatch`), and the bar prints it and adds
-    nothing: **disabled**, faint by ink, `aria-disabled` and inert (`ops.runMenuAction` refuses it, its key too);
-    **another label and drawing** — the browser pane's **Mute** becomes **Unmute**, its speaker struck through: an
-    ACTION whose name changes, never a toggle and never `aria-pressed` (R10), as Lift the tape is; or **a swatch** in
-    place of its glyph, the tools in hand's dot (12, with its 1px inner ring) in a 32 cell.
-  - **An act that is a choice** *(added 2026-11-25, track OM; ICE I62)* — a kind's act may offer one of several now
-    (the slot's `choices`): the browser pane's device. On the bar it is a **choice pill**: its glyph at 16 in secondary
-    ink, the current choice's label at 13/500 in primary ink, and `chevron` 12 turned down in tertiary ink — 32 tall,
-    padded 0 8 0 9, gaps 6 and 4, corners 16, with a cell's states, and the inverted solid while its list is open, as
-    More is. Selected objects on different choices say **Mixed**, in secondary ink. Its tooltip and its accessible
-    name say the act and the choice: "Device: Laptop". Pressed, the bar grows into **the choice's list** ("The bar
-    grown", below), and a choice taken runs the act with it (`ops.runMenuAction(id, choice)`), one undo step.
-    *Added 2026-11-25 (track OM, OM-2):* a choice whose every choice carries a **swatch** is a **swatch pill**: the
-    current choice's dot (12, its 1px inner ring) and `chevron` 12 turned down, no words — 32 tall, padded 0 7 0 10,
-    gap 5, corners 16, with a cell's states. Its tooltip and accessible name say the act and the choice ("Finish:
-    Cosmic Orange"); objects on different choices show an empty ring in secondary ink and say "Finish: Mixed". While
-    its list is open, on the inverted solid, the dot's ring is that solid's own ink at 40%, so a dark finish by day and
-    a light one by night keep their edge.
+  - **Order** *(redrawn 2026-12-16: OM-D4 … OM-D9, all six ruled by James on the page *One menu for every object*)* — three
+    sorts of act, a rule between each: **Make a card** · rule · **the object's own** · rule · **every object's**, Duplicate
+    (`duplicate`) and More (`ellipsis`) · rule · Delete (`trash`). The law is one sentence: *an object's own acts come first,
+    nothing is said twice, and the bar never swells.*
+    - *Make a card* is the bar's one word (CS-D11 A and CS-D12 E, ruled by James 2026-11-09, kept by OM-D9; it was Copy,
+      `clipboard`, HN-D3, and before that Send to…, `agents`): the paper card (§13) and "Make a card" at 13/500 in
+      primary ink, resting on the ready fill (the foreground at 8%), a 32-tall pill padded 0 12 0 10,
+      gap 7; with several selected it still says Make a card — the card it deals names how many.
+    - **The object's own**: **Open** (`open`, ↩) first, when exactly one object is selected and it opens: into the hand, or,
+      for the mini mat, by going inside it, as ⏎ does. Then **Download…** (`download`) for a print whose picture this desk
+      holds (item 578, "More, and a choice's menu"), then its kind's acts in their declared order: those every selected
+      object's type declares (the anchor's `menu`, ICE K8a), each wearing its glyph by §13's table (R2) — a `{ path, fill? }`
+      drawing through the bar's one path renderer, a name the set lacks as `missing`, said once — and an act with no glyph
+      as its label alone, a text cell (R3); its label is its tooltip and accessible name; the host prints what the kind
+      declares and adds nothing. Over two objects or more **Clean up** (`tidy`, DK-D29) leads in Open's place. With nothing
+      of its own, the middle and its rule go.
+    - **Taped** (the anchor's `locked`: every selected object taped): **Lift the tape** (`lift`, ⇧⌘L) stands where Duplicate
+      stood, so no button moves as a thing is taped. Tape it down is More's.
+    *Superseded 2026-12-16:* the kind's acts ran into Duplicate and Tape it down with nothing between them, Open and
+    Download… stood in More, and taping took Duplicate away and shifted the rest. What this section said is in git.
+  - **What an act says now** *(added 2026-11-25, track OM; ICE I61; its switches 2026-12-16, OM-D7)* — a kind may say, with the
+    anchor, what one of its acts is at this moment, and the bar prints it and adds nothing: **disabled**, faint by ink,
+    `aria-disabled` and inert (`ops.runMenuAction` refuses it, its key too), as Undo is with nothing to undo; **another
+    drawing**; **a swatch** in place of its glyph, a 13 dot with its 1px inner ring in a 32 cell; or **on or off**: the act is
+    a **SWITCH** (the slot's `pressed`), **lit while it is on** — the inverted solid, `aria-pressed` — **and its name never
+    changes**. One look everywhere: the browser pane's Mute, the clock's Seconds hand, a word's Strike.
+    *Superseded 2026-12-16 (OM-D7):* Mute became Unmute, its name changing and never a toggle (R10). Lift the tape is no switch:
+    it is another act, in another act's place.
+  - **An act that is a choice** *(OM-D6, 2026-12-16; ICE I62, I67, I68)* — a kind's act may offer one of several now (the slot's
+    `choices`). **Its first group, up to four settings that can be drawn, stands on the bar in a TRACK**, one press each: the
+    pane's four devices, the phone's finishes, the clock's dials, the note's pens, the mini mat's vinyls. What other groups
+    the act has are rows in More (the pane's Turn to landscape and Custom size…). **Where the first group is longer than
+    four, or is names alone** (a person's browser profiles, the five highlighters and None), the act is a button that opens
+    the small menu of all its choices.
+    - **The track**: 32 tall in the ready fill, corners 16, 2 of padding, 2 clear of its neighbours; each setting a 28 round,
+      the one the object is on **raised** — the solid with its hairline and a `0 1px 3px` black/16 shadow by day, the
+      foreground at 20% by night — its drawing in primary ink and the rest in tertiary. Which is on is told by the round, never
+      by the ink alone. Objects on different settings raise none. It is a `radiogroup` named for the act, each setting a `radio`
+      named for itself; its tooltip is the setting's name and its hint ("iPhone 17 Pro  402 × 874").
+    - **What a setting is drawn by**: the kind's own paint, its `swatch` — a **dot** 13, a highlighter's **stripe** 14 × 6, a
+      vinyl's **sheet** 19 × 13, read off the act's glyph and never its id, each with a 1px inner ring (black/14; white/20 by
+      night) and by day a half-pixel line round it, so a white finish reads on the glass; several colours at once (a wheel of
+      inks, a clock's face) at 18; none, the shape hollow — or its own **drawing** at 16 (the devices, a map's shapes).
+    - **The button**: the choice it is on as it is drawn, or the act's glyph at 16 and the choice's name at 13/500 in primary
+      ink **cut at 112 with …**; then `chevron` 12 turned down in tertiary ink — 32 tall, padded 0 7 0 9, corners 16, with a
+      cell's states, and the inverted solid while its menu is open, as More is. Objects on different choices say **Mixed**, in
+      secondary ink, or show the paint hollow. Its tooltip and accessible name say the act and the choice: "Browser profile: Work".
+    - **The object is the picture.** Point at a setting and the object on the desk shows it; leave, and it is itself again;
+      press, and it is kept, one undo step. The pointer rests **120ms** before the first is tried, so crossing the bar on the
+      way elsewhere changes nothing; while one is on, the next is shown at once. The keyboard's focus on a setting tries it
+      too, and a touch tries none. Nothing is written and no peer sees it (ICE's `handle.tryOn`). **A setting that would cut the
+      object to another size is outlined** about its centre at the desk's scale — 1.5px in `--vf-select`, its fill at 10%,
+      corners 6 — since a page is not laid out again to be looked at.
+    *Superseded 2026-12-16 (OM-D6):* a choice was a pill, its glyph, the current choice's label and a chevron (a swatch pill, a
+    dot and a chevron), from which the bar grew into the choice's list (track OM, 2026-11-25).
   - **States** — hover the ready fill (8%) · press the foreground at 14% and scale 0.95 · Make a card,
     which rests on the ready fill, steps to 14% under the pointer and 0.97 pressed (R25) · More,
     its menu open, shown on — the inverted solid · Delete arms only while hovered:
@@ -6470,78 +6492,57 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     Reduced motion (M6) halves every duration, fades only (R8). *Amended 2026-11-25 (ink-bar A):* while a note is
     written the bar is away only until words on it are selected; then it comes to the words ("The words bar", below).
   - **A missing face** selected (below): the bar names the type where the kind's acts would stand.
-- **The bar grown — More, and right-click** (Chrome on the Mat §3.2; MC-D6 ruled through One Frame's
-  lock; FC-D14 solid; R1, R4, R5, R6, R20, R23, R26; DK-D29, DK-D24; DK-11): **More grows the bar
-  into its menu** — ONE element (M1), on the island curve over 600ms, the Me menu's grow — upward,
-  or downward when its top would cross 94, the bar's own row then heading it (R6); when it fits
-  neither way the list scrolls inside it, clamped between the safe top (94) and 8 above the line
-  (700 at 780 — the foot every menu keeps, §5), never over the line (R6). *Corrected 2026-10-05
-  (DK-11, measured):* this said "between 94 and 660", but 660 is the bar's own lowest TOP, its
-  foot 8 above the line; a menu grown down from a bar at y 350 ends at 699 — whole, 8 above the
-  line — where a 660 clamp would have made a list that fits scroll.
-  **The bar's row never moves** (M2): More stays under the pointer, shown on. The menu is **solid**
-  (§5's menus, with the grown bar's two exceptions — R20: corners 20, the bar's own, and placed from
-  its own row), at least **244** wide (the bar's width when wider), centred on the bar and kept 16
-  from the sides (42 until HN-8, as the bar); its list padded 6 6 2 (2 6 6 grown down), and a hairline in the strong hairline,
-  12 in from each side, between the list and the bar's own row. **Rows** 34 tall, corners 12, padded
-  0 10, 13/500 in primary ink, the nearest hot in the ready fill; **keys at the row's end**, 11/500
-  in tertiary ink; between groups a hairline in the strong hairline, 10 in, 4 above and below; grown
-  upward the list reads bottom-up, nearest first. **The order, nearest first:** the kind's acts
-  (`ops.runMenuAction`; no keys, R1) · **Open** (↩) — only when exactly one object is selected and
-  its type opens (`engine.catalog.widget(type).openable`), running `ops.open`; a container (the mini
-  mat) has no row, ⏎ enters it (R4) · Make a card (⌘C) | Duplicate (⌘D; not while taped) · Bring to front ·
-  Send to back (`ops.reorder`) · **Clean up** (two or more selected: `ops.arrange` tidies them into
-  reading-order rows, one undo step — DK-D29) | Tape it down, or Lift the tape (⇧⌘L, R23) | Delete
-  (⌫, armed red under the pointer). Make a card's ⌘C is the frame's, not the engine's — ICE has no copy op
-  (HN-D3); Bring to front, Send to back and Clean up print no key — DK-D24 binds none.
-  **The eyebrow** names what it acts on,
-  at the far end, in the mat's print: mono 10, capitals, 0.08em, tertiary, padded 8 10 5 — NOTE · 2
-  OBJECTS · CLOCK, the host's read of the types' names (the doors, above), and a missing face's type
-  with its word: NOTE · PLUGIN OFF. Rows fade and rise 4px nearest first, 160ms + 26ms a row (cap
-  400ms), and fold back the same way (M4); ↑ ↓ walk, Return takes. **It closes** on Esc, a click
-  elsewhere, a gesture and a change of selection (R5, ICE's rule), and it is one of the frame's open
-  surfaces (§10) — its Esc is taken before the desk's Esc ladder (R5). **Right-click** grows this
-  same bar into this same menu — never a separate popover (MC-D6) — through a VibeField
-  `contextmenu` listener. Selecting the object under the pointer first needs the desk's pick, which
-  the handle does not offer (core's `FramePickSource.hit` tests one object it is given; the stack's
-  `framePick` is internal): it is ICE ask **I27**, `handle.pick({ x, y })` → the object at a screen
-  point or null (R26). **Until I27 lands, right-click acts on the current selection only** — it
-  grows the menu of what is already selected and selects nothing (R26); with I27 it selects the
-  object under the pointer first. **The comment command** (DK-D24: the C key's wrap of the
-  selection, which leaves the keymap) becomes a row here when DK-8's comment kind exists. The bare
-  mat's own menu (Paste here, New note here) is not built (a Marks on the Mat item).
-  *Added 2026-11-19 (item 578; James, 2026-11-19):* **Download…** follows **Open** in the near group, only
-  when exactly one print is selected and this desk holds its picture. It opens the system's save panel at the folder
-  it last saved to in this run, else Downloads, named "Picture" and the day it is saved, and saves the picture as the
-  desk holds it, never re-encoded. The status line says **"Saved to ‹folder›"**, or **"Couldn't save this
-  picture. Try again, or choose another place."**, with the reason in the log; a cancelled panel says nothing. It has
-  no key and no place in the tools in hand until §13 has a glyph for it.
-  *Added 2026-11-25 (track OM; ICE I62):* **A choice's list** grows from its pill as the menu grows from More — the
-  same element, material, place, motion, keys and closing — and More, open, gives way to it, as it gives way to More.
-  Its **eyebrow** is the act's name (DEVICE). Its **rows** are the kind's choices, nearest first in the kind's order,
-  and where the kind's group changes a hairline stands, as between More's groups. The current one wears `check` 14 at
-  the row's start in primary ink, and every row keeps that 22 so the labels align (`menuitemradio`, `aria-checked`).
-  A choice's **hint** stands at the row's end in the key's place, 11/500 `tabular-nums` in tertiary ink
-  ("1280 × 800"), and a **swatch** is a 12 dot before its label. In More the act is one row, its name with its current
-  choice in the key's place; taking it shows the choice's list in More's place.
-  **A choice that asks for values** (the kind's fields: the browser pane's Custom) reads with an ellipsis in the list,
-  "Custom…" — the host's, as the voice asks of a command that asks before it acts; its pill says "Custom". Taken, **its
-  fields open under its row**, 32 in so they stand under the labels, and the list grows to hold them, on the grow's
-  curve; the first field takes the focus with its value selected. Each field's label is
-  11/500 in secondary ink over the field; the field is 32 tall on the ready fill, corners 10, padded 0 10, 13/500 in
-  primary ink. Numbers are 72 wide in `tabular-nums`, side by side, with a × in tertiary ink between a width and a
-  height; a text is the list's width less its padding, its placeholder in tertiary ink. **Use**, at their end, is
-  VibeField's primary at 32, Done's look. Return in a field takes them; Esc in a field puts its value back, and Esc
-  again folds the list (R5). A value outside its field's bounds or off its step, or a text too long, marks its field
-  with a 1.5px ring in `--vf-ink-danger` and says why under the fields in secondary ink — "Width is 320 to 8192" —
-  and Use waits, faint by ink, until every value fits. The fields open with the first selected object's values.
-  *Added 2026-11-26 (track OM, OM-1's mend):* **A change of selection closes it at once**, More's menu and a choice's
-  list alike. The bar stands over the next object as the bar: nothing of the list is carried there, and nothing folds
-  there. The fold (M4) is for a close where the bar stays: Esc, a choice taken, a gesture, a click that selects nothing
-  new. *Amended 2026-11-26 (track OM, OM-1's second mend; it said a press on another object "starts the fold where the
-  list stands"):* a press that the desk's pick lands on another object **closes it at once** too, since that press is a
-  change of selection. A press on the bare mat or on the selection itself folds it where it stands. A fold fades the
-  list that stood open, its rows and eyebrow, and the pill's words fade with its fill.
+- **More, and a choice's menu** (OM-D5 and OM-D6, ruled by James 2026-12-16; FC-D14 solid; R4, R5, R7, R26; DK-D29, DK-D24):
+  **the bar never grows. What More opens, and what a choice's button opens, is a small menu of its own**, hung from the button
+  that opened it.
+  - **Place** — **8** from the bar, centred on its button, kept 16 from the sides, on the side of the bar **away from the
+    object**: above a bar that stands over its object, below one flipped under it, and down from the tools in hand. Where it
+    does not fit there it takes the other side, over the object; where it fits neither, the roomier, and scrolls. Never over
+    the safe top (94), nor lower than 8 above the line (700 at 780). The bar holds still under it.
+  - **Size and material** — solid (§5's menus), the strong hairline and the island shadow, corners **16**, 5 of padding, **as
+    wide as its longest row** and never under 132 or over 320. **Rows** 30 tall, corners 11, padded 0 10 0 7, 13/500 in primary
+    ink: the drawing in a 20 column in secondary ink, 8, the name, then at the row's end its key, 11/500 in tertiary ink. The
+    one under the pointer or the keys stands in the ready fill; opened with the pointer none does, opened with the keys the
+    first. Between groups a hairline in the strong hairline, 8 in, 3 above and 4 below. **It is read from the top**, whichever
+    way it opened, and it wears no title: it hangs from the button that names it, and its accessible name is the object's
+    ("Note"), or the act's.
+  - **More holds only what the bar does not show** (OM-D5): what the object's tracks leave out (Turn to landscape, Custom
+    size…), a rule, then **Comment** (`message`; a comment pad laid at the selection's edge, DK-D24's wrap — never offered over
+    comment pads alone, each being one already) · **Bring to front** (`front`) · **Send to back** (`behind`; both
+    `ops.reorder`) · **Tape it down** (`tape`, ⇧⌘L; gone while taped). The same four acts on every object, in the same order.
+    What it gives up: a person who right-clicks looking for the word Delete finds the drawing of it, on the bar.
+  - **A choice's menu** lists all its choices in the kind's order, a hairline where the kind's group changes: each its paint or
+    its drawing, its name, its **hint** right after it in tertiary ink with tabular figures, and `check` 13 at the row's end on the
+    one it is on (`menuitemradio`, `aria-checked`). Pointed at, a row tries its choice on as a track's setting does.
+  - **A choice that asks for values** (the kind's fields: the pane's Custom size, a new browser profile) reads with an ellipsis,
+    the host's — once, whether or not the kind wrote its own. Taken, **its fields open under its row**, 208 wide; the first takes
+    the focus with its value selected. Each field's label is 11/500 in secondary ink over the field; the field is 32 tall on the
+    ready fill, corners 10, padded 0 10, 13/500 in primary ink. Numbers are 72 wide in `tabular-nums`, side by side, with a × in
+    tertiary ink between a width and a height; a text is the menu's width less its padding, its placeholder in tertiary ink. At
+    their end its button, VibeField's primary at 32, Done's look: the kind's own word (**Create**, ICE I67), else **Use**. Return
+    in a field takes them; Esc in a field puts its value back, and Esc again folds the menu. A value outside its field's bounds or
+    off its step, or a text too long, marks its field with a 1.5px ring in `--vf-ink-danger` and says why under the fields in
+    secondary ink — "Width is 320 to 8192" — and the button waits, faint by ink, until every value fits. The fields open with the
+    first selected object's values.
+  - **Motion** — it comes from its button in **220ms** on the island curve, from 0.94 and clear, and goes in 120ms where it
+    stands. Reduced motion (M6) halves both and fades only.
+  - **Keys, and closing** — ↓ or Return on its button opens it with the first row in hand; ↑ ↓ walk round its ends, Return takes.
+    It closes on Esc, a click elsewhere, a row taken, a gesture and a change of selection (R5, ICE's rule), and it is one of the
+    frame's open surfaces (§10) — its Esc is taken before the desk's Esc ladder (R5). **A change of selection closes it at once**:
+    nothing of it is carried to the next object, nor fades there; a press the desk's pick lands on another object is that change
+    already. Where the bar stays it fades as it stood.
+  - **Right-click** opens the same More from the same bar (MC-D6), through a VibeField `contextmenu` listener: the object under
+    the pointer is selected first, by the desk's own pick (ICE I27, `handle.pick({ x, y })`). The bare mat's own menu (Paste here,
+    New note here) is not built (a Marks on the Mat item).
+  - **Download…** (item 578; James, 2026-11-19; on the bar and in the tools in hand since OM-D5): only when exactly one print is
+    selected and this desk holds its picture. It opens the system's save panel at the folder
+    it last saved to in this run, else Downloads, named "Picture" and the day it is saved, and saves the picture as the
+    desk holds it, never re-encoded. The status line says **"Saved to ‹folder›"**, or **"Couldn't save this
+    picture. Try again, or choose another place."**, with the reason in the log; a cancelled panel says nothing.
+  *Superseded 2026-12-16:* More grew the bar itself into its menu, upward, one element (MC-D6's letter; DK-11), at least as wide as
+  the bar, its rows nearest first so it was read from the bottom, every act the bar showed listed again under an eyebrow; a choice's
+  list grew from its pill the same way (track OM, 2026-11-25). The first redrawing, one row of icon tiles grown under the bar, was
+  refused the day it was drawn: it swelled over the thing being changed. What this section said is in git.
 - **The words bar** (Editing the Ink, ink-bar A, ruled by James 2026-11-25; ICE I60): while a sheet is being written
   and words on it are selected (a range in the one editor, not a caret), **the selection bar comes to the words**. It is
   the same element (M1) with the words' row in place of the objects'; the brackets stay on the sheet.
@@ -6564,28 +6565,22 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     is at work on, the words bar and the caret's keep the objects' bar's clearance for that sheet, their foot standing
     off its brackets by the same figure as the objects' bar over it, above the sheet and flipped below it alike, because
     B places the bar where the objects' bar sits.)*
-    **The menus** grow from the bar as over objects ("The bar grown"): UPWARD from its row, away from a sheet it stands
-    above; DOWNWARD only when the list does not fit above it (a sheet near the top), the row heading it, and then it lies
-    over the sheet's top as the objects' menu lies over its object. A bar flipped BELOW the sheet grows its menu DOWNWARD
-    first, away from the sheet, and upward only when the list does not fit below. At a bare caret the bar that holds Paste ·
-    Select all stands by the same rule: at the sheet's edge, centred over the caret.
+    **The menus** open from the bar as over objects ("More, and a choice's menu"): away from the sheet, above a bar that stands
+    above it and below one flipped under it, and on the other side only where they do not fit. At a bare caret the bar that
+    holds Paste · Select all stands by the same rule: at the sheet's edge, centred over the caret.
   - **Size and material** — the selection bar's own: 40 tall, padding 4, gap 2, corners 20, the line's glass; cells 32.
-  - **Order** — **Pen** (a 44 × 32 cell: the words' pen as a 10 dot in its ink, then a ▾ 8 in secondary ink) ·
-    **Highlight** (44 × 32: the words' highlighter as a 14 × 6 stripe, hollow when there is none, then ▾) · rule ·
-    **Strike** (`strike`) · **Underline** (`underline`) · rule · **Clear** (`clear-marks`) · **More** (`ellipsis`). §13
-    gains the three new glyphs. *(Amended 2026-11-25, IK at the build: this said "the three new glyphs and `back`", and
-    Back below wore `back`; Back wears the `chevron` turned 180, the set's one drawing for going back, §13.)*
-  - **The rows** — Pen swaps the bar's row for the pens' (a row in the bar's place, never a menu): **Back** (`chevron`
-    turned 180) · Felt · Ball · Fountain · Red, each a 32 cell holding a 12 dot of the pen's ink, the words' pen shown on
-    when every selected letter shares it. Choosing the sheet's own pen takes the letters' pen mark away (nothing is stored).
-    Highlight swaps in Back · Yellow · Green · Pink · Blue · Orange · None. A choice applies at once and the row stays, so a second
-    choice replaces the first; Back or Esc returns to the main row. The swap is a cross-fade, 120ms.
-  - **More** grows the bar into its menu as over objects ("The bar grown", below): Cut (⌘X) · Copy (⌘C) · Paste (⌘V) |
-    Select all (⌘A). **Right-click** on a written sheet grows the same menu at the words; at a caret alone it holds
+  - **Order** — the objects' own rules (OM-D6, OM-D7, 2026-12-16): **the desk's four pens in a track** (Felt · Ball · Fountain ·
+    Red, each a dot of its ink, the one every selected letter shares raised) · **Highlight**, a button (`highlighter`'s stripe in
+    the words' highlighter, hollow when there is none, then the chevron) whose menu lists Yellow · Green · Pink · Blue · Orange ·
+    None · rule · **Strike** (`strike`) · **Underline** (`underline`), switches · **Clear** (`clear-marks`) · rule · **More**
+    (`ellipsis`). Choosing the sheet's own pen takes the letters' pen mark away (nothing is stored). A pen applies at once and the
+    bar stays, so a second press replaces the first.
+    *(Superseded 2026-12-16: Pen and Highlight each swapped the bar's whole row for their choices, with a Back to return by.)*
+  - **More** opens its menu as over objects ("More, and a choice's menu", above): Cut (⌘X) · Copy (⌘C) · Paste (⌘V) |
+    Select all (⌘A). **Right-click** on a written sheet opens the same menu at the words; at a caret alone it holds
     Paste · Select all, at the caret.
     *(Amended 2026-11-25, IK at the build (V5b):* the rows run the desk's one editor's own items (ICE I60's
-    `DeskEditor.command`), inside the press, the field keeping its focus and its range; the menu's eyebrow says
-    **WORDS**. **Paste where the page cannot read the clipboard** — the desktop app, whose shell grants no Chromium
+    `DeskEditor.command`), inside the press, the field keeping its focus and its range. **Paste where the page cannot read the clipboard** — the desktop app, whose shell grants no Chromium
     permission (ESP §7.4) — **waits**: drawn, never taken, its tooltip "Paste — the bar can't read the clipboard here;
     ⌘V pastes" (the field's ⌘V pastes). The editor would lay there the last words copied or cut on this desk, whatever
     the clipboard holds since, and a paste of stale words is worse than none; Paste runs where the page reads the
@@ -6606,20 +6601,18 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     after the words bar's own 200 ms, as it does after a press.)*
     *(Corrected 2026-11-25, IK at V7: the caret's bar no longer stands "over the caret's box". It stands at the sheet's
     edge, centred over the caret, by the words bar's Place above, so neither it nor its rows lie over the writing below.)*
-    *(Added 2026-11-26, IK, on the object menus' change of selection ("The bar grown"): when the bar turns between the
-    words and the objects, the list open closes **at once**, as at a change of selection, over the same sheet too, so the
-    words' menu is never drawn over the objects' row, nor the objects' menu or a choice's list over the words'. Esc, a
-    row taken and a press where the bar stays still fold it.)*
+    *(Added 2026-11-26, IK, on the object menus' change of selection ("More, and a choice's menu"): when the bar turns between
+    the words and the objects, the menu open closes **at once**, as at a change of selection, over the same sheet too, so the
+    words' menu is never drawn over the objects' row, nor theirs over the words'. Esc, a
+    row taken and a press where the bar stays still fade it.)*
   - **Keys** — while a sheet is written the keys are the platform field's, so ⌘C copies the selected words, ⌘X cuts,
     ⌘V pastes and ⌘A selects the sheet's words; Make a card's ⌘C stands down there, as it does today, and is the
     bar's again while objects are selected. ⇧⌘X strikes, ⌘U underlines, ⇧⌘H highlights with the last highlighter
     (yellow at first). Tooltips: "Strike  ⇧⌘X", "Underline  ⌘U", "Highlight  ⇧⌘H", "Cut  ⌘X", "Copy  ⌘C".
   - **States** — the bar's (hover the ready fill, press 14% and 0.95, on the inverted solid, focus the 2px `--vf-select`
-    ring). Strike and Underline are TOGGLES, the words bar's only ones: shown on (`aria-pressed`) when every selected
-    letter carries the mark, and pressed again they take it away. *(Amended 2026-11-25, IK at the build: a SWATCH shown
-    on — the words' pen in the pens' row, their highlighter in the highlighters' — wears the ring the pen in hand wears
-    ("Tools in hand", below), 1.5 in the foreground 2 off it, never the inverted solid, where the felt and the ball inks
-    sink into the day's ink and the highlighters into the night's.)*
+    ring). Strike and Underline are switches: lit (`aria-pressed`) when every selected
+    letter carries the mark, and pressed again they take it away. *(Amended 2026-12-16, OM-D6: the words' pen is raised in its
+    track like any setting; it wore the ring the pen in hand wears.)*
   - **The wash** — the selected words lie under a wash of the pencil (ICE's `MARKS.inks.pencil`, the brackets' own
     ink, `--vf-tutor`'s value) at 28%, square to each line and under the ink. It is a tint, never a glow, so §2.5's
     "nothing else in VibeField glows blue" holds.
@@ -6645,20 +6638,22 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   the window — the field, then what you hold; object chrome, not the head's (FR-1). The held
   object's **reading fit keeps 116** above it (the bar's foot, 104, + 12) **and 100** below (the
   line's 88 + 12): I20's `deskLayer({ hold: { top: 116, band: 100, travelMs: 560 } })` — ICE's own
-  56 / 72 are its demo's. **Order:** Make a card · rule · the kind's tools · the readout · rule · Done.
+  56 / 72 are its demo's. **Order:** Make a card · rule · the kind's tools · rule · the readout · rule · Done — a rule between two
+  things, never beside another rule: a print, which declares no tools, says Make a card · rule · Download… · rule · Done.
   **The tools** are the anchor's slots (`HeldAnchor.tools`; each `HeldSlot` an `id`, a `label`, a
   `kind`, a `hint`, a `glyph`, a `swatch`), **in their declared order, never regrouped** (R13), a 6
-  gap where the run changes between pages, inks and tools; each runs through `ops.useHeldTool(id)`.
+  gap where the run changes between pages, inks, tools and the history (undo, redo); each runs through `ops.useHeldTool(id)`.
   A **mode with a swatch** (`kind: "mode"` and a `swatch` — ICE's pens) is a **dot** (R13, MC-4):
   12px in the slot's own ink with a 1px inner ring (black/14; white/20 by night) so a black ink
   reads on the night glass, in a 28 × 32 cell; the one in hand wears a 1.5px foreground ring 2px
   off the dot — the ring the notch's pin wore (§8 "Edge trays", retired at HN-8); a dot grows 1.18× under the pointer (160ms, pop). A **mode
   without one** (the eraser) is a 32 cell, the inverted solid while it is the
   one in hand (`aria-pressed`); an **action** (`kind: "action"` — undo) is a 32
-  cell; a slot with no `kind` waits, faint by ink. *Added 2026-11-25 (track OM; ICE I62):* **an action that is a
-  choice** is the selection bar's choice pill among the tools, and its list grows from it as it does over a selection
-  — downward here, the bar's own row heading it (R6) — each choice taken through `ops.useHeldTool(id, choice)`. Glyphs
-  by §13's table (R2). **The readout**
+  cell, and a **switch** where its kind says it is on or off (ICE I67: the clock's Seconds hand), lit while it is on; a slot with
+  no `kind` waits, faint by ink, as does one with nothing to do now (Undo with nothing to undo). **An action that is a choice**
+  (ICE I62) is the selection bar's own, a track or a button that opens its menu, downward here, each choice taken through
+  `ops.useHeldTool(id, choice)`; what its track leaves out (a pane's Turn and Custom size…) waits in a **More** of the hand's own
+  after the tools, drawn only when something does (OM-D6, 2026-12-16). Glyphs by §13's table (R2). **The readout**
   (MC-D9, I22's `HeldAnchor.readout` — a clock's time) is ONE slot after the tools, before
   Done, since the string carries no position (R13): 12/500 `tabular-nums` in secondary ink, at
   least 44 wide, padded 0 4; a kind that says none shows none. **Done** is VibeField's primary at
@@ -6666,9 +6661,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   /40 by night); 0.9 opacity under the pointer and 0.96 pressed (R13); it runs `ops.putDown()`.
   Tooltips say the slot's `label` and its `hint` the frame's way — "Eraser  E",
   "Put it down  Esc". **The specimens:** VibeField uses four of ICE's built-ins (the note, the print,
-  the whiteboard and the mini mat). One opens — the whiteboard black, blue, red, green · eraser · undo · redo — and the example plugin's clock
-  (`@ice-examples/desk-clock`) holds seconds · the 24-hour ring · an hour back · an hour ahead · the
-  next dial, its own five drawings (§13), reading its time.
+  the whiteboard and the mini mat). One opens — the whiteboard black, blue, red, green · eraser · its three tips in a track, each
+  drawn as it lays a line · wipe · undo · redo — and the example plugin's clock (`examples/plugins/desk-clock`) holds its three dials in
+  a track · seconds and the 24-hour ring, switches · an hour back · an hour ahead, its own drawings (§13), reading its time.
+  *(Amended 2026-12-16: the tip and the wipe stood only on the keys T and ⌘⌫; the clock turned to its next dial.)*
   **Canvas gestures (2026-11-02):** click-drag on empty canvas draws a selection marquee; Shift-drag
   adds to the selection. Trackpad scrolling pans, pinch zooms at the pointer, and Space-drag or a middle-button
   drag pans explicitly. Dragging a selected object or the empty space inside a multi-selection moves
@@ -6688,8 +6684,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   ⏎ or the menu's Open picks it up into the hand (the tools in hand, above), on the same travel and the same hold. In
   hand it is the picture alone, edge to edge, in the held object's reading fit (116 above, 100 below), and it opens
   never past its own pixels at the window's density: a small picture opens at its own size, centred. ⌘-wheel or a
-  pinch still brings it closer, as for every held object. The tools in hand read Make a card · Done, for a print
-  declares no tools; Done, Esc or a click on the dimmed desk puts it down, as for every held object.
+  pinch still brings it closer, as for every held object. The tools in hand read Make a card · Download… · Done, for a print
+  declares no tools of its own *(Download… since 2026-12-16)*; Done, Esc or a click on the dimmed desk puts it down, as for every held object.
 
   **Calendar retired (2026-11-02):** its implementation stays in ICE, but VibeField does not mount its
   renderer, drivers or input. It is absent from the tray and new-board seeds; saved calendar rows,
@@ -7085,7 +7081,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   why, in one of five words (R12, R24): **"plugin off"** (its plugin disabled) · **"plugin gone"**
   (uninstalled) · **"can't draw here"** (never registered) · **"reload to draw it"** (registered after
   the mount, I25) · **"can't draw"** (its kind faulted) — "Note · plugin off" — 13/500 in secondary
-  ink, a label and not a control; the grown menu's eyebrow says the same in capitals, and the
+  ink, a label and not a control; the
   card it makes carries the type's name. It is said once, in the status line (R12, above), never painted onto the
   object as an alarm. *Amended 2026-11-11 (item 282, IS-282-7 A): the third and fourth words were "no kind"
   and "remount to draw it".*
@@ -7345,9 +7341,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   wide, once per claim of an object made before homes: running one that has not stood could run it on the wrong Mac).
   **Nothing of it runs here, and nothing takes input:** the kind's live face is never mounted (no page, no simulator,
   and nothing that carries a press or a key to either), and the desk refuses to open one for it. **The bar** on it
-  carries the board's acts alone, **Make a card**, **Duplicate**, **Tape it down**, **More** and **Delete** (§8 "The
-  selection bar", Order), and none of the kind's, even those whose values travel (Device, Finish); More drops the
-  kind's group and Open. **A double-click does not pick it up**, and ⏎ does not either. Make a card makes the card of
+  carries the board's acts alone, **Make a card**, **Duplicate**, **More** and **Delete** (§8 "The
+  selection bar", Order), and none of the kind's, even those whose values travel (Device, Finish), nor Open; More holds
+  what it holds over any object. **A double-click does not pick it up**, and ⏎ does not either. Make a card makes the card of
   what it shows, the covered face. **A copy made here lives here** and starts as a new one does here: a pane with
   no address yet, a phone unbound (the page: "A copy made on another Mac lives on that Mac and starts blank"). It moves,
   resizes, tapes and goes from any desktop, as any object.
@@ -7479,12 +7475,12 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   (above) and a run's pane, whose pages never use your profiles, wear none. The numbers are the page's drawing, a WebGL2
   port of `browser.wgsl`.
   **Its list** (BP-D16 A): **a click on the badge opens a solid menu grown from it** (§5 "Menus are solid"). Its
-  eyebrow says **Open this page in**, where a choice's list's eyebrow names its act (§8 "The bar grown"); then this
-  Mac's profiles, the current one checked (`check` 14 at the row's start in primary ink, as a choice's list checks); a
+  eyebrow says **Open this page in**; then this
+  Mac's profiles, the current one checked (`check` 14 at the row's start in primary ink); a
   hairline; **New browser profile…**; and **Browser settings…**, which opens the Browser's page in Plugins… (§8 "Plugins
   — the frame's second popup", "Its settings", the Browser's rows). It grows down from the badge's foot, 6 under it with
-  its start 6 before the badge's (the page's drawing), or up where it would cross 8 above the line, clamped as the bar
-  grown is, over the stage and never over the frame, and it closes as a choice's list does. *Added 2026-11-28 (BP mend
+  its start 6 before the badge's (the page's drawing), or up where it would cross 8 above the line, clamped as the bar's
+  menu is, over the stage and never over the frame, and it closes as a choice's list does. *Added 2026-11-28 (BP mend
   3):* **it holds the keyboard as a choice's list does**: ↑ and ↓ walk its rows round their ends, Return takes the focused
   row and Space presses it, and while it stands open no key reaches the desk (no nudge, no pick-up, no delete, no pan); its
   Name field takes its own keys, and the chords that are not the desk's pass. Its first row takes the focus once it is
@@ -7494,8 +7490,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   by a peer or an agent), under the palette's scrim, and Esc in its Name field puts the value back first, Esc again
   folding the list. **It names the profiles in words alone** (§2.11: the light is drawn in one place, the badge), and
   a refusal under its rows is in the attention ink, never danger's (§2.5). *Said:* the page drew the
-  check at the row's end in the selection's blue; a choice's list checks at the row's start in primary ink, and
-  `--vf-select` is the selection's alone (§2.5). **The first click on the badge opens the list**, and the same press
+  check at the row's end in the selection's blue; `--vf-select` is the selection's alone (§2.5). *(The bar's small menu checks at
+  the row's end since 2026-12-16; this list, the badge's own, at its start.)* **The first click on the badge opens the list**, and the same press
   selects the pane, as any tap does ‹draft›. At rest ICE 0.23.0 names no part of a pane (its parts are named only in
   hand, `plugins/browser-pane/src/kind.ts` `hit`), but its desk tells every tap at rest to the kinds' text parts with
   its point and the object it hit, and the pane's one text part opens the list from a tap on the badge without taking
@@ -7504,8 +7500,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   that at rest the first click selects the pane and the next opens the list ‹draft›, until the desk could take a press
   on a part, as the page's cost line said.
   **The bar's cell** (BP-D16 B): **Browser profile** is a choice (§8 "The selection bar", "An act that is a choice")
-  **before Device**, on the pane's bar and in the tools in hand: the current profile's name in a choice pill, its
-  tooltip "Browser profile: Work". Its list is the badge's under the eyebrow BROWSER PROFILE ‹draft›: the page drew the
+  **before Device**, on the pane's bar and in the tools in hand: the current profile's name on a button, cut at 112 with …, its
+  tooltip "Browser profile: Work". Its menu is the badge's list ‹draft›: the page drew the
   cell, not its list, and said the bar opens the Browser's page too. It stands on every pane, Default's included, so the
   first profile can be made from it (the page's cost line). **Over a run's pane it is faint and its list empty**
   ‹draft›, and on another desktop the bar drops it with the kind's other acts (WO-4, §8 "An object that lives on another
@@ -7534,11 +7530,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   pane goes back to it as it stood, its history and what was typed into it, under §9's "Couldn't save that. Try
   again.".
   **New browser profile…** asks for its name in place, its field opening under its row as a choice that asks for values
-  does (§8 "The bar grown"), with **Create** at its end ‹draft›. The profile takes the next free light (§2.11), and from
-  a pane's list the page then opens in it ‹draft›. *Corrected 2026-11-28 (BP mend 2):* the badge's list says **Create**,
-  but on the bar's cell the field ends in the bar's own **Use** ‹draft›. ICE 0.23.0's `ActChoice` takes no confirm label
-  of its own: a choice that asks for values is confirmed by the host's one word, and ICE drops any other key a kind
-  gives a choice. The two say different words until ICE's choices take a confirm label (petition BP-1).
+  does (§8 "More, and a choice's menu"), with **Create** at its end, on the badge's list and on the bar alike. The profile takes
+  the next free light (§2.11), and from a pane's list the page then opens in it ‹draft›. *(Corrected 2026-12-16: on the bar's cell the
+  field ended in the bar's own Use, until ICE's choices took a word of their own — petition BP-1, met by ICE's I67.)*
   *Added 2026-11-28 (BP mend 3):* **a refusal from the bar's cell** (a name already taken, this Mac's most, a save
   refused) is said in §9's words on the refused pane's capsule for a moment, where a refused download is said ‹draft›:
   ICE 0.23.0's act shows no words of its own once it is taken. A name refused on New browser profile… for several panes
@@ -16045,42 +16039,44 @@ under the words. With a direct device connection, a held simulator accepts taps,
 | at rest | its last frame, with the rest mark | — |
 | stopped | "The Simulator stopped", over its still | "Try again" |
 
-**The browser pane's acts** (track OM, OM-1, 2026-11-25) are **Device** and **Mute**, on the selection bar and in the
-tools in hand. **Device** is a choice (§8, "An act that is a choice"): each device in its list with its size — **Laptop**
-1280 × 800, **Desktop** 1440 × 900, **iPad Air 11″** 820 × 1180, **iPhone 17 Pro** 402 × 874 — and **Custom…** last,
+**The browser pane's acts** (track OM, OM-1, 2026-11-25; redrawn 2026-12-16, OM-D4 … OM-D7) are **Device** and **Mute**, on the
+selection bar and in the tools in hand. **Device** is a choice (§8, "An act that is a choice"): its four devices stand on the bar in a
+track, each drawn (`laptop`, `desktop`, `tablet`, `phone`), its tooltip its name and its size — **Laptop**
+1280 × 800, **Desktop** 1440 × 900, **iPad Air 11″** 820 × 1180, **iPhone 17 Pro** 402 × 874 — and pointing at one outlines its
+frame about the pane. **Custom size…** is More's,
 which asks for a **Width** (320 to 8192), a **Height** (240 to 8192) and a **User agent**, whose empty field says
-"The browser's own". A device carries its own pixel ratio, its own input (touch on the iPad and the iPhone) and the
+"The browser's own"; while a pane is on one, the row says its size and wears the mark, and no device is raised. A device carries its
+own pixel ratio, its own input (touch on the iPad and the iPhone) and the
 user agent it reports; Custom keeps a laptop's ratio and its pointer. Choosing one cuts the pane to its size about its
-centre, one undo step. A phone or a tablet adds **Turn to landscape**, and **Turn to portrait** once turned. The pane's
-handles still resize it, its device unchanged; choosing its device again puts the device's own size back. Panes on
-different devices say **Mixed**, and a choice sets them all. **Mute** silences the page and becomes **Unmute**, its
-speaker struck through; with several panes selected, Mute mutes them all while any can sound, and Unmute stands once
-every one is muted. The settings form these replace, which also set a pixel ratio, an input and a user agent, is gone
+centre, one undo step. A phone or a tablet adds **Turn to landscape** to More, and **Turn to portrait** once turned. The pane's
+handles still resize it, its device unchanged; choosing its device again puts the device's own size back. With panes on
+different devices none is raised, and a choice sets them all. **Mute** is a switch: lit, its speaker struck through (`muted`), while the
+page is silent; with several panes selected it is lit once
+every one is muted, and pressed before that it mutes them all. The settings form these replace, which also set a pixel ratio, an input
+and a user agent, is gone
 (James, 2026-11-25: "let's remove pixel ratio, input and ua selection"). A pane saved with one of those keeps it
-until a device is chosen.
+until a device is chosen. *(Superseded 2026-12-16: Device was a pill whose list held them all, its last row "Custom…"; Mute became
+Unmute.)*
 *Added 2026-11-27 (track BP, BP-S0; BP-D13 A and BP-D16 A + B: the page's words, the rest ‹draft›):* **Browser
-profile** stands before **Device** (§8 "A pane's browser profile"). Its pill says the current profile's name, "Work" or
+profile** stands before **Device** (§8 "A pane's browser profile"). Its button says the current profile's name, "Work" or
 "Default", and its tooltip "Browser profile: Work". The badge's list says **Open this page in** over the profiles by
-name, then **New browser profile…** and **Browser settings…**; the bar's list says the same under BROWSER PROFILE
-‹draft›. A profile's name is the person's, as typed and never re-cased, at most 40 characters ‹draft›, and no two of a
+name, then **New browser profile…** and **Browser settings…**; the bar's menu lists the same ‹draft›. A profile's name is the person's, as typed and never re-cased, at most 40 characters ‹draft›, and no two of a
 Mac's profiles share one ‹draft›; on a pane it is cut with … past 28 mm. New browser profile… asks for a **Name** and
-says **Create** ‹draft›; the bar's cell says its own **Use** until ICE's choices take a confirm label (*corrected
-2026-11-28*, §8 "A pane's browser profile"). **When a pane's profile is gone** ‹draft›, its notice says what happened,
+says **Create**, on the badge's list and on the bar. **When a pane's profile is gone** ‹draft›, its notice says what happened,
 then what to do: "This page's browser profile was deleted" over "Open it in another from its badge."; "This page's
 browser profile isn't on this Mac" over the same; and "VibeField can't read this Mac's browser profiles" over "This page
 opens again when it can. The desktop's log says why (Settings › Diagnostics)." *Added 2026-11-28 (BP mend 3):* the badge
-of a pane whose profile is gone says **Profile deleted** or **Not on this Mac** ‹draft›, and the bar's cell says the same
-in its pill.
+of a pane whose profile is gone says **Profile deleted** or **Not on this Mac** ‹draft›, and the bar's cell says the same.
 
 **The simulator's acts** (track OM, OM-2, 2026-11-25; James's picks on the page *Pane and Phone Menus*: the settings
-picked up, A, and the finish a choice, A) are **Simulator settings…** and **Finish**, on the selection bar and in the
-tools in hand beside **Home**. **Simulator settings…** wears its own drawing (§13, a phone with a slider) and picks
+picked up, A, and the finish a choice, A) are **Finish** and **Simulator settings…**, in that order on the selection bar and in the
+tools in hand, after **Home**, a drawn house there. **Simulator settings…** wears the set's `gear`, as every other settings does, and picks
 the phone up to reading size, as double-clicking a new simulator does, and its settings rise as **a sheet on its
 glass**: from under the Dynamic Island to the screen's foot, its top corners rounded, VibeField's chrome on the phone
 and never the window's dialog. The sheet is the solid material, padded 22 20 30: its heading at 19/650 with the kit's
 `close` 14 in a 28 round on the ready fill at its end; under it, 12 in tertiary ink, the Xcode on this Mac; its
 choices as **pills**, a label at 12/600 in secondary ink over a 36 pill on the ready fill, corners 12, the value at
-13/500 and `chevron` 12 turned down, which opens its list of the bar's rows in the sheet (§8 "A choice's list"); a
+13/500 and `chevron` 12 turned down, which opens its list of rows in the sheet; a
 link at 12 in secondary ink, underlined; a note; and at its foot the inverted solid as its one primary, 38 tall, with
 a link under it. Its states: **before Xcode**, the steps (Install Xcode; Install an iOS runtime), the current one's
 number on the inverted solid, with Open Mac App Store or Open Xcode and Check again; **ready**, Set up simulator, its
@@ -16092,13 +16088,15 @@ sets up every one of them, and says how many. Choose an installed iOS version an
 a separate local device for each selected simulator. The device starts when visible. Copies get their own devices.
 Each pane keeps its apps and data for each model and iOS version, including when you switch away and return.
 VibeField shuts down devices it booted on quit or ten minutes after their last pane releases them. Reopening a pane
-during that time keeps its device warm. **Finish** is a choice (§8, a swatch pill in the phone's own colour): its
-list is the model's finishes by name, each with its dot, the current one checked, and a finish taken sets every
-selected phone in one undo step. Phones of different models share no list, so Finish stands faint; phones of one
-model in different finishes show the empty ring, Mixed.
+during that time keeps its device warm. **Finish** is a choice (§8 "An act that is a choice"): the
+model's finishes, each its dot, stand on the bar in a track where there are four or fewer, else in the small menu by name; the phone
+wears the one pointed at, and a finish taken sets every
+selected phone in one undo step. Phones of different models share no list, so Finish stands faint; of phones of one
+model in different finishes none is raised. *(Amended 2026-12-16, OM-D4, OM-D6: the settings came first, under a drawing of their own
+that read as a button that adds something; Home was a word among drawings; the finish was a pill.)*
 *Settled at the build (2026-11-25, OM-2):* the sheet's top corners are 2.6 mm of the display, as the page drew them,
 and its foot follows the display's own corners; it starts 2.5% of the display's height under the notch, or under the
-display's top on a phone with a Home button. A pill's list opens inline under it — the bar's rows in a ring of the
+display's top on a phone with a Home button. A pill's list opens inline under it — rows 34 tall in a ring of the
 strong hairline, no eyebrow — the pill on the pressed fill (14%) while it is open, and Esc folds the list before it
 closes the sheet. Notes and status lines are in secondary ink. With several phones the heading and the primary say how
 many ("Set up 3 simulators", "Create simulators"). Both acts stand faint until the kind's DOM half is mounted, and a
@@ -16864,8 +16862,7 @@ plugins a new VibeField would leave incompatible); and "consent" is never on scr
   *Added 2026-11-14 (MK-4d; the MK inventory's N23), MK's word, ‹draft›, for James's eye:* nor an object's type id
   on the desk's bar. An object the desk draws as missing is named by its plugin's name for it, and a removed
   plugin's object keeps that name until the window opens again ("Clock · plugin gone"); one with no name here at
-  all is **Object**: "Object · can't draw here", and "OBJECT · CAN'T DRAW HERE" in the grown menu's eyebrow (§8
-  "The missing face").
+  all is **Object**: "Object · can't draw here" (§8 "The missing face").
 
 *(Godview round 3, built 2026-10-12; its status is §8 the deck's.)*
 **The terminals' wrapper says the window's own words** (Godview, §8, the deck; One Frame §23.2 —
@@ -17144,7 +17141,7 @@ VibeField and open it again." (§8 "The status line").
   a held object's reading fit keeps **116** above it (the held bar's foot, 104, + 12) and **100**
   below (the line's 88 + 12, I20). The reserves are measured from the window's edges and hold at
   every size; the y values here are the default window's (1180 × 780). A selection wholly off-screen
-  has no bar (R7). **The bar's grown menu is one of the frame's open surfaces** — the one owner's
+  has no bar (R7). **The bar's small menu is one of the frame's open surfaces** — the one owner's
   ninth, `objects · @ · fields · zoom · palette · me · clipboard · artifacts · selection menu` — so
   opening it folds the rest, any of them opening folds it, and its Esc is taken before the desk's
   Esc ladder (R5). *With the Peek (2026-10-08, P1) the one owner holds ten: these and `search`,
@@ -17383,15 +17380,26 @@ the desk's chrome draws it from this set by this table, never by a guess:
 | `chevron` · `chevron-left` | `chevron` · `chevron` turned 180 |
 | `undo` · `redo` | `undo` · `undo` flipped |
 | `pen` · `eraser` · `today` | `pen` · `eraser` · `today` |
-| `duplicate` · `lock` · `unlock` · `trash` | `duplicate` · `tape` · `lift` · `trash` |
+| `duplicate` · `lock` · `unlock` · `trash` | `duplicate` · `tape` · `lift` · `trash` (ICE's `lock` is its bar's tape, so it is drawn as ours) |
 | `agents` · `ellipsis` · `check` | `agents` · `ellipsis` · `check` |
 | `strike` · `underline` · `clear-marks` · `highlighter` (a kind's words acts, IK) | `strike` · `underline` · `clear-marks` · `highlighter` |
+| `wipe` · `tip` · `vinyl` (the whiteboard's and the mini mat's acts, 2026-12-16) | `wipe` · `pen` · `canvas` |
+| `gear` · `person` · `sound` · `muted` · `laptop` · `desktop` · `tablet` · `phone` · `size` (a kind's act that means what the set already draws, 2026-12-16) | themselves |
 | `{ path }` · `{ path, fill: true }` | the bar's own path renderer: the path in the 24-unit box, stroked 2 in the bar's ink, or filled |
 | any other name | **`missing`** — said once, never another glyph |
 
-**The phone's lock** (WI-3, 2026-11-04): Settings › This phone › **Lock** wears `tape`, the shut padlock, named
-`lock` in the phone's set (`FieldGlyphName.lock`), as ICE's `lock` is drawn by it above; `tape` joins the iOS
-picks (`tooling/glyphs/picks.json`).
+**The phone's lock** (WI-3, 2026-11-04): Settings › This phone › **Lock** wears `lock`, a padlock, shut, among the iOS
+picks (`tooling/glyphs/picks.json`). *(Corrected 2026-12-16, OM-D8: it wore `tape`, which was this padlock until the tape was drawn
+as tape; the phone's drawing is the same.)*
+
+**The object menus' drawings** (2026-12-16; §8 "The selection bar", "More, and a choice's menu") brought the set from 73 to 86, all
+Instrument, their Hardware records drawn and not shipped. **`tape`** and **`lift`** are redrawn (OM-D8): a sheet with a strip laid over
+its corner, and the strip come off it, where both were ICE's padlock under the words *Tape it down* — the word, the drawing and what
+happens on the desk now agree; the padlock is **`lock`**, the phone's alone. What the bar and its More do to an object: **`open`** (two
+corners drawn apart), **`download`** (an arrow onto a line), **`tidy`** (four squares in rows, Clean up), **`front`** and **`behind`**
+(two sheets, the one that moves filled), **`wipe`** (a board with an ×, a kind's to declare). Comment wears `message`, which already
+says a thing was said. A pane's: **`muted`** (`sound`'s speaker, its answer struck out), **`laptop`** · **`desktop`** · **`tablet`** ·
+**`phone`** (a screen each, at one scale) and **`size`** (four corners, a size you type).
 
 **A made app's icon is never a glyph** (added 2026-11-05, track MA; MA-D10 (b), ruled by James on the page *Apps in
 a Pocket*). It is a crop of the app's own preview, a picture kept outside this set as the OS marks are (below). Until
@@ -17467,12 +17475,11 @@ size the SF Symbol had, and the swarm's CoreGraphics sprites are the Instrument 
 not an icon — the coin's marks (§2.8), the catalog's fixture stills (and the edge tray's notch and
 drawer, until HN-8 retired them, §8) — and, on the desk, two named exceptions: the bar's ONE path renderer for a kind's own drawing
 (R2; one component, allow-listed) and the peers' pointer arrow (R17; §8, peers on the mat).
-*(2026-11-25, track OM:)* the drawings kinds hand that renderer, each its own path data stroked 2 in the 24 box with
-round caps and joins: the browser pane's **device** (a screen and a phone beside it), **sound** (a speaker with two
-arcs) and **sound off** (the speaker struck through, Unmute's) — OM-1's, drawn on the page *Pane and Phone Menus* and
-recorded here at OM-2 — and the simulator's **settings** (a phone with a slider: its body, its earpiece, and a knob on
-the slider's rail; OM-2). A kind draws its own only where the kit has no glyph for the act; the finish's dot is a
-swatch (§8), not a drawing.
+*(2026-11-25, track OM; rewritten 2026-12-16:)* a kind hands that renderer its own path data, stroked 2 in the 24 box with
+round caps and joins, **only where the set has no drawing for what the act means**: the clock's seconds, ring and hours, the mind map's
+branches, the simulator's Home (a house), the whiteboard's three tips (one wave, at each tip's width, filled). What the set draws a kind
+wears by its name, from the table above: until OM-D4 the browser pane drew its own device, speaker and person, and the simulator its own
+settings. A finish's or a pen's dot is a swatch (§8), not a drawing.
 *(2026-11-18, item 550:)* the desk's at-work sticker (§8 "At work on the mat") needs neither: its agent's mark is the
 toolkit's `agentMark` path data (puppeteer-view-sdk), kept exact as the vendor marks below are (AR-L1), baked once into
 the overlay's own distance-field atlas and drawn on the GPU, never as an inline `<svg>`, and its form without WebGL2 is
