@@ -212,7 +212,7 @@ function preview(action: VaultAction, report: Report, destination: string, key: 
       );
   } else if (action === "backup") {
     detail.push(
-      "In this backup\nYour boards and their pictures, sparks, flow runs, plugin data, History, app records, and published apps and pages. Your settings, terminal settings, agent profiles, MCP servers, skills, spark folders and flow scripts.\nSkills and spark folders go as they are, project settings such as .claude/settings.json included. A key you wrote in one of their files goes too, and one in an MCP server’s command or address can.",
+      "In this backup\nYour boards and their pictures, sparks, plugin data, History, app records, and published apps and pages. Your settings, terminal settings, agent profiles, MCP servers, skills and spark folders.\nSkills and spark folders go as they are, project settings such as .claude/settings.json included. A key you wrote in one of their files goes too, and one in an MCP server’s command or address can.",
       "Not in it\nSign-ins, saved keys, plugins you installed and what you allowed them. What you told Claude Code to always allow in a folder. Your theme and the Godview look. Folders that can be rebuilt, such as node_modules.",
       ...leftOut(report),
       ...asItIs(report),

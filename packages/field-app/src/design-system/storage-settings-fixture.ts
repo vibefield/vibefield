@@ -30,8 +30,7 @@ export const STORAGE_SETTINGS_FIXTURE: StorageUsageResult = {
       { kind: "boards", bytes: 700_000_000, partial: false, change: 0 },
       { kind: "app-data", bytes: 250_000_000, partial: false, change: 0 },
       { kind: "sparks", bytes: 48_000_000, partial: false, change: 0 },
-      { kind: "flows", bytes: 1_500_000, partial: false, change: 0 },
-      { kind: "plugins", bytes: 500_000, partial: false, change: 0 },
+      { kind: "plugins", bytes: 2_000_000, partial: false, change: 0 },
     ],
   },
 };

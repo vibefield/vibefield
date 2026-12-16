@@ -35,12 +35,18 @@ function button(label: string) {
 }
 
 it("shows pressure, category growth and navigates to the existing owner controls", async () => {
+  const { vault } = STORAGE_SETTINGS_FIXTURE;
+  if (!vault) throw new Error("the fixture has a vault");
+  const emptyFlows = { kind: "flows" as const, bytes: 4_096, partial: false, change: 0 };
   const onReviewHistory = vi.fn(),
     onReviewSparks = vi.fn(),
     onRefresh = vi.fn();
   await render(
     createElement(StorageSettingsView, {
-      usage: StorageUsageResult.parse(STORAGE_SETTINGS_FIXTURE),
+      usage: StorageUsageResult.parse({
+        ...STORAGE_SETTINGS_FIXTURE,
+        vault: { ...vault, categories: [...vault.categories, emptyFlows] },
+      }),
       looking: false,
       onRefresh,
       onReviewHistory,
@@ -56,6 +62,7 @@ it("shows pressure, category growth and navigates to the existing owner controls
   );
   expect(container.textContent).toContain("Published apps and pages");
   expect(container.textContent).toContain("Browser caches");
+  expect(container.textContent).not.toContain("Flow runs"); // nothing makes one yet
   await act(async () => {
     button("Review History").click();
     button("Review Sparks").click();
@@ -132,10 +139,10 @@ it("offers only supported vault actions and refreshes after a verified switch", 
   );
   expect(container.textContent).toContain("Local vault");
   expect(container.textContent).toContain(
-    "Your vault holds your boards and their pictures, sparks, flow runs, plugin data, History, app records, and published apps and pages.",
+    "Your vault holds your boards and their pictures, sparks, plugin data, History, app records, and published apps and pages.",
   );
   expect(container.textContent).toContain(
-    "One file with what your vault holds, and your settings, terminal settings, agent profiles, MCP servers, skills, spark folders and flow scripts. Not in it: sign-ins, saved keys, plugins you installed, your theme and the Godview look.",
+    "One file with what your vault holds, and your settings, terminal settings, agent profiles, MCP servers, skills and spark folders. Not in it: sign-ins, saved keys, plugins you installed, your theme and the Godview look.",
   );
   expect(container.textContent).not.toContain("Developer preview");
   expect(button("Move vault…").disabled).toBe(false);

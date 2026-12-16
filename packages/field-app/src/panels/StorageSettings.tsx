@@ -31,6 +31,8 @@ const titles: Record<StorageCategory, string> = {
   controls: "Settings and indexes",
   other: "Other files",
 };
+/** Nothing in VibeField makes a flow yet (2026-12-16), so the folder kept ready for their runs is not a row. */
+const named = (row: { kind: string }) => row.kind !== "flows";
 const drives = { profile: "Profile drive", vault: "Vault drive", both: "Profile and vault drive" };
 type Volume = StorageUsageResult["volumes"][number];
 type Review = { onReviewHistory: () => void; onReviewSparks: () => void };
@@ -122,7 +124,7 @@ function Measurement({
           {usage.partial && usage.bytes === 0 ? "Unknown" : formatBytes(usage.bytes)}
         </strong>
       </SettingsRow>
-      {usage.categories.map((row) => (
+      {usage.categories.filter(named).map((row) => (
         <SettingsRow
           key={row.kind}
           title={titles[row.kind]}
