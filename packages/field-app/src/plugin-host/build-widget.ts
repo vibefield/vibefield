@@ -2,6 +2,7 @@ import { type AnyBehaviorDef, defineWidget, p, type WidgetType } from "@vibecook
 import { defineObject, isObjectKind, type KindHost } from "@vibecook/ice/desk";
 import {
   type ObjectAgentHalf,
+  type ObjectCard,
   type ObjectContribution,
   type ObjectElsewhere,
   type PropSpec,
@@ -71,6 +72,9 @@ export interface TypeDefinition {
   readonly binding?: ObjectBinding;
   /** What its manifest says it offers an agent (OB-2): the faces a card of it carries. */
   readonly agent?: ObjectAgentHalf;
+  /** CF (2026-12-16): its card in the hand, as its manifest names it: the stock it is printed on (`kind` only; absent, the
+   * house paper — a faceless row's card is printed there too, as a kind that names none). */
+  readonly card?: ObjectCard;
   /** WO-1 (2026-11-27): where its objects live, as contracts' `whereMade` reads the row. A where-made kind carries all
    * three, a kind that lives everywhere none. The window's own reading of the kind, never handed to ICE's `defineObject`;
    * the desk acts on it from WO-4. *Corrected 2026-11-28 (WO mend B):* this said `kind` only. An `objects` row whose kind
@@ -230,6 +234,7 @@ export function buildObjectType(
     schemaVersion: o.schemaVersion,
     binding,
     ...(o.agent === undefined ? {} : { agent: o.agent }),
+    ...(o.card === undefined ? {} : { card: o.card }),
     // WO-1: where it lives is the window's reading alone; `def` above, ICE's, never names it
     ...(whereMade(o) ?? {}),
     ...maxLengthsOf(o),

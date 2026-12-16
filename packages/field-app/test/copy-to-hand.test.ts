@@ -28,14 +28,21 @@ import {
   captureRect,
   copySelection,
   insetBox,
+  kindCardOf,
   propsNow,
 } from "../src/field/desk/copy/copy-to-hand";
 import { createDeskBlobStore } from "../src/field/desk/desk-blobs";
 import { deskObjects, type MountedDesk } from "../src/field/desk/desk-door";
 import type { ObjectWords } from "../src/field/desk/desk-object-words";
 import { buildRegistry, createFieldEngine, seedField } from "../src/field-engine";
+import { blobUrlsOf } from "../src/frame/cards/cards-model";
 import { CardStore } from "../src/frame/cards/cards-store";
 import { hearLineSays } from "../src/frame/line-door";
+import {
+  connectStickerArt,
+  resetStickerArtForTests,
+} from "../src/godview/pane-stickers/sticker-art";
+import { bothKinds } from "./desk-kinds-bundled";
 
 const words = (type: string, title: string, state: ObjectWords["state"] = null): ObjectWords => ({
   type,
@@ -251,11 +258,13 @@ const seams = () => ({
 });
 
 describe("THE DESK'S COPY — the act (copy-to-hand.ts)", () => {
-  it("deals a lone NOTE as ONE card of its writing from its own box, words first and its picture beside (OB-D2), once its words are on the system clipboard", async () => {
+  it("deals a lone NOTE as ONE card of its writing from its own box, on the note's stock in its hand, once its words are on the system clipboard", async () => {
     write(noteE, WRITING);
     ce.ops.setSelection([noteE]);
     calls = [];
     vi.mocked(ce.ops.setSelection).mockClear();
+    const shown = vi.spyOn(URL, "createObjectURL");
+    const letGo = vi.spyOn(URL, "revokeObjectURL");
     expect(copySelection(desk, "bar", seams())).toBe(true);
     // the clipboard is asked first (HN-5): nothing is dealt until it answered
     expect(clipboard).toEqual([WRITING]);
@@ -272,11 +281,23 @@ describe("THE DESK'S COPY — the act (copy-to-hand.ts)", () => {
           text: WRITING,
           show: { body: "Then the covers.", bare: false },
         },
-        { type: "image", width: 376, height: 276 },
       ],
       origin: { view: "canvas", how: "copy" },
       at: 5_000,
     });
+    // CF: what it is made of — the note's kind, its stock, its words in its hand; no fieldd here, so no Live, and no
+    // Picture: a note deals the faces it declares
+    expect(cards[0]?.faces).toHaveLength(1);
+    expect(cards[0]?.object).toEqual({
+      kind: "desk.note",
+      title: "Note",
+      stock: "note",
+      preview: { as: "hand", words: WRITING },
+      tools: 5,
+    });
+    // the still was taken for a Live that could not be named: no face shows it, so it is let go at once
+    expect(shown).toHaveBeenCalledTimes(1);
+    expect(letGo.mock.calls).toEqual([[shown.mock.results[0]?.value]]);
     // it leaves the objects' own box (the brackets' 6 off; the view at the window's 0, 0)
     const from = arriving.get(cards[0]?.id ?? "");
     expect(from).toEqual({ left: 406, top: 306, width: 188, height: 138 });
@@ -290,13 +311,18 @@ describe("THE DESK'S COPY — the act (copy-to-hand.ts)", () => {
       wrote: true,
       kept: true,
       still: { width: 376, height: 276, bytes: 321 },
-      card: { kind: "text", title: "Ship the desk by Friday." },
+      card: {
+        kind: "text",
+        title: "Ship the desk by Friday.",
+        stock: "note",
+        faces: ["words"],
+      },
       refused: null,
     });
     expect(ce.ops.setSelection).not.toHaveBeenCalled();
   });
 
-  it("names the object at Make a card: Live first, its still the Picture's own capture, and the kind's word on the held bar", async () => {
+  it("names the object at Make a card: Live first, its still the capture, its words after, and the kind's word on the held bar", async () => {
     write(noteE, WRITING);
     ce.ops.setSelection([noteE]);
     const docDesk: MountedDesk = { ...desk, docId: "doc-1" };
@@ -316,21 +342,31 @@ describe("THE DESK'S COPY — the act (copy-to-hand.ts)", () => {
     expect(card?.faces.map((face) => [face.id, face.type])).toEqual([
       ["live", "ref"],
       ["words", "text"],
-      ["picture", "image"],
     ]);
-    const [live, , picture] = card?.faces ?? [];
-    if (live?.type !== "ref" || picture?.type !== "image") throw new Error("no faces");
-    expect(live.still.src).toBe(picture.src);
-    expect(lastCopy()?.card?.kind).toBe("text");
+    const [live] = card?.faces ?? [];
+    if (live?.type !== "ref") throw new Error("no Live");
+    expect(live.still).toMatchObject({ width: 376, height: 276 });
+    // the still is the Live's, and kept while the card is
+    expect(card === undefined ? [] : blobUrlsOf(card)).toEqual([live.still.src]);
+    expect(lastCopy()?.card).toMatchObject({ kind: "text", faces: ["live", "words"] });
   });
 
-  it("still deals the card when fieldd cannot be reached: no Live, honestly", async () => {
+  it("still deals the card when fieldd cannot be reached: a note its words, anything else its Picture, honestly", async () => {
     write(noteE, WRITING);
     ce.ops.setSelection([noteE]);
     const docDesk: MountedDesk = { ...desk, docId: "doc-1" };
     expect(copySelection(docDesk, "bar", { ...seams(), refFor: async () => null })).toBe(true);
     await flush();
-    expect(store.snapshot().cards[0]?.faces.map((face) => face.type)).toEqual(["text", "image"]);
+    expect(store.snapshot().cards[0]?.faces.map((face) => face.type)).toEqual(["text"]);
+    ce.ops.setSelection([padE]);
+    expect(copySelection(docDesk, "bar", { ...seams(), refFor: async () => null })).toBe(true);
+    await flush();
+    expect(
+      store
+        .snapshot()
+        .cards.at(-1)
+        ?.faces.map((face) => face.type),
+    ).toEqual(["image"]);
   });
 
   it("asks no ref on a board with no id, and deals no Live", async () => {
@@ -341,14 +377,24 @@ describe("THE DESK'S COPY — the act (copy-to-hand.ts)", () => {
     expect(store.snapshot().cards[0]?.faces.map((face) => face.type)).toEqual(["image"]);
   });
 
-  it("offers a plugin's kind what its manifest declares: Live and its Picture for a pad with nothing written", async () => {
+  it("offers a plugin's kind what its manifest declares and no more: Live alone for a pad with nothing written", async () => {
     const docDesk: MountedDesk = { ...desk, docId: "doc-1" };
     const refFor = vi.fn(async () => "vf:obj/7hk2qx4m" as const);
     expect(copySelection(docDesk, "bar", { ...seams(), refFor })).toBe(true);
     await flush();
     expect(refFor).toHaveBeenCalledTimes(1);
-    expect(store.snapshot().cards[0]?.faces.map((face) => face.type)).toEqual(["ref", "image"]);
-    expect(store.snapshot().cards[0]?.about).toBe("Comment pad");
+    const [card] = store.snapshot().cards;
+    expect(card?.faces.map((face) => face.type)).toEqual(["ref"]);
+    expect(card?.about).toBe("Comment pad");
+    // CF: printed on the stock its manifest names, its still the preview; its sticker's art is fieldd's to hand over,
+    // and no door here has, so its corner is square
+    expect(card?.object).toEqual({
+      kind: "vibefield.comment-pad",
+      title: "Comment pad",
+      stock: "ivory",
+      preview: { as: "still", corner: 0 },
+      tools: 5,
+    });
   });
 
   it("deals anything else as a PICTURE card titled by its name, its still the objects' own box WITHOUT the marks — the selection never touched", async () => {
@@ -441,6 +487,8 @@ describe("THE DESK'S COPY — the act (copy-to-hand.ts)", () => {
     expect(store.snapshot().cards[0]).toMatchObject({
       title: "2 objects",
       faces: [{ type: "image" }],
+      // CF: several lie on the mat's stock, their still whole
+      object: { kind: "desk", title: "Objects", stock: "mat", preview: { as: "still", corner: 0 } },
     });
     // the note's writing is the words they keep (the pad keeps none): on the system clipboard beside their picture, in
     // the picture door's ONE write (LC-19) — never a second write through the copy door, which would replace the first
@@ -469,7 +517,12 @@ describe("THE DESK'S COPY — the act (copy-to-hand.ts)", () => {
       marks: false,
     });
     const [card] = store.snapshot().cards;
-    expect(card).toMatchObject({ title: "Note", faces: [{ type: "image" }] });
+    // a note with nothing written is its still, cut to its sticker's corner (2.4 over its art's 32)
+    expect(card).toMatchObject({
+      title: "Note",
+      faces: [{ type: "image" }],
+      object: { kind: "desk.note", stock: "note", preview: { as: "still", corner: 2.4 / 32 } },
+    });
     expect(store.snapshot().arriving.get(card?.id ?? "")).toEqual({
       left: 470,
       top: 222,
@@ -652,5 +705,47 @@ describe("the geometry (copy-to-hand.ts)", () => {
       height: 80,
     });
     expect(captureRect({ x0: 1200, y0: 0, x1: 1300, y1: 10 }, VIEW)).toBeNull();
+  });
+});
+
+// CF (2026-12-16; DESIGN.md §5 "The stock book", §8 "A card") — how the window prints a kind's card: its stock, its
+// sticker's corner over its art's long side, and the tools its agent half gives.
+describe("how a kind's card is printed (copy-to-hand.ts, kindCardOf)", () => {
+  afterEach(() => resetStickerArtForTests());
+
+  it("prints a built-in on the stock contracts declare, cut to its own sticker's corner, with its own tools", () => {
+    expect(kindCardOf("desk.note")).toEqual({ stock: "note", corner: 2.4 / 32, tools: 5 });
+    expect(kindCardOf("desk.minimat")).toEqual({ stock: "mat", corner: 2.4 / 40, tools: 1 });
+    expect(kindCardOf("desk.photo")).toEqual({ stock: "photo", corner: 1.6 / 40, tools: 0 });
+  });
+
+  it("prints a plugin's kind on the stock its manifest names, its room's rows among its tools, cut once fieldd hands its art over", async () => {
+    bothKinds();
+    // the pages room's 29 rows are the browser's tools; its art has not come from fieldd yet, so its corner is square
+    expect(kindCardOf("vibefield.browser-pane")).toEqual({
+      stock: "low-iron",
+      corner: 0,
+      tools: 29,
+    });
+    expect(kindCardOf("vibefield.simulator")).toMatchObject({ stock: "cosmic", corner: 0 });
+    expect(kindCardOf("vibefield.simulator").tools).toBeGreaterThan(0);
+    connectStickerArt({
+      request: async () => ({
+        stickers: [
+          {
+            plugin: "vibefield.browser-pane",
+            kind: "vibefield.browser-pane",
+            svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 32"><rect width="44" height="32"/></svg>',
+            radius: 6,
+          },
+        ],
+      }),
+    });
+    await flush();
+    expect(kindCardOf("vibefield.browser-pane").corner).toBe(6 / 44);
+  });
+
+  it("prints a kind nothing here declares on the house paper, square, with no tools", () => {
+    expect(kindCardOf("x.never-registered")).toEqual({ stock: "house", corner: 0 });
   });
 });

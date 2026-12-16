@@ -1,12 +1,15 @@
 import { NOTE_TYPE } from "@vibecook/ice/desk/objects";
 import {
+  type CardStockName,
   OBJECT_LIMITS,
   type ObjectAgentFace,
   type ObjectRef,
+  PLAIN_CARD_STOCK,
   utf8ByteLength,
 } from "@vibefield/contracts";
 import { type AgentHalf, agentReadApi } from "@vibefield/plugin-sdk/desk";
 import {
+  type CardObject,
   type Face,
   type ImageFace,
   type RefFace,
@@ -40,6 +43,16 @@ export interface CopiedObject {
   readonly key?: string;
   /** What its kind offers an agent (OB-2); absent: no agent half, so Picture only. */
   readonly agent?: CopiedAgent;
+  /** How its kind's card is printed (CF, 2026-12-16); absent: a kind that names no stock and wears no sticker. */
+  readonly card?: KindCard;
+}
+
+/** How one kind's card is printed (CF, 2026-12-16; DESIGN.md §8 "A card"): the stock it names, its sticker's cut corner over
+ * its art's long side (0 with no sticker), and how many tools its agent half gives (absent: it has none). */
+export interface KindCard {
+  readonly stock: CardStockName;
+  readonly corner: number;
+  readonly tools?: number;
 }
 
 /** A writing's first `n` characters — its runs of white space one space, cut with "…" when there is more; null when
@@ -176,8 +189,11 @@ function liveFace(asked: FacesAsked, face?: ObjectAgentFace): RefFace | null {
   };
 }
 
-/** Every face a copy offers, in the kind's order (OB-D2), from its agent half. A kind with none gets its Picture and no Live; several
- * selected get one Live naming each and one Picture. PURE, save what a handler does. */
+/** Every face a copy offers, in the kind's order (OB-D2), from its agent half: a kind deals the faces it declares and no others
+ * (CF, 2026-12-16; DESIGN.md §8 "A card"). A kind with no agent half gets its Picture and no Live; several selected get one
+ * Live naming each and one Picture. With no name from fieldd there is no Live, and the card is still dealt: a lone note as
+ * its words, anything else with its Picture in its Live's place (the kind's own Picture where it declares one). PURE, save
+ * what a handler does. */
 export function kindFacesOf(asked: FacesAsked): readonly Face[] {
   const { objects, picture } = asked;
   const shot: readonly Face[] = picture === null ? [] : [picture];
@@ -188,10 +204,14 @@ export function kindFacesOf(asked: FacesAsked): readonly Face[] {
     return live === null ? shot : [live, ...shot];
   }
   if (one === undefined || agent === undefined) return shot;
-  const declared = agent.faces.flatMap((face): readonly Face[] => {
+  // the Picture stands in for a Live fieldd could not name, where the kind shows no picture of its own and its card is no
+  // note's words
+  const standIn =
+    !agent.faces.some((face) => face.type === "image") && noteWords(objects) === null ? shot : [];
+  return agent.faces.flatMap((face): readonly Face[] => {
     if (face.type === "ref") {
       const live = liveFace(asked, face);
-      return live === null ? [] : [live];
+      return live === null ? standIn : [live];
     }
     if (face.type === "image") {
       return picture === null
@@ -201,8 +221,33 @@ export function kindFacesOf(asked: FacesAsked): readonly Face[] {
     const made = handledFace(one, agent.half, face, asked);
     return made === null ? [] : [made];
   });
-  // the host adds the Picture to every kind (§4.2), last, where the kind did not say where it goes
-  return agent.faces.some((face) => face.type === "image") ? declared : [...declared, ...shot];
+}
+
+/** Several objects' card: the mat's stock, their still whole. */
+const SEVERAL: CardObject = {
+  kind: "desk",
+  title: "Objects",
+  stock: "mat",
+  preview: { as: "still", corner: 0 },
+};
+
+/** What a desk object's card is made of (CF, 2026-12-16; DESIGN.md §8 "A card", its desk object): the kind, its name, the
+ * stock its kind names (the house paper when it names none) and its preview — a lone note's words in its hand, anything
+ * else its still cut to its sticker's corner, an empty note's too. Several lie on the mat's stock, their still whole.
+ * PURE. */
+export function cardObjectOf(objects: readonly CopiedObject[]): CardObject {
+  const [one, ...others] = objects;
+  if (one === undefined || others.length > 0) return SEVERAL;
+  const words = noteWords(objects);
+  const tools = one.card?.tools;
+  return {
+    kind: one.type,
+    title: one.words.title,
+    stock: one.card?.stock ?? PLAIN_CARD_STOCK,
+    preview:
+      words === null ? { as: "still", corner: one.card?.corner ?? 0 } : { as: "hand", words },
+    ...(tools === undefined ? {} : { tools }),
+  };
 }
 
 /** What a copy is called — its picture card's title (§8, R15's names, above). */

@@ -3,6 +3,7 @@
  * row's `lives`, `elsewhere` and `travels` reach the realm's type definition, the window's own reading of a kind, with
  * the contract's defaults filled; ICE's `defineObject` is handed none of them, since it has no such words. ICE's
  * `defineObject` is watched and still called: what the host hands it is the row (desk-layer-services.test.ts's pattern).
+ * CF (2026-12-16): the row's `card` reaches the definition the same way, the stock Make a card prints the kind's card on.
  */
 import { ObjectContribution } from "@vibefield/contracts";
 import type { ObjectKind } from "@vibefield/plugin-sdk/desk";
@@ -131,5 +132,26 @@ describe("a faceless registration keeps where its objects live (WO mend B, B14)"
     const definition = typeDefinition(plain.row.type);
     expect(definition?.face).toBe("faceless");
     for (const fact of FACTS) expect(Object.hasOwn(definition ?? {}, fact), fact).toBe(false);
+  });
+});
+
+// CF (2026-12-16; DESIGN.md §5 "The stock book") — a plugin's kind names the stock its card is printed on; the window reads
+// it off the realm's definition when Make a card deals one, and ICE is never handed it.
+describe("the window reads a kind's card (CF)", () => {
+  it("carries the row's card on the realm's type definition, and hands ICE's defineObject none of it", () => {
+    const pane = kindRow("carded", { card: { stock: "low-iron" } });
+    buildObjectType(pane.row, pane.binding);
+    expect(typeDefinition(pane.row.type)?.card).toEqual({ stock: "low-iron" });
+    expect(Object.hasOwn(handedFor(pane.row.type) ?? {}, "card")).toBe(false);
+  });
+
+  it("carries none for a kind that names no stock, and none for a faceless row: both are printed on the house paper", () => {
+    const plain = kindRow("uncarded");
+    buildObjectType(plain.row, plain.binding);
+    expect(Object.hasOwn(typeDefinition(plain.row.type) ?? {}, "card")).toBe(false);
+    const unbound = kindRow("unbound-carded", { card: { stock: "sage" } });
+    buildFacelessObjectType(unbound.row);
+    expect(typeDefinition(unbound.row.type)?.face).toBe("faceless");
+    expect(Object.hasOwn(typeDefinition(unbound.row.type) ?? {}, "card")).toBe(false);
   });
 });

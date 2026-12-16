@@ -1,12 +1,14 @@
 /**
  * OB-D2 — the faces a card of a desk object carries, from the kind's agent half: a built-in's or a plugin's declaration, in
- * the kind's order. No agent half, Picture only and no Live. `text` is read at the press unless it is over budget; `file`
- * always waits for the play; a face that cannot be produced then says `gone` (null).
+ * the kind's order, and no others (CF, 2026-12-16). No agent half, Picture only and no Live; no name from fieldd, no Live,
+ * and the card is still dealt: a note as its words, anything else with its Picture in its Live's place. `text` is read at
+ * the press unless it is over budget; `file` always waits for the play; a face that cannot be produced then says `gone`
+ * (null). And what the card is made of: its kind, its stock and its preview (`cardObjectOf`).
  */
-import { OBJECT_LIMITS, type ObjectRef } from "@vibefield/contracts";
+import { deskKind, OBJECT_LIMITS, type ObjectRef } from "@vibefield/contracts";
 import type { AgentHalf } from "@vibefield/plugin-sdk/desk";
 import { describe, expect, it } from "vitest";
-import { type CopiedObject, kindFacesOf } from "../src/field/desk/copy/copy-face";
+import { type CopiedObject, cardObjectOf, kindFacesOf } from "../src/field/desk/copy/copy-face";
 import type { FileFace, ImageFace, RefFace, TextFace } from "../src/frame/cards/cards-model";
 import { pictureFaceOf } from "../src/frame/cards/cards-model";
 
@@ -28,14 +30,40 @@ const NOTE: CopiedObject = {
   words: words("Note"),
   props: { text: "Ship it by Friday. Then the covers." },
   key: "k1",
+  agent: { faces: deskKind("desk.note")?.agent.faces ?? [], half: NOTE_HALF },
+  card: { stock: "note", corner: 0.075, tools: 5 },
+};
+/** A plugin's kind that declares Live and its words, as the comment pad does. */
+const PAD: CopiedObject = {
+  type: "x.pad",
+  words: words("Comment pad"),
+  props: { text: "a comment" },
+  key: "k2",
+  agent: { faces: NOTE.agent?.faces ?? [], half: NOTE_HALF },
+  card: { stock: "ivory", corner: 0.08, tools: 5 },
+};
+/** A kind that declares its own Picture, as the print does. */
+const PRINT: CopiedObject = {
+  type: "x.print",
+  words: words("Print"),
+  props: {},
+  key: "k3",
   agent: {
     faces: [
       { type: "ref", id: "live", label: "Live" },
-      { type: "text", id: "words", label: "Its words", format: "plain" },
       { type: "image", id: "picture", label: "Picture" },
     ],
-    half: NOTE_HALF,
+    half: { summary: () => ({}) },
   },
+};
+/** A kind that declares Live alone, as the browser and the iOS Simulator do. */
+const PAGE: CopiedObject = {
+  type: "x.page",
+  words: words("Browser"),
+  props: {},
+  key: "k4",
+  agent: { faces: [{ type: "ref", label: "Live" }], half: { summary: () => ({}) } },
+  card: { stock: "low-iron", corner: 0.136, tools: 29 },
 };
 const inputs = (over: Partial<Parameters<typeof kindFacesOf>[0]> = {}) => ({
   objects: [NOTE] as readonly CopiedObject[],
@@ -47,12 +75,11 @@ const inputs = (over: Partial<Parameters<typeof kindFacesOf>[0]> = {}) => ({
 });
 
 describe("kindFacesOf: a card's faces, from the kind's agent half", () => {
-  it("offers a note Live, its words and its Picture, in the kind's order, the still the same capture", () => {
+  it("offers a note Live and its words, in the kind's order, and no Picture: its Live's still is the capture", () => {
     const faces = kindFacesOf(inputs());
     expect(faces.map((face) => [face.id, face.type, face.label])).toEqual([
       ["live", "ref", "Live"],
       ["words", "text", "Its words"],
-      ["picture", "image", "Picture"],
     ]);
     const live = faces[0] as RefFace;
     expect(live).toMatchObject({ ref: REF, kindName: "Note", title: "Ship it by Friday." });
@@ -60,12 +87,13 @@ describe("kindFacesOf: a card's faces, from the kind's agent half", () => {
     expect((faces[1] as TextFace).text).toBe("Ship it by Friday. Then the covers.");
   });
 
-  it("deals without Live when fieldd named no ref, honestly", () => {
-    expect(kindFacesOf(inputs({ refs: [] })).map((face) => face.type)).toEqual(["text", "image"]);
+  it("deals a note as its words when fieldd named no ref, honestly: no Live and no Picture", () => {
+    expect(kindFacesOf(inputs({ refs: [] })).map((face) => face.type)).toEqual(["text"]);
   });
 
   it("has no Live without its picture: a ref's still is that same capture", () => {
     expect(kindFacesOf(inputs({ picture: null })).map((face) => face.type)).toEqual(["text"]);
+    expect(kindFacesOf(inputs({ objects: [PAGE], picture: null }))).toEqual([]);
   });
 
   it("gives a kind with no agent half its Picture and nothing else", () => {
@@ -79,16 +107,26 @@ describe("kindFacesOf: a card's faces, from the kind's agent half", () => {
     expect(faces.map((face) => face.type)).toEqual(["image"]);
   });
 
-  it("adds the host's Picture, last, to a kind that does not declare one (§4.2)", () => {
-    const pad: CopiedObject = {
-      ...NOTE,
-      agent: { faces: (NOTE.agent?.faces ?? []).slice(0, 2), half: NOTE_HALF },
-    };
-    expect(kindFacesOf(inputs({ objects: [pad] })).map((face) => face.type)).toEqual([
+  it("adds no Picture to a kind that declares its faces: it deals those and no others (CF)", () => {
+    expect(kindFacesOf(inputs({ objects: [PAD] })).map((face) => face.type)).toEqual([
       "ref",
       "text",
-      "image",
     ]);
+    expect(kindFacesOf(inputs({ objects: [PAGE] })).map((face) => face.type)).toEqual(["ref"]);
+    expect(kindFacesOf(inputs({ objects: [PRINT] })).map((face) => face.id)).toEqual([
+      "live",
+      "picture",
+    ]);
+  });
+
+  it("puts anything else's Picture in its Live's place when fieldd named no ref, and never a second Picture", () => {
+    const unnamed = (object: CopiedObject) =>
+      kindFacesOf(inputs({ objects: [object], refs: [] })).map((face) => face.type);
+    expect(unnamed(PAD)).toEqual(["image", "text"]);
+    expect(unnamed(PAGE)).toEqual(["image"]);
+    expect(unnamed(PRINT)).toEqual(["image"]);
+    // a note with nothing written is no note's words: its Picture stands in too
+    expect(unnamed({ ...NOTE, props: { text: "" } })).toEqual(["image"]);
   });
 
   it("offers several selected as one Live naming every ref, and one Picture", () => {
@@ -114,15 +152,12 @@ describe("kindFacesOf: a card's faces, from the kind's agent half", () => {
     const faces = kindFacesOf(inputs({ readNow: () => ({ text: "as declared" }) }));
     expect((faces[1] as TextFace).text).toBe("as declared");
     const gone = kindFacesOf(inputs({ readNow: () => null }));
-    expect(gone.map((face) => face.type)).toEqual(["ref", "image"]);
+    expect(gone.map((face) => face.type)).toEqual(["ref"]);
   });
 
   it("leaves out an empty text face, and one whose handler throws", () => {
     const empty: CopiedObject = { ...NOTE, props: { text: "" } };
-    expect(kindFacesOf(inputs({ objects: [empty] })).map((face) => face.type)).toEqual([
-      "ref",
-      "image",
-    ]);
+    expect(kindFacesOf(inputs({ objects: [empty] })).map((face) => face.type)).toEqual(["ref"]);
     const broken: CopiedObject = {
       ...NOTE,
       agent: {
@@ -137,10 +172,7 @@ describe("kindFacesOf: a card's faces, from the kind's agent half", () => {
         },
       },
     };
-    expect(kindFacesOf(inputs({ objects: [broken] })).map((face) => face.type)).toEqual([
-      "ref",
-      "image",
-    ]);
+    expect(kindFacesOf(inputs({ objects: [broken] })).map((face) => face.type)).toEqual(["ref"]);
   });
 
   it("waits for the play with words over the budget, reading them fresh then, and null once it is gone", () => {
@@ -184,5 +216,49 @@ describe("kindFacesOf: a card's faces, from the kind's agent half", () => {
     expect(file.path).toBeUndefined();
     expect(file.atPlay?.()).toBe("<opml/>");
     expect(faces[2]).toMatchObject({ type: "link", url: "https://a.example/", title: "Q3 plan" });
+  });
+});
+
+describe("cardObjectOf: what a desk object's card is made of (CF, 2026-12-16)", () => {
+  it("prints a lone note on its own stock, its words in its hand as the preview", () => {
+    expect(cardObjectOf([NOTE])).toEqual({
+      kind: "desk.note",
+      title: "Note",
+      stock: "note",
+      preview: { as: "hand", words: "Ship it by Friday. Then the covers." },
+      tools: 5,
+    });
+  });
+
+  it("shows anything else as its still, cut to its sticker's corner, an empty note's too", () => {
+    expect(cardObjectOf([PAGE])).toEqual({
+      kind: "x.page",
+      title: "Browser",
+      stock: "low-iron",
+      preview: { as: "still", corner: 0.136 },
+      tools: 29,
+    });
+    expect(cardObjectOf([{ ...NOTE, props: { text: " " } }]).preview).toEqual({
+      as: "still",
+      corner: 0.075,
+    });
+  });
+
+  it("prints a kind that names no stock and wears no sticker on the house paper, its still square, with no tools", () => {
+    expect(cardObjectOf([PRINT])).toEqual({
+      kind: "x.print",
+      title: "Print",
+      stock: "house",
+      preview: { as: "still", corner: 0 },
+    });
+  });
+
+  it("lays several on the mat's stock, their still whole, whatever they are", () => {
+    expect(cardObjectOf([NOTE, PAGE])).toEqual({
+      kind: "desk",
+      title: "Objects",
+      stock: "mat",
+      preview: { as: "still", corner: 0 },
+    });
   });
 });

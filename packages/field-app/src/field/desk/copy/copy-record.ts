@@ -1,3 +1,4 @@
+import type { CardStockName } from "@vibefield/contracts";
 import type { DealFrom } from "../../../frame/cards/cards-store";
 
 // THE DESK'S COPY, AS IT WENT — a witness (`window.__vfDesk.copied()`; HN-D3). The act (copy-to-hand.ts) begins a record
@@ -43,11 +44,14 @@ export interface CopyRecord {
     readonly height: number;
     readonly bytes: number;
   } | null;
-  /** The card dealt — its id, kind and title — or null before it is, and when none was (`refused` says why). */
+  /** The card dealt — its id, kind and title, the stock it is printed on and its faces by id (CF, 2026-12-16: the faces its
+   * kind declares) — or null before it is, and when none was (`refused` says why). */
   readonly card: {
     readonly id: string;
     readonly kind: "text" | "pict";
     readonly title: string;
+    readonly stock: CardStockName | null;
+    readonly faces: readonly string[];
   } | null;
   readonly refused: string | null;
   /** `performance.now()` at each step: pressed, the still taken, the card dealt. */
