@@ -16,7 +16,7 @@ export const LOCAL_KINDS = [
   "flows",
   "plugins",
 ] as const;
-export type LocalKind = (typeof LOCAL_KINDS)[number];
+type LocalKind = (typeof LOCAL_KINDS)[number];
 
 /** The folders each owner finds already made: in `data`, what a backup carries, and in `work`, what it never does. */
 export const OWNER_FOLDERS = {
@@ -26,7 +26,7 @@ export const OWNER_FOLDERS = {
   plugins: { data: [], work: [] },
 } as const satisfies Partial<Record<LocalKind, { data: string[]; work: string[] }>>;
 type OwnedKind = keyof typeof OWNER_FOLDERS;
-export const OWNED_KINDS = Object.keys(OWNER_FOLDERS) as OwnedKind[];
+const OWNED_KINDS = Object.keys(OWNER_FOLDERS) as OwnedKind[];
 const owned = (kind: string): kind is OwnedKind => Object.hasOwn(OWNER_FOLDERS, kind);
 
 /** The boards' list, a file beside their folders in `data`. */
@@ -68,7 +68,8 @@ export function makeOwnerFolders(
 
 /** A vault bound before a kind existed gains its empty dataset at the next attachment. Nothing is copied into it. */
 export function provisionOwners(vault: Vault) {
-  for (const kind of OWNED_KINDS) makeOwnerFolders(kind, vault.dataset(kind, "local", true));
+  vault.provision(OWNED_KINDS);
+  for (const kind of OWNED_KINDS) makeOwnerFolders(kind, vault.dataset(kind, "local"));
 }
 
 /** The homes of the person's own stores in an attached vault (store-homes.ts says the rules a store keeps). */

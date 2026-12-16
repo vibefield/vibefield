@@ -267,9 +267,9 @@ export function lockInactive(root: string) {
     },
   };
 }
-function createDataset(b: Binding, kind: string, subject: string, authority?: Authority): Dataset {
+/** `key`: the subject as a catalog keeps it, hashed (`datasetKey`). */
+function createDataset(b: Binding, kind: string, key: string, authority?: Authority): Dataset {
   const pending = authority?.creating;
-  const key = datasetKey(kind, subject);
   if (pending && (pending.kind !== kind || pending.subject !== key))
     throw new Error("A different dataset is awaiting provisioning");
   const d = pending ?? { kind, subject: key, format: 1, id: randomUUID() };
@@ -294,10 +294,18 @@ function createDataset(b: Binding, kind: string, subject: string, authority?: Au
     if (readdirSync(path).length) throw new Error("Unexpected data during dataset provisioning");
   }
   const file = join(root, "descriptor.json");
+  let found: unknown;
   if (pending && present(file)) {
-    if (JSON.stringify(read(file)) !== JSON.stringify(d))
-      throw new Error("Unexpected dataset descriptor");
-  } else persist(file, d, true);
+    try {
+      found = read(file);
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      rmSync(file); // the write of it was itself cut short
+    }
+  }
+  if (found === undefined) persist(file, d, true);
+  else if (JSON.stringify(found) !== JSON.stringify(d))
+    throw new Error("Unexpected dataset descriptor");
   syncParent(file);
   syncParent(root);
   return d;
@@ -537,7 +545,8 @@ export class Vault {
     persist(join(root, marker), header(b), true);
     const guard = lockInactive(root);
     try {
-      for (const { kind, subject } of datasets) b.datasets.push(createDataset(b, kind, subject));
+      for (const { kind, subject } of datasets)
+        b.datasets.push(createDataset(b, kind, datasetKey(kind, subject)));
       b.directories = captureDirectories(root, b.datasets);
       const prepared = b.datasets.map((d) =>
         pathsFor(b, d, () => {
@@ -631,26 +640,46 @@ export class Vault {
   }
   dataset(kind: string, subject: string, create = false) {
     this.check();
-    const key = datasetKey(kind, subject);
-    let d = this.binding.datasets.find((v) => v.kind === kind && v.subject === key);
+    let d = this.find(kind, subject);
     if (!d && create) {
       if (this.pool.outstanding()) throw new Error("Vault capacity requires reconciliation");
-      const prior = this.binding.directories;
-      d = createDataset(this.binding, kind, subject, this.authority);
-      const next = [...this.binding.datasets, d];
-      const directories = { ...prior, [d.id]: directoryIdentity(this.root, d.id, this.dev) };
-      this.check();
-      const binding = {
-        ...this.binding,
-        datasets: next,
-        directories,
-        bindingRevision: this.bindingRevision + 1,
-      };
-      this.protect(() => this.authority.commit(binding));
-      Object.assign(this.binding, binding);
+      d = this.create(kind, datasetKey(kind, subject));
     }
     if (d?.format !== 1) throw new Error("Dataset missing or unsupported");
     return this.paths(d);
+  }
+  /** At each attachment, before any owner runs: every dataset this version keeps exists, so a vault bound before one of
+   * them existed gains it empty. An empty dataset is no payload, so a grant an earlier run never settled does not refuse
+   * it, as it refuses every reservation until it is reconciled (2026-12-16: it did, and such a vault never opened
+   * again). One creation an earlier run was stopped in is finished first, whatever its kind: no other can begin before
+   * it. */
+  provision(kinds: readonly string[]) {
+    this.check();
+    const begun = this.authority.creating;
+    if (begun) this.create(begun.kind, begun.subject);
+    for (const kind of kinds)
+      if (!this.find(kind, "local")) this.create(kind, datasetKey(kind, "local"));
+  }
+  private find(kind: string, subject: string) {
+    const key = datasetKey(kind, subject);
+    return this.binding.datasets.find((d) => d.kind === kind && d.subject === key);
+  }
+  private create(kind: string, key: string) {
+    const d = createDataset(this.binding, kind, key, this.authority);
+    const directories = {
+      ...this.binding.directories,
+      [d.id]: directoryIdentity(this.root, d.id, this.dev),
+    };
+    this.check();
+    const binding = {
+      ...this.binding,
+      datasets: [...this.binding.datasets, d],
+      directories,
+      bindingRevision: this.bindingRevision + 1,
+    };
+    this.protect(() => this.authority.commit(binding));
+    Object.assign(this.binding, binding);
+    return d;
   }
   /** Used only for notices. Never turn this observation into a write grant. */
   async observeVolume() {

@@ -6,10 +6,12 @@
 // the first such program starts, and a floor still starting is waited for.
 //
 // Every row runs fieldd's own entry (src/bin.ts, bundled as its build bundles it) as a real process on a vault.
-import { cpSync, existsSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { LAYOUT } from "@vibefield/contracts";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { LOCAL_KINDS } from "../src/vault/homes";
+import * as metadata from "../src/vault/metadata";
 import { Vault } from "../src/vault/storage";
 import {
   FILES_HOST_BUNDLE,
@@ -17,7 +19,16 @@ import {
   milleNativeFileName,
   milleTriple,
 } from "../src/workspace/launch";
-import { bundledEntry, idleProgram, reattaches, undoAll, until, world } from "./vault-entry-world";
+import {
+  bundledEntry,
+  EARLIER_ACCOUNT,
+  earlierVault,
+  idleProgram,
+  reattaches,
+  undoAll,
+  until,
+  world,
+} from "./vault-entry-world";
 
 /** the stand-in programs are shell scripts, which Windows does not execute */
 const posix = it.skipIf(process.platform === "win32");
@@ -143,4 +154,57 @@ describe("a program that writes the vault is still guarded against", () => {
     expect(child.exitCode, stderr()).toBeNull();
     expect(w.fenced()).toBe(false);
   }, 60_000);
+});
+
+describe("a vault bound before boards and sparks lived in one opens again (2026-12-16)", () => {
+  // Each is how an earlier run can leave a vault that it had opened without trouble. fieldd answered `vault-offline` to
+  // both at every start, with the drive connected, and nothing in the app could clear it.
+  const left: Record<string, (profile: string) => void> = {
+    "a grant its last run never settled": (profile) => {
+      const vault = Vault.attach(profile);
+      const lease = vault?.session("history", "local").acquire("data", "write");
+      lease?.reserve({ peak: 64 * 1024 * 1024, priority: "background" });
+      lease?.abandon();
+      vault?.detachLost();
+    },
+    "another account's dataset half made": (profile) => {
+      const vault = Vault.attach(profile);
+      const cut = vi.spyOn(metadata, "syncParent").mockImplementation((path) => {
+        if (path.endsWith("descriptor.json")) throw new Error("the run ends here");
+      });
+      expect(() => vault?.dataset("app-data", "login:second@example.invalid", true)).toThrow();
+      cut.mockRestore();
+      vault?.close();
+    },
+  };
+  it.each(Object.keys(left))(
+    "with %s",
+    async (what) => {
+      const w = await world(entry, earlierVault);
+      left[what]?.(w.profile);
+      await w.answer();
+      const record = join(w.profile, ...LAYOUT.PRODUCT_JSON);
+      for (const start of ["first", "second"]) {
+        rmSync(record, { force: true });
+        const { child, stderr, ended } = w.boot({});
+        await until(() => existsSync(record) || child.exitCode !== null, "fieldd's record", 30_000);
+        expect(child.exitCode, `${start} start: ${stderr()}`).toBeNull();
+        child.kill("SIGTERM");
+        await ended;
+        expect(child.exitCode, stderr()).toBe(0);
+      }
+      const vault = Vault.attach(w.profile);
+      if (vault === undefined) throw new Error("the vault did not attach");
+      const catalog = vault.catalog();
+      const kept = (kind: string, subject: string) =>
+        readFileSync(join(vault.dataset(kind, subject).data, "kept"), "utf8");
+      expect(kept("history", "local")).toBe("history");
+      expect(kept("app-data", EARLIER_ACCOUNT)).toBe("records");
+      vault.close();
+      expect(new Set(catalog.datasets.map((d) => d.kind))).toEqual(
+        new Set([...LOCAL_KINDS, "app-data"]),
+      );
+    },
+    90_000,
+  );
 });

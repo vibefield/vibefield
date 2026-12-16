@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -10,12 +11,15 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { profileHomes } from "../src/store-homes";
 import { attachStorage, initializeStorage, watchAttachment } from "../src/vault/adapters";
+import { requiredName } from "../src/vault/authority";
 import { LOCAL_KINDS } from "../src/vault/homes";
+import * as metadata from "../src/vault/metadata";
 import { verifyOwners } from "../src/vault/owners";
 import { inside, Vault } from "../src/vault/storage";
+import { EARLIER_ACCOUNT, earlierVault } from "./vault-entry-world";
 
 // Boards, sparks, flow runs and plugin data live in the vault (2026-12-16). What every one of those stores relies on:
 // its folders are there before it runs, a drive that went away is never taken for an empty store, and no path of an
@@ -24,6 +28,7 @@ import { inside, Vault } from "../src/vault/storage";
 const made: string[] = [];
 const open: Vault[] = [];
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const vault of open.splice(0)) {
     try {
       vault.close();
@@ -73,33 +78,117 @@ it("gives every store a home inside the vault, made before the store runs", asyn
   expect(readdirSync(profile).filter((name) => !name.startsWith("storage-"))).toEqual([]);
 });
 
+/** Every store has its home, and what the earlier build kept is where it was. */
+function gainedAndKept(attachment: ReturnType<typeof attach>) {
+  const { vault, storage } = attachment;
+  expect(new Set(vault.catalog().datasets.map((d) => d.kind))).toEqual(
+    new Set([...LOCAL_KINDS, "app-data"]),
+  );
+  storage.checkOwners();
+  writeFileSync(join(storage.boards.docs, "new"), "1");
+  expect(readFileSync(join(vault.dataset("history", "local").data, "kept"), "utf8")).toBe(
+    "history",
+  );
+  expect(readFileSync(join(vault.dataset("app-data", EARLIER_ACCOUNT).data, "kept"), "utf8")).toBe(
+    "records",
+  );
+}
+
 it("makes an empty dataset at the next attachment for a vault bound before its kind existed", async () => {
   const { profile, root } = fixture();
-  await Vault.create(
-    profile,
-    root,
-    [
-      { kind: "history", subject: "local" },
-      { kind: "publications", subject: "local" },
-    ],
-    async ([history, publications]) => {
-      for (const path of [
-        join(history!.work, "export"),
-        join(history!.work, "history"),
-        join(history!.derived, "captured"),
-        join(publications!.data, "releases"),
-      ])
-        mkdirSync(path, { mode: 0o700 });
-    },
-  );
+  await earlierVault(profile, root);
   const first = attach(profile);
-  expect(first.vault.catalog().datasets.map((d) => d.kind)).toEqual([...LOCAL_KINDS]);
-  writeFileSync(join(first.storage.boards.docs, "kept"), "1");
+  gainedAndKept(first);
   const catalog = first.vault.catalog();
   first.vault.close();
   const again = attach(profile);
   expect(again.vault.catalog()).toEqual(catalog);
-  expect(readdirSync(again.storage.boards.docs)).toEqual(["kept"]);
+  expect(readdirSync(again.storage.boards.docs)).toEqual(["new"]);
+});
+
+it("gives an earlier vault its new homes while a grant of an earlier run is still unsettled", async () => {
+  const { profile, root } = fixture();
+  await earlierVault(profile, root);
+  // what a pulled drive leaves once every writer is known stopped: a row in the ledger, and no writer record
+  const before = Vault.attach(profile)!;
+  const lease = before.session("history", "local").acquire("data", "write");
+  lease.reserve({ peak: 64 * 1024 * 1024, priority: "background" });
+  lease.abandon();
+  before.detachLost();
+
+  const first = attach(profile);
+  gainedAndKept(first);
+  // the grant still stands: nothing but the empty homes was let past it
+  expect(first.vault.space()).toMatchObject({
+    recoveryRequired: true,
+    reserved: 64 * 1024 * 1024,
+  });
+  expect(() => first.vault.reserve(1)).toThrow(/reconciliation/);
+  expect(() => first.vault.dataset("app-data", "another", true)).toThrow(/reconciliation/);
+  first.vault.close();
+  const again = attach(profile);
+  expect(readdirSync(again.storage.boards.docs)).toEqual(["new"]);
+  expect(await again.vault.reconcileCapacity()).toMatchObject({ reconciled: 1 });
+});
+
+it.each([
+  ["nothing made", () => {}],
+  ["its folder made", (dir: string) => mkdirSync(dir, { mode: 0o700 })],
+  [
+    "a descriptor cut short",
+    (dir: string) => {
+      for (const path of [dir, ...["data", "derived", "work"].map((area) => join(dir, area))])
+        mkdirSync(path, { mode: 0o700 });
+      writeFileSync(join(dir, "descriptor.json"), '{"kind":"app-', { mode: 0o600 });
+    },
+  ],
+] as const)(
+  "finishes an account's half-made dataset before it makes its own (%s)",
+  async (_, left) => {
+    const { profile, root } = fixture();
+    await earlierVault(profile, root);
+    const before = Vault.attach(profile)!;
+    // the run ends between the signed intent and the catalog's commit
+    const mkdir = vi.spyOn(metadata, "syncParent").mockImplementation((path) => {
+      if (path.endsWith("descriptor.json")) throw new Error("killed");
+    });
+    expect(() => before.dataset("app-data", "login:second@example.invalid", true)).toThrow(
+      "killed",
+    );
+    mkdir.mockRestore();
+    before.close();
+    const { creating } = metadata.read(join(profile, requiredName));
+    const dir = join(root, "datasets", creating.id);
+    rmSync(dir, { recursive: true });
+    left(dir);
+
+    const first = attach(profile);
+    gainedAndKept(first);
+    // the very dataset that was begun, and asking for the account finds it
+    expect(first.vault.catalog().datasets).toContainEqual(creating);
+    expect(first.vault.dataset("app-data", "login:second@example.invalid").id).toBe(creating.id);
+    expect(metadata.read(join(profile, requiredName))).not.toHaveProperty("creating");
+    first.vault.close();
+    attach(profile);
+  },
+);
+
+it("refuses a half-made dataset that holds anything, and changes nothing", async () => {
+  const { profile, root } = fixture();
+  await earlierVault(profile, root);
+  const before = Vault.attach(profile)!;
+  const sync = vi.spyOn(metadata, "syncParent").mockImplementation((path) => {
+    if (path.endsWith("descriptor.json")) throw new Error("killed");
+  });
+  expect(() => before.dataset("app-data", "login:second@example.invalid", true)).toThrow("killed");
+  sync.mockRestore();
+  before.close();
+  const { creating } = metadata.read(join(profile, requiredName));
+  const file = join(root, "datasets", creating.id, "data", "somebody's");
+  writeFileSync(file, "x");
+  expect(() => attachStorage(profile)).toThrow(/Unexpected data/);
+  expect(readFileSync(file, "utf8")).toBe("x");
+  expect(existsSync(join(root, "LOCK"))).toBe(false);
 });
 
 it("never builds an unplugged vault's path again, and says the drive is gone", async () => {

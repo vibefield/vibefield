@@ -98,7 +98,35 @@ export interface World {
   answer(): Promise<MockMgmtServer>;
 }
 
-export async function world(entry: string): Promise<World> {
+/** The account whose app data `earlierVault` holds. */
+export const EARLIER_ACCOUNT = "login:first@example.invalid";
+/** A vault as the build before boards, sparks, flow runs and plugin data lived in one bound it: History, publications
+ * and one account's app data, with something kept in the first and the last. */
+export async function earlierVault(profile: string, root: string): Promise<void> {
+  await Vault.create(
+    profile,
+    root,
+    [
+      { kind: "history", subject: "local" },
+      { kind: "publications", subject: "local" },
+      { kind: "app-data", subject: EARLIER_ACCOUNT },
+    ],
+    async ([history, publications, appData]) => {
+      if (!history || !publications || !appData) throw new Error("a dataset was not made");
+      for (const path of [
+        join(history.work, "export"),
+        join(history.work, "history"),
+        join(history.derived, "captured"),
+        join(publications.data, "releases"),
+      ])
+        mkdirSync(path, { mode: 0o700 });
+      writeFileSync(join(history.data, "kept"), "history");
+      writeFileSync(join(appData.data, "kept"), "records");
+    },
+  );
+}
+
+export async function world(entry: string, bind = initializeStorage): Promise<World> {
   const base = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-fence-")));
   cleanup.push(() => rmSync(base, { recursive: true, force: true, maxRetries: 5 }));
   const profile = join(base, "vf", ...LAYOUT.USERS_DIR, "1");
@@ -109,7 +137,7 @@ export async function world(entry: string): Promise<World> {
   ];
   for (const dir of [profile, logs, home, agents]) mkdirSync(dir, { recursive: true });
   const vault = join(base, "vault");
-  await initializeStorage(profile, vault);
+  await bind(profile, vault);
   return {
     base,
     profile,
