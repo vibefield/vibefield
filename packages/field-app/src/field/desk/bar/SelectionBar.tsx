@@ -57,7 +57,7 @@ import { TRAVEL_MS, useReducedMotion } from "./bar-motion";
 import { barStats } from "./bar-stats";
 import { wordsCells, wordsKey } from "./bar-words";
 import { commandOfRow, WORDS_EYEBROW, wordsMenuGroups, wordsPasteOf } from "./bar-words-more";
-import { downloadable, downloadPrint } from "./print-download";
+import { downloadable, downloadImage } from "./image-download";
 import {
   type PlaceAnchor,
   type SelectionBarHandle,
@@ -106,9 +106,9 @@ import {
 // into the hand as one card. Nothing is drafted and nothing waits on the line, so the bar never steps aside for it;
 // the tools in hand stay under the head (plan addendum (50)).
 //
-// DOWNLOAD… (item 578; §8 "The bar grown"): the grown menu's row for one print whose picture the desk holds, the
-// host's own act (print-download.ts). Whether it is offered is read with the selection AND on every publish after,
-// because a print's picture can arrive after the print was selected, and the row must then appear.
+// DOWNLOAD… (item 578; §8 "The bar grown"): the grown menu's row for one image whose picture the desk holds, the
+// host's own act (image-download.ts). Whether it is offered is read with the selection AND on every publish after,
+// because an image's picture can arrive after the image was selected, and the row must then appear.
 //
 // OVER AN OBJECT AT WORK (item 550, 2026-11-18; §8 "The selection bar", Place): while any selected object is at work
 // the foot clears its marks (`atWorkClearOf`). The clearance is read at each publish and whenever the at-work store
@@ -366,7 +366,7 @@ function placeholderNow(desk: MountedDesk, entities: readonly Entity[]): string 
 }
 
 /** WO-4 (2026-11-27): whether a selected object lives on another desktop, as the mounted desk's homes say. A home can
- * change under a selection that stands (a late claim's merge), so it is read again each publish, as a print's picture is.
+ * change under a selection that stands (a late claim's merge), so it is read again each publish, as an image's picture is.
  * WO mend A (2026-11-28, A7, A8): or is not run here at all — where it lives is settling, its home is one this build
  * cannot read, or no homes run for the desk: its kind's acts would write nothing and its Open would open nothing, so the
  * bar offers the board's acts alone, as for one that lives elsewhere. */
@@ -407,7 +407,7 @@ function readFacts(anchor: SelectionAnchor, desk: MountedDesk, prev: BarFacts | 
   const hand = readHand(anchor, prev?.hand ?? null);
   // the words are kept while the bar is not to show the objects' row — it steps aside, or it goes — so it says what it said
   const words = readWords(live, prev, stepAside || !(anchor.count > 0 && onScreen));
-  // a print's picture may arrive after the print was selected: the one fact of the selection read again each publish
+  // an image's picture may arrive after the image was selected: the one fact of the selection read again each publish
   // (one lookup in memory). Deselected, the bar fades out saying what it said, so nothing is asked then.
   const savable =
     prev === null ||
@@ -864,7 +864,7 @@ function SelectionBarOn({
         return;
       }
       if (row.id === "copy") copySelection(desk, "menu");
-      else if (row.id === "download") void downloadPrint(desk);
+      else if (row.id === "download") void downloadImage(desk);
       else runBarAct(engine, row.id as BarActId, factsRef.current.locked);
     },
     [desk, engine, take, keys],

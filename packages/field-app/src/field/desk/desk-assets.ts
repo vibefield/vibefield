@@ -29,7 +29,7 @@ import type { DeskPlant } from "./desk-plates";
 //   raster stays: it still writes a sheet the face cannot (a glyph it lacks).
 // - THE PLATES: lazy modules, one per plant (desk-plates.ts) — never a `fetch`, which `connect-src
 //   ws://127.0.0.1:*` refuses packaged.
-// - THE SEED'S PRINT: a lazy module too (desk-sample-print.ts).
+// - THE SEED'S IMAGE: a lazy module too (desk-sample-image.ts).
 
 /** The faces' files, by the desk's names for them (`PEN_FACES`). */
 export const DESK_FACE_URLS: Readonly<Record<string, string>> = {
@@ -111,14 +111,14 @@ export function deskPlate(plant: DeskPlant): Promise<Uint8Array<ArrayBuffer>> {
   return import("./desk-plates").then((m) => m.loadPlate(plant));
 }
 
-/** The seed's print: its bytes and what the store will name them. */
-export async function samplePrint(): Promise<{
+/** The seed's image: its bytes and what the store will name them. */
+export async function sampleImage(): Promise<{
   readonly bytes: Uint8Array<ArrayBuffer>;
   readonly type: string;
   readonly width: number;
   readonly height: number;
   readonly sha256: string;
 }> {
-  const m = await import("./desk-sample-print");
-  return { ...m.SAMPLE_PRINT, bytes: m.samplePrintBytes() };
+  const m = await import("./desk-sample-image");
+  return { ...m.SAMPLE_IMAGE, bytes: m.sampleImageBytes() };
 }

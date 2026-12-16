@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
  * Item 578 — DOWNLOAD… (DESIGN.md §8 "The bar grown"): the desk's half. The row is offered for exactly one selected
- * print whose picture this desk holds in a format the save door takes, and only where a save door exists; taking it
+ * image whose picture this desk holds in a format the save door takes, and only where a save door exists; taking it
  * hands the door the picture's bytes as held, and says on the line "Saved to ‹folder›" or the one sentence for a
  * picture that could not be saved. A cancelled panel says nothing.
  */
@@ -13,8 +13,8 @@ import {
   DOWNLOAD_WORDS,
   downloadable,
   downloadablePicture,
-  downloadPrint,
-} from "../src/field/desk/bar/print-download";
+  downloadImage,
+} from "../src/field/desk/bar/image-download";
 import { createDeskBlobStore } from "../src/field/desk/desk-blobs";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
@@ -26,7 +26,7 @@ interface Laid {
   readonly blob?: string;
 }
 
-/** A desk of doubles: each entity's type and, for a print, the cell its `blob` is kept in. */
+/** A desk of doubles: each entity's type and, for an image, the cell its `blob` is kept in. */
 function deskOf(laid: readonly Laid[]) {
   const entities = laid.map((_, index) => (index + 1) as Entity);
   const engine = {
@@ -75,15 +75,15 @@ describe("what the desk's byte store holds now (item 578)", () => {
   });
 });
 
-describe("the print the Download row is offered for (item 578)", () => {
-  it("is exactly one selected print whose picture the desk holds", async () => {
+describe("the image the Download row is offered for (item 578)", () => {
+  it("is exactly one selected image whose picture the desk holds", async () => {
     const blobs = memoryStore();
     const hash = await blobs.put(PNG, "image/png");
     const { desk, entities } = deskOf([{ type: PHOTO_TYPE, blob: hash }]);
     expect(downloadablePicture(desk, entities, blobs)).toEqual({ bytes: PNG, type: "image/png" });
   });
 
-  it("is none for two objects, another kind, a print with no picture, or one whose bytes are not here", async () => {
+  it("is none for two objects, another kind, an image with no picture, or one whose bytes are not here", async () => {
     const blobs = memoryStore();
     const hash = await blobs.put(PNG, "image/png");
     const two = deskOf([
@@ -131,7 +131,7 @@ describe("taking the Download row (item 578)", () => {
     const { blobs, desk, entities } = await laid();
     const { host, asked } = doorOf({ status: "saved", folder: "Downloads" });
     const said: string[] = [];
-    const outcome = await downloadPrint(desk, {
+    const outcome = await downloadImage(desk, {
       blobs,
       host,
       selected: entities,
@@ -148,7 +148,7 @@ describe("taking the Download row (item 578)", () => {
     const { host } = doorOf({ status: "cancelled" });
     const said: string[] = [];
     expect(
-      await downloadPrint(desk, { blobs, host, selected: entities, say: (w) => said.push(w) }),
+      await downloadImage(desk, { blobs, host, selected: entities, say: (w) => said.push(w) }),
     ).toBe("cancelled");
     expect(said).toEqual([]);
   });
@@ -168,7 +168,7 @@ describe("taking the Download row (item 578)", () => {
     for (const answer of answers) {
       const { host } = doorOf(answer);
       expect(
-        await downloadPrint(desk, { blobs, host, selected: entities, say: (w) => said.push(w) }),
+        await downloadImage(desk, { blobs, host, selected: entities, say: (w) => said.push(w) }),
       ).toBe("failed");
     }
     expect(said).toEqual(
@@ -176,17 +176,17 @@ describe("taking the Download row (item 578)", () => {
     );
   });
 
-  it("does nothing where the row was offered in vain: no print, no picture here, no door", async () => {
+  it("does nothing where the row was offered in vain: no image, no picture here, no door", async () => {
     const { blobs, desk, entities } = await laid();
     const { host, asked } = doorOf({ status: "saved", folder: "Downloads" });
     const said: string[] = [];
     const say = (words: string) => said.push(words);
     const note = deskOf([{ type: NOTE_TYPE }]);
-    expect(await downloadPrint(note.desk, { blobs, host, selected: note.entities, say })).toBe(
+    expect(await downloadImage(note.desk, { blobs, host, selected: note.entities, say })).toBe(
       "none",
     );
-    expect(await downloadPrint(desk, { blobs, host: null, selected: entities, say })).toBe("none");
-    expect(await downloadPrint(desk, { blobs: memoryStore(), host, selected: entities, say })).toBe(
+    expect(await downloadImage(desk, { blobs, host: null, selected: entities, say })).toBe("none");
+    expect(await downloadImage(desk, { blobs: memoryStore(), host, selected: entities, say })).toBe(
       "none",
     );
     expect(asked).toEqual([]);

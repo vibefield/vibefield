@@ -1164,7 +1164,7 @@ describe("the desk takes a card (HN-D7)", () => {
     }
   });
 
-  it("a picture lands as a print from its own bytes, kept in the byte store first, falling in", async () => {
+  it("a picture lands as an image from its own bytes, kept in the byte store first, falling in", async () => {
     const { desk, spawned, selected, arrived } = deskOf();
     const put = vi.fn(async (_bytes: Uint8Array<ArrayBuffer>, _type: string) => "hash-1");
     const bytes = new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" });
@@ -1172,14 +1172,14 @@ describe("the desk takes a card (HN-D7)", () => {
     const target = deskCardTarget(desk, { host: {}, blobs: { put } });
     expect(target.answer(ofTheDesk, { x: 400, y: 300 })).toEqual({
       ok: true,
-      label: "Place as a print",
+      label: "Place as an image",
     });
 
     await expect(
       target.play(ofTheDesk, ofTheDesk.faces[0].id, { x: 400, y: 300 }),
     ).resolves.toEqual({
       ok: true,
-      note: OUTCOME_WORDS.placedPrint,
+      note: OUTCOME_WORDS.placedImage,
     });
     expect([...(put.mock.calls[0]?.[0] ?? [])]).toEqual([137, 80, 78, 71]);
     expect(put.mock.calls[0]?.[1]).toBe("image/png");
@@ -1200,7 +1200,7 @@ describe("the desk takes a card (HN-D7)", () => {
     expect(selected).toEqual([[1]]);
   });
 
-  it("a snapshot is printed from its still, asked of the shell by its path; a still no longer kept says so", async () => {
+  it("a snapshot is laid as an image from its still, asked of the shell by its path; a still no longer kept says so", async () => {
     const kept = deskOf();
     const put = vi.fn(async (_bytes: Uint8Array<ArrayBuffer>, _type: string) => "hash-2");
     const stillBytes = vi.fn(async (_path: string) => new Uint8Array([1, 2, 3]));
@@ -1210,7 +1210,7 @@ describe("the desk takes a card (HN-D7)", () => {
     });
     await expect(target.play(SNAPSHOT, SNAPSHOT.faces[0].id, { x: 400, y: 300 })).resolves.toEqual({
       ok: true,
-      note: OUTCOME_WORDS.placedPrint,
+      note: OUTCOME_WORDS.placedImage,
     });
     expect(stillBytes).toHaveBeenCalledWith("/tmp/vibefield-screenshot-1.png");
     expect([...(put.mock.calls[0]?.[0] ?? [])]).toEqual([1, 2, 3]);

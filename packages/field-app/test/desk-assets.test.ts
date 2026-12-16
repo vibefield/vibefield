@@ -25,7 +25,7 @@ import {
   deskHandFile,
   deskPlate,
   deskText,
-  samplePrint,
+  sampleImage,
 } from "../src/field/desk/desk-assets";
 import {
   DESK_FACE_FILES,
@@ -151,13 +151,13 @@ describe("the desk's assets under a policy that forbids connect-src", () => {
     }
   });
 
-  it("decodes the seed's print from its bundled module — the named bytes, no request", async () => {
-    const print = await samplePrint();
-    expect(print.type).toBe("image/png");
-    expect([print.width, print.height]).toEqual([640, 480]);
+  it("decodes the seed's image from its bundled module — the named bytes, no request", async () => {
+    const image = await sampleImage();
+    expect(image.type).toBe("image/png");
+    expect([image.width, image.height]).toEqual([640, 480]);
     // a PNG: its signature, and the store's name for it
-    expect([...print.bytes.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
-    expect(await sha256(print.bytes)).toBe(print.sha256);
+    expect([...image.bytes.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+    expect(await sha256(image.bytes)).toBe(image.sha256);
     expect(refused).toEqual([]);
   });
 

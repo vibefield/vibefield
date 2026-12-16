@@ -140,9 +140,9 @@ describe("landing: §4.4's table", () => {
     expect(landing(LIVE, CHAT)).toEqual({ lands: true, verb: "Add", noun: "the live map" });
   });
 
-  it("gives the desk a note, a print, the object it already holds, and says why not for the rest", () => {
+  it("gives the desk a note, an image, the object it already holds, and says why not for the rest", () => {
     expect(landing(OUTLINE, DESK)).toEqual({ lands: true, verb: "Place as", noun: "a note" });
-    expect(landing(PICTURE, DESK)).toEqual({ lands: true, verb: "Place as", noun: "a print" });
+    expect(landing(PICTURE, DESK)).toEqual({ lands: true, verb: "Place as", noun: "an image" });
     expect(landing(LIVE, DESK)).toEqual({ lands: true, verb: "Go to", noun: "it" });
     expect(landing(OPML, DESK)).toEqual({ lands: false, reason: "The desk can't hold a file yet" });
     expect(landing(SESSION, DESK)).toEqual({
@@ -238,7 +238,7 @@ describe("bloomOf and dragLabelOf (the drop's model)", () => {
     expect(dragLabelOf(bloomOf(text, CHAT), "Vela").label).toBe("Add to your message to Vela");
     expect(dragLabelOf(bloomOf(text, DESK), "The desk").label).toBe("Place as a note");
     const shot = pictureCardOf({ title: "S", width: 2, height: 2, src: "", path: "/s.png" }, BASE);
-    expect(dragLabelOf(bloomOf(shot, DESK), "The desk").label).toBe("Place as a print");
+    expect(dragLabelOf(bloomOf(shot, DESK), "The desk").label).toBe("Place as an image");
   });
 
   it("lets a card from another app land anywhere until the drop says what it holds (HN-D2)", () => {

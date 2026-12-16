@@ -87,7 +87,7 @@ export function createDeskBlobStore(opts: { root?: DirectorySource } = {}): Desk
       } catch (error) {
         log.warn(
           "renderer.desk.blobs_memory_only",
-          "The desk's byte store keeps prints in memory only",
+          "The desk's byte store keeps images in memory only",
           {
             error: String(error),
           },
@@ -144,7 +144,7 @@ export function createDeskBlobStore(opts: { root?: DirectorySource } = {}): Desk
       return { bytes, type };
     } catch (error) {
       if ((error as { name?: string }).name !== "NotFoundError") {
-        log.warn("renderer.desk.blob_read_failed", "A print's bytes could not be read", {
+        log.warn("renderer.desk.blob_read_failed", "An image's bytes could not be read", {
           name,
           error: String(error),
         });
@@ -171,7 +171,7 @@ export function createDeskBlobStore(opts: { root?: DirectorySource } = {}): Desk
           await write(at, hash, bytes);
           await write(at, `${hash}.type`, type);
         } catch (error) {
-          log.warn("renderer.desk.blob_write_failed", "A print's bytes were kept in memory only", {
+          log.warn("renderer.desk.blob_write_failed", "An image's bytes were kept in memory only", {
             hash,
             error: String(error),
           });

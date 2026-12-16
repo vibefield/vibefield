@@ -155,10 +155,10 @@ function ontoDesk(face: Face, to: Extract<Destination, { at: "desk" }>): Landing
     case "text":
       return { lands: true, verb: PLACE_WORDS.desk, noun: PLACE_WORDS.note };
     case "image":
-      // a print is made from pixels: its own, or a snapshot's through the still door
+      // an image is made from pixels: its own, or a snapshot's through the still door
       return face.bytes === undefined && (face.path === undefined || to.stills === false)
         ? { lands: false, reason: TARGET_WORDS.deskNoPicture }
-        : { lands: true, verb: PLACE_WORDS.desk, noun: PLACE_WORDS.print };
+        : { lands: true, verb: PLACE_WORDS.desk, noun: PLACE_WORDS.image };
     case "file":
       return { lands: false, reason: LANDING_WORDS.deskNoFile };
     case "link":
@@ -198,7 +198,7 @@ function soleWords(face: Face, to: Destination): { readonly verb: string; readon
     case "desk":
       return {
         verb: PLACE_WORDS.desk,
-        noun: face.type === "image" ? PLACE_WORDS.print : PLACE_WORDS.note,
+        noun: face.type === "image" ? PLACE_WORDS.image : PLACE_WORDS.note,
       };
   }
 }

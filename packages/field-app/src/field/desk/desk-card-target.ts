@@ -153,7 +153,7 @@ async function printOnto(
   let hash: string;
   try {
     const bytes = await pictureBytes(picture, still);
-    if (bytes === null) return { ok: false, note: OUTCOME_WORDS.printGone };
+    if (bytes === null) return { ok: false, note: OUTCOME_WORDS.imageGone };
     hash = await (deps.blobs ?? deskBlobs()).put(bytes, picture.bytes?.type || "image/png");
   } catch (cause) {
     log().error("renderer.cards.desk_print_bytes", "A card's picture could not be kept", cause);
@@ -182,9 +182,9 @@ async function printOnto(
     const prints = (desk.handle as Partial<DeskLayerHandle>).local?.(PHOTO_KIND);
     (prints as Prints | undefined)?.arrive(print);
     engine.ops.setSelection([print]);
-    return { ok: true, note: OUTCOME_WORDS.placedPrint };
+    return { ok: true, note: OUTCOME_WORDS.placedImage };
   } catch (cause) {
-    log().error("renderer.cards.desk_print_refused", "The desk refused a card's print", cause);
+    log().error("renderer.cards.desk_print_refused", "The desk refused a card's image", cause);
     return { ok: false, note: OUTCOME_WORDS.notPlaced };
   }
 }

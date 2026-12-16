@@ -438,7 +438,7 @@ export function useWorkspaceSession(
         }).catch((error: unknown) =>
           getRendererLogger()
             .child({ component: "board.session", docId: pending.docId })
-            .error("renderer.board.seed_failed", "The first-run board's print was not laid", error),
+            .error("renderer.board.seed_failed", "The first-run board's image was not laid", error),
         );
       } else ce.world.sync();
     }

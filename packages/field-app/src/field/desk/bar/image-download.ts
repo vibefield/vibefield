@@ -7,12 +7,13 @@ import { type FieldHost, peekHost } from "../../../host";
 import { getRendererLogger } from "../../../logging";
 import { type DeskBlobStore, deskBlobs } from "../desk-blobs";
 
-// DOWNLOAD… (item 578, 2026-11-19; DESIGN.md §8 "The bar grown"). The grown menu's row for ONE selected print whose
+// DOWNLOAD… (item 578, 2026-11-19; DESIGN.md §8 "The bar grown"). The grown menu's row for ONE selected image whose
 // picture this desk holds: the picture is saved where the person chooses, as the desk holds it, never re-encoded.
 // The save is main's (a page may not write the person's disk): this hands the host's door the picture's bytes and
 // nothing else, and main reads their format, makes the name and opens its own save panel. So the row is offered only
-//  · for exactly one selected object that is a print (`desk.photo`) naming a picture (its `blob`),
-//  · whose bytes the desk's store holds NOW (a print still waiting for its picture offers none),
+//  · for exactly one selected object that is an image (`desk.photo`; a print until MK-S3, 2026-12-16) naming a picture
+//    (its `blob`),
+//  · whose bytes the desk's store holds NOW (an image still waiting for its picture offers none),
 //  · in a format the save door takes (`pictureSaveTypeOf`: a format it would refuse is never offered),
 //  · where a save door exists (a harness without the shell has no disk to save to).
 // Taped or on a desk one can only read, it is still offered: saving moves nothing. It is the HOST's act, like Make a
@@ -42,10 +43,10 @@ export interface DownloadSeams {
   readonly say?: (words: string) => void;
 }
 
-/** A cell of a print's props, as far as this reads it. */
+/** A cell of an image's props, as far as this reads it. */
 type BlobCell = { readonly blob?: unknown } | undefined;
 
-/** The hash a print names its picture by: its `blob` cell, read from its type's own groups. "" when it names none. */
+/** The hash an image names its picture by: its `blob` cell, read from its type's own groups. "" when it names none. */
 function blobOf(engine: DownloadDesk["engine"], entity: Entity): string {
   for (const group of engine.catalog.widget(PHOTO_TYPE)?.groups ?? []) {
     const cell = engine.world.get(entity, group.component) as BlobCell;
@@ -54,7 +55,7 @@ function blobOf(engine: DownloadDesk["engine"], entity: Entity): string {
   return "";
 }
 
-/** The one selected print's picture as this desk holds it, in a format the save door takes; null for anything else. */
+/** The one selected image's picture as this desk holds it, in a format the save door takes; null for anything else. */
 export function downloadablePicture(
   desk: DownloadDesk,
   entities: readonly Entity[],
@@ -71,7 +72,7 @@ export function downloadablePicture(
 const doorOf = (seams: DownloadSeams): FieldHost["pictures"] =>
   (seams.host === undefined ? peekHost() : seams.host)?.pictures;
 
-/** Whether the Download row is offered for this selection: a save door exists, and the selection is one print whose
+/** Whether the Download row is offered for this selection: a save door exists, and the selection is one image whose
  * picture it can save. Asked each time the bar reads the selection, so it reads no file and makes nothing. */
 export function downloadable(
   desk: DownloadDesk,
@@ -84,9 +85,9 @@ export function downloadable(
 
 export type DownloadOutcome = "saved" | "cancelled" | "failed" | "none";
 
-/** Take the row: the selected print's picture through the host's save door, and the line told what became of it.
+/** Take the row: the selected image's picture through the host's save door, and the line told what became of it.
  * `none`: the row was offered in vain (the selection changed under it), and nothing is asked or said. */
-export async function downloadPrint(
+export async function downloadImage(
   desk: DownloadDesk,
   seams: DownloadSeams = {},
 ): Promise<DownloadOutcome> {
@@ -98,7 +99,7 @@ export async function downloadPrint(
   const failed = (reason: string): DownloadOutcome => {
     getRendererLogger()
       .child({ component: "desk.download" })
-      .warn("renderer.desk.picture_save_failed", "A print's picture was not saved", { reason });
+      .warn("renderer.desk.picture_save_failed", "An image's picture was not saved", { reason });
     say(DOWNLOAD_WORDS.failed);
     return "failed";
   };

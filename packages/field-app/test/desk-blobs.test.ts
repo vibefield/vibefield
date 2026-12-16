@@ -11,7 +11,7 @@ import { hashBytes } from "@vibecook/ice/desk/kit";
 import { PHOTO_TYPE } from "@vibecook/ice/desk/objects";
 import { describe, expect, it } from "vitest";
 import { createDeskBlobStore } from "../src/field/desk/desk-blobs";
-import { SAMPLE_PRINT } from "../src/field/desk/desk-sample-print";
+import { SAMPLE_IMAGE } from "../src/field/desk/desk-sample-image";
 import { buildRegistry, createFieldEngine, seedField } from "../src/field-engine";
 
 /** An origin-private file system in memory: the handles' shapes the store uses, nothing more. */
@@ -162,7 +162,7 @@ describe("the desk's byte store", () => {
     expect(new TextDecoder().decode(kept?.bytes)).toBe("held for the page");
   });
 
-  it("lays the seed's print only once its picture is in the store, naming the picture's hash", async () => {
+  it("lays the seed's image only once its picture is in the store, naming the picture's hash", async () => {
     const opfs = memoryOpfs();
     const store = createDeskBlobStore({ root: async () => opfs.root });
     const ce = createFieldEngine(buildRegistry());
@@ -178,9 +178,9 @@ describe("the desk's byte store", () => {
         blobs.push(String((ce.world.get(e, group.component) as { blob?: unknown }).blob));
       }
     });
-    expect(blobs).toEqual([SAMPLE_PRINT.sha256]);
-    expect((await store.get(SAMPLE_PRINT.sha256))?.type).toBe(SAMPLE_PRINT.type);
-    expect(opfs.files.has(`vibefield-desk-blobs/${SAMPLE_PRINT.sha256}`)).toBe(true);
+    expect(blobs).toEqual([SAMPLE_IMAGE.sha256]);
+    expect((await store.get(SAMPLE_IMAGE.sha256))?.type).toBe(SAMPLE_IMAGE.type);
+    expect(opfs.files.has(`vibefield-desk-blobs/${SAMPLE_IMAGE.sha256}`)).toBe(true);
     ce.dispose();
   });
 });

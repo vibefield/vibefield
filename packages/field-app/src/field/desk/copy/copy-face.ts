@@ -80,7 +80,7 @@ export function noteWords(objects: readonly CopiedObject[]): string | null {
 }
 
 /** The words a copy gives the system clipboard: the durable text the objects keep, in selection order, a blank line
- * between two; null when none keeps any (a clock, a print — its picture alone). A picture card carries them beside
+ * between two; null when none keeps any (a clock, an image — its picture alone). A picture card carries them beside
  * its picture, in the same one write (HN-5, LC-19). */
 export function copiedWords(objects: readonly CopiedObject[]): string | null {
   const texts = objects.flatMap((o) => {

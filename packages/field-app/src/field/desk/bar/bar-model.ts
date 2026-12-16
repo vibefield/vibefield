@@ -10,7 +10,7 @@ import { eyebrowOf, type ObjectWords } from "../desk-object-words";
 // host's own read of the selected objects (their types' words, whether the one selected opens). The host prints
 // what a kind declares and adds nothing; a kind's act prints NO key on this build (R1 — its declared keys are
 // ICE's demo's), while the DESK's acts print theirs (DK-D24; ⇧⌘L is the desk's, ICE's default keymap's — R23; ⌘C
-// the desk's Make a card, CS-D11). Item 578 (2026-11-19): Download… follows Open for one print whose picture the
+// the desk's Make a card, CS-D11). Item 578 (2026-11-19): Download… follows Open for one image whose picture the
 // desk holds; it is the host's act (the save is main's), prints no key, and has no cell on the bar itself.
 // Track OM (2026-11-25; ICE I61, I62): a kind's act says what it is NOW — disabled, another label and drawing, a swatch —
 // and an act may be a CHOICE: a pill with the current choice's label, whose list grows from the bar as More's menu does
@@ -57,8 +57,8 @@ export interface SelectionFacts {
   readonly words: readonly ObjectWords[];
   /** Exactly one object selected whose type opens (`catalog.widget(type).openable`), not a container (R4). */
   readonly openable: boolean;
-  /** Exactly one object selected, a print whose picture this desk holds in a format the save door takes, where a
-   * save door exists (print-download.ts; item 578). */
+  /** Exactly one object selected, an image whose picture this desk holds in a format the save door takes, where a
+   * save door exists (image-download.ts; item 578). */
   readonly downloadable: boolean;
   /** The comment pad's kind is drawn here: the Comment row can lay one (DK-8's pad, DK-D24). */
   readonly commentable: boolean;
@@ -251,7 +251,7 @@ export interface MenuRow {
 /**
  * The grown menu's rows in their groups, NEAREST FIRST (the group and the row next to the bar's own row first):
  * the kind's acts (no keys) · Open (one object whose type opens; a container has none — ⏎ enters it, R4) ·
- * Download… (one print whose picture the desk holds; no key — item 578) ·
+ * Download… (one image whose picture the desk holds; no key — item 578) ·
  * Comment (a pad laid at the selection's edge — the C key's wrap, DK-D24) · Make a card (⌘C — a card, not the
  * engine's, which has no copy op) | Duplicate (not while taped) · Bring to front · Send to back · Clean up (two or
  * more — DK-D29) | Tape it down, or Lift the tape | Delete. One that lives on another desktop selected (WO-4): no kind's

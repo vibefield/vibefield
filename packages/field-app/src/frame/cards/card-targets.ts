@@ -6,7 +6,7 @@ import type { Card } from "./cards-model";
  * Where a card can be played (DESIGN.md §8 "The hand", Where cards go): every
  * place that takes a card registers here while it is on screen — a Godview pane
  * (its text pasted at the prompt), Chat's prompt (a chip in the sentence), the
- * desk (a note or a print, HN-D7) — and the drag asks the registry what is under
+ * desk (a note or an image, HN-D7) — and the drag asks the registry what is under
  * the pointer. A place answers a card before it is let go (HN-L5: a refusal is
  * said in words, under the pointer), then plays a COPY in (HN-D4: the card
  * stays in the hand).

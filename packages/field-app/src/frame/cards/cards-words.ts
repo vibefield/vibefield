@@ -104,7 +104,8 @@ export const PLACE_WORDS = {
   prompt: "Add to your message to",
   desk: "Place as",
   note: "a note",
-  print: "a print",
+  // MK-S3 (2026-12-16): a print is called an image
+  image: "an image",
 } as const;
 
 /** What a carried card's target says under the pointer, before it is let go. */
@@ -112,7 +113,7 @@ export const TARGET_WORDS = {
   pane: (name: string) => `${PLACE_WORDS.pane} ${name}`,
   prompt: (name: string) => `${PLACE_WORDS.prompt} ${name}`,
   deskNote: `${PLACE_WORDS.desk} ${PLACE_WORDS.note}`,
-  deskPrint: `${PLACE_WORDS.desk} ${PLACE_WORDS.print}`,
+  deskImage: `${PLACE_WORDS.desk} ${PLACE_WORDS.image}`,
   hand: "Into your hand",
   opening: (view: FrameView) => `Opening ${viewName(view)}`,
   /** HN-L5: a picture plays into a pane as its file's path, as a Finder drop
@@ -132,7 +133,7 @@ export const OUTCOME_WORDS = {
   pasted: (name: string) => `Pasted into ${name}`,
   added: (name: string) => `Added to your message to ${name}`,
   placedNote: "Placed as a note",
-  placedPrint: "Placed as a print",
+  placedImage: "Placed as an image",
   placedPage: "Opened it in a browser",
   already: "Already in your hand",
   /** the pane's input did not open in time (a spring-loaded drop), or closed */
@@ -140,7 +141,7 @@ export const OUTCOME_WORDS = {
   /** the pane let go on is gone by the time the card plays */
   paneGone: "Not pasted — that pane has closed",
   /** main no longer keeps the still a snapshot's card shows (its ring moved on) */
-  printGone: "Not placed — that snapshot is no longer kept",
+  imageGone: "Not placed — that snapshot is no longer kept",
   /** …and so a pane is not handed its path, which names nothing now */
   pasteGone: "Not pasted — that snapshot is no longer kept",
   /** the desk refused the object (the reason is in the log) */

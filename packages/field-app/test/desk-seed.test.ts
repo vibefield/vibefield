@@ -2,7 +2,7 @@
 // The product's first board: four active ICE objects, plus the comment pad and the example clock
 // a DEV/SMOKE SWITCH (ruling 1: never a user's first board): a dev build or `?deskSeedExamples=1`.
 import { defineQuery, Not, Position, PrefabId, Size, Specimen } from "@vibecook/ice";
-import { COMMENT_PAD_TYPE } from "@vibefield/plugin-comment-pad";
+import { COMMENT_PAD_TYPE } from "@vibefield/plugin-essential";
 import { describe, expect, it } from "vitest";
 import { createDeskBlobStore } from "../src/field/desk/desk-blobs";
 import { deskCensus } from "../src/field/desk/desk-door";
@@ -61,7 +61,7 @@ describe("the product's first board (DK-8)", () => {
 
 // DK-10 — THE TRY BOARD: a plugin author's smoke (`vibefield-plugin try`) loads the renderer with `?deskTry=<types>`, and
 // the first board lays ONE object of each named type, alone, in a row centred on the origin — so the arrival fit frames
-// the author's object and the run's still is it. Nothing of the product's composition, no example, no print.
+// the author's object and the run's still is it. Nothing of the product's composition, no example, no image.
 describe("the try board (DK-10)", () => {
   it("reads the types a load asks for: trimmed, de-duplicated, in order, capped", () => {
     expect(SEED_TRY).toBe("deskTry");
@@ -92,7 +92,7 @@ describe("the try board (DK-10)", () => {
       examples: true,
       try: [COMMENT_PAD_TYPE, "desk.note", "nobody.absent-kind"],
     });
-    // the try board alone: no composition, no example clock, no print
+    // the try board alone: no composition, no example clock, no image
     expect(deskCensus(ce)).toEqual({ [COMMENT_PAD_TYPE]: 1, "desk.note": 1 });
     const rects: { type: string; x0: number; x1: number; w: number; h: number }[] = [];
     ce.world.query(objectsQ).each((batch) => {

@@ -8,10 +8,10 @@ import {
   printRect,
 } from "@vibecook/ice/desk/objects";
 
-// The first-run board is the first launch's lineup (James, 2026-11-09): ICE's note, the mini mat Inbox, the whiteboard
-// and the print, in a working column. The calendar and the notebook are retired from the product (desk-objects.ts),
-// and the comment pad's door is the selection bar's Comment. Only the bootstrap default board is seeded;
-// user-created boards open empty. The print's bytes are stored before its object is placed.
+// The first-run board is the first launch's lineup (2026-11-09): ICE's note, the mini mat Inbox, the whiteboard
+// and the image (a print until MK-S3, 2026-12-16), in a working column. The calendar and the notebook are retired from
+// the product (desk-objects.ts), and the comment pad's door is the selection bar's Comment. Only the bootstrap default
+// board is seeded; user-created boards open empty. The image's bytes are stored before its object is placed.
 //
 // THE EXAMPLE CLOCK is not the product's (the orchestrator's ruling 1 at DK-8: "an example is an example"): a user's
 // first board never carries it. It is a DEV/SMOKE SWITCH — laid only where the run asks for the examples: a dev build
@@ -27,11 +27,11 @@ export interface SeedObject {
 }
 
 /**
- * VIBEFIELD'S OWN KIND: the COMMENT PAD (`plugins/comment-pad`), blank. A user's first board no longer carries it
- * (the first launch's lineup, James, 2026-11-09, amending DK-D14): the selection bar's Comment is its door. It is laid
- * as an example, where the run asks for them (`smoke:canvas`'s pad rows read it). Named by its TYPE, as a host names
- * any plugin's kind (the seed imports no plugin; `comment-pad-plugin.test.ts` holds the string to the plugin's), and
- * laid only while its plugin is on.
+ * VIBEFIELD'S OWN KIND: the COMMENT PAD (the Essential pack's, `plugins/essential`), blank. A user's first board no
+ * longer carries it (the first launch's lineup, 2026-11-09, amending DK-D14): the selection bar's Comment is its door. It
+ * is laid as an example, where the run asks for them (`smoke:canvas`'s pad rows read it). Named by its TYPE, as a host
+ * names any plugin's kind (the seed imports no plugin; `essential-pack.test.ts` holds the string to the pack's), and laid
+ * only while its kind is registered.
  */
 export const SEED_PAD: SeedObject = {
   type: "vibefield.comment-pad",
@@ -109,7 +109,7 @@ export interface SeedOptions {
   readonly try?: readonly string[];
 }
 
-/** The product's composition, laid at once (the print follows its picture) — and the examples where the run asks. */
+/** The product's composition, laid at once (the image follows its picture) — and the examples where the run asks. */
 export function seedObjects(_now: Date, opts: SeedOptions = {}): readonly SeedObject[] {
   const product: SeedObject[] = [
     { type: NOTE_TYPE, cx: 100, cy: 330, props: { seed: 1 } },
@@ -119,8 +119,8 @@ export function seedObjects(_now: Date, opts: SeedOptions = {}): readonly SeedOb
   return opts.examples === true ? [...product, SEED_PAD, SEED_CLOCK] : product;
 }
 
-/** Where the print lies (its centre): the working column's foot, under the whiteboard. */
-export const SEED_PRINT_AT = { cx: 200, cy: 1520 } as const;
+/** Where the image lies (its centre): the working column's foot, under the whiteboard. */
+export const SEED_IMAGE_AT = { cx: 200, cy: 1520 } as const;
 
 /** The types the product's seed lays, one each — the census a first-run board holds (ICE's four active kinds; the
  * comment pad and the example clock join it only where the run asks for the examples). */
@@ -128,9 +128,9 @@ export const SEED_TYPES: readonly string[] = [NOTE_TYPE, MINIMAT_TYPE, BOARD_TYP
 
 /**
  * Seed a live document: the product's composition laid now (one transaction each, not undoable — the
- * user's first ⌘Z stays clean) and the example clock where the run asks for the examples, then the print
- * once its picture is in `blobs`. Resolves when the print is laid; a board switched away meanwhile gets no
- * print. Each object is laid only where the root canvas places it (the desk places what provides
+ * user's first ⌘Z stays clean) and the example clock where the run asks for the examples, then the image
+ * once its picture is in `blobs`. Resolves when the image is laid; a board switched away meanwhile gets no
+ * image. Each object is laid only where the root canvas places it (the desk places what provides
  * `desk.object` — the six do, the pad and the clock do; a type the catalog lacks — its plugin off — is
  * passed by).
  */
@@ -153,7 +153,7 @@ export async function seedDesk(
   };
   if (opts.try !== undefined && opts.try.length > 0) {
     // THE TRY BOARD: the named types alone, each at its declared size (a type the catalog lacks, or the root canvas
-    // does not place, is passed by) — no composition, no example, no print
+    // does not place, is passed by) — no composition, no example, no image
     const sized = opts.try.flatMap((type) => {
       const size = ce.catalog.widget(type)?.defaultSize;
       return size === undefined || !placeable.has(type) ? [] : [{ type, w: size.w, h: size.h }];
@@ -174,11 +174,11 @@ export async function seedDesk(
   ce.world.sync(); // project the seeds before the first frame
 
   // The sample is a lazy module (its base64 rides its own chunk, never the boot graph).
-  const { SAMPLE_PRINT, samplePrintBytes } = await import("./desk-sample-print");
-  const hash = await blobs.put(samplePrintBytes(), SAMPLE_PRINT.type);
+  const { SAMPLE_IMAGE, sampleImageBytes } = await import("./desk-sample-image");
+  const hash = await blobs.put(sampleImageBytes(), SAMPLE_IMAGE.type);
   if (ce.docs.current() !== session) return;
-  const { width, height } = SAMPLE_PRINT;
-  const r = printRect(SEED_PRINT_AT.cx, SEED_PRINT_AT.cy, width, height);
+  const { width, height } = SAMPLE_IMAGE;
+  const r = printRect(SEED_IMAGE_AT.cx, SEED_IMAGE_AT.cy, width, height);
   lay(PHOTO_TYPE, { x: r.x, y: r.y, w: r.w, h: r.h }, { blob: hash, width, height, angle: 0 });
   ce.world.sync();
 }
