@@ -129,7 +129,9 @@ export interface BootMachine {
   /** re-runs from the failed step; no-op unless unavailable */
   retry(): void;
   /** Prevents any not-yet-started plugin preparation and closes a staged runtime even before the
-   * document-ready checkpoint exists. Single-flight for the window prepare-close barrier. */
+   * document-ready checkpoint exists. Single-flight for the window prepare-close barrier. Never rejects, and never holds
+   * the window past `PLUGINS_CLOSE_MS` (2026-12-16): the board is saved next. Each plugin says to fieldd that it leaves,
+   * and a fieldd that was gone kept the window from saving at all, at every retry. */
   closePlugins(): Promise<void>;
   /** UA-3w — the wizard's questions are answered; release the hold and boot on,
    * the document opening behind the wizard's glass. Idempotent, and inert when
@@ -149,6 +151,9 @@ export interface BootMachine {
 /** The boot's first step, in its own words. Since item 281 they are the log's alone (`renderer.boot.stage`): neither
  * the splash nor the switch's leaving window draws them (DESIGN.md §8). */
 export const FIRST_STAGE = "waking the daemon";
+
+/** How long the plugins may take to leave a window that closes. Main waits 15 s for the whole of it. */
+export const PLUGINS_CLOSE_MS = 5_000;
 
 /** A generic boot failure stays generic. Only an independent shell snapshot
  * can replace it with specific guidance for a vault pause. */
@@ -555,10 +560,21 @@ export function createBootMachine(deps: BootMachineDeps): BootMachine {
       stopWatchingStorage = undefined;
       if (pluginCloseTask !== null) return pluginCloseTask;
       pluginCloseRequested = true;
-      pluginCloseTask = (async () => {
+      const closed = (async () => {
         const prepared = ready?.plugins ?? (pluginsPromise === null ? null : await pluginsPromise);
         await prepared?.runtime?.close();
-      })();
+      })().catch((error: unknown) => {
+        bootLog.warn(
+          "renderer.plugins.close_failed",
+          "The window's plugins did not close cleanly; the window goes on to save its board",
+          { error: String(error) },
+        );
+      });
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, PLUGINS_CLOSE_MS);
+      });
+      pluginCloseTask = Promise.race([closed, late]).finally(() => clearTimeout(timer));
       return pluginCloseTask;
     },
     start: () => {

@@ -227,6 +227,7 @@ export class DocManager {
   private activeStills: { generation: number; docId: string; taker: DocStillTaker } | null = null;
   private activeReopen: { generation: number; reopen: DocReopen } | null = null;
   private lettingGo: Promise<void> | null = null;
+  private redialing: Promise<void> | null = null;
 
   constructor(
     /** The window's, until fieldd restarts under it (`letGoToNext`). */
@@ -349,6 +350,7 @@ export class DocManager {
       // Let the opaque cover reach full opacity before the keyed engine swap.
       // This small, fixed handoff is cheaper than exposing teardown/rebuild.
       await this.waitForSwitchCover();
+      this.endTyping();
       await this.closeActiveStills();
       await this.flushActivePersistence();
       await this.openSession(entry, false);
@@ -362,6 +364,7 @@ export class DocManager {
     this.stage(0, "opening doc");
     try {
       await this.waitForSwitchCover();
+      this.endTyping();
       await this.closeActiveStills();
       await this.flushActivePersistence();
       const entry = DocRegistryEntry.parse(await this.request("doc.create", { name: "Untitled" }));
@@ -595,6 +598,7 @@ export class DocManager {
   async shutdown(): Promise<void> {
     this.stage(0, "saving document");
     await this.waitForSwitchCover();
+    this.endTyping();
     await this.closeActiveStills();
     const persistence = this.activePersistence;
     if (persistence !== null) await persistence.lease.close();
@@ -617,8 +621,9 @@ export class DocManager {
       await this.activePersistence?.lease.saved();
       this.stage(0, "saving document");
       await this.waitForSwitchCover();
+      this.endTyping(); // behind the veil and once: at each ask it would take the caret from a person still writing
       await this.closeActiveStills().catch(() => undefined); // a picture is nothing to hold a window for
-      await this.activePersistence?.lease.saved(); // what was drawn on the way to the veil
+      await this.activePersistence?.lease.saved(); // what was drawn and written on the way to the veil
     })().finally(() => {
       this.lettingGo = null;
     });
@@ -626,14 +631,31 @@ export class DocManager {
   }
 
   /** `letGo` for a fieldd that restarted: it knows none of this window's tokens, so the board is saved over a client of
-   * the new one (`dial`). Rejects while it is not saved yet. */
-  async letGoToNext(dial: () => Promise<FielddClient>): Promise<void> {
-    if (this.activePersistence?.lease.unsaved() === true && this.client.status !== "ready") {
-      const gone = this.client;
-      this.client = await dial();
-      gone.close(); // the lane waiting on it to reconnect asks the new one
-    }
-    await withTimeout(this.letGo(), LET_GO_ANSWER_MS, "saving the board");
+   * the new one (`dial`). Rejects while it is not saved yet, and always in time: a page that says nothing is taken for one
+   * that hangs, and the way to a fieldd that went again can take longer than the answer may. */
+  letGoToNext(dial: () => Promise<FielddClient>): Promise<void> {
+    const go = async (): Promise<void> => {
+      if (this.activePersistence?.lease.unsaved() === true && this.client.status !== "ready") {
+        this.redialing ??= this.redial(dial).finally(() => {
+          this.redialing = null;
+        });
+        await this.redialing;
+      }
+      await this.letGo();
+    };
+    return withTimeout(go(), LET_GO_ANSWER_MS, "saving the board");
+  }
+
+  private async redial(dial: () => Promise<FielddClient>): Promise<void> {
+    const gone = this.client;
+    this.client = await dial();
+    gone.close(); // the lane waiting on it to reconnect asks the new one
+  }
+
+  /** Words being written reach the document at a pause or as the writing ends. The board is closing: it ends. */
+  private endTyping(): void {
+    const active = this.activeReopen;
+    if (active !== null && active.generation === this.appliedGeneration) active.reopen.endInput();
   }
 
   /** FieldView reports presentation only after the arrival camera has framed

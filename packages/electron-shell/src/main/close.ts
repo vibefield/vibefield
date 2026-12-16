@@ -47,18 +47,21 @@ export function prepareRendererClose(win: BrowserWindow, timeoutMs = 15_000): Pr
 }
 
 /** fieldd restarted, and this page's document is replaced next (2026-12-16). What was drawn while fieldd was away is in
- * the page alone, so it is asked until it says its board is saved. Resolves then, or when the page says nothing at all: a
- * page that hangs saves nothing, and a new document is its repair. */
+ * the page alone, so it is asked until it says its board is saved. Resolves then, or when the page has said nothing to two
+ * asks in a row: a page that hangs saves nothing, and a new document is its repair. One silence proves nothing: a Mac that
+ * slept with an ask out wakes past its time, before the page can speak. */
 export async function rendererSaved(
   page: WebContents,
   timeoutMs = 15_000,
   againMs = 1_000,
 ): Promise<void> {
+  let silent = 0;
   while (!page.isDestroyed()) {
     try {
       return await askRenderer(page, "restart", timeoutMs);
     } catch (error) {
-      if (error instanceof RendererSilent) return;
+      silent = error instanceof RendererSilent ? silent + 1 : 0;
+      if (silent === 2 || page.isDestroyed()) return;
       await new Promise((resolve) => setTimeout(resolve, againMs));
     }
   }

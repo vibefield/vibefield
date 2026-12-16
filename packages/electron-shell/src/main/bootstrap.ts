@@ -197,7 +197,10 @@ export function createBootstrapHandler(deps: {
     const cached = generations.get(sender.id);
     if (cached?.outlived === "unconnected") {
       cached.outlived = "connected";
-      const result = mint(deps.ensure, reapStaleForBoot, sender.id, cached.identity, undefined, [
+      // Main asks such a page again and again, so its ask is nobody's: a fieldd that does not stay up is started for a
+      // person (bootstrap of a new document, the status line's act), never once more for each ask.
+      const incidental = () => deps.ensure();
+      const result = mint(incidental, reapStaleForBoot, sender.id, cached.identity, undefined, [
         "doc.read",
         "doc.write",
       ]);
@@ -228,14 +231,17 @@ export function createBootstrapHandler(deps: {
         const retirement = retire(sender.id, "render-process-gone");
         documentIdentities.delete(sender.id);
         if (generation?.replacementRequested === true && retirement !== null) {
-          void retirement
-            .then(() => {
-              // A new renderer document must not mint until fieldd positively
-              // retired the old incarnation. Reload is the replacement half;
-              // provider success by itself remains non-authoritative.
-              if (!s.isDestroyed()) s.reload();
-            })
-            .catch(() => undefined);
+          // A new renderer document must not mint until fieldd positively
+          // retired the old incarnation. Reload is the replacement half;
+          // provider success by itself remains non-authoritative.
+          const reload = (): void => {
+            if (!s.isDestroyed()) s.reload();
+          };
+          // A document its fieldd's restart outlived held boards alone, and nobody asks for this window again: with the
+          // next fieldd gone too it stayed blank until the app was restarted. Reloaded, it says what is wrong and waits.
+          void retirement.then(reload, () => {
+            if (generation.outlived !== null) reload();
+          });
         }
       });
       s.once("destroyed", () => {

@@ -2,7 +2,7 @@ import { type DesktopShellState, IPC_CHANNELS } from "@vibefield/contracts";
 import type { FielddClient } from "@vibefield/fieldd-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BootMachineDeps, BootPhase, WorkspaceModule } from "../src/boot/machine";
-import { createBootMachine, FAILED_START } from "../src/boot/machine";
+import { createBootMachine, FAILED_START, PLUGINS_CLOSE_MS } from "../src/boot/machine";
 import type { FieldHost } from "../src/host";
 import type { RendererLogger } from "../src/logging";
 
@@ -501,6 +501,32 @@ describe("boot machine (ESR slice 4 — splash-gated boot)", () => {
     });
     await closing;
     expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes on to save the board when the plugins cannot leave: fieldd refuses, or is gone (2026-12-16)", async () => {
+    const closes = [
+      () => Promise.reject(new Error("client closed")),
+      () => new Promise<void>(() => undefined),
+    ];
+    for (const [i, close] of closes.entries()) {
+      const h = harness();
+      const prepared = { generation: 7, staged: [], bundled: [], runtime: { close } };
+      h.getConnection.mockResolvedValue({ port: 4242, token: "abc" });
+      h.importWorkspace.mockResolvedValue({
+        ...workspaceModule,
+        prepareFieldPlugins: async () => prepared,
+      } as unknown as WorkspaceModule);
+      h.machine.start();
+      await flush();
+      let closed = false;
+      void h.machine.closePlugins().then(() => {
+        closed = true;
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(closed, String(i)).toBe(i === 0);
+      await vi.advanceTimersByTimeAsync(PLUGINS_CLOSE_MS);
+      expect(closed, String(i)).toBe(true);
+    }
   });
 
   it("emits the boot performance marks in order (bootstrap before the later workspace resolve)", async () => {

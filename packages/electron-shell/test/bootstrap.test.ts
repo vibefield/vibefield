@@ -466,6 +466,34 @@ describe("createBootstrapHandler (once per generation)", () => {
     await handler({ sender: s.wc });
     const last = daemon.request.mock.calls.at(-1)?.[1] as { scopes: string[] };
     expect(last.scopes).toEqual(["doc.read", "doc.write"]);
+    // main asks such a page every second: as a person's, each would start a fieldd that does not stay up once more
+    expect(vi.mocked(daemon.ensure).mock.calls).toEqual([[{ person: true }], [], []]);
+  });
+
+  it("opens the window again though the fieldd its board was saved to is gone too", async () => {
+    const daemon = fakeDaemon({ failFirstRevoke: true });
+    const onRevokeError = vi.fn();
+    let saved = () => undefined as void;
+    const handler = createBootstrapHandler({
+      owns: () => true,
+      ensure: daemon.ensure,
+      desktopBootId: DESKTOP_BOOT_ID,
+      saved: () =>
+        new Promise<void>((resolve) => {
+          saved = resolve;
+        }),
+      onRevokeError,
+    });
+    const s = fakeSender(1);
+    await handler({ sender: s.wc });
+    handler.requestAllReplacements();
+    await handler({ sender: s.wc });
+    vi.mocked(daemon.ensure).mockRejectedValueOnce(new Error("vault-offline"));
+    saved();
+    await vi.waitFor(() => expect(s.crashRequests()).toBe(1));
+    s.processGone();
+    await vi.waitFor(() => expect(s.reloads()).toBe(1));
+    expect(onRevokeError).toHaveBeenCalledTimes(1);
   });
 
   it("fences two current windows once and reloads each only after exact process death", async () => {

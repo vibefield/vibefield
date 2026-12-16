@@ -55,8 +55,8 @@ describe("rendererSaved (2026-12-16)", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  /** A page that answers each ask with the next of `answers`; with none left it says nothing. */
-  function page(answers: boolean[]) {
+  /** A page that answers each ask with the next of `answers`; to an undefined one, or with none left, it says nothing. */
+  function page(answers: Array<boolean | undefined>) {
     const asked: string[] = [];
     const ipc = new EventEmitter();
     electron.ipcMain.on.mockImplementation((channel: string, fn: () => void) => {
@@ -110,10 +110,20 @@ describe("rendererSaved (2026-12-16)", () => {
     expect(p.asked).toEqual(["restart", "restart", "restart", "restart"]);
   });
 
+  it("does not take one silence for a hang: a Mac that slept with an ask out wakes past its time", async () => {
+    const p = page([undefined, false, undefined, true]);
+    const state = watch(p.contents);
+    await vi.advanceTimersByTimeAsync(32_000);
+    expect(state.done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(state.done).toBe(true);
+    expect(p.asked).toHaveLength(4);
+  });
+
   it("does not wait for a page that hangs, nor for one that is gone", async () => {
     const hung = page([false]);
     const state = watch(hung.contents);
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(31_000);
     expect(state.done).toBe(false);
     await vi.advanceTimersByTimeAsync(1_000);
     expect(state.done).toBe(true);

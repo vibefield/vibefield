@@ -6367,7 +6367,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   asks main to start the field service for the person, as the status item's does, and begins its count again; if it does
   not start, the notice stays. A field service that restarted still needs the window opened again: the window first saves
   its field, however long that takes, and only then opens again on it, behind the opening veil. A window that has stopped
-  answering can save nothing, and is opened again after 15 seconds.
+  answering can save nothing, and is opened again after about half a minute.
   *Amended 2026-11-06 (item 212, RV #67; the words at the lean James ruled
   (rv-service-recovery, 11-06)):* the field service is said here too when it is **up and stops
   answering** (`desktopState.fieldd`, `unresponsive`). Main asks it how it is every five seconds,
