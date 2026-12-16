@@ -566,9 +566,12 @@ const RULES = [
     // routing around R25; this row makes it a narrower door: only the Peek
     // (`field-app/src/frame/peek*`, `frame/Peek*`) and the pane's own module and tests
     // may import it — never the desk, the canvas, Godview or anything else.
+    // CF (2026-12-16): and one file more, the inspect's live pictures. A card picked up shows the pane of the session
+    // it names, watched, as the Peek does (DESIGN.md §8 "Picking one up"): the frame's other popup over a quiet window.
+    // One file, not a folder: the card in the fan, its face and everything else in the hand stay outside.
     enforce: true,
     description:
-      "the Peek's watch-only pane (frame/peek-pane/*) is imported only by the Peek (field-app src/frame/[Pp]eek*), its own module and field-app's tests",
+      "the Peek's watch-only pane (frame/peek-pane/*) is imported only by the Peek (field-app src/frame/[Pp]eek*), the inspect's live pictures (frame/cards/inspect/live-pictures.tsx), its own module and field-app's tests",
     applies: (p) => SOURCE_EXT.test(p),
     importTest: (s, p) => peekPaneImport(s) && !peekPaneMayImport(p),
   },
@@ -762,10 +765,12 @@ function peekPaneImport(spec) {
   const last = (spec.split("/").pop() ?? "").replace(/\.(?:[cm]?[jt]sx?)$/, "");
   return last === "LivePeekPane";
 }
-// Who may: the Peek (`src/frame/peek*` / `Peek*`), the pane's own directory, field-app's tests.
+// Who may: the Peek (`src/frame/peek*` / `Peek*`), the inspect's live pictures (CF), the pane's own directory,
+// field-app's tests.
 function peekPaneMayImport(rel) {
   if (under(rel, "packages/field-app/src/frame/peek-pane")) return true;
   if (/^packages\/field-app\/src\/frame\/[Pp]eek[^/]*$/.test(rel)) return true;
+  if (rel === "packages/field-app/src/frame/cards/inspect/live-pictures.tsx") return true;
   return isTestPath(rel) && under(rel, "packages/field-app");
 }
 
@@ -1476,6 +1481,12 @@ function runSelfTest() {
       id: "R26",
       file: "packages/field-app/src/frame/uses-pane.tsx",
       body: 'import { LivePeekPane } from "./peek-pane/LivePeekPane";\nexport const p = LivePeekPane;\n',
+    },
+    // CF: the rest of the hand, and the rest of the inspect, stay outside
+    {
+      id: "R26",
+      file: "packages/field-app/src/frame/cards/inspect/uses-pane.tsx",
+      body: 'import { LivePeekPane } from "../../peek-pane/LivePeekPane";\nexport const p = LivePeekPane;\n',
     }, // WP12 D2 (R27/R28): the verifier is Node-only, and its own imports are contracts + node: only.
     {
       id: "R27",
@@ -1923,6 +1934,10 @@ function runSelfTest() {
     {
       file: "packages/field-app/src/frame/PeekClean.tsx",
       body: 'import { LivePeekPane } from "./peek-pane/LivePeekPane";\nexport const p = LivePeekPane;\n',
+    },
+    {
+      file: "packages/field-app/src/frame/cards/inspect/live-pictures.tsx",
+      body: 'import { LivePeekPane } from "../../peek-pane/LivePeekPane";\nexport const p = LivePeekPane;\n',
     },
     {
       file: "packages/field-app/src/frame/peek-pane/clean-pane.tsx",
