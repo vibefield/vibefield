@@ -1639,8 +1639,8 @@ up wears a print at 2.4×). Until it has printed, and wherever WebGL2 is refused
   (`#eee4c8`); the band pressed into the stock, darker by `--vf-card-press-deboss` (`rgb(20 36 14 / 16%)` over the
   field); and the mark's three lights, the living mark's own, `--vf-mark-rose` (`#FF0054`), `--vf-mark-mint`
   (`#00F59B`) and `--vf-mark-cobalt` (`#083CFF`). Each is the same by day and by night, for the night is the lamp's.
-  A token it cannot read is no print, so the cards keep the flat stock. The front's ink `#1c1611` is never printed:
-  it is the face's, the stock's own ink `--vf-card-stock-ink` since round 5's face. The lamp's and the room's light
+  A token it cannot read is no print, so the cards keep the flat stock. The front's ink is never printed:
+  it is the face's, its stock's own `--vf-stock-‹name›-ink`. The lamp's and the room's light
   stay the press's own numbers, above: they are light, not ink.
 
 **The at-work mark's shadows and its light** (item 550, 2026-11-18; the numbers of *The Fourth Hand*, James's pick of A;
@@ -4110,7 +4110,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     - **Its marks** are its title: each kind it can be dealt as, its faces, in the bloom's order, in a row along its top.
       **Pips** (CF-D2 (a)): discs of **15**, the first centred on (14.5, 14.5), 6 between them, each with its type's glyph
       (§13 "The six types") at 9.4. The first is solid, the stock's ink at 92% with the glyph in the stock's own paper;
-      the rest are the ink at 10% under a ring of 0.7 at 34%, the glyph at 86%. The preview starts at **26**.
+      the rest are the ink at 10% under a ring of 0.7 at 34%, the glyph at 86%. The preview starts at **26**. A row of six
+      or more (a kind may declare eight) closes up, so its last pip stands 7 inside the edge.
     - **Its preview** takes the rest, each maker's own.
     **A card is stateless** (ruled by James 2026-12-16): it says what a thing is, never what it is doing. Nothing on it
     changes while the thing runs: no status, no meter, no clock, no count, no mood. What a thing is doing is said where it
@@ -4144,6 +4145,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     The fan's top 68 shows the marks and the preview's head, which is why a star and a mark stand high. **A
     kind deals the faces it declares and no others** (2026-12-16): the host adds a Picture only to a kind that declares
     none at all. The note declares no Picture, and the browser and the iOS Simulator declare Live alone.
+    **A page's card deals its Picture for now:** an agent may work only the pages it opens itself, not yet one a person
+    hands it, so the desk names a page to nobody and the Picture stands in its Live's place.
     **Said, not printed:** what a card is called and where it came from stand above a card reached for; what it is and how
     it can be dealt is the inspect's. To a reader a card is named by its name, as it was.
     *Amended 2026-12-16 (CF):* this was *Card Stock* round 5's face (CS-D5…D12, 2026-11-09): the type's glyph and the

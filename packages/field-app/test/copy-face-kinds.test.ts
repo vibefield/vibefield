@@ -8,9 +8,12 @@
 import { deskKind, OBJECT_LIMITS, type ObjectRef } from "@vibefield/contracts";
 import type { AgentHalf } from "@vibefield/plugin-sdk/desk";
 import { describe, expect, it } from "vitest";
+import { agentHalfOf } from "../src/field/desk/agent-kinds";
 import { type CopiedObject, cardObjectOf, kindFacesOf } from "../src/field/desk/copy/copy-face";
 import type { FileFace, ImageFace, RefFace, TextFace } from "../src/frame/cards/cards-model";
 import { pictureFaceOf } from "../src/frame/cards/cards-model";
+import { typeDefinition } from "../src/plugin-host/build-widget";
+import { bothKinds } from "./desk-kinds-bundled";
 
 const REF = "vf:obj/7hk2qx4m" as ObjectRef;
 const PICTURE: ImageFace = pictureFaceOf({
@@ -263,5 +266,16 @@ describe("cardObjectOf: what a desk object's card is made of (CF, 2026-12-16)", 
       stock: "mat",
       preview: { as: "still", corner: 0 },
     });
+  });
+});
+
+describe('the shipped browser pane\'s card (CF, 2026-12-16; DESIGN.md §8 "A card")', () => {
+  it("declares Live alone and carries no agent half, so its Picture is dealt until a page can be handed to an agent", () => {
+    bothKinds();
+    const type = "vibefield.browser-pane";
+    expect(typeDefinition(type)?.agent?.faces).toEqual([{ type: "ref", label: "Live" }]);
+    expect(agentHalfOf(type)).toBeUndefined();
+    // the simulator's binding carries one, so a phone is dealt Live
+    expect(agentHalfOf("vibefield.simulator")).toBeDefined();
   });
 });

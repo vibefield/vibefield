@@ -125,8 +125,9 @@ export const browserPaneManifest: PluginManifestV1 = {
         binding: { kind: "browserPane" },
         // EY-2 (2g, 2026-11-19): the pane's agent half. Its tools are the pages room's rows, so it declares none of
         // its own and names the room: an agent is handed a page as any object, and opens its own with browser_open,
-        // never canvas_place. Its one face needs no handler: the object itself. CF (2026-12-16): a page's card deals
-        // Live alone; its picture is the card's preview, never a face of its own
+        // never canvas_place. Its one face needs no handler: the object itself. CF (2026-12-16): a page's card is its
+        // Live alone, once an agent may work a page it is handed; until then the binding carries no agent half, the desk
+        // names the page to nobody, and its card deals the host's Picture in the Live's place
         agent: {
           summary:
             "A web page on the desk. Work it with the browser tools; you can work only the pages you opened with them, not the user's.",

@@ -241,7 +241,7 @@ describe("each mark is told by a callout, joined to its pip", () => {
       pass(ms);
       const pose = standing();
       rings(layer).forEach((ring, i) => {
-        const pip = seenAt(pipAt(i), pose);
+        const pip = seenAt(pipAt(i, 2), pose);
         expect(Math.hypot(ring.x - pip.x, ring.y - pip.y)).toBeLessThan(0.2);
       });
     }
@@ -267,7 +267,7 @@ describe("a mark and its callout light as one", () => {
     pass(600);
     // the pips as the card stands under a pointer on the second
     const pose = { middle: { x: 590, y: 398 }, scale: 2.4, turn: { x: 0, y: 0 } };
-    const pip = seenAt(pipAt(1), pose);
+    const pip = seenAt(pipAt(1, 2), pose);
     const card = layer.querySelector(".vf-cards-turn > .vf-card") as Element;
     point(card, pip.x, pip.y);
     point(card, pip.x + 1, pip.y);

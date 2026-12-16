@@ -45,7 +45,7 @@ describe("a picture on its card", () => {
   it("is cut away 2 clear of its marks all the way round, however many it wears", () => {
     for (const pips of [1, 2, 3]) {
       const corners = cornersOf(pictureOutline(pips));
-      const last = pipAt(pips - 1);
+      const last = pipAt(pips - 1, pips);
       const at = corners.findIndex(({ radius }) => radius === PIPS.size / 2 + 2);
       const [from, to] = [corners[at - 1]?.at ?? [0, 0], corners[at]?.at ?? [0, 0]];
       // the cut's inner corner is a quarter circle about the last pip's own centre

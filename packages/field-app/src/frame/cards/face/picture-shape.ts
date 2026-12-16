@@ -1,5 +1,5 @@
 import { WINDOW } from "../card-fit";
-import { PIPS } from "./mark-row";
+import { PIPS, pipAt } from "./mark-row";
 
 /**
  * THE PICTURE'S OUTLINE (CF, 2026-12-16; DESIGN.md §8 "A card"): a picture runs to 6.5 from every side of its card, its
@@ -14,7 +14,7 @@ const CLEAR = 2;
 export function pictureOutline(pips: number): string {
   const { left, top, width: w, height: h, corner: r } = WINDOW;
   const round = PIPS.size / 2 + CLEAR;
-  const right = PIPS.inset + pips * PIPS.size + (pips - 1) * PIPS.gap + CLEAR - left;
+  const right = pipAt(pips - 1, pips).x + PIPS.size / 2 + CLEAR - left;
   const foot = PIPS.inset + PIPS.size + CLEAR - top;
   const arc = (radius: number, sweep: 0 | 1, x: number, y: number): string =>
     `A${radius} ${radius} 0 0 ${sweep} ${x} ${y}`;

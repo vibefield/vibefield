@@ -68,7 +68,7 @@ const faceSeen = (turn: Turn): number => between(normalOf(turn)[2], FACING);
 
 /** The first ring's left, where the first line leaves it. */
 const firstLeaves = (pose: HeldPose): Point => {
-  const first = pipAt(0);
+  const first = pipAt(0, 1);
   return seenAt({ x: first.x - RING, y: first.y }, pose);
 };
 
@@ -110,7 +110,7 @@ function ringAt(middle: Point, pose: HeldPose): string {
  * comes down to the left of their lines: each lies wholly outside the one before, and no two cross.
  */
 export function leadersOf(ends: readonly Point[], pose: HeldPose): readonly Leader[] {
-  const pips = ends.map((_, i) => pipAt(i));
+  const pips = ends.map((_, i) => pipAt(i, ends.length));
   const tops = pips.map((pip) => seenAt({ x: pip.x, y: pip.y - RING }, pose));
   const first = pips[0];
   if (first === undefined) return [];
@@ -163,7 +163,7 @@ export function markUnder(pointer: Point, count: number, pose: HeldPose): number
   let nearest = -1;
   let least = reach;
   for (let i = 0; i < count; i += 1) {
-    const pip = seenAt(pipAt(i), pose);
+    const pip = seenAt(pipAt(i, count), pose);
     const far = Math.hypot(pointer.x - pip.x, pointer.y - pip.y);
     if (far > least) continue;
     least = far;

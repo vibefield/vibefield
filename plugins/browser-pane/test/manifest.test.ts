@@ -173,7 +173,7 @@ describe("vibefield.browser-pane", () => {
       summary:
         "A web page on the desk. Work it with the browser tools; you can work only the pages you opened with them, not the user's.",
       concurrency: "many",
-      // CF (2026-12-16): a page's card deals Live alone
+      // CF (2026-12-16): Live alone; the desk deals its Picture in its place until a page can be handed to an agent
       faces: [{ type: "ref", label: "Live" }],
       tools: [],
       room: "pages",

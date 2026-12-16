@@ -114,7 +114,7 @@ const TURNS: readonly Turn[] = [-1, -0.6, -0.3, 0, 0.3, 0.6, 1].flatMap((x) =>
 
 describe("where a point of the card is seen", () => {
   it("is the point itself at reading size on a card held flat, its float with it", () => {
-    const pip = pipAt(0);
+    const pip = pipAt(0, 1);
     expect(seenAt(pip, FLAT)).toEqual({ x: 590 - (60 - 14.5) * 2.4, y: 398 - (84 - 14.5) * 2.4 });
     const risen = seenAt(pip, { ...FLAT, middle: { x: 590, y: 393.5 } });
     expect(risen.y).toBeCloseTo(seenAt(pip, FLAT).y - 4.5, 10);
@@ -128,7 +128,7 @@ describe("where a point of the card is seen", () => {
       { x: 0.1, y: Math.PI - 0.3 },
       { x: -0.2, y: 9.1 },
     ])
-      for (const point of [pipAt(0), pipAt(3), { x: 0, y: 168 }, { x: 120, y: 84 }]) {
+      for (const point of [pipAt(0, 4), pipAt(3, 4), { x: 0, y: 168 }, { x: 120, y: 84 }]) {
         const pose = { ...FLAT, turn };
         const seen = seenAt(point, pose);
         const css = asCss(point, pose);
@@ -145,7 +145,7 @@ describe("a ring lies on the card round its pip", () => {
       const pose = { ...FLAT, turn };
       for (const [i, leader] of leadersOf(ends, pose).entries()) {
         const [a = 0, b = 0, c = 0, d = 0, e = 0, f = 0] = matrixOf(leader.ring);
-        const pip = pipAt(i);
+        const pip = pipAt(i, ends.length);
         for (let q = 0; q < 12; q += 1) {
           const angle = (q * Math.PI) / 6;
           const on = { x: Math.cos(angle) * RING, y: Math.sin(angle) * RING };
@@ -183,7 +183,7 @@ describe("the lines from the marks to their callouts", () => {
         const points = sampled(leader.line);
         const start = points[0] as Point;
         const end = points.at(-1) as Point;
-        const pip = pipAt(i);
+        const pip = pipAt(i, ends.length);
         const leaves = i === 0 ? { x: pip.x - RING, y: pip.y } : { x: pip.x, y: pip.y - RING };
         const from = seenAt(leaves, pose);
         expect(Math.hypot(start.x - from.x, start.y - from.y)).toBeLessThan(0.1);
@@ -258,7 +258,7 @@ describe("how far the lines are seen", () => {
   it("not at all where a card tipped far over in the hand swings its marks across the callouts", () => {
     const { card, ends: near } = layInspect({ width: 860, height: 700 }, [BARE, BARE]);
     const pose = { middle: card.middle, scale: card.scale, turn: { x: -1, y: -0.9 } };
-    expect(seenAt(pipAt(0), pose).x).toBeLessThan(near[0]?.x ?? 0);
+    expect(seenAt(pipAt(0, 2), pose).x).toBeLessThan(near[0]?.x ?? 0);
     expect(leadersSeen(near, pose)).toBe(0);
   });
 });
@@ -291,11 +291,11 @@ describe("the card's edge, where a line changes its ink", () => {
 describe("the mark the pointer is on", () => {
   it("is the pip under it, where the card's turn has carried it, and none elsewhere or with the back up", () => {
     const pose = turned(0.3, 0.42);
-    for (const i of [0, 1, 2]) expect(markUnder(seenAt(pipAt(i), pose), 3, pose)).toBe(i);
-    expect(markUnder(seenAt(pipAt(2), pose), 2, pose)).toBe(-1);
+    for (const i of [0, 1, 2]) expect(markUnder(seenAt(pipAt(i, 3), pose), 3, pose)).toBe(i);
+    expect(markUnder(seenAt(pipAt(2, 3), pose), 2, pose)).toBe(-1);
     expect(markUnder(pose.middle, 3, pose)).toBe(-1);
     const over = turned(0, Math.PI);
-    expect(markUnder(seenAt(pipAt(0), over), 3, over)).toBe(-1);
+    expect(markUnder(seenAt(pipAt(0, 3), over), 3, over)).toBe(-1);
   });
 });
 

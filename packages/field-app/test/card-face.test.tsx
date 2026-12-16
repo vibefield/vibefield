@@ -11,6 +11,7 @@ import { CardFace } from "../src/frame/cards/CardFace";
 import { type CardStock, stockOf } from "../src/frame/cards/card-maker";
 import {
   type AgentSession,
+  CARD_W,
   type Card,
   type CardObject,
   type CardStub,
@@ -201,11 +202,24 @@ describe('a card says three things (DESIGN.md §8 "A card")', () => {
       const [left, top, size] = [pip.style.left, pip.style.top, pip.style.width].map(
         Number.parseFloat,
       ) as [number, number, number];
-      expect({ x: left + size / 2, y: top + size / 2 }).toEqual(pipAt(index));
+      expect({ x: left + size / 2, y: top + size / 2 }).toEqual(pipAt(index, pips.length));
       expect(size).toBe(PIPS.size);
     });
     // the first is solid by standing first, with nothing before it on the face
     expect(pips[0]?.matches(":first-child")).toBe(true);
+  });
+
+  it("keeps a long row on the card: 21 from one to the next up to five, closer past that, the last 7 inside the edge", () => {
+    for (let count = 1; count <= 8; count += 1) {
+      const last = pipAt(count - 1, count);
+      expect(last.x + PIPS.size / 2, `${count}`).toBeLessThanOrEqual(CARD_W - PIPS.inset + 1e-9);
+      expect(pipAt(0, count)).toEqual({ x: 14.5, y: 14.5 });
+      if (count > 1)
+        expect(pipAt(1, count).x - 14.5, `${count}`).toBeCloseTo(
+          count <= 5 ? 21 : 91 / (count - 1),
+          9,
+        );
+    }
   });
 
   it("marks a session by the live thing it is, never as a session", () => {

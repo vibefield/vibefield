@@ -10,7 +10,7 @@ export function Marks({ marks }: { readonly marks: MarkRow }): ReactElement {
   return (
     <>
       {marks.map((mark, index) => {
-        const { x, y } = pipAt(index);
+        const { x, y } = pipAt(index, marks.length);
         return (
           <i
             key={mark.face}

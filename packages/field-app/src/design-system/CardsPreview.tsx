@@ -148,6 +148,11 @@ function liveOf(kindName: string, title: string, src: string, width: number, hei
   };
 }
 
+/** A Picture face: the same still, as the host deals it. */
+function pictOf(src: string, width: number, height: number): Face {
+  return { id: "image", type: "image", label: "Picture", src, width, height };
+}
+
 const NOTE_WORDS = "ask the framer about the big print before friday";
 const NOTE: Card = {
   id: "fx-note",
@@ -192,10 +197,9 @@ const BROWSER: Card = {
     preview: { as: "still", corner: 0.02 },
     tools: 29,
   },
+  // its Picture in its Live's place: the desk names a page to nobody yet (DESIGN.md §8 "A card")
   faces: [
-    liveOf(
-      "Browser",
-      "Release notes",
+    pictOf(
       objectStill(
         960,
         640,
