@@ -935,7 +935,7 @@ colour stays inside the face.
 | Rule | Law |
 |---|---|
 | **S-1 Dealt, then kept** | NS-D2 (ruled B): the New spark sheet deals a face apart from the name, ↻ deals another, and Create keeps it. The record holds the face's seed (`SparkFace.seed`), and the engine's `agentDNA(seed)` draws it: five, six or seven points, its body, its eyes, and one of the first twelve palettes. A spark that is renamed keeps its face. |
-| **S-2 Its hue stays in the face** | A palette colours the star and its disc, nothing else. No row, ring, badge, line or wash takes a spark's colour; state keeps §2.5's colours and projects keep §2.9's ink. |
+| **S-2 Its hue stays in the face** | A palette colours the star, its disc and its own card (§8 "A card", the spark's; CF-D6 (a), 2026-12-04), nothing else. No row, ring, badge, line or wash takes a spark's colour; state keeps §2.5's colours and projects keep §2.9's ink. On its card the star is at rest, the engine's `calm`, whatever the spark is doing, and S-3's word is not there: a card is stateless. |
 | **S-3 The face expresses; the word certifies** | CH-D3 (ruled A), §2.8 I-5: the face shows the spark's state live, as one of the nineteen statuses below, and the status's word sits beside it wherever there is room, and in the accessible name where there isn't. A face can be missed; a word can be read, searched and spoken by VoiceOver. |
 | **S-4 Needs you is the attention ink, in words** | CH-D4 (ruled A): Asking you, Needs your OK, Stuck and Rate limited turn the row's word to the attention ink (§2.5), Chat's cell takes the orange dot, and in another view a note says so for 2.4 s. The face itself never turns orange. |
 | **S-5 The name makes it certain** | §2.8 I-4: the face is an index. The name sits beside it, and @ finds a spark by its name. *(SP-1d, 2026-10-31: Chat's @ lists agents and sessions, never sparks (CH-D5 A, EW-D3 B), so this waits for a @ that names sparks.)* |
@@ -1488,24 +1488,64 @@ under a fine grain (`--vf-card-grain`, multiplied at 5%), a catch of light down 
 gradient, white 60% to nothing by 36%, and a 3.5% darker foot) and along its top (an inset 1px white
 line at 90%), its cut edge (an inset 0.5px `--vf-card-cut`) and its thickness under it — a 0.7px lip
 of `--vf-card-edge` (`#d6d0c3`) before any shadow; the cut is `rgb(58 46 22 / 15%)`. Its inks are its own, never the theme's: `--vf-card-stock-ink`,
-`--vf-card-stock-ink-2`, `--vf-card-stock-ink-3` (the press's ink `#1c1611`, then `rgb(28 22 17)` at 64 / 42%); the
-face's own (round 5): its type `--vf-card-type-ink` (86%), its faces `--vf-card-face-ink` (78%, the first) and
-`--vf-card-face-ink-2` (55%; 34% until item 616), its window's hairline `--vf-card-frame` (12%) over `--vf-card-plate` (`#ebe4d7`); a pass
-line `--vf-card-pass` (`#2b8a4f`, round 5's green), and `--vf-card-photo` (`#cfd3cf`) under a picture until it draws
+`--vf-card-stock-ink-2`, `--vf-card-stock-ink-3` (the press's ink `#1c1611`, then `rgb(28 22 17)` at 64 / 42%), and
+`--vf-card-photo` (`#cfd3cf`) lies under a picture until it draws
 (`--vf-card-ink`, §2.2's white, stays Settings → Terminal's).
-*Added 2026-11-20 (item 616):* **what a card prints holds §2.4's floors**, by night (0.86) and turned from the lamp
-(its floor, 0.72): on the paper stock its words at 74% of its ink or more and its marks (a prompt's `$`, the faces
-along its foot) at 55% or more, on the plate and on the paper's foot; on the agent's dark stock its words at 70% of
-its white or more (its state, item 613). Two stand under it until item 617 decides their look: the pass ink, 3.42:1 by
-day on the plate, and a file's comment at 36%, 2.21:1. The dark card's project stands under it too, at white 40%,
-3.79:1, with its state's dot on the same token (2.49:1 turned), until the dark card itself leaves (item 633).
-*Corrected 2026-11-20:* this said three stood until item 617; the dark card's project left 617 the same day, since the
-dark card is to leave. Toward the lamp, at the worst turn, the window's words and these marks are under it until item
-619 decides the sheen (§5 "The lamp, live").
-**The agent's card** is the one dark stock
-(`--vf-card-dark-stock` `#1c1c1e`, `--vf-card-dark-edge` `#050506`, its cut `--vf-card-dark-cut`, white at 9%; its inks
-`--vf-card-dark-ink`, `-2`, `-3`, white at 92 / 70 / 40%; `-2` was 62% until item 613), the
-session card's. **Its shadow is cast down and a little right**, as the desk's objects cast theirs, and
+*Withdrawn 2026-12-16 (CF):* round 5's face took its own tokens with it: `--vf-card-type-ink`, `--vf-card-face-ink`,
+`--vf-card-face-ink-2`, `--vf-card-frame`, `--vf-card-plate` and `--vf-card-pass`. Item 616's measurements of them
+(2026-11-20) are in this file's history; its rule stands, on every stock ("The floors", below).
+
+**The stock book** (track CF, *The Card, Redrawn*, every mark picked by 2026-12-16; CF-D1, CF-D3, CF-D6, CF-D7): a
+card is printed on its **maker's** stock, so its colour says what it is. The house paper above is one of them. Each has its
+paper, `--vf-stock-‹name›`, and the one ink everything on it is set in, `--vf-stock-‹name›-ink`, the same by day and by
+night (the night is the lamp's and `--vf-card-dim`'s).
+
+| Stock | Paper | Ink | Whose |
+|---|---|---|---|
+| `house` | `#f4efe5` (`--vf-card-press-paper`) | `#1c1611` | words with no object behind them; a kind that names none |
+| `note` | `#f6e7a9` (the note's own, `--vf-note-surface`) | `#264a9a` (its fountain pen) | the note |
+| `kraft` | `#ceb48a` | `#2a2014` | a file |
+| `photo` | `#fbfaf6`, glossy | `#1c1611` | a picture; the print and the whiteboard |
+| `mat` | `#3d5a30` | `#f3f1df` | the mini mat; several things from the desk |
+| `low-iron` | `#c9e4dd` | `#12322b` | offered; the browser |
+| `cosmic` | `#d9662b` | `#ffffff` | offered; the iOS Simulator |
+| `ivory` | `#f3ebdc` (the notebooks') | `#1f2f5c` (the ball pen) | offered |
+| `sage` | `#b7c4a5` | `#1f2a14` | offered |
+| `clay` | `#c98b6b` | `#1c0c06` | offered |
+| `rose` | `#e6b8b8` | `#3a1218` | offered |
+| `lilac` | `#c9c0e0` | `#241a3f` | offered |
+| `sky` | `#bcd3e6` | `#11293d` | offered |
+| `ochre` | `#c99a3e` | `#1a1103` | offered |
+| `dial` | `#25334e` | `#eef2f8` | offered |
+| `petrol` | `#1f3a40` | `#eaf3f1` | offered |
+| `oxblood` | `#5e2b2b` | `#f8ebe4` | offered |
+| `graphite` | `#1c1c1e` | `#f5f5f7` | offered |
+| `holo` | pearl `#ebebef` under a holographic film, all over | `#1c1611` | an agent (CF-D1 (a)) |
+| `black` | `#111113`, the film on its edge and its window's cursor | `#f2f2f4` | a plain terminal (CF-D7 (a)) |
+| `night` | the spark's own night, from its seed | `#ffffff` | a spark (CF-D6 (a)) |
+
+- **A plugin names a stock from the book** (CF-D3 (a)): `contributes.objects[].card = { stock }`, one of the rows marked
+  offered. A built-in maker's own and the three made ones (`holo`, `black`, `night`) are not offered, and a kind that
+  names none is printed on `house`. The book holds none of the reds, greens and ambers a state wears (§2.5), so any twelve of
+  them stand calm side by side. A new stock is a change to this table first.
+- **The floors** (item 616's rule, on every stock): what a card says in words holds §2.4's 4.5:1 held flat, and its marks
+  3:1, by day, by night and at the light floor (0.72). On a light stock words take its ink at **74%** or more. Two
+  papers, `clay` and `ochre`, and `cosmic` carry marks and a picture, never small words: under the light floor their ink
+  reads 3 to 4.4:1.
+- **The film** (`holo`, `black`): a diffraction grating's rainbow. `holo`'s pearl is a cool white (0.93, 0.932, 0.948) with a
+  13% pastel drift across it; over it, and over `black` where its edge is (2.4 inside the cut), bands of the spectrum run
+  across the card at 0.0145 and 0.009 of a turn a unit, at 0.30 of full at rest (0.34 on black), bright where the lamp
+  and the room's soft light come back to the eye, with a fine glitter (one facet in thirty of a 1.6-a-unit grid). Laid
+  at 62% on pearl and 90% on black. Held and turned, the bands sweep. The film is Godview's: no other maker wears it.
+- **The night** (`night`): a spark's disc's night grown to the card. Its sky falls from its palette's deep hue, 62% toward
+  `#090817`, to its two deep hues mixed at 40% and taken to 82%; a band of its own light crosses it at its seed's angle, a
+  halo in its aura stands round its star, and its stars (a dust along the band, a scatter, six with rays) are dealt by
+  its seed and printed in glossy ink. The sky is quieter round its name. Its stars and its halo are light: they shine a
+  little by day and more by night. Two sparks never share a card.
+- *Withdrawn 2026-12-16 (CF):* the one dark stock (`--vf-card-dark-stock` and its inks) was the session card's. It left with
+  that face. `--vf-card-dark-stock` stays the reached card's chip's ground (§8 "The hand").
+
+**Its shadow is cast down and a little right**, as the desk's objects cast theirs, and
 grows as the card rises — for its lift `l` (0…1): `0 0.7px 0 0.15px` the edge · `0 0.6px 1.4px`
 black at 15% · `(0.5 + 1.5l)px (2 + 7l)px (5 + 12l)px` black at (7 + 5l)% · `(1 + 4l)px (7 + 20l)px
 (18 + 30l)px` black at (8 + 9l)%, every alpha times `--vf-card-shade`. **By night** a card keeps 86% of
@@ -1513,6 +1553,11 @@ its day (`--vf-card-dim`, a brightness on the whole card — the reading light a
 its shadow deepens (`--vf-card-shade` 1.7). A thin gloss crosses its face as it turns (white 9%,
 screen). *HN-D1's two corner indexes and their inks, `--vf-card-index` and `--vf-card-dark-index`, retired with round
 5's face (2026-11-14, item 405).*
+
+*Amended 2026-12-16 (CF):* this said every card wears the same stock. Every card wears its maker's (the stock book, above),
+so the press prints **one front for each stock the hand holds**, the first time a card wears it, and one back for all; a
+spark's is its own. Each is made once for its light, density and size and kept while a card wears it. The rest of this
+stands: a card at rest, reached, dealt or carried asks nothing of the GPU.
 
 **The stock is printed, once — the press** (CS-D5 A linen and CS-D6 C the pressed back, ruled by James 2026-11-09 on
 *Card Stock*; the renderer on his word of 21:30Z, "choose the most performant way possible and should introduce the least
@@ -1556,23 +1601,13 @@ up wears a print at 2.4×). Until it has printed, and wherever WebGL2 is refused
     diffuse says for a flat card: **1** held flat, which is the print's own light; down to the ambient (**0.68** by
     day, **0.55** by night) turned from the lamp; up to **1.135** turned to it at the turn's full reach. Past 1 the
     light bends over softly and never passes 1.35. It is the card's own brightness, times the night's 86%
-    (`--vf-card-dim`), so the face's ink and its picture take it with the paper. **The face's words that keep §2.4's
-    4.5:1 held flat**: the name, the type's glyph, the first face along the foot, a text card's words, a file's lines,
-    and a terminal's output, its bold and its summary line (item 616); on the agent's dark card, its name and its
-    state. **The card's light is never taken under `--vf-card-light-floor` (0.72)**, and the dark card's state takes
-    its white at 70% (item 613), so turned from the lamp they keep it by day and by night: at the floor a terminal's
-    output, the lightest of them, read 4.61:1 by day and 4.57:1 by night at its least, a file's lines 5.10:1 and
-    5.03:1 and a text card's words 5.32:1 and 5.16:1 (2026-11-20, software GL, each ink in a solid block; the
-    terminal's 4.81:1 by arithmetic), and the dark card's state reads 5.09:1 and the name 8.38:1 by arithmetic. It is
-    0.72, not the 0.68 the terminal's output needs, because the plate reads its least tile 4% to 5% under the
-    arithmetic there, where the lamp's own shade crosses the window. By night the floor holds the card at 0.72 where
-    it would fall to 0.86 × 0.55; by day it takes the far corner's 0.68 up to 0.72. The lamp's own give-back, the
+    (`--vf-card-dim`), so the face's ink and its picture take it with the paper. **The card's light is never taken under `--vf-card-light-floor`
+    (0.72)** (item 613), so a card's words keep §2.4's floor turned from the lamp as they do held flat, by day and by
+    night ("The floors", above). The lamp's own give-back, the
     sheen and the back's lights, is figured over the light the card is shown at, so it follows the floor: by night,
-    turned from the lamp, the back's lights stay under their rest. **Toward the lamp, at the worst turn, the window's
-    words are under it**: there the paper goes to white and the varnish's sheen greys the ink, and on a plate of
-    2026-11-20 (software GL, each ink in a solid block) a terminal's output read 3.04:1 by day at its least and 3.76:1
-    by night, a file's lines 3.46:1 and a text card's words 4.27:1 by day, while the name measured 7.9:1 (2026-11-19).
-    It is a known break of §2.4 until the sheen's own question is decided (item 619).
+    turned from the lamp, the back's lights stay under their rest. **Toward the lamp, at the worst turn, small words are
+    under it**: there a light paper goes to white and the varnish's sheen greys the ink (measured on round 5's face,
+    2026-11-20: 3.04:1 at the least). It is a known break of §2.4 until the sheen's own question is decided (item 619).
   - **What crosses it.** Over the side that is up, under its cut edge, **the lamp** draws what is left of the light,
     added to the print: the weave, the paper's tooth and the back's pressed mark shading and catching as their faces
     turn; the satin varnish's sheen where the lamp (up and to the right) and the room's soft light (above you) come back
@@ -1585,8 +1620,12 @@ up wears a print at 2.4×). Until it has printed, and wherever WebGL2 is refused
     turned over. It draws only on a frame in which the turn moved or the card is turning over. A card held still, turned
     or flat, draws nothing; its surfaces are kept until it goes home, and let go then. The fan, the reach, the deal and
     the carry stay printed.
-  - **Where there is no lamp** (WebGL2 refused; the press not yet printed; the agent's dark card, until its window): the
-    card still turns, and still brightens and darkens whole. Nothing crosses it, and its still gloss stays.
+  - **On the film and the night** (CF, 2026-12-16) the light is the print: their bands and their shine move with the turn,
+    so while the card is held its ground is drawn live, under the face, by the code that printed it. It asks for one
+    surface, as the lamp does, and draws on the same frames; head on and flat it is its print.
+  - **Where there is no lamp** (WebGL2 refused; the press not yet printed): the card still turns, and still brightens and
+    darkens whole. Nothing crosses it, and its still gloss stays. A stock that cannot be printed is its flat paper, the
+    film's its pearl or its black, the night's its sky's two hues.
   - **Reduced motion** (M6): no turn and no lamp. The card stands flat on its print.
 - **Its colours are tokens** (item 403, 2026-11-14; VF-PM's ruling at 04:09Z: the press's hex leaves its code). The
   press reads every colour it prints with from the root as it stands when it prints, so a print is made in its theme's
@@ -2267,6 +2306,16 @@ over 120ms, the reach and the raise move at once, a card pushed off fades, a pla
 once (its fade halved to 60ms), and a card picked up fades in at the centre over a scrim that fades with it (120ms)
 and never turns;
 the hand's step out of the pegboard's way, and back, is at once, and a card's gloss stays where its turn leaves it.
+**The inspect** (CF-D5 (a), 2026-12-16; §8 "Picking one up"). Up, the card **floats**: 4.5 px up and down on a sine of 3.6 s,
+and, with no pointer in the window, a sway of 0.05 rad on one of 6.4 s. **A drag spins it**: 0.0105 rad a px about its
+upright, 0.0075 about its level, held within 0.7 there. Let go, it runs on (a decay of 3.2 a second, at most 14 and 6 rad
+a second) until it turns slower than 0.6 rad a second, and then a soft spring, stiffness 60 and damping 13, brings it
+face up by the nearest way. These are the turn's kind: it is held, and a hand has no duration. **The callouts** come at
+82% of the flight up, each 10 px from its left over 360ms on the island curve and in over 200ms plain `ease`, 70ms after
+the one before; the third staggered entrance that is not 26ms, because each is read before the next. **The lines** fade in
+with them over 200ms and follow the card from there on no curve at all. On the way home the callouts and the lines leave
+in 120ms, before the card moves. The frames run only while a card is up and the window is seen. Reduced motion (M6): no
+float, no sway, no spin, no stagger; the callouts and the lines fade in over 120ms beside a card that stands flat.
 
 One more curve, with its reason — **the arc** (Cards in Hand, 2026-10-29; the ruled page's own toss):
 `cubic-bezier(0.45, -0.3, 0.7, 1)`, the deal's vertical travel alone. Its negative start lifts the card a
@@ -4049,43 +4098,52 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   hand you hold. The hand comes with you through every view, so you copy in History and play in
   Godview (HN-L1). It stands with the frame, above the cover (§10), in the middle of the foot beside
   the line.
-  - **A card** (HN-D1, one stock and six faces; CS-D8 A, ruled by James 2026-11-09, a fifth wider than HN's 104 × 146): poker size and proportion, **120 × 168**, corners 6.
-    Every card is the same printed stock (§5 "The hand's cards are paper", "the press") under one face of **three
-    things and one line of words** (*Card Stock* round 5, ruled with CS-D5…D12 on 2026-11-09; OB-D2's "these types are
-    just marked on the card"), every line 10 inside the card's sides, in the card's own units (a card picked up is the
-    same face at 2.4×):
-    - **its type, then its name** — the type's glyph (§13 "The six types") at 10.4, centred on 16.9 with its ink on
-      the column (its box 3/24 of its size left of it), in `--vf-card-type-ink`; then the name, 700 at 11.5 on
-      baseline 21 from x 21.4, tracked −0.22, in the stock's ink, set down in quarter steps to 10 before it is ever
-      cut. A file's name is cut in the middle, as Finder cuts one, so its extension stays. A text card is named by its
-      first sentence, a terminal copy by its command (without its prompt), a message by who said it and what.
-    - **the window**, 29–139 (100 × 110, corner 3.5): what the card holds, seen, with nothing said about it, on
-      `--vf-card-plate` under a hairline of `--vf-card-frame` (0.35), in the stock's ink at a strength of its own.
-      **Text:** what follows its name, as a mail's body under its subject (all its words when that is all it says), at
-      the largest of 8.4, 7.4 and 6.4 (on 11.2, 10 and 8.8) at which they fit, tracked −0.05, 6 inside the window's
-      sides and 5 under its top, in the ink at 84%. **Terminal:** what it printed, mono at 5.9 on 11, 6 inside the
-      window, in the ink at 74%, each line from its first mark: a prompt's `$` at 55% and its command in bold (600) at
-      90%, the test runner's summary line at 74%, and a pass (its ✓, the summary's count) in the pass ink.
-      **File:** its first lines as a page, mono at 4.3 on 5.8, 6 inside the window's sides and 5 under its top, no line
-      numbers, the code in the ink at 78% and the comment quieter, at 36%, fading out over its last 30; a file that is
-      not words is a blank page. **Image:** the picture, filling the window about its middle. **Still on its way** in
-      from another app, the window waits: words on the bare plate, a picture on a ground of the ink at 6%, a file
-      saying "Let go to see it" in its middle at 7.4 in the ink at 74%. *Until FACE-b:* a ref shows its
-      still; a link its bare page.
-      *Amended 2026-11-20 (item 616), §2.4's floors on the stock (§5):* the prompt's `$` was at 36%, the summary line
-      at 50% and the waiting words in `--vf-card-stock-ink-3` (42%), each under its floor. A file's comment stays at
-      36%, and the pass ink as it is, until item 617.
-    - **its faces** — each face as its type's glyph at 7.4 on 152.6, 10 apart from the column, in the order the
-      bloom opens them; the first, what it is, in `--vf-card-face-ink`, the rest in `--vf-card-face-ink-2`.
-      *(2026-11-14, item 405: the card's bloom waits for OB-1b; until then each card has one face, so the foot shows
-      its one glyph.)* *Corrected 2026-11-18: OB-1b and the card's bloom landed with OB's custody fix, so a card
-      shows each of its faces along its foot, in the bloom's order.*
-    The fan's top 68 shows the glyph, the name and the window's top 39. No index is printed in its corners any more
-    (round 5 retires HN-D1's two). **Said, not printed:** what it is and how big (`about`: "PDF · 2.4 MB",
-    "PNG · 1440 × 900") is said in bold in the bar over a card picked up, before where it came from; where it came
-    from stays above a card reached for. Where it is (a path, an address, a session, a ref) is not shown: playing that
-    face pastes it. **The agent's card** keeps its own face until its window (FACE-b): the one dark stock, its handle
-    with the project's dot on top, the agent's mark, the state dot, in ems of a 9.5px face.
+  - **A card** (track CF, *The Card, Redrawn*: James's words of 2026-12-03 to 12-16, every mark picked; the size is CS-D8 A's,
+    ruled 2026-11-09): poker size and proportion, **120 × 168**, corners 6. It has no name, no window and no frame on it.
+    **Three things** are on it, in the card's own units (a card picked up is the same card at 2.4×):
+    - **Its stock** says what made it (§5 "The stock book").
+    - **Its marks** are its title: each kind it can be dealt as, its faces, in the bloom's order, in a row along its top.
+      **Pips** (CF-D2 (a)): discs of **15**, the first centred on (14.5, 14.5), 6 between them, each with its type's glyph
+      (§13 "The six types") at 9.4. The first is solid, the stock's ink at 92% with the glyph in the stock's own paper;
+      the rest are the ink at 10% under a ring of 0.7 at 34%, the glyph at 86%. The preview starts at **26**.
+    - **Its preview** takes the rest, each maker's own.
+    **A card is stateless** (ruled by James 2026-12-16): it says what a thing is, never what it is doing. Nothing on it
+    changes while the thing runs: no status, no meter, no clock, no count, no mood. What a thing is doing is said where it
+    lives, and in the inspect's live picture of it (below).
+    **The previews:**
+    - **A note**: its words, plain, in the note's own hand (Caveat, as ICE writes it: each letter a touch turned, raised,
+      scaled and pressed), in its fountain pen's blue, 9 from the sides, its wrap the note's own (24 on a 168 measure, so
+      14.6 on the card's 102), running off at 160. It deals **Live** and **Its words**.
+    - **An agent** (from its pane in Godview): its mark, **50** wide, centred on (60, 56), the ink at 92%. Under it, centred,
+      what the session is: its title at 650 13.4 on 14.6, at most two lines, the last on baseline **115**; its project at
+      500 8.2 on **127.6**; its model · effort, in mono 500 7, lowercase, on **139**; both at 74%. An agent with no mark of
+      its own wears `agents` there. The film is all over it. It deals **Live** alone.
+    - **A plain terminal** (a pane that runs no agent): Godview's mark for a shell, the `terminal` glyph, **58** wide, centred on
+      (60, 56), its cursor in the film; its folder at 650 15 (down to 11 to fit) on 115; the desktop it runs on at 500 8.2 on 127.6; its shell in mono
+      500 7 on 139. Held, the cursor blinks, 530ms on and 530ms off. It deals **Live** alone.
+    - **A spark** (from its chat): its star, free of its disc, at rest (§2.10's `calm`), its middle on (60, 57), and its name at
+      650 15 on 115, in white on its own night. Held, the star is alive, still at rest. It deals **Live** alone.
+    - **A desk object**: its still, cut to its shape (its sticker's corner, §8 "At work, in the pane"), lying on its kind's
+      stock with a shadow of its own, as large as 106 × 126 takes it, in the middle under the marks. Several at once lie on the mat's
+      stock, their still whole.
+    - **A picture** (a snapshot, a picture brought in): the picture to 6.5 from every side, corners 3, cut away round its
+      mark's corner, glossy.
+    - **A file**: its name and extension in the middle, centred on 97, at 14 (set down to 9 to fit), the name 700 and the
+      extension 600 at 62%, over a soft bloom of the kraft; behind it its first lines, mono at 4.9 on 6.7, 9 from the left,
+      fading to the foot. The lines are its look, not its words: the code at 44%, a comment at 26%, under §2.4's floor and
+      said so.
+    - **Words** (a paste, a copy, a message): the words and nothing else, 500 at 10 on 13.6, 9 from the sides, the ink at 88%;
+      a terminal's copy in mono at 6.4 on 9.6, as it stood. The last line that fits ends in "…".
+    - **Still on its way** in from another app: its mark, and "Text from another app", "An image" or "Let go to see it" in
+      its middle at 8.2, the ink at 74%.
+    The fan's top 68 shows the marks and the preview's head, which is why a star and a mark stand high. **A
+    kind deals the faces it declares and no others** (2026-12-16): the host adds a Picture only to a kind that declares
+    none at all. The note declares no Picture, and the browser and the iOS Simulator declare Live alone.
+    **Said, not printed:** what a card is called and where it came from stand above a card reached for; what it is and how
+    it can be dealt is the inspect's. To a reader a card is named by its name, as it was.
+    *Amended 2026-12-16 (CF):* this was *Card Stock* round 5's face (CS-D5…D12, 2026-11-09): the type's glyph and the
+    name on the first line, a window 29–139 on a plate under a hairline, the faces as small glyphs along the foot, and the
+    agent's card on its own dark stock with its state at its foot.
   - **Holding them**: at rest the hand shows the top **68** of every card — their tips on y 712,
     level with the line's top — fanned about a point below the window: up to **76** apart, never
     steeper than **±6.5°** at its ends, the ends a little lower; centred on the window and pushed
@@ -4102,8 +4160,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     Its × and its words (below) are drawn as everywhere, so while the pointer is on the hand under the
     panel its words stand over the composer's bottom 16 (y 660–684). Raised (⇧⌘V, below) is asked for
     and takes the keyboard, so it lifts the hand over the composer as over any view's foot.
-    Elsewhere the card under the pointer rises whole, says where it came from
-    above itself — "Godview · claude·2 · 2m ago", "Canvas · snapshot · just now", a copy made in
+    Elsewhere the card under the pointer rises whole, says its name (600, the primary ink, cut at 28 characters; CF,
+    2026-12-16: the card prints none) and where it came from above itself — "Godview · claude·2 · 2m ago", "Canvas · snapshot · just now", a copy made in
     Settings or the Setup Assistant by the view under it ("Canvas · Settings · just now"), one History's
     room made by the view alone ("History · just now"), a paste with no caret by its act alone
     ("⌘V · just now", "Ctrl+V" off the Mac — where it was copied is not known: a pane's ⌘C or copy-on-select, a field's own
@@ -4190,25 +4248,42 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     note, the line says "claude·2 still has “Q3 plan”." while the agent still holds it, or
     "Couldn't take “Q3 plan” back from claude·2." when VibeField cannot tell, and the note stands to
     be read. Where it can, VibeField asks twice before it says either.
-  - **Picking one up** (HN-D5): a click picks a card up the way the desk opens its whiteboard — it flies
-    to the window's centre and grows to reading size, **2.4×** (288 × 403), in 560ms on the island curve, while
-    the window behind it blurs 14 and dims 8% (the desk's held object, §8); the bar under the head,
-    at the tools in hand's place (y 64), says what it is, in bold (12/600 in the primary ink), and where it came from
-    (12/500 in the secondary), and holds **Remove**, **Flip it** and **Done**.
-    **Up, it turns toward the pointer** (item 596, 2026-11-19), as a card turns in your fingers: about its upright by
-    up to **0.42 rad** (24°) as the pointer nears the window's sides, and about its level by up to **0.30 rad** (17°) as
-    it nears the window's top and its foot, measured from the card's middle across half the window, on the turn's
-    spring (§6). It faces the pointer on either side. The pointer off the window, it straightens. It turns about its
-    own middle, seen from the same 1000 as Flip it, and the lamp's light runs across it as it turns (§5 "The lamp,
-    live").
-    **Flip it**, or a double-click on the card, turns it over about its upright to show its printed back (§5 "the
-    press"), and again to show its face: 480ms on the island curve, seen from 1000 (a perspective in the card's own
-    units, so the turn reads as a card's and not a door's), the back drawn from its own print and never through the
-    face, each side hidden from behind and casting the card's own shadow; reduced motion (M6), a 90ms cross-fade. The
-    button says which side is up to a reader (pressed while the back is). A card put back goes home face up.
-    Esc, Done ("Done  Esc") or a click on the blur puts it back: 140ms, then 440ms home. A card picked up
-    is a modal (the Peek's rule): nothing under the scrim gets a key — ⌫ removes the card, Esc puts it back,
-    Tab stays in its bar — and the keyboard's focus goes to Done and comes back when the card goes home.
+  - **Picking one up — the inspect** (HN-D5; CF-D4 (a) and CF-D5 (a), 2026-12-16): a click picks a card up as a game holds
+    up a thing you found. It flies to the window's middle and grows to reading size, **2.4×** (288 × 403), in 560ms on the
+    island curve, while the window behind it blurs 14 and goes quiet under the bloom's veil (`--vf-card-bloom-veil`), with a
+    pool of the lamp's light under the card. The inspect's inks are the bloom's, the same in both themes.
+    **It floats, and it turns** toward the pointer (item 596, 2026-11-19), as a card turns in your fingers: about its
+    upright by up to **0.42 rad** (24°) as the pointer nears the window's sides, and about its level by up to **0.30 rad**
+    (17°) as it nears the window's top and its foot, measured from the card's middle across half the window, on the turn's
+    spring (§6). The lamp's light runs across it as it turns (§5 "The lamp, live"). **A drag spins it**, as far round as you
+    like; its printed back (§5 "the press") comes by as it turns, drawn from its own print, and let go it comes back face up.
+    It turns about its own middle, seen from 1000.
+    **Each mark is explained by what dealing the card that way gives** (CF-D4 (a), Visual). A thin line (1.25, the ink at
+    46%) leaves a ring round each pip and runs to a callout down the left, 72 from the window's left and 300 wide, the first
+    from 186 down, 20 between them. The last mark's callout is the highest, so no two lines cross. A callout is the face's
+    glyph and its name, mono 11/700 in capitals; its picture, on corners of 12; and one line under it in mono 12/500 at
+    60%, what the place that takes it does with it. Its picture is the thing itself:
+    - **Live**: the object as it lies on the desk, its still; an agent's or a terminal's pane as it is now, **watched** and never typed into,
+      under its band's facts (§8 "Search — the Peek", the live pane); a spark's thread as Chat heads it, its star in its
+      state, its name, its state's word and its last words. State is the thing's and belongs there: the card beside it still
+      has none.
+    - **Its words**, and any text: the words on a slip of the card's own stock, a note's in its own hand, an outline as it is
+      written, fading after seven lines.
+    - **A picture**: the print, tilted −1.6°. **A file**: its name over its first lines.
+    The line says what is handed over and never what the thing is doing: "An agent works on it · 5 tools", "claude·2 · its
+    pane in Godview", "Its thread in Chat", "1,204 characters", "PNG · 1440 × 900 · 412 KB". A face that can land nowhere
+    today says so there, in the landing table's own words ("An agent can't work in a terminal yet").
+    **On the right, simply what it is**: "**Note** Card", 34 at −0.03em, level with the card's middle, joined to the card's
+    edge. Pointing at a pip or a callout lights the pair and quiets the rest to 42%; ↑ and ↓ walk them.
+    The foot holds **Remove** and **Done**. Esc, Done ("Done  Esc") or a click on the quiet window puts it back: 140ms, then
+    440ms home. A card picked up is a modal (the Peek's rule): nothing under the veil gets a key — ⌫ removes the card, Esc
+    puts it back, Tab stays in its foot — and the keyboard's focus goes to Done and comes back when the card goes home. To a
+    reader the callouts are a list, each "Live. Hand over the live note. An agent works on it, 5 tools."
+    **Where it does not fit:** under 1080 wide the callouts stand at 24 and narrow to 240, and the card moves right to keep
+    40 from them; under 900 they leave their pictures; under 720, and where the window is too short for them, the card
+    stands alone over a line of its marks' names.
+    *Amended 2026-12-16 (CF):* this was a bar under the head with what the card is, where it came from, Remove, **Flip it**
+    and Done, over a window blurred 14 and dimmed 8%. Flip it left, with a double-click's turn: a spin shows the back.
   - **The bloom — choosing a face where the card lands** (OB-D2, OB-D3, settled by James 2026-11-06; OB-D12 A, ruled
     2026-11-09: it opens on the drop and stays open; drawn on *Card Stock* round 5; the spawn bloom's grammar, §8 "Hold, reach,
     let go", whose `views/swarm/bloom` numbers are the numbers, held to them by a test). Let a card go on a place where **two
@@ -6843,8 +6918,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   destination, and neither happens: the object stays where it is, and the card has no destination
   until it is dropped. The word is the desk's alone: a pane's, History's and Settings' Copy still
   say Copy, because each of those is one. It **only makes a card**: the selection becomes
-  one card dealt into the hand (§8 "The hand") — one note's words as a text card; anything else, or
-  several, as a picture card of the selection through the capture door, of the anchor's box WITHOUT
+  one card dealt into the hand (§8 "The hand"), printed on its kind's stock with the kind's own preview and dealt as the
+  faces its kind declares (CF, 2026-12-16) — one note's words are its preview; anything else, or
+  several, is shown by a picture of the selection through the capture door, of the anchor's box WITHOUT
   the brackets' 6 / 10 outset (`handle.capture({ rect, marks: false })`, ICE I23, I40), drawn
   without the selection's marks and taken at once, of the last presented frame (R15), titled by its
   face's name ("Clock", "2 objects", a missing face's type). The card leaves from the selection's
@@ -6877,6 +6953,23 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   draft (LN-D3, HN-2). *Until HN-5* only the text half reached the system clipboard.
   *Amended 2026-11-14 (item 400): the two refusals with no picture said "Not copied — it is off the screen" and
   "Not copied — the desk could not draw it". The clipboard's keep "Not copied — …".*
+- **Make a card, in Godview and in Chat** (CF, 2026-12-16; *Jump and Card*'s JC-D6 (a) and JC-D7 (a), James's picks of
+  2026-12-04): the same act in its other two places, wearing the paper card (§13) in the stock of the card it makes.
+  **On a pane**, in its band: the paper card alone, bare, at 0.82 of its size, before the band's verbs and shown as they
+  are, under the pointer or with the pane's keyboard; "Make a card". On a pane whose session is an agent's it deals the
+  agent's card; on a plain shell's, the terminal's. A pane that has ended, or that shows another desktop's session, deals its card
+  all the same: the card names the session, wherever it runs. **In Chat's head**, after Jump to or Wake: the paper card and
+  "Make a card", as that row's acts stand; it deals the spark's card, from before the spark has started too.
+  **The card leaves from the thing**, the pane's own box or the head's star, and arcs to the hand's right end as every
+  deal does (§6). **A second press lifts the card already held** and says "Already in your hand" (HN-D10's twin), and
+  deals nothing. It writes nothing to the system clipboard: a session is not a copy. A press takes no keyboard from the
+  terminal and does not choose the pane.
+  **What each gives where it is dropped** (the landing table, `card-landing.ts`): an agent's card hands over the live
+  session, and a spark's the live spark, to an agent's pane or a spark's chat, by name ("Claude Code in vibe-field
+  (session …)", "the spark Vela (session …)"), which that agent's own History tools read. A plain shell's pane says "Nothing in
+  this pane can work on it", and the desk that it can't hold an agent, a spark or a terminal yet. **A terminal's card lands
+  nowhere yet**: an agent's pane and a spark's chat say "An agent can't work in a terminal yet", until the terminal tools
+  of *The Terminal Room* are built (`send`, `read`, `keys`; its ladder step 4).
 - **The missing face** (DK-D18 as amended 2026-10-03: no VibeField kind; ICE I24; R11, R12, R24):
   an object the desk cannot draw — its type has **no kind** on this desk (a plugin off or gone, a
   type this build never registered — ghost stubs register faceless types only — or one registered
@@ -16891,14 +16984,15 @@ I-5) and never a colour of its own. Two constructions, one set:
 | **Hardware** (10) | close · check · search · rename (pencil) · return · backspace · more (ellipsis) · arrow · general (sliders) · keyboard | one solid silhouette as a single `evenodd` path — bodies and their holes, no masks, no filters — so the same geometry is a template asset on iOS |
 
 **One thing on the chrome is not a glyph: the paper card** (CS-D12 E, ruled by James 2026-11-09, *The
-Card Button*). Make a card (§8) wears the thing it makes: a card **13.5 × 19**, corners 2.4, in the
-hand's own stock and ink (`--vf-card-stock`, `--vf-card-stock-ink`), its cut edge and its shadow
+Card Button*). Make a card (§8) wears the thing it makes: a card **13.5 × 19**, corners 2.4, in the stock and the ink
+of the card it makes (JC-D6 (a); CF, 2026-12-16: a note's yellow, an agent's pearl with its film as one still sweep of pale
+colour, a terminal's black, a spark's night in its two hues, a kind's own, the mat's for several; it was the house's alone), its cut edge and its shadow
 `--vf-paper-card-shadow`, turned **−7°**, with `type-ref` at 9 printed on it (*2026-11-14, item 405: the Live face
 waits for OB-1b; until then Make a card deals a picture or a text card, under the ◇*). Under the pointer it
 turns to −11° and rises 1.5, in 180ms on the pop curve; reduced motion (M6), no turn and no rise. It
-is the only paper on the glass, and the one exception to this section's law: a small component of
-the bar (`PaperCard`), not a name in the set, in the card's inks and not `currentColor`, drawn
-nowhere else, and it carries no state.
+is the only paper on the glass, and the one exception to this section's law: a small component
+(`PaperCard`), not a name in the set, in the card's inks and not `currentColor`, drawn on Make a card's three
+buttons alone (the selection bar, a Godview pane's band, Chat's head), and it carries no state.
 
 **Sizes** are the host's, by CSS: 12 (captions) · 13–16 (row controls; the pill's package at 15) ·
 18 (the Settings rail, the line's snapshot, the package circle and its sheet's row, the Me menu) ·
@@ -16943,8 +17037,9 @@ act line wears `agents`, its foot's Open in Godview `session` *(amended 2026-12-
 Working mark is a ring, never a glyph. **The six types** (CS-D10 A, ruled by James 2026-11-09, on OB-D1 A; they replace
 the hand's six indexes, HN-D1): one glyph says a card's type — `type-text` (ragged lines: words, not a menu) · `type-image` (a
 picture in its frame) · `document` (a file) · `link` · `session` (a session; *amended 2026-12-01, SG-D1 A: it wore `agents`, which now says a crew alone*) · `type-ref` (a ◇ with its heart, the mark a design
-tool gives a live instance: the object itself) — in the card's ink, never a colour of its own (§5). It heads the card's name,
-marks each of its faces along its foot, and is what the bloom's buds wear (*2026-11-14, item 405: the card's bloom waits
+tool gives a live instance: the object itself) — in the card's ink, never a colour of its own (§5). An agent's, a terminal's and a spark's card deals one kind, the live thing itself, so its one mark is `type-ref`
+(CF, 2026-12-16); `session` says a session in a message's chip. It marks each of a card's faces
+in the row along its top (§8 "A card"; CF, 2026-12-16: it headed the card's name and marked the faces along its foot), and is what the bloom's buds wear (*2026-11-14, item 405: the card's bloom waits
 for OB-1b; until then each card has one face, so the foot shows its one glyph*; *corrected 2026-11-18: OB-1b and
 the bloom landed, so the foot marks each face*). `type-text`, `type-image` and
 `type-ref` are Instrument drawings, the desktop's alone and not among the phone's picks; they made the set 68, so every
