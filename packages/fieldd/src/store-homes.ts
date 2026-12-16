@@ -22,7 +22,8 @@ import { ensureRecordDirectory } from "./signed-record";
 export interface StoreHome {
   /** In a storage vault, not the profile. */
   readonly managed: boolean;
-  /** Throws when this home is no longer the one that was opened. It ends the attachment for good, so fieldd stops. */
+  /** Throws unless this home is known to be the one that was opened. One that is gone ends the attachment for good, so
+   * fieldd stops; a process too short of open files or memory to look is refused this once. */
   check(): void;
   /** Make one folder inside this home (private, its parent already there). Having it already is fine. */
   mkdir(path: string): void;

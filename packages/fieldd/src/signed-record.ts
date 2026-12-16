@@ -158,7 +158,7 @@ export class StoreGuard {
   #said = false;
   /** the errno of the last read the disk did not answer */
   #code: string | undefined;
-  /** its home is gone, said already: an attachment that ended never comes back */
+  /** its home did not answer, said already, until it does */
   #gone = false;
 
   constructor(private readonly opts: StoreGuardOptions) {}
@@ -192,13 +192,14 @@ export class StoreGuard {
   here(): void {
     try {
       this.opts.home?.check();
+      this.#gone = false;
     } catch (error) {
       this.#said = true;
       this.#code = "home-gone";
       if (!this.#gone)
         this.opts.logger.error(
           "fieldd.records.home_gone",
-          "Where a store's records are kept is gone; it refuses, and nothing there is taken for missing",
+          "Where a store's records are kept does not answer; it refuses, and nothing there is taken for missing",
           error,
           { store: this.opts.store },
         );

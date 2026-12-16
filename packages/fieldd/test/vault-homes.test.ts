@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -11,7 +12,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, it, vi } from "vitest";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+import { afterEach, expect, inject, it, vi } from "vitest";
 import { profileHomes } from "../src/store-homes";
 import { attachStorage, initializeStorage, watchAttachment } from "../src/vault/adapters";
 import { requiredName } from "../src/vault/authority";
@@ -230,6 +233,109 @@ it("ends the attachment when an owner's folder goes missing while fieldd is idle
   rmSync(attachment.storage.sparks.records, { recursive: true });
   await lost;
   expect(() => attachment.vault.check()).toThrow();
+});
+
+/** Each look at the vault's own header fails once for `code`, as an open does in a process that has too many. */
+const failsWith = (code: string) =>
+  vi.spyOn(metadata, "read").mockImplementationOnce(() => {
+    throw Object.assign(new Error(`${code}: open`), { code });
+  });
+
+it.each(["EMFILE", "ENFILE", "EAGAIN", "EINTR", "ENOMEM"])(
+  "refuses one call, not the vault, when this process is short of something (%s)",
+  async (code) => {
+    const { profile, root } = fixture();
+    await initializeStorage(profile, root);
+    const { vault, storage } = attach(profile);
+    failsWith(code);
+    expect(() => storage.boards.check()).toThrow(code);
+    storage.boards.check();
+    failsWith(code);
+    await expect(vault.observeVolume()).rejects.toThrow(code);
+    await vault.observeVolume();
+  },
+);
+
+it.skipIf(process.platform === "win32")(
+  "is still attached after a moment in which the process could open no file at all",
+  async () => {
+    const { home, profile, root } = fixture();
+    await initializeStorage(profile, root);
+    const src = fileURLToPath(new URL("../src/vault", import.meta.url));
+    const child = join(home, "child.cjs");
+    await build({
+      stdin: {
+        resolveDir: src,
+        contents: `
+          import { closeSync, openSync } from "node:fs";
+          import { attachStorage } from "./adapters";
+          import { loadNativeStorage } from "./native";
+          const [addon, profile] = process.argv.slice(2);
+          loadNativeStorage(addon);
+          const { vault, storage } = attachStorage(profile);
+          const held = [];
+          let refused = null;
+          for (;;) {
+            try { held.push(openSync("/dev/null")); } catch { break; }
+          }
+          // every number of files the check itself can get before it runs out
+          for (let spare = 0; spare < 4; spare++) {
+            try { storage.boards.check(); } catch (error) { refused ??= error.code; }
+            closeSync(held.pop());
+          }
+          for (const file of held) closeSync(file);
+          storage.boards.check();
+          vault.close();
+          console.log(JSON.stringify({ refused }));
+        `,
+      },
+      outfile: child,
+      bundle: true,
+      platform: "node",
+      format: "cjs",
+      define: { "import.meta.url": "undefined" },
+      logLevel: "silent",
+    });
+    const run = spawnSync(
+      "/bin/sh",
+      [
+        "-c",
+        'ulimit -n 96 && exec "$0" "$@"',
+        process.execPath,
+        child,
+        inject("nativeStoragePath"),
+        profile,
+      ],
+      { encoding: "utf8", timeout: 30_000 },
+    );
+    expect(run.stderr).toBe("");
+    expect(JSON.parse(run.stdout)).toEqual({ refused: "EMFILE" });
+  },
+);
+
+it("goes on when the idle probe itself ran short, and asks again", async () => {
+  const { profile, root } = fixture();
+  await initializeStorage(profile, root);
+  const attachment = attach(profile);
+  let lost = false;
+  const stop = watchAttachment(attachment, () => {
+    lost = true;
+  });
+  const asked = failsWith("EMFILE");
+  // the second turn is past the first, which failed
+  await vi.waitFor(() => expect(asked.mock.calls.length).toBeGreaterThan(1), { timeout: 5_000 });
+  stop();
+  expect(lost).toBe(false);
+  attachment.storage.sparks.check();
+});
+
+it("ends the attachment at any other error, once for good", async () => {
+  const { profile, root } = fixture();
+  await initializeStorage(profile, root);
+  const { storage } = attach(profile);
+  failsWith("EIO");
+  expect(() => storage.boards.check()).toThrow("EIO");
+  expect(() => storage.sparks.check()).toThrow("EIO");
 });
 
 it("refuses a large write the drive has no room for, and leaves a small one alone", async () => {

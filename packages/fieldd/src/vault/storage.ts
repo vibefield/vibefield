@@ -1,8 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
+  closeSync,
   existsSync,
   lstatSync,
   mkdirSync,
+  openSync,
   readdirSync,
   realpathSync,
   rmSync,
@@ -58,6 +60,27 @@ function requiresVault(profile: string) {
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const absent = (e: unknown) => (e as NodeJS.ErrnoException).code === "ENOENT";
+/** This process ran short of something, so it could not look: that says nothing about the vault. */
+export const ranShort = (e: unknown) =>
+  ["EMFILE", "ENFILE", "EAGAIN", "EINTR", "ENOMEM"].includes(
+    (e as NodeJS.ErrnoException | undefined)?.code ?? "",
+  );
+/** A look by the native helper, which opens files of its own, two at most, and answers any failure with one word. When
+ * this process can open no two either, the system's word for that is the answer (`ranShort`). */
+function looked<T>(look: () => T): T {
+  try {
+    return look();
+  } catch (error) {
+    const files: number[] = [];
+    try {
+      while (process.platform !== "win32" && files.length < 2)
+        files.push(openSync("/dev/null", "r"));
+    } finally {
+      for (const file of files) closeSync(file);
+    }
+    throw error;
+  }
+}
 
 export function inside(parent: string, path: string) {
   const rest = relative(parent, path);
@@ -152,7 +175,7 @@ function checkRoot(b: Binding) {
   assertRootPermissions(b.root, s, false);
   if (
     s.ino.toString() !== b.inode ||
-    nativeVolume(b.root) !== b.volumeId ||
+    looked(() => nativeVolume(b.root)) !== b.volumeId ||
     JSON.stringify(read(join(b.root, marker))) !== JSON.stringify(header(b))
   )
     throw new Error("Wrong vault attached");
@@ -584,15 +607,19 @@ export class Vault {
   }
   private checkLock() {
     if (!this.held) throw new Error("Vault unavailable or attachment expired");
-    this.guard.check();
+    looked(() => this.guard.check());
     if (checkRoot(this.binding).dev !== this.dev || read(this.lock).token !== this.epoch)
       throw new Error("Vault unavailable or attachment expired");
   }
-  private protect<T>(action: () => T) {
+  /** A failure ends the attachment for good. `looking`: the action only reads, so one this process ran too short to
+   * finish refuses its caller alone (2026-12-16: every store asks before and after each write, and one moment with too
+   * many files open ended them all). */
+  private protect<T>(action: () => T, looking = false) {
     if (this.fenced) throw this.fenced;
     try {
       return action();
     } catch (error) {
+      if (looking && ranShort(error)) throw error;
       this.fenced = error instanceof Error ? error : new Error("Vault attachment expired");
       throw this.fenced;
     }
@@ -601,7 +628,7 @@ export class Vault {
     this.protect(() => {
       this.checkLock();
       this.authority.check();
-    });
+    }, true);
   }
   check() {
     if (this.moving) throw new Error("Vault move in progress");
@@ -614,7 +641,7 @@ export class Vault {
     this.protect(() => {
       for (const handle of this.handles.values()) handle.check();
       checkOwners();
-    });
+    }, true);
   }
   private busy() {
     return (
@@ -632,7 +659,7 @@ export class Vault {
       ...raw,
       check: () => {
         this.check();
-        this.protect(raw.check);
+        this.protect(raw.check, true);
       },
     });
     this.handles.set(d.id, handle);
@@ -687,7 +714,7 @@ export class Vault {
     const volume = await sampleVolume(this.root).catch((error) =>
       this.protect(() => {
         throw error;
-      }),
+      }, true),
     );
     this.check();
     return this.protect(() => {

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { LAYOUT, PUBLISHED_APP_REGISTRY_FILE } from "@vibefield/contracts";
 import { LOCAL_KINDS, makeOwnerFolders, provisionOwners, vaultHomes } from "./homes";
 import { provisioningMarker, withProvisioningLock } from "./maintenance";
-import { Vault } from "./storage";
+import { ranShort, Vault } from "./storage";
 
 function admit(
   session: ReturnType<Vault["session"]>,
@@ -188,7 +188,8 @@ export function watchAttachment(
     const { vault, storage } = attachment;
     try {
       vault.probe(storage.checkOwners);
-    } catch {
+    } catch (error) {
+      if (ranShort(error)) return; // asked again in a second
       stop();
       lost();
     }
