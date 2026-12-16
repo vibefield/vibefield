@@ -11,6 +11,10 @@
 //      data root, so the desk profile lies inside userData and its cookies reach the disk. This run writes the
 //      UNPACKAGED profile directory with the fuse off: the plaintext control, by construction (BP-D6), nested the same
 //      way as phase B.
+//      Its boards are in a storage vault, `<home>/vaults/1`, as a packaged app's are (2026-12-16). A harness has one only
+//      when it is handed the two programs its own build lacks, rosettad and the mesh sidecar (vault-pairing.ts
+//      `automaticStage`), so it is handed the package's. With none its board would stay in the profile, and phase B
+//      would make an empty vault beside it and open no board.
 //   B  the PACKAGED app on that HOME as production runs (BP-1c, BP-D9 (a)): `--user-data-dir` and FIELDD_DATA_DIR are the
 //      one directory, as a packaged app's `appData/VibeField` is both, so its desk profile lies inside userData. Its HOME
 //      (the OS user's, `HOME`) is the run's own, holding a login keychain created for the run (never the person's; never
@@ -229,6 +233,19 @@ export function appEnv(base, { home, fieldd, mark }) {
   return { ...env, HOME: home, FIELDD_DATA_DIR: fieldd, [SMOKE_RUN_ENV]: mark };
 }
 
+/** Phase A's environment: this process's, its root kept, and the package's own rosettad and sidecar, which give it a
+ * storage vault. Its History reads the run's HOME, never the person's agent history. */
+export function phaseAEnv(base, { app, home }) {
+  const bin = join(app, "Contents", "Resources", "bin");
+  return {
+    ...base,
+    VF_SMOKE_KEEP_ROOT: "1",
+    FIELDD_ROSETTAD_BIN: join(bin, "rosettad"),
+    FIELD_NATIVE_SIDECAR_PATH: join(bin, "sidecar-slim"),
+    FIELDD_ROSETTAD_HOME: home,
+  };
+}
+
 /** A path as the filesystem names it (`/tmp` is `/private/tmp` on macOS), or resolved when it is not there. */
 function realOrResolved(path) {
   try {
@@ -383,7 +400,7 @@ async function main(argv) {
     const seed = await runChild(
       process.execPath,
       [join(desktop, "packaging", "run-smoke.mjs"), "--smoke-canvas", `--profile-seed=${url}`],
-      { cwd: desktop, env: { ...process.env, VF_SMOKE_KEEP_ROOT: "1" }, boundMs: ROW.seedBoundMs },
+      { cwd: desktop, env: phaseAEnv(process.env, { app, home }), boundMs: ROW.seedBoundMs },
     );
     const seedOut = seed.output;
     writeFileSync(join(run, "phase-a.log"), seedOut);
@@ -418,6 +435,10 @@ async function main(argv) {
     // BP-1c — the HOME is phase B's userData and its data root, both
     const dataRoot = phaseA.home;
     const userRoot = phaseA.userRoot;
+    if (!existsSync(join(userRoot, "storage-vault.v1.json")))
+      throw new Error(
+        "phase A ran with no storage vault, so its board is not where the packaged app looks: a build without every program, or a package with no rosettad or sidecar",
+      );
 
     // ── PHASE B: the packaged app on that root; the board it reopens is the only driver ──
     const mark = `vf-bp-${randomBytes(4).toString("hex")}`;
