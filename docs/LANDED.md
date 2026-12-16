@@ -73796,3 +73796,51 @@ for `smoke:studio`.
 - `smoke:studio` timed out waiting for its window to show, which a locked screen gives. It is **owed** on an unlocked one.
 - `still` ran on an M1 Max, green; `smoke:pages` was not run (no engine there).
 - At the tip `c2fbe6dc6`: `pnpm verify` again, whole, exit 0, 866 s, on an M1 Max, 20 of the 29 tasks of one Nx run from its cache.
+
+## CF — the card, redrawn: a card is its maker's stock, its marks and its preview, and picked up it is inspected (M639)
+
+**40 commits and this entry's, CF-1…CF-8, 2026-12-16 (UTC).** James: "now start implement this, plan and swarm out fable
+and opus agents to work in parallel to get it done solid", on the page *The Card, Redrawn* with every mark picked, after
+"the card is stateless, so there should not be the state on the agent card, no state on the spark card".
+
+- **What a person sees.** The hand's cards have no name, no window and no frame. A card is printed on what made it: a
+  note on its own yellow in its own hand, a file on kraft, an agent on a holographic film, a plain terminal on black with
+  the film on its edge, a spark on its own night, a browser, a phone and any plugin's object on the stock its manifest
+  names. Its marks stand along its top. Nothing on it says what the thing is doing. A browser pane's card deals its
+  Picture, not Live as the design drew it, until an agent may work a page a person hands it.
+- **Picked up, it is inspected:** it floats, turns toward the pointer and spins under a drag, its back coming by. A line
+  joins each mark to a picture of what dealing it that way gives: the object on the mat, its words on a slip, an agent's
+  or a terminal's own pane, watched, a spark's last words. The bar and Flip it are gone.
+- **Make a card** stands on every Godview pane and in Chat's head, wearing the stock of the card it makes. A second press
+  lifts the card the hand already holds.
+- **A plugin names its card's stock** (`contributes.objects[].card = { stock }`, thirteen offered; `check` refuses any
+  other by naming them). A kind deals the faces it declares and no others: the note Live and its words, the iOS Simulator
+  Live alone. The browser declares Live alone too, and its card deals the Picture in its place for now, as above.
+- **As built.** The press prints one front a stock, the first time one is worn (ten makers in about 0.3 s, 1.5 MB kept), and
+  lights a held card live: for the film, the black and a night the ground itself, by the code that printed it, equal to the
+  print pixel for pixel head on. On paper the light lies under the ink (item 619, closed): every mark and word holds 3:1 at
+  its worst turn by the tokens, two marks a little under it on the print itself (DESIGN.md §5 "The floors"). At rest the hand
+  still asks nothing of the GPU.
+- **Wall R26** admits one file more, `frame/cards/inspect/live-pictures.tsx`: a held card watches its pane as the Peek does.
+- **Found by a review of the whole change, and mended:** another desktop's agent pane dealt a plain terminal's card; a card
+  from another desktop said its terminal had gone; the band could say another run's facts; a spark's card made before it
+  started never learned its session; Remove could be pressed before it was seen; six marks and more ran off the card.
+- **Found by `smoke:canvas`, and mended:** Make a card did nothing on an object drawn as the missing face, whose kind threw
+  over the desk's record of it. An agent's mark on such an object had the same throw at main. And the HN-3 that came and
+  went at main (ROADMAP §6) was the row's own press landing on a card of the hand: the row empties the hand first. Its
+  throw ended the copy rows and dropped what they had found, so a red HN-3 at main hid NOTE's red beneath it.
+- **One check of `smoke:canvas` is withdrawn, not mended:** NOTE's "a still was taken for a note's words". A note's card
+  now deals Live, and the still is that face's picture. The row asks for the note's stock and its faces instead, and is
+  red on a Picture.
+- **Not in it, said where it is met:** a plain terminal's card can be made and held and lands nowhere yet ("An agent can't
+  work in a terminal yet"), until *The Terminal Room*'s tools. The mind map's own card (CF-D8 (c)) is not built: until it
+  is, its still lies on the house paper, as any kind's that names no stock. *Jump and Card*'s jumps (JC-D1…JC-D5) are not
+  built.
+- **Ran, on `8a4b58820` (M634…M637):** the whole `pnpm verify`, exit 0, 598 s, most packages' tests from Nx's cache,
+  field-app's, electron-shell's, the mind map's and the playground's run; `pnpm still`, 35 of 35. Then the re-base onto
+  `c4b927535` (M638, two rows of `smoke:canvas`, the records), where the whole `pnpm verify` was not run again: the 40
+  commits kept their patch-ids, and `bundle:assert` and `census:assert` ran there, no drift.
+- **Ran before both re-bases,** on SF-D1 alone: `smoke:godview` and `smoke:chat-night` green; `smoke:canvas` red at MORE
+  alone (ROADMAP §6, main's own), every card row passing.
+- **Not run.** The landing smokes on the base it lands on: they are the next merged run's. Two real desktops (another
+  desktop's cards were met in tests alone). A real agent's pane and a real spark's words in the inspect, by eye.
