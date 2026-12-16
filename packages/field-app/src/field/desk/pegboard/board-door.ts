@@ -1,12 +1,8 @@
 import { type CanvasEngine, hungTypes } from "@vibecook/ice";
 import type { DeskTrayDoor, TrayAnchor } from "@vibecook/ice/desk";
-import { useMemo, useSyncExternalStore } from "react";
-import {
-  getPluginRegistrySnapshot,
-  subscribePluginRegistry,
-} from "../../../plugin-host/plugin-registry-store";
+import { useSyncExternalStore } from "react";
 import { currentDesk, type MountedDesk, subscribeDesk } from "../desk-door";
-import { boardPacks, type HungType, offBoard, packTitlesOf } from "./pegboard-model";
+import type { HungType } from "./pegboard-model";
 
 // THE PEGBOARD'S DOOR, followed across mounts (DK-13; DESIGN.md §8 "The pegboard — Objects, behind the line", "The
 // doors"): ICE gives the chrome data, never pixels — `handle.tray` opens, closes and toggles the drawer (`open()`
@@ -16,9 +12,6 @@ import { boardPacks, type HungType, offBoard, packTitlesOf } from "./pegboard-mo
 // Reload, a kinds remount or a new document generation makes a new handle, and every reader follows it here, once.
 // MK-4d: the Plugins popup's door to the board is here too — a showing of a set after an install (`showOnBoard`), which
 // the pegboard's controller lands across that remount.
-// MK-4d's names (MK-O10 pick A): the popup reads the board's names here too (`useBoardNames`) — since
-// MK-S1 (2026-12-16) each pack the board offers and its filter's word — by which What it adds and
-// Installed's line say where a set hangs.
 
 /** The mounted desk's tray door — absent on a handle without one (a test's double), and with no desk. */
 export const trayOf = (desk: MountedDesk | null): DeskTrayDoor | null =>
@@ -193,41 +186,4 @@ export function useBoardLineDoor(): BoardLineDoor | null {
       return open;
     },
   };
-}
-
-// ── the board's names, for the popup (MK-4d's names; MK-O10 pick A; packs since MK-S1) ─────────
-/** The names as one string: each pack the board offers and its word, in the board's order. */
-const namesKey = (): string => {
-  const desk = currentDesk();
-  if (desk === null || trayOf(desk) === null) return NO_DESK;
-  const snapshot = getPluginRegistrySnapshot();
-  const packs = boardPacks(
-    hungOf(desk.engine),
-    offBoard(desk.off ?? new Set(), snapshot?.offPegboard),
-    packTitlesOf(snapshot),
-  );
-  return JSON.stringify(packs.map((pack) => [pack.id, pack.word]));
-};
-const subscribeNames = (fn: () => void): (() => void) => {
-  const offBoardFacts = subscribeBoard(fn);
-  const offRecords = subscribePluginRegistry(fn);
-  return () => {
-    offBoardFacts();
-    offRecords();
-  };
-};
-
-/**
- * THE PEGBOARD'S NAMES: each pack the board of the desk mounted now offers — its id — and the word
- * its filter says, in the board's order (`boardPacks`: the packs of what hangs, named by the
- * window's records). The Plugins popup says where a set hangs by them. Null with no desk, or a
- * handle with no board (the catalog, a harness, a remount's gap). One snapshot per change of what
- * they SAY: the slide's frames and the pack chosen re-render nothing.
- */
-export function useBoardNames(): ReadonlyMap<string, string> | null {
-  const key = useSyncExternalStore(subscribeNames, namesKey, () => NO_DESK);
-  return useMemo(
-    () => (key === NO_DESK ? null : new Map(JSON.parse(key) as [string, string][])),
-    [key],
-  );
 }

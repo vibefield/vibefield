@@ -41,6 +41,7 @@ import {
   type Entity,
   ensureTray,
   focusTray,
+  hungTypes,
   openTray,
   Position,
   PrefabId,
@@ -88,7 +89,6 @@ import {
   takeBoardFocusRequest,
   useBoardFacts,
   useBoardLineDoor,
-  useBoardNames,
 } from "../src/field/desk/pegboard/board-door";
 import { fixturePort, setBoardPortForTest } from "../src/field/desk/pegboard/board-port";
 import { readBoardStats, resetBoardStatsForTest } from "../src/field/desk/pegboard/board-stats";
@@ -479,6 +479,25 @@ describe("the filters (R19, P3c; MK-S1: the filters are your packs)", () => {
   /** The filter pressed now, by its word. */
   const pressed = (): string | null =>
     host.querySelector('.vf-pegboard-track > button[aria-pressed="true"]')?.textContent ?? null;
+
+  it("read the engine's four as ICE gives them — no group of the host's on them — and still say All · Essential · Browser, laid in the packs' order", () => {
+    // the engine's own entries keep the engine's words; only the Browser's entry is the host's (`packGroup`)
+    const entries = new Map(hungTypes(ce.world).map((w) => [w.type, w.tray?.category]));
+    expect(entries.get("desk.note")).toBe("paper");
+    expect(entries.get("desk.minimat")).toBe("surfaces");
+    expect(entries.get("desk.board")).toBe("surfaces");
+    expect(entries.get(PANE)).toBe(packGroup({ id: PANE, title: "Browser" }));
+    openBoard();
+    expect(filters()).toEqual(["All", "Essential", "Browser"]);
+    // All lays the Essential pack's three first, then the Browser
+    expect(trayHung(ce.world)).toEqual(["desk.note", "desk.minimat", "desk.board", PANE]);
+    // Essential shows exactly the Note, the Mini mat and the Whiteboard
+    act(() =>
+      q<HTMLButtonElement>(`.vf-pegboard-track > button[data-id="${ESSENTIAL_PACK}"]`).click(),
+    );
+    door.publish();
+    expect(trayHung(ce.world)).toEqual(["desk.note", "desk.minimat", "desk.board"]);
+  });
 
   it("are All, then the packs of what the board hangs, in the packs' order, each by its pack's name — no counts", () => {
     openBoard();
@@ -1778,50 +1797,5 @@ describe("a set shown after an install (MK-4d; MK-D8's fallback B, MK-E14)", () 
     expect(pressed()).toBe("Browser");
     expect(trayFocus(ce.world)).toBe(pane);
     expect(boardReveal()).toBeNull();
-  });
-});
-
-describe("the board's names, for the popup (MK-4d's names; MK-O10 pick A; packs since MK-S1)", () => {
-  it("names each pack the board offers by its filter's word, in its order, and renders only when they change", async () => {
-    const seen: (ReadonlyMap<string, string> | null)[] = [];
-    function Names(): null {
-      seen.push(useBoardNames());
-      return null;
-    }
-    const said = (): [string, string][] => [...(seen.at(-1) ?? [])];
-    const probe = createRoot(document.createElement("div"));
-    act(() => probe.render(createElement(Names)));
-    try {
-      expect(said()).toEqual([
-        [ESSENTIAL_PACK, "Essential"],
-        [PANE, "Browser"],
-      ]);
-      // the board out, its slide frame by frame, a pack chosen: the same names, no render
-      const renders = seen.length;
-      openBoard();
-      door.publish({ p: 0.5 });
-      door.publish({ p: 1 });
-      act(() => q<HTMLButtonElement>(`.vf-pegboard-track > button[data-id="${PANE}"]`).click());
-      door.publish();
-      expect(seen.length).toBe(renders);
-      // a pack switched off the pegboard whole: no name for it
-      act(() => setPluginRegistrySnapshot(packSnapshot(PACKS, { offPegboard: [PANE] })));
-      expect(said()).toEqual([[ESSENTIAL_PACK, "Essential"]]);
-      // the desk gone: no names; the next desk mounted: its board's
-      act(() => unpublish());
-      expect(seen.at(-1)).toBeNull();
-      act(() => setPluginRegistrySnapshot(packSnapshot(PACKS)));
-      const old = ce;
-      await act(async () => {
-        await mountDesk(new Set(), 1);
-      });
-      old.dispose();
-      expect(said()).toEqual([
-        [ESSENTIAL_PACK, "Essential"],
-        [PANE, "Browser"],
-      ]);
-    } finally {
-      act(() => probe.unmount());
-    }
   });
 });
