@@ -211,7 +211,7 @@ const PHONE: Card = {
   title: "iPhone 17 Pro",
   about: "iOS Simulator",
   object: {
-    kind: "vibefield.ios-simulator",
+    kind: "vibefield.simulator",
     title: "iOS Simulator",
     stock: "cosmic",
     preview: { as: "still", corner: 0.075 },

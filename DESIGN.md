@@ -4123,7 +4123,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
       500 7 on 139. Held, the cursor blinks, 530ms on and 530ms off. It deals **Live** alone.
     - **A spark** (from its chat): its star, free of its disc, at rest (§2.10's `calm`), its middle on (60, 57), and its name at
       650 15 on 115, in white on its own night. Held, the star is alive, still at rest. It deals **Live** alone.
-    - **A desk object**: its still, cut to its shape (its sticker's corner, §8 "At work, in the pane"), lying on its kind's
+    - **A desk object**: its still, cut to its shape as the desk drew it (its silhouette's own corner), lying on its kind's
       stock with a shadow of its own, as large as 106 × 126 takes it, in the middle under the marks. Several at once lie on the mat's
       stock, their still whole.
     - **A picture** (a snapshot, a picture brought in): the picture to 6.5 from every side, corners 3, cut away round its
