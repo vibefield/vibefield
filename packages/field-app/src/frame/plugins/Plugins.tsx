@@ -1036,7 +1036,11 @@ export function Plugins({
   );
   const target = container === undefined ? document.body : container;
   if (target === null) return null;
-  const said = listLine(read, reading, now(), community === false);
+  // where neither door answered, the line says so, with Try again (MK-5b)
+  const said =
+    list.kind === "away"
+      ? { words: PLUGINS_AWAY, attention: false }
+      : listLine(read, reading, now(), community === false);
   const tile = communityTile(list, catalog, community);
   const record = pagePack === undefined ? undefined : recordOf(pagePack.id);
   const settings = record === undefined ? null : settingsOf(record);

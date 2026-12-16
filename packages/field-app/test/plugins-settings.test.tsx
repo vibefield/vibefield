@@ -118,7 +118,7 @@ interface PageProps {
   readonly away: boolean;
 }
 
-/** The popup open on Installed, at one plugin's page. */
+/** The popup open at one pack's page. */
 function Page({ port, id, away }: PageProps): ReactElement {
   return (
     <Plugins
@@ -126,7 +126,6 @@ function Page({ port, id, away }: PageProps): ReactElement {
       onSurfaceChange={() => undefined}
       port={port}
       snapshot={PLUGINS_FIXTURE_SETTINGS_SNAPSHOT}
-      initialTab="installed"
       initialPage={id}
       away={away}
       now={() => PLUGINS_FIXTURE_NOW}
@@ -237,16 +236,16 @@ async function leave(input: HTMLInputElement | null): Promise<void> {
 }
 
 describe("a plugin's settings on its page (MK-4c2b; §8 'Its settings')", () => {
-  it("stands in the first column after What it adds, reads each setting once as the page opens, and has no Undo or Redo", async () => {
+  it("stands in the page's left column under its picture, reads each setting once as the page opens, and has no Undo or Redo", async () => {
     const { port, sent } = recording(fixture());
     await openPage(port, BRASS_GLASS);
-    const first = document.body.querySelector(".vf-plugins-page-column:not([data-column])");
-    expect(first?.querySelector(".vf-plugins-settings")).not.toBeNull();
-    const heads = [...(first?.querySelectorAll(".vf-plugins-page-head") ?? [])];
-    expect(heads.map((n) => n.textContent)).toEqual([
-      words.PAGE_WORDS.adds,
+    // MK-S4 (2026-12-16; §8 "In packs", "Details"): left, its picture, then its settings
+    const left = document.body.querySelector(".vf-pack-left");
+    expect(left?.firstElementChild?.className).toBe("vf-pack-big");
+    expect(left?.querySelector(".vf-plugins-settings")).not.toBeNull();
+    expect(left?.querySelector(".vf-plugins-page-head")?.textContent).toBe(
       words.SETTINGS_WORDS.head,
-    ]);
+    );
     expect(titles()).toEqual([FRAME, UNITS, RATE, CAPTION, TOKEN, "Calibrations"]);
     expect(sent).toEqual(allGets());
     const buttons = [...document.body.querySelectorAll("button")];
@@ -507,7 +506,7 @@ describe("a plugin's settings on its page (MK-4c2b; §8 'Its settings')", () => 
     for (const [id, title, key, setting, said] of LISTED_AND_SIDELOADED) {
       const { port, sent } = recording(fixture());
       await openPage(port, id);
-      expect(document.body.querySelector(".vf-plugins-page-title")?.textContent).toBe(title);
+      expect(document.body.querySelector(".vf-pack-page-name")?.textContent).toBe(title);
       expect(titles()).toEqual([setting]);
       expect(foot()).toBe(words.SETTINGS_WORDS[said]);
       expect(sent).toEqual([{ what: "get", id, key }]);
@@ -541,14 +540,13 @@ describe("a plugin's settings on its page (MK-4c2b; §8 'Its settings')", () => 
           onSurfaceChange={() => undefined}
           port={port}
           snapshot={held}
-          initialTab="installed"
           initialPage="acme.kanban"
           now={() => PLUGINS_FIXTURE_NOW}
         />,
       ),
     );
     await settle();
-    expect(document.body.querySelector(".vf-plugins-page-title")?.textContent).toBe("Kanban");
+    expect(document.body.querySelector(".vf-pack-page-name")?.textContent).toBe("Kanban");
     expect(section()).toBeNull();
     expect(sent).toEqual([]);
   });
@@ -572,6 +570,7 @@ describe("a plugin's settings on its page (MK-4c2b; §8 'Its settings')", () => 
       "discard",
       "enable",
       "grant",
+      "pegboard",
       "prepare",
       "prepareUpdate",
       "refresh",

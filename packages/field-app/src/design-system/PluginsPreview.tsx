@@ -53,6 +53,8 @@ export type PluginsPlateState =
   | "held"
   | "dev"
   | "browser"
+  // BP-1c: the Browser's page with the honest state over its rows, when this desktop keeps sign-ins only until quit
+  | "browser-until-quit"
   | "remove"
   | "settings"
   | "reading"
@@ -79,6 +81,7 @@ const PLATE_READS: Readonly<Record<PluginsPlateState, PluginsFixtureRead>> = {
   held: { catalog: CATALOG_FIXTURES.ready, refresh: CATALOG_FIXTURES.ready },
   dev: NONE_READ,
   browser: NONE_READ,
+  "browser-until-quit": NONE_READ,
   remove: NONE_READ,
   settings: { catalog: CATALOG_FIXTURES.ready, refresh: CATALOG_FIXTURES.ready },
   reading: { catalog: CATALOG_FIXTURES.ready, refresh: "pending" },
@@ -91,6 +94,7 @@ const PLATE_READS: Readonly<Record<PluginsPlateState, PluginsFixtureRead>> = {
 const PLATE_PAGES: Readonly<Partial<Record<PluginsPlateState, string>>> = {
   "install-card": "vibefield.desk-things",
   browser: "vibefield.browser-pane",
+  "browser-until-quit": "vibefield.browser-pane",
   remove: "vibefield.browser-pane",
   settings: "vibefield.brass-glass",
 };
@@ -137,8 +141,11 @@ function plateSnapshot(state: PluginsPlateState) {
 /** BP-S6: the host's rows the Browser's page draws through: the shipping `hostRows` over a fixture main (this Mac's
  * Default, Work and Personal). */
 function plateHostRows(state: PluginsPlateState): HostRows | undefined {
-  if (state !== "browser" && state !== "remove") return undefined;
-  return hostRows({ browserProfiles: browserProfilesFixtureHost() }, "kept");
+  if (state !== "browser" && state !== "browser-until-quit" && state !== "remove") return undefined;
+  return hostRows(
+    { browserProfiles: browserProfilesFixtureHost() },
+    state === "browser-until-quit" ? "until-quit" : "kept",
+  );
 }
 
 /** MK-O3D: the plates whose window has read the community switch, off, and sends it through a fixture door. */

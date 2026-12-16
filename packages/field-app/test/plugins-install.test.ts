@@ -9,8 +9,8 @@ import {
   PLUGINS_FIXTURE_ROSTER,
   PLUGINS_FIXTURE_SNAPSHOT,
 } from "../src/design-system/plugins-fixtures";
+import { type Pack, packsOf } from "../src/frame/plugins/packs-model";
 import {
-  boardSet,
   cardDesktops,
   type InstallFlow,
   installCard,
@@ -20,7 +20,6 @@ import {
   refusedWhileUpdating,
 } from "../src/frame/plugins/plugins-install";
 import { pluginsPortOver } from "../src/frame/plugins/plugins-port";
-import { listedPage } from "../src/frame/plugins/plugins-shelf";
 import * as words from "../src/frame/plugins/plugins-words";
 
 // O2-C — the install card's window half (DESIGN.md §8 "Every install asks first", "Real progress"
@@ -193,12 +192,20 @@ describe("the install card (§9 'The install card')", () => {
   });
 });
 
-describe("a page's act (§8, the act drawn under 'Real progress')", () => {
+/** A pack this desktop doesn't have, read from the list alone, as the popup reads it. */
+const listedPack = (entry: PluginsCatalog["plugins"][number] | undefined): Pack | null =>
+  entry === undefined
+    ? null
+    : (packsOf({ snapshot: null, catalog: CATALOG_SHELF, community: true }).find(
+        (pack) => pack.id === entry.id,
+      ) ?? null);
+
+describe("a listed pack's act on its page (§8, the act drawn under 'Real progress')", () => {
   const entry = CATALOG_SHELF.plugins.find((listed) => listed.id === "vibefield.desk-things");
-  const page = entry === undefined ? null : listedPage(entry);
+  const page = entry === undefined ? null : listedPack(entry);
   if (page === null) throw new Error("the fixture has no Desk things");
   const base = {
-    page,
+    pack: page,
     entry,
     state: "ready" as const,
     flow: null,
@@ -225,7 +232,7 @@ describe("a page's act (§8, the act drawn under 'Real progress')", () => {
     expect(installLive("ready", false)).toBe(true);
   });
 
-  it("says each step of its own install, and Installed once this desktop has it", () => {
+  it("says each step of its own install, and nothing once this desktop has it", () => {
     const downloading = pageAct({ ...base, flow: at({ step: "downloading" }) });
     expect(downloading).toEqual({ kind: "downloading" });
     const record = download("vibefield.desk-things");
@@ -243,11 +250,8 @@ describe("a page's act (§8, the act drawn under 'Real progress')", () => {
       words: "VibeField didn't install Desk things. Nothing changed.",
       live: true,
     });
-    // MK-4d: this desktop's plugins hold no Desk things here, so Installed offers no set to show
-    expect(pageAct({ ...base, page: { ...page, installed: true } })).toEqual({
-      kind: "installed",
-      show: [],
-    });
+    // once this desktop has it, the act is the band's: none stands here
+    expect(pageAct({ ...base, pack: { ...page, installed: true } })).toEqual({ kind: "none" });
   });
 
   it("words a refusal by its kind: one this VibeField can't run needs a newer one, with no Try again", () => {
@@ -261,10 +265,10 @@ describe("a page's act (§8, the act drawn under 'Real progress')", () => {
       live: false,
     });
     const kanban = CATALOG_SHELF.plugins.find((listed) => listed.id === "acme.kanban");
-    const theirs = kanban === undefined ? null : listedPage(kanban);
+    const theirs = kanban === undefined ? null : listedPack(kanban);
     if (theirs === null) throw new Error("the fixture has no Kanban");
     const theirsFailed = at({ step: "failed", refusal: "failed" }, "acme.kanban");
-    expect(pageAct({ ...base, page: theirs, entry: kanban, flow: theirsFailed })).toMatchObject({
+    expect(pageAct({ ...base, pack: theirs, entry: kanban, flow: theirsFailed })).toMatchObject({
       kind: "failed",
       live: false,
     });
@@ -283,17 +287,17 @@ describe("a page's act (§8, the act drawn under 'Real progress')", () => {
 
   it("takes no press for a community set while community plugins are off (fieldd refuses it, MK-2c)", () => {
     const kanban = CATALOG_SHELF.plugins.find((listed) => listed.id === "acme.kanban");
-    const theirs = kanban === undefined ? null : listedPage(kanban);
+    const theirs = kanban === undefined ? null : listedPack(kanban);
     if (theirs === null) throw new Error("the fixture has no Kanban");
     // MK-O3D: and says why
-    expect(pageAct({ ...base, page: theirs, entry: kanban })).toEqual({
+    expect(pageAct({ ...base, pack: theirs, entry: kanban })).toEqual({
       kind: "install",
       live: false,
       note: words.INSTALL_WORDS.communityOff,
     });
     // unread, they may be on: no press, and nothing said of a switch the window hasn't read
-    expect(pageAct({ ...base, page: theirs, entry: kanban, community: null })).toEqual(held);
-    expect(pageAct({ ...base, page: theirs, entry: kanban, community: true })).toEqual({
+    expect(pageAct({ ...base, pack: theirs, entry: kanban, community: null })).toEqual(held);
+    expect(pageAct({ ...base, pack: theirs, entry: kanban, community: true })).toEqual({
       kind: "install",
       live: true,
       note: null,
@@ -325,86 +329,14 @@ describe("a page's act (§8, the act drawn under 'Real progress')", () => {
 
   it("offers no Install for a set that needs a newer VibeField", () => {
     const burndown = CATALOG_SHELF.plugins.find((listed) => listed.id === "vibefield.burndown");
-    const needs = burndown === undefined ? null : listedPage(burndown);
+    const needs = burndown === undefined ? null : listedPack(burndown);
     if (needs === null) throw new Error("the fixture has no Burndown");
-    expect(pageAct({ ...base, page: needs, entry: burndown })).toEqual({ kind: "needs-newer" });
+    expect(pageAct({ ...base, pack: needs, entry: burndown })).toEqual({ kind: "needs-newer" });
   });
 
   it("says installing with no object, and one object as one", () => {
     expect(words.INSTALL_WORDS.installing(0)).toBe("Installing…");
     expect(words.INSTALL_WORDS.installing(1)).toBe("Installing 1 object…");
-  });
-});
-
-/** A plugin this desktop has, as the fixture's snapshot holds it (Kanban, from the list, among
- * them). */
-const mine = (id: string): PluginRecord => {
-  const record = PLUGINS_FIXTURE_LISTED_SNAPSHOT.plugins.find((plugin) => plugin.id === id);
-  if (record === undefined) throw new Error(`the fixture has no ${id}`);
-  return record;
-};
-
-describe("Show them on the pegboard (MK-4d; MK-D8's fallback B, §8 'The pegboard')", () => {
-  it("hands the board the objects that hang there, in the set's own order, while the plugin is on", () => {
-    expect(boardSet(mine("acme.kanban"))).toEqual(["AcmeBoard", "AcmeCard"]);
-    // the set's own order, whatever it is
-    const things = download("vibefield.desk-things").contributions.objects;
-    expect(boardSet(shaped({ objects: [...things].reverse() }))).toEqual([
-      "DeskThingsRuler",
-      "DeskThingsTimer",
-      "DeskThingsCalendar",
-      "DeskThingsClock",
-    ]);
-    // Brass & Glass's Compass and Spirit level have no pegboard entry: they hang nowhere, so its Barometer
-    // alone is shown; the iOS Simulator's one object hangs on its shelf (item 573)
-    expect(boardSet(mine("vibefield.brass-glass"))).toEqual(["VfBarometer"]);
-    expect(boardSet(mine("vibefield.simulator"))).toEqual(["vibefield.simulator"]);
-    // once this desktop has Desk things, its page's act carries its four
-    const entry = CATALOG_SHELF.plugins.find((listed) => listed.id === "vibefield.desk-things");
-    if (entry === undefined) throw new Error("the fixture has no Desk things");
-    const listed = listedPage(entry);
-    if (listed === null) throw new Error("Desk things has no page from the list");
-    const withThings = {
-      ...PLUGINS_FIXTURE_SNAPSHOT,
-      plugins: [...PLUGINS_FIXTURE_SNAPSHOT.plugins, download("vibefield.desk-things")],
-    };
-    expect(
-      pageAct({
-        page: { ...listed, installed: true },
-        entry,
-        state: "ready",
-        flow: null,
-        away: false,
-        community: false,
-        snapshot: withThings,
-        onMac: true,
-      }),
-    ).toEqual({
-      kind: "installed",
-      show: ["DeskThingsClock", "DeskThingsCalendar", "DeskThingsTimer", "DeskThingsRuler"],
-    });
-  });
-
-  it("offers none for a plugin that adds no object the board hangs, or one that is off", () => {
-    // Comment pad's one object hangs nowhere; Key-value store adds none; Desk clock is turned off
-    expect(boardSet(mine("vibefield.comment-pad"))).toEqual([]);
-    expect(boardSet(mine("example.kv-service"))).toEqual([]);
-    expect(boardSet(mine("example.desk-clock"))).toEqual([]);
-    // held off while community plugins are off (MK-O3, "Stop"): the desk draws none of its kinds
-    const held = PluginRecord.parse({
-      ...mine("acme.kanban"),
-      enabled: false,
-      state: "disabled",
-      held: "community-off",
-    });
-    expect(boardSet(held)).toEqual([]);
-    expect(boardSet(undefined)).toEqual([]);
-  });
-
-  it("says Show on the pegboard for one, and Show them on the pegboard for more (§9)", () => {
-    expect(words.showWords(1)).toBe("Show on the pegboard");
-    expect(words.showWords(2)).toBe("Show them on the pegboard");
-    expect(words.showWords(4)).toBe("Show them on the pegboard");
   });
 });
 

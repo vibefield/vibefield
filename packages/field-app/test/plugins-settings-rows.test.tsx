@@ -89,7 +89,6 @@ function Page({ main, signIns, record, away = false }: Open): ReactElement {
       port={pluginsFixturePort(NO_REGISTRY)}
       snapshot={snapshot}
       hostRows={hostRows({ browserProfiles: main ?? browserProfilesFixtureHost() }, signIns)}
-      initialTab="installed"
       initialPage={BROWSER}
       away={away}
       now={() => PLUGINS_FIXTURE_NOW}
@@ -472,7 +471,7 @@ describe("the Browser's page in Plugins… (BP-S6; DESIGN.md §8 'The Browser's 
     };
     act(() => root.render(<Page record={unasked} />));
     await settle();
-    expect(document.body.querySelector(".vf-plugins-page")).not.toBeNull();
+    expect(document.body.querySelector(".vf-pack-page")).not.toBeNull();
     expect(document.body.querySelector(".vf-plugins-settings")).toBeNull();
   });
 

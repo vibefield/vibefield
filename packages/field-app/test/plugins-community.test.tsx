@@ -2,12 +2,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  type PluginRecord,
-  type PluginRegistrySnapshot,
-  type PluginsCatalog,
-  pluginPowerWords,
-} from "@vibefield/contracts";
+import type { PluginRecord, PluginRegistrySnapshot, PluginsCatalog } from "@vibefield/contracts";
 import type { FielddClient } from "@vibefield/fieldd-client";
 import { FielddProvider } from "@vibefield/fieldd-client/react";
 import { act, type ReactElement, useState } from "react";
@@ -28,6 +23,7 @@ import {
 } from "../src/design-system/plugins-fixtures";
 import type { FrameSurface } from "../src/frame/frame-surface";
 import { FramePlugins, Plugins } from "../src/frame/plugins/Plugins";
+import { packsOf } from "../src/frame/plugins/packs-model";
 import {
   type CommunityStatementDoor,
   communityDoor,
@@ -37,22 +33,20 @@ import {
 } from "../src/frame/plugins/plugins-community";
 import { resetPluginUpdates } from "../src/frame/plugins/plugins-count";
 import {
-  catalogFoot,
-  installedFoot,
-  installedRows,
+  type ListState,
+  listLine,
+  listState,
   type PluginsRead,
-  pluginPage,
-  type ShelfState,
-  shelfState,
+  packPowers,
 } from "../src/frame/plugins/plugins-model";
 import {
   COMMUNITY_WORDS,
   HELD_LINE,
   listTime,
-  PAGE_WORDS,
-  PLUGINS_TAB_WORDS,
+  PACK_WORDS,
   SWITCH_WORDS,
 } from "../src/frame/plugins/plugins-words";
+import { setPluginRegistrySnapshot } from "../src/plugin-host/plugin-registry-store";
 
 // MK-O3D — the community switch drawn, and a plugin held while community plugins are off
 // (DESIGN.md §8 "The community tile", drawn 2026-11-14; §8 "Installed" and "Read only first";
@@ -120,7 +114,7 @@ describe("the community switch, as the popup reads and sends it (MK-O3D)", () =>
   });
 
   it("stands with a list held that names a plugin by other people, or while it is on", () => {
-    const listed = shelfState(answered(CATALOG_LISTED), false);
+    const listed = listState(answered(CATALOG_LISTED), false);
     expect(communityTile(listed, CATALOG_LISTED, false)).toEqual({
       on: false,
       line: "1 plugin by other people. VibeField checks each one before it's listed.",
@@ -129,7 +123,7 @@ describe("the community switch, as the popup reads and sends it (MK-O3D)", () =>
     // not read yet: no tile, as for fieldd away, so nothing says off for a switch that may be on
     expect(communityTile(listed, CATALOG_LISTED, null)).toBeNull();
     // a list naming none: no tile while off, and one to turn it off with while on
-    const ready = shelfState(answered(CATALOG_FIXTURES.ready), false);
+    const ready = listState(answered(CATALOG_FIXTURES.ready), false);
     expect(communityTile(ready, CATALOG_FIXTURES.ready, false)).toBeNull();
     expect(communityTile(ready, CATALOG_FIXTURES.ready, true)).toEqual({
       on: true,
@@ -137,7 +131,7 @@ describe("the community switch, as the popup reads and sends it (MK-O3D)", () =>
       state: COMMUNITY_WORDS.on,
     });
     // nothing to discover, no list held, or fieldd not answering: no tile, whatever the switch
-    const none: readonly ShelfState[] = [
+    const none: readonly ListState[] = [
       { kind: "unconfigured" },
       { kind: "reading" },
       { kind: "no-list", words: "Offline · no plugin list yet" },
@@ -146,9 +140,9 @@ describe("the community switch, as the popup reads and sends it (MK-O3D)", () =>
     for (const shelf of none) expect(communityTile(shelf, CATALOG_LISTED, true)).toBeNull();
   });
 
-  it("ends a read list's foot with '· community off' while the switch is off, and nowhere else", () => {
+  it("ends a read list's line with '· community off' while the switch is off, and nowhere else", () => {
     const foot = (catalog: PluginsCatalog, reading: boolean, off: boolean) =>
-      catalogFoot(answered(catalog), reading, PLUGINS_FIXTURE_NOW, off)?.words;
+      listLine(answered(catalog), reading, PLUGINS_FIXTURE_NOW, off)?.words;
     expect(foot(CATALOG_FIXTURES.ready, false, true)).toBe(
       `1 plugin, 3 objects · checked ${when} · community off`,
     );
@@ -172,88 +166,26 @@ describe("the community switch, as the popup reads and sends it (MK-O3D)", () =>
   });
 });
 
-describe("a plugin held while community plugins are off (MK-O3D; O3-C's `held`)", () => {
+describe("a pack held while community plugins are off (MK-O3D; O3-C's `held`)", () => {
   const kanban = recordOf(PLUGINS_FIXTURE_HELD_SNAPSHOT, "acme.kanban");
 
-  it("says why on its row and its page, with no switch, and counts it among the off", () => {
-    const row = installedRows(PLUGINS_FIXTURE_HELD_SNAPSHOT, CATALOG_LISTED).find(
-      (entry) => entry.id === "acme.kanban",
-    );
-    expect(row).toEqual({
-      id: "acme.kanban",
-      title: "Kanban",
-      source: "Acme Tools",
-      community: true,
-      line: HELD_LINE.objects,
-      onOff: null,
-    });
-    const page = pluginPage(kanban, CATALOG_LISTED, PLUGINS_FIXTURE_HELD_SNAPSHOT, true);
-    // its row's line alone says why: no page says its switches aren't here (N18)
-    expect([page.held, page.onOff, page.elsewhere]).toEqual([HELD_LINE.objects, null, null]);
-    expect(page.powers.every((power) => power.switch === null)).toBe(true);
-    expect(JSON.stringify(page)).not.toContain("aren't here yet");
-    expect(installedFoot(PLUGINS_FIXTURE_HELD_SNAPSHOT)).toBe("5 plugins, 5 objects · 2 off");
-  });
-
-  it("says what it can do once on, never that it does nothing, while it holds no power", () => {
-    const page = pluginPage(kanban, CATALOG_LISTED, PLUGINS_FIXTURE_HELD_SNAPSHOT, true);
-    expect(kanban.grantedCapabilities).toEqual([]);
-    expect(page.powers.map((power) => power.words)).toEqual([
-      pluginPowerWords("canvas.write", { onMac: true }),
-      "Keep your boards in step",
-    ]);
-    expect(page.nothing).toBeNull();
-    // held, with no switches here: what it asked for, less one fieldd denies it
-    const asked: PluginRecord = {
-      ...kanban,
-      contributions: { ...kanban.contributions, objects: [] },
-      requestedCapabilities: ["net.outbound", "process.spawn"],
-      deniedCapabilities: [{ capability: "process.spawn", reason: "source-policy" }],
-    };
-    const heldPage = pluginPage(asked, null, PLUGINS_FIXTURE_HELD_SNAPSHOT, true);
-    expect([heldPage.powers.map((power) => power.key), heldPage.nothing, heldPage.held]).toEqual([
-      ["net.outbound"],
-      null,
-      HELD_LINE.bare,
-    ]);
-    const none = pluginPage(
-      { ...asked, requestedCapabilities: [] },
-      null,
-      PLUGINS_FIXTURE_HELD_SNAPSHOT,
+  it("is installed, and says why it is off in its row's words, with nothing a press mends", () => {
+    const pack = packsOf({
+      snapshot: PLUGINS_FIXTURE_HELD_SNAPSHOT,
+      catalog: CATALOG_LISTED,
+      community: false,
+    }).find((one) => one.id === kanban.id);
+    expect([pack?.installed, pack?.trouble]).toEqual([
       true,
-    );
-    expect(none.nothing).toBe(PAGE_WORDS.nothingNoObject);
-    // a Sideloaded plugin turned off has its switches here (N18): each power it asked for, as it
-    // would hold it once on, and why it can't have one
-    const off: PluginRecord = {
-      ...recordOf(PLUGINS_FIXTURE_SNAPSHOT, "example.kv-service"),
-      enabled: false,
-      state: "disabled",
-      requestedCapabilities: ["net.outbound", "process.spawn"],
-      grantedCapabilities: [],
-      deniedCapabilities: [{ capability: "process.spawn", reason: "source-policy" }],
-    };
-    const offPage = pluginPage(off, null, PLUGINS_FIXTURE_SNAPSHOT, true);
-    expect(offPage.powers.map((power) => [power.key, power.switch, power.cant])).toEqual([
-      ["net.outbound", true, null],
-      ["process.spawn", null, SWITCH_WORDS.cant["source-policy"]],
+      { line: HELD_LINE.objects, attention: true, retry: null },
     ]);
-    expect([offPage.onOff, offPage.offLine]).toEqual([false, SWITCH_WORDS.off]);
   });
 
-  it("decides nothing by `held`: a row on is read as on, and the line follows what it adds", () => {
-    const on: PluginRecord = { ...kanban, enabled: true, state: "enabled" };
-    const snapshot = { ...PLUGINS_FIXTURE_HELD_SNAPSHOT, plugins: [on] };
-    expect(installedRows(snapshot, CATALOG_LISTED)[0]?.line).toBe("2 objects · 2.1.0");
-    expect(pluginPage(on, CATALOG_LISTED, snapshot, true).held).toBeNull();
-    const bare: PluginRecord = {
-      ...kanban,
-      contributions: { ...kanban.contributions, objects: [] },
-    };
-    const line = (record: PluginRecord) =>
-      installedRows({ ...snapshot, plugins: [record] }, CATALOG_LISTED)[0]?.line;
-    expect(line(bare)).toBe(HELD_LINE.bare);
-    expect(line({ ...bare, service: "active" })).toBe(HELD_LINE.service);
+  it("says what it can do once on, with no switch, never that it does nothing, while it holds no power", () => {
+    expect(kanban.grantedCapabilities).toEqual([]);
+    const powers = packPowers(kanban, PLUGINS_FIXTURE_HELD_SNAPSHOT, false);
+    expect(powers.length).toBeGreaterThan(0);
+    expect(powers.every((power) => power.switch === null)).toBe(true);
   });
 });
 
@@ -389,19 +321,16 @@ const refusal = (): string | null =>
   document.body.querySelector(".vf-plugins-community-refused")?.textContent ?? null;
 const field = (): HTMLInputElement | null =>
   document.body.querySelector<HTMLInputElement>(".vf-plugins-field input");
-const footText = (): string => document.body.querySelector(".vf-plugins-said")?.textContent ?? "";
-const part = (words: string): HTMLButtonElement | null =>
-  [...document.body.querySelectorAll<HTMLButtonElement>(".vf-plugins-seg button")].find((button) =>
-    button.textContent?.startsWith(words),
-  ) ?? null;
+const footText = (): string =>
+  document.body.querySelector(".vf-pack-list-line [role='status']")?.textContent ?? "";
 const esc = (): void =>
   act(() => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   });
 const press = (node: HTMLElement | null): void => act(() => node?.click());
 
-describe("Discover's community tile, in a window (MK-O3D; §8 'The community tile')", () => {
-  it("stands at Discover's end over a list naming a plugin by other people, off, and the foot says so", async () => {
+describe("the community tile, in a window (MK-O3D; §8 'The community tile'; MK-S7: at the order's end)", () => {
+  it("stands after the mats over a list naming a plugin by other people, off, and the list's line says so", async () => {
     await mount({ community: false, send: recordingDoor().send });
     expect(tile()?.className).toBe("vf-plugins-community");
     expect(tile()?.textContent).toContain(COMMUNITY_WORDS.title);
@@ -411,6 +340,7 @@ describe("Discover's community tile, in a window (MK-O3D; §8 'The community til
     expect(tileSwitch()?.getAttribute("aria-checked")).toBe("false");
     expect(ask()).toBeNull();
     expect(footText()).toBe(`2 plugins, 5 objects · checked ${when} · community off`);
+    expect(document.body.querySelector(".vf-pack-grid")?.lastElementChild).toBe(tile());
   });
 
   it("stands nowhere with nothing to discover, no list held or fieldd away, whatever the switch", async () => {
@@ -445,7 +375,7 @@ describe("Discover's community tile, in a window (MK-O3D; §8 'The community til
     expect([door.sent, mark.marks()]).toEqual([[], 0]);
   });
 
-  it("Cancel, Esc and leaving Discover take the ask back, send nothing and mark nothing; Esc then folds", async () => {
+  it("Cancel and Esc take the ask back, send nothing and mark nothing; Esc then folds", async () => {
     const door = recordingDoor();
     const mark = recordingMark();
     await mount({ community: false, send: door.send, statement: mark.door });
@@ -457,10 +387,6 @@ describe("Discover's community tile, in a window (MK-O3D; §8 'The community til
     esc();
     expect(ask()).toBeNull();
     expect(document.body.querySelector(".vf-plugins-pop")).not.toBeNull();
-    press(tileSwitch());
-    press(part(PLUGINS_TAB_WORDS.installed));
-    press(part(PLUGINS_TAB_WORDS.discover));
-    expect(ask()).toBeNull();
     esc();
     expect(document.body.querySelector(".vf-plugins-pop")).toBeNull();
     expect([door.sent, mark.marks()]).toEqual([[], 0]);
@@ -584,6 +510,8 @@ describe("Discover's community tile, in a window (MK-O3D; §8 'The community til
         };
       }),
     } as unknown as FielddClient;
+    // the mats stand over the plugins this window holds, and the tile at their end
+    setPluginRegistrySnapshot(PLUGINS_FIXTURE_HELD_SNAPSHOT);
     try {
       act(() =>
         root.render(
@@ -608,23 +536,24 @@ describe("Discover's community tile, in a window (MK-O3D; §8 'The community til
   });
 });
 
-describe("a held plugin, in a window (MK-O3D; §8 'Installed', 'Read only first')", () => {
-  it("says why on its row, with no switch, and on its page as its one note (N18)", async () => {
+describe("a held pack, in a window (MK-O3D; §8 'In packs': a pack that is held says so in the band)", () => {
+  it("says why on its band in its row's words, with no act and no switch, its mat's name dotted", async () => {
     await mount({ snapshot: PLUGINS_FIXTURE_HELD_SNAPSHOT, community: false });
-    press(part(PLUGINS_TAB_WORDS.installed));
-    const kanban = [...document.body.querySelectorAll<HTMLLIElement>(".vf-plugins-item")].find(
-      (item) => item.querySelector(".vf-plugins-title")?.textContent === "Kanban",
+    const mat = document.body.querySelector<HTMLElement>('.vf-pack-slot[data-pack="acme.kanban"]');
+    expect(mat?.querySelector(".vf-pack-dot")).not.toBeNull();
+    press(mat?.querySelector<HTMLButtonElement>(".vf-pack-mat") ?? null);
+    const band = document.body.querySelector(".vf-pack-band");
+    expect(band?.querySelector(".vf-pack-line")?.textContent).toBe(HELD_LINE.objects);
+    expect(band?.querySelector(".vf-pack-act")).toBeNull();
+    expect(band?.querySelector('[role="switch"]')).toBeNull();
+    // its page lists what it can do once on, with no switch: a switch would not move it (O3-C)
+    press(
+      [...(band?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
+        (one) => one.textContent === PACK_WORDS.details,
+      ) ?? null,
     );
-    expect(kanban?.querySelector(".vf-plugins-line")?.textContent).toBe(HELD_LINE.objects);
-    expect(kanban?.querySelector('[role="switch"]')).toBeNull();
-    press(kanban?.querySelector<HTMLButtonElement>(".vf-plugins-row") ?? null);
-    const notes = [...document.body.querySelectorAll(".vf-plugins-page-note")].map(
-      (node) => node.textContent,
-    );
-    expect(notes).toEqual([HELD_LINE.objects]);
-    const page = document.body.querySelector(".vf-plugins-page");
-    expect(page?.textContent).not.toContain(PAGE_WORDS.nothing);
-    // no switch on it: a switch would not move it (O3-C)
-    expect(page?.querySelector('[role="switch"]')).toBeNull();
+    const page = document.body.querySelector(".vf-pack-page");
+    expect(page?.querySelector(".vf-pack-power")).not.toBeNull();
+    expect(page?.querySelector('.vf-pack-power [role="switch"]')).toBeNull();
   });
 });

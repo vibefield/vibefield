@@ -8,7 +8,6 @@ import {
   holdsPower,
   type PageAct,
   type PageList,
-  pluginPage,
   servedRowLive,
   settingsOf,
 } from "../src/frame/plugins/plugins-model";
@@ -105,10 +104,6 @@ describe("the page's rows that keep no value (BP-S6)", () => {
       words.SETTINGS_WORDS.footHere,
       null,
     ]);
-    // the page carries the same section
-    expect(
-      pluginPage(recordOf(BROWSER), null, PLUGINS_FIXTURE_BROWSER_SNAPSHOT, true).settings,
-    ).toEqual(settings);
   });
 
   // BP mend 3 (2026-11-28; DESIGN.md §8 "Its settings", ‹draft›): a row the host serves acts on what the host keeps (main's

@@ -108,33 +108,9 @@ export const PLUGINS_AWAY = "Plugins aren't available right now.";
 /** Installed before the window holds its plugins (IS-282-2's ruled words). */
 export const READING_YOURS = "Reading your plugins…";
 
-/** §9 "Sources" (MK-D13, MK-E11). */
-export const SOURCE_WORDS = {
-  bundled: "Built in",
-  vibefield: "VibeField",
-  community: "Community",
-  "dev-linked": "Development",
-  sideload: "Sideloaded",
-} as const;
-
-/** An Installed row's one line (§9 "Installed, off and Remove…"). Where a set hangs is said by the
- * pegboard's own names (MK-4d's names; James's MK-O10 pick A, "Names now, places with MK-4d"), as
- * §9's ruled line says it: "4 objects · Things, Tools · 1.0.0", or "Hangs under Things · 1.0.0" for
- * a set of one. While the popup reads no name for any of its objects' places — no board to read, an
- * object that hangs nowhere, a plugin that is off — the line says the set alone, as MK-4a's did
- * (MK's, ‹draft›). */
+/** What is wrong with a pack, in the words Installed's row said it (§9 "Installed, off and Remove…"); MK-S2 (2026-12-16):
+ * the band says them now, and a mat's name takes the attention dot (§8 "In packs", "What a mat needs"). */
 export const INSTALLED_LINE = {
-  set: (objects: number, version: string) => `${plural(objects, "object", "objects")} · ${version}`,
-  /** a set and where it hangs: `places` are the board's names, each once, in the board's order */
-  placed: (objects: number, places: readonly string[], version: string) =>
-    objects === 1
-      ? `${hangsUnder(places.join(", "))} · ${version}`
-      : `${plural(objects, "object", "objects")} · ${places.join(", ")} · ${version}`,
-  builtIn: "comes with VibeField",
-  noObject: (has: string | null) => (has === null ? "No objects" : `No objects · ${has}`),
-  builtInNoObject: "Comes with VibeField · no object on the desk",
-  off: "Off · its objects on your desks draw as missing until it's on",
-  offNoObject: "Off · its service is stopped",
   /** a plugin that is on whose runtime failed, or that cannot start in this window (item 476); its row offers Try
    * again (`INSTALL_WORDS.tryAgain`) where its switch stands, which turns it off and on (MK-5b; N18, 2026-11-17:
    * Try again follows the switch, not a Built in or Development one's alone). The line
@@ -153,42 +129,9 @@ export const INSTALLED_LINE = {
   unlisted: "No longer listed · it keeps working here, with no more updates",
 } as const;
 
-/** What a plugin with no object has, for its line: §9's "a service and tools" (MK's when one is missing). */
-export function hasWords(service: boolean, tools: boolean): string | null {
-  if (service && tools) return "a service and tools";
-  if (service) return "a service";
-  if (tools) return "tools";
-  return null;
-}
-
-/** Where an object hangs on the pegboard, by the board's own name for its category, never its id:
- * §9's "Hangs under ‹category›" ("The popup"'s What it adds, and the ruled Installed line of a set
- * of one), as James's Plugins page drew it under each object once MK-4d lands (MK-O10). */
-export function hangsUnder(place: string): string {
-  return `Hangs under ${place}`;
-}
-
-/** A plugin's page, read only (MK-4c; DESIGN.md §8 "Read only first", §9 MK-4c's block). Its section heads are
- * §9's ("The popup"); "Installed", where its act will stand, is the act's own word once true (§9 "Installing, and
- * after"), said as words; a Built in plugin's maker is §9's sentence ("Installed, off and Remove…"); "Nothing
- * beyond drawing its own objects" is the install card's (§9); `unnamed` is James's (§9, his MK-O34 pick B). The
- * rest are MK's, ‹draft›, for James's eye. */
+/** How a power is said where none of VibeField's words name it, and what a plugin that asks for none can do: the install
+ * card's and a pack's page's (MK-4c; §9; `unnamed` is James's, his MK-O34 pick B). */
 export const PAGE_WORDS = {
-  /** the back row's name to assistive tech (MK's) */
-  back: (tab: string) => `Back to ${tab}`,
-  installed: "Installed",
-  adds: "What it adds",
-  can: "What it can do",
-  madeBy: "Made by",
-  version: "Version",
-  /** What it adds: under a command it puts in the palette, which is said by its own title, where the command is
-   * (James's MK-O20 pick A, 2026-11-11 23:03:26Z; these words ‹draft›): ⌘K on the Mac, Ctrl+K off it. */
-  inPalette: (onMac: boolean) => `In the palette (${onMac ? "⌘K" : "Ctrl+K"})`,
-  /** What it adds: a plugin's tools for your agents, with their count (James's MK-O14 pick B, 2026-11-11
-   * 23:03:25Z: "6 tools for your agents"; one said as one, MK's, ‹draft›), and a service it runs (MK's; "service"
-   * is James's to keep or strike, with Q5) */
-  tools: (count: number) => `${plural(count, "tool", "tools")} for your agents`,
-  service: "A service",
   /** What it can do, for a power whose declaring plugin is not installed here (MK's) */
   ownUnknown: "A power named by a plugin that isn't installed here",
   /** What it can do, for a power VibeField has no words for (James's MK-O34 pick B, 2026-11-12 06:12:24Z): nothing
@@ -197,8 +140,6 @@ export const PAGE_WORDS = {
   /** What it can do, when it holds no power: with objects (the install card's), and with none (MK's) */
   nothing: "Nothing beyond drawing its own objects",
   nothingNoObject: "Nothing beyond its own work",
-  /** Made by, for a Built in plugin (§9) */
-  builtIn: "Comes with VibeField. It can be turned off, not removed.",
 } as const;
 
 /** A plugin's switches (MK-4c2a; DESIGN.md §8 "Its switches", §9 MK-4c2a's block): MK's words (2026-11-11),
@@ -208,11 +149,6 @@ export const PAGE_WORDS = {
  * carries every plugin's switches but a held one's, so MK-O22's "Its switches aren't here yet." is said nowhere and
  * left this module, and Settings → Plugins says no switch's words of its own. */
 export const SWITCH_WORDS = {
-  /** A Built in plugin's page, and (N18) a plugin from the plugin list's: the install-set carries its choices to your
-   * other desktops. */
-  elsewhere: "Turning it off, or a power off, does the same on your other desktops.",
-  /** An off plugin's page, under What it can do. */
-  off: "Turn it on to change what it can do.",
   /** A power it can't have here, by why (fieldd's reasons; "revoked" is a switch, not a line). */
   cant: {
     "entry-kind": "Its kind of plugin can't have this power",
@@ -362,28 +298,13 @@ export const INSTALL_WORDS = {
   needsNewer: "Needs a newer VibeField",
 } as const;
 
-/** Updates (MK-UC's UC-C; DESIGN.md §9 "Updates" and its UC-C block): §9's words — the head, a row's line and what
- * it changes in the set, Update, Update…, Update all, Update all…, Check again, Updating…, Updated to and the tab's
- * note, all ‹draft› but the ruled ones — and MK's, ‹draft›, for James's eye: a failed update, the install's twin.
- * "‹plugin›" is the installed plugin's title. */
+/** An update (MK-UC's UC-C; DESIGN.md §9 "Updates"): Check again, at the list's line; Updating…, a mat's pill while one
+ * runs; and an update that didn't happen, the install's twin (MK's, ‹draft›). "‹plugin›" is the installed plugin's
+ * title. MK-S2 (2026-12-16): Updates' tab, its head, its rows and Update all went with the tabs, and their words. */
 export const UPDATE_WORDS = {
-  head: (count: number, when: string) => `${plural(count, "update", "updates")} · checked ${when}`,
-  current: (when: string) => `Everything is up to date · checked ${when}`,
-  all: "Update all",
-  /** while one of the updates it would take removes an object */
-  allAsks: "Update all…",
   again: "Check again",
-  /** "0.6.1 → 0.7.0 · Nov 7": the version you have, the update's, and the day the list says it was published */
-  line: (from: string, to: string, day: string) => `${from} → ${to} · ${day}`,
-  adds: (objects: string) => `Adds ${objects}`,
-  removes: (objects: string) => `Removes ${objects}`,
-  update: "Update",
-  /** an update the list says removes an object asks first */
-  updateAsks: "Update…",
   updating: "Updating…",
-  updated: (version: string) => `Updated to ${version}`,
   failed: (title: string) => `VibeField didn't update ${title}. Nothing changed.`,
-  note: "Plugins look for updates when you open Plugins. Updates never install on their own. An update that removes an object, or that can do more, asks first.",
 } as const;
 
 /** The update card (MK-UC; DESIGN.md §9 "Updates", James's pick on the board, 2026-11-12 06:08:01Z: "Yes: show the
@@ -417,18 +338,6 @@ export const REMOVE_WORDS = {
   here: (onMac: boolean) => (onMac ? "this Mac" : "this PC"),
   refused: "Couldn't remove it. Try again.",
 } as const;
-
-/** Installed, when no plugin holds every typed word (MK's, ‹draft›; the Peek's "Nothing in your past holds every
- * word of “q”" is its pattern). */
-export function noMatchWords(query: string): string {
-  return `None of your plugins matches “${query.trim()}”.`;
-}
-
-/** Installed's foot: "6 plugins, 14 objects · 1 off" (§9). */
-export function installedFootWords(plugins: number, objects: number, off: number): string {
-  const count = listCount(plugins, objects);
-  return off > 0 ? `${count} · ${off} off` : count;
-}
 
 const MONTHS = [
   "Jan",
@@ -492,9 +401,3 @@ export const HELD_LINE = {
   service: "Off while community plugins are off · its service is stopped",
   bare: "Off while community plugins are off",
 } as const;
-
-/** The day a release was published, as an update's row says it: "Nov 7" (MK-UC's UC-C). */
-export function releaseDay(at: number): string {
-  const day = new Date(at);
-  return `${MONTHS[day.getMonth()]} ${day.getDate()}`;
-}

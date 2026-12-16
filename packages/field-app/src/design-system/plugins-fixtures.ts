@@ -1396,7 +1396,7 @@ export const CATALOG_UPDATES = PluginsCatalog.parse({
 });
 
 /** MK-UC's UC-C: what a fixture's fieldd answers for an update's download. */
-export interface PluginsFixtureUpdateDownload {
+interface PluginsFixtureUpdateDownload {
   /** the row the card is read from */
   readonly record: PluginRecord;
   /** the version you have */
@@ -1409,7 +1409,7 @@ type UpdateDownloads = Readonly<Record<string, PluginsFixtureUpdateDownload>>;
 
 /** MK-UC's UC-C: an update's download, by plugin: Notes 0.7.0 can also reach the internet; Timers 1.1.0 asks for
  * nothing new and drops the Stopwatch. Any other plugin's, or another version's, is refused. */
-export const PLUGINS_FIXTURE_UPDATE_DOWNLOADS: UpdateDownloads = {
+const PLUGINS_FIXTURE_UPDATE_DOWNLOADS: UpdateDownloads = {
   "vibefield.notes": {
     record: PluginRecord.parse(
       record({

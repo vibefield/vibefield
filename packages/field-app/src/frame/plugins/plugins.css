@@ -993,8 +993,7 @@ button.vf-pack-pill:focus-visible {
   min-width: 0;
 }
 
-.vf-pack-band-name,
-.vf-pack-page-name {
+.vf-pack-band-name {
   margin: 0;
   font-size: 21px;
   font-weight: 600;
@@ -1068,8 +1067,7 @@ button.vf-pack-pill:focus-visible {
   flex: 1;
 }
 
-.vf-pack-details,
-.vf-pack-back {
+.vf-pack-details {
   display: flex;
   min-height: 28px;
   align-items: center;
@@ -1121,9 +1119,19 @@ button.vf-pack-pill:focus-visible {
 }
 
 .vf-pack-back {
+  display: flex;
   height: 32px;
+  align-items: center;
+  gap: 6px;
   margin-left: -4px;
+  padding: 0;
+  border: 0;
+  color: var(--vf-text-secondary);
+  background: none;
+  font-family: inherit;
   font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
 }
 
 .vf-pack-cols {
@@ -1178,7 +1186,11 @@ button.vf-pack-pill:focus-visible {
 }
 
 .vf-pack-page-name {
+  margin: 0;
   font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
 }
 
 .vf-pack-right > .vf-pack-line {

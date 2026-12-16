@@ -11,29 +11,20 @@ import {
   PLUGINS_FIXTURE_LISTED_SNAPSHOT,
   PLUGINS_FIXTURE_NOT_WORKING_SNAPSHOT,
   PLUGINS_FIXTURE_RUNTIME,
+  PLUGINS_FIXTURE_RUNTIME_ERROR,
   PLUGINS_FIXTURE_SNAPSHOT,
 } from "../src/design-system/plugins-fixtures";
-import { installedRows, pluginPage, runtimeFailures } from "../src/frame/plugins/plugins-model";
+import { type Pack, packsOf } from "../src/frame/plugins/packs-model";
+import { runtimeFailures } from "../src/frame/plugins/plugins-model";
 import * as words from "../src/frame/plugins/plugins-words";
 
 // MK-5b — a plugin whose runtime failed, in the Plugins popup's model (DESIGN.md §8 "Plugins — the frame's second
-// popup", Installed, MK-5b's drawing; §9 "Installed, off and Remove…"): which plugins fieldd's runtime read says
-// failed, read by the Doctor's codes and never its words (`runtimeFailures`), and the rows that say so, the rows
-// that offer Try again, and the line of a plugin that can't run. Pure: the popup's rows over the same fixtures are
-// `plugins-popup.test.tsx`'s.
+// popup", MK-5b's drawing; "In packs": a pack that isn't working says so in the band, in its row's words): which
+// plugins fieldd's runtime read says failed, read by the Doctor's codes and never its words (`runtimeFailures`), and
+// the packs that say so, the ones whose Try again mends them, and the line of a pack that can't run. Pure: the band
+// over the same fixtures is `plugins-popup.test.tsx`'s.
 
 const failed = runtimeFailures(PLUGINS_FIXTURE_RUNTIME);
-
-/** Installed's rows, with the window's own set of plugins that cannot start here and the plugins whose runtime
- * failed. */
-const rowsOf = (
-  snapshot: PluginRegistrySnapshot,
-  catalog: PluginsCatalog | null,
-  unstarted: ReadonlySet<string> = new Set<string>(),
-  failing: ReadonlySet<string> = failed,
-) => installedRows(snapshot, catalog, "", null, unstarted, failing);
-const rowOf = (rows: ReturnType<typeof rowsOf>, id: string) =>
-  rows.find((candidate) => candidate.id === id);
 
 describe("which plugins' runtime failed (MK-5b)", () => {
   it("reads fieldd's runtime by the Doctor's codes: a failed service, or a failure in a window still connected", () => {
@@ -95,129 +86,92 @@ describe("which plugins' runtime failed (MK-5b)", () => {
   });
 });
 
-describe("Installed's rows of plugins that aren't working, and Try again (MK-5b)", () => {
-  it("says a plugin that is on and whose runtime failed isn't working, with Try again wherever its switches stand", () => {
-    const rows = rowsOf(PLUGINS_FIXTURE_SNAPSHOT, null);
-    expect(rowOf(rows, "vibefield.simulator")).toEqual({
-      id: "vibefield.simulator",
-      title: "iOS Simulator",
-      source: "Built in",
-      community: false,
+/** The packs, with the window's own set of plugins that cannot start here and the plugins whose runtime failed. */
+const packsWith = (
+  snapshot: PluginRegistrySnapshot,
+  catalog: PluginsCatalog | null,
+  unstarted: ReadonlySet<string> = new Set<string>(),
+  failing: ReadonlySet<string> = failed,
+): Pack[] => packsOf({ snapshot, catalog, community: true, unstarted, failed: failing });
+const troubleOf = (packs: readonly Pack[], id: string) =>
+  packs.find((pack) => pack.id === id)?.trouble ?? null;
+
+describe('the packs that aren\'t working, and their Try again (MK-5b; §8 "In packs")', () => {
+  it("says a pack that is on and whose runtime failed isn't working, in its row's words, with Try again turning it off and on", () => {
+    const packs = packsWith(PLUGINS_FIXTURE_SNAPSHOT, null);
+    expect(troubleOf(packs, "vibefield.simulator")).toEqual({
       line: words.INSTALLED_LINE.broken("iOS Simulator"),
-      onOff: true,
-      retry: true,
+      attention: true,
+      retry: "restart",
     });
-    // a Sideloaded plugin says it too, its switch here and so Try again: N18 (2026-11-17), Try
-    // again follows the switch
-    const store = rowOf(rows, "example.kv-service");
-    expect([store?.line, store?.onOff, store?.retry]).toEqual([
-      words.INSTALLED_LINE.broken("Key-value store"),
-      true,
-      true,
-    ]);
-    // working, or off whatever its last report says: its own line and no Try again
-    const pad = rowOf(rows, "vibefield.comment-pad");
-    expect([pad?.line, pad?.retry]).toEqual(["1 object · 0.1.0 · comes with VibeField", undefined]);
-    const clock = rowOf(rows, "example.desk-clock");
-    expect([clock?.line, clock?.retry]).toEqual([words.INSTALLED_LINE.off, undefined]);
+    // a Sideloaded plugin too: Try again follows the switch (N18, 2026-11-17)
+    expect(troubleOf(packs, "example.kv-service")?.retry).toBe("restart");
+    // working, or not installed whatever its last report says: nothing is wrong
+    expect(troubleOf(packs, "vibefield.essential")).toBeNull();
+    const clock = packs.find((pack) => pack.id === "example.desk-clock");
+    expect([clock?.installed, clock?.trouble]).toEqual([false, null]);
   });
 
-  it("offers Try again on a plugin that cannot start in this window too (item 476), never on one fieldd stopped", () => {
-    const unstarted = new Set(["vibefield.comment-pad"]);
-    const rows = rowsOf(PLUGINS_FIXTURE_SNAPSHOT, null, unstarted, new Set<string>());
-    const comment = rowOf(rows, "vibefield.comment-pad");
-    expect([comment?.line, comment?.retry]).toEqual([
-      words.INSTALLED_LINE.broken("Comment pad"),
-      true,
-    ]);
-    // stopped after it kept crashing: its own line, its switch off, and a press on it starts it again
-    const stopped = PluginRegistrySnapshot.parse({
-      ...PLUGINS_FIXTURE_SNAPSHOT,
-      plugins: PLUGINS_FIXTURE_SNAPSHOT.plugins.map((plugin) =>
-        plugin.id === "vibefield.simulator" ? { ...plugin, service: "quarantined" } : plugin,
-      ),
-    });
-    const simulators = rowOf(rowsOf(stopped, null), "vibefield.simulator");
-    expect([simulators?.line, simulators?.onOff, simulators?.retry]).toEqual([
-      words.INSTALLED_LINE.stopped,
-      false,
-      undefined,
-    ]);
-  });
-
-  // N18 (2026-11-17): a plugin from the plugin list's switch stands on its row, and Try again
-  // follows the switch, so its choices ride the install-set as its switch's do
-  it("offers Try again on a plugin from the plugin list too, whose switch stands here", () => {
-    const none = new Set<string>();
-    const only = new Set(["acme.kanban"]);
-    const rows = rowsOf(PLUGINS_FIXTURE_LISTED_SNAPSHOT, CATALOG_LISTED, none, only);
-    const kanban = rowOf(rows, "acme.kanban");
-    expect([kanban?.line, kanban?.onOff, kanban?.retry]).toEqual([
-      words.INSTALLED_LINE.broken("Kanban"),
-      true,
-      true,
-    ]);
-  });
-
-  it("says a line of its own for a plugin that can't run, in MK's draft words, with no switch and no Try again", () => {
-    expect(words.INSTALLED_LINE.cantRun("Gauge")).toBe("Gauge can't run on this VibeField");
-    // the catalog's plate: Gauge, in development and incompatible, whatever its runtime says
-    const failing = new Set(["example.gauge"]);
-    const rows = rowsOf(PLUGINS_FIXTURE_NOT_WORKING_SNAPSHOT, null, new Set<string>(), failing);
-    const gauge = rowOf(rows, "example.gauge");
-    expect([gauge?.line, gauge?.onOff, gauge?.retry]).toEqual([
-      words.INSTALLED_LINE.cantRun("Gauge"),
+  it("says it of a plugin that cannot start in this window too (item 476), and of one fieldd stopped, whose Try again turns it on", () => {
+    const unstarted = packsWith(
+      PLUGINS_FIXTURE_SNAPSHOT,
       null,
-      undefined,
-    ]);
-  });
-});
-
-// item 494 (2026-11-18): a plugin's page says its row's line while that line says it isn't working or can't run
-describe("a plugin's page says its row's not-working line (item 494)", () => {
-  /** The page of the plugin `id` in `snapshot`, read with the window's sets as Installed's rows read them. */
-  const notWorkingOf = (
-    snapshot: PluginRegistrySnapshot,
-    id: string,
-    unstarted: ReadonlySet<string> = new Set<string>(),
-  ): string | null => {
-    const record = snapshot.plugins.find((plugin) => plugin.id === id);
-    if (record === undefined) throw new Error(`the fixture holds no ${id}`);
-    return pluginPage(record, null, snapshot, true, null, unstarted, failed).notWorking;
-  };
-
-  it("says it for a failed runtime, a plugin that cannot start here and one that can't run, and none else", () => {
-    const snapshot = PLUGINS_FIXTURE_NOT_WORKING_SNAPSHOT;
-    expect(notWorkingOf(snapshot, "example.kv-service")).toBe(
-      words.INSTALLED_LINE.broken("Key-value store"),
+      new Set(["vibefield.simulator"]),
+      new Set(),
     );
-    expect(notWorkingOf(snapshot, "example.gauge")).toBe(words.INSTALLED_LINE.cantRun("Gauge"));
-    // a window that left reports Comment pad's failure, which is not read; in this window's own set, it isn't working
-    expect(notWorkingOf(snapshot, "vibefield.comment-pad")).toBeNull();
-    expect(
-      notWorkingOf(snapshot, "vibefield.comment-pad", new Set(["vibefield.comment-pad"])),
-    ).toBe(words.INSTALLED_LINE.broken("Comment pad"));
-    // Desk clock is off: its row says so, not that it isn't working
-    expect(notWorkingOf(snapshot, "example.desk-clock")).toBeNull();
-    // held while community plugins are off, and stopped after it kept crashing: each row says its own line, so
-    // the page says none, whatever the window's sets say of it
-    expect(
-      notWorkingOf(PLUGINS_FIXTURE_HELD_SNAPSHOT, "acme.kanban", new Set(["acme.kanban"])),
-    ).toBeNull();
+    expect(troubleOf(unstarted, "vibefield.simulator")?.line).toBe(
+      words.INSTALLED_LINE.broken("iOS Simulator"),
+    );
     const stopped = PluginRegistrySnapshot.parse({
       ...PLUGINS_FIXTURE_SNAPSHOT,
       plugins: PLUGINS_FIXTURE_SNAPSHOT.plugins.map((plugin) =>
-        plugin.id === "vibefield.simulator" ? { ...plugin, service: "quarantined" } : plugin,
+        plugin.id === "example.kv-service" ? { ...plugin, service: "quarantined" } : plugin,
       ),
     });
-    expect(notWorkingOf(stopped, "vibefield.simulator")).toBeNull();
+    // a plugin fieldd stopped that also cannot start here keeps the stopped line: likely one fault seen twice
+    expect(
+      troubleOf(packsWith(stopped, null, new Set(["example.kv-service"])), "example.kv-service"),
+    ).toEqual({ line: words.INSTALLED_LINE.stopped, attention: true, retry: "start" });
   });
 
-  it("never says other words than its row", () => {
-    const snapshot = PLUGINS_FIXTURE_NOT_WORKING_SNAPSHOT;
-    for (const row of rowsOf(snapshot, null)) {
-      const said = notWorkingOf(snapshot, row.id);
-      if (said !== null) expect(said, row.id).toBe(row.line);
-    }
+  it("never says fieldd's own words for a failure, only the row's", () => {
+    const said = packsWith(PLUGINS_FIXTURE_SNAPSHOT, null).map((pack) => pack.trouble?.line ?? "");
+    expect(said.join(" ")).not.toContain(PLUGINS_FIXTURE_RUNTIME_ERROR);
+  });
+
+  it("offers Try again on a pack from the plugin list too, whose switch stands here", () => {
+    const packs = packsWith(
+      PLUGINS_FIXTURE_LISTED_SNAPSHOT,
+      CATALOG_LISTED,
+      new Set(),
+      new Set(["acme.kanban"]),
+    );
+    expect(troubleOf(packs, "acme.kanban")?.retry).toBe("restart");
+  });
+
+  it("says a line of its own for a pack that can't run, with nothing a press mends", () => {
+    const packs = packsWith(PLUGINS_FIXTURE_NOT_WORKING_SNAPSHOT, null);
+    const gauge = packs.find(
+      (pack) => pack.trouble?.line === words.INSTALLED_LINE.cantRun("Gauge"),
+    );
+    expect(gauge?.trouble).toEqual({
+      line: words.INSTALLED_LINE.cantRun("Gauge"),
+      attention: true,
+      retry: null,
+    });
+    expect(gauge?.runs).toBe(false);
+  });
+
+  it("says a held pack's line, held while community plugins are off, installed and off, with no Try again", () => {
+    const packs = packsWith(
+      PLUGINS_FIXTURE_HELD_SNAPSHOT,
+      CATALOG_LISTED,
+      new Set(),
+      new Set(["acme.kanban"]),
+    );
+    const kanban = packs.find((pack) => pack.id === "acme.kanban");
+    expect(kanban?.installed).toBe(true);
+    expect(kanban?.trouble?.line.startsWith(words.HELD_LINE.bare)).toBe(true);
+    expect(kanban?.trouble?.retry).toBeNull();
   });
 });

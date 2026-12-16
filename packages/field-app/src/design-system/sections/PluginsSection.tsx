@@ -101,6 +101,13 @@ export function PluginsSection(): ReactElement {
         <PluginsPlate state="browser" />
       </Specimen>
       <Specimen
+        title="The Browser's page while this desktop keeps sign-ins only until VibeField quits"
+        source="frame/plugins/PluginSettings.tsx · frame/plugins/plugins-host-rows.ts"
+        bleed
+      >
+        <PluginsPlate state="browser-until-quit" />
+      </Specimen>
+      <Specimen
         title="Remove this pack… — its question, in place"
         source="frame/plugins/RemoveQuestion.tsx · frame/plugins/plugins-remove.ts"
         bleed
