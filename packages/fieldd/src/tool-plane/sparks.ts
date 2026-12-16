@@ -8,45 +8,61 @@ import {
   type ComposeSparksHatchParams,
   RECORD_STORES,
   SPARK_RECORD_FORMAT,
-  type SparkId,
+  SparkId,
   SparkRecord,
   type SparkSummary,
 } from "@vibefield/contracts";
-import { createNoopLogger, durableRenameSync, type Logger } from "@vibefield/logging";
+import { createNoopLogger, type Logger } from "@vibefield/logging";
 import { RpcCallError } from "../native-link";
 import {
-  ensureRecordDirectory,
+  commitRecordFile,
   RecordSigner,
   recordsUnreadable,
   type SetAsideWhy,
   StoreGuard,
   setAsideFile,
+  sweepRecordTemps,
   UNREADABLE_WORDS,
 } from "../signed-record";
+import type { SparksHome } from "../store-homes";
 import type { GrantPrincipal } from "../terminal-grants";
 
 // CP-1c — the sparks fieldd keeps, and the three doors the window calls (the compose plane, version 2; compose.ts;
 // NS-D1, NS-D2 B, NS-D5, CR-D11).
 //
-// A spark is a record fieldd keeps (LAYOUT.SPARKS_DIR) and a folder of its own (LAYOUT.SPARK_HOMES_DIR/<slug>/), where
-// its session works with the brief written for it. Each record is signed by the one record signer (signed-record.ts)
-// under a secret made once per user root (LAYOUT.SPARKS_KEY_FILE). A spark's profiles bound what its verbs reach
+// A spark is a record fieldd keeps (one file in `SparksHome.records`: in the storage vault, or at LAYOUT.SPARKS_DIR
+// with none) and a folder of its own in the profile (LAYOUT.SPARK_HOMES_DIR/<slug>/), where its session works with the
+// brief written for it. Each record is signed by the one record signer (signed-record.ts) under a secret made once per
+// user root and kept in the profile (LAYOUT.SPARKS_KEY_FILE). A spark's profiles bound what its verbs reach
 // (TL-D5), so an agent that edits the file must not widen them: a record that is unsigned, does not verify, does not
 // parse, or is exposed to other users is set aside and never served.
 // Item 172: it is read at each ask. A folder it cannot list, or a record the disk does not answer, is left where it is,
 // and the ask is refused UNAVAILABLE {service: "compose"} in fieldd's words, never answered with fewer sparks; a record
-// a newer VibeField wrote is kept for it, never served or written over (StoreGuard, signed-record.ts).
+// a newer VibeField wrote is kept for it, never served or written over (StoreGuard, signed-record.ts). 2026-12-16: the
+// same refusal answers while the drive the records are on is gone, and while a vault holds records and the profile
+// has no key for them; a record a caller is told is written is on the disk.
 //
 // CP-1d wires route A (co-spark-door-route): AgentRuntimeService rebuilds the briefing at every process birth,
 // through AgentSparkBriefings. Keeping that handoff at the runtime also covers resumes outside this service.
 
 export interface SparkStoreOptions {
-  readonly dir: string;
+  /** where the records are (`records`) */
+  readonly home: SparksHome;
+  /** LAYOUT.SPARKS_KEY_FILE, absolute */
   readonly keyPath: string;
   readonly logger?: Logger;
   /** item 172 — the record file's read, a seam for a disk that does not answer (tests) */
   readonly readFile?: ((path: string) => string) | undefined;
 }
+
+/** The spark a record's file name names, or undefined for any other file. */
+export function sparkOfRecordFile(name: string): SparkId | undefined {
+  return name.endsWith(".json")
+    ? SparkId.safeParse(name.slice(0, -".json".length)).data
+    : undefined;
+}
+
+const isRecordFile = (name: string): boolean => sparkOfRecordFile(name) !== undefined;
 
 export class SparkStore {
   readonly #signer: RecordSigner;
@@ -60,13 +76,19 @@ export class SparkStore {
       format: SPARK_RECORD_FORMAT,
       refusal: () =>
         recordsUnreadable(RECORD_STORES.SERVICE_COMPOSE, UNREADABLE_WORDS.sparks, true),
+      home: opts.home,
       logger: this.#logger,
     });
     this.#signer = new RecordSigner({
       keyPath: opts.keyPath,
       logger: this.#logger,
       readFile: opts.readFile,
+      // in the profile the key stands beside the records and goes with them; a vault is kept apart from it
+      holds: () =>
+        opts.home.managed &&
+        this.#guard.entries(opts.home.records).some((entry) => isRecordFile(entry.name)),
     });
+    sweepRecordTemps(opts.home, opts.home.records, isRecordFile);
   }
 
   /** A new spark's id: never reused, never its name. */
@@ -75,25 +97,21 @@ export class SparkStore {
   }
 
   path(id: SparkId): string {
-    return join(this.opts.dir, `${id}.json`);
+    return join(this.opts.home.records, `${id}.json`);
   }
 
   /** Every spark that verifies, oldest first. Throws the store's refusal when its folder or a record cannot be read. */
   list(): SparkRecord[] {
     return this.#guard
-      .entries(this.opts.dir)
-      .map((entry) => entry.name)
-      .filter((name) => name.endsWith(".json"))
-      .flatMap((name) => {
-        const record = this.#read(join(this.opts.dir, name));
-        return record ? [record] : [];
-      })
+      .entries(this.opts.home.records)
+      .flatMap((entry) => sparkOfRecordFile(entry.name) ?? [])
+      .flatMap((id) => this.#read(id) ?? [])
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
 
   /** The spark's record, when it verifies; throws the store's refusal when the disk does not answer it. */
   get(id: SparkId): SparkRecord | undefined {
-    return this.#read(this.path(id));
+    return this.#read(id);
   }
 
   /** The spark already called this, compared without case (@ finds a spark by its name, EW-D3). */
@@ -102,22 +120,21 @@ export class SparkStore {
     return this.list().find((spark) => spark.name.trim().toLowerCase() === key);
   }
 
+  /** Keep a spark's record. Once this returns the record is on the disk; when it throws, the record before it stands,
+   * or this one does (a drive that went away as it landed). */
   write(record: SparkRecord): void {
     this.#guard.writable(record.id);
     const { signature: _previous, ...unsigned } = SparkRecord.parse(record) as SparkRecord & {
       signature?: string;
     };
-    ensureRecordDirectory(this.opts.dir);
-    const path = this.path(record.id);
-    const temp = `${path}.${process.pid}.tmp`;
-    writeFileSync(
-      temp,
-      `${JSON.stringify({ ...unsigned, signature: this.#signer.sign(unsigned) }, null, 2)}\n`,
-      {
-        mode: 0o600,
-      },
-    );
-    durableRenameSync(temp, path);
+    const { home } = this.opts;
+    try {
+      home.mkdir(home.records);
+      const signed = { ...unsigned, signature: this.#signer.sign(unsigned) };
+      commitRecordFile(home, this.path(record.id), `${JSON.stringify(signed, null, 2)}\n`);
+    } catch (error) {
+      this.#guard.refused(error);
+    }
   }
 
   /** HR-V4 (2026-11-26, S16 items 8 and 9) — spark history cleared, on this spark: its record re-read as it
@@ -132,14 +149,19 @@ export class SparkStore {
     return true;
   }
 
-  #read(path: string): SparkRecord | undefined {
+  #read(id: SparkId): SparkRecord | undefined {
+    const path = this.path(id);
     const read = this.#signer.read(path);
-    if ("why" in read) return this.#setAside(path, read.why);
     if ("unavailable" in read) return this.#guard.unavailable(path, read.unavailable);
+    // nothing there, or no record, is said only of a home that is still there
+    if (!("body" in read)) this.#guard.here();
+    if ("why" in read) return this.#setAside(path, read.why);
     if ("absent" in read) return undefined;
-    if (this.#guard.newer(basename(path, ".json"), path, read.body)) return undefined;
+    if (this.#guard.newer(id, path, read.body)) return undefined;
     const parsed = SparkRecord.safeParse(read.body);
-    return parsed.success ? parsed.data : this.#setAside(path, "unreadable");
+    if (!parsed.success) return this.#setAside(path, "unreadable");
+    // signed for another spark: a record copied to this one's name
+    return parsed.data.id === id ? parsed.data : this.#setAside(path, "forged");
   }
 
   /** A record fieldd will not serve: renamed beside itself for a human, as the other stores' are (item 172: it was only

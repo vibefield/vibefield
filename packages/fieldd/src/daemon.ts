@@ -1660,20 +1660,20 @@ export async function bootstrap(
   // Where the person's own stores live: the storage vault, or the profile of a fieldd that runs without one.
   const homes = config.storage ?? profileHomes(config.dataDir);
   const sparkStore = new SparkStore({
-    dir: homes.sparks.records,
+    home: homes.sparks,
     keyPath: join(config.dataDir, ...LAYOUT.SPARKS_KEY_FILE),
     logger: logger.child({ component: "compose.sparks" }),
   });
   // item 159 (TH0-Q11 (b)) — fieldd's own folder for each spark, and its kept record in it, under the folder's one key
   const sparkKept = new SparkKeptStore({
-    dir: homes.sparks.files,
+    home: homes.sparks,
     keyPath: join(config.dataDir, ...LAYOUT.SPARK_FILES_KEY_FILE),
     logger: logger.child({ component: "compose.spark_kept" }),
   });
   // TH-1 (TH0-Q1 = O1) — each spark's transcript, one file per run in that same folder under its key, and the recorder
   // that writes it from the spark's own runs and from fieldd's own facts (spark-transcripts.ts)
   const sparkTranscripts = new SparkTranscripts({
-    dir: homes.sparks.files,
+    home: homes.sparks,
     keyPath: join(config.dataDir, ...LAYOUT.SPARK_FILES_KEY_FILE),
     logger: logger.child({ component: "compose.transcripts" }),
   });
@@ -4080,7 +4080,7 @@ export async function bootstrap(
     // audience holds, each held to its Agent Profiles and audited before it acts: a spark (known by its record, CP-1c,
     // just below) every served row, a plain run the `agent` rows; any other caller is served no tools and leaves its
     // door's one audit line.
-    // CP-1c (tool-plane/sparks.ts) — the sparks: their signed records under LAYOUT.SPARKS_DIR, each one's folder under
+    // CP-1c (tool-plane/sparks.ts) — the sparks: their signed records in the sparks' home, each one's folder under
     // LAYOUT.SPARK_HOMES_DIR, and the window's three doors. CP-1d's route A is prepared at every runtime birth,
     // including run-id, native-id and idle resumes; no launch configuration is written into the spark's folder.
     // HR-V4 (vh-6, 2026-11-28; S15.7, S16) — HISTORY'S BULKS, WIRED (history-doors.ts `wireHistory`): the two reads and
@@ -4117,7 +4117,8 @@ export async function bootstrap(
         settled: () => agents.reattachSettled(),
       },
       sparkStore,
-      sparkFilesDir: homes.sparks.files,
+      sparksHome: homes.sparks,
+      sparkTranscripts,
       sparkService: {
         homes: join(config.dataDir, ...LAYOUT.SPARK_HOMES_DIR),
         requireSupport: (provider) => briefings.requireSupported(provider),

@@ -1,16 +1,20 @@
-import { mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
-import { basename, join } from "node:path";
+import { readdirSync, renameSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import {
   type ComposeSparksHistoryClearResult,
   HISTORY_CLEAR_REFUSALS,
-  type SparkId,
+  SparkId,
   type SparkRecord,
 } from "@vibefield/contracts";
 import { createNoopLogger, type Logger } from "@vibefield/logging";
 import { clearingRefusal, type HistoryBulks } from "./history-bulks";
 import type { LiveRunsPort } from "./history-ports";
 import { RpcCallError } from "./native-link";
-import { isKeptSparkId, runOfFile } from "./spark-transcript-lines";
+import { recordOfSetAside } from "./signed-record";
+import { runOfFile } from "./spark-transcript-lines";
+import type { SparkTranscripts } from "./spark-transcripts";
+import type { SparksHome } from "./store-homes";
+import { syncParent } from "./vault/metadata";
 
 // HR-V4 (2026-11-26; S16 item 8, HR-D17, HR-D18, HR-D30): CLEARING SPARK HISTORY, the one clear of the Sparks bulk, in
 // Settings → Sparks and nowhere else. Every spark's conversations leave VibeField, the ones of sparks you deleted
@@ -29,10 +33,11 @@ import { isKeptSparkId, runOfFile } from "./spark-transcript-lines";
 //      the sparks' runs are looked at again, and one that began meanwhile refuses the clear before the try and any
 //      tomb;
 //   4. VibeField's own lines of each spark (its run files, `<run>.jsonl` in its folder of fieldd's) moved aside
-//      together; its kept record (`kept.json`) is never touched;
+//      together, to `SparksHome.cleared` (the same volume, so each move is one rename, and never in a backup); its
+//      kept record (`kept.json`) is never touched;
 //   5. for each spark, in one signed write: its `session` dropped (its next message starts a new conversation, never a
 //      resume of the cleared one) and `historyClearedAt` set (ISO), which its thread says;
-//   6. once the record is published, the aside folders removed.
+//   6. once the record is published, what was moved aside removed.
 // Steps 4 and 5 run at step 3's commit point, as soon as the tombs are durable and before the record changes (HR-V4,
 // 2026-11-27): the clear is committed there, and a spark still holding its session could be woken on
 // it while the publish is refused, rolled back or never reached, its mark (later than the tomb) would revive the
@@ -47,13 +52,15 @@ import { isKeptSparkId, runOfFile } from "./spark-transcript-lines";
 // `clear-failed`. A clear a fieldd left committed and
 // unfinished is finished by I8 (`HistoryBulks.finishInterrupted`), which runs steps 4 and 5 for each spark that
 // clear did not record yet, and step 6 once it publishes. I8 stops no run, so it leaves alone a spark born after the
-// clear and a spark whose session is live now, and in every folder it moves only the run files last written before
+// clear and a spark whose session is live now, and in every folder it moves only the conversations that began before
 // the clear, never a live run's (HR-V4, 2026-11-27, 2026-11-28): a conversation begun after the clear is nobody's
-// clear, and its lines stay. It waits while the runs this boot held are not settled (`HistoryBulks`).
+// clear, and its lines stay. When one began is its first line's own signed time (2026-12-16; it was the file's time,
+// which a vault that moved or came back from a backup does not keep). It waits while the runs this boot held are not
+// settled (`HistoryBulks`).
 // A spark's record is touched only by step 5's two fields; its home and its kept record never.
-
-/** The folder a clear moves a spark's run files into before it removes them: a dot-folder no reader takes for a run. */
-export const CLEARED_ASIDE_PREFIX = ".cleared-";
+// 2026-12-16: the sparks' files may be on a drive that is unplugged, which lists like an empty one. So the home is asked
+// at each end of steps 4 to 6, and a home that is gone is a clear that did not finish, never one with nothing to do:
+// while tombs stand it keeps the clear from publishing, and I8 finishes it once the drive is back.
 
 /** How long the Sparks clear waits for the sparks' wakes under way before it stops anything (HR-V4, 2026-11-27). A
  * wake that has not answered by then refuses the clear `sparks-running`, changing nothing, so one runtime that hangs
@@ -70,8 +77,11 @@ export interface SparkHistoryClearOptions {
     list(): readonly Pick<SparkRecord, "id" | "historyClearedAt" | "createdAt" | "session">[];
     clearHistory(id: SparkId, at: string): boolean;
   };
-  /** LAYOUT.SPARK_FILES_DIR under the user root, absolute: one folder of fieldd's per spark, named by its id */
-  readonly filesDir: string;
+  /** where the sparks' folders of fieldd's are, one per spark, named by its id (`files`), and where their lines go
+   * before they are removed (`cleared`) */
+  readonly home: SparksHome;
+  /** when the conversation a run file holds began (`SparkTranscripts.beganAt`) */
+  readonly transcripts: Pick<SparkTranscripts, "beganAt">;
   /** the sparks' wakes under way, each (`SparkService.wakesUnderWay`; the daemon wires it): awaited before the stop,
    * so a wake that began before this clear was asked has its run live, and stopped with the rest. A wake asked after
    * it waits for the clear (`HistoryBulks.sparksClearUnderWay`). Bounded by `wakesWithinMs`. */
@@ -225,13 +235,14 @@ export class SparkHistoryClear {
    * the records written, for every spark (`onlyUnrecorded` false: the clear itself, every spark run stopped) or, for
    * I8's finish (true), which stops no run and never touches a conversation begun after the clear, the records of
    * each spark that was born by `at`, whose record does not yet say a clear at or after `at`, and whose session is
-   * not live now; in EVERY folder I8 moves only the run files last written before `at` (HR-V4, 2026-11-28: the
+   * not live now; in EVERY folder I8 moves only the conversations that began before `at` (HR-V4, 2026-11-28: the
    * clear's own half had moved those at its commit point, so in the folder of a spark it takes, "every file" added
    * exactly the lines written since; and a spark whose record a wake already wrote still has its older lines when
    * fieldd died before the half ran); and I8 never moves the file of a run live now, in any folder. Answers the
    * records written, the first failure, and the first failure that may leave a spark holding the session the tombs
-   * name (`held`: the sparks unread, the live runs unread in I8, a record not written), which keeps the clear from
-   * publishing. What failed is logged and the rest still runs. */
+   * name (`held`: the sparks unread, the live runs unread in I8, a record not written), that leaves everything where it
+   * was (the sparks' home gone), or that left I8 a line it could not date or move: each keeps the clear from publishing.
+   * What failed is logged and the rest still runs. */
   #ownHalf(
     at: string,
     onlyUnrecorded: boolean,
@@ -291,9 +302,11 @@ export class SparkHistoryClear {
       this.#moveRunFilesAside(at, which, live);
     } catch (error) {
       failed ??= error;
+      // the clear itself answers what it left; I8 answers nobody, so it stays unfinished for the next ready instead
+      if (onlyUnrecorded) held ??= error;
       this.#logger.warn(
         "fieldd.compose.spark_lines_kept",
-        "A spark's own lines could not all be moved aside; the next clear removes them",
+        "A spark's own lines could not all be moved aside; they are tried again later",
         { reason: reasonOf(error) },
       );
     }
@@ -311,6 +324,17 @@ export class SparkHistoryClear {
           { spark: spark.id, reason: reasonOf(error) },
         );
       }
+    }
+    try {
+      this.#opts.home.check();
+    } catch (error) {
+      failed ??= error;
+      held ??= error;
+      this.#logger.warn(
+        "fieldd.compose.spark_history_home_gone",
+        "Where the sparks' files are kept is gone; their own half of the clear waits for it",
+        { reason: reasonOf(error) },
+      );
     }
     return { cleared, failed, held };
   }
@@ -362,10 +386,12 @@ export class SparkHistoryClear {
     return { cleared, failed };
   }
 
-  /** The run files of every spark folder, as `which` says (every one, only those last written before `at`, or none),
-   * moved aside together into a dot-folder no reader takes for a run, but never the file of a run in `live`, and
-   * nothing in the folder of a spark in `skip`. Only regular files named as runs move, with a run file its store set
-   * aside (HR-V4, 2026-11-27: it holds the same lines): `kept.json` and anything else stay. */
+  /** The run files of every spark folder, as `which` says (every one, only the conversations that began before `at`, or
+   * none), moved aside together into one folder of `cleared`, each as `<spark>.<file>`, but never the file of a run in
+   * `live`, and nothing in the folder of a spark in `skip`. Only regular files named as runs move, with a run file its
+   * store set aside (HR-V4, 2026-11-27: it holds the same lines): `kept.json` and anything else stay. A folder whose
+   * lines could not be moved does not keep the others'; the first failure is thrown once they are done. One none of
+   * whose lines verifies names no time, so I8 leaves it, and the next clear takes it. */
   #moveRunFilesAside(
     at: string,
     which: "all" | "older" | "none",
@@ -373,23 +399,39 @@ export class SparkHistoryClear {
     skip: ReadonlySet<string> = new Set(),
   ): void {
     if (which === "none") return;
-    const stamp = Date.parse(at);
-    for (const folder of this.#sparkFolders()) {
-      if (skip.has(basename(folder))) continue;
-      const runs = entriesOf(folder).filter((entry) => {
-        if (!entry.isFile()) return false;
-        const run = runOfClearedFile(entry.name);
-        return (
-          run !== undefined &&
-          !live.has(run) &&
-          (which === "all" || statSync(join(folder, entry.name)).mtimeMs < stamp)
-        );
-      });
-      if (runs.length === 0) continue;
-      const aside = asideIn(folder, stamp);
-      mkdirSync(aside, { mode: 0o700 });
-      for (const entry of runs) renameSync(join(folder, entry.name), join(aside, entry.name));
+    const { home } = this.#opts;
+    const since = Date.parse(at);
+    let aside: string | undefined;
+    let moved: string | undefined;
+    let failed: { readonly error: unknown } | undefined;
+    for (const spark of this.#sparks()) {
+      if (skip.has(spark)) continue;
+      const folder = join(home.files, spark);
+      try {
+        const runs = entriesOf(folder).filter((entry) => {
+          if (!entry.isFile()) return false;
+          const run = runOfClearedFile(entry.name);
+          if (run === undefined || live.has(run)) return false;
+          if (which === "all") return true;
+          const began = this.#opts.transcripts.beganAt(spark, run, entry.name);
+          return began !== undefined && Date.parse(began) < since;
+        });
+        if (runs.length === 0) continue;
+        aside ??= this.#newAside(since);
+        for (const { name } of runs) {
+          const to = join(aside, `${spark}.${name}`);
+          renameSync(join(folder, name), to);
+          moved = to;
+        }
+      } catch (error) {
+        failed ??= { error };
+      }
     }
+    // On the disk before the record says the clear, so a power cut brings no line back. One flush for every move: the
+    // volume's journal carries the renames before it, and a flush each is a fifth of a second on a USB disk.
+    if (moved !== undefined) syncParent(moved);
+    home.check();
+    if (failed !== undefined) throw failed.error;
   }
 
   /** The sparks' wakes under way, awaited up to `wakesWithinMs`: answers how many had not answered by then. */
@@ -419,19 +461,34 @@ export class SparkHistoryClear {
     return pending.size;
   }
 
-  /** Step 6: every aside folder of every spark folder removed, an earlier clear's too. */
+  /** Step 6: everything moved aside removed, an earlier clear's too. */
   #removeAside(): void {
-    for (const folder of this.#sparkFolders())
-      for (const entry of entriesOf(folder))
-        if (entry.isDirectory() && entry.name.startsWith(CLEARED_ASIDE_PREFIX))
-          rmSync(join(folder, entry.name), { recursive: true, force: true });
+    const { home } = this.#opts;
+    home.check();
+    for (const { name } of entriesOf(home.cleared))
+      rmSync(join(home.cleared, name), { recursive: true, force: true });
+    home.check();
   }
 
-  /** The folders of fieldd's own under LAYOUT.SPARK_FILES_DIR, one per spark id, a deleted spark's included. */
-  #sparkFolders(): string[] {
-    return entriesOf(this.#opts.filesDir)
-      .filter((entry) => entry.isDirectory() && isKeptSparkId(entry.name))
-      .map((entry) => join(this.#opts.filesDir, entry.name));
+  /** The sparks that have a folder of fieldd's own, a deleted spark's included. */
+  #sparks(): SparkId[] {
+    this.#opts.home.check();
+    return entriesOf(this.#opts.home.files).flatMap((entry) =>
+      entry.isDirectory() ? (SparkId.safeParse(entry.name).data ?? []) : [],
+    );
+  }
+
+  /** A new folder in `cleared`, named by the clear's time. */
+  #newAside(since: number): string {
+    const { home } = this.#opts;
+    home.mkdir(home.cleared);
+    const taken = new Set(entriesOf(home.cleared).map((entry) => entry.name));
+    const stamp = String(Number.isFinite(since) ? since : 0);
+    let name = stamp;
+    for (let n = 1; taken.has(name); n++) name = `${stamp}-${n}`;
+    const aside = join(home.cleared, name);
+    home.mkdir(aside);
+    return aside;
   }
 }
 
@@ -461,8 +518,7 @@ function sparksRunning(words: string, remaining: number, sparks: number): RpcCal
 /** A run file's run: `<run>.jsonl`, or such a file its store set aside (`<run>.jsonl.<why>-<ms>`, `setAsideFile`),
  * which still holds the run's lines. */
 export function runOfClearedFile(name: string): string | undefined {
-  const setAside = /^(.+)\.[a-z]+-\d+$/.exec(name);
-  return runOfFile(setAside?.[1] ?? name);
+  return runOfFile(recordOfSetAside(name) ?? name);
 }
 
 function reasonOf(error: unknown): string {
@@ -487,14 +543,5 @@ function entriesOf(dir: string) {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
     throw error;
-  }
-}
-
-/** An aside folder's name in `folder` no entry holds yet. */
-function asideIn(folder: string, stamp: number): string {
-  const taken = new Set(entriesOf(folder).map((entry) => entry.name));
-  for (let n = 0; ; n++) {
-    const name = `${CLEARED_ASIDE_PREFIX}${Number.isFinite(stamp) ? stamp : 0}${n === 0 ? "" : `-${n}`}`;
-    if (!taken.has(name)) return join(folder, name);
   }
 }

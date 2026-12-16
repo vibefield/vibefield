@@ -51,6 +51,7 @@ import type {
 import WebSocket from "ws";
 import { bootstrap, type FielddDaemon } from "../src/index";
 import type { SecretStore } from "../src/plugin-settings";
+import { profileHomes } from "../src/store-homes";
 import { SparkStore } from "../src/tool-plane/sparks";
 import { born } from "./agent-birth";
 import {
@@ -743,7 +744,7 @@ export async function roadWorld(o: RoadOptions = {}): Promise<RoadWorld> {
   seedFixtures(home, o.seedKinds ?? []);
   if (o.sparks !== undefined && o.sparks.length > 0) {
     const store = new SparkStore({
-      dir: join(dataDir, ...LAYOUT.SPARKS_DIR),
+      home: profileHomes(dataDir).sparks,
       keyPath: join(dataDir, ...LAYOUT.SPARKS_KEY_FILE),
     });
     for (const id of o.sparks) {

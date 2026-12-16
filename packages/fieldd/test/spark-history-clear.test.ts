@@ -3,6 +3,7 @@ import fs, {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   utimesSync,
   writeFileSync,
@@ -31,12 +32,9 @@ import type {
 } from "../src/history-ports";
 import { placeOf } from "../src/index-sets";
 import { RpcCallError } from "../src/native-link";
-import {
-  CLEARED_ASIDE_PREFIX,
-  runOfClearedFile,
-  SparkHistoryClear,
-  sparksHolding,
-} from "../src/spark-history-clear";
+import { runOfClearedFile, SparkHistoryClear, sparksHolding } from "../src/spark-history-clear";
+import { SparkTranscripts } from "../src/spark-transcripts";
+import { profileHomes, type SparksHome } from "../src/store-homes";
 import { SparkService, SparkStore } from "../src/tool-plane/sparks";
 import { privateTempDir, restrictDirectory } from "./native-fs";
 
@@ -89,6 +87,8 @@ interface Setup {
   sparkMarks?: boolean;
   /** the Sparks clear's bound on the wakes under way */
   wakesWithinMs?: number;
+  /** what the sparks' home does instead of the profile's (store-homes.ts) */
+  home?: Partial<SparksHome>;
   /** a store folder of this name that rosetta serves as retired while the record names no sparks store (`store:
    * null`): a lost record not yet written again (HR-V4, 2026-11-28) */
   orphan?: string;
@@ -113,12 +113,23 @@ function env(setup: Setup = {}) {
   const root = privateTempDir(join(tmpdir(), "vf-spark-history-clear-"));
   roots.push(root);
   const homes = join(root, "sparks");
-  const filesDir = join(root, "fieldd", "spark-files");
+  const home: SparksHome = { ...profileHomes(root).sparks, ...setup.home };
+  const filesDir = home.files;
   const log: string[] = [];
-  const sparkStore = new SparkStore({
-    dir: join(root, "fieldd", "sparks"),
-    keyPath: join(root, "sparks.key"),
+  const sparkStore = new SparkStore({ home, keyPath: join(root, "sparks.key") });
+  const clock = { at: BEFORE };
+  const transcripts = new SparkTranscripts({
+    home,
+    keyPath: join(root, "spark-files.key"),
+    now: () => new Date(clock.at),
   });
+  /** one run's lines in a spark's folder of fieldd's, as fieldd writes them, the first of them at `at` */
+  const runFile = (id: string, run: string, at: string) => {
+    clock.at = at;
+    expect(
+      transcripts.append(id, run, { kind: "run", runtimeRunId: run, fresh: true }),
+    ).toBeDefined();
+  };
   const spark = (id: string, name: string, over: Partial<SparkRecord> = {}): SparkRecord => {
     const record: SparkRecord = {
       format: 1,
@@ -150,12 +161,8 @@ function env(setup: Setup = {}) {
     [orion.id, ["run-orion"]],
     ["sp-gone0003", ["run-gone"]],
   ] as const) {
-    mkdirSync(join(filesDir, id), { recursive: true });
-    for (const run of runs) {
-      writeFileSync(join(filesDir, id, `${run}.jsonl`), `{"seq":1,"run":"${run}"}\n`);
-      // last written before the clear, as a run's lines are that the clear finds
-      utimesSync(join(filesDir, id, `${run}.jsonl`), new Date(BEFORE), new Date(BEFORE));
-    }
+    // begun before the clear, as a run is that the clear finds
+    for (const run of runs) runFile(id, run, BEFORE);
     writeFileSync(kept(id), `{"format":1,"id":"${id}","crews":[]}\n`);
     writeFileSync(join(filesDir, id, "notes.txt"), "not a run's file\n");
   }
@@ -415,7 +422,8 @@ function env(setup: Setup = {}) {
           return sparkStore.clearHistory(id, at);
         },
       },
-      filesDir,
+      home,
+      transcripts,
       wakes: () => hooks.wakes?.() ?? [],
       ...(setup.wakesWithinMs !== undefined ? { wakesWithinMs: setup.wakesWithinMs } : {}),
       now: () => new Date(AT),
@@ -424,13 +432,25 @@ function env(setup: Setup = {}) {
   const files = () =>
     Object.fromEntries(
       readdirSync(filesDir)
+        .filter((name) => name !== ".cleared")
         .sort()
         .map((id) => [id, readdirSync(join(filesDir, id)).sort()]),
     );
+  /** what a clear moved aside and has not removed, as `<clear>/<spark>.<file>` */
+  const asides = () =>
+    existsSync(home.cleared)
+      ? readdirSync(home.cleared, { recursive: true, withFileTypes: true })
+          .filter((entry) => entry.isFile())
+          .map((entry) => join(entry.parentPath, entry.name).slice(home.cleared.length + 1))
+          .sort()
+      : [];
   return {
     root,
     homes,
+    home,
+    transcripts,
     filesDir,
+    asides,
     log,
     /** the record's model, for a publish that comes by another path */
     record,
@@ -451,12 +471,7 @@ function env(setup: Setup = {}) {
     clearerOn,
     /** a spark's record written, with its home */
     addSpark: spark,
-    /** a run file written in a spark folder of fieldd's, last written at `at` */
-    runFile: (id: string, run: string, at: string) => {
-      mkdirSync(join(filesDir, id), { recursive: true });
-      writeFileSync(join(filesDir, id, `${run}.jsonl`), `{"seq":1,"run":"${run}"}\n`);
-      utimesSync(join(filesDir, id, `${run}.jsonl`), new Date(at), new Date(at));
-    },
+    runFile,
     /** a run the runtime starts between the stop and the look after it */
     lateRun: (run: string) => {
       late.push(run);
@@ -556,6 +571,7 @@ describe("clearing spark history (S16 item 8)", () => {
     expect(e.log.slice(8)).toEqual(["clear sparks", "apply"]);
     // the lines are gone, and so is the folder they were moved aside into
     expect(e.files()[e.vela.id]).toEqual(["kept.json", "notes.txt"]);
+    expect(readdirSync(e.home.cleared)).toEqual([]);
   });
 
   it("History's half refused after the stop (the try, or tombs that cannot be made durable) is clear-failed and moves nothing: every run file, session and date as it was", async () => {
@@ -607,7 +623,7 @@ describe("clearing spark history (S16 item 8)", () => {
       // Vela is woken: a new conversation, its own run file, after the clear
       const vela = e.sparkStore.get(e.vela.id) as SparkRecord;
       e.sparkStore.write({ ...vela, session: { runtimeRunId: "run-new" } });
-      writeFileSync(join(e.filesDir, e.vela.id, "run-new.jsonl"), '{"seq":1,"run":"run-new"}\n');
+      e.runFile(e.vela.id, "run-new", AFTER);
       // the next ready: History's half finished, the aside lines removed, the new conversation left as it is
       e.faults.apply = "applied";
       e.faults.clearFails = false;
@@ -1011,23 +1027,19 @@ describe("clearing spark history (S16 item 8)", () => {
   // `clearing`, and the next clear moves what was left.
   it("lines it could not move aside, the record published all the same: answered clearing, every spark's session dropped; the next clear moves what was left", async () => {
     const e = env();
-    const vela = join(e.filesDir, e.vela.id);
     // Inject the exact failure. A permission change is not a reliable
-    // way to block directory creation for every Windows test token.
-    const original = fs.mkdirSync;
-    const create = vi.spyOn(fs, "mkdirSync").mockImplementation(((
-      path: Parameters<typeof mkdirSync>[0],
-      options?: Parameters<typeof mkdirSync>[1],
-    ) => {
-      if (typeof path === "string" && path.startsWith(join(vela, ".cleared-")))
+    // way to keep a file where it is for every Windows test token.
+    const original = fs.renameSync;
+    const move = vi.spyOn(fs, "renameSync").mockImplementation((from, to) => {
+      if (String(to).startsWith(e.home.cleared) && String(from).includes(e.vela.id))
         throw Object.assign(new Error("EACCES"), { code: "EACCES" });
-      return original(path, options);
-    }) as typeof mkdirSync);
+      original(from, to);
+    });
     try {
       syncBuiltinESMExports();
       expect(await refusedWith(e.clearer.clear())).toEqual(CLEARING);
     } finally {
-      create.mockRestore();
+      move.mockRestore();
       syncBuiltinESMExports();
     }
     expect(e.log.filter((line) => /^(clear|apply)/.test(line))).toEqual(["clear sparks", "apply"]);
@@ -1036,6 +1048,8 @@ describe("clearing spark history (S16 item 8)", () => {
       expect(e.sparkStore.get(spark.id)?.historyClearedAt).toBe(TOMBS_AT);
     }
     expect(runFiles(e)[e.vela.id]).toEqual(["run-vela-2.jsonl", "run-vela.jsonl"]);
+    // one folder's failure keeps no other spark's lines
+    expect(runFiles(e)[e.orion.id]).toEqual([]);
     await e.clearer.clear();
     expect(runFiles(e)[e.vela.id]).toEqual([]);
   });
@@ -1187,9 +1201,9 @@ describe("clearing spark history (S16 item 8)", () => {
 
   it("an aside folder a clear left half-moved is removed at the next clear, its lines with it", async () => {
     const e = env();
-    const aside = join(e.filesDir, e.vela.id, `${CLEARED_ASIDE_PREFIX}1764000000000`);
-    mkdirSync(aside);
-    writeFileSync(join(aside, "run-old.jsonl"), "{}\n");
+    const aside = join(e.home.cleared, "1764000000000");
+    mkdirSync(aside, { recursive: true });
+    writeFileSync(join(aside, `${e.vela.id}.run-old.jsonl`), "{}\n");
     await e.clearer.clear();
     expect(existsSync(aside)).toBe(false);
     expect(e.files()[e.vela.id]).toEqual(["kept.json", "notes.txt"]);
@@ -1304,7 +1318,8 @@ describe("clearing spark history (S16 item 8)", () => {
         stopIn: async () => ({ stopped: 0, remaining: 0, left: [] }),
       },
       store: e.sparkStore,
-      filesDir: e.filesDir,
+      home: e.home,
+      transcripts: e.transcripts,
       now: () => new Date(AT),
     });
     e.log.length = 0;
@@ -1349,7 +1364,8 @@ describe("clearing spark history (S16 item 8)", () => {
           stopIn: async () => ({ stopped: 0, remaining: 0, left: [] }),
         },
         store: e.sparkStore,
-        filesDir: e.filesDir,
+        home: e.home,
+        transcripts: e.transcripts,
         now: () => new Date(AT),
       });
       e.log.length = 0;
@@ -1372,17 +1388,21 @@ describe("clearing spark history (S16 item 8)", () => {
     const e = env();
     e.faults.apply = "throw";
     expect(await refusedWith(e.clearer.clear())).toEqual(CLEARING);
-    const asides = () =>
-      Object.values(e.files()).flatMap((names) =>
-        names.filter((name) => name.startsWith(CLEARED_ASIDE_PREFIX)),
-      );
-    expect(asides().length).toBeGreaterThan(0);
+    const stamp = Date.parse(TOMBS_AT);
+    expect(e.asides()).toEqual(
+      [
+        "sp-gone0003.run-gone.jsonl",
+        `${e.orion.id}.run-orion.jsonl`,
+        `${e.vela.id}.run-vela-2.jsonl`,
+        `${e.vela.id}.run-vela.jsonl`,
+      ].map((file) => `${stamp}/${file}`),
+    );
     // another path publishes the model, which holds the clear
     e.faults.apply = "applied";
     await e.record.apply();
     expect(e.bulks.clearing("sparks")).toBe(false);
     expect(await e.bulks.finishInterrupted()).toEqual([]);
-    expect(asides()).toEqual([]);
+    expect(e.asides()).toEqual([]);
     expect(e.files()[e.vela.id]).toEqual(["kept.json", "notes.txt"]);
   });
 
@@ -1491,6 +1511,56 @@ describe("clearing spark history (S16 item 8)", () => {
     expect(runOfClearedFile("run-old.jsonl.bak")).toBeUndefined();
   });
 
+  // 2026-12-16: I8 went by each file's time. A vault that moved or came back from a backup has files written at the
+  // copy, so a clear a fieldd left unfinished kept every cleared conversation, and published
+  it("I8's finish goes by when each conversation began, never by its file's time: a vault moved since keeps none", async () => {
+    const e = env();
+    const TOMBED = "2026-11-27T06:00:00.000Z";
+    e.tombs.push({ agent: CLAUDE, session: "v1", bulk: "sparks", store: "sparks", at: TOMBED });
+    e.runFile(e.vela.id, "run-new", AFTER);
+    // a file the store set aside holds its run's lines, and one with no line that verifies says no time
+    const old = join(e.filesDir, e.vela.id, "run-vela-2.jsonl");
+    renameSync(old, `${old}.exposed-1764000000000`);
+    writeFileSync(join(e.filesDir, e.vela.id, "run-torn.jsonl"), '{"kind":"ru');
+    for (const [id, name, at] of [
+      [e.vela.id, "run-vela.jsonl", "2030-01-01T00:00:00.000Z"],
+      [e.orion.id, "run-orion.jsonl", "2030-01-01T00:00:00.000Z"],
+      [e.vela.id, "run-new.jsonl", BEFORE],
+    ] as const)
+      utimesSync(join(e.filesDir, id, name), new Date(at), new Date(at));
+    expect(await e.bulks.finishInterrupted()).toEqual([{ bulk: "sparks", store: "sparks" }]);
+    expect(e.files()).toEqual({
+      "sp-gone0003": ["kept.json", "notes.txt"],
+      [e.orion.id]: ["kept.json", "notes.txt"],
+      [e.vela.id]: ["kept.json", "notes.txt", "run-new.jsonl", "run-torn.jsonl"],
+    });
+    await e.clearer.clear();
+    expect(runFiles(e)[e.vela.id]).toEqual([]);
+  });
+
+  it("I8 leaves a Sparks clear unfinished while it cannot say when a conversation began: the next ready finishes it", async () => {
+    const e = env();
+    e.tombs.push({ agent: CLAUDE, session: "v1", bulk: "sparks", store: "sparks", at: TOMBS_AT });
+    const real = e.transcripts.beganAt.bind(e.transcripts);
+    e.transcripts.beganAt = (id, run, name) => {
+      if (run === "run-vela") throw new Error("EIO: the disk did not answer");
+      return real(id, run, name);
+    };
+    expect(await e.bulks.finishInterrupted()).toEqual([]);
+    expect(e.bulks.clearing("sparks")).toBe(true);
+    expect(e.log).not.toContain("apply");
+    // the one it could not read keeps no other spark's lines
+    expect(runFiles(e)).toEqual({
+      "sp-gone0003": [],
+      [e.orion.id]: [],
+      [e.vela.id]: ["run-vela-2.jsonl", "run-vela.jsonl"],
+    });
+    e.transcripts.beganAt = real;
+    expect(await e.bulks.finishInterrupted()).toEqual([{ bulk: "sparks", store: "sparks" }]);
+    expect(runFiles(e)[e.vela.id]).toEqual([]);
+    expect(e.asides()).toEqual([]);
+  });
+
   // HR-V4 (2026-11-27): I8 stops no run, so it never moves the lines a live run is writing, in whichever folder they lie
   it("I8's finish never moves a live run's file: not in a spark's folder it clears, not in a deleted spark's", async () => {
     const e = env();
@@ -1506,6 +1576,145 @@ describe("clearing spark history (S16 item 8)", () => {
       [e.orion.id]: ["kept.json", "notes.txt"],
       [e.vela.id]: ["kept.json", "notes.txt", "run-vela-2.jsonl"],
     });
+  });
+});
+
+// 2026-12-16: the sparks' records and lines may be on a drive that is unplugged. What is not there then lists like what
+// was never there: a clear found no spark and no line, answered done, and published; the drive came back with every
+// conversation on it, its sessions ready to be resumed.
+describe("a Sparks clear whose drive goes away", () => {
+  /** the sparks' home on a drive that can be unplugged, and put back */
+  function unpluggable(setup: Setup = {}) {
+    let gone = false;
+    const e = env({
+      ...setup,
+      home: {
+        check: () => {
+          if (gone) throw new Error("Vault unavailable or attachment expired");
+        },
+      },
+    });
+    const drive = join(e.root, "fieldd");
+    return {
+      e,
+      drive,
+      unplug: () => {
+        renameSync(drive, `${drive}.unplugged`);
+        gone = true;
+      },
+      plug: () => {
+        renameSync(`${drive}.unplugged`, drive);
+        gone = false;
+      },
+    };
+  }
+  const untouched = (e: ReturnType<typeof env>) => {
+    for (const spark of [e.vela, e.orion]) {
+      expect(e.sparkStore.get(spark.id)?.session).toEqual(spark.session);
+      expect(e.sparkStore.get(spark.id)?.historyClearedAt).toBeUndefined();
+    }
+  };
+
+  it("once its tombs stand: answered clearing and never published, nothing made where the drive was; I8 finishes it when the drive is back", async () => {
+    for (const when of ["before its own half", "once the sparks were listed"] as const) {
+      const { e, drive, unplug, plug } = unpluggable();
+      const filesBefore = e.files();
+      const tried = e.record.wouldPublish;
+      const list = e.sparkStore.list.bind(e.sparkStore);
+      e.record.wouldPublish = (bulk, rows, ...rest) => {
+        // the try with the rows comes right before the tombs
+        if (rows.length > 0) {
+          if (when === "before its own half") unplug();
+          else
+            e.sparkStore.list = () => {
+              const sparks = list();
+              unplug();
+              return sparks;
+            };
+        }
+        return tried(bulk, rows, ...rest);
+      };
+      expect(await refusedWith(e.clearer.clear()), when).toEqual(CLEARING);
+      expect(e.tombs.length, when).toBeGreaterThan(0);
+      expect(
+        e.log.filter((line) => /^(clear|apply)/.test(line)),
+        when,
+      ).toEqual([]);
+      expect(existsSync(drive), when).toBe(false);
+      // a ready while it is away finishes nothing
+      e.sparkStore.list = list;
+      expect(await e.bulks.finishInterrupted(), when).toEqual([]);
+      plug();
+      expect(e.files(), when).toEqual(filesBefore);
+      untouched(e);
+      // fieldd starts again with the drive
+      const restarted = e.bulksOver();
+      e.clearerOn(restarted);
+      expect(await restarted.finishInterrupted(), when).toEqual([
+        { bulk: "sparks", store: "sparks" },
+      ]);
+      expect(e.sparkStore.get(e.vela.id)?.session, when).toBeUndefined();
+      expect(e.sparkStore.get(e.vela.id)?.historyClearedAt, when).toBe(TOMBS_AT);
+      expect(runFiles(e), when).toEqual({
+        "sp-gone0003": [],
+        [e.orion.id]: [],
+        [e.vela.id]: [],
+      });
+      expect(e.asides(), when).toEqual([]);
+    }
+  });
+
+  it("with no spark left to write a record for, only a deleted one's lines: still never published", async () => {
+    const { e, unplug, plug } = unpluggable();
+    const tried = e.record.wouldPublish;
+    e.record.wouldPublish = (bulk, rows, ...rest) => {
+      if (rows.length > 0)
+        e.sparkStore.list = () => {
+          unplug();
+          return [];
+        };
+      return tried(bulk, rows, ...rest);
+    };
+    expect(await refusedWith(e.clearer.clear())).toEqual(CLEARING);
+    expect(e.log.filter((line) => /^(clear|apply)/.test(line))).toEqual([]);
+    plug();
+    expect(runFiles(e)["sp-gone0003"]).toEqual(["run-gone.jsonl"]);
+  });
+
+  it("with no tomb to write: refused clear-failed, retryable, having changed nothing", async () => {
+    const { e, unplug, plug } = unpluggable({ listed: [], sparkMarks: false });
+    const filesBefore = e.files();
+    const tried = e.record.wouldPublish;
+    let tries = 0;
+    e.record.wouldPublish = (...asked) => {
+      if (++tries === 2) unplug();
+      return tried(...asked);
+    };
+    expect(await refusedWith(e.clearer.clear())).toEqual({
+      kind: "UNAVAILABLE",
+      retryable: true,
+      details: { service: "index", state: "clear-failed" },
+    });
+    expect(e.log.filter((line) => /^(clear|apply)/.test(line))).toEqual([]);
+    plug();
+    expect(e.files()).toEqual(filesBefore);
+    untouched(e);
+  });
+
+  it("after it published: answered clearing, what it moved aside kept until the next ready removes it", async () => {
+    const { e, unplug, plug } = unpluggable();
+    const apply = e.record.apply;
+    e.record.apply = async () => {
+      const outcome = await apply();
+      unplug();
+      return outcome;
+    };
+    expect(await refusedWith(e.clearer.clear())).toEqual(CLEARING);
+    plug();
+    e.record.apply = apply;
+    expect(e.asides()).toHaveLength(4);
+    expect(await e.bulks.finishInterrupted()).toEqual([]);
+    expect(e.asides()).toEqual([]);
   });
 });
 

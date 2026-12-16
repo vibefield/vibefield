@@ -20,6 +20,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { bootstrap, type FielddDaemon } from "../src/index";
 import { RecordSigner } from "../src/signed-record";
+import { profileHomes } from "../src/store-homes";
 import { MockMgmtServer } from "../src/testing/mock-mgmt";
 import { SparkStore } from "../src/tool-plane/sparks";
 import { productDoorPath, TEST_LOGIN, writeLinkFixture } from "./link-fixture";
@@ -82,7 +83,7 @@ function seeded(): string {
   mkdirSync(join(dataDir, "native", "run"), { recursive: true });
   writeFileSync(join(dataDir, "native", "pairing"), "ab".repeat(32));
   new SparkStore({
-    dir: join(dataDir, ...LAYOUT.SPARKS_DIR),
+    home: profileHomes(dataDir).sparks,
     keyPath: join(dataDir, ...LAYOUT.SPARKS_KEY_FILE),
   }).write({
     format: 1,

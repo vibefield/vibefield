@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { open, readdir } from "node:fs/promises";
+import { open, readdir, stat } from "node:fs/promises";
 import type { IncomingMessage } from "node:http";
 import { join } from "node:path";
 import {
@@ -12,6 +12,7 @@ import {
 } from "@vibefield/contracts";
 import { type WebSocket, WebSocketServer } from "ws";
 import {
+  firstLineOf,
   isKeptRunId,
   isKeptSparkId,
   type LineVerifier,
@@ -35,7 +36,10 @@ import { type PartialToHost, type TicketRegistration, TRANSCRIPT_PATH } from "..
 // - item 172's rule: a read the disk does not answer is tried RECORD_STORES.READ_TRIES times; past the last, an open
 //   is never answered as nothing — the socket closes before `caught-up`, said in the log, and the window's next ticket
 //   hears fieldd's own refusal (`records-unreadable`) while the disk still does not answer. A tail's read that fails
-//   stops where it is, and the next nudge reads on from there.
+//   stops where it is, and the next nudge reads on from there;
+// - 2026-12-16: the sparks' folder may be on a drive that is unplugged, and what went with it reads like what was never
+//   there. So "nothing there" is an answer only while the folder this worker began with still stands; else it is a disk
+//   that does not answer.
 // Read-only: the listener never writes, renames or sets aside (fieldd's store does).
 
 /** The worker's own bounds. */
@@ -72,7 +76,8 @@ export class HostFailure extends Error {
   }
 }
 
-/** A read the disk did not answer, past RECORD_STORES.READ_TRIES tries (`code`: its last errno). */
+/** A read the disk did not answer, past RECORD_STORES.READ_TRIES tries (`code`: its last errno, or `home-gone` when the
+ * sparks' folder went with its drive). */
 class DiskUnanswered extends Error {
   constructor(readonly code: string) {
     super(`the disk did not answer (${code})`);
@@ -140,7 +145,7 @@ interface Reader {
 }
 
 export interface TranscriptListenerOptions {
-  /** LAYOUT.SPARK_FILES_DIR, absolute */
+  /** the folder the sparks' folders are in (store-homes.ts's `SparksHome.files`), there before the worker starts */
   readonly dir: string;
   readonly verify: LineVerifier;
   /** the Origins a window may send; a socket with no Origin is a client of this machine's own */
@@ -161,6 +166,8 @@ export class TranscriptListener {
   /** HR-V5b (vct-8, S18) — each run's newest streamed frame, by `<spark>/<run>`, for a late opener: never one whose
    * message's final text was sent (a late opener would draw it beside its landed row), forgotten at `partial-clear` */
   readonly #previews = new Map<string, SparkTranscriptPartial>();
+  /** the sparks' folder as this worker first found it: its device and inode */
+  #folder: string | undefined;
   #stopped = false;
 
   private constructor(server: WebSocketServer, opts: TranscriptListenerOptions) {
@@ -180,6 +187,8 @@ export class TranscriptListener {
     });
     const listener = new TranscriptListener(server, opts);
     await once(server, "listening");
+    // a folder that is not there yet is said at the first open that needs it
+    await listener.#standing().catch(() => undefined);
     return listener;
   }
 
@@ -436,10 +445,26 @@ export class TranscriptListener {
     for (const run of since) if (!reader.runs.has(run)) void this.#announce(reader, run);
   }
 
+  /** Throws DiskUnanswered unless the sparks' folder is there, and is the one this worker began with. */
+  async #standing(): Promise<void> {
+    const found = await tried(() => stat(this.#opts.dir, { bigint: true }));
+    const folder = found?.isDirectory() ? `${found.dev}:${found.ino}` : undefined;
+    if (folder === undefined || folder !== (this.#folder ?? folder))
+      throw new DiskUnanswered("home-gone");
+    this.#folder = folder;
+  }
+
+  /** `tried`, whose "nothing there" is believed only while the sparks' folder stands. */
+  async #tried<T>(read: () => Promise<T>): Promise<T | undefined> {
+    const answer = await tried(read);
+    if (answer === undefined) await this.#standing();
+    return answer;
+  }
+
   /** The runs a spark's folder holds, by their files' names; none for a folder that is not there. A folder the disk
-   * does not answer throws DiskUnanswered. */
+   * does not answer, or one that went away with its drive, throws DiskUnanswered. */
   async #runsIn(folder: string): Promise<string[]> {
-    return ((await tried(() => readdir(folder))) ?? []).flatMap((name) => {
+    return ((await this.#tried(() => readdir(folder))) ?? []).flatMap((name) => {
       const run = runOfFile(name);
       return run === undefined ? [] : [run];
     });
@@ -448,7 +473,7 @@ export class TranscriptListener {
   /** A cursor at the end of a run's file as it stands, its last whole line's: what is written after is served. */
   async #endOf(spark: string, run: string): Promise<RunCursor> {
     const path = join(this.#opts.dir, spark, `${run}${RUN_FILE_SUFFIX}`);
-    const end = await tried(async () => {
+    const end = await this.#tried(async () => {
       const file = await open(path, "r");
       try {
         const { size } = await file.stat();
@@ -486,7 +511,7 @@ export class TranscriptListener {
 
   async #serveFrom(reader: Reader, run: string, cursor: RunCursor): Promise<number> {
     let dropped = 0;
-    const file = await tried(() =>
+    const file = await this.#tried(() =>
       open(join(this.#opts.dir, reader.spark, `${run}${RUN_FILE_SUFFIX}`), "r"),
     );
     // not there (set aside since it was listed): nothing to serve
@@ -551,8 +576,8 @@ export class TranscriptListener {
         try {
           const buffer = Buffer.alloc(64 * 1024);
           const { bytesRead } = await file.read(buffer, 0, buffer.length, 0);
-          const firstLine = buffer.subarray(0, bytesRead).toString("utf8").split("\n")[0] ?? "";
-          const [first] = readLines(`${firstLine}\n`, reader.spark, run, this.#opts.verify).lines;
+          const text = buffer.subarray(0, bytesRead).toString("utf8");
+          const first = firstLineOf(text, reader.spark, run, this.#opts.verify);
           return first === undefined
             ? undefined
             : {

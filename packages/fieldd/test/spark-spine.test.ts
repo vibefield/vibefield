@@ -28,11 +28,13 @@ import {
   SparkTranscripts,
   type TranscriptBody,
 } from "../src/spark-transcripts";
+import { profileHomes } from "../src/store-homes";
 import { MockMgmtServer } from "../src/testing/mock-mgmt";
 import { SparkStore } from "../src/tool-plane/sparks";
 import type { TranscriptHostLaunch } from "../src/transcripts/launch";
 import { TEST_LOGIN, writeLinkFixture } from "./link-fixture";
 import { nativeEndpoint } from "./native-harness";
+import { sparksHomeIn } from "./sparks-home";
 import { transcriptHostLaunch } from "./transcript-host-bundle";
 import { helloAs, until, WsRpc } from "./ws-rpc";
 
@@ -69,7 +71,10 @@ function world() {
   const root = mkdtempSync(join(tmpdir(), "vf-spine-"));
   roots.push(root);
   const dir = join(root, "spark-files");
-  const transcripts = new SparkTranscripts({ dir, keyPath: join(root, "spark-files.key") });
+  const transcripts = new SparkTranscripts({
+    home: sparksHomeIn(root),
+    keyPath: join(root, "spark-files.key"),
+  });
   const recorder = new SparkTranscriptRecorder(transcripts);
   const catalog: SpineCatalogRow[] = [];
   const store: { rows: StoreSessionRow[] | null; reads: number } = { rows: null, reads: 0 };
@@ -872,7 +877,7 @@ describe("the spine, wired into fieldd (HR-V2, vfs-6)", () => {
       updatedAt: T0,
     };
     new SparkStore({
-      dir: join(dataDir, ...LAYOUT.SPARKS_DIR),
+      home: profileHomes(dataDir).sparks,
       keyPath: join(dataDir, ...LAYOUT.SPARKS_KEY_FILE),
     }).write(spark);
     new SessionRecordStore({
@@ -894,7 +899,7 @@ describe("the spine, wired into fieldd (HR-V2, vfs-6)", () => {
       exited: { at: T0, exitCode: 0, signal: null, reason: "completed" },
     });
     const transcripts = new SparkTranscripts({
-      dir: join(dataDir, ...LAYOUT.SPARK_FILES_DIR),
+      home: profileHomes(dataDir).sparks,
       keyPath: join(dataDir, ...LAYOUT.SPARK_FILES_KEY_FILE),
     });
     transcripts.append(VELA, RUN, {

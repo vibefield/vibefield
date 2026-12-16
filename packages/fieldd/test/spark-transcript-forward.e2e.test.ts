@@ -25,6 +25,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { bootstrap, type FielddDaemon } from "../src/index";
 import { SparkTranscripts } from "../src/spark-transcripts";
+import { profileHomes } from "../src/store-homes";
 import { MockMgmtServer } from "../src/testing/mock-mgmt";
 import { SparkStore } from "../src/tool-plane/sparks";
 import type { TranscriptHostLaunch } from "../src/transcripts/launch";
@@ -83,11 +84,11 @@ function keepVela(dataDir: string): void {
     updatedAt: "2026-11-04T12:00:00.000Z",
   };
   new SparkStore({
-    dir: join(dataDir, ...LAYOUT.SPARKS_DIR),
+    home: profileHomes(dataDir).sparks,
     keyPath: join(dataDir, ...LAYOUT.SPARKS_KEY_FILE),
   }).write(spark);
   const store = new SparkTranscripts({
-    dir: join(dataDir, ...LAYOUT.SPARK_FILES_DIR),
+    home: profileHomes(dataDir).sparks,
     keyPath: join(dataDir, ...LAYOUT.SPARK_FILES_KEY_FILE),
   });
   store.append(VELA, RUN, { kind: "run", runtimeRunId: RUN, fresh: true });

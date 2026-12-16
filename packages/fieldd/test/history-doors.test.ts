@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -40,6 +40,8 @@ import type {
 } from "../src/history-ports";
 import { placeOf } from "../src/index-sets";
 import { RpcCallError } from "../src/native-link";
+import { SparkTranscripts } from "../src/spark-transcripts";
+import { profileHomes } from "../src/store-homes";
 import { SparkStore } from "../src/tool-plane/sparks";
 import { recordEnv, testRecord } from "./index-record-fixture";
 
@@ -632,11 +634,15 @@ const refusalOf = (work: Promise<unknown>) =>
  * stubs that say what they were asked, and a runtime of live runs (each one a spark's, by `sparkOf`). */
 function wiringParts(root: string) {
   const homes = join(root, "sparks");
-  const filesDir = join(root, "fieldd", "spark-files");
+  const sparksHome = profileHomes(root).sparks;
   mkdirSync(homes, { recursive: true });
-  const sparkStore = new SparkStore({
-    dir: join(root, "fieldd", "sparks"),
-    keyPath: join(root, "sparks.key"),
+  const sparkStore = new SparkStore({ home: sparksHome, keyPath: join(root, "sparks.key") });
+  /** when each line is written */
+  const clock = { at: SPARKS_BEFORE };
+  const sparkTranscripts = new SparkTranscripts({
+    home: sparksHome,
+    keyPath: join(root, "spark-files.key"),
+    now: () => new Date(clock.at),
   });
   const calls: string[] = [];
   const live = new Set<string>();
@@ -672,7 +678,8 @@ function wiringParts(root: string) {
       settled: () => runtime.settled,
     },
     sparkStore,
-    sparkFilesDir: filesDir,
+    sparksHome,
+    sparkTranscripts,
     sparkService: {
       homes,
       requireSupport: () => {},
@@ -696,7 +703,7 @@ function wiringParts(root: string) {
     stopWithinMs: 200,
     ...over,
   });
-  return { homes, filesDir, sparkStore, calls, live, ended, runtime, options };
+  return { homes, sparksHome, sparkTranscripts, sparkStore, calls, live, ended, runtime, options };
 }
 
 /** A user root with one spark, Vela, holding its session `run-vela` and one run's lines from before the clear; the
@@ -722,10 +729,15 @@ function sparksWorld() {
   mkdirSync(vela.folder, { recursive: true });
   parts.sparkStore.write(vela);
   parts.runtime.sparkOf.set("run-vela", vela.id);
-  const runFile = join(parts.filesDir, vela.id, "run-vela.jsonl");
-  mkdirSync(join(parts.filesDir, vela.id), { recursive: true });
-  writeFileSync(runFile, '{"seq":1,"run":"run-vela"}\n');
-  utimesSync(runFile, new Date(SPARKS_BEFORE), new Date(SPARKS_BEFORE));
+  const runFile = join(parts.sparksHome.files, vela.id, "run-vela.jsonl");
+  /** Vela's run, as fieldd wrote its first line before the clear */
+  const spoke = () =>
+    parts.sparkTranscripts.append(vela.id, "run-vela", {
+      kind: "run",
+      runtimeRunId: "run-vela",
+      fresh: true,
+    });
+  spoke();
 
   const log: string[] = [];
   const faults = { clearFails: false };
@@ -840,7 +852,7 @@ function sparksWorld() {
   /** a fieldd: the wiring over this root's record, marks and sparks (a fieldd started again is another one) */
   const wire = (over: Partial<HistoryWiringOptions> = {}) =>
     wireHistory(parts.options({ record, apply, client, marks: marksPort, ...over }));
-  return { ...parts, vela, runFile, log, faults, tombs, wire };
+  return { ...parts, vela, runFile, spoke, log, faults, tombs, wire };
 }
 
 /** A Sparks clear a fieldd left committed and unfinished: its tombs written, the record not cleared, and Vela's record
@@ -852,8 +864,7 @@ async function leftUnfinished(w: ReturnType<typeof sparksWorld>): Promise<void> 
     w.vela.id as never,
   ) as SparkRecord;
   w.sparkStore.write({ ...unsaid, session: { runtimeRunId: "run-vela" } });
-  writeFileSync(w.runFile, '{"seq":1,"run":"run-vela"}\n');
-  utimesSync(w.runFile, new Date(SPARKS_BEFORE), new Date(SPARKS_BEFORE));
+  w.spoke();
   w.faults.clearFails = false;
   w.log.length = 0;
 }

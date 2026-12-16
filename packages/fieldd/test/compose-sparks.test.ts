@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +18,7 @@ import {
 } from "@vibefield/contracts";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { AgentBriefings } from "../src/agent-briefing";
+import { profileHomes } from "../src/store-homes";
 import { type SparkLaunch, SparkService, SparkStore, sparkSlug } from "../src/tool-plane/sparks";
 import { SCRIPTED_CATALOG } from "./agent-catalog-fixture";
 import { expectPrivatePath, exposeFile, privateTempDir, restrictDirectory } from "./native-fs";
@@ -29,7 +38,7 @@ const tmp = () => {
 };
 const store = (root = tmp()) =>
   new SparkStore({
-    dir: join(root, "fieldd", "sparks"),
+    home: profileHomes(root).sparks,
     keyPath: join(root, "fieldd", "sparks.key"),
   });
 
@@ -81,6 +90,15 @@ describe("the spark store: signed, and set aside when it does not verify (CP-1c;
     exposeFile(path);
     expect(records.get("sp-0a1b2c3d4e5f6a7b")).toBeUndefined();
     expect(records.list()).toEqual([]);
+  });
+
+  it("sets aside a record signed for another spark: one copied to its name", () => {
+    const records = store();
+    records.write(spark());
+    const copied = records.path("sp-ffffffffffffffff");
+    copyFileSync(records.path("sp-0a1b2c3d4e5f6a7b"), copied);
+    expect(records.list().map(({ id }) => id)).toEqual(["sp-0a1b2c3d4e5f6a7b"]);
+    expect(existsSync(copied)).toBe(false);
   });
 
   it("sets aside a key other users can read and makes another, so what it signed reads as forged (one signer, SessionRecordStore's rule)", () => {

@@ -81,9 +81,9 @@ export class TranscriptHostRefusal extends Error {
 
 export interface TranscriptHostSupervisorOptions {
   launch: TranscriptHostLaunchSpec;
-  /** LAYOUT.SPARK_FILES_DIR, absolute */
+  /** the folder the sparks' folders are in (store-homes.ts's `SparksHome.files`) */
   dir: string;
-  /** the folder's key, read at each generation's start (the store's signer: made once) */
+  /** the folder's key, read at each generation's start (the store's signer: made once), the folder there with it */
   key(): Buffer;
   /** the Origins a window may send (fieldd's own `allowedOrigins`) */
   allowedOrigins: readonly string[];

@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentBriefings, sparkFactsRefusal, sparkHatchRefusal } from "../src/agent-briefing";
 import { SparkStore } from "../src/tool-plane/sparks";
 import { catalogWith, SCRIPTED_CATALOG, SCRIPTED_ROW } from "./agent-catalog-fixture";
+import { sparksHomeIn } from "./sparks-home";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -54,7 +55,7 @@ function harness(
     createdAt: "2026-10-29T12:00:00.000Z",
     updatedAt: "2026-10-29T12:00:00.000Z",
   };
-  const store = new SparkStore({ dir: join(root, "records"), keyPath: join(root, "key") });
+  const store = new SparkStore({ home: sparksHomeIn(root), keyPath: join(root, "key") });
   store.write(spark);
   const brief = join(root, "CLAUDE.md");
   writeFileSync(brief, "The first brief.");

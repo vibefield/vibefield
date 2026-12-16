@@ -13,6 +13,7 @@ import type { LogFields, Logger } from "@vibefield/logging";
 import { afterEach, describe, expect, it } from "vitest";
 import { type CrewRow, type CrewsStore, crewActText, SparkCrews } from "../src/tool-plane/crews";
 import { SparkKeptStore } from "../src/tool-plane/spark-kept";
+import { sparksHomeIn } from "./sparks-home";
 
 // SP-1e2 (step0-sp1e2.md §4.1–§4.3) — a spark's crews: one per stretch of its own run's work (SPE-Q3 = RU-6), closed
 // at the run's first idle seen while none of its talk calls is in flight (SPE-Q29 (a)), kept in the spark's kept
@@ -46,7 +47,7 @@ function harness(storeOver?: (store: SparkKeptStore) => CrewsStore) {
   const root = mkdtempSync(join(tmpdir(), "vf-spark-crews-"));
   dirs.push(root);
   const kept = new SparkKeptStore({
-    dir: join(root, "spark-files"),
+    home: sparksHomeIn(root),
     keyPath: join(root, "spark-files.key"),
   });
   const store = storeOver?.(kept) ?? kept;
@@ -77,7 +78,7 @@ function harness(storeOver?: (store: SparkKeptStore) => CrewsStore) {
   /** the crews the disk keeps for a spark now, read by a fresh store */
   const disk = (spark: string): SparkCrew[] =>
     new SparkKeptStore({
-      dir: join(root, "spark-files"),
+      home: sparksHomeIn(root),
       keyPath: join(root, "spark-files.key"),
     }).get(spark)?.crews ?? [];
   return { root, kept, crews, open, events, changes, disk, acts };
@@ -217,8 +218,21 @@ describe("the kept record keeps each crew (SPE-Q6′ (b), SPE-Q14 (a))", () => {
 
   it("K5 · the record keeps the newest SPARK_CREWS_KEPT crews: an older crew leaves", () => {
     const h = harness();
-    const ids: string[] = [];
-    for (let i = 0; i <= SPARK_CREWS_KEPT; i++) {
+    // all but the last two kept in one write: each start is a write of its own, flushed to the disk (2026-12-16)
+    const ids: string[] = Array.from(
+      { length: SPARK_CREWS_KEPT - 1 },
+      (_, i) => `cr-kept${String(i).padStart(4, "0")}`,
+    );
+    h.kept.update(VELA, (record) => ({
+      ...record,
+      crews: ids.map((id) => ({
+        id: id as CrewId,
+        sparkRun: "run-vela",
+        at: "2026-11-05T02:00:00.000Z",
+        members: [],
+      })),
+    }));
+    for (let i = 0; i < 2; i++) {
       const crew = h.crews.join(VELA, "run-vela");
       ids.push(crew);
       h.crews.started(VELA, of(crew), claude(`run-${i}`));

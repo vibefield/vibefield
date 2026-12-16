@@ -34,6 +34,7 @@ import {
   SparkId,
 } from "@vibefield/contracts";
 import { afterEach, describe, expect, it } from "vitest";
+import { profileHomes } from "../src/store-homes";
 import { SparkKeptStore } from "../src/tool-plane/spark-kept";
 import { SparkStore } from "../src/tool-plane/sparks";
 import {
@@ -203,12 +204,12 @@ describe.skipIf(!ROAD_RUNS)("History's road, clearing — the real rosettad (prf
     const keptPath = join(world.dataDir, ...LAYOUT.SPARK_FILES_DIR, SPARK, SPARK_KEPT_FILE);
     if (!existsSync(keptPath))
       new SparkKeptStore({
-        dir: join(world.dataDir, ...LAYOUT.SPARK_FILES_DIR),
+        home: profileHomes(world.dataDir).sparks,
         keyPath: join(world.dataDir, ...LAYOUT.SPARK_FILES_KEY_FILE),
       }).update(SparkId.parse(SPARK), (kept) => kept);
     const keptBytes = readFileSync(keptPath);
     const records = new SparkStore({
-      dir: join(world.dataDir, ...LAYOUT.SPARKS_DIR),
+      home: profileHomes(world.dataDir).sparks,
       keyPath: join(world.dataDir, ...LAYOUT.SPARKS_KEY_FILE),
     });
     const recordBefore = records.get(SparkId.parse(SPARK));

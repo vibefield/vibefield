@@ -114,6 +114,7 @@ import type { SecretStore } from "../src/plugin-settings";
 import { FORWARDER_MISSING_REASON } from "../src/roles";
 import type { RunEntered } from "../src/run-entry";
 import { RecordSigner, UNREADABLE_WORDS } from "../src/signed-record";
+import { profileHomes } from "../src/store-homes";
 import { MockMgmtServer } from "../src/testing/mock-mgmt";
 import { SparkStore } from "../src/tool-plane/sparks";
 import { RootsRegistry } from "../src/workspace/roots";
@@ -243,7 +244,7 @@ function keepLegacySpark(box: Box, runId: string): SparkRecord {
     updatedAt: "2026-10-29T12:00:00.000Z",
   };
   const store = new SparkStore({
-    dir: join(box.dataDir, ...LAYOUT.SPARKS_DIR),
+    home: profileHomes(box.dataDir).sparks,
     keyPath: join(box.dataDir, ...LAYOUT.SPARKS_KEY_FILE),
   });
   store.write(spark);
@@ -5447,7 +5448,7 @@ describe("TU-1 — fieldd keeps whether a run has worked (the real floor)", () =
   /** The spark's own signed record, as fieldd keeps it. */
   const sparkRecord = (box: Box, id: string) =>
     new SparkStore({
-      dir: join(box.dataDir, ...LAYOUT.SPARKS_DIR),
+      home: profileHomes(box.dataDir).sparks,
       keyPath: join(box.dataDir, ...LAYOUT.SPARKS_KEY_FILE),
     }).get(id);
   const sparkSays = async (win: WsRpc, id: string) =>
@@ -8005,7 +8006,7 @@ describe("OB custody §8.1 — launch memory, and the floor is told what each te
     const win = await sealedWindow(box.daemon, HANDED, SPARK_WINDOW, "sf13");
     const agents = box.daemon.agents;
     const sparks = new SparkStore({
-      dir: join(box.dataDir, ...LAYOUT.SPARKS_DIR),
+      home: profileHomes(box.dataDir).sparks,
       keyPath: join(box.dataDir, ...LAYOUT.SPARKS_KEY_FILE),
     });
     const asleep = async (runId: string): Promise<void> => {

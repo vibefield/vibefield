@@ -23,6 +23,7 @@ export default defineConfig({
       "test/vault-homes.test.ts",
       "test/vault-boards.test.ts",
       "test/doc-storage.test.ts",
+      "test/vault-sparks.test.ts",
       "test/vault-lifecycle.test.ts",
       "test/vault-orphan.test.ts",
       "test/vault-boot-fence.test.ts",

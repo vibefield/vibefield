@@ -25,7 +25,6 @@ import { markedText, type QueuedInput } from "./agent-input-queue";
 import { RpcCallError } from "./native-link";
 import { ownLive, type RunEntered, type RunEnteredAgent } from "./run-entry";
 import {
-  ensureRecordDirectory,
   RecordSigner,
   recordExposed,
   recordsUnreadable,
@@ -35,6 +34,8 @@ import {
   UNREADABLE_WORDS,
 } from "./signed-record";
 import {
+  beganAt,
+  firstLineOf,
   isKeptRunId,
   isKeptSparkId,
   type LineVerifier,
@@ -43,13 +44,16 @@ import {
   runOfFile,
   tailOf,
 } from "./spark-transcript-lines";
+import type { SparksHome } from "./store-homes";
+import { sparkFilesHeld } from "./tool-plane/spark-kept";
 import type { PartialToHost } from "./transcripts/protocol";
 
 // TH-1 — THE SPARK'S TRANSCRIPT, KEPT (TH0-Q1 = O1, VF-PM 2026-11-04 05:01Z; DESIGN.md §8 "Chat's thread", the
 // spark's transcript; the line and the wire are contracts' `spark-transcript.ts`). VibeField keeps a spark's
 // conversation as its own record, never the vendor's file and never History's (AR-L1): one JSONL file per run,
-// `<runtimeRunId>.jsonl`, in the spark's own folder of fieldd's (item 159's, LAYOUT.SPARK_FILES_DIR/<sparkId>), 0600 in
-// 0700, beside its kept record and never in its home, which is its agent's cwd.
+// `<runtimeRunId>.jsonl`, in the spark's own folder of fieldd's (item 159's, `SparksHome.files`/<sparkId>: the storage
+// vault's, or LAYOUT.SPARK_FILES_DIR with none), 0600 in 0700, beside its kept record and never in its home, which is
+// its agent's cwd.
 // - Each line is MAC'd by the folder's one key (SPARK_FILES_KEY_FILE, the kept record's signer) over {spark, run, line},
 //   so the spark, the run and the line's place are inside it. A reader drops and counts a line that does not verify,
 //   one copied from another file, and a replayed seq (`spark-transcript-lines.ts`, which the worker shares). That holds
@@ -61,7 +65,10 @@ import type { PartialToHost } from "./transcripts/protocol";
 //   fieldd's words (UNAVAILABLE {spark-transcripts, records-unreadable}), never with an empty list; a run's file that
 //   holds a newer VibeField's line is never written to again.
 // - Appended, never rewritten: a line once written stands, and what a later line says (an outcome, a reply's last
-//   words) is read as the latest by the reader.
+//   words) is read as the latest by the reader. 2026-12-16: a piece of a line that a crash left at a file's end takes
+//   no line after it: the next one starts on a line of its own, and the piece is dropped and counted.
+// - 2026-12-16: while the drive the folders are on is gone, or a vault holds conversations and the profile has no key
+//   for them, every read is that same refusal and no line is written; nothing is made where the drive was.
 // - Kept whole, for the spark's life: it goes when the spark is deleted, which RU-19's ⋯ owns and is unbuilt.
 //
 // The recorder writes it. It listens to a spark's OWN runs only, as the agent runtime enters them (`entered`), and to
@@ -144,8 +151,8 @@ export interface TranscriptRuns {
 }
 
 export interface SparkTranscriptsOptions {
-  /** LAYOUT.SPARK_FILES_DIR, absolute: each spark's folder, item 159's */
-  readonly dir: string;
+  /** where each spark's folder is (`files`), item 159's */
+  readonly home: SparksHome;
   /** LAYOUT.SPARK_FILES_KEY_FILE, absolute: the folder's one key */
   readonly keyPath: string;
   readonly logger?: Logger | undefined;
@@ -166,6 +173,17 @@ const errnoOf = (error: unknown): string => {
   return typeof code === "string" && code !== "" ? code : "EIO";
 };
 
+/** A file's first `bytes`. */
+function readHead(path: string, bytes: number): string {
+  const fd = openSync(path, "r");
+  try {
+    const buffer = Buffer.alloc(bytes);
+    return buffer.subarray(0, readSync(fd, buffer, 0, bytes, 0)).toString("utf8");
+  } finally {
+    closeSync(fd);
+  }
+}
+
 /** Read a run's file by RecordSigner's rule, tried RECORD_STORES.READ_TRIES times while the disk does not answer: one
  * whose mode lets group or others at it is exposed; a folder, or anything else that is not a regular file, is not a
  * record; nothing there (ENOENT, or ENOTDIR: a file where its folder would be) is absent; past the last try, the
@@ -177,15 +195,7 @@ function readTried(path: string, bytes?: number): FileRead {
       const stat = statSync(path);
       if (!stat.isFile()) return { why: "unreadable" };
       if (recordExposed(path)) return { why: "exposed" };
-      if (bytes === undefined) return { text: readFileSync(path, "utf8") };
-      const fd = openSync(path, "r");
-      try {
-        const buffer = Buffer.alloc(bytes);
-        const read = readSync(fd, buffer, 0, bytes, 0);
-        return { text: buffer.subarray(0, read).toString("utf8") };
-      } finally {
-        closeSync(fd);
-      }
+      return { text: bytes === undefined ? readFileSync(path, "utf8") : readHead(path, bytes) };
     } catch (error) {
       code = errnoOf(error);
       if (code === "ENOENT" || code === "ENOTDIR") return { absent: true };
@@ -218,20 +228,28 @@ export class SparkTranscripts {
   constructor(readonly opts: SparkTranscriptsOptions) {
     this.#logger = opts.logger ?? createNoopLogger();
     this.#now = opts.now ?? (() => new Date());
-    this.#signer = new RecordSigner({ keyPath: opts.keyPath, logger: this.#logger });
+    this.#signer = new RecordSigner({
+      keyPath: opts.keyPath,
+      logger: this.#logger,
+      holds: () => sparkFilesHeld(opts.home, this.#guard),
+    });
     this.#verify = (unsigned, mac) => this.#signer.verifies(unsigned, mac);
     this.#guard = new StoreGuard({
       store: "spark-transcripts",
       format: SPARK_TRANSCRIPT_FORMAT,
       refusal: () =>
         recordsUnreadable(SPARK_TRANSCRIPT_SERVICE.SERVICE, UNREADABLE_WORDS.transcripts, true),
+      home: opts.home,
       logger: this.#logger,
     });
   }
 
   /** The folder's key, for the transcript worker that verifies each line it serves: handed on its IPC pipe, never in
-   * its environment (EL7). */
+   * its environment (EL7). The folder is made first, so that the worker can tell one that went away with its drive from
+   * one no spark has spoken in yet. */
   secret(): Buffer {
+    const { home } = this.opts;
+    home.mkdir(home.files);
     return this.#signer.secret();
   }
 
@@ -245,7 +263,7 @@ export class SparkTranscripts {
 
   /** A run's file as the store reads it: one that is not a record (open to other users, or a folder where the file
    * is) is set aside for a human, as every signed store's is (signed-record.ts), and reads as absent; one the disk will
-   * not hand over is its word. */
+   * not hand over is its word, and so is a file of a home that is gone. */
   #held(
     spark: SparkId,
     run: string,
@@ -253,7 +271,13 @@ export class SparkTranscripts {
     bytes?: number,
   ): Exclude<FileRead, { why: string }> {
     const held = readTried(path, bytes);
-    if (!("why" in held)) return held;
+    if ("text" in held || "unavailable" in held) return held;
+    try {
+      this.#guard.here();
+    } catch {
+      return { unavailable: "home-gone" };
+    }
+    if ("absent" in held) return held;
     const aside = setAsideFile(path, held.why);
     this.#next.delete(`${spark}/${run}`);
     this.#logger.warn(
@@ -266,7 +290,7 @@ export class SparkTranscripts {
 
   /** The spark's folder, where its runs' files stand. */
   folderOf(spark: SparkId): string {
-    return join(this.opts.dir, spark);
+    return join(this.opts.home.files, spark);
   }
 
   /** Write one line of `run` of `spark`, signed, its seq the next: the line written, or undefined when it is not
@@ -310,6 +334,8 @@ export class SparkTranscripts {
     // a newer VibeField's run is kept for it, never written to (said once, by the guard)
     if (!this.#guard.keeps(key)) return undefined;
     let seq = this.#next.get(key);
+    // what a write that did not finish left at the file's end is no part of the next line
+    let fresh = "";
     if (seq === undefined) {
       const held = this.#held(spark, run, path);
       if ("unavailable" in held) {
@@ -329,6 +355,7 @@ export class SparkTranscripts {
         const tail = tailOf(held.text, spark, run, this.#verify);
         if (this.#guard.newer(key, path, { format: tail.format })) return undefined;
         seq = tail.seq + 1;
+        if (held.text !== "" && !held.text.endsWith("\n")) fresh = "\n";
       }
     }
     const { at, ...fields } = body as TranscriptBody & { readonly at?: string };
@@ -349,11 +376,13 @@ export class SparkTranscripts {
       );
       return undefined;
     }
-    ensureRecordDirectory(this.opts.dir);
+    const { home } = this.opts;
     const folder = this.folderOf(spark);
-    ensureRecordDirectory(folder);
+    home.mkdir(home.files);
+    home.mkdir(folder);
     chmodSync(folder, 0o700);
-    appendFileSync(path, `${JSON.stringify(line)}\n`, { mode: 0o600 });
+    appendFileSync(path, `${fresh}${JSON.stringify(line)}\n`, { mode: 0o600 });
+    home.check();
     this.#next.set(key, seq + 1);
     for (const listener of this.#listeners) listener(spark, run, known);
     return known;
@@ -373,9 +402,29 @@ export class SparkTranscripts {
     }
   }
 
-  /** The spark's runs, oldest first by their first line, the newest SPARK_TRANSCRIPT.RUNS_MAX. A file whose first
-   * line does not verify is passed over; one whose first line is not its run line (lost, or set aside and begun again)
-   * is listed as a continuation. A spark with no folder has none. A folder, a run's file or the key the disk does not
+  /** When the conversation a file in `spark`'s folder holds began, by its first line that verifies as `run`'s: what a
+   * clear that is finished later goes by (2026-12-16), since a file's own times do not survive a vault that moved or
+   * came back from a backup. `name` is the run's file, or one this store set aside. Undefined when no line verifies;
+   * throws the store's refusal when the disk, or the key, does not answer. */
+  beganAt(spark: SparkId, run: string, name: string): string | undefined {
+    const path = join(this.folderOf(spark), name);
+    let code = "EIO";
+    for (let attempt = 0; attempt < RECORD_STORES.READ_TRIES; attempt += 1) {
+      try {
+        return (
+          beganAt(readHead(path, FIRST_LINE_BYTES), spark, run, this.#verify) ??
+          beganAt(readFileSync(path, "utf8"), spark, run, this.#verify)
+        );
+      } catch (error) {
+        code = errnoOf(error);
+      }
+    }
+    return this.#guard.unavailable(path, code);
+  }
+
+  /** The spark's runs, oldest first by their first line that verifies, the newest SPARK_TRANSCRIPT.RUNS_MAX. A file
+   * with none is passed over; one whose first line is not its run line (lost, or set aside and begun again) is listed
+   * as a continuation. A spark with no folder has none. A folder, a run's file or the key the disk does not
    * hand over throws the store's refusal (UNAVAILABLE {spark-transcripts, records-unreadable}, in fieldd's words), said
    * in the log: never an empty list. */
   runs(spark: SparkId): TranscriptRuns {
@@ -400,8 +449,7 @@ export class SparkTranscripts {
       const head = this.#held(spark, run, path, FIRST_LINE_BYTES);
       if ("absent" in head) continue;
       if ("unavailable" in head) this.#guard.unavailable(path, head.unavailable);
-      const firstLine = head.text.split("\n")[0] ?? "";
-      const [first] = readLines(`${firstLine}\n`, spark, run, this.#verify).lines;
+      const first = firstLineOf(head.text, spark, run, this.#verify);
       if (first === undefined) continue;
       runs.push({
         runtimeRunId: run,

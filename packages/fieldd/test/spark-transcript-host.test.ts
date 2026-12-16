@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SparkTranscriptServerFrame } from "@vibefield/contracts";
@@ -15,6 +15,7 @@ import {
   TRANSCRIPT_HOST_ROLE_ARG,
 } from "../src/transcripts/launch";
 import { privateTempDir, restrictFileRead } from "./native-fs";
+import { sparksHomeIn } from "./sparks-home";
 
 // TH-1 (TH0-Q5 (b); step0-th §4.4, §8 "the ticket") — the transcript worker's listener, in this process: one loopback
 // socket a window opens with its ticket, then the spark's runs it names, verified line by line under the folder's
@@ -38,7 +39,7 @@ async function world(opts: { allowedOrigins?: string[] } = {}) {
   const dir = join(root, "spark-files");
   let clock = Date.parse(AT);
   const store = new SparkTranscripts({
-    dir,
+    home: sparksHomeIn(root),
     keyPath: join(root, "spark-files.key"),
     now: () => {
       clock += 1000;
@@ -51,12 +52,14 @@ async function world(opts: { allowedOrigins?: string[] } = {}) {
   store.append(VELA, RUN, { kind: "turn", edge: "end" });
   store.append(KIWI, "run-kiwi-1", { kind: "run", runtimeRunId: "run-kiwi-1", fresh: true });
   const time = { now: Date.parse(AT) };
+  const logs: { event: string; fields: Record<string, unknown> | undefined }[] = [];
   const listener = await TranscriptListener.start({
     dir,
     verify: keyVerifier(store.secret()),
     allowedOrigins: opts.allowedOrigins ?? ["file://"],
     generation: 3,
     now: () => time.now,
+    onLog: (event, _message, fields) => logs.push({ event, fields }),
   });
   cleanup.push(() => listener.close());
   let tickets = 0;
@@ -67,8 +70,9 @@ async function world(opts: { allowedOrigins?: string[] } = {}) {
     return value;
   };
   const file = (spark: string, run: string) => join(dir, spark, `${run}.jsonl`);
-  return { root, dir, store, listener, ticket, time, file, tickets: () => tickets };
+  return { root, dir, store, listener, ticket, time, file, logs, tickets: () => tickets };
 }
+type World = Awaited<ReturnType<typeof world>>;
 
 /** How long a row waits for a frame or a close before it says none came. */
 const WAIT_MS = 2_000;
@@ -412,6 +416,31 @@ describe("the transcript worker's listener (TH-1)", () => {
       expect(window.frames.map((frame) => frame.type)).toEqual(["ready"]);
     } finally {
       restore();
+    }
+  });
+
+  // 2026-12-16: the sparks' folder may be on a drive that is unplugged, which lists like an empty one
+  it("never answers an open with the drive gone, or another in its place, as an empty conversation or a run it does not know", async () => {
+    for (const [what, unplug] of [
+      ["gone", (w: World) => renameSync(w.dir, `${w.dir}.unplugged`)],
+      [
+        "another in its place",
+        (w: World) => {
+          renameSync(w.dir, `${w.dir}.unplugged`);
+          mkdirSync(w.dir);
+        },
+      ],
+    ] as const) {
+      const w = await world();
+      unplug(w);
+      const window = await dial(w.listener.port);
+      window.open(w.ticket(), [{ run: RUN }]);
+      expect(await window.closedWithin(), what).toBe(1011);
+      expect(window.frames, what).toEqual([]);
+      expect(
+        w.logs.map(({ fields }) => fields?.["code"]),
+        what,
+      ).toEqual(["home-gone"]);
     }
   });
 });

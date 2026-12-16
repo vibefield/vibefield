@@ -18,6 +18,7 @@ import type { HostOps, TicketRegistration } from "../src/transcripts/protocol";
 import { TranscriptHostRefusal, TranscriptHostUnavailable } from "../src/transcripts/supervisor";
 import { SparkTranscriptTickets } from "../src/transcripts/tickets";
 import { privateTempDir, restrictDirectory } from "./native-fs";
+import { sparksHomeIn } from "./sparks-home";
 
 // TH-1 (TH-Q30 (a′); VF-PM's X2; step0-th §8 "the ticket") — `compose.sparks.transcript.openTicket`, fieldd's half:
 // a renderer window of this desktop alone is served a fresh single-use credential on the transcript worker's loopback
@@ -126,7 +127,7 @@ function world(opts: { refuse?: Error; serves?: ServeState[] } = {}) {
   /** when each line is written, in order; then now */
   const times: string[] = [];
   const store = new SparkTranscripts({
-    dir: join(root, "spark-files"),
+    home: sparksHomeIn(root),
     keyPath: join(root, "spark-files.key"),
     now: () => new Date(times.shift() ?? "2026-11-05T04:00:00.000Z"),
   });

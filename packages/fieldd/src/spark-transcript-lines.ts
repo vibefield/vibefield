@@ -108,6 +108,56 @@ export function readLines(
   return { lines, dropped, seen, rest };
 }
 
+/** The lines of `text` that verify, one at a time and of any kind and format, as their head and as they stand: a reader
+ * that wants the first reads no further. What does not parse, or does not verify, is passed over. */
+function* verifiedLines(
+  text: string,
+  spark: string,
+  run: string,
+  verify: LineVerifier,
+): Generator<{ readonly head: SparkTranscriptLine; readonly parsed: unknown }> {
+  for (const piece of text.split("\n")) {
+    if (piece.trim() === "") continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(piece);
+    } catch {
+      continue;
+    }
+    const head = SparkTranscriptLine.safeParse(parsed);
+    if (
+      head.success &&
+      verify(macInput(spark, run, parsed as Record<string, unknown>), head.data.mac)
+    )
+      yield { head: head.data, parsed };
+  }
+}
+
+/** The first line of `text` that verifies, when this build knows its kind: what a run is listed by. A piece a crash
+ * left before it is no line. */
+export function firstLineOf(
+  text: string,
+  spark: string,
+  run: string,
+  verify: LineVerifier,
+): SparkTranscriptKnownLine | undefined {
+  for (const { parsed } of verifiedLines(text, spark, run, verify))
+    return sparkTranscriptLineOf(parsed);
+  return undefined;
+}
+
+/** When the conversation in `text` began: its first line's signed `at`, whatever the line's kind and format; undefined
+ * when none verifies. */
+export function beganAt(
+  text: string,
+  spark: string,
+  run: string,
+  verify: LineVerifier,
+): string | undefined {
+  for (const { head } of verifiedLines(text, spark, run, verify)) return head.at;
+  return undefined;
+}
+
 /** The writer's own read of a run's file: the highest seq that verifies, so the next line is that plus one, and the
  * highest format among the lines that verify (item 172's rule: a file a newer VibeField wrote in is never written to
  * by this one; `SPARK_TRANSCRIPT_FORMAT` is this build's). */
@@ -119,17 +169,9 @@ export function tailOf(
 ): { readonly seq: number; readonly format: number } {
   let seq = 0;
   let format = 0;
-  for (const piece of text.split("\n")) {
-    if (piece.trim() === "") continue;
-    try {
-      const parsed = JSON.parse(piece) as Record<string, unknown>;
-      const head = SparkTranscriptLine.safeParse(parsed);
-      if (!head.success || !verify(macInput(spark, run, parsed), head.data.mac)) continue;
-      seq = Math.max(seq, head.data.seq);
-      format = Math.max(format, head.data.v);
-    } catch {
-      // a line that does not parse holds no seq
-    }
+  for (const { head } of verifiedLines(text, spark, run, verify)) {
+    seq = Math.max(seq, head.seq);
+    format = Math.max(format, head.v);
   }
   return { seq, format };
 }

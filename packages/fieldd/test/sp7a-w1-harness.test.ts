@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { LAYOUT, SPARK_TRANSCRIPT, SparkTranscriptOpenTicketResult } from "@vibefield/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { SparkTranscripts } from "../src/spark-transcripts";
+import { profileHomes } from "../src/store-homes";
 import { TranscriptHostSupervisor } from "../src/transcripts/supervisor";
 import { transcriptHostLaunch } from "./transcript-host-bundle";
 
@@ -52,7 +53,7 @@ describe.skipIf(DIR === undefined)("SP-7a W1 — the real worker, for the phone'
       mkdirSync(dir, { recursive: true });
       const root = join(dir, "field");
       const store = new SparkTranscripts({
-        dir: join(root, ...LAYOUT.SPARK_FILES_DIR),
+        home: profileHomes(root).sparks,
         keyPath: join(root, ...LAYOUT.SPARK_FILES_KEY_FILE),
       });
       store.append(SPARK, RUN, { kind: "run", runtimeRunId: RUN, fresh: true });

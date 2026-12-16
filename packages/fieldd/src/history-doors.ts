@@ -22,6 +22,8 @@ import type { IndexRecord } from "./index-record";
 import { placeOf } from "./index-sets";
 import { RpcCallError } from "./native-link";
 import { SparkHistoryClear } from "./spark-history-clear";
+import type { SparkTranscripts } from "./spark-transcripts";
+import type { SparksHome } from "./store-homes";
 import { SparkService, type SparkServiceOptions, type SparkStore } from "./tool-plane/sparks";
 
 // HR-V4 (vh-6, 2026-11-28; S16, S15.7): HISTORY'S DOORS, WIRED. What the daemon's four new doors (`index.bulks`,
@@ -261,8 +263,10 @@ export interface HistoryWiringOptions {
   readonly runtime: Pick<LiveRunsOptions, "rows" | "isLive" | "endRun" | "settled">;
   /** the sparks' signed records */
   readonly sparkStore: SparkStore;
-  /** LAYOUT.SPARK_FILES_DIR under the user root, absolute */
-  readonly sparkFilesDir: string;
+  /** where the sparks' folders of fieldd's are (store-homes.ts) */
+  readonly sparksHome: SparksHome;
+  /** the sparks' conversations: when each began */
+  readonly sparkTranscripts: Pick<SparkTranscripts, "beganAt">;
   /** the sparks' service's own options; its store, its clock, its log and History's two guards are the wiring's */
   readonly sparkService: Omit<
     SparkServiceOptions,
@@ -379,7 +383,8 @@ export function wireHistory(opts: HistoryWiringOptions): HistoryWiring {
     bulks,
     runs,
     store: opts.sparkStore,
-    filesDir: opts.sparkFilesDir,
+    home: opts.sparksHome,
+    transcripts: opts.sparkTranscripts,
     wakes: () => sparks.wakesUnderWay(),
     ...(opts.wakesWithinMs !== undefined ? { wakesWithinMs: opts.wakesWithinMs } : {}),
     now: () => opts.now(),

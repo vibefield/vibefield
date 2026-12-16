@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { RecordSigner } from "../src/signed-record";
 import { SparkKeptStore } from "../src/tool-plane/spark-kept";
 import { expectPrivatePath, exposeFile } from "./native-fs";
+import { sparksHomeIn } from "./sparks-home";
 
 // Item 159 (step0-items-158-159.md §4; TH0-Q11 (b)) — the spark's kept record: one signed file in each spark's own
 // folder under LAYOUT.SPARK_FILES_DIR, 0600 in 0700, its key its own; an update re-reads first, so a section another
@@ -50,7 +51,8 @@ function store() {
   const dir = join(root, "spark-files");
   const keyPath = join(root, "spark-files.key");
   const events: { event: string; attrs: LogFields | undefined }[] = [];
-  const open = () => new SparkKeptStore({ dir, keyPath, logger: capture(events) });
+  const open = () =>
+    new SparkKeptStore({ home: sparksHomeIn(root), keyPath, logger: capture(events) });
   const file = (spark: string) => join(dir, spark, SPARK_KEPT_FILE);
   /** a record as a fieldd before this one kept it: signed with the store's key, in the spark's folder */
   const seed = (spark: string, body: Record<string, unknown> = {}) => {

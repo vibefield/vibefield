@@ -6,13 +6,21 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { canonicalJson, RECORD_STORES } from "@vibefield/contracts";
-import { createNoopLogger, type LogFields, type Logger } from "@vibefield/logging";
+import {
+  createNoopLogger,
+  durableRenameSync,
+  type LogFields,
+  type Logger,
+} from "@vibefield/logging";
 import { RpcCallError } from "./native-link";
+import type { StoreHome } from "./store-homes";
+import { syncParent } from "./vault/metadata";
 import { ensureWindowsRecordDirectory, windowsRecordExposed } from "./windows-record-acl";
 
 // The one record signer (CP-3; LEANS P3). fieldd keeps records it later acts on in files a same-uid agent can write.
@@ -36,6 +44,10 @@ import { ensureWindowsRecordDirectory, windowsRecordExposed } from "./windows-re
 // is set aside and another made in the same call, and a file that holds no key is set aside the same way. Every
 // record signed with a key set aside reads as forged from then on. A key set aside is renamed beside the store for a
 // human, never deleted.
+//
+// 2026-12-16: a store whose records are in the storage vault keeps its key in the profile, so one can be there without
+// the other. Such a store says so (`holds`, `home` below): while it holds records and its key is missing it refuses, no
+// key is made and nothing is set aside; and a drive that went away is never taken for an empty store.
 
 /** The secret's bytes, and the signature's: each written as hex (the key as SparkStore's always was), read in
  * either case. Item 177: the sessions' key is base64, 32 bytes with its padding, as AR-4b made it. */
@@ -124,6 +136,9 @@ export interface StoreGuardOptions {
   readonly format: number;
   /** the store's refusal while it cannot read (`recordsUnreadable`, in its words) */
   refusal(): RpcCallError;
+  /** where the store's files are (store-homes.ts), when that can be a drive that is unplugged: asked before "nothing
+   * there" is answered and before a file is set aside. A store with no home takes its folder to be there. */
+  readonly home?: Pick<StoreHome, "check"> | undefined;
   readonly logger: Logger;
 }
 
@@ -143,6 +158,8 @@ export class StoreGuard {
   #said = false;
   /** the errno of the last read the disk did not answer */
   #code: string | undefined;
+  /** its home is gone, said already: an attachment that ended never comes back */
+  #gone = false;
 
   constructor(private readonly opts: StoreGuardOptions) {}
 
@@ -170,6 +187,33 @@ export class StoreGuard {
     if (this.#failed !== undefined) throw this.opts.refusal();
   }
 
+  /** Throws the store's refusal when its home is gone: what was just read there, "no such file" included, is no
+   * answer, and nothing may be renamed on the strength of it. */
+  here(): void {
+    try {
+      this.opts.home?.check();
+    } catch (error) {
+      this.#said = true;
+      this.#code = "home-gone";
+      if (!this.#gone)
+        this.opts.logger.error(
+          "fieldd.records.home_gone",
+          "Where a store's records are kept is gone; it refuses, and nothing there is taken for missing",
+          error,
+          { store: this.opts.store },
+        );
+      this.#gone = true;
+      throw this.opts.refusal();
+    }
+  }
+
+  /** What a write that failed is answered with: the store's refusal when its home is gone or its key is missing, else
+   * the disk's own error. */
+  refused(error: unknown): never {
+    this.here();
+    throw error instanceof SigningKeyMissing ? this.opts.refusal() : error;
+  }
+
   /** Whether a write to `key` would be kept: the store reads, and no newer VibeField's record holds the key. */
   keeps(key: string): boolean {
     return this.#failed === undefined && !this.#held.has(key);
@@ -181,16 +225,20 @@ export class StoreGuard {
     if (this.#held.has(key)) throw this.opts.refusal();
   }
 
-  /** A folder's entries, tried READ_TRIES times; nothing for a folder that is not there. A folder it cannot list is
-   * said and refused. */
+  /** A folder's entries, tried READ_TRIES times; nothing for a folder that is not there, in a home that is. A folder it
+   * cannot list is said and refused. */
   entries(dir: string): Dirent[] {
+    this.here();
     let code = "unknown";
     for (let attempt = 0; attempt < RECORD_STORES.READ_TRIES; attempt += 1) {
       try {
         return readdirSync(dir, { withFileTypes: true });
       } catch (error) {
         code = listingError(dir, error);
-        if (code === "ENOENT") return [];
+        if (code === "ENOENT") {
+          this.here();
+          return [];
+        }
       }
     }
     this.#said = true;
@@ -249,6 +297,18 @@ export interface RecordSignerOptions {
   /** Item 177 — how the key is written in its file: hex (every store since SparkStore), or base64 (the sessions' key,
    * AR-4b's, read and made as it always was). */
   readonly keyEncoding?: "hex" | "base64" | undefined;
+  /** Whether the store holds a file its key signed, for a store whose key is kept apart from its records (2026-12-16).
+   * Asked when the key's file is missing or holds no key fieldd may use. Holding one, the signer refuses
+   * (SigningKeyMissing) and leaves everything as it is: under a new key every record would read as forged and be set
+   * aside. Without this a new key is made. It throws when it cannot tell. */
+  readonly holds?: (() => boolean) | undefined;
+}
+
+/** A store that holds signed records has no key to read them by (`RecordSignerOptions.holds`). */
+export class SigningKeyMissing extends Error {
+  constructor(readonly code: string) {
+    super("the key that signed these records is missing");
+  }
 }
 
 export class RecordSigner {
@@ -257,6 +317,8 @@ export class RecordSigner {
   readonly #logger: Logger;
   readonly #readFile: (path: string) => string;
   readonly #keyEncoding: "hex" | "base64";
+  readonly #holds: (() => boolean) | undefined;
+  #missingSaid = false;
 
   constructor(opts: RecordSignerOptions) {
     // a handed key is the key from the first call on (`#signingKey` answers it before it looks at the file); a copy,
@@ -266,6 +328,7 @@ export class RecordSigner {
     this.#logger = opts.logger ?? createNoopLogger();
     this.#readFile = opts.readFile ?? ((path) => readFileSync(path, "utf8"));
     this.#keyEncoding = opts.keyEncoding ?? "hex";
+    this.#holds = opts.holds;
   }
 
   /** HMAC-SHA256 over the record's canonical JSON, hex. */
@@ -336,7 +399,8 @@ export class RecordSigner {
   }
 
   /** The key: read, or made once (flag "wx", so a second fieldd that races the first reads the winner's). Two passes
-   * bound it: a key set aside in the first is replaced there, and the second reads what was made. */
+   * bound it: a key set aside in the first is replaced there, and the second reads what was made. A key made is on the
+   * disk, and its folder's entry with it, before anything is signed: a record never outlives the key it is read by. */
   #signingKey(): Buffer {
     if (this.#key !== undefined) return this.#key;
     ensureRecordDirectory(dirname(this.#keyPath));
@@ -346,6 +410,7 @@ export class RecordSigner {
         this.#key = found;
         return found;
       }
+      if (this.#holds?.() === true) throw this.#keyMissing(found);
       if (found !== "absent") this.#setKeyAside(found);
       try {
         // the sessions' key ends with a newline, as AR-4b wrote it
@@ -353,7 +418,9 @@ export class RecordSigner {
         writeFileSync(this.#keyPath, this.#keyEncoding === "base64" ? `${made}\n` : made, {
           mode: 0o600,
           flag: "wx",
+          flush: true,
         });
+        syncParent(this.#keyPath);
       } catch (error) {
         // another writer made it first: the next pass reads theirs
         if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
@@ -374,6 +441,18 @@ export class RecordSigner {
     }
   }
 
+  #keyMissing(found: "absent" | "exposed" | "unreadable"): SigningKeyMissing {
+    if (!this.#missingSaid)
+      this.#logger.error(
+        "fieldd.records.key_missing",
+        "A store holds signed records and the key they are read by is missing; it refuses, and nothing is changed",
+        undefined,
+        { key: basename(this.#keyPath), found },
+      );
+    this.#missingSaid = true;
+    return new SigningKeyMissing(`key-${found}`);
+  }
+
   #setKeyAside(why: "exposed" | "unreadable"): void {
     const aside = `${this.#keyPath}.${why}-${Date.now()}`;
     this.#logger.error(
@@ -388,6 +467,56 @@ export class RecordSigner {
       // another writer set it aside first
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
+  }
+}
+
+/** A signed file written whole and durably (2026-12-16): the text goes to `<file>.<pid>.tmp` beside it and is flushed,
+ * then renamed over it, then the folder is flushed. A kill at any of these leaves the file as it was or as it is now,
+ * never a piece of it, and at most that temp file, which the store sweeps at its next open (`sweepRecordTemps`). The
+ * home is asked first, and again once the write is done: an error means the caller may not count on it. */
+export function commitRecordFile(home: Pick<StoreHome, "check">, path: string, text: string): void {
+  const temp = `${path}.${process.pid}.tmp`;
+  home.check();
+  try {
+    writeFileSync(temp, text, { mode: 0o600, flush: true });
+    durableRenameSync(temp, path);
+  } catch (error) {
+    try {
+      rmSync(temp, { force: true });
+    } catch {
+      // a drive that went away keeps it for the next open's sweep
+    }
+    throw error;
+  }
+  syncParent(path);
+  home.check();
+}
+
+/** The file whose unfinished write `name` is (`commitRecordFile`), or undefined for any other name. */
+export function recordOfTemp(name: string): string | undefined {
+  return /^(.+)\.\d+\.tmp$/.exec(name)?.[1];
+}
+
+/** The file that was set aside under `name` (`setAsideFile`), or undefined for any other name. */
+export function recordOfSetAside(name: string): string | undefined {
+  return /^(.+)\.(?:exposed|unsigned|forged|unreadable)-\d+$/.exec(name)?.[1];
+}
+
+/** At a store's open: the temp files a killed fieldd left in `dir` for a file `isRecord` names are removed. It never
+ * throws: what could not be removed (no such folder yet, a drive that went away) waits for the next open. */
+export function sweepRecordTemps(
+  home: Pick<StoreHome, "check">,
+  dir: string,
+  isRecord: (name: string) => boolean,
+): void {
+  try {
+    home.check();
+    for (const name of readdirSync(dir)) {
+      const record = recordOfTemp(name);
+      if (record !== undefined && isRecord(record)) rmSync(join(dir, name), { force: true });
+    }
+  } catch {
+    // swept at the next open
   }
 }
 

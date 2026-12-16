@@ -1,5 +1,5 @@
 import { createHmac, randomBytes } from "node:crypto";
-import {
+import fs, {
   chmodSync,
   existsSync,
   mkdirSync,
@@ -8,6 +8,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import {
@@ -23,7 +24,7 @@ import {
   type SparkRecord,
 } from "@vibefield/contracts";
 import type { LogFields, Logger } from "@vibefield/logging";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentInputQueues } from "../src/agent-input-queue";
 import { SessionRecordStore } from "../src/agent-sessions";
 import { FlowRecords, RUN_RECORDS_DIR } from "../src/flows/records";
@@ -31,17 +32,23 @@ import { RpcCallError } from "../src/native-link";
 import { ObjectsRegistry } from "../src/objects/registry";
 import { ObjectsStore } from "../src/objects/store";
 import {
+  commitRecordFile,
   newerFormat,
   RecordSigner,
+  recordOfSetAside,
+  recordOfTemp,
   recordsUnreadable,
+  SigningKeyMissing,
+  sweepRecordTemps,
   UNREADABLE_WORDS,
 } from "../src/signed-record";
+import { profileHomes } from "../src/store-homes";
 import { NeedsQueue } from "../src/tool-plane/rooms/you/queue";
 import { NeedsStore } from "../src/tool-plane/rooms/you/store";
 import { SparkKeptStore } from "../src/tool-plane/spark-kept";
 import { SparkStore } from "../src/tool-plane/sparks";
 import { beganRun, RUN_START } from "./flows-run-records";
-import { privateTempDir, restrictDirectory, restrictFileRead } from "./native-fs";
+import { exposeFile, privateTempDir, restrictDirectory, restrictFileRead } from "./native-fs";
 
 // Item 172 (DESIGN.md §9 "What VibeField keeps, when it cannot read it"; co-plan's item-172 plan) — the one record
 // signer and its four stores tell a record from a disk that did not answer. What must hold, for every store alike:
@@ -238,14 +245,14 @@ const sparksCase: StoreCase = {
   dir: (root) => join(root, "fieldd", "sparks"),
   keyPath: (root) => join(root, "fieldd", "sparks.key"),
   seed(root, which) {
-    const store = new SparkStore({ dir: this.dir(root), keyPath: this.keyPath(root) });
+    const store = new SparkStore({ home: profileHomes(root).sparks, keyPath: this.keyPath(root) });
     const record = which === 0 ? spark(VELA, "Vela") : spark(LYRA, "Lyra");
     store.write(record);
     return { file: store.path(record.id), key: record.id };
   },
   boot(root, events, readFile) {
     const store = new SparkStore({
-      dir: this.dir(root),
+      home: profileHomes(root).sparks,
       keyPath: this.keyPath(root),
       logger: capture(events),
       readFile,
@@ -452,12 +459,15 @@ const keptCase: StoreCase = {
   keyPath: (root) => join(root, "fieldd", "spark-files.key"),
   seed(root, which) {
     const id = which === 0 ? VELA : LYRA;
-    new SparkKeptStore({ dir: this.dir(root), keyPath: this.keyPath(root) }).update(id, (k) => k);
+    new SparkKeptStore({ home: profileHomes(root).sparks, keyPath: this.keyPath(root) }).update(
+      id,
+      (k) => k,
+    );
     return { file: join(this.dir(root), id, SPARK_KEPT_FILE), key: id };
   },
   boot(root, events, readFile) {
     const store = new SparkKeptStore({
-      dir: this.dir(root),
+      home: profileHomes(root).sparks,
       keyPath: this.keyPath(root),
       logger: capture(events),
       readFile,
@@ -702,6 +712,89 @@ describe("item 172 — the signer tells a record from a disk that did not answer
       }
     },
   );
+
+  it("R8 · a store that holds what its key signed refuses without the key: none is made, and no file is moved (2026-12-16)", () => {
+    const without = {
+      absent: (keyPath: string) => rmSync(keyPath),
+      unreadable: (keyPath: string) => writeFileSync(keyPath, "not a key"),
+      exposed: (keyPath: string) => void exposeFile(keyPath),
+    };
+    for (const [why, lose] of Object.entries(without)) {
+      const { root, keyPath, path } = signed();
+      lose(keyPath);
+      const before = readdirSync(join(root, "fieldd"));
+      const events: Events = [];
+      let holds = true;
+      const signer = new RecordSigner({ keyPath, holds: () => holds, logger: capture(events) });
+      expect(signer.read(path), why).toEqual({ unavailable: `key-${why}` });
+      expect(() => signer.sign(record), why).toThrow(SigningKeyMissing);
+      expect(() => signer.secret(), why).toThrow(SigningKeyMissing);
+      expect(readdirSync(join(root, "fieldd")), why).toEqual(before);
+      expect(
+        events.map(({ event }) => event),
+        `${why}, said once`,
+      ).toEqual(["fieldd.records.key_missing"]);
+      // a store that cannot tell whether it holds any makes none either
+      const unsure = new RecordSigner({
+        keyPath,
+        holds: () => {
+          throw new Error("the drive went away");
+        },
+      });
+      expect(() => unsure.sign(record), why).toThrow("the drive went away");
+      expect(readdirSync(join(root, "fieldd")), why).toEqual(before);
+      // a store that holds none makes its key, as every store does
+      holds = false;
+      expect(signer.sign(record), why).toMatch(/^[0-9a-f]{64}$/);
+    }
+  });
+
+  it("R9 · a commit a kill or a full disk cuts leaves the record before it, whole, and a later one succeeds (2026-12-16)", () => {
+    const { root, path } = signed();
+    const dir = join(root, "fieldd");
+    const before = readFileSync(path, "utf8");
+    const home = { check: () => {} };
+    for (const step of ["writeFileSync", "renameSync"] as const) {
+      const fails = vi.spyOn(fs, step).mockImplementationOnce(() => {
+        throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" });
+      });
+      try {
+        syncBuiltinESMExports();
+        expect(() => commitRecordFile(home, path, "next"), step).toThrow("ENOSPC");
+      } finally {
+        fails.mockRestore();
+        syncBuiltinESMExports();
+      }
+      expect(readFileSync(path, "utf8"), step).toBe(before);
+      expect(
+        readdirSync(dir).filter((name) => name.endsWith(".tmp")),
+        step,
+      ).toEqual([]);
+    }
+    // a home that is gone before the commit is written to by no step of it; one that goes after is no commit
+    let left = 0;
+    const going = {
+      check: () => {
+        if (left-- <= 0) throw new Error("the drive went away");
+      },
+    };
+    expect(() => commitRecordFile(going, path, "next")).toThrow("the drive went away");
+    expect(readFileSync(path, "utf8")).toBe(before);
+    left = 1;
+    expect(() => commitRecordFile(going, path, "next")).toThrow("the drive went away");
+    commitRecordFile(home, path, "last");
+    expect(readFileSync(path, "utf8")).toBe("last");
+    // what a kill leaves is swept for the files the store names, and nothing else is
+    writeFileSync(`${path}.77.tmp`, "ha");
+    writeFileSync(join(dir, "other.json.77.tmp"), "ha");
+    sweepRecordTemps(home, dir, (name) => name === "rec.json");
+    expect(readdirSync(dir).filter((name) => name.endsWith(".tmp"))).toEqual(["other.json.77.tmp"]);
+    sweepRecordTemps(home, join(dir, "absent"), () => true);
+    expect(recordOfTemp("rec.json.77.tmp")).toBe("rec.json");
+    expect(recordOfTemp("rec.json.tmp")).toBeUndefined();
+    expect(recordOfSetAside("rec.json.forged-1764000000000")).toBe("rec.json");
+    expect(recordOfSetAside("rec.json.copied-1764000000000")).toBeUndefined();
+  });
 
   it("R5 · names the format a newer VibeField wrote, and nothing else", () => {
     expect(newerFormat({ format: 2 }, 1)).toBe(2);

@@ -1,6 +1,14 @@
 import { type ChildProcess, spawn as nodeSpawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -14,11 +22,14 @@ import {
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { bootstrap, type FielddDaemon } from "../src/index";
+import { UNREADABLE_WORDS } from "../src/signed-record";
 import { SparkTranscripts } from "../src/spark-transcripts";
+import { profileHomes } from "../src/store-homes";
 import { MockMgmtServer } from "../src/testing/mock-mgmt";
 import { SparkStore } from "../src/tool-plane/sparks";
 import type { TranscriptHostLaunch } from "../src/transcripts/launch";
 import { TranscriptHostSupervisor } from "../src/transcripts/supervisor";
+import { attachStorage, initializeStorage } from "../src/vault/adapters";
 import { TEST_LOGIN, writeLinkFixture } from "./link-fixture";
 import { nativeEndpoint } from "./native-harness";
 import { transcriptHostLaunch } from "./transcript-host-bundle";
@@ -80,7 +91,7 @@ function folder() {
   const root = mkdtempSync(join(tmpdir(), "vf-transcript-worker-"));
   cleanup.push(() => rmSync(root, { recursive: true, force: true }));
   const store = new SparkTranscripts({
-    dir: join(root, ...LAYOUT.SPARK_FILES_DIR),
+    home: profileHomes(root).sparks,
     keyPath: join(root, ...LAYOUT.SPARK_FILES_KEY_FILE),
   });
   store.append(VELA, RUN, { kind: "run", runtimeRunId: RUN, fresh: true });
@@ -306,9 +317,16 @@ describe("the transcript worker, a real child of fieldd's (TH-1)", () => {
 });
 
 describe("the ticket door end to end (TH-1; compose.sparks.transcript.openTicket)", () => {
-  async function boot(): Promise<{ daemon: FielddDaemon; dataDir: string }> {
-    const dataDir = mkdtempSync(join(tmpdir(), "vf-transcript-door-"));
+  /** A fieldd with Vela kept and her run's lines, in the profile or, with `vault` the folder for one, in a storage
+   * vault. */
+  async function boot(vault?: string): Promise<{ daemon: FielddDaemon; dataDir: string }> {
+    const dataDir = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-transcript-door-")));
     cleanup.push(() => rmSync(dataDir, { recursive: true, force: true }));
+    if (vault !== undefined) await initializeStorage(dataDir, vault);
+    const attached = vault === undefined ? undefined : attachStorage(dataDir);
+    cleanup.push(() => attached?.vault.close());
+    const storage = attached?.storage;
+    const sparks = (storage ?? profileHomes(dataDir)).sparks;
     mkdirSync(join(dataDir, "native", "run"), { recursive: true });
     writeFileSync(join(dataDir, "native", "pairing"), "ab".repeat(32));
     writeLinkFixture(dataDir, TEST_LOGIN);
@@ -328,11 +346,11 @@ describe("the ticket door end to end (TH-1; compose.sparks.transcript.openTicket
       updatedAt: "2026-11-04T12:00:00.000Z",
     };
     new SparkStore({
-      dir: join(dataDir, ...LAYOUT.SPARKS_DIR),
+      home: sparks,
       keyPath: join(dataDir, ...LAYOUT.SPARKS_KEY_FILE),
     }).write(spark);
     const store = new SparkTranscripts({
-      dir: join(dataDir, ...LAYOUT.SPARK_FILES_DIR),
+      home: sparks,
       keyPath: join(dataDir, ...LAYOUT.SPARK_FILES_KEY_FILE),
     });
     store.append(VELA, RUN, { kind: "run", runtimeRunId: RUN, fresh: true });
@@ -342,6 +360,7 @@ describe("the ticket door end to end (TH-1; compose.sparks.transcript.openTicket
     cleanup.push(() => mock.stop());
     const daemon = await bootstrap({
       dataDir,
+      ...(storage !== undefined ? { storage } : {}),
       controlPort: 0,
       dataPort: 0,
       allowedOrigins: ["file://"],
@@ -403,5 +422,43 @@ describe("the ticket door end to end (TH-1; compose.sparks.transcript.openTicket
     ).rejects.toThrow();
     await shell.call("system.revokeWindowToken", { tokenId });
     expect(await settled(window.closed), waited("the revoked window's socket to close")).toBe(true);
+  }, 60_000);
+
+  // 2026-12-16: fieldd itself stops within a second of a drive going; until then no door may read it as empty
+  it("a vault's sparks, listed and read through the real worker; the drive gone, each is refused, and fieldd stops", async () => {
+    const base = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-transcript-vault-")));
+    cleanup.push(() => rmSync(base, { recursive: true, force: true }));
+    const vault = join(base, "vault");
+    const { daemon, dataDir } = await boot(vault);
+    for (const parts of [LAYOUT.SPARKS_DIR, LAYOUT.SPARK_FILES_DIR])
+      expect(existsSync(join(dataDir, ...parts)), "nothing of the sparks' is in the profile").toBe(
+        false,
+      );
+    const { rpc } = await windowOf(daemon, ["sparks.use"]);
+    const ticket = async () =>
+      SparkTranscriptOpenTicketResult.parse(
+        await rpc.call("compose.sparks.transcript.openTicket", { spark: VELA }),
+      );
+    const held = await ticket();
+    const window = await read(held.endpoint, held.ticket, [RUN]);
+    expect(window.frames.filter((f) => f.type === "line")).toHaveLength(2);
+    const late = await ticket();
+    renameSync(vault, `${vault}.unplugged`);
+    await expect(rpc.call("compose.sparks.list", {})).rejects.toThrow(UNREADABLE_WORDS.sparks);
+    await expect(ticket()).rejects.toThrow(UNREADABLE_WORDS.sparks);
+    // a ticket minted before: the worker closes the socket, and says neither `caught-up` nor `run-unknown`
+    const socket = new WebSocket(late.endpoint);
+    cleanup.push(() => socket.terminate());
+    const frames: unknown[] = [];
+    socket.on("message", (data) => frames.push(JSON.parse(String(data))));
+    const closed = new Promise<number>((resolve) => socket.once("close", resolve));
+    await new Promise((resolve) => socket.once("open", resolve));
+    socket.send(JSON.stringify({ type: "open", ticket: late.ticket, runs: [{ run: RUN }] }));
+    expect(await settled(closed), waited("the worker to close the socket")).toBe(true);
+    expect(await closed).toBe(1011);
+    expect(frames).toEqual([]);
+    expect(existsSync(vault)).toBe(false);
+    await daemon.stop();
+    expect(existsSync(vault)).toBe(false);
   }, 60_000);
 });

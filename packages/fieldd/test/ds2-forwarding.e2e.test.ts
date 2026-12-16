@@ -34,6 +34,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { verifyAuditSegment } from "../src/audit-service";
 import { bootstrap, type FielddDaemon } from "../src/index";
+import { profileHomes } from "../src/store-homes";
 import { MockMgmtServer } from "../src/testing/mock-mgmt";
 import { NeedsStore } from "../src/tool-plane/rooms/you/store";
 import { SparkStore } from "../src/tool-plane/sparks";
@@ -110,7 +111,7 @@ const QUESTION = "ny-0000000000c0ffee";
 /** IOS-12d — B's user root with Vela's record and her question kept, signed, before B boots (needs-doors' seed). */
 function seedVelaAsks(dataDir: string): void {
   new SparkStore({
-    dir: join(dataDir, ...LAYOUT.SPARKS_DIR),
+    home: profileHomes(dataDir).sparks,
     keyPath: join(dataDir, ...LAYOUT.SPARKS_KEY_FILE),
   }).write({
     format: 1,

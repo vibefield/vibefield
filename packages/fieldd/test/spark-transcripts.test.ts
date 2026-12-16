@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import {
+import fs, {
   chmodSync,
   existsSync,
   mkdirSync,
@@ -7,8 +7,10 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  truncateSync,
   writeFileSync,
 } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -41,6 +43,7 @@ import {
   restrictDirectory,
   restrictFileRead,
 } from "./native-fs";
+import { sparksHomeIn } from "./sparks-home";
 
 // TH-1 (step0-th.md §4.1, §4.2; TH0-Q1 = O1) — the spark's transcript, kept: one JSONL file per run in the spark's own
 // folder (item 159's, LAYOUT.SPARK_FILES_DIR), 0600 in 0700, each line MAC'd by the folder's one key over
@@ -90,7 +93,7 @@ function harness() {
   let clock = Date.parse(AT);
   const open = () =>
     new SparkTranscripts({
-      dir,
+      home: sparksHomeIn(root),
       keyPath,
       logger: capture(events),
       now: () => {
@@ -300,6 +303,69 @@ describe("the spark's transcript, kept (TH-1)", () => {
     h.open().append(VELA, RUN, { kind: "turn", edge: "start" });
     h.open().append(VELA, RUN, { kind: "turn", edge: "end" });
     expect(h.raw(VELA, RUN).map((line) => line["seq"])).toEqual([1, 2, 3]);
+  });
+
+  // 2026-12-16: the next line was glued to what a crash left of the one before, and both were lost
+  it("starts the next line on a line of its own after a piece a crash left, and loses no line but that one", () => {
+    const h = harness();
+    const path = h.file(VELA, RUN);
+    const first = h.open();
+    first.append(VELA, RUN, { kind: "run", runtimeRunId: RUN, fresh: true });
+    const whole = readFileSync(path).length;
+    first.append(VELA, RUN, { kind: "turn", edge: "start" });
+    truncateSync(path, whole + 25);
+    const next = h.open();
+    expect(next.append(VELA, RUN, { kind: "turn", edge: "end" })?.seq).toBe(2);
+    expect(next.append(VELA, RUN, { kind: "reply", messageId: "m-1", text: "On it." })?.seq).toBe(
+      3,
+    );
+    expect(next.read(VELA, RUN)).toMatchObject({
+      dropped: 1,
+      lines: [{ kind: "run" }, { kind: "turn", edge: "end" }, { kind: "reply" }],
+    });
+    // a line whole but for its newline is a line: nothing of it is dropped, and its seq is taken
+    truncateSync(path, readFileSync(path).length - 1);
+    expect(h.open().append(VELA, RUN, { kind: "turn", edge: "start" })?.seq).toBe(4);
+    expect(h.open().read(VELA, RUN)).toMatchObject({ dropped: 1, lines: { length: 4 } });
+  });
+
+  it("does the same after a write of its own the disk took a piece of", () => {
+    const h = harness();
+    const store = h.open();
+    store.append(VELA, RUN, { kind: "run", runtimeRunId: RUN, fresh: true });
+    const real = fs.appendFileSync;
+    const full = vi.spyOn(fs, "appendFileSync").mockImplementationOnce(((
+      path: string,
+      text: string,
+      options: object,
+    ) => {
+      real(path, text.slice(0, 20), options);
+      throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" });
+    }) as typeof fs.appendFileSync);
+    try {
+      syncBuiltinESMExports();
+      expect(store.append(VELA, RUN, { kind: "turn", edge: "start" })).toBeUndefined();
+      expect(store.append(VELA, RUN, { kind: "turn", edge: "end" })?.seq).toBe(2);
+    } finally {
+      full.mockRestore();
+      syncBuiltinESMExports();
+    }
+    expect(store.read(VELA, RUN)).toMatchObject({
+      dropped: 1,
+      lines: [{ kind: "run" }, { kind: "turn", edge: "end" }],
+    });
+  });
+
+  it("lists a run whose very first line was cut, by the first line after it", () => {
+    const h = harness();
+    h.open().append(VELA, RUN, { kind: "run", runtimeRunId: RUN, fresh: true });
+    truncateSync(h.file(VELA, RUN), 30);
+    const next = h.open();
+    expect(next.runs(VELA)).toEqual({ runs: [] });
+    expect(next.append(VELA, RUN, { kind: "run", runtimeRunId: RUN, fresh: false })?.seq).toBe(1);
+    expect(next.runs(VELA).runs.map((run) => [run.runtimeRunId, run.fresh])).toEqual([
+      [RUN, false],
+    ]);
   });
 
   it("lists a spark's runs oldest first, each by its run line: its id, when it began, and whether it began a conversation", () => {
