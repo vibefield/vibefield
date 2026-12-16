@@ -641,13 +641,13 @@ reference outside the file: every `href` and `url()` is a `#id` of its own.
 
 Make a card (the selection bar's, or ⌘C on the desk) deals the object into the hand as a
 card printed on its kind's STOCK, a paper from VibeField's stock book, so its colour says
-what made it. On the stock lies the object's still, as the desk draws it, cut to its
-sticker's corner (`sticker.radius` over the art's long side; square with no sticker) and
-casting a shadow of its own. Its marks along the top are the faces the kind declares
-(`agent.faces`) and no others; a kind with no agent half is dealt as its picture alone, and
-where the desk cannot name the object there is no `ref`, so its picture stands in its place.
-A kind names its stock (`contributes.objects[].card`); one that names none is printed on
-the house paper. `check` refuses a stock the book does not offer, naming the ones it does.
+what made it. On the stock lies the object's still, cut to its own shape as the desk draws
+it (the silhouette the desk's marks go round, its kind's `frame`), casting a shadow of its
+own. Its marks along the top are the faces the kind declares (`agent.faces`) and no
+others; a kind with no agent half is dealt as its picture alone, and where the desk cannot
+name the object there is no `ref`, so its picture stands in its place. A kind names its
+stock (`contributes.objects[].card`); one that names none is printed on the house paper.
+`check` refuses a stock the book does not offer, naming the ones it does.
 
 | field | what it is |
 | --- | --- |

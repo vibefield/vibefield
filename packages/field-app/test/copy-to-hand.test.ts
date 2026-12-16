@@ -14,6 +14,7 @@ import { type CanvasEngine, type Entity, selectedEntities, setWidgetProps } from
 import type { SelectionAnchor } from "@vibecook/ice/desk";
 import { type ClipboardCopyRefusal, IPC_CHANNELS } from "@vibefield/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AtWorkDeskReads } from "../src/field/desk/at-work/at-work-desk";
 import {
   type CopiedObject,
   copiedWords,
@@ -26,7 +27,9 @@ import { lastCopy } from "../src/field/desk/copy/copy-record";
 import {
   BRACKETS,
   captureRect,
+  copiedObjects,
   copySelection,
+  cornerOf,
   insetBox,
   kindCardOf,
   propsNow,
@@ -38,10 +41,6 @@ import { buildRegistry, createFieldEngine, seedField } from "../src/field-engine
 import { blobUrlsOf } from "../src/frame/cards/cards-model";
 import { CardStore } from "../src/frame/cards/cards-store";
 import { hearLineSays } from "../src/frame/line-door";
-import {
-  connectStickerArt,
-  resetStickerArtForTests,
-} from "../src/godview/pane-stickers/sticker-art";
 import { bothKinds } from "./desk-kinds-bundled";
 
 const words = (type: string, title: string, state: ObjectWords["state"] = null): ObjectWords => ({
@@ -386,8 +385,8 @@ describe("THE DESK'S COPY — the act (copy-to-hand.ts)", () => {
     const [card] = store.snapshot().cards;
     expect(card?.faces.map((face) => face.type)).toEqual(["ref"]);
     expect(card?.about).toBe("Comment pad");
-    // CF: printed on the stock its manifest names, its still the preview; its sticker's art is fieldd's to hand over,
-    // and no door here has, so its corner is square
+    // CF: printed on the stock its manifest names, its still the preview; this desk resolved no geometry for it (no
+    // layer drew here), so its corner is square
     expect(card?.object).toEqual({
       kind: "vibefield.comment-pad",
       title: "Comment pad",
@@ -517,11 +516,11 @@ describe("THE DESK'S COPY — the act (copy-to-hand.ts)", () => {
       marks: false,
     });
     const [card] = store.snapshot().cards;
-    // a note with nothing written is its still, cut to its sticker's corner (2.4 over its art's 32)
+    // a note with nothing written is its still; no layer drew it here, so its corner is square
     expect(card).toMatchObject({
       title: "Note",
       faces: [{ type: "image" }],
-      object: { kind: "desk.note", stock: "note", preview: { as: "still", corner: 2.4 / 32 } },
+      object: { kind: "desk.note", stock: "note", preview: { as: "still", corner: 0 } },
     });
     expect(store.snapshot().arriving.get(card?.id ?? "")).toEqual({
       left: 470,
@@ -708,44 +707,60 @@ describe("the geometry (copy-to-hand.ts)", () => {
   });
 });
 
-// CF (2026-12-16; DESIGN.md §5 "The stock book", §8 "A card") — how the window prints a kind's card: its stock, its
-// sticker's corner over its art's long side, and the tools its agent half gives.
+// CF (2026-12-16; DESIGN.md §5 "The stock book", §8 "A card") — how the window prints a kind's card: its stock and the
+// tools its agent half gives; and an object's corner, as the desk drew it.
 describe("how a kind's card is printed (copy-to-hand.ts, kindCardOf)", () => {
-  afterEach(() => resetStickerArtForTests());
-
-  it("prints a built-in on the stock contracts declare, cut to its own sticker's corner, with its own tools", () => {
-    expect(kindCardOf("desk.note")).toEqual({ stock: "note", corner: 2.4 / 32, tools: 5 });
-    expect(kindCardOf("desk.minimat")).toEqual({ stock: "mat", corner: 2.4 / 40, tools: 1 });
-    expect(kindCardOf("desk.photo")).toEqual({ stock: "photo", corner: 1.6 / 40, tools: 0 });
+  it("prints a built-in on the stock contracts declare, with its own tools", () => {
+    expect(kindCardOf("desk.note")).toEqual({ stock: "note", tools: 5 });
+    expect(kindCardOf("desk.minimat")).toEqual({ stock: "mat", tools: 1 });
+    expect(kindCardOf("desk.photo")).toEqual({ stock: "photo", tools: 0 });
   });
 
-  it("prints a plugin's kind on the stock its manifest names, its room's rows among its tools, cut once fieldd hands its art over", async () => {
+  it("prints a plugin's kind on the stock its manifest names, its room's rows among its tools", () => {
     bothKinds();
-    // the pages room's 29 rows are the browser's tools; its art has not come from fieldd yet, so its corner is square
-    expect(kindCardOf("vibefield.browser-pane")).toEqual({
-      stock: "low-iron",
-      corner: 0,
-      tools: 29,
-    });
-    expect(kindCardOf("vibefield.simulator")).toMatchObject({ stock: "cosmic", corner: 0 });
+    // the pages room's 29 rows are the browser's tools
+    expect(kindCardOf("vibefield.browser-pane")).toEqual({ stock: "low-iron", tools: 29 });
+    expect(kindCardOf("vibefield.simulator").stock).toBe("cosmic");
     expect(kindCardOf("vibefield.simulator").tools).toBeGreaterThan(0);
-    connectStickerArt({
-      request: async () => ({
-        stickers: [
-          {
-            plugin: "vibefield.browser-pane",
-            kind: "vibefield.browser-pane",
-            svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 32"><rect width="44" height="32"/></svg>',
-            radius: 6,
-          },
-        ],
-      }),
-    });
-    await flush();
-    expect(kindCardOf("vibefield.browser-pane").corner).toBe(6 / 44);
   });
 
-  it("prints a kind nothing here declares on the house paper, square, with no tools", () => {
-    expect(kindCardOf("x.never-registered")).toEqual({ stock: "house", corner: 0 });
+  it("prints a kind nothing here declares on the house paper, with no tools", () => {
+    expect(kindCardOf("x.never-registered")).toEqual({ stock: "house" });
+  });
+});
+
+describe("an object's corner as the desk drew it (copy-to-hand.ts, cornerOf)", () => {
+  const E = 7 as Entity;
+  /** The desk's reads for one object: its silhouette as drawn, world units, and where the hand draws it. */
+  const readsOf = (
+    world: ReturnType<AtWorkDeskReads["worldFrame"]>,
+    held: ReturnType<AtWorkDeskReads["heldFrame"]> = null,
+  ) => ({ worldFrame: () => world, heldFrame: () => held }) as unknown as AtWorkDeskReads;
+  const pane = { cx: 0, cy: 0, hx: 400, hy: 260, angle: 0, r: 12 };
+
+  it("is its silhouette's corner over its long side, whatever its turn", () => {
+    expect(cornerOf(readsOf(pane), E, false)).toBe(12 / 800);
+    expect(cornerOf(readsOf({ ...pane, angle: 0.4 }), E, false)).toBe(12 / 800);
+    expect(cornerOf(readsOf({ ...pane, hx: 100, hy: 300 }), E, false)).toBe(12 / 600);
+  });
+
+  it("in hand is the held frame's own; out of hand the frame on the desk, wherever the hand is", () => {
+    const held = { cx: 590, cy: 382, hx: 120, hy: 120, angle: 0, r: 24 };
+    expect(cornerOf(readsOf(pane, held), E, true)).toBe(24 / 240);
+    expect(cornerOf(readsOf(pane, held), E, false)).toBe(12 / 800);
+    // in hand with no pose to read (flying home, or a test's desk): the frame on the desk
+    expect(cornerOf(readsOf(pane, null), E, true)).toBe(12 / 800);
+  });
+
+  it("is at most half, and square where the desk never resolved it or it has no size", () => {
+    expect(cornerOf(readsOf({ ...pane, hx: 10, hy: 10, r: 40 }), E, false)).toBe(0.5);
+    expect(cornerOf(readsOf(null), E, false)).toBe(0);
+    expect(cornerOf(readsOf({ ...pane, hx: 0, hy: 0 }), E, false)).toBe(0);
+    expect(cornerOf(readsOf({ ...pane, r: 0 }), E, false)).toBe(0);
+  });
+
+  it("is read off the mounted desk's own reads: a desk with no layer resolved nothing, so the rect, square", () => {
+    const [note] = copiedObjects(desk, [noteE]);
+    expect(note?.corner).toBe(0);
   });
 });

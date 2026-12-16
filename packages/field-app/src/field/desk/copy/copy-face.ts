@@ -43,15 +43,16 @@ export interface CopiedObject {
   readonly key?: string;
   /** What its kind offers an agent (OB-2); absent: no agent half, so Picture only. */
   readonly agent?: CopiedAgent;
-  /** How its kind's card is printed (CF, 2026-12-16); absent: a kind that names no stock and wears no sticker. */
+  /** How its kind's card is printed (CF, 2026-12-16); absent: a kind that names no stock. */
   readonly card?: KindCard;
+  /** CF (2026-12-16): its corner as the desk drew it, over its long side (`cornerOf`); absent: square. */
+  readonly corner?: number;
 }
 
-/** How one kind's card is printed (CF, 2026-12-16; DESIGN.md §8 "A card"): the stock it names, its sticker's cut corner over
- * its art's long side (0 with no sticker), and how many tools its agent half gives (absent: it has none). */
+/** How one kind's card is printed (CF, 2026-12-16; DESIGN.md §8 "A card"): the stock it names and how many tools its agent
+ * half gives (absent: it has none). */
 export interface KindCard {
   readonly stock: CardStockName;
-  readonly corner: number;
   readonly tools?: number;
 }
 
@@ -233,7 +234,8 @@ const SEVERAL: CardObject = {
 
 /** What a desk object's card is made of (CF, 2026-12-16; DESIGN.md §8 "A card", its desk object): the kind, its name, the
  * stock its kind names (the house paper when it names none) and its preview — a lone note's words in its hand, anything
- * else its still cut to its sticker's corner, an empty note's too. Several lie on the mat's stock, their still whole.
+ * else its still cut to its own shape as the desk drew it, an empty note's too. Several lie on the mat's stock, their
+ * still whole.
  * PURE. */
 export function cardObjectOf(objects: readonly CopiedObject[]): CardObject {
   const [one, ...others] = objects;
@@ -244,8 +246,7 @@ export function cardObjectOf(objects: readonly CopiedObject[]): CardObject {
     kind: one.type,
     title: one.words.title,
     stock: one.card?.stock ?? PLAIN_CARD_STOCK,
-    preview:
-      words === null ? { as: "still", corner: one.card?.corner ?? 0 } : { as: "hand", words },
+    preview: words === null ? { as: "still", corner: one.corner ?? 0 } : { as: "hand", words },
     ...(tools === undefined ? {} : { tools }),
   };
 }

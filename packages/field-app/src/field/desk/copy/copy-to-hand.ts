@@ -22,10 +22,10 @@ import { COPY_DOOR_WORDS, COPY_WORDS } from "../../../frame/cards/cards-words";
 import { type CopyDeps, type CopyHost, copyToHand } from "../../../frame/cards/copy-door";
 import { type RefAsk, refFor } from "../../../frame/cards/hand-over";
 import { sayOnLine } from "../../../frame/line-door";
-import { stickerArtOf } from "../../../godview/pane-stickers/sticker-art";
 import { typeDefinition } from "../../../plugin-host/build-widget";
 import { declaredProps } from "../agent/applier";
 import { agentHalfOf } from "../agent-kinds";
+import { type AtWorkDeskReads, deskReadsOf } from "../at-work/at-work-desk";
 import { heldNow, type MountedDesk, plainWords } from "../desk-door";
 import { encodePng, type PngEncoder } from "../desk-stills";
 import { propsHere } from "../homes/home-props";
@@ -125,26 +125,41 @@ const roomRows = (type: string): number =>
   TOOLS.filter((row) => row.object === type && isServedTool(row.name)).length;
 
 /** How a kind's card is printed (CF, 2026-12-16; DESIGN.md §8 "A card"): a built-in's stock as contracts declare it, a
- * plugin's as its manifest names it, the house paper when it names none; its sticker's cut corner over its art's long side
- * (a built-in's art is the window's own, a plugin's arrives from fieldd: 0 before it has, and with no sticker); the tools
- * its agent half gives, absent with none. */
+ * plugin's as its manifest names it, the house paper when it names none; and the tools its agent half gives, absent with
+ * none. */
 export function kindCardOf(type: string): KindCard {
   const builtIn = deskKind(type);
   const plugin = typeDefinition(type);
-  const art = stickerArtOf(type);
   const own = builtIn?.agent.tools.length ?? plugin?.agent?.tools.length;
   return {
     stock: builtIn?.card.stock ?? plugin?.card?.stock ?? PLAIN_CARD_STOCK,
-    corner: art === undefined ? 0 : art.radius / Math.max(art.width, art.height),
     ...(own === undefined ? {} : { tools: own + roomRows(type) }),
   };
 }
 
+/** An object's corner as the desk drew it (CF, 2026-12-16; DESIGN.md §8 "A card", a desk object's still cut to its
+ * shape): the silhouette the desk's marks go round (its kind's `frame` over the geometry last resolved), in hand the held
+ * frame's own, its corner over its long side, at most half. 0 where the desk never resolved it: its rect, square. PURE
+ * but for `reads`. */
+export function cornerOf(reads: AtWorkDeskReads, e: Entity, inHand: boolean): number {
+  const world = reads.worldFrame(e);
+  if (world === null) return 0;
+  const frame = (inHand ? reads.heldFrame(e, world) : null) ?? world;
+  const long = 2 * Math.max(frame.hx, frame.hy);
+  return long > 0 ? Math.min(Math.max(frame.r, 0) / long, 0.5) : 0;
+}
+
 /** The selected objects as the host reads them (§8 "The doors"): type, words, durable props — in selection order — and,
- * for one showing a live page (PT-4), what the mount's LIVE service calls that page, by the object's durable key. */
-export function copiedObjects(desk: MountedDesk, entities: readonly Entity[]): CopiedObject[] {
+ * for one showing a live page (PT-4), what the mount's LIVE service calls that page, by the object's durable key; and
+ * each one's corner as the desk drew it, the object in hand (`held`) as the hand draws it. */
+export function copiedObjects(
+  desk: MountedDesk,
+  entities: readonly Entity[],
+  held?: Entity,
+): CopiedObject[] {
   const words = desk.words ?? plainWords;
   const store = desk.engine.docs.current()?.store;
+  const reads = deskReadsOf(desk);
   const out: CopiedObject[] = [];
   for (const e of entities) {
     const type = desk.engine.world.get(e, PrefabId)?.id;
@@ -157,6 +172,7 @@ export function copiedObjects(desk: MountedDesk, entities: readonly Entity[]): C
       words: words(type),
       props: objectProps(desk.engine, e),
       card: kindCardOf(type),
+      corner: cornerOf(reads, e, e === held),
       ...(live === undefined ? {} : { live }),
       ...(key === undefined ? {} : { key }),
       ...(agent === undefined ? {} : { agent }),
@@ -238,7 +254,11 @@ export function copySelection(desk: MountedDesk, from: CopyFrom, seams: CopySeam
   const before = selectedEntities(engine.world);
   const entities: readonly Entity[] = held !== null ? [held.entity as Entity] : before;
   if (entities.length === 0) return false;
-  const objects = copiedObjects(desk, entities);
+  const objects = copiedObjects(
+    desk,
+    entities,
+    held === null ? undefined : (held.entity as Entity),
+  );
   if (objects.length === 0) return false;
 
   // where it flies from, and the still's rect: the held object as DRAWN, or the selection's own box (the brackets off)

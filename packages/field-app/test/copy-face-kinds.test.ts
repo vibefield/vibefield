@@ -31,7 +31,8 @@ const NOTE: CopiedObject = {
   props: { text: "Ship it by Friday. Then the covers." },
   key: "k1",
   agent: { faces: deskKind("desk.note")?.agent.faces ?? [], half: NOTE_HALF },
-  card: { stock: "note", corner: 0.075, tools: 5 },
+  card: { stock: "note", tools: 5 },
+  corner: 0.06,
 };
 /** A plugin's kind that declares Live and its words, as the comment pad does. */
 const PAD: CopiedObject = {
@@ -40,7 +41,8 @@ const PAD: CopiedObject = {
   props: { text: "a comment" },
   key: "k2",
   agent: { faces: NOTE.agent?.faces ?? [], half: NOTE_HALF },
-  card: { stock: "ivory", corner: 0.08, tools: 5 },
+  card: { stock: "ivory", tools: 5 },
+  corner: 0.02,
 };
 /** A kind that declares its own Picture, as the print does. */
 const PRINT: CopiedObject = {
@@ -63,7 +65,8 @@ const PAGE: CopiedObject = {
   props: {},
   key: "k4",
   agent: { faces: [{ type: "ref", label: "Live" }], half: { summary: () => ({}) } },
-  card: { stock: "low-iron", corner: 0.136, tools: 29 },
+  card: { stock: "low-iron", tools: 29 },
+  corner: 0.015,
 };
 const inputs = (over: Partial<Parameters<typeof kindFacesOf>[0]> = {}) => ({
   objects: [NOTE] as readonly CopiedObject[],
@@ -230,21 +233,21 @@ describe("cardObjectOf: what a desk object's card is made of (CF, 2026-12-16)", 
     });
   });
 
-  it("shows anything else as its still, cut to its sticker's corner, an empty note's too", () => {
+  it("shows anything else as its still, cut to its own shape as the desk drew it, an empty note's too", () => {
     expect(cardObjectOf([PAGE])).toEqual({
       kind: "x.page",
       title: "Browser",
       stock: "low-iron",
-      preview: { as: "still", corner: 0.136 },
+      preview: { as: "still", corner: 0.015 },
       tools: 29,
     });
     expect(cardObjectOf([{ ...NOTE, props: { text: " " } }]).preview).toEqual({
       as: "still",
-      corner: 0.075,
+      corner: 0.06,
     });
   });
 
-  it("prints a kind that names no stock and wears no sticker on the house paper, its still square, with no tools", () => {
+  it("prints a kind that names no stock on the house paper, an object with no corner square, with no tools", () => {
     expect(cardObjectOf([PRINT])).toEqual({
       kind: "x.print",
       title: "Print",
