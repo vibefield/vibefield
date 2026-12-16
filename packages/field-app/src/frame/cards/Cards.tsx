@@ -41,6 +41,7 @@ import { captureRefusal } from "./cards-words";
 import { isField } from "./caret";
 import type { HeldCard } from "./inspect/held-fit";
 import { nextLit } from "./inspect/inspect-layout";
+import { livePicture } from "./inspect/live-pictures";
 import { usePrintedStock } from "./press/use-printed-stock";
 
 /**
@@ -696,6 +697,7 @@ export function Cards({
         win={win}
         lit={lit}
         onLight={setLit}
+        livePicture={livePicture}
         onRemove={remove}
         onPress={onPress}
         onLanded={landed}
