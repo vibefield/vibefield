@@ -225,9 +225,30 @@ describe("PK-3 — a head with no address yet (and no badge): nothing cut at res
     expect(words("phone", {})).toEqual([]);
   });
 
-  it("hovered: the hint alone — on a wide head at its left, on a phone's in its capsule's place", () => {
-    expect(words("laptop", { hint: true })).toEqual(["Double-click to browse"]);
-    expect(words("phone", { hint: true })).toEqual(["Double-click to browse"]);
+  it("hovered: the hint alone, in the address's empty place — centred, on a wide head as on a phone's", () => {
+    for (const id of ["laptop", "phone"]) {
+      const S = shape(id);
+      const L = bandLayout(S);
+      const st = headStateOf(SAMPLE_URL, S, undefined, null, undefined, false, { hint: true });
+      const hint = drawn(id, undefined, { hint: true }, st).texts.filter((t) => t.text !== "");
+      expect(
+        hint.map((t) => t.text),
+        id,
+      ).toEqual(["Double-click to browse"]);
+      // its words' middle is the capsule's (the fake measures a letter at half the font's size)
+      const size = Number(/([\d.]+)px/.exec(hint[0]?.font ?? "")?.[1] ?? 0);
+      const middle = (hint[0]?.x ?? 0) + ([..."Double-click to browse"].length * size * 0.5) / 2;
+      const cx = L.compact ? 0 : L.address[0];
+      expect(Math.abs(middle - cx), id).toBeLessThan(1e-6);
+    }
+    // a wide head WITH an address keeps its hint at its left, clear of the address
+    const S = shape("laptop");
+    const st = headStateOf("https://example.com/", S, undefined, null, undefined, false, {
+      hint: true,
+    });
+    const texts = drawn("laptop", undefined, { hint: true }, st).texts.map((t) => t.text);
+    expect(texts).toContain("Double-click to browse");
+    expect(texts).toContain("example.com");
   });
 
   it("in hand: the capsule carries the prompt (and a wide head its size readout)", () => {

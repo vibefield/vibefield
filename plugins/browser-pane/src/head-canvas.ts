@@ -11,8 +11,8 @@
 // the capsule's leading end). One thing is PRINTED, in colour, on the capsule: a live page's favicon (PT-4: its bytes from
 // the host's face, decoded here once a key); a page with none carries the GENERIC mark, a small globe ENGRAVED in the
 // favicon's place. A narrow pane (a phone's) carries the capsule alone. PK-3 (2026-12-16): AT REST a pane with no address yet
-// has NOTHING cut in its head — no address, no prompt, no size readout, no "Muted" — but the hover's hint; in hand its
-// capsule carries the prompt.
+// has NOTHING cut in its head — no address, no prompt, no size readout, no "Muted" — but the hover's hint, which stands in
+// the address's empty place; in hand its capsule carries the prompt.
 //
 // THE SERVICE (PT-1 ruling 8): the plugin's DOM half lends `headRaster()` under `HEAD_RASTER` wherever the platform has
 // an OffscreenCanvas (the product's renderer); the same `drawHead` makes the committed raster a Node still draws
@@ -24,8 +24,8 @@
 // channels (`badgeMasks`). Where it stands (DESIGN.md §8 "A pane's browser profile"): at rest it leads the centred address
 // group, the host cut with … to make room; in hand it stands outside the capsule's left end, its name cut to the room the
 // forward chevron leaves it; on a narrow (a phone's) head it leads the field — in hand that is the capsule, whose frost is
-// cut away over it. Never while the capsule says something else for a moment, or the narrow head's hint stands in for the
-// address: those stand alone.
+// cut away over it. Never while the capsule says something else for a moment, or the hover's hint stands in for the
+// address (a narrow head's, a bare one's): those stand alone.
 
 import { PROMPT } from "./address";
 import {
@@ -226,32 +226,34 @@ export function drawHead(
   // PT-5a: for a moment the capsule SAYS something instead (a download refused) — alone: no lock, no favicon
   const saying = st.saying !== undefined;
   if (saying) favicon = null;
-  const compactHint = !active && L.compact && st.hint === true;
   // PK-3 (2026-12-16) — a BARE head: at rest, with no address to cut, and not covered (a covered pane keeps its readout):
   // nothing is cut in it but the hover's hint
   const bare = !active && st.display === "" && st.covered !== true;
+  // the hover's hint stands IN THE ADDRESS'S PLACE on a narrow head (a phone's: no room beside it) and on a bare one (PK-3:
+  // the place is empty) — alone; on a wide head with an address it stands at the left, clear of it
+  const hintInPlace = !active && (L.compact || bare) && st.hint === true;
   // the prompt asks for typing, so only a capsule in hand carries it: at rest a head with no address cuts nothing in its
   // place, and a covered pane (WO-5), never in hand, never does
-  const text = compactHint
+  const text = hintInPlace
     ? "Double-click to browse"
     : (st.saying ?? (st.display || (active ? PROMPT : "")));
-  if (compactHint) favicon = null;
+  if (hintInPlace) favicon = null;
   // BP-S5a — THE BADGE: the room it has (in hand on a wide head, from the forward chevron's reach to the capsule's end; else
   // the field's), its name cut to it, and where the address's field starts (after it, on a narrow head)
   const lead = BADGE_CUT.gap * mm;
   const outside = active && !L.compact;
   const reach = L.forward !== null ? L.forward[0] + L.glyph * 0.62 : -S.half[0] + S.border;
   const badge =
-    st.badge === undefined || saying || compactHint
+    st.badge === undefined || saying || hintInPlace
       ? undefined
       : cutBadge(ctx, st.badge.text, mm, outside ? cx - chx - lead - reach : right - left - lead);
   const from = badge !== undefined && L.compact ? left + badge.w + lead : left;
   ctx.font = `${st.display || saying ? 600 : 500} ${size}px ${SANS}`;
   ctx.textBaseline = "middle";
-  const generic = !compactHint && !saying && favicon === null && st.favicon === GENERIC_FAVICON;
+  const generic = !hintInPlace && !saying && favicon === null && st.favicon === GENERIC_FAVICON;
   const icon = favicon || generic ? 2.8 * mm : 0;
   const gap = favicon || generic ? 1.15 * mm : 0;
-  const lock = !compactHint && !saying && st.secure && st.display ? 1.95 * mm : 0;
+  const lock = !hintInPlace && !saying && st.secure && st.display ? 1.95 * mm : 0;
   // at rest on a wide head the badge LEADS the centred group: the group is centred with it, the host cut to make room
   const leads = badge !== undefined && !active && !L.compact ? badge.w + lead : 0;
   const room = right - from - icon - gap - lock - leads;
@@ -317,7 +319,7 @@ export function drawHead(
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = "source-over";
 
-  if (!active && !L.compact && st.hint) {
+  if (st.hint === true && !active && !hintInPlace) {
     ctx.font = `500 ${2.0 * mm}px ${SANS}`;
     ctx.globalAlpha = 0.8;
     ctx.fillText(
