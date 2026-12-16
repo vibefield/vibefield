@@ -2147,6 +2147,10 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
 - Landed 12-16: a first start that fails no longer locks the vault (M636), and a quit, an update and the idle stop give it
   back (M638). Left: a vault locked already still needs a restart and `recover-writer`; a superseded fieldd exits without
   confirming its writers; no landing smoke quits and starts again on a vault (§6).
+- Landed 12-16 (the person's own work in the vault; James, 2026-12-16, all 91 verdicts of the page *What VibeField keeps*):
+  boards with their pictures and library, the sparks' records, crews and conversations, flow runs and plugin data are four
+  more datasets. Every backup also carries the settings, terminal settings, agent profiles, MCP servers, skills, spark
+  folders and flow scripts. Damage and strays no longer stop a backup or a move. Nothing made before it is copied in.
 - Open, in `docs/storage-vaults.md`'s order ("Remaining release gates"): the installed dialogs and cleanup of the
   retained originals; physical removal, low space and power loss; signed upgrades and downgrade refusal; activating a
   restore; the owners' contracts under load.
@@ -2803,6 +2807,14 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
   stay refused until a restart — LANDED M638.
 - `smoke:studio` on an unlocked screen is owed over M634…M640. DK-11's press on desk.note was red once in seven runs of
   smoke:canvas on 2026-12-16, its cause not found — LANDED M638, M640.
+- Nothing starts a flow yet. Before that is wired, its store's writes go off fieldd's one thread: each is flushed, and a
+  step of a run holds fieldd for about 100 ms on an external drive — LANDED, the person's own work in the vault.
+- A switch to another user reloads the window without asking it to save first, so what was drawn in the last moment, or
+  while the drive refused saves, is lost; so does the replacement fieldd asks for when a window misses a plugin update's
+  deadline — LANDED, the person's own work in the vault.
+- A board another desktop compacted is hidden here until its content arrives; if its only holder never comes back it
+  stays hidden, and nothing says so — LANDED, the person's own work in the vault.
+- A picture on a board is not carried between a person's desktops — LANDED, the person's own work in the vault.
 - The phone's share card has no button for a share that answers `failed`; the Mac's offers Share — LANDED M632.
 - `agent-session.test.ts` with eight other fieldd files printed nothing for 20 minutes under a load of 226 and was
   ended; it passed alone after, so whether anything of the track played a part is not known — LANDED M607.
