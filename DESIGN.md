@@ -14916,7 +14916,10 @@ is not plain ASCII in its `xn--` form, so a look-alike never reads as the name i
   itself once it's on."; "Waiting for Tailscale…" with **Cancel**; "Public links can't be made on ‹desktop› right
   now" with Tailscale's own reason; "Can't reach ‹desktop›"; and from a home before PB-2, "Sharing from this phone
   isn't ready yet" over "Update VibeField on ‹desktop›." The card's head says "Made by ‹agent› · ‹desktop›"; the
-  capsule's name button is said "‹app›: its card".
+  capsule's name button is said "‹app›: its card". *Added 2026-12-15:* a link that is inactive and a Stop that
+  waits each carry their act here too, in the Mac's words ("Share's words", inactive-link and stop-pending); and a
+  press the desktop refuses is followed by one read of the share, so the card shows where it stands and says
+  "Can't reach ‹desktop›" only when that read fails as well.
 - **An app's honest states** (AP-4, 2026-12-04; an app opened from its row, the phone's own words until a page rules
   them): its desktop not answering, "Can't reach ‹desktop›" over "It isn't answering."; on its way up, "Starting on
   ‹desktop›" over "Open it again in a moment."; "This app is being removed"; its folder or server gone, "‹desktop›
@@ -15056,7 +15059,8 @@ says these words. ‹app› is the app's or page's title and ‹desktop› the f
 line here says link machinery: never the tailnet's internals, a port, a path's key, or the words artifact, funnel,
 proxy or partition. Tailscale is named where the step is Tailscale's.
 - **The acts.** **Share** opens it and asks nothing more (AW-D4 (a)); **Stop sharing** closes it. A shared link has
-  no end date (PB-D7 (b)): it lives until Stop.
+  no end date (PB-D7 (b)): it lives until Stop. *Since 2026-12-14* a desktop that did not quit cleanly holds its links
+  shut until the person shares again (inactive-link, below).
 - **opening** · **Opening the link…** · "The first visit can take about a minute while the link reaches the internet."
 - **on** · **Shared** · the link's text as the daemon gives it, **Copy link**, and the code · "Anyone with this link
   can open ‹app›. They see the app, never your data." (PB-D6 (a): a visitor is nobody.)
@@ -15073,6 +15077,11 @@ proxy or partition. Tailscale is named where the step is Tailscale's.
   - control · "Tailscale can't turn on sharing for ‹desktop› right now." with Tailscale's own words under it, as
     given (the share's `text`), never paraphrased.
   - no-file · "‹desktop› doesn't keep a copy of this page yet. Open it there once, then share." (nothing is kept)
+  - inactive-link (*added 2026-12-15, with the storage vaults*) · **This link is inactive** · "Share again to create
+    a new link. Anyone with the new link can open it." · **Share again**. A vault's desktop resumes a link only after
+    a clean quit; after any other end the old link stays shut until the person shares again, with a new one.
+  - stop-pending (*added 2026-12-15*) · **Stop sharing needs confirmation** · "Retry to finish removing this link." ·
+    **Retry stop sharing**. The link already opens nothing; what waits is the desktop's record of the Stop.
   - failed · "The link didn't open. Try again."
 - **asleep** is said by the phone and by another desktop, never by the Mac itself: "‹desktop› is asleep. The link
   opens ‹app› again when it wakes."
