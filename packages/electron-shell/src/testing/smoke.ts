@@ -2125,7 +2125,8 @@ async function deskWitnesses(win: BrowserWindow, shotDir: string | undefined): P
     problems.push(`faces not loaded: ${unloaded.map(([name]) => name).join(", ")}`);
   }
 
-  // THE SEED'S PRINT HAS ITS PICTURE (2026-12-16): kept by fieldd and read back over its door (smoke-pictures.ts).
+  // THE SEED'S PRINT HAS ITS PICTURE (2026-12-16): fieldd has kept it, and the window that laid it draws it from its own
+  // memory (smoke-pictures.ts). Reading it back over the door is the retry row's, whose page is new.
   const pictures = await printPictures(win, true);
   console.log(`SMOKE_CANVAS_PICTURES ${JSON.stringify(pictures.seen)}`);
   problems.push(...pictures.problems);
@@ -2909,6 +2910,10 @@ async function deskRetryRow(win: BrowserWindow, viteUrl: string): Promise<string
     if (card) problems.push("the unavailable card is in the DOM after the retry drew");
     // FG-2: the rows after this one press on the desk the retry drew, so on its revealed desk
     await bootRevealed(win, "the retried desk revealed");
+    // a page that laid nothing itself: its print's picture can only have come from fieldd, over the picture door
+    const pictures = await printPictures(win, true);
+    console.log(`SMOKE_CANVAS_PICTURES_READ ${JSON.stringify(pictures.seen)}`);
+    problems.push(...pictures.problems);
   } finally {
     log.stop();
   }

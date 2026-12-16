@@ -1,7 +1,8 @@
 // THE PRINT'S PICTURE ARRIVED (2026-12-16). A print's bytes are fieldd's (field-app's desk-pictures.ts): the window reads
 // them over fieldd's picture door, which only the real window can prove, its Origin, its grant and the packaged policy's
 // `connect-src` all at once. ICE draws a print with no picture as bare paper and says nothing, so a desk whose census is
-// whole can still have lost every picture on it: this reads the photo kind's own count of them (`Prints.pictures()`).
+// whole can still have lost every picture on it: this reads the photo kind's own count of them (`Prints.pictures()`). A
+// picture fieldd does not hold stays `loading`, since the window waits for it to be placed, so time alone tells it apart.
 
 import type { BrowserWindow } from "electron";
 
@@ -17,7 +18,7 @@ export interface PicturesSeen {
 export function judgePictures(seen: PicturesSeen | null, asked: boolean): string[] {
   if (seen === null) return ["the desk keeps no prints to read"];
   if (seen.failed > 0) return [`${seen.failed} of the prints' pictures did not come`];
-  if (seen.loading > 0) return [`${seen.loading} of the prints' pictures are still on their way`];
+  if (seen.loading > 0) return [`${seen.loading} of the prints' pictures have not come`];
   return asked && seen.ready === 0 ? ["no print asked for its picture"] : [];
 }
 

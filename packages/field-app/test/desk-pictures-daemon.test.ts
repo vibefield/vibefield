@@ -78,7 +78,8 @@ it("keeps the seed's print on fieldd's disk, and the next fieldd's window reads 
     SAMPLE_IMAGE.sha256,
   );
   expect(new Uint8Array(readFileSync(path))).toEqual(new Uint8Array(bytes));
-  expect(await one.pictures.get("0".repeat(64))).toBeUndefined();
+  const none = one.pictures.get("0".repeat(64)).then(() => "answered");
+  expect(await Promise.race([none, new Promise((r) => setTimeout(r, 300, "open"))])).toBe("open");
 
   // the first fieldd goes: an ask stays open
   await first.stop();

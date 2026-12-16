@@ -16,10 +16,11 @@ import { encodePng } from "./desk-stills";
 // `put` RESOLVES ONCE FIELDD HAS THE PICTURE ON THE DISK, so a board never names a picture that is nowhere. Anything else
 // is a `PictureNotKept` with its reason: nothing is laid, and whoever asked says so. No picture is ever in memory alone.
 //
-// `get` ANSWERS `undefined` ONLY WHEN FIELDD SAYS IT HAS NO SUCH PICTURE. ICE asks once for a print's picture and, told
-// there is none (or handed an error), draws that print's bare paper for as long as the print is on the desk (ICE's
-// `createPrints`: a picture that `failed` is never loaded again). So while fieldd cannot be reached, or its drive cannot,
-// the ask stays open and is made again: the paper is drawn meanwhile, and the picture lands when it can.
+// `get` STAYS OPEN UNTIL THERE IS A PICTURE. ICE asks once for a print's picture and, told there is none (or handed an
+// error), draws that print's bare paper for as long as any print of it is on the desk (ICE's `createPrints`: a picture
+// that `failed` is never loaded again). So while fieldd cannot be reached, or its drive cannot, the ask is made again; and
+// when fieldd holds no such picture, or a damaged one, the ask waits for this window to keep it. The paper is drawn
+// meanwhile, and a picture placed again lands on the old print as well as on the new one.
 //
 // A PICTURE IS CHECKED AS IT COMES: bytes that do not hash to their name are never drawn and never kept in memory.
 
@@ -172,7 +173,11 @@ export function createDeskPictures(opts: DeskPicturesOptions): DeskPictures {
     }
   };
 
-  /** The bytes fieldd holds under `hash`, however long it takes to reach it; undefined when it holds none. */
+  /** The asks fieldd has no whole picture for, each open until this window keeps that picture. */
+  const awaited = new Map<string, (blob: StoredBlob) => void>();
+
+  /** The bytes fieldd holds under `hash`, however long it takes to reach it; undefined when it holds none, or only
+   * damaged ones. */
   const read = async (hash: string): Promise<StoredBlob | undefined> => {
     let damaged = 0;
     for (let again = AGAIN_MS; ; again = Math.min(again * 2, AGAIN_MAX_MS)) {
@@ -194,7 +199,7 @@ export function createDeskPictures(opts: DeskPicturesOptions): DeskPictures {
         log.error("renderer.desk.picture_damaged", "A print's picture is damaged", undefined, {
           hash,
         });
-        throw new Error("the picture is damaged");
+        return undefined;
       }
       await wait(again);
     }
@@ -239,7 +244,9 @@ export function createDeskPictures(opts: DeskPicturesOptions): DeskPictures {
         sending.set(hash, sent);
       }
       await sent;
-      meet(hash, { bytes: own, type: kept }, Date.now() + FRESH_MS);
+      const blob: StoredBlob = { bytes: own, type: kept };
+      meet(hash, blob, Date.now() + FRESH_MS);
+      awaited.get(hash)?.(blob);
       return hash;
     },
     async get(hash) {
@@ -249,11 +256,23 @@ export function createDeskPictures(opts: DeskPicturesOptions): DeskPictures {
       let asked = reading.get(hash);
       if (asked === undefined) {
         asked = read(hash)
-          .then((blob) => {
-            if (blob !== undefined) meet(hash, blob);
-            return blob;
+          .then(async (blob) => {
+            if (blob !== undefined) {
+              meet(hash, blob);
+              return blob;
+            }
+            // laid while fieldd was being asked, or whenever it is laid
+            return (
+              memory.get(hash) ??
+              (await new Promise<StoredBlob>((resolve) => {
+                awaited.set(hash, resolve);
+              }))
+            );
           })
-          .finally(() => reading.delete(hash));
+          .finally(() => {
+            reading.delete(hash);
+            awaited.delete(hash);
+          });
         reading.set(hash, asked);
       }
       return asked;

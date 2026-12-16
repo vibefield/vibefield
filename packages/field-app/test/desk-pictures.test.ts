@@ -274,7 +274,7 @@ describe("a picture kept", () => {
 });
 
 describe("a picture asked for", () => {
-  it("comes from fieldd, once for every print that wants it, and is undefined only when fieldd has none", async () => {
+  it("comes from fieldd, once for every print that wants it, and is undefined only for what is no picture's name", async () => {
     const bytes = picture(1);
     const { world, ready } = fielddOf([bytes]);
     const [hash] = await ready;
@@ -285,10 +285,8 @@ describe("a picture asked for", () => {
     expect(two).toBe(one);
     expect(store.met(hash!)).toBe(true);
     expect(world.asked).toHaveLength(1);
-    expect(await store.get("0".repeat(64))).toBeUndefined();
-    expect(store.met("0".repeat(64))).toBe(false);
     expect(await store.get("../escape")).toBeUndefined();
-    expect(world.asked).toHaveLength(2);
+    expect(world.asked).toHaveLength(1);
   });
 
   it("stays asked for while fieldd restarts, and is answered by the next one", async () => {
@@ -368,18 +366,50 @@ describe("a picture asked for", () => {
     expect(decoded).toHaveBeenCalledWith({ bytes, type: "image/png" }, expect.any(Number));
   });
 
-  it("never hands over bytes that are not the picture: read once more, then an error and never `undefined`", async () => {
+  it("waits for a picture fieldd does not hold, and lands on the old print when it is placed again", async () => {
+    const { world } = fielddOf();
+    const bytes = picture(1);
+    const hash = await hashBytes(bytes);
+    const store = storeOf(world);
+    const decoded = vi.fn(async () => undefined);
+    const prints = createPrints({
+      pass: () => undefined,
+      use: (key: { name: string }) =>
+        key.name === BLOB_STORE.name
+          ? store
+          : key.name === PICTURE_DECODER.name
+            ? decoded
+            : undefined,
+    } as unknown as Parameters<typeof createPrints>[0]);
+    // a print laid where fieldd never had its picture: bare paper, asked for once and not again and again
+    void prints.preload(hash, 4, 3);
+    await pass(60_000);
+    expect(prints.pictures()).toMatchObject({ loading: 1, failed: 0 });
+    expect(world.asked).toEqual([{ method: "GET", hash }]);
+    expect(store.met(hash)).toBe(false);
+    // the same picture dropped on the board: ICE has not given up on the hash, so the old print gets it too
+    await store.put(bytes, "image/png");
+    for (let i = 0; i < 20 && decoded.mock.calls.length === 0; i++) await pass(10);
+    expect(decoded).toHaveBeenCalledWith({ bytes, type: "image/png" }, expect.any(Number));
+    expect(world.asked).toHaveLength(2);
+    // nothing is left waiting: the next ask is answered at once
+    expect(await store.get(hash)).toEqual({ bytes, type: "image/png" });
+  });
+
+  it("never hands over bytes that are not the picture: read once more, then waited for", async () => {
     const { world } = fielddOf();
     const hash = await hashBytes(picture(1));
     world.held.set(hash, picture(2));
     const store = storeOf(world);
     const asked = watch(store.get(hash));
-    await ended(asked, 500);
-    expect(asked.state).toBe("failed");
+    for (let i = 0; i < 6; i++) await pass(10_000);
+    expect(asked.state).toBe("open");
     expect(world.asked).toHaveLength(2);
     expect(store.met(hash)).toBe(false);
-    // the same picture laid again heals it
+    // the same picture laid again heals it, for the print that was waiting too
     await store.put(picture(1), "image/png");
+    await ended(asked, 10);
+    expect(asked.value?.bytes).toEqual(picture(1));
     expect((await store.get(hash))?.bytes).toEqual(picture(1));
   });
 });
