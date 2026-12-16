@@ -73844,3 +73844,51 @@ and opus agents to work in parallel to get it done solid", on the page *The Card
   alone (ROADMAP §6, main's own), every card row passing.
 - **Not run.** The landing smokes on the base it lands on: they are the next merged run's. Two real desktops (another
   desktop's cards were met in tests alone). A real agent's pane and a real spark's words in the inspect, by eye.
+
+## MK-S — plugins come in packs: Plugins is a mat for each pack, and the code a folder for each (M640)
+
+**61 commits and this entry's, PK-0…PK-10, 2026-12-16 (UTC).** James, 2026-12-15: "image, note, commant pad, whiteboard,
+mini mat should be in a group called essential pack. and mind map is its own pack, browser is its own pack, simulator is
+its own pack, a pack is a unit of install in the market"; 2026-12-16, after his picks MK-S5, MK-S6 and MK-S7, every one A,
+on the page *Plugin packs*: "good, now implement it, fan out agents to work in parallel, the packs are not just design wise,
+their code should also be orgnized in such way".
+
+- **What a person sees.**
+  - **Plugins** is one page: a mat for each pack, its objects lying on it, drawn by the desk's own engine by day and by
+    night. One thing is picked, and the band under the mats says what it is and what your agents can do with it, with **Put
+    one on the desk**, **On the pegboard** and **Details**. Typed words dim what doesn't match. The tabs, the shelf, the rows
+    and the foot are gone.
+  - **Essential pack** holds the Image, the Note, the Comment pad, the Whiteboard and the Mini mat, and is always
+    installed. The Browser, the iOS Simulator and the Mind map are packs of their own; the packaged app's lineup still does
+    not carry the Mind map (DECISIONS "FL": the next release's).
+  - **A print is called an image** wherever a person or an agent reads it.
+  - **The pegboard's filters are the packs.** An object switched off the pegboard hangs on none of your desktops (MK-D9).
+  - **A new browser pane** is dark with one white globe and a bare head; picked up, what you type goes to its address. **A
+    new iPhone** is silver, and dark with Apple's logo until a device is chosen for it.
+- **What is stored does not change:** no object type, prop or document field. The comment pad's type is still
+  `vibefield.comment-pad`; that old plugin's id, in the plugin records, the disabled list and the account's install set, is
+  passed by, never applied and never rewritten. So **a person who had turned the comment pad off gets it back**: it comes with
+  a pack that is always installed.
+- **The code.** A pack is one plugin: one folder, one manifest, one version. `plugins/comment-pad` is `plugins/essential`
+  (pure renames, one commit), with a folder for each of its five objects: its code, its files, its tests. What VibeField says
+  and does about the engine's own four (names, lines, stickers, guides, agents' tools, card stocks) is that pack's manifest
+  and its bindings (`engineObject`); contracts' `DESK_KINDS` and the window's `agent-kinds/` are gone, and fieldd and the
+  window read every object from its pack. The engine still draws the four, so a board's notes draw with fieldd away.
+- **As built.** A pack's picture is files it carries (`plugin-playground ‹pack› --picture`; `vibefield-plugin check` refuses a
+  pack that lacks one it declares), served under fieldd's tokens by main's plugin scheme as `image/webp` alone, which the
+  page's policy now admits as an image's source. `tray.category` is retired: the pegboard holds one `tray.only`, a search's
+  matches or the chosen pack. The pegboard's switch is the account's (`installSet.offPegboard`). MK-7 is done with this;
+  MK-D8's showing after an install is gone whole, for nothing calls it.
+- **Found on the way, a fault of the product that was on main, and mended:** a button reached by Tab never took ⏎, in any
+  view. ICE's keymap hears the whole window and prevents the key for whatever has the keyboard but a field, and the desk is
+  mounted behind every view. It is what kept `smoke:canvas`'s MORE red since 2026-11-30 (ROADMAP §6): the row was right. The
+  stage leaves ⏎ to a button whose focus is seen (DESIGN.md §10).
+- **Walls.** One violation planted in `plugins/essential/src/note` for each rule that reaches a plugin (R10 from ICE and from
+  the host, R15, R23b, item 564's colours, the pack's own import wall): each red, the clean tree green.
+- **Proof.** The whole `pnpm verify` at this entry's own commit; its log is named in the lane's land line.
+- **Not run.** No smoke: the landing smokes are the next merged run's, and the rows that drive Plugins, the pegboard's
+  filters, a new pane and a new phone were rewritten for it (`docs/desk-gates.md` rows 17 and 37). Their reads were run on
+  the popup's own markup in a hidden window. An older VibeField on the same account was met in tests alone.
+- **Left.** The plugin list's own pictures wait for the registry rung (TD §9 TD-4). An unset phone's logo, about 1 MB, is
+  not charged to the desk's raster budget. ICE is owed two petitions: ⏎ left to a focused button by its keymap, and
+  `createStill` taking a night's light and waiting on a print's picture (the picture tool does both by hand).
