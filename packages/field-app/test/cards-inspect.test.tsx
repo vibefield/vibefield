@@ -208,9 +208,10 @@ describe("each mark is told by a callout, joined to its pip", () => {
     );
     expect(live.querySelector(".vf-card-inspect-mat img")).not.toBeNull();
     const words = callout(layer, "words");
-    expect(words.querySelector(".vf-card-inspect-slip")?.textContent).toBe(
-      "ask the framer about the big print before friday",
-    );
+    // a note's, in its own hand: blank here, since a DOM with no font loader has none to write with
+    const slip = words.querySelector<HTMLElement>(".vf-card-inspect-slip");
+    expect(slip?.querySelector(".vf-hand-words")).not.toBeNull();
+    expect(slip?.style.getPropertyValue("--vf-inspect-paper")).toBe("var(--vf-stock-note)");
     expect(Number.parseFloat(words.style.top)).toBeLessThan(Number.parseFloat(live.style.top));
     const word = layer.querySelector(".vf-card-inspect-word");
     expect(word?.textContent).toBe("Note Card");

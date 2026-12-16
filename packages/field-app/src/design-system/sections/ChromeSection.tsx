@@ -34,11 +34,13 @@ import {
   CARDS_STATES,
   CardFacesPlate,
   CardsFromPlate,
+  CardsInspectPlate,
   CardsPlate,
   CardsPress,
-  COPY_FIXTURES,
   FROM_FIXTURES,
   FROM_REACHED,
+  INSPECTED,
+  MORE_FIXTURES,
   WAITING_FIXTURES,
 } from "../CardsPreview";
 import { ChatSpecimen } from "../ChatPreview";
@@ -470,35 +472,37 @@ export function ChromeSection({
           {FROM_REACHED.map((id) => (
             <CardsFromPlate key={`${id}-${dark ? "dark" : "light"}`} reach={id} />
           ))}
+          {INSPECTED.map((id) => (
+            <CardsInspectPlate key={`${id}-${dark ? "dark" : "light"}`} card={id} />
+          ))}
         </div>
         <p className="vf-ds-stage-caption">
-          The shipping fan over fixture cards, placed by the product's own model: at rest, the top
-          68 of each card fanned about a point below the window, clear of the line at the left; the
-          reach on the third card — up whole and straight, its chip on its top right corner and
-          where it came from above it; the same reach while Chat shows, the card rising only its tip
-          to the panel's foot, never over the composer; raised (⇧⌘V), every card up and straight,
-          the keyboard's card ringed; a card picked up, at reading size in the middle over the
-          window out of focus, the bar under the head saying what it is and where it came from, with
-          Remove, Flip it and Done; a card carried out of the hand over a pane, its place kept in
-          the fan, the pane ringed and saying "Paste into vibe-field" over the card; and where cards
-          came from, each reached in turn — a paste with no caret by its act alone, a copy made in
-          Settings by the view under it, and one History's room made by History alone.
+          The shipping fan over fixture cards, one of every maker, placed by the product's own
+          model: at rest, the top 68 of each card fanned about a point below the window, clear of
+          the line at the left, its marks and its preview's head showing; the reach on the third
+          card — up whole and straight, its chip on its top right corner, its name and where it came
+          from above it; the same reach while Chat shows, the card rising only its tip to the
+          panel's foot, never over the composer; raised (⇧⌘V), every card up and straight, the
+          keyboard's card ringed; a card carried out of the hand over a pane, its place kept in the
+          fan, the pane ringed and saying "Paste into vibe-field" over the card; where cards came
+          from, each reached in turn — a paste with no caret by its act alone, a copy made in
+          Settings by the view under it, and one History's room made by History alone; and five
+          cards picked up, each floating over a quiet window with a line from each of its marks to
+          what dealing it that way gives. Drag one to spin it.
         </p>
         <CardFacesPlate cards={CARD_FIXTURES} />
         <CardFacesPlate cards={CARD_FIXTURES} night />
         <CardFacesPlate cards={WAITING_FIXTURES} />
-        <CardFacesPlate cards={COPY_FIXTURES} />
+        <CardFacesPlate cards={MORE_FIXTURES} />
         <CardFacesPlate cards={FROM_FIXTURES} />
         <CardBloomPlate />
         <p className="vf-ds-stage-caption">
-          One stock, six faces (HN-D1), twice their size: text, a file, an agent (the one dark card,
-          its project's dot before its project), a terminal's output, a message and a picture — the
-          other five each its type's glyph, then its name, its window and its faces along its foot;
-          by this page's light, then by the Moon's (86%, its shadow deeper); a drag from another app
-          before it is let go, saying only its kind; what the desk's Make a card deals — one note's
-          words as a text card, two objects as a picture called "2 objects"; and what another app,
-          Settings and History deal — a file that is not words, a blank page; a paste's words; a
-          device's name copied in Settings; a path copied in History.
+          A card is three things: its maker's stock, its marks, and its preview (DESIGN.md §8 "A
+          card"). Twice their size, by day and by the Moon: words, a file, a note in its own hand,
+          an agent on the film, a plain terminal on black, two sparks on their own nights, a browser
+          and a phone lying on the stocks their manifests name, and a snapshot. Then a drag from
+          another app before it is let go, saying only its kind; a terminal's copy, a message and
+          two objects at once on the mat's stock; and what another app, Settings and History deal.
         </p>
       </Specimen>
 

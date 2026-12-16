@@ -350,7 +350,7 @@
 
 /* HN — the hand's plates: the window's foot at the plate's size over the mat,
    the shipping fan placed by the product's own model (the line's place at the
-   left left empty; a held card's plate is the window's height). The faces sit
+   left left empty; a card picked up has a whole window). The faces sit
    twice their size, a row each, the night row in the dark theme's scope. These
    only stage the hand: its selectors are the product's. */
 .vf-ds-cards-plates {
@@ -371,8 +371,9 @@
   background-size: var(--vf-mat-lattice-size);
 }
 
-.vf-ds-cards-plate[data-state="held"] {
-  height: 640px;
+.vf-ds-cards-plate[data-state="inspect"] {
+  width: 1180px;
+  height: 780px;
 }
 
 .vf-ds-card-faces {

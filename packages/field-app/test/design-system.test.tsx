@@ -647,41 +647,62 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
       "reached",
       "chat",
       "raised",
-      "held",
       "carried",
       "from",
       "from",
       "from",
+      "inspect",
+      "inspect",
+      "inspect",
+      "inspect",
+      "inspect",
     ]);
     const cardPlate = (state: string): HTMLElement | undefined =>
       cardPlates.find((p) => p.dataset.state === state);
-    expect(cardPlate("rest")?.querySelectorAll(".vf-cards .vf-card")).toHaveLength(6);
+    expect(cardPlate("rest")?.querySelectorAll(".vf-cards .vf-card")).toHaveLength(10);
     expect(cardPlate("rest")?.querySelector(".vf-card-x")).toBeNull();
     const reached = cardPlate("reached");
     expect(reached?.querySelectorAll(".vf-card-x")).toHaveLength(1);
-    expect(reached?.querySelector(".vf-cards-label")?.textContent).toBe("Godview · swarm · 5m ago");
+    // the card reached says its name, then where it came from: it prints neither (CF, 2026-12-16)
+    const note = "ask the framer about the big…Canvas · 2m ago";
+    expect(reached?.querySelector(".vf-cards-label")?.textContent).toBe(note);
     // …and the same reach while Chat shows (SP-1d; the product's CHAT_REACH): the third card rises only its tip to
     // the panel's foot, never over the composer, where every other view lifts it whole
     const thirdY = (state: string): number =>
       Number.parseFloat(
         cardPlate(state)
-          ?.querySelector<HTMLElement>('[data-slot="fx-agent"] .vf-cards-lift')
+          ?.querySelector<HTMLElement>('[data-slot="fx-note"] .vf-cards-lift')
           ?.style.getPropertyValue("--vf-cards-y") ?? "",
       );
     expect(thirdY("rest") - thirdY("reached")).toBeCloseTo(HAND_REACH.lift, 1);
     expect(thirdY("rest") - thirdY("chat")).toBeCloseTo(CHAT_REACH.lift, 1);
     expect(cardPlate("chat")?.querySelectorAll(".vf-card-x")).toHaveLength(1);
-    expect(cardPlate("chat")?.querySelector(".vf-cards-label")?.textContent).toBe(
-      "Godview · swarm · 5m ago",
-    );
+    expect(cardPlate("chat")?.querySelector(".vf-cards-label")?.textContent).toBe(note);
     const raisedFan = cardPlate("raised")?.querySelector(".vf-cards");
     expect(raisedFan?.getAttribute("role")).toBe("listbox");
-    expect(raisedFan?.querySelector("[data-focus]")?.getAttribute("data-slot")).toBe("fx-term");
-    const heldLayer = cardPlate("held")?.querySelector<HTMLElement>(".vf-cards-held");
-    expect(heldLayer?.dataset.phase).toBe("up");
-    expect(heldLayer?.getAttribute("role")).toBe("dialog");
-    const heldBar = [...(heldLayer?.querySelectorAll(".vf-cards-bar button") ?? [])];
-    expect(heldBar.map((b) => b.textContent)).toEqual(["Remove", "Flip it", "Done"]);
+    expect(raisedFan?.querySelector("[data-focus]")?.getAttribute("data-slot")).toBe("fx-agent");
+    // …and five cards picked up, each a dialog with a callout a mark, what it is on its right, and no bar (CF,
+    // 2026-12-16; §8 "Picking one up")
+    const inspected = cardPlates.filter((p) => p.dataset.state === "inspect");
+    expect(inspected.map((p) => p.dataset.inspect)).toEqual([
+      "fx-note",
+      "fx-agent",
+      "fx-shell",
+      "fx-vela",
+      "fx-browser",
+    ]);
+    for (const plate of inspected) {
+      const layer = plate.querySelector<HTMLElement>(".vf-cards-held");
+      expect(layer?.dataset.phase).toBe("up");
+      expect(layer?.getAttribute("role")).toBe("dialog");
+      expect([...plate.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
+        "Remove",
+        "Done",
+      ]);
+    }
+    expect(inspected.map((p) => p.querySelectorAll(".vf-card-inspect-name").length)).toEqual([
+      2, 1, 1, 1, 1,
+    ]);
     expect(document.activeElement?.closest(".vf-ds-cards-plate")).toBeFalsy();
     const carriedPlate = cardPlate("carried");
     const keptPlace = carriedPlate?.querySelector('[data-slot="fx-text"]');
@@ -700,27 +721,27 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
       "fx-from-history",
     ]);
     const over = fromPlates.map((p) => p.querySelector(".vf-cards-label")?.textContent);
-    expect(over).toEqual(["⌘V · just now", "Canvas · Settings · just now", "History · just now"]);
-    // …and the faces on the shipping CardFace: the six kinds by day and by the Moon, a drag's three
-    // waiting faces, the two the desk's Make a card deals (UI_SYSTEM's list), and what another app,
-    // Settings and History deal — a file that is not words a blank page (round 5's face, item 405)
-    const faceRows = [...(container?.querySelectorAll(".vf-ds-card-faces") ?? [])];
-    const kindsOf = (row: Element): string =>
-      [...row.querySelectorAll<HTMLElement>(".vf-card")].map((card) => card.dataset.kind).join(" ");
-    expect(faceRows.map(kindsOf)).toEqual([
-      "text file agent term msg pict",
-      "text file agent term msg pict",
-      "pict file text",
-      "text pict",
-      "file text text text",
+    expect(over).toEqual([
+      "Can you check the routes tab…⌘V · just now",
+      "james-mac-miniCanvas · Settings · just now",
+      "/Users/james/vibe-field/pack…History · just now",
     ]);
-    // a drag of words from another app before it is let go (`waitingCardOf`'s text card): its kind's name in the head
-    // (HN-D2), its window the bare plate. The longest name a waiting card has, so the stage's look reads it whole or
-    // cut; this DOM measures nothing, so here it stands whole at 11.5 (item 405's review).
-    const waitingWords = faceRows[2]?.querySelector('[data-kind="text"]');
+    // …and the faces on the shipping CardFace: a card of every maker by day and by the Moon, a drag's three waiting
+    // ones, a terminal's copy, a message and two objects at once, and what another app, Settings and History deal
+    const faceRows = [...(container?.querySelectorAll(".vf-ds-card-faces") ?? [])];
+    const stocksOf = (row: Element): string =>
+      [...row.querySelectorAll<HTMLElement>(".vf-card")].map((c) => c.dataset.stock).join(" ");
+    const everyMaker = "house kraft note holo black night night low-iron cosmic photo";
+    expect(faceRows.map(stocksOf)).toEqual([
+      everyMaker,
+      everyMaker,
+      "photo kraft house",
+      "house house mat",
+      "kraft house house house",
+    ]);
+    const waitingWords = faceRows[2]?.querySelector('[data-stock="house"]');
     expect(waitingWords?.hasAttribute("data-waiting")).toBe(true);
-    expect(waitingWords?.querySelector(".vf-card-name")?.textContent).toBe("Text from another app");
-    expect(waitingWords?.querySelector('[data-window="text"]')?.textContent).toBe("");
+    expect(waitingWords?.querySelector(".vf-card-wait")?.textContent).toBe("Text from another app");
     expect(faceRows.map((row) => row.classList.contains("dark"))).toEqual([
       false,
       true,
@@ -728,19 +749,13 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
       false,
       false,
     ]);
-    expect(faceRows[0]?.querySelector('[data-kind="agent"] .vf-card-project i')).not.toBeNull();
-    // round 5's face (FACE-a, item 405): the name in the head, what follows it in the window
-    const copyNote = faceRows[3]?.querySelector('[data-kind="text"]');
-    const noteName = copyNote?.querySelector(".vf-card-name");
-    expect(noteName?.textContent).toBe("Ship the hand on Thursday.");
-    expect(copyNote?.querySelector(".vf-card-words")?.textContent).toBe(
-      "The deal, the fan and the play are in; the drag in waits for B2.",
+    // no card says a name of its own but what its maker's preview is, and no state: an agent's is its title, its project,
+    // its model and its effort
+    expect(faceRows[0]?.querySelector('[data-stock="holo"] .vf-card-face')?.textContent).toBe(
+      "Redraw the hand's cardsvibe-fieldopus 5.5 · high",
     );
-    const copyPicture = faceRows[3]?.querySelector('[data-kind="pict"] .vf-card-name');
-    expect(copyPicture?.textContent).toBe("2 objects");
-    // a file that is not words is a blank page: its kind and size are said in the held bar, never printed
-    const pdf = faceRows[4]?.querySelector('[data-kind="file"]');
-    expect(pdf?.querySelector('[data-window="file"]')?.textContent).toBe("");
+    // …and Make a card's paper card wears the stock of the card it makes: the panes' and the bar's plates
+    expect(container?.querySelector('.vf-bar .vf-paper-card[data-stock="note"]')).not.toBeNull();
   });
 
   it("renders the complete single-page inventory — Control room: Godview's stages, the profiles column, the deck, Live now and the spawn bloom", async () => {

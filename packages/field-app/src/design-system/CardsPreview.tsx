@@ -1,6 +1,6 @@
 import { AGENT_MARK_PROVIDERS } from "@vibefield/puppeteer-view-sdk/toolkit";
-import type { CSSProperties, ReactElement } from "react";
-import { type CopiedObject, copyName } from "../field/desk/copy/copy-face";
+import { type CSSProperties, type ReactElement, useState } from "react";
+import { type CopiedObject, cardObjectOf, copyName } from "../field/desk/copy/copy-face";
 import { CardFace } from "../frame/cards/CardFace";
 import { CardsView } from "../frame/cards/CardsView";
 import { CarriedCardView } from "../frame/cards/CarriedCardLayer";
@@ -32,7 +32,12 @@ import {
   TARGET_WORDS,
   WAITING_WORDS,
 } from "../frame/cards/cards-words";
-import type { HeldCard } from "../frame/cards/inspect/held-fit";
+import {
+  type LivePicture,
+  NoPicture,
+  PanePicture,
+  SparkPicture,
+} from "../frame/cards/inspect/pictures";
 import { usePrintedStockFor } from "../frame/cards/press/use-printed-stock";
 
 // The hand's fixture ADAPTER (track HN; docs/UI_SYSTEM.md): the shipping fan —
@@ -266,31 +271,31 @@ export const CARD_FIXTURES: readonly Card[] = [
   PICT,
 ];
 
-/** What words can be besides prose: a terminal's copy, and a message. */
-export const WORDS_FIXTURES: readonly Card[] = [TERM, MSG];
-
 /** Two objects on the desk as the desk's Copy reads them (`copySelection`'s `CopiedObject`). */
 function copied(type: string, title: string): CopiedObject {
   return { type, words: { type, title, state: null, label: title }, props: {} };
 }
 
-/** What the desk's Make a card deals (HN-D3, CS-D11 A; §8 "Make a card"): one note's words as a
- * text card, and anything else as a picture of the selection, named as the product names it
- * ("2 objects"). Both from Canvas, by Make a card — no place of their own. */
-export const COPY_FIXTURES: readonly Card[] = [
-  textCardOf(
-    "Ship the hand on Thursday. The deal, the fan and the play are in; the drag in waits for B2.",
-    { id: "fx-copy-note", origin: { view: "canvas", how: "copy" }, at: minutesAgo(2) },
-  ),
-  pictureCardOf(
-    {
-      title: copyName([copied("desk.note", "Note"), copied("desk.clock", "Clock")]),
-      width: 1280,
-      height: 720,
-      src: fixtureStill("Studio desk", 32),
-    },
-    { id: "fx-copy-pict", origin: { view: "canvas", how: "copy" }, at: NOW - 30_000 },
-  ),
+/** Two objects the desk's Make a card takes at once (§8 "Make a card"): one card of them both, named and made as the
+ * product names and makes it ("2 objects", on the mat's stock). */
+const TOGETHER = [copied("desk.note", "Note"), copied("desk.clock", "Clock")];
+
+/** What words can be besides prose, a terminal's copy and a message; and several objects at once. */
+export const MORE_FIXTURES: readonly Card[] = [
+  TERM,
+  MSG,
+  {
+    ...pictureCardOf(
+      {
+        title: copyName(TOGETHER),
+        width: 1280,
+        height: 720,
+        src: fixtureStill("Studio desk", 32),
+      },
+      { id: "fx-objects", origin: { view: "canvas", how: "copy" }, at: NOW - 30_000 },
+    ),
+    object: cardObjectOf(TOGETHER),
+  },
 ];
 
 /** What a drag from another app shows before it is let go: only its kind — a picture, three
@@ -351,12 +356,12 @@ export const FROM_FIXTURES: readonly Card[] = [
 export const FROM_REACHED = ["fx-from-paste", "fx-from-settings", "fx-from-history"] as const;
 
 /** The page's hand plates, in its order: `chat` is the reach while Chat shows (SP-1d), the product's `CHAT_REACH`. */
-export const CARDS_STATES = ["rest", "reached", "chat", "raised", "held", "carried"] as const;
+export const CARDS_STATES = ["rest", "reached", "chat", "raised", "carried"] as const;
 export type CardsState = (typeof CARDS_STATES)[number];
 
-/** A plate is the window's foot at this size (the held card's, the window's middle). */
+/** A plate is the window's foot at this size; a card picked up is told over a whole window. */
 const PLATE: CardWindow = { width: 900, height: 360 };
-const HELD_PLATE: CardWindow = { width: 900, height: 640 };
+const INSPECT_PLATE: CardWindow = { width: 1180, height: 780 };
 const NONE = new Map<string, null>();
 
 /** Carried: the hand's text card out of the fan and over a pane, which answers what letting go
@@ -408,7 +413,7 @@ export function CardsPress({ dark }: { readonly dark: boolean }): null {
 /** The hand in one state, placed by the product's own model over the mat. The
  * line's place at the left (`CARDS_LINE_RIGHT`) is left empty. */
 export function CardsPlate({ state }: { state: CardsState }): ReactElement {
-  const win = state === "held" ? HELD_PLATE : PLATE;
+  const win = PLATE;
   const raised = state === "raised";
   const lay = raised ? layoutRaised : layoutCards;
   const layout = lay(CARD_FIXTURES.length, win, CARDS_LINE_RIGHT);
@@ -417,7 +422,6 @@ export function CardsPlate({ state }: { state: CardsState }): ReactElement {
   const third = layout.slots[2];
   const pointerX = reaching && third !== undefined ? third.x + CARD_W / 2 : null;
   const lifts = reachLift(layout.slots, pointerX);
-  const held: HeldCard | null = state === "held" ? { card: TEXT, phase: "up" } : null;
   const carried = state === "carried" ? CARRIED : null;
   return (
     <div
@@ -434,7 +438,7 @@ export function CardsPlate({ state }: { state: CardsState }): ReactElement {
         reached={reachedIndex(lifts)}
         raised={raised}
         focus={raised ? 3 : -1}
-        held={held}
+        held={null}
         arriving={NONE}
         carried={carried?.card.id ?? null}
         nudged={null}
@@ -444,6 +448,58 @@ export function CardsPlate({ state }: { state: CardsState }): ReactElement {
         win={win}
       />
       {carried !== null && <CarriedCardView carried={carried} viewport={win} />}
+    </div>
+  );
+}
+
+/** The cards the page picks up, one a plate: what each of their marks gives is told beside them (§8 "Picking one up"). */
+export const INSPECTED = ["fx-note", "fx-agent", "fx-shell", "fx-vela", "fx-browser"] as const;
+
+/** What a host reads live for a session's picture: here a pane's facts and a spark's last words that never were. */
+const FIXTURE_LIVE: LivePicture = (face) =>
+  face.who === "spark" ? (
+    <SparkPicture name={face.name} seed={face.seed} status="running">
+      Two of the three are in. I am holding the push until the last one says so.
+    </SparkPicture>
+  ) : (
+    <PanePicture
+      face={face}
+      facts={
+        face.who === "agent"
+          ? { state: "Working", tone: "working", readout: "opus 5.5 · high", context: 41 }
+          : {}
+      }
+    >
+      <NoPicture words="The catalog has no terminal to watch." />
+    </PanePicture>
+  );
+
+/** A card picked up, over a window of its own: still, its first mark lit by the pointer or the keys as the product's
+ * are. */
+export function CardsInspectPlate({ card: id }: { readonly card: string }): ReactElement {
+  const [lit, setLit] = useState<string | null>(null);
+  const card = CARD_FIXTURES.find((each) => each.id === id) ?? NOTE;
+  return (
+    <div className="vf-ds-cards-plate" data-state="inspect" data-inspect={id}>
+      <CardsView
+        cards={CARD_FIXTURES}
+        layout={layoutCards(CARD_FIXTURES.length, INSPECT_PLATE, CARDS_LINE_RIGHT)}
+        lifts={CARD_FIXTURES.map(() => 0)}
+        reached={-1}
+        raised={false}
+        focus={-1}
+        held={{ card, phase: "up" }}
+        arriving={NONE}
+        carried={null}
+        nudged={null}
+        now={NOW}
+        keys="mac"
+        reducedMotion={false}
+        win={INSPECT_PLATE}
+        lit={lit}
+        onLight={setLit}
+        livePicture={FIXTURE_LIVE}
+      />
     </div>
   );
 }
@@ -477,9 +533,8 @@ export function CardsFromPlate({ reach }: { readonly reach: string }): ReactElem
   );
 }
 
-/** The six faces at twice their size (and a drag's three waiting faces, the
- * two the desk's Make a card deals, and what another app, Settings and History
- * deal), by the page's light or by the Moon's. */
+/** Faces at twice their size, by the page's light or by the Moon's: a card of every maker, a drag's three waiting ones,
+ * and what another app, Settings and History deal. */
 export function CardFacesPlate({
   cards,
   night = false,
