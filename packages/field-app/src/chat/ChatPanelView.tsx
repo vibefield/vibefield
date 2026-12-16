@@ -11,6 +11,7 @@ import { ChromeBoundary } from "@vibefield/puppeteer-views";
 import { type CSSProperties, type ReactElement, type ReactNode, type Ref, useRef } from "react";
 import type { DealFrom } from "../frame/cards/cards-store";
 import { MAKE_WORDS } from "../frame/cards/cards-words";
+import { dealFromElement } from "../frame/cards/copy-door";
 import { PaperCard } from "../frame/cards/PaperCard";
 import { COVER_RESERVE_PX, HEAD_BAND_PX } from "../frame/frame-geometry";
 import { ChatEmptyView } from "./ChatEmptyView";
@@ -352,7 +353,10 @@ function ThreadColumn({
               className="vf-chat-thread-act"
               data-act="card"
               onClick={() =>
-                onMakeCard?.(entry, boxOf(headRef.current?.querySelector(".vf-chat-thread-star")))
+                onMakeCard?.(
+                  entry,
+                  dealFromElement(headRef.current?.querySelector(".vf-chat-thread-star")),
+                )
               }
             >
               <PaperCard stock={{ name: "night", seed: spark.face.seed }} />
@@ -373,11 +377,4 @@ function ThreadColumn({
       </div>
     </section>
   );
-}
-
-/** An element's box in the window, as a card leaves from one; null with none. */
-function boxOf(element: Element | null | undefined): DealFrom | null {
-  if (element === null || element === undefined) return null;
-  const { left, top, width, height } = element.getBoundingClientRect();
-  return { left, top, width, height };
 }
