@@ -8,11 +8,12 @@
 //               frame's open surface;
 //   BAR       — scope 5: a selection made first, the selection bar HIDDEN while the board is out (ICE's anchor answers no
 //               box under it), back over the same selection once the board folds;
-//   FILTERS   — All first, then `tray.categories()` in the lay's order, no counts; centred on the board's centre line in
-//               its header band, between the band's ends 28 in from the board's, the row 32 tall centred in the 48
-//               (BD-2, 2026-12-05: carved, no track; it was a 36 track 12 in); a category chosen by a click and by
-//               → ← Home End (the tray's category follows; the board hangs only that category's specimens; the
-//               kit's thumb — the brass bar since BD-2 — under the chosen);
+//   FILTERS   — All first, then the packs that hang something, Essential first and the rest by name, no counts (MK-S1,
+//               2026-12-16: they were `tray.categories()`); centred on the board's centre line in its header band,
+//               between the band's ends 28 in from the board's, the row 32 tall centred in the 48 (BD-2, 2026-12-05:
+//               carved, no track; it was a 36 track 12 in); a pack chosen by a click and by → ← Home End (the board
+//               hangs only that pack's specimens — Essential's note, whiteboard and mini mat; the kit's thumb — the
+//               brass bar since BD-2 — under the chosen);
 //   KEYS      — B raises the board WITH the focus: the board's stop focused, the first specimen ringed where the desk
 //               draws it; → and ↓ move the ring; ⏎ lays the focused specimen at the view's centre — one object more, the
 //               selection, its box centred on the view — the board folds; ⌘Z takes it back (ONE undo step); Esc closes;
@@ -22,8 +23,8 @@
 //               `focused.rect` — where the last frame drew the object;
 //   REFUSED   — B while typing in the palette's field types a b (the board stays shut); B under a cover (Godview) does
 //               nothing; an object in hand: the create faint ("Put it down first"), B and the create refused;
-//   PLUGIN    — the example clock's plugin off: the desk remounts, and the board no longer offers its "Things" (P3c); on
-//               again, offered;
+//   PLUGIN    — the example clock's plugin off: the desk remounts, and the board no longer offers its pack, "Desk clock"
+//               (P3c; it was the clock's "Things" until MK-S1); on again, offered;
 //   MOTION    — under reduced motion (the page's media emulated): the thumb does not travel, the ring only fades (M6);
 //   COUNTERS  — the pegboard's placements ≤ the tray's publishes plus the keyboard's own moves; renders a handful.
 // The stills: dk-13-board-{light,dark}.png (the window, the board out), dk-13-filters-{light,dark}.png (the header band).
@@ -245,12 +246,6 @@ interface DoorBoard {
     readonly held: boolean;
     readonly drawer: DrawerSeen | null;
     readonly view: { readonly width: number; readonly height: number };
-    readonly category: string;
-    readonly categories: readonly {
-      readonly id: string;
-      readonly label: string;
-      readonly count: number;
-    }[];
     /** ICE's keyboard focus (I37): its type and its object as the last frame drew it */
     readonly focused: { readonly id: string; readonly rect: Rect | null } | null;
   };
@@ -275,9 +270,61 @@ export interface BoardRowsDriver {
   readonly say: (line: string) => void;
 }
 
-/** The categories of the six built-ins and the example clock (§8: "the six built-ins' Paper and Surfaces, the example
- * clock's Things") — and the comment pad's, VibeField's own. */
-const CLOCK_CATEGORY = "things";
+/**
+ * THE BOARD'S FILTERS ARE PACKS (MK-S1, 2026-12-16; DESIGN.md §8 "The pegboard", "the filters are your packs"; §9 "The
+ * pegboard's words"): All, then each pack that hangs something, by its name, the Essential pack first as Essential, the
+ * rest in the order of their names. A row finds a filter by the words a person reads on it and the chosen one by the
+ * segment pressed: choosing a pack shows its objects alone (ICE's `tray.only`), so ICE's own `anchor.category` says nothing
+ * of which is chosen, and what hangs is read off the desk's own drawing (`specimens`).
+ */
+export const BOARD_PACKS = {
+  all: "All",
+  essential: "Essential",
+  /** the example desk clock's pack: its plugin's title */
+  clock: "Desk clock",
+  /** the browser pane's pack */
+  browser: "Browser",
+} as const;
+
+/** What the Essential pack hangs: the engine's note, whiteboard and mini mat. Its image and its comment pad hang on no
+ * hook (a picture dropped makes one; the selection bar's Comment the other). */
+export const ESSENTIAL_HUNG = ["desk.board", "desk.minimat", "desk.note"] as const;
+
+/** One filter as a person reads it: its words, the id the segment carries, and whether it is the chosen one. */
+export interface FilterSeen {
+  readonly id: string;
+  readonly label: string;
+  readonly pressed: boolean;
+}
+
+/** An expression: the board's filters, in the order they stand. */
+export const FILTERS_READ = `[...document.querySelectorAll(".vf-pegboard-track > button")].map((b) => ({ id: b.getAttribute("data-id") ?? "", label: (b.textContent ?? "").trim(), pressed: b.getAttribute("aria-pressed") === "true" }))`;
+
+/** An expression: true while the filter whose words are `label` is the chosen one. */
+export const filterChosen = (label: string): string =>
+  `(${FILTERS_READ}).some((f) => f.pressed && f.label === ${JSON.stringify(label)})`;
+
+/** The selector of the filter whose words are `label`, or null while the board offers none. */
+export const filterSelector = (filters: readonly FilterSeen[], label: string): string | null => {
+  const f = filters.find((one) => one.label === label);
+  return f === undefined ? null : `.vf-pegboard-track > button[data-id=${JSON.stringify(f.id)}]`;
+};
+
+/** The filters' words as DESIGN.md says them: All, then Essential, then the other packs by their names; no count. */
+export function judgeFilterWords(labels: readonly string[]): string[] {
+  const problems: string[] = [];
+  if (labels[0] !== BOARD_PACKS.all)
+    problems.push(`the first filter is ${JSON.stringify(labels[0])}, not All`);
+  if (labels[1] !== BOARD_PACKS.essential)
+    problems.push(`the second filter is ${JSON.stringify(labels[1])}, not Essential`);
+  const rest = labels.slice(2);
+  const byName = [...rest].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
+  if (JSON.stringify(rest) !== JSON.stringify(byName))
+    problems.push(`the packs after Essential stand ${JSON.stringify(rest)}, not by their names`);
+  if (labels.some((l) => /\d/u.test(l)))
+    problems.push(`a filter carries a count (${JSON.stringify(labels)})`);
+  return problems;
+}
 
 /** DK-13's rows (above). Returns the problems, each in words. */
 export async function pegboardRows(d: BoardRowsDriver): Promise<string[]> {
@@ -447,15 +494,10 @@ export async function pegboardRows(d: BoardRowsDriver): Promise<string[]> {
   await shoot("dk-13-board-dark.png");
   await theme("light");
 
-  // ── FILTERS: All first, then the categories in the lay's order; placed in the header band; chosen ─────────────
-  const labels = out.segments.map((s) => s.label);
-  const expected = ["All", ...board.anchor.categories.map((c) => c.label)];
-  if (JSON.stringify(labels) !== JSON.stringify(expected))
-    problems.push(
-      `FILTERS: the filters read ${JSON.stringify(labels)}, not ${JSON.stringify(expected)}`,
-    );
-  if (labels.some((l) => /\d/u.test(l ?? "")))
-    problems.push(`FILTERS: a filter carries a count (${JSON.stringify(labels)})`);
+  // ── FILTERS: All first, then the packs, Essential first and the rest by name (MK-S1); placed in the header band ─
+  const filters = await js<FilterSeen[]>(FILTERS_READ);
+  const labels = filters.map((f) => f.label);
+  problems.push(...judgeFilterWords(labels).map((p) => `FILTERS: ${p}`));
   problems.push(
     ...judgeFiltersPlace(
       board.anchor.drawer,
@@ -467,19 +509,16 @@ export async function pegboardRows(d: BoardRowsDriver): Promise<string[]> {
     problems.push(
       `FILTERS: All was not chosen under its thumb (${JSON.stringify(out.segments[0])}, thumb ${out.placed})`,
     );
-  // a click: Surfaces
-  const surfaces = board.anchor.categories.find((c) => c.id === "surfaces");
-  if (surfaces === undefined) problems.push("FILTERS: the board offers no Surfaces");
-  await pressAt('.vf-pegboard-track button[data-id="surfaces"]');
-  await until(
-    "the board showing Surfaces",
-    5_000,
-    `globalThis.__vfDesk.pegboard()?.anchor.category === "surfaces"`,
-  );
+  // a click: Essential, which shows its own objects alone
+  const essential = filterSelector(filters, BOARD_PACKS.essential);
+  if (essential === null) throw new Error("FILTERS: the board offers no Essential");
+  const essentialId = filters.find((f) => f.label === BOARD_PACKS.essential)?.id ?? "";
+  await pressAt(essential);
+  await until("the board showing Essential", 5_000, filterChosen(BOARD_PACKS.essential));
   await sleep(450);
   const clicked = await seen();
-  const onSurfaces = (await door()).specimens.map((s) => s.type).sort();
-  const pressed = clicked.segments.find((s) => s.id === "surfaces");
+  const onEssential = (await door()).specimens.map((s) => s.type).sort();
+  const pressed = clicked.segments.find((s) => s.id === essentialId);
   if (
     clicked.thumb === null ||
     pressed?.rect == null ||
@@ -487,11 +526,11 @@ export async function pegboardRows(d: BoardRowsDriver): Promise<string[]> {
     !near(clicked.thumb.x1, pressed.rect.x1, 1.5)
   )
     problems.push(
-      `FILTERS: the thumb did not slide under Surfaces (${JSON.stringify({ thumb: clicked.thumb, segment: pressed?.rect })})`,
+      `FILTERS: the thumb did not slide under Essential (${JSON.stringify({ thumb: clicked.thumb, segment: pressed?.rect })})`,
     );
-  if (JSON.stringify(onSurfaces) !== JSON.stringify(["desk.board", "desk.minimat"]))
+  if (JSON.stringify(onEssential) !== JSON.stringify(ESSENTIAL_HUNG))
     problems.push(
-      `FILTERS: Surfaces hung ${JSON.stringify(onSurfaces)}, not the whiteboard and the mini mat`,
+      `FILTERS: Essential hung ${JSON.stringify(onEssential)}, not the note, the whiteboard and the mini mat`,
     );
   await shoot(
     "dk-13-filters-light.png",
@@ -517,18 +556,18 @@ export async function pegboardRows(d: BoardRowsDriver): Promise<string[]> {
         },
   );
   await theme("light");
-  // the keys: → ← Home End on the focused segment
+  // the keys: → ← Home End on the focused segment, each judged by the filter it leaves chosen
   const keysSeen: string[] = [];
-  const order = ["", ...board.anchor.categories.map((c) => c.id)];
+  const order = labels;
   for (const [k, want] of [
-    ["Right", order[order.indexOf("surfaces") + 1] ?? "surfaces"],
-    ["Left", "surfaces"],
-    ["Home", ""],
-    ["End", order[order.length - 1] ?? ""],
+    ["Right", order[2] ?? BOARD_PACKS.essential],
+    ["Left", BOARD_PACKS.essential],
+    ["Home", BOARD_PACKS.all],
+    ["End", order[order.length - 1] ?? BOARD_PACKS.all],
   ] as const) {
     await key(k);
     await sleep(120);
-    const now = (await door()).anchor.category;
+    const now = (await js<FilterSeen[]>(FILTERS_READ)).find((f) => f.pressed)?.label ?? null;
     keysSeen.push(`${k}:${now}`);
     if (now !== want)
       problems.push(`FILTERS: ${k} chose ${JSON.stringify(now)}, not ${JSON.stringify(want)}`);
@@ -546,17 +585,13 @@ export async function pegboardRows(d: BoardRowsDriver): Promise<string[]> {
   if (tabbed !== "board")
     problems.push(`KEYS: Tab from More in Plugins reached ${tabbed}, not the board`);
   say(
-    `SMOKE_CANVAS_BOARD_FILTERS ${JSON.stringify({ labels, track: out.track, header: board.anchor.drawer?.header, keys: keysSeen, surfaces: onSurfaces, tab: [toMore, tabbed] })}`,
+    `SMOKE_CANVAS_BOARD_FILTERS ${JSON.stringify({ labels, track: out.track, header: board.anchor.drawer?.header, keys: keysSeen, essential: onEssential, tab: [toMore, tabbed] })}`,
   );
   // back to All, then Esc closes
   await js(
-    `globalThis.__vfDesk.pegboard() && document.querySelector('.vf-pegboard-track button[data-id=""]')?.click()`,
+    `globalThis.__vfDesk.pegboard() && document.querySelector(".vf-pegboard-track > button")?.click()`,
   );
-  await until(
-    "the board showing All",
-    5_000,
-    `globalThis.__vfDesk.pegboard()?.anchor.category === ""`,
-  );
+  await until("the board showing All", 5_000, filterChosen(BOARD_PACKS.all));
   await key("Escape");
   await shut();
   const closed = await seen();
@@ -768,7 +803,7 @@ export async function pegboardRows(d: BoardRowsDriver): Promise<string[]> {
   );
   await deselect();
 
-  // ── PLUGIN (P3c): the clock's plugin off — "Things" no longer offered; on again ────────────────────────────────
+  // ── PLUGIN (P3c): the clock's plugin off — its pack, Desk clock, no longer offered; on again ─────────────────────
   const mount0 = await js<number>("globalThis.__vfDesk.mount");
   await d.plugins.disable(BAR_CLOCK);
   await until(
@@ -782,10 +817,10 @@ export async function pegboardRows(d: BoardRowsDriver): Promise<string[]> {
   await settled();
   const off = await seen();
   const offBoard = await door();
-  const offIds = off.segments.map((s) => s.id);
-  if (offIds.includes(CLOCK_CATEGORY))
+  const offWords = (await js<FilterSeen[]>(FILTERS_READ)).map((f) => f.label);
+  if (offWords.includes(BOARD_PACKS.clock))
     problems.push(
-      `PLUGIN: the board offered ${CLOCK_CATEGORY} with the clock's plugin off (${JSON.stringify(offIds)})`,
+      `PLUGIN: the board offered ${BOARD_PACKS.clock} with the clock's plugin off (${JSON.stringify(offWords)})`,
     );
   if (offBoard.specimens.some((s) => s.type === BAR_CLOCK))
     problems.push("PLUGIN: the desk drew the clock's specimen with its plugin off");
@@ -793,7 +828,7 @@ export async function pegboardRows(d: BoardRowsDriver): Promise<string[]> {
   if (off.options.includes(BAR_CLOCK))
     problems.push("PLUGIN: the board's stop offered the clock with its plugin off");
   say(
-    `SMOKE_CANVAS_BOARD_PLUGIN ${JSON.stringify({ off: offIds, ice: offBoard.anchor.categories.map((c) => c.id), laid: offBoard.laid, drawn: offBoard.specimens.map((s) => s.type) })}`,
+    `SMOKE_CANVAS_BOARD_PLUGIN ${JSON.stringify({ off: offWords, laid: offBoard.laid, drawn: offBoard.specimens.map((s) => s.type) })}`,
   );
   await key("Escape");
   await shut();
@@ -812,10 +847,10 @@ export async function pegboardRows(d: BoardRowsDriver): Promise<string[]> {
   await pressAt(".vf-line-create");
   await open();
   await settled();
-  const on = (await seen()).segments.map((s) => s.id);
-  if (!on.includes(CLOCK_CATEGORY))
+  const on = (await js<FilterSeen[]>(FILTERS_READ)).map((f) => f.label);
+  if (!on.includes(BOARD_PACKS.clock))
     problems.push(
-      `PLUGIN: on again, the board did not offer ${CLOCK_CATEGORY} (${JSON.stringify(on)})`,
+      `PLUGIN: on again, the board did not offer ${BOARD_PACKS.clock} (${JSON.stringify(on)})`,
     );
   await key("Escape");
   await shut();

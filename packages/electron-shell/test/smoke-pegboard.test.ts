@@ -4,10 +4,13 @@
 // without a publish or a key). Pure — the rows' words, red where the canon is missed.
 import { describe, expect, it } from "vitest";
 import {
+  BOARD_PACKS,
   BOARD_PLACE,
+  filterSelector,
   judgeBoardCounters,
   judgeCentred,
   judgeFiltersPlace,
+  judgeFilterWords,
   judgeIceFocus,
   judgeRing,
 } from "../src/testing/smoke-pegboard";
@@ -123,5 +126,39 @@ describe("the counters (no render or placement per frame)", () => {
     expect(judgeBoardCounters(at(0, 0), at(10, 25), 2)).toEqual([
       "the pegboard placed 25 times for 10 publishes and 2 key moves — a placement without a publish",
     ]);
+  });
+});
+
+describe("the filters are packs (MK-S1): All, Essential, then the rest by their names", () => {
+  it("passes the board's own words, whatever packs hang", () => {
+    expect(judgeFilterWords(["All", "Essential"])).toEqual([]);
+    expect(
+      judgeFilterWords(["All", "Essential", "Browser", "Desk clock", "iOS Simulator"]),
+    ).toEqual([]);
+  });
+
+  it("names a missing All or Essential, packs out of their names' order, and a count", () => {
+    expect(judgeFilterWords(["Essential", "All"])).toEqual([
+      'the first filter is "Essential", not All',
+      'the second filter is "All", not Essential',
+    ]);
+    expect(judgeFilterWords(["All", "Essential", "Things", "Surfaces"])).toEqual([
+      'the packs after Essential stand ["Things","Surfaces"], not by their names',
+    ]);
+    expect(judgeFilterWords(["All", "Essential 3"])).toEqual([
+      'the second filter is "Essential 3", not Essential',
+      'a filter carries a count (["All","Essential 3"])',
+    ]);
+  });
+
+  it("finds a filter by the words a person reads on it, never by ICE's category", () => {
+    const filters = [
+      { id: "", label: BOARD_PACKS.all, pressed: true },
+      { id: "vibefield.essential", label: BOARD_PACKS.essential, pressed: false },
+    ];
+    expect(filterSelector(filters, BOARD_PACKS.essential)).toBe(
+      '.vf-pegboard-track > button[data-id="vibefield.essential"]',
+    );
+    expect(filterSelector(filters, BOARD_PACKS.clock)).toBeNull();
   });
 });
