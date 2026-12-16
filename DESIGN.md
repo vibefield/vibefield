@@ -983,12 +983,34 @@ spark's face.
 | `sleeping` | Asleep | Quiet for 15 minutes, or its session ended (CP-D14); a message wakes it |
 | `offline` | Offline | Its agent can't start |
 
-**Framed and free.** *Framed* is the star on its disc, the palette's deep ground: the disc's radius is
-1.26 of the star's, and the star sits 6% of its radius below the centre. At 32 px and below its eyes
+**Framed and free.** *Framed* is the star on its disc, the palette's deep ground: a disc of the star's own,
+which is behind it and never cuts it (SF-D1, below). At 32 px and below its eyes
 are drawn 1.25× larger and set a little wider, and up to 48 px 1.12×, so that they still read. A framed face's
 cut ring takes the surface behind it (the chrome, the inset fill, a selected row, the mat's glass, a
 desk object's paper, each read from its token in both themes), so a badge beside it sits clean. *Free*
 is the star alone, with no disc.
+
+*Amended 2026-12-16 (track SF; SF-D1 ruled A, James, on the page Room for the star, 03:13:08Z):* **the disc is the
+star's own, and it is ground, never a mask.** The disc was 1.26 of the star's radius for every seed, with the star 6% of
+its radius below the centre, and the star was cut to it. Dealt stars reach from 1.12 to 1.48, so 48% of them crossed it
+before they moved, and at 40 px it took a pixel or more off 29% of the stills: 67% of Asking you, 65% of Done.
+- **Its own.** The disc is the smallest circle that holds the star's resting points, worked out from its seed, and 0.08
+  of the star's radius more, for its rim light. It fills the face's box, so a list of faces looks even: the middle star
+  is drawn 2% smaller than it was, the longest-armed 15% smaller and the most compact 8% larger. A *free* star keeps the
+  size it had: its box is 1.26 of its radius each way.
+- **Ground, never a mask.** The star is drawn over its disc and its ring, so a hop, a wave or a hat that passes the edge
+  is whole. Its light (the aura, the rim's glow and the tip's glint) stays on the disc, so none of it hazes the surface
+  behind. The badge stays in front of the star.
+- **A framed still stands still.** It is drawn with every motion set aside and its waving arm up and straight, never
+  caught in a hop or a wave, so the star of a still is whole on its disc. Its picture is half again its box, as a live
+  face's canvas is, so its ring and its badge are whole: they were cut square at the box (item 197). A free still is
+  drawn as it was. A framed face drawn edge to edge, with no room round it, wears no ring and no badge.
+
+The vendored engine is not edited. The disc and the pose are numbers the kit hands it, and the order the star and its
+disc are drawn in is the kit's own shaders' (WGSL on the Mac, Metal on the phone). Where the engine itself still draws a
+disc, the hatch's flight to a row, the star is at rest and stands within it. The stills golden is the engine's WebGL2
+with that one order changed, by exact edits its script names. For a framed face this supersedes, in GP-5b's amendment
+below, "the face frozen at 0, drawn at its box", and in GP-5a2's, "every other line is the engine's".
 
 *Amended 2026-11-18 (item 550; James on *The Fourth Hand*, 2026-11-18: "the spark should sit on right top of the agent
 and become part of the sticker"):* **printed** is a third form, and the desk's alone. An agent a spark started wears
