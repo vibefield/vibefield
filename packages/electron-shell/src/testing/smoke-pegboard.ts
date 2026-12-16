@@ -2,9 +2,10 @@
 // line"; R14, R19, R21, P3c; ICE I21). Driven by the line's own create and the keyboard, over the first board, each row read
 // back off the DOM the chrome drew and off the desk's door (`window.__vfDesk`: the tray's anchor and the specimens as the
 // desk DREW them — ICE's own witness — the selection's anchor, the census, the pegboard's counters):
-//   OPEN      — the create pressed: the board rises behind the line (the tray's `open`, its lay keeping 4 at the foot —
-//               the frame's `foot`), the create's plus turned 135° into ✕ ("Close  Esc"), the stage neither receded nor
-//               dimmed by the chrome (no backdrop, no recede), Objects the frame's open surface;
+//   OPEN      — the create pressed: the board rises behind the line (the tray's `open`, nothing kept at its foot since
+//               BD-D12, 2026-12-16 — the frame's `foot` is none; it was 4), the create's plus turned 135° into ✕
+//               ("Close  Esc"), the stage neither receded nor dimmed by the chrome (no backdrop, no recede), Objects the
+//               frame's open surface;
 //   BAR       — scope 5: a selection made first, the selection bar HIDDEN while the board is out (ICE's anchor answers no
 //               box under it), back over the same selection once the board folds;
 //   FILTERS   — All first, then `tray.categories()` in the lay's order, no counts; centred on the board's centre line in
@@ -42,8 +43,8 @@ export interface Rect {
 
 /** The canon's numbers (§8 "The pegboard"; §10). */
 export const BOARD_PLACE = {
-  /** the narrow bottom border (desk-layer.ts DESK_TRAY; I21) */
-  foot: 4,
+  /** no foot: the board's bottom edge is bare (desk-layer.ts DESK_TRAY asks for none, BD-D12; I21's was 4) */
+  foot: null,
   /** the header band's ends 28 in from the board's (BD-2): the filters stand between them */
   end: 28,
   /** the filters' row 32 tall (carved: no track, no padding), centred in the band's 48 */
@@ -428,7 +429,7 @@ export async function pegboardRows(d: BoardRowsDriver): Promise<string[]> {
     problems.push(`OPEN: the plus was not turned 135° (${out.create?.turn})`);
   if (board.foot !== BOARD_PLACE.foot)
     problems.push(
-      `OPEN: the board's lay keeps ${board.foot} at its foot, not ${BOARD_PLACE.foot} (I21)`,
+      `OPEN: the board's lay keeps ${board.foot} at its foot, not ${BOARD_PLACE.foot} (BD-D12)`,
     );
   if (out.sheet !== "false" || out.backdrop)
     problems.push(

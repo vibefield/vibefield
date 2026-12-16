@@ -25,7 +25,7 @@ const segment = (h = 32) => ({ x0: 0, y0: 0, x1: 60, y1: h });
 describe("the filters' place (§8; BD-2)", () => {
   it("passes the canon's place", () => {
     expect(judgeFiltersPlace(drawer, track(), [segment(), segment()])).toEqual([]);
-    expect(BOARD_PLACE).toEqual({ foot: 4, end: 28, track: 32, segment: 32 });
+    expect(BOARD_PLACE).toEqual({ foot: null, end: 28, track: 32, segment: 32 });
   });
 
   it("names a row off the drawer's centre, past the band's ends, the wrong height, or a segment not 32", () => {
