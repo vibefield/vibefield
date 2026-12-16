@@ -43,11 +43,9 @@ export interface Measured {
   readonly cy: number;
 }
 
-/** What a map keeps between two layouts of it: each idea's words as laid, and the tree's plan. */
+/** What a map keeps between two layouts of it: each idea's words as laid. */
 export interface LayoutCache {
   readonly measured: Map<string, Measured>;
-  /** The tree's plan (which of the centre's ideas go up, right, down, left): it holds while the map is written. */
-  plan?: { readonly ring: string; readonly key: string };
 }
 export const layoutCache = (): LayoutCache => ({ measured: new Map() });
 
@@ -108,8 +106,6 @@ export interface Laid {
   /** A tree's curves (none on a web). */
   readonly curves: Curve[];
   readonly box: Extent;
-  /** A tree's: a lone first idea written as the centre's second line (0: none). */
-  readonly lone: number;
 }
 
 /** A blank sheet's layout: nothing, round the origin. */
@@ -119,7 +115,6 @@ export const NOTHING_LAID: Laid = {
   ticks: [],
   curves: [],
   box: { x0: -EM, y0: -EM, x1: EM, y1: EM },
-  lone: 0,
 };
 
 /** How the map is to be laid. */

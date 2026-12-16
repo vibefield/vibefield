@@ -4,9 +4,9 @@ import type { Entity } from "@vibefield/plugin-sdk/desk";
 import { describe, expect, it } from "vitest";
 import { type ContourFrom, contourBox, contourOf, joinOf, margin, neck } from "../src/contour";
 import type { SessionLook } from "../src/editor";
-import type { Extent } from "../src/law";
+import { CARET, EM, type Extent } from "../src/law";
 import { layoutMap } from "../src/layout";
-import { fromOutline, type MindMap, viewOf } from "../src/model";
+import { fromOutline, ideaOf, type MindMap, viewOf } from "../src/model";
 import { MONO, WATER } from "./fixtures";
 
 const SRC = fromOutline(WATER, 7);
@@ -15,9 +15,13 @@ const idOf = (words: string, map: MindMap = SRC): number => {
   throw new Error(words);
 };
 
-function drawn(shape: "tree" | "web" = "tree", map: MindMap = SRC): ContourFrom {
+function drawn(
+  shape: "tree" | "web" = "tree",
+  map: MindMap = SRC,
+  lists: "each" | "list" = "list",
+): ContourFrom {
   const view = viewOf(map);
-  const laid = layoutMap(view, MONO, shape, { lists: "list" });
+  const laid = layoutMap(view, MONO, shape, { lists });
   return {
     view,
     laid,
@@ -170,6 +174,56 @@ describe("the contour's pieces", () => {
         expect(box.x1).toBeGreaterThan(p.box.x1);
       }
     expect(contourBox([])).toBeUndefined();
+  });
+});
+
+describe("the room round what is selected", () => {
+  const round = (from: ContourFrom, id: number) => {
+    const s = { ...picked(), lead: id, picked: new Set([id]) };
+    const p = contourOf(from, s)[0];
+    const b = from.boxOf(id);
+    if (p?.kind !== "words" || b === undefined) throw new Error(String(id));
+    return { p, b, up: b.y0 - p.box.y0 + p.pad[1], down: p.box.y1 - b.y1 + p.pad[1] };
+  };
+
+  it("a line each, every idea of a tree has a third of its own size above and below it, and more across", () => {
+    const from = drawn("tree", SRC, "each");
+    for (const id of from.laid.at.keys()) {
+      const { p, b, up, down } = round(from, id);
+      for (const room of [up, down]) expect(room, String(id)).toBeGreaterThan(0.33 * EM * b.k);
+      expect(p.pad[0]).toBeGreaterThan(0.4 * EM * b.k);
+    }
+  });
+
+  it("is far taller than the caret among the words", () => {
+    const { p, b } = round(drawn("tree", SRC, "each"), SRC.root);
+    const caret = (CARET.above + CARET.below) * EM * b.k;
+    expect(caret).toBeLessThan(b.y1 - b.y0);
+    expect(p.box.y1 - p.box.y0 + 2 * p.pad[1]).toBeGreaterThan(1.8 * caret);
+  });
+
+  it("stands short of a word that is near and is not selected, in a list and in a web", () => {
+    for (const from of [drawn("tree"), drawn("web"), drawn("web", SRC, "each")])
+      for (const id of from.laid.at.keys()) {
+        const { p, b, up, down } = round(from, id);
+        expect(Math.min(up, down)).toBeGreaterThanOrEqual(p.pad[1] - 1e-6);
+        if (ideaOf(SRC, id).ring) continue; // a ring is gone round, whatever lies by it
+        for (const other of from.laid.at.keys()) {
+          const o = other === id ? undefined : from.boxOf(other);
+          if (o === undefined || o.x1 < b.x0 - p.pad[0] || o.x0 > b.x1 + p.pad[0]) continue;
+          if (o.y0 >= b.y1 + p.pad[1]) expect(b.y1 + down).toBeLessThanOrEqual(o.y0 + 1e-6);
+          if (o.y1 <= b.y0 - p.pad[1]) expect(b.y0 - up).toBeGreaterThanOrEqual(o.y1 - 1e-6);
+        }
+      }
+  });
+
+  it("what lies between two branches side by side is filled, and not between two far apart", () => {
+    const from = drawn("tree", SRC, "each");
+    const leaves = ["kayak", "river", "rapids"];
+    const fills = (s: SessionLook): string[] => keys(s, from).filter((k) => k.startsWith("f:"));
+    expect(fills(picked(...leaves))).toEqual([`f:${idOf("kayak")}`, `f:${idOf("river")}`]);
+    expect(fills(picked("kayak", "rapids"))).toEqual([]); // the one between is not selected
+    expect(fills(picked("blue", "Ocean", "ice"))).toEqual([]); // each has its own branch's room
   });
 });
 

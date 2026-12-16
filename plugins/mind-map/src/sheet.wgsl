@@ -338,8 +338,10 @@ fn shade_part(S: MapSheet, P: MapPart, u: MatUniforms, p: vec2f, px: f32, frag: 
     cover = map_cov(sdf_round_box(l - c, h, min(h.y, 2.0)), aa) * S.wash.x;
     albedo = S.pencil.xyz;
   } else if (kind == MAP_CARET) {
-    let q = l - P.a.xy;
-    cover = map_cov(max(max(-q.x, q.x - P.a.z), max(-q.y, q.y - P.a.w)), aa);
+    // a short pen stroke, its ends round: its breadth its idea's own, held between two CSS px (b.y, b.z)
+    let css = 1.0 / (mat_zoom(u) * s);             // sheet units a CSS px
+    let h = vec2f(0.5 * clamp(P.b.x, P.b.y * css, P.b.z * css), 0.5 * P.a.w);
+    cover = map_cov(sdf_round_box(l - P.a.xy - vec2f(0.0, h.y), h, min(h.x, h.y)), aa);
     albedo = map_ink(S, P.c, l.x);
   } else if (kind == MAP_CONTOUR) {
     let c = map_contour(P, u, l, frag, hold_tex, raster_samp);

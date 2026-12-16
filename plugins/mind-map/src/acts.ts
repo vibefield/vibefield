@@ -1,10 +1,16 @@
 // THE MAP'S ACTS — what the bar offers for a map in a hand: the acts on the ideas selected, the same the keys do, each
 // saying its key in its tip; the whole map on the sheet again; and the map's three options (settled 2026-12-04: every
 // map keeps its own): its SHAPE (a tree of long curves, or a web of words round the centre), its COLOUR (a colour a
-// branch, or one ink) and its LEAVES (an idea's last words in a list under it, or a line each) — a choice each, one undo
+// branch, or one ink) and its LEAVES (an idea's last words a line each, or in a list under it) — a choice each, one undo
 // step. On the desk a map is a still, and the selection bar offers what it offers for any object (2026-12-16).
 
-import type { ActChoice, HeldToolDef, World } from "@vibefield/plugin-sdk/desk";
+import type {
+  ActChoice,
+  HeldToolDef,
+  HeldToolState,
+  HeldToolStateContext,
+  World,
+} from "@vibefield/plugin-sdk/desk";
 import type { MapEditor } from "./editor";
 import { MAP_COLOURS, MAP_LEAVES, MAP_SHAPES } from "./ids";
 
@@ -86,6 +92,13 @@ const tool = (
   kind: "action",
   ...(hint === undefined ? {} : { hint }),
   glyph,
+  // with nothing selected there is nothing for an idea's act to work on: it stands dim
+  ...(id === "whole"
+    ? {}
+    : {
+        state: (c: HeldToolStateContext): HeldToolState | undefined =>
+          editorOf(c.world)?.bare(c.entity) === true ? { enabled: false } : undefined,
+      }),
   run: (api) => {
     const editor = editorOf(api.world);
     if (editor === undefined) return;
@@ -106,5 +119,5 @@ export const MAP_TOOLS: readonly HeldToolDef[] = [
   tool("whole", "Show the whole map", undefined, WHOLE_GLYPH, (e) => e.whole()),
   option("shape", "Shape", SHAPE_GLYPH, MAP_SHAPES, "tree"),
   option("colour", "Colour", COLOUR_GLYPH, MAP_COLOURS, "branch"),
-  option("leaves", "Leaves", LEAVES_GLYPH, MAP_LEAVES, "list"),
+  option("leaves", "Leaves", LEAVES_GLYPH, MAP_LEAVES, "each"),
 ];

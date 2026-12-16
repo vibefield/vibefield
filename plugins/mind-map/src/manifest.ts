@@ -28,7 +28,7 @@ const IDS = { type: "array", items: ID, minItems: 1, maxItems: 200 } as const;
  * - its ideas, ONE cell: `map` (model.ts — a row an idea: its id, the idea it stands under, its flags, its hand, its
  *   words, its letters' seeds and marks), in a conflict group of its own, `words`, written whole in one transaction;
  * - each map's three options (settled 2026-12-04: every map keeps its own): its `shape` (a tree, or a web), its
- *   `colour` (a colour a branch, or one ink) and its `leaves` (in a list, or a line each), and its `pen` (the host's
+ *   `colour` (a colour a branch, or one ink) and its `leaves` (a line each, or in a list), and its `pen` (the host's
  *   ink, by name) and `seed` (the centre's hand);
  * - its size, one for every map (how a map lies on its sheet is never stored: the whole of it on the desk, the hand's
  *   own view opened), its interaction (movable, selectable, never resized), what it PROVIDES (it lies on the desk and goes into a mini mat), how it hangs on
@@ -63,7 +63,7 @@ export const manifest: PluginManifestV1 = {
           map: { kind: "string", default: "", maxLength: MAP_CELL_MAX },
           shape: { kind: "enum", options: [...MAP_SHAPES], default: "tree" },
           colour: { kind: "enum", options: [...MAP_COLOURS], default: "branch" },
-          leaves: { kind: "enum", options: [...MAP_LEAVES], default: "list" },
+          leaves: { kind: "enum", options: [...MAP_LEAVES], default: "each" },
           pen: { kind: "enum", options: [...MAP_PENS], default: "ball" },
           seed: { kind: "number", default: 0 },
         },

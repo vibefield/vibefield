@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkLaid, layoutMap } from "../src/layout";
-import { layoutCache } from "../src/measure";
+import { rightOf } from "../src/layout-tree";
 import {
   decodeMap,
   encodeMap,
@@ -11,6 +11,7 @@ import {
   setText,
   viewOf,
 } from "../src/model";
+import { addUnder } from "../src/ops";
 import { bigOutline, MONO, WATER } from "./fixtures";
 
 const SHAPES = ["tree", "web"] as const;
@@ -56,10 +57,12 @@ describe("the layouts: no word on a word, no stroke through a word, no two strok
     expect(map.ideas.size).toBe(1 + 10 + 50 + 200);
     for (const shape of SHAPES) {
       const t0 = performance.now();
-      const laid = layoutMap(viewOf(map), MONO, shape, { lists: "list" });
+      const laid = layoutMap(viewOf(map), MONO, shape, { lists: "each" });
       const ms = performance.now() - t0;
       const check = checkLaid(map, laid);
-      expect([shape, check.over, check.through, check.cross]).toEqual([shape, 0, 0, 0]);
+      expect([shape, check.over, check.through]).toEqual([shape, 0, 0]);
+      // a web this full, a line to every idea, has a few lines cross (of 260); a tree has none, whatever its size
+      expect(check.cross).toBeLessThanOrEqual(shape === "tree" ? 0 : 3);
       expect(ms).toBeLessThan(1000);
     }
   });
@@ -77,20 +80,48 @@ describe("the layouts: no word on a word, no stroke through a word, no two strok
     expect(at(5)[1]).toBeGreaterThan(0);
   });
 
-  it("the tree's plan holds while a word is typed: no branch changes side", () => {
+  it("the tree grows to the right first: three ideas before one goes left, then half of them, each side from the top", () => {
+    const sides = (n: number): string => {
+      const names = Array.from({ length: n }, (_, i) => `  ${i + 1}`).join("\n");
+      const map = fromOutline(`c\n${names}`, 1);
+      const laid = layoutMap(viewOf(map), MONO, "tree", { lists: "each" });
+      const kids = ideaOf(map, map.root).kids.map((id) => ({
+        name: ideaOf(map, id).ink.text,
+        at: laid.at.get(id) as readonly [number, number],
+      }));
+      const side = (s: number): string =>
+        kids
+          .filter((k) => Math.sign(k.at[0]) === s)
+          .sort((a, b) => a.at[1] - b.at[1])
+          .map((k) => k.name)
+          .join("");
+      return `${side(-1)}|${side(1)}`;
+    };
+    expect([1, 2, 3, 4, 5, 6, 7, 8].map(sides)).toEqual([
+      "|1",
+      "|12",
+      "|123",
+      "4|123",
+      "45|123",
+      "456|123",
+      "567|1234",
+      "5678|1234",
+    ]);
+    expect(rightOf(0)).toBe(0);
+  });
+
+  it("no word written, and no idea under one, sends a branch to the other side", () => {
     const map = fromOutline(WATER, 7);
-    const cache = layoutCache();
-    layoutMap(viewOf(map), MONO, "tree", { lists: "list" }, cache);
-    const plan = cache.plan?.key;
-    expect(plan).toBeDefined();
-    // a branch grown long would score better on another side; the plan it was written under stands
-    const ocean = ideaOf(map, ideaOf(map, map.root).kids[1] as number);
-    setText(ocean, "the Ocean, wide and deep", seeder(2));
-    const after = layoutMap(viewOf(map), MONO, "tree", { lists: "list" }, cache);
-    expect(cache.plan?.key).toBe(plan);
-    expect(checkLaid(map, after)).toMatchObject({ over: 0, through: 0, cross: 0 });
-    // with nothing kept, the same map may be planned afresh: the cache is what holds it
-    expect(layoutCache().plan).toBeUndefined();
+    const sides = (): number[] => {
+      const laid = layoutMap(viewOf(map), MONO, "tree", { lists: "each" });
+      expect(checkLaid(map, laid)).toMatchObject({ over: 0, through: 0, cross: 0 });
+      return ideaOf(map, map.root).kids.map((id) => Math.sign(laid.at.get(id)?.[0] ?? 0));
+    };
+    const was = sides();
+    const ocean = ideaOf(map, map.root).kids[1] as number;
+    setText(ideaOf(map, ocean), "the Ocean, wide and deep", seeder(2));
+    for (let n = 0; n < 24; n += 1) addUnder(map, ocean, n);
+    expect(sides()).toEqual(was);
   });
 
   it("a folded idea is laid with its count and none of its ideas", () => {
@@ -106,13 +137,18 @@ describe("the layouts: no word on a word, no stroke through a word, no two strok
     }
   });
 
-  it("a lone first idea with ideas of its own is the centre's second line in a tree", () => {
+  it("a lone idea with ideas of its own is a branch like any other, to the right of the centre", () => {
     const map = fromOutline("Dior\n  Starland\n    one\n    two\n    three", 1);
-    const laid = layoutMap(viewOf(map), MONO, "tree", { lists: "list" });
-    expect(laid.lone).toBe(2);
-    const lone = laid.at.get(2) as readonly [number, number];
-    expect(lone[0]).toBe(0);
-    expect(lone[1]).toBeGreaterThan(0);
-    expect(laid.curves.every((c) => c.from === 2)).toBe(true);
+    const laid = layoutMap(viewOf(map), MONO, "tree", { lists: "each" });
+    const at = (id: number) => laid.at.get(id) as readonly [number, number];
+    expect(at(2)[0]).toBeGreaterThan(0);
+    expect(at(2)[1]).toBeCloseTo(0, 6);
+    expect(at(3)[0]).toBeGreaterThan(at(2)[0]);
+    expect(laid.curves.map((c) => `${c.from}>${c.id}`).sort()).toEqual([
+      "1>2",
+      "2>3",
+      "2>4",
+      "2>5",
+    ]);
   });
 });

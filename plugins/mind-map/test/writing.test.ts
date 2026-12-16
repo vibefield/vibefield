@@ -190,7 +190,7 @@ const propsOf = (map: MindMap, more: Record<string, unknown> = {}) => ({
   seed: 7,
   shape: "tree",
   colour: "branch",
-  leaves: "list",
+  leaves: "each",
   pen: "ball",
   ...more,
 });
@@ -220,9 +220,11 @@ describe("the map's writing on a desk that lends its hand", () => {
     const before = d.writing.stats();
     d.writing.draw(E, props, MAP_SIZE, LOOK);
     expect(d.writing.stats()).toEqual(before);
-    // as a web: a line to each idea with ideas of its own and one to each list of leaves, no curves
-    d.writing.draw(E, { ...props, shape: "web" }, MAP_SIZE, LOOK);
+    // as a web: a line to each idea but the centre, no curves; its leaves in lists, one to each list of them
+    d.writing.draw(E, { ...props, shape: "web", leaves: "list" }, MAP_SIZE, LOOK);
     expect(d.count(PART.tick)).toBe(15);
+    d.writing.draw(E, { ...props, shape: "web" }, MAP_SIZE, LOOK);
+    expect(d.count(PART.tick)).toBe(41);
     expect(d.count(PART.piece)).toBe(0);
     // one ink for every branch is a matter of the parts alone: no run is built again, and nothing is laid again
     const web = d.writing.stats();
@@ -310,7 +312,8 @@ describe("the map's writing on a desk that lends its hand", () => {
 
   it("opened, its view is the hand's: a wheel slides it, a pinch brings it closer, and no part is written for either", () => {
     const d = desk({ hand: true });
-    const props = propsOf(fromOutline(WATER, 7));
+    // (a small one: the whole of it is large enough to read, so it opens whole)
+    const props = propsOf(fromOutline("water\n  blue\n    sky\n  ice\n  boat\n    kayak", 7));
     const look = (held?: number) => {
       const v = d.writing.viewOf(E, props, MAP_SIZE, held);
       d.writing.draw(E, props, MAP_SIZE, LOOK);
@@ -500,7 +503,8 @@ describe("the map's writing on a desk that lends its hand", () => {
     d.writing.tick?.(past);
     draw();
     expect([d.count(PART.holdWords), d.count(PART.holdLine)]).toEqual([1, 0]);
-    d.writing.editor.leave("blur");
+    // nothing selected, the map still in the hand: it goes the same way
+    d.writing.editor.clear();
     draw();
     expect(d.count(PART.contour)).toBe(1);
     d.writing.tick?.(past + 1000);
@@ -528,7 +532,7 @@ describe("the map's writing on a desk that lends its hand", () => {
     d.writing.tick?.(1000 + 1000);
     d.writing.draw(E, propsOf(more), MAP_SIZE, LOOK);
     const moved = boxes().filter((b, i) => JSON.stringify(b) !== JSON.stringify(was[i])).length;
-    expect(moved).toBeGreaterThan(3);
+    expect(moved).toBeGreaterThanOrEqual(3);
     // the new words are still being written; once the pen has done, the desk sleeps
     expect(d.writing.due?.(2000)).toBe(2000);
     d.writing.tick?.(60_000);

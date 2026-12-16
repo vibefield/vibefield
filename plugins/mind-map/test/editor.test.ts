@@ -32,7 +32,7 @@ const E = 7 as Entity;
 const SRC = "c\n  a\n    a1\n    a2\n    a3\n  b\n    b1\n      deep\n  d";
 
 /** A desk for one map: its document (a cell, with a history), the map as laid, and the field. */
-function desk(src = SRC) {
+function desk(src = SRC, lists: "each" | "list" = "each") {
   let cell = encodeMap(fromOutline(src, 1));
   let committed = decodeMap(cell, 1);
   let draft: MindMap | undefined;
@@ -48,12 +48,12 @@ function desk(src = SRC) {
   let shownTo = 0;
   let wholes = 0;
   let view: MapView = viewOf(committed);
-  let laid: Laid = layoutMap(view, MONO, "tree", { lists: "list" });
+  let laid: Laid = layoutMap(view, MONO, "tree", { lists });
   const lay = (): Laid => {
     const now = draft ?? committed;
     if (laidFor !== now || laidRev !== rev) {
       view = viewOf(now);
-      laid = layoutMap(view, MONO, "tree", { lists: "list" });
+      laid = layoutMap(view, MONO, "tree", { lists });
       laidFor = now;
       laidRev = rev;
     }
@@ -97,7 +97,7 @@ function desk(src = SRC) {
     seed(_e, from) {
       seeds = from;
     },
-    lists: () => true,
+    lists: () => lists === "list",
     reveal(_e, id) {
       shownTo = id;
     },
@@ -177,6 +177,15 @@ function desk(src = SRC) {
       mod: false,
     };
   };
+  /** A point of the bare paper, far from every word. */
+  const paper = (): PointerAt => ({
+    x: lay().box.x1 + 300,
+    y: lay().box.y1 + 300,
+    count: 1,
+    shift: false,
+    alt: false,
+    mod: false,
+  });
   const click = (p: PointerAt): void => {
     editor.down(p);
     editor.up(p);
@@ -186,6 +195,7 @@ function desk(src = SRC) {
     key,
     type,
     at,
+    paper,
     click,
     id,
     box,
@@ -209,7 +219,7 @@ function desk(src = SRC) {
     field: () => field,
     ended: () => ended,
     seeds: () => seeds,
-    led: (): string => ideaOf(now(), editor.look()?.lead ?? 0).ink.text,
+    led: (): string => now().ideas.get(editor.look()?.lead ?? 0)?.ink.text ?? "nothing",
     picked: (): string[] =>
       editor
         .chosen()
@@ -268,7 +278,7 @@ describe("the editor: an idea selected, an idea written", () => {
     const steps = d.log.length;
     d.click(d.at("d"));
     d.key("Enter");
-    d.key("Enter"); // an empty idea among leaves: a new list would start, but d's neighbours are not all leaves
+    d.key("Enter"); // an empty idea, a line each: there is no list to start
     d.key("Escape");
     expect(d.log.length).toBe(steps);
     expect(d.led()).toBe("d");
@@ -309,7 +319,9 @@ describe("the editor: an idea selected, an idea written", () => {
     expect(d.words()).toContain("    new\n");
   });
 
-  it("F2 and ⌘Enter write in the idea; ↩ on an empty idea among leaves starts a new list", () => {
+  it("F2 and ⌘Enter write in the idea; ↩ on an empty idea among leaves in lists starts a new list", () => {
+    d = desk(SRC, "list");
+    d.editor.begin(E);
     d.click(d.at("a2"));
     d.key("F2");
     expect(d.editor.look()).toMatchObject({ writing: true, sel: [2, 2] });
@@ -546,6 +558,101 @@ describe("the editor: the pointer", () => {
     d.editor.up({ ...from, x: a3.x0 + 2, y: a3.y1 + 2 });
     expect(d.picked()).toEqual(["a1", "a2", "a3"]);
     expect(d.editor.look()?.box).toBeUndefined();
+  });
+
+  it("a click on the bare paper leaves nothing selected; an arrow selects the idea last selected again", () => {
+    d.click(d.at("a2"));
+    d.click(d.paper());
+    expect(d.editor.look()).toMatchObject({ lead: 0, writing: false });
+    expect(d.editor.look()?.picked.size).toBe(0);
+    expect(d.field()).toEqual({ value: "", from: 0, to: 0 });
+    expect(d.editor.bare(E)).toBe(true);
+    d.key("ArrowDown");
+    expect(d.led()).toBe("a2");
+    expect(d.editor.bare(E)).toBe(false);
+    // and a click on an idea selects it, as ever
+    d.click(d.paper());
+    d.click(d.at("b"));
+    expect(d.led()).toBe("b");
+    expect(d.editor.look()?.writing).toBe(false);
+  });
+
+  it("a click on the bare paper lands what was being written; an idea just made and left empty goes", () => {
+    d.click(d.at("d"));
+    d.key("Tab");
+    d.type("sail");
+    d.click(d.paper());
+    expect(d.led()).toBe("nothing");
+    expect(d.words()).toContain("  d\n    sail");
+    expect(d.log).toEqual(["step"]);
+    d.click(d.at("b"));
+    d.key("Enter");
+    d.click(d.paper());
+    expect(d.log).toEqual(["step"]);
+    expect(d.drafting()).toBe(false);
+    d.key("ArrowUp"); // the idea it was made from
+    expect(d.led()).toBe("b");
+  });
+
+  it("with nothing selected no key of an idea's does anything, and none is the browser's to act on", () => {
+    d.click(d.at("a"));
+    d.click(d.paper());
+    const was = d.words();
+    for (const k of ["Tab", "Enter", "F2", "Backspace", "Delete", " "])
+      expect(d.key(k), k).toBe(true);
+    d.key("e", { mod: true, shift: true });
+    d.key("d", { mod: true });
+    d.key("ArrowUp", { mod: true });
+    d.type("xyz");
+    d.editor.cut();
+    expect(d.field()).toEqual({ value: "", from: 0, to: 0 });
+    expect(d.editor.copy()).toBeUndefined();
+    expect([d.words(), d.log, d.led(), d.drafting()]).toEqual([was, [], "nothing", false]);
+    // a paste has somewhere to go: under the centre
+    expect(d.editor.paste({ text: "x" })).toBe(1);
+    expect(d.words()).toBe(`${was}\n  x`);
+    expect(d.led()).toBe("x");
+    d.click(d.paper());
+    d.key("a", { mod: true, code: "KeyA" });
+    expect(d.editor.chosen()).toHaveLength(10);
+    d.click(d.paper());
+    d.key("Escape");
+    expect(d.ended()).toBe("esc");
+  });
+
+  it("⇧ keeps what is selected; a box with nothing in it, and ⌘-click on the one idea selected, leave nothing", () => {
+    d.click(d.at("a1"));
+    d.click({ ...d.paper(), shift: true });
+    expect(d.picked()).toEqual(["a1"]);
+    const p = d.paper();
+    d.editor.down(p);
+    d.editor.move({ ...p, x: p.x + 60, y: p.y + 60 });
+    d.editor.up({ ...p, x: p.x + 60, y: p.y + 60 });
+    expect(d.led()).toBe("nothing");
+    d.click(d.at("a1"));
+    d.click({ ...d.at("a1"), mod: true });
+    expect(d.led()).toBe("nothing");
+    d.click({ ...d.at("d"), mod: true });
+    expect(d.picked()).toEqual(["d"]);
+  });
+
+  it("nothing selected stays so through a press on the bar, and an undo under it", () => {
+    d.click(d.at("d"));
+    d.key("Backspace");
+    d.click(d.paper());
+    d.key("z", { mod: true });
+    expect(d.words()).toBe(desk().words());
+    expect(d.led()).toBe("nothing");
+    d.editor.ended(); // the field taken
+    expect(d.editor.bare(E)).toBe(true);
+    d.editor.begin(E);
+    expect(d.led()).toBe("nothing");
+    // put down and opened again, it begins at its centre
+    d.editor.ended();
+    d.editor.forget();
+    expect(d.editor.bare(E)).toBe(false);
+    d.editor.begin(E);
+    expect(d.led()).toBe("c");
   });
 
   it("a drag carries an idea with what stands under it: onto an idea it goes under it, one step", () => {

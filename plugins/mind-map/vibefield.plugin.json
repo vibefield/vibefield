@@ -331,11 +331,11 @@
             ]
           },
           "leaves": {
-            "default": "list",
+            "default": "each",
             "kind": "enum",
             "options": [
-              "list",
-              "each"
+              "each",
+              "list"
             ]
           },
           "map": {

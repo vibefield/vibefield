@@ -3,10 +3,14 @@
 // drawn where the sum crosses a half — so pieces that touch are one shape, with no seam between them.
 //
 // The pieces are the ideas selected and what JOINS them: the stroke from an idea to the idea it stands under, when both
-// are selected; the strokes of ideas side by side, back to where they part, when the idea over them is not; and where
-// no stroke is drawn (a leaf in a list), a neck to the one before it in the list that is selected, or to the idea over
-// them, down the list's margin when others lie between: the contour goes round no word that is not selected. While ideas
-// are carried, the pieces are everything carried, and the place they would drop.
+// are selected; the strokes of ideas side by side, back to where they part, when the idea over them is not, and what
+// lies between two of those whose words are gone round as one, so no hole is left there; and where no stroke is drawn
+// (a leaf in a list), a neck to the one before it in the list that is selected, or to the idea over them, down the
+// list's margin when others lie between: the contour goes round no word that is not selected. While ideas are carried,
+// the pieces are everything carried, and the place they would drop.
+//
+// It stands well clear of the words it goes round (2026-12-16): up and down as far as their size asks, and where a word
+// that is not selected is nearer than that, short of it (`roomOf`).
 
 import type { RGB } from "@vibefield/plugin-sdk/desk";
 import type { SessionLook } from "./editor";
@@ -18,7 +22,7 @@ import { countOf, isCount, type MapView } from "./model";
 /** A piece's colour: one of its own, the centre's run of them, or the pencil's (undefined). */
 export type ContourInk = RGB | "centre" | undefined;
 
-/** A piece round an idea's words: its box (sheet units) and the size it is written at. */
+/** A piece round an idea's words: its box with the room round it (sheet units). */
 export interface WordPiece {
   readonly key: string;
   readonly kind: "words";
@@ -105,9 +109,64 @@ const gapOf = (a: Extent, b: Extent): number => {
   return Math.hypot(p[0] - q[0], p[1] - q[1]);
 };
 
+type Shown = Extent & { readonly k: number };
+
+/**
+ * How much further off the contour may stand above and below a word than its own clearance `pad`: as far as the word's
+ * size asks, and short of the nearest of `others` (down the sheet by their tops, the tallest of them `tall`).
+ */
+export function roomOf(b: Shown, pad: Pt, others: readonly Extent[], tall: number): Pt {
+  const want = CONTOUR.room.own * EM * b.k;
+  const clear = pad[1] + CONTOUR.room.short * EM * b.k;
+  const reach = want + clear;
+  let lo = 0;
+  for (let hi = others.length; lo < hi; ) {
+    const mid = (lo + hi) >> 1;
+    if ((others[mid] as Extent).y0 < b.y0 - reach - tall) lo = mid + 1;
+    else hi = mid;
+  }
+  let up = want;
+  let down = want;
+  for (let i = lo; i < others.length; i += 1) {
+    const o = others[i] as Extent;
+    if (o.y0 > b.y1 + reach) break;
+    if (o.x1 < b.x0 - pad[0] || o.x0 > b.x1 + pad[0]) continue;
+    if (o.y0 + o.y1 < b.y0 + b.y1) up = Math.min(up, b.y0 - o.y1 - clear);
+    else down = Math.min(down, o.y0 - b.y1 - clear);
+  }
+  return [Math.max(0, up), Math.max(0, down)];
+}
+
 /** How far the contour stands off a stroke that reaches an idea of size `k`, sheet units. */
 const along = (k: number): number =>
   (CONTOUR.line + Math.min(LINE.hw, TREE.hw[2])) * EM * Math.max(0.8, Math.min(1.4, k));
+
+/**
+ * What lies between two strokes side by side, the one to `a` and the one to `b`: the line half way between them, from
+ * where they are too far apart to be one by themselves. Undefined where nothing need be filled: they leave from two
+ * places, or their words stand so far apart that the contour goes round each.
+ */
+function webOf(
+  p: readonly Pt[],
+  q: readonly Pt[],
+  a: Shown,
+  b: Shown,
+): { readonly pts: readonly Pt[]; readonly radius: number } | undefined {
+  const [p0, q0] = [p[0], q[0]];
+  if (p0 === undefined || q0 === undefined || p.length !== q.length) return undefined;
+  if (Math.hypot(p0[0] - q0[0], p0[1] - q0[1]) >= CONTOUR.meet * EM) return undefined;
+  const k = Math.min(a.k, b.k);
+  if (gapOf(a, b) > 2 * (CONTOUR.words.y + CONTOUR.room.own) * EM * k) return undefined;
+  // (siblings' curves are flattened in the same steps: their points pair up)
+  const pts: Pt[] = [];
+  let apart = 0;
+  p.forEach((u, i) => {
+    const v = q[i] as Pt;
+    apart = Math.hypot(u[0] - v[0], u[1] - v[1]);
+    if (apart >= CONTOUR.fill.from * along(k)) pts.push([(u[0] + v[0]) / 2, (u[1] + v[1]) / 2]);
+  });
+  return pts.length < 2 ? undefined : { pts, radius: CONTOUR.fill.of * apart };
+}
 
 /** The pieces of a session's contour. */
 export function contourOf(from: ContourFrom, s: SessionLook): ContourPiece[] {
@@ -116,12 +175,25 @@ export function contourOf(from: ContourFrom, s: SessionLook): ContourPiece[] {
   const out: ContourPiece[] = [];
   const parentOf = (id: number): number =>
     isCount(id) ? countOf(id) : (ideas.get(id)?.parent ?? 0);
+  // the words the contour must stand short of (what is carried is lifted over them all)
+  const others: Shown[] = [];
+  let tall = 0;
+  if (s.drag === undefined && held.size > 0)
+    for (const id of from.laid.at.keys()) {
+      const b = held.has(id) ? undefined : from.boxOf(id);
+      if (b === undefined) continue;
+      others.push(b);
+      tall = Math.max(tall, b.y1 - b.y0);
+    }
+  others.sort((a, b) => a.y0 - b.y0);
   const words = (key: string, id: number, ink: ContourInk): void => {
     const b = from.boxOf(id);
     if (b === undefined) return;
     const ring = ideas.get(id)?.ring === true ? CONTOUR.ring : 0;
     const pad: Pt = [(CONTOUR.words.x + ring) * EM * b.k, (CONTOUR.words.y + ring) * EM * b.k];
-    out.push({ key, kind: "words", box: b, pad, ink });
+    const [up, down] = roomOf(b, pad, others, tall);
+    const box: Extent = { x0: b.x0, y0: b.y0 - up, x1: b.x1, y1: b.y1 + down };
+    out.push({ key, kind: "words", box, pad, ink });
   };
   // the ideas side by side that are held, by the idea over them
   const families = new Map<number, number[]>();
@@ -159,6 +231,14 @@ export function contourOf(from: ContourFrom, s: SessionLook): ContourPiece[] {
           radius: along(box.k),
           ink: from.inkOf(id),
         });
+      const kids = ideas.get(p)?.kids ?? [];
+      const next = kids[kids.indexOf(id) + 1];
+      const beside = next === undefined || !held.has(next) ? undefined : from.boxOf(next);
+      const far = next === undefined ? undefined : from.strokeOf(next);
+      const web =
+        beside === undefined || far === undefined ? undefined : webOf(stroke, far, box, beside);
+      if (web !== undefined)
+        out.push({ key: `f:${id}`, kind: "line", ...web, ink: from.inkOf(id) });
       continue;
     }
     // no stroke reaches it (a leaf in a list): a neck to the one before it in the list that is held, or to the idea over

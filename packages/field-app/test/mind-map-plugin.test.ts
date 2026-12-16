@@ -9,6 +9,7 @@
 //    selection bar; a change to it writes neither its place nor its size;
 //  - an idea made and written in the hand lands as ONE transaction, and one undo takes it back;
 //  - an option taken on the hand's bar is one undo step;
+//  - a click on the bare paper leaves nothing selected, and the bar's acts on an idea stand dim until one is;
 //  - a pinch over a map in the hand is the map's: ICE's own pointer adapter, on the same element, never hears of it.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -380,6 +381,64 @@ describe("a map in the hand", () => {
       t.step();
       const ringed = [...t.map().ideas.values()].filter((i) => i.ring).map((i) => i.ink.text);
       expect(ringed).toEqual(["read", "build"]);
+    } finally {
+      t.dispose();
+    }
+  });
+
+  it("a click on the bare paper leaves nothing selected: the field holds no words, and the bar's acts on an idea stand dim", () => {
+    const t = mapDesk();
+    try {
+      t.ce.ops.open(t.e);
+      t.pickUp();
+      t.step();
+      const before = t.props()["map"];
+      const tools = objectKindOf(t.widget)?.open?.tools ?? [];
+      const dim = (): string[] =>
+        tools
+          .filter(
+            (tool) =>
+              tool.state?.({ world: t.ce.world, entity: t.e, props: t.props, local: t.local })
+                ?.enabled === false,
+          )
+          .map((tool) => tool.id);
+      expect(dim()).toEqual([]);
+      // the sheet's corner, as the desk tells a press: the open extent's units from its centre
+      const corner = { x: -MAP_SIZE.w / 2 + 12, y: -MAP_SIZE.h / 2 + 12 };
+      const click = () => {
+        t.local.held?.(t.e, [
+          { type: "pointer", phase: "down", button: 0, count: 1, ...corner },
+          { type: "pointer", phase: "up", button: 0, count: 0, ...corner },
+        ] as never);
+        t.step();
+      };
+      click();
+      expect(t.local.editor.look()).toMatchObject({ lead: 0, writing: false });
+      expect(t.editor.element.value).toBe("");
+      expect(t.editor.lease()?.entity).toBe(t.e);
+      const acts = ["under", "after", "ring", "highlight", "strike", "fold"];
+      expect(dim()).toEqual(acts);
+      // the keys have nothing to write on
+      t.type("x");
+      t.key("Enter");
+      t.step();
+      expect(t.editor.element.value).toBe("");
+      expect(t.props()["map"]).toBe(before);
+      // a press on the bar takes the field, and an option changes the map: still nothing is selected
+      t.editor.release();
+      expect(dim()).toEqual(acts);
+      // biome-ignore lint/correctness/useHookAtTopLevel: ICE's op, not a hook
+      t.ce.ops.useHeldTool("ring");
+      // biome-ignore lint/correctness/useHookAtTopLevel: ICE's op, not a hook
+      t.ce.ops.useHeldTool("leaves", { id: "list" });
+      t.step();
+      expect(t.props()["leaves"]).toBe("list");
+      expect(t.props()["map"]).toBe(before);
+      expect(t.local.editor.look()?.lead).toBe(0);
+      // an arrow selects the idea last selected, and the acts are back
+      t.key("ArrowRight");
+      expect(t.editor.element.value).toBe("plan");
+      expect(dim()).toEqual([]);
     } finally {
       t.dispose();
     }

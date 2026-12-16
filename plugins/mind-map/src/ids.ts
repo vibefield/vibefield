@@ -24,8 +24,8 @@ export type MapShape = (typeof MAP_SHAPES)[number];
 export const MAP_COLOURS = ["branch", "ink"] as const;
 export type MapColour = (typeof MAP_COLOURS)[number];
 
-/** Where an idea's last words go (WW-D3, an option of each map): in a list under it, or a line each. */
-export const MAP_LEAVES = ["list", "each"] as const;
+/** Where an idea's last words go (WW-D3, an option of each map): a line each, as a map begins, or in a list under it. */
+export const MAP_LEAVES = ["each", "list"] as const;
 export type MapLeaves = (typeof MAP_LEAVES)[number];
 
 /** The pens the hand writes with — the kit's `PENS`, by name (the inks are the host's; test/manifest.test.ts holds them equal). */

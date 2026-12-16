@@ -7,6 +7,7 @@ import { CONTAINABLE, DESK_OBJECT, isObjectKind, PENS } from "@vibefield/plugin-
 import { activateWithMockHost } from "@vibefield/plugin-sdk/testing";
 import { describe, expect, it } from "vitest";
 import { manifest, renderer, SPECIMEN_CELL } from "../src";
+import { MAP_TOOLS } from "../src/acts";
 import { MAP_TOOL } from "../src/agent";
 import { MAP_CELL_MAX, MAP_PENS, MAP_SIZE, MIND_MAP_TYPE } from "../src/ids";
 import { VIEW } from "../src/law";
@@ -74,6 +75,20 @@ describe("vibefield.mind-map", () => {
     ]);
   });
 
+  it("a map begins as a tree, a colour a branch and a line each, and the bar marks the same", () => {
+    const begins = { shape: "tree", colour: "branch", leaves: "each" };
+    for (const [id, value] of Object.entries(begins)) {
+      const prop = row?.props?.[id];
+      expect(prop?.kind === "enum" ? prop.default : undefined, id).toBe(value);
+      const tool = MAP_TOOLS.find((t) => t.id === id);
+      const on = (tool?.choices?.({ props: () => ({}) } as never) ?? []).filter((c) => c.current);
+      expect(
+        on.map((c) => c.id),
+        id,
+      ).toEqual([value]);
+    }
+  });
+
   it("every map's sheet is one size, the whiteboard's shape, and no hand resizes it", () => {
     expect(row?.size).toEqual({ ...MAP_SIZE });
     expect(MAP_SIZE.w / MAP_SIZE.h).toBe(3 / 2);
@@ -85,7 +100,7 @@ describe("vibefield.mind-map", () => {
       "ideas\n  make\n    draw\n    build\n  find\n    read\n    ask\n  share\n    show\n    tell\n  rest\n    walk";
     expect(SPECIMEN_CELL).toBe(encodeMap(fromOutline(outline, 0)));
     expect(row?.tray?.props?.["map"]).toBe(SPECIMEN_CELL);
-    const laid = layoutMap(viewOf(decodeMap(SPECIMEN_CELL, 0)), MONO, "tree", { lists: "list" });
+    const laid = layoutMap(viewOf(decodeMap(SPECIMEN_CELL, 0)), MONO, "tree", { lists: "each" });
     expect(wholeView(laid.box, MAP_SIZE).k).toBe(VIEW.own);
     // it hangs in the sheet's own shape
     const hang = row?.tray?.hang;

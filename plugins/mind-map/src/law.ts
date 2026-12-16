@@ -40,26 +40,26 @@ export const RING = { padX: 0.34, padY: 0.19, hw: 0.036, press: 0.9 } as const;
 // ------------------------------------------------------------------------------------------------------- the tree
 /** Sizes by depth (× the hand): the centre, its ideas, theirs, and on. */
 export const TREE_RANK = [3.4, 2, 1.3, 0.95, 0.8, 0.72] as const;
-/** A lone first idea under the centre is written as the centre's second line, at this size. */
-export const TREE_LONE = 1.9;
 export const TREE = {
   /** A curve's half width where it leaves an idea of that depth (em). */
   hw: [0.1, 0.072, 0.054, 0.045, 0.04, 0.036],
   press: 0.94,
-  /** A curve stops this short of the word it reaches (em), and starts this far past the word it leaves. */
-  end: 0.16,
-  from: 0.14,
+  /** A curve stops this short of the word it reaches, and starts this far past the word it leaves: of the word's own size, and never less than this (em). */
+  end: { own: 0.11, least: 0.16 },
+  from: { own: 0.09, least: 0.14 },
   /** Past an idea's list before its curves part. */
   stem: 0.3,
-  /** Between siblings, words and curves alike (em), and across. */
-  gap: 0.3,
+  /** Between siblings up and down, words and curves alike: of their own size, and never less than this (em); and across. */
+  gap: { own: 0.4, least: 0.34 },
   cx: 0.3,
+  /** Between an idea and its list, and one leaf of it and the next (em). */
+  list: 0.16,
   /** The stacking's columns (em). */
   col: 0.5,
   /** A curve is flattened to within this of the true one (em). */
   tol: 0.012,
-  /** The shape the ring of the centre's ideas is planned for (width over height). */
-  target: 1.5,
+  /** The centre's ideas grow to its right first: this many of them stand there before one goes left. */
+  right: 3,
 } as const;
 export const treeRank = (level: number): number =>
   TREE_RANK[Math.min(TREE_RANK.length - 1, Math.max(0, level))] as number;
@@ -97,10 +97,14 @@ export const SHEET = {
   lift: PHYSICS.lift,
   /** The contact shadow — the one physics's penumbra. */
   shadow: PHYSICS.shadow,
-  /** The caret the pass draws (the editor's own is invisible): its width, em of the idea it stands in. */
-  caret: 0.055,
 } as const;
 export type SheetLaw = typeof SHEET;
+
+/**
+ * The caret the pass draws (the editor's own is invisible): as tall as the letters it stands among and no taller, em of
+ * the idea above and below the line they stand on; its breadth, em, held between these two CSS px.
+ */
+export const CARET = { above: 0.7, below: 0.18, w: 0.034, px: [1.25, 2.25] } as const;
 
 // ------------------------------------------------------------------------------------------------------- the view
 /** How a map lies on its sheet (view.ts): world units a sheet unit, and world units of the sheet. */
@@ -131,9 +135,11 @@ export const VIEW = {
  */
 export const CONTOUR = {
   /** Clear of the words (their box is a line tall already), of a keeper's ring past them, and of a branch. */
-  words: { x: 0.3, y: 0.03 },
+  words: { x: 0.46, y: 0.03 },
   ring: 0.22,
-  line: 0.2,
+  line: 0.24,
+  /** Up and down it stands this much further off where nothing is in the way, and this far short of a word that is. */
+  room: { own: 0.34, short: 0.05 },
   /** Where no stroke joins two words, how broad what joins them is, of a branch: a neck from one to the next, and a lane down a list's margin. */
   neck: 2,
   lane: 1.15,
@@ -141,6 +147,11 @@ export const CONTOUR = {
   leap: 1.2,
   /** Two strokes part from one place when they start this near each other. */
   meet: 0.5,
+  /**
+   * Between two branches side by side whose words the contour goes round as one, it is filled: from where they are this
+   * many of its breadths apart, this much of the way between them (its edge half way to each would be a quarter).
+   */
+  fill: { from: 2.2, of: 0.3 },
   /** The bead where what is carried would land, beside an idea, and the pen line drawn through it (its half width). */
   bead: 0.34,
   beadLine: 0.055,

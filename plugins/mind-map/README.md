@@ -15,11 +15,12 @@ the host compiles it exactly as it compiles the desk's own kinds.
   middle button slides it. A key brings the idea it works onto the sheet, and what is carried to the sheet's edge slides
   the map. Put down, the sheet flies home showing the whole again.
 - **What is selected is one shape.** One line runs round every idea selected and along the branches between them, in the
-  branches' own colours, and flows from what was selected to what is (`src/contour.ts` says what it goes round; the
-  shader sums a soft field a piece and draws the line where the sum crosses a half).
-- **Two shapes, a map's own option** (Shape on the bar in hand): a TREE of long curves — the centre's ideas round
-  it, each idea's leaves in a list under it, sizes by depth — or a WEB of words round the centre joined by lines.
-  Two more options: Colour (a colour a branch, or one ink) and Leaves (in a list, or a line each).
+  branches' own colours, well clear of the words, and flows from what was selected to what is (`src/contour.ts` says what
+  it goes round; the shader sums a soft field a piece and draws the line where the sum crosses a half). A click on the bare
+  paper leaves nothing selected.
+- **Two shapes, a map's own option** (Shape on the bar in hand): a TREE of long curves — the centre's ideas to its
+  right first (three, then half of them), the rest to its left, sizes by depth — or a WEB of words round the centre joined by lines.
+  Two more options: Colour (a colour a branch, or one ink) and Leaves (a line each, or in a list under their idea).
 - **Written by the desk's pen.** Each idea is a glyph run read from the hand's face at any zoom: a letter typed is
   written at the hand's pace, words an agent or a paste lays arrive as words do, the curve to a new idea is drawn
   just before it and a keeper's ring just after. Words the face has no letters for (Chinese, an emoji) are drawn by
@@ -37,7 +38,8 @@ the host compiles it exactly as it compiles the desk's own kinds.
 
   Both: ⇧⌘E a ring · ⌘U a line under · ⇧⌘X a line through · ⇧⌘H the highlighter · ⌘Z ⇧⌘Z. With the pointer: a
   click selects, a click on the idea selected (or two clicks) writes there, ⌘-click takes an idea in or out, ⇧-click
-  the ideas beside it, a drag on the bare paper draws a box. A drag carries the ideas selected with what stands under
+  the ideas beside it, a drag on the bare paper draws a box, a click on it leaves nothing selected (then an arrow selects
+  the idea last selected again, ⌘A all, and a paste goes under the centre). A drag carries the ideas selected with what stands under
   them: onto an idea they go under it, at its top or bottom edge before or after it, ⌥ lays a copy, on nothing they
   glide home.
 - **A copy is three things in one write:** the words as a Markdown list (two spaces a level, a keeper in bold), a
@@ -103,16 +105,17 @@ pnpm --filter @vibefield/field-app exec vitest run test/mind-map-plugin.test.ts 
   dependency of field-app, as the simulator is). The PACKAGED app carries only the named list
   (`apps/desktop/packaging/bundled-list.mjs`), and the map is not on it: that lineup is ruled, not assumed.
 - **Checked.** With no desk (this package's suite): the model, both layouts (no word on a word, no stroke through a
-  word or across another), the clipboard's forms, every act, the editor's keys and pointer against a document with a
+  word, none across another but for a few in a web of hundreds), the clipboard's forms, every act, the editor's keys and pointer against a document with a
   history, the view (the whole, a slide, a pinch, an idea brought onto the sheet, the sheet's edge), what the contour
   goes round, the desk state on both roads and in both orders a face can land, the agent's tools, the kind harness over
   every state. On Dawn (`pnpm still`): each state compiled and drawn by day and by night, and a map opened with several
-  ideas selected — by its pixels, the contour is one shape, holds each of their words and no other's, and nothing is
-  drawn past the sheet. In the host
+  ideas selected — by its pixels, the contour is one shape with no hole between its branches, stands clear of their words,
+  holds each of them and no other's, and nothing is drawn past the sheet. In the host
   (`packages/field-app/test/mind-map-plugin.test.ts`): the row compiled as the app compiles it, on a real engine and
   document with ICE's real editor and its real pointer adapter — nothing on the desk takes a tap, a key or a wheel; a
   change writes neither place nor size; an idea made and written in the hand (one transaction, one undo), Esc and undo
-  from the field, an act and an option of the bar (one step, on what was selected), a pinch that moves the map and never
+  from the field, an act and an option of the bar (one step, on what was selected), a click on the bare paper (nothing selected, the bar's
+  acts on an idea dim), a pinch that moves the map and never
   reaches the desk. In the app (2026-12-16, its window driven by the browser's own events): one click selects the sheet
   and gives the map nothing, two open it; a map written by keys; all of it, a box and one idea selected; an idea carried
   onto another and undone; the wheel, a pinch, the middle button and Space with a drag, the opened sheet's frame the same

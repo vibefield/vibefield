@@ -448,5 +448,5 @@ export function layoutWeb(
     x1 = Math.max(x1, b.x1);
     y1 = Math.max(y1, b.y1);
   }
-  return { at, measured, ticks: laid.ticks, curves: [], box: { x0, y0, x1, y1 }, lone: 0 };
+  return { at, measured, ticks: laid.ticks, curves: [], box: { x0, y0, x1, y1 } };
 }

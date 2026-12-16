@@ -14,42 +14,42 @@
     "vibefield.mind-map:folded:day": {
       "width": 1512,
       "height": 1112,
-      "sha256": "b5b6eb95b7851a9d2f3d5625e7f8e759939c87a0f6cb867cfb8dea0015bbefa1"
+      "sha256": "ad343e7b4cc25c739fcea52d2bcd95517d2d14091d26bd5e11c2a2ef7e751d4d"
     },
     "vibefield.mind-map:folded:night": {
       "width": 1512,
       "height": 1112,
-      "sha256": "eeb2c8775336db98122b4a790502d6a2bfe62048b6074ca4fac9a90c68422a72"
+      "sha256": "395322204abac26783169f6414ae48cb179470929c56e8bf35bec04cabe20e45"
     },
     "vibefield.mind-map:ink:day": {
       "width": 1512,
       "height": 1112,
-      "sha256": "9ffe9d860c39d5bfd9d66d6a6db7e55c08c227dcb14fa26768fe1aa8b62ec180"
+      "sha256": "40fe557cb796ee526f05bbf698075ed5040c5a4a407bdf30dc5c41a92a1e4a3f"
     },
     "vibefield.mind-map:ink:night": {
       "width": 1512,
       "height": 1112,
-      "sha256": "1aadee5d464d161a71150e6bbeb31b2eb63f1b9f1450337ae01c0b46d6152ec1"
+      "sha256": "3d85fc0d9c51c2f96541f2ea11028d9ac4159f7792f54df24157c5bd8d31efe8"
     },
     "vibefield.mind-map:tree:day": {
       "width": 1512,
       "height": 1112,
-      "sha256": "197c4fee6fa9e3cfe4440cc6cf09d5a4df246c523c7b7959c2e8f1a066e01769"
+      "sha256": "cf3477290595d1c328b556029050350421a0af0bf52fe38d7221c5513064f0fb"
     },
     "vibefield.mind-map:tree:night": {
       "width": 1512,
       "height": 1112,
-      "sha256": "a33b178e1dafdd77aea6fe4455cef6ad59a0d850ece00f3d92d96c1ca5dd748a"
+      "sha256": "2324dccd69756340e4e23373312126cd20244677dbd737c10747cc13c56eb0da"
     },
     "vibefield.mind-map:web:day": {
       "width": 1512,
       "height": 1112,
-      "sha256": "e06c39a12157d53746e805364de47cb4ae7374b942d1c4418ea46c55bf4917f5"
+      "sha256": "8d915101d23d0a09df3805261957adb4b52a2c45d5f5acb4d5a655570b4707f6"
     },
     "vibefield.mind-map:web:night": {
       "width": 1512,
       "height": 1112,
-      "sha256": "e6b9ae119567c00c739ad5bba3d17d222dd0e7e819b572a9e98734d0f49d38e6"
+      "sha256": "48d3171b4f10039a4e0909fdca812bf0694821efc611a9189d1cbd521ef2e62a"
     }
   }
 }

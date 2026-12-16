@@ -440,8 +440,11 @@ describe("the mind map opened: what is selected is one shape (WW-2)", () => {
   const ZOOM = 1.6;
   let row: ObjectContribution;
   let size = { width: 0, height: 0 };
-  let props: Readonly<Record<string, unknown>> = {};
+  /** The map's own cells for an outline, its leaves a line each or in lists. */
+  let propsOf: (outline: string, leaves?: "each" | "list") => Readonly<Record<string, unknown>>;
   let look: never;
+  const WATER =
+    "water\n  blue\n    sky\n      twilight\n      haze\n    music\n    jazz\n    cyan\n  ice\n    snow\n    polar\n  boat\n    kayak\n    river";
   const HELD = { e: 1, open: true, grow: 1, snap: true };
   let gpu: StillGpu;
   /** The kind's desk state in the still being drawn, and the type: the map's own kind, always in the hand. */
@@ -453,9 +456,11 @@ describe("the mind map opened: what is selected is one shape (WW-2)", () => {
     row = map.manifest.contributes?.objects?.[0] as ObjectContribution;
     size = { width: row.size.w * ZOOM + 40, height: row.size.h * ZOOM + 40 };
     look = map.mapLook(productPalette.light as never) as never;
-    const outline =
-      "water\n  blue\n    sky\n      twilight\n      haze\n    music\n    jazz\n    cyan\n  ice\n    snow\n    polar\n  boat\n    kayak\n    river";
-    props = { map: map.encodeMap(map.fromOutline(outline, 7) as never), seed: 7 };
+    propsOf = (outline, leaves = "each") => ({
+      map: map.encodeMap(map.fromOutline(outline, 7) as never),
+      seed: 7,
+      leaves,
+    });
     const base = map.mindMapKind();
     const held = (ctx: object) => ({ ...ctx, held: HELD }) as never;
     const kind = {
@@ -471,8 +476,8 @@ describe("the mind map opened: what is selected is one shape (WW-2)", () => {
   });
   afterAll(() => gpu.destroy());
 
-  /** The map opened, `pick` selected (none: no session on it), `slide` CSS px of it slid away: its pixels, and where each idea's words lie on them. */
-  async function opened(pick: readonly string[], slide = 0) {
+  /** A map opened, `pick` selected (none: no session on it), `slide` CSS px of it slid away: its pixels, and where each idea's words lie on them. */
+  async function opened(pick: readonly string[], props = propsOf(WATER), slide = 0) {
     const faces = handFacesOf({ caveat: HAND_ATLAS });
     const words = new Map<string, { x0: number; y0: number; x1: number; y1: number }>();
     const still = await createStill({
@@ -576,19 +581,20 @@ describe("the mind map opened: what is selected is one shape (WW-2)", () => {
   }
 
   const ALL = ["water", "blue", "sky", "twilight", "haze", "music", "jazz", "cyan"];
-  for (const { what, pick, count } of [
+  const PICKS = [
     { what: "an idea, two branches of it and their leaves", pick: ALL, count: 1 },
-    {
-      what: "two leaves with others between them in their list",
-      pick: ["music", "cyan"],
-      count: 1,
-    },
+    { what: "two leaves with others between them", pick: ["music", "cyan"], count: 1 },
     { what: "an idea and the third of its leaves", pick: ["blue", "cyan"], count: 1 },
     { what: "two ideas that nothing joins", pick: ["haze", "river"], count: 2 },
+  ];
+  for (const { what, pick, count, leaves } of [
+    ...PICKS.map((p) => ({ ...p, leaves: "each" as const })),
+    ...PICKS.map((p) => ({ ...p, leaves: "list" as const })),
   ])
-    it(`${what}: ${count === 1 ? "one shape" : `${count} shapes`}, round their words and no other's`, async () => {
-      const bare = await opened([]);
-      const { still, words } = await opened(pick);
+    it(`${what} (${leaves === "each" ? "a line each" : "in lists"}): ${count === 1 ? "one shape" : `${count} shapes`}, round their words and no other's`, async () => {
+      const props = propsOf(WATER, leaves);
+      const bare = await opened([], props);
+      const { still, words } = await opened(pick, props);
       const { of, sizes } = shapes(still, bare.still);
       const big = sizes.flatMap((n, i) => (n > 60 ? [i] : []));
       // the inside of a letter is cut off by its ink, which does not move: a shape within another's reach is the other's
@@ -623,9 +629,65 @@ describe("the mind map opened: what is selected is one shape (WW-2)", () => {
       }
     });
 
+  it("an idea with ten leaves, a line each: no hole is left in the shape between its branches", async () => {
+    const names = Array.from({ length: 10 }, (_, i) => `leaf ${i}`);
+    const props = propsOf(`c\n  idea\n${names.map((n) => `    ${n}`).join("\n")}`);
+    const bare = await opened([], props);
+    const { still } = await opened(["idea", ...names], props);
+    const { of } = shapes(still, bare.still);
+    const { width, height } = still;
+    // what the desk round it reaches without crossing the shape; bare paper it never reaches is a hole
+    const out = new Uint8Array(width * height);
+    const open = [0];
+    out[0] = 1;
+    for (let at = open.pop(); at !== undefined; at = open.pop()) {
+      const x = at % width;
+      for (const next of [x > 0 ? at - 1 : -1, x < width - 1 ? at + 1 : -1, at - width, at + width])
+        if (next >= 0 && next < out.length && out[next] === 0 && of[next] === -1) {
+          out[next] = 1;
+          open.push(next);
+        }
+    }
+    const corner = (Math.round(height / 2 - (row.size.h * ZOOM) / 2 + 20) * width + 60) * 4;
+    const paper = [0, 1, 2].map((c) => bare.still.rgba[corner + c] ?? 0);
+    let hole = 0;
+    for (let i = 0; i < out.length; i += 1)
+      if (
+        out[i] === 0 &&
+        of[i] === -1 &&
+        paper.every((v, c) => Math.abs(v - (bare.still.rgba[i * 4 + c] ?? 0)) < 8)
+      )
+        hole += 1;
+    expect(hole).toBeLessThan(12);
+  });
+
+  it("the shape stands well clear of the words it goes round, above, below and to either side", async () => {
+    const props = propsOf("jjj\n  asasd\n  sdasd");
+    const bare = await opened([], props);
+    for (const word of ["jjj", "sdasd"]) {
+      const { still, words } = await opened([word], props);
+      const { of } = shapes(still, bare.still);
+      const r = { x0: still.width, y0: still.height, x1: 0, y1: 0 };
+      of.forEach((v, at) => {
+        if (v === -1) return;
+        r.x0 = Math.min(r.x0, at % still.width);
+        r.x1 = Math.max(r.x1, at % still.width);
+        r.y0 = Math.min(r.y0, Math.floor(at / still.width));
+        r.y1 = Math.max(r.y1, Math.floor(at / still.width));
+      });
+      const b = words.get(word);
+      if (b === undefined) throw new Error(word);
+      // of the size the word is written at (its box is that tall): a quarter of it on every side, at the least
+      const clear = (b.y1 - b.y0) / 4;
+      expect(Math.min(b.y0 - r.y0, r.y1 - b.y1, b.x0 - r.x0, r.x1 - b.x1), word).toBeGreaterThan(
+        clear,
+      );
+    }
+  });
+
   it("a map slid under its sheet's edge is cut there: past the sheet the desk is as it was", async () => {
     const here = await opened(ALL);
-    const slid = await opened(ALL, 330);
+    const slid = await opened(ALL, propsOf(WATER), 330);
     const { of, sizes } = shapes(slid.still, here.still);
     expect(Math.max(...sizes)).toBeGreaterThan(500);
     const half = { w: (row.size.w * ZOOM) / 2, h: (row.size.h * ZOOM) / 2 };

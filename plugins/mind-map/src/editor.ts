@@ -13,6 +13,8 @@
 //   WRITING (the caret): ↩ done, the idea stays selected · ⇥ done and a new idea under it · Esc puts back what it said
 //   (a new idea goes) · ↩ on an empty idea starts a new list · ⌫ on an empty idea takes it away · the arrows are the
 //   caret's.
+//   NOTHING SELECTED (a click on the bare paper): no contour, and no key of an idea's does anything; an arrow selects
+//   the idea last selected again, ⌘A all, and a paste goes under the centre.
 //   Both: ⇧⌘E a ring · ⌘U a line under · ⇧⌘X a line through · ⇧⌘H the highlighter · ⌘Z ⇧⌘Z.
 // SEVERAL ideas: ⌘-click one in or out, ⇧-click the ideas beside it, a box drawn on the bare paper (⇧ adds), ⇧ and an
 // arrow, ⌘A all, ⌥⌘A the ideas under it. The last one taken LEADS: typing, ⇥ and ↩ are its; ⌫, a copy, ⌘D, Space, the
@@ -162,7 +164,7 @@ export interface BoxLook {
 /** The session as it is drawn. */
 export interface SessionLook {
   readonly e: Entity;
-  /** The idea leading (the keys' own), and every idea selected (it among them). */
+  /** The idea leading (the keys' own), and every idea selected (it among them); 0 and none: nothing is selected. */
   readonly lead: number;
   readonly picked: ReadonlySet<number>;
   readonly writing: boolean;
@@ -208,7 +210,9 @@ interface Drag {
 }
 interface Session {
   readonly e: Entity;
+  /** The idea leading (0: nothing is selected), and the one that led last (an arrow goes back to it). */
   lead: number;
+  last: number;
   picked: Set<number>;
   writing: boolean;
   sel: [number, number];
@@ -370,6 +374,7 @@ export class MapEditor {
       this.s = {
         e,
         lead: 0,
+        last: 0,
         picked: new Set(),
         writing: false,
         sel: [0, 0],
@@ -383,9 +388,16 @@ export class MapEditor {
     this.select(id !== undefined && map.ideas.has(id) ? id : map.root);
     const kept = this.kept;
     this.kept = undefined;
-    if (id === undefined && kept?.e === e && map.ideas.has(kept.lead))
-      this.choose(kept.ids, kept.lead);
+    if (id === undefined && kept?.e === e) {
+      if (kept.lead === 0) this.clear();
+      else if (map.ideas.has(kept.lead)) this.choose(kept.ids, kept.lead);
+    }
     return true;
+  }
+  /** Is nothing selected on map `e` in the hand (a press on the bar, which takes the field, included)? */
+  bare(e: Entity): boolean {
+    const s = this.s ?? this.kept;
+    return s !== undefined && s.e === e && s.lead === 0;
   }
   /** The map is put down: the next time it is opened begins at its centre. */
   forget(): void {
@@ -406,6 +418,24 @@ export class MapEditor {
     s.picked = new Set([id]);
     s.sel = [0, i.ink.text.length];
     this.field(i.ink.text, 0, i.ink.text.length);
+    this.touch();
+  }
+
+  /** Nothing selected: what was being written lands, the contour lets go, and the field holds no words. */
+  clear(): void {
+    const s = this.s;
+    if (s === undefined || s.lead === 0) return;
+    const back = s.editFrom?.back ?? 0;
+    if (s.writing) this.finish(true);
+    // (an idea just made and left empty went with its writing: the one it was made from is gone back to)
+    s.last = this.idea(s.lead) === undefined ? back : s.lead;
+    s.lead = 0;
+    s.writing = false;
+    s.editFrom = undefined;
+    s.run = undefined;
+    s.picked = new Set();
+    s.sel = [0, 0];
+    this.field("", 0, 0);
     this.touch();
   }
 
@@ -576,13 +606,13 @@ export class MapEditor {
     }
     const now = this.map();
     if (now === undefined) return;
-    if (!now.ideas.has(s.lead)) {
+    if (s.lead !== 0 && !now.ideas.has(s.lead)) {
       s.writing = false;
       s.editFrom = undefined;
       s.lead = now.root;
     }
     s.picked = new Set([...s.picked].filter((id) => now.ideas.has(id)));
-    s.picked.add(s.lead);
+    if (s.lead !== 0) s.picked.add(s.lead);
     s.drag = undefined;
     s.box = undefined;
     s.press = undefined;
@@ -635,13 +665,16 @@ export class MapEditor {
     this.field(text, 0, text.length);
     this.touch();
   }
-  /** ⌘-click: this idea in, or out again (the last one stays). */
+  /** ⌘-click: this idea in, or out again. */
   toggle(id: number): void {
     const s = this.s;
     if (s === undefined) return;
     const ids = this.chosen();
     if (ids.includes(id)) {
-      if (ids.length === 1) return;
+      if (ids.length === 1) {
+        this.clear();
+        return;
+      }
       const rest = ids.filter((x) => x !== id);
       this.choose(rest, s.lead === id ? rest[rest.length - 1] : s.lead);
       return;
@@ -883,7 +916,7 @@ export class MapEditor {
   }
   /**
    * PASTE. While writing: the words at the caret, in one line (a note's piece keeps its marks). On an idea selected:
-   * under it, last — a map's own branches as they were copied, else a rich list's items, else the text's lines — and
+   * under it, last (nothing selected: under the centre) — a map's own branches as they were copied, else a rich list's items, else the text's lines — and
    * what was laid is selected. How many ideas were laid (0: none; while writing, 1 for words).
    */
   paste(d: Pasted): number {
@@ -918,7 +951,7 @@ export class MapEditor {
       this.reveal();
       return 1;
     }
-    const under = s.lead;
+    const under = s.lead === 0 ? (this.map()?.root ?? 0) : s.lead;
     const { trees } = readPaste({
       plain: d.text,
       ...(d.html === undefined ? {} : { html: d.html }),
@@ -949,6 +982,11 @@ export class MapEditor {
     const s = this.s;
     const ports = this.ports;
     if (s === undefined || ports === undefined) return;
+    if (s.lead === 0) {
+      // nothing is selected to write on: the field stays empty
+      this.field("", 0, 0);
+      return;
+    }
     if (!s.writing) this.beginOver();
     const mine = this.work()?.ideas.get(s.lead);
     if (mine === undefined) return;
@@ -1006,7 +1044,7 @@ export class MapEditor {
       else this.ports?.undo();
       return true;
     }
-    if (this.idea(s.lead) === undefined) return false;
+    if (s.lead !== 0 && this.idea(s.lead) === undefined) return false;
     if (k.mod && k.shift && !k.alt && lower === "e") return this.done(this.mark("ring"));
     if (k.mod && !k.shift && !k.alt && lower === "u") return this.done(this.mark("underline"));
     if (k.mod && k.shift && !k.alt && lower === "x") return this.done(this.mark("strike"));
@@ -1152,11 +1190,18 @@ export class MapEditor {
     }
     return best;
   }
-  /** The arrows: the next idea that way is selected, the idea's own family first; with ⇧ it joins the ones selected and leads. */
+  /**
+   * The arrows: the next idea that way is selected, the idea's own family first; with ⇧ it joins the ones selected and
+   * leads. With nothing selected, the idea last selected is again.
+   */
   walk(dx: number, dy: number, extend = false): boolean {
     const s = this.s;
     const map = this.map();
     if (s === undefined || map === undefined) return false;
+    if (s.lead === 0) {
+      this.select(map.ideas.has(s.last) ? s.last : map.root);
+      return true;
+    }
     const i = map.ideas.get(s.lead);
     if (i === undefined) return false;
     const fam: number[] = [];
@@ -1392,7 +1437,10 @@ export class MapEditor {
     }
     this.touch();
   }
-  /** The press ended (`cancelled`: taken from it): the box selects, the drag drops or glides home, a click writes or selects. */
+  /**
+   * The press ended (`cancelled`: taken from it): the box selects, the drag drops or glides home, a click writes or
+   * selects — and one on the bare paper, or a box with nothing in it, leaves nothing selected (⇧ keeps what was).
+   */
   up(p: PointerAt, cancelled = false): void {
     const s = this.s;
     const press = s?.press;
@@ -1404,7 +1452,8 @@ export class MapEditor {
       if (!cancelled) {
         if (b !== undefined && b.ids.length > 0)
           this.choose(b.ids, b.ids.includes(s.lead) ? s.lead : b.ids[b.ids.length - 1]);
-        else if (b === undefined && s.writing) this.finish();
+        else if (!press.add) this.clear();
+        else if (s.writing) this.finish();
       }
       this.touch();
       return;

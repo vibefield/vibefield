@@ -74,7 +74,7 @@ import {
 } from "./editor";
 import type { Pt, Tick } from "./geometry";
 import { MAP_LEAVES, MAP_SHAPES, MAP_SIZE, type MapLeaves, type MapShape } from "./ids";
-import { BOX, CONTOUR, EM, type Extent, MAP_BLEED, MAP_FACE, SHEET, VIEW } from "./law";
+import { BOX, CARET, CONTOUR, EM, type Extent, MAP_BLEED, MAP_FACE, VIEW } from "./law";
 import { layoutMap } from "./layout";
 import {
   type Curve,
@@ -482,7 +482,7 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
       rev: 1,
       mark: 0,
       shape: "tree",
-      lists: "list",
+      lists: "each",
       laidRev: 0,
       laidKey: "",
       view: viewOf(map),
@@ -638,7 +638,7 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
       if (editor.on() === e) editor.outside(e);
     }
     st.shape = enumOf(props["shape"], MAP_SHAPES, "tree");
-    st.lists = enumOf(props["leaves"], MAP_LEAVES, "list");
+    st.lists = enumOf(props["leaves"], MAP_LEAVES, "each");
     const atlas = face();
     const by = faceFor();
     const key = `${st.shape}|${st.lists}|${atlas === undefined ? 0 : idOf(atlas)}|${text()?.version() ?? 0}`;
@@ -740,7 +740,7 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
           st.stale = true;
         }
         if (st.first) st.strokes.set(`t:${id}`, DRAWN);
-        else if (!st.strokes.has(`t:${id}`) && !isRootLike(st, id)) {
+        else if (!st.strokes.has(`t:${id}`) && id !== st.view.root) {
           const dur = strokeDur(st, id);
           st.strokes.set(`t:${id}`, { start: now - st.epoch, dur });
           reach(now + dur);
@@ -772,7 +772,7 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
       let at = now;
       if (st.first) st.strokes.set(strokeKey, DRAWN);
       if (!st.first && order >= 0) at = now + order * slot;
-      if (!st.first && !st.strokes.has(strokeKey) && !isRootLike(st, id)) {
+      if (!st.first && !st.strokes.has(strokeKey) && id !== st.view.root) {
         const dur = strokeDur(st, id);
         st.strokes.set(strokeKey, { start: at - st.epoch, dur });
         reach(at + dur);
@@ -887,8 +887,6 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
       }
     return whole;
   };
-  /** The centre, and a lone first idea written as its second line: no stroke reaches them. */
-  const isRootLike = (st: State, id: number): boolean => id === st.view.root || id === st.laid.lone;
   /** How long the pen takes over the stroke that reaches idea `id`, ms. */
   const strokeDur = (st: State, id: number): number => {
     const c = st.laid.curves.find((x) => x.id === id);
@@ -1047,7 +1045,7 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
     const tintOf = (id: number): ContourInk =>
       colours === undefined
         ? undefined
-        : id === st.view.root || id === laid.lone
+        : id === st.view.root
           ? "centre"
           : colours.line.get(isCount(id) ? countOf(id) : id);
     if (s !== undefined || st.contour.size > 0 || st.led !== 0)
@@ -1110,7 +1108,7 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
     }
     const wordInk = (id: number): number[] => {
       if (colours === undefined) return [0, 0, 0, INK.own];
-      if (id === st.view.root || id === laid.lone) return [0, 0, 0, INK.centre];
+      if (id === st.view.root) return [0, 0, 0, INK.centre];
       const c = colours.word.get(isCount(id) ? (ideas.get(id)?.parent ?? 0) : id);
       return c === undefined ? [0, 0, 0, INK.own] : [c[0], c[1], c[2], INK.colour];
     };
@@ -1217,13 +1215,18 @@ export function createMapWriting(host: KindHost | undefined): MapWriting {
         s.sel[0] === s.sel[1]
       ) {
         const ca = caretAt(m.L, Math.min(s.sel[0], m.ink.text.length));
-        const w = SHEET.caret * EM * m.k;
+        const em = EM * m.k;
         putPart(
           out,
           i,
           PART.caret,
-          [c[0] - m.cx + ca.x - w / 2, c[1] - m.cy + ca.y - ca.above, w, ca.above + ca.below],
-          [],
+          [
+            c[0] - m.cx + ca.x,
+            c[1] - m.cy + ca.y - CARET.above * em,
+            0,
+            (CARET.above + CARET.below) * em,
+          ],
+          [CARET.w * em, CARET.px[0], CARET.px[1]],
           wordInk(s.lead),
         );
         i += 1;

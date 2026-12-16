@@ -1,8 +1,7 @@
 // A COLOUR A BRANCH (WW-D9 a) — pure. The centre's ideas take hues spread round the wheel, the first a teal and the
 // next ones on round it. Each idea's ideas share the middle of its own range, so a branch's sub-branches differ a
-// little from each other and never reach a neighbour's hue. A lone first idea (one under the centre, with ideas of its
-// own) is the centre's, and its ideas share the wheel. In OKLCH, so every hue is as light as every other: a yellow is
-// an ochre, readable on the paper. The centre's letters run through the branches' hues.
+// little from each other and never reach a neighbour's hue. In OKLCH, so every hue is as light as every other: a yellow
+// is an ochre, readable on the paper. The centre's letters run through the branches' hues.
 
 import type { RGB } from "@vibefield/plugin-sdk/desk";
 import { HUE } from "./law";
@@ -47,11 +46,7 @@ export function branchColours(map: MindMap): BranchColours {
   const plain = fromOklch(cl, cc, HUE.start);
   if (root === 0 || !map.ideas.has(root))
     return { word, line, centre: [plain, plain, plain, plain] };
-  const kids = ideaOf(map, root).kids;
-  const first = kids[0];
-  const lone =
-    kids.length === 1 && first !== undefined && ideaOf(map, first).kids.length > 0 ? first : 0;
-  const ring = lone !== 0 ? ideaOf(map, lone).kids : kids;
+  const ring = ideaOf(map, root).kids;
   const step = 360 / Math.max(1, ring.length);
   const hues: number[] = [];
   const give = (id: number, lo: number, hi: number, depth: number): void => {
