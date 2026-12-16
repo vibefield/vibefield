@@ -6569,10 +6569,19 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   popup", "Its settings", the Browser's rows). This said that the card's Clear browsing data stands only where a pane
   is. *Ruled, to be built (BP-S6): until then the card stands as it is.*
 - **The pegboard — Objects, behind the line** (Chrome on the Mat §3.4–§3.5; MC-D7 ⊕ Objects, B,
-  ruled through One Frame's lock; MC-D3 ruled 2026-10-01: segmented; One Frame §7; ICE I21, I37, I54, I64; R14,
-  R19, R21; DK-13; *rewritten 2026-12-05, track BD: BD-D2…D9 picked 2026-12-05 on the page The Pegboard, Redrawn,
-  and BD-D1, which its store holds no pick for, built at its lean, (a) walnut, the wood being one table of numbers
-  should another be picked*): **the door is the line's create on Canvas** (§8, the line): Objects, B, calling
+  ruled through One Frame's lock; MC-D3 ruled 2026-10-01: segmented; One Frame §7; ICE I21, I37, I54, I64, I66;
+  R14, R19, R21; DK-13; *rewritten 2026-12-05, track BD: BD-D2…D9 picked 2026-12-05 on the page The Pegboard,
+  Redrawn, and BD-D1, which its store holds no pick for, built at its lean, (a) walnut, the wood being one table of
+  numbers should another be picked; redrawn 2026-12-15 on James's word with his mock, "Light honey teak, warm caramel
+  tone, fine horizontal grain, subtle tonal variation, and a matte finish", the edge's fade "a layered effect" by a
+  shader and the bottom's fade "very minimal": the board in teak (BD-D10), its header a plank (BD-D11), its foot's
+  fade 4 (BD-D12); and 2026-12-16, on the product: "when the content is not scrolled, there should not be the top seam,
+  it only appear when content are scrolled into it" and, for the bottom, "a thin frosty glass edge blur on top of
+  content, let's no longer put the wood on top of the content and use wood to fade, we do a glass blur on top of them
+  instead": the plank's seam only once scrolled (BD-D11), the foot a frost (BD-D12, redrawn) — then "remove it, and let
+  me see how it looks without it": the bottom edge bare; then "good, keep it this way, and can you make the texture more
+  close to my reference? … which is more rough, and study its pattern as well": the grain redrawn rough, its pattern
+  measured off the mock (BD-D10)*): **the door is the line's create on Canvas** (§8, the line): Objects, B, calling
   `handle.tray.toggle()` and mirroring the tray's `open` — the plus turned 135° into ✕ while the
   board is out. While an object is in hand the desk refuses the board (`open()` answers false), and
   the create is **faint by ink** with the tooltip **"Put it down first"** (R14). ICE's Objects pill,
@@ -6581,40 +6590,63 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   the line's ✕, Esc, a click on the dimmed desk or a lay.
 
   **The board rises behind the line** — the desk's own pegboard, its specimens hung by category, without hooks,
-  clips, shelves or rails (2026-11-02). **It is walnut, oiled and matte** (BD-D1 (a)): earlywood `#6B4D3A`, latewood
-  `#4B3426` at a share of 0.55 and pores `#2E1F17` at 0.32, as short dashes along the grain; its rings 12 apart at an
-  uneven pitch, each its own strength, wandering slowly, with streaks along the grain and no rays; lit through the
-  desk's colour law — by day the configured bytes, by night the Moon's — and never with a glint. **It runs edge to
+  clips, shelves or rails (2026-11-02). **It is teak, light honey, oiled and matte** (BD-D10), **its grain rough**:
+  earlywood `#CD864A`; its rings 9 apart, run across the board, each drawn as a thin LINE of its own in latewood
+  `#A65F2B` (at 0.9) — placed unevenly across its ring, so the grain has no period; its strength uneven, most lines
+  faint and a few dark (0.2 + 0.8 h²), and broken along the grain (0.6, on cells 100 long) — the grain wandering in
+  long slow arcs (3.4 rings), fine FIBRES among the lines (pores `#7A4521` at 0.3, many, 12 long and 1 high), its
+  streaks along the grain at 0.09 and its tone in broad bands at 0.1, and no rays. Its pattern is the mock's,
+  measured (2026-12-16, the mock's pixels, 0.94 a CSS px): along the grain its detail's correlation 0.81 at 8 px and
+  0.29 at 64 (ours 0.91 and 0.28), across it no period (ours none), the grain's angle p50 1.4° and p98 5.5° (ours 1.5°
+  and 4.8°). Lit through the desk's colour law — by day the configured bytes (its face measured `#C88248`, the mock's
+  `#C88247`), by night the Moon's — and never with a glint. ICE draws it (petition I66, `TEAK.grain`). *Until
+  2026-12-16 its grain was fine and regular — its rings 10 apart, latewood at each ring's end at 0.55, every ring one
+  strength along its whole length, pores at 0.16 as short dashes, wandering 1.3 rings: beside the mock, too smooth.
+  Until 2026-12-15 it was walnut (BD-D1 (a)): earlywood `#6B4D3A`, latewood `#4B3426` at 0.55, pores `#2E1F17` at
+  0.32, its rings 12 apart.* **It runs edge to
   edge** (BD-D3 (a)): the window's whole width with no top corners, its edge an eased quarter-round 2 wide in its
   own wood that catches the lamp only faintly — no rim, no inner shadow and no unholed band down its sides — and its
   shadows the room's (σ 10 at 16 %) and the lamp's (σ 16 at 10 %, pushed 3). The LAY stays where it lays, the
   middle at most 1120 wide in whole pitches, and the holes run off both sides evenly. **Its holes are round and
   drilled blind** (BD-D2 (a)): one per 40 pitch on a square grid centred on the board's centre line, Ø 7.6 with a
   1.4 chamfer that catches the lamp, 5 deep, each floor lit where the lamp's ray clears the rim and in the board's
-  shade elsewhere, so no desk shows through; none in the header band and its fade, none under a name and none
-  under the board's own words (an empty search's, below). **Its names are carved and filled** (BD-D4 (d)), always:
+  shade elsewhere — on the teak at 0.34 of the wood lit and 0.2 in shade, so on the light wood each reads as a hole —
+  so no desk shows through; none whose rim the plank's line would cut at rest (the first row's centre 60 under the
+  board's top), none under a name and none under the board's own words (an empty search's, below). **Its names are carved and filled** (BD-D4 (d)), always:
   each specimen's label as given, in sentence case, in the desk's sans at 600 10.5 px tracked 0.25 px, centred where
-  the label tape stood; the cut's walls catch the board's lamp and its fill is bone, `#EEE5D5` at 0.92, taking the
-  grain's tone a little, so by night the names are moonlit with the wood. The name chip says a name again under the
-  keyboard's ring or the pointer (below). **All of this is ICE's** (petition I64), a host's choice read at the
-  mount beside I21's foot — `deskLayer({ tray: { board: "walnut", bleed: true, nameFont } })`; with none ICE draws
-  the hardboard, its slots and its label tape as before. **The bottom strip is 20 px**: a 16 px fade above a 4 px
-  border (`deskLayer({ tray: { foot: 4, footFade: 16 } })`). The controls float above the board, and its scroll
-  still reaches the last row. **The stage behind it neither recedes nor dims** — the desk dims under the board
+  the label tape stood; the cut's walls catch the board's lamp, the cut 0.12 deep, and its fill is near white,
+  `#FDF8EE` at 0.96, taking the grain's tone a little, so by night the names are moonlit with the wood (the walnut's
+  was bone, `#EEE5D5` at 0.92, cut 0.16). The name chip says a name again under the
+  keyboard's ring or the pointer (below). **All of this is ICE's** (petitions I64, I66), a host's choice read at the
+  mount beside I21's foot — `deskLayer({ tray: { board: "teak", bleed: true, plank: true, nameFont } })`; with none
+  ICE draws the hardboard, its slots and its label tape as before. **The bottom edge is the board's own** (BD-D12):
+  nothing is laid over its content there — no foot inset, so what it hangs runs to the board's bottom edge, which is
+  the window's, the last row coming to rest a pitch above it. *Until 2026-12-16 ICE's foot (I21) laid the plain board
+  over the content and faded it: a 16 px fade above a 4 px border, from 2026-12-15 a 4 px one; on 2026-12-16 a 14 px
+  frosted glass of the chrome's (a backdrop blur) stood there for an hour, and James had it taken off to see the edge
+  bare.* The controls float above the board, and its scroll still reaches the last row. **The stage behind it neither recedes nor dims** — the desk dims under the board
   itself (design-017), so the old sheet's backdrop, recede and stage hold do not come with it (R14). It hangs only
   the kinds whose plugin is on: the install set's disabled list filters the entries `tray.categories()` offers (P3c
   — the old sheet's filter, now the board's).
 
   **The header band** (BD-D5, BD-D6) is the board's clear header (`TrayAnchor.drawer.header`, 48 tall), its centre
-  line `hy`; edge to edge, its ends stand 28 in from the board's. It holds **the search field** at its left end,
+  line `hy`; edge to edge, its ends stand 28 in from the board's. **It is a plank laid over the board** (BD-D11; ICE
+  I66, `tray.plank`): a plank of the same teak from the board's top edge to the header's foot, its wood the board's
+  own as the board lies unscrolled, and still while the board scrolls under it. **At rest it shows no seam** — the
+  plank and the board are one face — and its seam comes in over the board's first 12 px of scroll, as what it hangs
+  slides under: the plank's lower edge an eased quarter-round 1.5 wide turned from the lamp, and under it its shadow,
+  on the board and on whatever hangs there — black at 0.25 at its line and gone 11 below it, with a contact line 0.12
+  more gone in 1.5 (read off the mock: its plank 50 tall, its shadow gone 10 under the line) — so what scrolls up
+  slides under the plank whole. *Until 2026-12-15 the header was the plain board and
+  the content faded into it over 32 under the header (ICE's veil, design-018 R4).* It holds **the search field** at its left end,
   **the filters** centred on the board's centre line and **More in Plugins…** at its right end, at least 30 apart —
   the filters' own gap, counted from the slot's end while the field is in use — so that past the band's room the
   filters scroll between the two (*added 2026-12-05, BD-6:
   seen in the catalog's narrow plate, where the filters ran into the field*), each carved into the
   wood and filled, and each VibeField's DOM over ICE's clear band (§8 "The desk's chrome", as amended): they follow
   the drawer every frame of its slide and fade in over its last 40 %. **The carving, in the DOM**: the words take the
-  wood's inks (the table below: the bytes the ruled page's own renders reach) — a word **filled whole** is the names'
-  bone as the board lights it, a word **half filled** the bone at 0.41 of its cover — and each wears the cut's two
+  wood's inks (the table below) — a word **filled whole** is the names' fill as the board lights it, a word **half
+  filled** 0.76 of the way from the wood to that fill (on the walnut, the bone at 0.41 of its cover) — and each wears the cut's two
   walls, a hair of shade on its upper left and a hair of the lamp's light on its lower right, so it reads as the
   names do, carved into the same wood, by day and by night. A glyph is carved the same way. **Chrome follows the
   theme**: the anchor's `night` is not read, and the theme's night is the desk's.
@@ -6641,7 +6673,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     routed into the wood under it**: 248 × 32 from 12 left of the band's left end, corners 16, its floor
     `--vf-board-slot`, its wall in shade 1 along its top and left (`--vf-board-slot-lip`) and 2 along its foot and
     right (`--vf-board-slot-wall`); the glyph at the slot's 13 and the words at its 35, at 600 13 px, filled whole,
-    with **Search objects** half filled while it holds none, the caret in the names' bone (`--vf-board-caret`) and a
+    with **Search objects** half filled while it holds none, the caret in the names' fill (`--vf-board-caret`) and a
     long entry keeping its end in view; while it holds words **a ×** (the kit's `close` at 11, half filled) stands 18
     from the slot's end and clears them. **It is a real input**: a combobox over the board's listbox, its active
     descendant the focused specimen's option. Its words are §9 "The pegboard's words".
@@ -6687,27 +6719,33 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   filters, More in Plugins…, the board and an empty search's offer (*amended 2026-12-05, BD-2: they were the filters,
   the board and the pill at its foot, MK-D1*).
 
-  **The wood's inks** (BD-1; this table first, `tokens.css` after): the bytes the chrome carves with, read from the
-  ruled page's own renders at 1180 × 780, by day and by night; `.dark` holds the night's.
+  **The wood's inks** (BD-1; this table first, `tokens.css` after): the bytes the chrome carves with, by day and by
+  night; `.dark` holds the night's. *Redrawn 2026-12-15 for the teak (BD-D10):* the wood and the names' fill read off
+  ICE's own renders (1624 × 968 by day, 1180 × 780 by the gentle night), a word half filled at 0.76 of the way from
+  the wood to the fill (the mock's own filters at rest, `#EFDFCA`), the brass the mock's bar; the walnut's were read
+  from the ruled page's renders at 1180 × 780, the half at 0.41.
 
   | Token | By day | By night | What |
   |---|---|---|---|
-  | `--vf-board-wood` | `#6B4D3A` | `#3A3C40` | the wood round the words as lit: the catalog's stand-in for the board, where nothing draws it |
-  | `--vf-board-ink` | `#EEE5D5` | `#959EA0` | a word filled whole: the names' bone as the board lights it |
-  | `--vf-board-ink-half` | `#9B8776` | `#5E6366` | a word half filled: a filter at rest, the placeholder, the empty board's sentence, the × |
-  | `--vf-board-cut` | `rgb(36 23 15 / 35%)` | `rgb(12 15 19 / 45%)` | the cut's wall in shade, a hair on a carved word's upper left (by day the walnut's burn, `#24170F`) |
-  | `--vf-board-lip` | `rgb(255 249 237 / 55%)` | `rgb(176 192 196 / 40%)` | the cut's wall the lamp lights, a hair on its lower right |
-  | `--vf-board-brass` | `#B8975F` | `#6E6A62` | the chosen filter's bar |
-  | `--vf-board-slot` | `rgb(0 0 0 / 18%)` | `rgb(18 30 38 / 25%)` | the routed slot's floor, a shade over the wood, so its grain shows through: the measured `#583F30` and `#30343A` over the wood's |
-  | `--vf-board-slot-lip` | `rgb(0 0 0 / 32%)` | `rgb(18 30 38 / 33%)` | its wall in shade along its top and left, 1 px, over the floor: `#3C2C23` and `#262D33` |
-  | `--vf-board-slot-wall` | `rgb(0 0 0 / 29%)` | `rgb(18 30 38 / 42%)` | its wall along its foot and right, 2 px, over the floor: `#3E2D22` and `#242B31` |
-  | `--vf-board-caret` | `#EEE5D5` | `#EEE5D5` | the field's caret, the names' bone in both |
+  | `--vf-board-wood` | `#C8844A` | `#705B53` | the wood round the words as lit: the catalog's stand-in for the board, where nothing draws it |
+  | `--vf-board-ink` | `#FDF8EE` | `#A2B1B7` | a word filled whole: the names' fill as the board lights it |
+  | `--vf-board-ink-half` | `#F0DCC7` | `#969C9F` | a word half filled: a filter at rest, the placeholder, the empty board's sentence, the × |
+  | `--vf-board-cut` | `rgb(92 46 14 / 45%)` | `rgb(24 18 18 / 45%)` | the cut's wall in shade, a hair on a carved word's upper left (by day the teak's burn, `#5C2E0E`) |
+  | `--vf-board-lip` | `rgb(255 246 230 / 40%)` | `rgb(196 206 210 / 35%)` | the cut's wall the lamp lights, a hair on its lower right |
+  | `--vf-board-brass` | `#F6BF73` | `#8A8580` | the chosen filter's bar: the mock's own, a light brass on the teak |
+  | `--vf-board-slot` | `rgb(88 40 10 / 24%)` | `rgb(30 22 22 / 28%)` | the routed slot's floor, a shade over the wood, so its grain shows through: about `#AC6C38` and `#5A4A45` over the wood's |
+  | `--vf-board-slot-lip` | `rgb(88 40 10 / 40%)` | `rgb(30 22 22 / 40%)` | its wall in shade along its top and left, 1 px, over the floor |
+  | `--vf-board-slot-wall` | `rgb(88 40 10 / 34%)` | `rgb(30 22 22 / 36%)` | its wall along its foot and right, 2 px, over the floor |
+  | `--vf-board-caret` | `#FDF8EE` | `#FDF8EE` | the field's caret, the names' fill in both |
 
   *Status 2026-12-10: built, on ICE 0.25.0 (petition I64), through one port (`board-port.ts`). ICE draws the board
   itself (its wood, its holes, the carved names and the bleed) and keeps a search's matches as a held set, so an
   empty search leaves the board bare and its sentence and its offer stand on the face (BD-4); the band's words are
   the host's clear rects, where no hole is drilled; and the pointer's chip names the specimen ICE says is under it
   (BD-5). BD-2…BD-5 were built on 0.24.0's doors, through the same port, before I64's release.*
+  *Status 2026-12-16: the teak, the plank and the bare foot (BD-D10…D12) being built, on ICE's petition I66 (the teak
+  board and the plank, by addition: the walnut and its veil stay ICE's as they were), which ships in ICE 0.27.0;
+  until its EL8 the board is the walnut above, and the bottom strip its 16 px fade above a 4 px border.*
   *This said, before BD (DK-13; MK-4d, 2026-11-14; item 433, 2026-11-17):* the board was ICE's tempered hardboard in
   its 1120 drawer, its stadium slots cut through to the desk, with a rim, an inner shadow and a label tape under each
   specimen; the filters were the kit's segmented control on a sunk glass track (the chrome's solid at 55 % over a 12
@@ -16680,10 +16718,11 @@ VibeField and open it again." (§8 "The status line").
   — and the safe top keeps its 94, still clear of the head's controls (their foot at 48); and
   **the foot, 88** — the
   line's reserve, the same 88 a covered view keeps (692): the bar's top never sits below 660 (its
-  foot 8 above the line's 708), while the board's lay runs under the line to 4 above the window's
-  foot, under a 16 px fade (I21; §8 "The pegboard"; *corrected 2026-11-11, MK: this said the lay
+  foot 8 above the line's 708), while the board's lay runs under the line to the window's foot,
+  nothing laid over it there (BD-D12; §8 "The pegboard"; *corrected 2026-11-11, MK: this said the lay
   ends 88 above the window's foot so its last row clears the line, true until the board's bottom
-  strip became 20 px on 2026-11-02*). Between them the bar keeps **16** from each side (built at
+  strip became 20 px on 2026-11-02; corrected 2026-12-16, BD-D12: it said to 4 above the window's
+  foot, under a 16 px fade (I21), true until the bottom edge was made bare*). Between them the bar keeps **16** from each side (built at
   HN-8,
   2026-10-30; 42 — the notch's 26 + 16 — until the edges left the frame), and
   a held object's reading fit keeps **116** above it (the held bar's foot, 104, + 12) and **100**
