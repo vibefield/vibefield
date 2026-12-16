@@ -1,4 +1,6 @@
+import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
+import { once } from "node:events";
 import {
   existsSync,
   mkdirSync,
@@ -22,11 +24,13 @@ import {
   type Principal,
 } from "@vibefield/contracts";
 import { createNoopLogger } from "@vibefield/logging";
+import { build } from "esbuild";
 import { afterEach, describe, expect, it } from "vitest";
 import { BoardPictures, PictureRefusal } from "../src/board-pictures";
 import { BoardPicturesDoor, type BoardPicturesDoorOptions } from "../src/board-pictures-door";
 import { type BoardsHome, profileHomes } from "../src/store-homes";
 import { attachStorage, initializeStorage } from "../src/vault/adapters";
+import { verifyPictures } from "../src/vault/verify-pictures";
 
 // The pictures boards hold (2026-12-16): kept whole or not at all, wherever the boards live, and handed to this
 // desktop's own windows alone.
@@ -189,6 +193,65 @@ describe.each(["profile", "vault"] as const)("kept in the %s", (where) => {
     expect((await bytesOf(store, hash))?.equals(bytes)).toBe(true);
   });
 });
+
+// The real thing, beside the row above that stops where a kill would: a process of its own keeps pictures one after the
+// other and is killed (SIGKILL) wherever it happens to be, over the same folders each time.
+it("survives a fieldd killed at any moment: every picture it said it kept is there, whole, and no other is half there", async () => {
+  const at = folder();
+  const { home } = inProfile();
+  const places = { ...home, pictures: join(at, "pictures"), arriving: join(at, "arriving") };
+  const source = join(import.meta.dirname, "../src");
+  const child = join(at, "keeper.cjs");
+  await build({
+    stdin: {
+      resolveDir: source,
+      contents: `
+        import { createHash, randomBytes } from "node:crypto";
+        import { mkdirSync } from "node:fs";
+        import { BoardPictures } from "./board-pictures";
+        const mkdir = (path) => mkdirSync(path, { recursive: true });
+        const store = new BoardPictures({ ...JSON.parse(process.argv[2]), managed: false, check() {}, room() {}, mkdir });
+        async function* pieces(bytes) { for (let i = 0; i < bytes.length; i += 4096) yield bytes.subarray(i, i + 4096); }
+        (async () => { for (;;) {
+          const bytes = Buffer.concat([Buffer.from(${JSON.stringify([...PNG])}), randomBytes(40_000)]);
+          const hash = createHash("sha256").update(bytes).digest("hex");
+          await store.keep(hash, bytes.length, pieces(bytes));
+          console.log(hash);
+        } })();`,
+    },
+    bundle: true,
+    platform: "node",
+    format: "cjs",
+    outfile: child,
+    logLevel: "silent",
+  });
+  const said: string[] = [];
+  let cut = 0;
+  for (let round = 0; round < 12; round++) {
+    const keeper = spawn(process.execPath, [child, JSON.stringify(places)], {
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    const ended = once(keeper, "close");
+    let out = "";
+    keeper.stdout.on("data", (chunk: Buffer) => {
+      out += chunk.toString();
+    });
+    await once(keeper.stdout, "data");
+    await new Promise((resolve) => setTimeout(resolve, 3 * round));
+    keeper.kill("SIGKILL");
+    await ended;
+    said.push(...out.split("\n").filter((line) => line.length === 64));
+    cut += readdirSync(places.arriving).length;
+    await new BoardPictures(places).sweep();
+    expect(readdirSync(places.arriving)).toEqual([]);
+  }
+  expect(said.length).toBeGreaterThanOrEqual(12);
+  expect(cut).toBeGreaterThan(0); // one kill at least fell inside a picture
+  const { pictures } = await verifyPictures(places.pictures);
+  expect(pictures).toBeGreaterThanOrEqual(said.length);
+  for (const hash of said)
+    expect(existsSync(join(places.pictures, hash.slice(0, 2), hash))).toBe(true);
+}, 60_000);
 
 it("makes nothing in a profile until a picture is kept", async () => {
   const { home, profile } = inProfile();
