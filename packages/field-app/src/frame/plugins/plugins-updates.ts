@@ -3,7 +3,7 @@ import { cardPowers, type InstallCard, type PageAct } from "./plugins-install";
 import { listNames, UPDATE_CARD_WORDS, UPDATE_WORDS } from "./plugins-words";
 
 // AN UPDATE AND THE UPDATE CARD'S WINDOW HALF (MK-UC's UC-C; DESIGN.md §8 "Updates" and §9
-// "Updates"; James's pick on the board, 2026-11-12 06:08:01Z: "Yes: show the card when an update
+// "Updates"; picked on the board, 2026-11-12: "Yes: show the card when an update
 // asks for more"). MK-S2 (2026-12-16; §8 "In packs"): a pack with a newer version in the plugin
 // list says Update on its mat's pill, and its step while it runs; Updates' tab, its rows and Update
 // all went with the tabs. An Update downloads first (`plugins.install.prepare` with `update`), and

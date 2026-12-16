@@ -14,7 +14,7 @@ import {
 export const PLUGINS_NAME = "Plugins";
 /** Its close's name (MK's, ‹draft›; the Peek's says "Close search", Settings' "Close settings"). */
 export const PLUGINS_CLOSE = "Close plugins";
-/** Plugins in packs (MK-S1…MK-S7, 2026-12-16; DESIGN.md §9 "In packs"): §9's words, from James's picks on the page
+/** Plugins in packs (MK-S1…MK-S7, 2026-12-16; DESIGN.md §9 "In packs"): §9's words, from the picks on the page
  * *Plugin packs*. A pack is said by its plugin's title; "Plugin" names the popup and the thing an author writes. */
 export const PACK_WORDS = {
   /** the field */
@@ -130,7 +130,7 @@ export const INSTALLED_LINE = {
 } as const;
 
 /** How a power is said where none of VibeField's words name it, and what a plugin that asks for none can do: the install
- * card's and a pack's page's (MK-4c; §9; `unnamed` is James's, his MK-O34 pick B). */
+ * card's and a pack's page's (MK-4c; §9; `unnamed` is MK-O34's pick B). */
 export const PAGE_WORDS = {
   /** What it can do, for a power whose declaring plugin is not installed here (MK's) */
   ownUnknown: "A power named by a plugin that isn't installed here",

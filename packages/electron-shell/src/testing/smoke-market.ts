@@ -20,7 +20,7 @@
 // under them and a page for each pack (§8 "In packs"), and every row drives that page: a mat by its name, its pill, the
 // band's act and switch, a pack's page and its card, each by the words a person reads. The tabs, the shelf, Installed's
 // rows, Updates' rows and Show on the pegboard went with MK-S7, so no row reads them. A row whose part no slice builds
-// is PARKED (C36, VF-PM 2026-11-14 06:56Z: "A gate that is red at every landing teaches people to read past red"): it is
+// is PARKED (C36, 2026-11-14: "A gate that is red at every landing teaches people to read past red"): it is
 // left out of the run's rows and said, with its reason, on the run's SMOKE_MARKET_ROWS line; none is parked since PK-9
 // (PICTURES moved to smoke:canvas's own rows, `smoke-more.ts`, where the Essential pack's mat has a picture to load).
 // `VF_MARKET_ROWS` narrows a run to the rows it names.
