@@ -40,11 +40,13 @@ export interface PackObject {
 }
 
 /** Why a pack isn't as it should be, in the words Installed's row said it; `attention` marks the mat's name with the
- * attention dot (one that isn't working or is held). `retry`: what Try again does — turn it off and on (`restart`), or on
- * again after fieldd stopped it (`start`); null: nothing a press mends. */
+ * attention dot (one that isn't working or is held), and `ink` says the line itself in the attention ink, as the row said
+ * one fieldd stopped after it kept crashing (MK-5, N21). `retry`: what Try again does — turn it off and on (`restart`), or
+ * on again after fieldd stopped it (`start`); null: nothing a press mends. */
 export interface PackTrouble {
   readonly line: string;
   readonly attention: boolean;
+  readonly ink?: "attention";
   readonly retry: "restart" | "start" | null;
 }
 
@@ -123,6 +125,7 @@ function troubleOf(
     return {
       line: INSTALLED_LINE.stopped,
       attention: true,
+      ink: "attention",
       retry: controlsHere(record) ? "start" : null,
     };
   if (notWorking)

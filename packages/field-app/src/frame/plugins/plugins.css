@@ -40,6 +40,7 @@
 .vf-plugins-pop {
   position: absolute;
   left: 50%;
+  container: plugins / inline-size;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -976,6 +977,17 @@ button.vf-pack-pill:focus-visible {
   margin: 0;
 }
 
+/* a mat drawn at under 0.6 of its picture's size: its objects' names under them would run into each other, so they are
+   said to assistive tech alone */
+.vf-pack-mat[data-small="true"] .vf-pack-object-name {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* THE BAND (§8 "The band"): under the body over a hairline, 138 tall, padded 14 24 10; left, its name at 21/600, one
    line at 15/22, and 10 down the `agents` glyph at 16 with one line at 13.5/20 in secondary ink; right, a column of 268 */
 .vf-pack-band {
@@ -991,6 +1003,15 @@ button.vf-pack-pill:focus-visible {
 
 .vf-pack-band-said {
   min-width: 0;
+}
+
+/* a popup of one column: the band stacks, its words above its acts, and grows as it needs */
+@container plugins (max-width: 559px) {
+  .vf-pack-band {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
 }
 
 .vf-pack-band-name {
@@ -1116,6 +1137,19 @@ button.vf-pack-pill:focus-visible {
    320 wide; 32 apart, stacking in a popup too narrow for both */
 .vf-pack-page {
   padding: 0 24px 20px;
+  container-type: inline-size;
+}
+
+/* too narrow for both columns: they stack, the name and the act above the picture */
+@container (max-width: 711px) {
+  .vf-pack-right {
+    max-width: none;
+    order: -1;
+  }
+
+  .vf-pack-left {
+    max-width: none;
+  }
 }
 
 .vf-pack-back {

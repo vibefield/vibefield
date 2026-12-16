@@ -42,7 +42,7 @@ export interface Band {
   readonly name: string;
   /** one line about it: what it is, or what is wrong with its pack in its row's words */
   readonly line: string | null;
-  /** the line says what is wrong, in the attention ink's dot */
+  /** the line is said in the attention ink (a pack fieldd stopped after it kept crashing) */
   readonly attention: boolean;
   /** what your agents can do with it */
   readonly agents: string | null;
@@ -163,7 +163,7 @@ export function bandOf(pack: Pack, pick: Pick, input: ActsInput): Band {
   return {
     name: object?.name ?? pack.title,
     line: pack.trouble?.line ?? object?.line ?? pack.line,
-    attention: pack.trouble?.attention === true,
+    attention: pack.trouble?.ink === "attention",
     agents: object?.agents ?? null,
     act,
     peg,

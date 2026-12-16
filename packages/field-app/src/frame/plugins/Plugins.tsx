@@ -358,15 +358,29 @@ export function Plugins({
   }, [open, held]);
   const packs = useMemo(() => inOrder(all, held), [all, held]);
   const packOf = useCallback((id: string) => packs.find((pack) => pack.id === id), [packs]);
-  // the pick stands while its thing does; else the door's pack, else the first that can be put on a desk
+  // the pick stands while its thing does and holds the typed words; else, while words are typed, the first thing that
+  // holds them (§8 "Search": ↵ acts on the first match); else the door's pack, else the first that can be put on a desk
   const picked = useMemo(() => {
-    const stands =
-      pick !== null &&
-      packs.some(
-        (pack) => pack.id === pick.pack && thingsOf(pack).some((thing) => samePick(thing, pick)),
+    const holds = (thing: Pick): boolean => {
+      const pack = packs.find((one) => one.id === thing.pack);
+      return (
+        pack !== undefined &&
+        thingsOf(pack).some((one) => samePick(one, thing)) &&
+        matches(pack, thing, query)
       );
-    return stands ? pick : firstPick(packs, initialPack);
-  }, [pick, packs, initialPack]);
+    };
+    if (pick !== null && holds(pick)) return pick;
+    if (query.trim() !== "")
+      return (
+        packs.flatMap((pack) => thingsOf(pack).filter((thing) => matches(pack, thing, query)))[0] ??
+        pick
+      );
+    return firstPick(packs, initialPack);
+  }, [pick, packs, initialPack, query]);
+  // the first match the words picked stays picked once they are cleared
+  useEffect(() => {
+    if (query.trim() !== "" && picked !== null && !samePick(picked, pick)) setPick(picked);
+  }, [query, picked, pick]);
   const pickedPack = picked === null ? undefined : packOf(picked.pack);
 
   // ── the window it fits (MK-E1), and the grid ─────────────────────────────────────────────────────────────────────────
@@ -912,22 +926,13 @@ export function Plugins({
     if (was instanceof HTMLElement && was.isConnected) was.focus({ preventScroll: true });
   }, [open, takeFocus]);
 
-  // typed words dim what doesn't match and pick the first that does; on a page they go back to the mats
-  const onQuery = useCallback(
-    (next: string) => {
-      setQuery(next);
-      setPage(null);
-      setUnlaid(null);
-      if (next.trim() === "") return;
-      const first = packs.flatMap((pack) =>
-        thingsOf(pack).filter((thing) => matches(pack, thing, next)),
-      )[0];
-      const pack = picked === null ? undefined : packOf(picked.pack);
-      const holds = picked !== null && pack !== undefined && matches(pack, picked, next);
-      if (!holds && first !== undefined) setPick(first);
-    },
-    [packs, packOf, picked],
-  );
+  // typed words dim what doesn't match, and the pick follows the first that does (`picked`); on a page they go back to
+  // the mats
+  const onQuery = useCallback((next: string) => {
+    setQuery(next);
+    setPage(null);
+    setUnlaid(null);
+  }, []);
   const onPick = useCallback(
     (thing: Pick) => {
       setPick(thing);

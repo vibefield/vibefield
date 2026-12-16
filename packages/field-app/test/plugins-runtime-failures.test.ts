@@ -131,7 +131,12 @@ describe('the packs that aren\'t working, and their Try again (MK-5b; §8 "In pa
     // a plugin fieldd stopped that also cannot start here keeps the stopped line: likely one fault seen twice
     expect(
       troubleOf(packsWith(stopped, null, new Set(["example.kv-service"])), "example.kv-service"),
-    ).toEqual({ line: words.INSTALLED_LINE.stopped, attention: true, retry: "start" });
+    ).toEqual({
+      line: words.INSTALLED_LINE.stopped,
+      attention: true,
+      ink: "attention",
+      retry: "start",
+    });
   });
 
   it("never says fieldd's own words for a failure, only the row's", () => {

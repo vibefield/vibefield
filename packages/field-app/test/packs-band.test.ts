@@ -155,7 +155,8 @@ describe("the band (§8 'The band', 'The act')", () => {
     const band = bandOf(simulator, at(simulator, "vibefield.simulator"), IDLE);
     expect([band.line, band.attention, band.act]).toEqual([
       "iOS Simulator isn't working right now",
-      true,
+      // its mat's name takes the dot; the line keeps its ink, as the row's did
+      false,
       { kind: "retry", live: true },
     ]);
   });

@@ -139,7 +139,7 @@ export function PackPage({
           {(pack.trouble?.line ?? pack.line) !== null && (
             <p
               className="vf-pack-line"
-              data-tone={pack.trouble?.attention ? "attention" : undefined}
+              data-tone={pack.trouble?.ink === "attention" ? "attention" : undefined}
             >
               {pack.trouble?.line ?? pack.line}
             </p>

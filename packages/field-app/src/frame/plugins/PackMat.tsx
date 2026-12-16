@@ -108,7 +108,12 @@ export function PackMat({
           {ground === "ready" && <Names objects={pack.objects} />}
         </button>
       ) : (
-        <fieldset className="vf-pack-mat" data-ground={ground} aria-label={label}>
+        <fieldset
+          className="vf-pack-mat"
+          data-ground={ground}
+          data-small={laid.scale < 0.6}
+          aria-label={label}
+        >
           <Head pack={pack} />
           {pack.objects.map((object) => {
             const place = object.place;
