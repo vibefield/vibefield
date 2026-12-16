@@ -123,6 +123,7 @@ import type {
   SupersededSelection,
 } from "./monitor/remote-door";
 import type { MonitorPaneFacts } from "./monitor/useMonitorAgents";
+import { PaneCard } from "./pane-card/PaneMakeCard";
 import { paneCardTarget } from "./pane-card-target";
 import { type DeckSession, describePane, type PaneFace } from "./pane-faces";
 import { PaneSessionStack } from "./pane-stickers/PaneSessionStack";
@@ -473,9 +474,14 @@ export function GodviewDeck({
    * signal a pane waiting on that desktop asks again on. Refs: the reads come
    * through a port the door memo hands out, and must not rebuild it. */
   const rosterNames = useRef(new Map<string, string>());
+  /** CF, 2026-12-16 — this desktop's own name, the roster's row for itself: where a local terminal's card says it runs */
+  const thisDesktop = useRef<string | undefined>(undefined);
   const rosterFlips = useRef(new RosterFlips());
   const observeRoster = useCallback((devices: readonly DeviceInfo[]): void => {
-    for (const device of devices) rosterNames.current.set(device.deviceId, device.name);
+    for (const device of devices) {
+      rosterNames.current.set(device.deviceId, device.name);
+      if (device.self) thisDesktop.current = device.name;
+    }
     for (const flipped of rosterFlips.current.observe(devices)) {
       remoteTerminalDeviceFlipped(flipped);
     }
@@ -2107,6 +2113,22 @@ export function GodviewDeck({
             <PaneToolStickers pane={props.pane} sessionId={session.id} />
             {/* A6 (AP-D7 (a)) — what its session made, as a pile in its bottom-left corner */}
             <PaneSessionStack pane={props.pane} sessionId={session.id} />
+            {/* CF (2026-12-16) — Make a card, first among the band's verbs: the session's card, read at the press */}
+            <PaneCard
+              pane={props.pane}
+              session={session}
+              agent={agent}
+              fallbackCwd={fallbackCwd}
+              more={() => ({
+                executable: workspaceRef.current?.panes.find(
+                  (shown) => shown.session.id === session.id,
+                )?.session.executable,
+                desktop:
+                  remote === undefined
+                    ? thisDesktop.current
+                    : (rosterNames.current.get(remote) ?? remote),
+              })}
+            />
           </ChromeBoundary>
         );
       },

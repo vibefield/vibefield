@@ -29,11 +29,10 @@ export function linePanesOf(
 ): LinePane[] {
   return panes.map((pane) => {
     const agent = agents.get(pane.session.id);
-    const cwd = agent?.cwd ?? pane.session.cwd ?? rememberedCwd(pane.session.id);
     return {
       paneId: pane.id,
       sessionId: pane.session.id,
-      name: agent?.project ?? folderName(cwd, "terminal"),
+      name: linePaneName(pane.session, agent, rememberedCwd(pane.session.id)),
       runs: agent?.providerLabel ?? "shell",
       ...(agent === undefined ? {} : { agent: agent.providerId }),
       ...(runs.has(pane.session.id) ? { run: runs.get(pane.session.id) as string } : {}),
@@ -41,6 +40,16 @@ export function linePanesOf(
       active: pane.id === activePaneId,
     };
   });
+}
+
+/** A pane's name as the line says it: an agent's by the project its badge names, a shell's by its folder — the session's
+ * own, else the folder the deck remembers for it. A card made on the pane is called by it too (CF, 2026-12-16). PURE. */
+export function linePaneName(
+  session: { readonly cwd?: string | null | undefined },
+  agent: PaneFrameAgent | undefined,
+  rememberedCwd: string | undefined,
+): string {
+  return agent?.project ?? folderName(agent?.cwd ?? session.cwd ?? rememberedCwd, "terminal");
 }
 
 /** The door's outcome in the line's terms — how the deck's rule placed it

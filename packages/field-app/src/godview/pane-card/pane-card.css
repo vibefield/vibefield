@@ -1,0 +1,22 @@
+/* MAKE A CARD ON A PANE (CF, 2026-12-16; DESIGN.md §8 "Make a card, in Godview and in Chat"): the paper card bare in the
+   band, as its verbs stand — 18 tall, nothing behind it — and first in their row, so it stands before them with the row's
+   own gap between (12, 9 on a narrow pane) and comes and goes with them. Under the keyboard it is ringed as a verb is,
+   in the pane's colour. */
+.vf-pane-card {
+  order: -1;
+  display: inline-grid;
+  place-items: center;
+  height: 18px;
+  margin: 0;
+  padding: 0 3px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.vf-pane-card:focus-visible {
+  border-radius: 2px;
+  outline: 1px solid var(--pane-color);
+  outline-offset: 2px;
+}
