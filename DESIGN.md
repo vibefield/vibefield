@@ -2313,7 +2313,7 @@ the hand's step out of the pegboard's way, and back, is at once, and a card's gl
 **The inspect** (CF-D5 (a), 2026-12-16; §8 "Picking one up"). Up, the card **floats**: 4.5 px up and down on a sine of 3.6 s,
 and, with no pointer in the window, a sway of 0.05 rad on one of 6.4 s. **A drag spins it**: 0.0105 rad a px about its
 upright, 0.0075 about its level, held within 0.7 there. Let go, it runs on (a decay of 3.2 a second, at most 14 and 6 rad
-a second) until it turns slower than 0.6 rad a second, and then a soft spring, stiffness 60 and damping 13, brings it
+a second; a drag that has stood still 80ms throws nothing) until it turns slower than 0.6 rad a second, and then a soft spring, stiffness 60 and damping 13, brings it
 face up by the nearest way. These are the turn's kind: it is held, and a hand has no duration. **The callouts** come at
 82% of the flight up, each 10 px from its left over 360ms on the island curve and in over 200ms plain `ease`, 70ms after
 the one before; the third staggered entrance that is not 26ms, because each is read before the next. **The lines** fade in
@@ -4265,13 +4265,17 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     It turns about its own middle, seen from 1000.
     **Each mark is explained by what dealing the card that way gives** (CF-D4 (a), Visual). A thin line (1.25, the ink at
     46%) leaves a ring round each pip and runs to a callout down the left, 72 from the window's left and 300 wide, the first
-    from 186 down, 20 between them. The last mark's callout is the highest, so no two lines cross. A callout is the face's
+    from 186 down, 20 between them. The last mark's callout is the highest, so no two lines cross. Over the card a line and
+    its ring take the card's own ink, which a pale paper shows; they fade where the back is up, and where a card tipped far over
+    in a drag would swing its marks across the callouts. A stack too tall for the window cuts its pictures down together, to 72
+    at the least, before it leaves them. A callout is the face's
     glyph and its name, mono 11/700 in capitals; its picture, on corners of 12; and one line under it in mono 12/500 at
     60%, what the place that takes it does with it. Its picture is the thing itself:
     - **Live**: the object as it lies on the desk, its still; an agent's or a terminal's pane as it is now, **watched** and never typed into,
-      under its band's facts (§8 "Search — the Peek", the live pane); a spark's thread as Chat heads it, its star in its
+      under its band's facts (§8 "Search — the Peek", the live pane), at half its size; a spark's thread as Chat heads it, its star in its
       state, its name, its state's word and its last words. State is the thing's and belongs there: the card beside it still
-      has none.
+      has none. What cannot be shown says why in the picture's place, in words ("This window has no terminals to show it with."),
+      never a blank.
     - **Its words**, and any text: the words on a slip of the card's own stock, a note's in its own hand, an outline as it is
       written, fading after seven lines.
     - **A picture**: the print, tilted −1.6°. **A file**: its name over its first lines.
@@ -4284,9 +4288,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     440ms home. A card picked up is a modal (the Peek's rule): nothing under the veil gets a key — ⌫ removes the card, Esc
     puts it back, Tab stays in its foot — and the keyboard's focus goes to Done and comes back when the card goes home. To a
     reader the callouts are a list, each "Live. Hand over the live note. An agent works on it, 5 tools."
-    **Where it does not fit:** under 1080 wide the callouts stand at 24 and narrow to 240, and the card moves right to keep
-    40 from them; under 900 they leave their pictures; under 720, and where the window is too short for them, the card
-    stands alone over a line of its marks' names.
+    **Where it does not fit:** the card keeps 40 from the callouts at every width. Under 1080 wide they stand at 24 and
+    narrow to 240, and the card moves right; under 900 they leave their pictures; under 720, and where the window is too
+    short for them, the card stands alone over a line of its marks' names. What it is, on the right, is set at 24 where it
+    has under 200, and left out under 120.
     *Amended 2026-12-16 (CF):* this was a bar under the head with what the card is, where it came from, Remove, **Flip it**
     and Done, over a window blurred 14 and dimmed 8%. Flip it left, with a double-click's turn: a spin shows the back.
   - **The bloom — choosing a face where the card lands** (OB-D2, OB-D3, settled by James 2026-11-06; OB-D12 A, ruled
