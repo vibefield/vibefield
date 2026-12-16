@@ -5,14 +5,14 @@
 // the record keys a head (head.ts `headKey`), so a pane draws a committed raster only when it says what that raster says
 // — a still's pane does; a head nothing committed says nothing, and its glass is drawn clear (never another's words).
 //
-// What is committed is the still's: the default pane (a laptop's, on the sample), the default pane on a blank page, and a
-// phone's pane on the sample — each at the still's band (zoom 1 × dpr 2: 2 texels a world unit).
+// What is committed is the still's: the default pane (a laptop's) and a phone's with no address yet (PK-3), the default
+// pane on a file's address, and on a live page — each at the still's band (zoom 1 × dpr 2: 2 texels a world unit).
 //
 // WO-5 (2026-11-27) — and the COVERED pane's (the playground's `covered` state): its head, whose capsule says nothing, and
 // its film's readout (notice.ts `readoutKey`), committed as runs of its colour (`STILL_NOTICES`), the words' light over
 // black, drawn by the product's own `drawReadout` on the same Node canvas.
 //
-// BP-S5a (2026-11-27) — and the default pane on the sample wearing a browser profile's badge, its name's masks with it.
+// BP-S5a (2026-11-27) — and the default pane with no address yet wearing a browser profile's badge, its name's masks with it.
 
 import { STILL_HEADS, STILL_NOTICES } from "./head-still.gen";
 import type { BadgePlace } from "./law";

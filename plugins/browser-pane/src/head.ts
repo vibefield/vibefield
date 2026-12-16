@@ -14,22 +14,21 @@ import {
   serviceKey,
 } from "@vibefield/plugin-sdk/desk";
 import { displayOf, isSecure } from "./address";
-import { SAMPLE_URL } from "./ids";
 import type { PaneShape } from "./law";
 import type { HeadBitmap } from "./layout";
 import type { NoticeBitmap, NoticeSpec, ReadoutSpec } from "./notice";
 
 /** What the head says. */
 export interface HeadState {
-  /** The address as it is cut ("" = none: the start page's prompt). */
+  /** The address as it is cut ("" = none: in hand the start page's prompt, at rest nothing — PK-3). */
   readonly display: string;
   /** Only an opened pane presents interactive chrome. */
   readonly interactive?: true;
   readonly hint?: true;
   readonly muted?: true;
   readonly secure: boolean;
-  /** The favicon on the capsule, by id (null: none): the sample's (`"sample"`), a page's own once its picture is decoded
-   * (`faviconId(key)` — PT-4), or the GENERIC mark (`"generic"` — a page with none, or one whose picture cannot be read). */
+  /** The favicon on the capsule, by id (null: none): a page's own once its picture is decoded (`faviconId(key)` — PT-4), or
+   * the GENERIC mark (`"generic"` — a page with none, or one whose picture cannot be read). */
   readonly favicon: string | null;
   readonly loading: boolean;
   readonly canBack: boolean;
@@ -57,8 +56,9 @@ export interface HeadBadge {
 }
 
 /**
- * What a pane's head says, from its address and its shape: the address as printed, its lock, the sample's favicon on the
- * sample, and the viewport — a still page never loading, with no history. A LIVE page (PT-2) says its own words instead
+ * What a pane's head says, from its address and its shape: the address as printed, its lock, and the viewport — a page
+ * with no face never loading, with no history and no favicon (PK-3, 2026-12-16: and a pane with no address yet says no
+ * address and wears no lock). A LIVE page (PT-2) says its own words instead
  * (`info` — the host's `LiveInfo`, the producer's committed navigation truth): the address it is at (a redirect's, never the
  * one typed), its lock, loading while it loads, and how far back and forward its history reaches.
  */
@@ -100,7 +100,7 @@ export function headStateOf(
     ...(chrome.hint && !chrome.interactive ? { hint: true as const } : {}),
     ...(chrome.muted ? { muted: true as const } : {}),
     secure: isSecure(at),
-    favicon: info === undefined ? (url === SAMPLE_URL ? "sample" : null) : icon,
+    favicon: info === undefined ? null : icon,
     loading: info?.loading !== undefined,
     canBack: info?.back === true,
     canForward: info?.forward === true,

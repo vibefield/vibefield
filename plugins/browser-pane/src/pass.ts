@@ -16,8 +16,8 @@
 // only as deep as they are read, into the frame's encoder) and its head's raster — is its group 1, shared by every slot
 // spawned from the root's (a pane drawn in the hand and on the desk behind it is one surface), and goes with the root.
 //
-// THE PAGE in PT-1 is a STILL (sample-page.ts), generated here when what it shows changes; a page changing again within
-// `PAGE_REMAKE_MS` (a resize's every frame) is DEFERRED — the last one stretched into the new page — and the kind's local
+// THE PAGE with no face is a STILL (PK-3's start page, start-page.ts), generated here when what it shows changes; a page
+// changing again within `PAGE_REMAKE_MS` (a resize's every frame) is DEFERRED — the last one stretched into the new page — and the kind's local
 // is told (`onPending`), so the desk wakes to make it once the hand has paused. THE HEAD's raster is the record's (the
 // host's lent service drew it) or, where no service is lent, the committed one its key names (head-still.ts).
 //
@@ -66,7 +66,7 @@ import {
   paneValues,
 } from "./layout";
 import { PageTexture } from "./page";
-import { samplePage } from "./sample-page";
+import { startPage } from "./start-page";
 
 /** Premultiplied "source over" — every desk object's blend. */
 const BLEND_PREMUL: GPUBlendState = {
@@ -475,11 +475,7 @@ export class PanePass implements KindPass<PaneInstance> {
     const plan = r.page;
     if (plan !== null && plan.key !== surface.pageKey) {
       if (surface.pageKey === null || now - surface.madeAt >= PAGE_REMAKE_MS) {
-        surface.page.presentBytes(
-          samplePage(plan.viewport, plan.scheme, [plan.width, plan.height]),
-          plan.width,
-          plan.height,
-        );
+        surface.page.presentBytes(startPage([plan.width, plan.height]), plan.width, plan.height);
         surface.pageKey = plan.key;
         surface.madeAt = now;
         surface.made += 1;

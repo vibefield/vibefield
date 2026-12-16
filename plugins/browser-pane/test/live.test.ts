@@ -1,7 +1,7 @@
 // PT-2 — THE PANE'S LIVE PAGE (src/live.ts, its local and its record): a FAKE host lending `LIVE` and counting its doors (the
 // durable key, wake, redraw, remake, the desk's frames), a FAKE source whose faces a test fills — and ICE's own sight. A page
-// opens by the pane's durable key with its spec, taken once at the open; a runtime entity, a desk with no `LIVE`, the sample and
-// a blank page open none. An arrival wakes; the tick takes — a frame in the same texture REDRAWS, a new texture or new words
+// opens by the pane's durable key with its spec, taken once at the open; a runtime entity, a desk with no `LIVE`, and a pane with
+// no address yet (a new pane's, about:blank: PK-3's start page) open none. An arrival wakes; the tick takes — a frame in the same texture REDRAWS, a new texture or new words
 // REMAKE the pane — and answers false. The demand is the law's over the sight, change-only: at rest, held, unseen; a new
 // viewport is sent at most once each PAGE_REMAKE_MS while the size moves, and once more when it rests. The record carries the
 // face (the film before its first frame, its texture after), the head says the page's own words, the hand reads its address.
@@ -524,12 +524,11 @@ describe("the pane's live page — its faces", () => {
     expect(local.faces()).toMatchObject({ opened: 3, closed: 3 });
   });
 
-  it("knows a web page from the sample and a blank page", () => {
-    expect(isPageUrl(PAGE, SAMPLE_URL)).toBe(true);
-    expect(isPageUrl("https://example.com/", SAMPLE_URL)).toBe(true);
-    expect(isPageUrl(SAMPLE_URL, SAMPLE_URL)).toBe(false);
-    expect(isPageUrl("about:blank", SAMPLE_URL)).toBe(false);
-    expect(isPageUrl("file:///tmp/a.html", SAMPLE_URL)).toBe(false);
+  it("knows a web page from no address yet (a new pane's, none, about:blank) and from an address the host does not open", () => {
+    expect(isPageUrl(PAGE)).toBe(true);
+    expect(isPageUrl("https://example.com/")).toBe(true);
+    for (const none of [SAMPLE_URL, "", "about:blank"]) expect(isPageUrl(none), none).toBe(false);
+    expect(isPageUrl("file:///tmp/a.html")).toBe(false);
   });
 });
 
@@ -553,7 +552,7 @@ const ctxOf = (props: Record<string, unknown>, local: unknown): ObjectContext =>
 describe("the pane's live page — its record", () => {
   const k = browserPaneKind();
 
-  it("carries the face: the film before its first frame, its texture after; the sample keeps its still and opens nothing", () => {
+  it("carries the face: the film before its first frame, its texture after; a pane with no address keeps the start page and opens nothing", () => {
     const t = fakeHost();
     const local = createPaneLocal(t.host);
     const G = k.resolve(ctxOf({ url: PAGE }, local));
@@ -573,22 +572,19 @@ describe("the pane's live page — its record", () => {
     t.faces.get("13918995204487956201-1")?.land({ width: 1280, height: 800 });
     local.tick?.(0);
     const after = k.record(G, ctxOf({ url: PAGE }, local)) as PaneInstance;
-    expect(after.page).toEqual({
-      key: "live|0|1280x800",
-      viewport: S.viewport,
-      scheme: "light",
-      width: 1280,
-      height: 800,
-    });
-    // the sample: its still, no face; the page it had is closed
-    const sample = k.record(G, ctxOf({}, local)) as PaneInstance;
-    expect(sample.live).toBeUndefined();
-    expect(sample.page?.key).toMatch(/^sample\|/);
+    expect(after.page).toEqual({ key: "live|0|1280x800", width: 1280, height: 800 });
+    // no address yet (PK-3): the start page, no face; the page it had is closed
+    const start = k.record(G, ctxOf({}, local)) as PaneInstance;
+    expect(start.live).toBeUndefined();
+    expect(start.page?.key).toMatch(/^start\|/);
     expect(t.faces.get("13918995204487956201-1")?.closed()).toBe(1);
-    // a blank page: the film, no face
-    const blank = k.record(G, ctxOf({ url: "about:blank" }, local)) as PaneInstance;
-    expect(blank.live).toBeUndefined();
-    expect(blank.page).toBeNull();
+    expect((k.record(G, ctxOf({ url: "about:blank" }, local)) as PaneInstance).page?.key).toBe(
+      start.page?.key,
+    );
+    // an address the host does not open: the film, no face
+    const film = k.record(G, ctxOf({ url: "file:///tmp/a.html" }, local)) as PaneInstance;
+    expect(film.live).toBeUndefined();
+    expect(film.page).toBeNull();
     expect(t.opened).toHaveLength(1);
   });
 
@@ -648,7 +644,7 @@ describe("the pane's live page — its record", () => {
 // PI-1 (2026-11-24) — A RUN'S ADDRESS IS KEPT OUT OF `url`, the prop every reader turns into a live page. A reader that does
 // not know `agentRun` (an older build, another device on one, a copy) reads only `url`, and would open an agent-chosen
 // address in the person's signed-in desk profile. A run's pane keeps its address in `runAddress` (in the url's own cell,
-// so an undo never re-asserts it), which such a reader drops: it shows the sample, never a page.
+// so an undo never re-asserts it), which such a reader drops: it shows the start page, never a page.
 describe("PI-1 — a run's pane keeps its address in runAddress, never in url", () => {
   const RUN = "run-1";
   const AT = "https://example.com/agent";
@@ -705,7 +701,7 @@ describe("EY S2a — a pane that names a run is a live page whatever its address
       : readout;
   };
 
-  it("a run's pane at the manifest's default address (the sample) opens a face at about:blank: the film, never the sample's still, and its head names no address", () => {
+  it("a run's pane at the manifest's default address (a new pane's) opens a face at about:blank: the film, never the start page, and its head names no address", () => {
     const t = fakeHost();
     const local = createPaneLocal(t.host);
     const r = recordOf(local, { agentRun: RUN });
@@ -734,16 +730,29 @@ describe("EY S2a — a pane that names a run is a live page whatever its address
     expect(r.live?.face).toBe(t.faces.get(KEY));
   });
 
-  it("a person's pane (no run) is unchanged: the sample keeps its still and a blank page its film, and neither opens a face", () => {
+  it("a person's pane (no run) is unchanged: with no address yet the start page (PK-3), at an address the host does not open the film, and neither opens a face", () => {
     const t = fakeHost();
     const local = createPaneLocal(t.host);
-    for (const props of [{}, { agentRun: "" }, { url: SAMPLE_URL, agentRun: "" }]) {
+    for (const props of [
+      {},
+      { agentRun: "" },
+      { url: SAMPLE_URL, agentRun: "" },
+      { url: "about:blank" },
+      { url: "about:blank", agentRun: "" },
+    ]) {
       const r = recordOf(local, props);
       expect(r.live, JSON.stringify(props)).toBeUndefined();
-      expect(r.page?.key, JSON.stringify(props)).toMatch(/^sample\|/);
-      expect(local.said(1 as Entity)?.favicon).toBe("sample");
+      expect(r.page?.key, JSON.stringify(props)).toMatch(/^start\|/);
+      expect(local.said(1 as Entity), JSON.stringify(props)).toMatchObject({
+        display: "",
+        secure: false,
+        favicon: null,
+      });
     }
-    for (const props of [{ url: "about:blank" }, { url: "about:blank", agentRun: "" }]) {
+    for (const props of [
+      { url: "file:///tmp/a.html" },
+      { url: "file:///tmp/a.html", agentRun: "" },
+    ]) {
       const r = recordOf(local, props);
       expect(r.live, JSON.stringify(props)).toBeUndefined();
       expect(r.page, JSON.stringify(props)).toBeNull();
@@ -751,11 +760,12 @@ describe("EY S2a — a pane that names a run is a live page whatever its address
     expect(t.opened).toHaveLength(0);
   });
 
-  it("by night a run's pane before its page glows as a live page does; a person's blank pane does not", () => {
+  it("by night a run's pane before its page glows as a live page does, and a person's start page too; a person's film does not", () => {
     const dark = (props: Record<string, unknown>) =>
       k.resolve({ ...ctxOf(props, undefined), theme: { name: "dark" } } as ObjectContext);
     expect(dark({ agentRun: RUN, runAddress: "about:blank" })).toEqual(dark({ url: PAGE }));
-    expect(dark({ url: "about:blank" })).not.toEqual(dark({ url: PAGE }));
+    expect(dark({ url: "about:blank" })).toEqual(dark({ url: PAGE }));
+    expect(dark({ url: "file:///tmp/a.html" })).not.toEqual(dark({ url: PAGE }));
   });
 
   it("its address FOLLOWS the page: where the run's page goes is addressed (the hand writes it), the write lands with no navigation, and the face stays the one it was", () => {
@@ -800,7 +810,7 @@ describe("EY S2a — a pane that names a run is a live page whatever its address
 
   // WO-5 (2026-11-27): the record sent the page to about:blank here (its url followed); it follows nothing now, so the hand
   // sends it as the person's address goes (hand.test.ts, "WO-5 — the hand where a pane lives")
-  it("sent to an address that is no web page (the sample typed), a run's page stays live at about:blank's word; where it stood is never written back over the person's word", () => {
+  it("sent to an address that is no web page (a new pane's), a run's page stays live at about:blank's word; where it stood is never written back over the person's word", () => {
     const t = fakeHost();
     const local = createPaneLocal(t.host);
     recordOf(local, { agentRun: RUN, runAddress: PAGE });
@@ -1999,7 +2009,7 @@ describe("PT-5b — memory charged (ruling 4; design-019 §7)", () => {
     a.local.forget?.(1 as Entity);
     expect(rowsOf(a.t)).toBe("");
     expect(a.t.said).toContain(`release ${NOTICE_ROW}`);
-    // its address stops being a page (the sample's, typed over it): its face closes — and the notice's row with it,
+    // its address stops being a page (no address, typed over it): its face closes — and the notice's row with it,
     // whenever the pass says its texture went
     const b = failed();
     b.local.drop(1 as Entity);

@@ -25,9 +25,10 @@ export const PANE_SCHEMES = ["desk", "light", "dark"] as const;
 export type PaneScheme = (typeof PANE_SCHEMES)[number];
 
 /**
- * The page a new pane opens on — the sample web's landing page (BROWSER.md §6's Lumen), under a reserved name
- * (RFC 2606's `.example`: never a real host). In PT-1 every page is a STILL drawn by the plugin's own generator
- * (sample-page.ts); PT-2 brings live frames.
+ * The address a new pane is made with (the manifest's default for `url`), under a reserved name (RFC 2606's `.example`:
+ * never a real host). It named PT-1's sample landing page; since PK-3 (2026-12-16) it names no page at all: a pane at it
+ * has no address yet (address.ts `hasNoAddress`) and shows the start page. People's boards and desktops store it, so its
+ * value never changes.
  */
 export const SAMPLE_URL = "https://lumen.example/";
 

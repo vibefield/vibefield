@@ -93,7 +93,7 @@ describe("PT-4 — the head says the page's favicon by an id", () => {
       expect(pageFavicon({ extra: { favicon: bad } } as LiveInfo), JSON.stringify(bad)).toBeNull();
   });
 
-  it("a live page's head says the id its desk state answers — its own, the generic mark, or none; a still's keeps the sample's and never another", () => {
+  it("a live page's head says the id its desk state answers — its own, the generic mark, or none; a head with no face says none, whatever is offered", () => {
     const info: LiveInfo = { address: PAGE };
     expect(headStateOf(PAGE, S, info, faviconId("0123456789abcdef")).favicon).toBe(
       "icon:0123456789abcdef",
@@ -101,8 +101,8 @@ describe("PT-4 — the head says the page's favicon by an id", () => {
     expect(headStateOf(PAGE, S, info, GENERIC_FAVICON).favicon).toBe("generic");
     // the host says nothing of favicons: no mark at all (the committed live head's key stands)
     expect(headStateOf(PAGE, S, info).favicon).toBeNull();
-    // a still's head: the sample's own mark, whatever is offered — and none for any other address
-    expect(headStateOf(SAMPLE_URL, S, undefined, GENERIC_FAVICON).favicon).toBe("sample");
+    // a head with no face (PK-3: a new pane's start page, the film): no mark, whatever is offered
+    expect(headStateOf(SAMPLE_URL, S, undefined, GENERIC_FAVICON).favicon).toBeNull();
     expect(headStateOf(PAGE, S, undefined, GENERIC_FAVICON).favicon).toBeNull();
   });
 
@@ -153,7 +153,6 @@ describe("PT-4 — the pages' favicons, decoded once a key", () => {
     expect(d.calls).toHaveLength(1);
     expect(told).toEqual(["a", "b"]);
     // an id that is no page's favicon: no picture
-    expect(pictures.byId("sample")).toBeNull();
     expect(pictures.byId(GENERIC_FAVICON)).toBeNull();
     expect(pictures.byId(faviconId("fedcba9876543210"))).toBeNull();
   });

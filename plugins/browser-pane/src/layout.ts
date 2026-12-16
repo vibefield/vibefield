@@ -107,14 +107,11 @@ export interface PaneLookValues {
   readonly lights: Readonly<Record<string, RGB>>;
 }
 
-/** What the page shows: a still the plugin draws (PT-1) or a live page's texture (PT-2), its key and its texture's size — or nothing (the dark film). */
+/** What the page shows: a still the plugin draws (PK-3's start page) or a live page's texture (PT-2), its key and its texture's size — or nothing (the dark film). */
 export interface PagePlan {
   /** Changes whenever the page's texels would: the generator's inputs. */
   readonly key: string;
-  /** The page's CSS viewport and scheme, as the generator lays it. */
-  readonly viewport: readonly [number, number];
-  readonly scheme: "light" | "dark";
-  /** The texture's texels (`pageTexels` — a CSS px a texel, under the cap). */
+  /** The texture's texels (`pageTexels` — a CSS px a texel, under the cap — for the start page). */
   readonly width: number;
   readonly height: number;
 }
@@ -184,7 +181,7 @@ export interface PaneInstance {
     | undefined;
   /**
    * PT-2 — the pane's LIVE page: its face (stable for the pane's life: the pass reads its texture at each prepare, so a frame
-   * that lands redraws without a new record) and the sight the pass tells what it drew. Absent: the sample's still or the film.
+   * that lands redraws without a new record) and the sight the pass tells what it drew. Absent: the start page or the film.
    */
   readonly live?:
     | { readonly e: Entity; readonly face: LiveFace; readonly sight: Sight }
@@ -197,18 +194,8 @@ export interface PaneInstance {
 }
 
 /** A live page's plan: the face's texture as it stands — its size is what the shader's level reads (a new size remakes the record). */
-export function livePlan(
-  t: Pick<LiveTexture, "width" | "height" | "epoch">,
-  viewport: readonly [number, number],
-  scheme: "light" | "dark",
-): PagePlan {
-  return {
-    key: `live|${t.epoch}|${t.width}x${t.height}`,
-    viewport,
-    scheme,
-    width: t.width,
-    height: t.height,
-  };
+export function livePlan(t: Pick<LiveTexture, "width" | "height" | "epoch">): PagePlan {
+  return { key: `live|${t.epoch}|${t.width}x${t.height}`, width: t.width, height: t.height };
 }
 
 /** The levels of a texture `w × h` texels: its chain down to one texel. */

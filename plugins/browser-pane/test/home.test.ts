@@ -186,18 +186,19 @@ const recordOf = (
 };
 
 describe("WO-5 — the pane reads what stays from where it lives", () => {
-  it("here: its address is the one kept on this desktop — a page opens there though the board says the sample; a board's address opens nothing", () => {
+  it("here: its address is the one kept on this desktop — a page opens there though the board says a new pane's; a board's address opens nothing", () => {
     const h = fakeHomes({ here: true, kept: { url: PAGE } });
     const t = fakeHost(h.homes);
     const local = createPaneLocal(t.host);
     const { r } = recordOf({}, local);
     expect(t.opened.map((o) => o.spec["url"])).toEqual([PAGE]);
     expect(r.live?.face).toBe(t.faces[0]);
-    // a board that still carries an address (an older build wrote it): nothing opens, the pane is what it keeps (none: the sample)
+    // a board that still carries an address (an older build wrote it): nothing opens, the pane is what it keeps (none: no
+    // address yet, the start page)
     const none = fakeHost(fakeHomes({ here: true, kept: {} }).homes);
-    const sample = recordOf({ url: PAGE }, createPaneLocal(none.host)).r;
+    const start = recordOf({ url: PAGE }, createPaneLocal(none.host)).r;
     expect(none.opened).toEqual([]);
-    expect(sample.page?.key).toMatch(/^sample\|/);
+    expect(start.page?.key).toMatch(/^start\|/);
   });
 
   it("here: a run kept on this desktop is the record's run — its face opens at the run's address, never at the board's url", () => {
@@ -287,7 +288,8 @@ describe("WO-5 — the COVERED pane, on a desktop it does not live on", () => {
     const covered = stillHead(
       headKey(S, headStateOf("", S, undefined, null, undefined, false, { covered: true }), tpu),
     );
-    const sample = stillHead(headKey(S, headStateOf(SAMPLE_URL, S), tpu));
+    const unaddressed = stillHead(headKey(S, headStateOf(SAMPLE_URL, S), tpu));
+    const film = stillHead(headKey(S, headStateOf("file:///notes.html", S), tpu));
     const frost = (bm: typeof covered) => {
       let n = 0;
       if (bm !== undefined)
@@ -295,9 +297,11 @@ describe("WO-5 — the COVERED pane, on a desktop it does not live on", () => {
       return n;
     };
     expect(covered).toBeDefined();
-    // the size readout is engraved; the address is not (fewer frosted texels than the sample's head)
+    // the size readout is engraved (a new pane's head at rest cuts none, PK-3); the address is not — fewer frosted texels
+    // than a head that cuts an address
     expect(frost(covered)).toBeGreaterThan(50);
-    expect(frost(covered)).toBeLessThan(frost(sample));
+    expect(frost(unaddressed)).toBe(0);
+    expect(frost(covered)).toBeLessThan(frost(film));
     for (const name of ["light", "dark"] as const) {
       const [r, g, b] = paneLook(kindPalette(productPalette[name])).notice;
       const key = readoutKey({
@@ -352,7 +356,7 @@ describe("WO-5 — the COVERED pane, on a desktop it does not live on", () => {
 // WO mend C4 (2026-11-30). The desk draws a removed object through the fade of its delete: its kind's record runs each
 // frame of it with the props of its last record, and its `forget` comes when the fade ends. The document keys a removed
 // object no longer (field-app's desk-homes-removed-unkeyed.test.ts holds that on a real document), so its home cannot be
-// asked: from WO-5 a removed pane read as its board's own, the sample address, and let go of its page at the fade's
+// asked: from WO-5 a removed pane read as its board's own, a new pane's address, and let go of its page at the fade's
 // first frame.
 describe("WO mend C4 — a pane removed from the board, through the fade of its delete", () => {
   it("keeps its page to the fade's end: keyed no longer, it reads what it was last told, and forget alone closes its face", () => {
@@ -362,7 +366,7 @@ describe("WO mend C4 — a pane removed from the board, through the fade of its 
     const before = recordOf({}, local).r;
     expect(t.opened).toHaveLength(1);
     expect(before.live).toBeDefined();
-    // removed: the board's props are those of its last record (the sample's place for an address), and no key answers
+    // removed: the board's props are those of its last record (a new pane's address), and no key answers
     t.keyed.on = false;
     const fading = recordOf({}, local).r;
     expect(t.faces[0]?.closed).toBe(0);

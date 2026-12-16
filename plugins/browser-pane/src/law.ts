@@ -66,7 +66,9 @@ const BROWSER_SPEC = {
   pane: PANE_MM,
   /**
    * The glass: its index (float glass, 1.52); Fresnel's reflectance head on (4 %); the lamp's glint (strength,
-   * shininess — sharp: polished glass); the canopy the flat glass mirrors, this high over the desk (world); the veil over
+   * shininess — PK-3, 2026-12-16: 300, softer than polished glass's 1500, at which the lamp's reflection on the rounded
+   * corner shrank to a few white pixels and read as a speck; at 300 it is a short bright curve along the corner); the
+   * canopy the flat glass mirrors, this high over the desk (world); the veil over
    * the page (how much of the sky the glass shows over a lit page — the phone's 0.28, a hair less: a page is read) and
    * over the clear border (the mat under glass keeps its colour — the same guardrail: the physics' full sky washes a dark
    * mat grey); the WINDOW round the lamp a rim turned toward it mirrors.
@@ -75,7 +77,7 @@ const BROWSER_SPEC = {
     ior: 1.52,
     f0: 0.04,
     glint: 2.4,
-    shininess: 1500,
+    shininess: 300,
     canopy: 240,
     veil: 0.24,
     clear: 0.45,

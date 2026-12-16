@@ -606,7 +606,7 @@ describe("the records and the shader", () => {
       geometry: G,
       finish: paneFinish(look, "float"),
       look,
-      page: { key: "k", viewport: [1280, 800], scheme: "light", width: 1280, height: 800 },
+      page: { key: "k", width: 1280, height: 800 },
       brightness: 1,
       loading: -1,
       head: { key: "h", still: "h", split: { height: 202, h: 100, at: 102 } },
@@ -651,14 +651,15 @@ describe("the records and the shader", () => {
 });
 
 describe("the address", () => {
-  it("prints the sample by its host, a site by its host without its www., a blank page as nothing", () => {
-    expect(displayOf(SAMPLE_URL)).toBe("lumen.example");
+  it("prints a site by its host without its www., a file by its name, a pane with no address yet (PK-3) and a blank page as nothing", () => {
+    // PK-3: a pane with no address yet prints none — never the address a new pane is made with
+    expect(displayOf(SAMPLE_URL)).toBe("");
     expect(displayOf("https://www.example.com/a/b?c")).toBe("example.com");
     expect(displayOf("about:blank")).toBe("");
     expect(displayOf("file:///Users/me/notes/plan.html")).toBe("plan.html");
   });
 
-  it("opens what is typed: a URL, a host — anything else is searched; nothing typed opens the sample", () => {
+  it("opens what is typed: a URL, a host — anything else is searched; nothing typed is no address (a new pane's)", () => {
     expect(resolveAddress("https://example.com/x")).toBe("https://example.com/x");
     expect(resolveAddress("example.com")).toBe("https://example.com");
     expect(resolveAddress("localhost:3000/app")).toBe("http://localhost:3000/app");

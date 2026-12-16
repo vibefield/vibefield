@@ -4,7 +4,7 @@
 // elsewhere too — and a page's mip pipeline, every bind group filling its layout), every playground state in every mode
 // it declares (idle, selected, held, open — it opens: ICE's pick-up) at every zoom, its dispose. Then what the harness
 // cannot know: its slab is what is picked (never a part at rest), its marks go round the slab as its eye sees it, a held
-// pane is higher and bigger, its rung is its head's band, its page is the sample's still or the dark film, its head is
+// pane is higher and bigger, its rung is its head's band, its page is the start page or the dark film, its head is
 // the service's raster or the committed one its key names, its opening is the page and the head, read by its address.
 import {
   DEFAULT_GRID,
@@ -77,7 +77,7 @@ describe("the browser pane's kind, judged by the kind-conformance harness WITH t
       "default",
       "smoke",
       "bronze",
-      "blank",
+      "film",
       "live",
       "covered",
       "badge",
@@ -230,12 +230,10 @@ describe("the browser pane's world half", () => {
     ]);
   });
 
-  it("its PAGE is the sample's still in the page's scheme — the desk's by default — or nothing for an address it cannot show yet", () => {
+  it("its PAGE is the start page while it has no address (PK-3) — the same by day and by night, whatever its scheme — or nothing for an address it cannot show yet", () => {
     const G = k.resolve(ctxOf({})) as PaneGeometry;
     const R = k.record(G, ctxOf({})) as PaneInstance;
-    expect(R.page?.viewport).toEqual([1280, 800]);
-    expect(R.page?.scheme).toBe("light");
-    expect([R.page?.width, R.page?.height]).toEqual([1280, 800]);
+    expect(R.page).toEqual({ key: "start|1280x800", width: 1280, height: 800 });
     expect(schemeOf({}, "dark")).toBe("dark");
     expect(schemeOf({ scheme: "light" }, "dark")).toBe("light");
     expect(schemeOf({ scheme: "dark" }, "light")).toBe("dark");
@@ -243,11 +241,20 @@ describe("the browser pane's world half", () => {
       G,
       ctxOf({}, { theme: { name: "dark" } as ObjectContext["theme"] }),
     ) as PaneInstance;
-    expect(night.page?.scheme).toBe("dark");
-    expect(night.page?.key).not.toBe(R.page?.key);
-    const blank = k.record(G, ctxOf({ url: "https://example.com/" })) as PaneInstance;
-    expect(blank.page).toBeNull();
-    expect(pagePlan(SAMPLE_URL, G.shape, "light")?.key).toBe(R.page?.key);
+    expect(night.page?.key).toBe(R.page?.key);
+    for (const props of [
+      { scheme: "light" },
+      { scheme: "dark" },
+      { url: "" },
+      { url: "about:blank" },
+    ])
+      expect((k.record(G, ctxOf(props)) as PaneInstance).page?.key, JSON.stringify(props)).toBe(
+        R.page?.key,
+      );
+    const film = k.record(G, ctxOf({ url: "file:///notes.html" })) as PaneInstance;
+    expect(film.page).toBeNull();
+    expect(pagePlan(SAMPLE_URL, G.shape)?.key).toBe(R.page?.key);
+    expect(pagePlan("https://example.com/", G.shape)).toBeNull();
   });
 
   it("its HEAD is the lent service's raster, keyed by what it says and its band — or, none lent, the committed raster its key names", () => {
@@ -291,13 +298,13 @@ describe("the browser pane's world half", () => {
         { local, view: { camX: 900, camY: -300, zoom: 0.8, width: 1200, height: 800, dpr: 2 } },
       ),
     );
-    expect(asked).toEqual(["lumen.example|1280x800|2"]);
+    expect(asked).toEqual(["|1280x800|2"]);
     // a zoom past the rung draws the head again, at the next band
     k.record(
       G,
       ctxOf({}, { local, view: { camX: 0, camY: 0, zoom: 2, width: 1200, height: 800, dpr: 2 } }),
     );
-    expect(asked).toEqual(["lumen.example|1280x800|2", "lumen.example|1280x800|4"]);
+    expect(asked).toEqual(["|1280x800|2", "|1280x800|4"]);
     // the local's witness says what the head says now (the smoke reads it through the desk door): its readout follows the size
     expect(local.said(1 as Entity)?.viewport).toEqual([1280, 800]);
     const wider = { cx: 100, cy: 80, w: PANE_SIZE.w + 52.494, h: PANE_SIZE.h };
@@ -346,8 +353,10 @@ describe("the browser pane's world half", () => {
             local: undefined,
           })
         : open.readout;
-    expect(word({})).toBe("lumen.example");
+    // PK-3: a pane with no address yet says the prompt, never the address it was made with
+    expect(word({})).toBe(PROMPT);
     expect(word({ url: "about:blank" })).toBe(PROMPT);
+    expect(word({ url: "file:///notes.html" })).toBe("notes.html");
     // PT-3 works them: each an ACTION with its op; the browser's chords on back, forward, reload and the address, none on the device
     for (const t of PANE_TOOLS) {
       expect(t.kind, t.id).toBe("action");

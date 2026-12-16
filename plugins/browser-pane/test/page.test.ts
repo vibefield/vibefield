@@ -1,7 +1,10 @@
-// THE STILL PAGE, THE HEAD, THE DEVICE SWITCH — the pane's own pure parts (PT-1 rulings 5, 8, 9): the sample page is the
-// same bytes every time and everywhere, laid for its viewport and its scheme; the favicon a disc on clear; the head's key
-// moves with what it says and its band and nothing else; the committed heads are exactly what the product's `drawHead`
-// laid, packed and unpacked without a texel lost; a device switch re-cuts the pane to that screen about its centre.
+// THE STILL PAGE, THE HEAD, THE DEVICE SWITCH — the pane's own pure parts (PT-1 rulings 5, 8, 9; PK-3): the start page is
+// the same bytes every time and everywhere — black, the kit's globe white in its middle at its share of the page; the head's
+// key moves with what it says and its band and nothing else, and a pane with no address yet says nothing; the committed
+// heads are exactly what the product's `drawHead` laid, packed and unpacked without a texel lost; a device switch re-cuts
+// the pane to that screen about its centre.
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   BAND,
@@ -13,6 +16,8 @@ import {
   deviceById,
   deviceChoices,
   engraveSplit,
+  GLOBE,
+  GLOBE_SHARE,
   GUTTER,
   headKey,
   headSize,
@@ -25,9 +30,8 @@ import {
   pageTexels,
   rungFor,
   SAMPLE_URL,
-  sampleFavicon,
-  samplePage,
   shapeOf,
+  startPage,
   stillHead,
   stillSplit,
   switchedRect,
@@ -62,43 +66,92 @@ const luma = (bytes: Uint8Array): number => {
   return s / (bytes.length / 4);
 };
 
-describe("the sample page — a still made from arithmetic alone", () => {
+/** A page's texel's red byte (the start page is grey: its three channels are one). */
+const red = (bytes: Uint8Array, w: number, x: number, y: number): number =>
+  bytes[(y * w + x) * 4] as number;
+
+describe("the start page — a pane with no address yet, made from arithmetic alone (PK-3)", () => {
   it("is drawn at a texel a CSS px under the cap, opaque, the same bytes every time", () => {
     expect(pageTexels([1280, 800])).toEqual([1280, 800]);
     expect(pageTexels([402, 874])).toEqual([402, 874]);
     const big = pageTexels([4000, 2500]);
     expect(Math.max(...big)).toBe(PAGE_TEXELS_MAX);
-    const a = samplePage([1280, 800], "light");
+    const a = startPage([1280, 800]);
     expect(a.length).toBe(1280 * 800 * 4);
     for (let i = 3; i < a.length; i += 4)
       if (a[i] !== 255) throw new Error(`texel ${i >> 2} is not opaque`);
-    expect(fnv(samplePage([1280, 800], "light"))).toBe(fnv(a));
+    expect(fnv(startPage([1280, 800]))).toBe(fnv(a));
   });
 
-  it("is a page, not a fill: many colours, its headline dark on light by day, light on dark in the dark scheme", () => {
-    const light = samplePage([1280, 800], "light");
-    const dark = samplePage([1280, 800], "dark");
-    expect(colours(light)).toBeGreaterThan(60);
-    expect(colours(dark)).toBeGreaterThan(60);
-    expect(luma(light)).toBeGreaterThan(180);
-    expect(luma(dark)).toBeLessThan(60);
-    expect(fnv(light)).not.toBe(fnv(dark));
+  it("is black but for one white globe in its middle: its corners black, its equator through the centre white, grey between", () => {
+    const [w, h] = [1280, 800];
+    const page = startPage([w, h]);
+    for (const [x, y] of [
+      [0, 0],
+      [w - 1, 0],
+      [0, h - 1],
+      [w - 1, h - 1],
+      [w / 2, 40],
+    ] as const)
+      expect(red(page, w, x, y), `${x}, ${y}`).toBe(0);
+    expect(red(page, w, w / 2, h / 2)).toBe(255);
+    for (let i = 0; i < page.length; i += 4)
+      if (page[i] !== page[i + 1] || page[i] !== page[i + 2])
+        throw new Error(`texel ${i >> 2} is not grey`);
+    // a mark on a dark page: nearly all of it black, the strokes antialiased (more than two values)
+    expect(luma(page)).toBeLessThan(8);
+    expect(colours(page)).toBeGreaterThan(8);
   });
 
-  it("is laid out for its viewport: a phone's narrow page differs from a laptop's, and a resized page from the one before it", () => {
-    const phone = samplePage([402, 874], "light");
-    expect(phone.length).toBe(402 * 874 * 4);
-    // the narrow layout stacks its cards: the third card's top-left corner region is drawn where a wide page has none
-    expect(fnv(samplePage([1000, 800], "light"))).not.toBe(fnv(samplePage([1001, 800], "light")));
-    expect(colours(phone)).toBeGreaterThan(40);
+  it("its globe's rim is the smaller of 17 % of the page's height and 26 % of its width across, centred, its strokes 1 of the kit's 24", () => {
+    for (const [w, h] of [
+      [1280, 800],
+      [402, 874],
+      [1440, 900],
+    ] as const) {
+      const page = startPage([w, h]);
+      const d = Math.min(h * GLOBE_SHARE.height, w * GLOBE_SHARE.width);
+      // along the equator's row, lit texels run from the rim's outer edge to the rim's outer edge: the rim and a stroke
+      const row = Math.floor(h / 2);
+      let first = -1;
+      let last = -1;
+      for (let x = 0; x < w; x++)
+        if (red(page, w, x, row) > 127) {
+          if (first < 0) first = x;
+          last = x;
+        }
+      const across = last - first + 1;
+      expect(
+        Math.abs(across - (d * (2 * GLOBE.rim + GLOBE.stroke)) / (2 * GLOBE.rim)),
+        `${w}×${h}`,
+      ).toBeLessThanOrEqual(1.5);
+      expect(Math.abs((first + last + 1) / 2 - w / 2), `${w}×${h} centred`).toBeLessThanOrEqual(1);
+      // the rim's stroke, crossed along its normal (a radius at 45°, where nothing else lies within a stroke of the rim):
+      // 1 grid unit, d / 17 texels
+      const k = d / (2 * GLOBE.rim);
+      let lit = 0;
+      for (let t = (GLOBE.rim - GLOBE.stroke) * k; t < (GLOBE.rim + GLOBE.stroke) * k; t += 0.25) {
+        const at = t / Math.SQRT2;
+        if (red(page, w, Math.floor(w / 2 - at), Math.floor(h / 2 - at)) > 127) lit += 0.25;
+      }
+      expect(Math.abs(lit - GLOBE.stroke * k), `${w}×${h} stroke`).toBeLessThanOrEqual(1.5);
+    }
   });
 
-  it("its favicon is the sample's mark — a disc of warm light on a clear ground", () => {
-    const f = sampleFavicon(32);
-    const at = (x: number, y: number) => (y * 32 + x) * 4;
-    expect(f[at(0, 0) + 3]).toBe(0);
-    expect(f[at(16, 16) + 3]).toBe(255);
-    expect(f[at(16, 16)]).toBeGreaterThan(200); // warm: red high
+  it("is the kit's own globe (DESIGN.md §13's glyph `globe`, said again in the plugin, which imports the SDK alone)", () => {
+    const kit = readFileSync(
+      resolve(import.meta.dirname, "../../../packages/design-kit/src/glyphs/data.ts"),
+      "utf8",
+    );
+    const line = kit.split("\n").find((l) => /^\s*globe: \{"kind"/.test(l));
+    if (line === undefined) throw new Error("the kit names no globe glyph");
+    const [cx, cy] = GLOBE.centre;
+    const [e0, e1] = GLOBE.equator;
+    const [p0, p1] = GLOBE.poles;
+    const r = GLOBE.meridian;
+    expect(line).toContain(`["circle",{"cx":"${cx}","cy":"${cy}","r":"${GLOBE.rim}"}]`);
+    const arc = (sweep: 0 | 1) => `M${cx} ${p0}a${r} ${r} 0 0 ${sweep} 0 ${p1 - p0}`;
+    expect(line).toContain(`["path",{"d":"M${e0} ${cy}h${e1 - e0}${arc(1)}${arc(0)}"}]`);
   });
 });
 
@@ -107,19 +160,34 @@ describe("the head — keyed by what it says and its band", () => {
   if (laptop === undefined) throw new Error("laptop");
   const S = shapeOf(cutOf(laptop), laptop);
 
-  it("what it says in PT-1: the address as printed, its lock, the sample's favicon, the viewport — never loading, no history", () => {
-    expect(headStateOf(SAMPLE_URL, S)).toEqual({
-      display: "lumen.example",
+  it("what it says with no face: the address as printed, its lock, the viewport — never loading, no history, no favicon", () => {
+    expect(headStateOf("https://example.com/", S)).toEqual({
+      display: "example.com",
       secure: true,
-      favicon: "sample",
+      favicon: null,
       loading: false,
       canBack: false,
       canForward: false,
       viewport: [1280, 800],
     });
-    expect(headStateOf("about:blank", S).display).toBe("");
     expect(headStateOf("http://example.com/", S).secure).toBe(false);
-    expect(headStateOf("https://example.com/", S).favicon).toBeNull();
+  });
+
+  it("PK-3 — a pane with NO ADDRESS YET (a new pane's address, none, about:blank) says no address and wears no lock", () => {
+    const none = {
+      display: "",
+      secure: false,
+      favicon: null,
+      loading: false,
+      canBack: false,
+      canForward: false,
+      viewport: [1280, 800],
+    };
+    for (const url of [SAMPLE_URL, "", "  ", "about:blank", "ABOUT:BLANK"])
+      expect(headStateOf(url, S), JSON.stringify(url)).toEqual(none);
+    // one head, whatever form its address takes
+    const key = headKey(S, headStateOf(SAMPLE_URL, S), 2);
+    expect(headKey(S, headStateOf("about:blank", S), 2)).toBe(key);
   });
 
   it("its key moves with the viewport, the address and the band — and with nothing else", () => {
@@ -160,7 +228,7 @@ describe("the head — keyed by what it says and its band", () => {
     expect(engraveSplit(118)).toEqual({ h: 58, at: 60 });
   });
 
-  it("the committed heads are a still's: the default pane on the sample and on a blank page, a phone's on the sample, the default pane on a live page (PT-2), and on the sample wearing a badge (BP-S5a), at the still's band", () => {
+  it("the committed heads are a still's: the default pane and a phone's with no address yet, the default pane on a file's address, on a live page (PT-2), and with no address wearing a badge (BP-S5a), at the still's band", () => {
     const phone = deviceById("phone");
     if (phone === undefined) throw new Error("phone");
     const P = shapeOf(cutOf(phone), phone);
@@ -178,16 +246,18 @@ describe("the head — keyed by what it says and its band", () => {
           bandDensity(shape, bandFor(2)),
         ),
       );
+    const unaddressed = keys(S, SAMPLE_URL);
+    const film = keys(S, "file:///notes.html");
+    const phoneUnaddressed = keys(P, SAMPLE_URL);
     const heads = [
-      keys(S, SAMPLE_URL),
-      keys(S, "about:blank"),
-      keys(P, SAMPLE_URL),
+      unaddressed,
+      film,
+      phoneUnaddressed,
       // the playground's live state: the face's words (playground/live.ts) say its address
-      keys(S, "https://lumen.example/reader", { address: "https://lumen.example/reader" }),
+      keys(S, "https://live.example/reader", { address: "https://live.example/reader" }),
       // the playground's badge state: playground/services.ts lends it "Work", in violet
       keys(S, SAMPLE_URL, undefined, { text: "Work", color: "violet" }),
     ];
-    const want = heads.map(([rest]) => rest as string);
     // WO-5 (2026-11-27): and the covered pane's (the playground's covered state), one head: never in hand
     const covered = headKey(
       S,
@@ -196,24 +266,40 @@ describe("the head — keyed by what it says and its band", () => {
     );
     expect(STILL_HEADS.map((h) => h.key)).toEqual([...heads.flat(), covered]);
     expect(stillSplit(covered)).toBeDefined();
-    for (const key of want) {
+    /** A committed head's engraving: the texels cut (alpha over half) and the leftmost one's share of the width; and its
+     * print's texels (a favicon's colour). */
+    const cut = (key: string) => {
       const bm = stillHead(key);
-      const split = stillSplit(key);
-      expect(bm, key).toBeDefined();
-      expect(split).toEqual({ height: bm?.height, h: bm?.h, at: bm?.at });
-      // Passive heads engrave only the address and size; no capsule.
+      if (bm === undefined) throw new Error(`no committed head ${key}`);
+      expect(stillSplit(key)).toEqual({ height: bm.height, h: bm.h, at: bm.at });
       let frost = 0;
+      let leftmost = bm.width;
       let print = 0;
-      if (bm !== undefined) {
-        for (let i = 0; i < bm.width * bm.h; i++)
-          if ((bm.bytes[i * 4 + 3] as number) > 128) frost++;
-        for (let i = bm.at * bm.width; i < bm.width * bm.height; i++)
-          if ((bm.bytes[i * 4 + 3] as number) > 0) print++;
-      }
-      expect(frost, key).toBeGreaterThan(100);
-      expect(frost, key).toBeLessThan(2000);
-      expect(print > 0, key).toBe(key.includes("|sample|"));
+      for (let i = 0; i < bm.width * bm.h; i++)
+        if ((bm.bytes[i * 4 + 3] as number) > 128) {
+          frost++;
+          leftmost = Math.min(leftmost, i % bm.width);
+        }
+      for (let i = bm.at * bm.width; i < bm.width * bm.height; i++)
+        if ((bm.bytes[i * 4 + 3] as number) > 0) print++;
+      return { frost, from: leftmost / bm.width, print };
+    };
+    for (const [rest] of heads) {
+      const head = cut(rest as string);
+      // no still's head prints a favicon (a live page's is the host's, and no other page has one)
+      expect(head.print, rest).toBe(0);
     }
+    // PK-3 — at rest a pane with no address has nothing cut in its head: no address, no prompt, no size readout (a wide
+    // head's, a phone's alike). A file's address is cut where the address goes, centred, and the readout flush right
+    expect(cut(unaddressed[0] as string).frost).toBe(0);
+    expect(cut(phoneUnaddressed[0] as string).frost).toBe(0);
+    const file = cut(film[0] as string);
+    expect(file.frost).toBeGreaterThan(100);
+    expect(file.from).toBeLessThan(0.6);
+    // in hand the capsule is frosted whole, the prompt cut out of it
+    expect(cut(unaddressed[1] as string).frost).toBeGreaterThan(
+      cut(unaddressed[0] as string).frost,
+    );
     expect(stillHead("a head nothing committed says")).toBeUndefined();
   });
 

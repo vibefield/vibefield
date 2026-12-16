@@ -51,6 +51,7 @@ import {
   type PaneBadges,
   type PaneGeometry,
   type PaneInstance,
+  PROMPT,
   packRuns,
   paneFinish,
   paneLook,
@@ -77,13 +78,18 @@ const device = (id: string) => {
 const shape = (id: string) => shapeOf(cutOf(device(id)), device(id));
 const WORK = { text: "Work", color: "violet" } as const;
 
-/** A head's state on the sample, at rest or in hand, wearing `badge` (or none). */
+/** The address the layout's heads say: a secure site with no face (no favicon), printed by its host — its lock and words
+ * are the address group a badge leads. */
+const ADDRESS = "https://example.com/";
+const HOST = "example.com";
+
+/** A head's state at `ADDRESS`, at rest or in hand, wearing `badge` (or none). */
 const stateOf = (
   id: string,
   badge?: { readonly text: string; readonly color: string },
   chrome: { readonly interactive?: boolean; readonly hint?: boolean } = {},
 ): HeadState =>
-  headStateOf(SAMPLE_URL, shape(id), undefined, null, undefined, false, { ...chrome, badge });
+  headStateOf(ADDRESS, shape(id), undefined, null, undefined, false, { ...chrome, badge });
 
 /**
  * A head's 2D context that measures each code point at half the font's size (`600 6.56px …` → 3.28 a letter), draws
@@ -174,13 +180,18 @@ describe("no badge: the head is the head it was", () => {
   it("keeps its key — every committed head's key stands — and its key moves by the badge's name alone, never its light", () => {
     const S = shape("laptop");
     const tpu = bandDensity(S, bandFor(2));
-    const bare = headKey(S, stateOf("laptop"), tpu);
-    expect(bare).toBe("1396x58|2|lumen.example|true|sample|false|false|false|1280x800");
+    // a new pane's head (no address yet, PK-3), as committed for the stills
+    const worn = (badge?: { readonly text: string; readonly color: string }) =>
+      headKey(S, headStateOf(SAMPLE_URL, S, undefined, null, undefined, false, { badge }), tpu);
+    const bare = worn();
+    expect(bare).toBe("1396x58|2||false||false|false|false|1280x800");
     expect(stillSplit(bare)).toBeDefined();
     expect("badge" in stateOf("laptop")).toBe(false);
-    expect(headKey(S, stateOf("laptop", WORK), tpu)).toBe(`${bare}|badge:Work`);
-    expect(headKey(S, stateOf("laptop", { text: "Work", color: "aqua" }), tpu)).toBe(
-      `${bare}|badge:Work`,
+    expect(worn(WORK)).toBe(`${bare}|badge:Work`);
+    expect(stillSplit(worn(WORK))).toBeDefined();
+    expect(worn({ text: "Work", color: "aqua" })).toBe(`${bare}|badge:Work`);
+    expect(headKey(S, stateOf("laptop", WORK), tpu)).toBe(
+      `${headKey(S, stateOf("laptop"), tpu)}|badge:Work`,
     );
   });
 
@@ -191,9 +202,40 @@ describe("no badge: the head is the head it was", () => {
     const left = L.address[0] - L.address[2] + 1.7 * mm;
     const right = L.address[0] + L.address[2] - 1.7 * mm;
     const lock = 1.95 * mm;
-    const tw = [..."lumen.example"].length * 2.5 * mm * 0.5;
+    const tw = [...HOST].length * 2.5 * mm * 0.5;
     expect(host?.x).toBeCloseTo(Math.max(left, (left + right) / 2 - (tw + lock) / 2) + lock, 9);
     expect(S.viewport).toEqual([1280, 800]);
+  });
+});
+
+describe("PK-3 — a head with no address yet (and no badge): nothing cut at rest but the hover's hint", () => {
+  /** The words a head of `id` with no address yet cuts, at rest, hovered or in hand (an empty one cuts nothing). */
+  const words = (id: string, chrome: { readonly interactive?: boolean; readonly hint?: boolean }) =>
+    drawn(
+      id,
+      undefined,
+      chrome,
+      headStateOf(SAMPLE_URL, shape(id), undefined, null, undefined, false, chrome),
+    )
+      .texts.map((t) => t.text)
+      .filter((t) => t !== "");
+
+  it("at rest: no address, no prompt, no size readout — on a wide head and a phone's", () => {
+    expect(words("laptop", {})).toEqual([]);
+    expect(words("phone", {})).toEqual([]);
+  });
+
+  it("hovered: the hint alone — on a wide head at its left, on a phone's in its capsule's place", () => {
+    expect(words("laptop", { hint: true })).toEqual(["Double-click to browse"]);
+    expect(words("phone", { hint: true })).toEqual(["Double-click to browse"]);
+  });
+
+  it("in hand: the capsule carries the prompt (and a wide head its size readout)", () => {
+    expect(words("laptop", { interactive: true })).toEqual([PROMPT, "1280 × 800"]);
+    // (a phone's capsule cuts it with … where it has not the room)
+    const phone = words("phone", { interactive: true });
+    expect(phone).toHaveLength(1);
+    expect(PROMPT.startsWith((phone[0] ?? "").replace(/…$/u, ""))).toBe(true);
   });
 });
 
@@ -206,7 +248,7 @@ describe("at rest the badge LEADS the centred address group (DESIGN.md §8)", ()
     const left = L.address[0] - L.address[2] + 1.7 * MM;
     const right = L.address[0] + L.address[2] - 1.7 * MM;
     const lock = 1.95 * MM;
-    const tw = [..."lumen.example"].length * 2.5 * MM * 0.5;
+    const tw = [...HOST].length * 2.5 * MM * 0.5;
     const group = w + GAP + lock + tw;
     const x = (left + right) / 2 - group / 2;
     // its capsule: the address capsule's height (2 capH = 6.2 mm), its corner its half height, on the head's line
@@ -221,7 +263,7 @@ describe("at rest the badge LEADS the centred address group (DESIGN.md §8)", ()
     expect(b.at[0]).toBeCloseTo(x + (1.6 + 1.5 + 1.2) * MM, 9);
     expect(b.text).toBe("Work");
     // the lock 1.15 mm after it, the host after the lock: the address keeps its words, moved right by half the badge
-    expect(host?.text).toBe("lumen.example");
+    expect(host?.text).toBe(HOST);
     expect(host?.x).toBeCloseTo(x + w + GAP + lock, 9);
     // it is not engraved: its name is no word of the head's raster (its masks are drawn apart)
     expect(drawn("laptop", WORK).texts.map((t) => t.text)).not.toContain("Work");
@@ -435,7 +477,12 @@ describe("its masks ride the raster's engraving rows' colour (the engraving keep
   it("the still's badge head is committed with them: its name lit where its place says, nothing of it far off", () => {
     const S = shape("laptop");
     const tpu = bandDensity(S, bandFor(2));
-    const key = headKey(S, stateOf("laptop", WORK), tpu);
+    // the playground's badge state: a new pane (no address yet, PK-3), its badge lent
+    const key = headKey(
+      S,
+      headStateOf(SAMPLE_URL, S, undefined, null, undefined, false, { badge: WORK }),
+      tpu,
+    );
     const head = stillHead(key);
     if (head === undefined) throw new Error(`nothing committed says ${key}`);
     const place = stillBadge(key);
@@ -779,7 +826,7 @@ describe("the kind wears it: its head says the badge, its record the light — a
       keyOf: (e: Entity) => `peer-${e}`,
     });
 
-  it("on the sample: the head keyed with its name, the raster's place, the profile's light", () => {
+  it("on a new pane (no address yet): the head keyed with its name, the raster's place, the profile's light", () => {
     const local = localOf({ badge: () => WORK });
     const ctx = ctxOf({}, local);
     const r = k.record(k.resolve(ctx) as PaneGeometry, ctx) as PaneInstance;
@@ -804,7 +851,7 @@ describe("the kind wears it: its head says the badge, its record the light — a
     expect(r.head.key.includes("badge")).toBe(false);
   });
 
-  // BP mend 3 (2026-11-28): a refused switch is said on the capsule of a pane that shows no page as well (the sample's)
+  // BP mend 3 (2026-11-28): a refused switch is said on the capsule of a pane that shows no page as well (a new pane's)
   it("a refused switch's words are on the head of a pane that shows no page (the bar's cell says its refusal)", async () => {
     const profiles: BrowserProfiles = {
       list: () => [{ id: "desk", name: "Default", light: null }],
@@ -881,9 +928,10 @@ describe("the kind wears it: its head says the badge, its record the light — a
     expect(build({ url: "about:blank" }).badge).toBeUndefined();
   });
 
-  it("by night its light lays a pool on the mat, so a blank pane's quad grows by the glow's reach, as a lit page's does", () => {
+  it("by night its light lays a pool on the mat, so a pane that shows no page's quad grows by the glow's reach, as a lit page's does", () => {
     const night = (badges: PaneBadges | undefined) => {
-      const ctx = ctxOf({ url: "about:blank" }, localOf(badges), "dark");
+      // an address the host does not open: the film, no page to light (PK-3: a pane with no address shows the start page)
+      const ctx = ctxOf({ url: "file:///notes.html" }, localOf(badges), "dark");
       return k.resolve(ctx) as PaneGeometry;
     };
     const plain = night(undefined).bounds;

@@ -29,14 +29,14 @@ import {
   type ShaderText,
   stringProp,
 } from "@vibefield/plugin-sdk/desk";
-import { displayOf, PROMPT } from "./address";
+import { displayOf, hasNoAddress, PROMPT } from "./address";
 import { PANE_HELD_ACTS } from "./device";
 import { deviceForProps, deviceIdentity } from "./devices";
 import { handOf } from "./hand";
 import { bandDensity, bandFor, headKey, headStateOf, pageStill, rungFor } from "./head";
 import { stillBadge, stillSplit } from "./head-still";
 import { PANE_ON_ITS_BOARD, type PaneWhere, paneProps } from "./home";
-import { BROWSER_PANE_KIND, PANE_SCHEMES, type PaneScheme, SAMPLE_URL } from "./ids";
+import { BROWSER_PANE_KIND, PANE_SCHEMES, type PaneScheme } from "./ids";
 import {
   type BadgePlace,
   BROWSER,
@@ -65,8 +65,8 @@ import { paneAddressOf } from "./live";
 import { createPaneLocal, type PaneLocal } from "./local";
 import { coveredReadout, waitingReadout } from "./notice";
 import { PanePass } from "./pass";
-import { pageTexels } from "./sample-page";
 import { paneShaders } from "./shaders";
+import { pageTexels } from "./start-page";
 import { type BrowserPanePalette, lightOf, paneFinish, paneLook } from "./theme";
 
 /** The page's colour scheme: the pane's own, or the desk's (the pages follow the desk into dark — the default). */
@@ -80,20 +80,15 @@ export function schemeOf(
 }
 
 /**
- * What the page shows with no live face: the sample web's landing page — a still the pass draws (sample-page.ts) — laid out
- * for the pane's viewport in its scheme, or nothing for any other address (the dark film — a web page's before its first
- * frame, and where no host lends `LIVE`; PT-2's live page is the face's texture, `livePlan`).
+ * What the page shows with no live face: for a pane with no address yet, the START PAGE (PK-3, 2026-12-16) — a still the
+ * pass draws (start-page.ts) at the pane's viewport's texels, the same in every scheme — or nothing for any other address
+ * (the dark film — a web page's before its first frame, and where no host lends `LIVE`; PT-2's live page is the face's
+ * texture, `livePlan`).
  */
-export function pagePlan(url: string, S: PaneShape, scheme: "light" | "dark"): PagePlan | null {
-  if (url !== SAMPLE_URL) return null;
+export function pagePlan(url: string, S: PaneShape): PagePlan | null {
+  if (!hasNoAddress(url)) return null;
   const [width, height] = pageTexels(S.viewport);
-  return {
-    key: `sample|${S.viewport[0]}x${S.viewport[1]}|${scheme}|${width}x${height}`,
-    viewport: S.viewport,
-    scheme,
-    width,
-    height,
-  };
+  return { key: `start|${width}x${height}`, width, height };
 }
 
 /** A held control's act from the bar (or its chord, when the keymap has it): the hand on this world runs it on the pane in hand. */
@@ -301,7 +296,7 @@ export function browserPaneKind(
       // (BP-S5a) a browser profile's badge's, whose light lays a pool of its own
       const { url, live, run } = paneAddressOf(props);
       const badged = here && !run && local?.badge(ctx.entity) !== undefined;
-      const lit = here && ctx.theme.name === "dark" && (url === SAMPLE_URL || live || badged);
+      const lit = here && ctx.theme.name === "dark" && (hasNoAddress(url) || live || badged);
       // PT-5a — a failed page (as its face last said: a state that moves remakes the pane): its film carries a notice
       const state = here ? local?.page(ctx.entity)?.state : undefined;
       const G = resolvePane(
@@ -358,7 +353,7 @@ export function browserPaneKind(
         // address is its own
         local?.urlRead(ctx.entity, url, run);
       }
-      // The head works before there is a page: the sample and a blank pane need the address to open their first one.
+      // The head works before there is a page: a pane with no address yet needs the capsule to open its first one.
       if (ctx.held !== undefined)
         local?.laid(ctx.entity, G, openExtent(ctx.rect, S), ctx.view.zoom);
       const words = face === undefined ? undefined : local?.page(ctx.entity);
@@ -407,13 +402,13 @@ export function browserPaneKind(
         finish: paneFinish(look, stringProp(props, "finish", "low-iron")),
         look,
         // what the host shows of a live page — its frame, or its last still — the film where it shows nothing (before the
-        // first frame with no still; a failed page with none of the address that failed); else the sample's still, or the film
+        // first frame with no still; a failed page with none of the address that failed); else the start page, or the film
         page:
           face === undefined
-            ? pagePlan(url, S, scheme)
+            ? pagePlan(url, S)
             : t === undefined || (failed !== undefined && still === undefined)
               ? null
-              : livePlan(t, S.viewport, scheme),
+              : livePlan(t),
         // PT-5b — a photograph of the page is a step dimmer than the page; under a failure's words dimmer still
         brightness:
           still === undefined

@@ -15,7 +15,7 @@
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createCanvas, ImageData } from "@napi-rs/canvas";
+import { createCanvas } from "@napi-rs/canvas";
 import { kindPalette, type LiveInfo } from "@vibefield/plugin-sdk/desk";
 import { productPalette } from "@vibefield/plugin-sdk/testing";
 import { COVERED_HOME } from "../playground/services";
@@ -27,17 +27,18 @@ import { SAMPLE_URL } from "../src/ids";
 import { shapeOf } from "../src/law";
 import { coveredReadout, noticeScale, type ReadoutSpec, readoutKey } from "../src/notice";
 import { drawReadout, type NoticeContext, noticeBytes } from "../src/notice-canvas";
-import { sampleFavicon } from "../src/sample-page";
 import { paneLook } from "../src/theme";
 
 /** The still's density: zoom 1 at dpr 2 (the playground's `STILL_DPR`). */
 const STILL_ZOOM_DPR = 2;
 
-/** The heads a still draws: the default pane on the sample and on a blank page, a phone's pane on the sample — and (PT-2) the
- * default pane on a live page, its words the face's (the playground's `live` state: playground/live.ts says its address) —
- * and (BP-S5a) the default pane on the sample wearing a browser profile's badge (the playground's `badge` state: its
+/** The heads a still draws: the default pane and a phone's with no address yet (PK-3: the playground's `default`, and every
+ * state that keeps a new pane's address), the default pane on a file's address (the `film` state) — and (PT-2) the default
+ * pane on a live page, its words the face's (the playground's `live` state: playground/live.ts says its address) — and
+ * (BP-S5a) the default pane with no address wearing a browser profile's badge (the playground's `badge` state: its
  * playground/services.ts lends "Work", in violet), its name's masks committed with it. */
-const LIVE_URL = "https://lumen.example/reader";
+const LIVE_URL = "https://live.example/reader";
+const FILM_URL = "file:///notes.html";
 const HEADS: readonly {
   readonly device: Device;
   readonly url: string;
@@ -45,9 +46,13 @@ const HEADS: readonly {
   readonly badge?: HeadBadge;
   readonly what: string;
 }[] = [
-  { device: DEFAULT_DEVICE, url: SAMPLE_URL, what: "the default pane on the sample" },
-  { device: DEFAULT_DEVICE, url: "about:blank", what: "the default pane on a blank page" },
-  { device: deviceById("phone") as Device, url: SAMPLE_URL, what: "a phone's pane on the sample" },
+  { device: DEFAULT_DEVICE, url: SAMPLE_URL, what: "the default pane with no address yet" },
+  { device: DEFAULT_DEVICE, url: FILM_URL, what: "the default pane on a file's address" },
+  {
+    device: deviceById("phone") as Device,
+    url: SAMPLE_URL,
+    what: "a phone's pane with no address yet",
+  },
   {
     device: DEFAULT_DEVICE,
     url: LIVE_URL,
@@ -58,16 +63,12 @@ const HEADS: readonly {
     device: DEFAULT_DEVICE,
     url: SAMPLE_URL,
     badge: { text: "Work", color: "violet" },
-    what: "the default pane on the sample, wearing a badge",
+    what: "the default pane with no address yet, wearing a badge",
   },
 ];
 
 const base64 = (bytes: Uint8Array): string => Buffer.from(bytes).toString("base64");
 
-const favicon = createCanvas(64, 64);
-favicon
-  .getContext("2d")
-  .putImageData(new ImageData(new Uint8ClampedArray(sampleFavicon(64)), 64, 64), 0, 0);
 const canvas = createCanvas(1, 1);
 const ctx = canvas.getContext("2d") as unknown as HeadContext;
 
@@ -79,8 +80,7 @@ for (const { device, url, info, badge, what } of HEADS) {
   for (const interactive of [false, true]) {
     const st = headStateOf(url, S, info, null, undefined, false, { interactive, badge });
     const tpu = bandDensity(S, bandFor(STILL_ZOOM_DPR));
-    const fav = st.favicon === "sample" ? (favicon as unknown as CanvasImageSource) : null;
-    const drawn = drawHead(canvas, ctx, S, st, tpu, fav);
+    const drawn = drawHead(canvas, ctx, S, st, tpu, null);
     const { width, height } = drawn;
     const plain = headBitmap(ctx, width, height);
     // BP-S5a: a badge's name's masks in the engraving rows' colour, and where it lies

@@ -10,6 +10,9 @@
 //  - a press over the held pane keeps the editor's focus (its default would move the focus off the textarea and end the lease).
 // A second LEASE MODE is the ADDRESS (ruling 8): the editor placed over the head's capsule, holding the page's address; ⏎ goes
 // where it says (`resolveAddress`), through the page's navigation; Esc cancels back to the page's lease (the pane stays in hand).
+// PK-3 (2026-12-16): a pane with NO ADDRESS YET (`hasNoAddress` — no page to take keys) is lent the ADDRESS'S lease when it is
+// picked up, its capsule empty: typing goes there at once. A press over it keeps that lease; ⏎ with nothing typed keeps it;
+// Esc is the desk's (one press puts it down, as over a page).
 //
 // And the one write of its own (ruling 9): a page's NAVIGATION writes the `url` prop NOT UNDOABLY — a page's navigation is not a
 // desk edit (⌘Z never sends the page back), but the pane remembers where it was. The hand writes what the desk state says a
@@ -32,13 +35,12 @@ import {
   type World,
   writable,
 } from "@vibefield/plugin-sdk/desk";
-import { resolveAddress } from "./address";
+import { hasNoAddress, resolveAddress } from "./address";
 import { mountAddressEditor } from "./address-editor";
 import { propsCell, urlCell } from "./device";
 import { setKeeper } from "./home";
-import { SAMPLE_URL } from "./ids";
 import { bandLayout, type HeldPart, type PaneGeometry } from "./law";
-import { BLANK_PAGE, isPageUrl } from "./live";
+import { BLANK_PAGE, isPageUrl, paneAddressOf } from "./live";
 import type { PaneLocal } from "./local";
 
 /** The pane's hand on a desk: its driver, which its DOM half joins at the mount. */
@@ -178,6 +180,11 @@ export function createPaneHand(h: KindDriverHost, opts: PaneHandOptions = {}): P
     });
   /** PI-1 (2026-11-24): the prop pane `e`'s address lives in: a run's pane's `runAddress`, a person's pane's `url`. */
   const addressProp = (e: Entity): "runAddress" | "url" => (isRun(e) ? "runAddress" : "url");
+  /** PK-3 (2026-12-16): pane `e` has no page to take keys — a pane with no address yet (a run's is always a live page). */
+  const unaddressed = (e: Entity): boolean => {
+    const { url, live } = paneAddressOf(propsOf(e));
+    return !live && hasNoAddress(url);
+  };
   let dom: ObjectDomHost | undefined;
   let addressEditor: ReturnType<typeof mountAddressEditor> | undefined;
   /** A FIELD OF THE HOST'S CHROME holds the keyboard (track OM, OM-1: the selection bar's Custom fields, in hand): the
@@ -197,8 +204,9 @@ export function createPaneHand(h: KindDriverHost, opts: PaneHandOptions = {}): P
   let current: EditorLease | undefined;
   /** What the field held when the page was last sent its text (the page's lease empties the field each frame). */
   let sent = "";
-  /** The address the address's lease starts from — handed to the field at its lend. */
-  let seed = "";
+  /** The address the address's lease starts from — handed to the field at its lend ("" empties it: PK-3, a pane with no
+   * address yet); undefined once its session is open. */
+  let seed: string | undefined;
   /** What the hand last wrote to each pane's `url` (a write awaits its record). */
   const written = new Map<Entity, string>();
   const counts = { pageLeases: 0, addressLeases: 0, sent: 0, chords: 0, went: 0, urls: 0 };
@@ -236,7 +244,9 @@ export function createPaneHand(h: KindDriverHost, opts: PaneHandOptions = {}): P
       Math.abs(x - hand.frame.cx) <= (at.ext.w / 2) * hand.frame.s &&
       Math.abs(y - hand.frame.cy) <= (at.ext.h / 2) * hand.frame.s
     ) {
-      if (current === addressLease) lend(e, pageLease);
+      // PK-3: a pane with no address keeps its address's lease (re-focused): there is no page to hand the keys to
+      if (current === addressLease && unaddressed(e)) dom.editor.lend(addressLease);
+      else if (current === addressLease) lend(e, pageLease);
       // A toolbar action or inactive native window can leave the lease held while
       // focus is elsewhere. Re-focus it without resetting the pending text buffer.
       else if (current === pageLease) dom.editor.lend(pageLease);
@@ -251,11 +261,13 @@ export function createPaneHand(h: KindDriverHost, opts: PaneHandOptions = {}): P
     current = lease;
     sent = "";
     if (lease === addressLease) {
-      // WO-5: the address it keeps on this desktop (its board's where no homes are kept for it)
+      // WO-5: the address it keeps on this desktop (its board's where no homes are kept for it); PK-3: none (an empty
+      // capsule) while it has no address yet
       const saved = propsOf(e)[addressProp(e)];
-      seed = local()?.page(e)?.info.address ?? (typeof saved === "string" ? saved : "");
+      const at = local()?.page(e)?.info.address ?? (typeof saved === "string" ? saved : "");
+      seed = hasNoAddress(at) ? "" : at;
     }
-    dom.editor.lend(lease, lease === addressLease ? seed.length : undefined);
+    dom.editor.lend(lease, lease === addressLease ? (seed?.length ?? 0) : undefined);
     if (lease === addressLease) {
       addressEditor?.show(true);
       counts.addressLeases += 1;
@@ -269,15 +281,14 @@ export function createPaneHand(h: KindDriverHost, opts: PaneHandOptions = {}): P
     else local()?.act(e, control);
   };
 
-  /** The address typed, gone to: a web page through the page's navigation; anything else (the sample) written as the pane's url.
+  /** The address typed, gone to: a web page through the page's navigation; anything else written as the pane's url.
    * WO-5 (2026-11-27): a run's pane is a live page at any address, at about:blank for one that is no web page (live.ts
    * `paneAddressOf`): its page is sent there by this act, since the record no longer follows the url it reads. */
   const go = (e: Entity, text: string): void => {
     const url = resolveAddress(text);
     counts.went += 1;
-    if (isPageUrl(url, SAMPLE_URL) && local()?.navigate(e, { action: "go", url }) === true) return;
-    if (!isPageUrl(url, SAMPLE_URL) && isRun(e))
-      local()?.navigate(e, { action: "go", url: BLANK_PAGE });
+    if (isPageUrl(url) && local()?.navigate(e, { action: "go", url }) === true) return;
+    if (!isPageUrl(url) && isRun(e)) local()?.navigate(e, { action: "go", url: BLANK_PAGE });
     write(e, url);
   };
 
@@ -416,11 +427,12 @@ export function createPaneHand(h: KindDriverHost, opts: PaneHandOptions = {}): P
   const addressLease: EditorLease = {
     part: "vibefield.browser-pane.address",
     label: "the page's address",
-    // the page's address as the lease begins; then the field's own (a session is open — the field is the truth)
+    // the page's address as the lease begins (none: an empty field); then the field's own (a session is open — the field
+    // is the truth)
     value: () => {
       const v = seed;
-      seed = "";
-      return v === "" ? null : v;
+      seed = undefined;
+      return v ?? null;
     },
     input() {},
     keydown(ev) {
@@ -428,6 +440,8 @@ export function createPaneHand(h: KindDriverHost, opts: PaneHandOptions = {}): P
       if (e === undefined) return false;
       if (ev.key === "Enter" && !ev.isComposing) {
         const text = dom?.editor.element.value ?? "";
+        // PK-3: nothing typed on a pane with no address goes nowhere, and the capsule keeps the keys
+        if (text.trim() === "" && unaddressed(e)) return true;
         if (text.trim() !== "") go(e, text);
         lend(e, pageLease);
         return true;
@@ -443,6 +457,9 @@ export function createPaneHand(h: KindDriverHost, opts: PaneHandOptions = {}): P
       }
       // Escape cancels; Tab returns keyboard focus to the page.
       if (ev.key === "Escape" || ev.key === "Tab") {
+        // PK-3: a pane with no address has no page to return to — Esc is the desk's (not taken: it puts the pane down),
+        // and Tab is taken, the keys left in the capsule
+        if (unaddressed(e)) return ev.key === "Tab";
         lend(e, pageLease);
         return true;
       }
@@ -487,7 +504,8 @@ export function createPaneHand(h: KindDriverHost, opts: PaneHandOptions = {}): P
       if (dom === undefined || e === undefined || chromeTyping()) return;
       const holding = dom.editor.lease();
       if (leased === e && (holding === pageLease || holding === addressLease)) return;
-      lend(e, pageLease);
+      // PK-3: a pane with no address yet takes typing into its capsule at once
+      lend(e, unaddressed(e) ? addressLease : pageLease);
     },
     // idle once every address a page went to has been written (or refused — a read-only document) and nothing is held —
     // PT-6a (M7 C1): or the pane is held, its lease the hand's, and its page has not stirred it (a frame arrived, an input sent)

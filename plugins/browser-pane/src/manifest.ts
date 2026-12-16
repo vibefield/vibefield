@@ -23,7 +23,7 @@ import {
  * smallest viewport at the finest density; a pane's viewport is DERIVED from its size, never stored — PT-1 ruling 5);
  * its interaction (selectable, carried by core's drag, RESIZED by core's handles — they write the size, and the page
  * follows); what it PROVIDES (it lies on the desk; it does not go into a mini mat yet — no chip); and its tray entry — a
- * pane on a shelf under a NEW category, `portals`, its specimen the sample page drawn with the kind's desk state. The
+ * pane on a shelf under a NEW category, `portals`, its specimen a new pane's start page (PK-3) drawn with the kind's desk state. The
  * code half is the export `binding.kind` names (object.ts). Emitted to `vibefield.plugin.json` by `pnpm gen:manifest`;
  * the imports here stay pure (ids and devices) so emitting needs no bundle.
  */
@@ -67,7 +67,7 @@ export const browserPaneManifest: PluginManifestV1 = {
         // navigation — written into the url, never an undo step — and send the page back
         // PI-1 (2026-11-24): and a run's pane's address (`runAddress`) beside it in the same cell, never in `url`: a reader
         // that does not know `agentRun` (an older build, a device on one) reads `url` alone and drops a field it does not
-        // declare, so it shows the sample, never an agent's page in the person's signed-in profile
+        // declare, so it shows the start page, never an agent's page in the person's signed-in profile
         groups: { page: ["url", "runAddress"] },
         props: {
           url: { kind: "string", default: SAMPLE_URL, maxLength: URL_MAX },

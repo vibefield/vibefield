@@ -30,6 +30,7 @@ import {
   type PaneWhere,
   paneProps,
   resolvePane,
+  SAMPLE_URL,
   shapeOf,
 } from "../src";
 import { HELD_QUIET_MS } from "../src/hand";
@@ -65,6 +66,8 @@ function fakeLocal() {
   /** PT-6a (M7 C1): when pane 1's page last stirred it (the faces' stamp), and the clock a send stamps by */
   let stirredAt: number | undefined;
   let clock: () => number = () => 0;
+  /** PK-3: whether pane 1 shows a page (a pane with no address yet shows none) */
+  let paged = true;
   const info = {
     address: PAGE,
     loading: undefined as number | undefined,
@@ -110,7 +113,7 @@ function fakeLocal() {
     },
     layout: (e: Entity) => (e === 1 ? { G, ext: EXT, zoom: FRAME.s } : undefined),
     page: (e: Entity) =>
-      e === 1 ? { key: "k-1", state: { is: "live" as const }, info } : undefined,
+      e === 1 && paged ? { key: "k-1", state: { is: "live" as const }, info } : undefined,
     addressed: () => addressed,
     bind: (hand: { address(e: Entity): void } | undefined) => {
       bound = hand;
@@ -136,6 +139,10 @@ function fakeLocal() {
     },
     clockBy: (now: () => number) => {
       clock = now;
+    },
+    /** PK-3: pane 1 shows no page from now (a pane with no address yet) */
+    unpage: () => {
+      paged = false;
     },
   };
 }
@@ -497,7 +504,7 @@ describe("the pane's hand on the editor (PT-3 rulings 6–9)", () => {
     t.hand.address(1 as Entity);
     expect(t.lease().keydown(key("Escape"))).toBe(true);
     expect(t.hand.stats().pageLeases).toBe(3);
-    // Empty Enter returns to the current page without replacing it with a sample.
+    // Empty Enter returns to the current page without replacing its address.
     t.hand.address(1 as Entity);
     t.element.value = "";
     t.lease().keydown(key("Enter"));
@@ -625,6 +632,66 @@ describe("the pane's hand on the editor (PT-3 rulings 6–9)", () => {
 // WO-5 (2026-11-27; DESIGN.md §8 "An object that lives on another desktop", WO-D2 A): a pane keeps its address on the
 // desktop it lives on, never on the board; and a pane that lives elsewhere is not the hand's — the double-tap and ⏎ that
 // picked it up (ICE's pick-up is per type: petition WO-4) come to nothing, since the hand puts it down at once.
+describe("PK-3 — a pane with no address yet takes typing in its capsule at once", () => {
+  /** A held pane with no address yet: no page, its url `url` (a new pane's by default). */
+  const unaddressed = (url = SAMPLE_URL, opts: Parameters<typeof setup>[0] = {}) => {
+    const t = setup(opts);
+    t.props["url"] = url;
+    t.unpage();
+    return t;
+  };
+
+  it("picked up, it is lent the ADDRESS's lease, its field emptied — never the address it was made with", () => {
+    for (const url of [SAMPLE_URL, "about:blank", ""]) {
+      const t = unaddressed(url);
+      t.element.value = "left over";
+      t.hand.follow(0);
+      expect(t.lease().part, url).toBe("vibefield.browser-pane.address");
+      expect(t.element.value, url).toBe("");
+      expect(t.lends.at(-1)?.caret, url).toBe(0);
+      expect(t.hand.stats(), url).toMatchObject({ pageLeases: 0, addressLeases: 1 });
+      // held still: no second lend
+      t.hand.follow(1);
+      expect(t.lends, url).toHaveLength(1);
+    }
+  });
+
+  it("⏎ with nothing typed keeps the capsule; ⏎ with an address goes there, and the keys go to the page", () => {
+    const t = unaddressed();
+    t.hand.follow(0);
+    const lease = t.lease();
+    expect(lease.keydown(key("Enter"))).toBe(true);
+    expect(t.lease()).toBe(lease);
+    expect(t.calls.navigations).toEqual([]);
+    expect(t.writes).toEqual([]);
+    t.element.value = NEXT;
+    expect(lease.keydown(key("Enter"))).toBe(true);
+    expect(t.calls.navigations).toEqual([{ e: 1, command: { action: "go", url: NEXT } }]);
+    expect(t.lease().part).toBe("vibefield.browser-pane.page");
+  });
+
+  it("Esc is the desk's (not taken: one press puts the pane down); Tab is taken, the keys left in the capsule; a press over the pane keeps the capsule", () => {
+    const t = unaddressed();
+    t.hand.follow(0);
+    const lease = t.lease();
+    expect(lease.keydown(key("Escape"))).toBe(false);
+    expect(lease.keydown(key("Tab"))).toBe(true);
+    expect(t.lease()).toBe(lease);
+    expect(t.press(FRAME.cx + 10, FRAME.cy + 20)).toHaveBeenCalledOnce();
+    expect(t.lease()).toBe(lease);
+    expect(t.hand.stats()).toMatchObject({ pageLeases: 0, addressLeases: 1 });
+  });
+
+  it("a pane with an address, and a run's pane at a new pane's address (a live page), are lent the page's lease as before", () => {
+    const addressed = setup();
+    addressed.hand.follow(0);
+    expect(addressed.lease().part).toBe("vibefield.browser-pane.page");
+    const run = unaddressed(SAMPLE_URL, { agentRun: "run-1" });
+    run.hand.follow(0);
+    expect(run.lease().part).toBe("vibefield.browser-pane.page");
+  });
+});
+
 describe("WO-5 — the hand where a pane lives", () => {
   it("a page's own navigation is KEPT on this desktop, never written to the board's url", () => {
     const t = setup({ inHand: false });

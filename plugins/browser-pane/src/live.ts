@@ -1,6 +1,7 @@
 // THE PANE'S LIVE PAGE (PT-2 — PORTALS' rulings 1–6; ICE design-019 §3.3–§3.5 as the pane uses them, after LT1's reference
-// consumer, the rig's live kind): a pane whose address is a web page (http or https — the sample stays PT-1's still, and any
-// other address the dark film; EY S2a: and a pane that names a RUN is one whatever its address — `paneAddressOf`) holds a LIVE
+// consumer, the rig's live kind): a pane whose address is a web page (http or https — a pane with no address yet shows the
+// start page, PK-3, and any other address the dark film; EY S2a: and a pane that names a RUN is one whatever its address —
+// `paneAddressOf`) holds a LIVE
 // FACE that the host's `LIVE` service opens for it, by the object's DURABLE key
 // (`KindHost.keyOf` — so a reload re-attaches the same page, never a new one), and its pass draws the face's texture. The kind
 // holds a view and words, never a frame (PA-22: the host fills the texture).
@@ -43,6 +44,7 @@ import {
   type Sight,
   stringProp,
 } from "@vibefield/plugin-sdk/desk";
+import { hasNoAddress } from "./address";
 import { pageFavicon, pageRefusal, pageStill, REFUSAL_SAY_MS } from "./head";
 import { BROWSER_PANE_KIND, SAMPLE_URL } from "./ids";
 import {
@@ -55,9 +57,9 @@ import {
 } from "./law";
 import { PAGE_REMAKE_MS } from "./pass";
 
-/** Is an address a web page the host's browser opens (its policy: http and https)? The sample is PT-1's still, never a page. */
-export const isPageUrl = (url: string, sample: string): boolean =>
-  url !== sample && /^https?:\/\//i.test(url);
+/** Is an address a web page the host's browser opens (its policy: http and https)? A pane's address before it has one (the
+ * one a new pane is made with: `hasNoAddress`) is never a page. */
+export const isPageUrl = (url: string): boolean => !hasNoAddress(url) && /^https?:\/\//i.test(url);
 
 /** The address a run's pane opens at when its own is no web page: the page main already holds for the run is the one adopted. */
 export const BLANK_PAGE = "about:blank";
@@ -74,9 +76,9 @@ export interface PaneAddress {
 
 /**
  * EY S2a (2026-11-24) — THE PANE'S ADDRESS, the one rule its record reads. A person's pane is a live page at a web address
- * alone (`isPageUrl`); the sample is its still and any other address the film. A pane that NAMES A RUN (`agentRun`, set by
- * VibeField when the pages room places it; "" names none) is a live page WHATEVER its address: where that is no web page
- * (the manifest's default, the sample; about:blank) it shows and opens `about:blank`, the mint adopts the page main holds
+ * alone (`isPageUrl`); one with no address yet shows the start page (PK-3) and any other address the film. A pane that NAMES
+ * A RUN (`agentRun`, set by VibeField when the pages room places it; "" names none) is a live page WHATEVER its address: where
+ * that is no web page (the manifest's default; about:blank) it shows and opens `about:blank`, the mint adopts the page main holds
  * for the run, and the address then follows the page (`PaneLocal.follow`). `isPageUrl`'s other readers judge an address
  * (one typed, one a page says), never a pane.
  */
@@ -88,10 +90,10 @@ export function paneAddressOf(props: Readonly<Record<string, unknown>>): PaneAdd
     // does not know the run writes it whole as `{ url }`, dropping `runAddress` — reading `url` then would send the run's
     // page to the address the person typed there. The applier never places a run's pane with an empty one.
     const own = stringProp(props, "runAddress", "");
-    return { url: isPageUrl(own, SAMPLE_URL) ? own : BLANK_PAGE, live: true, run };
+    return { url: isPageUrl(own) ? own : BLANK_PAGE, live: true, run };
   }
   const url = stringProp(props, "url", SAMPLE_URL);
-  return { url, live: isPageUrl(url, SAMPLE_URL), run };
+  return { url, live: isPageUrl(url), run };
 }
 
 /** What the pane's faces have done since the desk was made — a test's and a smoke's witness. */

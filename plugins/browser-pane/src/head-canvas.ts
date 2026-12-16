@@ -8,9 +8,11 @@
 // (✕ while loading), the viewport at the right — the dev browser's size readout, which is also what a resize reads — and
 // the ADDRESS FIELD: a capsule frosted whole, the address cut back out of it to clear glass, so the letters are the mat
 // seen through the pane (PT-5b: and, where the page shown is a photograph of it, the REST MARK — two short bars cut at
-// the capsule's leading end). One thing is PRINTED, in colour, on the capsule: the page's favicon — the sample's own, or a live
-// page's (PT-4: its bytes from the host's face, decoded here once a key); a page with none carries the GENERIC mark, a
-// small globe ENGRAVED in the favicon's place. A narrow pane (a phone's) carries the capsule alone.
+// the capsule's leading end). One thing is PRINTED, in colour, on the capsule: a live page's favicon (PT-4: its bytes from
+// the host's face, decoded here once a key); a page with none carries the GENERIC mark, a small globe ENGRAVED in the
+// favicon's place. A narrow pane (a phone's) carries the capsule alone. PK-3 (2026-12-16): AT REST a pane with no address yet
+// has NOTHING cut in its head — no address, no prompt, no size readout, no "Muted" — but the hover's hint; in hand its
+// capsule carries the prompt.
 //
 // THE SERVICE (PT-1 ruling 8): the plugin's DOM half lends `headRaster()` under `HEAD_RASTER` wherever the platform has
 // an OffscreenCanvas (the product's renderer); the same `drawHead` makes the committed raster a Node still draws
@@ -39,7 +41,6 @@ import {
 import { BADGE_CUT, type BadgePlace, BROWSER, bandLayout, type PaneShape } from "./law";
 import type { HeadBitmap } from "./layout";
 import { drawNotice, drawReadout, type NoticeContext, noticeBytes } from "./notice-canvas";
-import { sampleFavicon } from "./sample-page";
 
 const SANS = `-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif`;
 const MONO = `ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace`;
@@ -226,10 +227,14 @@ export function drawHead(
   const saying = st.saying !== undefined;
   if (saying) favicon = null;
   const compactHint = !active && L.compact && st.hint === true;
-  // WO-5: a covered pane's capsule says nothing in the address's place — never the prompt, which asks for typing
+  // PK-3 (2026-12-16) — a BARE head: at rest, with no address to cut, and not covered (a covered pane keeps its readout):
+  // nothing is cut in it but the hover's hint
+  const bare = !active && st.display === "" && st.covered !== true;
+  // the prompt asks for typing, so only a capsule in hand carries it: at rest a head with no address cuts nothing in its
+  // place, and a covered pane (WO-5), never in hand, never does
   const text = compactHint
     ? "Double-click to browse"
-    : (st.saying ?? (st.display || (st.covered === true ? "" : PROMPT)));
+    : (st.saying ?? (st.display || (active ? PROMPT : "")));
   if (compactHint) favicon = null;
   // BP-S5a — THE BADGE: the room it has (in hand on a wide head, from the forward chevron's reach to the capsule's end; else
   // the field's), its name cut to it, and where the address's field starts (after it, on a narrow head)
@@ -323,7 +328,7 @@ export function drawHead(
     );
     ctx.globalAlpha = 1;
   }
-  if (st.muted && L.size !== null) {
+  if (st.muted && L.size !== null && !bare) {
     ctx.font = `500 ${1.8 * mm}px ${SANS}`;
     ctx.textAlign = "right";
     ctx.globalAlpha = 0.7;
@@ -332,8 +337,9 @@ export function drawHead(
     ctx.textAlign = "left";
   }
 
-  // the viewport, flush right, engraved: the dev browser's size readout
-  if (L.size !== null) {
+  // the viewport, flush right, engraved: the dev browser's size readout (PK-3: none on a bare head at rest; a covered
+  // pane's stays, its device travels)
+  if (L.size !== null && !bare) {
     ctx.font = `500 ${2.0 * mm}px ${MONO}`;
     ctx.textAlign = "right";
     ctx.fillText(`${st.viewport[0]} × ${st.viewport[1]}`, L.size - 0.4 * mm, cy + 0.08 * mm);
@@ -470,15 +476,6 @@ export function headBitmap(
   return { bytes, width, height, ...engraveSplit(height) };
 }
 
-/** The favicon PT-1 knows — the sample's mark — as a picture a canvas draws (`ImageData` on its own small canvas). */
-function faviconCanvas(): OffscreenCanvas | null {
-  const c = new OffscreenCanvas(64, 64);
-  const ctx = c.getContext("2d");
-  if (ctx === null) return null;
-  ctx.putImageData(new ImageData(new Uint8ClampedArray(sampleFavicon(64)), 64, 64), 0, 0);
-  return c;
-}
-
 /**
  * THE HEAD RASTER the DOM half lends (`HEAD_RASTER`): one reused OffscreenCanvas (read back often), the platform's
  * fonts; undefined where the platform has no OffscreenCanvas (Node — a still draws its committed raster instead).
@@ -490,19 +487,14 @@ export function headRaster(
   const canvas = new OffscreenCanvas(1, 1);
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (ctx === null) return undefined;
-  let sample: OffscreenCanvas | null | undefined;
   /** The notices' own canvas (a notice's block — made the first time a page fails, never the heads' small one resized). */
   let notices:
     | { readonly canvas: OffscreenCanvas; readonly ctx: OffscreenCanvasRenderingContext2D }
     | null
     | undefined;
   const pictures = createFaviconPictures(decode);
-  const icon = (id: string | null): CanvasImageSource | null => {
-    if (id === null) return null;
-    if (id !== "sample") return pictures.byId(id);
-    if (sample === undefined) sample = faviconCanvas();
-    return sample;
-  };
+  const icon = (id: string | null): CanvasImageSource | null =>
+    id === null ? null : pictures.byId(id);
   /** The notices' canvas, made the first time one is drawn (null: the platform gave no context). */
   const noticeCanvas = () => {
     if (notices === undefined) {

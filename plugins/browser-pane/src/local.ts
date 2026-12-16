@@ -76,7 +76,7 @@ import {
 } from "./head";
 import { stillBadge, stillNotice } from "./head-still";
 import { PANE_ON_ITS_BOARD, type PaneKeeper, type PaneWhere, paneProps, paneWhere } from "./home";
-import { BROWSER_PANE_KIND, SAMPLE_URL } from "./ids";
+import { BROWSER_PANE_KIND } from "./ids";
 import { lastAnswer } from "./last-answer";
 import {
   type BadgePlace,
@@ -274,8 +274,8 @@ export function createPaneLocal(host: KindHost | undefined): PaneLocal {
   });
   // WO mend C4 (2026-11-30) — and what each was last told. A pane removed from the board is still drawn, through the
   // fade of its delete, from the props of its last record, and the document keys it no longer, so its home cannot be
-  // asked. It read as its board's own then (the sample address, no page): it let go of its page at the first frame of
-  // the fade and faded as the sample, or covered. It reads its last answer, whatever that was, until it is forgotten;
+  // asked. It read as its board's own then (a new pane's address, no page): it let go of its page at the first frame of
+  // the fade and faded as a pane with no address, or covered. It reads its last answer, whatever that was, until it is forgotten;
   // a pane an undo brings back is asked afresh (last-answer.ts: the one helper every read by the key takes).
   const whereWas = lastAnswer<PaneWhere>(keyOf);
   const where = (e: Entity): PaneWhere => {
@@ -591,7 +591,7 @@ export function createPaneLocal(host: KindHost | undefined): PaneLocal {
     },
     badge: badgeFor,
     drop(e) {
-      // A sample is recorded with no face every time. Only losing an actual page cancels an in-flight press.
+      // A pane with no address is recorded with no face every time. Only losing an actual page cancels an in-flight press.
       if (live.opened(e) !== undefined) pressing.delete(e);
       live.drop(e);
       urls.delete(e);
@@ -757,7 +757,7 @@ export function createPaneLocal(host: KindHost | undefined): PaneLocal {
           stoodAt.delete(e);
           continue;
         }
-        if (at === stoodAt.get(e) || !isPageUrl(at, SAMPLE_URL)) continue;
+        if (at === stoodAt.get(e) || !isPageUrl(at)) continue;
         out.set(e, at);
       }
       return out;

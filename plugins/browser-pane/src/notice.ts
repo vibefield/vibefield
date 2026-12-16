@@ -13,7 +13,7 @@
 // failed) — which the pane never touches (PA-22).
 
 import { type LiveBrowserFailure, liveBrowserFailure } from "@vibefield/plugin-sdk/desk";
-import { PAGE_TEXELS_MAX } from "./sample-page";
+import { PAGE_TEXELS_MAX } from "./start-page";
 
 /** What a failed page's film says. */
 export interface NoticeWords {

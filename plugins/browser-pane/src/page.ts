@@ -5,7 +5,7 @@
 //
 //   present(frame)   one `copyExternalImageToTexture` into level 0 — an ImageBitmap, a canvas, a VideoFrame (PT-2's live
 //                    frames). A frame of a new size makes a new texture; the same size reuses it.
-//   presentBytes()   one `writeTexture` of raw sRGB rgba8 bytes into level 0 — PT-1's still (sample-page.ts), a Node host's.
+//   presentBytes()   one `writeTexture` of raw sRGB rgba8 bytes into level 0 — the start page (start-page.ts), a Node host's.
 //   prepare(levels)  the mip chain, re-made only for a frame not yet mipped and only as deep as it will be read (the
 //                    page's level on the slot's screen; the glow's coarse level by night), into the FRAME's encoder, every
 //                    view and pipeline cached: a frame costs one copy and a few tiny passes, never an allocation.
