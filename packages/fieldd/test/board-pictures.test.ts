@@ -420,6 +420,67 @@ describe("the picture door", () => {
     });
   });
 
+  it("closes the picture it opened for a window that has gone, whenever the window went", async () => {
+    const { home } = inProfile();
+    const store = new BoardPictures(home);
+    const bytes = picture(2_000_000);
+    await store.keep(nameOf(bytes), bytes.length, pieces(bytes, 65_536));
+    // gone before the file was open, as it was opened, and in the middle of its bytes
+    for (const when of ["before", "opened", "sending"] as const) {
+      const closed: boolean[] = [];
+      let reached = () => {};
+      const reading = new Promise<void>((resolve) => {
+        reached = resolve;
+      });
+      let gone = () => {};
+      const left = new Promise<void>((resolve) => {
+        gone = resolve;
+      });
+      const { door } = doorOf({
+        pictures: {
+          sweep: async () => {},
+          keep: async () => {},
+          read: async (hash) => {
+            if (when === "before") {
+              reached();
+              await left;
+            }
+            const opened = await store.read(hash);
+            if (opened === null) return null;
+            const index = closed.push(false) - 1;
+            const close = opened.file.close.bind(opened.file);
+            opened.file.close = async () => {
+              await close();
+              closed[index] = true;
+            };
+            if (when === "opened") {
+              reached();
+              await left;
+            }
+            return opened;
+          },
+        },
+      });
+      const ticket = await door.openTicket(windowOf("w1"));
+      const url = new URL(`${ticket.url}/${nameOf(bytes)}`);
+      const socket = connect(Number(url.port), "127.0.0.1");
+      socket.on("error", () => {});
+      if (when === "sending") socket.once("data", () => reached());
+      socket.write(
+        `GET ${url.pathname} HTTP/1.1\r\nHost: ${url.host}\r\nOrigin: ${ORIGIN}\r\n` +
+          `Authorization: Bearer ${ticket.grant}\r\n\r\n`,
+      );
+      await reading;
+      const ended = new Promise((resolve) => socket.once("close", resolve));
+      socket.destroy();
+      await ended;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      gone();
+      await door.close();
+      expect({ when, closed }).toEqual({ when, closed: [true] });
+    }
+  });
+
   it("answers the browser's question before a request, and nothing about a picture in it", async () => {
     const { door } = doorOf();
     const { url } = await door.openTicket(windowOf("w1"));

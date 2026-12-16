@@ -216,14 +216,21 @@ export class BoardPicturesDoor {
   async #give(hash: string, res: ServerResponse): Promise<void> {
     const picture = await this.#opts.pictures.read(hash);
     if (picture === null) throw new PictureRefusal("not-kept");
-    res.writeHead(200, {
-      "content-type": picture.type,
-      "content-length": picture.size,
-      "x-content-type-options": "nosniff",
-      // the window keeps what it needs in memory; the browser's cache on disk would be a second copy outside the vault
-      "cache-control": "no-store",
-    });
-    await pipeline(picture.file.createReadStream({ start: 0 }), res);
+    // The file is closed here, whatever happens to the answer. A window that reloads while its picture is being opened
+    // has no answer left to send, and a stream that never ran closes nothing: the handle was then left to the garbage
+    // collector, which on this Node ends the process, and with it the vault's writer record stayed signed (2026-12-16).
+    try {
+      res.writeHead(200, {
+        "content-type": picture.type,
+        "content-length": picture.size,
+        "x-content-type-options": "nosniff",
+        // the window keeps what it needs in memory; the browser's cache on disk would be a second copy outside the vault
+        "cache-control": "no-store",
+      });
+      await pipeline(picture.file.createReadStream({ start: 0, autoClose: false }), res);
+    } finally {
+      await picture.file.close();
+    }
   }
 
   async #take(hash: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
