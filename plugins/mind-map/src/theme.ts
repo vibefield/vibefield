@@ -19,6 +19,8 @@ import {
   type RGB,
   type TokenRef,
 } from "@vibefield/plugin-sdk/desk";
+import { fromOklch } from "./colours";
+import { HUE } from "./law";
 
 /** The map's own colours as tokens (a CSS colour each; `token` names its source). */
 export interface MapTokens {
@@ -97,6 +99,18 @@ export function mapLook(palette: MindMapPalette): MapLook {
     swatches,
   };
 }
+
+const cssOf = (c: RGB): string => `rgb(${c.map((v) => Math.round(v * 255)).join(" ")})`;
+/** A colour a branch, as one paint: the wheel the centre's ideas are spread round (colours.ts), six of it. */
+const WHEEL = `conic-gradient(${[0, 1, 2, 3, 4, 5, 6]
+  .map((i) => cssOf(fromOklch(HUE.word[0][0], HUE.word[0][1], HUE.start - i * 60)))
+  .join(",")})`;
+
+/** The paints of the map's COLOUR settings, for the bar (`<tool>.<choice>`): the wheel, and one ink, the pen a new map has. */
+export const optionPaints = (look: MapLook): Readonly<Record<string, string>> => {
+  const ink = look.swatches["pen.ball"];
+  return { "colour.branch": WHEEL, ...(ink === undefined ? {} : { "colour.ink": ink }) };
+};
 
 /** The look the map's kind last made (its `theme(palette)`: the desk's theme), for what reads it with no host — an act's
  * choices are declared once on the binding. One look a page: the desk's theme is one. */

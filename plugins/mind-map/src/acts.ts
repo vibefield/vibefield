@@ -3,9 +3,13 @@
 // map keeps its own): its SHAPE (a tree of long curves, or a web of words round the centre), its COLOUR (a colour a
 // branch, or one ink) and its LEAVES (an idea's last words a line each, or in a list under it) — a choice each, one undo
 // step. On the desk a map is a still, and the selection bar offers what it offers for any object (2026-12-16).
+//
+// Each option's two settings stand on the bar, drawn, and the map wears one while it is pointed at (ICE I67, I68). A RING, a
+// HIGHLIGHT, a STRIKE and a FOLD are switches, lit while every idea they act on has it (2026-12-16; the bar's OM-D7).
 
 import type {
   ActChoice,
+  HeldGlyph,
   HeldToolDef,
   HeldToolState,
   HeldToolStateContext,
@@ -22,10 +26,21 @@ const LEAVES_GLYPH = { path: "M5 7 H9 M12 7 H20 M12 12 H20 M12 17 H20 M9 7 V17 H
 const UNDER_GLYPH = { path: "M5 7 H12 M12 7 V16 H16 M16 16 H20 M18 14 V18" };
 const AFTER_GLYPH = { path: "M5 8 H14 M5 16 H12 M17 14 V18 M15 16 H19" };
 const RING_GLYPH = { path: "M5 12 C5 7 19 7 19 12 C19 17 5 17 5 12 Z" };
-const HIGHLIGHT_GLYPH = { path: "M6 17 H18 M8 13 L14 5 L18 8 L12 16 Z" };
-const STRIKE_GLYPH = { path: "M5 12 H19 M8 7 H16 M8 17 H16" };
-const FOLD_GLYPH = { path: "M12 5 V19 M5 12 H19" };
+/** Two arrows meeting at a line (it was a plus, which says to add). */
+const FOLD_GLYPH = { path: "M8 4l4 4 4-4M8 20l4-4 4 4M5 12h14" };
 const WHOLE_GLYPH = { path: "M4 9 V4 H9 M15 4 H20 V9 M20 15 V20 H15 M9 20 H4 V15" };
+
+/** Each setting as it is drawn on the bar; the colours are painted (theme.ts `optionPaints`). */
+const DRAWN: Readonly<Record<string, { readonly path: string }>> = {
+  tree: {
+    path: "M9.5 12h5M14.5 12c2.5 0 2.5-6 5-6h2M14.5 12c2.5 0 2.5 6 5 6h2M9.5 12c-2.5 0-2.5-6-5-6h-2M9.5 12c-2.5 0-2.5 6-5 6h-2",
+  },
+  web: {
+    path: "M9.5 12h5M9 4.5h6M9 19.5h6M12 9v-1.5M12 15v1.5M2.5 9.5h3.5M2.5 14.5h3.5M18 9.5h3.5M18 14.5h3.5",
+  },
+  list: { path: "M3.5 4.5h8M5.5 7.5c0 2 1 3 3 3M10 10.5h10M10 14.5h7M10 18.5h9" },
+  each: { path: "M3 12h5M10 10.2l2.6-3.4M10 12h3M10 13.8l2.6 3.4M15 5.5h6M15 12h6M15 18.5h6" },
+};
 
 const LABELS: Readonly<Record<string, string>> = {
   tree: "Tree",
@@ -58,6 +73,8 @@ const option = (
       return values.map((v) => ({
         id: v,
         label: LABELS[v] ?? v,
+        ...(DRAWN[v] === undefined ? {} : { glyph: DRAWN[v] }),
+        tries: { props: { [id]: v } },
         ...(v === on ? { current: true } : {}),
       }));
     },
@@ -80,11 +97,25 @@ export const setEditor = (world: World, editor: MapEditor | undefined): void => 
 };
 export const editorOf = (world: World): MapEditor | undefined => editors.get(world);
 
+/** What an act on the ideas says now: dim with nothing it could work on, and lit, for one that is on or off, while it is on. */
+const toolNow = (id: string, c: HeldToolStateContext): HeldToolState | undefined => {
+  const editor = editorOf(c.world);
+  const now = editor?.now(c.entity);
+  const on = now?.[id as keyof typeof now];
+  const dim =
+    editor?.bare(c.entity) === true || (id === "fold" && now !== undefined && on === undefined);
+  const switches = SWITCHES.has(id);
+  if (!dim && !switches) return undefined;
+  return { ...(dim ? { enabled: false } : {}), ...(switches ? { pressed: on === true } : {}) };
+};
+/** The acts that are on or off. */
+const SWITCHES: ReadonlySet<string> = new Set(["ring", "highlight", "strike", "fold"]);
+
 const tool = (
   id: string,
   label: string,
   hint: string | undefined,
-  glyph: { readonly path: string },
+  glyph: HeldGlyph,
   run: (editor: MapEditor) => void,
 ): HeldToolDef => ({
   id,
@@ -95,10 +126,7 @@ const tool = (
   // with nothing selected there is nothing for an idea's act to work on: it stands dim
   ...(id === "whole"
     ? {}
-    : {
-        state: (c: HeldToolStateContext): HeldToolState | undefined =>
-          editorOf(c.world)?.bare(c.entity) === true ? { enabled: false } : undefined,
-      }),
+    : { state: (c: HeldToolStateContext): HeldToolState | undefined => toolNow(id, c) }),
   run: (api) => {
     const editor = editorOf(api.world);
     if (editor === undefined) return;
@@ -113,9 +141,9 @@ export const MAP_TOOLS: readonly HeldToolDef[] = [
   tool("under", "New idea under", "⇥", UNDER_GLYPH, (e) => e.addUnder()),
   tool("after", "New idea after", "↩", AFTER_GLYPH, (e) => e.addAfter()),
   tool("ring", "Ring", "⇧⌘E", RING_GLYPH, (e) => e.mark("ring")),
-  tool("highlight", "Highlight", "⇧⌘H", HIGHLIGHT_GLYPH, (e) => e.mark("highlight")),
-  tool("strike", "Strike through", "⇧⌘X", STRIKE_GLYPH, (e) => e.mark("strike")),
-  tool("fold", "Fold or unfold", "Space", FOLD_GLYPH, (e) => e.fold()),
+  tool("highlight", "Highlight", "⇧⌘H", "highlighter", (e) => e.mark("highlight")),
+  tool("strike", "Strike", "⇧⌘X", "strike", (e) => e.mark("strike")),
+  tool("fold", "Fold", "Space", FOLD_GLYPH, (e) => e.fold()),
   tool("whole", "Show the whole map", undefined, WHOLE_GLYPH, (e) => e.whole()),
   option("shape", "Shape", SHAPE_GLYPH, MAP_SHAPES, "tree"),
   option("colour", "Colour", COLOUR_GLYPH, MAP_COLOURS, "branch"),

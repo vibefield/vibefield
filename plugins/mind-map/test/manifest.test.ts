@@ -81,7 +81,11 @@ describe("vibefield.mind-map", () => {
       const prop = row?.props?.[id];
       expect(prop?.kind === "enum" ? prop.default : undefined, id).toBe(value);
       const tool = MAP_TOOLS.find((t) => t.id === id);
-      const on = (tool?.choices?.({ props: () => ({}) } as never) ?? []).filter((c) => c.current);
+      const all = tool?.choices?.({ props: () => ({}) } as never) ?? [];
+      const on = all.filter((c) => c.current);
+      // each says what it would make of the map, and is drawn, or painted by the look (ICE I67)
+      expect(all.map((c) => c.tries)).toEqual(all.map((c) => ({ props: { [id]: c.id } })));
+      if (id !== "colour") expect(all.every((c) => c.glyph !== undefined)).toBe(true);
       expect(
         on.map((c) => c.id),
         id,

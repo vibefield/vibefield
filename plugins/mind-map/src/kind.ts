@@ -31,7 +31,7 @@ import { SHEET, type SheetLaw, sheetReach, VIEW } from "./law";
 import { SheetPass } from "./pass";
 import type { SheetGeometry, SheetInstance } from "./record";
 import { sheetShaders } from "./shaders";
-import { keepMapLook, type MapLook, type MindMapPalette, mapLook } from "./theme";
+import { keepMapLook, type MapLook, type MindMapPalette, mapLook, optionPaints } from "./theme";
 import type { View } from "./view";
 import { createMapWriting, type MapWriting } from "./writing";
 
@@ -199,6 +199,7 @@ export function mindMapKind(
     }),
     // the look is kept for the acts' swatches, which are declared with no host
     theme: (palette): MapLook => keepMapLook(mapLook(palette as MindMapPalette)),
+    choiceSwatches: optionPaints,
     // opened, it is worked: the sheet fills the hand as the whiteboard's face does, and keeps that size whatever the
     // map; the plain wheel slides the map under it (a pinch, and ⌘ with the wheel, are the map's too — hand.ts); a press
     // names an idea or the paper; the keys are the map's (Esc first: it ends a writing, then puts the map down); and the

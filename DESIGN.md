@@ -7606,8 +7606,12 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   **Its leaves** are its own option: **A line each** (a new map's), or **In a list** under their idea (↩ on an empty idea
   starts another list).
   **On the bar in hand** the three options are choices (Shape, Colour, Leaves), each one undo step, after the acts on
-  the ideas selected and **Show the whole map**. With nothing selected the acts on an idea stand dim. On the desk the
-  selection bar has nothing of the map's own.
+  the ideas selected and **Show the whole map**. Each option's two settings stand on the bar, drawn (§8 "An act that is a
+  choice"): a tree and a web, the wheel of hues and one ink, a list and a line each; and the map wears one while it is
+  pointed at. **Ring**, **Highlight**, **Strike** and **Fold** are switches, lit while every idea they act on has it; Fold is
+  two arrows meeting at a line, and stands dim where no idea selected has one under it *(2026-12-16, OM-D6, OM-D7: they
+  were a list each, four acts that never said they were on, and a plus for Fold)*. With nothing selected the acts on an idea
+  stand dim. On the desk the selection bar has nothing of the map's own.
   **Worked** like the mind-map apps (the page's check of six of them), opened and nowhere else: a click selects, a click
   on the idea selected writes there, ⌘-click and ⇧-click take several, a drag on
   the bare paper draws a box, a click on it leaves nothing selected (so does a box with nothing in it; ⇧ keeps what was),
@@ -17477,7 +17481,7 @@ drawer, until HN-8 retired them, §8) — and, on the desk, two named exceptions
 (R2; one component, allow-listed) and the peers' pointer arrow (R17; §8, peers on the mat).
 *(2026-11-25, track OM; rewritten 2026-12-16:)* a kind hands that renderer its own path data, stroked 2 in the 24 box with
 round caps and joins, **only where the set has no drawing for what the act means**: the clock's seconds, ring and hours, the mind map's
-branches, the simulator's Home (a house), the whiteboard's three tips (one wave, at each tip's width, filled). What the set draws a kind
+new ideas, ring, fold, shapes and leaves, the simulator's Home (a house), the whiteboard's three tips (one wave, at each tip's width, filled). What the set draws a kind
 wears by its name, from the table above: until OM-D4 the browser pane drew its own device, speaker and person, and the simulator its own
 settings. A finish's or a pen's dot is a swatch (§8), not a drawing.
 *(2026-11-18, item 550:)* the desk's at-work sticker (§8 "At work on the mat") needs neither: its agent's mark is the

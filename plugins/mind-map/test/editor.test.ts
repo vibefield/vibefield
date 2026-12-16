@@ -437,6 +437,41 @@ describe("the editor: an idea selected, an idea written", () => {
   });
 });
 
+describe("the editor: what is on now, for the bar's switches", () => {
+  let d: ReturnType<typeof desk>;
+  beforeEach(() => {
+    d = desk();
+    d.editor.begin(E);
+  });
+  const OFF = { ring: false, highlight: false, strike: false };
+
+  it("says a mark is on while every idea selected has it, and follows the selection", () => {
+    d.click(d.at("a"));
+    expect(d.editor.now(E)).toEqual({ ...OFF, fold: false });
+    d.editor.mark("ring");
+    d.editor.mark("highlight");
+    expect(d.editor.now(E)).toEqual({ ...OFF, ring: true, highlight: true, fold: false });
+    d.editor.choose([d.id("a"), d.id("b")]);
+    expect(d.editor.now(E)).toMatchObject({ ring: false, highlight: false });
+    d.editor.mark("ring");
+    expect(d.editor.now(E)).toMatchObject({ ring: true, highlight: false });
+  });
+
+  it("says whether the ideas selected are folded, and nothing of a fold where none has an idea under it", () => {
+    d.click(d.at("a"));
+    d.editor.fold();
+    expect(d.editor.now(E)?.fold).toBe(true);
+    d.click(d.at("d"));
+    expect(d.editor.now(E)?.fold).toBeUndefined();
+  });
+
+  it("says nothing of another map, or of one put down", () => {
+    expect(d.editor.now(((E as number) + 1) as Entity)).toBeUndefined();
+    d.editor.leave("blur");
+    expect(d.editor.now(E)).toBeUndefined();
+  });
+});
+
 describe("the editor: the clipboard", () => {
   it("a copy is three: the words as a Markdown list, a rich list, and the branch itself", () => {
     const d = desk();

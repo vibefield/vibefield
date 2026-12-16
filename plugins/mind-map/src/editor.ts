@@ -60,6 +60,7 @@ import {
   type Drop,
   dropTo,
   duplicate,
+  everyLetter,
   foldMany,
   isFull,
   layTrees,
@@ -237,6 +238,15 @@ interface Session {
 /** How near an idea's words a press must fall to be on them, sheet units across and down. */
 const NEAR = { x: 6, y: 4 } as const;
 
+/** What is on now, for the ideas the map's acts work on (`MapEditor.now`). */
+export interface MapNow {
+  readonly ring: boolean;
+  readonly highlight: boolean;
+  readonly strike: boolean;
+  /** Undefined: none of them has an idea under it. */
+  readonly fold: boolean | undefined;
+}
+
 export class MapEditor {
   private s: Session | undefined;
   /** What was selected when the field was taken from a map still in the hand (a press on the bar takes it): the session goes on with it. */
@@ -398,6 +408,34 @@ export class MapEditor {
   bare(e: Entity): boolean {
     const s = this.s ?? this.kept;
     return s !== undefined && s.e === e && s.lead === 0;
+  }
+  /**
+   * WHAT IS ON NOW, for the bar's switches: each mark on every idea selected that has words (or, with letters selected in a
+   * writing, on those letters), and whether they are folded: `fold` undefined where none has an idea under it. Undefined
+   * while this map is not worked.
+   */
+  now(e: Entity): MapNow | undefined {
+    const s = this.s;
+    const map = this.map();
+    if (s === undefined || s.e !== e || map === undefined) return undefined;
+    const ideas = this.chosen().flatMap((id) => map.ideas.get(id) ?? []);
+    const worded = ideas.filter((i) => i.ink.text.length > 0);
+    const letters = s.writing && s.sel[1] > s.sel[0];
+    const has = (field: MarkField): boolean =>
+      worded.length > 0 &&
+      worded.every((i) =>
+        letters
+          ? everyLetter(i.ink, s.sel[0], s.sel[1], field)
+          : everyLetter(i.ink, 0, i.ink.text.length, field),
+      );
+    const parents = ideas.filter((i) => i.kids.length > 0);
+    const led = parents.find((i) => i.id === s.lead) ?? parents[0];
+    return {
+      ring: worded.length > 0 && worded.every((i) => i.ring),
+      highlight: has("highlight"),
+      strike: has("strike"),
+      fold: led?.fold,
+    };
   }
   /** The map is put down: the next time it is opened begins at its centre. */
   forget(): void {
