@@ -1,10 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
+  dragSpin,
+  FLOAT,
+  floatAt,
   frameOf,
+  holdSpin,
+  homeSpin,
   lampOn,
+  letGoSpin,
+  NO_SPIN,
   NO_TURN,
   normalOf,
+  SPIN,
+  type Spin,
+  stepSpin,
   stepTurn,
+  swayAt,
   TURN,
   TURN_STILL,
   type Turn,
@@ -17,7 +28,8 @@ import { PRESS } from "../src/frame/cards/press/press-numbers";
 // THE TURN (DESIGN.md §8 "Picking one up"; §6 "The hand", the turn; §5 "The lamp, live"; item 596): a card picked up
 // turns toward the pointer on a spring, and the lamp lights it as it turns. The pure half: its numbers are the doc's,
 // the pointer asks the card to face it, the spring arrives and never throws the card, the card's frame is CSS's
-// `rotateY(y) rotateX(x)`, and the lamp's light on a flat card is the press's own diffuse.
+// `rotateY(y) rotateX(x)`, and the lamp's light on a flat card is the press's own diffuse. Since CF (2026-12-16; §6 "The
+// inspect"): the card floats and sways on slow sines, and a drag spins it, runs on, and brings it face up the nearest way.
 
 const WIN = { width: 1180, height: 780 } as const;
 const MIDDLE = { x: WIN.width / 2, y: 392 } as const;
@@ -101,6 +113,116 @@ describe("the spring it turns on", () => {
   });
 });
 
+describe("the float and the sway (DESIGN.md §6 'The inspect')", () => {
+  it("rises and falls 4.5 px on a sine of 3.6 s, from where it stands, up first", () => {
+    expect(FLOAT).toEqual({ rise: 4.5, every: 3.6, sway: 0.05, swayEvery: 6.4 });
+    expect(floatAt(0)).toBeCloseTo(0, 12);
+    expect(floatAt(0.9)).toBeCloseTo(-4.5, 12);
+    expect(floatAt(2.7)).toBeCloseTo(4.5, 12);
+    expect(floatAt(3.6)).toBeCloseTo(0, 12);
+  });
+
+  it("sways 0.05 about its upright alone, on a sine of 6.4 s", () => {
+    expect(swayAt(0)).toEqual({ x: 0, y: 0 });
+    expect(swayAt(1.6)).toEqual({ x: 0, y: 0.05 });
+    expect(swayAt(4.8).y).toBeCloseTo(-0.05, 12);
+  });
+});
+
+describe("the spin a drag gives (DESIGN.md §6 'The inspect')", () => {
+  /** A spin let go, walked `seconds` on at sixty frames a second. */
+  function run(from: Spin, seconds: number, each?: (spin: Spin) => void): Spin {
+    let spin = from;
+    for (let frame = 0; frame < Math.round(seconds * 60); frame += 1) {
+      spin = stepSpin(spin, 1 / 60);
+      each?.(spin);
+    }
+    return spin;
+  }
+  const spun = (y: number, speed: number): Spin => ({
+    at: { x: 0, y },
+    speed: { x: 0, y: speed },
+    runs: true,
+  });
+
+  it("has the doc's numbers", () => {
+    expect(SPIN).toMatchObject({
+      drag: { x: 0.0075, y: 0.0105 },
+      tip: 0.7,
+      fastest: { x: 6, y: 14 },
+      decay: 3.2,
+      slow: 0.6,
+      spring: { stiffness: 60, damping: 13 },
+    });
+  });
+
+  it("turns with the hand: across about its upright as far round as you like, and down about its level no further than 0.7", () => {
+    const across = dragSpin(NO_SPIN, 100, 0, 0.1);
+    expect(across.at.x).toBeCloseTo(0, 12);
+    expect(across.at.y).toBeCloseTo(1.05, 12);
+    expect(across.speed.y).toBeCloseTo(10.5, 12);
+    // dragged down, its top edge comes toward you: the way the hand pulls it
+    expect(dragSpin(NO_SPIN, 0, 40, 0.1).at.x).toBeCloseTo(-0.3, 12);
+    expect(dragSpin(NO_SPIN, 0, 4000, 0.1).at.x).toBe(-0.7);
+    expect(dragSpin(NO_SPIN, 4000, 0, 0.1).at.y).toBeCloseTo(42, 10);
+  });
+
+  it("is thrown no faster than 14 and 6 rad a second, however quick the hand", () => {
+    const thrown = dragSpin(NO_SPIN, 300, -90, 0.001);
+    expect(thrown.speed).toEqual({ x: 6, y: 14 });
+  });
+
+  it("stops where it is when it is taken in the hand, and a drag held still before it is let go throws nothing", () => {
+    const held = holdSpin(spun(2, 9));
+    expect(held).toEqual({ at: { x: 0, y: 2 }, speed: NO_TURN, runs: false });
+    const dragged = dragSpin(held, 30, 0, 1 / 60);
+    expect(letGoSpin(dragged, 0.02)).toEqual({ ...dragged, runs: true });
+    expect(letGoSpin(dragged, 0.2)).toEqual(holdSpin(dragged));
+  });
+
+  it("runs on once let go, slowing by e to the 3.2 a second", () => {
+    const after = run(spun(0, 10), 0.5);
+    expect(after.speed.y).toBeCloseTo(10 * Math.exp(-1.6), 2);
+    expect(after.at.y).toBeGreaterThan(2);
+    expect(after.runs).toBe(true);
+  });
+
+  it("comes home once it is slow, on one spring: it never runs on again, and each turn home is short of the last", () => {
+    // let go with its back up, and slow: the spring alone takes it, and quickens past 0.6 on the way
+    let fastest = 0;
+    const homes: boolean[] = [];
+    run(spun(2.6, 0.4), 3, (spin) => {
+      homes.push(spin.runs);
+      fastest = Math.max(fastest, Math.abs(spin.speed.y));
+    });
+    expect(homes.includes(true)).toBe(false);
+    expect(fastest).toBeGreaterThan(SPIN.slow);
+  });
+
+  it("comes face up by the nearest way, and forgets its whole turns", () => {
+    // short of half a turn it goes back; past it, it goes on round
+    let last = 2.9;
+    run(spun(2.9, 0), 0.5, (spin) => {
+      expect(spin.at.y).toBeLessThanOrEqual(last);
+      last = spin.at.y;
+    });
+    last = 3.4;
+    run(spun(3.4, 0), 0.5, (spin) => {
+      expect(spin.at.y).toBeGreaterThanOrEqual(last);
+      last = spin.at.y;
+    });
+    for (const from of [spun(2.9, 0), spun(3.4, 0), spun(0, 14), spun(-20, -14)])
+      expect(run(from, 6)).toBe(NO_SPIN);
+  });
+
+  it("put back, is straight on the turn's own spring in the time the card takes home", () => {
+    let spin: Spin = spun(3, 8);
+    for (let frame = 0; frame < Math.round(0.58 * 60); frame += 1) spin = homeSpin(spin, 1 / 60);
+    const off = Math.abs(spin.at.y - Math.round(spin.at.y / (2 * Math.PI)) * 2 * Math.PI);
+    expect(off).toBeLessThan(0.02);
+  });
+});
+
 describe("the card's frame once it is turned", () => {
   const dot = (a: readonly number[], b: readonly number[]): number =>
     a.reduce((sum, value, i) => sum + value * (b[i] ?? 0), 0);
@@ -120,7 +242,7 @@ describe("the card's frame once it is turned", () => {
     expect(nz).toBeCloseTo(Math.cos(0.42) * Math.cos(0.3), 12);
   });
 
-  it("stays a frame: three unit directions square to each other, however it is turned and turned over", () => {
+  it("stays a frame: three unit directions square to each other, however it is turned and spun", () => {
     for (const about of [0, 0.7, Math.PI / 2, 2.2, Math.PI]) {
       const frame = frameOf({ x: -0.21, y: 0.37 }, about);
       const right = frame.slice(0, 3);
@@ -133,14 +255,14 @@ describe("the card's frame once it is turned", () => {
     }
   });
 
-  it("turned over, the back faces where the face did: half a turn about its upright, and the same normal", () => {
+  it("spun half round, the back faces where the face did: half a turn about its upright, and the same normal", () => {
     const turn: Turn = { x: 0.12, y: -0.3 };
     const face = normalOf(turn, 0);
-    // the back stands half a turn further than the flip's own half turn
+    // the back stands half a turn round from the face, and the card has gone half a turn more
     const back = normalOf(turn, Math.PI + Math.PI);
     for (const i of [0, 1, 2]) expect(back[i]).toBeCloseTo(face[i] ?? 0, 12);
-    // mid-flip, a quarter turn about its upright, the face is seen edge on from a card held flat
-    expect(normalOf(NO_TURN, Math.PI / 2)[2]).toBeCloseTo(0, 12);
+    // a quarter of the way round, the face is seen edge on
+    expect(normalOf({ x: 0, y: Math.PI / 2 })[2]).toBeCloseTo(0, 12);
   });
 });
 

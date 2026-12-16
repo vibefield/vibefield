@@ -1,11 +1,12 @@
 import { PRESS } from "../press/press-numbers";
 
 /**
- * THE TURN (DESIGN.md §8 "Picking one up"; §6 "The hand", the turn; §5 "The lamp, live"; item 596, 2026-11-19): a card
- * picked up turns toward the pointer, as a card turns in your fingers, and the lamp lights it as it turns. This module is
- * the turn's pure half: its numbers, where the pointer asks the card to turn, the spring that takes it there, the card's
- * frame once it is turned, and how brightly the lamp lights a card turned so. No DOM and no clock of its own: the suite
- * pins the numbers. Lengths are a card's design units; directions are x right, y down, z toward you (the press's).
+ * THE TURN (DESIGN.md §8 "Picking one up"; §6 "The hand", the turn, and "The inspect"; §5 "The lamp, live"; item 596,
+ * 2026-11-19): a card picked up turns toward the pointer, as a card turns in your fingers, and the lamp lights it as it
+ * turns. This module is the turn's pure half: its numbers, where the pointer asks the card to turn, the spring that takes
+ * it there, the card's frame once it is turned, and how brightly the lamp lights a card turned so; and since CF
+ * (2026-12-16) how the card floats, and the spin a drag gives it. No DOM and no clock of its own: the suite pins the
+ * numbers. Lengths are a card's design units; directions are x right, y down, z toward you (the press's).
  */
 
 export const TURN = {
@@ -18,7 +19,7 @@ export const TURN = {
   rest: { angle: 0.0004, speed: 0.004 },
   /** one frame moves the spring by at most this long, seconds, in steps no longer than the second */
   step: { most: 1 / 30, fine: 1 / 240 },
-  /** seen from here, in the card's own units (§8 Flip it): the turn's perspective and the lamp's eye are one */
+  /** seen from here, in the card's own units: the turn's perspective and the lamp's eye are one */
   eye: 1000,
 } as const;
 
@@ -58,12 +59,16 @@ export const TURN_STILL: TurnSpring = { at: NO_TURN, speed: NO_TURN };
 
 /** The spring `dt` seconds on, toward `to`: stepped finely, and never more than a thirtieth of a second at once, so a
  * frame that came late cannot throw the card. PURE. */
-export function stepTurn(spring: TurnSpring, to: Turn, dt: number): TurnSpring {
+export function stepTurn(
+  spring: TurnSpring,
+  to: Turn,
+  dt: number,
+  { stiffness, damping }: { readonly stiffness: number; readonly damping: number } = TURN.spring,
+): TurnSpring {
   const span = clamp(dt, 0, TURN.step.most);
   if (span === 0) return spring;
   const steps = Math.max(1, Math.ceil(span / TURN.step.fine));
   const h = span / steps;
-  const { stiffness, damping } = TURN.spring;
   let { x, y } = spring.at;
   let vx = spring.speed.x;
   let vy = spring.speed.y;
@@ -87,13 +92,122 @@ export function turnAtRest(spring: TurnSpring, to: Turn): boolean {
   );
 }
 
+/**
+ * THE FLOAT (CF-D5 (a), 2026-12-16; DESIGN.md §6 "The inspect"): up, a card rises and falls on a slow sine, and with no
+ * pointer in the window it sways a little about its upright.
+ */
+export const FLOAT = {
+  /** px up and down, and the seconds one rise and fall takes */
+  rise: 4.5,
+  every: 3.6,
+  /** radians to each side, and the seconds one sway takes */
+  sway: 0.05,
+  swayEvery: 6.4,
+} as const;
+
+/** How far the float carries a card up for `seconds`, window px down (so it rises first). PURE. */
+export const floatAt = (seconds: number): number =>
+  -FLOAT.rise * Math.sin((seconds * 2 * Math.PI) / FLOAT.every);
+
+/** Where the sway asks a card up for `seconds` to turn. PURE. */
+export const swayAt = (seconds: number): Turn => ({
+  x: 0,
+  y: FLOAT.sway * Math.sin((seconds * 2 * Math.PI) / FLOAT.swayEvery),
+});
+
+/**
+ * THE SPIN (CF-D5 (a), 2026-12-16; DESIGN.md §6 "The inspect", §8 "Picking one up"): a drag spins a card picked up, as
+ * far round as you like about its upright and a little about its level. Let go, it runs on and slows, and then a soft
+ * spring brings it face up by the nearest way. It is added to the turn toward the pointer.
+ */
+export const SPIN = {
+  /** what a px of the drag turns it, radians: down or up about its level, across about its upright */
+  drag: { x: 0.0075, y: 0.0105 },
+  /** how far a drag can tip it about its level */
+  tip: 0.7,
+  /** the fastest it runs on, radians a second */
+  fastest: { x: 6, y: 14 },
+  /** a drag that stood still this long before it was let go throws nothing, seconds */
+  still: 0.08,
+  /** what its run-on loses a second (e to the minus this) */
+  decay: 3.2,
+  /** slower than this about both, it stops running on and comes home */
+  slow: 0.6,
+  /** the spring that brings it face up */
+  spring: { stiffness: 60, damping: 13 },
+} as const;
+
+/** A spin: its turn and its speed, and whether it is still running on or on its way face up. */
+export interface Spin extends TurnSpring {
+  readonly runs: boolean;
+}
+
+export const NO_SPIN: Spin = { ...TURN_STILL, runs: false };
+
+const WHOLE_TURN = 2 * Math.PI;
+/** Face up, by the nearest way round. */
+const faceUp = (at: Turn): Turn => ({ x: 0, y: Math.round(at.y / WHOLE_TURN) * WHOLE_TURN });
+
+/** Taken in the hand: it stops where it is. PURE. */
+export const holdSpin = (spin: Spin): Spin => ({ at: spin.at, speed: NO_TURN, runs: false });
+
+/** A drag's move of `across` and `down` px that took `dt` seconds. PURE. */
+export function dragSpin(spin: Spin, across: number, down: number, dt: number): Spin {
+  const { drag, tip, fastest } = SPIN;
+  const at = {
+    x: clamp(spin.at.x - down * drag.x, -tip, tip),
+    y: spin.at.y + across * drag.y,
+  };
+  // two moves in one frame say no speed of their own: never less than an eighth of a frame's time between them
+  const span = Math.max(dt, 0.008);
+  const speed = {
+    x: clamp((at.x - spin.at.x) / span, -fastest.x, fastest.x),
+    y: clamp((at.y - spin.at.y) / span, -fastest.y, fastest.y),
+  };
+  return { at, speed, runs: false };
+}
+
+/** Let go, `still` seconds after its last move: it runs on as fast as it was going, or, held still, comes home. PURE. */
+export const letGoSpin = (spin: Spin, still: number): Spin =>
+  still > SPIN.still ? holdSpin(spin) : { ...spin, runs: true };
+
+/** A spin let go, `dt` seconds on: running on and slowing, then face up on its spring, where its whole turns are
+ * forgotten. PURE. */
+export function stepSpin(spin: Spin, dt: number): Spin {
+  const { tip, decay, slow, spring } = SPIN;
+  const { at, speed } = spin;
+  if (spin.runs && (Math.abs(speed.x) > slow || Math.abs(speed.y) > slow)) {
+    const span = clamp(dt, 0, TURN.step.most);
+    const left = Math.exp(-decay * span);
+    return {
+      at: { x: clamp(at.x + speed.x * span, -tip, tip), y: at.y + speed.y * span },
+      speed: { x: speed.x * left, y: speed.y * left },
+      runs: true,
+    };
+  }
+  return settled(stepTurn(spin, faceUp(at), dt, spring));
+}
+
+/** A spin put back with its card: face up by the nearest way on the turn's own spring, so it is home with it. PURE. */
+export const homeSpin = (spin: Spin, dt: number): Spin =>
+  settled(stepTurn(spin, faceUp(spin.at), dt));
+
+const settled = (spring: TurnSpring): Spin =>
+  turnAtRest(spring, faceUp(spring.at)) ? NO_SPIN : { ...spring, runs: false };
+
+/** A card's whole turn: toward the pointer, and the spin over it. PURE. */
+export const turnWith = (turn: Turn, spin: Turn): Turn => ({
+  x: turn.x + spin.x,
+  y: turn.y + spin.y,
+});
+
 /** A direction: x right, y down, z toward you. */
 export type Vec3 = readonly [number, number, number];
 
 /**
- * A side's frame once the card is turned: the turn, then the card about its own upright by `about` radians (Flip it:
- * the face stands at the flip's angle, the back half a turn further). Nine numbers, column by column as WebGL reads a
- * `mat3`: where the side's right, its down and its normal point. PURE.
+ * A side's frame once the card is turned: the turn, then the side about the card's own upright by `about` radians (the
+ * face stands at 0, the back half a turn round). Nine numbers, column by column as WebGL reads a `mat3`: where the side's
+ * right, its down and its normal point. PURE.
  */
 export function frameOf(turn: Turn, about = 0): readonly number[] {
   const cx = Math.cos(turn.x);
