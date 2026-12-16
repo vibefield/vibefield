@@ -45,6 +45,9 @@ import {
 export interface RegistryInstallConfig {
   dataDir: string;
   plugins: PluginRegistryService;
+  /** Remove what a plugin saved (2026-12-16). Its store keeps that, and knows where; this service knows the plugin's
+   * code and, under <dataDir>, its settings. */
+  removeData: (pluginId: string) => Promise<void>;
   /** index.json location — file:// or http(s)://; unset = no registry
    * configured, install refuses honestly */
   registryUrl?: string;
@@ -787,6 +790,9 @@ export class RegistryInstallService {
         `${id} is ${record.source} — only registry installs uninstall here`,
         false,
       );
+    // The data goes first (2026-12-16). A drive that refuses leaves the plugin as it was, to be asked again; with its
+    // code already gone, what it saved would stay with nothing left to remove it by.
+    if (removeData) await this.cfg.removeData(id);
     await this.artifacts.uninstall(id);
     if (removeData)
       await rm(join(this.cfg.dataDir, "plugins", id), { recursive: true, force: true });

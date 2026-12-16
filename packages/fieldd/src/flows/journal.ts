@@ -9,7 +9,7 @@ import type { SetAsideWhy } from "../signed-record";
 import { nestsWithin } from "./protocol";
 
 // CP-4a2a (CP4-S15, CP-D9; 4A2-Q10 (a), ruled by VF-PM 2026-11-05 08:51Z) — a run's journal, its lines: one JSONL file
-// per run under the flows store (`runs/<run>.jsonl` in LAYOUT.FLOWS_DIR, flows/records.ts keeps it), written by fieldd
+// per run in the flow runs' home (`runs/<run>.jsonl`: store-homes.ts; flows/records.ts keeps it), written by fieldd
 // alone. Each line carries `mac`: the flows store's record signer's HMAC over the canonical JSON of {run, prev, line
 // without its mac}, `prev` the line before's mac ("" for the head), so a line copied from another run, dropped or moved
 // breaks the chain and its run is set aside as lost. This file is the lines' rule and imports no fs: the store reads

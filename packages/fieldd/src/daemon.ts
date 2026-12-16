@@ -2307,6 +2307,7 @@ export async function bootstrap(
     const installer = new RegistryInstallService({
       dataDir: config.dataDir,
       plugins,
+      removeData: (pluginId): Promise<void> => kvStore.remove(pluginId),
       ...(config.registryUrl !== undefined ? { registryUrl: config.registryUrl } : {}),
       ...(config.registryPublicKey !== undefined
         ? { registryPublicKey: config.registryPublicKey }
@@ -2621,9 +2622,11 @@ export async function bootstrap(
       logger: logger.child({ component: "plugin.settings" }),
       ...(config.secretStore !== undefined ? { secretStore: config.secretStore } : {}),
     });
-    const kvStore = new PluginKvStore(config.dataDir);
+    const kvStore = new PluginKvStore(homes.plugins, logger.child({ component: "plugin.storage" }));
     // P6 — §17.1 supervised children: fieldd owns the group, the env strip,
-    // and the ladder; cwd stays inside the plugin's own directories.
+    // and the ladder; cwd stays inside the plugin's own directories. A vault's
+    // folder is never one of them (2026-12-16): a process standing in it would
+    // keep the drive from being unplugged.
     const processes = new ProcessService({
       logger: logger.child({ component: "plugin.process" }),
       allowedCwdRoots: (pluginId) => {
@@ -10643,6 +10646,7 @@ export async function bootstrap(
         services.dispose();
         settings.dispose();
         plugins.dispose();
+        await kvStore.drain();
         diagnosticsService.dispose();
         vitalsService.dispose();
         vitalsProfiler.dispose();
@@ -12019,7 +12023,13 @@ export async function bootstrap(
             ["terminals", () => terminals.dispose()],
             ["services", () => services.dispose()],
             ["settings", () => settings.dispose()],
-            ["plugins", () => plugins.dispose()],
+            [
+              "plugins",
+              async () => {
+                plugins.dispose();
+                await kvStore.drain(); // the API is closed: nothing new is saved after this
+              },
+            ],
             ["diagnostics", () => diagnosticsService.dispose()],
             [
               "vitals",

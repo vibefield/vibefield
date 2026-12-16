@@ -2,16 +2,17 @@ import { createHash, randomBytes } from "node:crypto";
 import {
   chmodSync,
   closeSync,
+  type Dirent,
   existsSync,
   fstatSync,
   fsyncSync,
   ftruncateSync,
   openSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
   writeFileSync,
-  writeSync,
 } from "node:fs";
 import { basename, join } from "node:path";
 import {
@@ -32,15 +33,19 @@ import {
   type SparkId,
 } from "@vibefield/contracts";
 import { createNoopLogger, durableRenameSync, type Logger } from "@vibefield/logging";
+import type { RpcCallError } from "../native-link";
 import {
   ensureRecordDirectory,
   RecordSigner,
+  recordExposed,
   recordsUnreadable,
   type SetAsideWhy,
   StoreGuard,
   setAsideFile,
   UNREADABLE_WORDS,
 } from "../signed-record";
+import type { FlowRunsHome } from "../store-homes";
+import { syncParent } from "../vault/metadata";
 import {
   type FlowJournalEntry,
   type FlowJournalHeadEntry,
@@ -65,11 +70,14 @@ import {
 // name, is set aside as forged and never served (docs/LANDED.md: a signature binds a file to its name only when the
 // name is inside it). Every file is 0600 in a 0700 directory. That holds against an edit; it is no wall against an
 // agent that reads the key, which is 0600 to the same uid, as the sparks' is (EL7).
-// A write goes beside, then is renamed (durably), and throws when the disk does not take it, so nothing is acted on
-// that a restart would not find.
-// *Corrected 2026-11-07 (item 231): "durably" is false on a power loss (no fsync on POSIX, no flush on Windows).
-// `#write` is `writeFileSync` and a rename (`durableRenameSync` only retries the rename on Windows), so a record acted
-// on can be one a restart after a power loss does not find. The fix is owed.*
+// A write goes beside, is synced, is renamed, and its folder is synced (`#write`; on Windows the file alone), and it
+// throws when the disk does not take it, so nothing is acted on that a restart would not find.
+// *Item 231, fixed 2026-12-16: until then nothing but a journal's later lines was synced, so a power loss could take a
+// record, an approval or a run's head this store had said it kept.*
+// The runs are the person's own work and live in their home (store-homes.ts, whose rules this store keeps): the storage
+// vault, or this folder in a fieldd that runs with no vault. What was approved stays here in the profile with the key:
+// an approval is this computer's, and a restore asks for each again. So a vault can hold runs whose key the profile has
+// lost, and then every ask is refused and nothing is set aside (`#signer`).
 // - `runs/<run>.jsonl` (CP-4a2a; 4A2-Q10 (a)): each run's journal (journal.ts), its head written beside and renamed, each
 //   line after it appended and fsynced before the call it names is handed on (a log line is synced with the next line
 //   that is, or at a park: CP-4a2b, D13). A journal is read whole at each ask; one whose line is not VibeField's is set
@@ -81,10 +89,9 @@ import {
 //   with another MAC there, or a head whose MAC is not the record's, is lost; a record with no journal is a run that
 //   never began (`unbegun`). The limit, stated: a same-uid writer that rolls back BOTH files to an earlier pair reads as
 //   that pair, the approvals' posture.
-//   *Corrected 2026-11-07 (item 231): "a record never names a line the disk lacks" does not hold while the record's
-//   tail is the head. `beginRun` writes the head by `#write`, with no fsync (no fsync on POSIX, no flush on Windows),
-//   and sets it into `#synced` as the last synced line, so a power loss in that window can leave a record naming a
-//   head the disk lacks.*
+//   *Item 231, fixed 2026-12-16: "never names a line the disk lacks" now holds of the head too (it was not synced), and
+//   of a journal read back: a read claimed every line it found as synced, a log line that was not among them. The
+//   begin's own record names a head that is not written yet: a kill between the two is a run that never began.*
 // Item 172 (DESIGN.md §9 "What VibeField keeps, when it cannot read it"): the approvals and proposals are its fifth
 // store, read at each ask. A record the disk did not answer, or a folder it cannot list, is left where it is and refused
 // UNAVAILABLE {service: RECORD_STORES.SERVICE_FLOWS} in fieldd's words, never read as nothing; a record a newer
@@ -97,9 +104,17 @@ const PROPOSALS_DIR = "proposals";
 const RECORD_SUFFIX = ".json";
 const BYTES_SUFFIX = ".flow.js";
 
+/** What a runs' folder may hold beside its runs, neither ever read as one: what a write a kill cut short left beside
+ * its file (`#write` names it; swept as the store opens), and a file set aside (`setAsideFile`), kept for a person to
+ * look at. */
+export const RUN_TEMP = /^fr-[0-9a-z]{6,32}\.jsonl?\.\d+\.tmp$/;
+export const RUN_ASIDE = /^fr-[0-9a-z]{6,32}\.jsonl?\.(?:exposed|unsigned|forged|unreadable)-\d+$/;
+
 export interface FlowRecordsOptions {
-  /** LAYOUT.FLOWS_DIR, absolute */
+  /** LAYOUT.FLOWS_DIR, absolute: the approved bytes, the approvals and the proposals, in the profile with the key */
   readonly dir: string;
+  /** where the runs' journals and their records live */
+  readonly home: FlowRunsHome;
   /** LAYOUT.FLOWS_KEY_FILE, absolute */
   readonly keyPath: string;
   readonly logger?: Logger | undefined;
@@ -162,6 +177,21 @@ export interface FlowProposeInput {
   readonly item?: NeedsItemId | undefined;
 }
 
+/** The store's refusal. Read at each ask, so a later ask may find the disk answering. */
+function refused(): RpcCallError {
+  return recordsUnreadable(RECORD_STORES.SERVICE_FLOWS, UNREADABLE_WORDS.flows, true);
+}
+
+/** Whether the profile holds the runs' key as the signer reads it: private, and 32 bytes of hex. Anything else it would
+ * replace. */
+function keyStands(path: string): boolean {
+  try {
+    return !recordExposed(path) && /^[0-9a-f]{64}$/i.test(readFileSync(path, "utf8").trim());
+  } catch {
+    return false;
+  }
+}
+
 /** A version's name: the SHA-256 of its bytes, lowercase hex. */
 export function flowHashOf(bytes: Uint8Array): FlowHash {
   return createHash("sha256").update(bytes).digest("hex");
@@ -187,16 +217,21 @@ export type FlowRunRead =
   | { readonly kind: "unbegun"; readonly record: FlowRunRecord };
 
 export class FlowRecords {
-  readonly #signer: RecordSigner;
+  /** used through `#signer` alone, which asks for the key first */
+  readonly #keyed: RecordSigner;
+  /** the key stands, or there was no run it could be missing for */
+  #keyAsked = false;
+  /** the key file is synced: no run on the drive is signed by a key a power loss could take */
+  #keySynced = false;
+  /** the home's loss was said already: every ask after it is refused for the same cause */
+  #homeLost = false;
   readonly #logger: Logger;
   readonly #now: () => Date;
   readonly #guard: StoreGuard;
   /** each run's journal's last line, as this store last wrote or read it, and where its whole lines end (bytes) */
   readonly #tails = new Map<string, JournalTail & { readonly bytes: number }>();
-  /** CP-4a2b (D13, D18) — each run's journal's last line the disk was told to keep (fsynced): what its record names.
-   * *Corrected 2026-11-07 (item 231): not for a run's head. `beginRun` sets the head here after `#write` (a write
-   * beside and a rename) with no fsync (no fsync on POSIX, no flush on Windows), so while the head is the line kept
-   * here, no fsync covered it.* */
+  /** CP-4a2b (D13, D18) — each run's journal's last line this store synced: what its record names. A read adds none
+   * (`#syncedOf`). */
   readonly #synced = new Map<string, JournalTail>();
   readonly #sync: (fd: number) => void;
   /** CP-4a2b (J1) — the bound every journal's lines but its `end` are held to, its bytes (`journalMaxBytes`) */
@@ -210,15 +245,15 @@ export class FlowRecords {
     this.#guard = new StoreGuard({
       store: "flows",
       format: FLOW_RECORD_FORMAT,
-      // read at each ask, so a later ask may find the disk answering
-      refusal: () => recordsUnreadable(RECORD_STORES.SERVICE_FLOWS, UNREADABLE_WORDS.flows, true),
+      refusal: refused,
       logger: this.#logger,
     });
-    this.#signer = new RecordSigner({
+    this.#keyed = new RecordSigner({
       keyPath: opts.keyPath,
       logger: this.#logger,
       readFile: opts.readFile,
     });
+    this.#sweep();
   }
 
   /** A new proposal's id: fieldd's, never reused. */
@@ -232,7 +267,7 @@ export class FlowRecords {
     if (bytes.byteLength > FLOW_LIMITS.SCRIPT_MAX_BYTES) refuseTooBig(bytes.byteLength);
     const hash = flowHashOf(bytes);
     if (this.bytes(hash) !== undefined) return hash;
-    this.#write(this.#dir(BYTES_DIR), `${hash}${BYTES_SUFFIX}`, bytes);
+    this.#write(join(this.#dir(BYTES_DIR), `${hash}${BYTES_SUFFIX}`), bytes);
     return hash;
   }
 
@@ -267,7 +302,7 @@ export class FlowRecords {
       by: opts.by ?? "you",
       ...(opts.proposal !== undefined ? { proposal: opts.proposal } : {}),
     });
-    this.#writeSigned(APPROVALS_DIR, slug, record);
+    this.#writeSigned(this.#dir(APPROVALS_DIR), slug, record);
     return record;
   }
 
@@ -281,7 +316,7 @@ export class FlowRecords {
   /** Every standing approval that verifies, by its flow's slug; throws the store's refusal when its folder or an
    * approval cannot be read. */
   approvals(): FlowApprovalRecord[] {
-    return this.#names(APPROVALS_DIR, FlowSlug).flatMap((flow) => {
+    return this.#names(this.#kept(APPROVALS_DIR), FlowSlug).flatMap((flow) => {
       const record = this.approval(flow);
       return record !== undefined ? [record] : [];
     });
@@ -303,7 +338,7 @@ export class FlowRecords {
       ...(input.item !== undefined ? { item: input.item } : {}),
     });
     this.#guard.writable(this.#key(PROPOSALS_DIR, record.id));
-    this.#writeSigned(PROPOSALS_DIR, record.id, record);
+    this.#writeSigned(this.#dir(PROPOSALS_DIR), record.id, record);
     return record;
   }
 
@@ -317,7 +352,7 @@ export class FlowRecords {
   /** Every proposal that verifies, oldest first; throws the store's refusal when its folder or a proposal cannot be
    * read. */
   proposals(): FlowProposalRecord[] {
-    return this.#names(PROPOSALS_DIR, FlowProposalId)
+    return this.#names(this.#kept(PROPOSALS_DIR), FlowProposalId)
       .flatMap((id) => {
         const record = this.proposal(id);
         return record !== undefined ? [record] : [];
@@ -365,18 +400,23 @@ export class FlowRecords {
       }),
     );
     const text = `${JSON.stringify({ ...head, mac })}\n`;
-    this.#write(this.#dir(RUNS_DIR), `${run}${JOURNAL_SUFFIX}`, text);
+    this.#commit(() =>
+      this.#write(join(this.#folder(this.opts.home.runs), `${run}${JOURNAL_SUFFIX}`), text),
+    );
     this.#tails.set(run, { seq: 1, mac, bytes: Buffer.byteLength(text, "utf8") });
     this.#synced.set(run, { seq: 1, mac });
     return head;
   }
 
   /** What `beginRun` checks before it writes anything: the store's refusal while a run's begin under `run` would not
-   * be kept (item 172: its boot read failed, or a newer VibeField holds the id), and a run already kept under it. */
+   * be kept (item 172: its boot read failed, or a newer VibeField holds the id; its home is gone, or its key is), and a
+   * run already kept under it. */
   checkBegin(run: FlowRunId): void {
+    this.#needsKey();
     this.#guard.writable(this.#key(RUNS_DIR, run));
     if (existsSync(this.#journalPath(run)) || existsSync(this.#recordPath(run)))
       throw new Error(`a run is already kept under ${run}`);
+    this.#standing();
   }
 
   /** CP-4a2a — append a line to a run's journal, chained to the one before it, and fsynced before this returns: a
@@ -408,44 +448,47 @@ export class FlowRecords {
     // J1: its bytes, never its characters (a two-byte character counts twice); the bound itself is kept (`>`)
     if (known.kind !== "end" && tail.bytes + bytes > this.#journalMax)
       throw new FlowJournalFull(run, tail.bytes, bytes, this.#journalMax);
-    const path = this.#journalPath(run);
-    const fd = openSync(path, "a", 0o600);
-    try {
-      const size = fstatSync(fd).size;
-      if (size < tail.bytes)
-        throw new Error(`the journal under ${run} is shorter than fieldd left it`);
-      if (size > tail.bytes) {
-        // A Windows append handle lacks FILE_WRITE_DATA. Only a torn tail needs
-        // an update handle; keep atomic append for all journal writes.
-        if (process.platform === "win32") {
-          const repair = openSync(path, "r+");
-          try {
-            // NTFS file IDs can be wider than Number's exact integer range.
-            const original = fstatSync(fd, { bigint: true });
-            const current = fstatSync(repair, { bigint: true });
-            if (
-              current.dev !== original.dev ||
-              current.ino !== original.ino ||
-              current.size !== BigInt(size)
-            )
-              throw new Error(`the journal under ${run} changed during recovery`);
-            ftruncateSync(repair, tail.bytes);
-          } finally {
-            closeSync(repair);
-          }
-        } else ftruncateSync(fd, tail.bytes);
-        this.#logger.warn(
-          "fieldd.flows.journal_piece",
-          "A run's journal held a piece past its last line; dropped before the next",
-          { run, bytes: size - tail.bytes },
-        );
+    this.#commit(() => {
+      const path = this.#journalPath(run);
+      const fd = openSync(path, "a", 0o600);
+      try {
+        const size = fstatSync(fd).size;
+        if (size < tail.bytes)
+          throw new Error(`the journal under ${run} is shorter than fieldd left it`);
+        if (size > tail.bytes) {
+          // A Windows append handle lacks FILE_WRITE_DATA. Only a torn tail needs
+          // an update handle; keep atomic append for all journal writes.
+          if (process.platform === "win32") {
+            const repair = openSync(path, "r+");
+            try {
+              // NTFS file IDs can be wider than Number's exact integer range.
+              const original = fstatSync(fd, { bigint: true });
+              const current = fstatSync(repair, { bigint: true });
+              if (
+                current.dev !== original.dev ||
+                current.ino !== original.ino ||
+                current.size !== BigInt(size)
+              )
+                throw new Error(`the journal under ${run} changed during recovery`);
+              ftruncateSync(repair, tail.bytes);
+            } finally {
+              closeSync(repair);
+            }
+          } else ftruncateSync(fd, tail.bytes);
+          this.#logger.warn(
+            "fieldd.flows.journal_piece",
+            "A run's journal held a piece past its last line; dropped before the next",
+            { run, bytes: size - tail.bytes },
+          );
+        }
+        // whole, or a throw: a disk filling up can take part of a line, and the next line drops that piece
+        writeFileSync(fd, text);
+        // D13: a log line is kept with the next line that is synced, or at a park, never alone
+        if (known.kind !== "log") this.#sync(fd);
+      } finally {
+        closeSync(fd);
       }
-      writeSync(fd, text);
-      // D13: a log line is kept with the next line that is synced, or at a park, never alone
-      if (known.kind !== "log") this.#sync(fd);
-    } finally {
-      closeSync(fd);
-    }
+    });
     this.#tails.set(run, {
       seq: known.seq,
       mac,
@@ -464,10 +507,12 @@ export class FlowRecords {
    * aside with its journal, so it never reads as a run that never began. */
   readRun(run: string): FlowRunRead {
     if (!FlowRunId.safeParse(run).success) return { kind: "absent" };
+    this.#standing();
     const path = this.#journalPath(run);
     const text = this.#signer.readText(path);
     if (typeof text !== "string") {
       if ("absent" in text) {
+        // (a drive that has gone has no record either, and that read asks for the home again)
         const record = this.#readRecord(run);
         return record.kind === "kept"
           ? { kind: "unbegun", record: record.record }
@@ -515,25 +560,19 @@ export class FlowRecords {
       return { kind: "lost", why: "forged", line: cut, head: verdict.head };
     }
     this.#tails.set(run, { ...verdict.tail, bytes: verdict.bytes });
-    this.#synced.set(run, verdict.tail);
     return verdict;
   }
 
   /** CP-4a2b (D18) — keep a run's record at an anchor, written after the journal line it follows: the runs' `fields`,
    * the run's own facts and its head's MAC as its start kept them, and the journal's last SYNCED line as its tail, so it
-   * never names a line the disk may not hold. Durable when it returns; throws when the disk does not take it, and the
-   * store's refusal while the run's record cannot be read or a newer VibeField's holds it.
-   * *Corrected 2026-11-07 (item 231): "durable when it returns" is false on a power loss (no fsync on POSIX, no flush
-   * on Windows). `#write` is `writeFileSync` and a rename (`durableRenameSync` only retries the rename on Windows),
-   * with no fsync of the file or its folder, so a record this returned from can be lost. And "never names a line the
-   * disk may not hold" does not hold while the record's tail is the head: `#synced` holds the head with no fsync (its
-   * correction). The fix is owed.* */
+   * never names a line the disk may not hold. Durable when it returns (item 231, fixed 2026-12-16); throws when the disk
+   * does not take it, and the store's refusal while the run's record cannot be read or a newer VibeField's holds it. */
   writeRunRecord(run: FlowRunId, fields: FlowRunStart): void {
     this.#guard.writable(this.#key(RUNS_DIR, run));
     const read = this.#readRecord(run);
     if (read.kind !== "kept")
       throw new Error(`no run record this VibeField keeps stands under ${run}`);
-    const tail = this.#synced.get(run) ?? this.#syncedOf(run);
+    const tail = this.#syncedOf(run);
     this.#writeRecord(this.#rewritten(read.record, fields, tail));
   }
 
@@ -542,9 +581,7 @@ export class FlowRecords {
    * to name. Written with the runs' `fields` over the run's own facts, its head's MAC and its tail as its begin kept
    * them. Refused while a journal stands under the id (that is `writeRunRecord`'s road), and for a run lost or a newer
    * VibeField's as that road refuses them. Durable when it returns; throws when the disk does not take it. Slice 14's
-   * boot settles a running record that never began by this same write.
-   * *Corrected 2026-11-07 (item 231): "durable when it returns" is false on a power loss (no fsync on POSIX, no flush
-   * on Windows), as `writeRunRecord`'s correction says: `#write` makes neither.* */
+   * boot settles a running record that never began by this same write. */
   endUnbegun(run: FlowRunId, fields: FlowRunStart): void {
     this.#guard.writable(this.#key(RUNS_DIR, run));
     const read = this.readRun(run);
@@ -560,6 +597,7 @@ export class FlowRecords {
    * Throws the store's refusal when it cannot be read; nothing for one set aside or a newer VibeField's. */
   runRecord(run: string): FlowRunRecord | undefined {
     if (!FlowRunId.safeParse(run).success) return undefined;
+    this.#standing();
     const read = this.#readRecord(run);
     return read.kind === "kept" ? read.record : undefined;
   }
@@ -567,37 +605,21 @@ export class FlowRecords {
   /** CP-4a2b (D18) — every run's record that verifies, by its run's id; throws the store's refusal when the folder or a
    * record cannot be read. */
   runRecords(): FlowRunRecord[] {
-    return this.#names(RUN_RECORDS_DIR, FlowRunId).flatMap((run) => {
-      const record = this.runRecord(run);
-      return record !== undefined ? [record] : [];
+    return this.#recorded().flatMap((run) => {
+      const read = this.#readRecord(run);
+      return read.kind === "kept" ? [read.record] : [];
     });
   }
 
   /** CP-4a2b (D13) — a park: the run's journal synced as it stands, its log lines with it. */
   syncRun(run: FlowRunId): void {
-    const tail = this.#tailOf(run);
-    // Windows FlushFileBuffers needs write access. Never create a missing
-    // journal or truncate the lines whose MACs the tail just verified.
-    const fd = openSync(this.#journalPath(run), process.platform === "win32" ? "r+" : "r");
-    try {
-      this.#sync(fd);
-    } finally {
-      closeSync(fd);
-    }
-    this.#synced.set(run, { seq: tail.seq, mac: tail.mac });
+    this.#syncTail(run);
   }
 
   /** CP-4a2a — the runs whose journals are kept and verify, sorted; each one that is not VibeField's is set aside as
    * it is read. A folder the disk cannot list is refused (item 172). */
   runs(): FlowRunId[] {
-    return this.#guard
-      .entries(join(this.opts.dir, RUNS_DIR))
-      .map((entry) => entry.name)
-      .filter((file) => file.endsWith(JOURNAL_SUFFIX))
-      .map((file) => file.slice(0, -JOURNAL_SUFFIX.length))
-      .filter((run) => FlowRunId.safeParse(run).success)
-      .sort()
-      .filter((run) => this.readRun(run).kind === "kept");
+    return this.#journaled().filter((run) => this.readRun(run).kind === "kept");
   }
 
   /** CP-4a2b slice 14 (Q12 (a), §G 5; D543–544) — the journals with no record, by their runs' ids, sorted: a record
@@ -608,14 +630,8 @@ export class FlowRecords {
    * is lost makes every journal an orphan, ended ones too; and a journal read is a read: `restore()` counts each of
    * these in that budget, and one past it waits for `settled()`. */
   unrecorded(): FlowRunId[] {
-    const recorded = new Set(this.#names(RUN_RECORDS_DIR, FlowRunId));
-    return this.#guard
-      .entries(join(this.opts.dir, RUNS_DIR))
-      .map((entry) => entry.name)
-      .filter((file) => file.endsWith(JOURNAL_SUFFIX))
-      .map((file) => file.slice(0, -JOURNAL_SUFFIX.length))
-      .filter((run) => FlowRunId.safeParse(run).success && !recorded.has(run))
-      .sort();
+    const recorded = new Set(this.#recorded());
+    return this.#journaled().filter((run) => !recorded.has(run));
   }
 
   /** CP-4a2b slice 14 (Q33 (b), §K; §G 10) — a run's journal's size, read before its whole read so the boot's walk can
@@ -623,10 +639,12 @@ export class FlowRecords {
    * answer is refused in the store's words. */
   journalBytes(run: string): number | undefined {
     if (!FlowRunId.safeParse(run).success) return undefined;
+    this.#standing();
     const path = this.#journalPath(run);
     try {
       return statSync(path).size;
     } catch (error) {
+      this.#standing();
       const code = (error as NodeJS.ErrnoException).code ?? "unreadable";
       if (code === "ENOENT") return undefined;
       return this.#guard.unavailable(path, code);
@@ -639,11 +657,105 @@ export class FlowRecords {
    * forged, unparseable or mis-signed record aside on this read as on every other (:671, :680, :685 at 852b04096).* */
   recordIsNewer(run: string): boolean {
     if (!FlowRunId.safeParse(run).success) return false;
+    this.#standing();
     return this.#readRecord(run).kind === "newer";
   }
 
+  /** The store's refusal while the drive holds runs whose key the profile does not hold. The signer would make a new
+   * key, every run would read as forged, and each would be set aside. So this is asked before the signer is first used,
+   * an approval's read included, and nothing is moved until the key is back; a restore from a backup signs its runs with
+   * a key it makes (vault/verify-flows.ts). A fieldd with no vault loses its key and its runs together, and keeps the
+   * signer's own rule. */
+  #needsKey(): void {
+    if (this.#keyAsked) return;
+    if (
+      this.opts.home.managed &&
+      !keyStands(this.opts.keyPath) &&
+      (this.#recorded().length > 0 || this.#journaled().length > 0)
+    ) {
+      this.#logger.error(
+        "fieldd.flows.key_missing",
+        "The flow runs' signing key is missing or not private; no run is read, set aside or written until it is back",
+      );
+      throw refused();
+    }
+    this.#keyAsked = true;
+  }
+
+  get #signer(): RecordSigner {
+    this.#needsKey();
+    return this.#keyed;
+  }
+
+  /** The runs' home is the one that was opened, or the store's refusal. A drive that went away reads exactly like an
+   * empty one, so this is asked before a read, again where a read found nothing or something to set aside, and on both
+   * sides of every write. */
+  #standing(): void {
+    try {
+      this.opts.home.check();
+    } catch (error) {
+      if (!this.#homeLost)
+        this.#logger.error(
+          "fieldd.flows.home_lost",
+          "The place the flow runs live is not the one fieldd opened; nothing in it is read, moved or written",
+          undefined,
+          { code: (error as NodeJS.ErrnoException).code ?? "unavailable" },
+        );
+      this.#homeLost = true;
+      throw refused();
+    }
+  }
+
+  /** One write in the runs' home. One that returns is on the drive that was opened; what this store remembers of a run
+   * moves only after it. */
+  #commit(write: () => void): void {
+    this.#standing();
+    try {
+      write();
+    } finally {
+      this.#standing();
+    }
+  }
+
+  /** What a write a kill cut short left beside its file, removed as the store opens. Nothing reads it, so a home that
+   * does not answer now keeps it until the next open. */
+  #sweep(): void {
+    const { home } = this.opts;
+    try {
+      home.check();
+      for (const folder of [home.runs, home.records]) {
+        if (!existsSync(folder)) continue;
+        for (const name of readdirSync(folder))
+          if (RUN_TEMP.test(name)) rmSync(join(folder, name), { force: true });
+      }
+    } catch (error) {
+      this.#logger.warn(
+        "fieldd.flows.sweep",
+        "What an unfinished write left beside the flow runs could not be removed; the next start tries again",
+        { code: (error as NodeJS.ErrnoException).code ?? "unavailable" },
+      );
+    }
+  }
+
   #journalPath(run: string): string {
-    return join(this.opts.dir, RUNS_DIR, `${run}${JOURNAL_SUFFIX}`);
+    return join(this.opts.home.runs, `${run}${JOURNAL_SUFFIX}`);
+  }
+
+  /** The runs whose journals are there, and those whose records are, each sorted. */
+  #journaled(): FlowRunId[] {
+    return this.#names(this.#listed(this.opts.home.runs), FlowRunId, JOURNAL_SUFFIX);
+  }
+
+  #recorded(): FlowRunId[] {
+    return this.#names(this.#listed(this.opts.home.records), FlowRunId);
+  }
+
+  /** A folder of the runs' home, its entries: none only while the home stands. */
+  #listed(folder: string): Dirent[] {
+    this.#standing();
+    const entries = this.#guard.entries(folder);
+    if (entries.length === 0) this.#standing();
+    return entries;
   }
 
   /** Where a run's journal stands, read from its file when this store has not written or read it yet. */
@@ -657,13 +769,28 @@ export class FlowRecords {
     throw new Error(`no journal this VibeField keeps stands under ${run} (${read.kind})`);
   }
 
-  /** Where a run's journal was last synced, read from its file when this store has not written or read it yet. */
+  /** Where a run's journal was last synced. A journal this store has only read is synced now: a fieldd that was killed
+   * after a log line left one the disk may not hold yet. */
   #syncedOf(run: FlowRunId): JournalTail {
-    this.#tailOf(run);
-    const synced = this.#synced.get(run);
-    if (synced === undefined)
-      throw new Error(`no journal this VibeField keeps stands under ${run}`);
-    return synced;
+    return this.#synced.get(run) ?? this.#syncTail(run);
+  }
+
+  /** Sync a run's journal as it stands, its log lines with it: the last of them. */
+  #syncTail(run: FlowRunId): JournalTail {
+    const { seq, mac } = this.#tailOf(run);
+    this.#commit(() => {
+      // Windows FlushFileBuffers needs write access. Never create a missing
+      // journal or truncate the lines whose MACs the tail just verified.
+      const fd = openSync(this.#journalPath(run), process.platform === "win32" ? "r+" : "r");
+      try {
+        this.#sync(fd);
+      } finally {
+        closeSync(fd);
+      }
+    });
+    const tail = { seq, mac };
+    this.#synced.set(run, tail);
+    return tail;
   }
 
   /** CP-4a2b (D18) — where a kept journal breaks its record, as the line a lost read names; undefined when the journal
@@ -679,7 +806,7 @@ export class FlowRecords {
   }
 
   #recordPath(run: string): string {
-    return join(this.opts.dir, RUN_RECORDS_DIR, `${run}${RECORD_SUFFIX}`);
+    return join(this.opts.home.records, `${run}${RECORD_SUFFIX}`);
   }
 
   /** CP-4a2b (D18) — a run's record read back, as the approvals are: one exposed, unparseable, unsigned or forged, or
@@ -693,12 +820,12 @@ export class FlowRecords {
     | { readonly kind: "none" } {
     const path = this.#recordPath(run);
     const read = this.#signer.read(path);
-    if ("why" in read) {
-      this.#setAside(path, read.why);
+    if ("unavailable" in read) return this.#guard.unavailable(path, read.unavailable);
+    if (!("body" in read)) {
+      this.#standing();
+      if ("why" in read) this.#setAside(path, read.why);
       return { kind: "none" };
     }
-    if ("unavailable" in read) return this.#guard.unavailable(path, read.unavailable);
-    if ("absent" in read) return { kind: "none" };
     if (this.#guard.newer(this.#key(RUNS_DIR, run), path, read.body))
       return { kind: "newer", format: Number(read.body["format"]) };
     const parsed = FlowRunRecord.safeParse(read.body);
@@ -732,30 +859,51 @@ export class FlowRecords {
     });
   }
 
-  /** CP-4a2b (D18) — keep a run's record whole and signed under its run's id, durable when this returns.
-   * *Corrected 2026-11-07 (item 231): not on a power loss (no fsync on POSIX, no flush on Windows). `#write` is
-   * `writeFileSync` and a rename, with no fsync of the file or its folder (`durableRenameSync` only retries the rename
-   * on Windows), so what this wrote can be lost. The fix is owed.* */
+  /** CP-4a2b (D18) — keep a run's record whole and signed under its run's id, durable when this returns (item 231,
+   * fixed 2026-12-16). The key that signed it is durable first: a run on the drive whose key a power loss took from the
+   * profile could never be read again. */
   #writeRecord(record: FlowRunRecord): void {
-    this.#writeSigned(RUN_RECORDS_DIR, record.run, record);
+    this.#commit(() => {
+      if (!this.#keySynced) {
+        this.#signer.secret();
+        const fd = openSync(this.opts.keyPath, "r+");
+        try {
+          fsyncSync(fd);
+        } finally {
+          closeSync(fd);
+        }
+        syncParent(this.opts.keyPath);
+        this.#keySynced = true;
+      }
+      this.#writeSigned(this.#folder(this.opts.home.records), record.run, record);
+    });
   }
 
   /** A run set aside: its journal, and its record with it, so it never reads as a run that never began (D18). */
   #lost(run: string, path: string, why: SetAsideWhy): void {
+    this.#standing();
     this.#tails.delete(run);
     this.#synced.delete(run);
     this.#setAside(path, why);
     if (existsSync(this.#recordPath(run))) this.#setAside(this.#recordPath(run), why);
   }
 
-  /** The record names in one of the records' directories, sorted: a file that is no record's name is passed over. A
-   * folder that is not there has none; one the disk cannot list is refused (item 172). */
-  #names(sub: string, name: { safeParse: (value: string) => { success: boolean } }): string[] {
-    return this.#guard
-      .entries(join(this.opts.dir, sub))
+  /** What one of the profile's own folders holds: nothing for a folder that is not there; one the disk cannot list is
+   * refused (item 172). */
+  #kept(sub: string): Dirent[] {
+    return this.#guard.entries(join(this.opts.dir, sub));
+  }
+
+  /** The names `entries` keep, sorted: a file that is no record's name is passed over. */
+  #names(
+    entries: readonly Dirent[],
+    name: { safeParse: (value: string) => { success: boolean } },
+    suffix = RECORD_SUFFIX,
+  ): string[] {
+    return entries
       .map((entry) => entry.name)
-      .filter((file) => file.endsWith(RECORD_SUFFIX))
-      .map((file) => file.slice(0, -RECORD_SUFFIX.length))
+      .filter((file) => file.endsWith(suffix))
+      .map((file) => file.slice(0, -suffix.length))
       .filter((stem) => name.safeParse(stem).success)
       .sort();
   }
@@ -788,19 +936,25 @@ export class FlowRecords {
   }
 
   /** Keep a record whole and signed under its name. */
-  #writeSigned(sub: string, name: string, record: Record<string, unknown>): void {
+  #writeSigned(folder: string, name: string, record: Record<string, unknown>): void {
     const { signature: _previous, ...unsigned } = record as Record<string, unknown> & {
       signature?: unknown;
     };
     const signature = this.#signer.sign(unsigned);
     this.#write(
-      this.#dir(sub),
-      `${name}${RECORD_SUFFIX}`,
+      join(folder, `${name}${RECORD_SUFFIX}`),
       `${JSON.stringify({ ...unsigned, signature })}\n`,
     );
   }
 
-  /** One of the records' directories, made 0700 under a 0700 FLOWS_DIR. */
+  /** One of the runs' home's folders, 0700. */
+  #folder(path: string): string {
+    this.opts.home.mkdir(path);
+    chmodSync(path, 0o700);
+    return path;
+  }
+
+  /** One of the profile's own folders, made 0700 under a 0700 FLOWS_DIR. */
   #dir(sub: string): string {
     ensureRecordDirectory(this.opts.dir);
     chmodSync(this.opts.dir, 0o700);
@@ -810,12 +964,13 @@ export class FlowRecords {
     return dir;
   }
 
-  /** Written beside, then renamed, 0600. */
-  #write(dir: string, file: string, data: Uint8Array | string): void {
-    const path = join(dir, file);
+  /** Written beside, synced, then renamed, 0600, and the folder synced (not on Windows). A kill before the rename leaves
+   * the file that stood; one after it, the new one. */
+  #write(path: string, data: Uint8Array | string): void {
     const temp = `${path}.${process.pid}.tmp`;
-    writeFileSync(temp, data, { mode: 0o600 });
+    writeFileSync(temp, data, { mode: 0o600, flush: true });
     durableRenameSync(temp, path);
+    syncParent(path);
   }
 
   #setAside(path: string, why: SetAsideWhy): undefined {

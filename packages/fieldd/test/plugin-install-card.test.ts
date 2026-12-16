@@ -97,6 +97,7 @@ async function installerFor(reg: Awaited<ReturnType<typeof registry>>, logs: Cap
   const installer = new RegistryInstallService({
     dataDir,
     plugins,
+    removeData: async () => undefined,
     registryUrl: reg.url,
     registryPublicKey: reg.keys.publicKey,
     logger: captureLogger(logs),

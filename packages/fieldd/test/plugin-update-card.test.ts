@@ -138,6 +138,7 @@ async function installerOn(releases: FixturePlugin[]) {
   const installer = new RegistryInstallService({
     dataDir,
     plugins,
+    removeData: async () => undefined,
     registryUrl: reg.url,
     registryPublicKey: reg.keys.publicKey,
   });
@@ -300,6 +301,7 @@ describe("the compare over the registry's own rows (MK-UC)", () => {
     const reader = new RegistryInstallService({
       dataDir,
       plugins,
+      removeData: async () => undefined,
       registryUrl: next.url,
       registryPublicKey: next.keys.publicKey,
       logger: captureLogger(logs),

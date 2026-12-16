@@ -3,7 +3,9 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -22,6 +24,7 @@ import { bootstrap, type FielddDaemon } from "../src/index";
 import { PluginArtifactStore } from "../src/plugin-artifact-store";
 import { semverNewer } from "../src/plugin-install";
 import { MockMgmtServer } from "../src/testing/mock-mgmt";
+import { attachStorage, initializeStorage } from "../src/vault/adapters";
 import { nativeEndpoint } from "./native-harness";
 import { helloAs, until, WsRpc } from "./ws-rpc";
 
@@ -42,16 +45,29 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const KV_DIR = join(HERE, "..", "..", "..", "examples", "plugins", "kv-service");
 const KV_ID = "vibefield.example.kv";
 
-async function setup(options: { withUpdate?: boolean } = {}): Promise<{
+async function setup(options: { withUpdate?: boolean; onDrive?: boolean } = {}): Promise<{
   daemon: FielddDaemon;
   dataDir: string;
   registryDir: string;
   publicKey: string;
+  attached: ReturnType<typeof attachStorage>;
 }> {
-  const dataDir = mkdtempSync(join(tmpdir(), "vf-install-"));
+  const dataDir = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-install-")));
   const registryDir = mkdtempSync(join(tmpdir(), "vf-registry-"));
   cleanup.push(() => rmSync(dataDir, { recursive: true, force: true }));
   cleanup.push(() => rmSync(registryDir, { recursive: true, force: true }));
+  // a storage vault, as bin.ts hands one over: bound before anything is in the profile, let go after the stop
+  let attached: ReturnType<typeof attachStorage>;
+  if (options.onDrive === true) {
+    const drive = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-drive-")));
+    cleanup.push(() => rmSync(drive, { recursive: true, force: true }));
+    await initializeStorage(dataDir, join(drive, "vault"));
+    attached = attachStorage(dataDir);
+    cleanup.push(() => {
+      attached?.vault.confirmWritersStopped();
+      attached?.vault.close();
+    });
+  }
   mkdirSync(join(dataDir, "native", "run"), { recursive: true });
   writeFileSync(join(dataDir, "native", "pairing"), "ab".repeat(32));
   const mock = new MockMgmtServer(nativeEndpoint(dataDir, SOCKETS.MGMT));
@@ -88,9 +104,10 @@ async function setup(options: { withUpdate?: boolean } = {}): Promise<{
     controlPort: 0,
     registryUrl: pathToFileURL(join(registryDir, "index.json")).href,
     registryPublicKey: keys.publicKey,
+    ...(attached !== undefined ? { storage: attached.storage } : {}),
   });
   cleanup.push(() => daemon.stop());
-  return { daemon, dataDir, registryDir, publicKey: keys.publicKey };
+  return { daemon, dataDir, registryDir, publicKey: keys.publicKey, attached };
 }
 
 async function shellRpc(daemon: FielddDaemon): Promise<WsRpc> {
@@ -150,6 +167,48 @@ describe("registry install — §5.3.1 end to end (the dogfood chain)", () => {
     expect(existsSync(join(dataDir, "plugins", KV_ID, "data", "kv.json"))).toBe(true);
     const off = await rpc.callErr(`${kv}.get`, { key: "a" });
     expect(off.data?.kind).toBe("NOT_FOUND");
+  });
+
+  it("on a storage vault: what it saves is on the drive, an uninstall with its data takes it there, and installed again it starts from nothing", {
+    timeout: 60_000,
+  }, async () => {
+    const { daemon, dataDir, attached } = await setup({ onDrive: true });
+    const saved = join(attached?.storage.plugins.of(KV_ID) ?? "", "kv.json");
+    const rpc = await shellRpc(daemon);
+    const kv = "x.vibefield.example.kv";
+    const installed = async () => {
+      await rpc.call("plugins.install", { id: KV_ID });
+      await until(
+        () => daemon.plugins.snapshot().plugins.find((p) => p.id === KV_ID)?.service === "active",
+        15_000,
+      );
+    };
+    // the example answers a set first and saves its map behind it
+    const onDrive = () =>
+      existsSync(saved) ? JSON.parse(readFileSync(saved, "utf8")).entries.entries : undefined;
+    await installed();
+    await rpc.call(`${kv}.set`, { key: "a", value: "1" });
+    await until(() => onDrive()?.a === "1");
+    expect(existsSync(join(dataDir, "plugins", KV_ID, "data"))).toBe(false);
+
+    // the code alone: what it saved waits on the drive
+    await rpc.call("plugins.uninstall", { id: KV_ID });
+    expect(existsSync(saved)).toBe(true);
+    await installed();
+    expect(await rpc.call(`${kv}.get`, { key: "a" })).toEqual({ value: "1" });
+
+    await rpc.call("plugins.uninstall", { id: KV_ID, removeData: true });
+    expect(existsSync(dirname(saved))).toBe(false);
+    await installed();
+    expect(await rpc.call(`${kv}.get`, { key: "a" })).toEqual({ value: null });
+
+    // a save under way when fieldd stops leaves one whole file, and the drive free to let go of (the cleanup does)
+    await rpc.call(`${kv}.set`, { key: "b", value: "2" });
+    await until(() => onDrive()?.b === "2");
+    await rpc.call(`${kv}.set`, { key: "b", value: "3" });
+    await daemon.stop();
+    expect(readdirSync(dirname(saved))).toEqual(["kv.json"]);
+    expect(["2", "3"]).toContain(onDrive()?.b);
   });
 
   it("updates an enabled service through the coordinated private-candidate barrier", {

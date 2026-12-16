@@ -117,6 +117,7 @@ async function installerFor(
   const installer = new RegistryInstallService({
     dataDir,
     plugins,
+    removeData: async () => undefined,
     registryUrl: opts.registryUrl ?? reg.url,
     registryPublicKey: reg.keys.publicKey,
     ...(opts.fetchImpl !== undefined ? { fetchImpl: opts.fetchImpl } : {}),

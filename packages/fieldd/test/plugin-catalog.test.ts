@@ -119,6 +119,7 @@ function make(opts: {
   const installer = new RegistryInstallService({
     dataDir: opts.dataDir,
     plugins: plugins as never,
+    removeData: async () => undefined,
     ...(opts.registryUrl !== undefined
       ? { registryUrl: opts.registryUrl, registryPublicKey: KEYS.publicKey }
       : {}),

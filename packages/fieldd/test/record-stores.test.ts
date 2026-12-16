@@ -501,12 +501,17 @@ const flowsCase: StoreCase = {
   keyPath: (root) => join(root, "fieldd", "flows.key"),
   seed(root, which) {
     const flow = which === 0 ? "release-check" : "nightly-sweep";
-    new FlowRecords({ dir: this.dir(root), keyPath: this.keyPath(root) }).approve(flow, FLOW_BYTES);
+    new FlowRecords({
+      dir: this.dir(root),
+      home: profileHomes(root).flows,
+      keyPath: this.keyPath(root),
+    }).approve(flow, FLOW_BYTES);
     return { file: join(this.dir(root), "approvals", `${flow}.json`), key: flow };
   },
   boot(root, events, readFile) {
     const records = new FlowRecords({
       dir: this.dir(root),
+      home: profileHomes(root).flows,
       keyPath: this.keyPath(root),
       logger: capture(events),
       readFile,
@@ -537,14 +542,21 @@ const journalsCase: StoreCase = {
   keyPath: (root) => join(root, "fieldd", "flows.key"),
   seed(root, which) {
     const run = which === 0 ? "fr-journal0001" : "fr-journal0002";
-    beganRun(new FlowRecords({ dir: this.dir(root), keyPath: this.keyPath(root) }), {
-      run,
-      flow: "release-check",
-      name: "Release check",
-      n: which + 1,
-      hash: "f".repeat(64),
-      starter: { by: "you" },
-    });
+    beganRun(
+      new FlowRecords({
+        dir: this.dir(root),
+        home: profileHomes(root).flows,
+        keyPath: this.keyPath(root),
+      }),
+      {
+        run,
+        flow: "release-check",
+        name: "Release check",
+        n: which + 1,
+        hash: "f".repeat(64),
+        starter: { by: "you" },
+      },
+    );
     const file = join(this.dir(root), "runs", `${run}.jsonl`);
     // the rows read the seeded file themselves: they do so after the store is seen to have written it
     expect(existsSync(file), "the store wrote the run's journal").toBe(true);
@@ -553,6 +565,7 @@ const journalsCase: StoreCase = {
   boot(root, events, readFile) {
     const records = new FlowRecords({
       dir: this.dir(root),
+      home: profileHomes(root).flows,
       keyPath: this.keyPath(root),
       logger: capture(events),
       readFile,
@@ -590,14 +603,21 @@ const runRecordsCase: StoreCase = {
   keyPath: (root) => join(root, "fieldd", "flows.key"),
   seed(root, which) {
     const run = which === 0 ? "fr-record0001" : "fr-record0002";
-    beganRun(new FlowRecords({ dir: this.dir(root), keyPath: this.keyPath(root) }), {
-      run,
-      flow: "release-check",
-      name: "Release check",
-      n: which + 1,
-      hash: "f".repeat(64),
-      starter: { by: "you" },
-    });
+    beganRun(
+      new FlowRecords({
+        dir: this.dir(root),
+        home: profileHomes(root).flows,
+        keyPath: this.keyPath(root),
+      }),
+      {
+        run,
+        flow: "release-check",
+        name: "Release check",
+        n: which + 1,
+        hash: "f".repeat(64),
+        starter: { by: "you" },
+      },
+    );
     const file = join(this.dir(root), RUN_RECORDS_DIR, `${run}.json`);
     // the rows read the seeded file themselves: they do so after the store is seen to have written it
     expect(existsSync(file), "the store wrote the run's record").toBe(true);
@@ -606,6 +626,7 @@ const runRecordsCase: StoreCase = {
   boot(root, events, readFile) {
     const records = new FlowRecords({
       dir: this.dir(root),
+      home: profileHomes(root).flows,
       keyPath: this.keyPath(root),
       logger: capture(events),
       readFile,

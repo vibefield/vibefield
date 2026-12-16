@@ -110,6 +110,7 @@ async function wired(reg: Registry, opts: Wiring = {}) {
   const installer: RegistryInstallService = new RegistryInstallService({
     dataDir,
     plugins,
+    removeData: async () => undefined,
     registryUrl: reg.url,
     registryPublicKey: reg.keys.publicKey,
     indexFloor: (): Promise<number | null> => catalog.heldGeneratedAt(),

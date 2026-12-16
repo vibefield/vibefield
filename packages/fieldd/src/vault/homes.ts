@@ -32,6 +32,11 @@ const owned = (kind: string): kind is OwnedKind => Object.hasOwn(OWNER_FOLDERS, 
 /** The boards' list, a file beside their folders in `data`. */
 export const BOARD_CATALOG = "catalog.json";
 
+/** The folder of what one plugin saved. An archive takes no name that Windows keeps for a device (snapshot.ts), and a
+ * plugin's id may start with one: `aux.mixer` gets `_aux.mixer`, which no id can be. */
+export const pluginFolder = (pluginId: string) =>
+  /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/.test(pluginId) ? `_${pluginId}` : pluginId;
+
 /** The keys that sign what is in a vault stay in the profile. A private restore makes new ones and signs again. */
 export const RESTORED_KEYS = [
   LAYOUT.SPARKS_KEY_FILE,
@@ -112,7 +117,10 @@ export function vaultHomes(vault: Vault): StoreHomes & { checkHomes: () => void 
       runs: join(flows.data, "runs"),
       records: join(flows.data, "run-records"),
     },
-    plugins: { ...home("plugins"), of: (pluginId: string) => join(plugins.data, pluginId) },
+    plugins: {
+      ...home("plugins"),
+      of: (pluginId: string) => join(plugins.data, pluginFolder(pluginId)),
+    },
     /** Each owner's folders, where they were made. A missing one ends the attachment like a missing drive. */
     checkHomes() {
       for (const kind of OWNED_KINDS) {

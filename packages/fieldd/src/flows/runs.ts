@@ -1491,7 +1491,7 @@ export class FlowRuns {
 
   /** fieldd's own stop: every host stopped, each run left as its journal and record say, for the next boot.
    * Slice 13 (Q17 (a)): every Stop waiting on an end is settled here, and answers the run as its record reads: a Stop
-   * in its leave reads `stopping` (durable short of a power loss, item 231), which the boot finishes (D4). N2, stated:
+   * in its leave reads `stopping` (durable, item 231), which the boot finishes (D4). N2, stated:
    * a Stop that waits on ANOTHER ending's leave (N1) answers `running`, since no end is written at #closing; that run
    * replays, and ends as its next life does. And a Stop past close() on a run whose non-Stop end is still in its tail
    * (no `#ends` entry, no LiveRun) writes `stopping` over the record's pre-end state, so the boot then finishes it

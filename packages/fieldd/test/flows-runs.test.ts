@@ -70,6 +70,7 @@ import type { FlowHostTimings } from "../src/flows/supervisor";
 import * as words from "../src/flows/words";
 import { RpcCallError } from "../src/native-link";
 import { RecordSigner, recordsUnreadable, UNREADABLE_WORDS } from "../src/signed-record";
+import { profileHomes } from "../src/store-homes";
 import type { GrantPrincipal } from "../src/terminal-grants";
 import {
   type FlowChangedRaise,
@@ -291,6 +292,7 @@ async function harness(
   const recordsOf = () =>
     new FlowRecords({
       dir: join(root, "fieldd", "flows"),
+      home: profileHomes(root).flows,
       keyPath: join(root, "fieldd", "flows.key"),
       journalMaxBytes: opts.journalMaxBytes,
     });
@@ -944,6 +946,7 @@ const idleNow = (runs: FlowRuns, runtimeRunId: string): void =>
 const storeOf = (h: Harness, at?: Date, journalMaxBytes?: number) =>
   new FlowRecords({
     dir: join(h.root, "fieldd", "flows"),
+    home: profileHomes(h.root).flows,
     keyPath: join(h.root, "fieldd", "flows.key"),
     ...(at !== undefined ? { now: () => at } : {}),
     ...(journalMaxBytes !== undefined ? { journalMaxBytes } : {}),

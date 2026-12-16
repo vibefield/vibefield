@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { JOURNAL_SUFFIX, RUNS_DIR } from "../src/flows/journal";
 import { FlowRecords, RUN_RECORDS_DIR } from "../src/flows/records";
 import { RecordSigner, UNREADABLE_WORDS } from "../src/signed-record";
-import { beganRun, RUN_START } from "./flows-run-records";
+import { beganRun, RUN_START, runsHomeIn } from "./flows-run-records";
 import { expectPrivatePath, exposeFile, privateTempDir } from "./native-fs";
 
 // CP-4a2a (step0-cp4a2.md §12 commit 8; CP4-S15, CP-D9; 4A2-Q10 (a), ruled by VF-PM 2026-11-05 08:51Z) — a run's
@@ -35,7 +35,7 @@ function store(opts: { key?: string; readFile?: (path: string) => string } = {})
     mkdirSync(join(root, "fieldd"), { recursive: true, mode: 0o700 });
     writeFileSync(keyPath, opts.key, { mode: 0o600 });
   }
-  const records = new FlowRecords({ dir, keyPath, readFile: opts.readFile });
+  const records = new FlowRecords({ dir, home: runsHomeIn(dir), keyPath, readFile: opts.readFile });
   const file = join(dir, RUNS_DIR, `${RUN}${JOURNAL_SUFFIX}`);
   return { root, dir, keyPath, records, file };
 }
@@ -227,6 +227,7 @@ describe("CP-4a2a — a run's journal, kept by the flows store (CP4-S15)", () =>
     const tries: string[] = [];
     const records = new FlowRecords({
       dir: s0.dir,
+      home: runsHomeIn(s0.dir),
       keyPath: s0.keyPath,
       readFile: (path) => {
         if (path === s0.file) {
@@ -294,7 +295,7 @@ describe("CP-4a2a — a run's journal, kept by the flows store (CP4-S15)", () =>
     const whole = readFileSync(s.file, "utf8");
     writeFileSync(s.file, `${whole}{"format":1,"seq":4,"ki`, { mode: 0o600 });
     // fieldd started again after the crash: its store reads the journal's tail from the file, then appends
-    const restarted = new FlowRecords({ dir: s.dir, keyPath: s.keyPath });
+    const restarted = new FlowRecords({ dir: s.dir, home: runsHomeIn(s.dir), keyPath: s.keyPath });
     restarted.appendRun(RUN, { kind: "log", text: "after the crash" });
     const read = restarted.readRun(RUN);
     expect(read).toMatchObject({ kind: "kept" });
@@ -316,7 +317,11 @@ describe("CP-4a2a — a run's journal, kept by the flows store (CP4-S15)", () =>
       const [head, call] = linesOf(s.file);
       const line = `{"format":1,"seq":3,"kind":"answer","call":1,"value":${"[".repeat(depth)}1${"]".repeat(depth)},"at":"2026-11-05T12:00:00.000Z","mac":"${"0".repeat(64)}"}`;
       writeFileSync(s.file, `${head}\n${call}\n${line}\n`, { mode: 0o600 });
-      const restarted = new FlowRecords({ dir: s.dir, keyPath: s.keyPath });
+      const restarted = new FlowRecords({
+        dir: s.dir,
+        home: runsHomeIn(s.dir),
+        keyPath: s.keyPath,
+      });
       let read: unknown;
       try {
         read = restarted.readRun(RUN);
@@ -335,7 +340,7 @@ describe("CP-4a2a — a run's journal, kept by the flows store (CP4-S15)", () =>
     writeFileSync(s.file, `${head}\n${call}\n`, { mode: 0o600 });
     // CP-4a2b, a meaning ruled by D18: fieldd started again reads the cut from the record's tail, never as a crash
     // between a call and its answer (until 4a2b, with no anchor, it read kept to the cut and DESIGN.md §9 said so)
-    const restarted = new FlowRecords({ dir: s.dir, keyPath: s.keyPath });
+    const restarted = new FlowRecords({ dir: s.dir, home: runsHomeIn(s.dir), keyPath: s.keyPath });
     expect(restarted.readRun(RUN)).toMatchObject({ kind: "lost", why: "forged" });
     // the restarted store set the run aside, never to be replayed: the store that wrote it finds nothing more
     expect(s.records.readRun(RUN)).toEqual({ kind: "absent" });
@@ -349,7 +354,7 @@ describe("CP-4a2a — a run's journal, kept by the flows store (CP4-S15)", () =>
     // the format raised by hand and the store's MAC left as it was: only the key signs a newer VibeField's head
     lines[0] = JSON.stringify({ ...head, format: FLOW_RECORD_FORMAT + 1 });
     writeFileSync(s.file, `${lines.join("\n")}\n`, { mode: 0o600 });
-    const restarted = new FlowRecords({ dir: s.dir, keyPath: s.keyPath });
+    const restarted = new FlowRecords({ dir: s.dir, home: runsHomeIn(s.dir), keyPath: s.keyPath });
     expect(restarted.readRun(RUN)).toEqual({ kind: "lost", why: "forged", line: 1 });
     expect(asides(s.dir)).toHaveLength(1);
   });

@@ -30,7 +30,7 @@ import {
 } from "../src/flows/records";
 import type { RpcCallError } from "../src/native-link";
 import { RecordSigner, UNREADABLE_WORDS } from "../src/signed-record";
-import { beganRun, RUN_START } from "./flows-run-records";
+import { beganRun, RUN_START, runsHomeIn } from "./flows-run-records";
 import {
   expectPrivatePath,
   exposeFile,
@@ -86,7 +86,14 @@ function harness() {
   /** a store over the harness's folder, each call a NEW one (a restart); J1 (F11): `opts` over the harness's own, a
    * lowered `journalMaxBytes` or a twin's `dir` */
   const records = (opts: Partial<FlowRecordsOptions> = {}) =>
-    new FlowRecords({ dir, keyPath, logger: capture(events), now: () => AT, ...opts });
+    new FlowRecords({
+      dir,
+      home: runsHomeIn(opts.dir ?? dir),
+      keyPath,
+      logger: capture(events),
+      now: () => AT,
+      ...opts,
+    });
   const lib = (over = records()) =>
     new FlowLibrary({ dir: library, records: over, logger: capture(events) });
   const approvalFile = (flow: string) => join(dir, "approvals", `${flow}.json`);
@@ -284,6 +291,7 @@ describe("fieldd's flow records (CP4-Q18 (a))", () => {
     let tick = 0;
     const records = new FlowRecords({
       dir: h.dir,
+      home: runsHomeIn(h.dir),
       keyPath: h.keyPath,
       logger: capture(h.events),
       now: () => new Date(AT.getTime() + 1000 * tick++),
@@ -370,6 +378,7 @@ describe("fieldd's flow records (CP4-Q18 (a))", () => {
     // the disk answers no record file (EMFILE, every try); the key and the bytes read as ever
     const records = new FlowRecords({
       dir: h.dir,
+      home: runsHomeIn(h.dir),
       keyPath: h.keyPath,
       readFile: (path) => {
         if (path.startsWith(join(h.dir, "approvals")) || path.startsWith(join(h.dir, "proposals")))
@@ -602,6 +611,7 @@ describe("CP-4a2b — a run's record, its journal's anchor (D18)", () => {
     const bytes = readFileSync(recordOf(h), "utf8");
     const records = new FlowRecords({
       dir: h.dir,
+      home: runsHomeIn(h.dir),
       keyPath: h.keyPath,
       readFile: (path) => {
         if (path === recordOf(h))
@@ -630,6 +640,7 @@ describe("CP-4a2b — a run's record, its journal's anchor (D18)", () => {
     const synced: number[] = [];
     const records = new FlowRecords({
       dir: h.dir,
+      home: runsHomeIn(h.dir),
       keyPath: h.keyPath,
       sync: (fd) => void synced.push(fd),
     });
@@ -658,6 +669,7 @@ describe("CP-4a2b — a run's record, its journal's anchor (D18)", () => {
     const read: string[] = [];
     const records = new FlowRecords({
       dir: h.dir,
+      home: runsHomeIn(h.dir),
       keyPath: h.keyPath,
       readFile: (path) => {
         read.push(path);

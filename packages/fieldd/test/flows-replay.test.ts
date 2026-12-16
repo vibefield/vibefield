@@ -13,6 +13,7 @@ import {
   type FlowHostRun,
   startFlowHost,
 } from "../src/flows/supervisor";
+import { profileHomes } from "../src/store-homes";
 import { flowsHostLaunch, standInSource } from "./flows-host-bundle";
 import { beganRun } from "./flows-run-records";
 
@@ -282,6 +283,7 @@ describe("CP-4a2a — replay by a call's key and #n (CP-D9)", () => {
     try {
       const records = new FlowRecords({
         dir: join(root, "fieldd", "flows"),
+        home: profileHomes(root).flows,
         keyPath: join(root, "fieldd", "flows.key"),
       });
       beganRun(records, {
@@ -336,6 +338,7 @@ describe("CP-4a2a — the journal stays fieldd's (CP4-S15)", () => {
     roots.push(root);
     const records = new FlowRecords({
       dir: join(root, "fieldd", "flows"),
+      home: profileHomes(root).flows,
       keyPath: join(root, "fieldd", "flows.key"),
     });
     const run = "fr-p9cutmark1";
@@ -403,7 +406,11 @@ describe("CP-4a2a — the journal stays fieldd's (CP4-S15)", () => {
     const root = mkdtempSync(join(tmpdir(), "vf-flows-replay-"));
     roots.push(root);
     const keyPath = join(root, "fieldd", "flows.key");
-    const records = new FlowRecords({ dir: join(root, "fieldd", "flows"), keyPath });
+    const records = new FlowRecords({
+      dir: join(root, "fieldd", "flows"),
+      home: profileHomes(root).flows,
+      keyPath,
+    });
     const run = "fr-j7pipe0001";
     beganRun(records, {
       run,

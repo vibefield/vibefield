@@ -75,6 +75,7 @@ describe("PRC-5b registry installer slots", () => {
     const installer = new RegistryInstallService({
       dataDir,
       plugins,
+      removeData: async () => undefined,
       registryUrl: pathToFileURL(join(registryDir, "index.json")).href,
       registryPublicKey: keys.publicKey,
     });
@@ -123,6 +124,50 @@ describe("PRC-5b registry installer slots", () => {
     expect(restarted.commitEpoch(KV_ID)).toBe(2);
   });
 
+  it("an uninstall with data whose drive refuses leaves the plugin and its settings, and asked again takes them all", async () => {
+    const dataDir = temp("vf-install-slots-data-");
+    const registryDir = temp("vf-install-slots-registry-");
+    const releaseWork = temp("vf-install-slots-releases-");
+    const installedRoot = join(dataDir, "plugins", "installed");
+    mkdirSync(installedRoot, { recursive: true });
+    const only = await release(releaseWork, "0.1.0");
+    const keys = generateRegistryKeypair();
+    buildFixtureRegistry({ dir: registryDir, secretKey: keys.secretKey, plugins: [only] });
+    const plugins = new PluginRegistryService({
+      dataDir,
+      roots: { bundled: [], devLinked: [], installed: [installedRoot] },
+    });
+    cleanup.push(() => plugins.dispose());
+    await plugins.refresh();
+    const removed: string[] = [];
+    let gone = true;
+    const installer = new RegistryInstallService({
+      dataDir,
+      plugins,
+      removeData: async (pluginId) => {
+        if (gone) throw new Error("the drive is gone");
+        removed.push(pluginId);
+      },
+      registryUrl: pathToFileURL(join(registryDir, "index.json")).href,
+      registryPublicKey: keys.publicKey,
+    });
+    await installer.install({ id: KV_ID });
+    const settings = join(dataDir, "plugins", KV_ID, "config.json");
+    mkdirSync(join(dataDir, "plugins", KV_ID), { recursive: true });
+    writeFileSync(settings, "{}");
+
+    await expect(installer.uninstall(KV_ID, true)).rejects.toThrow("the drive is gone");
+    await plugins.refresh();
+    expect(plugins.get(KV_ID)?.version).toBe("0.1.0");
+    expect(existsSync(settings)).toBe(true);
+
+    gone = false;
+    await installer.uninstall(KV_ID, true);
+    expect(removed).toEqual([KV_ID]);
+    expect(plugins.get(KV_ID)).toBeUndefined();
+    expect(existsSync(settings)).toBe(false);
+  });
+
   // Item 322 — the installer's side. The artifact it fetched matched the signed index; the folder already at that
   // artifact's slot does not hold the artifact's files. It is refused as an artifact mismatch, the kind the window
   // already has a sentence for, and the folder is left as it was found.
@@ -146,6 +191,7 @@ describe("PRC-5b registry installer slots", () => {
     const installer = new RegistryInstallService({
       dataDir,
       plugins,
+      removeData: async () => undefined,
       registryUrl: pathToFileURL(join(registryDir, "index.json")).href,
       registryPublicKey: keys.publicKey,
     });
@@ -197,6 +243,7 @@ describe("PRC-5b registry installer slots", () => {
     const installer = new RegistryInstallService({
       dataDir,
       plugins,
+      removeData: async () => undefined,
       registryUrl: pathToFileURL(join(registryDir, "index.json")).href,
       registryPublicKey: keys.publicKey,
     });
@@ -265,6 +312,7 @@ describe("PRC-5b registry installer slots", () => {
     const installer = new RegistryInstallService({
       dataDir,
       plugins,
+      removeData: async () => undefined,
       registryUrl: indexRef,
       registryPublicKey: keys.publicKey,
     });
