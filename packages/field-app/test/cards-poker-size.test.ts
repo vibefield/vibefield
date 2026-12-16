@@ -46,7 +46,7 @@ describe("the poker card (CS-D8 A)", () => {
   });
 
   it("draws the card at the model's size", () => {
-    const css = readFileSync(join(__dirname, "../src/frame/cards/cards.css"), "utf8");
+    const css = readFileSync(join(__dirname, "../src/frame/cards/card.css"), "utf8");
     expect(css).toContain(`width: ${CARD_W}px;`);
     expect(css).toContain(`height: ${CARD_H}px;`);
   });

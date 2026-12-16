@@ -1,45 +1,112 @@
 // @vitest-environment happy-dom
-/**
- * FACE-a (item 405) — one card of the hand, round 5's face (DESIGN.md §5 "The hand's cards are paper", §8 "A card";
- * *Card Stock* round 5, ruled with CS-D5…D12 on 2026-11-09): three things and one line of words on the shipping
- * CardFace — its type's glyph, then its name; the window, what it holds, seen; its faces along its foot — and no index
- * in its corners. The agent's dark card until its window (FACE-b), the × only on a card reached, a drag's waiting
- * faces, the same face at 2.4× when picked up, and the stock's stylesheet and tokens held to the paper's rules.
- */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { projectInk } from "@vibefield/design-kit/project-ink";
+import type { SparkFaceProps } from "@vibefield/design-kit/spark-face";
 import { AGENT_MARK_PROVIDERS } from "@vibefield/puppeteer-view-sdk/toolkit";
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { CardFace, cardLook, faceName } from "../src/frame/cards/CardFace";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CARD_FIXTURES } from "../src/design-system/CardsPreview";
+import { CardFace } from "../src/frame/cards/CardFace";
+import { type CardStock, stockOf } from "../src/frame/cards/card-maker";
 import {
+  type AgentSession,
   type Card,
+  type CardObject,
   type CardStub,
-  cardType,
+  type Face,
   fileCardOf,
   messageCardOf,
   pictureCardOf,
   sessionCardOf,
   termCardOf,
   textCardOf,
+  wordsShowOf,
 } from "../src/frame/cards/cards-model";
 import { cardName, WAITING_WORDS } from "../src/frame/cards/cards-words";
+import { PIPS, pipAt } from "../src/frame/cards/face/mark-row";
+import { MIDDLE } from "../src/frame/cards/face/middle";
 import { TYPE_GLYPH } from "../src/frame/cards/type-glyphs";
+
+/**
+ * A card of the hand (CF, 2026-12-16; DESIGN.md §5 "The stock book", §8 "A card"): its maker's stock, its marks and its
+ * maker's preview, and nothing else on it: no name, no window, no state. What stands in is only what a page has and this
+ * DOM has not: the press's print, the desk's hand, and the faces' stage.
+ */
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const CARDS_CSS = readFileSync(join(process.cwd(), "src/frame/cards/cards.css"), "utf8");
+const stand = vi.hoisted(() => ({
+  print: null as string | null,
+  asked: [] as Array<{ stock: unknown; held: boolean }>,
+  stars: [] as unknown[],
+  reduced: false,
+  hand: null as null | { landed: boolean; heard: Set<() => void> },
+}));
+
+vi.mock("../src/frame/cards/press/card-print", () => ({
+  useCardPrint: (ask: { stock: unknown; held: boolean }) => {
+    stand.asked.push(ask);
+    return stand.print;
+  },
+}));
+
+vi.mock("../src/field/desk/bar/bar-motion", async (load) => ({
+  ...(await load<typeof import("../src/field/desk/bar/bar-motion")>()),
+  useReducedMotion: () => stand.reduced,
+}));
+
+vi.mock("../src/field/desk/desk-assets", () => {
+  const metrics = { ascent: 0.96, descent: 0.3, advance: () => 0.4 };
+  return {
+    deskText: () => ({
+      onVersion(changed: () => void) {
+        stand.hand?.heard.add(changed);
+        return () => stand.hand?.heard.delete(changed);
+      },
+      metrics: () => (stand.hand?.landed === true ? metrics : undefined),
+    }),
+  };
+});
+
+vi.mock("@vibefield/design-kit/spark-face", async (load) => {
+  const kit = await load<typeof import("@vibefield/design-kit/spark-face")>();
+  return {
+    ...kit,
+    SparkFace: (props: SparkFaceProps) => {
+      stand.stars.push(props);
+      return <span className={props.className} data-star="" data-live={String(props.live)} />;
+    },
+    // two palettes by their deep hues, and a seed's own
+    useSparklings: (wanted: boolean) =>
+      wanted
+        ? {
+            agentDNA: (seed: number) => ({ palette: seed % 2 }),
+            PALETTES: [{ deep: ["deep-a", "foot-a"] }, { deep: ["deep-b", "foot-b"] }],
+          }
+        : null,
+  };
+});
+
+const CARD_CSS = readFileSync(join(process.cwd(), "src/frame/cards/card.css"), "utf8");
 const TOKENS = readFileSync(join(process.cwd(), "../design-kit/src/tokens.css"), "utf8");
 
 const mounted: Array<{ root: Root; container: HTMLElement }> = [];
+
+beforeEach(() => {
+  stand.print = null;
+  stand.asked = [];
+  stand.stars = [];
+  stand.reduced = false;
+  stand.hand = null;
+});
 
 afterEach(() => {
   for (const { root, container } of mounted.splice(0)) {
     act(() => root.unmount());
     container.remove();
   }
+  vi.unstubAllGlobals();
 });
 
 function mount(node: ReactElement): HTMLElement {
@@ -51,301 +118,452 @@ function mount(node: ReactElement): HTMLElement {
   return container;
 }
 
-/** A colour property's declaration in the stylesheet: its name and its value. */
-const COLOUR_DECLARATION = /^\s*(color|background|fill|stroke|outline)\s*:\s*([^;]+);/gmu;
-/** A colour printed from a token (the stock's own `--card-*` are its tokens, set from them), or
- * none at all; an rgb() here is the stock's own white or black, which the literal check holds. */
-const PRINTED_FROM_A_TOKEN = /var\(--(?:vf|card)-|\bnone\b|: (?:inherit|transparent)$|rgb\(/u;
+/** A card, drawn. */
+function drawn(card: Card, props: { held?: boolean } = {}): HTMLElement {
+  const el = mount(<CardFace card={card} {...props} />).querySelector<HTMLElement>(".vf-card");
+  if (el === null) throw new Error("no card");
+  return el;
+}
 
-/** A rule's body in the hand's stylesheet. */
+/** Everything a card prints, as one line of words. */
+const printed = (el: HTMLElement): string =>
+  (el.querySelector(".vf-card-face")?.textContent ?? "").replace(/\s+/gu, " ").trim();
+
+/** A rule's body in the card's stylesheet. */
 function rule(selector: string): string {
-  const from = CARDS_CSS.indexOf(`${selector} {`);
-  return from < 0 ? "" : CARDS_CSS.slice(from, CARDS_CSS.indexOf("}", from));
+  const from = CARD_CSS.indexOf(`${selector} {`);
+  return from < 0 ? "" : CARD_CSS.slice(from, CARD_CSS.indexOf("}", from));
 }
 
 const base = (id: string): CardStub => ({ id, origin: { view: "godview", how: "copy" }, at: 0 });
-
 const TEXT = textCardOf("Never drop a paste unsaid. Say its size.", base("text"));
-const FILE = fileCardOf(
-  {
-    name: "routes.ts",
-    path: "packages/fieldd/src/files/routes.ts",
-    folder: "packages/fieldd/src/files/",
-    lines: "/** The files worker's routes. */\nexport const ROUTES = {};",
-  },
-  base("file"),
-);
-const SESSION = { who: "agent", handle: "claude·2", project: "vibe-field" } as const;
-const AGENT = sessionCardOf(SESSION, base("agent"));
-const TERM = termCardOf("$ pnpm test\n ✓ a.test.ts (3)\n      Tests  3 passed (3)\n", base("term"));
-const MSG = messageCardOf({ speaker: "Vela", time: "14:09", words: "Hold the push." }, base("msg"));
-const PICT_STILL = {
-  title: "Snapshot",
-  width: 1440,
-  height: 900,
-  src: "vibefield-still://stills/vibefield-still-0007.png",
-  path: "/tmp/vibefield-still-0007.png",
-} as const;
-const PICT = pictureCardOf(PICT_STILL, base("pict"));
-const LINK: Card = {
-  ...base("link"),
-  title: "VibeField",
-  about: "vibefield.dev",
-  faces: [
-    { id: "link", type: "link", label: "Link", url: "https://vibefield.dev/", title: "VibeField" },
-  ],
-};
-const STILL = { src: "blob:vibefield/still-q3", width: 400, height: 300 } as const;
-const REF: Card = {
-  ...base("ref"),
+const STILL = { src: "blob:vibefield/still", width: 400, height: 300 } as const;
+const LIVE: Face = {
+  id: "live",
+  type: "ref",
+  label: "Live",
+  ref: "vf:obj/7hk2qx4m",
+  kindName: "Mind map",
   title: "Q3 plan",
-  about: "Mind map · 7 topics",
-  faces: [
-    {
-      id: "ref",
-      type: "ref",
-      label: "Live",
-      ref: "vf:obj/7hk2qx4m",
-      kindName: "Mind map",
-      title: "Q3 plan",
-      still: STILL,
-    },
-    { id: "picture", type: "image", label: "Picture", ...STILL },
-  ],
+  still: STILL,
 };
-const PRINTED = [TEXT, FILE, TERM, MSG, PICT, LINK, REF];
+const OUTLINE: Face = {
+  id: "outline",
+  type: "text",
+  label: "Outline",
+  format: "markdown",
+  text: "- Q3 plan",
+  show: wordsShowOf("- Q3 plan"),
+};
+const objectCard = (object: Partial<CardObject>, faces: Card["faces"] = [LIVE]): Card => ({
+  ...base("object"),
+  title: "Q3 plan",
+  about: "Mind map",
+  object: {
+    kind: "vibefield.mind-map",
+    title: "Mind map",
+    stock: "ivory",
+    preview: { as: "still", corner: 0.05 },
+    ...object,
+  },
+  faces,
+});
 
-/** A mounted card's one face. */
-const faceOf = (card: Card): HTMLElement | null =>
-  mount(<CardFace card={card} />).querySelector<HTMLElement>(".vf-card");
-
-describe('round 5\'s face: three things and one line of words (DESIGN.md §8 "A card")', () => {
-  it('wears each type\'s own glyph (§13 "The six types", CS-D10 A)', () => {
-    expect(TYPE_GLYPH).toEqual({
-      text: "type-text",
-      image: "type-image",
-      file: "document",
-      link: "link",
-      session: "session",
-      ref: "type-ref",
+describe('a card says three things (DESIGN.md §8 "A card")', () => {
+  it("is printed on its maker's stock, its paper and its one ink by the stock's name", () => {
+    const makers = CARD_FIXTURES.map((card) => {
+      const el = drawn(card);
+      const { name } = stockOf(card);
+      expect(el.dataset.stock, card.id).toBe(name);
+      if (name !== "night") {
+        expect(el.style.getPropertyValue("--card-stock")).toBe(`var(--vf-stock-${name})`);
+        expect(el.style.getPropertyValue("--card-ink")).toBe(`var(--vf-stock-${name}-ink)`);
+        expect(TOKENS).toMatch(new RegExp(`--vf-stock-${name}: [^;]+;`, "u"));
+        expect(TOKENS).toMatch(new RegExp(`--vf-stock-${name}-ink: [^;]+;`, "u"));
+      }
+      return el.dataset.maker;
     });
+    // the catalog holds one of every maker
+    expect(new Set(makers)).toEqual(
+      new Set(["words", "file", "object", "agent", "terminal", "spark", "picture"]),
+    );
   });
 
-  it("heads every card but the agent's with its type's glyph, then its name — and prints no index in its corners", () => {
-    for (const card of PRINTED) {
-      const face = faceOf(card);
-      expect(face?.dataset.kind).toBe(cardLook(card));
-      expect(face?.dataset.card).toBe(card.id);
-      const type = face?.querySelector(".vf-card-head .vf-card-type");
-      expect(type?.getAttribute("data-glyph")).toBe(TYPE_GLYPH[cardType(card)]);
-      expect(type?.getAttribute("width")).toBe("10.4");
-      expect(face?.querySelector(".vf-card-head .vf-card-name")?.textContent).toBe(faceName(card));
-      // HN-D1's two indexes retire with round 5
-      expect(face?.querySelector(".vf-card-ix")).toBeNull();
-      // the stock and its gloss, around the face
-      expect(face?.querySelector(".vf-card-stock")).not.toBeNull();
-      expect(face?.querySelector(".vf-card-gloss")).not.toBeNull();
+  it("wears its marks along its top, one a face in their order, each where the inspect's lines leave from", () => {
+    const el = drawn(
+      objectCard({}, [LIVE, OUTLINE, { id: "picture", type: "image", label: "Picture", ...STILL }]),
+    );
+    const pips = [...el.querySelectorAll<HTMLElement>(".vf-card-pip")];
+    expect(pips.map((pip) => pip.dataset.pip)).toEqual(["live", "outline", "picture"]);
+    expect(
+      pips.map((pip) => pip.querySelector("[data-glyph]")?.getAttribute("data-glyph")),
+    ).toEqual([TYPE_GLYPH.ref, TYPE_GLYPH.text, TYPE_GLYPH.image]);
+    pips.forEach((pip, index) => {
+      const [left, top, size] = [pip.style.left, pip.style.top, pip.style.width].map(
+        Number.parseFloat,
+      ) as [number, number, number];
+      expect({ x: left + size / 2, y: top + size / 2 }).toEqual(pipAt(index));
+      expect(size).toBe(PIPS.size);
+    });
+    // the first is solid by standing first, with nothing before it on the face
+    expect(pips[0]?.matches(":first-child")).toBe(true);
+  });
+
+  it("marks a session by the live thing it is, never as a session", () => {
+    for (const id of ["fx-agent", "fx-shell", "fx-vela"]) {
+      const card = CARD_FIXTURES.find((one) => one.id === id);
+      if (card === undefined) throw new Error(id);
+      const pips = [...drawn(card).querySelectorAll(".vf-card-pip [data-glyph]")];
+      expect(pips.map((pip) => pip.getAttribute("data-glyph"))).toEqual(["type-ref"]);
     }
   });
 
-  it("names a text card by its first sentence, a terminal copy by its command, and says it on one line", () => {
-    expect(faceName(TEXT)).toBe("Never drop a paste unsaid.");
-    expect(faceName(TERM)).toBe("pnpm test");
-    expect(faceName(MSG)).toBe("Vela: Hold the push.");
-    expect(faceName(FILE)).toBe("routes.ts");
-    expect(faceName(PICT)).toBe("Snapshot");
-    expect(faceName(REF)).toBe("Q3 plan");
-    const long = messageCardOf(
-      { speaker: "Vela", time: "14:09", words: "codex·2 wants to push.\nclaude·2 would hold." },
+  it("prints no name of its own and where it came from nowhere, and is drawn for the eye alone", () => {
+    const snapshot = pictureCardOf({ title: "Snapshot", ...STILL }, base("pict"));
+    expect(printed(drawn(snapshot))).toBe("");
+    expect(printed(drawn(objectCard({})))).toBe("");
+    const message = messageCardOf(
+      { speaker: "Vela", time: "14:09", words: "Hold the push." },
       base("msg"),
     );
-    expect(faceName(long)).toBe("Vela: codex·2 wants to push. claude·2 would hold.");
-    // no measure in this DOM: the name stands whole at its largest size, and the stylesheet holds it
-    const name = faceOf(TEXT)?.querySelector<HTMLElement>(".vf-card-name");
-    expect(name?.style.getPropertyValue("--card-name")).toBe("11.5px");
-  });
-
-  it("marks its faces along its foot as their types' glyphs, in the card's order — the first, what it is, the darker", () => {
-    const foot = faceOf(REF)?.querySelector(".vf-card-faces");
-    const marks = [...(foot?.querySelectorAll("[data-glyph]") ?? [])];
-    const glyphs = marks.map((mark) => mark.getAttribute("data-glyph"));
-    expect(glyphs).toEqual(["type-ref", "type-image"]);
-    expect(marks.map((mark) => mark.getAttribute("width"))).toEqual(["7.4", "7.4"]);
-    expect(rule(".vf-card-faces")).toContain("color: var(--vf-card-face-ink-2);");
-    expect(rule(".vf-card-faces > :first-child")).toContain("color: var(--vf-card-face-ink);");
-    // one face, one mark
-    expect(faceOf(FILE)?.querySelectorAll(".vf-card-faces [data-glyph]")).toHaveLength(1);
-  });
-
-  it("sets the head, the window and the foot on round 5's grid, in the card's own units", () => {
-    const type = rule(".vf-card-type");
-    expect(type).toContain("top: 11.7px;");
-    expect(type).toContain("left: 8.7px;");
-    expect(type).toContain("color: var(--vf-card-type-ink);");
-    const name = rule(".vf-card-name");
-    // its foot is its baseline, 21 down a 168 card
-    expect(name).toContain("bottom: 147px;");
-    expect(name).toContain("left: 21.4px;");
-    expect(name).toContain("max-width: 88.6px;");
-    expect(name).toContain("font-size: var(--card-name, 11.5px);");
-    expect(name).toContain("font-weight: 700;");
-    expect(name).toContain("letter-spacing: -0.22px;");
-    expect(name).toContain("text-box: trim-both cap alphabetic;");
-    expect(name).toContain("white-space: nowrap;");
-    const window = rule(".vf-card-window");
-    for (const set of ["top: 29px;", "left: 10px;", "width: 100px;", "height: 110px;"]) {
-      expect(window).toContain(set);
+    expect(printed(drawn(message))).toBe("Hold the push.");
+    for (const card of CARD_FIXTURES) {
+      const el = drawn(card);
+      expect(el.querySelector(".vf-card-face")?.getAttribute("aria-hidden")).toBe("true");
+      expect([...el.children].every((part) => part.getAttribute("aria-hidden") === "true")).toBe(
+        true,
+      );
     }
-    expect(window).toContain("border-radius: 3.5px;");
-    expect(window).toContain("background: var(--vf-card-plate);");
-    expect(rule(".vf-card-window::after")).toContain(
-      "box-shadow: inset 0 0 0 0.35px var(--vf-card-frame);",
+  });
+});
+
+describe('its stock (DESIGN.md §5 "The stock book", "the press")', () => {
+  it("asks the press for its own stock's print at the size it stands in, and lays it", () => {
+    stand.print = "blob:vibefield/print";
+    const el = drawn(objectCard({ stock: "petrol" }), { held: true });
+    expect(stand.asked.at(-1)).toEqual({ stock: { name: "petrol" }, held: true });
+    const stock = el.querySelector<HTMLElement>(".vf-card-stock");
+    expect(stock?.style.backgroundImage).toContain("blob:vibefield/print");
+    expect(el.hasAttribute("data-printed")).toBe(true);
+    expect(el.hasAttribute("data-held")).toBe(true);
+    expect(rule(".vf-card[data-printed] .vf-card-stock::after")).toContain("display: none;");
+  });
+
+  it("is one stock for as long as the card is, so a print is asked for once", () => {
+    const root = createRoot(document.createElement("div"));
+    act(() => root.render(<CardFace card={TEXT} />));
+    act(() => root.render(<CardFace card={TEXT} reached />));
+    expect(stand.asked).toHaveLength(2);
+    expect(stand.asked[1]?.stock).toBe(stand.asked[0]?.stock as CardStock);
+    act(() => root.unmount());
+  });
+
+  it("is its flat paper until then, a spark's its own palette's two hues", () => {
+    const el = drawn(TEXT);
+    expect(el.hasAttribute("data-printed")).toBe(false);
+    expect(el.querySelector<HTMLElement>(".vf-card-stock")?.style.backgroundImage).toBe("");
+    const spark = (seed: number) =>
+      drawn(sessionCardOf({ who: "spark", spark: "s", name: "Vela", seed }, base(`s${seed}`)));
+    expect(spark(29).style.getPropertyValue("--card-deep")).toBe("deep-b");
+    expect(spark(4).style.getPropertyValue("--card-deep")).toBe("deep-a");
+    expect(spark(4).style.getPropertyValue("--card-deep-foot")).toBe("foot-a");
+    // …and the night's own ground while they are not known, never a hole
+    expect(rule('.vf-card[data-stock="night"]')).toContain(
+      "var(--card-deep, var(--vf-spark-night))",
     );
-    const foot = rule(".vf-card-faces");
-    expect(foot).toContain("top: 148.9px;");
-    expect(foot).toContain("left: 9.075px;");
-    expect(foot).toContain("gap: 2.6px;");
   });
 
-  it("holds what follows a text card's name in its window, or all of its words when that is all it says", () => {
-    const words = faceOf(TEXT)?.querySelector<HTMLElement>('[data-window="text"] .vf-card-words');
-    expect(words?.textContent).toBe("Say its size.");
-    // no measure in this DOM: the middle of its three sizes
-    expect(words?.style.getPropertyValue("--card-words")).toBe("7.4px");
-    expect(words?.style.getPropertyValue("--card-pitch")).toBe("10px");
-    expect(words?.style.getPropertyValue("--card-lines")).toBe("10");
-    const one = textCardOf("Hold the push.", base("one"));
-    expect(faceOf(one)?.querySelector(".vf-card-words")?.textContent).toBe("Hold the push.");
-    expect(faceOf(MSG)?.querySelector(".vf-card-words")?.textContent).toBe("Hold the push.");
-    // a long paste sets only what its window can hold
-    const paste = textCardOf(`Read this. ${"word ".repeat(400)}`, base("paste"));
-    expect(faceOf(paste)?.querySelector(".vf-card-words")?.textContent?.length).toBe(600);
-    // its lines balanced as the page sets them, never a lone word on the last (R-D 20)
-    expect(rule(".vf-card-words")).toContain("text-wrap: pretty;");
-    expect(rule(".vf-card-words")).toContain("-webkit-line-clamp: var(--card-lines, 10);");
+  it("reads its light and its edges from the stock, and writes no colour but light and shade", () => {
+    const css = CARD_CSS.replace(/\/\*[\s\S]*?\*\//gu, "");
+    expect(css).not.toMatch(/#[\da-f]{3,8}\b/iu);
+    expect(css).not.toMatch(/(?<![\w-])(?:white|black)(?![\w-])/u);
+    for (const literal of css.match(/\b(?:rgba?|hsla?|oklch|lab|lch)\([^)]*\)/gu) ?? [])
+      expect(literal).toMatch(/^(?:rgb\((?:0 0 0|255 255 255)\b|oklch\(from var\(--card-stock\))/u);
+    const card = rule(".vf-card");
+    // a dark card's cut edge is its light ink, a light card's its dark one
+    expect(card).toContain("--card-cut: color-mix(in srgb, var(--card-ink) 15%, transparent);");
+    expect(card).toContain("--card-edge: color-mix(in srgb, var(--card-stock) 86%, rgb(0 0 0));");
+    expect(card).toContain(
+      "filter: brightness(max(var(--vf-card-light-floor), var(--vf-card-dim) * var(--vf-cards-lamp, 1)));",
+    );
   });
 
-  it("prints a terminal copy's output in its window, each line from its first mark, its passes in the pass ink", () => {
-    const out = faceOf(TERM)?.querySelector('[data-window="term"] .vf-card-out');
-    const lines = [...(out?.children ?? [])];
-    const said = lines.map((line) => line.textContent);
-    expect(said).toEqual(["✓ a.test.ts (3)", "Tests 3 passed (3)"]);
-    expect(lines[0]?.querySelector("b.vf-card-pass")?.textContent).toBe("✓");
-    expect(lines[1]?.hasAttribute("data-quiet")).toBe(true);
-    expect(lines[1]?.querySelector("b.vf-card-pass")?.textContent).toBe("3 passed");
-    // a copy from no prompt is named by its first line, and its window holds the rest
-    const noPrompt = termCardOf("first line\nsecond line", base("plain"));
-    expect(faceName(noPrompt)).toBe("first line");
-    expect(faceOf(noPrompt)?.querySelector(".vf-card-out")?.textContent).toBe("second line");
-    // a command alone: its window shows it, its prompt quieter than the command
-    const ls = faceOf(termCardOf("$ ls", base("ls")))?.querySelector(".vf-card-out > div");
-    expect(ls?.querySelector(".vf-card-prompt")?.textContent).toBe("$ ");
-    expect(ls?.querySelector("b")?.textContent).toBe("ls");
-    expect(rule(".vf-card-pass")).toContain("color: var(--vf-card-pass);");
-    expect(rule(".vf-card-out")).toContain("font-family: var(--vf-font-mono);");
+  it("stands a live ground in its stock and a lamp over its face, each where it is handed", () => {
+    const [lamp, ground] = [{ current: null }, { current: null }] as Array<{
+      current: HTMLElement | null;
+    }>;
+    const el = mount(<CardFace card={TEXT} held lamp={lamp} ground={ground} />);
+    expect(ground?.current?.closest(".vf-card-stock")).not.toBeNull();
+    const face = el.querySelector(".vf-card-face");
+    expect(
+      face === null || lamp?.current === null || lamp?.current === undefined
+        ? 0
+        : face.compareDocumentPosition(lamp.current) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0);
+    expect(drawn(TEXT).querySelector(".vf-card-lamp, .vf-card-ground")).toBeNull();
+  });
+});
+
+describe("a card of words", () => {
+  const words = (card: Card) => drawn(card).querySelector<HTMLElement>(".vf-card-words");
+
+  it("prints the words as they were copied, and nothing beside them", () => {
+    expect(words(TEXT)?.textContent).toBe("Never drop a paste unsaid. Say its size.");
+    const list = words(textCardOf("Shopping\n- tape\n\nCall Dana.\n", base("list")));
+    expect(list?.textContent).toBe("Shopping\n- tape\n\nCall Dana.");
+    expect(rule(".vf-card-words")).toContain("white-space: pre-line;");
   });
 
-  it("pages a file's first lines in its window with no numbers, the comment quieter; a file that is not words is a blank page", () => {
-    const page = faceOf(FILE)?.querySelector('[data-window="file"] .vf-card-lines');
-    const lines = [...(page?.children ?? [])];
+  it("breaks a path, a URL or an id anywhere, and prose between its words", () => {
+    expect(words(textCardOf("/usr/local/share/a.ts", base("path")))?.dataset.run).toBe("");
+    expect(words(TEXT)?.dataset.run).toBeUndefined();
+    expect(words(textCardOf("四時に会いましょう", base("cjk")))?.dataset.run).toBeUndefined();
+    expect(rule(".vf-card-words[data-run]")).toContain("word-break: break-all;");
+    expect(rule(".vf-card-words")).toContain("overflow-wrap: anywhere;");
+  });
+
+  it("ends its last line in …: nine lines of 13.6 from the marks' foot", () => {
+    const css = rule(".vf-card-words");
+    expect(css).toContain("-webkit-line-clamp: 9;");
+    expect(css).toContain("line-height: 13.6px;");
+    const top = Number.parseFloat(/top: ([\d.]+)px;/u.exec(css)?.[1] ?? "");
+    expect(top).toBeGreaterThanOrEqual(PIPS.foot);
+    expect(top + 9 * 13.6).toBeLessThan(160);
+  });
+
+  it("prints what it was told of words not read yet, and a link by its title", () => {
+    const late: Card = {
+      ...objectCard({}),
+      ...base("late"),
+      faces: [{ ...OUTLINE, text: "", show: { as: "words", title: "A", body: "b", bare: true } }],
+    };
+    const { object: _made, ...plain } = late;
+    expect(words(plain)?.textContent).toBe("A\nb");
+    const link: Card = {
+      ...base("link"),
+      title: "VibeField",
+      about: "",
+      faces: [
+        { id: "link", type: "link", label: "Link", url: "https://a.example/", title: "A page" },
+      ],
+    };
+    expect(words(link)?.textContent).toBe("A page");
+  });
+
+  it("prints a terminal's copy as it stood, in no colour of its own", () => {
+    const el = drawn(termCardOf("$ pnpm test\n ✓ a.test.ts (3)\n", base("term")));
+    expect(el.querySelector(".vf-card-console")?.textContent).toBe("$ pnpm test\n ✓ a.test.ts (3)");
+    expect(el.querySelector(".vf-card-console *")).toBeNull();
+    expect(rule(".vf-card-console")).toContain("white-space: pre;");
+  });
+});
+
+describe("a card of a file", () => {
+  const FILE = fileCardOf(
+    { name: "routes.ts", lines: "/** The routes. */\nexport const ROUTES = {};\n\n" },
+    base("file"),
+  );
+
+  it("prints its name with its extension quieter, over its first lines", () => {
+    const el = drawn(FILE);
+    expect(el.querySelector(".vf-card-file")?.textContent).toBe("routes.ts");
+    expect(el.querySelector(".vf-card-file span")?.textContent).toBe(".ts");
+    const lines = [...el.querySelectorAll<HTMLElement>(".vf-card-lines > div")];
     expect(lines.map((line) => line.textContent)).toEqual([
-      "/** The files worker's routes. */",
+      "/** The routes. */",
       "export const ROUTES = {};",
     ]);
-    expect(lines.map((line) => line.hasAttribute("data-quiet"))).toEqual([true, false]);
-    expect(rule(".vf-card-lines")).toContain(
-      "mask-image: linear-gradient(rgb(0 0 0) calc(100% - 30px), transparent);",
-    );
-    // a PDF: where it lives and what it is are not printed (its kind and size are said in the bar, held)
-    const pdf = fileCardOf({ name: "report.pdf", facts: "PDF · 2.4 MB" }, base("pdf"));
-    const blank = faceOf(pdf);
-    expect(blank?.querySelector('[data-window="file"]')?.textContent).toBe("");
-    expect(blank?.textContent).not.toContain("PDF · 2.4 MB");
-    expect(faceOf(FILE)?.textContent).not.toContain("packages/fieldd/src/files/");
+    expect(lines.map((line) => line.dataset.quiet)).toEqual(["", undefined]);
   });
 
-  it("fills an image's window with the picture, its ground until it loads, never a broken image; a ref shows its still", () => {
-    const window = faceOf(PICT)?.querySelector<HTMLElement>('[data-window="image"]');
-    const img = window?.querySelector("img");
-    expect(img?.getAttribute("src")).toBe(PICT_STILL.src);
-    expect(img?.getAttribute("draggable")).toBe("false");
-    // a still the ring no longer keeps: the picture's ground, never a broken image
+  it("is its name alone when it is not words", () => {
+    const el = drawn(fileCardOf({ name: "report.pdf", facts: "PDF · 2.4 MB" }, base("pdf")));
+    expect(el.querySelector(".vf-card-lines")).toBeNull();
+    expect(printed(el)).toBe("report.pdf");
+  });
+});
+
+describe("a card of a picture", () => {
+  it("fills its outline with the picture, cut round as many marks as it wears", () => {
+    const el = drawn(pictureCardOf({ title: "Snapshot", ...STILL }, base("pict")));
+    const window = el.querySelector<HTMLElement>(".vf-card-picture");
+    expect(window?.querySelector("img")?.getAttribute("src")).toBe(STILL.src);
+    expect(window?.style.clipPath).toMatch(/^path\(/u);
+  });
+
+  it("shows its ground in place of a picture that will not load, never a broken one", () => {
+    const el = drawn(pictureCardOf({ title: "Snapshot", ...STILL }, base("pict")));
     act(() => {
-      img?.dispatchEvent(new Event("error"));
+      el.querySelector("img")?.dispatchEvent(new Event("error"));
     });
-    expect(window?.querySelector("img")).toBeNull();
-    const bare = faceOf(pictureCardOf({ ...PICT_STILL, src: "" }, base("bare")));
-    expect(bare?.querySelector("img")).toBeNull();
-    // its size is said in the bar over it, held, never printed
-    expect(faceOf(PICT)?.textContent).not.toContain("1440 × 900");
-    expect(rule('.vf-card-window:is([data-window="image"], [data-window="ref"])')).toContain(
-      "background: var(--vf-card-photo);",
-    );
-    expect(rule(".vf-card-window img")).toContain("object-fit: cover;");
-    // a ref's window is its still until its own window (FACE-b); a link's is its bare page
-    const still = faceOf(REF)?.querySelector('[data-window="ref"] img');
-    expect(still?.getAttribute("src")).toBe(STILL.src);
-    expect(faceOf(LINK)?.querySelector('[data-window="link"]')?.textContent).toBe("");
+    expect(el.querySelector("img")).toBeNull();
+    expect(el.querySelector(".vf-card-picture")).not.toBeNull();
+    expect(rule(".vf-card-picture")).toContain("background: var(--vf-card-photo);");
+  });
+});
+
+describe("a card of something on the desk", () => {
+  it("lays its still on its stock, cut to its own corner", () => {
+    const el = drawn(objectCard({ preview: { as: "still", corner: 0.05 } }));
+    const still = el.querySelector<HTMLElement>(".vf-card-still");
+    expect(still?.querySelector("img")?.getAttribute("src")).toBe(STILL.src);
+    expect(Number.parseFloat(still?.style.width ?? "")).toBeCloseTo(106, 6);
+    expect(Number.parseFloat(still?.style.borderRadius ?? "")).toBeCloseTo(5.3, 6);
+    // a kind with no live half deals its Picture alone: that is its still
+    const picture: Face = { id: "picture", type: "image", label: "Picture", ...STILL };
+    expect(
+      drawn(objectCard({}, [picture]))
+        .querySelector(".vf-card-still img")
+        ?.getAttribute("src"),
+    ).toBe(STILL.src);
   });
 
-  it("draws the agent's card on the dark stock until its window, its mark the SDK's when it has one, else the agents glyph", () => {
-    const marked = AGENT_MARK_PROVIDERS[0];
-    expect(marked).toBeDefined();
-    const withMark = mount(
-      <CardFace card={sessionCardOf({ ...SESSION, agent: marked ?? "" }, base("agent"))} />,
+  it("writes a note's words in the desk's hand, and is blank until that hand has landed", () => {
+    vi.stubGlobal("FontFace", class {});
+    stand.hand = { landed: false, heard: new Set() };
+    const el = drawn(
+      objectCard({ stock: "note", preview: { as: "hand", words: "big print" } }, [LIVE, OUTLINE]),
     );
-    const mark = withMark.querySelector(".vf-card-mark");
-    expect(mark?.querySelector("svg path")).not.toBeNull();
-    expect(mark?.querySelector("[data-glyph]")).toBeNull();
-    const without = mount(<CardFace card={AGENT} />);
-    const glyph = without.querySelector(".vf-card-mark [data-glyph]");
-    expect(glyph?.getAttribute("data-glyph")).toBe("agents");
-    // its own face: no head, no window, no foot, and no index (FACE-b gives it round 5's)
-    const printed = ".vf-card-head, .vf-card-window, .vf-card-faces, .vf-card-ix";
-    expect(without.querySelector(printed)).toBeNull();
-    // an agent the toolkit has only a letter for takes the glyph, never a letter
-    const lettered = mount(
-      <CardFace
-        card={sessionCardOf({ ...SESSION, agent: "an-agent-with-no-mark" }, base("agent"))}
-      />,
-    );
-    expect(lettered.querySelector(".vf-card-mark [data-glyph]")).not.toBeNull();
-    // its project, and its state at its foot
-    expect(without.querySelector(".vf-card-project")?.textContent).toBe("vibe-field");
-    const working = without.querySelector<HTMLElement>(".vf-card-state");
-    expect(working?.dataset.tone).toBe("working");
-    expect(working?.textContent).toBe("Working");
-    const waiting = mount(<CardFace card={sessionCardOf({ ...SESSION }, base("agent"))} />);
-    expect(waiting.querySelector<HTMLElement>(".vf-card-state")?.dataset.tone).toBe("attention");
-    expect(waiting.querySelector(".vf-card-state")?.textContent).toBe("Waiting for you");
-    const dark = rule('.vf-card[data-kind="agent"]');
-    expect(dark).toContain("--card-stock: var(--vf-card-dark-stock);");
-    expect(dark).toContain("--card-edge: var(--vf-card-dark-edge);");
-    expect(dark).toContain("--card-ink: var(--vf-card-dark-ink);");
-    // the mark a step under the handle's ink: the dark stock's white at 84% (R-D 20)
-    expect(rule(".vf-card-mark")).toContain("color: rgb(255 255 255 / 84%);");
+    expect(el.querySelector(".vf-card-still")).toBeNull();
+    expect(printed(el)).toBe("");
+    stand.hand.landed = true;
+    act(() => {
+      for (const changed of stand.hand?.heard ?? []) changed();
+    });
+    expect(printed(el)).toBe("bigprint");
+    const hand = el.querySelector(".vf-hand-words");
+    expect(hand?.getAttribute("font-family")).toBe("Caveat");
+    expect((hand as SVGElement | null)?.style.color).toBe("var(--card-ink)");
+  });
+});
+
+describe("a card of a live session says what it is, never what it is doing", () => {
+  const AGENT: AgentSession = {
+    who: "agent",
+    handle: "claude·2",
+    title: "Redraw the hand's cards",
+    project: "vibe-field",
+    model: "Opus 5.5",
+    effort: "High",
+  };
+  /** The middle's lines and the baseline each stands on. */
+  const lines = (el: HTMLElement): ReadonlyArray<readonly [string | null, number]> =>
+    [...el.querySelectorAll<HTMLElement>(".vf-card-line")].map((line) => [
+      line.textContent,
+      168 - Number.parseFloat(line.style.bottom),
+    ]);
+
+  it("an agent: its title, its project, its model and effort, under its mark", () => {
+    const el = drawn(sessionCardOf(AGENT, base("agent")));
+    const at = lines(el);
+    expect(at.map(([text]) => text)).toEqual([
+      "Redraw the hand's cards",
+      "vibe-field",
+      "opus 5.5 · high",
+    ]);
+    [MIDDLE.name, MIDDLE.place, MIDDLE.run].forEach((baseline, index) => {
+      expect(at[index]?.[1]).toBeCloseTo(baseline, 6);
+    });
   });
 
-  it("prints the project's dot in its dealt ink before the project's name, high enough to show at rest (R-D 6)", () => {
-    const inked = mount(<CardFace card={sessionCardOf({ ...SESSION }, base("agent"))} />);
-    const project = inked.querySelector(".vf-card-project");
-    expect(project?.textContent).toBe("vibe-field");
-    const dot = project?.firstElementChild as HTMLElement | null | undefined;
-    expect(dot?.tagName).toBe("I");
-    expect(dot?.getAttribute("aria-hidden")).toBe("true");
-    expect(dot?.style.getPropertyValue("--card-project")).toBe(projectInk(3));
-    // no ink dealt, no dot: the name alone
-    const plain = mount(<CardFace card={AGENT} />).querySelector(".vf-card-project");
-    expect(plain?.querySelector("i")).toBeNull();
-    expect(plain?.textContent).toBe("vibe-field");
-    expect(rule(".vf-card-project")).toContain("gap: 0.42em;");
-    const ink = rule(".vf-card-project i");
-    expect(ink).toContain("width: 0.6em;");
-    expect(ink).toContain("height: 0.6em;");
-    expect(ink).toContain("border-radius: 50%;");
-    expect(ink).toContain("background: var(--card-project);");
+  it("an agent: its handle where it has no title, and no gap where it has no project", () => {
+    const el = drawn(
+      sessionCardOf({ who: "agent", handle: "claude·2", model: "opus 5.5" }, base("bare")),
+    );
+    const at = lines(el);
+    expect(at.map(([text]) => text)).toEqual(["claude·2", "opus 5.5"]);
+    expect(at[1]?.[1]).toBeCloseTo(MIDDLE.place, 6);
   });
 
+  it("an agent: its maker's own mark, or the kit's agents where it has none", () => {
+    const [marked] = AGENT_MARK_PROVIDERS;
+    if (marked === undefined) throw new Error("the toolkit has no mark");
+    const mark = (agent: string) =>
+      drawn(sessionCardOf({ ...AGENT, agent }, base("m"))).querySelector(".vf-card-mark");
+    expect(mark(marked)?.querySelector("svg")).not.toBeNull();
+    expect(mark(marked)?.querySelector("[data-glyph]")).toBeNull();
+    const none = mark("no-such-agent")?.querySelector("[data-glyph]");
+    expect(none?.getAttribute("data-glyph")).toBe("agents");
+    expect(none?.getAttribute("width")).toBe(String(MIDDLE.agent));
+  });
+
+  const SHELL = sessionCardOf(
+    { who: "terminal", terminal: "t1", folder: "vibe-field", desktop: "Mac mini", shell: "zsh" },
+    base("shell"),
+  );
+
+  it("a plain terminal: Godview's mark for a shell, its folder, its desktop and its shell", () => {
+    const el = drawn(SHELL);
+    expect(lines(el).map(([text]) => text)).toEqual(["vibe-field", "Mac mini", "zsh"]);
+    const mark = el.querySelector(".vf-card-terminal");
+    // the kit's own glyph in its three parts: a window, its prompt, its cursor
+    expect(mark?.querySelector("rect")?.getAttribute("width")).toBe("18");
+    expect([...(mark?.querySelectorAll("path") ?? [])].map((p) => p.getAttribute("d"))).toEqual([
+      "M7 9.5l3 2.5-3 2.5",
+      "M12 15h4.5",
+    ]);
+    expect(mark?.querySelector(".vf-card-cursor")?.getAttribute("d")).toBe("M12 15h4.5");
+  });
+
+  it("a plain terminal: its cursor is the press's where it is printed, and blinks only when held, and never reduced", () => {
+    expect(rule(".vf-card[data-printed] .vf-card-cursor")).toContain("opacity: 0;");
+    expect(rule(".vf-card[data-printed] .vf-card-cursor")).toContain("stroke: var(--card-stock);");
+    expect(rule(".vf-card[data-held] .vf-card-cursor")).toContain(
+      "animation: vf-card-blink 1060ms steps(1, end) infinite;",
+    );
+    const reduced = CARD_CSS.slice(CARD_CSS.indexOf("@media (prefers-reduced-motion: reduce)"));
+    expect(reduced).toMatch(/\.vf-card\[data-held\] \.vf-card-cursor \{\s*animation: none;/u);
+  });
+
+  const VELA = sessionCardOf(
+    { who: "spark", spark: "s1", name: "Vela", seed: 29, run: "r1" },
+    base("vela"),
+  );
+  const stars = () => stand.stars as SparkFaceProps[];
+
+  it("a spark: its star at rest and free of its disc, a still in the hand, and its name", () => {
+    const el = drawn(VELA);
+    expect(printed(el)).toBe("Vela");
+    expect(stars()).toHaveLength(1);
+    expect(stars()[0]).toMatchObject({ seed: 29, status: "calm", size: 64, framed: false });
+    expect(stars()[0]?.live).not.toBe(true);
+    const star = el.querySelector<HTMLElement>(".vf-card-star");
+    expect(Number.parseFloat(star?.style.top ?? "") + 32).toBe(MIDDLE.star);
+  });
+
+  it("a spark held: its star alive at the held card's size, still at rest, over the hand's still", () => {
+    drawn(VELA, { held: true });
+    const [alive, still] = stars();
+    expect(alive).toMatchObject({ status: "calm", framed: false, live: true });
+    expect(alive?.size).toBeCloseTo(64 * 2.4, 6);
+    expect(still).toMatchObject({ status: "calm", size: 64 });
+    expect(still?.live).not.toBe(true);
+  });
+
+  it("a spark held under reduced motion: a still there too", () => {
+    stand.reduced = true;
+    drawn(VELA, { held: true });
+    expect(stars().map((star) => star.live === true)).toEqual([false, false]);
+  });
+});
+
+describe("a card still on its way in from another app (HN-D2)", () => {
+  const wait: CardStub = { ...base("w"), waiting: true };
+
+  it("wears its mark and says what is coming, and no more", () => {
+    const text = drawn(textCardOf("", wait));
+    expect(text.hasAttribute("data-waiting")).toBe(true);
+    expect(text.querySelectorAll(".vf-card-pip")).toHaveLength(1);
+    expect(printed(text)).toBe("Text from another app");
+    const picture = drawn(pictureCardOf({ title: "", width: 0, height: 0, src: "" }, wait));
+    expect(printed(picture)).toBe("An image");
+    expect(picture.querySelector(".vf-card-picture")).toBeNull();
+    expect(printed(drawn(fileCardOf({ name: "" }, wait)))).toBe("Let go to see it");
+    expect(printed(drawn(fileCardOf({ name: WAITING_WORDS.files(3) }, wait)))).toBe("3 files");
+  });
+});
+
+describe("the chip's words", () => {
   it("names its × by the card's name, one line and cut at 60 code points, never a whole message (R-D 19)", () => {
     const long = messageCardOf(
       {
@@ -361,13 +579,11 @@ describe('round 5\'s face: three things and one line of words (DESIGN.md §8 "A 
     expect(Array.from(name)).toHaveLength(61);
     const x = mount(<CardFace card={long} reached />).querySelector(".vf-card-x");
     expect(x?.getAttribute("aria-label")).toBe(`Remove ${name}`);
-    // a short name is whole; a character past the cut is never split
-    expect(cardName(TEXT)).toBe("Never drop a paste unsaid.");
     const wide = textCardOf("🂡".repeat(70), base("wide"));
     expect(cardName(wide)).toBe(`${"🂡".repeat(60)}…`);
   });
 
-  it("shows its × only on a card reached, red under the pointer, and a press on it never picks the card up", () => {
+  it("shows its × only on a card reached, and a press on it never picks the card up", () => {
     expect(mount(<CardFace card={TEXT} />).querySelector(".vf-card-x")).toBeNull();
     const onRemove = vi.fn();
     const onPress = vi.fn();
@@ -380,133 +596,11 @@ describe('round 5\'s face: three things and one line of words (DESIGN.md §8 "A 
     expect(x?.title).toBe("Remove  ⌫");
     expect(x?.getAttribute("aria-label")).toBe("Remove Never drop a paste unsaid.");
     expect(x?.getAttribute("aria-keyshortcuts")).toBe("Backspace");
-    expect(x?.querySelector("[data-glyph]")?.getAttribute("data-glyph")).toBe("close");
     act(() => {
       x?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true }));
       x?.click();
     });
     expect(onRemove).toHaveBeenCalledTimes(1);
     expect(onPress).not.toHaveBeenCalled();
-    expect(rule(".vf-card-x:hover")).toContain("background: var(--vf-red);");
-    // CS-D7 B: the × is white at rest on the chip's dark stock, so the red needs no ink of its own
-    expect(rule(".vf-card-x")).toContain("color: var(--vf-state-on-solid);");
-    expect(rule(".vf-card-x")).toContain("background: var(--vf-card-dark-stock);");
-  });
-
-  it("says only its kind while a drag from another app is on its way (HN-D2)", () => {
-    const wait: CardStub = { ...base("w"), waiting: true };
-    const text = faceOf(textCardOf("", wait));
-    expect(text?.hasAttribute("data-waiting")).toBe(true);
-    expect(text?.querySelector(".vf-card-name")?.textContent).toBe(WAITING_WORDS.text);
-    expect(text?.querySelector('[data-window="text"]')?.textContent).toBe("");
-    const pict = faceOf(pictureCardOf({ title: "", width: 0, height: 0, src: "" }, wait));
-    expect(pict?.querySelector(".vf-card-name")?.textContent).toBe("An image");
-    expect(pict?.querySelector('[data-window="image"][data-waiting]')).not.toBeNull();
-    expect(pict?.querySelector("img")).toBeNull();
-    // as the page draws it (R-D 20): the card's ink at 6% for a ground, under the window's own hairline
-    expect(rule(".vf-card-window[data-waiting]")).toContain(
-      "background: color-mix(in srgb, var(--card-ink) 6%, transparent);",
-    );
-    const one = faceOf(fileCardOf({ name: "" }, wait));
-    expect(one?.querySelector(".vf-card-name")?.textContent).toBe("A file");
-    expect(one?.querySelector('[data-window="file"] .vf-card-wait')?.textContent).toBe(
-      "Let go to see it",
-    );
-    const three = faceOf(fileCardOf({ name: WAITING_WORDS.files(3) }, wait));
-    expect(three?.querySelector(".vf-card-name")?.textContent).toBe("3 files");
-  });
-
-  it("is the same face at 2.4× when picked up: nothing is set finer (round 5 retires HN-D5's finer setting)", () => {
-    const el = mount(<CardFace card={TEXT} held />);
-    expect(el.querySelector(".vf-card")?.hasAttribute("data-held")).toBe(true);
-    expect(rule(".vf-card[data-held] .vf-card-face")).toBe("");
-    expect(CARDS_CSS).not.toContain("5.6px");
-    // the agent's own face keeps its ems of 9.5 until its window
-    expect(rule(".vf-card-face")).toContain("font-size: 9.5px;");
-  });
-});
-
-describe("the stock's rules (DESIGN.md §5 \"The hand's cards are paper\")", () => {
-  it("holds no hex literal, and prints every colour from a --vf- token — the stock's own light and shade (white and black) aside", () => {
-    const css = CARDS_CSS.replace(/\/\*[\s\S]*?\*\//gu, "");
-    expect(css).not.toMatch(/#[\da-f]{3,8}\b/iu);
-    // the colour words, never the `white-space` property
-    expect(css).not.toMatch(/(?<![\w-])(?:white|black)(?![\w-])/u);
-    for (const literal of css.match(/\b(?:rgba?|hsla?|oklch|lab|lch)\([^)]*\)/gu) ?? []) {
-      expect(literal).toMatch(/^rgb\((?:0 0 0|255 255 255)\b/u);
-    }
-    const colours = [...css.matchAll(COLOUR_DECLARATION)];
-    expect(colours.length).toBeGreaterThan(20);
-    for (const [, property, value] of colours) {
-      expect(`${property}: ${value}`).toMatch(PRINTED_FROM_A_TOKEN);
-    }
-    // the stock's own inks are its tokens, never the chrome's; the index's retired with the index
-    const card = rule(".vf-card");
-    expect(card).toContain("--card-stock: var(--vf-card-stock);");
-    expect(card).toContain("--card-ink: var(--vf-card-stock-ink);");
-    expect(card).toContain("--card-cut: var(--vf-card-cut);");
-    // …times the lamp's light on a card picked up as it turns (§5 "The lamp, live"; 1 everywhere else), and never
-    // under the floor (item 613)
-    expect(card).toContain(
-      "filter: brightness(max(var(--vf-card-light-floor), var(--vf-card-dim) * var(--vf-cards-lamp, 1)));",
-    );
-    expect(card).toContain("var(--vf-card-shade)");
-    expect(CARDS_CSS).not.toMatch(/--card-ix|vf-card-ix|vf-card-index/u);
-    expect(rule(".vf-card-stock::after")).toContain("background-image: var(--vf-card-grain);");
-  });
-
-  it("prints its quiet words at 74% of the stock's ink and its marks at 55%: §2.4's floors by night and turned (item 616)", () => {
-    // words that are read: a terminal's summary line, and what a card on its way in says
-    const words = "color: color-mix(in srgb, var(--card-ink) 74%, transparent);";
-    expect(rule(".vf-card-out [data-quiet]")).toContain(words);
-    expect(rule(".vf-card-wait")).toContain(words);
-    // marks: a prompt's `$` here, and the other faces along the foot by their token (the row below)
-    expect(rule(".vf-card-prompt")).toContain(
-      "color: color-mix(in srgb, var(--card-ink) 55%, transparent);",
-    );
-    // a file's comment keeps its 36% until its own look is decided (item 617)
-    expect(rule(".vf-card-lines [data-quiet]")).toContain(
-      "color: color-mix(in srgb, var(--card-ink) 36%, transparent);",
-    );
-  });
-
-  it("defines one paper for both themes, the press's own, but for the night's reading light", () => {
-    const root = TOKENS.slice(TOKENS.indexOf(":root {"), TOKENS.indexOf("\n}\n"));
-    const dark = TOKENS.slice(TOKENS.indexOf(".dark {"));
-    for (const token of [
-      // the stock IS the press's paper: its hex is written once, in the token the press reads (item 403)
-      "--vf-card-stock: var(--vf-card-press-paper);",
-      "--vf-card-press-paper: #f4efe5;",
-      "--vf-card-edge: #d6d0c3;",
-      "--vf-card-stock-ink: #1c1611;",
-      "--vf-card-stock-ink-2: rgb(28 22 17 / 64%);",
-      "--vf-card-stock-ink-3: rgb(28 22 17 / 42%);",
-      "--vf-card-type-ink: rgb(28 22 17 / 86%);",
-      "--vf-card-face-ink: rgb(28 22 17 / 78%);",
-      "--vf-card-face-ink-2: rgb(28 22 17 / 55%);",
-      "--vf-card-frame: rgb(28 22 17 / 12%);",
-      "--vf-card-plate: #ebe4d7;",
-      "--vf-card-cut: rgb(58 46 22 / 15%);",
-      "--vf-card-pass: #2b8a4f;",
-      "--vf-card-photo: #cfd3cf;",
-      "--vf-card-dark-stock: #1c1c1e;",
-      "--vf-card-dark-edge: #050506;",
-      "--vf-card-dim: 1;",
-      "--vf-card-light-floor: 0.72;",
-      "--vf-card-shade: 1;",
-    ]) {
-      expect(root).toContain(token);
-    }
-    // HN-D1's indexes retire with round 5, and their inks with them
-    expect(TOKENS).not.toMatch(/--vf-card-(?:dark-)?index/u);
-    expect(root).toMatch(/--vf-card-grain: url\("data:image\/svg\+xml,/u);
-    expect(dark).toContain("--vf-card-dim: 0.86;");
-    expect(dark).toContain("--vf-card-shade: 1.7;");
-    // the same paper by night: nothing else of the stock is redefined, nor the floor under its light (item 613)
-    expect(dark).not.toMatch(
-      /--vf-card-(?:stock|edge|cut|pass|photo|grain|dark|type|face|frame|plate|press|light)/u,
-    );
-    // §2.2's dark surface keeps its white ink — Settings → Terminal's miniature reads it
-    expect(root).toContain("--vf-card-ink: #ffffff;");
   });
 });

@@ -1,60 +1,34 @@
 import { FieldGlyph } from "@vibefield/design-kit/glyphs";
-import { AgentIcon } from "@vibefield/puppeteer-view-sdk/react";
-import { agentMark } from "@vibefield/puppeteer-view-sdk/toolkit";
-import {
-  type CSSProperties,
-  type ReactElement,
-  type ReactNode,
-  type RefObject,
-  useState,
-} from "react";
-import { headOf, nameOnFace, wordsOnFace } from "./card-fit";
-import {
-  type Card,
-  cardType,
-  type FileFace,
-  type SessionFace,
-  sessionName,
-  type TextShow,
-} from "./cards-model";
+import { type CSSProperties, type ReactElement, type RefObject, useMemo } from "react";
+import { type CardStock, makerOf, marksOf, stockOf } from "./card-maker";
+import type { Card, SessionFace } from "./cards-model";
 import { cardName, HAND_WORDS, WAITING_WORDS } from "./cards-words";
-import { TYPE_GLYPH } from "./type-glyphs";
+import { AgentCard } from "./face/AgentCard";
+import { FileCard } from "./face/FileCard";
+import { HandWords } from "./face/HandWords";
+import { Marks } from "./face/Marks";
+import { useNightHues } from "./face/night-hues";
+import { ObjectStill } from "./face/ObjectStill";
+import { Picture } from "./face/Picture";
+import { SparkCard } from "./face/SparkCard";
+import { TerminalCard } from "./face/TerminalCard";
+import { Console, Words, wordsOf } from "./face/Words";
+import { useCardPrint } from "./press/card-print";
 import "./card.css";
 
 /**
- * One card of the hand (DESIGN.md §5 "The hand's cards are paper", §8 "A card"; *Card Stock* round 5, ruled with
- * CS-D5…D12 on 2026-11-09; item 405): every card is the same printed stock under one face of three things and one line
- * of words — its type's glyph, then its name; the window, what it holds, seen; its faces, as their types' glyphs along
- * its foot. A card picked up is the same face at 2.4×. The agent's card keeps its own dark face until its window
- * (FACE-b). Controller-free: the fan, the held layer, the carried card and the catalog all draw a card through this,
- * and each sets where it stands, its turn and its lift on its own wrapper (the `--vf-cards-*` properties `cards.css`
- * reads).
+ * One card of the hand (CF, 2026-12-16; DESIGN.md §5 "The stock book", §8 "A card"): three things and nothing else. Its
+ * stock, which says what made it; its marks along the top, each kind it can be dealt as; and its maker's own preview,
+ * which takes the rest. It has no name on it, no window and no frame, and it keeps no state: it says what a thing is,
+ * never what it is doing. A card picked up is the same card at 2.4×. Controller-free: the fan, the held layer, the
+ * carried card and the catalog all draw a card through this, and each sets where it stands, its turn and its lift on its
+ * own wrapper (the `--vf-cards-*` properties `card.css` reads) and says its name to a reader: what is drawn here is for
+ * the eye alone.
  */
-
-/** How a card's first face prints today: the dark stock keys on "agent", the composer's chip names its kind by it. */
-export type CardLook = "text" | "file" | "agent" | "term" | "msg" | "pict";
-
-/** The look a card's first face prints with. PURE. */
-export function cardLook(card: Card): CardLook {
-  const face = card.faces[0];
-  switch (face.type) {
-    case "text":
-      return face.show.as === "words" ? "text" : face.show.as;
-    case "file":
-      return "file";
-    case "session":
-      return "agent";
-    case "image":
-    case "ref":
-      return "pict";
-    case "link":
-      return "text";
-  }
-}
 
 export interface CardFaceProps {
   readonly card: Card;
-  /** Picked up (§8 "Picking one up"): the same face at 2.4×; the press's held print keys on it. */
+  /** Picked up (§8 "Picking one up"): the same face at 2.4×, on its stock's print at that size. */
   readonly held?: boolean;
   /** The reach brought it forward: its chip shows on its top right corner. */
   readonly reached?: boolean;
@@ -66,6 +40,18 @@ export interface CardFaceProps {
   readonly onRemove?: () => void;
 }
 
+/** A card's paper and its one ink, by its stock's name; a night's are its spark's own hues, once they are known. */
+function inksOf(stock: CardStock, hues: readonly [string, string] | null): CSSProperties {
+  if (stock.name !== "night")
+    return {
+      "--card-stock": `var(--vf-stock-${stock.name})`,
+      "--card-ink": `var(--vf-stock-${stock.name}-ink)`,
+    } as CSSProperties;
+  return hues === null
+    ? {}
+    : ({ "--card-deep": hues[0], "--card-deep-foot": hues[1] } as CSSProperties);
+}
+
 export function CardFace({
   card,
   held = false,
@@ -74,20 +60,30 @@ export function CardFace({
   ground,
   onRemove,
 }: CardFaceProps): ReactElement {
-  const first = card.faces[0];
+  const stock = useMemo(() => stockOf(card), [card]);
+  const print = useCardPrint({ stock, held });
+  const hues = useNightHues(stock);
   return (
     <div
       className="vf-card"
-      data-kind={cardLook(card)}
       data-card={card.id}
+      data-maker={makerOf(card)}
+      data-stock={stock.name}
+      style={inksOf(stock, hues)}
+      {...(print === null ? {} : { "data-printed": "" })}
       {...(held ? { "data-held": "" } : {})}
       {...(card.waiting === true ? { "data-waiting": "" } : {})}
     >
-      <i className="vf-card-stock" aria-hidden="true">
+      <i
+        className="vf-card-stock"
+        aria-hidden="true"
+        {...(print === null ? {} : { style: { backgroundImage: `url("${print}")` } })}
+      >
         {ground !== undefined && <i ref={ground} className="vf-card-ground" />}
       </i>
-      <div className="vf-card-face">
-        {first.type === "session" ? <SessionPreview face={first} /> : <PrintedFace card={card} />}
+      <div className="vf-card-face" aria-hidden="true">
+        <Marks marks={marksOf(card)} />
+        {previewOf(card, held)}
       </div>
       <i className="vf-card-gloss" aria-hidden="true" />
       {lamp !== undefined && <i ref={lamp} className="vf-card-lamp" aria-hidden="true" />}
@@ -112,263 +108,71 @@ export function CardFace({
   );
 }
 
-/** A copy that starts at a prompt is named by its command. */
-const PROMPT = /^\$\s+/u;
+/** A note's hand on its card: its wrap the note's own, the 168 a note writes across taken to the card's 102, from the
+ * marks' foot to its last baseline on 160. */
+const HAND_SHEET = { width: 102, height: 134, size: (24 * 102) / 168 } as const;
 
-/** The one line of words the head prints: a terminal copy's command without its prompt; a drag from another app its
- * kind while it is on its way (HN-D2); else the card's own name; always one line. PURE. */
-export function faceName(card: Card): string {
-  const face = card.faces[0];
-  if (card.waiting === true) {
-    if (face.type === "image") return WAITING_WORDS.image;
-    if (face.type === "file") return face.name === "" ? WAITING_WORDS.file : face.name;
-    return WAITING_WORDS.text;
+/** What the card holds, as its maker shows it. */
+function previewOf(card: Card, held: boolean): ReactElement {
+  if (card.waiting === true) return <p className="vf-card-wait">{waitingWords(card)}</p>;
+  const { object } = card;
+  if (object?.preview.as === "hand") {
+    return (
+      <div className="vf-card-hand">
+        <HandWords words={object.preview.words} {...HAND_SHEET} ink="var(--card-ink)" />
+      </div>
+    );
   }
-  const name =
-    face.type === "text" && face.show.as === "term"
-      ? face.show.first.replace(PROMPT, "")
-      : card.title;
-  return name.replace(/\s+/gu, " ").trim();
-}
-
-/** THE ROUND 5 FACE: its type, then its name; the window; its faces along its foot, in the bloom's order, each by its
- * glyph (corrected 2026-11-18: since OB-1b and the card's bloom a card has more than one face). */
-function PrintedFace({ card }: { readonly card: Card }): ReactElement {
-  const type = cardType(card);
-  const name = nameOnFace(faceName(card), type === "file");
-  return (
-    <>
-      <div className="vf-card-head">
-        <FieldGlyph name={TYPE_GLYPH[type]} size={10.4} className="vf-card-type" />
-        <div className="vf-card-name" style={{ "--card-name": `${name.px}px` } as CSSProperties}>
-          {name.text}
-        </div>
-      </div>
-      {windowOf(card)}
-      <div className="vf-card-faces">
-        {card.faces.map((face) => (
-          <FieldGlyph key={face.id} name={TYPE_GLYPH[face.type]} size={7.4} />
-        ))}
-      </div>
-    </>
-  );
-}
-
-/** The window: what the card holds, seen, with nothing said about it. */
-function windowOf(card: Card): ReactElement {
+  const still = stillOf(card);
+  if (still !== null && object?.preview.as === "still")
+    return <ObjectStill still={still} corner={object.preview.corner} />;
   const face = card.faces[0];
-  const waiting = card.waiting === true;
   switch (face.type) {
-    case "text":
-      return waiting ? (
-        <div className="vf-card-window" data-window="text" />
-      ) : (
-        <TextWindow show={face.show} />
-      );
-    case "image":
-      return <PictureWindow kind="image" picture={face} waiting={waiting} />;
-    case "file":
-      return <FileWindow face={face} waiting={waiting} />;
-    case "ref":
-      // its still, as its Picture face is, until its own window: the mat and the live pin (FACE-b)
-      return <PictureWindow kind="ref" picture={face.still} waiting={false} />;
-    case "link":
-      // its page, bare, until FACE-b draws its bar and its page
-      return <div className="vf-card-window" data-window="link" />;
     case "session":
-      return <div className="vf-card-window" data-window="session" />;
+      return sessionOf(face, held);
+    case "image":
+    case "ref":
+      return <Picture src={still?.src ?? ""} pips={card.faces.length} />;
+    case "file":
+      return <FileCard face={face} />;
+    case "link":
+      return <Words words={face.title === "" ? face.url : face.title} />;
+    case "text":
+      return face.show.as === "term" ? (
+        <Console text={wordsOf(face)} />
+      ) : (
+        <Words words={wordsOf(face)} />
+      );
   }
 }
 
-/** The most of its words a text window ever sets: past this its eleven lines are full. */
-const WORDS_SHOWN = 600;
-
-/** TEXT — what follows its name (a mail's body under its subject), or all of it when that is all it says. */
-function TextWindow({ show }: { readonly show: TextShow }): ReactElement {
-  switch (show.as) {
-    case "words":
-      return <WordsWindow words={show.body === "" ? show.title : show.body} />;
-    case "msg":
-      return <WordsWindow words={show.words} />;
-    case "term":
-      return <ConsoleWindow show={show} />;
+/** A live session, as what it is shows it. */
+function sessionOf(session: SessionFace, held: boolean): ReactElement {
+  switch (session.who) {
+    case "agent":
+      return <AgentCard session={session} />;
+    case "terminal":
+      return <TerminalCard session={session} />;
+    case "spark":
+      return <SparkCard session={session} held={held} />;
   }
 }
 
-function WordsWindow({ words }: { readonly words: string }): ReactElement {
-  const shown = headOf(words, WORDS_SHOWN);
-  const fit = wordsOnFace(shown);
-  const set = {
-    "--card-words": `${fit.px}px`,
-    "--card-pitch": `${fit.pitch}px`,
-    "--card-lines": fit.lines,
-  } as CSSProperties;
-  return (
-    <div className="vf-card-window" data-window="text">
-      <p className="vf-card-words" style={set}>
-        {shown}
-      </p>
-    </div>
-  );
-}
-
-/** Each line of `text` with where it starts in it (its key), at most `max`. PURE. */
-function linesOf(
-  text: string,
-  max: number,
-): ReadonlyArray<{ readonly at: number; readonly line: string }> {
-  const out: Array<{ at: number; line: string }> = [];
-  let at = 0;
-  for (const line of text.split("\n")) {
-    if (out.length >= max) break;
-    out.push({ at, line });
-    at += line.length + 1;
+/** The card's picture of what it was made from: its Live face's still, else its Picture's. */
+function stillOf(
+  card: Card,
+): { readonly src: string; readonly width: number; readonly height: number } | null {
+  for (const face of card.faces) {
+    if (face.type === "ref") return face.still;
+    if (face.type === "image") return face;
   }
-  return out;
+  return null;
 }
 
-/** A terminal window's lines: ten at most, the most of them it reads. */
-const CONSOLE_LINES = 10;
-const CONSOLE_SHOWN = 1200;
-/** The test runner's summary line: its count of passes in the pass ink. */
-const PASSED = /^(Tests\s+)(\d+ passed)(.*)$/u;
-
-/** TERMINAL — what it printed, in mono, each line from its first mark: a prompt's command in bold, a pass in the pass
- * ink, the one colour a terminal card prints. A copy that is one line shows that line. */
-function ConsoleWindow({
-  show,
-}: {
-  readonly show: Extract<TextShow, { as: "term" }>;
-}): ReactElement {
-  const rest = show.rest.replace(/\n+$/u, "");
-  const lines = linesOf(headOf(rest !== "" ? rest : show.first, CONSOLE_SHOWN), CONSOLE_LINES);
-  return (
-    <div className="vf-card-window" data-window="term">
-      <div className="vf-card-out">
-        {lines.map(({ at, line }) => (
-          <ConsoleLine key={at} line={line.trimStart()} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function ConsoleLine({ line }: { readonly line: string }): ReactElement {
-  if (PROMPT.test(line)) {
-    return (
-      <div>
-        <span className="vf-card-prompt">$ </span>
-        <b>{line.replace(PROMPT, "")}</b>
-      </div>
-    );
-  }
-  const passed = PASSED.exec(line);
-  if (passed !== null) {
-    return (
-      <div data-quiet="">
-        {"Tests "}
-        <b className="vf-card-pass">{passed[2]}</b>
-        {passed[3]}
-      </div>
-    );
-  }
-  const parts: ReactNode[] = [];
-  let from = 0;
-  for (let mark = line.indexOf("✓"); mark >= 0; mark = line.indexOf("✓", from)) {
-    parts.push(
-      line.slice(from, mark),
-      <b key={mark} className="vf-card-pass">
-        ✓
-      </b>,
-    );
-    from = mark + 1;
-  }
-  parts.push(line.slice(from));
-  return <div>{parts}</div>;
-}
-
-/** A file window's first lines, as a page: what fills 110. */
-const FILE_LINES = 20;
-const FILE_SHOWN = 4000;
-/** A comment's line, quieter than the code. */
-const QUIET = /^\s*(\/\*\*|\*|\*\/|\/\/)/u;
-
-/** FILE — its first lines as a page, no line numbers, the comment quieter than the code, fading out; a file that is
- * not words is a blank page (what it is and how big is said in the bar over it, held). Waiting, it says letting go
- * shows it. */
-function FileWindow({
-  face,
-  waiting,
-}: {
-  readonly face: FileFace;
-  readonly waiting: boolean;
-}): ReactElement {
-  if (waiting) {
-    return (
-      <div className="vf-card-window" data-window="file">
-        <p className="vf-card-wait">{WAITING_WORDS.letGo}</p>
-      </div>
-    );
-  }
-  const lines =
-    face.lines === undefined || face.lines === ""
-      ? []
-      : linesOf(headOf(face.lines, FILE_SHOWN), FILE_LINES);
-  return (
-    <div className="vf-card-window" data-window="file">
-      {lines.length > 0 && (
-        <div className="vf-card-lines">
-          {lines.map(({ at, line }) => (
-            <div key={at} {...(QUIET.test(line) ? { "data-quiet": "" } : {})}>
-              {line}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** IMAGE (and a ref, until its own window) — the picture itself, filling the window about its middle; its ground
- * until it loads, and in place of a still main no longer keeps, never a broken image. Waiting, the ground alone. */
-function PictureWindow({
-  kind,
-  picture,
-  waiting,
-}: {
-  readonly kind: "image" | "ref";
-  readonly picture: { readonly src: string };
-  readonly waiting: boolean;
-}): ReactElement {
-  const [broken, setBroken] = useState<string | null>(null);
-  const shown = !waiting && picture.src !== "" && broken !== picture.src;
-  const ground = waiting ? { "data-waiting": "" } : {};
-  return (
-    <div className="vf-card-window" data-window={kind} {...ground}>
-      {shown && (
-        <img src={picture.src} alt="" draggable={false} onError={() => setBroken(picture.src)} />
-      )}
-    </div>
-  );
-}
-
-/** The agent's mark: the SDK's own when it has one for this agent (branding, never behaviour — AR-L1), else the
- * kit's `agents` glyph. */
-function CardMark({ agent }: { readonly agent: string | undefined }): ReactElement {
-  if (agent !== undefined && agentMark(agent).kind === "path") {
-    return <AgentIcon providerId={agent} />;
-  }
-  return <FieldGlyph name="agents" size={38} />;
-}
-
-/** A live session: its mark where its maker's stands, and its name. */
-function SessionPreview({ face }: { readonly face: SessionFace }): ReactElement {
-  return (
-    <div className="vf-card-body">
-      <div className="vf-card-mark">
-        <CardMark agent={face.who === "agent" ? face.agent : undefined} />
-      </div>
-      <div className="vf-card-handle">{sessionName(face)}</div>
-    </div>
-  );
+/** What a card says while it is still on its way in from another app (HN-D2): what is coming, where the system says it. */
+function waitingWords(card: Card): string {
+  const face = card.faces[0];
+  if (face.type === "image") return WAITING_WORDS.image;
+  if (face.type === "file") return face.name === "" ? WAITING_WORDS.letGo : face.name;
+  return WAITING_WORDS.text;
 }

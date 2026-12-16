@@ -1,26 +1,33 @@
+// @vitest-environment node
+
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import vm from "node:vm";
+import { CARD_STOCKS } from "@vibefield/contracts";
+import type { Sparklings } from "@vibefield/design-kit/spark-face";
 import { describe, expect, it } from "vitest";
 import { lampOn, normalOf, TURN } from "../src/frame/cards/lamp/turn";
 import { PRESS } from "../src/frame/cards/press/press-numbers";
 
-// THE FLOOR UNDER A CARD'S LIGHT (DESIGN.md §5 "The lamp, live", "How brightly"; §2.4; item 613, 2026-11-20). A
-// card's light is the night's dim times the lamp's light on it, and CSS's `brightness()` multiplies the sRGB channels
-// of the ground and of the ink alike. Turned from the lamp that product alone takes the face's words under 4.5:1 (by
-// night a terminal's output falls to 2.96:1), so the stylesheet never takes it under `--vf-card-light-floor`. These
-// rows are the witness, by arithmetic over the tokens and the stylesheet's own inks, since no still can stand a card
-// at every turn. What they do not hold: the light the lamp ADDS over the ink turned toward it (the varnish's sheen),
-// which is measured on a plate of its own.
+// THE FLOORS ON EVERY STOCK (DESIGN.md §5 "The stock book", "The floors"; "The lamp, live", "How brightly"; §2.4; items
+// 613 and 616; CF, 2026-12-16). Everything on a card is set in its stock's one ink at a strength of its own, and a card's
+// light is the night's dim times the lamp's light on it, which CSS's `brightness()` multiplies into the ground and the
+// ink alike. Turned from the lamp that product alone takes the words under 4.5:1, so the stylesheet never takes it under
+// `--vf-card-light-floor`. These rows are the witness, by arithmetic over the tokens and the stylesheet's own strengths,
+// since no still can stand a card at every turn. What they do not hold: the light the lamp ADDS over the ink turned
+// toward it (the varnish's sheen, the film's), which is measured on a plate of its own; and the press's print, which
+// stands a hair from its flat paper.
 
-const CARDS_CSS = readFileSync(join(process.cwd(), "src/frame/cards/cards.css"), "utf8");
+const CARD_CSS = readFileSync(join(process.cwd(), "src/frame/cards/card.css"), "utf8");
 const TOKENS = readFileSync(join(process.cwd(), "../design-kit/src/tokens.css"), "utf8");
 
 type Rgb = readonly [number, number, number];
 
-/** A rule's body in the hand's stylesheet. */
+/** A rule's body in the card's stylesheet. */
 function rule(selector: string): string {
-  const from = CARDS_CSS.indexOf(`${selector} {`);
-  return from < 0 ? "" : CARDS_CSS.slice(from, CARDS_CSS.indexOf("}", from));
+  const from = CARD_CSS.indexOf(`${selector} {`);
+  if (from < 0) throw new Error(`no rule ${selector}`);
+  return CARD_CSS.slice(from, CARD_CSS.indexOf("}", from));
 }
 
 /** A token's value in one theme's block of tokens.css, as written, or "" where the block does not name it. */
@@ -37,30 +44,31 @@ const over = (top: Rgb, alpha: number, below: Rgb): Rgb => [
   top[2] * alpha + below[2] * (1 - alpha),
 ];
 
-/** A colour as tokens.css spells one, `#rrggbb` or `rgb(r g b / a%)`, laid over what stands under it. */
-function colour(value: string, under: Rgb): Rgb {
-  const hex = /^#([\da-f]{6})$/iu.exec(value)?.[1];
-  if (hex !== undefined) {
-    const at = (from: number): number => Number.parseInt(hex.slice(from, from + 2), 16);
-    return [at(0), at(2), at(4)];
-  }
-  const fn = /^rgb\(\s*(\d+)\s+(\d+)\s+(\d+)\s*(?:\/\s*([\d.]+)%)?\s*\)$/u.exec(value);
-  const channel = (at: 1 | 2 | 3): number => Number(fn?.[at] ?? Number.NaN);
-  const alpha = fn?.[4] === undefined ? 1 : Number(fn[4]) / 100;
-  return over([channel(1), channel(2), channel(3)], alpha, under);
+/** A token's colour, through the tokens it names. */
+function colour(name: string): Rgb {
+  const value = token(":root", name);
+  const named = /^var\((--[\w-]+)\)$/u.exec(value)?.[1];
+  if (named !== undefined) return colour(named);
+  return hex(value);
 }
 
-/** The ink a rule of the stylesheet wears, laid over its ground: the rule's own `color`, resolved to the tokens. */
-function inkOf(selector: string, ground: Rgb, stock: "paper" | "dark" = "paper"): Rgb {
-  const worn = /(?:^|[\s;{])color:\s*([^;]+);/u.exec(rule(selector))?.[1]?.trim() ?? "";
-  const ink = stock === "dark" ? "--vf-card-dark-ink" : "--vf-card-stock-ink";
+function hex(value: string): Rgb {
+  const digits = /^#([\da-f]{6})$/iu.exec(value)?.[1];
+  if (digits === undefined) throw new Error(`not a colour this reads: ${value}`);
+  const at = (from: number): number => Number.parseInt(digits.slice(from, from + 2), 16);
+  return [at(0), at(2), at(4)];
+}
+
+/** The strength a rule sets the stock's ink at: its own, or the card's quiet one. */
+function strengthOf(selector: string, property = "color"): number {
+  const worn =
+    new RegExp(`(?:^|[\\s;{])${property}:\\s*([^;]+);`, "u").exec(rule(selector))?.[1]?.trim() ??
+    "";
+  if (worn === "var(--card-ink)") return 1;
+  if (worn === "var(--card-quiet)") return strengthOf(".vf-card", "--card-quiet");
   const mixed = /^color-mix\(in srgb, var\(--card-ink\) (\d+)%, transparent\)$/u.exec(worn)?.[1];
-  if (mixed !== undefined) {
-    return over(colour(token(":root", ink), ground), Number(mixed) / 100, ground);
-  }
-  if (worn === "var(--card-ink)") return colour(token(":root", ink), ground);
-  if (worn === "var(--card-ink-2)") return colour(token(":root", `${ink}-2`), ground);
-  return colour(token(":root", /^var\((--vf-[\w-]+)\)$/u.exec(worn)?.[1] ?? "-"), ground);
+  if (mixed === undefined) throw new Error(`${selector} sets no strength of the ink: ${worn}`);
+  return Number(mixed) / 100;
 }
 
 /** WCAG 2's relative luminance of an sRGB colour whose channels a `brightness(m)` has multiplied. */
@@ -78,39 +86,43 @@ function contrast(ground: Rgb, ink: Rgb, m: number): number {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
+interface Stock {
+  readonly name: string;
+  readonly paper: Rgb;
+  readonly ink: Rgb;
+}
+const stockNamed = (name: string): Stock => ({
+  name,
+  paper: colour(`--vf-stock-${name}`),
+  ink: colour(`--vf-stock-${name}-ink`),
+});
+/** Every stock with a paper of its own: the book's, and the film's two. */
+const STOCKS: readonly Stock[] = [...CARD_STOCKS, "holo", "black"].map(stockNamed);
+const stock = (name: string): Stock => {
+  const found = STOCKS.find((one) => one.name === name);
+  if (found === undefined) throw new Error(`no stock ${name}`);
+  return found;
+};
+
+/** A spark's flat sky for each of the twelve palettes a seed deals, at its top and where its name stands. */
 const BLACK: Rgb = [0, 0, 0];
-const PAPER = colour(token(":root", "--vf-card-press-paper"), BLACK);
-const PLATE = colour(token(":root", "--vf-card-plate"), PAPER);
-/** The stock's foot, where the faces stand: the flat stock is darker there, by `--card-foot` at the most. */
-const FOOT = over(BLACK, Number(/--card-foot:\s*([\d.]+);/u.exec(rule(".vf-card"))?.[1]), PAPER);
-const DARK = colour(token(":root", "--vf-card-dark-stock"), BLACK);
-
-/** The words the floor is for: every ink of a card's face that keeps 4.5:1 held flat (DESIGN.md §5 names them). */
-const HELD: ReadonlyArray<{ readonly what: string; readonly ink: Rgb; readonly ground: Rgb }> = [
-  { what: "the name", ink: inkOf(".vf-card-name", PAPER), ground: PAPER },
-  { what: "the type's glyph", ink: inkOf(".vf-card-type", PAPER), ground: PAPER },
-  { what: "the first face", ink: inkOf(".vf-card-faces > :first-child", FOOT), ground: FOOT },
-  { what: "a text card's words", ink: inkOf(".vf-card-words", PLATE), ground: PLATE },
-  { what: "a file's lines", ink: inkOf(".vf-card-lines", PLATE), ground: PLATE },
-  { what: "a terminal's output", ink: inkOf(".vf-card-out", PLATE), ground: PLATE },
-  { what: "a terminal's bold", ink: inkOf(".vf-card-out b", PLATE), ground: PLATE },
-  { what: "the dark card's name", ink: inkOf(".vf-card-name", DARK, "dark"), ground: DARK },
-  { what: "the dark card's state", ink: inkOf(".vf-card-state", DARK, "dark"), ground: DARK },
-  // a terminal's summary line is words too, and reads as its output does (item 616)
-  {
-    what: "a terminal's summary line",
-    ink: inkOf(".vf-card-out [data-quiet]", PLATE),
-    ground: PLATE,
-  },
-];
-
-/** The stock's marks, which §2.4 holds to 3:1: a prompt's `$`, and the other faces along the foot (item 616). */
-const MARKS: ReadonlyArray<{ readonly what: string; readonly ink: Rgb; readonly ground: Rgb }> = [
-  { what: "a prompt's $", ink: inkOf(".vf-card-prompt", PLATE), ground: PLATE },
-  { what: "the other faces", ink: inkOf(".vf-card-faces", FOOT), ground: FOOT },
-];
-const OUTPUT = HELD[5] ?? { what: "", ink: BLACK, ground: BLACK };
-const STATE = HELD[8] ?? { what: "", ink: BLACK, ground: BLACK };
+const NIGHTS: ReadonlyArray<{ readonly name: string; readonly top: Rgb; readonly name115: Rgb }> =
+  (() => {
+    const kit = join(process.cwd(), "../design-kit/src/spark-face/vendor/sparks.js");
+    const context = vm.createContext({ window: {} as { Sparklings?: Sparklings } });
+    vm.runInContext(readFileSync(kit, "utf8"), context);
+    const { Sparklings: engine } = context.window as { Sparklings?: Sparklings };
+    if (engine === undefined) throw new Error("sparks.js set no window.Sparklings");
+    const ground = colour("--vf-spark-night");
+    return engine.PALETTES.slice(0, 12).map(({ name, deep }) => {
+      const [first, second] = [hex(deep[0] ?? ""), hex(deep[1] ?? "")];
+      const top = over(first, 0.38, ground);
+      const foot = over(over(first, 0.6, second), 0.82, BLACK);
+      // the gradient's own stops: 45% of the top at 58%, then down to the foot; the name's baseline is 115 of 168
+      const at = (115 / 168 - 0.58) / 0.42;
+      return { name, top, name115: over(foot, at, over(top, 0.45, foot)) };
+    });
+  })();
 
 const DIM = {
   day: Number(token(":root", "--vf-card-dim")),
@@ -118,6 +130,37 @@ const DIM = {
 };
 /** The floor, as tokens.css has it: 0 where it has none, so a tree without it reads what the lamp alone does. */
 const FLOOR = Number(token(":root", "--vf-card-light-floor"));
+/** Held flat by day, by night, and at the light floor. */
+const LIGHTS = [DIM.day, DIM.night, FLOOR] as const;
+
+const worn = ({ paper, ink }: Stock, strength: number): Rgb => over(ink, strength, paper);
+/** A word's contrast on its stock at each of the three lights. */
+const read = (on: Stock, strength: number): readonly number[] =>
+  LIGHTS.map((m) => contrast(on.paper, worn(on, strength), m));
+
+/** Every word a card prints, the strength the stylesheet sets it at, and the stocks it is ever printed on. */
+const QUIET = strengthOf(".vf-card", "--card-quiet");
+const WORDS: ReadonlyArray<{
+  readonly what: string;
+  readonly strength: number;
+  readonly on: readonly string[];
+}> = [
+  { what: "a copy's words", strength: strengthOf(".vf-card-words"), on: ["house"] },
+  { what: "a terminal's copy", strength: strengthOf(".vf-card-console"), on: ["house"] },
+  { what: "what is on its way", strength: strengthOf(".vf-card-wait"), on: ["house", "photo"] },
+  { what: "a file's name", strength: strengthOf(".vf-card-face"), on: ["kraft"] },
+  { what: "a title, a name", strength: strengthOf(".vf-card-face"), on: ["holo", "black"] },
+  {
+    what: "where it works",
+    strength: strengthOf('.vf-card-line[data-line="place"]'),
+    on: ["holo", "black"],
+  },
+  {
+    what: "what runs it",
+    strength: strengthOf('.vf-card-line[data-line="run"]'),
+    on: ["holo", "black"],
+  },
+];
 
 /** The turn's whole reach, as a grid of 61 by 61 turns. */
 const REACH: ReadonlyArray<{ readonly x: number; readonly y: number }> = Array.from(
@@ -143,48 +186,21 @@ function least(ground: Rgb, ink: Rgb, night: boolean, floor: number): number {
 }
 
 describe("the floor under a card's light (DESIGN.md §5 'The lamp, live'; item 613)", () => {
-  it("is one token, 0.72, the same by day and by night, and both of the stylesheet's filters hold to it", () => {
+  it("is one token, 0.72, the same by day and by night, and the card's one filter holds to it", () => {
     expect(token(":root", "--vf-card-light-floor")).toBe("0.72");
     expect(token(".dark", "--vf-card-light-floor")).toBe("");
-    const lit =
-      "filter: brightness(max(var(--vf-card-light-floor), var(--vf-card-dim) * var(--vf-cards-lamp, 1)));";
-    expect(rule(".vf-card")).toContain(lit);
-    expect(rule(".vf-card-back")).toContain(lit);
+    expect(rule(".vf-card")).toContain(
+      "filter: brightness(max(var(--vf-card-light-floor), var(--vf-card-dim) * var(--vf-cards-lamp, 1)));",
+    );
   });
 
-  it("keeps every word it is for at 4.5:1 or more at every turn, by day and by night", () => {
-    expect(HELD).toHaveLength(10);
-    for (const { what, ink, ground } of HELD) {
-      // each of them keeps it held flat, or the floor is not for it
-      expect(contrast(ground, ink, 1), `${what}, flat`).toBeGreaterThanOrEqual(4.5);
-      expect(least(ground, ink, false, FLOOR), `${what}, by day`).toBeGreaterThanOrEqual(4.5);
-      expect(least(ground, ink, true, FLOOR), `${what}, by night`).toBeGreaterThanOrEqual(4.5);
-    }
-  });
-
-  it("keeps the stock's marks at 3:1 or more at every turn, by day and by night (item 616)", () => {
-    expect(MARKS).toHaveLength(2);
-    for (const { what, ink, ground } of MARKS) {
-      expect(contrast(ground, ink, 1), `${what}, flat`).toBeGreaterThanOrEqual(3);
-      expect(least(ground, ink, false, FLOOR), `${what}, by day`).toBeGreaterThanOrEqual(3);
-      expect(least(ground, ink, true, FLOOR), `${what}, by night`).toBeGreaterThanOrEqual(3);
-    }
-  });
-
-  it("is set over the lightest of them with room to spare: a terminal's output, and the dark card's state", () => {
-    // DESIGN.md quotes these two at the floor: 4.81:1 and 5.09:1
-    expect(contrast(OUTPUT.ground, OUTPUT.ink, FLOOR)).toBeCloseTo(4.81, 1);
-    expect(contrast(STATE.ground, STATE.ink, FLOOR)).toBeCloseTo(5.09, 1);
-    expect(token(":root", "--vf-card-dark-ink-2")).toBe("rgb(255 255 255 / 70%)");
-  });
-
-  it("binds where the lamp alone would not hold them: by night, and by day in the corner turned from it", () => {
+  it("binds where the lamp alone would not hold the words: by night, and by day in the corner turned from it", () => {
     expect(FLOOR).toBeGreaterThan(DIM.night * PRESS.ambient.night);
     expect(FLOOR).toBeGreaterThan(DIM.day * PRESS.ambient.day);
     expect(FLOOR).toBeLessThan(DIM.night);
-    // the lamp alone: by night a terminal's output is far under §2.4's 4.5:1, by day it is on the line itself
-    expect(least(OUTPUT.ground, OUTPUT.ink, true, 0)).toBeLessThan(3);
-    expect(least(OUTPUT.ground, OUTPUT.ink, false, 0)).toBeLessThan(4.6);
+    const holo = stock("holo");
+    expect(least(holo.paper, worn(holo, QUIET), true, 0)).toBeLessThan(3.5);
+    expect(least(holo.paper, worn(holo, QUIET), true, FLOOR)).toBeGreaterThanOrEqual(4.5);
   });
 
   it("moves nothing where it does not bind: at rest, toward the lamp, and by day but for the far corner", () => {
@@ -210,5 +226,103 @@ describe("the floor under a card's light (DESIGN.md §5 'The lamp, live'; item 6
     const held = REACH.filter((turn) => lampAlone(turn, true) < FLOOR).length / REACH.length;
     expect(held).toBeGreaterThan(0.25);
     expect(held).toBeLessThan(0.35);
+  });
+});
+
+describe("what a card says in words holds 4.5:1 (§2.4; DESIGN.md §5 'The floors')", () => {
+  it("held flat by day and by night, and at every turn the hand can make", () => {
+    for (const { what, strength, on } of WORDS)
+      for (const name of on) {
+        const { paper, ink } = stock(name);
+        const said = over(ink, strength, paper);
+        expect(contrast(paper, said, 1), `${what} on ${name}, flat`).toBeGreaterThanOrEqual(4.5);
+        for (const night of [false, true])
+          expect(
+            least(paper, said, night, FLOOR),
+            `${what} on ${name}, ${night ? "by night" : "by day"}`,
+          ).toBeGreaterThanOrEqual(4.5);
+      }
+  });
+
+  it("on every spark's night, whichever palette deals it", () => {
+    const ink = colour("--vf-stock-night-ink");
+    expect(NIGHTS).toHaveLength(12);
+    // the flat sky is mixed here as the stylesheet mixes it
+    const sky = rule('.vf-card[data-stock="night"]');
+    for (const part of ["38%", "60%", "82%"]) expect(sky).toContain(part);
+    expect(rule('.vf-card[data-stock="night"] .vf-card-stock')).toMatch(/45%.*58%/su);
+    for (const { name, name115 } of NIGHTS)
+      for (const m of LIGHTS)
+        expect(contrast(name115, ink, m), `${name} at ${m}`).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("is under it in two places, said here: kraft's quiet words by night, and a note's lightest letters", () => {
+    // kraft's ink is 8:1 whole. At 74% a file's extension, and what a file on its way says, read 4.5:1 by day alone;
+    // the name beside the extension holds at every light
+    const kraft = read(stock("kraft"), QUIET);
+    expect(kraft[0]).toBeGreaterThanOrEqual(4.5);
+    expect(kraft[1]).toBeCloseTo(3.95, 1);
+    expect(kraft[2]).toBeCloseTo(3.32, 1);
+    // a note is written as the desk writes it, each letter pressed between 0.8 and 0.97 of its pen
+    const pen = read(stock("note"), 0.885);
+    expect(pen[0]).toBeGreaterThanOrEqual(4.5);
+    expect(pen[1]).toBeGreaterThanOrEqual(4.5);
+    expect(pen[2]).toBeCloseTo(4.05, 1);
+    expect(read(stock("note"), 1)[2]).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("never sets small words on clay, ochre or cosmic, whose ink cannot hold them", () => {
+    for (const name of ["clay", "ochre", "cosmic"]) {
+      expect(read(stock(name), 1)[2], name).toBeLessThan(4.5);
+      expect(WORDS.some(({ on }) => on.includes(name))).toBe(false);
+    }
+  });
+
+  it("calls a file's first lines its look and not its words: 44%, and a comment at 26% (§8 'A file')", () => {
+    expect(strengthOf(".vf-card-lines")).toBe(0.44);
+    expect(strengthOf(".vf-card-lines [data-quiet]")).toBe(0.26);
+  });
+});
+
+describe("a card's marks hold 3:1 on every stock (§2.4)", () => {
+  const SOLID = strengthOf(".vf-card-pip:first-child", "background");
+  const RING = strengthOf(".vf-card-pip", "background");
+  const GLYPH = strengthOf(".vf-card-pip");
+
+  /** The least of a mark's pairs at each light: its disc on the paper, its glyph on its disc, the rest's on theirs. */
+  const marks = (on: Stock): readonly number[] =>
+    LIGHTS.map((m) => {
+      const disc = worn(on, SOLID);
+      const ring = worn(on, RING);
+      return Math.min(contrast(on.paper, disc, m), contrast(ring, over(on.ink, GLYPH, ring), m));
+    });
+
+  it("by day, by night and at the light floor", () => {
+    for (const on of STOCKS.filter(({ name }) => name !== "cosmic"))
+      for (const [at, ratio] of marks(on).entries())
+        expect(ratio, `${on.name} at ${LIGHTS[at]}`).toBeGreaterThanOrEqual(3);
+  });
+
+  it("on every spark's night", () => {
+    const ink = colour("--vf-stock-night-ink");
+    for (const { name, top } of NIGHTS)
+      for (const ratio of marks({ name, paper: top, ink }))
+        expect(ratio, name).toBeGreaterThanOrEqual(3);
+  });
+
+  it("but for cosmic's, whose white on orange is 3.57:1 whole: its first mark holds flat, the rest do not", () => {
+    const cosmic = stock("cosmic");
+    const disc = LIGHTS.map((m) => contrast(cosmic.paper, worn(cosmic, SOLID), m));
+    expect(disc[0]).toBeGreaterThanOrEqual(3);
+    expect(disc[1]).toBeGreaterThanOrEqual(3);
+    expect(disc[2]).toBeCloseTo(2.85, 1);
+    expect(Math.min(...marks(cosmic))).toBeCloseTo(2.43, 1);
+  });
+
+  it("an agent's mark and a terminal's window with them", () => {
+    const mark = /color: color-mix\(in srgb, var\(--card-ink\) (\d+)%/u.exec(rule(".vf-card-star"));
+    expect(mark?.[1]).toBe("92");
+    for (const name of ["holo", "black"])
+      for (const ratio of read(stock(name), 0.92)) expect(ratio, name).toBeGreaterThanOrEqual(3);
   });
 });

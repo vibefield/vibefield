@@ -12,7 +12,7 @@ import { textCardOf } from "../src/frame/cards/cards-model";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const CSS = readFileSync(join(process.cwd(), "src/frame/cards/cards.css"), "utf8");
+const CSS = readFileSync(join(process.cwd(), "src/frame/cards/card.css"), "utf8");
 
 /** The body of a stylesheet rule, by its exact selector. */
 function rule(selector: string): string {

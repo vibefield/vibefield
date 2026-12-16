@@ -1,37 +1,46 @@
 /**
- * How a card's face sets its one line of words and its window's words (DESIGN.md §8 "A card"; *Card Stock* round 5,
- * faces.js `head` and `WINDOW.text`; item 405). The name is set at 11.5 and set down in quarter steps to 10 before it is
- * ever cut; a file's is cut in its middle, as Finder cuts one, so its extension stays. A text window's words are set at
- * the largest of three sizes at which they fit. PURE but for `faceMeasure`, the one 2D context it measures with (it
- * never draws), and the small cache that keeps what it set: the same card is drawn by the fan, the held layer and the
- * carry.
+ * How a card sets the words that must fit a line (CF, 2026-12-16; DESIGN.md §8 "A card"). A file's name with its
+ * extension, a terminal's folder and a spark's name take one: each is set at its largest and down in quarter steps to its
+ * smallest before it is ever cut, a file's in its middle, as Finder cuts one, so its extension stays. An agent's title
+ * takes two at the most, about even. Words wrap by themselves, and the stylesheet clamps them. PURE but for
+ * `faceMeasure`, the one 2D context it measures with (it never draws), and the small cache that keeps what it set: the
+ * same card is drawn by the fan, the held layer and the carry.
  */
 
 /** The width of `text` in px, set in the face's sans at `px`, weight `weight`, tracked `tracking` px. */
-export type Measure = (text: string, px: number, weight: 400 | 700, tracking: number) => number;
+export type Measure = (text: string, px: number, weight: number, tracking: number) => number;
 
-/** The head's name: 700 at 11.5, set down by 0.25 to 10, tracked −0.22, in the 88.6 from x 21.4 to 10 inside the
- * right side. */
-export const NAME = { max: 11.5, min: 10, step: 0.25, tracking: -0.22, room: 88.6 } as const;
-
-/** The window, 29–139: 100 × 110, 10 inside the card's sides, its corner 3.5 (`cards.css` draws it there; a held
- * card's lamp reads where it is, §5 "The lamp, live"). */
-export const WINDOW = { left: 10, top: 29, width: 100, height: 110, corner: 3.5 } as const;
-
-/** A text window's three sizes, largest first, each with its line pitch; its words are inset 6 a side (88 of 100)
- * and its lines fit in 110 less 9. */
-export const WORDS = {
-  sizes: [
-    [8.4, 11.2],
-    [7.4, 10],
-    [6.4, 8.8],
-  ],
-  tracking: -0.05,
-  width: 88,
-  height: 101,
+/** The one line a card is called by under the mark in its middle, a terminal's folder or a spark's name: 650 at 15, set
+ * down by 0.25 to 11, tracked −0.3, 9 inside the card's sides. */
+export const NAME = {
+  max: 15,
+  min: 11,
+  step: 0.25,
+  weight: 650,
+  tracking: -0.3,
+  room: 102,
 } as const;
 
-/** The longest name the head measures: past it no name could fit at 10, so the rest is never read. */
+/** An agent's title: 650 at 13.4 on 14.6, tracked −0.25, at most two lines 9 inside the card's sides. */
+export const TITLE = { px: 13.4, pitch: 14.6, weight: 650, tracking: -0.25, room: 102 } as const;
+
+/** A file's name over its first lines: at 14, set down by 0.25 to 9, 12 inside the card's sides; the name 700 and its
+ * extension 600. */
+export const FILE_NAME = {
+  max: 14,
+  min: 9,
+  step: 0.25,
+  stem: 700,
+  ext: 600,
+  tracking: -0.2,
+  room: 96,
+} as const;
+
+/** Where a picture lies on its card: 6.5 inside every side, its corners 3 (the stylesheet and `picture-shape.ts` draw it
+ * there; a held card's lamp reads where it is, §5 "The lamp, live"). */
+export const WINDOW = { left: 6.5, top: 6.5, width: 107, height: 155, corner: 3 } as const;
+
+/** The longest name that is measured: past it none could fit at its smallest, so the rest is never read. */
 const NAME_CAP = 120;
 
 export interface FittedName {
@@ -41,11 +50,12 @@ export interface FittedName {
   readonly text: string;
 }
 
-export interface FittedWords {
+export interface FittedFile {
   readonly px: number;
-  readonly pitch: number;
-  /** the lines the window holds at that size */
-  readonly lines: number;
+  /** the name up to its extension, whole or cut in its middle */
+  readonly stem: string;
+  /** "." and the extension, or "" for a name with none */
+  readonly ext: string;
 }
 
 /** The first `n` UTF-16 units of `text`, never splitting a pair. PURE. */
@@ -72,90 +82,101 @@ function longestThatFits(
   return shape(chars.slice(0, lo).join(""));
 }
 
-/** Cut at the end: after a whole word when that keeps more than half the line (its trailing punctuation dropped),
- * else where it runs out. PURE. */
+/** Cut at the end: after a whole word where that keeps more than half the line, else where it runs out. */
 function cutEnd(text: string, room: number, width: (text: string) => number): string {
-  const words = text.split(" ");
-  for (let n = words.length - 1; n > 0; n--) {
-    const kept = `${words
-      .slice(0, n)
-      .join(" ")
-      .replace(/[,;:·]$/u, "")}…`;
-    const w = width(kept);
-    if (w <= room) {
-      if (w >= room * 0.55) return kept;
-      break;
-    }
-  }
-  return longestThatFits(Array.from(text), room, width, (head) => `${head.trimEnd()}…`);
+  const cut = longestThatFits(Array.from(text), room, width, (head) => `${head.trimEnd()}…`);
+  const word = cut.slice(0, -1).lastIndexOf(" ");
+  if (word < 0 || text.startsWith(`${cut.slice(0, -1)} `)) return cut;
+  const whole = `${cut.slice(0, word).replace(/[,;:·]$/u, "")}…`;
+  return width(whole) > room / 2 ? whole : cut;
 }
 
-/** Cut in the middle, as Finder cuts a file's name: its tail from three before the last dot stays. PURE. */
-function cutMiddle(text: string, room: number, width: (text: string) => number): string {
-  const chars = Array.from(text);
-  const dot = chars.lastIndexOf(".");
-  const tailFrom = dot > 0 ? Math.max(0, dot - 3) : Math.max(0, chars.length - 4);
-  const tail = chars.slice(tailFrom).join("");
-  return longestThatFits(chars.slice(0, tailFrom), room, width, (head) => `${head}…${tail}`);
+/** The largest size from `max` down to `min` at which `width` fits `room`, or `min`. */
+function largestThatFits(
+  line: { readonly max: number; readonly min: number; readonly step: number },
+  room: number,
+  width: (px: number) => number,
+): number {
+  let px = line.max;
+  while (px > line.min && width(px) > room) px -= line.step;
+  return px;
 }
 
-/** Sets a name in the head's room (DESIGN.md §8 "A card"). With no measure (no 2D context, as in a test's DOM) the
- * name stands whole at its largest size, and the stylesheet's own clip and ellipsis hold it. PURE. */
-export function fitName(
-  name: string,
-  middle: boolean,
-  measure: Measure | null,
-  room: number = NAME.room,
-): FittedName {
-  const text = name.length > NAME_CAP ? headOf(name, NAME_CAP) : name;
+/** A name on its one line, cut at its end past its smallest size. With no measure (no 2D context, as in a test's DOM) it
+ * stands whole at its largest, and the stylesheet's own clip holds it. PURE. */
+export function fitName(name: string, measure: Measure | null): FittedName {
+  const text = headOf(name, NAME_CAP);
   if (measure === null) return { px: NAME.max, text };
-  const at = (px: number) => (t: string) => measure(t, px, 700, NAME.tracking);
-  let px: number = NAME.max;
-  while (px > NAME.min && at(px)(text) > room) px -= NAME.step;
-  if (text === name && at(px)(text) <= room) return { px, text };
-  return { px, text: (middle ? cutMiddle : cutEnd)(text, room, at(px)) };
+  const at = (px: number) => (t: string) => measure(t, px, NAME.weight, NAME.tracking);
+  const px = largestThatFits(NAME, NAME.room, (size) => at(size)(text));
+  if (text === name && at(px)(text) <= NAME.room) return { px, text };
+  return { px, text: cutEnd(text, NAME.room, at(px)) };
 }
 
-/** Whether `words`, wrapped greedily at `width`, fit in `lines` lines; it stops at the first line past them. PURE. */
-function wrapsWithin(
-  words: string,
-  width: number,
-  lines: number,
-  w: (text: string) => number,
-): boolean {
-  let count = 0;
-  let line = "";
-  for (const word of words.split(/\s+/u)) {
-    if (word === "") continue;
-    const next = line === "" ? word : `${line} ${word}`;
-    if (line === "" || w(next) <= width) {
-      line = next;
-      continue;
-    }
-    count += 1;
-    if (count >= lines) return false;
-    line = word;
+/** A title on one line where it fits, else on two: broken where the two are nearest even, or, where no two lines hold it,
+ * filled and then cut at its end. With no measure it stands whole, and the stylesheet's own clip holds it. PURE. */
+export function fitTitle(title: string, measure: Measure | null): readonly string[] {
+  const text = headOf(title, NAME_CAP);
+  if (measure === null) return [text];
+  const { room } = TITLE;
+  const width = (t: string): number => measure(t, TITLE.px, TITLE.weight, TITLE.tracking);
+  if (text === title && width(text) <= room) return [text];
+  const words = text.split(" ");
+  let even: { readonly lines: readonly string[]; readonly widest: number } | null = null;
+  let filled = "";
+  for (let at = 1; at <= words.length; at += 1) {
+    const first = words.slice(0, at).join(" ");
+    if (width(first) > room) break;
+    filled = first;
+    const second = words.slice(at).join(" ");
+    const widest = Math.max(width(first), width(second));
+    if (text === title && widest <= room && (even === null || widest < even.widest))
+      even = { lines: [first, second], widest };
   }
-  return count + (line === "" ? 0 : 1) <= lines;
+  if (even !== null) return even.lines;
+  // a word no line holds (a name run together, a script that writes no spaces) fills the line it starts on
+  const next = words[filled === "" ? 0 : filled.split(" ").length] ?? "";
+  if (width(next) > room) filled = longestThatFits(Array.from(text), room, width, (head) => head);
+  const rest = text.slice(filled.length).trimStart();
+  if (text === title && width(rest) <= room) return [filled.trimEnd(), rest];
+  return [filled.trimEnd(), cutEnd(rest, room, width)];
 }
 
-/** Sets a text window's words at the largest of its three sizes at which they all fit; at the smallest they are cut
- * (the stylesheet clamps the lines). No measure: the middle size. PURE. */
-export function fitWords(words: string, measure: Measure | null): FittedWords {
-  const [large, middle, small] = WORDS.sizes;
-  const fitted = ([px, pitch]: readonly [number, number]): FittedWords => ({
+/** What follows a name's last dot, when it reads as an extension: short, and one word. */
+const EXTENSION = /^(.+?)(\.[^\s.]{1,10})$/u;
+
+/** A file's name and its extension. PURE. */
+export function splitName(name: string): { readonly stem: string; readonly ext: string } {
+  const found = EXTENSION.exec(name);
+  return found === null ? { stem: name, ext: "" } : { stem: found[1] ?? "", ext: found[2] ?? "" };
+}
+
+/** The last characters of a file's name that a cut keeps, before its extension. */
+const TAIL = 3;
+
+/** A file's name on its one line, its extension always whole. PURE. */
+export function fitFile(name: string, measure: Measure | null): FittedFile {
+  const { stem, ext } = splitName(name);
+  if (measure === null) return { px: FILE_NAME.max, stem: headOf(stem, NAME_CAP), ext };
+  const width = (text: string, px: number): number =>
+    measure(text, px, FILE_NAME.stem, FILE_NAME.tracking) +
+    (ext === "" ? 0 : measure(ext, px, FILE_NAME.ext, FILE_NAME.tracking));
+  const whole = headOf(stem, NAME_CAP);
+  const px = largestThatFits(FILE_NAME, FILE_NAME.room, (size) => width(whole, size));
+  if (whole === stem && width(stem, px) <= FILE_NAME.room) return { px, stem, ext };
+  const chars = Array.from(stem);
+  const tail = chars.slice(-TAIL).join("");
+  const head = chars.slice(0, Math.min(chars.length - TAIL, NAME_CAP));
+  return {
     px,
-    pitch,
-    lines: Math.floor(WORDS.height / pitch),
-  });
-  if (measure === null) return fitted(middle);
-  for (const size of [large, middle]) {
-    const { px, lines } = fitted(size);
-    if (wrapsWithin(words, WORDS.width, lines, (t) => measure(t, px, 400, WORDS.tracking))) {
-      return fitted(size);
-    }
-  }
-  return fitted(small);
+    stem: longestThatFits(
+      head,
+      FILE_NAME.room,
+      (text) => width(text, px),
+      (kept) => `${kept.trimEnd()}…${tail}`,
+    ),
+    ext,
+  };
 }
 
 /** The 2D context the face measures with, or null where the DOM has none (a test's DOM answers null or throws). */
@@ -191,25 +212,25 @@ export function faceMeasure(): Measure | null {
   return made;
 }
 
-/** What the face has set, by what it set: a name or a window's words is measured once however many places draw it. */
-const kept = new Map<string, FittedName | FittedWords>();
-const KEPT_MAX = 512;
-
-function keep<T extends FittedName | FittedWords>(key: string, make: () => T): T {
-  const had = kept.get(key);
-  if (had !== undefined) return had as T;
-  if (kept.size >= KEPT_MAX) kept.clear();
-  const value = make();
-  kept.set(key, value);
-  return value;
+/** What the face has set, by what it set: a name is measured once however many places draw it. */
+function keeper<T>(make: (name: string) => T): (name: string) => T {
+  const kept = new Map<string, T>();
+  return (name) => {
+    const had = kept.get(name);
+    if (had !== undefined) return had;
+    if (kept.size >= KEPT_MAX) kept.clear();
+    const value = make(name);
+    kept.set(name, value);
+    return value;
+  };
 }
+const KEPT_MAX = 256;
 
-/** The head's name as the face sets it, kept. */
-export function nameOnFace(name: string, middle: boolean): FittedName {
-  return keep(`n${middle ? "m" : "e"}\u0000${name}`, () => fitName(name, middle, faceMeasure()));
-}
+/** A terminal's folder or a spark's name as its card sets it, kept. */
+export const nameOnCard = keeper((name) => fitName(name, faceMeasure()));
 
-/** A text window's words as the face sets them, kept. */
-export function wordsOnFace(words: string): FittedWords {
-  return keep(`w\u0000${words}`, () => fitWords(words, faceMeasure()));
-}
+/** An agent's title as its card sets it, kept. */
+export const titleOnCard = keeper((title) => fitTitle(title, faceMeasure()));
+
+/** A file's name as its card sets it, kept. */
+export const fileOnCard = keeper((name) => fitFile(name, faceMeasure()));
