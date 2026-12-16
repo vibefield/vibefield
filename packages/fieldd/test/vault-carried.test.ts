@@ -179,6 +179,7 @@ const kept = {
   },
   [S.INSTALL_SET_REVOCATIONS]: { '["vibefield.browser-pane","surface.browser","r-1"]': { at } },
   [S.INSTALL_SET_REMOVALS]: { '["example.gone","x-1"]': { at } },
+  [S.INSTALL_SET_OFF_PEGBOARD]: { "desk.note": true, "vibefield.comment-pad": true },
   [S.DEVICES_REFUSED]: {
     '["01LOSTPHONE","e-1"]': { tailscaleIds: ["node-lost"], removedAt: at, by: "01DESK" },
   },
@@ -199,6 +200,7 @@ const withheld = {
   },
   [S.INSTALL_SET_REVOCATIONS]: { PLANTED: { at } },
   [S.INSTALL_SET_REMOVALS]: { PLANTED: { at } },
+  [S.INSTALL_SET_OFF_PEGBOARD]: { PLANTED: "PLANTED", ["PLANTED".repeat(100)]: true },
   [S.DEVICES_REFUSED]: { PLANTED: { at } },
   [S.DEVICES_PHONES]: {
     "01PLANTEDPHONE": { tailscaleIds: ["PLANTED"], phone: { via: "hello", at }, name: "PLANTED" },
@@ -397,6 +399,7 @@ it("decides every section of the settings document and every preference", () => 
     "installSet",
     "installSet.enabled",
     "installSet.grants",
+    "installSet.offPegboard",
     "installSet.plugins",
     "installSet.removals",
     "installSet.revocations",

@@ -10,6 +10,7 @@ import {
   DealtIconDeal,
   isWellFormedPluginId,
   LAYOUT,
+  PLUGIN_LIMITS,
   SETTINGS_DOC_SECTIONS,
 } from "@vibefield/contracts";
 import {
@@ -229,6 +230,9 @@ const SECTIONS: Record<(typeof S)[keyof typeof S], Keep> = {
   [S.INSTALL_SET_GRANTS]: (key, value) => tuple(key, 2) && field(value, "decision") === "revoked",
   [S.INSTALL_SET_REVOCATIONS]: (key) => tuple(key, 3),
   [S.INSTALL_SET_REMOVALS]: (key) => tuple(key, 2),
+  // Which objects hang on the pegboard grants nothing, so it travels as a preference does.
+  [S.INSTALL_SET_OFF_PEGBOARD]: (type, value) =>
+    type.length > 0 && type.length <= PLUGIN_LIMITS.ID_MAX * 2 && value === true,
   [S.DEVICES_REFUSED]: (key) => tuple(key, 2),
   // Written again when a phone next connects.
   [S.DEVICES_PHONES]: never,

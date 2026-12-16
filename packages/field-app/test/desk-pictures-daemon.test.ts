@@ -12,7 +12,7 @@ import { MockMgmtServer, standInEndpoint } from "@vibefield/fieldd/testing";
 import { FielddClient } from "@vibefield/fieldd-client";
 import { afterEach, expect, it } from "vitest";
 import { createDeskPictures } from "../src/field/desk/desk-pictures";
-import { SAMPLE_IMAGE, samplePrintBytes } from "../src/field/desk/desk-sample-image";
+import { SAMPLE_IMAGE, sampleImageBytes } from "../src/field/desk/desk-sample-image";
 
 const ORIGIN = "vibefield-app://shell";
 const cleanup: Array<() => void | Promise<void>> = [];
@@ -69,7 +69,7 @@ it("keeps the seed's print on fieldd's disk, and the next fieldd's window reads 
 
   const first = await boot(dataDir);
   const one = await windowOf(first);
-  const bytes = samplePrintBytes();
+  const bytes = sampleImageBytes();
   expect(await one.pictures.put(bytes, SAMPLE_IMAGE.type)).toBe(SAMPLE_IMAGE.sha256);
   const path = join(
     dataDir,
