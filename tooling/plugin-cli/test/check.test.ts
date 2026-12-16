@@ -4,7 +4,7 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { OBJECTS_NEED_DESK } from "@vibefield/contracts";
+import { OBJECTS_NEED_DESK, OFFERED_CARD_STOCKS } from "@vibefield/contracts";
 import { describe, expect, it } from "vitest";
 import { emittedSpecifiers } from "../src/artifact-check";
 import { checkPlugin } from "../src/check";
@@ -437,6 +437,30 @@ describe("check — object kinds on the desk build", () => {
     expect(verdicts.some((v) => v.code === OBJECTS_NEED_DESK.code)).toBe(false);
     // the ordinary activation rows ran (DK-0f's single refusing row is gone)
     expect(activation(verdicts).length).toBeGreaterThan(1);
+  });
+
+  it("CF — refuses a card stock the book does not offer, naming every one it does; passes an offered one", async () => {
+    const card = (stock: string) => ({
+      ...baseManifest(),
+      activation: [`onObject:${CLOCK}`],
+      contributes: { objects: [{ ...objects[0], card: { stock } }] },
+    });
+    const refused = makePlugin({ rawManifest: `${JSON.stringify(card("neon"), null, 2)}\n` });
+    const invalid = (await checkPlugin({ dir: refused })).filter(
+      (v) => v.code === "manifest-invalid" && v.level === "refuse",
+    );
+    expect(invalid).toHaveLength(1);
+    expect(invalid[0]?.pointer).toBe("/contributes/objects/0/card/stock");
+    expect(invalid[0]?.detail).toBe(
+      `"neon" is not a stock the book offers a kind: one of ${OFFERED_CARD_STOCKS.join(", ")}`,
+    );
+    for (const stock of OFFERED_CARD_STOCKS) expect(invalid[0]?.expected).toContain(stock);
+    // GREEN: the same kind on an offered stock
+    const offered = makePlugin({
+      manifest: card("sage"),
+      files: { "dist/renderer.js": objectRendererModule() },
+    });
+    expect(refusalCodes(await checkPlugin({ dir: offered }))).toEqual([]);
   });
 
   it("DK-6 — holds binding.kind to a REAL export: a desk kind named by its type, and says how it hangs (DK-7: the harness's declaration row)", async () => {

@@ -46,6 +46,7 @@ One entry per kind under `contributes.objects`:
 | `tray` | { category: string, label: string, order?: number, hang: object, props?: object mapping name → one of string, number, boolean, take?: one of `"face"`, object mapping name → one of string, number, boolean, local?: boolean } | no | — |
 | `agent` | { summary: string, concurrency: `many` \| `one`, faces: object[], guide?: string, tools: object[], room?: `pages` \| `simulator` } | no | — |
 | `sticker` | `{ art: string, radius: number, paint?: object[], name?: string }` | no | — |
+| `card` | { stock: `low-iron` \| `cosmic` \| `ivory` \| `sage` \| `clay` \| `rose` \| `lilac` \| `sky` \| `ochre` \| `dial` \| `petrol` \| `oxblood` \| `graphite` } | no | — |
 | `lives` | `everywhere` \| `where-made` | no | — |
 | `elsewhere` | `placeholder` \| `own` | no | — |
 | `travels` | `string[]` | no | at most 64 item(s) |
@@ -596,7 +597,7 @@ export interface AgentHalf {
 | --- | --- |
 | `summary` | what the kind is for, one line, in the model's voice |
 | `concurrency` | `many`: every agent may act, each act its own change · `one`: one holder at a time (a kind with one input, a page or a phone) |
-| `faces` | what a card of the object carries, in the order it offers them. Exactly one `ref`, first; at most one `image`; a `text`, `file` or `link` face has an `id` and a `label` and a handler under `agent.faces` |
+| `faces` | what a card of the object carries, in the order it offers them, and nothing else: the host adds no picture to a kind that declares its faces. Exactly one `ref`, first; at most one `image`; a `text`, `file` or `link` face has an `id` and a `label` and a handler under `agent.faces` |
 | `guide` | the manual's prose, a Markdown file under `assets/` (the folder the bundle ships), at most 6000 bytes |
 | `tools` | at most 24: a `name`, `readOnly`, `description`, an `input` JSON Schema and optionally an `output` and `destructive` |
 | `room` | Only the browser pane (`pages`) and iOS Simulator (`simulator`) can name their respective room. Both use the room’s tools and declare no object tools or faces that need handlers. The browser pane has no `agent` binding and opens through `browser_open`. The Simulator retains a summary binding and supports both `simulator_open` and `canvas_place`. |
@@ -635,6 +636,22 @@ edge, the cut and the cast around the art, and moves it: the art itself is still
 script and loads nothing, and `check` and fieldd both refuse art holding a script, an
 event handler, a link, foreign content or another file's image, an animation, or any
 reference outside the file: every `href` and `url()` is a `#id` of its own.
+
+## The card — the object in the hand
+
+Make a card (the selection bar's, or ⌘C on the desk) deals the object into the hand as a
+card printed on its kind's STOCK, a paper from VibeField's stock book, so its colour says
+what made it. On the stock lies the object's still, as the desk draws it, cut to its
+sticker's corner (`sticker.radius` over the art's long side; square with no sticker) and
+casting a shadow of its own. Its marks along the top are the faces the kind declares
+(`agent.faces`) and no others; a kind with no agent half is dealt as its picture alone, and
+where the desk cannot name the object there is no `ref`, so its picture stands in its place.
+A kind names its stock (`contributes.objects[].card`); one that names none is printed on
+the house paper. `check` refuses a stock the book does not offer, naming the ones it does.
+
+| field | what it is |
+| --- | --- |
+| `stock` | one of the stocks the book offers: `low-iron`, `cosmic`, `ivory`, `sage`, `clay`, `rose`, `lilac`, `sky`, `ochre`, `dial`, `petrol`, `oxblood`, `graphite`. VibeField's own makers' stocks (words, the note, a file, a picture, the mat) and the three it makes (an agent's film, a terminal's black, a spark's night) are not offered |
 
 ## The worked example — ICE's desk clock as a plugin
 

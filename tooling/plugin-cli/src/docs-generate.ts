@@ -26,6 +26,7 @@ import {
   OBJECT_LIMITS,
   OBJECT_RETIRED_FIELDS,
   ObjectContribution,
+  OFFERED_CARD_STOCKS,
   PLUGIN_CAPABILITY_ELIGIBILITY,
   PLUGIN_LIMITS,
   PluginCapabilityContribution,
@@ -1033,7 +1034,7 @@ function objectsDoc(): string {
           ],
           [
             "`faces`",
-            "what a card of the object carries, in the order it offers them. Exactly one `ref`, first; at most one `image`; a `text`, `file` or `link` face has an `id` and a `label` and a handler under `agent.faces`",
+            "what a card of the object carries, in the order it offers them, and nothing else: the host adds no picture to a kind that declares its faces. Exactly one `ref`, first; at most one `image`; a `text`, `file` or `link` face has an `id` and a `label` and a handler under `agent.faces`",
           ],
           [
             "`guide`",
@@ -1099,6 +1100,28 @@ function objectsDoc(): string {
       "script and loads nothing, and `check` and fieldd both refuse art holding a script, an",
       "event handler, a link, foreign content or another file's image, an animation, or any",
       "reference outside the file: every `href` and `url()` is a `#id` of its own.",
+      "",
+    ]),
+    section("The card — the object in the hand", [
+      "Make a card (the selection bar's, or ⌘C on the desk) deals the object into the hand as a",
+      "card printed on its kind's STOCK, a paper from VibeField's stock book, so its colour says",
+      "what made it. On the stock lies the object's still, as the desk draws it, cut to its",
+      "sticker's corner (`sticker.radius` over the art's long side; square with no sticker) and",
+      "casting a shadow of its own. Its marks along the top are the faces the kind declares",
+      "(`agent.faces`) and no others; a kind with no agent half is dealt as its picture alone, and",
+      "where the desk cannot name the object there is no `ref`, so its picture stands in its place.",
+      "A kind names its stock (`contributes.objects[].card`); one that names none is printed on",
+      "the house paper. `check` refuses a stock the book does not offer, naming the ones it does.",
+      "",
+      table(
+        ["field", "what it is"],
+        [
+          [
+            "`stock`",
+            `one of the stocks the book offers: ${OFFERED_CARD_STOCKS.map((stock) => `\`${stock}\``).join(", ")}. VibeField's own makers' stocks (words, the note, a file, a picture, the mat) and the three it makes (an agent's film, a terminal's black, a spark's night) are not offered`,
+          ],
+        ],
+      ),
       "",
     ]),
     section("The worked example — ICE's desk clock as a plugin", [
