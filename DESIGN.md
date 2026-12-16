@@ -1531,7 +1531,10 @@ night (the night is the lamp's and `--vf-card-dim`'s).
 - **The floors** (item 616's rule, on every stock): what a card says in words holds §2.4's 4.5:1 held flat, and its marks
   3:1, by day, by night and at the light floor (0.72). On a light stock words take its ink at **74%** or more. Two
   papers, `clay` and `ochre`, and `cosmic` carry marks and a picture, never small words: under the light floor their ink
-  reads 3 to 4.4:1.
+  reads 3 to 4.4:1. **Known under it**, by arithmetic over the tokens (`card-light-floor.test.ts` names each): `kraft`'s 74%
+  (a file's extension, 4.5:1 by day, 3.95 by night, 3.3 at the floor), a note's letters at their mean press (4.05 at the
+  floor; the note on the desk is written the same), and `cosmic`'s marks at the floor (2.85, a ringed one 2.4: a kind that
+  deals more than Live does better on another stock).
 - **The film** (`holo`, `black`): a diffraction grating's rainbow. `holo`'s pearl is a cool white (0.93, 0.932, 0.948) with a
   13% pastel drift across it; over it, and over `black` where its edge is (2.4 inside the cut), bands of the spectrum run
   across the card at 0.0145 and 0.009 of a turn a unit, at 0.30 of full at rest (0.34 on black), bright where the lamp
@@ -4129,8 +4132,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     - **A picture** (a snapshot, a picture brought in): the picture to 6.5 from every side, corners 3, cut away round its
       mark's corner, glossy.
     - **A file**: its name and extension in the middle, centred on 97, at 14 (set down to 9 to fit), the name 700 and the
-      extension 600 at 62%, over a soft bloom of the kraft; behind it its first lines, mono at 4.9 on 6.7, 9 from the left,
-      fading to the foot. The lines are its look, not its words: the code at 44%, a comment at 26%, under §2.4's floor and
+      extension 600 at 74%; behind it its first lines, mono at 4.9 on 6.7, 9 from the left, gone round the name and fading
+      to the foot, so the kraft itself shows there. The lines are its look, not its words: the code at 44%, a comment at 26%, under §2.4's floor and
       said so.
     - **Words** (a paste, a copy, a message): the words and nothing else, 500 at 10 on 13.6, 9 from the sides, the ink at 88%;
       a terminal's copy in mono at 6.4 on 9.6, as it stood. The last line that fits ends in "…".
