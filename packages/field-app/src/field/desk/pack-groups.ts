@@ -1,10 +1,15 @@
-import { comparePacks, ESSENTIAL_PACK } from "@vibefield/contracts";
+import { comparePacks, ESSENTIAL_PACK, isEngineObject } from "@vibefield/contracts";
 
 // AN OBJECT'S GROUP ON THE PEGBOARD IS ITS PACK (MK-S1, 2026-12-16; DESIGN.md §8 "The pegboard", "the filters are your
-// packs"). ICE groups what hangs by one string on each type's tray entry, `category`, lays the groups in that string's own
-// order, and labels a group by capitalising it. So the host writes the string as it builds a type, whatever the manifest
-// says, and gives it both jobs: it starts with the pack's place among packs, so the board's order is `comparePacks`', and it
-// ends with the pack's id, so a group is read back to its pack. Nothing shows it: a filter's word is the pack's name.
+// packs"). What the board offers is a list of packs, and choosing one is showing that pack's objects alone: a set of types,
+// held by the same door a search holds its matches by (`tray.only`). ICE's own filter (`tray.category`) is not used, because
+// the engine's four objects keep the engine's words on their tray entries ("paper", "surfaces"): its catalog takes a type by
+// its name, so a copy of one is dropped, and the entries are frozen.
+//
+// ICE still LAYS the board by that string, so the host writes it on every type it builds, whatever the manifest says: it
+// starts with a mark that sorts the Essential pack's before every word of the engine's and every other pack's after them,
+// then the pack's name. So the board lies in the packs' own order (`comparePacks`), and the string ends with the pack's id,
+// so what hangs is read back to its pack. Nothing shows it.
 
 /** A pack, as a group needs it. */
 export interface GroupedPack {
@@ -13,14 +18,19 @@ export interface GroupedPack {
 }
 
 const SEPARATOR = "\u0000";
+/** Below every letter, and above every letter. */
+const FIRST = "!";
+const AFTER = "~";
 
-/** The tray category of every object of `pack`. */
+/** The tray category of every object of `pack` that the host builds. */
 export const packGroup = (pack: GroupedPack): string =>
-  [pack.id === ESSENTIAL_PACK ? "0" : "1", pack.title.toLowerCase(), pack.id].join(SEPARATOR);
+  [pack.id === ESSENTIAL_PACK ? FIRST : AFTER, pack.title.toLowerCase(), pack.id].join(SEPARATOR);
 
-/** The pack a tray category was written for, or undefined: a category this host did not write (a stand-in's). */
-export function packOfGroup(category: string): string | undefined {
-  const parts = category.split(SEPARATOR);
+/** The pack of something the board hangs: an object the engine draws is the Essential pack's, any other says its pack in its
+ * tray category. Undefined: a category this host did not write (a stand-in's). */
+export function packOfHung(type: string, category: string | undefined): string | undefined {
+  if (isEngineObject(type)) return ESSENTIAL_PACK;
+  const parts = (category ?? "").split(SEPARATOR);
   return parts.length === 3 ? parts[2] : undefined;
 }
 
