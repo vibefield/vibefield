@@ -12,16 +12,16 @@ const HELD_FOOT = 100;
 
 export interface HeldCard {
   readonly card: Card;
-  /** up: at reading size over the scrim · home: back into its place after a 140ms lead · gone:
+  /** up: at reading size over the quiet window · home: back into its place after a 140ms lead · gone:
    * removed, shrinking where it stands */
   readonly phase: "up" | "home" | "gone";
   /** a still's pose: the catalog stands the card at a turn (radians); the product never sets it, and
-   * the card turns toward the pointer */
+   * the card floats and turns toward the pointer */
   readonly pose?: Turn;
 }
 
 /** The held card's middle: centred across the window and in the reading fit, at reading size
- * (smaller only where the window is too short for 2.6). PURE. */
+ * (smaller only where the window is too short for 2.4). PURE. */
 export function heldCentre(win: CardWindow): { x: number; y: number; s: number } {
   const room = win.height - HELD_TOP - HELD_FOOT;
   const s = Math.max(1, Math.min(HELD_SCALE, room / CARD_H, (win.width - 32) / CARD_W));
