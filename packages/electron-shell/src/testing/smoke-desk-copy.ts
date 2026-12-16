@@ -811,9 +811,14 @@ export async function deskCopyRows(d: CopyRowsDriver): Promise<string[]> {
         const note = await js<{ entity: number } | null>(
           `${notes}.find((o) => o.props.text === ${JSON.stringify(DROP_WORDS)}) ?? null`,
         );
-        const under = await js<{ entity: number; type: string } | null>(
-          `globalThis.__vfDesk.pick(${JSON.stringify(ground.local)})`,
-        );
+        // the desk picks what its last frame drew, and the note may be a frame away: asked until it is there, 2 s at most
+        const pick = (): Promise<{ entity: number; type: string } | null> =>
+          js(`globalThis.__vfDesk.pick(${JSON.stringify(ground.local)})`);
+        let under = await pick();
+        for (const t0 = Date.now(); under?.entity !== note?.entity && Date.now() - t0 < 2_000; ) {
+          await sleep(60);
+          under = await pick();
+        }
         if (note === null) problems.push(row("no note carries the card's words"));
         else if (under?.entity !== note.entity) {
           problems.push(

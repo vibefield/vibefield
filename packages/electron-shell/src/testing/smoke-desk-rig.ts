@@ -305,6 +305,12 @@ export async function deskRigRows(d: DeskRigDriver): Promise<string[]> {
       await pressSelector(".vf-line-create");
       await until("the board out", 5_000, "globalThis.__vfDesk.pegboard()?.anchor.open === true");
     }
+    // the filters ride the board as it slides: one is found and pressed only where it comes to rest
+    await until(
+      "the board's slide done",
+      5_000,
+      `(() => { const b = globalThis.__vfDesk.pegboard(); return b !== null && b.anchor.open && (b.anchor.drawer?.p ?? 0) >= 0.999; })()`,
+    );
     const now = await board();
     if (!now.filters.some((f) => f.pressed && f.label === pack)) {
       const filter = filterSelector(now.filters, pack);
@@ -312,11 +318,6 @@ export async function deskRigRows(d: DeskRigDriver): Promise<string[]> {
       await pressSelector(filter);
       await until(`the board on ${pack}`, 5_000, filterChosen(pack));
     }
-    await until(
-      "the board's slide done",
-      5_000,
-      `(() => { const b = globalThis.__vfDesk.pegboard(); return b !== null && b.anchor.open && (b.anchor.drawer?.p ?? 0) >= 0.999; })()`,
-    );
     await sleep(350);
     return board();
   };
