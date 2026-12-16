@@ -13,8 +13,10 @@ import {
   judgePictured,
   judgeSelectionKept,
   judgeStill,
+  NOTE_FACES,
   NOTE_LINE,
   NOTE_TITLE,
+  PICTURED_FACES,
   picturedToMain,
 } from "../src/testing/smoke-desk-copy";
 import { deskFactsWords, judgeSelectionTook } from "../src/testing/smoke-desk-facts";
@@ -30,39 +32,77 @@ const copiedSeen = (over: Partial<CopiedSeen> = {}): CopiedSeen => ({
   marks: false,
   kept: true,
   still: { width: 149, height: 149, bytes: 9000 },
-  card: { id: "card-pict-1", kind: "pict", title: "Clock" },
+  card: {
+    id: "card-pict-1",
+    kind: "pict",
+    title: "Clock",
+    stock: "house",
+    faces: ["live", "picture"],
+  },
   refused: null,
   at: { pressed: 1000, captured: 1012, dealt: 1030 },
   ...over,
 });
 const BOX = { x0: 100, y0: 100, x1: 186.5, y1: 186.5 };
 
+const CLOCK_WANT = {
+  kind: "pict",
+  title: "Clock",
+  stock: "house",
+  faces: PICTURED_FACES,
+} as const;
+
 describe("the card the act dealt (HN-D3: a note's words a text card, anything else a picture titled by its name)", () => {
-  it("passes the canon's card", () => {
-    expect(judgeCard(copiedSeen(), { kind: "pict", title: "Clock" })).toEqual([]);
+  it("passes the canon's card, with fieldd's name for it and without", () => {
+    expect(judgeCard(copiedSeen(), CLOCK_WANT)).toEqual([]);
+    const unnamed = copiedSeen({
+      card: { id: "c", kind: "pict", title: "Clock", stock: "house", faces: ["picture"] },
+    });
+    expect(judgeCard(unnamed, CLOCK_WANT)).toEqual([]);
     expect(NOTE_TITLE).toBe("Ship the desk by Friday.");
     expect(NOTE_LINE.startsWith(NOTE_TITLE)).toBe(true);
   });
 
   it("names a card of the wrong kind or title, no card with the reason the line was told, and no record", () => {
-    const textCard = copiedSeen({ card: { id: "c", kind: "text", title: "Clock" } });
-    expect(judgeCard(textCard, { kind: "pict", title: "Clock" })[0]).toMatch(
-      /a text card, not a pict card/u,
-    );
-    expect(judgeCard(copiedSeen(), { kind: "pict", title: "2 objects" })[0]).toMatch(
+    const textCard = copiedSeen({
+      card: { id: "c", kind: "text", title: "Clock", stock: "house", faces: ["picture"] },
+    });
+    expect(judgeCard(textCard, CLOCK_WANT)[0]).toMatch(/a text card, not a pict card/u);
+    expect(judgeCard(copiedSeen(), { ...CLOCK_WANT, title: "2 objects" })[0]).toMatch(
       /titled "Clock", not "2 objects"/u,
     );
     const refused = copiedSeen({
       card: null,
       refused: "No card made — the desk could not draw it",
     });
-    expect(judgeCard(refused, { kind: "pict", title: "Clock" })).toEqual([
+    expect(judgeCard(refused, CLOCK_WANT)).toEqual([
       "no card was dealt (No card made — the desk could not draw it)",
     ]);
-    expect(judgeCard(copiedSeen({ card: null }), { kind: "pict", title: "Clock" })).toEqual([
+    expect(judgeCard(copiedSeen({ card: null }), CLOCK_WANT)).toEqual([
       "no card was dealt (and no reason was said)",
     ]);
-    expect(judgeCard(null, { kind: "pict", title: "Clock" })).toEqual(["no Copy was recorded"]);
+    expect(judgeCard(null, CLOCK_WANT)).toEqual(["no Copy was recorded"]);
+  });
+
+  it("CF: names a card on the wrong stock, and one dealing a face its kind does not declare", () => {
+    expect(judgeCard(copiedSeen(), { ...CLOCK_WANT, stock: "mat" })).toEqual([
+      "the card is printed on house, not mat",
+    ]);
+    // a note's card dealt with a Picture: the face the note no longer declares
+    const pictured = copiedSeen({
+      card: {
+        id: "n",
+        kind: "text",
+        title: NOTE_TITLE,
+        stock: "note",
+        faces: ["live", "words", "picture"],
+      },
+    });
+    expect(
+      judgeCard(pictured, { kind: "text", title: NOTE_TITLE, stock: "note", faces: NOTE_FACES }),
+    ).toEqual(['the card deals ["live","words","picture"], not ["live","words"] or ["words"]']);
+    // a row that pins no faces judges none
+    expect(judgeCard(pictured, { kind: "text", title: NOTE_TITLE, stock: "note" })).toEqual([]);
   });
 });
 

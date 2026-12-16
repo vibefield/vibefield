@@ -6,17 +6,22 @@
 // the system clipboard was given and whether its door took them, the capture's rect and the still's size, the selection
 // observed standing, the card dealt or why none was):
 //   NOTE    — a line written on the note, the note copied from the BAR: a TEXT card of its words, its first sentence its
-//             title; the words given the system clipboard's door, and taken; the selection NEVER changing, frame by
-//             frame, from the press on; the bar never stepping aside (nothing waits on the line any more);
+//             title, on the note's stock, dealt as the faces the note declares (Live and its words; its words alone
+//             when fieldd named no object) and never a Picture (CF, 2026-12-16); the words given the system clipboard's
+//             door, and taken; the selection NEVER changing, frame by frame, from the press on; the bar never stepping
+//             aside (nothing waits on the line any more);
 //   KEY     — ⌘C over the note, nothing focused: the same act from the key; ⌘C while the note's writing holds the
 //             keyboard: the desk's editor keeps it, and no card is dealt;
-//   CLOCK   — any other kind: a PICTURE card titled by its name ("Clock"), its still the anchor's box less the brackets'
-//             6 at the view's device px, drawn WITHOUT the selection's marks by ICE's capture (`marks: false`, I40);
-//   TWO     — the clock and the note, copied from the bar grown into its MENU: ONE picture card, "2 objects", the union's
-//             10 off; the note's words on the system clipboard, beside the picture in its one write (LC-19);
-//   HAND    — the whiteboard IN HAND, copied from the tools in hand: a picture card "Whiteboard" of where the desk DRAWS it
-//             (`__vfDesk.held()`), the object staying in hand and the tools under the head;
-//   MISSING — the clock's plugin off, its missing face copied: a picture card titled by its type's name ("Clock");
+//   CLOCK   — any other kind: a PICTURE card titled by its name ("Clock"), on the house paper (its manifest names no
+//             stock), dealt as Live and its Picture, its still the anchor's box less the brackets' 6 at the view's
+//             device px, drawn WITHOUT the selection's marks by ICE's capture (`marks: false`, I40);
+//   TWO     — the clock and the note, copied from the bar grown into its MENU: ONE picture card, "2 objects", on the
+//             mat's stock, the union's 10 off; the note's words on the system clipboard, beside the picture in its one
+//             write (LC-19);
+//   HAND    — the whiteboard IN HAND, copied from the tools in hand: a picture card "Whiteboard" on the photo stock, of
+//             where the desk DRAWS it (`__vfDesk.held()`), the object staying in hand and the tools under the head;
+//   MISSING — the clock's plugin off, its missing face copied: a picture card titled by its type's name ("Clock"), on
+//             the house paper;
 //             and each picture row's PNG handed to main's picture door, and taken, before its card was dealt (HN-5);
 //   COUNTERS — the bar's placements ≤ the anchor's publishes through all of it;
 //   DROP    — a card let go on the desk's clear ground is placed THERE as a note of its words (HN-D7; LC-17): dealt and
@@ -85,10 +90,13 @@ export interface CopiedSeen {
     readonly height: number;
     readonly bytes: number;
   } | null;
+  /** the card dealt: its id, kind and title, its stock and its faces by id (CF, 2026-12-16) */
   readonly card: {
     readonly id: string;
     readonly kind: "text" | "pict";
     readonly title: string;
+    readonly stock: string | null;
+    readonly faces: readonly string[];
   } | null;
   readonly refused: string | null;
   readonly at: { readonly pressed: number; readonly captured?: number; readonly dealt?: number };
@@ -104,11 +112,24 @@ export interface CopyRecorded {
 
 const near = (a: number, b: number, eps: number): boolean => Math.abs(a - b) <= eps;
 
-/** The card the act dealt: its kind and its title — or, with none, the reason the line was told. */
-export function judgeCard(
-  copied: CopiedSeen | null,
-  want: { readonly kind: "text" | "pict"; readonly title: string },
-): string[] {
+/** What a card the act dealt must be: its kind, its title, the stock it is printed on, and — where the row knows them —
+ * the faces it may deal, each a list by id: with fieldd's name for the object and without it (CF, 2026-12-16: a kind
+ * deals the faces it declares, and no name means no Live). */
+export interface CardWant {
+  readonly kind: "text" | "pict";
+  readonly title: string;
+  readonly stock: string;
+  readonly faces?: readonly (readonly string[])[];
+}
+
+/** A note's faces: Live and its words, or its words alone. Never a Picture. */
+export const NOTE_FACES = [["live", "words"], ["words"]] as const;
+/** A kind that declares Live and its Picture (the clock, the whiteboard), and several at once: the Picture alone without
+ * the name. */
+export const PICTURED_FACES = [["live", "picture"], ["picture"]] as const;
+
+/** The card the act dealt: its kind, its title, its stock and its faces — or, with none, the reason the line was told. */
+export function judgeCard(copied: CopiedSeen | null, want: CardWant): string[] {
   if (copied === null) return ["no Copy was recorded"];
   if (copied.card === null)
     return [`no card was dealt (${copied.refused ?? "and no reason was said"})`];
@@ -118,6 +139,13 @@ export function judgeCard(
   if (copied.card.title !== want.title)
     problems.push(
       `the card is titled ${JSON.stringify(copied.card.title)}, not ${JSON.stringify(want.title)}`,
+    );
+  if (copied.card.stock !== want.stock)
+    problems.push(`the card is printed on ${copied.card.stock ?? "no stock"}, not ${want.stock}`);
+  const dealt = JSON.stringify(copied.card.faces);
+  if (want.faces !== undefined && !want.faces.some((faces) => JSON.stringify(faces) === dealt))
+    problems.push(
+      `the card deals ${dealt}, not ${want.faces.map((faces) => JSON.stringify(faces)).join(" or ")}`,
     );
   return problems;
 }
@@ -486,7 +514,12 @@ export async function deskCopyRows(d: CopyRowsDriver): Promise<string[]> {
     await sleep(700); // the deal's flight, and the recorder a while past it
     const rec = await recorded();
     problems.push(
-      ...judgeCard(record, { kind: "text", title: NOTE_TITLE }).map(row),
+      ...judgeCard(record, {
+        kind: "text",
+        title: NOTE_TITLE,
+        stock: "note",
+        faces: NOTE_FACES,
+      }).map(row),
       ...judgeSelectionKept(rec).map(row),
       ...judgeBarStayed(rec, record.at.pressed).map(row),
     );
@@ -498,7 +531,6 @@ export async function deskCopyRows(d: CopyRowsDriver): Promise<string[]> {
       );
     if (copiedToMain(d.copies, handed, NOTE_LINE) === false)
       problems.push(row("main's copy door never received the note's words"));
-    if (record.still !== null) problems.push(row("a still was taken for a note's words"));
     say(`SMOKE_CANVAS_COPY_NOTE ${JSON.stringify({ copied: record, bar: rec.bar.length })}`);
     await shoot("hn-3-copy.png");
   }
@@ -511,7 +543,14 @@ export async function deskCopyRows(d: CopyRowsDriver): Promise<string[]> {
     const handed = d.copies?.length ?? 0;
     await copyKey();
     const record = await dealt("⌘C's card dealt", seq);
-    problems.push(...judgeCard(record, { kind: "text", title: NOTE_TITLE }).map(row));
+    problems.push(
+      ...judgeCard(record, {
+        kind: "text",
+        title: NOTE_TITLE,
+        stock: "note",
+        faces: NOTE_FACES,
+      }).map(row),
+    );
     if (record.from !== "key")
       problems.push(row(`the act was recorded from ${record.from}, not the key`));
     if (copiedToMain(d.copies, handed, NOTE_LINE) === false)
@@ -542,7 +581,12 @@ export async function deskCopyRows(d: CopyRowsDriver): Promise<string[]> {
     await sleep(400);
     const rec = await recorded();
     problems.push(
-      ...judgeCard(record, { kind: "pict", title: "Clock" }).map(row),
+      ...judgeCard(record, {
+        kind: "pict",
+        title: "Clock",
+        stock: "house",
+        faces: PICTURED_FACES,
+      }).map(row),
       ...judgeStill(record, box, dpr).map(row),
       ...judgeSelectionKept(rec).map(row),
       ...judgeBarStayed(rec, record.at.pressed).map(row),
@@ -581,7 +625,12 @@ export async function deskCopyRows(d: CopyRowsDriver): Promise<string[]> {
     const union =
       box === null ? null : { x0: box.x0 + 4, y0: box.y0 + 4, x1: box.x1 - 4, y1: box.y1 - 4 };
     problems.push(
-      ...judgeCard(record, { kind: "pict", title: "2 objects" }).map(row),
+      ...judgeCard(record, {
+        kind: "pict",
+        title: "2 objects",
+        stock: "mat",
+        faces: PICTURED_FACES,
+      }).map(row),
       ...judgeStill(record, union, dpr).map(row),
       ...judgeSelectionKept(await recorded()).map(row),
       ...judgePictured(record, d.pictures, handedPictures).map(row),
@@ -624,7 +673,12 @@ export async function deskCopyRows(d: CopyRowsDriver): Promise<string[]> {
     await pressCopy('[data-selection-bar] [data-face-row="hand"] [data-act="copy"]');
     const record = await dealt("the whiteboard's card dealt", seq);
     problems.push(
-      ...judgeCard(record, { kind: "pict", title: "Whiteboard" }).map(row),
+      ...judgeCard(record, {
+        kind: "pict",
+        title: "Whiteboard",
+        stock: "photo",
+        faces: PICTURED_FACES,
+      }).map(row),
       ...judgeStill(record, null, dpr, true).map(row),
       ...judgePictured(record, d.pictures, handedPictures).map(row),
     );
@@ -689,7 +743,7 @@ export async function deskCopyRows(d: CopyRowsDriver): Promise<string[]> {
     await pressCopy(BAR_COPY);
     const record = await dealt("the missing face's card dealt", seq);
     problems.push(
-      ...judgeCard(record, { kind: "pict", title: "Clock" }).map(row),
+      ...judgeCard(record, { kind: "pict", title: "Clock", stock: "house" }).map(row),
       ...judgeStill(record, box, dpr).map(row),
       ...judgeSelectionKept(await recorded()).map(row),
       ...judgePictured(record, d.pictures, handedPictures).map(row),
