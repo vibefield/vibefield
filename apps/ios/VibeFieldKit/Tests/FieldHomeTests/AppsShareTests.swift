@@ -53,6 +53,16 @@ struct AppsShareTests {
     return .object(fields)
   }
 
+  /// An `unavailable` share as the Mac answers it (share-service.ts): its reason, and the Mac's own sentence.
+  private static func unavailable(_ reason: String) -> JSONValue {
+    .object([
+      "target": .object(["kind": .string("page"), "appId": .string("app-1")]),
+      "state": .string("unavailable"), "reason": .string(reason), "text": .string("the Mac's sentence"),
+    ])
+  }
+
+  private static let refused = FieldProductError(kind: "UNAVAILABLE", message: "refused", retryable: true)
+
   private static let target = AppsShareTarget(target: .page(appId: "app-1"), device: "mini")
 
   // MARK: - The Mac's answer
@@ -179,6 +189,60 @@ struct AppsShareTests {
       "a Stop on its way leaves the app public until the Mac says it stopped")
   }
 
+  // MARK: - A link that is inactive, a Stop that waits (2026-12-15)
+
+  @Test("the two reasons with an act are read; any other, or one not heard, keeps its words alone")
+  func readsTheReason() throws {
+    let inactive = try #require(AppsShareView(json: Self.unavailable("inactive-link")))
+    #expect(inactive.state == .unavailable && inactive.reason == .inactiveLink)
+    let pending = try #require(AppsShareView(json: Self.unavailable("stop-pending")))
+    #expect(pending.reason == .stopPending)
+    for word in ["not-linked", "failed", "leaping"] {
+      let other = try #require(AppsShareView(json: Self.unavailable(word)))
+      #expect(other.reason == nil && other.text == "the Mac's sentence")
+    }
+    let card = AppsShareCard.shown(inactive)
+    #expect(card.isPublic == false && card.waits == false)
+  }
+
+  @Test("an inactive link is shared again from the phone, with a new link")
+  func shareAgain() async {
+    let home = Home()
+    home.answers = [.success(Self.unavailable("inactive-link")), .success(Self.view("on", link: Self.link))]
+    let model = AppsShareModel(door: AppsHomeShareDoor(door: home), target: Self.target)
+    await model.read()
+    #expect(model.card.view?.reason == .inactiveLink)
+    await model.share()
+    let card = model.card
+    #expect(card.isPublic && card.view?.link == Self.link)
+  }
+
+  @Test("a Stop the Mac could not confirm shows its retry, never a Mac out of reach; the retry finishes it")
+  func retryStop() async {
+    let home = Home()
+    home.answers = [
+      .failure(Self.refused), .success(Self.unavailable("stop-pending")), .success(Self.view("stopped")),
+    ]
+    let model = AppsShareModel(door: AppsHomeShareDoor(door: home), target: Self.target)
+    await model.stop()
+    #expect(model.card.view?.reason == .stopPending)
+    await model.stop()
+    #expect(model.card == .shown(AppsShareView(state: .stopped)))
+    let methods = home.calls.map { $0.method }
+    #expect(methods == ["artifact.share.close", "artifact.share.state", "artifact.share.close"])
+  }
+
+  @Test("a press to a Mac out of reach reads once more, then says so")
+  func pressOutOfReach() async {
+    let home = Home()
+    home.answers = [.failure(Self.refused), .failure(Self.refused)]
+    let model = AppsShareModel(door: AppsHomeShareDoor(door: home), target: Self.target)
+    await model.share()
+    #expect(model.card == .unreachable)
+    let asked = home.calls.count
+    #expect(asked == 2)
+  }
+
   // MARK: - The words
 
   @Test("the card's words are The App Window's")
@@ -188,6 +252,10 @@ struct AppsShareTests {
     #expect(AppsShareWords.opensWhileAwake("Mac mini") == "Opens while Mac mini is awake.")
     #expect(AppsShareWords.stoppedLine == "The old link and its QR code no longer open it.")
     #expect(AppsShareWords.cannotBeMade("Mac mini") == "Public links can't be made on Mac mini right now")
+    #expect(AppsShareWords.inactiveTitle == "This link is inactive" && AppsShareWords.shareAgain == "Share again")
+    #expect(AppsShareWords.inactiveLine.hasPrefix("\(AppsShareWords.shareAgain) to create a new link."))
+    #expect(AppsShareWords.stopPendingTitle == "Stop sharing needs confirmation")
+    #expect(AppsShareWords.retryStop == "Retry stop sharing")
     #expect(AppsShareWords.madeBy("Claude Code", desktop: "Mac mini") == "Made by Claude Code · Mac mini")
     #expect(AppsShareWords.madeBy(nil, desktop: "Mac mini") == "Mac mini")
   }

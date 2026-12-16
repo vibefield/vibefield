@@ -19,7 +19,17 @@ struct AppsShareView: Equatable, Sendable {
     case unavailable, asleep
   }
 
+  /// The reasons an `unavailable` share carries an act of its own (`PUBLIC_SHARE.REASON_*`). Any other reason has
+  /// words and nothing to press, so the phone does not read it.
+  enum Reason: String, Equatable, Sendable {
+    /// The Mac could not confirm the old link after an unclean end: Share makes a new one.
+    case inactiveLink = "inactive-link"
+    /// The link opens nothing already; the Stop itself is still to be confirmed.
+    case stopPending = "stop-pending"
+  }
+
   let state: State
+  let reason: Reason?
   /// The text a card shows and copies.
   let link: String?
   /// What the QR code draws (today the link's own text).
@@ -33,14 +43,19 @@ struct AppsShareView: Equatable, Sendable {
   init?(json: JSONValue?) {
     guard let word = json?["state"]?.stringValue, let state = State(rawValue: word) else { return nil }
     self.state = state
+    reason = json?["reason"]?.stringValue.flatMap(Reason.init(rawValue:))
     link = json?["link"]?.stringValue.flatMap(Self.https)
     code = json?["code"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
     enableUrl = json?["enableUrl"]?.stringValue.flatMap(Self.https)
     text = json?["text"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
   }
 
-  init(state: State, link: String? = nil, code: String? = nil, enableUrl: String? = nil, text: String? = nil) {
+  init(
+    state: State, reason: Reason? = nil, link: String? = nil, code: String? = nil, enableUrl: String? = nil,
+    text: String? = nil
+  ) {
     self.state = state
+    self.reason = reason
     self.link = link
     self.code = code
     self.enableUrl = enableUrl
@@ -179,7 +194,7 @@ final class AppsShareModel {
     asks += 1
     let mine = asks
     card = .asking(card.view)
-    land(await door.open(target), mine)
+    await answer(await door.open(target), mine)
     await follow(mine)
   }
 
@@ -188,7 +203,14 @@ final class AppsShareModel {
     asks += 1
     let mine = asks
     card = .asking(card.view)
-    land(await door.close(target), mine)
+    await answer(await door.close(target), mine)
+  }
+
+  /// A press the Mac refused says nothing about where the share stands, so it is read once, as the Mac's own window
+  /// does: a Stop the Mac could not confirm then shows its retry. A Mac out of reach fails that read too.
+  private func answer(_ next: AppsShareCard, _ mine: Int) async {
+    guard next == .unreachable, mine == asks else { return land(next, mine) }
+    land(await door.state(target), mine)
   }
 
   private func land(_ next: AppsShareCard, _ mine: Int) {
@@ -244,6 +266,12 @@ enum AppsShareWords {
   static let carriesOn = "The card carries on by itself once it's on."
   static let funnelLine = "Public links go through Tailscale Funnel, which your tailnet turns on in Tailscale."
   static let httpsLine = "Public links need HTTPS, which your tailnet turns on in Tailscale."
+  static let inactiveTitle = "This link is inactive"
+  static let inactiveLine = "Share again to create a new link. Anyone with the new link can open it."
+  static let shareAgain = "Share again"
+  static let stopPendingTitle = "Stop sharing needs confirmation"
+  static let stopPendingLine = "Retry to finish removing this link."
+  static let retryStop = "Retry stop sharing"
   static let notYetTitle = "Sharing from this phone isn't ready yet"
   static let reading = "Reading…"
   static let publicWord = "Public"

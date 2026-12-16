@@ -319,7 +319,16 @@ struct AppsAppCard: View {
         need(AppsShareWords.cantReach(desktop), nil)
       }
     case .unavailable:
-      need(AppsShareWords.cannotBeMade(desktop), view.text)
+      switch view.reason {
+      case .inactiveLink:
+        need(AppsShareWords.inactiveTitle, AppsShareWords.inactiveLine)
+        go(AppsShareWords.shareAgain) { await share.share() }
+      case .stopPending:
+        need(AppsShareWords.stopPendingTitle, AppsShareWords.stopPendingLine)
+        go(AppsShareWords.retryStop) { await share.stop() }
+      case nil:
+        need(AppsShareWords.cannotBeMade(desktop), view.text)
+      }
     }
   }
 
@@ -392,6 +401,20 @@ struct AppsAppCard: View {
       Task { await share.share() }
     } label: {
       Label(AppsShareWords.share, systemImage: "square.and.arrow.up")
+        .font(ChromeType.sans(17, .semibold))
+        .foregroundStyle(ChromePalette.paper)
+        .frame(maxWidth: .infinity, minHeight: AppsFrameChrome.cardGo)
+        .background(Capsule().fill(ChromePalette.ink))
+    }
+    .buttonStyle(.plain)
+  }
+
+  /// The card's one solid button, for an act said in words alone.
+  private func go(_ word: String, _ act: @escaping @MainActor () async -> Void) -> some View {
+    Button {
+      Task { await act() }
+    } label: {
+      Text(word)
         .font(ChromeType.sans(17, .semibold))
         .foregroundStyle(ChromePalette.paper)
         .frame(maxWidth: .infinity, minHeight: AppsFrameChrome.cardGo)
