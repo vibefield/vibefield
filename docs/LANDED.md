@@ -73645,3 +73645,40 @@ me design better"; then the page Room for the star, his pick A, and "good, picke
   drawn two thirds as wide as it is tall since GP-5b (the desk's at-work star at rest). Mended with it.
 - **Not seen:** a live face on a phone; the landing smokes were not run in the lane.
 - **Host-bound, as before:** SparkStarStillTests' pixel row is red on an M1 Max and held on an M4.
+
+## BD — the pegboard in teak, its header a plank, its bottom edge bare; ICE 0.27.0 (M634)
+
+**`bd1de87e7`, `48a794aa5`, `d8c94ec7b` · 3 commits, 2026-12-16 (UTC), by subject:** "EL8: ICE 0.27.0 — the pegboard in
+teak (I66), with 0.26.0's kept copy (I63-d)" · "BD-9: the pegboard in teak, in the canon first — its grain rough as the
+mock's, its header a plank, its bottom edge bare" · "BD-10: the board on I66's doors — teak, its header a plank, its
+bottom edge bare". James, with his mock: "do it this way … Light honey teak, warm caramel tone, fine horizontal grain,
+subtle tonal variation, and a matte finish"; on the product, "when the content is not scrolled, there should not be the
+top seam"; of a frost tried at the bottom, "remove it, and let me see how it looks without it"; then "good, keep it this
+way, and can you make the texture more close to my reference? … more rough, and study its pattern as well"; and "good,
+land this".
+
+- **What a person sees:** the pegboard in light honey teak, its grain rough as the mock's; its header a plank of the
+  same wood over the board, still while the board scrolls under it, its seam showing only once the board has scrolled;
+  the bottom edge bare, the content running to the window's foot.
+- **Upstream:** ICE petition I66 in pull request #24 (merged as `e7ba7945`; ICE's landing gate on a test Mac, its 27
+  stages with no verdict differing, the desk's Dawn suite 70 of 70 at the head), released as ICE 0.27.0 (`4493d479`, tag
+  v0.27.0 on #25's merge `642c741c`). Its one EL8, 0.25.0 → 0.27.0, folds in 0.26.0 (petition I63-d, the kept copy;
+  GP-9), which was never pinned on its own; I63-d is marked shipped in ROADMAP and DECISIONS.
+- **The grain, studied:** the mock's pattern measured beside ours, on its detail (the picture less a σ10 blur): along
+  the grain 0.81 at 8 px and 0.29 at 64 (ours 0.91 and 0.28), no period across it, its angle 1.4° and 5.5° at p50 and
+  p98 (ours 1.5° and 4.8°); the face lit by day at the mock's median (#C88248 against #C88247). The walnut draws as it
+  did: its arm of the board's program is kept verbatim, and its CPU twin is the same at 463,320 points.
+- **Tried and taken off, on James's word:** at the bottom edge, ICE's fade made shorter (main's 16 px above a 4 px
+  border, 4 px from 12-15) and then, for an hour, a 14 px frost (the chrome's backdrop blur); DESIGN.md §8 keeps both as
+  history.
+- **Ran, in the lane:** on the EL8's tree, before its commit: `pnpm install --no-frozen-lockfile` (exit 0: the lock's
+  only moves are ICE's, its resolution the registry's integrity and the packed tarball's), the ICE1 fixtures'
+  `generate.mjs` (0), a frozen offline install (0, the lock unmoved), `pnpm check:deps` (0), `siblings.mjs render --prod
+  --check` (0), `pnpm preflight` (0), the ICE1 probes (0, 18 of 18), biome on its two code files (0), `pnpm still` (0,
+  22 of 22, byte for byte) and the whole `pnpm typecheck` (0, 28 projects). At the code tip `d8c94ec7b`: the whole `pnpm
+  typecheck` (0, 28 projects, 11 of them from Nx's cache of the run before), field-app's suites (0: 7,413 tests passed
+  and 3 skipped, the history witness's, which runs only with a built rosettad named by `FIELDD_ROSETTAD_BIN`), `pnpm
+  still` (0, 22 of 22, byte for byte, nothing re-blessed) and biome on the six code files of BD-9 and BD-10 (0). BD-9
+  and BD-10 are cherry-picked unchanged from `bd/land2` (`008a3a115`, `e70e9522f`: the same patch-ids).
+- **Not run in the lane:** the whole `pnpm verify` and the landing smokes; one run of each is made for the group branch
+  (land/group-1216) on a test Mac.

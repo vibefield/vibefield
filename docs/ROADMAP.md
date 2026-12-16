@@ -2120,15 +2120,18 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
 - After it: the marks in ICE's copy and hand targets; the night's and the hatch's engine (`star-spark.js`) and the
   desk's at-work star onto the WebGPU engine; the phone's Metal port takes the precise hash.
 
-**BD — the pegboard, redrawn** · lane `/Volumes/SamsungRed/lanes/bd` · law DESIGN.md §8 "The pegboard", DECISIONS BD-D1…BD-D9 (the page *The Pegboard, Redrawn*), ICE petition I64
+**BD — the pegboard, redrawn** · lane `/Volumes/SamsungRed/lanes/bd` · law DESIGN.md §8 "The pegboard", DECISIONS BD-D1…BD-D12 (the page *The Pegboard, Redrawn*; James's words of 12-16), ICE petitions I64 and I66
 - Landed 12-10 (M627), on James's picks of 12-05: ICE 0.25.0's EL8 (petition I64: the walnut board, its round holes
   drilled blind, edge to edge, the names carved; a held set, the hovered specimen, the host's clear rects), then
   BD-1…BD-8: the header band carved into the board (the search field, the filters over a brass bar, More in Plugins),
   the search (any letter or ⌘F; the matches as ICE's held set; an empty board that says so and offers Discover with the
   words), the name chip, a plugin's own description on its record (so "web" finds the Browser), and the board on I64's
   doors.
-- Open: BD-D1 has no pick (walnut, its lean, is built; §9 item 23); the landing gates at this land, the first look at
-  the board in a window (§6); two WebKit faults in ICE's kinds, outside I64 (§6).
+- Landed 12-16 (M634), on James's words of 12-16 with his mock (BD-D10…BD-D12): ICE 0.27.0's EL8 (petition I66;
+  0.26.0, I63-d, folded in), then BD-9 and BD-10: the board in light honey teak, its grain rough as the mock's (its
+  pattern measured there), its header a plank laid over it whose seam shows only once the board has scrolled, and its
+  bottom edge bare.
+- Open: the first look at the board in a window (§6); two WebKit faults in ICE's kinds, outside I64 (§6).
 
 **Storage vaults** · James's own line · law `draft/storage-vaults/technical-design.md` and the five specifications beside it, `docs/storage-vaults.md`, DESIGN.md §8 "Settings → Storage"
 - Landed 12-15 (M631): one vault per user, made at the first packaged start; History, app records and publications as
@@ -3000,7 +3003,7 @@ Petition status lives in `draft/petitions/README.md`. Still open or owed there:
 | DV — where agents live | LANDED 2026-12-01 (DV-D1…DV-D4 A, ruled on the page *Where Agents Live*): DV-1…DV-6, M603 | DESIGN.md §8 "The Devices map — the frame's third popup", "By machine", "The phone's corner"; DECISIONS DV | the two-desktop run · *The Device Mark*'s forms through the `machine` seam · the column's pills past the room · the phone's sheet map (§6) |
 | GP — the GPU pieces | ACTIVE; GP-0, GP-1 landed 12-03 (M605); GP-5, GP-6, GP-7 landed 12-04 (M606); GP-8 landed 12-04 (M620); GP-11 landed 12-10 (M629) | DESIGN.md §2.10, §6, §8; `scripts/perf-gpu-pieces.mjs`; DECISIONS GP | GP-9's read again on main (I63-d shipped in ICE 0.26.0, pinned by the EL8 of 12-16) · the night's and the hatch's engine |
 | LG — the liquid glass | WITHDRAWN 2026-12-10 on James's word (LG-3, M629): LG-1 landed 12-03 (M605), rebuilt on a lens model at LG-2a 12-06 (M626), all of it off main 12-10; the WebGPU glass in the desk's frame (LG-2b) built and dropped the same day | DESIGN.md §5 "The liquid glass is withdrawn"; DECISIONS LG | nothing; LG-2b is kept unmerged (ICE's branch `gp/over-pass`, the product's branch `gp/lg2b`) |
-| BD — the pegboard, redrawn | LANDED 2026-12-10 (BD-D2…BD-D9 ruled on the page *The Pegboard, Redrawn*, 12-03 and 12-05; BD-D1 unpicked, built at its lean): ICE 0.25.0's EL8 and BD-1…BD-8, M627 | DESIGN.md §8 "The pegboard"; DECISIONS BD; ICE petition I64 | BD-D1's pick (§9 item 23); the landing gates' look at the board (§6) |
+| BD — the pegboard, redrawn | LANDED 2026-12-10 and 2026-12-16 (BD-D2…BD-D9 ruled on the page *The Pegboard, Redrawn*, 12-03 and 12-05; BD-D10…BD-D12 by James's words of 12-16, the teak answering BD-D1): ICE 0.25.0's EL8 and BD-1…BD-8, M627; ICE 0.27.0's EL8, BD-9 and BD-10, M634 | DESIGN.md §8 "The pegboard"; DECISIONS BD; ICE petitions I64 and I66 | the landing gates' look at the board (§6) |
 | AT — the Apps Track (PB, AP of *Apps and Pages*, AW, IN) | ACTIVE; ruled 12-03, built 12-04: PB-1…PB-3, AP-2, AP-3, AP-4, AP-6, DS-9, IN-1…IN-4 and the late wiring (the phone reads apps, publish meets data, the window meets its doors, the copy follows its thing, the record sealed, a published app's session and project) (M607…M617); rosetta 0.1.13's EL8 (M618, M619); landed and pushed 12-04 (push 176). **Line 2, on James's ruling of 12-04 (an app and a page are two kinds, declared at publish): PB-8 and AP-7a…AP-7d (M621…M623)**, which unbuild a page's install, deal and glyph (M610, M616); landed and pushed 12-05 (push 178). **Line 3, on his picks of 12-05 (AT-D4…AT-D11): PB-9, the app's tools renamed, and AP-8, the phone's small card for a page (M624, M625)**, landed and pushed 12-05 (push 179); its data and releases in storage vaults since 12-15 (M631); AP-9, the phone's Share again and Retry stop sharing (M632); PB-4…PB-7 DEFERRED | DESIGN.md §8/§9 (the shelf, the dealt icon, a session's stack, the app's window, the phone's Apps, Share's and Install as App's words); DECISIONS PB, AP, AW, IN, AT, the lead's rulings 1 and 2 and James's ruling on an app and a page | his eye on the phone's small card and its sizes (§9) → glyphs for the words makers name ("chart", "calendar": a design question) → a person's own publish of a page → the Keep → Favorites rename → PB-3's public route → a tombstone for another desktop's removal |
 | Storage vaults | ACTIVE; built 12-14, on main 12-15, on by default in the packaged desktop (M631) | `draft/storage-vaults/technical-design.md` (Draft 5) and its five specifications; `docs/storage-vaults.md`, `-desktop.md`, `-review.md`; DESIGN.md §8 | the release gates (physical removal, signed upgrades, restore activation) → freeing the object store's space from Settings → Storage |
 | History (AR-8) / PJ | PARKED; PJ-1…4, 6, 7 landed; DS-7 hands the room another desktop's sessions | `build-hf.md`, `thinking-ar-history-room.md`, `thinking-project-places.md` | R8/R9; B-D4/B-D5; PJ-5 re-judged; PJ-8 (unblocked) |
@@ -3165,6 +3168,6 @@ D-1 and D-10, he ruled A the same morning (DECISIONS' compact row). What stays o
    capsule, 64 in the app's card, 148 on the honest screen, 40 in typed search. The drop's words for a burst are the
    builder's too: "‹n› new pages", "‹n› new apps", "‹n› new apps and pages". Lean: keep them, after his eye on a
    phone.
-23. **The pegboard's wood (BD-D1; track BD, M627).** The page's store holds no pick for BD-D1; the build follows its
-   lean, (a) oiled walnut, matte, and he was told so at the build. Another of the page's woods is one table of numbers
-   in ICE and a release. Lean: walnut, as built, after his eye on it in the app.
+23. **The pegboard's wood (BD-D1; track BD, M627).** *Answered 2026-12-16 (James, typed in lane bd's session, with his
+   mock): "Light honey teak, warm caramel tone, fine horizontal grain, subtle tonal variation, and a matte finish" —
+   the teak (BD-D10), built at M634; the walnut stays ICE's, a host's choice.*
