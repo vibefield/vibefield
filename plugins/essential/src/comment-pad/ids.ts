@@ -1,7 +1,7 @@
 // The comment pad's IDS — durable: its type lives in boards. Pure (no import), so the manifest's emit
 // (plain Node, before any bundle exists) and the kind read the same strings.
 
-/** The pad's durable type id — its plugin's id itself (an object may take the bare id: `isOwnedName`). */
+/** The pad's durable type id: the id of the plugin it was, before it joined the Essential pack. Boards store it, so it stays. */
 export const COMMENT_PAD_TYPE = "vibefield.comment-pad";
 
 /**

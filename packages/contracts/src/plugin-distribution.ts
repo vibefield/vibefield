@@ -517,6 +517,8 @@ export type PluginsCatalogResult = z.infer<typeof PluginsCatalogResult>;
 //                                   decision ({decision, at, revocationGeneration})
 //   "installSet.revocations"      → [pluginId, capability, eventId] → {at}: one
 //                                   key per revocation ever made, never deleted
+//   "installSet.offPegboard"      → object type → true: an object taken off
+//                                   the pegboard (MK-D9, 2026-12-16)
 //   "installSet"                  → P7's layout (pluginId → one whole entry);
 //                                   read only to MIGRATE it, then emptied
 //   "devices.refused"             → [deviceId, eventId] → RefusedDevice: one
@@ -566,6 +568,10 @@ export const SETTINGS_DOC_SECTIONS = {
   /** MK-2d (2026-11-11, E10's R1): one grow-only key per removal, `[pluginId, uuid] → {at}`, never deleted, so a
    * removal reaches every desktop and "removed" is told apart from "never published" */
   INSTALL_SET_REMOVALS: "installSet.removals",
+  /** MK-D9 (built 2026-12-16; MK-E4) — the objects a person took off the pegboard: an object's type → `true`, deleted when
+   * it hangs again. One register per object, merged in Loro's order. It moves with the install-set and, as the set is, is
+   * outside the undo stack: a choice of which objects hang grants nothing and undoes nothing. */
+  INSTALL_SET_OFF_PEGBOARD: "installSet.offPegboard",
   /** Item 406 (Q-PM1) — `[deviceId, eventId]` → `RefusedDevice` (devices.ts): the phones Remove
    * refused, account-wide. Grow-only and never deleted; written only by the refusal's own writer
    * (`device.remove`, and a refused phone's new node id appended), under a `no-undo:` origin, and

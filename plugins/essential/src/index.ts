@@ -1,16 +1,31 @@
-// `@vibefield/plugin-comment-pad` — VibeField's comment pad as a plugin: the MANIFEST (host-read, authoring-
-// emitted), the renderer MODULE, and the kind's own surface for tests. The host builds the object from the
-// manifest (§12.2) and the kind from the export the manifest names — never from anything else exported here.
-export * from "./body";
-export * from "./ids";
-export * from "./kind";
-export * from "./law";
-export * from "./layout";
-export { commentPadManifest } from "./manifest";
-export { commentPad, padDriver } from "./object";
-export { INK_LAYER, type InkBitmap, PadInk, PadPass, type PadRuns } from "./pass";
-export { default as commentPadRenderer } from "./renderer";
-export * from "./shaders";
-export * from "./theme";
-export * from "./typing";
-export * from "./writing";
+// `@vibefield/plugin-essential` — the Essential pack as a package: its MANIFEST (host-read, authoring-emitted), its renderer
+// MODULE, each object's binding, and the comment pad's own surface for tests. The host builds its objects from the manifest
+// (§12.2) and from the exports the manifest names — never from anything else exported here.
+export * from "./comment-pad/body";
+export * from "./comment-pad/ids";
+export * from "./comment-pad/kind";
+export * from "./comment-pad/law";
+export * from "./comment-pad/layout";
+export { commentPad, padDriver } from "./comment-pad/object";
+export {
+  INK_LAYER,
+  type InkBitmap,
+  PadInk,
+  PadPass,
+  type PadRuns,
+} from "./comment-pad/pass";
+export { commentPadRow } from "./comment-pad/row";
+export * from "./comment-pad/shaders";
+export * from "./comment-pad/theme";
+export * from "./comment-pad/typing";
+export * from "./comment-pad/writing";
+export { ESSENTIAL_PACK, IMAGE_TYPE, MINI_MAT_TYPE, NOTE_TYPE, WHITEBOARD_TYPE } from "./ids";
+export { image } from "./image/object";
+export { essentialManifest } from "./manifest";
+export { MINI_MAT_NAME_MAX } from "./mini-mat/law";
+export { miniMat } from "./mini-mat/object";
+export { NOTE_TEXT_MAX } from "./note/law";
+export { note } from "./note/object";
+export { ESSENTIAL_PICTURE } from "./picture";
+export { default as essentialRenderer } from "./renderer";
+export { whiteboard } from "./whiteboard/object";

@@ -1,9 +1,9 @@
 {
-  "name": "@vibefield/plugin-comment-pad",
+  "name": "@vibefield/plugin-essential",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.1.0",
   "type": "module",
-  "description": "VibeField's first own object kind (DK-8, DK-D14): the comment pad — a durable pad of comments lying on the desk, written in the desk's hand through the kit and the host's text raster, through @vibefield/plugin-sdk/desk alone.",
+  "description": "The Essential pack: the image, the note, the comment pad, the whiteboard and the mini mat — what every VibeField desk has, one plugin with a folder for each object, through @vibefield/plugin-sdk alone.",
   "exports": {
     ".": "./src/index.ts"
   },

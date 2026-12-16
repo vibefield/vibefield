@@ -60,6 +60,7 @@ import {
   serviceKey,
 } from "@vibecook/ice/desk/kit";
 import {
+  type EngineObject,
   INK_NO_HIGHLIGHT,
   INK_TOOL_NAMES,
   INK_TOOLS,
@@ -1163,3 +1164,28 @@ export interface ObjectBinding<G = unknown, R = unknown, L = unknown> {
   readonly agent?: AgentHalf;
 }
 // docs:end object-binding
+
+/**
+ * MK-S1 (2026-12-16) — the code half of an object the ENGINE draws (contracts' `ENGINE_OBJECTS`: the Essential pack's image,
+ * note, whiteboard and mini mat). Its kind is ICE's own, registered with every desk before any pack is read, so this half
+ * brings none and the host makes no type from it: it takes the engine's, and lays beside it what VibeField does about the
+ * object, which is what an agent can do with it. Read off the renderer module by its row's `binding.kind`, as any binding is.
+ * A pack may bind only an object its manifest may declare, and no other pack's manifest may declare these.
+ */
+export interface EngineObjectBinding {
+  /** the type the engine draws, which is the row's own */
+  readonly engine: EngineObject;
+  readonly agent: AgentHalf;
+}
+
+/** Bind an object the engine draws. */
+export const engineObject = (engine: EngineObject, agent: AgentHalf): EngineObjectBinding => ({
+  engine,
+  agent,
+});
+
+/** What a row's `binding.kind` may name: a kind of the plugin's own, or an object the engine draws. */
+export type AnyObjectBinding = ObjectBinding | EngineObjectBinding;
+
+export const isEngineBinding = (binding: unknown): binding is EngineObjectBinding =>
+  typeof binding === "object" && binding !== null && "engine" in binding;

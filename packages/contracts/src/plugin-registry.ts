@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { SemverString } from "./envelope";
+import { PackPicture } from "./pack-picture";
 import { PluginsInstallCandidate, RegistryProvenance } from "./plugin-distribution";
 import { DeniedCapability } from "./plugin-runtime";
 import {
@@ -173,6 +174,9 @@ export const PluginRecord = z
     lastError: PluginErrorSummary.optional(),
     /** MK-O3 (O3-C): set only on a row held off, with `enabled: false` and state `disabled` */
     held: PluginHeldReason.optional().catch(undefined),
+    /** MK-S2, 2026-12-16 — the manifest's picture: how wide its mat is and where its objects lie on it. The files' URLs are
+     * `plugins.pictures`' own. Tolerant: one this build cannot read is absent. */
+    picture: PackPicture.optional().catch(undefined),
   })
   .passthrough();
 export type PluginRecord = z.infer<typeof PluginRecord>;
@@ -195,6 +199,9 @@ const PluginRegistrySnapshotShape = {
   generation: z.number().int().nonnegative(),
   plugins: z.array(PluginRecord),
   problems: z.array(PluginRegistryProblem),
+  /** MK-D9, built 2026-12-16 — the object types a person took OFF THE PEGBOARD, on every desktop of theirs (the shared set
+   * carries them). The ones on their desks are untouched. Absent from an older fieldd: none. */
+  offPegboard: z.array(z.string().max(PLUGIN_LIMITS.ID_MAX * 2)).max(1024).optional(),
 };
 export const PluginRegistrySnapshot: z.ZodObject<
   typeof PluginRegistrySnapshotShape,
@@ -212,6 +219,13 @@ export type PluginsEnableParams = z.infer<typeof PluginsEnableParams>;
 
 export const PluginsDisableParams = z.object({ id: PluginId }).passthrough();
 export type PluginsDisableParams = z.infer<typeof PluginsDisableParams>;
+
+/** MK-D9, built 2026-12-16 — `plugins.pegboard.set`: an object of a discovered pack taken off the pegboard, or hung again,
+ * on every desktop of this account. Answers the snapshot that says so. */
+export const PluginsPegboardSetParams = z
+  .object({ object: z.string().min(1).max(PLUGIN_LIMITS.ID_MAX * 2), on: z.boolean() })
+  .passthrough();
+export type PluginsPegboardSetParams = z.infer<typeof PluginsPegboardSetParams>;
 
 /** P6 — §18.5: with an id, the full dev-reload sequence for that plugin;
  * without one, the P2-era whole-registry rescan (dev convenience — the empty

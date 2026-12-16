@@ -39,6 +39,8 @@ export * from "./meshdata";
 export * from "./methods";
 export * from "./mgmt";
 export * from "./objects";
+export * from "./pack-picture";
+export * from "./packs";
 export * from "./pages";
 export * from "./phone-code";
 export * from "./plugin-diagnostics";

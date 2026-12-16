@@ -130,19 +130,19 @@ let devBundled: readonly BundledRendererPlugin[] | null = null;
 export async function loadDevBundledPlugins(): Promise<readonly BundledRendererPlugin[]> {
   if (!import.meta.env.DEV) return [];
   if (devBundled !== null) return devBundled;
-  const [commentPad, browserPane] = await Promise.all([
-    import("@vibefield/plugin-comment-pad"),
+  const [essential, browserPane] = await Promise.all([
+    import("@vibefield/plugin-essential"),
     import("@vibefield/plugin-browser-pane"),
   ]);
   devBundled = [
-    // DK-8 (DK-D14): VibeField's own object kind — its code half read off the package's namespace by its row's
-    // binding name, exactly as the staged loader reads a built module's (`objectBindingsFrom`)
+    // MK-S1: the Essential pack — its objects' code halves read off the package's namespace by their rows' binding names,
+    // exactly as the staged loader reads a built module's (`objectBindingsFrom`)
     {
-      manifest: commentPad.commentPadManifest,
-      mod: commentPad.commentPadRenderer,
+      manifest: essential.essentialManifest,
+      mod: essential.essentialRenderer,
       objectBindings: objectBindingsFrom(
-        commentPad,
-        commentPad.commentPadManifest.contributes?.objects ?? [],
+        essential,
+        essential.essentialManifest.contributes?.objects ?? [],
       ),
     },
     // PT-1 (PORTALS): the browser pane — its code half read off the package's namespace the same way

@@ -3,6 +3,8 @@ import { ObjectCard } from "./card-stocks";
 import { SemverString } from "./envelope";
 import { BROWSER_PANE_TYPE } from "./live-surfaces";
 import { ChipType, OBJECT_LIMITS, ObjectConcurrency, ObjectReadInput } from "./objects";
+import { PackPicture, packPictureProblems } from "./pack-picture";
+import { isEngineObject, keepsOlderName } from "./packs";
 import { SCOPES, type Scope } from "./registries";
 import { ObjectSticker, stickerDeclarationProblems } from "./stickers";
 import { TOOLS } from "./tools";
@@ -799,13 +801,15 @@ const PortSpecs = z
 export const TRAY_ACCESSORIES = ["hook", "shelf", "clip", "rail"] as const;
 export type TrayAccessory = (typeof TRAY_ACCESSORIES)[number];
 
+/** The most a line Plugins says to a person holds: one sentence, two lines of the band at most (MK-S2). */
+export const PACK_LINE_MAX = 240;
+
 /** A tray prop value — props are scalar cells (a `json` prop rides one string). */
 const TrayPropValue = z.union([z.string(), z.number(), z.boolean()]);
 
 /** An object's TRAY ENTRY (ICE design-017 §8, design-018 §6 — `defineObject({ tray })`):
- * the pegboard hangs what it says, drawn by the kind itself. `category` is its
- * chip on the tray's bar — the plugin's own string, or a built-in's name to
- * join it; `label` the specimen's name tag; `order` its place in its category;
+ * the pegboard hangs what it says, drawn by the kind itself. `label` is the
+ * specimen's name tag; `order` its place among its pack's objects;
  * `hang` how it hangs — REQUIRED since DK-3 (ICE's `TrayEntry` requires it, and a
  * default the host derived would be a guess the author never saw; the plan's
  * DK-6 input (c)): its size on the board in CSS px, the accessory, the pegs in
@@ -817,7 +821,9 @@ const TrayPropValue = z.union([z.string(), z.number(), z.boolean()]);
  * but hangs nowhere. */
 export const TrayEntryContribution = z
   .object({
-    category: z.string().min(1).max(PLUGIN_LIMITS.ID_MAX),
+    /** RETIRED (MK-S1, 2026-12-16) and read by nothing: the one group an object has on the pegboard is its pack, which the
+     * host sets as it builds the type. A manifest that still names a category is taken as it was, its word unused. */
+    category: z.string().min(1).max(PLUGIN_LIMITS.ID_MAX).optional(),
     label: z.string().min(1).max(PLUGIN_LIMITS.TITLE_MAX),
     order: z.number().finite().optional(),
     hang: z
@@ -861,7 +867,7 @@ export const OBJECT_RETIRED_FIELDS: Readonly<Record<string, string>> = {
   sizeMode:
     "sizeMode is retired on an object: an object is its size (declare size; resizable is interaction.resizable)",
   preview: "preview is retired on an object: the tray draws the kind's own specimen (declare tray)",
-  category: "category is retired on an object: the tray's chip is tray.category",
+  category: "category is retired on an object: its group on the pegboard is its pack",
   defaultSize: "defaultSize is called size on an object",
   maxSize: "maxSize never had engine support and is dropped on an object",
 };
@@ -934,6 +940,17 @@ export const ObjectAgentHalf = z
     tools: z.array(ObjectAgentTool).max(OBJECT_LIMITS.TOOLS_PER_KIND),
     /** The room supplies native tools. Only pages also takes over placement and the summary. */
     room: z.enum(["pages", "simulator"]).optional(),
+    /** MK-S2, 2026-12-16 — one sentence to a PERSON of what their agents can do with it, as Plugins says it ("Your agents
+     * can …"). `summary` above is the model's. */
+    says: z.string().min(1).max(PACK_LINE_MAX).optional(),
+    /** the manual's version, told to an agent beside the manual and bumped when a tool or the guide changes meaning; absent:
+     * the object's `schemaVersion` */
+    manual: z.number().int().positive().optional(),
+    /** `false`: an agent cannot make one, only be handed it (an image is made from a person's picture). Absent: it can. */
+    placeable: z.boolean().optional(),
+    /** the string prop `canvas_place`'s `title` is kept in; absent: the object has nowhere to keep one, and a title is
+     * refused */
+    titleProp: z.string().min(1).max(PLUGIN_LIMITS.ID_MAX).optional(),
   })
   .passthrough();
 export type ObjectAgentHalf = z.infer<typeof ObjectAgentHalf>;
@@ -1037,6 +1054,9 @@ export const ObjectContribution = z
     behaviors: z.array(WidgetBehaviorAttachment).max(PLUGIN_LIMITS.WIDGET_BEHAVIORS_MAX).optional(),
 
     tray: TrayEntryContribution.optional(),
+    /** MK-S2, 2026-12-16 — for an object that hangs on no hook (no `tray`): one sentence of how one comes to the desk
+     * ("Drop or paste a picture on the desk."), which Plugins says in the place of its act */
+    arrives: z.string().min(1).max(PACK_LINE_MAX).optional(),
     /** what an agent can do with it (§5.3); absent: agents can place and name it, nothing more */
     agent: ObjectAgentHalf.optional(),
     /** OB-D16 — its likeness, cut to its shape, worn by a Godview pane whose agent holds it (`stickers.ts`) */
@@ -1604,6 +1624,10 @@ const PluginManifestV1Fields = {
   capabilities: z.array(CapabilityId).max(PLUGIN_LIMITS.CAPABILITIES_MAX),
 
   contributes: PluginContributes.optional(),
+
+  /** MK-S2, 2026-12-16 — the pack's picture: its objects laid out on the desk's mat (`pack-picture.ts`). Absent: Plugins
+   * shows its objects' names. */
+  picture: PackPicture.optional(),
 };
 
 /** The structural shape (exported so declaration emit can reference it by name;
@@ -1693,10 +1717,18 @@ export const PluginManifestV1: z.ZodEffects<typeof PluginManifestV1Shape> =
         issue("onStartup requires a non-empty backgroundReason", ["backgroundReason"]);
     }
 
+    // MK-S2: the picture places what the manifest declares, on a mat of its own size
+    if (m.picture !== undefined)
+      for (const problem of packPictureProblems(
+        m.picture,
+        (c.objects ?? []).map((o) => o.type),
+      ))
+        issue(problem.message, ["picture", ...problem.path]);
+
     // ownership + uniqueness per collection (§6.2 — exact names, never split)
     const objectTypes = (c.objects ?? []).map((o) => o.type);
     for (const o of c.objects ?? [])
-      if (!isOwnedName(m.id, o.type, true))
+      if (!isOwnedName(m.id, o.type, true) && !keepsOlderName(m.id, o.type))
         issue(`object type ${o.type} must be ${m.id} or ${m.id}.<name>`, [
           "contributes",
           "objects",
@@ -1876,7 +1908,30 @@ export const PluginManifestV1: z.ZodEffects<typeof PluginManifestV1Shape> =
             "agent",
             "guide",
           ]);
+        // a title is kept in a prop of the kind's own; the engine's objects keep theirs in the engine's, declared there
+        const titled = o.agent.titleProp;
+        if (titled !== undefined && !isEngineObject(o.type) && o.props[titled]?.kind !== "string")
+          issue(`titleProp ${titled} is not a string prop this object declares`, [
+            ...path,
+            "agent",
+            "titleProp",
+          ]);
       }
+      // MK-S1: an object the engine draws keeps its durable half there, so its row says none of it a second time
+      if (isEngineObject(o.type))
+        for (const [field, said] of [
+          ["props", Object.keys(o.props).length > 0],
+          ["groups", Object.keys(o.groups).length > 0],
+          ["interaction", o.interaction !== undefined],
+          ["container", o.container !== undefined],
+          ["provides", o.provides !== undefined],
+          ["ports", o.ports !== undefined],
+          ["behaviors", o.behaviors !== undefined],
+          ["minSize", o.minSize !== undefined],
+          ["tray", o.tray !== undefined],
+          ["lives", o.lives !== undefined],
+        ] as const)
+          if (said) issue(`${o.type} is drawn by the engine, which declares its ${field}`, [...path, field]);
       // OB-D16 — a sticker paints from the kind's own props, each slot once (its art is `check`'s and fieldd's to read)
       if (o.sticker !== undefined)
         for (const problem of stickerDeclarationProblems(o.sticker, Object.keys(o.props)))
@@ -2050,6 +2105,7 @@ const KNOWN_TOP_KEYS = new Set([
   "backgroundReason",
   "capabilities",
   "contributes",
+  "picture",
 ]);
 const KNOWN_CONTRIBUTES_KEYS = new Set([
   "capabilities",

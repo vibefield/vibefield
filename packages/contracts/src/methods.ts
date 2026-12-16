@@ -1582,6 +1582,24 @@ export const METHODS: MethodDef[] = [
     idempotent: true,
     locality: "local",
   }),
+  // MK-S2 (2026-12-16) — the packs' pictures (`pack-picture.ts`, `PluginPicturesResult`): a URL of main's plugin scheme for
+  // each file, minted as a module's is, for every discovered pack, installed or not. No bytes ride the answer (EL2).
+  defineMethod({
+    surface: "product",
+    method: "plugins.pictures",
+    scope: "plugins.read",
+    idempotent: true,
+    locality: "local",
+  }),
+  // MK-D9 (built 2026-12-16) — one object off the pegboard, or on it again (`PluginsPegboardSetParams`). It is the shared
+  // set's, so it reaches every desktop of the account; it changes no plugin and no object on a desk.
+  defineMethod({
+    surface: "product",
+    method: "plugins.pegboard.set",
+    scope: "plugins.manage",
+    idempotent: true,
+    locality: "local",
+  }),
   // P8b — the privileged half. Electron main resolves ONE token to the bytes it
   // may serve; `plugins.serve` is deliberately a scope the renderer never holds,
   // and the handler gates on the shell-main principal on top of it (the §11.2

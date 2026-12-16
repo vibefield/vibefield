@@ -1,7 +1,7 @@
-import { NOTE_TEXT_MAX } from "@vibefield/contracts";
 import { type AgentHalf, type AgentReadApi, withInkTools } from "@vibefield/plugin-sdk/desk";
+import { NOTE_TEXT_MAX } from "./law";
 
-// THE NOTE, for an agent (OB-3c; `desk.note`). Its durable half is `desk-kinds.ts`. What it reads and writes is the note's
+// THE NOTE, for an agent. What it reads and writes is the note's
 // `ink` cell, one conflict group, so a write always sets `text`, `seeds` and `marks` together. Beside its own two tools it
 // has the three every written kind shares (IK, 2026-11-25: `withInkTools` — read_writing, edit_text, mark_text). ICE's note
 // keeps its marks in that cell (round two), so its words are marked as any written kind's.

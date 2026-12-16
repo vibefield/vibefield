@@ -15,13 +15,414 @@
               "type": "ref"
             },
             {
+              "id": "picture",
+              "label": "Picture",
+              "type": "image"
+            }
+          ],
+          "guide": "./assets/image/guide.md",
+          "manual": 2,
+          "placeable": false,
+          "says": "Your agents can see the picture.",
+          "summary": "A picture lying on the desk.",
+          "tools": []
+        },
+        "arrives": "Drop or paste a picture on the desk.",
+        "binding": {
+          "kind": "image"
+        },
+        "description": "Any picture, laid down like a photo.",
+        "groups": {},
+        "props": {},
+        "schemaVersion": 1,
+        "size": {
+          "h": 266.6666666666667,
+          "w": 400
+        },
+        "sticker": {
+          "art": "./assets/image/sticker.svg",
+          "radius": 1.6
+        },
+        "title": "Image",
+        "type": "desk.photo"
+      },
+      {
+        "agent": {
+          "concurrency": "many",
+          "faces": [
+            {
+              "id": "live",
+              "label": "Live",
+              "type": "ref"
+            },
+            {
+              "format": "plain",
+              "id": "words",
+              "label": "Its words",
+              "type": "text"
+            },
+            {
+              "id": "picture",
+              "label": "Picture",
+              "type": "image"
+            }
+          ],
+          "guide": "./assets/note/guide.md",
+          "manual": 2,
+          "says": "Your agents can read it, write on it, mark its words and lay new ones.",
+          "summary": "A paper note: a few lines written by hand.",
+          "tools": [
+            {
+              "description": "Read everything written on this note, as plain text.",
+              "input": {
+                "additionalProperties": false,
+                "properties": {},
+                "type": "object"
+              },
+              "name": "read_text",
+              "output": {
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "type": "object"
+              },
+              "readOnly": true
+            },
+            {
+              "description": "Replace everything written on this note with this text, unmarked. The user can undo it. Read it first if the words already on it matter; to change some words and keep the rest, use edit_text.",
+              "destructive": true,
+              "input": {
+                "additionalProperties": false,
+                "properties": {
+                  "text": {
+                    "maxLength": 20000,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "type": "object"
+              },
+              "name": "write_text",
+              "output": {
+                "properties": {
+                  "chars": {
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "chars"
+                ],
+                "type": "object"
+              },
+              "readOnly": false
+            },
+            {
+              "description": "Read everything written here and how it is marked: the text, the sheet's own pen, and each marked run of words with its pen, highlighter, strike or underline. Words not listed in a run are plain, in the sheet's own pen.",
+              "input": {
+                "additionalProperties": false,
+                "properties": {},
+                "type": "object"
+              },
+              "name": "read_writing",
+              "output": {
+                "properties": {
+                  "more": {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "pen": {
+                    "enum": [
+                      "felt",
+                      "ball",
+                      "fountain",
+                      "red"
+                    ],
+                    "type": "string"
+                  },
+                  "runs": {
+                    "items": {
+                      "properties": {
+                        "from": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "highlight": {
+                          "enum": [
+                            "yellow",
+                            "green",
+                            "pink",
+                            "blue",
+                            "orange"
+                          ],
+                          "type": "string"
+                        },
+                        "pen": {
+                          "enum": [
+                            "felt",
+                            "ball",
+                            "fountain",
+                            "red"
+                          ],
+                          "type": "string"
+                        },
+                        "strike": {
+                          "anyOf": [
+                            {
+                              "type": "boolean"
+                            },
+                            {
+                              "enum": [
+                                "felt",
+                                "ball",
+                                "fountain",
+                                "red"
+                              ],
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "to": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "underline": {
+                          "anyOf": [
+                            {
+                              "type": "boolean"
+                            },
+                            {
+                              "enum": [
+                                "felt",
+                                "ball",
+                                "fountain",
+                                "red"
+                              ],
+                              "type": "string"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "to",
+                        "text"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "text",
+                  "runs"
+                ],
+                "type": "object"
+              },
+              "readOnly": true
+            },
+            {
+              "description": "Replace some words with others. Quote the words to change exactly; the new words keep the marks the old ones all shared. If the quote is written more than once, say which with `occurrence`. The user can undo it.",
+              "input": {
+                "additionalProperties": false,
+                "properties": {
+                  "occurrence": {
+                    "description": "Which time the quote is meant, counting from 1 at the start, when the same words are written more than once.",
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "quote": {
+                    "description": "Words written on it, copied exactly as `read_writing` gives them, spaces and line breaks included.",
+                    "maxLength": 2000,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "with": {
+                    "description": "The words to write in their place. Empty removes the quoted words.",
+                    "maxLength": 20000,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "quote",
+                  "with"
+                ],
+                "type": "object"
+              },
+              "name": "edit_text",
+              "output": {
+                "properties": {
+                  "at": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "chars": {
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "at",
+                  "chars"
+                ],
+                "type": "object"
+              },
+              "readOnly": false
+            },
+            {
+              "description": "Mark some words: write them in another pen, highlight them, strike them through, underline them, or clear their marks. Quote the words exactly, and say which time with `occurrence` if they are written more than once. The user can undo it.",
+              "input": {
+                "additionalProperties": false,
+                "properties": {
+                  "clear": {
+                    "const": true,
+                    "description": "Lift every mark first: the pen, the highlight, the strike and the underline.",
+                    "type": "boolean"
+                  },
+                  "highlight": {
+                    "description": "The highlighter to colour them with, or none to lift a highlight.",
+                    "enum": [
+                      "yellow",
+                      "green",
+                      "pink",
+                      "blue",
+                      "orange",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "occurrence": {
+                    "description": "Which time the quote is meant, counting from 1 at the start, when the same words are written more than once.",
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "pen": {
+                    "description": "The pen to write the words in. The sheet's own pen undoes another.",
+                    "enum": [
+                      "felt",
+                      "ball",
+                      "fountain",
+                      "red"
+                    ],
+                    "type": "string"
+                  },
+                  "quote": {
+                    "description": "Words written on it, copied exactly as `read_writing` gives them, spaces and line breaks included.",
+                    "maxLength": 2000,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "strike": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "enum": [
+                          "felt",
+                          "ball",
+                          "fountain",
+                          "red"
+                        ],
+                        "type": "string"
+                      }
+                    ],
+                    "description": "true strikes them through in their own pen, a pen's name in that pen, false lifts it."
+                  },
+                  "underline": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "enum": [
+                          "felt",
+                          "ball",
+                          "fountain",
+                          "red"
+                        ],
+                        "type": "string"
+                      }
+                    ],
+                    "description": "true underlines them in their own pen, a pen's name in that pen, false lifts it."
+                  }
+                },
+                "required": [
+                  "quote"
+                ],
+                "type": "object"
+              },
+              "name": "mark_text",
+              "output": {
+                "properties": {
+                  "at": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "chars": {
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "at",
+                  "chars"
+                ],
+                "type": "object"
+              },
+              "readOnly": false
+            }
+          ]
+        },
+        "binding": {
+          "kind": "note"
+        },
+        "description": "A sticky note. Tap it and write.",
+        "groups": {},
+        "props": {},
+        "schemaVersion": 1,
+        "size": {
+          "h": 200,
+          "w": 200
+        },
+        "sticker": {
+          "art": "./assets/note/sticker.svg",
+          "radius": 2.4
+        },
+        "title": "Note",
+        "type": "desk.note"
+      },
+      {
+        "agent": {
+          "concurrency": "many",
+          "faces": [
+            {
+              "id": "live",
+              "label": "Live",
+              "type": "ref"
+            },
+            {
               "format": "plain",
               "id": "words",
               "label": "Its words",
               "type": "text"
             }
           ],
-          "guide": "./assets/agent/guide.md",
+          "guide": "./assets/comment-pad/guide.md",
+          "says": "Your agents can read your comments and add their own.",
           "summary": "A pad of comments, one to a line.",
           "tools": [
             {
@@ -339,13 +740,14 @@
             }
           ]
         },
+        "arrives": "Select anything on the desk and press Comment.",
         "binding": {
           "kind": "commentPad"
         },
         "card": {
           "stock": "ivory"
         },
-        "description": "A pad of comments: tap it and write — each line a comment, kept with the board, undone a session at a time",
+        "description": "Your comments on something, one to a line.",
         "groups": {
           "ink": [
             "text",
@@ -415,7 +817,7 @@
           "w": 220
         },
         "sticker": {
-          "art": "./assets/sticker.svg",
+          "art": "./assets/comment-pad/sticker.svg",
           "paint": [
             {
               "fallback": "#6366F1",
@@ -437,10 +839,117 @@
         },
         "title": "Comment pad",
         "type": "vibefield.comment-pad"
+      },
+      {
+        "agent": {
+          "concurrency": "many",
+          "faces": [
+            {
+              "id": "live",
+              "label": "Live",
+              "type": "ref"
+            },
+            {
+              "id": "picture",
+              "label": "Picture",
+              "type": "image"
+            }
+          ],
+          "guide": "./assets/whiteboard/guide.md",
+          "says": "Your agents can see what you drew and lay an empty one. They can't draw on it yet.",
+          "summary": "A whiteboard the user draws on.",
+          "tools": []
+        },
+        "binding": {
+          "kind": "whiteboard"
+        },
+        "description": "Draw on it in four colours, and wipe it clean.",
+        "groups": {},
+        "props": {},
+        "schemaVersion": 1,
+        "size": {
+          "h": 320,
+          "w": 480
+        },
+        "sticker": {
+          "art": "./assets/whiteboard/sticker.svg",
+          "radius": 2.2
+        },
+        "title": "Whiteboard",
+        "type": "desk.board"
+      },
+      {
+        "agent": {
+          "concurrency": "many",
+          "faces": [
+            {
+              "id": "live",
+              "label": "Live",
+              "type": "ref"
+            },
+            {
+              "id": "picture",
+              "label": "Picture",
+              "type": "image"
+            }
+          ],
+          "guide": "./assets/mini-mat/guide.md",
+          "says": "Your agents can lay one and name it. What's inside stays yours.",
+          "summary": "A small mat with a desk of its own inside, for keeping objects together.",
+          "titleProp": "name",
+          "tools": [
+            {
+              "description": "Give this mini mat a new name. The user can undo it.",
+              "input": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "maxLength": 200,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              },
+              "name": "rename",
+              "output": {
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              },
+              "readOnly": false
+            }
+          ]
+        },
+        "binding": {
+          "kind": "miniMat"
+        },
+        "description": "A smaller desk with a name, to keep notes and pads together.",
+        "groups": {},
+        "props": {},
+        "schemaVersion": 1,
+        "size": {
+          "h": 480,
+          "w": 640
+        },
+        "sticker": {
+          "art": "./assets/mini-mat/sticker.svg",
+          "radius": 2.4
+        },
+        "title": "Mini mat",
+        "type": "desk.minimat"
       }
     ]
   },
-  "description": "A pad of comments lying on the desk — tap it and write in the desk's hand; its lines are the document's, undoable, shared with every peer",
+  "description": "What every desk has: images, notes, comment pads, whiteboards and mini mats.",
   "engines": {
     "app": ">=0.0.0",
     "contracts": "^0.1.0"
@@ -448,8 +957,48 @@
   "entries": {
     "renderer": "./dist/renderer.js"
   },
-  "id": "vibefield.comment-pad",
+  "id": "vibefield.essential",
   "manifestVersion": 1,
-  "title": "Comment pad",
-  "version": "0.2.0"
+  "picture": {
+    "columns": 3,
+    "places": [
+      {
+        "h": 103.5,
+        "object": "desk.photo",
+        "w": 138,
+        "x": 30,
+        "y": 93
+      },
+      {
+        "h": 69,
+        "object": "desk.note",
+        "w": 69,
+        "x": 218,
+        "y": 127.5
+      },
+      {
+        "h": 96.5,
+        "object": "vibefield.comment-pad",
+        "w": 76,
+        "x": 336.5,
+        "y": 100
+      },
+      {
+        "h": 110.5,
+        "object": "desk.board",
+        "w": 165.5,
+        "x": 462,
+        "y": 86
+      },
+      {
+        "h": 165.5,
+        "object": "desk.minimat",
+        "w": 221,
+        "x": 677,
+        "y": 31
+      }
+    ]
+  },
+  "title": "Essential pack",
+  "version": "0.1.0"
 }

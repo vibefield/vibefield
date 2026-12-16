@@ -9,4 +9,4 @@
 // smoke:bundled's stager (stage-bundled-fixture.mjs), the notices (scripts/third-party-notices.mjs)
 // and item 566's conformance check (scripts/check-bundled-plugins.mjs) import it. Builtins only, no
 // side effects on import.
-export const BUNDLED_PLUGINS = ["plugins/comment-pad", "plugins/browser-pane", "plugins/simulator"];
+export const BUNDLED_PLUGINS = ["plugins/essential", "plugins/browser-pane", "plugins/simulator"];
