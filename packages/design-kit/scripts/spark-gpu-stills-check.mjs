@@ -7,6 +7,8 @@
 //     (IOS-12e, 2026-11-06). At least 99.5% of a still's pixels within 6/255 on every channel, a mean |Δ| of at most
 //     1/255, every pixel past 32/255 counted. Since GP-5a2 the shader reduces the hash's sine precisely, so (a) no
 //     longer rests on how this host's GPU rounds that sine: it depends on no fact of the host.
+//     Since SF-D1 (2026-12-16) the engine here, as in the stills golden, is a copy whose disc stands behind its star,
+//     by the exact edits of `spark-disc-behind.mjs`: the one order the kit's shaders chose, in the engine's own words.
 // (b) EVERYTHING ELSE IS THE ENGINE'S. The same shader with ONLY h11's line swapped back for the engine's own (its
 //     sine, and its argument as the engine's sum: this host's WebGL2 engine rounds n·91.345 + 47.853 twice, where
 //     the shipped one fma rounds it once, GP-5a3) is drawn beside this host's own WebGL2 engine, in the same window
@@ -54,6 +56,7 @@ import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
 import { encodePng } from "../../../scripts/capture-godview-diff.mjs";
 import { ensureElectronBinary } from "../../../scripts/electron-binary.mjs";
+import { discBehind } from "./spark-disc-behind.mjs";
 import { freeFaceRoom, mulberry32 } from "./spark-rows-golden.mjs";
 
 const SCRIPTS = dirname(fileURLToPath(import.meta.url));
@@ -312,6 +315,21 @@ export async function bundleStageWorker() {
   return built.outputFiles[0].text;
 }
 
+/** The engine with its disc behind its star (SF-D1), written into a run's work folder for the page to load. */
+function engineFor(work) {
+  const file = join(work, "sparks-disc-behind.js");
+  writeFileSync(file, discBehind(readFileSync(ENGINE, "utf8")));
+  return file;
+}
+
+/** A moving face's case on a canvas half again its box, as a live face's is: its rows were laid in its box alone, so
+ * the face is moved to the canvas's centre (row 0's x and y), and what passes its disc is compared too. */
+function movingCase(id, size, time, rows) {
+  const box = size * freeFaceRoom();
+  const inset = (box - size) / 2;
+  return { id, box, time, rows: rows.map((value, at) => (at < 2 ? value + inset : value)) };
+}
+
 /** The cases to draw: the stills (each with its PNG) or the moving rows, as `{ id, box, time, rows }`. */
 function casesOf(live) {
   const golden = JSON.parse(readFileSync(ROWS, "utf8"));
@@ -321,25 +339,19 @@ function casesOf(live) {
   if (live) {
     const moving = [
       ...golden.live.flatMap(({ seed, status, size, samples }) =>
-        samples.map(({ t, rows }) => ({
-          id: `live-${status}-${seed}-t${t}`,
-          box: size,
-          time: t,
-          rows,
-        })),
+        samples.map(({ t, rows }) => movingCase(`live-${status}-${seed}-t${t}`, size, t, rows)),
       ),
-      ...golden.change.samples.map(({ t, rows }) => ({
-        id: `change-${golden.change.from}-${golden.change.to}-${golden.change.seed}-t${t}`,
-        box: golden.change.size,
-        time: t,
-        rows,
-      })),
-      ...golden.reduced.map(({ seed, status, size, t, rows }) => ({
-        id: `reduced-${status}-${seed}-t${t}`,
-        box: size,
-        time: t,
-        rows,
-      })),
+      ...golden.change.samples.map(({ t, rows }) =>
+        movingCase(
+          `change-${golden.change.from}-${golden.change.to}-${golden.change.seed}-t${t}`,
+          golden.change.size,
+          t,
+          rows,
+        ),
+      ),
+      ...golden.reduced.map(({ seed, status, size, t, rows }) =>
+        movingCase(`reduced-${status}-${seed}-t${t}`, size, t, rows),
+      ),
     ];
     return { cases: moving, pngs: null };
   }
@@ -348,12 +360,12 @@ function casesOf(live) {
     throw new Error(
       "the stills' manifest is not of this engine and rows golden: they are redrawn first",
     );
-  const rows = new Map(golden.stills.map((still) => [still.id, still.rows]));
+  const stills = new Map(golden.stills.map((still) => [still.id, still]));
   const room = freeFaceRoom();
-  const cases = manifest.cases.map(({ id, size, framed }) => {
-    const kept = rows.get(id);
+  const cases = manifest.cases.map(({ id, size }) => {
+    const kept = stills.get(id);
     if (!kept) throw new Error(`the rows golden holds no rows for ${id}`);
-    return { id, box: framed ? size : size * room, time: 0, rows: kept };
+    return { id, box: size * room, time: kept.time, rows: kept.rows };
   });
   const pngs = new Map(manifest.cases.map((entry) => [entry.id, entry]));
   return { cases, pngs, scale: manifest.scale };
@@ -374,7 +386,7 @@ async function check({ out, live }) {
   writeFileSync(
     join(work, "job.json"),
     JSON.stringify({
-      engine: ENGINE,
+      engine: engineFor(work),
       bundles,
       scale,
       cut: ENGINE_CUT,
@@ -511,15 +523,15 @@ async function checkWorker({ out }) {
   if (golden.engine.sha256 !== sha256(readFileSync(ENGINE)))
     throw new Error("the rows golden is not the vendored engine's: it is regenerated first");
   const room = freeFaceRoom();
-  const cases = golden.stills.map(({ id, seed, status, size, framed, cut, rows }) => ({
+  const cases = golden.stills.map(({ id, seed, status, size, framed, cut, time, rows }) => ({
     id,
     seed,
     status,
     size,
     framed,
     cut,
-    box: framed ? size : size * room,
-    time: 0,
+    box: size * room,
+    time,
     rows,
   }));
   const electron = ensureElectronBinary(REPO);
@@ -540,7 +552,7 @@ async function checkWorker({ out }) {
     join(work, "job.json"),
     JSON.stringify({
       mode: "worker",
-      engine: ENGINE,
+      engine: engineFor(work),
       bundles,
       scale: WORKER_RATIO,
       cut: ENGINE_CUT,

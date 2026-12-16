@@ -305,7 +305,7 @@ function FlatStarView({
       {figure.disc ? (
         <circle
           className="vf-spark-face-disc"
-          cx="0"
+          cx={figure.disc.cx}
           cy={figure.disc.cy}
           r={figure.disc.r}
           fill={`url(#${id}-disc)`}

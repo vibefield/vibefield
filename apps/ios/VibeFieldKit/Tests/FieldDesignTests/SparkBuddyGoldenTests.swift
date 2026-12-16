@@ -73,6 +73,8 @@ struct SparkBuddyGoldenTests {
       let size: Double
       let framed: Bool
       let cut: [Double]
+      /// the moment it is drawn at, seconds
+      let time: Double
       let rows: [Double]
     }
     let fps: Int
@@ -92,13 +94,12 @@ struct SparkBuddyGoldenTests {
     return try JSONDecoder().decode(Golden.self, from: Data(contentsOf: url))
   }
 
-  /// A face as the product builds one (`sparkBuddyOptions`, then `placeSparkBuddy` at the centre of its box), dealt
-  /// from its own seed.
+  /// A moving face as the product builds one (`sparkBuddyOptions`, then `placeSparkBuddy` at the centre of its box),
+  /// dealt from its own seed.
   static func face(seed: UInt32, status: String, size: Double, framed: Bool, cut: [Double]) -> SparkBuddy {
     var buddy = SparkBuddy(
       seed: seed, status: status, framed: framed, cut: SIMD3(cut[0], cut[1], cut[2]), random: Mulberry32(seed: seed))
-    let box = SparkStills.box(size: size, framed: framed)
-    buddy.place(centreX: box / 2, centreY: box / 2, size: size, framed: framed)
+    buddy.place(centreX: size / 2, centreY: size / 2, size: size, framed: framed)
     return buddy
   }
 
@@ -232,13 +233,37 @@ struct SparkBuddyGoldenTests {
     }
   }
 
-  @Test("a still writes the engine's rows: placed, never stepped")
+  @Test("a still writes the engine's rows: placed, never stepped, and a framed one standing still (SF-D1)")
   func stills() throws {
     for still in try Self.golden().stills {
-      let buddy = Self.face(
-        seed: still.seed, status: still.status, size: still.size, framed: still.framed, cut: still.cut)
-      let said = Self.misses(Self.written(buddy), still.rows)
+      let rows = SparkStills.rows(
+        seed: still.seed, status: still.status, size: still.size, framed: still.framed,
+        cut: SIMD3(still.cut[0], still.cut[1], still.cut[2]))
+      let said = Self.misses(rows, still.rows)
       #expect(said.isEmpty, "\(still.id): \(said.joined(separator: "; "))")
+      #expect(abs(SparkStills.time(framed: still.framed) - still.time) < 1e-12, "\(still.id)")
+    }
+  }
+
+  @Test("a framed face sits on its star's own disc, and a free one's box is 1.26 of its star (SF-D1)")
+  func discs() throws {
+    for seed in try Self.golden().seeds {
+      let body = SparkEngine.makeBody(seed, SparkEngine.agentDNA(seed).body)
+      let disc = SparkDisc(body: body)
+      // every resting point stands within the disc's margin, and two at least touch it
+      let gaps = body.points.map { point -> Double in
+        let across = point.bend * point.length * point.length
+        let x = cos(point.angle) * point.length - sin(point.angle) * across
+        let y = sin(point.angle) * point.length + cos(point.angle) * across
+        return disc.radius - SparkDisc.margin - hypot(x - disc.x, y - disc.y) - point.halfWidth * body.tip
+      }
+      #expect(gaps.allSatisfy { $0 > -1e-9 }, "seed \(seed)")
+      #expect(gaps.filter { $0 < 1e-4 }.count >= 2, "seed \(seed)")
+      let framed = Self.face(seed: seed, status: "ready", size: 48, framed: true, cut: [1, 1, 1])
+      let free = Self.face(seed: seed, status: "ready", size: 48, framed: false, cut: [1, 1, 1])
+      #expect(framed.disc == disc)
+      #expect(abs(framed.R - 24 / disc.radius) < 1e-12)
+      #expect(abs(free.R - 24 / 1.26) < 1e-12)
     }
   }
 }

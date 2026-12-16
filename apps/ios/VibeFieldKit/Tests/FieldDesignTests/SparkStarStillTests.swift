@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
 /// names each picture's case and sha256. Both are copied in byte for byte (`pnpm check:ios-fixtures`).
 ///
 /// `SparkStills.picture` draws the rows golden's still rows through `SparkStar.metal`, offscreen, as the engine's
-/// `render(0, { frozen: true })` draws them. The rows are held exact by SparkBuddyGoldenTests, so what is measured
+/// `render(t, { frozen: true })` draws them at each still's moment, its disc behind its star (SF-D1). The rows are held exact by SparkBuddyGoldenTests, so what is measured
 /// here is the shader alone. Each picture must be the engine's within the bound. The start the plan proposed (Q2) is:
 /// - per channel |Δ| ≤ 6/255 on ≥ 99.5% of a still's pixels;
 /// - mean |Δ| ≤ 1/255;
@@ -46,6 +46,7 @@ struct SparkStarStillTests {
   struct Rows: Decodable {
     struct Still: Decodable {
       let id: String
+      let time: Double
       /// float32s written to nine digits: read as doubles, each is its float32 exactly
       let rows: [Double]
     }
@@ -81,9 +82,9 @@ struct SparkStarStillTests {
     try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: fixture("spark-stills.manifest.json")))
   }
 
-  static func rows() throws -> [String: [Float]] {
+  static func rows() throws -> [String: Rows.Still] {
     let rows = try JSONDecoder().decode(Rows.self, from: Data(contentsOf: fixture("spark-rows.golden.json")))
-    return Dictionary(uniqueKeysWithValues: rows.stills.map { ($0.id, $0.rows.map(Float.init)) })
+    return Dictionary(uniqueKeysWithValues: rows.stills.map { ($0.id, $0) })
   }
 
   /// The engine's picture for a case, as drawn (design-kit's `fixtures/spark-stills/<id>.png`, copied in).
@@ -167,7 +168,7 @@ struct SparkStarStillTests {
     for entry in manifest.cases {
       let digest = SHA256.hash(data: try Self.png(entry)).map { String(format: "%02x", $0) }.joined()
       #expect(digest == entry.sha256, "\(entry.id)")
-      let side = Int((SparkStills.box(size: entry.size, framed: entry.framed) * manifest.scale).rounded())
+      let side = Int((SparkStills.box(size: entry.size) * manifest.scale).rounded())
       #expect(entry.width == side && entry.height == side, "\(entry.id)")
     }
   }
@@ -181,8 +182,9 @@ struct SparkStarStillTests {
     var measures: [Measure] = []
     for entry in manifest.cases {
       let still = try #require(rows[entry.id], "\(entry.id) has no rows")
-      let box = SparkStills.box(size: entry.size, framed: entry.framed)
-      let drawn = try SparkStills.picture(rows: still, box: box, scale: manifest.scale)
+      let drawn = try SparkStills.picture(
+        rows: still.rows.map(Float.init), box: SparkStills.box(size: entry.size), scale: manifest.scale,
+        time: still.time)
       #expect(drawn.width == entry.width && drawn.height == entry.height, "\(entry.id)")
       guard drawn.width == entry.width && drawn.height == entry.height else { continue }
       let (measure, diff) = Self.measure(

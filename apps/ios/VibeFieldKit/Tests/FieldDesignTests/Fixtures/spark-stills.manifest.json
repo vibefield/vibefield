@@ -1,20 +1,20 @@
 {
-  "//": "IOS-12e (PC-D6 A). The vendored spark engine's own pixels for the rows golden's still cases: WebGL2, render(0, { frozen: true }), toDataURL (straight-alpha RGBA PNGs), at the phone's @3x. Host-bound: redraw on purpose with node packages/design-kit/scripts/spark-stills-golden.mjs, after the rows golden; --check holds every byte.",
+  "//": "IOS-12e (PC-D6 A). The vendored spark engine's own pixels for the rows golden's still cases: WebGL2, its disc drawn behind its star (SF-D1, scripts/spark-disc-behind.mjs), render(t, { frozen: true }) at each still's moment, toDataURL (straight-alpha RGBA PNGs), at the phone's @3x. Host-bound: redraw on purpose with node packages/design-kit/scripts/spark-stills-golden.mjs, after the rows golden; --check holds every byte.",
   "engine": {
     "file": "src/spark-face/vendor/sparks.js",
     "sha256": "baa846eecc702dc4f7bcf3d1f7da20d1eb01051c87ce20685a29de1de6e67716"
   },
   "rows": {
     "file": "fixtures/spark-rows.golden.json",
-    "sha256": "47f211e737c5a376dbd84e376048b53f51c00462cfa4a125984fccc355ca0461"
+    "sha256": "f4378b7dc23a9cc3290603b8390f91c25f0e0a15dfa207380ee7bd76d0c8b4aa"
   },
   "scale": 3,
   "host": {
-    "name": "Mac-mini",
-    "os": "darwin 27.2.0",
+    "name": "jaspers-Mac-mini.local",
+    "os": "darwin 25.6.0",
     "cpu": "Apple M4",
-    "electron": "43.1.1",
-    "chrome": "150.0.7871.114",
+    "electron": "45.6.0",
+    "chrome": "156.0.8078.114",
     "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)"
   },
   "cases": [
@@ -31,9 +31,9 @@
         1
       ],
       "file": "fixtures/spark-stills/48-framed-light-hello-4211.png",
-      "width": 144,
-      "height": 144,
-      "sha256": "a8bbabda8aa26164d84b01997283000b4d042c7595033d6cbfa5527b31928c23"
+      "width": 216,
+      "height": 216,
+      "sha256": "cf64720c76511e3331c60834a4e8cbed52ab8a415f42a2cb970a914b2c72bb65"
     },
     {
       "id": "48-framed-light-ready-4211",
@@ -48,9 +48,9 @@
         1
       ],
       "file": "fixtures/spark-stills/48-framed-light-ready-4211.png",
-      "width": 144,
-      "height": 144,
-      "sha256": "2e775b8bf766588014e57889401d11a9137d2dc71e0c6498e41554cfd2ef4f73"
+      "width": 216,
+      "height": 216,
+      "sha256": "c8479d847ab6355e6df97452b17df647e1273d63579b0e7b620f5ac429576e98"
     },
     {
       "id": "48-framed-light-listening-4211",
@@ -65,9 +65,9 @@
         1
       ],
       "file": "fixtures/spark-stills/48-framed-light-listening-4211.png",
-      "width": 144,
-      "height": 144,
-      "sha256": "0c66ad89fcfade1b72e28858891f3baefebf07f679169b07c7822fdce87226d9"
+      "width": 216,
+      "height": 216,
+      "sha256": "45b319889d67b170ae67d712719a3ba704eb85e18d251941af4605f247d7dbd5"
     },
     {
       "id": "48-framed-light-thinking-4211",
@@ -82,9 +82,9 @@
         1
       ],
       "file": "fixtures/spark-stills/48-framed-light-thinking-4211.png",
-      "width": 144,
-      "height": 144,
-      "sha256": "3a486d31b5a02375a6a6816b54a31fb403324cca7719d4bd4975048512afea51"
+      "width": 216,
+      "height": 216,
+      "sha256": "bdaa439305e692a201773ba6bdaa08103cada178103a232c231bf2a8496ad628"
     },
     {
       "id": "48-framed-light-planning-4211",
@@ -99,9 +99,9 @@
         1
       ],
       "file": "fixtures/spark-stills/48-framed-light-planning-4211.png",
-      "width": 144,
-      "height": 144,
-      "sha256": "803e056773532408d984f2e555bd96cdc2f6d1dcac47c7bbaa4ad1c2d6a3e283"
+      "width": 216,
+      "height": 216,
+      "sha256": "17ebca75142e75b8c3352bfbb8ae93cdb546fc12c45fa8aaa2392019c387dc48"
     },
     {
       "id": "48-framed-light-searching-4211",
@@ -116,9 +116,9 @@
         1
       ],
       "file": "fixtures/spark-stills/48-framed-light-searching-4211.png",
-      "width": 144,
-      "height": 144,
-      "sha256": "1e4a40ddce3cfeb376c144f6de674eaf89806f8e1a9b3851fe7443230218fb03"
+      "width": 216,
+      "height": 216,
+      "sha256": "7f25a07168c7eccf617260e173e865cf793de44c22de9e9de820cf0c4c7d69a5"
     },
     {
       "id": "48-framed-light-reviewing-4211",
@@ -133,9 +133,9 @@
         1
       ],
       "file": "fixtures/spark-stills/48-framed-light-reviewing-4211.png",
-      "width": 144,
-      "height": 144,
-      "sha256": "6ab6c3c8fa4b985cdaa12a30ce3bdb45e43be8ca198b6bfcb5c769ef72f34183"
+      "width": 216,
+      "height": 216,
+      "sha256": "a3b1397732056dc00e0231ce7fa2eb98f89e166b45967c08c3467283ca0c3508"
     },
     {
       "id": "48-framed-light-running-4211",
@@ -150,9 +150,9 @@
         1
       ],
       "file": "fixtures/spark-stills/48-framed-light-running-4211.png",
-      "width": 144,
-      "height": 144,
-      "sha256": "8ef6f99db27083791131462505b0693fe16164774f1680aa1234d1bbb8f51d05"
+      "width": 216,
+      "height": 216,
+      "sha256": "528e296547c162ad609ab1d3c5dd92ab84a11b004dcc78650ba07a42baf480c6"
     },
     {
       "id": "48-framed-light-focus-4211",
@@ -167,9 +167,9 @@
         1
       ],
       "file": "fixtures/spark-stills/48-framed-light-focus-4211.png",
-      "width": 144,
-      "height": 144,
-      "sha256": "1c2f037f65d922f71b8fa7aa4d99f5b048f1e067042287092d5fa9543d808caa"
+      "width": 216,
+      "height": 216,
+      "sha256": "96fd1acf7b31c9827d5e6a7beb10494c4ef453d486c81f568f81934cad0ca865"
     },
     {
       "id": "48-framed-light-asking-4211",
@@ -184,9 +184,9 @@
         1
       ],
       "file": "fixtures/spark-stills/48-framed-light-asking-4211.png",
-      "width": 144,
-      "height": 144,
-      "sha256": "5a83022fcc41388855efa7ba1276f991ad0859c200c8c941d2cfd5c1de938d6c"
+      "width": 216,
+      "height": 216,
+      "sha256": "fcbf32deb5f42d67275a14ebcefcb9df74bbc0b2e50fc844e8e58d3796f2ce7a"
     },
     {
       "id": "48-framed-light-approval-4211",
@@ -201,9 +201,9 @@
         1
       ],
       "file": "fixtures/spark-stills/48-framed-light-approval-4211.png",
-      "width": 144,
-      "height": 144,
-      "sha256": "ad2922d852f1d565f210598cae0eae3cd3807ef651ef30fae26a800a1493bd35"
+      "width": 216,
+      "height": 216,
+      "sha256": "660b6bde6eb87d9df1b09bc1795e079ca7addabc1809ff40d3f2d5753512d3b0"
     },
     {
       "id": "48-framed-light-stuck-4211",
@@ -218,9 +218,9 @@
         1
       ],
       "file": "fixtures/spark-stills/48-framed-light-stuck-4211.png",
-      "width": 144,
-      "height": 144,
-      "sha256": "f80186f2d34519f040c6acc0190762a5d3f1b961295ff2cab2720e175646339b"
+      "width": 216,
+      "height": 216,
+      "sha256": "abc7b0bb0669bdfbd1d1c0d7397588d4c98632c4fd04313aee59c5322da647df"
     },
     {
       "id": "48-framed-light-limited-4211",
@@ -235,9 +235,9 @@
         1
       ],
       "file": "fixtures/spark-stills/48-framed-light-limited-4211.png",
-      "width": 144,
-      "height": 144,
-      "sha256": "50cda21f879ca635dea503a8e0cf7a49da9c5e45a4bb0c0139037e5659282134"
+      "width": 216,
+      "height": 216,
+      "sha256": "103e884dce3e36248fbf97188f096fb375d7393cce68ed46bbcd1238e85864e8"
     },
     {
       "id": "48-framed-light-success-4211",
@@ -252,9 +252,9 @@
         1
       ],
       "file": "fixtures/spark-stills/48-framed-light-success-4211.png",
-      "width": 144,
-      "height": 144,
-      "sha256": "7211edcb992aae9de5a0f85a85a40e4a957acdaa2ad9a25556feb4d0fb5fe4af"
+      "width": 216,
+      "height": 216,
+      "sha256": "8a99e9313c21be971e0e0231ceaf65c47221316aac8d1a3fa8fbb3491a1021ee"
     },
     {
       "id": "48-framed-light-shipped-4211",
@@ -269,9 +269,9 @@
         1
       ],
       "file": "fixtures/spark-stills/48-framed-light-shipped-4211.png",
-      "width": 144,
-      "height": 144,
-      "sha256": "e5653329605459ac7865490581701a9540319c9a647105ce4390809168605560"
+      "width": 216,
+      "height": 216,
+      "sha256": "844df3479b36de191772aecf34499a14d0623d42ae90ef79ff3e5498b17ae772"
     },
     {
       "id": "48-framed-light-failed-4211",
@@ -286,9 +286,9 @@
         1
       ],
       "file": "fixtures/spark-stills/48-framed-light-failed-4211.png",
-      "width": 144,
-      "height": 144,
-      "sha256": "308801693ab06c65fa8cf23d6258c1a64a842c1a138ff1d29169ca5810613d6d"
+      "width": 216,
+      "height": 216,
+      "sha256": "95c305eddf35180522e1bcdaed1e5815e1f05e62ce5ae5527a7f62c3a3c9da57"
     },
     {
       "id": "48-framed-light-thanked-4211",
@@ -303,9 +303,9 @@
         1
       ],
       "file": "fixtures/spark-stills/48-framed-light-thanked-4211.png",
-      "width": 144,
-      "height": 144,
-      "sha256": "f4751b9ec6c638b9f24d928beab364e8bb648f448668fb2a45458a6384096b86"
+      "width": 216,
+      "height": 216,
+      "sha256": "87f0c9b8df05cf5d45c6ed9cd208243d0c8d2c2a089b09ada4acbb8df86445fc"
     },
     {
       "id": "48-framed-light-sleeping-4211",
@@ -320,9 +320,9 @@
         1
       ],
       "file": "fixtures/spark-stills/48-framed-light-sleeping-4211.png",
-      "width": 144,
-      "height": 144,
-      "sha256": "7eecd7b32f6188ac25910fe17cad0dfe2ce24dd56bfbb0055b3a86a4e3952fbb"
+      "width": 216,
+      "height": 216,
+      "sha256": "7638ea2a909de2baa6e4446fd372eef1f989711ff2d3270b3a6f79c8671fad3e"
     },
     {
       "id": "48-framed-light-offline-4211",
@@ -337,9 +337,9 @@
         1
       ],
       "file": "fixtures/spark-stills/48-framed-light-offline-4211.png",
-      "width": 144,
-      "height": 144,
-      "sha256": "31ad76a5b26ee5e56a647fc3f5e55eede38e27e7edeb7b3623d75cea0d0fa11a"
+      "width": 216,
+      "height": 216,
+      "sha256": "f685011085d40d03bd5a3754d12eb3f081a2bc7b9734559405ce24724bda6326"
     },
     {
       "id": "30-framed-light-ready-7",
@@ -354,9 +354,9 @@
         1
       ],
       "file": "fixtures/spark-stills/30-framed-light-ready-7.png",
-      "width": 90,
-      "height": 90,
-      "sha256": "06514aa7b47a004595576a4d09deaf904fe9139b56ffcadad8d2198a2c8ed58d"
+      "width": 135,
+      "height": 135,
+      "sha256": "de836e184817992eb6b1389f1248846ba4b2f65df310189b496b3a4bcde9f89d"
     },
     {
       "id": "30-framed-dark-ready-7",
@@ -371,9 +371,9 @@
         0.11764705882352941
       ],
       "file": "fixtures/spark-stills/30-framed-dark-ready-7.png",
-      "width": 90,
-      "height": 90,
-      "sha256": "06514aa7b47a004595576a4d09deaf904fe9139b56ffcadad8d2198a2c8ed58d"
+      "width": 135,
+      "height": 135,
+      "sha256": "de836e184817992eb6b1389f1248846ba4b2f65df310189b496b3a4bcde9f89d"
     },
     {
       "id": "28-framed-light-ready-7",
@@ -388,9 +388,9 @@
         1
       ],
       "file": "fixtures/spark-stills/28-framed-light-ready-7.png",
-      "width": 84,
-      "height": 84,
-      "sha256": "ca5f2d616650372a53559246494d38f16d95bc7a6c98dfa75206ed5d4a2852f4"
+      "width": 126,
+      "height": 126,
+      "sha256": "ed57dd26d332acdb5bc53f14c9e7a9ace96b3f97f62a7d0ca3fef33ee115b36f"
     },
     {
       "id": "28-framed-dark-ready-7",
@@ -405,9 +405,9 @@
         0.11764705882352941
       ],
       "file": "fixtures/spark-stills/28-framed-dark-ready-7.png",
-      "width": 84,
-      "height": 84,
-      "sha256": "ca5f2d616650372a53559246494d38f16d95bc7a6c98dfa75206ed5d4a2852f4"
+      "width": 126,
+      "height": 126,
+      "sha256": "ed57dd26d332acdb5bc53f14c9e7a9ace96b3f97f62a7d0ca3fef33ee115b36f"
     },
     {
       "id": "22-framed-light-ready-7",
@@ -422,9 +422,9 @@
         1
       ],
       "file": "fixtures/spark-stills/22-framed-light-ready-7.png",
-      "width": 66,
-      "height": 66,
-      "sha256": "c201e2723de6c31c982be148036a6da6ddc0fc78460625d2eb331ef1a6fed3de"
+      "width": 99,
+      "height": 99,
+      "sha256": "b22f22d396eb963d004d38886338138b022feb8dc17a1d78329031e6486e0872"
     },
     {
       "id": "22-framed-dark-ready-7",
@@ -439,9 +439,9 @@
         0.11764705882352941
       ],
       "file": "fixtures/spark-stills/22-framed-dark-ready-7.png",
-      "width": 66,
-      "height": 66,
-      "sha256": "c201e2723de6c31c982be148036a6da6ddc0fc78460625d2eb331ef1a6fed3de"
+      "width": 99,
+      "height": 99,
+      "sha256": "b22f22d396eb963d004d38886338138b022feb8dc17a1d78329031e6486e0872"
     },
     {
       "id": "30-framed-light-thinking-4211",
@@ -456,9 +456,9 @@
         1
       ],
       "file": "fixtures/spark-stills/30-framed-light-thinking-4211.png",
-      "width": 90,
-      "height": 90,
-      "sha256": "96f6d84d434066457a2f30cda07cf69bd623270c0851109cb61226c1a2c598a4"
+      "width": 135,
+      "height": 135,
+      "sha256": "ae5b466435c0c7d6e684a4495f1528716857318271c3dcade3614478a0386daf"
     },
     {
       "id": "30-framed-dark-thinking-4211",
@@ -473,9 +473,9 @@
         0.11764705882352941
       ],
       "file": "fixtures/spark-stills/30-framed-dark-thinking-4211.png",
-      "width": 90,
-      "height": 90,
-      "sha256": "96f6d84d434066457a2f30cda07cf69bd623270c0851109cb61226c1a2c598a4"
+      "width": 135,
+      "height": 135,
+      "sha256": "ae5b466435c0c7d6e684a4495f1528716857318271c3dcade3614478a0386daf"
     },
     {
       "id": "28-framed-light-thinking-4211",
@@ -490,9 +490,9 @@
         1
       ],
       "file": "fixtures/spark-stills/28-framed-light-thinking-4211.png",
-      "width": 84,
-      "height": 84,
-      "sha256": "6da52364a7e2509feda3b235caa5bec3f9e9859ad5d6c82bd91778411a1587d1"
+      "width": 126,
+      "height": 126,
+      "sha256": "c179b238cfce6f8d4c781fdba2f93bbeb5d79c12fe011ab7a260f2b391b78f1b"
     },
     {
       "id": "28-framed-dark-thinking-4211",
@@ -507,9 +507,9 @@
         0.11764705882352941
       ],
       "file": "fixtures/spark-stills/28-framed-dark-thinking-4211.png",
-      "width": 84,
-      "height": 84,
-      "sha256": "6da52364a7e2509feda3b235caa5bec3f9e9859ad5d6c82bd91778411a1587d1"
+      "width": 126,
+      "height": 126,
+      "sha256": "c179b238cfce6f8d4c781fdba2f93bbeb5d79c12fe011ab7a260f2b391b78f1b"
     },
     {
       "id": "22-framed-light-thinking-4211",
@@ -524,9 +524,9 @@
         1
       ],
       "file": "fixtures/spark-stills/22-framed-light-thinking-4211.png",
-      "width": 66,
-      "height": 66,
-      "sha256": "2141301b08828eb508f64411882dfd16fc46b22783998f9722dde371b513d33b"
+      "width": 99,
+      "height": 99,
+      "sha256": "af190750fc1ed096bb808a0be8b14bd96ff341824ca3dc9f04eefa1d73c46fad"
     },
     {
       "id": "22-framed-dark-thinking-4211",
@@ -541,9 +541,9 @@
         0.11764705882352941
       ],
       "file": "fixtures/spark-stills/22-framed-dark-thinking-4211.png",
-      "width": 66,
-      "height": 66,
-      "sha256": "2141301b08828eb508f64411882dfd16fc46b22783998f9722dde371b513d33b"
+      "width": 99,
+      "height": 99,
+      "sha256": "af190750fc1ed096bb808a0be8b14bd96ff341824ca3dc9f04eefa1d73c46fad"
     },
     {
       "id": "30-framed-light-asking-1",
@@ -558,9 +558,9 @@
         1
       ],
       "file": "fixtures/spark-stills/30-framed-light-asking-1.png",
-      "width": 90,
-      "height": 90,
-      "sha256": "7257c0d77f6466e33a02cc0bd19fbef96703ac076edda486bf16730098f45e63"
+      "width": 135,
+      "height": 135,
+      "sha256": "92c586920eed098b51953d8423570caf7fa0542bd850de8bb3476fc3f2b71742"
     },
     {
       "id": "30-framed-dark-asking-1",
@@ -575,9 +575,9 @@
         0.11764705882352941
       ],
       "file": "fixtures/spark-stills/30-framed-dark-asking-1.png",
-      "width": 90,
-      "height": 90,
-      "sha256": "cebabbf86281bae592cc2834544c3ce8abb04d9ae1c20071eeeb9c503a760083"
+      "width": 135,
+      "height": 135,
+      "sha256": "9b7b18b98fa358e4a1bd86158af243ad3aef033ad762f16b85a38b22f1743590"
     },
     {
       "id": "28-framed-light-asking-1",
@@ -592,9 +592,9 @@
         1
       ],
       "file": "fixtures/spark-stills/28-framed-light-asking-1.png",
-      "width": 84,
-      "height": 84,
-      "sha256": "421f591292be8bed121a856f8d11ea0c96a306b938afd9d4ca6835074b3c3819"
+      "width": 126,
+      "height": 126,
+      "sha256": "9e2b8becadae99206b22462348472a1b4ea2ca7c8c29ef6899b826ee26fa1927"
     },
     {
       "id": "28-framed-dark-asking-1",
@@ -609,9 +609,9 @@
         0.11764705882352941
       ],
       "file": "fixtures/spark-stills/28-framed-dark-asking-1.png",
-      "width": 84,
-      "height": 84,
-      "sha256": "d2072ccac819c63647918fdb692ee1fc8529576d148831cfcc9d5dc902ecf8df"
+      "width": 126,
+      "height": 126,
+      "sha256": "cbbb4c700d959b9aa7e3ac957bc24a8ca6c21d2f853a1ad310ef966a98b13360"
     },
     {
       "id": "22-framed-light-asking-1",
@@ -626,9 +626,9 @@
         1
       ],
       "file": "fixtures/spark-stills/22-framed-light-asking-1.png",
-      "width": 66,
-      "height": 66,
-      "sha256": "1a16991c38f6095260ac51ec3e1cd9d052b9a86a8e0e36f32c23da32d7ee4eea"
+      "width": 99,
+      "height": 99,
+      "sha256": "4be2e330069f4aacb5a8ff1efbaeafab5d24cdbbddccb0d0fb412ad8d762de1e"
     },
     {
       "id": "22-framed-dark-asking-1",
@@ -643,9 +643,9 @@
         0.11764705882352941
       ],
       "file": "fixtures/spark-stills/22-framed-dark-asking-1.png",
-      "width": 66,
-      "height": 66,
-      "sha256": "19f335aefd23e06fec71fd1c3670fdfb2e9ee21ebd1253f77bc5e59f877f6684"
+      "width": 99,
+      "height": 99,
+      "sha256": "ab6fabfdf90aecc205f1da1d9df6dc2cb21883744df9ecb194ee3757d8db7cd9"
     },
     {
       "id": "30-framed-light-success-7",
@@ -660,9 +660,9 @@
         1
       ],
       "file": "fixtures/spark-stills/30-framed-light-success-7.png",
-      "width": 90,
-      "height": 90,
-      "sha256": "739597c668167a515e59f6e3bc63091fce5f7fcdebd86dafb38a69533fea9978"
+      "width": 135,
+      "height": 135,
+      "sha256": "94b28d8ce029e61a6b8ec7f3280bbc35e3908e52ced9bf0479dc53e4af768bd6"
     },
     {
       "id": "30-framed-dark-success-7",
@@ -677,9 +677,9 @@
         0.11764705882352941
       ],
       "file": "fixtures/spark-stills/30-framed-dark-success-7.png",
-      "width": 90,
-      "height": 90,
-      "sha256": "f8d16f04f7bbabe5eedba7564f97ad944c5ed4420325539eac8ed4689bb6d799"
+      "width": 135,
+      "height": 135,
+      "sha256": "38e7684cf059d22d1088669594f279735f24870250ad3ea5f41c51a55a4415ec"
     },
     {
       "id": "28-framed-light-success-7",
@@ -694,9 +694,9 @@
         1
       ],
       "file": "fixtures/spark-stills/28-framed-light-success-7.png",
-      "width": 84,
-      "height": 84,
-      "sha256": "c127e42f6a5c8b97064a880c9c9aea448673c772c08408061cf0f73c207ad160"
+      "width": 126,
+      "height": 126,
+      "sha256": "f12b776cc160a6fd484a1707babec6676d6e3217e93628c69120cb7f9e03afc6"
     },
     {
       "id": "28-framed-dark-success-7",
@@ -711,9 +711,9 @@
         0.11764705882352941
       ],
       "file": "fixtures/spark-stills/28-framed-dark-success-7.png",
-      "width": 84,
-      "height": 84,
-      "sha256": "2c7ebc1e4943b269e29e4980a2311ba0a80152017c96a9b9f12843b6d7890b9a"
+      "width": 126,
+      "height": 126,
+      "sha256": "07ad2e2dbb39622f7e271141ed441ca167faec92886fce8753ea3a3f1ddc766f"
     },
     {
       "id": "22-framed-light-success-7",
@@ -728,9 +728,9 @@
         1
       ],
       "file": "fixtures/spark-stills/22-framed-light-success-7.png",
-      "width": 66,
-      "height": 66,
-      "sha256": "7c8a02e76cd94fa5b33c5ec60a2e7c04f2a32c50d8671d3251bb6caa4883def6"
+      "width": 99,
+      "height": 99,
+      "sha256": "0ff3bc16a4ccc43b5aff22bb2d8836f2709b423b7e2c4a813465eb2f5422aa68"
     },
     {
       "id": "22-framed-dark-success-7",
@@ -745,9 +745,9 @@
         0.11764705882352941
       ],
       "file": "fixtures/spark-stills/22-framed-dark-success-7.png",
-      "width": 66,
-      "height": 66,
-      "sha256": "31cadcbc96dbdb7ba7cfd6be619e3fab64413ca44138cad721c4489f96c4ee05"
+      "width": 99,
+      "height": 99,
+      "sha256": "631f7c806d8b797582478dd6e1da66cd3739f8501d742215fcf439885550718e"
     },
     {
       "id": "30-framed-light-sleeping-4211",
@@ -762,9 +762,9 @@
         1
       ],
       "file": "fixtures/spark-stills/30-framed-light-sleeping-4211.png",
-      "width": 90,
-      "height": 90,
-      "sha256": "a42f122950211357e19b0d72f3780b55e833ccd1d6472b554e7eb0a8fbe9c8b1"
+      "width": 135,
+      "height": 135,
+      "sha256": "61fe6da23e3978a843a7a0ea8d37650ca7986272264975975b36c6d3e0b58338"
     },
     {
       "id": "30-framed-dark-sleeping-4211",
@@ -779,9 +779,9 @@
         0.11764705882352941
       ],
       "file": "fixtures/spark-stills/30-framed-dark-sleeping-4211.png",
-      "width": 90,
-      "height": 90,
-      "sha256": "dd2a682fec338037add47a0f4d756b028875885186a611432f81c3eec9302068"
+      "width": 135,
+      "height": 135,
+      "sha256": "8248b4bfb449e8ff8a6d78a8c3106dc2d790e93f82f995ed68fe3621eb24a2a2"
     },
     {
       "id": "28-framed-light-sleeping-4211",
@@ -796,9 +796,9 @@
         1
       ],
       "file": "fixtures/spark-stills/28-framed-light-sleeping-4211.png",
-      "width": 84,
-      "height": 84,
-      "sha256": "23befe40b5d47ed0f4ceaec55681e2cba40f17335fd13c42b84e88ffcf38cdfb"
+      "width": 126,
+      "height": 126,
+      "sha256": "9e9f3676a897e1cee0d59cdf79103455b2dd26ecc83ebcecb519ac3c625b1a94"
     },
     {
       "id": "28-framed-dark-sleeping-4211",
@@ -813,9 +813,9 @@
         0.11764705882352941
       ],
       "file": "fixtures/spark-stills/28-framed-dark-sleeping-4211.png",
-      "width": 84,
-      "height": 84,
-      "sha256": "e1dc2c6d3acf61f82e2924163228f5177adf9495fd0c9109d1b30aea9f49deee"
+      "width": 126,
+      "height": 126,
+      "sha256": "9a1c89e8cf85a27bb95e73b164903b5d5ad04ea75dd823f4f6f41921705ed004"
     },
     {
       "id": "22-framed-light-sleeping-4211",
@@ -830,9 +830,9 @@
         1
       ],
       "file": "fixtures/spark-stills/22-framed-light-sleeping-4211.png",
-      "width": 66,
-      "height": 66,
-      "sha256": "d21006b91883d03bcd200d395c77c30ce19b8877fde5ddc05a2cb9773c851270"
+      "width": 99,
+      "height": 99,
+      "sha256": "f4da4493017884f519aa67c7412816653b331cf5e86ec1c8e105fa2bbcc3680f"
     },
     {
       "id": "22-framed-dark-sleeping-4211",
@@ -847,9 +847,9 @@
         0.11764705882352941
       ],
       "file": "fixtures/spark-stills/22-framed-dark-sleeping-4211.png",
-      "width": 66,
-      "height": 66,
-      "sha256": "ad88e9b4ecce645791cd95de384ac2469a894c61404f3446bbb382b8999d8eb0"
+      "width": 99,
+      "height": 99,
+      "sha256": "b7827dce565f72a54a31359d2cde2a6abef84c355c54521f1bac5181289391d4"
     },
     {
       "id": "30-framed-light-offline-1",
@@ -864,9 +864,9 @@
         1
       ],
       "file": "fixtures/spark-stills/30-framed-light-offline-1.png",
-      "width": 90,
-      "height": 90,
-      "sha256": "a0aa62d469986b80801e03d9fa452f9d51fa11697ca17714557a4694c48c7397"
+      "width": 135,
+      "height": 135,
+      "sha256": "de55ad84b28f1d0213d3fece9a05a8105a47d77a094d389307016acdf047bd17"
     },
     {
       "id": "30-framed-dark-offline-1",
@@ -881,9 +881,9 @@
         0.11764705882352941
       ],
       "file": "fixtures/spark-stills/30-framed-dark-offline-1.png",
-      "width": 90,
-      "height": 90,
-      "sha256": "a0aa62d469986b80801e03d9fa452f9d51fa11697ca17714557a4694c48c7397"
+      "width": 135,
+      "height": 135,
+      "sha256": "de55ad84b28f1d0213d3fece9a05a8105a47d77a094d389307016acdf047bd17"
     },
     {
       "id": "28-framed-light-offline-1",
@@ -898,9 +898,9 @@
         1
       ],
       "file": "fixtures/spark-stills/28-framed-light-offline-1.png",
-      "width": 84,
-      "height": 84,
-      "sha256": "cd7b6102fcb2e65d2729d3aaa5312837d1324b9b3e65c8227e60b65bcf6f9c30"
+      "width": 126,
+      "height": 126,
+      "sha256": "1381dd8732313361feb1ed1b5e92e8eba1ca5fd50d883c3086f4fd56e2b9bf22"
     },
     {
       "id": "28-framed-dark-offline-1",
@@ -915,9 +915,9 @@
         0.11764705882352941
       ],
       "file": "fixtures/spark-stills/28-framed-dark-offline-1.png",
-      "width": 84,
-      "height": 84,
-      "sha256": "cd7b6102fcb2e65d2729d3aaa5312837d1324b9b3e65c8227e60b65bcf6f9c30"
+      "width": 126,
+      "height": 126,
+      "sha256": "1381dd8732313361feb1ed1b5e92e8eba1ca5fd50d883c3086f4fd56e2b9bf22"
     },
     {
       "id": "22-framed-light-offline-1",
@@ -932,9 +932,9 @@
         1
       ],
       "file": "fixtures/spark-stills/22-framed-light-offline-1.png",
-      "width": 66,
-      "height": 66,
-      "sha256": "d42d8fb0eba019596b7a489977bec9a95cd799304bde9843a587ee36028974cd"
+      "width": 99,
+      "height": 99,
+      "sha256": "734ced27e0a318463b3e5071f6482b263b175034278b6d2b77f3d1482894697f"
     },
     {
       "id": "22-framed-dark-offline-1",
@@ -949,9 +949,9 @@
         0.11764705882352941
       ],
       "file": "fixtures/spark-stills/22-framed-dark-offline-1.png",
-      "width": 66,
-      "height": 66,
-      "sha256": "d42d8fb0eba019596b7a489977bec9a95cd799304bde9843a587ee36028974cd"
+      "width": 99,
+      "height": 99,
+      "sha256": "734ced27e0a318463b3e5071f6482b263b175034278b6d2b77f3d1482894697f"
     },
     {
       "id": "120-free-night-hello-7",
@@ -968,7 +968,7 @@
       "file": "fixtures/spark-stills/120-free-night-hello-7.png",
       "width": 540,
       "height": 540,
-      "sha256": "39c694cf2afe72c21f4427485fbc385e535cd8d794a2af12a16721a61c42a7d9"
+      "sha256": "f7682339e3d86c6c4867981223176a64a829fe2e68709834fc6c70684044f758"
     },
     {
       "id": "120-free-night-ready-4211",
@@ -985,7 +985,7 @@
       "file": "fixtures/spark-stills/120-free-night-ready-4211.png",
       "width": 540,
       "height": 540,
-      "sha256": "b4e1376284462e2d1f8ee3760fe25bbc301213c61f39c6dd5f3a12f071202dd2"
+      "sha256": "c50c5417995a3be2bd1c9115abab73e4ac0143fa8dab5e8a04a4257c4256fa2b"
     },
     {
       "id": "120-free-night-success-1",
@@ -1002,7 +1002,7 @@
       "file": "fixtures/spark-stills/120-free-night-success-1.png",
       "width": 540,
       "height": 540,
-      "sha256": "a3d6d1abfa584583f708f8256dbf0fd9b3deab77b57062ecdc35dbcf6836f00d"
+      "sha256": "44c3cc4a5f55c4a8e51d72b5debdfb882f55e8a0245637f8eb3b8cfbf2f8e66c"
     }
   ]
 }

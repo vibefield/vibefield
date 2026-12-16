@@ -18,6 +18,11 @@
 // - the row-29 clip moves to the fragment entry, which alone may `discard_fragment()`;
 // - `gl_FragCoord`'s origin is the bottom left and Metal's position the top left, so `uView.y − y/dpr` is `y/dpr`.
 // A newer engine is a design event (§2.10): both goldens move, and this file follows them.
+//
+// One order is the kit's own (SF-D1, 2026-12-16; §2.10): a framed face's disc is ground, never a mask. The engine lays
+// the star on its disc and cuts both to the disc's edge; here the disc and the ring are drawn first and the star over
+// them, whole, its light held on the disc, as the Mac's WGSL draws it. The stills golden is the engine with that same
+// order (`packages/design-kit/scripts/spark-disc-behind.mjs`).
 
 #pragma clang diagnostic ignored "-Wunused-variable"
 #pragma clang diagnostic ignored "-Wunknown-pragmas"
@@ -574,11 +579,15 @@ struct SparkShade {
       col = float4(0., 0., 0., 1.) * exp(-dot(sq, sq)) * .15 * (1. - .55 * d4.z) * grow;
     }
     float ext = gmax(d, 0.), win = 1. - gsmooth(.6, .97, length(P) / d1.w);
+    // SF-D1: the disc's own cover, which holds the star's light on it; a free face has no disc, and 1 holds nothing
+    float2 F = P - d2.xy; float fh = d2.z;
+    float fd = frameT == 1 ? length(F) - fh : sdSquircle(F, fh);
+    float fm = frameT > 0 ? cov(fd) : 1.;
     if (style == 2){
-      col = over(float4(AU, 1.) * exp(-ext / .34) * .3 * glow * (1. - inside) * win, col);
-      col = over(float4(GR, 1.) * exp(-ext / .075) * .55 * gmin(glow, 1.4) * (1. - inside), col);
+      col = over(float4(AU, 1.) * exp(-ext / .34) * .3 * glow * (1. - inside) * win * fm, col);
+      col = over(float4(GR, 1.) * exp(-ext / .075) * .55 * gmin(glow, 1.4) * (1. - inside) * fm, col);
     } else if (style == 1){
-      col = over(float4(1.) * exp(-ext / .055) * .42 * (1. - inside), col);
+      col = over(float4(1.) * exp(-ext / .055) * .42 * (1. - inside) * fm, col);
     }
 
     bool solidGlyph = t12.z > .5 && t12.z < 2.5;
@@ -664,13 +673,12 @@ struct SparkShade {
       float gam = gsmooth(0., .1, gp) * (1. - gsmooth(.1, .38, gp)) * grow;
       float2 gq = p - tipPos;
       float cr = exp(-abs(gq.x) / .012) * exp(-abs(gq.y) / .15) + exp(-abs(gq.y) / .012) * exp(-abs(gq.x) / .15);
-      col = over(float4(1.) * gclamp((cr * .75 + exp(-length(gq) / .035)) * gam * glow * (1. - desat), 0., 1.), col);
+      col = over(float4(1.) * gclamp((cr * .75 + exp(-length(gq) / .035)) * gam * glow * (1. - desat), 0., 1.) * gmax(fm, inside), col);
     }
 
+    // the star over its disc and its ring (SF-D1)
     if (frameT > 0){
-      float2 F = P - d2.xy; float fh = d2.z;
-      float fd = frameT == 1 ? length(F) - fh : sdSquircle(F, fh);
-      float fm = cov(fd);
+      float4 star = col;
       float3 top = style == 0 ? gmix(FT, float3(1.), .5) : GC * .78;
       float3 bot = style == 0 ? gmix(FT, float3(1.), .15) : gmix(GC, GM, .6);
       if (style == 2){
@@ -681,7 +689,7 @@ struct SparkShade {
       }
       float3 bgc = gmix(bot, top, gsmooth(-fh, fh, F.y));
       bgc += (style == 2 ? AU : float3(1.)) * exp(-dot2(F - float2(0., style == 2 ? 0. : fh * .55)) / (fh * fh * .45)) * (style == 2 ? .12 : .07);
-      float4 content = over(col, float4(bgc, 1.)) * fm;
+      float4 content = float4(bgc, 1.) * fm;
       float sd = frameT == 1 ? length(F + float2(0., .07 * fh)) - fh : sdSquircle(F + float2(0., .07 * fh), fh);
       col = over(content, float4(0., 0., 0., 1.) * exp(-gmax(sd, 0.) / (.07 * fh)) * .16 * (1. - fm));
       int ring = int(t19.z + .5); float ringA = t19.w;
@@ -697,6 +705,7 @@ struct SparkShade {
           col = over(float4(float3(1., .7, .2), 1.) * cov(rd - pu * fh * .016) * (.55 + .45 * pu) * ringA, col);
         }
       }
+      col = over(star, col);
       int bdg = int(t19.x + .5); float bA = t19.y;
       if (bdg > 0 && bA > .01){
         float br = fh * .36 * bA;

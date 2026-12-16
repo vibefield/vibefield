@@ -18,21 +18,15 @@
   background: var(--vf-fill);
 }
 
-/* A still. A free face's picture is half again its box (FREE_FACE_ROOM, projected as
-   --vf-spark-face-room), centred on it, so its props are whole. */
+/* A still. Its picture is half again its box framed or free (FREE_FACE_ROOM, projected as --vf-spark-face-room),
+   centred on it, so a free face's props and a framed one's ring, badge and hat are whole (SF-D1). */
 .vf-spark-face-picture {
   position: absolute;
-  inset: 0;
-  inline-size: 100%;
-  block-size: 100%;
-  pointer-events: none;
-  user-select: none;
-}
-
-.vf-spark-face[data-framed="false"] > .vf-spark-face-picture {
   inset: calc((1 - var(--vf-spark-face-room)) / 2 * 100%);
   inline-size: calc(var(--vf-spark-face-room) * 100%);
   block-size: calc(var(--vf-spark-face-room) * 100%);
+  pointer-events: none;
+  user-select: none;
 }
 
 /* A live face (GP-5b): a canvas of its own, half again its box framed or free (FREE_FACE_ROOM), centred on it, so a hop

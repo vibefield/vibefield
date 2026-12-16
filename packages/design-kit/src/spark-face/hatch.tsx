@@ -9,11 +9,12 @@ import {
 import {
   loadSparklings,
   placeSparkBuddy,
-  SPARK_FRAME,
   type SparkBuddy,
+  type SparkDisc,
   type SparkEngine,
   type Sparklings,
   sparkBuddyOptions,
+  sparkDisc,
 } from "./engine";
 import { SparkFace } from "./SparkFace";
 import { loadStarSpark, type StarSpark, type StarSparkEngine, starPaletteOf } from "./star";
@@ -227,6 +228,8 @@ class Live {
     readonly buddy: SparkBuddy;
     readonly from: { readonly x: number; readonly y: number; readonly R: number };
     readonly target: HTMLElement;
+    /** the disc it wears in its row: its star's own (SF-D1) */
+    readonly disc: SparkDisc;
     readonly t0: number;
     readonly done: () => void;
     framed: boolean;
@@ -350,9 +353,11 @@ class Live {
         surfaceBehind(target),
       );
       const buddy = engine.add(new this.engines.face.Buddy(options));
+      const disc = sparkDisc(this.engines.face.makeBody(options.seed, options.body));
       this.faces.remove(hero.buddy);
       this.#hero = null;
-      this.#flight = { overlay, engine, buddy, from, target, t0: this.#clock, done, framed: false };
+      const t0 = this.#clock;
+      this.#flight = { overlay, engine, buddy, from, target, disc, t0, done, framed: false };
     });
   }
 
@@ -391,10 +396,11 @@ class Live {
     if (flight !== null) {
       flight.engine.resize();
       const box = flight.target.getBoundingClientRect();
-      const R1 = box.width / 2 / SPARK_FRAME.frameH;
+      const { frameC, frameH } = flight.disc;
+      const R1 = box.width / 2 / frameH;
       const to = {
-        x: box.left + box.width / 2,
-        y: box.top + box.height / 2 + SPARK_FRAME.frameC[1] * R1,
+        x: box.left + box.width / 2 - frameC[0] * R1,
+        y: box.top + box.height / 2 + frameC[1] * R1,
       };
       const u = clamp((t - flight.t0) / FLY_S, 0, 1);
       const e = islandish(u);
@@ -409,8 +415,8 @@ class Live {
         flight.framed = true;
         Object.assign(flight.buddy, {
           frame: 1,
-          frameC: SPARK_FRAME.frameC,
-          frameH: SPARK_FRAME.frameH,
+          frameC,
+          frameH,
           faceScale: 1.12,
         });
       }

@@ -61,10 +61,13 @@ public struct SparkFlight: Equatable, Sendable {
 
   public let from: Start
   public let t0: Double
+  /// The disc it wears in its row: its star's own (SF-D1).
+  public let disc: SparkDisc
 
-  public init(from: Start, t0: Double) {
+  public init(from: Start, t0: Double, disc: SparkDisc) {
     self.from = from
     self.t0 = t0
+    self.disc = disc
   }
 
   /// The island curve, `cubic-bezier(0.25, 1, 0.3, 1)`, near enough for a flight's position (hatch.tsx's `islandish`).
@@ -77,12 +80,12 @@ public struct SparkFlight: Equatable, Sendable {
   public func pose(at t: Double, to box: CGRect) -> Pose { pose(u: share(at: t), to: box) }
 
   /// The flight at share `u` of the way (hatch.tsx :293–316), to the row face's `box` as it stands now. hatch.tsx reads
-  /// the box each frame, so a row that moves is still met. The target is the box's centre with the star 6% of the row's
-  /// radius below it, the row's radius its box's width / 2 / frameH.
+  /// the box each frame, so a row that moves is still met. The target is the star's place on its own disc, which fills
+  /// the box, and the row's radius is the box's width / 2 / the disc's.
   public func pose(u: Double, to box: CGRect) -> Pose {
-    let R1 = Double(box.width) / 2 / SparkBuddy.frameH
-    let toX = Double(box.midX)
-    let toY = Double(box.midY) + SparkBuddy.frameC.1 * R1
+    let R1 = Double(box.width) / 2 / disc.radius
+    let toX = Double(box.midX) - disc.x * R1
+    let toY = Double(box.midY) + disc.y * R1
     let e = Self.islandish(u)
     let lift = sin(Double.pi * e) * min(Self.liftMost, hypot(toX - from.x, toY - from.y) * Self.liftShare)
     return Pose(
@@ -188,12 +191,13 @@ final class SparkFlightLayer: UIView, MTKViewDelegate {
   ) throws {
     self.renderer = renderer
     rows = try renderer.rowsTexture(capacity: 1)
-    flight = SparkFlight(from: start, t0: 0)
+    let body = SparkEngine.makeBody(seed, SparkEngine.agentDNA(seed).body)
+    flight = SparkFlight(from: start, t0: 0, disc: SparkDisc(body: body))
     self.to = to
     self.landed = landed
     // hatch.tsx's: a new buddy of the hero's seed, `ready` and free, where the hero stood, at its size
     var buddy = SparkBuddy(seed: seed, status: "ready", framed: false, cut: cut, random: Mulberry32(seed: seed))
-    buddy.place(centreX: start.x, centreY: start.y, size: start.R * 2 * SparkBuddy.frameH, framed: false)
+    buddy.place(centreX: start.x, centreY: start.y, size: start.R * 2 * SparkDisc.free.radius, framed: false)
     self.buddy = buddy
     face = MTKView(frame: .zero, device: renderer.device)
     super.init(frame: .zero)

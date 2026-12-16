@@ -6,8 +6,9 @@ import {
   type SparkBuddyOptions,
   type Sparklings,
   sparkBuddyOptions,
+  sparkStillPose,
 } from "../engine";
-import { FREE_FACE_ROOM, stillBox } from "../stills";
+import { FREE_FACE_ROOM, stillBox, stillSignals } from "../stills";
 import { SPARK_FACE_FLOATS, type SparkFaceGpu, type SparkFaceTarget } from "./face-renderer";
 import { stageDraws } from "./frame-limit";
 import type { StageFace, StageFromWorker, StageStill, StageToWorker } from "./stage-protocol";
@@ -17,8 +18,9 @@ import type { StageFace, StageFromWorker, StageStill, StageToWorker } from "./st
 // (`update(t, dt)`, dt clamped to 0.05 as `Engine.render` clamps it), writes its rows (`Buddy.write`), uploads every
 // face's rows in ONE `SparkFaceGpu.write`, then draws each face in a pass of its own on its canvas's current texture,
 // cleared transparent, and submits ONCE. The display's frames come through `stageDraws`, about 60 a second, and there
-// is no frame while no live face is on screen. A still is the face frozen at 0 (no update, as
-// `Engine.render(0, { frozen: true })`), drawn at its box times the pixel ratio on a canvas of its own; the stills
+// is no frame while no live face is on screen. A still is the face frozen as it was made (no update, as
+// `Engine.render(t, { frozen: true })`), free at 0 and framed in its still pose (`sparkStillPose`, SF-D1, 2026-12-16),
+// drawn at its box times the pixel ratio on a canvas of its own; the stills
 // asked for together are drawn in one encoder and one submit, and each is answered as a PNG, in the order asked.
 //
 // This is the stage's logic with NO worker global in it: the worker (`stage-worker.ts`) hands it the engine, the
@@ -42,7 +44,7 @@ const LONGEST_STEP = 0.05;
 
 export interface StageCoreOptions {
   /** the engine's CPU side, as the worker loaded it (its WebGL2 `Engine` is never made) */
-  readonly engine: Pick<Sparklings, "Buddy" | "agentDNA" | "MOTION">;
+  readonly engine: Pick<Sparklings, "Buddy" | "agentDNA" | "makeBody" | "MOTION">;
   readonly gpu: SparkFaceGpu;
   readonly device: GPUDevice;
   /** the format every canvas is configured in: the one `gpu`'s pipeline was built for */
@@ -150,24 +152,27 @@ export function createStageCore(options: StageCoreOptions): SparkStageCore {
     const written = rowsFor(stills.length);
     const made = stills.map(({ id, face, ratio }, index) => {
       const box = stillBox(face);
-      const dealt: StillOptions =
-        face.props === undefined
-          ? sparkBuddyOptions(engine, face, face.cut)
-          : { ...sparkBuddyOptions(engine, face, face.cut), props: face.props };
+      const { motionScale, time } = sparkStillPose(face.framed);
+      const dealt: StillOptions = {
+        ...sparkBuddyOptions(engine, face, face.cut),
+        motionScale,
+        signals: stillSignals(face),
+        ...(face.props === undefined ? {} : { props: face.props }),
+      };
       const buddy = new engine.Buddy(dealt) as StageBuddy;
       placeSparkBuddy(buddy, box / 2, box / 2, face.size, face.framed);
-      // frozen at 0: written as it was made, never updated
+      // frozen: written as it was made, never updated
       buddy.write(written, index * SPARK_FACE_FLOATS);
       const pixels = Math.max(1, Math.round(box * ratio));
       const canvas = options.canvas(pixels, pixels);
-      return { id, box, ratio, canvas, context: configured(canvas) };
+      return { id, box, ratio, time, canvas, context: configured(canvas) };
     });
     gpu.write(written, stills.length);
     const encoder = device.createCommandEncoder({ label: "spark stills" });
     made.forEach((still, index) => {
       if (!still.context) return;
       const drawn = pass(encoder, still.context);
-      gpu.draw(drawn, targetOf(still.box, still.ratio, 0), index, 1);
+      gpu.draw(drawn, targetOf(still.box, still.ratio, still.time), index, 1);
       drawn.end();
     });
     device.queue.submit([encoder.finish()]);

@@ -17,8 +17,9 @@
 // side replays the same sequence call for call.
 //
 // The live path steps as `Engine.render` does (:1170): t = n / 60, dt = clamp(t − the previous t, 0, 0.05) (0 at the
-// first frame), then `update(t, dt)` and `write`. A still is `render(0, { frozen: true })`: no update, `write` right
-// after the face is placed (`stills.ts`).
+// first frame), then `update(t, dt)` and `write`. A still is frozen as it was made: no update, `write` right after the
+// face is placed (`stills.ts`). Since SF-D1 (2026-12-16) a framed face wears its star's own disc (`sparkDisc`), and a
+// framed still is drawn in its still pose (`sparkStillPose`: no motion, at the moment its waving arm is straight).
 //
 // Beside the rows, each status's recipe as the engine resolves it for a mouthless face (`recipe(e, false)`: the
 // status's `r`, then its `b`, then no mouth), so a slip in the phone's recipes is named field by field.
@@ -136,7 +137,7 @@ export function loadEngine() {
   };
 }
 
-/** A free face's picture is half again its box (`stills.ts`'s FREE_FACE_ROOM), read from the source so the two never
+/** A still's picture is half again its box (`stills.ts`'s FREE_FACE_ROOM), read from the source so the two never
  * drift: `stills.ts` imports `./engine` by value, which Node cannot resolve without its extension. */
 export function freeFaceRoom() {
   const found = /export const FREE_FACE_ROOM = ([\d.]+);/.exec(readFileSync(STILLS, "utf8"));
@@ -146,20 +147,23 @@ export function freeFaceRoom() {
 }
 
 /** A face's setup as plain data: the adapter's options (`sparkBuddyOptions`) and its placement on its box
- * (`placeSparkBuddy`'s R, x, y and faceScale). spark-stills-golden.mjs hands the same data to its renderer. */
-export function stillSetup(
-  engine,
-  adapter,
-  { seed, status, size, framed, cut },
-  room = freeFaceRoom(),
-) {
+ * (`placeSparkBuddy`'s R, x, y and faceScale). A moving face is centred on its box alone. */
+export function faceSetup(engine, adapter, { seed, status, size, framed, cut }, box = size) {
   const options = JSON.parse(
     JSON.stringify(adapter.sparkBuddyOptions(engine, { seed, status, framed }, cut)),
   );
-  const box = framed ? size : size * room;
-  const place = {};
+  // placed as the product places a buddy: its own disc, as it was made with, says where the star sits
+  const place = { frameC: options.frameC, frameH: options.frameH };
   adapter.placeSparkBuddy(place, box / 2, box / 2, size, framed);
   return { options, place, box };
+}
+
+/** A still's setup: the face in its still pose, centred in its picture, and the moment it is drawn at.
+ * spark-stills-golden.mjs hands the same data to its renderer. */
+export function stillSetup(engine, adapter, still, room = freeFaceRoom()) {
+  const { motionScale, time } = adapter.sparkStillPose(still.framed);
+  const { options, place, box } = faceSetup(engine, adapter, still, still.size * room);
+  return { options: { ...options, motionScale }, place, box, time };
 }
 
 /** A float32, written to nine significant digits, which always read back to the same float32. The stills'
@@ -178,11 +182,11 @@ export function dealSparkRows(sparklings, adapter, statuses) {
   };
   // a face as the product builds one: the adapter's options, placed at the centre of its box. The options come
   // first and the dealer after, so the Buddy alone draws from `Math.random`, as spark-stills-golden's renderer does.
-  const face = (still) => {
-    const { options, place } = stillSetup(engine, adapter, still, room);
-    deal(still.seed);
+  const built = ({ seed }, { options, place }) => {
+    deal(seed);
     return Object.assign(new engine.Buddy(options), place);
   };
+  const face = (moving) => built(moving, faceSetup(engine, adapter, moving));
   // the stage's clock: t = n / 60, dt as Engine.render takes it
   const clock = (buddy) => {
     let frame = 0;
@@ -246,8 +250,11 @@ export function dealSparkRows(sparklings, adapter, statuses) {
     return { seed, from, to, at, size, framed, theme, cut, samples };
   })();
 
-  // the stills: placed and written, never updated (render(0, { frozen: true }))
-  const stills = stillCases(statuses).map((still) => ({ ...still, rows: written(face(still)) }));
+  // the stills: placed and written in their still pose, never updated, each with the moment it is drawn at
+  const stills = stillCases(statuses).map((still) => {
+    const setup = stillSetup(engine, adapter, still, room);
+    return { ...still, time: setup.time, rows: written(built(still, setup)) };
+  });
 
   // each status's recipe as a face holds it (`rec`): the engine's own `recipe(e, mouthSet)`, mouthless, which the
   // phone's SparkRecipes must equal field by field. The engine keeps `recipe` to itself, so a face is asked.

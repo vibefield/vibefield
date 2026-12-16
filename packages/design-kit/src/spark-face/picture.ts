@@ -1,4 +1,4 @@
-import { SPARK_FRAME, type Sparklings, sparkFaceScale } from "./engine";
+import { SPARK_FRAME, type Sparklings, sparkDisc, sparkFaceScale } from "./engine";
 import { type FlatStarEye, flatStar } from "./flat-star";
 import { sparkStageClient } from "./gpu/stage-client";
 import { stageRatio } from "./gpu/stage-protocol";
@@ -26,8 +26,8 @@ export interface FlatStarFigure {
   readonly glow: readonly [string | undefined, string | undefined, string | undefined];
   /** the palette's backdrop, top then bottom: a framed face's disc */
   readonly deep: readonly [string | undefined, string | undefined];
-  /** a framed face's disc: its centre's height and its radius; null when free */
-  readonly disc: { readonly cy: number; readonly r: number } | null;
+  /** a framed face's own disc (`sparkDisc`), its centre y down and its radius; null when free */
+  readonly disc: { readonly cx: number; readonly cy: number; readonly r: number } | null;
   readonly outline: string;
   readonly eyes: readonly [FlatStarEye, FlatStarEye];
 }
@@ -40,21 +40,20 @@ export function flatStarFigure(
   const dna = engines.agentDNA(face.seed);
   const palette = engines.PALETTES[dna.palette];
   if (!palette) return null;
-  const shape = flatStar(
-    engines.makeBody(dna.seed, dna.body),
-    engines.makeEyes(dna.seed, dna.eyes),
-    sparkFaceScale(face.size),
-  );
+  const body = engines.makeBody(dna.seed, dna.body);
+  const shape = flatStar(body, engines.makeEyes(dna.seed, dna.eyes), sparkFaceScale(face.size));
   const [, centre, middle, rim] = palette.c;
   const [top, bottom] = palette.deep;
-  const radius = SPARK_FRAME.frameH;
-  // the box is the disc: the star sits 6% of its radius below the disc's centre; free, it is centred
-  const lift = face.framed ? SPARK_FRAME.frameC[1] : 0;
+  // the box is the star's own disc, its centre y up; free, it is the free face's, the star at its centre
+  const disc = face.framed ? sparkDisc(body) : null;
+  const r = disc?.frameH ?? SPARK_FRAME.frameH;
+  const cx = disc?.frameC[0] ?? 0;
+  const cy = disc === null ? 0 : -disc.frameC[1];
   return {
-    box: { x: -radius, y: -radius - lift, side: radius * 2 },
+    box: { x: cx - r, y: cy - r, side: r * 2 },
     glow: [centre, middle, rim],
     deep: [top, bottom],
-    disc: face.framed ? { cy: -lift, r: radius } : null,
+    disc: disc === null ? null : { cx, cy, r },
     outline: shape.outline,
     eyes: shape.eyes,
   };
@@ -108,7 +107,7 @@ function flatStarSvg(figure: FlatStarFigure, face: { readonly size: number }): s
   const [centre, middle, rim] = figure.glow;
   const [top, bottom] = figure.deep;
   const disc = figure.disc
-    ? `<circle cx="0"${attribute("cy", figure.disc.cy)}${attribute("r", figure.disc.r)} fill="url(#disc)"/>`
+    ? `<circle${attribute("cx", figure.disc.cx)}${attribute("cy", figure.disc.cy)}${attribute("r", figure.disc.r)} fill="url(#disc)"/>`
     : "";
   const eyes = figure.eyes
     .map(

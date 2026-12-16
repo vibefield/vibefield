@@ -13,27 +13,33 @@ export interface StillFace {
   readonly framed: boolean;
   /** the ground behind the face, for its cut ring */
   readonly cut: SparkRgb;
-  /** A free face's box over its size: FREE_FACE_ROOM unless said. 1 draws it edge to edge, with no room for its
-   * props, as Godview's views draw a host's picture inside their own box (TH-3, 2026-11-19). */
+  /** Its box over its size: FREE_FACE_ROOM unless said. 1 draws it edge to edge, with no room for a free face's props
+   * or a framed one's ring and badge, as Godview's views draw a host's picture inside their own box (TH-3, 2026-11-19). */
   readonly room?: number;
   /** whether it wears its props; absent, the engine's own way (a free face does, a framed one does not). The desk's
    * at-work star sets it by its switch (item 550, 2026-11-18; DESIGN.md §2.10). */
   readonly props?: boolean | undefined;
 }
 
-/** A free face's picture is half again its box, so its props (thought dots, Zzz, hearts) are whole. Since GP-5b a
- * live face's canvas is too, framed or free, so a hop is whole. */
+/** A face's picture is half again its box, so a free face's props (thought dots, Zzz, hearts) are whole. Since GP-5b a
+ * live face's canvas is too, framed or free, so a hop is whole; since SF-D1 (2026-12-16) so is a framed still's, for its
+ * ring, its badge and its hat. */
 export const FREE_FACE_ROOM = 1.5;
 
-/** A free face's room where it is not the default, else null (a framed face has none): a key names it only then,
- * so every key a face without one makes is the key it made before. */
+/** A face's room where it is not the default, else null: a key names it only then, so every key a face without one
+ * makes is the key it made before. */
 function roomOf(face: StillFace): number | null {
-  return face.framed || face.room === undefined || face.room === FREE_FACE_ROOM ? null : face.room;
+  return face.room === undefined || face.room === FREE_FACE_ROOM ? null : face.room;
 }
 
-/** A still's box in CSS px: its size framed; free, its size times its room (FREE_FACE_ROOM unless said). */
+/** A still's box in CSS px: its size times its room (FREE_FACE_ROOM unless said). */
 export function stillBox(face: StillFace): number {
-  return face.framed ? face.size : face.size * (roomOf(face) ?? FREE_FACE_ROOM);
+  return face.size * (roomOf(face) ?? FREE_FACE_ROOM);
+}
+
+/** Whether a still has the room a framed face's ring and badge stand in: one drawn edge to edge wears neither. */
+export function stillSignals(face: StillFace): boolean {
+  return roomOf(face) === null;
 }
 
 export function stillKey(face: StillFace, pixelRatio: number): string {

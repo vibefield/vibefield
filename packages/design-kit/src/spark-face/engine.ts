@@ -58,6 +58,10 @@ export interface SparkBuddyOptions {
   readonly frameC: readonly [number, number];
   readonly frameH: number;
   readonly cut: SparkRgb;
+  /** 1 where absent: how much of its motion it plays (a framed still plays none) */
+  readonly motionScale?: number;
+  /** true where absent: whether a framed face wears its ring and its badge */
+  readonly signals?: boolean;
 }
 
 export interface SparkBuddy {
@@ -97,8 +101,64 @@ export interface Sparklings {
   makeEyes(seed: number, traits?: Readonly<Record<string, number>>): SparkEyes;
 }
 
-/** The disc a framed face sits on: 1.26 of the star's radius, the star 6% of it below the centre. */
+/** A free face's box, in the star's radii each way from its centre. It was every framed face's disc too, the star 6%
+ * below its centre, until a disc was the star's own (`sparkDisc`, SF-D1); a free face's rows still carry it, unread. */
 export const SPARK_FRAME = Object.freeze({ frameC: [0, 0.06] as const, frameH: 1.26 });
+
+/** The disc a framed face sits on, in the star's radii and y up: its centre from the star's, and its radius. */
+export interface SparkDisc {
+  readonly frameC: readonly [number, number];
+  readonly frameH: number;
+}
+
+/** What the disc leaves round the star's resting points for its rim light, in the star's radii. */
+const DISC_MARGIN = 0.08;
+const DISC_STEPS = 240;
+
+/**
+ * A star's own disc (SF-D1, 2026-12-16; DESIGN.md §2.10): the smallest circle that holds its resting points, each a
+ * circle at its tip, and the margin. The centre walks toward the farthest point by steps that shrink, which settles on
+ * the smallest circle's centre; the phone's `SparkDisc` walks the same steps, held to the rows golden.
+ */
+export function sparkDisc(body: SparkBody): SparkDisc {
+  const tips = body.pts.map(([angle, length, halfWidth, bend]) => {
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    const across = bend * length * length;
+    return { x: dx * length - dy * across, y: dy * length + dx * across, r: halfWidth * body.tip };
+  });
+  let x = 0;
+  let y = 0;
+  let step = 0.1;
+  let radius = 0;
+  for (let i = 0; i <= DISC_STEPS; i += 1) {
+    let far = { dx: 0, dy: 0, distance: 0 };
+    radius = 0;
+    for (const tip of tips) {
+      const dx = tip.x - x;
+      const dy = tip.y - y;
+      const distance = Math.hypot(dx, dy);
+      if (distance + tip.r > radius) {
+        radius = distance + tip.r;
+        far = { dx, dy, distance };
+      }
+    }
+    if (i === DISC_STEPS || far.distance === 0) break;
+    x += (far.dx / far.distance) * step;
+    y += (far.dy / far.distance) * step;
+    step *= 0.95;
+  }
+  return { frameC: [x, y], frameH: radius + DISC_MARGIN };
+}
+
+/** How a still is drawn (SF-D1; DESIGN.md §2.10). Framed, it stands still: no motion, at the moment its waving arm is
+ * up and straight (the shader swings it by sin(9t) and bends it by cos(9t)). Free, it is the engine's face at 0. */
+export function sparkStillPose(framed: boolean): {
+  readonly motionScale: number;
+  readonly time: number;
+} {
+  return framed ? { motionScale: 0, time: Math.PI / 18 } : { motionScale: 1, time: 0 };
+}
 
 /** At 32 px and below a face's eyes are drawn 1.25× larger, and up to 48 px 1.12×, so they read. */
 export function sparkFaceScale(size: number): number {
@@ -151,11 +211,14 @@ export function motionSwitch(engine: Pick<Sparklings, "MOTION">): (reduced: bool
 
 /** A buddy's options for a face: the glow, mouthless, its DNA, at rest in its status. */
 export function sparkBuddyOptions(
-  engine: Pick<Sparklings, "agentDNA">,
+  engine: Pick<Sparklings, "agentDNA" | "makeBody">,
   face: { readonly seed: number; readonly status: string; readonly framed: boolean },
   cut: SparkRgb,
 ): SparkBuddyOptions {
   const dna = engine.agentDNA(face.seed);
+  const { frameC, frameH } = face.framed
+    ? sparkDisc(engine.makeBody(dna.seed, dna.body))
+    : SPARK_FRAME;
   return {
     seed: dna.seed,
     palette: dna.palette,
@@ -167,13 +230,13 @@ export function sparkBuddyOptions(
     emotion: face.status,
     rest: face.status,
     frame: face.framed ? 1 : 0,
-    frameC: SPARK_FRAME.frameC,
-    frameH: SPARK_FRAME.frameH,
+    frameC,
+    frameH,
     cut,
   };
 }
 
-/** Places a buddy on a face's box: centred, the star 6% below the disc's centre when framed. */
+/** Places a buddy on a face's box: framed, the disc it was made with fills the box; free, the star is centred. */
 export function placeSparkBuddy(
   buddy: SparkBuddy,
   centreX: number,
@@ -181,9 +244,9 @@ export function placeSparkBuddy(
   size: number,
   framed: boolean,
 ): void {
-  const R = size / 2 / SPARK_FRAME.frameH;
+  const R = size / 2 / (framed ? buddy.frameH : SPARK_FRAME.frameH);
   buddy.R = R;
-  buddy.x = centreX - (framed ? SPARK_FRAME.frameC[0] * R : 0);
-  buddy.y = centreY + (framed ? SPARK_FRAME.frameC[1] * R : 0);
+  buddy.x = centreX - (framed ? buddy.frameC[0] * R : 0);
+  buddy.y = centreY + (framed ? buddy.frameC[1] * R : 0);
   buddy.faceScale = sparkFaceScale(size);
 }

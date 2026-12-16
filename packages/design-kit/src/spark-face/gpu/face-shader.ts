@@ -22,6 +22,12 @@
 // One difference is chosen, not forced (GP-5a2 and GP-5a3, 2026-12-03): the hash h11's sine is reduced precisely
 // (sinPrecise, beside h11) and its argument is one fma, so every device draws the face the stills golden holds. Every
 // other line is the engine's.
+//
+// And one order is the kit's own (SF-D1, 2026-12-16; DESIGN.md §2.10): a framed face's disc is ground, never a mask.
+// The engine lays the star on its disc and cuts both to the disc's edge; here the disc and the ring are drawn first and
+// the star over them, whole, with its light (the aura, the rim's glow and the tip's glint) held on the disc. A free
+// face has no disc, so nothing of it changes. The vendored engine keeps its own order, and the goldens' scripts make
+// the same change to it by exact edits (`scripts/spark-disc-behind.mjs`).
 
 /** The face's WGSL: `vs` and `fs`, bind group 0 = uData, the target's slot, uPal, uDeep (`face-renderer.ts`). */
 export const SPARK_FACE_WGSL = /* wgsl */ `
@@ -634,11 +640,15 @@ struct Face {
     col = vec4f(0., 0., 0., 1.) * exp(-dot(sq, sq)) * .15 * (1. - .55 * d4.z) * grow;
   }
   let ext = max(d, 0.); let win = 1. - smoothstep(.6, .97, length(P) / d1.w);
+  // SF-D1: the disc's own cover, which holds the star's light on it; a free face has no disc, and 1 holds nothing
+  let F = P - d2.xy; let fh = d2.z;
+  let fd = select(sdSquircle(F, fh), length(F) - fh, frameT == 1);
+  let fm = select(1., cov(fd), frameT > 0);
   if (style == 2) {
-    col = over(vec4f(AU, 1.) * exp(-ext / .34) * .3 * glow * (1. - inside) * win, col);
-    col = over(vec4f(GR, 1.) * exp(-ext / .075) * .55 * min(glow, 1.4) * (1. - inside), col);
+    col = over(vec4f(AU, 1.) * exp(-ext / .34) * .3 * glow * (1. - inside) * win * fm, col);
+    col = over(vec4f(GR, 1.) * exp(-ext / .075) * .55 * min(glow, 1.4) * (1. - inside) * fm, col);
   } else if (style == 1) {
-    col = over(vec4f(1.) * exp(-ext / .055) * .42 * (1. - inside), col);
+    col = over(vec4f(1.) * exp(-ext / .055) * .42 * (1. - inside) * fm, col);
   }
 
   // :711–756
@@ -728,14 +738,12 @@ struct Face {
     let gam = smoothstep(0., .1, gp) * (1. - smoothstep(.1, .38, gp)) * grow;
     let gq = p - tipPos;
     let cr = exp(-abs(gq.x) / .012) * exp(-abs(gq.y) / .15) + exp(-abs(gq.y) / .012) * exp(-abs(gq.x) / .15);
-    col = over(vec4f(1.) * clamp((cr * .75 + exp(-length(gq) / .035)) * gam * glow * (1. - desat), 0., 1.), col);
+    col = over(vec4f(1.) * clamp((cr * .75 + exp(-length(gq) / .035)) * gam * glow * (1. - desat), 0., 1.) * max(fm, inside), col);
   }
 
-  // :797–838
+  // :797–838, the star over its disc and its ring (SF-D1)
   if (frameT > 0) {
-    let F = P - d2.xy; let fh = d2.z;
-    let fd = select(sdSquircle(F, fh), length(F) - fh, frameT == 1);
-    let fm = cov(fd);
+    let star = col;
     var top = select(GC * .78, mix(FT, vec3f(1.), .5), style == 0);
     var bot = select(mix(GC, GM, .6), mix(FT, vec3f(1.), .15), style == 0);
     if (style == 2) {
@@ -746,7 +754,7 @@ struct Face {
     }
     var bgc = mix(bot, top, smoothstep(-fh, fh, F.y));
     bgc += select(vec3f(1.), AU, style == 2) * exp(-dot2(F - vec2f(0., select(fh * .55, 0., style == 2))) / (fh * fh * .45)) * select(.07, .12, style == 2);
-    let content = over(col, vec4f(bgc, 1.)) * fm;
+    let content = vec4f(bgc, 1.) * fm;
     let sd = select(sdSquircle(F + vec2f(0., .07 * fh), fh), length(F + vec2f(0., .07 * fh)) - fh, frameT == 1);
     col = over(content, vec4f(0., 0., 0., 1.) * exp(-max(sd, 0.) / (.07 * fh)) * .16 * (1. - fm));
     let ring = i32(t19.z + .5); let ringA = t19.w;
@@ -762,6 +770,7 @@ struct Face {
         col = over(vec4f(vec3f(1., .7, .2), 1.) * cov(rd - pu * fh * .016) * (.55 + .45 * pu) * ringA, col);
       }
     }
+    col = over(star, col);
     let bdg = i32(t19.x + .5); let bA = t19.y;
     if (bdg > 0 && bA > .01) {
       let br = fh * .36 * bA;

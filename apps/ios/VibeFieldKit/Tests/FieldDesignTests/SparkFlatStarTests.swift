@@ -109,12 +109,13 @@ struct SparkFlatStarTests {
   }
 
   /// IOS-12b — the face the rows draw (`SparkFlatFace`, design-kit's `FlatStarView`): the SVG's viewBox in the star's
-  /// radii, the disc's box when framed (radius 1.26, the star 0.06 below its centre), else the star's; and the
-  /// palette the engine deals.
+  /// radii, the star's own disc's box when framed (SF-D1), y down, else 1.26 of the star each way; and the palette the
+  /// engine deals.
   @Test("the flat face's box is FlatStarView's: the disc's when framed, the star's when free")
   func faceBox() {
-    #expect(SparkFlatFace.viewBox(framed: true) == CGRect(x: -1.26, y: -1.32, width: 2.52, height: 2.52))
-    #expect(SparkFlatFace.viewBox(framed: false) == CGRect(x: -1.26, y: -1.26, width: 2.52, height: 2.52))
+    let disc = SparkDisc(x: 0.25, y: 0.5, radius: 1.25)
+    #expect(SparkFlatFace.viewBox(disc: disc) == CGRect(x: -1, y: -1.75, width: 2.5, height: 2.5))
+    #expect(SparkFlatFace.viewBox(disc: nil) == CGRect(x: -1.26, y: -1.26, width: 2.52, height: 2.52))
     for seed: UInt32 in [0, 2_846_113_027, 1_048_573, UInt32.max] {
       let palette = SparkFlatFace.palette(of: seed)
       let dealt = SparkEngine.palettes[SparkEngine.agentDNA(seed).palette]

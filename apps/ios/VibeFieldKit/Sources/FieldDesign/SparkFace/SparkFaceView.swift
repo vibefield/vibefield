@@ -62,7 +62,7 @@ public struct SparkFaceView: View {
         seed: seed, status: status, size: Double(size), framed: framed, cut: ground, scale: Double(scale),
         reducedMotion: reduceMotion)
       {
-        let box = SparkStills.box(size: Double(size), framed: framed)
+        let box = SparkStills.box(size: Double(size))
         Image(decorative: picture, scale: scale)
           .resizable()
           .frame(width: box, height: box)

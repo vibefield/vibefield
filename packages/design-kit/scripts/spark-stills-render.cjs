@@ -1,13 +1,14 @@
 // IOS-12e (PC-D6 A; VF-PM ruled the plan 2026-11-06 05:50Z, Q1 (a)) — spark-stills-golden.mjs's renderer, the
 // Electron main it runs. It draws each still as `stills.ts` draws one (`drawStill`): ONE small WebGL2 canvas and ONE
-// engine (`{ max: 1, preserve: true }`), the face added and placed, `render(0, { frozen: true })`, `toDataURL`. What
+// engine (`{ max: 1, preserve: true }`), the face added and placed, `render(t, { frozen: true })` at the still's own
+// moment (0, or a framed still's pose, SF-D1), `toDataURL`. What
 // differs is said: the phone's pixel ratio (the window's, set for the run, so `Engine.resize` sizes the canvas at it,
 // with `dprCap` raised to match), the rows zeroed before each face (the rows golden's `written()` does the same), and
 // `Math.random` dealt by mulberry32 on the face's seed, the rows golden's own function, so its rows are the rows
 // golden's still rows. The driver holds them so, row for row.
 //
-// The job (written by the driver, never by hand): `$SPARK_STILLS_WORK/job.json` = { engine: sparks.js's path,
-// mulberry32: the dealer's source, scale, cases: [{ id, seed, options, place, box }] }. The answer:
+// The job (written by the driver, never by hand): `$SPARK_STILLS_WORK/job.json` = { engine: the engine's path,
+// mulberry32: the dealer's source, scale, cases: [{ id, seed, options, place, box, time }] }. The answer:
 // `$SPARK_STILLS_WORK/drawn.json` = { electron, chrome, renderer, devicePixelRatio, stills: [{ id, width, height, rows,
 // png }] }. Run alone it does nothing useful: `node packages/design-kit/scripts/spark-stills-golden.mjs` runs it.
 "use strict";
@@ -44,7 +45,7 @@ function drawStills(mulberry32, { scale, cases }) {
   const random = Math.random;
   const stills = [];
   try {
-    for (const { id, seed, options, place, box } of cases) {
+    for (const { id, seed, options, place, box, time } of cases) {
       canvas.style.inlineSize = `${box}px`;
       canvas.style.blockSize = `${box}px`;
       engine.resize();
@@ -53,7 +54,7 @@ function drawStills(mulberry32, { scale, cases }) {
       Math.random = mulberry32(seed);
       const buddy = engine.add(new Buddy(options));
       Object.assign(buddy, place);
-      engine.render(0, { frozen: true });
+      engine.render(time, { frozen: true });
       stills.push({
         id,
         width: canvas.width,

@@ -11,19 +11,14 @@ import Foundation
 // The engine draws its phases, blinks and glances from `Math.random`. On the phone a face draws them from Mulberry32
 // on its own seed (§2.10's amendment), in the engine's order: a reordered draw is a different face.
 //
-// Not here, because a spark's face never uses them: a cast character, a pointer to watch, `play` and `poke`, a mouth
-// and `motionScale`. IOS-12f's f5 added what New spark's sky asks of a face (hatch.tsx :199–238): `birth` (:975) with
+// Not here, because a spark's face never uses them: a cast character, a pointer to watch, `play` and `poke`, and a
+// mouth. IOS-12f's f5 added what New spark's sky asks of a face (hatch.tsx :199–238): `birth` (:975) with
 // its sequence's holds and queue, `leave` (:981), and the alpha, the fade and the death that `update` (:1044) and
 // `write` (:1099, :1101) read. A face no hatch touches is never born late and never leaves, so its rows are 12e's.
 
 public struct SparkBuddy: Sendable {
   /// One face's rows: 32 vec4s.
   public static let floats = 128
-
-  /// The disc a framed face sits on (`engine.ts`'s SPARK_FRAME): 1.26 of the star's radius, the star 6% of it below
-  /// the centre.
-  static let frameC = (0.0, 0.06)
-  static let frameH = 1.26
 
   // MARK: - The springs (`KEYS`: rest, omega, zeta)
 
@@ -104,6 +99,10 @@ public struct SparkBuddy: Sendable {
   public var cut: SIMD3<Double>?
   /// The status a face returns to.
   public var rest: String
+  /// How much of its motion it plays (`motionScale`): all of it, but none for a framed still (SF-D1).
+  public var motionScale = 1.0
+  /// The disc it sits on: framed, its star's own; free, the box its rows carry unread.
+  public private(set) var disc: SparkDisc
 
   var random: Mulberry32
   var t = 0.0
@@ -161,6 +160,7 @@ public struct SparkBuddy: Sendable {
     palette = dna.palette
     rest = status
     self.framed = framed
+    disc = framed ? SparkDisc(body: body) : .free
     propsOn = !framed
     self.cut = cut
     seedF = 1 + (Double(seed) * 0.618034).truncatingRemainder(dividingBy: 1) * 97
@@ -177,13 +177,13 @@ public struct SparkBuddy: Sendable {
     settle()
   }
 
-  /// `placeSparkBuddy`: centred on its box, the star 6% below the disc's centre when framed, the eyes larger at
-  /// small sizes.
+  /// `placeSparkBuddy`: framed, its star's own disc fills the box (SF-D1); free, the star is centred on it. The eyes are
+  /// larger at small sizes.
   public mutating func place(centreX: Double, centreY: Double, size: Double, framed: Bool) {
-    let R = size / 2 / Self.frameH
+    let R = size / 2 / (framed ? disc : SparkDisc.free).radius
     self.R = R
-    x = centreX - (framed ? Self.frameC.0 * R : 0)
-    y = centreY + (framed ? Self.frameC.1 * R : 0)
+    x = centreX - (framed ? disc.x * R : 0)
+    y = centreY + (framed ? disc.y * R : 0)
     faceScale = Self.faceScale(size: size)
   }
 
@@ -195,6 +195,7 @@ public struct SparkBuddy: Sendable {
     R = pose.R
     if pose.framed && !framed {
       framed = true
+      disc = SparkDisc(body: body)
       faceScale = SparkFlight.discFaceScale
     }
   }
@@ -513,7 +514,17 @@ public struct SparkBuddy: Sendable {
     mv.scale = Self.lerp(a.scale, m.scale, w)
     mv.lift = Self.lerp(a.lift, m.lift, w)
     mv.lid = Self.lerp(a.lid, m.lid, w)
-    // a spark's motionScale is 1, so the engine's `ms !== 1` branch never runs
+    // a framed still plays none of its motion (SF-D1)
+    let ms = motionScale
+    if ms != 1 {
+      mv.x *= ms
+      mv.y *= ms
+      mv.rot *= ms
+      mv.lift *= ms
+      mv.sx = 1 + (mv.sx - 1) * ms
+      mv.sy = 1 + (mv.sy - 1) * ms
+      mv.scale = 1 + (mv.scale - 1) * ms
+    }
     let sy = mv.sy
     let sx = mv.sx
     let grow = Self.clamp(k(.grow), 0, 1.1)
@@ -524,16 +535,16 @@ public struct SparkBuddy: Sendable {
       rows[at + 2] = Float(z)
       rows[at + 3] = Float(w)
     }
-    let reach = Self.frameH * 1.32
-    let S = framed ? max(2.25, abs(Self.frameC.0) + reach, abs(Self.frameC.1) + reach) : 2.25
+    let reach = disc.radius * 1.32
+    let S = framed ? max(2.25, abs(disc.x) + reach, abs(disc.y) + reach) : 2.25
     set(0, x, y, alpha > 0 ? R : 0, seedF)
     set(1, 2, Double(palette), framed ? 1 : 0, S)
-    set(2, Self.frameC.0, Self.frameC.1, Self.frameH, alpha)
+    set(2, disc.x, disc.y, disc.radius, alpha)
     set(3, mv.x, mv.y - (1 - sy) * 0.85, mv.rot, max(0.01, k(.scale) * mv.scale))
     set(4, sx, sy, mv.lift, grow)
     set(5, Double(body.n), body.core, body.k, body.tip)
     set(6, k(.perk), k(.stretch), k(.sharp), k(.curl))
-    set(7, k(.wiggleAmp), wigPhase, k(.droop), k(.soft))
+    set(7, k(.wiggleAmp) * min(1, ms), wigPhase, k(.droop), k(.soft))
     set(
       8, e.gap * (1 + (fs - 1) * 0.6), e.y, e.w * k(.eyeWm) * k(.eyeScale) * fs, e.h * k(.eyeHm) * k(.eyeScale) * fs)
     set(9, e.tilt, k(.lidAng), blinkValue(), 1)

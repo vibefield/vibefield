@@ -125,7 +125,7 @@ public final class SparkStarRenderer: @unchecked Sendable {
 
   /// One face's rows drawn offscreen, as `render(0, { frozen: true })` and `toDataURL` draw a still: a picture
   /// `round(box × scale)` pixels square, premultiplied RGBA, 8 bits a channel, in sRGB.
-  public func picture(rows: [Float], box: Double, scale: Double) throws -> CGImage {
+  public func picture(rows: [Float], box: Double, scale: Double, time: Double) throws -> CGImage {
     let side = max(1, Int((box * scale).rounded()))
     let descriptor = MTLTextureDescriptor.texture2DDescriptor(
       pixelFormat: Self.stillFormat, width: side, height: side, mipmapped: false)
@@ -147,7 +147,7 @@ public final class SparkStarRenderer: @unchecked Sendable {
     else { throw SparkStarError.unavailable("a command buffer") }
     encode(
       encoder, format: Self.stillFormat, rows: rowsTexture, faces: 1, view: CGSize(width: box, height: box),
-      scale: scale, time: 0)
+      scale: scale, time: time)
     encoder.endEncoding()
     guard let blit = buffer.makeBlitCommandEncoder() else { throw SparkStarError.unavailable("a blit encoder") }
     blit.copy(

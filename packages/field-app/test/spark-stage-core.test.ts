@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
+import { type SparkBody, sparkDisc } from "../../design-kit/src/spark-face/engine";
 import type {
   SparkFaceGpu,
   SparkFaceTarget,
@@ -19,8 +20,8 @@ import {
 // GP-5b (2026-12-03) — the faces' stage in its worker, held without a GPU (DESIGN.md §2.10): the messages the page and
 // the worker trade, and the stage's logic (`stage-core.ts`) over a stand-in engine, renderer, device and canvases. A
 // frame steps and draws every live face on screen once and submits once; a face off screen is neither stepped nor
-// drawn, and with none on screen there is no frame; a still is drawn frozen at 0, in one encoder with the stills asked
-// beside it, and answered in the order asked. The draw's pixels are held by the parity check's worker run
+// drawn, and with none on screen there is no frame; a still is drawn frozen, free at 0 and framed in its still pose
+// (SF-D1), in one encoder with the stills asked beside it, and answered in the order asked. The draw's pixels are held by the parity check's worker run
 // (`packages/design-kit/scripts/spark-gpu-stills-check.mjs --worker`).
 
 /** How many of a display's frames are drawn: `count` frames, `hz` a second, each landing `jitter(n)` ms off. */
@@ -124,6 +125,15 @@ describe("what the page and the worker say (GP-5b)", () => {
 
 const FLOATS = 128;
 
+/** The star every stand-in face is dealt: four points, one of them long, so its disc is off its centre (SF-D1). */
+const STAR: SparkBody = {
+  n: 4,
+  core: 0.6,
+  k: 0.15,
+  tip: 0.5,
+  pts: [0.5, 0, 1, 1.5].map((turn) => [turn * Math.PI, turn === 1 ? 1.2 : 1, 0.4, 0] as const),
+};
+
 /** A stand-in for the vendored Buddy: what it was made with and told, and a write that lays its seed, its place and
  * the time it was last stepped to, so a frame's rows say which face is where. */
 class FakeBuddy {
@@ -138,9 +148,24 @@ class FakeBuddy {
   hidden = false;
   readonly felt: string[] = [];
   readonly steps: [number, number][] = [];
-  constructor(readonly options: { seed: number; rest: string; props?: boolean; cut: unknown }) {
+  readonly frameC: readonly [number, number];
+  readonly frameH: number;
+  constructor(
+    readonly options: {
+      seed: number;
+      rest: string;
+      props?: boolean;
+      motionScale?: number;
+      signals?: boolean;
+      cut: unknown;
+      frameC: readonly [number, number];
+      frameH: number;
+    },
+  ) {
     this.rest = options.rest;
     this.cut = options.cut;
+    this.frameC = options.frameC;
+    this.frameH = options.frameH;
     FakeBuddy.made.push(this);
   }
   feel(status: string): this {
@@ -161,6 +186,7 @@ function fakeEngine() {
   return {
     Buddy: FakeBuddy,
     agentDNA: (seed: number) => ({ seed, palette: 0, body: {}, eyes: {} }),
+    makeBody: () => STAR,
     MOTION: { hop } as Record<string, (...args: number[]) => object>,
     hop,
   };
@@ -406,14 +432,18 @@ describe("the faces' stage in its worker (GP-5b; DESIGN.md §2.10)", () => {
       alphaMode: "premultiplied",
     });
     const [buddy] = FakeBuddy.made;
-    // the kit's placement: R = size / 2 / 1.26, the star 6% of R below the centre on its disc
-    const R = 40 / 2 / 1.26;
+    // the kit's placement: the star's own disc fills the box, so the star sits off its centre (SF-D1)
+    const { frameC, frameH } = sparkDisc(STAR);
+    const R = 40 / 2 / frameH;
+    expect(frameC[0]).toBeLessThan(-0.05);
+    expect([buddy?.frameC, buddy?.frameH]).toEqual([frameC, frameH]);
     expect(buddy?.R).toBeCloseTo(R, 6);
-    expect(buddy?.x).toBeCloseTo(30, 6);
-    expect(buddy?.y).toBeCloseTo(30 + 0.06 * R, 6);
+    expect(buddy?.x).toBeCloseTo(30 - frameC[0] * R, 6);
+    expect(buddy?.y).toBeCloseTo(30 + frameC[1] * R, 6);
     // free at 104, at a ratio of 1.5
     const free = s.mount(2, { size: 104, framed: false }, 1.5);
     expect([free.width, free.height]).toEqual([234, 234]);
+    expect(FakeBuddy.made[1]?.R).toBeCloseTo(104 / 2 / 1.26, 6);
     expect(FakeBuddy.made[1]?.y).toBeCloseTo(78, 6);
   });
 
@@ -428,7 +458,7 @@ describe("the faces' stage in its worker (GP-5b; DESIGN.md §2.10)", () => {
     expect(buddy?.cut).toEqual([0.2, 0.3, 0.4]);
     s.core.receive({ type: "size", id: 1, size: 48, ratio: 1 });
     expect([canvas.width, canvas.height]).toEqual([72, 72]);
-    expect(buddy?.R).toBeCloseTo(48 / 2 / 1.26, 6);
+    expect(buddy?.R).toBeCloseTo(48 / 2 / sparkDisc(STAR).frameH, 6);
     s.core.receive({ type: "show", id: 1 });
     s.core.frame(1_000);
     expect(s.draws.at(-1)?.target).toMatchObject({ width: 72, height: 72, ratio: 1 });
@@ -453,7 +483,7 @@ describe("the faces' stage in its worker (GP-5b; DESIGN.md §2.10)", () => {
     expect(s.posted).toEqual([{ type: "refused", why: "a face's canvas gave no WebGPU context" }]);
   });
 
-  it("draws the stills asked together frozen at 0, in one upload and one submit, each on a canvas of its own", async () => {
+  it("draws the stills asked together frozen, in one upload and one submit, each on a canvas of its own", async () => {
     const s = stage();
     s.core.receive({
       type: "stills",
@@ -476,21 +506,25 @@ describe("the faces' stage in its worker (GP-5b; DESIGN.md §2.10)", () => {
         },
       ],
     });
-    // never stepped: the still is the face as it was made, its time 0
+    // never stepped: the still is the face as it was made. Framed, it stands still, its waving arm up and straight;
+    // free, it is the engine's face at 0 (SF-D1)
     expect(FakeBuddy.made.every((buddy) => buddy.steps.length === 0)).toBe(true);
+    expect(FakeBuddy.made.map(({ options }) => options.motionScale)).toEqual([0, 1, 1]);
+    const pose = Math.PI / 18;
+    expect([Math.sin(9 * pose), Math.cos(9 * pose)]).toEqual([1, expect.closeTo(0, 12)]);
     expect(s.writes).toHaveLength(1);
     expect(s.writes[0]?.count).toBe(3);
     expect(s.submits()).toBe(1);
     expect(
       s.draws.map(({ target, first, count }) => [target.width, target.time, first, count]),
     ).toEqual([
-      [28, 0, 0, 1],
+      [42, pose, 0, 1],
       [156, 0, 1, 1],
       [20, 0, 2, 1],
     ]);
     // each at its box times its pixel ratio, centred on it
     expect(FakeCanvas.made.map((canvas) => [canvas.width, canvas.height])).toEqual([
-      [56, 56],
+      [84, 84],
       [312, 312],
       [20, 20],
     ]);
@@ -529,6 +563,20 @@ describe("the faces' stage in its worker (GP-5b; DESIGN.md §2.10)", () => {
       [1, true],
       [2, false],
     ]);
+  });
+
+  it("draws a framed face edge to edge with neither its ring nor its badge, which stand outside its disc (SF-D1)", () => {
+    const s = stage();
+    const face = { seed: 7, status: "asking", size: 20, framed: true, cut: [1, 1, 1] } as const;
+    s.core.receive({
+      type: "stills",
+      stills: [
+        { id: 1, face, ratio: 1 },
+        { id: 2, face: { ...face, room: 1 }, ratio: 1 },
+      ],
+    });
+    expect(FakeBuddy.made.map(({ options }) => options.signals)).toEqual([true, false]);
+    expect(s.draws.map(({ target }) => target.width)).toEqual([30, 20]);
   });
 
   it("wears its props on a still only where the face says, as the engine's own way where it says nothing", () => {

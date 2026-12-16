@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // IOS-12e (PC-D6 A, "the star in Metal"; DESIGN.md §2.10; VF-PM ruled the plan 2026-11-06 05:50Z, Q1 (a)) — the spark
 // face's STILLS golden: the engine's own pixels for every still case of the rows golden (`stillCases`), drawn by the
-// vendored engine's WebGL2 as `stills.ts` draws one, at the phone's @3x. The phone's `SparkStar.metal` draws the same
+// vendored engine's WebGL2 as `stills.ts` draws one, at the phone's @3x. Since SF-D1 (2026-12-16) the engine is drawn
+// from a copy whose disc stands behind its star, by the exact edits of `spark-disc-behind.mjs`; the vendored file is
+// never edited, and every other line of its shader is its own. The phone's `SparkStar.metal` draws the same
 // rows offscreen, and the kit compares the two within the bound VF-PM rules on the first diff report (Q2).
 //
 // The rows golden (`spark-rows-golden.mjs`) is the source: each still here is built from the same data (the
@@ -33,6 +35,7 @@ import { cpus, hostname, platform, release, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ensureElectronBinary } from "../../../scripts/electron-binary.mjs";
+import { discBehind } from "./spark-disc-behind.mjs";
 import {
   f32,
   freeFaceRoom,
@@ -90,18 +93,22 @@ function drawSparkStills(adapter, statuses) {
     throw new Error("no Electron resolves from apps/desktop: install the workspace first");
 
   const work = mkdtempSync(join(tmpdir(), "spark-stills-"));
+  // the engine with its disc behind its star (SF-D1), for this run alone
+  const drawnEngine = join(work, "sparks-disc-behind.js");
+  writeFileSync(drawnEngine, discBehind(readFileSync(ENGINE, "utf8")));
   writeFileSync(
     join(work, "job.json"),
     JSON.stringify({
-      engine: ENGINE,
+      engine: drawnEngine,
       mulberry32: mulberry32.toString(),
       scale: SPARK_STILLS_SCALE,
-      cases: set.map(({ still, options, place, box }) => ({
+      cases: set.map(({ still, options, place, box, time }) => ({
         id: still.id,
         seed: still.seed,
         options,
         place,
         box,
+        time,
       })),
     }),
   );
@@ -139,7 +146,7 @@ function drawSparkStills(adapter, statuses) {
   rmSync(work, { recursive: true, force: true });
 
   const manifest = {
-    "//": "IOS-12e (PC-D6 A). The vendored spark engine's own pixels for the rows golden's still cases: WebGL2, render(0, { frozen: true }), toDataURL (straight-alpha RGBA PNGs), at the phone's @3x. Host-bound: redraw on purpose with node packages/design-kit/scripts/spark-stills-golden.mjs, after the rows golden; --check holds every byte.",
+    "//": "IOS-12e (PC-D6 A). The vendored spark engine's own pixels for the rows golden's still cases: WebGL2, its disc drawn behind its star (SF-D1, scripts/spark-disc-behind.mjs), render(t, { frozen: true }) at each still's moment, toDataURL (straight-alpha RGBA PNGs), at the phone's @3x. Host-bound: redraw on purpose with node packages/design-kit/scripts/spark-stills-golden.mjs, after the rows golden; --check holds every byte.",
     engine: { file: "src/spark-face/vendor/sparks.js", sha256: engineSha },
     rows: { file: "fixtures/spark-rows.golden.json", sha256: sha256(rowsText) },
     scale: SPARK_STILLS_SCALE,

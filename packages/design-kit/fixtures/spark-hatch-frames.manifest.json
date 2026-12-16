@@ -6,7 +6,7 @@
   },
   "rows": {
     "file": "fixtures/spark-hatch.golden.json",
-    "sha256": "33f1e800caecaab21b7b451926364e3a85940969e4423700bcfc9c25ba3406bd"
+    "sha256": "3b3167d22577b7e31b9c73725e66ff8f94fec5d9b40440daaa00b5e61b9fcf27"
   },
   "scale": 2,
   "options": {
@@ -21,8 +21,8 @@
     "name": "jaspers-Mac-mini.local",
     "os": "darwin 25.6.0",
     "cpu": "Apple M4",
-    "electron": "43.1.1",
-    "chrome": "150.0.7871.114",
+    "electron": "45.6.0",
+    "chrome": "156.0.8078.114",
     "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
     "halfFloat": true
   },

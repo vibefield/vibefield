@@ -6,8 +6,8 @@ import SwiftUI
 /// (`SparkEngine`, held to the DNA golden), its outline and eyes from `SparkFlatStar` (held to the flat-star golden).
 ///
 /// The SVG's own recipe, in a Canvas:
-///   · the box is the disc's: a radius of 1.26 (`SPARK_FRAME.frameH`) about the disc's centre, the star 0.06 below it
-///     (`frameC`); free, the box is centred on the star;
+///   · the box is the star's own disc's when framed (`SparkDisc`, the kit's `sparkDisc`; SF-D1); free, it is 1.26 of
+///     the star's radius each way from its centre;
 ///   · the disc: a linear gradient top to bottom, the palette's two deep colours;
 ///   · the star: a radial gradient over its own bounding box (SVG's `objectBoundingBox`, so an ellipse on a star that
 ///     is not round), the palette's second, third and fourth colours at 0, 0.55 and 1;
@@ -31,14 +31,10 @@ public struct SparkFlatFace: View {
     .accessibilityHidden(true)
   }
 
-  /// `SPARK_FRAME`: the disc's radius, and how far the star sits below its centre.
-  nonisolated static let frameRadius = 1.26
-  nonisolated static let frameDrop = 0.06
-
-  /// The SVG's viewBox in the star's radii, y down: the disc's box when framed, else the star's.
-  public nonisolated static func viewBox(framed: Bool) -> CGRect {
-    let top = framed ? -frameRadius - frameDrop : -frameRadius
-    return CGRect(x: -frameRadius, y: top, width: frameRadius * 2, height: frameRadius * 2)
+  /// The SVG's viewBox in the star's radii, y down: the disc's box when framed, else the star's (`disc` nil).
+  public nonisolated static func viewBox(disc: SparkDisc?) -> CGRect {
+    let r = disc?.radius ?? SparkDisc.free.radius
+    return CGRect(x: (disc?.x ?? 0) - r, y: -(disc?.y ?? 0) - r, width: r * 2, height: r * 2)
   }
 
   /// The palette a seed's face is drawn in.
@@ -52,21 +48,21 @@ public struct SparkFlatFace: View {
     let palette = Self.palette(of: seed)
     guard palette.c.count >= 4, palette.deep.count >= 2 else { return }
     let star = SparkFlatStar(body: SparkEngine.makeBody(seed, dna.body), eyes: SparkEngine.makeEyes(seed, dna.eyes))
+    let disc = framed ? SparkDisc(body: SparkEngine.makeBody(seed, dna.body)) : nil
     let eyes = SparkFlatStar.eyes(
       SparkEngine.makeEyes(seed, dna.eyes), faceScale: SparkFlatStar.faceScale(size: size))
-    let box = viewBox(framed: framed)
+    let box = viewBox(disc: disc)
     var face = context
     face.scaleBy(x: side / box.width, y: side / box.height)
     face.translateBy(x: -box.minX, y: -box.minY)
 
-    if framed {
-      let disc = CGRect(
-        x: -frameRadius, y: -frameDrop - frameRadius, width: frameRadius * 2, height: frameRadius * 2)
+    if disc != nil {
+      // the box is the disc's own
       face.fill(
-        Path(ellipseIn: disc),
+        Path(ellipseIn: box),
         with: .linearGradient(
           Gradient(colors: [color(palette.deep[0]), color(palette.deep[1])]),
-          startPoint: CGPoint(x: 0, y: disc.minY), endPoint: CGPoint(x: 0, y: disc.maxY)))
+          startPoint: CGPoint(x: 0, y: box.minY), endPoint: CGPoint(x: 0, y: box.maxY)))
     }
 
     let outline = Self.path(star)

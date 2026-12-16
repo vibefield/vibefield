@@ -166,7 +166,7 @@ describe("DESIGN.md §2.10 — a face as a picture (TH-3)", () => {
     const framed = kit.sparkPicture(engines, face({ seed: 7 }));
     const free = kit.sparkPicture(engines, face({ seed: 7, size: 14, framed: false }));
     await settle();
-    // both asked of the worker in one message: the free face edge to edge, with no room for its props
+    // both asked of the worker in one message, edge to edge: no room for a free face's props or a framed one's ring
     expect(
       asked().map(({ face: still, ratio }) => [still.seed, still.size, still.room, ratio]),
     ).toEqual([
@@ -182,7 +182,7 @@ describe("DESIGN.md §2.10 — a face as a picture (TH-3)", () => {
     const still = "data:image/png;base64,iVBORw==";
     expect((await framed)?.image).toBe(still);
     expect((await framed)?.key).toBe(
-      `still|${["7", "ready", "20", "framed", "0,0,0", pixelRatio].join("|")}`,
+      `still|${["7", "ready", "20", "framed", "0,0,0", pixelRatio, "room=1"].join("|")}`,
     );
     expect((await free)?.image).toBe(still);
     expect((await free)?.key).toBe(
@@ -195,11 +195,11 @@ describe("DESIGN.md §2.10 — a face as a picture (TH-3)", () => {
     expect(stillKey(face({ seed: 7, size: 104, framed: false, cut: [1, 1, 1] }), 2)).toBe(
       "7|ready|104|free|255,255,255|2",
     );
-    // the default said, and a room on a framed face (which has none), key as nothing said
+    // the default said keys as nothing said; another room keys apart, framed or free (SF-D1: a framed face has one too)
     expect(stillKey(face({ seed: 7, framed: false, room: FREE_FACE_ROOM }), 1)).toBe(
       stillKey(face({ seed: 7, framed: false }), 1),
     );
-    expect(stillKey(face({ seed: 7, room: 1 }), 1)).toBe(stillKey(face({ seed: 7 }), 1));
+    expect(stillKey(face({ seed: 7, room: 1 }), 1)).toBe("7|ready|20|framed|0,0,0|1|room=1");
     expect(stillKey(face({ seed: 7, framed: false, room: 1 }), 1)).toBe(
       "7|ready|20|free|0,0,0|1|room=1",
     );
