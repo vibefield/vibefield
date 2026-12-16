@@ -1,11 +1,11 @@
 // @vitest-environment node
 /**
- * DK-11 — WHERE THE SELECTION BAR STANDS, AND HOW IT GROWS (field/desk/bar/bar-geometry.ts; DESIGN.md §8 "The selection
- * bar" — Place; "The bar grown"; §10 "The mat's places"; R6, R7). At the default window (1180 × 780): centred over the
+ * DK-11 — WHERE THE SELECTION BAR STANDS, AND WHERE ITS MENU HANGS (field/desk/bar/bar-geometry.ts; DESIGN.md §8 "The
+ * selection bar" — Place; "More, and a choice's menu"; §10 "The mat's places"; R7; OM-D6). At the default window (1180 × 780): centred over the
  * brackets with its foot 10 above them; 10 below them when its top would cross the safe top (94), clamped there; 16
- * from each side; its top never below 660; no bar for a selection wholly off-screen. Grown: at least 244 wide (the
- * bar's width when wider), centred on the bar, 16 from the sides; up from its row, or down when the top would cross
- * 94; when it fits neither way the list scrolls, clamped between 94 and the line's reserve (700). The sides were 42
+ * from each side; its top never below 660; no bar for a selection wholly off-screen. The small menu: centred on
+ * the button that opened it, 16 from the sides, 8 off the bar on the side away from the object, on the other where it does
+ * not fit; when it fits neither way it scrolls, clamped between 94 and the line's reserve (700). The sides were 42
  * — the notch's 26 + 16 — until the edges left the frame (HN-8). Item 550 (2026-11-18): over an object at work the
  * foot clears its marks, (three strokes' reach + 9) × the marks' scale, and an object with no mark keeps this place.
  */
@@ -18,8 +18,8 @@ import {
 } from "../src/field/desk/at-work/at-work-model";
 import {
   BAR,
-  growMenu,
   HAND,
+  hangMenu,
   offScreen,
   placeBar,
   placeHand,
@@ -157,73 +157,71 @@ describe("THE WORDS BAR stands at the sheet's edge, off the writing (V7; DESIGN.
   });
 });
 
-describe("the bar grown (R6, R20)", () => {
-  it("at least 244 wide, the bar's width when wider — centred on the bar", () => {
-    expect(growMenu({ x: 500, y: 400, width: 200 }, 200, view)).toMatchObject({
-      x: 478,
-      width: 244,
-    });
-    expect(growMenu({ x: 500, y: 400, width: 300 }, 200, view)).toMatchObject({
-      x: 500,
-      width: 300,
-    });
+describe('where the small menu hangs (OM-D6; §8 "More, and a choice\'s menu")', () => {
+  const MORE = { x: 560, width: 32 };
+  const menu = { width: 220, height: 150 };
+
+  it("centred on the button that opened it, and kept 16 from the sides", () => {
+    expect(hangMenu({ y: 400, below: false }, MORE, menu, view).x).toBe(576 - 110);
+    expect(hangMenu({ y: 400, below: false }, { x: 20, width: 32 }, menu, view).x).toBe(16);
+    expect(hangMenu({ y: 400, below: false }, { x: 1120, width: 32 }, menu, view).x).toBe(
+      1180 - 16 - 220,
+    );
   });
 
-  it("kept 16 from the sides, as the bar is", () => {
-    expect(growMenu({ x: 16, y: 400, width: 200 }, 200, view).x).toBe(16);
-    expect(growMenu({ x: 1180 - 16 - 200, y: 400, width: 200 }, 200, view).x).toBe(1180 - 16 - 244);
-  });
-
-  it("UPWARD from the bar's row while its top stays under the safe top; DOWNWARD when it would cross 94", () => {
-    expect(growMenu({ x: 500, y: 400, width: 260 }, 300, view)).toMatchObject({
+  it("on the side of the bar AWAY from the object: above a bar that stands over it, below one that stands under it, 8 off", () => {
+    expect(hangMenu({ y: 400, below: false }, MORE, menu, view)).toEqual({
+      x: 466,
+      y: 400 - 8 - 150,
       up: true,
-      listHeight: 300,
+      height: 150,
       scroll: false,
     });
-    // a bar near the top: 200 - 1 - 120 = 79 < 94 — down, the row heading it
-    expect(growMenu({ x: 500, y: 200, width: 260 }, 120, view)).toMatchObject({
+    expect(hangMenu({ y: 400, below: true }, MORE, menu, view)).toEqual({
+      x: 466,
+      y: 400 + BAR.height + 8,
       up: false,
-      listHeight: 120,
+      height: 150,
       scroll: false,
     });
-    // the same list from lower down: 400 - 1 - 120 = 279 ≥ 94 — up
-    expect(growMenu({ x: 500, y: 400, width: 260 }, 120, view).up).toBe(true);
   });
 
-  it("fitting neither way, the list SCROLLS inside it on the side with the more room — never over the line", () => {
-    // room up: 300 - 1 - 94 = 205; room down: 780 - 80 - (300 + 41) = 359
-    expect(growMenu({ x: 500, y: 300, width: 260 }, 500, view)).toEqual({
-      x: 500,
-      width: 260,
+  it("on the other side where it does not fit there: never over the safe top, never past the line's reserve", () => {
+    expect(hangMenu({ y: 200, below: false }, MORE, menu, view)).toMatchObject({
       up: false,
-      listHeight: 359,
+      y: 200 + BAR.height + 8,
+    });
+    expect(hangMenu({ y: 560, below: true }, MORE, menu, view)).toMatchObject({
+      up: true,
+      y: 560 - 8 - 150,
+    });
+  });
+
+  it("fitting neither way it takes the roomier side and scrolls inside it", () => {
+    const tall = { width: 220, height: 900 };
+    const room = 780 - BAR.foot - (300 + BAR.height + 8);
+    expect(hangMenu({ y: 300, below: false }, MORE, tall, view)).toEqual({
+      x: 466,
+      y: 300 + BAR.height + 8,
+      up: false,
+      height: room,
       scroll: true,
     });
-    // grown down from a bar at 300, the list ends at 300 + 41 + 359 = 700: 8 above the line's top
-    expect(300 + 41 + 359).toBe(708 - 8);
+    // ends where the line's reserve begins
+    expect(300 + BAR.height + 8 + room).toBe(780 - BAR.foot);
+  });
+
+  it("in hand the bar stands under the head: its menu opens down, whatever it is told of `below`", () => {
+    expect(hangMenu({ y: 64, below: false }, MORE, menu, view, "down")).toMatchObject({
+      up: false,
+      y: 64 + BAR.height + 8,
+    });
   });
 });
 
 // DK-12 — THE TOOLS IN HAND (§8 "Tools in hand"; R13; ICE I20): under the head, top y 64 (centre 84), centred on the
 // window; the held object's reading fit keeps 116 above it (the bar's foot, 104, + 12) and 100 below (the line's 88 +
 // 12); the travel 560 ms on the island curve, the cross-fade its last 120 ms; reduced motion a fade only, halved.
-describe("the words bar's menu grows AWAY from its sheet (V7)", () => {
-  it("over a bar flipped BELOW its sheet, DOWNWARD first (away from it), upward only when the list does not fit below", () => {
-    const bar = { x: 400, y: 300, width: 260 };
-    // the objects' rule: upward while it fits
-    expect(growMenu(bar, 180, view).up).toBe(true);
-    // the words bar below its sheet: downward, away from the writing
-    expect(growMenu(bar, 180, view, { first: "down" })).toMatchObject({ up: false, scroll: false });
-    // not room below (a bar low in the view): upward after all
-    expect(growMenu({ ...bar, y: 560 }, 180, view, { first: "down" })).toMatchObject({
-      up: true,
-      scroll: false,
-    });
-    // fitting neither way: the side with the more room, as ever
-    expect(growMenu(bar, 900, view, { first: "down" }).scroll).toBe(true);
-  });
-});
-
 describe("where the tools in hand stand, and what the layer reserves for them (DK-12)", () => {
   it("under the head — top y 64, its centre 84 — centred on the window, whatever the selection's box", () => {
     expect(placeHand(view, 420)).toEqual({ x: (1180 - 420) / 2, y: 64, below: false });
@@ -244,6 +242,9 @@ describe("where the tools in hand stand, and what the layer reserves for them (D
     expect(swapAt(BAR_MOTION, 560)).toBe(440);
     expect(swapAt(BAR_MOTION, 80)).toBe(0); // a travel shorter than the cross-fade swaps at once
     expect(barMotion(true)).toMatchObject({ swapMs: 60, travels: false });
+    // the small menu: in over 220, out over 120, from its button; reduced, half of each and a fade
+    expect(BAR_MOTION).toMatchObject({ menuMs: 220, contentOutMs: 120, grows: true });
+    expect(barMotion(true)).toMatchObject({ menuMs: 110, contentOutMs: 60, grows: false });
   });
 });
 

@@ -7,36 +7,30 @@
  *     place (foot 10 above, flipped below at 94, 16 from the sides); no words, the objects' bar; words with no acts change
  *     nothing; while a claimed press is down ICE says no words: the bar waits, saying what it said, and comes 200 ms after
  *     the release; a gesture sends it away as before;
- *   THE ROWS — a choice act swaps the row for its choices (Back first, the words' choice on), a choice runs at once with
- *     the range and the row stays, Back and Esc return (Esc taken ahead of the editor's field), a 120 ms cross-fade (reduced
- *     motion halved); a toggle shows `aria-pressed`; each act runs `ops.runMenuAction(id, taken?, { range })` (I62's
- *     call, the choice taken as `{ id }`) with the range the LAST PUBLISH said; More grows the words' menu (V5b, below);
+ *   THE ROW (OM-D6, OM-D7, 2026-12-16) — the pens a track, one press each, the words' pen marked; the highlighters a button that
+ *     opens the small menu; each choice runs at once with the range and the row stays; a switch shows `aria-pressed`; each act
+ *     runs `ops.runMenuAction(id, taken?, { range })` (I62's call, the choice taken as `{ id }`) with the range the LAST
+ *     PUBLISH said; More opens the words' menu (V5b, below);
  *   THE FOCUS — a press on the words' row keeps the field's focus and its range (pointerdown's and mousedown's defaults);
  *     the keys as the bar has (← →, Esc back to the desk);
  *   ⌘C — while words are selected on a sheet being written the bar claims no ⌘C (the field's copy runs); with objects
  *     selected it is still Make a card.
- *   THE WORDS' MORE (V5b) — More and a right-click on the sheet being written grow the bar into the words' menu, Cut · Copy ·
+ *   THE WORDS' MORE (V5b) — More and a right-click on the sheet being written open the words' menu, Cut · Copy ·
  *     Paste | Select all with the field's keys, each run ONCE through the desk's one editor's `command` (a double: happy-dom
  *     has no editor) with the field's focus kept; a command that did nothing is said on the status line; in the app (a host
  *     that reads the clipboard through main) Paste reads through that door and hands the words in (round two), and with no
  *     door it waits and says ⌘V; a right-click anywhere else is the objects' as before;
  *     a slot's declared `keys` printed in its tip; at a bare CARET (round two, the anchor's `caret`) a right-click on the sheet
- *     grows Paste | Select all at the caret, and no bar stands there otherwise.
+ *     opens Paste | Select all at the caret, and no bar stands there otherwise.
  *   A ROLE FLIP CLOSES AT ONCE (L1c, 2026-11-26) — an open list is closed at once when the bar turns between the words and
  *     the objects, over another object (track OM's change of selection) or over the SAME sheet, and Esc still folds it
  *     where it stands;
- *   ITS OWN CLASSES (L1c, 2026-11-26) — the words' own elements wear `vf-words-*` classes beside the bar's shared chrome,
- *     and no rule of the stylesheet outside the words' section names one (two lines both naming `vf-bar-swatch` and
- *     `vf-bar-choice` emptied every words swatch on a running desk: jsdom computes no cascade, so it is pinned at the source);
  *   OVER A SHEET AT WORK (L1b, 2026-11-26; item 550) — the words bar and the caret's keep the objects' bar's clearance for
  *     their sheet, above it and flipped below it, and travel it as the objects' bar does; a sheet not at work stands
  *     where it stood, number for number.
- * No kind on the desk declares words acts yet (ICE's ink acts arrive with the note's next slice): the anchors are fixtures.
+ * The anchors are fixtures, shaped as ICE's ink acts come.
  */
 
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { type CanvasEngine, type Entity, setWidgetProps } from "@vibecook/ice";
 import type { MenuSlot, SelectionAnchor, WordsAnchor } from "@vibecook/ice/desk";
 import { createMemoryBlobStore } from "@vibecook/ice/desk/kit";
@@ -55,13 +49,11 @@ import {
   type MountedDesk,
   publishDesk,
 } from "../src/field/desk/desk-door";
-import { deskLook } from "../src/field/desk/desk-layer";
 import { buildRegistry, createFieldEngine, seedField } from "../src/field-engine";
 import { cardsStore } from "../src/frame/cards/cards-store";
 import type { FrameSurface } from "../src/frame/frame-surface";
 import { hearLineSays } from "../src/frame/line-door";
 import { type FieldHost, setHost } from "../src/host";
-import { getAppTheme } from "../src/theme";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -74,8 +66,11 @@ const PENS = ["felt", "ball", "fountain", "red"] as const;
 const HIGHLIGHTERS = ["yellow", "green", "pink", "blue", "orange"] as const;
 const titled = (name: string): string => `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
 
-/** ICE's ink acts as the anchor carries them (this build's `inkActs`, I61/I62's shape: the words' value as `current` on one
- * choice; no swatch said — ICE's own note's — so the bar draws the pens and highlighters by name), each as it stands now. */
+/** The kind's own colour for a pen or a highlighter (ICE I67's `choiceSwatches`, folded into the anchor's choices). */
+const inkOf = (name: string): string => `rgb(${name.length} ${name.charCodeAt(0)} 9)`;
+
+/** ICE's ink acts as the anchor carries them (I61/I62's shape: the words' value as `current` on one choice), each as it
+ * stands now. */
 function inkMenu(
   now: { pen?: string; highlight?: string; strike?: boolean; underline?: boolean } = {},
 ): MenuSlot[] {
@@ -85,14 +80,24 @@ function inkMenu(
       id: "ink.pen",
       label: "Pen",
       glyph: "pen",
-      choices: PENS.map((n) => ({ id: n, label: `${titled(n)} pen`, ...current(n, now.pen) })),
+      choices: PENS.map((n) => ({
+        id: n,
+        label: `${titled(n)} pen`,
+        swatch: inkOf(n),
+        ...current(n, now.pen),
+      })),
     },
     {
       id: "ink.highlight",
       label: "Highlight",
       glyph: "highlighter",
       choices: [
-        ...HIGHLIGHTERS.map((n) => ({ id: n, label: titled(n), ...current(n, now.highlight) })),
+        ...HIGHLIGHTERS.map((n) => ({
+          id: n,
+          label: titled(n),
+          swatch: inkOf(n),
+          ...current(n, now.highlight),
+        })),
         { id: "none", label: "None", ...current("none", now.highlight) },
       ],
     },
@@ -185,33 +190,39 @@ const bar = (): HTMLElement => {
   if (el === null) throw new Error("no bar");
   return el;
 };
-const row = (key: string): HTMLElement => {
-  const el = [...bar().querySelectorAll<HTMLElement>('[data-face-row="words"]')].find(
-    (r) => r.dataset.wordsRow === key,
-  );
-  if (el === undefined) throw new Error(`no words row ${key}`);
+const row = (): HTMLElement => {
+  const el = bar().querySelector<HTMLElement>('[data-face-row="words"]');
+  if (el === null) throw new Error("no words row");
   return el;
 };
-/** The words' row shown: its key ("main", or the open choice act's id). */
-const shownRow = (): string | undefined =>
-  bar().querySelector<HTMLElement>('[data-face-row="words"][data-shown]')?.dataset.wordsRow;
-/** The main row as a reader meets it: its cells' acts, `|` a rule. */
+/** The row as a reader meets it: its cells' acts, a track by its act, `|` a rule. */
 const wordsSaid = (): string[] =>
-  [...row("main").children].map((el) =>
-    el.classList.contains("vf-bar-rule") ? "|" : ((el as HTMLElement).dataset.act ?? "?"),
-  );
-const cell = (act: string, key = "main"): HTMLElement => {
-  const el = [...row(key).querySelectorAll<HTMLElement>("[data-act]")].find(
+  [...row().children].map((el) => {
+    const { act: id, track } = (el as HTMLElement).dataset;
+    return el.classList.contains("vf-bar-rule") ? "|" : (id ?? `track:${track}`);
+  });
+const cell = (act: string): HTMLElement => {
+  const el = [...row().querySelectorAll<HTMLElement>("[data-act]")].find(
     (c) => c.dataset.act === act,
   );
-  if (el === undefined) throw new Error(`no ${act} in ${key}`);
+  if (el === undefined) throw new Error(`no ${act}`);
   return el;
 };
-const pickOf = (act: string, choice: string): HTMLElement => {
-  const el = [...row(act).querySelectorAll<HTMLElement>("[data-choice]")].find(
-    (c) => c.dataset.choice === choice,
+/** One of the pens standing on the bar. */
+const pen = (name: string): HTMLElement => {
+  const el = row().querySelector<HTMLElement>(
+    `[data-track="word:ink.pen"] [data-choice="${name}"]`,
   );
-  if (el === undefined) throw new Error(`no ${choice} in ${act}`);
+  if (el === null) throw new Error(`no ${name} pen`);
+  return el;
+};
+const paintOf = (el: HTMLElement): HTMLElement | null => el.querySelector(".vf-bar-paint");
+/** A row of the open menu. */
+const menuRow = (id: string): HTMLElement => {
+  const el = [...bar().querySelectorAll<HTMLElement>(".vf-bar-menu [data-row]")].find(
+    (r) => r.dataset.row === id,
+  );
+  if (el === undefined) throw new Error(`no row ${id}`);
   return el;
 };
 const key = (k: string, target: EventTarget, init: KeyboardEventInit = {}): KeyboardEvent => {
@@ -294,19 +305,18 @@ describe("the words bar: the model and its place (IK)", () => {
     expect(bar().dataset.shown).toBe("true");
     expect(bar().hasAttribute("data-words")).toBe(true);
     expect(wordsSaid()).toEqual([
-      "word:ink.pen",
+      "track:word:ink.pen",
       "word:ink.highlight",
       "|",
       "word:ink.strike",
       "word:ink.underline",
-      "|",
       "word:ink.clear",
+      "|",
       "more",
     ]);
-    expect(shownRow()).toBe("main");
-    expect(row("main").getAttribute("role")).toBe("toolbar");
-    expect(row("main").getAttribute("aria-label")).toBe("Words");
-    expect([...row("main").querySelectorAll('[tabindex="0"]')]).toHaveLength(1);
+    expect(row().getAttribute("role")).toBe("toolbar");
+    expect(row().getAttribute("aria-label")).toBe("Words");
+    expect([...row().querySelectorAll('[tabindex="0"]')]).toHaveLength(1);
     // the objects' row stands aside, unread and unreachable
     const objects = bar().querySelector<HTMLElement>('[data-face-row="selection"]');
     expect(objects?.hasAttribute("inert")).toBe(true);
@@ -319,19 +329,19 @@ describe("the words bar: the model and its place (IK)", () => {
     expect(bar().dataset.below).toBe("false");
   });
 
-  it("draws the words' pen a dot and their highlighter a stripe in the desk's own inks — hollow when none is shared", () => {
+  it("draws the pens as dots and the words' highlighter as a stripe, in the kind's own inks: hollow when none is shared", () => {
     mount();
-    const palette = deskLook(getAppTheme().resolved).palette;
-    const pen = cell("word:ink.pen").querySelector<HTMLElement>(".vf-words-swatch");
-    expect(pen?.dataset.shape).toBe("dot");
-    expect(pen?.style.getPropertyValue("--vf-bar-swatch")).toBe(palette.pens?.fountain?.css);
-    const highlight = cell("word:ink.highlight").querySelector<HTMLElement>(".vf-words-swatch");
+    expect(
+      PENS.map((n) => [
+        paintOf(pen(n))?.dataset.shape,
+        paintOf(pen(n))?.style.getPropertyValue("--vf-bar-swatch"),
+      ]),
+    ).toEqual(PENS.map((n) => ["dot", inkOf(n)]));
+    const highlight = paintOf(cell("word:ink.highlight"));
     expect(highlight?.dataset.shape).toBe("stripe");
     expect(highlight?.hasAttribute("data-hollow")).toBe(true);
-    // each choice cell is a 44 cell: its value, then the ▾ — the chevron turned down
-    expect(cell("word:ink.pen").classList.contains("vf-words-choice")).toBe(true);
-    const tick = cell("word:ink.pen").querySelector('[data-glyph="chevron"]');
-    expect(tick?.getAttribute("width")).toBe("8");
+    // the highlighters open a menu: the chevron turned down says so
+    const tick = cell("word:ink.highlight").querySelector('[data-glyph="chevron"]');
     expect(tick?.firstElementChild?.getAttribute("transform")).toBe("rotate(90 12 12)");
     // the kind's glyphs by §13's table — the set's own strike, underline and clear-marks
     expect(
@@ -340,16 +350,10 @@ describe("the words bar: the model and its place (IK)", () => {
       ),
     ).toEqual(["strike", "underline", "clear-marks"]);
     act(() => selection.publish({ words: words({ menu: inkMenu({ highlight: "orange" }) }) }));
-    expect(
-      cell("word:ink.highlight")
-        .querySelector<HTMLElement>(".vf-words-swatch")
-        ?.style.getPropertyValue("--vf-bar-swatch"),
-    ).toBe(palette.calendars?.highlighters?.orange?.css);
-    expect(
-      cell("word:ink.pen")
-        .querySelector<HTMLElement>(".vf-words-swatch")
-        ?.hasAttribute("data-hollow"),
-    ).toBe(true);
+    expect(paintOf(cell("word:ink.highlight"))?.style.getPropertyValue("--vf-bar-swatch")).toBe(
+      inkOf("orange"),
+    );
+    expect(row().querySelector('[data-track] [aria-checked="true"]')).toBeNull();
   });
 
   it("no words, the objects' bar; words whose kind declares no acts change nothing — the bar stays away while it is written", () => {
@@ -381,7 +385,7 @@ describe("the words bar: the model and its place (IK)", () => {
     expect(bar().style.transition).toBe("opacity 90ms ease-out, visibility 0s linear 90ms");
     // it fades out still saying the words — never a flash of the objects' row — where it stood
     expect(bar().hasAttribute("data-words")).toBe(true);
-    expect(wordsSaid()[0]).toBe("word:ink.pen");
+    expect(wordsSaid()[0]).toBe("track:word:ink.pen");
     expect(bar().style.transform).toBe(stood);
     // the release: a new range, its own box
     act(() =>
@@ -420,7 +424,7 @@ describe("the words bar: the model and its place (IK)", () => {
     );
   });
 
-  it("V7: the words' menu grows AWAY from the sheet — upward from a bar above it, DOWNWARD from a bar flipped below it", () => {
+  it("V7: the words' menu opens AWAY from the sheet — upward from a bar above it, DOWNWARD from a bar flipped below it", () => {
     mount();
     act(() => cell("more").click());
     expect(bar().hasAttribute("data-open")).toBe(true);
@@ -451,76 +455,27 @@ describe("the words bar: the model and its place (IK)", () => {
   });
 });
 
-describe("the words bar: its rows and its acts (IK)", () => {
-  it("Pen ▾ swaps the row for the pens — Back first, the words' pen on — by a 120 ms cross-fade, the glass's width following; Back returns", () => {
-    vi.useFakeTimers();
+describe("the words bar: its row and its acts (IK; OM-D6, OM-D7)", () => {
+  it("a pen is one press on the bar: it runs at once with the words' range, and the row STAYS — a second replaces the first, on the range the last publish said", () => {
     mount();
-    expect(bar().style.getPropertyValue("--vf-bar-swap-ms")).toBe("120ms");
-    act(() => cell("word:ink.pen").click());
-    expect(shownRow()).toBe("ink.pen");
-    expect(row("main").hasAttribute("data-shown")).toBe(false);
-    expect(row("main").hasAttribute("inert")).toBe(true);
-    expect(row("ink.pen").getAttribute("aria-label")).toBe("Pen");
-    expect(row("ink.pen").hasAttribute("inert")).toBe(false);
-    expect(
-      [...row("ink.pen").children].map(
-        (el) => (el as HTMLElement).dataset.act ?? (el as HTMLElement).dataset.choice,
-      ),
-    ).toEqual(["back", "felt", "ball", "fountain", "red"]);
-    // Back wears §13's chevron turned 180
-    expect(
-      cell("back", "ink.pen")
-        .querySelector("[data-glyph]")
-        ?.firstElementChild?.getAttribute("transform"),
-    ).toBe("rotate(180 12 12)");
-    expect(PENS.map((n) => pickOf("ink.pen", n).getAttribute("aria-pressed"))).toEqual([
+    const run = vi.spyOn(ce.ops, "runMenuAction");
+    expect(PENS.map((n) => pen(n).getAttribute("aria-checked"))).toEqual([
       "false",
       "false",
       "true",
       "false",
     ]);
-    expect(pickOf("ink.pen", "ball").getAttribute("aria-label")).toBe("Ball pen");
-    expect(
-      pickOf("ink.pen", "felt").querySelector<HTMLElement>(".vf-words-swatch")?.dataset.shape,
-    ).toBe("dot");
-    expect(bar().style.transition).toContain("width 120ms ease");
-    act(() => vi.advanceTimersByTime(120 + 100));
-    expect(bar().style.transition).not.toContain("width");
-    act(() => cell("back", "ink.pen").click());
-    expect(shownRow()).toBe("main");
-    // Highlight ▾'s own row: the five and None, hollow
-    act(() => cell("word:ink.highlight").click());
-    expect(
-      [...row("ink.highlight").querySelectorAll<HTMLElement>("[data-choice]")].map(
-        (el) => el.dataset.choice,
-      ),
-    ).toEqual(["yellow", "green", "pink", "blue", "orange", "none"]);
-    expect(
-      pickOf("ink.highlight", "none")
-        .querySelector<HTMLElement>(".vf-words-swatch")
-        ?.hasAttribute("data-hollow"),
-    ).toBe(true);
-  });
-
-  it("a choice runs at once with the words' range, and the row STAYS — a second choice replaces the first, on the range the last publish said", () => {
-    mount();
-    const run = vi.spyOn(ce.ops, "runMenuAction");
-    act(() => cell("word:ink.pen").click());
-    expect(run).not.toHaveBeenCalled(); // the swap runs nothing
-    act(() => pickOf("ink.pen", "red").click());
+    expect(pen("ball").getAttribute("aria-label")).toBe("Ball pen");
+    act(() => pen("red").click());
     expect(run).toHaveBeenLastCalledWith(
       "ink.pen",
       { id: "red" },
-      {
-        range: { entity: note, from: 4, to: 12 },
-      },
+      { range: { entity: note, from: 4, to: 12 } },
     );
-    expect(shownRow()).toBe("ink.pen");
-    // the kind says its words are red now — the same run, the row still open, red on
+    expect(surfaceNow).toBeNull();
+    // the kind says its words are red now: the same row, red marked
     act(() => selection.publish({ words: words({ menu: inkMenu({ pen: "red" }) }) }));
-    expect(shownRow()).toBe("ink.pen");
-    expect(pickOf("ink.pen", "red").getAttribute("aria-pressed")).toBe("true");
-    expect(pickOf("ink.pen", "red").hasAttribute("data-on")).toBe(true);
+    expect(pen("red").getAttribute("aria-checked")).toBe("true");
     // the range ALONE grows (Shift, the field's own): what the bar says is the same, so nothing renders — and the next
     // choice runs on the range the publish said, never a render's copy
     const renders = readBarStats().renders;
@@ -530,18 +485,46 @@ describe("the words bar: its rows and its acts (IK)", () => {
       }),
     );
     expect(readBarStats().renders).toBe(renders);
-    act(() => pickOf("ink.pen", "felt").click());
+    act(() => pen("felt").click());
     expect(run).toHaveBeenLastCalledWith(
       "ink.pen",
       { id: "felt" },
-      {
-        range: { entity: note, from: 4, to: 16 },
-      },
+      { range: { entity: note, from: 4, to: 16 } },
     );
     expect(run).toHaveBeenCalledTimes(2);
   });
 
-  it("a toggle shows aria-pressed and runs with the range; a plain act runs with it; More runs no act", () => {
+  it("the highlighters open the small menu: the five and None, each its stripe, the words' own marked; one taken runs with the range, the menu folding", () => {
+    selection.publish({ words: words({ menu: inkMenu({ highlight: "pink" }) }) });
+    mount();
+    const run = vi.spyOn(ce.ops, "runMenuAction");
+    const button = cell("word:ink.highlight");
+    expect(button.getAttribute("aria-haspopup")).toBe("menu");
+    act(() => button.click());
+    expect(run).not.toHaveBeenCalled(); // opening runs nothing
+    expect(surfaceNow).toBe("selection");
+    const rows = [...bar().querySelectorAll<HTMLElement>(".vf-bar-menu [data-row]")];
+    expect(rows.map((el) => [el.textContent, el.getAttribute("aria-checked")])).toEqual([
+      ["Yellow", "false"],
+      ["Green", "false"],
+      ["Pink", "true"],
+      ["Blue", "false"],
+      ["Orange", "false"],
+      ["None", "false"],
+    ]);
+    expect(rows.every((el) => paintOf(el)?.dataset.shape === "stripe")).toBe(true);
+    expect(paintOf(rows.at(-1) as HTMLElement)?.hasAttribute("data-hollow")).toBe(true);
+    act(() => menuRow("choice:ink.highlight:none").click());
+    expect(run).toHaveBeenLastCalledWith(
+      "ink.highlight",
+      { id: "none" },
+      { range: { entity: note, from: 4, to: 12 } },
+    );
+    expect(surfaceNow).toBeNull();
+    expect(bar().dataset.shown).toBe("true");
+  });
+
+  it("a switch shows aria-pressed and runs with the range; a plain act runs with it; More runs no act", () => {
     mount();
     const run = vi.spyOn(ce.ops, "runMenuAction");
     expect(cell("word:ink.strike").getAttribute("aria-pressed")).toBe("false");
@@ -557,7 +540,7 @@ describe("the words bar: its rows and its acts (IK)", () => {
     expect(run).toHaveBeenLastCalledWith("ink.clear", undefined, {
       range: { entity: note, from: 4, to: 12 },
     });
-    // More runs no act: it grows the words' menu (V5b)
+    // More runs no act: it opens the words' menu (V5b)
     const more = cell("more");
     expect(more.hasAttribute("aria-disabled")).toBe(false);
     act(() => more.click());
@@ -566,74 +549,40 @@ describe("the words bar: its rows and its acts (IK)", () => {
     expect(bar().hasAttribute("data-open")).toBe(true);
   });
 
-  it("an act its kind says is not enabled is drawn dim and aria-disabled, and its press runs nothing — a choice act opens no row", () => {
+  it("an act its kind says is not enabled is drawn dim and aria-disabled, and its press runs nothing — a track takes none, a button opens nothing", () => {
     const off = (slot: MenuSlot): MenuSlot =>
       slot.id === "ink.clear" ? slot : ({ ...slot, enabled: false } as MenuSlot);
     selection.publish({ words: words({ menu: inkMenu().map(off) }) });
     mount();
     const run = vi.spyOn(ce.ops, "runMenuAction");
-    for (const id of ["ink.pen", "ink.highlight", "ink.strike", "ink.underline"]) {
+    expect(row().querySelector("[data-track]")?.getAttribute("aria-disabled")).toBe("true");
+    for (const n of PENS) act(() => pen(n).click());
+    for (const id of ["ink.highlight", "ink.strike", "ink.underline"]) {
       expect(cell(`word:${id}`).getAttribute("aria-disabled")).toBe("true");
       expect(cell(`word:${id}`).hasAttribute("data-disabled")).toBe(true);
       act(() => cell(`word:${id}`).click());
     }
     expect(run).not.toHaveBeenCalled();
-    expect(shownRow()).toBe("main");
+    expect(surfaceNow).toBeNull();
     expect(cell("word:ink.clear").hasAttribute("aria-disabled")).toBe(false);
     act(() => cell("word:ink.clear").click());
     expect(run).toHaveBeenCalledTimes(1);
   });
 
-  it("Esc returns from the choices to the main row — taken ahead of the editor's field, which keeps the focus; the next Esc is the field's", () => {
+  it("Esc folds the highlighters — taken ahead of the editor's field, which keeps the focus; the next Esc is the field's", () => {
     mount();
     act(() => field.focus());
     field.setSelectionRange(4, 12);
-    act(() => cell("word:ink.pen").click());
-    expect(shownRow()).toBe("ink.pen");
-    // an IME's own Esc is never taken
-    const composing = key("Escape", field, { isComposing: true });
-    expect(composing.defaultPrevented).toBe(false);
-    expect(shownRow()).toBe("ink.pen");
+    act(() => cell("word:ink.highlight").click());
     fieldHeard = [];
     const taken = key("Escape", field);
     expect(taken.defaultPrevented).toBe(true);
-    expect(shownRow()).toBe("main");
+    expect(surfaceNow).toBeNull();
     expect(fieldHeard).toEqual([]);
     expect(document.activeElement).toBe(field);
-    // on the main row the bar takes no Esc: the field's lease hears it
     const next = key("Escape", field);
     expect(next.defaultPrevented).toBe(false);
     expect(fieldHeard).toEqual(["Escape"]);
-  });
-
-  it("a new run of words — the words gone at a press and back at its release — closes the choices", () => {
-    mount();
-    act(() => cell("word:ink.pen").click());
-    expect(shownRow()).toBe("ink.pen");
-    act(() => selection.publish({ words: undefined }));
-    // fading out, it still says the pens
-    expect(shownRow()).toBe("ink.pen");
-    act(() => selection.publish({ words: words({ from: 20, to: 24 }) }));
-    expect(shownRow()).toBe("main");
-  });
-
-  it("REDUCED MOTION: the swap halved — 60 ms — a fade alone, the glass's width never animated (M6)", () => {
-    const matchMedia = window.matchMedia;
-    window.matchMedia = ((query: string) => ({
-      ...matchMedia.call(window, query),
-      matches: query.includes("prefers-reduced-motion"),
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    })) as typeof window.matchMedia;
-    try {
-      mount();
-      expect(bar().style.getPropertyValue("--vf-bar-swap-ms")).toBe("60ms");
-      act(() => cell("word:ink.pen").click());
-      expect(shownRow()).toBe("ink.pen");
-      expect(bar().style.transition).not.toContain("width");
-    } finally {
-      window.matchMedia = matchMedia;
-    }
   });
 });
 
@@ -642,24 +591,17 @@ describe("the words bar: the focus and the keys (IK)", () => {
     mount();
     act(() => field.focus());
     field.setSelectionRange(4, 12);
-    for (const target of [cell("word:ink.pen"), cell("word:ink.strike"), cell("more")]) {
+    for (const target of [pen("red"), cell("word:ink.strike"), cell("more")]) {
       const down = new PointerEvent("pointerdown", { bubbles: true, cancelable: true });
       const mouse = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
       act(() => {
         target.dispatchEvent(down);
         target.dispatchEvent(mouse);
       });
-      expect(down.defaultPrevented, target.dataset.act).toBe(true);
-      expect(mouse.defaultPrevented, target.dataset.act).toBe(true);
+      expect(down.defaultPrevented, target.className).toBe(true);
+      expect(mouse.defaultPrevented, target.className).toBe(true);
     }
-    act(() => cell("word:ink.pen").click());
-    const pick = pickOf("ink.pen", "red");
-    const down = new PointerEvent("pointerdown", { bubbles: true, cancelable: true });
-    act(() => {
-      pick.dispatchEvent(down);
-    });
-    expect(down.defaultPrevented).toBe(true);
-    act(() => pick.click());
+    act(() => pen("red").click());
     expect(document.activeElement).toBe(field);
     expect([field.selectionStart, field.selectionEnd]).toEqual([4, 12]);
     // the words gone (the sheet put down), the objects' bar's presses are its own again
@@ -674,49 +616,36 @@ describe("the words bar: the focus and the keys (IK)", () => {
     expect(plain.defaultPrevented).toBe(false);
   });
 
-  it("the keys as the bar has: ← → Home End between its cells (a rule no stop, More a stop), Enter on a choice opens its row on the words' choice, Esc and Back return to it, Esc on the row goes back to the desk", () => {
+  it("the keys as the bar has: ← → Home End between its stops (each pen one, a rule none, More one), Enter takes a pen or opens the highlighters, Esc goes back", () => {
     mount();
-    act(() => cell("word:ink.pen").focus());
-    key("ArrowRight", document.activeElement as Element);
-    expect(document.activeElement).toBe(cell("word:ink.highlight"));
-    key("ArrowRight", document.activeElement as Element);
-    expect(document.activeElement).toBe(cell("word:ink.strike"));
-    key("End", document.activeElement as Element);
-    expect(document.activeElement).toBe(cell("more"));
-    key("Home", document.activeElement as Element);
-    expect(document.activeElement).toBe(cell("word:ink.pen"));
-    // Enter on Pen: its row, the focus on the words' pen
-    key("Enter", document.activeElement as Element);
-    expect(shownRow()).toBe("ink.pen");
-    expect(document.activeElement).toBe(pickOf("ink.pen", "fountain"));
-    key("Home", document.activeElement as Element);
-    expect(document.activeElement).toBe(cell("back", "ink.pen"));
-    key("Enter", document.activeElement as Element);
-    expect(shownRow()).toBe("main");
-    expect(document.activeElement).toBe(cell("word:ink.pen"));
-    // Space opens it too; Esc returns, the focus back on Pen
-    key(" ", document.activeElement as Element);
-    expect(shownRow()).toBe("ink.pen");
-    key("Escape", document.activeElement as Element);
-    expect(shownRow()).toBe("main");
-    expect(document.activeElement).toBe(cell("word:ink.pen"));
-    // a choice taken from the keyboard runs, and the row stays
     const run = vi.spyOn(ce.ops, "runMenuAction");
-    key("Enter", document.activeElement as Element);
-    key("ArrowRight", document.activeElement as Element);
-    expect(document.activeElement).toBe(pickOf("ink.pen", "red"));
-    key("Enter", document.activeElement as Element);
+    const press = (k: string): void => {
+      key(k, document.activeElement as Element);
+    };
+    act(() => pen("felt").focus());
+    press("ArrowRight");
+    expect(document.activeElement).toBe(pen("ball"));
+    press("Enter");
     expect(run).toHaveBeenLastCalledWith(
       "ink.pen",
-      { id: "red" },
-      {
-        range: { entity: note, from: 4, to: 12 },
-      },
+      { id: "ball" },
+      { range: { entity: note, from: 4, to: 12 } },
     );
-    expect(shownRow()).toBe("ink.pen");
-    key("Escape", document.activeElement as Element);
-    // on the main row Esc goes back to the desk
-    key("Escape", document.activeElement as Element);
+    press("End");
+    expect(document.activeElement).toBe(cell("more"));
+    press("Home");
+    expect(document.activeElement).toBe(pen("felt"));
+    for (let i = 0; i < PENS.length; i += 1) press("ArrowRight");
+    expect(document.activeElement).toBe(cell("word:ink.highlight"));
+    // Enter opens its menu, the first row taking the focus; Esc folds it, the focus back on its button
+    press("Enter");
+    expect(surfaceNow).toBe("selection");
+    expect(document.activeElement).toBe(menuRow("choice:ink.highlight:yellow"));
+    press("Escape");
+    expect(surfaceNow).toBeNull();
+    expect(document.activeElement).toBe(cell("word:ink.highlight"));
+    // then Esc goes back to the desk
+    press("Escape");
     expect(bar().contains(document.activeElement)).toBe(false);
   });
 });
@@ -762,22 +691,15 @@ describe("⌘C while a sheet is written (IK; DESIGN.md §8 'The words bar' — K
 });
 
 describe("the words' More: Cut, Copy, Paste and Select all, right-click at the words, the keys' tips (IK, V5b)", () => {
-  /** The grown menu's rows as a reader meets them, nearest first: `id key`, `|` a group's hairline. */
+  /** The open menu's rows as a reader meets them: `id key`, `|` between its groups. */
   const menuSaid = (): string[] =>
-    [...bar().querySelectorAll<HTMLElement>(".vf-bar-list > *")].map((el) =>
-      el.classList.contains("vf-bar-sep")
+    [
+      ...bar().querySelectorAll<HTMLElement>(".vf-bar-menu .vf-bar-sep, .vf-bar-menu [data-row]"),
+    ].map((el) =>
+      el.dataset.row === undefined
         ? "|"
-        : el.classList.contains("vf-bar-eye")
-          ? `eyebrow ${el.textContent}`
-          : `${el.dataset.row} ${el.querySelector(".vf-bar-key")?.textContent ?? ""}`,
+        : `${el.dataset.row} ${el.querySelector(".vf-bar-key")?.textContent ?? ""}`,
     );
-  const menuRow = (id: string): HTMLElement => {
-    const el = [...bar().querySelectorAll<HTMLElement>("[data-row]")].find(
-      (r) => r.dataset.row === id,
-    );
-    if (el === undefined) throw new Error(`no row ${id}`);
-    return el;
-  };
   const rightClick = (): MouseEvent => {
     const event = new MouseEvent("contextmenu", {
       bubbles: true,
@@ -812,7 +734,7 @@ describe("the words' More: Cut, Copy, Paste and Select all, right-click at the w
     setHost(null as unknown as FieldHost);
   });
 
-  it("More grows the bar into the words' menu: Cut ⌘X · Copy ⌘C · Paste ⌘V | Select all ⌘A, WORDS at its far end; More shown on", () => {
+  it("More opens the words' menu: Cut ⌘X · Copy ⌘C · Paste ⌘V | Select all ⌘A; More lit", () => {
     mount();
     act(() => cell("more").click());
     expect(surfaceNow).toBe("selection");
@@ -825,11 +747,9 @@ describe("the words' More: Cut, Copy, Paste and Select all, right-click at the w
       "words:paste ⌘V",
       "|",
       "words:selectAll ⌘A",
-      "eyebrow WORDS",
     ]);
     expect(bar().querySelector('[role="menu"]')?.getAttribute("aria-label")).toBe("Words");
-    // the nearest row is hot; nothing waits where the host has the clipboard door
-    expect(menuRow("words:cut").hasAttribute("data-hot")).toBe(true);
+    // nothing waits where the host has the clipboard door
     expect(menuRow("words:paste").hasAttribute("aria-disabled")).toBe(false);
     // More again folds it
     act(() => cell("more").click());
@@ -956,25 +876,22 @@ describe("the words' More: Cut, Copy, Paste and Select all, right-click at the w
     expect(fieldHeard).toEqual(["Escape"]);
   });
 
-  it("RIGHT-CLICK on the sheet being written, words on it selected: the words' menu grows from the bar over the words, the selection untouched — from the pens' row too, back on the main row", () => {
+  it("RIGHT-CLICK on the sheet being written, words on it selected: the words' menu opens from the bar over the words, the selection untouched — in the highlighters' place too", () => {
     // the sheet is the lease's, not the desk's selection (a kind that writes without being selected): the right-click
     // must not select it first, as it would another object
     ce.ops.setSelection([]);
     mount();
     const select = vi.spyOn(ce.ops, "setSelection");
     pick.mockReturnValue({ entity: note });
-    act(() => cell("word:ink.pen").click());
-    expect(shownRow()).toBe("ink.pen");
     const event = rightClick();
     expect(event.defaultPrevented).toBe(true);
     expect(surfaceNow).toBe("selection");
     expect(select).not.toHaveBeenCalled();
-    expect(shownRow()).toBe("main");
     expect(menuSaid()[0]).toBe("words:cut ⌘X");
-    expect(bar().querySelector(".vf-bar-eye")?.textContent).toBe("WORDS");
+    expect(bar().querySelector('[role="menu"]')?.getAttribute("aria-label")).toBe("Words");
   });
 
-  it("RIGHT-CLICK elsewhere is the objects' as before: another object is selected first (its menu grows for it), the bare mat grows nothing", () => {
+  it("RIGHT-CLICK elsewhere is the objects' as before: another object is selected first (its menu opens for it), the bare mat opens nothing", () => {
     mount();
     const select = vi.spyOn(ce.ops, "setSelection").mockImplementation(() => undefined);
     pick.mockReturnValue(null);
@@ -987,7 +904,7 @@ describe("the words' More: Cut, Copy, Paste and Select all, right-click at the w
     expect(surfaceNow).toBeNull();
   });
 
-  it("with NO caret on the anchor (the editor lent to nothing) a right-click on the note grows nothing: the bar is away while it is written", () => {
+  it("with NO caret on the anchor (the editor lent to nothing) a right-click on the note opens nothing: the bar is away while it is written", () => {
     selection.publish({ words: undefined });
     mount();
     pick.mockReturnValue({ entity: note });
@@ -1000,7 +917,7 @@ describe("the words' More: Cut, Copy, Paste and Select all, right-click at the w
   const CARET = { box: { x0: 500, y0: 330, x1: 502, y1: 350 }, entity: 0 as Entity, at: 7 };
   const caretOn = () => ({ ...CARET, entity: note });
 
-  it("AT A BARE CARET (round two): no bar stands there; a right-click on the sheet being written grows Paste | Select all AT THE CARET, the selection untouched", () => {
+  it("AT A BARE CARET (round two): no bar stands there; a right-click on the sheet being written opens Paste | Select all AT THE CARET, the selection untouched", () => {
     vi.useFakeTimers();
     selection.publish({ words: undefined, caret: caretOn() });
     mount();
@@ -1019,10 +936,10 @@ describe("the words' More: Cut, Copy, Paste and Select all, right-click at the w
     expect(bar().dataset.shown).toBe("true");
     // the bar stands at the sheet's edge (V7): its foot 10 above the sheet's brackets, centred over the caret
     expect(bar().style.transform).toContain("translate(501.0px, 250.0px)");
-    // its row is More alone, shown on; the menu Paste | Select all, the words' eyebrow
+    // its row is More alone, lit; the menu Paste | Select all
     expect(wordsSaid()).toEqual(["more"]);
     expect(cell("more").getAttribute("aria-expanded")).toBe("true");
-    expect(menuSaid()).toEqual(["words:paste ⌘V", "|", "words:selectAll ⌘A", "eyebrow WORDS"]);
+    expect(menuSaid()).toEqual(["words:paste ⌘V", "|", "words:selectAll ⌘A"]);
     // the caret moves (a key typed): the bar follows it, no render
     act(() =>
       selection.publish({
@@ -1073,7 +990,7 @@ describe("the words' More: Cut, Copy, Paste and Select all, right-click at the w
     expect(surfaceNow).toBe("selection");
     act(() => selection.publish({ caret: undefined, words: words() }));
     expect(surfaceNow).toBeNull();
-    expect(wordsSaid()[0]).toBe("word:ink.pen");
+    expect(wordsSaid()[0]).toBe("track:word:ink.pen");
     // back at a caret, Esc folds the rows and the field never hears it
     act(() => selection.publish({ words: undefined, caret: caretOn() }));
     act(() => field.focus());
@@ -1103,7 +1020,7 @@ describe("the words' More: Cut, Copy, Paste and Select all, right-click at the w
       bar().querySelector<HTMLElement>('[data-face-row="selection"] [data-act="more"]')?.click();
     });
     expect(surfaceNow).toBe("selection");
-    expect(bar().querySelector(".vf-bar-eye")?.textContent).toBe("NOTE");
+    expect(bar().querySelector('[role="menu"]')?.getAttribute("aria-label")).toBe("Note");
     act(() => selection.publish({ editing: true, words: words() }));
     expect(surfaceNow).toBeNull();
   });
@@ -1122,9 +1039,10 @@ describe("the words' More: Cut, Copy, Paste and Select all, right-click at the w
     mount();
     expect(cell("word:ink.strike").getAttribute("title")).toBe("Strike  ⇧⌘X");
     expect(cell("word:ink.underline").getAttribute("title")).toBe("Underline  ⌘U");
-    expect(cell("word:ink.highlight").getAttribute("title")).toBe("Highlight  ⇧⌘H");
+    // a choice's tip is its act and the one it is on
+    expect(cell("word:ink.highlight").getAttribute("title")).toBe("Highlight: Mixed");
+    expect(pen("felt").getAttribute("title")).toBe("Felt pen");
     expect(cell("word:ink.clear").getAttribute("title")).toBe("Clear");
-    expect(cell("word:ink.pen").getAttribute("title")).toBe("Pen");
     // the bar binds none of them: the key reaches the field untaken
     const run = vi.spyOn(ce.ops, "runMenuAction");
     act(() => field.focus());
@@ -1262,70 +1180,6 @@ describe("the words bar over a sheet at work (L1b; item 550)", () => {
   });
 });
 
-// L1c (2026-11-26): the words bar's own classes are its own. Two lines that each named a class for a different element
-// (`vf-bar-swatch`: the words' swatch SPAN, and an object's act CELL that wears a swatch; `vf-bar-choice`: the words' 44 cell
-// and an object's choice PILL) met in one stylesheet, and the later rule won at equal specificity: every words swatch drew
-// empty and its cells lost their 44. jsdom computes no cascade, so the row holds the boundary at its source: the words'
-// section declares only `vf-words-*` classes beyond the bar's shared chrome, no rule outside the section names a
-// `vf-words-*` class, and the words' cells and swatches wear nothing else. It reads one section of one stylesheet and the
-// words' own elements, so another line's classes elsewhere never touch it; only a rule that reaches into the words' own
-// elements (or the words reaching into another's) turns it red, which is the clash itself.
-describe("the words bar's own classes (L1c)", () => {
-  /** The bar's shared chrome, main's: the element, its rows, its cells and its rules, which the words' cells are on purpose. */
-  const SHARED = new Set([
-    "vf-bar",
-    "vf-bar-row",
-    "vf-bar-cell",
-    "vf-bar-cell--text",
-    "vf-bar-rule",
-  ]);
-  const css = readFileSync(
-    join(dirname(fileURLToPath(import.meta.url)), "../src/field/desk/bar/selection-bar.css"),
-    "utf8",
-  );
-  /** The stylesheet's sections, split at its `/* ── ` headers, comments taken out: each one's selectors. */
-  const sections = css.split(/\n(?=\/\* ── )/).map((text) => ({
-    words: text.startsWith("/* ── THE WORDS BAR"),
-    selectors: text
-      .replace(/\/\*[\s\S]*?\*\//g, "")
-      .split("}")
-      .map((rule) => rule.split("{")[0]?.trim() ?? "")
-      .filter((selector) => selector !== ""),
-  }));
-  const classesOf = (selector: string): string[] =>
-    [...selector.matchAll(/\.(vf-[a-z0-9-]+)/g)].map((m) => m[1] as string);
-
-  it("the words' section declares only its own `vf-words-*` classes beyond the bar's shared chrome, and no rule outside it names one", () => {
-    const words = sections.filter((s) => s.words);
-    expect(words).toHaveLength(1);
-    const declared = new Set(words.flatMap((s) => s.selectors.flatMap(classesOf)));
-    expect([...declared].filter((c) => !SHARED.has(c) && !c.startsWith("vf-words-"))).toEqual([]);
-    const reaching = sections
-      .filter((s) => !s.words)
-      .flatMap((s) => s.selectors)
-      .filter((selector) => classesOf(selector).some((c) => c.startsWith("vf-words-")));
-    expect(reaching).toEqual([]);
-  });
-
-  it("the words' cells, their choices and their swatches wear only the bar's shared chrome and `vf-words-*` classes", () => {
-    mount();
-    act(() => cell("word:ink.pen").click());
-    const worn = [
-      ...bar().querySelectorAll<HTMLElement>(
-        '[data-face-row="words"] [data-act], [data-face-row="words"] [data-choice], [data-face-row="words"] [data-shape]',
-      ),
-    ];
-    // the pen's cell, the highlight's, the toggles, Clear, More; the pens' row; and the swatches inside them
-    expect(worn.filter((el) => el.dataset.shape !== undefined).length).toBeGreaterThan(4);
-    const foreign = new Set(
-      worn
-        .flatMap((el) => [...el.classList])
-        .filter((c) => !SHARED.has(c) && !c.startsWith("vf-words-")),
-    );
-    expect([...foreign]).toEqual([]);
-  });
-});
-
 // L1c (2026-11-26; DESIGN.md §8 "The words bar" — More): an open list is closed AT ONCE when the bar turns between the
 // words and the objects, never drawn open over the other role nor its fold carried there. Over another object that is
 // track OM's change of selection (2026-11-26); over the SAME sheet it is the words bar's own. Esc, where the bar stays,
@@ -1368,15 +1222,13 @@ describe("a role flip closes the list at once (L1c)", () => {
       return records;
     };
   };
-  /** Closed at once: not grown, the grow laid at the bar's row, its motion cut. */
+  /** Closed at once: not open, its fade cut. */
   const cutClosed = (): void => {
     expect(surfaceNow).toBeNull();
     expect(bar().hasAttribute("data-open")).toBe(false);
     expect(bar().hasAttribute("data-cut")).toBe(true);
-    expect(bar().style.getPropertyValue("--vf-bar-grow-t")).toBe("0px");
-    expect(bar().style.getPropertyValue("--vf-bar-grow-b")).toBe("0px");
   };
-  /** The words' list open from a bar flipped BELOW its sheet: it grew down. */
+  /** The words' menu open from a bar flipped BELOW its sheet: it hangs down. */
   const wordsListDown = (): void => {
     act(() =>
       selection.publish({
@@ -1386,7 +1238,6 @@ describe("a role flip closes the list at once (L1c)", () => {
     );
     act(() => cell("more").click());
     expect(bar().dataset.dir).toBe("down");
-    expect(bar().style.getPropertyValue("--vf-bar-grow-b")).not.toBe("0px");
   };
 
   it("words to an object: the words' list grown down closes at once as a pane is selected — no body over its row", () => {
@@ -1439,8 +1290,8 @@ describe("a role flip closes the list at once (L1c)", () => {
     mount();
     wordsListDown();
     // (the objects' More, hidden and inert under the words, already says the open list: its `aria-expanded` tells
-    // nothing here. The cut does: drawn grown over the objects for one render, the grow would be taken again over the
-    // objects' selection and never cut)
+    // nothing here. The cut does: drawn open over the objects for one render, it would be the objects' selection's and
+    // never cut)
     act(() => selection.publish({ editing: false, words: undefined }));
     cutClosed();
     expect(bar().hasAttribute("data-words")).toBe(false);

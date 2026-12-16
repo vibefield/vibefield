@@ -6,8 +6,8 @@ import type { DealFrom } from "../../../frame/cards/cards-store";
 // apart from the act so the desk's door reads it without importing the act, which reads the door. Plain data only: a
 // harness carries it across `executeJavaScript`, so the card is named, never handed over (its bytes would not cross).
 
-/** Where Copy was pressed: the bar's pill, the grown menu's row, the pill in hand — or ⌘C (product-chords' `desk-copy`). */
-export type CopyFrom = "bar" | "menu" | "hand" | "key";
+/** Where Copy was pressed: the bar's pill, the pill in hand — or ⌘C (product-chords' `desk-copy`). */
+export type CopyFrom = "bar" | "hand" | "key";
 
 /** A box in CSS px of the desk's view (the anchor's, the pick's). */
 export interface ViewBox {

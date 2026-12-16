@@ -1,16 +1,12 @@
-/* THE SELECTION BAR (DK-11; DESIGN.md §8 "The selection bar", "The bar grown — More, and right-click"; §5 the
- * line's glass and the menus' solid, R20; §6 M1, M4, M6) — and THE TOOLS IN HAND (DK-12; §8 "Tools in hand"; R13).
- * Tokens only. ONE element through every role: the bar on the line's glass over the selection's brackets, the same
- * piece grown into its solid menu (MC-D6, FC-D14), and the same piece travelled into the hand under the head, its
- * contents cross-faded (the two rows below, one shown — `data-face`).
+/* THE SELECTION BAR (DK-11; DESIGN.md §8 "The selection bar", "More, and a choice's menu"; §5 the line's glass and the menus'
+ * solid; §6 M1, M4, M6) — and THE TOOLS IN HAND (DK-12; §8 "Tools in hand"; R13). Tokens only. ONE element through every role: the bar
+ * on the line's glass over the selection's brackets, and the same piece travelled into the hand under the head, its contents
+ * cross-faded (the rows below, one shown — `data-face`). It never grows: what More and a choice's button open is a small menu of its
+ * own (`.vf-bar-menu`; OM-D5, OM-D6, 2026-12-16).
  *
- * Where it stands and how wide its glass is are written by the view (a transform placing its centre, and a width,
- * imperatively, on each publish); everything it looks like is here. Over the desk and under the frame (§10): above the canvas, below the head (50), the attention stack and
+ * Where the bar and its menu stand, and how wide the glass is, are written by the view (imperatively, on each publish); everything
+ * they look like is here. Over the desk and under the frame (§10): above the canvas, below the head (50), the attention stack and
  * the old sheet (40, 50), the cover (60), the status line (61) and the line and the corner (62).
- *
- * The material lives on `.vf-bar-panel`, which grows from the bar's own row to the menu (R6, R20): its insets
- * come from the view (`--vf-bar-grow-*`). The list stands at its grown place (`--vf-bar-list-*`) — the rows fade
- * and rise nearest first as the material reaches them — and the row of cells stays where the bar stood (M2).
  */
 
 .vf-bar {
@@ -25,7 +21,7 @@
   -webkit-app-region: no-drag;
 }
 
-/* ── THE MATERIAL: the bar on the line's glass; grown, the same piece firmed to solid ──────────────────── */
+/* ── THE MATERIAL: the bar on the line's glass ──────────────────────────────────────────────────────── */
 
 /* the bar at rest: the line's glass (§5), its hairline (the strong one by night) and the island shadow */
 .vf-bar-glass {
@@ -48,67 +44,7 @@
     inset 0 1px 0 rgb(255 255 255 / 6%);
 }
 
-/* grown: the solid (§5's menus — the grown bar's corners 20, R20) grows from the bar's own row on the island
-   curve over 600 ms, its surface fading in over 160 ms (the Me menu's grow); folding, the content goes first,
-   the shape folds from 80 ms over 600 ms and the surface fades as it reaches the bar (M4) */
-.vf-bar-panel {
-  position: absolute;
-  z-index: 0;
-  top: calc(var(--vf-bar-grow-t, 0px) * -1);
-  right: calc(var(--vf-bar-grow-r, 0px) * -1);
-  bottom: calc(var(--vf-bar-grow-b, 0px) * -1);
-  left: calc(var(--vf-bar-grow-l, 0px) * -1);
-  border-radius: 20px;
-  background: var(--vf-chrome-solid);
-  box-shadow:
-    0 0 0 1px var(--vf-hairline-strong),
-    var(--vf-shadow-island);
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    top var(--vf-bar-grow-ms, 600ms) var(--vf-ease-island) var(--vf-bar-fold-ms, 80ms),
-    right var(--vf-bar-grow-ms, 600ms) var(--vf-ease-island) var(--vf-bar-fold-ms, 80ms),
-    bottom var(--vf-bar-grow-ms, 600ms) var(--vf-ease-island) var(--vf-bar-fold-ms, 80ms),
-    left var(--vf-bar-grow-ms, 600ms) var(--vf-ease-island) var(--vf-bar-fold-ms, 80ms),
-    opacity var(--vf-bar-firm-ms, 160ms) ease
-    calc(var(--vf-bar-fold-ms, 80ms) + var(--vf-bar-grow-ms, 600ms) - var(--vf-bar-firm-ms, 160ms));
-}
-
-.vf-bar[data-open] .vf-bar-panel {
-  opacity: 1;
-  transition:
-    top var(--vf-bar-grow-ms, 600ms) var(--vf-ease-island),
-    right var(--vf-bar-grow-ms, 600ms) var(--vf-ease-island),
-    bottom var(--vf-bar-grow-ms, 600ms) var(--vf-ease-island),
-    left var(--vf-bar-grow-ms, 600ms) var(--vf-ease-island),
-    opacity var(--vf-bar-firm-ms, 160ms) ease;
-}
-
-/* the strong hairline between the list and the bar's own row, 12 in from each side */
-.vf-bar-hairline {
-  position: absolute;
-  right: 12px;
-  left: 12px;
-  height: 1px;
-  background: var(--vf-hairline-strong);
-  opacity: 0;
-  transition: opacity var(--vf-bar-out-ms, 120ms) ease;
-}
-
-.vf-bar[data-dir="up"] .vf-bar-hairline {
-  bottom: 40px;
-}
-
-.vf-bar[data-dir="down"] .vf-bar-hairline {
-  top: 40px;
-}
-
-.vf-bar[data-open] .vf-bar-hairline {
-  opacity: 1;
-  transition: opacity var(--vf-bar-row-ms, 240ms) ease var(--vf-bar-firm-ms, 160ms);
-}
-
-/* ── THE ROW: Make a card · rule · the kind's acts · Duplicate · Tape · More · rule · Delete ──────────── */
+/* ── THE ROW: Make a card · rule · the object's own · rule · Duplicate · More · rule · Delete (OM-D4) ──── */
 
 /* each row stands centred on the element; the one the bar SHOWS (`data-face`) is in, the other out — they cross-fade
    over 120 ms at the travel's end, the glass's width following them (the view's) */
@@ -178,9 +114,11 @@
   transform: scale(0.95);
 }
 
-/* More, its menu open: shown on — the inverted solid */
+/* lit, the inverted solid: a button whose menu is open, and a switch while it is on (OM-D7) */
 .vf-bar-cell[aria-expanded="true"],
-.vf-bar-cell[aria-expanded="true"]:hover {
+.vf-bar-cell[aria-expanded="true"]:hover,
+.vf-bar-cell[data-switch][aria-pressed="true"],
+.vf-bar-cell[data-switch][aria-pressed="true"]:hover {
   color: var(--vf-foreground-inverse);
   background: var(--vf-foreground);
 }
@@ -231,11 +169,125 @@
   cursor: default;
 }
 
-/* ── THE TOOLS IN HAND: Make a card · rule · the kind's tools · the readout · rule · Done ────────────── */
+/* ── A CHOICE ON THE BAR (OM-D6, 2026-12-16; DESIGN.md §8 "An act that is a choice") ──────────────────────── */
 
-/* a 6 gap where the run changes between pages, inks and tools (the row's 2 and 4 of its own) */
+/* the track: up to four settings in a trough of the ready fill, 32 tall and 2 in, 2 clear of its neighbours; each setting a 28 round,
+   the one the object is on raised — the solid by day, a lighter round by night — so which is on is told by the round, never the ink */
+.vf-bar-track {
+  display: inline-flex;
+  box-sizing: border-box;
+  height: 32px;
+  flex: none;
+  align-items: center;
+  margin: 0 2px;
+  padding: 2px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--vf-foreground) 8%, transparent);
+}
+
+.vf-bar-set {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 14px;
+  color: var(--vf-text-tertiary);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.vf-bar-set:hover {
+  color: var(--vf-text-primary);
+}
+
+.vf-bar-set:active {
+  background: color-mix(in srgb, var(--vf-foreground) 8%, transparent);
+}
+
+.vf-bar-set[aria-checked="true"],
+.vf-bar-set[aria-checked="true"]:active {
+  color: var(--vf-foreground);
+  background: var(--vf-chrome-solid);
+  box-shadow:
+    0 0 0 1px var(--vf-hairline),
+    0 1px 3px rgb(0 0 0 / 16%);
+}
+
+.dark .vf-bar-set[aria-checked="true"],
+.dark .vf-bar-set[aria-checked="true"]:active {
+  background: color-mix(in srgb, var(--vf-foreground) 20%, transparent);
+  box-shadow: none;
+}
+
+.vf-bar-set:focus-visible {
+  outline: 2px solid var(--vf-select);
+  outline-offset: 1px;
+}
+
+.vf-bar-track[data-disabled] .vf-bar-set {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* a choice's paint, wherever it is drawn: a DOT 13 across, a highlighter's STRIPE 14 × 6, a vinyl's SHEET 19 × 13 — its 1px inner ring
+   (black/14; white/20 by night) so a black ink reads on the night glass, and a half-pixel line round it so a white one reads by day;
+   hollow, the shape's outline in the cell's ink */
+.vf-bar-paint {
+  position: relative;
+  box-sizing: border-box;
+  width: 13px;
+  height: 13px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--vf-bar-swatch, transparent);
+  box-shadow:
+    inset 0 0 0 1px rgb(0 0 0 / 14%),
+    0 0 0 0.5px rgb(0 0 0 / 30%);
+  transition: transform 160ms var(--vf-ease-pop);
+}
+
+.dark .vf-bar-paint {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 20%);
+}
+
+/* several colours at once — a wheel of inks, a clock's face — at 18, so they read */
+.vf-bar-paint[data-rich] {
+  width: 18px;
+  height: 18px;
+}
+
+.vf-bar-paint[data-shape="stripe"] {
+  width: 14px;
+  height: 6px;
+  border-radius: 2px;
+}
+
+.vf-bar-paint[data-shape="sheet"] {
+  width: 19px;
+  height: 13px;
+  border-radius: 3px;
+}
+
+.vf-bar-paint[data-hollow],
+.dark .vf-bar-paint[data-hollow] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+/* ── THE TOOLS IN HAND: Make a card · rule · the kind's tools · rule · its word · rule · Done ───────────── */
+
+/* a 6 gap where the run changes between pages, inks, tools and the history (the row's 2 and 4 of its own) */
 .vf-bar-row--hand [data-gap] {
   margin-left: 4px;
+}
+
+.vf-bar-row--hand .vf-bar-track[data-gap] {
+  margin-left: 6px;
 }
 
 /* a mode in hand without a swatch (the eraser, the calendar's pen): the inverted solid (aria-pressed) */
@@ -259,8 +311,8 @@
   cursor: default;
 }
 
-/* a mode with a swatch — a pen, a marker — is a DOT: 12 px in the slot's own ink in a 28 × 32 cell, a 1 px inner ring
-   (black/14; white/20 by night) so a black ink reads on the night glass; it grows 1.18× under the pointer (160 ms, pop) */
+/* a mode with a swatch — a pen, a marker — is a DOT in the slot's own ink, in a 28 × 32 cell; it grows 1.18× under the pointer
+   (160 ms, pop), as an act that shows a colour does */
 .vf-bar-dot,
 .vf-bar-dot:hover,
 .vf-bar-dot:active {
@@ -269,27 +321,14 @@
   transform: none;
 }
 
-.vf-bar-dot-ink {
-  position: relative;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--vf-bar-swatch, transparent);
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 14%);
-  transition: transform 160ms var(--vf-ease-pop);
-}
-
-.dark .vf-bar-dot-ink {
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 20%);
-}
-
-.vf-bar-dot:hover .vf-bar-dot-ink {
+.vf-bar-dot:hover .vf-bar-paint,
+.vf-bar-swatch:hover .vf-bar-paint {
   transform: scale(1.18);
 }
 
 /* the one in hand wears a 1.5 px foreground ring 2 px off the dot — the ring the notch's pin wore
    (DESIGN.md §8 "Edge trays", retired at HN-8) */
-.vf-bar-dot[data-on] .vf-bar-dot-ink::after {
+.vf-bar-dot[data-on] .vf-bar-paint::after {
   position: absolute;
   inset: -3.5px;
   border: 1.5px solid var(--vf-foreground);
@@ -348,191 +387,101 @@
 }
 
 /* ── THE WORDS BAR (IK; DESIGN.md §8 "The words bar"): the same element over the selected words, the words' row in the
-   objects' place — Pen ▾ · Highlight ▾ · rule · Strike · Underline · rule · Clear · More — and a choice act's row of
-   choices swapped into it, never a menu ───────────────────────────────────────────────────────────────────────── */
+   objects' place, its cells the objects' own ─────────────────────────────────────────────────────────────────── */
 
-/* over the words the objects' row is not drawn: the words' rows stand in its place */
+/* over the words the objects' row is not drawn: the words' row stands in its place */
 .vf-bar[data-words] .vf-bar-row[data-face-row="selection"] {
   display: none;
 }
 
-/* the words' rows cross-fade over the swap (120 ms; reduced motion, the view's half): the shown one in, the rest out */
-.vf-bar-row[data-words-row]:not([data-shown]) {
+/* ── THE SMALL MENU (OM-D5, OM-D6, 2026-12-16; DESIGN.md §8 "More, and a choice's menu") ─────────────────── */
+
+/* a piece of its own, solid as every menu is (§5): hung 8 from the bar on its button by the view, as wide as its longest row and
+   never under 132, corners 16, 5 in, the island shadow. It comes from its button in 220 ms on the island curve, from 0.94 and clear,
+   and goes in 120 ms where it stands */
+.vf-bar-menu {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 132px;
+  max-width: 320px;
+  flex-direction: column;
+  padding: 5px;
+  overflow: hidden;
+  border-radius: 16px;
+  color: var(--vf-text-primary);
+  background: var(--vf-chrome-solid);
+  box-shadow:
+    0 0 0 1px var(--vf-hairline-strong),
+    var(--vf-shadow-island);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
   transition:
-    opacity var(--vf-bar-swap-ms, 120ms) ease,
-    visibility 0s linear var(--vf-bar-swap-ms, 120ms);
+    opacity var(--vf-bar-out-ms, 120ms) ease,
+    visibility 0s linear var(--vf-bar-out-ms, 120ms);
 }
 
-/* a choice act: a 44 × 32 cell — the words' current value, then a ▾ (the chevron turned 90, 8, in the cell's ink) */
-.vf-words-choice {
-  width: 44px;
-  gap: 4px;
-}
-
-.vf-words-choice.vf-bar-cell--text {
-  width: auto;
-}
-
-/* a swatch: the desk palette's own ink (the view's projection, `--vf-bar-swatch`), with a 1 px inner ring (black/14;
-   white/20 by night) so a black ink reads on the night glass, as the tools in hand's dots — on the row, a pen's 10 dot and
-   a highlighter's 14 × 6 stripe; in a pen's row of choices, a 12 dot */
-.vf-words-swatch {
-  position: relative;
-  flex: none;
-  box-sizing: border-box;
-  background: var(--vf-bar-swatch, transparent);
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 14%);
-}
-
-.dark .vf-words-swatch {
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 20%);
-}
-
-.vf-words-swatch[data-shape="dot"] {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-}
-
-.vf-words-pick .vf-words-swatch[data-shape="dot"] {
-  width: 12px;
-  height: 12px;
-}
-
-.vf-words-swatch[data-shape="stripe"] {
-  width: 14px;
-  height: 6px;
-  border-radius: 2px;
-}
-
-/* hollow — no value the words share, None, or a role the desk's palette lacks: the shape's outline in the cell's ink */
-.vf-words-swatch[data-hollow],
-.dark .vf-words-swatch[data-hollow] {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px currentColor;
-}
-
-/* the words' choice shown on: a swatch wears the ring the pen in hand wears — 1.5 px in the foreground, 2 px off it —
-   since on the inverted solid a felt or ball ink sinks into the day's ink and a highlighter into the night's */
-.vf-words-pick[aria-pressed="true"] .vf-words-swatch::after {
-  position: absolute;
-  inset: -3.5px;
-  border: 1.5px solid var(--vf-foreground);
-  border-radius: 50%;
-  content: "";
-}
-
-.vf-words-pick[aria-pressed="true"] .vf-words-swatch[data-shape="stripe"]::after {
-  border-radius: 5.5px;
-}
-
-/* a toggle on (Strike, Underline), and a choice drawn by its glyph or its label on: the inverted solid */
-.vf-bar-cell[data-toggle][aria-pressed="true"],
-.vf-bar-cell[data-toggle][aria-pressed="true"]:hover,
-.vf-words-pick[aria-pressed="true"]:not([data-face="swatch"]),
-.vf-words-pick[aria-pressed="true"]:not([data-face="swatch"]):hover {
-  color: var(--vf-foreground-inverse);
-  background: var(--vf-foreground);
-}
-
-/* ── THE LIST: the grown menu's rows, nearest first ───────────────────────────────────────────────────── */
-
-.vf-bar-list {
-  position: absolute;
-  z-index: 1;
-  left: var(--vf-bar-list-x, 0px);
-  display: flex;
-  box-sizing: border-box;
-  width: var(--vf-bar-list-w, 244px);
-  max-height: var(--vf-bar-list-h, none);
-  flex-direction: column;
-  gap: 1px;
-  padding: 2px 6px 6px;
-  overflow: hidden;
-  color: var(--vf-text-primary);
-  visibility: hidden;
-  pointer-events: none;
-  transition: visibility 0s linear var(--vf-bar-out-ms, 120ms);
-}
-
-/* grown up: above the bar, read bottom-up, nearest first; padded 6 6 2 */
-.vf-bar[data-dir="up"] .vf-bar-list {
-  bottom: 41px;
-  flex-direction: column-reverse;
-  padding: 6px 6px 2px;
-}
-
-/* grown down: the bar's own row heads it; padded 2 6 6 */
-.vf-bar[data-dir="down"] .vf-bar-list {
-  top: 41px;
-}
-
-.vf-bar[data-scroll="true"] .vf-bar-list {
-  overflow-y: auto;
-}
-
-.vf-bar[data-open] .vf-bar-list {
+.vf-bar[data-open] .vf-bar-menu {
+  opacity: 1;
   visibility: visible;
   pointer-events: auto;
   transition: none;
+  animation: vf-bar-menu-in var(--vf-bar-menu-ms, 220ms) var(--vf-ease-island);
 }
 
-.vf-bar-item,
-.vf-bar-eye,
-.vf-bar-sep {
-  opacity: 0;
-  transform: translateY(4px);
-  transition:
-    opacity var(--vf-bar-out-ms, 120ms) ease,
-    transform var(--vf-bar-out-ms, 120ms) ease,
-    background-color 120ms ease;
+@keyframes vf-bar-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
 }
 
-/* grown down the rows rise from the other side: toward the bar's row they came from */
-.vf-bar[data-dir="down"] .vf-bar-item,
-.vf-bar[data-dir="down"] .vf-bar-eye,
-.vf-bar[data-dir="down"] .vf-bar-sep {
-  transform: translateY(-4px);
+.vf-bar[data-scroll="true"] .vf-bar-menu {
+  overflow-y: auto;
 }
 
-.vf-bar[data-open] .vf-bar-item,
-.vf-bar[data-open] .vf-bar-eye,
-.vf-bar[data-open] .vf-bar-sep {
-  opacity: 1;
-  transform: none;
-  transition:
-    opacity var(--vf-bar-row-ms, 240ms) ease var(--vf-bar-delay, 160ms),
-    transform var(--vf-bar-row-ms, 240ms) ease var(--vf-bar-delay, 160ms),
-    background-color 120ms ease;
+.vf-bar-menu-group,
+.vf-bar-menu-piece {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 1px;
 }
 
-/* rows 34 tall, corners 12, padded 0 10, 13/500 in primary ink; the hot one in the ready fill */
+.vf-bar-menu-group + .vf-bar-menu-group {
+  margin-top: 1px;
+}
+
+/* rows 30 tall, corners 11 (the menu's, less its 5), 13/500 in primary ink: the drawing in a 20 column, 8, the name, then its key or the
+   mark; the hot one in the ready fill */
 .vf-bar-item {
   display: flex;
   width: 100%;
-  min-height: 34px;
+  min-height: 30px;
   flex: none;
   align-items: center;
-  padding: 0 10px;
+  gap: 8px;
+  padding: 0 10px 0 7px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 11px;
   color: var(--vf-text-primary);
   background: none;
   font: 500 13px / 1.2 var(--vf-font-sans);
   text-align: left;
+  white-space: nowrap;
   cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.vf-bar-item-label:first-child {
+  padding-left: 5px;
 }
 
 .vf-bar-item[data-hot] {
   background: color-mix(in srgb, var(--vf-foreground) 8%, transparent);
-}
-
-.vf-bar-item[data-danger]:hover {
-  color: var(--vf-ink-danger);
-  background: color-mix(in srgb, var(--vf-red) 12%, transparent);
 }
 
 .vf-bar-item[aria-disabled="true"] {
@@ -545,6 +494,19 @@
   outline-offset: -2px;
 }
 
+.vf-bar-item-face {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  place-items: center;
+  color: var(--vf-text-secondary);
+}
+
+.vf-bar-item[aria-disabled="true"] .vf-bar-item-face {
+  color: inherit;
+}
+
 .vf-bar-item-label {
   min-width: 0;
   overflow: hidden;
@@ -552,7 +514,7 @@
   white-space: nowrap;
 }
 
-/* the key at the row's end, said (FR-5): 11/500 in tertiary ink — a choice's hint stands in its place, its figures
+/* the key at the row's end, said (FR-5): 11/500 in tertiary ink; a choice's hint is the name's own, right after it, its figures
    tabular (track OM) */
 .vf-bar-key {
   flex: none;
@@ -564,127 +526,93 @@
   letter-spacing: 0.02em;
 }
 
-.vf-bar-item[data-danger]:hover .vf-bar-key {
-  color: inherit;
+.vf-bar-key[data-hint] {
+  margin-left: 0;
+  padding-left: 0;
 }
 
-/* between groups: the strong hairline, 10 in, 4 above and below */
+/* the mark of the one it is on: `check` 13 at the row's end, every choice's row keeping its room */
+.vf-bar-check {
+  display: inline-flex;
+  box-sizing: content-box;
+  width: 13px;
+  flex: none;
+  justify-content: flex-end;
+  margin-left: auto;
+  padding-left: 6px;
+  color: var(--vf-text-primary);
+}
+
+/* between groups: the strong hairline, 8 in, 4 above and below */
 .vf-bar-sep {
+  width: calc(100% - 16px);
   height: 1px;
   flex: none;
-  margin: 4px 10px;
+  margin: 3px 8px 4px;
   border: 0;
   background: var(--vf-hairline-strong);
 }
 
-/* the eyebrow at the far end, in the mat's print: mono 10, capitals, 0.08em, tertiary, padded 8 10 5 */
-.vf-bar-eye {
-  flex: none;
-  padding: 8px 10px 5px;
-  overflow: hidden;
-  color: var(--vf-text-tertiary);
-  font: 500 10px / 1.2 var(--vf-font-mono);
-  letter-spacing: 0.08em;
-  text-overflow: ellipsis;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-/* ── A KIND'S ACT NOW, AND A CHOICE (track OM, 2026-11-25; DESIGN.md §8 "What an act says now", "An act that is a
-   choice", "A choice's list"; ICE I61, I62) ──────────────────────────────────────────────────────────────────── */
-/* an act with a swatch in its glyph's place: the hand's dot, in a 32 cell; it grows 1.18× under the pointer */
-.vf-bar-swatch,
-.vf-bar-swatch:hover,
-.vf-bar-swatch:active {
-  background: transparent;
-  transform: none;
-}
-.vf-bar-swatch:hover .vf-bar-dot-ink {
-  transform: scale(1.18);
-}
-/* a choice's pill: its glyph at 16 in secondary ink, the current choice at 13/500 in primary ink, `chevron` 12 turned
-   down in tertiary ink — 32 tall, padded 0 8 0 9, gaps 6 and 4, corners 16; Mixed in secondary ink; the inverted solid
-   while its list is open (the cells' rule above, `aria-expanded`) */
+/* a choice's button (its settings are more than a track holds, or are names alone): the choice it is on as it is drawn, or the act's glyph
+   at 16 and the name at 13/500 in primary ink, cut at 112 with an ellipsis; `chevron` 12 turned down in tertiary ink — 32 tall, corners
+   16, padded 0 7 0 9, gap 4 (6 before a name); Mixed in secondary ink; lit while its menu is open */
 .vf-bar-choice {
   width: auto;
-  gap: 6px;
-  padding: 0 8px 0 9px;
+  gap: 4px;
+  padding: 0 7px 0 9px;
 }
+
+.vf-bar-choice[data-named] {
+  gap: 6px;
+}
+
 /* its words and chevron take the cell's colour motion (track OM, 2026-11-26): the inverted fill fades over 120 ms as the
-   list folds, and a colour taken at once would stand dark on it (light by night) until it had gone */
+   menu folds, and a colour taken at once would stand dark on it (light by night) until it had gone */
 .vf-bar-choice-label {
+  max-width: 112px;
+  overflow: hidden;
   color: var(--vf-text-primary);
+  line-height: 1.3;
+  text-overflow: ellipsis;
   white-space: nowrap;
   transition: color 120ms ease;
 }
+
 .vf-bar-choice[data-mixed] .vf-bar-choice-label {
   color: var(--vf-text-secondary);
 }
+
 .vf-bar-chevron {
   flex: none;
-  margin-left: -2px;
   color: var(--vf-text-tertiary);
   transition: color 120ms ease;
 }
+
+.vf-bar-choice[data-named] .vf-bar-chevron {
+  margin-left: -2px;
+}
+
 .vf-bar-choice[aria-expanded="true"] .vf-bar-choice-label,
 .vf-bar-choice[aria-expanded="true"] .vf-bar-chevron,
 .vf-bar-choice[data-disabled] .vf-bar-choice-label,
 .vf-bar-choice[data-disabled] .vf-bar-chevron {
   color: inherit;
 }
-/* a SWATCH PILL (OM-2): a choice whose every choice carries a swatch — the current choice's dot (the hand's: 12, its 1px
-   inner ring) and `chevron` 12 turned down, no words; 32 tall, padded 0 7 0 10, gap 5, corners 16, with a cell's states.
-   Mixed: an empty ring in secondary ink — taking the pill's own ink while its list is open or it is disabled, as the label
-   pill's Mixed does */
-.vf-bar-choice[data-swatch] {
-  gap: 5px;
-  padding: 0 7px 0 10px;
-}
-.vf-bar-choice[data-swatch] .vf-bar-chevron {
-  margin-left: 0;
-}
-/* its list open, the pill on the inverted solid (over a selection and in hand): the dot's 1px inner ring in the solid's
-   own ink at 40%, instead of the theme's black/14 (white/20 by night), so a dark finish by day and a light one by night
-   keep their edge */
-.vf-bar-choice[data-swatch][aria-expanded="true"] .vf-bar-dot-ink {
+
+/* on the inverted solid a paint's inner ring takes the solid's own ink at 40%, so a dark one by day and a light one by night keep their
+   edge */
+.vf-bar-choice[aria-expanded="true"] .vf-bar-paint:not([data-hollow]) {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vf-foreground-inverse) 40%, transparent);
 }
-.vf-bar-choice[data-swatch][data-mixed] .vf-bar-dot-ink {
+
+/* an act that shows a colour in its glyph's place */
+.vf-bar-swatch,
+.vf-bar-swatch:hover,
+.vf-bar-swatch:active {
   background: transparent;
-  box-shadow: inset 0 0 0 1px var(--vf-text-secondary);
+  transform: none;
 }
-.vf-bar-choice[data-swatch][data-mixed][aria-expanded="true"] .vf-bar-dot-ink,
-.vf-bar-choice[data-swatch][data-mixed][data-disabled] .vf-bar-dot-ink {
-  box-shadow: inset 0 0 0 1px currentColor;
-}
-/* a choice's row: `check` 14 at its start in primary ink, every row of the list keeping that 22 so the labels align */
-.vf-bar-check {
-  display: inline-flex;
-  width: 22px;
-  flex: none;
-  align-items: center;
-  color: var(--vf-text-primary);
-}
-/* a choice's swatch: a 12 dot before its label, the hand's inner ring */
-.vf-bar-swatch-dot {
-  width: 12px;
-  height: 12px;
-  flex: none;
-  margin-right: 8px;
-  border-radius: 50%;
-  background: var(--vf-bar-swatch, transparent);
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 14%);
-}
-.dark .vf-bar-swatch-dot {
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 20%);
-}
-/* a choice that asks for values: its row and, open, its fields under it — one piece of the list */
-.vf-bar-choice-item {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 1px;
-}
+
 /* its fields: each label 11/500 in secondary ink over its field; a field 32 tall on the ready fill, corners 10, padded
    0 10, 13/500 in primary ink; numbers 72 wide in tabular-nums side by side, a × in tertiary ink between them; a text the
    list's width, its placeholder tertiary; a value that does not fit rings its field 1.5 in the danger ink and says why
@@ -693,7 +621,9 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 4px 10px 8px 32px;
+  width: 208px;
+  box-sizing: border-box;
+  padding: 4px 8px 7px;
 }
 .vf-bar-field-row {
   display: flex;
@@ -765,42 +695,40 @@
   transform: none;
   cursor: default;
 }
-/* M6 (R8): no growth and no rise — the solid fades in WHOLE at its full size (and out, then folds unseen), every
-   duration halved (the view's numbers) */
-.vf-bar[data-motion="fade"] .vf-bar-panel {
-  transition:
-    opacity var(--vf-bar-grow-ms, 300ms) ease,
-    top 0s linear var(--vf-bar-grow-ms, 300ms),
-    right 0s linear var(--vf-bar-grow-ms, 300ms),
-    bottom 0s linear var(--vf-bar-grow-ms, 300ms),
-    left 0s linear var(--vf-bar-grow-ms, 300ms);
+/* M6 (R8): the menu fades in at its size (every duration halved, the view's numbers) */
+.vf-bar[data-motion="fade"][data-open] .vf-bar-menu {
+  animation-name: vf-bar-menu-fade;
 }
 
-.vf-bar[data-motion="fade"][data-open] .vf-bar-panel {
-  transition: opacity var(--vf-bar-grow-ms, 300ms) ease;
-}
-
-.vf-bar[data-motion="fade"] .vf-bar-item,
-.vf-bar[data-motion="fade"] .vf-bar-eye,
-.vf-bar[data-motion="fade"] .vf-bar-sep {
-  transform: none;
+@keyframes vf-bar-menu-fade {
+  from {
+    opacity: 0;
+  }
 }
 
 /* …and a dot does not pop (M6: fades only) */
-.vf-bar[data-motion="fade"] .vf-bar-dot:hover .vf-bar-dot-ink,
-.vf-bar[data-motion="fade"] .vf-bar-swatch:hover .vf-bar-dot-ink {
+.vf-bar[data-motion="fade"] .vf-bar-dot:hover .vf-bar-paint,
+.vf-bar[data-motion="fade"] .vf-bar-swatch:hover .vf-bar-paint {
   transform: none;
 }
 
-/* A CHANGE OF SELECTION (track OM, 2026-11-26; §8 "The bar grown"): placed over another selection, or pressed on
-   another object (the desk's pick), the grown element is closed at once, its fold (M4, and M6's fade) cut wherever it
-   had got to. Nothing of the list is carried to the next object. Last in the file, so it holds over M6's rules; while
-   grown (`data-open`) it never applies. */
-.vf-bar[data-cut]:not([data-open]) .vf-bar-panel,
-.vf-bar[data-cut]:not([data-open]) .vf-bar-hairline,
-.vf-bar[data-cut]:not([data-open]) .vf-bar-list,
-.vf-bar[data-cut]:not([data-open]) .vf-bar-item,
-.vf-bar[data-cut]:not([data-open]) .vf-bar-eye,
-.vf-bar[data-cut]:not([data-open]) .vf-bar-sep {
+/* A CHANGE OF SELECTION (track OM, 2026-11-26; §8 "More, and a choice's menu"): placed over another selection, or pressed on
+   another object (the desk's pick), the menu is closed at once, its fade (M4) cut wherever it had got to. Nothing of it is carried to
+   the next object. Last in the file, so it holds over M6's rules; while open (`data-open`) it never applies. */
+.vf-bar[data-cut]:not([data-open]) .vf-bar-menu {
   transition: none;
+}
+
+/* THE SIZE A CHOICE WOULD CUT THE OBJECT TO (OM-D6; §8 "An act that is a choice"): an outline on the desk in the selection's ink, its
+   size said under its corner, while the setting is pointed at. Under the bar, over the canvas */
+.vf-bar-outline {
+  position: absolute;
+  z-index: 29;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  border: 1.5px solid var(--vf-select);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--vf-select) 10%, transparent);
+  pointer-events: none;
 }

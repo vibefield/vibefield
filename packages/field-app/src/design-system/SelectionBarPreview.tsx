@@ -2,17 +2,16 @@ import type { ActChoice } from "@vibecook/ice";
 import type { MenuSlot } from "@vibecook/ice/desk";
 import { type CardStockName, PLAIN_CARD_STOCK } from "@vibefield/contracts";
 import { type ReactElement, useMemo, useState } from "react";
-import { type HeldAnchor, type HeldSlot, handCells } from "../field/desk/bar/bar-hand";
+import { type HeldAnchor, type HeldSlot, handCells, handMenu } from "../field/desk/bar/bar-hand";
 import {
   barCells,
-  choiceEyebrow,
+  type Choosing,
   choiceGroups,
-  menuEyebrow,
   menuGroups,
   type SelectionFacts,
 } from "../field/desk/bar/bar-model";
 import { wordsCells } from "../field/desk/bar/bar-words";
-import { WORDS_EYEBROW, type WordsPaste, wordsMenuGroups } from "../field/desk/bar/bar-words-more";
+import { WORDS_MENU, type WordsPaste, wordsMenuGroups } from "../field/desk/bar/bar-words-more";
 import {
   type PlaceAnchor,
   SelectionBarView,
@@ -22,18 +21,15 @@ import { deskLook } from "../field/desk/desk-layer";
 import type { ObjectWords } from "../field/desk/desk-object-words";
 
 // The selection bar's fixture ADAPTER (DK-11; docs/UI_SYSTEM.md): the shipping bar — `SelectionBarView` — over
-// fixture selections, its cells and its grown menu's rows read by the PRODUCT's own model (`barCells`,
-// `menuGroups`, `menuEyebrow`), one plate per state the canon draws: one object with its kind's own act, two
-// (one Copy for both), taped ("Lift the tape"), a missing face ("Clock · plugin off"), a glyph-less act and a name the set
-// lacks, and the bar grown — up under NOTE, down near the top, two with Clean up. What it replaces is only what a host
-// supplies: the desk's anchor (a box on the plate where the brackets would be) and the selection's facts. The
-// brackets themselves are the desk's GPU marks; the plate draws a stand-in outline so the bar has something to stand
-// over. Track OM (2026-11-25; ICE I61, I62): the browser pane's bar — Device, a choice, and Mute — its device list grown,
-// Custom's fields open, two panes on different devices (Mixed), and an act its kind says is disabled beside a swatch.
-// OM-2: the simulator's Finish, a swatch choice — the swatch pill, its current finish's dot and the chevron.
-// BP-S5b (2026-11-28; BP-D16 B): the pane's Browser profile before Device — its pill the current profile's name ("Mixed"
-// across two profiles), its list this Mac's profiles by name (BP mend 3: no light; §2.11) and, at its foot, New browser
-// profile… and Browser settings….
+// fixture selections, its cells and its small menu's rows read by the PRODUCT's own model (`barCells`, `menuGroups`,
+// `choiceGroups`), one plate per state the canon draws (OM-D4 … OM-D9, 2026-12-16): the clock with its dials in a track and its seconds
+// hand lit, the note and its pens, two objects with Clean up, taped with its lift in Duplicate's place, a missing face, a name the set
+// lacks, the browser pane with its devices in a track, a choice's menu and More up, down, and with Custom size's fields open. What it
+// replaces is only what a host supplies: the desk's anchor (a box on the plate where the brackets would be) and the selection's
+// facts. The brackets themselves are the desk's GPU marks; the plate draws a stand-in outline so the bar has something to stand over.
+
+const PEN_NAMES = ["felt", "ball", "fountain", "red"] as const;
+const titled = (name: string): string => `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
 
 /** The clock's own act glyph (examples/plugins/desk-clock `SECONDS_GLYPH`): data, as a kind declares it. */
 const STOPWATCH = "M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM12 13l3-3M10 2h4M12 2v3";
@@ -61,6 +57,7 @@ const CLOCK: ObjectWords = {
   state: null,
   label: "Clock",
 };
+const PRINT: ObjectWords = { type: "desk.photo", title: "Print", state: null, label: "Print" };
 const CLOCK_OFF: ObjectWords = { ...CLOCK, state: "plugin off", label: "Clock · plugin off" };
 const PANE: ObjectWords = {
   type: "vibefield.browser-pane",
@@ -68,13 +65,6 @@ const PANE: ObjectWords = {
   state: null,
   label: "Browser pane",
 };
-
-/** The browser pane's own drawings (plugins/browser-pane `DEVICE_GLYPH`, `SOUND_ON`, `SOUND_OFF`): data, as its kind declares them. */
-const DEVICE_PATH = "M3 5 H16 V15 H3 Z M6 19 H12 M9 15 V19 M17 9 H21 V20 H14 V9 Z";
-const SOUND_PATH = "M3 9 H7 L12 5 V19 L7 15 H3 Z M16 8 C19 10 19 14 16 16 M18 5 C23 8 23 16 18 19";
-
-/** The pane's `person` (plugins/browser-pane `PROFILE_GLYPH`): data, as its kind declares it. */
-const PROFILE_PATH = "M8 8 A4 4 0 1 0 16 8 A4 4 0 1 0 8 8 M4.5 20.5 A7.5 7.5 0 0 1 19.5 20.5";
 
 /** The pane's profile choices as its kind says them (plugins/browser-pane `profileChoices`): Default and two named
  * profiles by name alone (BP mend 3), the current one marked, New browser profile… asking for a Name, and Browser
@@ -95,6 +85,7 @@ const profiles = (current: string | undefined): readonly ActChoice[] => [
     label: "New browser profile…",
     group: "new",
     fields: [{ id: "name", label: "Name", kind: "text", value: "", maxLength: 40 }],
+    verb: "Create",
   },
   { id: "browser-settings", label: "Browser settings…", group: "new" },
 ];
@@ -110,13 +101,14 @@ const devices = (current: string | undefined): readonly ActChoice[] => [
     id,
     label,
     hint,
+    glyph: id,
     group: "devices",
     ...(id === current ? { current: true } : {}),
   })),
   {
     id: "custom",
-    label: "Custom",
-    hint: "your size and agent",
+    label: "Custom size",
+    glyph: "size",
     group: "custom",
     fields: [
       { id: "width", label: "Width", kind: "number", value: 1280, min: 320, max: 8192, step: 1 },
@@ -135,15 +127,51 @@ const devices = (current: string | undefined): readonly ActChoice[] => [
 const paneActs = (
   current: string | undefined,
   profile: string | undefined = "p-work00000000000000",
+  muted = false,
 ): SelectionFacts["menu"] => [
+  { id: "profile", label: "Browser profile", glyph: "person", choices: profiles(profile) },
+  { id: "device", label: "Device", glyph: "desktop", choices: devices(current) },
+  { id: "sound", label: "Mute", glyph: muted ? "muted" : "sound", pressed: muted },
+];
+
+/** The clock's two acts as its kind says them (examples/plugins/desk-clock): its dials, each small, and its seconds hand, shown. Stand-in
+ * paints from the product's palette, the same by day and by night as a clock's own are: the plugin's colours are the plugin's. */
+const FELT = deskLook("light").palette.pens?.felt?.css ?? "currentColor";
+const DIALS = [
+  ["classic", "Classic dial", "var(--vf-card-stock)", "var(--vf-orange)"],
+  ["station", "Station dial", "white", FELT],
+  ["graphite", "Graphite dial", FELT, `color-mix(in srgb, ${FELT} 60%, white)`],
+] as const;
+const dials = (current: string): readonly ActChoice[] =>
+  DIALS.map(([id, label, dial, rim]) => ({
+    id,
+    label,
+    swatch: `radial-gradient(${dial} 57%, ${rim} 60%)`,
+    ...(id === current ? { current: true } : {}),
+  }));
+const clockActs = (seconds: boolean): SelectionFacts["menu"] => [
+  { id: "desk-clock.dial", label: "Dial", choices: dials("classic") },
   {
-    id: "profile",
-    label: "Browser profile",
-    glyph: { path: PROFILE_PATH },
-    choices: profiles(profile),
+    id: "desk-clock.seconds",
+    label: "Seconds hand",
+    glyph: { path: STOPWATCH },
+    pressed: seconds,
   },
-  { id: "device", label: "Device", glyph: { path: DEVICE_PATH }, choices: devices(current) },
-  { id: "sound", label: "Mute", glyph: { path: SOUND_PATH } },
+];
+
+/** The note's own pen as ICE's note says it: the desk's four, in the product's inks. */
+const penActs = (): SelectionFacts["menu"] => [
+  {
+    id: "pen",
+    label: "Pen",
+    glyph: "pen",
+    choices: PEN_NAMES.map((name) => ({
+      id: name,
+      label: `${titled(name)} pen`,
+      swatch: inks(false).pen(name),
+      ...(name === "fountain" ? { current: true } : {}),
+    })),
+  },
 ];
 
 const PHONE: ObjectWords = {
@@ -183,30 +211,30 @@ const facts = (over: Partial<SelectionFacts>): SelectionFacts => ({
 });
 
 export const BAR_STATES = [
-  "One — the clock's own act",
-  "Two — one Copy for both",
-  "Taped — Lift the tape",
+  "One — the clock: its dials, its seconds hand lit",
+  "One — the note: its pens",
+  "One — a print: Open, Download…",
+  "Two — Clean up first",
+  "Taped — its lift where Duplicate stood",
   "A missing face",
   "A label, and a name the set lacks",
-  "Grown up — NOTE",
-  "Grown down — near the top",
-  "Grown — two, Clean up",
-  "Grown — fitting neither way, the list scrolls",
-  "A choice — the pane's Device, and Mute",
-  "A choice's list — Device",
-  "Custom… — its fields open",
-  "Mixed — two panes on two devices",
-  "A choice's list — Browser profile",
-  "Disabled now, and a swatch",
-  "A swatch choice — the simulator's Finish",
+  "The pane — profile, devices, Mute lit",
+  "Two panes on two devices — none raised, Mixed",
+  "More — up, away from the object",
+  "More — down, near the top",
+  "More — what the pane's track leaves out",
+  "Custom size… — its fields open",
+  "A choice's menu — Browser profile",
+  "More — fitting neither way, it scrolls",
+  "Disabled now, and a colour of its own",
+  "The simulator's Finish",
   "Lives on another desktop — the board's acts",
-  "Lives on another desktop, grown — no Open",
 ] as const;
 export type BarState = (typeof BAR_STATES)[number];
 
 interface Plate {
   readonly facts: SelectionFacts;
-  /** The plate's view: 560 wide, 400 tall — 640 for a menu grown whole (the line's reserve, 80, at its foot). */
+  /** The plate's view: 560 wide, 400 tall — taller for an open menu (the line's reserve, 80, at its foot). */
   readonly height: number;
   /** Where the selection's brackets stand on the plate. */
   readonly box: {
@@ -216,38 +244,44 @@ interface Plate {
     readonly y1: number;
   };
   readonly open: boolean;
-  /** Grown on a choice's list (ICE I62): the act whose choices it lists, and a row whose fields stand open. */
+  /** The act whose choices the open menu lists (none: More's), and a row whose fields stand open. */
   readonly choosing?: string;
   readonly expanded?: string;
 }
 
 const PLATES: Record<BarState, Plate> = {
-  "One — the clock's own act": {
-    facts: facts({
-      words: [CLOCK],
-      menu: [{ id: "desk-clock.seconds", label: "Seconds hand", glyph: { path: STOPWATCH } }],
-    }),
+  "One — the clock: its dials, its seconds hand lit": {
+    facts: facts({ words: [CLOCK], menu: clockActs(true), openable: true }),
     height: 400,
     box: { x0: 210, y0: 220, x1: 350, y1: 360 },
     open: false,
   },
-  "Two — one Copy for both": {
-    facts: facts({ count: 2, words: [NOTE, PAD] }),
+  "One — the note: its pens": {
+    facts: facts({ menu: penActs() }),
+    height: 400,
+    box: { x0: 200, y0: 220, x1: 360, y1: 370 },
+    open: false,
+  },
+  "One — a print: Open, Download…": {
+    facts: facts({ words: [PRINT], openable: true, downloadable: true }),
+    height: 400,
+    box: { x0: 170, y0: 210, x1: 390, y1: 370 },
+    open: false,
+  },
+  "Two — Clean up first": {
+    facts: facts({ count: 2, words: [NOTE, PAD], menu: penActs() }),
     height: 400,
     box: { x0: 150, y0: 210, x1: 410, y1: 360 },
     open: false,
   },
-  "Taped — Lift the tape": {
-    facts: facts({ locked: true }),
+  "Taped — its lift where Duplicate stood": {
+    facts: facts({ locked: true, menu: penActs() }),
     height: 400,
     box: { x0: 200, y0: 220, x1: 360, y1: 350 },
     open: false,
   },
   "A missing face": {
-    facts: facts({
-      words: [CLOCK_OFF],
-      menu: [{ id: "desk-clock.seconds", label: "Seconds hand" }],
-    }),
+    facts: facts({ words: [CLOCK_OFF], menu: clockActs(true) }),
     height: 400,
     box: { x0: 210, y0: 220, x1: 350, y1: 360 },
     open: false,
@@ -264,104 +298,90 @@ const PLATES: Record<BarState, Plate> = {
     box: { x0: 190, y0: 220, x1: 370, y1: 360 },
     open: false,
   },
-  "Grown up — NOTE": {
-    facts: facts({}),
-    height: 640,
-    box: { x0: 200, y0: 500, x1: 360, y1: 550 },
-    open: true,
-  },
-  "Grown down — near the top": {
-    facts: facts({
-      words: [CLOCK],
-      menu: [{ id: "desk-clock.seconds", label: "Seconds hand", glyph: { path: STOPWATCH } }],
-    }),
-    height: 640,
-    box: { x0: 210, y0: 30, x1: 350, y1: 84 },
-    open: true,
-  },
-  "Grown — two, Clean up": {
-    facts: facts({ count: 2, words: [NOTE, PAD] }),
-    height: 640,
-    box: { x0: 150, y0: 500, x1: 410, y1: 550 },
-    open: true,
-  },
-  "Grown — fitting neither way, the list scrolls": {
-    facts: facts({}),
-    height: 400,
-    box: { x0: 200, y0: 240, x1: 360, y1: 290 },
-    open: true,
-  },
-  "A choice — the pane's Device, and Mute": {
-    facts: facts({ words: [PANE], menu: paneActs("laptop") }),
+  "The pane — profile, devices, Mute lit": {
+    facts: facts({ words: [PANE], menu: paneActs("laptop", undefined, true), openable: true }),
     height: 400,
     box: { x0: 120, y0: 200, x1: 440, y1: 380 },
     open: false,
   },
-  "A choice's list — Device": {
-    facts: facts({ words: [PANE], menu: paneActs("laptop") }),
-    height: 640,
-    box: { x0: 120, y0: 470, x1: 440, y1: 560 },
-    open: true,
-    choosing: "device",
-  },
-  "Custom… — its fields open": {
-    facts: facts({ words: [PANE], menu: paneActs("laptop") }),
-    height: 640,
-    box: { x0: 120, y0: 520, x1: 440, y1: 580 },
-    open: true,
-    choosing: "device",
-    expanded: "choice:custom",
-  },
-  "Mixed — two panes on two devices": {
-    facts: facts({ count: 2, words: [PANE], menu: paneActs(undefined, undefined) }),
+  "Two panes on two devices — none raised, Mixed": {
+    facts: facts({ count: 2, words: [PANE], menu: paneActs(undefined, "none") }),
     height: 400,
     box: { x0: 90, y0: 200, x1: 470, y1: 380 },
     open: false,
   },
-  // BP-S5b: the pane's Browser profile list, Work current, New browser profile… at its foot
-  "A choice's list — Browser profile": {
-    facts: facts({ words: [PANE], menu: paneActs("laptop") }),
+  "More — up, away from the object": {
+    facts: facts({ menu: penActs() }),
+    height: 560,
+    box: { x0: 200, y0: 340, x1: 360, y1: 460 },
+    open: true,
+  },
+  "More — down, near the top": {
+    facts: facts({ words: [CLOCK], menu: clockActs(false), openable: true }),
+    height: 560,
+    box: { x0: 210, y0: 30, x1: 350, y1: 170 },
+    open: true,
+  },
+  "More — what the pane's track leaves out": {
+    facts: facts({ words: [PANE], menu: paneActs("laptop"), openable: true }),
+    height: 560,
+    box: { x0: 120, y0: 360, x1: 440, y1: 480 },
+    open: true,
+  },
+  "Custom size… — its fields open": {
+    facts: facts({ words: [PANE], menu: paneActs("laptop"), openable: true }),
     height: 640,
-    box: { x0: 120, y0: 470, x1: 440, y1: 560 },
+    box: { x0: 120, y0: 500, x1: 440, y1: 580 },
+    open: true,
+    expanded: "choice:device:custom",
+  },
+  // BP-S5b: the pane's Browser profile menu, Work current, New browser profile… at its foot
+  "A choice's menu — Browser profile": {
+    facts: facts({ words: [PANE], menu: paneActs("laptop"), openable: true }),
+    height: 560,
+    box: { x0: 120, y0: 360, x1: 440, y1: 480 },
     open: true,
     choosing: "profile",
   },
-  "Disabled now, and a swatch": {
+  "More — fitting neither way, it scrolls": {
+    facts: facts({ menu: penActs() }),
+    height: 320,
+    box: { x0: 200, y0: 200, x1: 360, y1: 260 },
+    open: true,
+  },
+  "Disabled now, and a colour of its own": {
     facts: facts({
       words: [PANE],
       menu: [
-        { id: "sound", label: "Mute", glyph: { path: SOUND_PATH }, enabled: false },
-        // a kind's own colour as its word (the simulator's finish); here the product palette's blue marker, no literal
-        { id: "finish", label: "Finish", swatch: inks(false).marker("blue") },
+        { id: "sound", label: "Mute", glyph: "sound", pressed: false, enabled: false },
+        // a kind's own colour as its word; here the product palette's blue marker, no literal
+        { id: "ink", label: "Ink", swatch: inks(false).marker("blue") },
       ],
     }),
     height: 400,
     box: { x0: 160, y0: 220, x1: 400, y1: 360 },
     open: false,
   },
-  // one phone, on Cosmic Orange: its Finish the swatch pill — the current finish's dot and the chevron, no words
-  "A swatch choice — the simulator's Finish": {
+  "The simulator's Finish": {
     facts: facts({
       words: [PHONE],
-      menu: [{ id: "finish", label: "Finish", choices: finishes("cosmic-orange") }],
+      menu: [
+        { id: "finish", label: "Finish", choices: finishes("cosmic-orange") },
+        { id: "simulator-settings", label: "Simulator settings…", glyph: "gear" },
+      ],
+      openable: true,
     }),
     height: 400,
     box: { x0: 225, y0: 156, x1: 335, y1: 392 },
     open: false,
   },
   // WO-4 (2026-11-27; DESIGN.md §8 "An object that lives on another desktop"): a pane that lives on another desktop
-  // carries the board's acts alone, never its own (Device, Mute), and More drops the kind's group and Open
+  // carries the board's acts alone, never its own, and no Open
   "Lives on another desktop — the board's acts": {
     facts: facts({ words: [PANE], menu: paneActs("laptop"), openable: true, elsewhere: true }),
     height: 400,
     box: { x0: 120, y0: 200, x1: 440, y1: 380 },
     open: false,
-  },
-  "Lives on another desktop, grown — no Open": {
-    facts: facts({ words: [PANE], menu: paneActs("laptop"), openable: true, elsewhere: true }),
-    height: 640,
-    box: { x0: 120, y0: 470, x1: 440, y1: 560 },
-    open: true,
   },
 };
 
@@ -371,15 +391,13 @@ const WIDTH = 560;
 export function SelectionBarPlate({ state }: { state: BarState }): ReactElement {
   const plate = PLATES[state];
   const [open, setOpen] = useState(plate.open);
-  const cells = useMemo(() => barCells(plate.facts, "mac"), [plate]);
-  const chosen = plate.facts.menu.find((act) => act.id === plate.choosing);
-  const groups = useMemo(
-    () =>
-      chosen?.choices === undefined ? menuGroups(plate.facts, "mac") : choiceGroups(chosen.choices),
-    [plate, chosen],
+  const [choosing, setChoosing] = useState<Choosing | null>(
+    plate.choosing === undefined ? null : { of: "act", id: plate.choosing },
   );
-  const eyebrow = useMemo(
-    () => (chosen === undefined ? menuEyebrow(plate.facts) : choiceEyebrow(chosen.label)),
+  const cells = useMemo(() => barCells(plate.facts, "mac"), [plate]);
+  const chosen = plate.facts.menu.find((act) => act.id === choosing?.id);
+  const groups = useMemo(
+    () => (chosen === undefined ? menuGroups(plate.facts, "mac") : choiceGroups("act", chosen)),
     [plate, chosen],
   );
   const anchor = useMemo<PlaceAnchor>(
@@ -404,16 +422,22 @@ export function SelectionBarPlate({ state }: { state: BarState }): ReactElement 
       <SelectionBarView
         cells={cells}
         groups={groups}
-        eyebrow={eyebrow}
+        menuLabel={chosen?.label ?? plate.facts.words[0]?.title ?? ""}
         stock={stockOf(plate.facts.count, plate.facts.words[0]?.type)}
         shown
         stepAside={false}
         open={open}
-        {...(open && plate.choosing !== undefined
-          ? { choosing: { of: "act" as const, id: plate.choosing } }
-          : {})}
+        choosing={open ? choosing : null}
         {...(plate.expanded === undefined ? {} : { expandedRow: plate.expanded })}
-        onOpenChange={setOpen}
+        onOpenChange={(next) => {
+          setChoosing(null);
+          setOpen(next);
+        }}
+        onChoosing={(next) => {
+          const folds = open && choosing?.id === next.id;
+          setChoosing(folds ? null : next);
+          setOpen(!folds);
+        }}
         onCell={() => undefined}
         onRow={() => setOpen(false)}
         fixed={anchor}
@@ -425,7 +449,8 @@ export function SelectionBarPlate({ state }: { state: BarState }): ReactElement 
 
 // ── DK-12 — THE TOOLS IN HAND (§8 "Tools in hand"): the same shipping bar in its hand's role, over a fixture HAND — the
 // four specimens' slots as their kinds declare them (ICE's notebook, whiteboard and calendar; the example plugin's
-// clock, its own five drawings), the inks the PRODUCT's palette hands the kinds (`deskLook`), the mode in hand and the
+// clock: its dials in a track, its two switches, its own drawings; and the browser pane, whose track leaves its Turn and Custom
+// size to the hand's own More), the inks the PRODUCT's palette hands the kinds (`deskLook`), the mode in hand and the
 // kind's word — its cells read by the product's own model (`handCells`). The plate is the top of the desk's view: the
 // bar under the head at y 64, and the held object's stand-in in the reading fit's band (116 under the top, 100 over
 // the foot).
@@ -445,6 +470,7 @@ export const HAND_STATES = [
   "In hand — the whiteboard",
   "In hand — the calendar",
   "In hand — the clock",
+  "In hand — the browser pane",
 ] as const;
 export type HandState = (typeof HAND_STATES)[number];
 
@@ -479,7 +505,15 @@ function handOf(state: HandState, dark: boolean): Pick<HeldAnchor, "tools" | "ac
     glyph: "pen",
     swatch: ink.marker(name),
   });
-  const undo: HeldSlot = { id: "undo", label: "Undo", kind: "action", hint: "⌘Z", glyph: "undo" };
+  // with nothing to undo it waits (ICE I67)
+  const undo: HeldSlot = {
+    id: "undo",
+    label: "Undo",
+    kind: "action",
+    hint: "⌘Z",
+    glyph: "undo",
+    enabled: false,
+  };
   switch (state) {
     case "In hand — the notebook":
       return {
@@ -509,8 +543,29 @@ function handOf(state: HandState, dark: boolean): Pick<HeldAnchor, "tools" | "ac
           marker("red", "3"),
           marker("green", "4"),
           { id: "eraser", label: "Eraser", kind: "mode", hint: "E", glyph: "eraser" },
-          undo,
-          { id: "redo", label: "Redo", kind: "action", hint: "⇧⌘Z", glyph: "redo" },
+          {
+            id: "tip",
+            label: "Tip",
+            kind: "action",
+            hint: "T",
+            glyph: "tip",
+            choices: TIPS.map(([id, label, path]) => ({
+              id,
+              label,
+              glyph: { path, fill: true },
+              ...(id === "bullet" ? { current: true } : {}),
+            })),
+          },
+          { id: "wipe", label: "Wipe the board", kind: "action", hint: "⌘⌫", glyph: "wipe" },
+          { id: "undo", label: "Undo", kind: "action", hint: "⌘Z", glyph: "undo" },
+          {
+            id: "redo",
+            label: "Redo",
+            kind: "action",
+            hint: "⇧⌘Z",
+            glyph: "redo",
+            enabled: false,
+          },
         ],
         active: "marker:blue",
       };
@@ -535,11 +590,20 @@ function handOf(state: HandState, dark: boolean): Pick<HeldAnchor, "tools" | "ac
       return {
         tools: [
           {
+            id: "dial",
+            label: "Dial",
+            kind: "action",
+            hint: "F",
+            glyph: { path: CLOCK_GLYPHS.dial },
+            choices: dials("classic"),
+          },
+          {
             id: "seconds",
             label: "Seconds hand",
             kind: "action",
             hint: "S",
             glyph: { path: CLOCK_GLYPHS.seconds },
+            pressed: true,
           },
           {
             id: "ring24",
@@ -547,6 +611,7 @@ function handOf(state: HandState, dark: boolean): Pick<HeldAnchor, "tools" | "ac
             kind: "action",
             hint: "H",
             glyph: { path: CLOCK_GLYPHS.ring24 },
+            pressed: false,
           },
           {
             id: "zone-back",
@@ -562,43 +627,73 @@ function handOf(state: HandState, dark: boolean): Pick<HeldAnchor, "tools" | "ac
             hint: "]",
             glyph: { path: CLOCK_GLYPHS.ahead },
           },
-          {
-            id: "dial",
-            label: "Next dial",
-            kind: "action",
-            hint: "F",
-            glyph: { path: CLOCK_GLYPHS.dial },
-          },
         ],
         active: "",
         readout: "10:08:42",
       };
+    case "In hand — the browser pane":
+      return {
+        tools: [
+          {
+            id: "profile",
+            label: "Browser profile",
+            kind: "action",
+            glyph: "person",
+            choices: profiles("p-work00000000000000"),
+          },
+          {
+            id: "device",
+            label: "Device",
+            kind: "action",
+            glyph: "desktop",
+            choices: devices("laptop"),
+          },
+          { id: "sound", label: "Mute", kind: "action", glyph: "sound", pressed: false },
+        ],
+        active: "",
+        readout: "Lumen Reader",
+      };
   }
 }
 
-/** The plate's view: the top of a desk 560 wide and 400 tall. */
-const HAND_VIEW = { width: WIDTH, height: 400 } as const;
+/** A marker's three tips (ICE's whiteboard draws each as it lays a line): stand-ins, a bar of each width. */
+const TIPS = [
+  ["fine", "Fine tip", "M5 11.3h14v1.4H5Z"],
+  ["bullet", "Bullet tip", "M5 10.4h14v3.2H5Z"],
+  ["chisel", "Chisel tip", "M5 9.2h14v5.6H5Z"],
+] as const;
+
+/** The plate's view: the top of a desk 660 wide, which holds the widest hand (the pane's), and 400 tall. */
+const HAND_VIEW = { width: 660, height: 400 } as const;
 /** The reading fit's band on the plate: 116 under its top, 100 over its foot (the layer's `hold`). */
 const FIT = { top: 116, bottom: 400 - 100 } as const;
 
 /** One plate: the shipping bar as the tools in hand, under the head, over a held object's stand-in. */
 export function HandPlate({ state, dark }: { state: HandState; dark: boolean }): ReactElement {
-  const hand = useMemo(() => handCells(handOf(state, dark), "mac"), [state, dark]);
+  const held = useMemo(() => handOf(state, dark), [state, dark]);
+  const hand = useMemo(() => handCells(held, "mac"), [held]);
+  const rest = useMemo(() => handMenu(held.tools), [held]);
+  const [open, setOpen] = useState(false);
   const anchor = useMemo<PlaceAnchor>(() => ({ box: null, count: 1, view: HAND_VIEW }), []);
   return (
-    <div className="vf-ds-bar-plate" data-state={state} style={{ height: HAND_VIEW.height }}>
+    <div className="vf-ds-bar-plate" data-state={state} style={HAND_VIEW}>
       <div
         className="vf-ds-bar-object"
-        style={{ left: 150, top: FIT.top, width: WIDTH - 300, height: FIT.bottom - FIT.top }}
+        style={{
+          left: 150,
+          top: FIT.top,
+          width: HAND_VIEW.width - 300,
+          height: FIT.bottom - FIT.top,
+        }}
       />
       <SelectionBarView
         cells={NO_CELLS}
-        groups={NO_GROUPS}
-        eyebrow=""
+        groups={rest}
+        menuLabel="Tools in hand"
         shown
         stepAside={false}
-        open={false}
-        onOpenChange={() => undefined}
+        open={open}
+        onOpenChange={setOpen}
         onCell={() => undefined}
         onRow={() => undefined}
         held
@@ -613,22 +708,28 @@ export function HandPlate({ state, dark }: { state: HandState; dark: boolean }):
 
 // ── IK — THE WORDS BAR (DESIGN.md §8 "The words bar"): the same shipping bar over the words selected on a sheet being
 // written, its cells read by the product's own model (`wordsCells`) from fixture WORDS acts as a kind declares them — the
-// shape of ICE's ink acts: Pen ▾ over the desk's four pens, Highlight ▾ over the desk's five highlighters and None, Strike
-// and Underline as toggles, Clear — their glyphs §13's names, their swatches drawn by NAME from the product's own palette
-// (`deskLook`), as ICE's own note's are. A plate per row: the words' row, the same with no pen shared and no highlight, the pens' row and
-// the highlighters' row, each opened by the view's own state (`wordsOpen`). The plate stages the sheet, its brackets and
-// the words' wash, which the desk draws in the product; the place is the view's, over the words' box. V5b: the words' More
-// grown — its rows read by the product's own model (`wordsMenuGroups`) — where the host has the clipboard door (the app;
-// round two), and where it has none, so Paste waits; More folds and grows it again on the plate. The toggles and Highlight carry the keys ICE's written
+// shape of ICE's ink acts: the desk's four pens in a track, Highlight ▾ over its five highlighters and None, Strike
+// and Underline as switches, Clear — their glyphs §13's names, their colours the product's own palette's, as ICE's note says them
+// (I67). A plate a state: the words' row, the same with no pen shared and no highlight, the highlighters' menu open, and the
+// words' More (V5b) — its rows read by the product's own model (`wordsMenuGroups`) — where the host has the clipboard door (the app;
+// round two), and where it has none, so Paste waits. The plate stages the sheet, its brackets and the words' wash, which the desk
+// draws in the product; the place is the view's, over the words' box. The switches and Highlight carry the keys ICE's written
 // part declares (⇧⌘X, ⌘U, ⇧⌘H), printed in their tips.
 
-const PEN_NAMES = ["felt", "ball", "fountain", "red"] as const;
 const HIGHLIGHTER_NAMES = ["yellow", "green", "pink", "blue", "orange"] as const;
-const titled = (name: string): string => `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+
+/** The product's highlighters, by name. */
+const highlighter = (name: string): string => {
+  const palette = deskLook("light").palette as unknown as {
+    readonly calendars?: {
+      readonly highlighters?: Readonly<Record<string, { readonly css: string }>>;
+    };
+  };
+  return palette.calendars?.highlighters?.[name]?.css ?? "";
+};
 
 /** The words acts as the anchor carries them (`WordsAnchor.menu`; ICE's `inkActs` on I61/I62's shape), each as it stands
- * for the words now — the words' value `current` on one choice. No swatch is said (ICE's own note's), so the bar draws the
- * pens and highlighters from the product's palette by name. */
+ * for the words now — the words' value `current` on one choice. */
 function wordsMenu(now: {
   readonly pen?: string;
   readonly highlight?: string;
@@ -644,6 +745,7 @@ function wordsMenu(now: {
       choices: PEN_NAMES.map((name) => ({
         id: name,
         label: `${titled(name)} pen`,
+        swatch: inks(false).pen(name),
         ...current(name, now.pen),
       })),
     },
@@ -656,6 +758,7 @@ function wordsMenu(now: {
         ...HIGHLIGHTER_NAMES.map((name) => ({
           id: name,
           label: titled(name),
+          swatch: highlighter(name),
           ...current(name, now.highlight),
         })),
         { id: "none", label: "None", ...current("none", now.highlight) },
@@ -676,7 +779,6 @@ function wordsMenu(now: {
 export const WORDS_STATES = [
   "Words — the fountain pen, yellow, underlined",
   "Words — no pen shared, no highlight",
-  "Words — the pens",
   "Words — the highlighters",
   "Words — More",
   "Words — More with no clipboard door: Paste waits",
@@ -701,7 +803,6 @@ const WORDS_PLATES: Record<
   "Words — no pen shared, no highlight": {
     menu: wordsMenu({ highlight: "none", strike: false, underline: false }),
   },
-  "Words — the pens": { menu: MARKED, open: "ink.pen" },
   "Words — the highlighters": { menu: MARKED, open: "ink.highlight" },
   "Words — More": { menu: MARKED, more: "door" },
   "Words — More with no clipboard door: Paste waits": { menu: MARKED, more: "none" },
@@ -712,7 +813,7 @@ const WORDS_PLATES: Record<
 /** The bare caret on the caret plate: as wide as the part says, a line tall. */
 const CARET_BOX = { x0: 260, y0: 244, x1: 262, y1: 266 } as const;
 
-/** A plate whose menu grows stands its sheet this much lower, and is this tall, so the menu grows UP as it does mid-desk. */
+/** A plate whose menu is open stands its sheet this much lower, and is this tall, so the menu opens UP as it does mid-desk. */
 const MORE_DROP = 180;
 const MORE_HEIGHT = 560;
 
@@ -729,22 +830,24 @@ const at = (box: { x0: number; y0: number; x1: number; y1: number }, dy: number)
 });
 
 /** One plate: the shipping bar over the words selected on a stand-in sheet, placed from the plate's own words. */
-export function WordsPlate({ state, dark }: { state: WordsState; dark: boolean }): ReactElement {
+export function WordsPlate({ state }: { state: WordsState }): ReactElement {
   const plate = WORDS_PLATES[state];
-  const words = useMemo<WordsRow>(
-    () => ({ cells: wordsCells(plate.menu, deskLook(dark ? "dark" : "light").palette), run: 1 }),
-    [plate, dark],
+  const words = useMemo<WordsRow>(() => ({ cells: wordsCells(plate.menu) }), [plate]);
+  const opens = plate.more !== undefined || plate.open !== undefined;
+  const [open, setOpen] = useState(opens);
+  const [choosing, setChoosing] = useState<Choosing | null>(
+    plate.open === undefined ? null : { of: "word", id: plate.open },
   );
-  const [open, setOpen] = useState(plate.more !== undefined);
+  const chosen = plate.menu.find((act) => act.id === choosing?.id);
   const groups = useMemo(
     () =>
-      plate.more === undefined
-        ? NO_GROUPS
-        : wordsMenuGroups("mac", plate.more, plate.caret ? "caret" : "words"),
-    [plate],
+      chosen !== undefined
+        ? choiceGroups("word", chosen)
+        : wordsMenuGroups("mac", plate.more ?? "door", plate.caret ? "caret" : "words"),
+    [plate, chosen],
   );
-  const drop = plate.more === undefined ? 0 : MORE_DROP;
-  const height = plate.more === undefined ? 400 : MORE_HEIGHT;
+  const drop = opens ? MORE_DROP : 0;
+  const height = opens ? MORE_HEIGHT : 400;
   const sheet = at(SHEET_BOX, drop);
   const wordsBox = at(plate.caret ? CARET_BOX : WORDS_BOX, drop);
   const caret = plate.caret === true;
@@ -794,16 +897,24 @@ export function WordsPlate({ state, dark }: { state: WordsState; dark: boolean }
       <SelectionBarView
         cells={NO_CELLS}
         groups={groups}
-        eyebrow={plate.more === undefined ? "" : WORDS_EYEBROW}
+        menuLabel={chosen?.label ?? WORDS_MENU}
         shown
         stepAside={false}
-        open={open && plate.more !== undefined}
-        onOpenChange={setOpen}
+        open={open}
+        choosing={open ? choosing : null}
+        onOpenChange={(next) => {
+          setChoosing(null);
+          setOpen(next);
+        }}
+        onChoosing={(next) => {
+          const folds = open && choosing?.id === next.id;
+          setChoosing(folds ? null : next);
+          setOpen(!folds);
+        }}
         onCell={() => undefined}
         onRow={() => setOpen(false)}
         words={words}
         onWords={() => undefined}
-        {...(plate.open === undefined ? {} : { wordsOpen: plate.open })}
         fixed={anchor}
       />
       <span className="vf-ds-bar-caption">{state}</span>
@@ -812,4 +923,3 @@ export function WordsPlate({ state, dark }: { state: WordsState; dark: boolean }
 }
 
 const NO_CELLS: Parameters<typeof SelectionBarView>[0]["cells"] = [];
-const NO_GROUPS: Parameters<typeof SelectionBarView>[0]["groups"] = [];

@@ -578,7 +578,7 @@ export function ChromeSection({
       >
         <div className="vf-ds-bar-plates">
           {WORDS_STATES.map((state) => (
-            <WordsPlate key={`${state}-${dark ? "dark" : "light"}`} state={state} dark={dark} />
+            <WordsPlate key={state} state={state} />
           ))}
         </div>
         <p className="vf-ds-stage-caption">
@@ -597,7 +597,7 @@ export function ChromeSection({
         source="field/desk/bar/* · DESIGN.md §8 Tools in hand, §13"
         bleed
       >
-        <div className="vf-ds-bar-plates">
+        <div className="vf-ds-bar-plates vf-ds-bar-plates--hand">
           {HAND_STATES.map((state) => (
             <HandPlate key={`${state}-${dark ? "dark" : "light"}`} state={state} dark={dark} />
           ))}

@@ -472,7 +472,7 @@ describe("THE DESK'S COPY — the act (copy-to-hand.ts)", () => {
     calls = [];
     vi.mocked(ce.ops.setSelection).mockClear();
     anchor = { ...anchor, count: 2 };
-    expect(copySelection(desk, "menu", seams())).toBe(true);
+    expect(copySelection(desk, "key", seams())).toBe(true);
     await flush();
     expect(calls).toEqual(["capture", "close"]);
     expect(captured[0]).toEqual({
@@ -492,7 +492,7 @@ describe("THE DESK'S COPY — the act (copy-to-hand.ts)", () => {
     expect(pictures).toHaveLength(1);
     expect(pictures[0]?.text).toBe(WRITING);
     expect(clipboard).toEqual([]);
-    expect(lastCopy()).toMatchObject({ from: "menu", kept: true, words: WRITING, wrote: true });
+    expect(lastCopy()).toMatchObject({ from: "key", kept: true, words: WRITING, wrote: true });
     expect(
       lastCopy()
         ?.objects.map((o) => o.name)

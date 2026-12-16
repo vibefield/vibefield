@@ -54,23 +54,38 @@ describe("a kind's glyph on the bar (R2)", () => {
         "chevron",
         "chevron-left",
         "clear-marks",
+        "desktop",
         "duplicate",
         "ellipsis",
         "eraser",
+        "gear",
         "highlighter",
+        "laptop",
         "lock",
+        "muted",
         "pen",
+        "person",
+        "phone",
         "redo",
+        "size",
+        "sound",
         "strike",
+        "tablet",
+        "tip",
         "today",
         "trash",
         "underline",
         "undo",
         "unlock",
+        "vinyl",
+        "wipe",
       ].sort(),
     );
     expect(draw("chevron-left").getAttribute("data-glyph")).toBe("chevron");
     expect(draw("unlock").getAttribute("data-glyph")).toBe("lift");
+    // the names of the set a kind may wear for what the set already draws (2026-12-16), each its own drawing
+    for (const name of ["gear", "person", "sound", "laptop", "phone", "size", "wipe"])
+      expect(draw(name).getAttribute("data-glyph")).toBe(name);
   });
 
   it("maps the words bar's three — the names a kind's words acts declare for its marks — to the set's own (IK)", () => {
@@ -81,7 +96,7 @@ describe("a kind's glyph on the bar (R2)", () => {
     // round two: the Highlight act's `highlighter`, ICE's ink acts' default name, is the set's own
     expect(kindGlyphOf("highlighter")).toEqual({ by: "set", name: "highlighter" });
     expect(draw("highlighter").getAttribute("data-glyph")).toBe("highlighter");
-    // `back` is no name of the set's: Back is the bar's own cell, the chevron turned 180 (§13)
+    // `back` is no name of the set's
     expect(kindGlyphOf("back")).toEqual({ by: "missing", name: "back" });
   });
 

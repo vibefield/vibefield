@@ -1,32 +1,25 @@
 // @vitest-environment node
 /**
- * DK-11 — WHAT THE SELECTION BAR AND ITS MENU SAY (field/desk/bar/bar-model.ts; DESIGN.md §8 "The selection bar" —
- * Order, Keyboard; "The bar grown" — the order nearest first, the eyebrow; R1, R3, R4, R10, R11, R23 reversed, DK-D24,
- * DK-D29; HN-D3, CS-D11 A). The bar: Make a card · rule · the kind's acts · Duplicate · Tape it down · More · rule ·
- * Delete — Make a card for one object or several; taped, no Duplicate and "Lift the tape" wearing `lift`; a missing
- * face, its name and word where the acts would stand, Duplicate still offered. Tooltips the frame's way with the DESK's
- * keys — Make a card's ⌘C among them — a kind's act prints none. The menu, nearest first: the kind's acts · Open ·
- * Comment · Make a card | Duplicate · Bring to front · Send to back · Clean up | Tape | Delete; the eyebrow names what
- * it acts on. Item 578: Download… follows Open, for one print whose picture the desk holds. Track OM (ICE I61, I62): an
- * act says what it is now — disabled, a swatch — and an act that is a choice is a pill (its current choice, or Mixed),
- * More's one row for it opening its list, the list's rows its choices nearest first: checked, hinted, grouped, a choice
- * that asks for values with an ellipsis. OM-2: a choice whose every choice carries a swatch is a swatch pill — the
- * current one's swatch, none while Mixed — over a selection and in hand.
+ * DK-11, redrawn 2026-12-16 (OM-D4 … OM-D9) — WHAT THE SELECTION BAR AND ITS SMALL MENU SAY (field/desk/bar/bar-model.ts; DESIGN.md
+ * §8 "The selection bar" — Order, Keyboard; "More, and a choice's menu"). The bar: Make a card · rule · the object's own, Open first
+ * (Clean up over several) · rule · Duplicate, or Lift the tape in its place · More · rule · Delete. A kind's act prints no key (R1);
+ * the desk's acts print theirs. More holds only what the bar does not show: what a track left out, Comment, Bring to front, Send to
+ * back, Tape it down. A kind's act is an act, a SWITCH (`pressed`) lit while on, or a CHOICE: a track of its settings, or the button
+ * that opens them all.
  */
 
 import type { ActChoice } from "@vibecook/ice";
+import type { MenuSlot } from "@vibecook/ice/desk";
 import { describe, expect, it } from "vitest";
-import { handCells } from "../src/field/desk/bar/bar-hand";
 import {
   type BarCell,
   barCells,
-  choiceEyebrow,
+  type ChoiceCell,
   choiceGroups,
-  choiceOfRow,
   MIXED_LABEL,
-  menuEyebrow,
   menuGroups,
   type SelectionFacts,
+  type TrackCell,
   tipOf,
 } from "../src/field/desk/bar/bar-model";
 
@@ -50,7 +43,7 @@ const facts = (over: Partial<SelectionFacts> = {}): SelectionFacts => ({
   ...over,
 });
 
-/** A cell as one word: its kind, its act or id, its label. */
+/** A cell as one word: its kind, its act or id. */
 const said = (cells: readonly BarCell[]): string[] =>
   cells.map((cell) => {
     switch (cell.kind) {
@@ -60,6 +53,8 @@ const said = (cells: readonly BarCell[]): string[] =>
         return "|";
       case "act":
         return `act:${cell.id}`;
+      case "track":
+        return `track:${cell.id}:${cell.choices.map((c) => (c.on ? `[${c.id}]` : c.id)).join(",")}`;
       case "choice":
         return `choice:${cell.id}:${cell.current}`;
       case "words":
@@ -69,458 +64,327 @@ const said = (cells: readonly BarCell[]): string[] =>
     }
   });
 
-describe("the selection bar's cells", () => {
-  it("in the canon's order: Make a card · rule · the kind's acts · Duplicate · Tape it down · More · rule · Delete", () => {
-    const cells = barCells(
-      facts({
-        menu: [{ id: "seconds", label: "Seconds hand", glyph: { path: "M0 0" }, keys: "S" }],
-      }),
-      "mac",
-    );
-    expect(said(cells)).toEqual([
+const rowIds = (f: SelectionFacts): string[][] =>
+  menuGroups(f, "mac").map((g) => g.map((row) => row.id));
+
+const SECONDS: MenuSlot = { id: "seconds", label: "Seconds hand", glyph: { path: "M0 0" } };
+const DEVICES: readonly ActChoice[] = [
+  { id: "laptop", label: "Laptop", glyph: "laptop", hint: "1280 × 800", group: "devices" },
+  {
+    id: "phone",
+    label: "iPhone 17 Pro",
+    glyph: "phone",
+    hint: "402 × 874",
+    group: "devices",
+    current: true,
+    tries: { size: { w: 402, h: 874 } },
+  },
+  { id: "landscape", label: "Turn to landscape", glyph: "size", group: "size" },
+  {
+    id: "custom",
+    label: "Custom size",
+    group: "size",
+    verb: "Use",
+    fields: [
+      { id: "width", label: "Width", kind: "number", value: 1280, min: 320, max: 8192, step: 1 },
+    ],
+  },
+];
+const DEVICE: MenuSlot = { id: "device", label: "Device", choices: DEVICES };
+const PROFILES: readonly ActChoice[] = [
+  { id: "default", label: "Default", group: "profiles" },
+  { id: "work", label: "Work", group: "profiles", current: true },
+  { id: "new", label: "New browser profile…", group: "new" },
+];
+const PROFILE: MenuSlot = {
+  id: "profile",
+  label: "Browser profile",
+  glyph: "person",
+  choices: PROFILES,
+};
+
+describe("the selection bar's cells (OM-D4)", () => {
+  it("in the one order: Make a card · rule · the object's own, Open first · rule · Duplicate · More · rule · Delete", () => {
+    expect(said(barCells(facts({ openable: true, menu: [SECONDS] }), "mac"))).toEqual([
       "copy:Make a card",
       "|",
+      "open:open",
       "act:seconds",
+      "|",
       "duplicate:duplicate",
-      "tape:tape",
       "more:ellipsis",
       "|",
       "delete:trash",
     ]);
   });
 
-  it("says Make a card for several as for one — the count is the menu's eyebrow's, and the card's title", () => {
-    expect(said(barCells(facts({ count: 2 }), "mac"))[0]).toBe("copy:Make a card");
-  });
-
-  it('taped: no Duplicate, and the tape act becomes "Lift the tape" wearing `lift` — an act whose name changes (R10)', () => {
-    const cells = barCells(facts({ locked: true }), "mac");
-    expect(said(cells)).toEqual([
+  it("with nothing of its own the middle goes, its rule with it: never two rules together", () => {
+    expect(said(barCells(facts(), "mac"))).toEqual([
       "copy:Make a card",
       "|",
-      "tape:lift",
+      "duplicate:duplicate",
       "more:ellipsis",
       "|",
       "delete:trash",
     ]);
-    const tape = cells.find((c) => c.kind === "desk" && c.act === "tape");
-    expect(tape).toMatchObject({ label: "Lift the tape", tip: "Lift the tape  ⇧⌘L" });
+    for (const f of [
+      facts(),
+      facts({ count: 2 }),
+      facts({ locked: true }),
+      facts({ words: [clockOff] }),
+      facts({ elsewhere: true, menu: [SECONDS] }),
+      facts({ downloadable: true, openable: true }),
+    ]) {
+      const cells = said(barCells(f, "mac"));
+      expect(cells.join(" ")).not.toContain("| |");
+    }
   });
 
-  it("a missing face: its name and word where the kind's acts would stand — its acts not offered — and Duplicate still (R11)", () => {
-    const cells = barCells(
-      facts({ words: [clockOff], menu: [{ id: "seconds", label: "Seconds hand" }] }),
-      "mac",
-    );
-    expect(said(cells)).toEqual([
+  it("several: Clean up leads, with no Open; Make a card keeps its words", () => {
+    const cells = said(barCells(facts({ count: 2, menu: [SECONDS] }), "mac"));
+    expect(cells[0]).toBe("copy:Make a card");
+    expect(cells.slice(2, 5)).toEqual(["cleanup:tidy", "act:seconds", "|"]);
+    expect(cells).not.toContain("open:open");
+  });
+
+  it("a print: Open, then Download… by its own drawing", () => {
+    expect(
+      said(barCells(facts({ openable: true, downloadable: true }), "mac")).slice(2, 5),
+    ).toEqual(["open:open", "download:download", "|"]);
+  });
+
+  it("taped: Lift the tape stands in Duplicate's place, so no other button moves", () => {
+    const loose = barCells(facts({ menu: [SECONDS] }), "mac");
+    const taped = barCells(facts({ menu: [SECONDS], locked: true }), "mac");
+    expect(taped).toHaveLength(loose.length);
+    const at = loose.findIndex((c) => c.kind === "desk" && c.act === "duplicate");
+    expect(taped[at]).toMatchObject({
+      act: "tape",
+      label: "Lift the tape",
+      glyph: "lift",
+      tip: "Lift the tape  ⇧⌘L",
+    });
+    expect(taped.filter((_, i) => i !== at)).toEqual(loose.filter((_, i) => i !== at));
+  });
+
+  it("a missing face: its name and word where its acts would stand, its acts not offered, Duplicate still (R11)", () => {
+    expect(said(barCells(facts({ words: [clockOff], menu: [SECONDS] }), "mac"))).toEqual([
       "copy:Make a card",
       "|",
       "words:Clock · plugin off",
+      "|",
       "duplicate:duplicate",
-      "tape:tape",
       "more:ellipsis",
       "|",
       "delete:trash",
     ]);
   });
 
-  it('says the DESK\'s keys the frame\'s way — "Duplicate  ⌘D", "Tape it down  ⇧⌘L", "Delete  ⌫" — and a kind\'s act none (R1)', () => {
-    const cells = barCells(
-      facts({ menu: [{ id: "vinyl", label: "Change the vinyl", keys: "T" }] }),
-      "mac",
-    );
-    const tips = Object.fromEntries(
-      cells.flatMap((c) => (c.kind === "desk" ? [[c.act, c.tip] as const] : [])),
-    );
-    expect(tips).toEqual({
-      duplicate: "Duplicate  ⌘D",
-      tape: "Tape it down  ⇧⌘L",
-      more: "More",
-      delete: "Delete  ⌫",
-    });
-    const act = cells.find((c) => c.kind === "act");
-    expect(act).toEqual({ kind: "act", id: "vinyl", label: "Change the vinyl", glyph: undefined });
-    // off the Mac
-    const other = barCells(facts(), "other").flatMap((c) => (c.kind === "desk" ? [c.tip] : []));
-    expect(other).toEqual([
+  it("the DESK's acts say their keys the frame's way, spelt for the platform; a kind's act says none (R1)", () => {
+    const tips = (keys: "mac" | "other", f: SelectionFacts) =>
+      barCells(f, keys).flatMap((c) => (c.kind === "desk" || c.kind === "copy" ? [c.tip] : []));
+    expect(tips("mac", facts({ openable: true }))).toEqual([
+      "Make a card  ⌘C",
+      "Open  ↩",
+      "Duplicate  ⌘D",
+      "More",
+      "Delete  ⌫",
+    ]);
+    expect(tips("other", facts({ openable: true }))).toEqual([
+      "Make a card  Ctrl+C",
+      "Open  Enter",
       "Duplicate  Ctrl+D",
-      "Tape it down  Ctrl+Shift+L",
       "More",
       "Delete  Delete",
     ]);
+    const act = barCells(facts({ menu: [{ ...SECONDS, keys: "S" }] }), "mac").find(
+      (c) => c.kind === "act",
+    );
+    expect(act).toEqual({
+      kind: "act",
+      id: "seconds",
+      label: "Seconds hand",
+      glyph: { path: "M0 0" },
+    });
     expect(tipOf("More")).toBe("More");
   });
-
-  it('Make a card leads the bar where Send to… stood (CS-D11): "Make a card  ⌘C" — Ctrl+C off the Mac', () => {
-    expect(barCells(facts(), "mac")[0]).toEqual({
-      kind: "copy",
-      label: "Make a card",
-      tip: "Make a card  ⌘C",
-    });
-    expect(barCells(facts({ count: 3 }), "other")[0]).toEqual({
-      kind: "copy",
-      label: "Make a card",
-      tip: "Make a card  Ctrl+C",
-    });
-  });
 });
 
-describe("the bar grown — its rows, nearest first", () => {
-  const ids = (f: SelectionFacts) => menuGroups(f, "mac").map((g) => g.map((row) => row.id));
-
-  it("the kind's acts · Open · Comment · Copy | Duplicate · Bring to front · Send to back | Tape | Delete", () => {
-    expect(
-      ids(facts({ menu: [{ id: "seconds", label: "Seconds hand" }], openable: true })),
-    ).toEqual([
-      ["act:seconds", "open", "comment", "copy"],
-      ["duplicate", "front", "back"],
-      ["tape"],
-      ["delete"],
-    ]);
-  });
-
-  // Item 578 — red until the model knows the row: a print whose picture the desk holds offers Download… after Open
-  // (DESIGN.md §8 "The bar grown"), with its ellipsis and no key; anything else has no such row.
-  it("Download… follows Open for one print whose picture the desk holds, and prints no key (item 578)", () => {
-    expect(ids(facts({ openable: true, downloadable: true }))[0]).toEqual([
-      "open",
-      "download",
-      "comment",
-      "copy",
-    ]);
-    expect(ids(facts({ downloadable: true }))[0]).toEqual(["download", "comment", "copy"]);
-    expect(ids(facts({ downloadable: true, locked: true }))[0]).toEqual([
-      "download",
-      "comment",
-      "copy",
-    ]);
-    const row = menuGroups(facts({ downloadable: true }), "mac")
-      .flat()
-      .find((r) => r.id === "download");
-    expect(row).toEqual({ id: "download", label: "Download…" });
-    expect(
-      menuGroups(facts({ downloadable: true }), "other")
-        .flat()
-        .find((r) => r.id === "download"),
-    ).toEqual({ id: "download", label: "Download…" });
-  });
-
-  it("no Download row unless the selection is one print the desk can save (item 578)", () => {
-    expect(ids(facts({ openable: true }))[0]).toEqual(["open", "comment", "copy"]);
-    expect(
-      ids(facts({ menu: [{ id: "seconds", label: "Seconds hand" }], downloadable: true }))[0],
-    ).toEqual(["act:seconds", "download", "comment", "copy"]);
-  });
-
-  it("Clean up with two or more selected (DK-D29)", () => {
-    expect(ids(facts({ count: 2 }))[1]).toEqual(["duplicate", "front", "back", "cleanup"]);
-  });
-
-  it("no Open unless exactly one object whose type opens (a container has no row — ⏎ enters it, R4)", () => {
-    expect(ids(facts({ openable: false }))[0]).toEqual(["comment", "copy"]);
-  });
-
-  it("no Comment where the comment pad's kind is not drawn; no Duplicate while taped; Lift the tape", () => {
-    const groups = menuGroups(facts({ commentable: false, locked: true }), "mac");
-    expect(groups.map((g) => g.map((r) => r.id))).toEqual([
-      ["copy"],
-      ["front", "back"],
-      ["tape"],
-      ["delete"],
-    ]);
-    expect(groups[2]?.[0]).toMatchObject({ label: "Lift the tape", key: "⇧⌘L" });
-  });
-
-  it("keys at the rows' ends for the desk's acts — Open ↩ · Copy ⌘C · Duplicate ⌘D · Tape ⇧⌘L · Delete ⌫ — none for a kind's act, Comment, Bring/Send, Clean up", () => {
-    const rows = menuGroups(
-      facts({
-        count: 2,
-        openable: true,
-        menu: [{ id: "seconds", label: "Seconds hand", keys: "S" }],
-      }),
-      "mac",
-    ).flat();
-    expect(Object.fromEntries(rows.map((r) => [r.id, r.key ?? null]))).toEqual({
-      "act:seconds": null,
-      open: "↩",
-      comment: null,
-      copy: "⌘C",
-      duplicate: "⌘D",
-      front: null,
-      back: null,
-      cleanup: null,
-      tape: "⇧⌘L",
-      delete: "⌫",
-    });
-    // HN-D3: Copy is a row taken like any other — it waits for nothing, and says Copy for two
-    expect(rows.find((r) => r.id === "copy")).toEqual({
-      id: "copy",
-      label: "Make a card",
-      key: "⌘C",
-    });
-    expect(rows.find((r) => r.id === "delete")).toMatchObject({ danger: true });
-  });
-
-  it("a missing face's menu offers none of its kind's acts", () => {
-    expect(
-      ids(facts({ words: [clockOff], menu: [{ id: "seconds", label: "Seconds hand" }] }))[0],
-    ).toEqual(["comment", "copy"]);
-  });
-
-  it("the eyebrow names what it acts on: NOTE · 2 OBJECTS · CLOCK · PLUGIN OFF", () => {
-    expect(menuEyebrow(facts())).toBe("NOTE");
-    expect(menuEyebrow(facts({ count: 2, words: [note, clockOff] }))).toBe("2 OBJECTS");
-    expect(menuEyebrow(facts({ words: [clockOff] }))).toBe("CLOCK · PLUGIN OFF");
-  });
-});
-
-// WO-4 (2026-11-27; DESIGN.md §8 "An object that lives on another desktop"): the bar on one carries the board's acts
-// alone, none of the kind's, even those whose values travel (Device, Finish); More drops the kind's group and Open.
+// WO-4 (2026-11-27; DESIGN.md §8 "An object that lives on another desktop").
 describe("an object that lives on another desktop (WO-4)", () => {
-  const browser = {
-    type: "vibefield.browser-pane",
-    title: "Browser",
-    state: null,
-    label: "Browser",
-  };
-  const kinds = [
-    { id: "reload", label: "Reload", glyph: { path: "M0 0" } },
-    { id: "finish", label: "Finish", choices: [{ id: "black", label: "Black", current: true }] },
-  ];
-  const ids = (f: SelectionFacts) => menuGroups(f, "mac").map((g) => g.map((row) => row.id));
+  const there = { menu: [SECONDS, DEVICE], openable: true, elsewhere: true } as const;
 
-  it("the bar carries the board's acts alone: Make a card · Duplicate · Tape it down · More · Delete", () => {
-    const cells = barCells(facts({ words: [browser], menu: kinds, elsewhere: true }), "mac");
-    expect(said(cells)).toEqual([
+  it("the bar carries the board's acts alone, its placeholder's words where its kind wears one", () => {
+    expect(said(barCells(facts(there), "mac"))).toEqual([
       "copy:Make a card",
       "|",
       "duplicate:duplicate",
-      "tape:tape",
       "more:ellipsis",
       "|",
       "delete:trash",
     ]);
-    // taped there as here: Lift the tape, no Duplicate, and still none of the kind's
-    expect(said(barCells(facts({ menu: kinds, elsewhere: true, locked: true }), "mac"))).toEqual([
-      "copy:Make a card",
-      "|",
-      "tape:lift",
-      "more:ellipsis",
-      "|",
-      "delete:trash",
-    ]);
+    expect(said(barCells(facts({ ...there, placeholder: "Clock · On Mac mini" }), "mac"))[2]).toBe(
+      "words:Clock · On Mac mini",
+    );
   });
 
-  it("More drops the kind's group and Open, and keeps the board's rows", () => {
-    expect(ids(facts({ words: [browser], menu: kinds, openable: true, elsewhere: true }))).toEqual([
-      ["comment", "copy"],
-      ["duplicate", "front", "back"],
-      ["tape"],
-      ["delete"],
-    ]);
-    // the same selection where it lives: the kind's acts and Open
-    expect(ids(facts({ words: [browser], menu: kinds, openable: true }))[0]).toEqual([
-      "act:reload",
-      "act:finish",
-      "open",
-      "comment",
-      "copy",
+  it("More offers nothing of the kind's, and keeps the board's rows", () => {
+    expect(rowIds(facts(there))).toEqual([["comment", "front", "back", "tape"]]);
+    expect(rowIds(facts({ ...there, elsewhere: false }))[0]).toEqual([
+      "choice:device:landscape",
+      "choice:device:custom",
     ]);
   });
 });
 
-describe("what an act says now, and an act that is a choice (track OM; ICE I61, I62)", () => {
-  const DEVICES: readonly ActChoice[] = [
-    { id: "laptop", label: "Laptop", hint: "1280 × 800", group: "devices", current: true },
-    { id: "phone", label: "iPhone 17 Pro", hint: "402 × 874", group: "devices" },
-    { id: "landscape", label: "Turn to landscape", group: "turn" },
-    {
-      id: "custom",
-      label: "Custom",
-      hint: "your size and agent",
-      group: "custom",
-      fields: [
-        { id: "width", label: "Width", kind: "number", value: 1280, min: 320, max: 8192, step: 1 },
-      ],
-    },
-  ];
-  const device = { id: "device", label: "Device", glyph: { path: "M0 0" }, choices: DEVICES };
-
-  it("a choice act is a pill: its glyph, its current choice and its tip — Mixed when none is current", () => {
-    const [pill] = barCells(facts({ menu: [device] }), "mac").filter((c) => c.kind === "choice");
-    expect(pill).toEqual({
-      kind: "choice",
-      id: "device",
-      label: "Device",
-      glyph: { path: "M0 0" },
-      current: "Laptop",
-      mixed: false,
-      tip: "Device: Laptop",
-    });
-    const mixed = barCells(
-      facts({ menu: [{ ...device, choices: DEVICES.map(({ current: _, ...c }) => c) }] }),
-      "mac",
-    ).find((c) => c.kind === "choice");
-    expect(mixed).toMatchObject({ current: MIXED_LABEL, mixed: true, tip: "Device: Mixed" });
-  });
-
-  it("an act its kind says is disabled is a disabled cell, one with a swatch carries it — and More draws the disabled one, never takes it", () => {
+describe("what a kind's act says now (ICE I60, I61; OM-D7)", () => {
+  it("a SWITCH is lit while on, under the one name; an act done once says neither", () => {
     const menu = [
-      { id: "sound", label: "Mute", glyph: { path: "M1 1" }, enabled: false as const },
-      { id: "finish", label: "Finish", swatch: "#2b3c5c" },
+      { id: "sound", label: "Mute", glyph: "sound", pressed: true },
+      { id: "ring", label: "24-hour ring", pressed: false },
+      { id: "settings", label: "Settings" },
     ];
     const cells = barCells(facts({ menu }), "mac").filter((c) => c.kind === "act");
-    expect(cells).toEqual([
-      { kind: "act", id: "sound", label: "Mute", glyph: { path: "M1 1" }, disabled: true },
-      { kind: "act", id: "finish", label: "Finish", glyph: undefined, swatch: "#2b3c5c" },
-    ]);
-    const [near] = menuGroups(facts({ menu }), "mac");
-    expect(near?.slice(0, 2)).toEqual([
-      { id: "act:sound", label: "Mute", waits: "" },
-      { id: "act:finish", label: "Finish" },
+    expect(cells.map((c) => [c.label, c.on])).toEqual([
+      ["Mute", true],
+      ["24-hour ring", false],
+      ["Settings", undefined],
     ]);
   });
 
-  it("More lists a choice act as one row, its current choice in the key's place, taking it opening the list", () => {
-    const [near] = menuGroups(facts({ menu: [device] }), "mac");
-    expect(near?.[0]).toEqual({ id: "act:device", label: "Device", key: "Laptop", opens: true });
-  });
-
-  it("the list: the choices nearest first, a group per run of the kind's group, checked, hinted, an ellipsis for one that asks for values", () => {
-    const groups = choiceGroups(DEVICES);
-    expect(groups.map((g) => g.map((r) => [r.id, r.label, r.key, r.checked]))).toEqual([
-      [
-        ["choice:laptop", "Laptop", "1280 × 800", true],
-        ["choice:phone", "iPhone 17 Pro", "402 × 874", false],
-      ],
-      [["choice:landscape", "Turn to landscape", undefined, false]],
-      [["choice:custom", "Custom…", "your size and agent", false]],
-    ]);
-    expect(groups[2]?.[0]?.fields?.[0]?.id).toBe("width");
-    expect(choiceOfRow("choice:custom")).toBe("custom");
-    expect(choiceOfRow("act:device")).toBeUndefined();
-    expect(choiceEyebrow("Device")).toBe("DEVICE");
-    expect(choiceGroups([{ id: "a", label: "A", swatch: "#e0692a" }])[0]?.[0]?.swatch).toBe(
-      "#e0692a",
-    );
-  });
-
-  it("in hand, an action that is a choice is the same pill: its current choice in its cell and its tip", () => {
-    const cells = handCells(
-      {
-        tools: [
-          {
-            id: "device",
-            label: "Device",
-            kind: "action",
-            glyph: { path: "M0 0" },
-            choices: DEVICES,
-          },
-          { id: "sound", label: "Mute", kind: "action", glyph: { path: "M1 1" } },
-        ],
-        active: "",
-      },
-      "mac",
-    ).filter((c) => c.kind === "tool");
-    expect(cells.map((c) => (c.kind === "tool" ? [c.id, c.look, c.current, c.tip] : []))).toEqual([
-      ["device", "choice", "Laptop", "Device: Laptop"],
-      ["sound", "action", undefined, "Mute"],
+  it("an act its kind says is disabled is a disabled cell; one with a swatch carries it", () => {
+    const menu = [
+      { id: "sound", label: "Mute", glyph: "sound", enabled: false as const },
+      { id: "ink", label: "Ink", swatch: "#2b3c5c" },
+    ];
+    expect(barCells(facts({ menu }), "mac").filter((c) => c.kind === "act")).toEqual([
+      { kind: "act", id: "sound", label: "Mute", glyph: "sound", disabled: true },
+      { kind: "act", id: "ink", label: "Ink", glyph: undefined, swatch: "#2b3c5c" },
     ]);
   });
 });
 
-describe("a swatch choice — the simulator's Finish (track OM, OM-2; DESIGN.md §8 'An act that is a choice')", () => {
-  // the iPhone 17 Pro's finishes, each with its band's colour (DESIGN.md §5.1), Cosmic Orange current
-  const FINISHES: readonly ActChoice[] = [
-    { id: "cosmic-orange", label: "Cosmic Orange", swatch: "#e0692a", current: true },
-    { id: "deep-blue", label: "Deep Blue", swatch: "#2b3c5c" },
-    { id: "silver-17p", label: "Silver", swatch: "#dededb" },
-  ];
-  const finish = { id: "finish", label: "Finish", choices: FINISHES };
-  const unmarked = FINISHES.map(({ current: _, ...c }) => c);
-
-  it("a choice whose every choice carries a swatch is a swatch pill: the current one's swatch, and its tip the act and the choice", () => {
-    const pill = barCells(facts({ menu: [finish] }), "mac").find((c) => c.kind === "choice");
-    expect(pill).toEqual({
-      kind: "choice",
-      id: "finish",
-      label: "Finish",
-      glyph: undefined,
-      current: "Cosmic Orange",
-      mixed: false,
-      tip: "Finish: Cosmic Orange",
-      swatches: true,
-      swatch: "#e0692a",
-    });
-  });
-
-  it('phones of one model on different finishes: Mixed, no swatch — the empty ring — and "Finish: Mixed"', () => {
-    const pill = barCells(
-      facts({ count: 2, menu: [{ ...finish, choices: unmarked }] }),
-      "mac",
-    ).find((c) => c.kind === "choice");
-    expect(pill).toMatchObject({
-      swatches: true,
-      mixed: true,
-      current: MIXED_LABEL,
-      tip: "Finish: Mixed",
-    });
-    expect(pill).not.toHaveProperty("swatch");
-  });
-
-  it("a choice that leaves a swatch out anywhere is the label pill, its current choice's swatch never drawn", () => {
-    const some = [...FINISHES, { id: "clear", label: "Clear" }];
-    const pill = barCells(facts({ menu: [{ ...finish, choices: some }] }), "mac").find(
-      (c) => c.kind === "choice",
+describe("an act that is a choice (OM-D6; ICE I62, I67)", () => {
+  const cellOf = (slot: MenuSlot): TrackCell | ChoiceCell => {
+    const cell = barCells(facts({ menu: [slot] }), "mac").find(
+      (c) => c.kind === "track" || c.kind === "choice",
     );
-    expect(pill).toMatchObject({ current: "Cosmic Orange", tip: "Finish: Cosmic Orange" });
-    expect(pill).not.toHaveProperty("swatches");
-    expect(pill).not.toHaveProperty("swatch");
-  });
+    if (cell?.kind !== "track" && cell?.kind !== "choice") throw new Error("no choice");
+    return cell;
+  };
 
-  it("its list: the model's finishes by name, each with its dot, the current one checked — and More's row names it", () => {
-    expect(choiceGroups(FINISHES)).toEqual([
+  it("its first group stands on the bar as a track; the rest of its groups are rows in More, first there", () => {
+    expect(cellOf(DEVICE)).toMatchObject({ kind: "track", id: "device", label: "Device" });
+    expect(said(barCells(facts({ menu: [DEVICE] }), "mac"))[2]).toBe("track:device:laptop,[phone]");
+    const [rest, board] = menuGroups(facts({ menu: [DEVICE] }), "mac");
+    expect(rest?.map((r) => [r.id, r.label, r.takes, r.checked])).toEqual([
       [
-        { id: "choice:cosmic-orange", label: "Cosmic Orange", checked: true, swatch: "#e0692a" },
-        { id: "choice:deep-blue", label: "Deep Blue", checked: false, swatch: "#2b3c5c" },
-        { id: "choice:silver-17p", label: "Silver", checked: false, swatch: "#dededb" },
+        "choice:device:landscape",
+        "Turn to landscape",
+        { of: "act", id: "device", choice: "landscape" },
+        undefined,
+      ],
+      [
+        "choice:device:custom",
+        "Custom size…",
+        { of: "act", id: "device", choice: "custom" },
+        undefined,
       ],
     ]);
-    expect(choiceEyebrow("Finish")).toBe("FINISH");
-    expect(menuGroups(facts({ menu: [finish] }), "mac")[0]?.[0]).toEqual({
-      id: "act:finish",
-      label: "Finish",
-      key: "Cosmic Orange",
-      opens: true,
+    expect(rest?.[1]).toMatchObject({ verb: "Use", fields: [{ id: "width" }] });
+    expect(board?.map((r) => r.id)).toEqual(["comment", "front", "back", "tape"]);
+  });
+
+  it("names alone are a button that opens them all: the act's drawing, the name it is on, and nothing of it in More", () => {
+    expect(cellOf(PROFILE)).toEqual({
+      kind: "choice",
+      id: "profile",
+      label: "Browser profile",
+      face: undefined,
+      glyph: "person",
+      current: "Work",
+      mixed: false,
+      tip: "Browser profile: Work",
+    });
+    expect(rowIds(facts({ menu: [PROFILE] }))).toEqual([["comment", "front", "back", "tape"]]);
+  });
+
+  it("the selected objects on different settings: a track with none marked, a button that says Mixed", () => {
+    const off = (slot: MenuSlot): MenuSlot => ({
+      ...slot,
+      choices: (slot.choices ?? []).map(({ current: _, ...c }) => c),
+    });
+    const track = cellOf(off(DEVICE));
+    expect(track.kind === "track" && track.choices.some((c) => c.on)).toBe(false);
+    expect(cellOf(off(PROFILE))).toMatchObject({
+      current: MIXED_LABEL,
+      mixed: true,
+      tip: "Browser profile: Mixed",
     });
   });
 
-  it("in hand, a held action that is a swatch choice is the same pill: the current one's swatch, Mixed with none marked", () => {
-    const home = { id: "home", label: "Home", kind: "action", glyph: { path: "M0 0" } } as const;
-    const tools = (choices: readonly ActChoice[]) =>
-      handCells(
-        { tools: [{ id: "finish", label: "Finish", kind: "action", choices }, home], active: "" },
-        "mac",
-      ).filter((c) => c.kind === "tool");
-    const [pill, other] = tools(FINISHES);
-    expect(pill).toMatchObject({
-      id: "finish",
-      look: "choice",
-      current: "Cosmic Orange",
-      tip: "Finish: Cosmic Orange",
-      swatches: true,
-      swatch: "#e0692a",
+  it("a choice its kind says is disabled is a disabled track, a disabled button", () => {
+    expect(cellOf({ ...DEVICE, enabled: false })).toMatchObject({ kind: "track", disabled: true });
+    expect(cellOf({ ...PROFILE, enabled: false })).toMatchObject({
+      kind: "choice",
+      disabled: true,
     });
-    expect(pill).not.toHaveProperty("mixed");
-    expect(other).toMatchObject({ id: "home", look: "action", swatch: undefined });
-    expect(other).not.toHaveProperty("swatches");
-    const [mixed] = tools(unmarked);
-    expect(mixed).toMatchObject({
-      current: MIXED_LABEL,
-      tip: "Finish: Mixed",
-      mixed: true,
-      swatches: true,
-      swatch: undefined,
+  });
+
+  it("its menu: the choices as they are read, a rule where the group changes, each marked or not, its hint in the key's place", () => {
+    const groups = choiceGroups("act", DEVICE);
+    expect(groups.map((g) => g.map((r) => [r.label, r.key, r.checked]))).toEqual([
+      [
+        ["Laptop", "1280 × 800", false],
+        ["iPhone 17 Pro", "402 × 874", true],
+      ],
+      [
+        ["Turn to landscape", undefined, false],
+        ["Custom size…", undefined, false],
+      ],
+    ]);
+    expect(groups[0]?.[1]).toMatchObject({
+      face: { by: "glyph", glyph: "phone" },
+      tries: { size: { w: 402, h: 874 } },
     });
+    // a name that brought its own ellipsis keeps one, never two
+    expect(choiceGroups("act", PROFILE)[1]?.[0]?.label).toBe("New browser profile…");
+  });
+});
+
+describe("More: only what the bar does not show (OM-D5)", () => {
+  it("Comment · Bring to front · Send to back · Tape it down, each drawn, the tape's key alone", () => {
+    const [rows, ...more] = menuGroups(facts({ openable: true, menu: [SECONDS] }), "mac");
+    expect(more).toEqual([]);
+    expect(rows).toEqual([
+      { id: "comment", label: "Comment", glyph: "message" },
+      { id: "front", label: "Bring to front", glyph: "front" },
+      { id: "back", label: "Send to back", glyph: "behind" },
+      { id: "tape", label: "Tape it down", glyph: "tape", key: "⇧⌘L" },
+    ]);
+    expect(menuGroups(facts(), "other")[0]?.at(-1)?.key).toBe("Ctrl+Shift+L");
+  });
+
+  it("no Comment where no pad can be laid; no Tape it down while taped, its lift on the bar", () => {
+    expect(rowIds(facts({ commentable: false, locked: true }))).toEqual([["front", "back"]]);
+  });
+
+  it("an act is on the bar or in More, never both", () => {
+    const selections = [
+      facts({ openable: true, downloadable: true }),
+      facts({ count: 2, menu: [SECONDS, DEVICE, PROFILE] }),
+      facts({ locked: true, menu: [DEVICE] }),
+      facts({ words: [clockOff], menu: [SECONDS] }),
+    ];
+    for (const f of selections) {
+      const onBar = new Set(
+        barCells(f, "mac").flatMap((c) => {
+          if (c.kind === "track") return c.choices.map((x) => x.label);
+          return c.kind === "rule" ? [] : [c.label];
+        }),
+      );
+      for (const row of menuGroups(f, "mac").flat())
+        expect(onBar.has(row.label), row.label).toBe(false);
+    }
   });
 });

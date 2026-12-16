@@ -12,8 +12,10 @@ import { getRendererLogger } from "../../../logging";
 // that one renderer: the glyph test's allow-list names it, and nothing else in product code draws an inline svg
 // for a kind (§13: "the bar's ONE path renderer for a kind's own drawing … one component, allow-listed").
 
-/** §13's table: ICE's glyph names → the set's drawing, its turn and its flip — and the words bar's three (IK, 2026-11-25),
- * the names a kind's words acts declare for the marks (Strike, Underline, Clear: `inkActs({ glyphs })`). */
+/** §13's table: ICE's glyph names → the set's drawing, its turn and its flip — the words bar's three (IK, 2026-11-25),
+ * the names a kind's words acts declare for the marks (Strike, Underline, Clear: `inkActs({ glyphs })`) — and the names of the set a
+ * kind may wear for an act that means what the set already draws (2026-12-16): its settings, its sound, a person's profile, a device's
+ * screen, a size typed. */
 export const ICE_GLYPHS: Readonly<
   Record<string, { readonly name: GlyphName; readonly turn?: GlyphTurn; readonly flip?: boolean }>
 > = {
@@ -36,6 +38,19 @@ export const ICE_GLYPHS: Readonly<
   agents: { name: "agents" },
   ellipsis: { name: "ellipsis" },
   check: { name: "check" },
+  // the whiteboard's; its tip and the mini mat's vinyl are only ever drawn by their settings, so a button of either wears its thing
+  wipe: { name: "wipe" },
+  tip: { name: "pen" },
+  vinyl: { name: "canvas" },
+  gear: { name: "gear" },
+  person: { name: "person" },
+  sound: { name: "sound" },
+  muted: { name: "muted" },
+  laptop: { name: "laptop" },
+  desktop: { name: "desktop" },
+  tablet: { name: "tablet" },
+  phone: { name: "phone" },
+  size: { name: "size" },
 };
 
 /** The names already said missing (R2: said once — a kind's declaration error, not a look). */

@@ -2,8 +2,8 @@ import type { EditorCommand } from "@vibecook/ice/desk";
 import type { FieldHost } from "../../../host";
 import type { DeskKeys, MenuRow } from "./bar-model";
 
-// THE WORDS BAR'S MORE (IK, 2026-11-25; DESIGN.md §8 "The words bar" — More; "The bar grown — More, and right-click"; ICE
-// I60's `DeskEditor.command`). Pure: the rows the words bar grows into — Cut · Copy · Paste | Select all, each with the key
+// THE WORDS BAR'S MORE (IK, 2026-11-25; DESIGN.md §8 "The words bar" — More; "More, and a choice's menu"; ICE
+// I60's `DeskEditor.command`). Pure: the rows the words bar's More opens — Cut · Copy · Paste | Select all, each with the key
 // the platform field already answers to — and what the bar says when one of them could do nothing. The rows are the
 // editor's own items, never a kind's acts: they run through the desk's one editor (bar-acts.ts `runWordsCommand`), which
 // keeps the field's focus and its range.
@@ -26,8 +26,8 @@ export const wordsPasteOf = (host: Pick<FieldHost, "clipboard"> | null): WordsPa
 /** The words' More rows' ids: `words:<command>`. */
 export const WORDS_ROW = "words:";
 
-/** What the words' menu acts on, at its far end (the eyebrow): the words selected. */
-export const WORDS_EYEBROW = "WORDS";
+/** The words' menu's accessible name. */
+export const WORDS_MENU = "Words";
 
 const LABELS: Readonly<Record<EditorCommand, string>> = {
   cut: "Cut",
@@ -50,7 +50,7 @@ export const pasteWaits = (keys: DeskKeys): string =>
 export type WordsMenuAt = "words" | "caret";
 
 /**
- * The words' menu, NEAREST FIRST: Cut · Copy · Paste | Select all (§8), each with the platform field's key; at a CARET alone
+ * The words' menu, as it is read: Cut · Copy · Paste | Select all (§8), each with the platform field's key; at a CARET alone
  * Paste | Select all (§8: nothing is selected to cut or copy). Paste waits where the bar has no road to the clipboard
  * (`none`), and says the key that pastes.
  */

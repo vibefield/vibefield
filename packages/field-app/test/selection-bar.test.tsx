@@ -1,16 +1,17 @@
 /**
  * DK-11 — THE SELECTION BAR IN THE CHROME (field/desk/bar/SelectionBar.tsx over SelectionBarView.tsx; DESIGN.md §8 "The
- * selection bar", "The bar grown — More, and right-click"; R5, R7, R8, R9, R26). Over a real field engine (the seeded
+ * selection bar", "More, and a choice's menu", "An act that is a choice"; R5, R7, R8, R9, R26; OM-D4 … OM-D9). Over a real field engine (the seeded
  * first board) and a desk handle that keeps ICE's doors' contract — `selection.anchor()`/`subscribe()`, `pick`,
  * `status`, the canvas in its container — the test moves the anchor as the desk would publish it and holds:
  *   PLACEMENT — an imperative write per publish, never a render per frame (placements ≤ publishes);
  *   MOTION — away for a gesture (out 90, back 200 after, in 180), out over 120 on a deselect still saying what it
  *     said; REDUCED MOTION halves every duration and fades only (R8, M6);
- *   THE GROWN MENU — More grows it (the frame's open surface `selection`), nearest first under its eyebrow; it closes
- *     on Esc (taken before the desk's keymap), a press elsewhere, a gesture and a change of selection (R5);
+ *   THE SMALL MENU — More opens it (the frame's open surface `selection`), read from the top, holding only what the bar does
+ *     not show; it closes on Esc (taken before the desk's keymap), a press elsewhere, a gesture and a change of selection (R5);
+ *   A CHOICE — a track's settings one press each, each tried on the object while it is pointed at; a button for names;
  *   THE KEYS — a toolbar named "Selection" with one tab stop, ← → between its cells, Esc back to the desk (R9);
- *   RIGHT-CLICK — the object under the pointer selected FIRST by the desk's pick, then the same menu grown (R26);
- *   THE ACTS — through the engine's ops; COPY — its four doors, ⌘C among them, deal ONE card (HN-D3);
+ *   RIGHT-CLICK — the object under the pointer selected FIRST by the desk's pick, then the same menu opened (R26);
+ *   THE ACTS — through the engine's ops; COPY — its three doors, ⌘C among them, deal ONE card (HN-D3);
  *   OVER AN OBJECT AT WORK (item 550) — the foot clear of the marks, out with the draw-on and back with the retract.
  */
 import { readFileSync } from "node:fs";
@@ -93,6 +94,7 @@ let selection: FakeSelection;
 let unpublish: () => void;
 let deskElement: HTMLDivElement;
 let pick: ReturnType<typeof vi.fn>;
+let tried: ReturnType<typeof vi.fn>;
 let surfaceNow: FrameSurface | null;
 let note: Entity;
 let pad: Entity;
@@ -122,21 +124,36 @@ const bar = (): HTMLElement => {
 const cellActs = (): string[] =>
   [
     ...bar().querySelectorAll<HTMLElement>(
-      ".vf-bar-row [data-act], .vf-bar-row .vf-bar-rule, .vf-bar-words",
+      ".vf-bar-row [data-act], .vf-bar-row [data-track], .vf-bar-row .vf-bar-rule, .vf-bar-words",
     ),
-  ].map(
-    (el) =>
-      el.dataset.act ?? (el.classList.contains("vf-bar-rule") ? "|" : `words:${el.textContent}`),
-  );
+  ].map((el) => {
+    if (el.dataset.track !== undefined) return `track:${el.dataset.track}`;
+    return (
+      el.dataset.act ?? (el.classList.contains("vf-bar-rule") ? "|" : `words:${el.textContent}`)
+    );
+  });
 const cell = (act: string): HTMLElement => {
   const el = bar().querySelector<HTMLElement>(`.vf-bar-row [data-act="${act}"]`);
   if (el === null) throw new Error(`no ${act} cell`);
   return el;
 };
 const rows = (): string[] =>
-  [...bar().querySelectorAll<HTMLElement>(".vf-bar-list [data-row]")].map(
+  [...bar().querySelectorAll<HTMLElement>(".vf-bar-menu [data-row]")].map(
     (el) => el.dataset.row ?? "",
   );
+const menuName = (): string | null | undefined =>
+  bar().querySelector(".vf-bar-menu")?.getAttribute("aria-label");
+/** A setting standing on the bar: its track's, by whose it is and its id ("act:device"). */
+const setting = (track: string, id: string): HTMLElement => {
+  const group = [...bar().querySelectorAll<HTMLElement>("[data-track]")].find(
+    (el) => el.dataset.track === track,
+  );
+  const el = [...(group?.querySelectorAll<HTMLElement>("[data-choice]") ?? [])].find(
+    (c) => c.dataset.choice === id,
+  );
+  if (el === undefined) throw new Error(`no ${id} on ${track}`);
+  return el;
+};
 const key = (k: string, target: EventTarget = document.activeElement ?? document.body): void => {
   act(() => {
     target.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
@@ -159,6 +176,7 @@ beforeEach(async () => {
   deskElement.append(canvas);
   document.body.append(deskElement);
   pick = vi.fn(() => null);
+  tried = vi.fn();
   words = (type) =>
     type === "desk.note"
       ? { type, title: "Note", state: null, label: "Note" }
@@ -170,6 +188,7 @@ beforeEach(async () => {
     handle: {
       selection,
       pick,
+      tryOn: tried,
       canvas,
       status: () => ({ state: "ready" }),
       // HN-D3: the capture door and the frame counters Copy's still reads (no still here: undefined)
@@ -207,16 +226,15 @@ describe("the selection bar over the desk's anchor (DK-11)", () => {
   it("stands over the selection, in the canon's order, as a toolbar named Selection with ONE tab stop", () => {
     mount();
     expect(bar().dataset.shown).toBe("true");
-    expect(cellActs()).toEqual(["copy", "|", "duplicate", "tape", "more", "|", "delete"]);
+    expect(cellActs()).toEqual(["copy", "|", "duplicate", "more", "|", "delete"]);
     expect(cell("copy").textContent).toBe("Make a card");
-    expect(cell("tape").getAttribute("title")).toBe("Tape it down  ⇧⌘L");
     expect(cell("duplicate").getAttribute("title")).toBe("Duplicate  ⌘D");
     expect(cell("delete").getAttribute("title")).toBe("Delete  ⌫");
     const toolbar = bar().querySelector('[role="toolbar"]');
     expect(toolbar?.getAttribute("aria-label")).toBe("Selection");
     expect([...bar().querySelectorAll('.vf-bar-row [tabindex="0"]')]).toHaveLength(1);
-    // never aria-pressed: the tape act's NAME changes (R10)
-    expect(cell("tape").hasAttribute("aria-pressed")).toBe(false);
+    // an act done once is never a switch
+    expect(cell("duplicate").hasAttribute("aria-pressed")).toBe(false);
   });
 
   it("is PLACED imperatively on each publish — never a render per frame (placements ≤ publishes)", () => {
@@ -239,16 +257,21 @@ describe("the selection bar over the desk's anchor (DK-11)", () => {
     expect(after.placements).toBeLessThanOrEqual(after.publishes);
   });
 
-  it('says Make a card for two as for one, and "Lift the tape" with no Duplicate for a taped selection', () => {
+  it('says Make a card for two as for one, Clean up first; taped, "Lift the tape" stands where Duplicate stood', () => {
     mount();
     act(() => {
       ce.ops.setSelection([note, pad]);
       selection.publish({ count: 2 });
     });
     expect(cell("copy").textContent).toBe("Make a card");
-    act(() => selection.publish({ count: 1, locked: true }));
+    expect(cellActs()).toEqual(["copy", "|", "cleanup", "|", "duplicate", "more", "|", "delete"]);
+    act(() => {
+      ce.ops.setSelection([note]);
+      selection.publish({ count: 1, locked: true });
+    });
     expect(cellActs()).toEqual(["copy", "|", "tape", "more", "|", "delete"]);
     expect(cell("tape").getAttribute("aria-label")).toBe("Lift the tape");
+    expect(cell("tape").getAttribute("title")).toBe("Lift the tape  ⇧⌘L");
     expect(cell("tape").querySelector("[data-glyph]")?.getAttribute("data-glyph")).toBe("lift");
   });
 
@@ -259,8 +282,8 @@ describe("the selection bar over the desk's anchor (DK-11)", () => {
       "copy",
       "|",
       "words:Note · plugin off",
+      "|",
       "duplicate",
-      "tape",
       "more",
       "|",
       "delete",
@@ -293,7 +316,7 @@ describe("the selection bar over the desk's anchor (DK-11)", () => {
       selection.publish({ count: 2 });
     });
     const said = cellActs();
-    expect(said).toEqual(["copy", "|", "duplicate", "tape", "more", "|", "delete"]);
+    expect(said).toEqual(["copy", "|", "cleanup", "|", "duplicate", "more", "|", "delete"]);
     act(() => {
       ce.ops.clearSelection();
       selection.publish({ count: 0, box: null, locked: true });
@@ -326,8 +349,8 @@ describe("the selection bar over the desk's anchor (DK-11)", () => {
     try {
       mount();
       expect(bar().dataset.motion).toBe("fade");
-      expect(bar().style.getPropertyValue("--vf-bar-grow-ms")).toBe("300ms");
-      expect(bar().style.getPropertyValue("--vf-bar-row-ms")).toBe("120ms");
+      expect(bar().style.getPropertyValue("--vf-bar-menu-ms")).toBe("110ms");
+      expect(bar().style.getPropertyValue("--vf-bar-out-ms")).toBe("60ms");
       act(() => selection.publish({ gesturing: true }));
       expect(bar().style.transition).toBe("opacity 45ms ease-out, visibility 0s linear 45ms");
       act(() => selection.publish({ gesturing: false }));
@@ -342,20 +365,42 @@ describe("the selection bar over the desk's anchor (DK-11)", () => {
   });
 });
 
-describe("the bar grown — More, and right-click (DK-11)", () => {
-  it("More grows it into its menu — the frame's open surface — nearest first, under its eyebrow; More shown on", () => {
+describe("the small menu — More, and right-click (DK-11; OM-D5)", () => {
+  it("More opens its menu — the frame's open surface — holding only what the bar does not show; More lit, the bar no wider", () => {
     mount();
+    const width = bar().style.width;
     act(() => cell("more").click());
     expect(surfaceNow).toBe("selection");
     expect(bar().hasAttribute("data-open")).toBe(true);
+    expect(bar().style.width).toBe(width);
     expect(cell("more").getAttribute("aria-expanded")).toBe("true");
-    expect(rows()).toEqual(["comment", "copy", "duplicate", "front", "back", "tape", "delete"]);
-    expect(bar().querySelector(".vf-bar-eye")?.textContent).toBe("NOTE");
-    // the nearest takeable row is hot; keys at the rows' ends
-    expect(bar().querySelector("[data-hot]")?.getAttribute("data-row")).toBe("comment");
+    expect(rows()).toEqual(["comment", "front", "back", "tape"]);
+    for (const row of rows()) expect(cellActs()).not.toContain(row);
+    expect(menuName()).toBe("Note");
+    // opened by the pointer, no row is marked; the tape's key at its row's end, alone
+    expect(bar().querySelector("[data-hot]")).toBeNull();
     expect(
-      [...bar().querySelectorAll(".vf-bar-list .vf-bar-key")].map((el) => el.textContent),
-    ).toEqual(["⌘C", "⌘D", "⇧⌘L", "⌫"]);
+      [...bar().querySelectorAll(".vf-bar-menu .vf-bar-key")].map((el) => el.textContent),
+    ).toEqual(["⇧⌘L"]);
+    // each row wears its drawing
+    expect(bar().querySelectorAll(".vf-bar-menu .vf-bar-item-face svg")).toHaveLength(4);
+  });
+
+  it("offers no Comment over comment pads alone: each is one already", () => {
+    mount();
+    act(() => {
+      ce.ops.setSelection([pad]);
+      selection.publish({ box: { ...BOX } });
+    });
+    act(() => cell("more").click());
+    expect(rows()).toEqual(["front", "back", "tape"]);
+    act(() => cell("more").click());
+    act(() => {
+      ce.ops.setSelection([note, pad]);
+      selection.publish({ count: 2 });
+    });
+    act(() => cell("more").click());
+    expect(rows()[0]).toBe("comment");
   });
 
   it("closes on Esc — taken BEFORE the desk's keymap (R5)", () => {
@@ -390,20 +435,22 @@ describe("the bar grown — More, and right-click (DK-11)", () => {
     mount();
     const front = vi.spyOn(ce.ops, "reorder");
     act(() => cell("more").click());
-    // grown up (the default room) the list reads bottom-up: ↑ walks away from the bar — comment, then Copy
-    // (HN-D3: a row like any other), then Duplicate, then Bring to front
+    // read from the top, whichever way it opened: ↓ goes to the first, then the next; ↑ from the first to the last
+    const hot = () => bar().querySelector("[data-hot]")?.getAttribute("data-row");
+    key("ArrowDown", document.body);
+    expect(hot()).toBe("comment");
     key("ArrowUp", document.body);
-    expect(bar().querySelector("[data-hot]")?.getAttribute("data-row")).toBe("copy");
-    key("ArrowUp", document.body);
-    key("ArrowUp", document.body);
-    expect(bar().querySelector("[data-hot]")?.getAttribute("data-row")).toBe("front");
+    expect(hot()).toBe("tape");
+    key("ArrowDown", document.body);
+    key("ArrowDown", document.body);
+    expect(hot()).toBe("front");
     key("Enter", document.body);
     expect(front).toHaveBeenCalledWith([note], "top");
     expect(surfaceNow).toBeNull();
     expect(keymapHeard).toEqual([]);
   });
 
-  it("RIGHT-CLICK selects the object under the pointer FIRST by the desk's pick, then grows the same menu (R26)", () => {
+  it("RIGHT-CLICK selects the object under the pointer FIRST by the desk's pick, then opens the same menu (R26)", () => {
     mount();
     pick.mockImplementation(() => ({
       entity: pad,
@@ -428,10 +475,10 @@ describe("the bar grown — More, and right-click (DK-11)", () => {
     expect(surfaceNow).toBeNull(); // not before the desk has drawn the new selection
     act(() => selection.publish({ box: { x0: 700, y0: 300, x1: 900, y1: 500 } }));
     expect(surfaceNow).toBe("selection");
-    expect(bar().querySelector(".vf-bar-eye")?.textContent).toBe("COMMENT PAD");
+    expect(menuName()).toBe("Comment pad");
   });
 
-  it("a right-click on the bare mat grows nothing and keeps the selection; on a selected object it grows at once", () => {
+  it("a right-click on the bare mat opens nothing and keeps the selection; on a selected object it opens at once", () => {
     mount();
     const menu = () =>
       new MouseEvent("contextmenu", {
@@ -483,25 +530,28 @@ describe("the bar's keys and acts (R9; the engine's ops)", () => {
     key("ArrowRight");
     expect(document.activeElement).toBe(cell("duplicate"));
     key("ArrowRight");
-    key("ArrowRight");
     expect(document.activeElement).toBe(cell("more"));
+    key("ArrowRight");
+    expect(document.activeElement).toBe(cell("delete"));
     key("ArrowLeft");
-    expect(document.activeElement).toBe(cell("tape"));
+    expect(document.activeElement).toBe(cell("more"));
     key("Escape");
-    expect(document.activeElement).not.toBe(cell("tape"));
+    expect(document.activeElement).not.toBe(cell("more"));
     expect(keymapHeard).toEqual([]);
   });
 
-  it("runs each act through the engine's ops — Duplicate, Tape it down, Delete; Enter on a cell, never the desk's ⏎", () => {
+  it("runs each act through the engine's ops — Duplicate, More's Tape it down, Delete; Enter on a cell, never the desk's ⏎", () => {
     mount();
     const duplicate = vi.spyOn(ce.ops, "duplicateSelection");
     const locked = vi.spyOn(ce.ops, "setLocked");
     const remove = vi.spyOn(ce.ops, "deleteSelection");
-    act(() => cell("duplicate").click());
-    expect(duplicate).toHaveBeenCalledTimes(1);
-    act(() => cell("tape").focus());
+    act(() => cell("duplicate").focus());
     key("Enter");
+    expect(duplicate).toHaveBeenCalledTimes(1);
+    act(() => cell("more").click());
+    act(() => bar().querySelector<HTMLElement>('.vf-bar-menu [data-row="tape"]')?.click());
     expect(locked).toHaveBeenCalledWith([expect.anything()], true);
+    expect(surfaceNow).toBeNull();
     expect(keymapHeard).toEqual([]);
     act(() => cell("delete").click());
     expect(remove).toHaveBeenCalledTimes(1);
@@ -520,7 +570,7 @@ describe("the bar's keys and acts (R9; the engine's ops)", () => {
     expect(chrome.indexOf("<StatusLine")).toBeGreaterThan(theBar);
   });
 
-  it("↓ on More grows the menu from the keyboard, the nearest row taking the focus", () => {
+  it("↓ on More opens the menu from the keyboard, its first row taking the focus", () => {
     mount();
     act(() => cell("more").focus());
     key("ArrowDown");
@@ -534,7 +584,7 @@ describe("the bar's keys and acts (R9; the engine's ops)", () => {
 // curve, its contents swapping by a 120 ms cross-fade over the travel's last 120 ms, and becomes the tools in hand: Copy
 // · rule · the kind's tools (dots, cells, faint) · the readout · rule · Done — each tool used through
 // `ops.useHeldTool`, Done through `ops.putDown`; hidden while the object flies home, back over it 200 ms after it lands.
-describe("a kind's act now, and a choice (track OM; ICE I61, I62)", () => {
+describe("a kind's act now, and a choice (track OM; ICE I61, I62, I67; OM-D6, OM-D7)", () => {
   const FIELDS = [
     { id: "width", label: "Width", kind: "number", value: 1280, min: 320, max: 8192, step: 1 },
     { id: "height", label: "Height", kind: "number", value: 800, min: 240, max: 8192, step: 1 },
@@ -552,6 +602,7 @@ describe("a kind's act now, and a choice (track OM; ICE I61, I62)", () => {
     { id: "phone", label: "iPhone 17 Pro", hint: "402 × 874", group: "devices" },
     { id: "custom", label: "Custom", hint: "your size and agent", group: "custom", fields: FIELDS },
   ] as const;
+  // names alone, so its act is a button that opens them all (OM-D6)
   const DEVICE = {
     id: "device",
     label: "Device",
@@ -559,13 +610,47 @@ describe("a kind's act now, and a choice (track OM; ICE I61, I62)", () => {
     choices: CHOICES,
   };
   const SOUND = { id: "sound", label: "Mute", glyph: { path: "M3 9 H7 L12 5 V19 L7 15 H3 Z" } };
+  // each drawn, and few: a track on the bar, its last group in More
+  const SIZES = {
+    id: "size",
+    label: "Size",
+    choices: [
+      {
+        id: "laptop",
+        label: "Laptop",
+        glyph: "laptop",
+        group: "a",
+        current: true,
+        tries: { size: { w: 1280, h: 800 } },
+      },
+      {
+        id: "phone",
+        label: "Phone",
+        glyph: "phone",
+        group: "a",
+        tries: { size: { w: 402, h: 874 } },
+      },
+      { id: "turn", label: "Turn to landscape", glyph: "size", group: "b" },
+    ],
+  };
+  const PAPERS = {
+    id: "paper",
+    label: "Paper",
+    choices: ["cream", "white", "grid"].map((id) => ({
+      id,
+      label: id,
+      swatch: "#ffffff",
+      tries: { props: { paper: id } },
+      ...(id === "cream" ? { current: true } : {}),
+    })),
+  };
   const listRows = (): { row: string; checked: string | null }[] =>
-    [...bar().querySelectorAll<HTMLElement>(".vf-bar-list [data-row]")].map((el) => ({
+    [...bar().querySelectorAll<HTMLElement>(".vf-bar-menu [data-row]")].map((el) => ({
       row: el.dataset.row ?? "",
       checked: el.getAttribute("aria-checked"),
     }));
   const listRow = (id: string): HTMLElement => {
-    const el = [...bar().querySelectorAll<HTMLElement>(".vf-bar-list [data-row]")].find(
+    const el = [...bar().querySelectorAll<HTMLElement>(".vf-bar-menu [data-row]")].find(
       (r) => r.dataset.row === id,
     );
     if (el === undefined) throw new Error(`no ${id} row`);
@@ -588,26 +673,139 @@ describe("a kind's act now, and a choice (track OM; ICE I61, I62)", () => {
     act(() => selection.publish({ menu }));
   };
 
-  it("the pill says its current choice, Device: Laptop; pressed, the bar grows into its list — checked, under its eyebrow — and a press again folds it", () => {
+  it("names alone are a button saying the one it is on, Device: Laptop; pressed, its menu lists them all, marked; a press again folds it", () => {
     withActs([DEVICE, SOUND]);
-    const pill = cell("act:device");
-    expect(pill.dataset.choice).toBe("");
-    expect(pill.textContent).toBe("Laptop");
-    expect(pill.getAttribute("aria-label")).toBe("Device: Laptop");
-    expect(pill.getAttribute("aria-haspopup")).toBe("menu");
-    act(() => pill.click());
+    const button = cell("act:device");
+    expect(button.textContent).toBe("Laptop");
+    expect(button.getAttribute("aria-label")).toBe("Device: Laptop");
+    expect(button.getAttribute("aria-haspopup")).toBe("menu");
+    act(() => button.click());
     expect(surfaceNow).toBe("selection");
-    expect(pill.getAttribute("aria-expanded")).toBe("true");
+    expect(button.getAttribute("aria-expanded")).toBe("true");
     expect(listRows()).toEqual([
-      { row: "choice:laptop", checked: "true" },
-      { row: "choice:phone", checked: "false" },
-      { row: "choice:custom", checked: "false" },
+      { row: "choice:device:laptop", checked: "true" },
+      { row: "choice:device:phone", checked: "false" },
+      { row: "choice:device:custom", checked: "false" },
     ]);
-    expect(listRow("choice:custom").textContent).toBe("Custom…your size and agent");
-    expect(bar().querySelector(".vf-bar-eye")?.textContent).toBe("DEVICE");
-    expect(bar().querySelector(".vf-bar-list")?.getAttribute("data-choices")).toBe("device");
-    act(() => pill.click());
+    expect(listRow("choice:device:custom").textContent).toBe("Custom…your size and agent");
+    expect(listRow("choice:device:laptop").querySelector(".vf-bar-check svg")).not.toBeNull();
+    expect(listRow("choice:device:phone").querySelector(".vf-bar-check svg")).toBeNull();
+    expect(menuName()).toBe("Device");
+    act(() => button.click());
     expect(surfaceNow).toBeNull();
+  });
+
+  it("settings that can be drawn stand on the bar: a radio group named by its act, one press each, nothing opened (OM-D6)", () => {
+    withActs([SIZES]);
+    const run = vi.spyOn(ce.ops, "runMenuAction");
+    expect(cellActs()).toEqual([
+      "copy",
+      "|",
+      "track:act:size",
+      "|",
+      "duplicate",
+      "more",
+      "|",
+      "delete",
+    ]);
+    const group = bar().querySelector<HTMLElement>("[data-track]");
+    expect(group?.getAttribute("role")).toBe("radiogroup");
+    expect(group?.getAttribute("aria-label")).toBe("Size");
+    expect(setting("act:size", "laptop").getAttribute("aria-checked")).toBe("true");
+    expect(setting("act:size", "phone").getAttribute("aria-checked")).toBe("false");
+    expect(setting("act:size", "phone").getAttribute("aria-label")).toBe("Phone");
+    act(() => setting("act:size", "phone").click());
+    expect(run).toHaveBeenLastCalledWith("size", { id: "phone" });
+    expect(surfaceNow).toBeNull();
+    // what the track leaves out leads More, and is taken with the act
+    act(() => cell("more").click());
+    expect(rows()).toEqual(["choice:size:turn", "comment", "front", "back", "tape"]);
+    act(() => listRow("choice:size:turn").click());
+    expect(run).toHaveBeenLastCalledWith("size", { id: "turn" });
+    expect(surfaceNow).toBeNull();
+  });
+
+  it("the keys walk a track's settings as stops, and Enter takes one", () => {
+    withActs([SIZES]);
+    const run = vi.spyOn(ce.ops, "runMenuAction");
+    act(() => cell("copy").focus());
+    key("ArrowRight");
+    expect(document.activeElement).toBe(setting("act:size", "laptop"));
+    key("ArrowRight");
+    expect(document.activeElement).toBe(setting("act:size", "phone"));
+    key("Enter");
+    expect(run).toHaveBeenLastCalledWith("size", { id: "phone" });
+    expect(keymapHeard).toEqual([]);
+  });
+
+  describe("pointed at, a setting is tried on the object (OM-D6; ICE I68)", () => {
+    const point = (el: HTMLElement, over: boolean): void =>
+      act(() => {
+        el.dispatchEvent(
+          new PointerEvent(over ? "pointerover" : "pointerout", {
+            bubbles: true,
+            pointerType: "mouse",
+            relatedTarget: document.body,
+          }),
+        );
+      });
+    const outline = (): HTMLElement =>
+      host.querySelector<HTMLElement>("[data-size-outline]") as HTMLElement;
+
+    it("after a beat, then at once for the next; left, the object is itself again; nothing is written", () => {
+      vi.useFakeTimers();
+      withActs([PAPERS]);
+      const run = vi.spyOn(ce.ops, "runMenuAction");
+      tried.mockClear();
+      point(setting("act:paper", "white"), true);
+      act(() => vi.advanceTimersByTime(119));
+      expect(tried).not.toHaveBeenCalled();
+      act(() => vi.advanceTimersByTime(1));
+      expect(tried).toHaveBeenLastCalledWith([note], { paper: "white" });
+      point(setting("act:paper", "white"), false);
+      expect(tried).toHaveBeenLastCalledWith([], null);
+      expect(run).not.toHaveBeenCalled();
+      // the one it is on tries nothing
+      tried.mockClear();
+      point(setting("act:paper", "cream"), true);
+      act(() => vi.advanceTimersByTime(500));
+      expect(tried.mock.calls.filter(([, props]) => props !== null)).toEqual([]);
+    });
+
+    it("taken, or the selection changed under the pointer, nothing stays tried on", () => {
+      vi.useFakeTimers();
+      withActs([PAPERS]);
+      const tryGrid = (): void => {
+        point(setting("act:paper", "grid"), true);
+        act(() => vi.advanceTimersByTime(120));
+        expect(tried).toHaveBeenLastCalledWith([note], { paper: "grid" });
+      };
+      tryGrid();
+      act(() => setting("act:paper", "grid").click());
+      expect(tried).toHaveBeenLastCalledWith([], null);
+      tryGrid();
+      act(() => {
+        ce.ops.setSelection([pad]);
+        selection.publish({ box: { ...BOX }, menu: undefined });
+      });
+      expect(tried).toHaveBeenLastCalledWith([], null);
+    });
+
+    it("one that would cut the object to another size is outlined about its middle, following it", () => {
+      vi.useFakeTimers();
+      withActs([SIZES]);
+      expect(outline().hidden).toBe(true);
+      point(setting("act:size", "phone"), true);
+      act(() => vi.advanceTimersByTime(120));
+      expect(outline().hidden).toBe(false);
+      // 402 × 874 about (500, 375), the desk at its own scale
+      const zoom = Number.parseFloat(outline().style.width) / 402;
+      expect(Number.parseFloat(outline().style.height)).toBeCloseTo(874 * zoom, 0);
+      const x = (500 - (402 * zoom) / 2).toFixed(1);
+      expect(outline().style.transform).toContain(`translate(${x}px`);
+      point(setting("act:size", "phone"), false);
+      expect(outline().hidden).toBe(true);
+    });
   });
 
   // WO-4 (2026-11-27; DESIGN.md §8 "An object that lives on another desktop"): the bar reads where a selected object
@@ -626,10 +824,9 @@ describe("a kind's act now, and a choice (track OM; ICE I61, I62)", () => {
     } as unknown as DeskHomes);
     try {
       withActs([DEVICE, SOUND]);
-      expect(cellActs()).toEqual(["copy", "|", "duplicate", "tape", "more", "|", "delete"]);
+      expect(cellActs()).toEqual(["copy", "|", "duplicate", "more", "|", "delete"]);
       act(() => cell("more").click());
-      expect(rows()).not.toContain("act:device");
-      expect(rows()).not.toContain("open");
+      expect(rows()).toEqual(["comment", "front", "back", "tape"]);
       act(() => cell("more").click());
       lives = "here";
       act(() => {
@@ -662,10 +859,9 @@ describe("a kind's act now, and a choice (track OM; ICE I61, I62)", () => {
       });
     try {
       withActs([DEVICE, SOUND]);
-      expect(cellActs()).toEqual(["copy", "|", "duplicate", "tape", "more", "|", "delete"]);
+      expect(cellActs()).toEqual(["copy", "|", "duplicate", "more", "|", "delete"]);
       act(() => cell("more").click());
-      expect(rows()).not.toContain("act:device");
-      expect(rows()).not.toContain("open");
+      expect(rows()).toEqual(["comment", "front", "back", "tape"]);
       act(() => cell("more").click());
       lives = "unreadable";
       tell();
@@ -745,7 +941,7 @@ describe("a kind's act now, and a choice (track OM; ICE I61, I62)", () => {
     withActs([DEVICE]);
     const run = vi.spyOn(ce.ops, "runMenuAction");
     act(() => cell("act:device").click());
-    act(() => listRow("choice:phone").click());
+    act(() => listRow("choice:device:phone").click());
     expect(run).toHaveBeenLastCalledWith("device", { id: "phone" });
     expect(surfaceNow).toBeNull();
   });
@@ -761,19 +957,19 @@ describe("a kind's act now, and a choice (track OM; ICE I61, I62)", () => {
     // nothing pressed yet: no press is held
     expect(takePress(ce, key)).toBe(false);
     act(() => cell("act:device").click());
-    act(() => listRow("choice:phone").click());
+    act(() => listRow("choice:device:phone").click());
     expect(heldAtRun).toBe(true);
     // taken by that ask: none is left
     expect(takePress(ce, key)).toBe(false);
   });
 
-  it("Custom… opens its fields under its row; a value that does not fit says why and Use waits; Return takes the values", () => {
+  it("Custom… opens its fields under its row, its button in its kind's word or Use; a value that does not fit says why and Use waits; Return takes the values", () => {
     withActs([DEVICE]);
     const run = vi.spyOn(ce.ops, "runMenuAction");
     act(() => cell("act:device").click());
-    act(() => listRow("choice:custom").click());
+    act(() => listRow("choice:device:custom").click());
     expect(run).not.toHaveBeenCalled();
-    expect(listRow("choice:custom").getAttribute("aria-expanded")).toBe("true");
+    expect(listRow("choice:device:custom").getAttribute("aria-expanded")).toBe("true");
     expect([field("width").value, field("height").value, field("agent").value]).toEqual([
       "1280",
       "800",
@@ -806,7 +1002,7 @@ describe("a kind's act now, and a choice (track OM; ICE I61, I62)", () => {
   it("Esc in a changed field puts its value back; Esc again folds the list (R5)", () => {
     withActs([DEVICE]);
     act(() => cell("act:device").click());
-    act(() => listRow("choice:custom").click());
+    act(() => listRow("choice:device:custom").click());
     type(field("width"), "1024");
     key("Escape", field("width"));
     expect(field("width").value).toBe("1280");
@@ -816,17 +1012,16 @@ describe("a kind's act now, and a choice (track OM; ICE I61, I62)", () => {
     expect(keymapHeard).not.toContain("Escape");
   });
 
-  it("More over a choice's list shows ITS menu in the list's place; More's Device row shows the list in its place, the bar staying grown", () => {
+  it("More over a choice's menu shows ITS menu in its place, and the choice's button its own in More's", () => {
     withActs([DEVICE]);
     act(() => cell("act:device").click());
     act(() => cell("more").click());
     expect(surfaceNow).toBe("selection");
-    expect(rows()[0]).toBe("act:device");
-    expect(bar().querySelector(".vf-bar-eye")?.textContent).toBe("NOTE");
-    expect(listRow("act:device").querySelector(".vf-bar-key")?.textContent).toBe("Laptop");
-    act(() => listRow("act:device").click());
+    expect(rows()).toEqual(["comment", "front", "back", "tape"]);
+    expect(menuName()).toBe("Note");
+    act(() => cell("act:device").click());
     expect(surfaceNow).toBe("selection");
-    expect(rows()).toEqual(["choice:laptop", "choice:phone", "choice:custom"]);
+    expect(rows()).toEqual(["choice:device:laptop", "choice:device:phone", "choice:device:custom"]);
   });
 
   it("a change of selection closes the list AT ONCE: never drawn open over the next object, nor its fold carried there (track OM, 2026-11-26)", () => {
@@ -876,21 +1071,18 @@ describe("a kind's act now, and a choice (track OM; ICE I61, I62)", () => {
     expect(bar().hasAttribute("data-cut")).toBe(false);
     selectNext();
     expect(bar().hasAttribute("data-cut")).toBe(true);
-    expect(bar().style.getPropertyValue("--vf-bar-grow-t")).toBe("0px");
   });
 
-  it("a fold fades the list that stood open: a choice's rows and eyebrow stay in it as it folds, More's come only when More grows (track OM, 2026-11-26)", () => {
+  it("a fold fades the menu that stood open: a choice's rows stay in it as it folds, More's come only when More opens (track OM, 2026-11-26)", () => {
     withActs([DEVICE, SOUND]);
-    const device = ["choice:laptop", "choice:phone", "choice:custom"];
-    const eyebrow = (): string | null | undefined =>
-      bar().querySelector(".vf-bar-eye")?.textContent;
+    const device = ["choice:device:laptop", "choice:device:phone", "choice:device:custom"];
     // Esc: the bar stays, and its list folds (M4) — the rows going first are the ones that stood
     act(() => cell("act:device").click());
     key("Escape");
     expect(surfaceNow).toBeNull();
     expect(bar().hasAttribute("data-open")).toBe(false);
     expect(rows()).toEqual(device);
-    expect(eyebrow()).toBe("DEVICE");
+    expect(menuName()).toBe("Device");
     // a press elsewhere (the pane's list open, a press on the clock) folds the same list, never More's born unseen there
     act(() => cell("act:device").click());
     act(() => {
@@ -898,11 +1090,11 @@ describe("a kind's act now, and a choice (track OM; ICE I61, I62)", () => {
     });
     expect(surfaceNow).toBeNull();
     expect(rows()).toEqual(device);
-    expect(eyebrow()).toBe("DEVICE");
-    // More grows its own menu, not the list it folded
+    expect(menuName()).toBe("Device");
+    // More opens its own menu, not the one it folded
     act(() => cell("more").click());
-    expect(rows()[0]).toBe("act:device");
-    expect(eyebrow()).toBe("NOTE");
+    expect(rows()[0]).toBe("comment");
+    expect(menuName()).toBe("Note");
   });
 
   it("the pill's words and chevron fade with its inverted fill as its list folds, never dark on it: the cell's colour motion (selection-bar.css; track OM, 2026-11-26)", () => {
@@ -987,7 +1179,7 @@ describe("a kind's act now, and a choice (track OM; ICE I61, I62)", () => {
     expect(bar().hasAttribute("data-cut")).toBe(false);
   });
 
-  it("an act its kind says is disabled is faint and inert; one whose word changed says it (Mute → Unmute); a swatch is a dot", () => {
+  it("an act its kind says is disabled is faint and inert; a SWITCH is lit while on under its one name (OM-D7); a swatch is its paint", () => {
     withActs([
       { ...SOUND, enabled: false },
       { id: "finish", label: "Finish", swatch: "#2b3c5c" },
@@ -996,18 +1188,19 @@ describe("a kind's act now, and a choice (track OM; ICE I61, I62)", () => {
     expect(cell("act:sound").getAttribute("aria-disabled")).toBe("true");
     act(() => cell("act:sound").click());
     expect(run).not.toHaveBeenCalled();
-    expect(cell("act:finish").querySelector(".vf-bar-dot-ink")).not.toBeNull();
-    expect(cell("act:finish").style.getPropertyValue("--vf-bar-swatch")).toBe("#2b3c5c");
-    act(() =>
-      selection.publish({ menu: [{ ...SOUND, label: "Unmute", glyph: { path: "M1 1" } }] }),
-    );
-    expect(cell("act:sound").getAttribute("aria-label")).toBe("Unmute");
-    expect(cell("act:sound").hasAttribute("aria-pressed")).toBe(false);
+    const paint = cell("act:finish").querySelector<HTMLElement>(".vf-bar-paint");
+    expect(paint?.style.getPropertyValue("--vf-bar-swatch")).toBe("#2b3c5c");
+    for (const pressed of [false, true]) {
+      act(() => selection.publish({ menu: [{ ...SOUND, pressed }] }));
+      expect(cell("act:sound").getAttribute("aria-label")).toBe("Mute");
+      expect(cell("act:sound").getAttribute("aria-pressed")).toBe(`${pressed}`);
+      expect(cell("act:sound").hasAttribute("data-on")).toBe(pressed);
+    }
     act(() => cell("act:sound").click());
-    expect(run).toHaveBeenLastCalledWith("act:sound".slice(4));
+    expect(run).toHaveBeenLastCalledWith("sound");
   });
 
-  it("IN HAND: the tool that is a choice is the same pill; its list grows under the head and a choice is used through ops.useHeldTool", () => {
+  it("IN HAND: a tool that is a choice is the same button; its menu opens under the bar and a choice is used through ops.useHeldTool", () => {
     vi.useFakeTimers();
     mount();
     const use = vi.spyOn(ce.ops, "useHeldTool");
@@ -1029,9 +1222,9 @@ describe("a kind's act now, and a choice (track OM; ICE I61, I62)", () => {
       }),
     );
     act(() => vi.advanceTimersByTime(560 + 100));
-    const pill = [
-      ...bar().querySelectorAll<HTMLElement>('[data-face-row="hand"] [data-tool]'),
-    ].find((t) => t.dataset.tool === "device") as HTMLElement;
+    const pill = bar().querySelector<HTMLElement>(
+      '[data-face-row="hand"] [data-act="tool:device"]',
+    ) as HTMLElement;
     expect(pill.textContent).toBe("Laptop");
     expect(pill.getAttribute("aria-label")).toBe("Device: Laptop");
     act(() => pill.click());
@@ -1039,79 +1232,69 @@ describe("a kind's act now, and a choice (track OM; ICE I61, I62)", () => {
     expect(surfaceNow).toBe("selection");
     expect(bar().hasAttribute("data-open")).toBe(true);
     expect(pill.getAttribute("aria-expanded")).toBe("true");
-    expect(rows()).toEqual(["choice:laptop", "choice:phone", "choice:custom"]);
-    act(() => listRow("choice:phone").click());
+    expect(rows()).toEqual(["choice:device:laptop", "choice:device:phone", "choice:device:custom"]);
+    act(() => listRow("choice:device:phone").click());
     expect(use).toHaveBeenLastCalledWith("device", { id: "phone" });
     expect(surfaceNow).toBeNull();
   });
 
-  // OM-2 (DESIGN.md §8 "An act that is a choice", its swatch pill; §9 "The simulator's acts"): a choice whose every choice
-  // carries a swatch — the simulator's Finish — is the current choice's dot and the chevron, no words; Mixed, an empty ring
-  describe("a swatch choice — the simulator's Finish (OM-2)", () => {
+  // OM-2, redrawn by OM-D6 (DESIGN.md §9 "The simulator's acts"): the simulator's finishes are painted, and few: a track
+  describe("a painted choice — the simulator's Finish", () => {
     const FINISHES = [
       { id: "cosmic-orange", label: "Cosmic Orange", swatch: "#e0692a", current: true },
       { id: "deep-blue", label: "Deep Blue", swatch: "#2b3c5c" },
       { id: "silver-17p", label: "Silver", swatch: "#dededb" },
     ] as const;
     const FINISH = { id: "finish", label: "Finish", choices: FINISHES };
-    const UNMARKED = FINISHES.map(({ id, label, swatch }) => ({ id, label, swatch }));
-    /** A list row's swatch dot's ink, or null for a row with none. */
-    const rowSwatch = (id: string): string | null =>
-      listRow(id)
-        .querySelector<HTMLElement>(".vf-bar-swatch-dot")
-        ?.style.getPropertyValue("--vf-bar-swatch") ?? null;
+    const paints = (): (string | undefined)[] =>
+      [...bar().querySelectorAll<HTMLElement>("[data-track] .vf-bar-paint")].map((el) =>
+        el.style.getPropertyValue("--vf-bar-swatch"),
+      );
 
-    it("is the current choice's dot and the chevron, no words — its tip and its name the act and the choice", () => {
+    it("each finish its dot on the bar, the phone's own raised; phones on different finishes, none", () => {
       withActs([FINISH]);
-      const pill = cell("act:finish");
-      expect(pill.dataset.choice).toBe("");
-      expect(pill.hasAttribute("data-swatch")).toBe(true);
-      expect(pill.hasAttribute("data-mixed")).toBe(false);
-      expect(pill.textContent).toBe("");
-      expect(pill.querySelector(".vf-bar-choice-label")).toBeNull();
-      expect(pill.querySelector(".vf-bar-dot-ink")).not.toBeNull();
-      expect(pill.querySelector(".vf-bar-chevron")).not.toBeNull();
-      expect(pill.style.getPropertyValue("--vf-bar-swatch")).toBe("#e0692a");
-      expect(pill.getAttribute("aria-label")).toBe("Finish: Cosmic Orange");
-      expect(pill.getAttribute("title")).toBe("Finish: Cosmic Orange");
-      expect(pill.getAttribute("aria-haspopup")).toBe("menu");
+      expect(paints()).toEqual(["#e0692a", "#2b3c5c", "#dededb"]);
+      expect(setting("act:finish", "cosmic-orange").getAttribute("aria-checked")).toBe("true");
+      act(() =>
+        selection.publish({
+          menu: [
+            {
+              ...FINISH,
+              choices: FINISHES.map(({ id, label, swatch }) => ({ id, label, swatch })),
+            },
+          ],
+        }),
+      );
+      expect(bar().querySelector('[data-track] [aria-checked="true"]')).toBeNull();
     });
 
-    it("phones on different finishes: the empty ring — no ink of its own — and Finish: Mixed", () => {
-      withActs([{ ...FINISH, choices: UNMARKED }]);
-      const pill = cell("act:finish");
-      expect(pill.hasAttribute("data-swatch")).toBe(true);
-      expect(pill.hasAttribute("data-mixed")).toBe(true);
-      expect(pill.textContent).toBe("");
-      expect(pill.querySelector(".vf-bar-dot-ink")).not.toBeNull();
-      expect(pill.style.getPropertyValue("--vf-bar-swatch")).toBe("");
-      expect(pill.getAttribute("aria-label")).toBe("Finish: Mixed");
-    });
-
-    it("pressed, its list: the finishes by name, each with its dot, the current one checked; a finish taken runs the act with it", () => {
-      withActs([FINISH]);
-      const run = vi.spyOn(ce.ops, "runMenuAction");
-      act(() => cell("act:finish").click());
-      expect(surfaceNow).toBe("selection");
-      expect(cell("act:finish").getAttribute("aria-expanded")).toBe("true");
-      expect(listRows()).toEqual([
-        { row: "choice:cosmic-orange", checked: "true" },
-        { row: "choice:deep-blue", checked: "false" },
-        { row: "choice:silver-17p", checked: "false" },
-      ]);
-      expect(listRow("choice:deep-blue").textContent).toBe("Deep Blue");
-      expect(listRow("choice:cosmic-orange").querySelector(".vf-bar-check svg")).not.toBeNull();
-      expect(listRow("choice:deep-blue").querySelector(".vf-bar-check svg")).toBeNull();
+    it("more of them than a track holds are the button: the one it is on as its dot, and no words; none shared, the dot hollow", () => {
+      const many = [
+        ...FINISHES,
+        { id: "a", label: "A", swatch: "#111111" },
+        { id: "b", label: "B", swatch: "#222222" },
+      ];
+      withActs([{ ...FINISH, choices: many }]);
+      const button = cell("act:finish");
+      expect(button.textContent).toBe("");
+      expect(button.getAttribute("title")).toBe("Finish: Cosmic Orange");
       expect(
-        ["choice:cosmic-orange", "choice:deep-blue", "choice:silver-17p"].map(rowSwatch),
-      ).toEqual(["#e0692a", "#2b3c5c", "#dededb"]);
-      expect(bar().querySelector(".vf-bar-eye")?.textContent).toBe("FINISH");
-      act(() => listRow("choice:deep-blue").click());
-      expect(run).toHaveBeenLastCalledWith("finish", { id: "deep-blue" });
-      expect(surfaceNow).toBeNull();
+        button
+          .querySelector<HTMLElement>(".vf-bar-paint")
+          ?.style.getPropertyValue("--vf-bar-swatch"),
+      ).toBe("#e0692a");
+      act(() =>
+        selection.publish({
+          menu: [
+            { ...FINISH, choices: many.map(({ id, label, swatch }) => ({ id, label, swatch })) },
+          ],
+        }),
+      );
+      expect(cell("act:finish").getAttribute("aria-label")).toBe("Finish: Mixed");
+      expect(cell("act:finish").querySelector(".vf-bar-paint[data-hollow]")).not.toBeNull();
     });
 
-    it("IN HAND beside Home: the same swatch pill; its list grows under the head and a finish is used through ops.useHeldTool", () => {
+    it("IN HAND the same track, a finish used through ops.useHeldTool in one press", () => {
       vi.useFakeTimers();
       mount();
       const use = vi.spyOn(ce.ops, "useHeldTool");
@@ -1127,27 +1310,7 @@ describe("a kind's act now, and a choice (track OM; ICE I61, I62)", () => {
         }),
       );
       act(() => vi.advanceTimersByTime(560 + 100));
-      const pill = [
-        ...bar().querySelectorAll<HTMLElement>('[data-face-row="hand"] [data-tool]'),
-      ].find((t) => t.dataset.tool === "finish") as HTMLElement;
-      expect(pill.dataset.look).toBe("choice");
-      expect(pill.hasAttribute("data-swatch")).toBe(true);
-      expect(pill.textContent).toBe("");
-      expect(pill.querySelector(".vf-bar-dot-ink")).not.toBeNull();
-      expect(pill.querySelector(".vf-bar-chevron")).not.toBeNull();
-      expect(pill.style.getPropertyValue("--vf-bar-swatch")).toBe("#e0692a");
-      expect(pill.getAttribute("aria-label")).toBe("Finish: Cosmic Orange");
-      act(() => pill.click());
-      expect(use).not.toHaveBeenCalled();
-      expect(surfaceNow).toBe("selection");
-      expect(pill.getAttribute("aria-expanded")).toBe("true");
-      expect(listRows().map((r) => r.row)).toEqual([
-        "choice:cosmic-orange",
-        "choice:deep-blue",
-        "choice:silver-17p",
-      ]);
-      expect(rowSwatch("choice:silver-17p")).toBe("#dededb");
-      act(() => listRow("choice:silver-17p").click());
+      act(() => setting("tool:finish", "silver-17p").click());
       expect(use).toHaveBeenLastCalledWith("finish", { id: "silver-17p" });
       expect(surfaceNow).toBeNull();
     });
@@ -1224,6 +1387,7 @@ describe("the tools in hand (DK-12)", () => {
       const e = el as HTMLElement;
       if (e.classList.contains("vf-bar-rule")) return "|";
       if (e.dataset.readout !== undefined) return `“${e.textContent}”`;
+      if (e.dataset.track !== undefined) return e.dataset.track;
       return `${e.dataset.gap !== undefined ? "+" : ""}${e.dataset.tool ?? e.dataset.act}`;
     });
   /** Picked up, and the travel over. */
@@ -1305,6 +1469,7 @@ describe("the tools in hand (DK-12)", () => {
       "pen:fountain",
       "pen:red",
       "+undo",
+      "|",
       "“Page 1”",
       "|",
       "done",
@@ -1313,7 +1478,11 @@ describe("the tools in hand (DK-12)", () => {
     expect(tool("pen:fountain").getAttribute("aria-pressed")).toBe("true");
     expect(tool("pen:fountain").hasAttribute("data-on")).toBe(true);
     expect(tool("pen:ball").getAttribute("aria-pressed")).toBe("false");
-    expect(tool("pen:felt").style.getPropertyValue("--vf-bar-swatch")).toBe("rgb(26 26 28)");
+    expect(
+      tool("pen:felt")
+        .querySelector<HTMLElement>(".vf-bar-paint")
+        ?.style.getPropertyValue("--vf-bar-swatch"),
+    ).toBe("rgb(26 26 28)");
     // an action is never pressed; its glyph by §13's table (chevron-left turned 180)
     expect(tool("turn:-1").hasAttribute("aria-pressed")).toBe(false);
     expect(tool("turn:-1").querySelector("[data-glyph]")?.getAttribute("data-glyph")).toBe(
@@ -1466,7 +1635,7 @@ describe("the tools in hand (DK-12)", () => {
     expect(bar().dataset.shown).toBe("false");
     act(() => vi.advanceTimersByTime(1));
     expect(bar().dataset.shown).toBe("true");
-    expect(cellActs()).toEqual(["copy", "|", "duplicate", "tape", "more", "|", "delete"]);
+    expect(cellActs()).toEqual(["copy", "|", "duplicate", "more", "|", "delete"]);
     expect(bar().querySelector('[data-face-row="hand"]')).toBeNull();
   });
 
@@ -1535,11 +1704,11 @@ describe("the tools in hand (DK-12)", () => {
   });
 });
 
-// ── HN-D3 — COPY's FOUR DOORS (DESIGN.md §8 "Make a card"; R25; plan addendum (50)) ─────────────────────────────
-// The bar's pill, the grown menu's row, the pill in hand and ⌘C over the desk each run ONE act: the selection — or the
+// ── HN-D3 — COPY's THREE DOORS (DESIGN.md §8 "Make a card"; R25; plan addendum (50)) ─────────────────────────────
+// The bar's pill, the pill in hand and ⌘C over the desk each run ONE act (More's own row for it retired with OM-D5): the selection — or the
 // object in hand — dealt into the window's hand as ONE card. Nothing waits on the line, so the bar never steps aside
 // for it; in hand the tools stay under the head and the object stays in hand.
-describe("Make a card — four doors deal ONE card (HN-D3)", () => {
+describe("Make a card — three doors deal ONE card (HN-D3)", () => {
   const WRITING = "Ship the desk by Friday. Then the covers.";
   beforeEach(() => {
     // the note holds a line of writing: its copy is a text card, dealt at once (a picture needs the desk's GPU)
@@ -1592,20 +1761,6 @@ describe("Make a card — four doors deal ONE card (HN-D3)", () => {
     expect(bar().getAttribute("data-shown")).toBe("true");
     await settled();
     expect(bar().getAttribute("data-shown")).toBe("true");
-  });
-
-  it("the GROWN MENU's row — Make a card ⌘C — is taken like any other: the menu folds and the same act runs", async () => {
-    mount();
-    act(() => cell("more").click());
-    expect(surfaceNow).toBe("selection");
-    const row = bar().querySelector<HTMLElement>('.vf-bar-list [data-row="copy"]');
-    expect(row?.hasAttribute("aria-disabled")).toBe(false);
-    expect(row?.querySelector(".vf-bar-key")?.textContent).toBe("⌘C");
-    act(() => row?.click());
-    expect(surfaceNow).toBeNull();
-    expect(lastCopy()?.from).toBe("menu");
-    await dealt();
-    await settled();
   });
 
   it("⌘C over the desk is Copy — never from a field or a kind holding the keyboard, nor with nothing selected, nor under a cover", async () => {

@@ -3,6 +3,7 @@ import {
   type Entity,
   type MenuActionRange,
   Position,
+  PrefabId,
   Size,
   selectedEntities,
 } from "@vibecook/ice";
@@ -13,10 +14,10 @@ import { makeHere } from "../homes/host-make";
 import type { DeskKeys } from "./bar-model";
 import { pasteUnread, wordsMissed } from "./bar-words-more";
 
-// THE BAR'S ACTS (DK-11; DESIGN.md §8 "The doors": "the acts run through the engine's ops"; "The bar grown"). Each
-// act of the bar and its grown menu is ONE engine op on the selection — `ops.runMenuAction` for a kind's,
+// THE BAR'S ACTS (DK-11; DESIGN.md §8 "The doors": "the acts run through the engine's ops"; "More, and a choice's menu"). Each
+// act of the bar and its menu is ONE engine op on the selection — `ops.runMenuAction` for a kind's,
 // `ops.duplicateSelection`, `ops.setLocked`, `ops.deleteSelection`, `ops.reorder`, `ops.arrange` (Clean up — one
-// undo step, DK-D29), `ops.open` — never a write of the chrome's own. The one act that is VibeField's composition is
+// undo step, DK-D29), `ops.open` (`ops.enterContainer` for a container) — never a write of the chrome's own. The one act that is VibeField's composition is
 // COMMENT (DK-D24 — the C key's wrap of the selection, which left the keymap with field-tools at DK-8): a comment pad
 // laid at the selection's edge, one undo step, the pad selected so it can be written on.
 
@@ -184,8 +185,12 @@ export function runBarAct(engine: CanvasEngine, id: BarActId, locked: boolean): 
     case "open": {
       const one = selection[0];
       if (selection.length !== 1 || one === undefined) return;
+      // as ⏎ does: an object whose kind opens comes into the hand; a container (the mini mat) is gone into
+      const type = engine.world.get(one, PrefabId)?.id;
+      const opens = typeof type === "string" && engine.catalog.widget(type)?.openable === true;
       try {
-        engine.ops.open(one);
+        if (opens) engine.ops.open(one);
+        else engine.ops.enterContainer(one);
       } catch {
         // refused (its type no longer opens, or another object is in hand): the row was offered in vain — nothing
       }

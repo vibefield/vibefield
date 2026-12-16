@@ -1529,8 +1529,9 @@ describe("UI system ownership boundaries", () => {
     for (const model of [
       "barCells(",
       "menuGroups(",
-      "menuEyebrow(",
+      "choiceGroups(",
       "handCells(",
+      "handMenu(",
       "wordsCells(",
       "wordsMenuGroups(",
     ])

@@ -1,4 +1,4 @@
-// THE BAR'S GEOMETRY (DK-11; DESIGN.md §8 "The selection bar" — Place; "The bar grown"; §10 "The mat's places";
+// THE BAR'S GEOMETRY (DK-11; DESIGN.md §8 "The selection bar" — Place; "More, and a choice's menu"; §10 "The mat's places";
 // R6, R7). Pure numbers from the anchor ICE publishes (`handle.selection.anchor()` — the brackets' box ON SCREEN,
 // CSS px of the view, and the view's size) and the bar's own measured width. The reserves are measured from the
 // window's edges and hold at every size; the y values the canon quotes are the default window's (1180 × 780).
@@ -45,12 +45,11 @@ export function placeHand(view: ViewSize, width: number): BarPlace {
   };
 }
 
-/** The bar grown (§8 "The bar grown — More, and right-click"; R6, R20). */
-export const GROWN = {
-  /** at least this wide — the bar's own width when wider */
-  minWidth: 244,
-  /** the strong hairline between the list and the bar's own row */
-  hairline: 1,
+/** The small menu the bar opens (§8 "More, and a choice's menu"; OM-D6, 2026-12-16): a piece of its own, hung from the button that
+ * opened it. The bar itself never grows. */
+export const MENU = {
+  /** clear of the bar's edge */
+  gap: 8,
 } as const;
 
 export interface ScreenBox {
@@ -123,39 +122,48 @@ export function placeBar(
   return { x, y: Math.min(y, Math.max(BAR.safeTop, lowest)), below };
 }
 
-/** The bar grown into its menu: where the one element stands, and how its list fits. */
+/** Where the small menu stands: its top-left, the side of the bar it opened to, and how tall it may be. */
 export interface MenuPlace {
-  /** The grown element's left and width (CSS px of the view). */
   readonly x: number;
-  readonly width: number;
-  /** Grown upward from the bar's row (true), or downward with the row heading it (R6). */
+  readonly y: number;
+  /** Above the bar (true), or below it. */
   readonly up: boolean;
-  /** The list's height as laid: its own, or the room it was clamped to (then it scrolls). */
-  readonly listHeight: number;
+  /** Its height as laid: its own, or the room it was held to (then it scrolls). */
+  readonly height: number;
   readonly scroll: boolean;
 }
 
 /**
- * The bar grown (R6, R20): at least 244 wide — the bar's width when wider — centred on the bar and kept 16 from
- * the sides; UPWARD from the bar's own row, or DOWNWARD when its top would cross the safe top (94), the row then
- * heading it; when it fits neither way the list scrolls inside it, clamped between the safe top and the line's
- * reserve, on the side with the more room. The bar's row never moves (M2): the menu is placed from it.
- * `first: "down"` (V7: the words bar flipped BELOW its sheet) tries downward first, away from the sheet, then upward.
+ * Where the menu goes (OM-D6): centred on the button that opened it and kept 16 from the sides; on the side of the bar AWAY from the
+ * object — above a bar that stands over its object, below one that stands under it, or in hand — and on the other where it does not fit
+ * there; where it fits neither way it takes the roomier side and scrolls. Never over the safe top (94) nor past the line's reserve
+ * (the window's foot less 80).
  */
-export function growMenu(
-  bar: { readonly x: number; readonly y: number; readonly width: number },
-  list: number,
+export function hangMenu(
+  bar: { readonly y: number; readonly below: boolean },
+  opener: { readonly x: number; readonly width: number },
+  menu: { readonly width: number; readonly height: number },
   view: ViewSize,
-  opts: { readonly first?: "up" | "down" } = {},
+  first: "up" | "down" = bar.below ? "down" : "up",
 ): MenuPlace {
-  const width = Math.max(GROWN.minWidth, bar.width);
-  const x = clamp(bar.x + bar.width / 2 - width / 2, BAR.sides, view.width - BAR.sides - width);
-  const roomUp = bar.y - GROWN.hairline - BAR.safeTop;
-  const roomDown = view.height - BAR.foot - (bar.y + BAR.height + GROWN.hairline);
-  if (opts.first === "down" && list <= roomDown)
-    return { x, width, up: false, listHeight: list, scroll: false };
-  if (list <= roomUp) return { x, width, up: true, listHeight: list, scroll: false };
-  if (list <= roomDown) return { x, width, up: false, listHeight: list, scroll: false };
-  const up = roomUp >= roomDown;
-  return { x, width, up, listHeight: Math.max(0, up ? roomUp : roomDown), scroll: true };
+  const x = clamp(
+    opener.x + opener.width / 2 - menu.width / 2,
+    BAR.sides,
+    view.width - BAR.sides - menu.width,
+  );
+  const roomUp = bar.y - MENU.gap - BAR.safeTop;
+  const top = bar.y + BAR.height + MENU.gap;
+  const roomDown = view.height - BAR.foot - top;
+  const fits = (up: boolean): boolean => menu.height <= (up ? roomUp : roomDown);
+  const wish = first === "up";
+  const up = fits(wish) ? wish : fits(!wish) ? !wish : roomUp >= roomDown;
+  const room = Math.max(0, up ? roomUp : roomDown);
+  const height = Math.min(menu.height, room);
+  return {
+    x,
+    y: up ? bar.y - MENU.gap - height : top,
+    up,
+    height,
+    scroll: menu.height > room,
+  };
 }

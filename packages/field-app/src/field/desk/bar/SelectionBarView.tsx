@@ -1,3 +1,4 @@
+import type { ActChoiceTries } from "@vibecook/ice";
 import { type CardStockName, PLAIN_CARD_STOCK } from "@vibefield/contracts";
 import { FieldGlyph } from "@vibefield/design-kit/glyphs";
 import {
@@ -15,20 +16,29 @@ import {
 } from "react";
 import { PaperCard } from "../../../frame/cards/PaperCard";
 import { AT_WORK_MOTION } from "../at-work/at-work-model";
+import { BarMenu } from "./BarMenu";
 import {
   BAR,
   type BarPlace,
-  growMenu,
+  hangMenu,
   placeBar,
   placeHand,
   type ScreenBox,
   type ViewSize,
 } from "./bar-geometry";
-import type { HandCell } from "./bar-hand";
-import type { BarCell, MenuRow } from "./bar-model";
+import type { HandCell, ToolCell } from "./bar-hand";
+import type {
+  BarCell,
+  ChoiceCell,
+  ChoiceOf,
+  Choosing,
+  DeskCell,
+  MenuRow,
+  RowTakes,
+  TrackCell,
+} from "./bar-model";
 import {
   barMotion,
-  rowDelay,
   shownTransition,
   swapAt,
   TRAVEL_GRACE_MS,
@@ -36,19 +46,19 @@ import {
   travelTransition,
 } from "./bar-motion";
 import { barStats } from "./bar-stats";
-import { WORDS_TOOLBAR, type WordsCell, type WordsChoice, type WordsFace } from "./bar-words";
-import { ChoiceFields, type ChoiceFieldsHandle } from "./ChoiceFields";
+import { WORDS_TOOLBAR, type WordsCell } from "./bar-words";
+import { ChoiceFaceView } from "./ChoiceFaceView";
+import type { ChoiceFieldsHandle } from "./ChoiceFields";
 import { KindGlyph } from "./KindGlyph";
+import { useTry } from "./use-try";
 import "./selection-bar.css";
 
-// THE SELECTION BAR (DK-11; DESIGN.md §8 "The selection bar", "The bar grown — More, and right-click"; MC-1, MC-2,
-// MC-5, MC-D6; R1–R10, R20, R23 reversed, R25) — and THE TOOLS IN HAND (DK-12; §8 "Tools in hand"; MC-D4, MC-D9; R2,
-// R13). Controller-free (UI_SYSTEM.md): this view owns the bar's DOM, its motion, its keyboard and its focus and takes
-// plain data — the cells, the menu's rows, the eyebrow, the hand's cells — while `SelectionBar` reads the desk's doors
-// and runs the acts. ONE element through every role (M1): the bar on the line's glass over a selection, the same piece
-// grown into its solid menu by More or a right-click (MC-D6, FC-D14), and the same piece TRAVELLING into the hand when
-// an object is picked up — to y 64 under the head over the anchor's `travelMs` (560, I20) on the island curve, its
-// contents swapping by a 120 ms cross-fade over the travel's last 120 ms — and back the same way (R13).
+// THE SELECTION BAR (DK-11; DESIGN.md §8 "The selection bar", "More, and a choice's menu"; MC-1, MC-2, R1–R10, R25) — and THE TOOLS
+// IN HAND (DK-12; §8 "Tools in hand"; MC-D4, MC-D9; R2, R13). Controller-free (UI_SYSTEM.md): this view owns the bar's DOM, its
+// motion, its keyboard and its focus and takes plain data — the cells, the menu's rows, the hand's cells — while `SelectionBar` reads
+// the desk's doors and runs the acts. ONE element through every role (M1): the bar on the line's glass over a selection, and the same
+// piece TRAVELLING into the hand when an object is picked up — to y 64 under the head over the anchor's `travelMs` (560, I20) on the
+// island curve, its contents swapping by a 120 ms cross-fade over the travel's last 120 ms — and back the same way (R13).
 //
 // PLACED IMPERATIVELY (§8: "placed imperatively each time the anchor publishes — never a render per frame"): the
 // controller calls `place(anchor)` on each publish and the view writes its own transform from its measured width
@@ -62,28 +72,21 @@ import "./selection-bar.css";
 // stroke's retract, 460 ms on the retract curve — one transform transition, taken off one beat past its end as the
 // role change's is. A clearance that changes with the selection, an unseen bar and reduced motion (M6) place at once.
 //
-// A CHOICE (track OM, 2026-11-25; DESIGN.md §8 "An act that is a choice", "A choice's list"; ICE I61, I62): a kind's act
-// that offers choices is a PILL — its glyph, the current choice, a chevron turned down — and a tool in hand that does is
-// the same pill. Pressed, the controller names it (`choosing`) and the SAME grown element lists its choices in More's
-// place, over a selection or, in hand, down from under the head: the current one checked, a hint in the key's place, a
-// swatch's dot, a rule where the kind's group changes. A choice that asks for values opens its fields under its row
-// (ChoiceFields), and Use takes it with them. An act its kind says is disabled now is faint by ink and inert; one with a
-// swatch shows the hand's dot in its glyph's place. OM-2: a choice whose every choice carries a swatch is a SWATCH PILL —
-// the current choice's dot (an empty ring while Mixed) and the chevron, no words — over a selection and in hand alike.
+// THE BAR NEVER GROWS (OM-D5, OM-D6, 2026-12-16; §8 "An act that is a choice", "More, and a choice's menu"; it replaces MC-D6's grown bar).
+// A choice act's settings stand on it in a TRACK, the one it is on raised, one press each; a longer one, or one of names alone, is a
+// button that opens a small MENU of its own (BarMenu), as More does — hung 8 from the bar, centred on the button, away from the object.
+// The controller names whose menu it is (`choosing`; null: More's). Pointing at a setting tries it on the object (`onTry`). A SWITCH is
+// lit while it is on and keeps its name (OM-D7).
 //
-// A CHANGE OF SELECTION (track OM, 2026-11-26; DESIGN.md §8 "The bar grown"): placed over another selection than the one
-// it stood grown over, the grown element closes AT ONCE (`data-cut` until it next grows). Neither a list nor the fold a
-// press began is carried to the next object; the controller has folded it in the read that says the new selection. A
-// press the controller says lands on another object (the desk's pick) is that change already, and cuts it as it lands;
-// a press on the bare mat or on the selection itself folds it where it stands (M4), fading the list that stood open.
+// A CHANGE OF SELECTION (track OM, 2026-11-26; §8 "More, and a choice's menu"): placed over another selection than the one its menu
+// stood open over, the menu closes AT ONCE (`data-cut` until it next opens): neither it nor the fade a press began is carried to the
+// next object; the controller has folded it in the read that says the new selection. A press the controller says lands on another
+// object (the desk's pick) is that change already, and cuts it as it lands.
 //
 // THE WORDS BAR (IK, 2026-11-25; §8 "The words bar"; ICE I60): over the words selected on a sheet being written the same
-// element stands with the WORDS' row in the objects' place (the controller places it over the words' box). A choice act's
-// cell swaps that row for its choices — a row in the bar's place, never a menu — by a 120 ms cross-fade, the glass's width
-// following (reduced motion: halved, a fade only); Back or Esc returns. A press anywhere on it keeps the focus where it is:
-// the editor's field keeps it, and with it the range the acts run on (each `pointerdown` and `mousedown` default prevented).
-// Its More (V5b) grows the same element into the words' menu — Cut · Copy · Paste | Select all — as the objects' More grows
-// theirs: the controller hands the words' rows as `groups`, and the same list, grow and keys serve both.
+// element stands with the WORDS' row in the objects' place (the controller places it over the words' box), its cells the objects' own
+// — tracks, switches, acts, a small menu. A press anywhere on it keeps the focus where it is: the editor's field keeps it, and with it
+// the range the acts run on (each `pointerdown` and `mousedown` default prevented).
 
 /** What the bar is placed from: the anchor's box, its count and the view (ICE's `SelectionAnchor`, narrowed). */
 export interface PlaceAnchor {
@@ -107,106 +110,68 @@ export interface SelectionBarHandle {
 /** The bar's role: over a selection, or the tools in hand (§8). */
 export type BarRole = "selection" | "hand";
 
-/** IK — the words' row the bar stands in over the selected words (§8 "The words bar"). */
+/** IK — the words' row the bar stands in over the selected words (§8 "The words bar"), read by the product's own model
+ * (bar-words.ts `wordsCells`). */
 export interface WordsRow {
-  /** Its cells, read by the product's own model (bar-words.ts `wordsCells`). */
   readonly cells: readonly WordsCell[];
-  /** The run of words it was read for: a new run (a new range after the words went) closes an open choices row. */
-  readonly run: number;
 }
-
-/** IK — a words act pressed: its id, and the choice made for a choice act's (the controller runs it: `runWordsAct`, bar-acts.ts). */
-export interface WordsPress {
-  readonly act: string;
-  readonly choice?: string;
-}
-
-/** A choice act's cell — its choices are the row it swaps in. */
-type ChoiceCell = Extract<WordsCell, { readonly kind: "choice" }>;
-
-const isChoice = (cell: WordsCell): cell is ChoiceCell => cell.kind === "choice";
-
-/** Where the focus goes after a swap made from the keyboard: into the row that came, or back to its opener. */
-type WordsFocus = { readonly to: "pick" } | { readonly to: "opener"; readonly id: string };
 
 export interface SelectionBarViewProps {
   readonly cells: readonly BarCell[];
-  /** The grown menu's rows, nearest first, in their groups — More's, or a choice's list (track OM). */
+  /** The small menu's rows in their groups, as they are read — More's, or a choice's. */
   readonly groups: readonly (readonly MenuRow[])[];
-  /** Whose choices the grown bar lists, while it lists a choice's (ICE I62): its pill is shown on, the list's rows are its. */
-  readonly choosing?: { readonly of: "act" | "tool"; readonly id: string } | null;
-  /** A plate's row whose fields stand open as it mounts (the catalog); the product opens them by taking the row. */
-  readonly expandedRow?: string;
-  /** What the menu acts on, at its far end ("NOTE", "2 OBJECTS", "CLOCK · PLUGIN OFF"). */
-  readonly eyebrow: string;
+  /** The menu's accessible name: the object's for More ("Note"), the act's for a choice's ("Highlight"). */
+  readonly menuLabel: string;
   /** CF, 2026-12-16 — the stock the selection's card is printed on, which Make a card's paper card wears (`selectionStock`);
    * absent, the house's. */
   readonly stock?: CardStockName;
+  /** Whose choices the open menu lists; null, More's. */
+  readonly choosing?: Choosing | null;
+  /** A plate's row whose fields stand open as it mounts (the catalog); the product opens them by taking the row. */
+  readonly expandedRow?: string;
   /** A selection on screen to stand over — or an object in hand (false: the bar fades out, keeping what it said). */
   readonly shown: boolean;
   /** A gesture is on, or a note is being written — or, in hand, the object flies home: the bar steps aside (R8). */
   readonly stepAside: boolean;
-  /** The bar grown into its menu — one of the frame's open surfaces (R5). */
+  /** The small menu is open — one of the frame's open surfaces (R5). */
   readonly open: boolean;
+  /** More pressed, or the menu folding. */
   readonly onOpenChange: (open: boolean) => void;
+  /** A choice's button pressed: its menu opens in the one menu's place, or folds when it is the one open. */
+  readonly onChoosing?: (of: Choosing) => void;
   /** Whether a press lands on another object than the selection — the controller's, by the desk's pick (track OM,
-   * 2026-11-26). Such a press IS a change of selection: the grown bar closes at once instead of folding. */
+   * 2026-11-26). Such a press IS a change of selection: the menu closes at once instead of fading. */
   readonly pressSelects?: (event: PointerEvent) => boolean;
-  /** A cell pressed (every act but More, which grows the bar). */
+  /** Make a card, one of the desk's acts (every one but More), or a kind's act done once. */
   readonly onCell: (cell: BarCell) => void;
+  /** A setting on a track taken. */
+  readonly onTake?: (takes: RowTakes) => void;
   /** A row taken — a choice that asks for values with its fields' values. */
   readonly onRow: (row: MenuRow, values?: Readonly<Record<string, number | string>>) => void;
+  /** A setting pointed at, or no more (null): the controller tries it on the object. */
+  readonly onTry?: (tries: ActChoiceTries | null) => void;
   /** DK-12 — an object is in hand: the bar's role is the tools in hand under the head (else over the selection). */
   readonly held?: boolean;
   /** DK-12 — the tools in hand's cells (bar-hand.ts `handCells`). */
   readonly hand?: readonly HandCell[];
   /** DK-12 — the travel between the roles, ms: the anchor's `held.travelMs` (I20); the layer's 560 when it carries none. */
   readonly travelMs?: number;
-  /** DK-12 — a tool used, or Done (the controller runs `ops.useHeldTool` / `ops.putDown`); HN-D3 — Copy in hand. */
+  /** DK-12 — a tool used, Make a card or Download… in hand, or Done (the controller runs `ops.useHeldTool` / `ops.putDown`). */
   readonly onHand?: (cell: HandCell) => void;
   /** Reduced motion (M6, R8): every duration halved, fades only. */
   readonly reduced?: boolean;
   /** IK — words selected on a sheet being written: the words' row in place of the objects' (§8 "The words bar"); null or
    * absent, the objects' row. */
   readonly words?: WordsRow | null;
-  /** IK — a words act pressed, or one of a choice act's choices (the row stays: a second choice replaces the first). */
-  readonly onWords?: (press: WordsPress) => void;
-  /** IK — a plate's open choices row (the catalog): the choice act whose choices the words' row shows as it mounts. */
-  readonly wordsOpen?: string;
+  /** IK — a words act pressed, by its id: a switch, or an act done once (the controller runs it: `runWordsAct`, bar-acts.ts). */
+  readonly onWords?: (act: string) => void;
   /** A plate's fixed place (the catalog): the view places itself from it. The product places imperatively. */
   readonly fixed?: PlaceAnchor;
   readonly handleRef?: Ref<SelectionBarHandle>;
 }
 
-/** The cells a key can reach — the buttons; the missing face's words and the rules are not stops. */
-const focusable = (cell: BarCell): boolean => cell.kind !== "rule" && cell.kind !== "words";
-/** In hand: the buttons — the readout and the rules are not stops. */
-const handFocusable = (cell: HandCell): boolean => cell.kind !== "rule" && cell.kind !== "readout";
-
-const cellKey = (cell: BarCell, index: number): string => {
-  switch (cell.kind) {
-    case "rule":
-      return `rule-${cell.at}`;
-    case "act":
-    case "choice":
-      return `act-${cell.id}`;
-    case "desk":
-      return cell.act;
-    default:
-      return `${cell.kind}-${index}`;
-  }
-};
-
-const handKey = (cell: HandCell, index: number): string => {
-  switch (cell.kind) {
-    case "rule":
-      return `rule-${cell.at}`;
-    case "tool":
-      return `tool-${cell.id}`;
-    default:
-      return `${cell.kind}-${index}`;
-  }
-};
+/** What opens the menu, as its button carries it: More, or a choice's button by whose it is. */
+const opensOf = (of: Choosing | null): string => (of === null ? "more" : `${of.of}:${of.id}`);
 
 /** A reduced-motion role change, a fade only: out at the old place, then in at the new one. */
 type SwapPhase = "none" | "out" | "in";
@@ -233,36 +198,10 @@ export function clearanceTransition(out: boolean): string {
 
 const NO_HAND: readonly HandCell[] = [];
 
-/**
- * A choice's pill inside (§8 "An act that is a choice"), over a selection and in hand: its glyph, the current choice's
- * label and `chevron` 12 turned down — or a SWATCH PILL's (track OM, OM-2, 2026-11-25): the current choice's dot, its ink
- * the pill's `--vf-bar-swatch` (an empty ring while Mixed, the stylesheet's), and the chevron, no words.
- */
-function choiceFace(
-  swatches: boolean,
-  glyph: Extract<BarCell, { kind: "choice" }>["glyph"],
-  label: string,
-  current: string,
-): ReactElement {
-  return (
-    <>
-      {swatches ? (
-        <span className="vf-bar-dot-ink" aria-hidden="true" />
-      ) : (
-        <>
-          {glyph === undefined ? null : <KindGlyph glyph={glyph} label={label} />}
-          <span className="vf-bar-choice-label">{current}</span>
-        </>
-      )}
-      <FieldGlyph name="chevron" size={12} turn={90} className="vf-bar-chevron" />
-    </>
-  );
-}
-
 export function SelectionBarView({
   cells,
   groups,
-  eyebrow,
+  menuLabel,
   stock = PLAIN_CARD_STOCK,
   shown,
   stepAside,
@@ -270,9 +209,12 @@ export function SelectionBarView({
   choosing = null,
   expandedRow,
   onOpenChange,
+  onChoosing,
   pressSelects,
   onCell,
+  onTake,
   onRow,
+  onTry,
   held = false,
   hand = NO_HAND,
   travelMs = TRAVEL_MS,
@@ -280,37 +222,34 @@ export function SelectionBarView({
   reduced = false,
   words,
   onWords,
-  wordsOpen,
   fixed,
   handleRef,
 }: SelectionBarViewProps): ReactElement {
   barStats.renders += 1;
-  const role: BarRole = held ? "hand" : "selection";
   const paper = useMemo(() => ({ name: stock }), [stock]);
+  const role: BarRole = held ? "hand" : "selection";
   const motion = barMotion(reduced);
   const rootRef = useRef<HTMLDivElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
   const handRowRef = useRef<HTMLDivElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
-  const moreRef = useRef<HTMLButtonElement | null>(null);
+  const wordsRowRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   /** The bar's own row width, measured after each content change. */
   const widthRef = useRef(0);
   /** The tools in hand's row width, measured after each content change. */
   const handWidthRef = useRef(0);
-  /** The list's natural height (rows, rules, eyebrow, padding), measured after each content change. */
-  const listNatural = useRef(0);
+  /** The words' row's width, measured after each content change. */
+  const wordsWidthRef = useRef(0);
   const lastAnchor = useRef<PlaceAnchor | null>(fixed ?? null);
   const placed = useRef<BarPlace | null>(null);
-  /** The selection the grown element last stood open over (the anchor's key), until it is cut over another. */
-  const grownOver = useRef<string | undefined>(undefined);
+  /** The selection the menu last stood open over (the anchor's key), until it is cut over another. */
+  const openedOver = useRef<string | undefined>(undefined);
   const openRef = useRef(open);
   openRef.current = open;
   /** The role the bar is placed for — its target; the face below is what it SHOWS (they differ through a travel). */
   const roleRef = useRef<BarRole>(role);
-  /** Opened from the keyboard: the hot row takes the focus as it shows. */
-  const focusOnOpen = useRef(false);
-  const [rover, setRover] = useState(0);
-  const [handRover, setHandRover] = useState(0);
+  /** Each row's stop for the keys (R9), by its place in the row. */
+  const [rovers, setRovers] = useState<Readonly<Record<RowName, number>>>(NO_ROVERS);
   const [hot, setHot] = useState<string | null>(null);
   /** The row whose fields are open under it (a choice that asks for values), or null (ICE I62). */
   const [expanded, setExpanded] = useState<string | null>(expandedRow ?? null);
@@ -319,13 +258,16 @@ export function SelectionBarView({
   const fieldsRef = useRef<ChoiceFieldsHandle>(null);
   const choosingRef = useRef(choosing);
   choosingRef.current = choosing;
-  // THE FOLD FOLDS WHAT STOOD OPEN (track OM, 2026-11-26; M4): the list as it last stood open, its rows and its eyebrow,
-  // stays in it until it next grows, so a fold fades the rows it folds. The controller names More's menu again as the
-  // list closes, and those rows, new and unseen, would leave the material empty as it folds.
-  const [stood, setStood] = useState({ groups, eyebrow });
-  if (open && (stood.groups !== groups || stood.eyebrow !== eyebrow)) setStood({ groups, eyebrow });
-  const listGroups = open ? groups : stood.groups;
-  const listEyebrow = open ? eyebrow : stood.eyebrow;
+  /** A press the keyboard made: what it opens takes the focus. */
+  const fromKeys = useRef(false);
+  // THE MENU FADES AS IT STOOD (track OM, 2026-11-26; M4): its rows as it last stood open stay in it until it next opens. The
+  // controller names More's again as it closes, and those rows would change under the fade.
+  const [stood, setStood] = useState({ groups, menuLabel });
+  if (open && (stood.groups !== groups || stood.menuLabel !== menuLabel))
+    setStood({ groups, menuLabel });
+  const menuGroupsShown = open ? groups : stood.groups;
+  const menuLabelShown = open ? menuLabel : stood.menuLabel;
+  const trying = useTry(onTry);
 
   // AWAY for a gesture and while a note is written (R8) — and, in hand, while the object flies home: out at once, back
   // `backMs` (200) after it ends
@@ -361,39 +303,12 @@ export function SelectionBarView({
   if (hand.length > 0) lastHand.current = hand;
   const handShown = role === "hand" || face === "hand" || swapping ? lastHand.current : NO_HAND;
 
-  // IK — THE WORDS' ROW (§8 "The words bar"): in the objects' place while words are given; a choice act's choices swap into
-  // the row's place. Every choice act's row is drawn beside the main one, out, so a swap cross-fades both ways.
+  // IK — THE WORDS' ROW (§8 "The words bar"): in the objects' place while words are given
   const wordsRow = words ?? null;
   const wordsShown = wordsRow !== null;
   /** The words' row is what the bar shows (its width is the glass's) — read by the place and the fit. */
   const wordsModeRef = useRef(wordsShown);
   wordsModeRef.current = wordsShown;
-  /** The open choice act, by id: its choices stand in the words' row until Back or Esc. */
-  const [choiceAt, setChoiceAt] = useState<string | null>(wordsOpen ?? null);
-  // a new run of words — a new range after the words went, or none — closes the choices (state derived as it renders)
-  const [runSeen, setRunSeen] = useState(wordsRow?.run);
-  if (wordsRow?.run !== runSeen) {
-    setRunSeen(wordsRow?.run);
-    if (choiceAt !== null) setChoiceAt(null);
-  }
-  const opener =
-    choiceAt === null
-      ? undefined
-      : wordsRow?.cells.find((c): c is ChoiceCell => isChoice(c) && c.id === choiceAt);
-  /** The words' row shown: "main", or the open choice act's id. */
-  const wordsAt = opener?.id ?? "main";
-  /** Each words' row element by its key ("main", or its choice act's id) — measured, and walked by the keys. */
-  const wordsRows = useRef(new Map<string, HTMLDivElement>());
-  /** The shown words' row's width, measured after each content change. */
-  const wordsWidthRef = useRef(0);
-  const [wordsRover, setWordsRover] = useState(0);
-  /** The open choices row's stop: 0 is Back, k + 1 the k-th choice. */
-  const [pickRover, setPickRover] = useState(0);
-  /** A swap between the words' rows is on: the glass's width follows over the cross-fade. */
-  const [wordsSwapping, setWordsSwapping] = useState(false);
-  const wordsSwapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /** A swap made from the keyboard: where the focus goes once the row has come. */
-  const wordsFocus = useRef<WordsFocus | null>(null);
 
   /** The root's transitions: its opacity's (shown, away, out — or a reduced role change's fade), the travel's transform
    * while it travels (else the foot's travel clear of an object at work's marks, item 550), and the width's while the
@@ -439,44 +354,53 @@ export function SelectionBarView({
     root.style.width = `${rowWidth(faceRef.current === "hand")}px`;
   }, [rowWidth]);
 
-  /** THE GROW (R6, R20): the one element's material grows from the bar's own row — up, or down with the row
-   * heading it — to the menu, which is placed from that row; written imperatively, as the place is. */
-  const layoutGrow = useCallback((): void => {
+  /** The row the bar stands in now. */
+  const rowShown = useCallback(
+    (): HTMLDivElement | null =>
+      roleRef.current === "hand"
+        ? handRowRef.current
+        : wordsModeRef.current
+          ? wordsRowRef.current
+          : rowRef.current,
+    [],
+  );
+  /** The button that opened the menu, found by its data (never by a selector built from a kind's id). */
+  const openerNow = useCallback((): HTMLElement | undefined => {
+    const key = opensOf(choosingRef.current);
+    return [...(rowShown()?.querySelectorAll<HTMLElement>("[data-opens]") ?? [])].find(
+      (el) => el.dataset.opens === key,
+    );
+  }, [rowShown]);
+
+  /** THE MENU'S PLACE (OM-D6): hung from the button that opened it, written imperatively as the bar's is. */
+  const layoutMenu = useCallback((): void => {
     const root = rootRef.current;
+    const menu = menuRef.current;
     const at = placed.current;
     const anchor = lastAnchor.current;
-    if (root === null) return;
-    const set = (name: string, px: number): void => root.style.setProperty(name, `${px}px`);
-    // grown over a selection — or in hand, for a tool's choices (the controller grows nothing else there)
-    if (!openRef.current || at === null || anchor === null) {
-      for (const name of [
-        "--vf-bar-grow-l",
-        "--vf-bar-grow-r",
-        "--vf-bar-grow-t",
-        "--vf-bar-grow-b",
-      ])
-        set(name, 0);
+    if (root === null || menu === null || !openRef.current || at === null || anchor === null)
       return;
-    }
-    // grown, it is this selection's, and its motion is its own again (a cut, below, lasts until it grows)
-    grownOver.current = anchor.selection;
+    // open, it is this selection's, and its motion is its own again (a cut, below, lasts until it opens)
+    openedOver.current = anchor.selection;
     delete root.dataset.cut;
-    const w = rowWidth(roleRef.current === "hand");
-    // V7: the words bar flipped below its sheet grows away from it, downward first
-    const g = growMenu({ x: at.x, y: at.y, width: w }, listNatural.current, anchor.view, {
-      first: wordsModeRef.current && at.below ? "down" : "up",
-    });
-    const listOut = g.listHeight + 1; // the list and the strong hairline between it and the row
-    set("--vf-bar-grow-l", at.x - g.x);
-    set("--vf-bar-grow-r", g.x + g.width - (at.x + w));
-    set("--vf-bar-grow-t", g.up ? listOut : 0);
-    set("--vf-bar-grow-b", g.up ? 0 : listOut);
-    set("--vf-bar-list-x", g.x - at.x);
-    set("--vf-bar-list-w", g.width);
-    set("--vf-bar-list-h", g.listHeight);
-    root.dataset.dir = g.up ? "up" : "down";
-    root.dataset.scroll = g.scroll ? "true" : "false";
-  }, [rowWidth]);
+    menu.style.maxHeight = "none";
+    const opener = openerNow();
+    const inHand = roleRef.current === "hand";
+    const place = hangMenu(
+      at,
+      { x: at.x + (opener?.offsetLeft ?? 0), width: opener?.offsetWidth ?? rowWidth(inHand) },
+      { width: menu.offsetWidth, height: menu.offsetHeight },
+      anchor.view,
+      inHand ? "down" : undefined,
+    );
+    menu.style.left = `${place.x - at.x}px`;
+    menu.style.top = `${place.y - at.y}px`;
+    menu.style.maxHeight = `${place.height}px`;
+    const mid = at.x + (opener?.offsetLeft ?? 0) + (opener?.offsetWidth ?? 0) / 2 - place.x;
+    menu.style.transformOrigin = `${mid.toFixed(1)}px ${place.up ? "100%" : "0"}`;
+    root.dataset.dir = place.up ? "up" : "down";
+    root.dataset.scroll = place.scroll ? "true" : "false";
+  }, [openerNow, rowWidth]);
 
   /** Item 550: the foot travels clear of the marks (`out`) or back — while the bar is seen and travels at all. The
    * transition goes on before the new place is written, and comes off one beat past its end. */
@@ -529,10 +453,9 @@ export function SelectionBarView({
       root.dataset.below = at.below ? "true" : "false";
       fit();
       barStats.placements += 1;
-      // track OM (2026-11-26): over another selection than the one it stood grown over, the grown element closes AT
-      // ONCE. `data-cut` takes its parts' motion off until it next grows, so a fold that a press on this object
-      // began is never carried here
-      const over = grownOver.current;
+      // track OM (2026-11-26): over another selection than the one its menu stood open over, the menu closes AT ONCE.
+      // `data-cut` takes its fade off until it next opens, so a fold that a press on this object began is never carried here
+      const over = openedOver.current;
       if (
         !openRef.current &&
         over !== undefined &&
@@ -540,13 +463,12 @@ export function SelectionBarView({
         anchor.selection !== undefined &&
         anchor.selection !== over
       ) {
-        grownOver.current = undefined;
+        openedOver.current = undefined;
         root.dataset.cut = "";
-        layoutGrow();
       }
-      if (openRef.current) layoutGrow();
+      layoutMenu();
     },
-    [layoutGrow, fit, travelClear, rowWidth],
+    [layoutMenu, fit, travelClear, rowWidth],
   );
   useImperativeHandle(handleRef, () => ({ place }), [place]);
 
@@ -630,71 +552,59 @@ export function SelectionBarView({
     fit();
   }, [face, fit]);
 
-  // A content change: measure the rows and the list, then place from the last anchor — the publish that changed
+  // A content change: measure the rows, then place from the last anchor — the publish that changed
   // the content placed nothing (the controller leaves it to this), so it is still one placement for one publish.
   useLayoutEffect(() => {
     widthRef.current = rowRef.current?.offsetWidth ?? 0;
     handWidthRef.current = handRowRef.current?.offsetWidth ?? 0;
-    wordsWidthRef.current = wordsRows.current.get(wordsAt)?.offsetWidth ?? 0;
-    listNatural.current = listRef.current?.scrollHeight ?? 0;
+    wordsWidthRef.current = wordsRowRef.current?.offsetWidth ?? 0;
     const anchor = fixed ?? lastAnchor.current;
     if (anchor !== null) place(anchor);
-  }, [cells, handShown, listGroups, listEyebrow, expanded, fixed, place, wordsRow, wordsAt]);
+  }, [cells, handShown, menuGroupsShown, expanded, fixed, place, wordsRow]);
 
-  // the grow follows `open`; the hot row is the nearest takeable one as it opens
+  /** A row's element by its id (no selector built from it). */
+  const rowElement = useCallback(
+    (id: string): HTMLElement | undefined =>
+      [...(menuRef.current?.querySelectorAll<HTMLElement>("[data-row]") ?? [])].find(
+        (el) => el.dataset.row === id,
+      ),
+    [],
+  );
+
+  // the menu's place follows `open` and whose it is; opened from the keyboard, its first row that can be taken takes the focus
+  const opened = open ? opensOf(choosing) : "";
   useLayoutEffect(() => {
-    layoutGrow();
-    if (!open) {
+    layoutMenu();
+    if (opened === "") {
       setHot(null);
       return;
     }
-    const nearest = groups.flat().find((row) => row.waits === undefined);
-    setHot(nearest?.id ?? null);
-  }, [open, groups, layoutGrow]);
-  // a row's fields close with the list, and when another list takes its place (state kept from the last render)
-  const listOf = open ? `${choosing?.of ?? "more"}:${choosing?.id ?? ""}` : "";
-  const [listSeen, setListSeen] = useState(listOf);
-  if (listSeen !== listOf) {
-    setListSeen(listOf);
+    const keys = fromKeys.current;
+    fromKeys.current = false;
+    const first = keys ? groupsRef.current.flat().find((r) => r.waits === undefined) : undefined;
+    setHot(first?.id ?? null);
+    if (first !== undefined) rowElement(first.id)?.focus({ preventScroll: true });
+  }, [opened, layoutMenu, rowElement]);
+  // a row's fields close with the menu, and when another takes its place (state kept from the last render)
+  const [openedSeen, setOpenedSeen] = useState(opened);
+  if (openedSeen !== opened) {
+    setOpenedSeen(opened);
     setExpanded(null);
   }
+  // and nothing is tried on once the menu folds, or the bar goes
+  const offTry = trying.off;
+  useEffect(() => {
+    if (opened === "" || !visible) offTry();
+  }, [opened, visible, offTry]);
 
-  /** Where the focus goes back to as the list folds from the keyboard: the pill whose list it was, else More. */
+  /** Where the focus goes back to as the menu folds from the keyboard: the button that opened it. */
   const focusOrigin = useCallback((): void => {
-    const now = choosingRef.current;
-    // found by its data, never by a selector built from the kind's id
-    const pill =
-      now === null
-        ? undefined
-        : now.of === "act"
-          ? [...(rowRef.current?.querySelectorAll<HTMLElement>("[data-act]") ?? [])].find(
-              (el) => el.dataset.act === `act:${now.id}`,
-            )
-          : [...(handRowRef.current?.querySelectorAll<HTMLElement>("[data-tool]") ?? [])].find(
-              (el) => el.dataset.tool === now.id,
-            );
-    (pill ?? moreRef.current)?.focus({ preventScroll: true });
-  }, []);
+    openerNow()?.focus({ preventScroll: true });
+  }, [openerNow]);
 
-  // IK — the words' menu grows from the words' MAIN row, where its More stands: a right-click over the pens' row returns it
-  useEffect(() => {
-    if (open) setChoiceAt(null);
-  }, [open]);
-
-  // keyboard-opened: the hot row takes the focus once it can
-  useEffect(() => {
-    if (!open || !focusOnOpen.current || hot === null) return;
-    focusOnOpen.current = false;
-    rowElement(hot)?.focus({ preventScroll: true });
-  }, [open, hot]);
-
-  /** A row's element by its id (no selector built from it). */
-  const rowElement = (id: string): HTMLElement | undefined =>
-    [...(listRef.current?.querySelectorAll<HTMLElement>("[data-row]") ?? [])].find(
-      (el) => el.dataset.row === id,
-    );
-
-  /** The rows a key walks, nearest first — those that can be taken. */
+  const groupsRef = useRef(groups);
+  groupsRef.current = groups;
+  /** The rows a key walks, as they are read — those that can be taken. */
   const takeable = useCallback(
     (): MenuRow[] => groups.flat().filter((row) => row.waits === undefined),
     [groups],
@@ -705,33 +615,35 @@ export function SelectionBarView({
       const rows = takeable();
       if (rows.length === 0) return;
       const at = rows.findIndex((row) => row.id === hot);
-      // grown up the list reads bottom-up, nearest first: ↑ walks AWAY from the bar there, toward it grown down
-      const up = rootRef.current?.dataset.dir !== "down";
-      const away = key === "ArrowUp" ? up : !up;
-      const next = rows[at < 0 ? 0 : (at + (away ? 1 : rows.length - 1)) % rows.length];
+      const down = key === "ArrowDown";
+      const next =
+        rows[
+          at < 0 ? (down ? 0 : rows.length - 1) : (at + (down ? 1 : rows.length - 1)) % rows.length
+        ];
       if (next === undefined) return;
       setHot(next.id);
       if (rootRef.current?.contains(document.activeElement))
         rowElement(next.id)?.focus({ preventScroll: true });
     },
-    [hot, takeable],
+    [hot, takeable, rowElement],
   );
 
   const take = useCallback(
     (row: MenuRow): void => {
       if (row.waits !== undefined) return;
-      // a choice that asks for values opens its fields under its row; More's row for a choice act opens its list
+      // a choice that asks for values opens its fields under its row
       if (row.fields !== undefined) {
         seeded.current = undefined;
         setExpanded((now) => (now === row.id ? null : row.id));
         return;
       }
-      if (row.opens !== true) onOpenChange(false);
+      onOpenChange(false);
       onRow(row);
+      offTry();
     },
-    [onOpenChange, onRow],
+    [onOpenChange, onRow, offTry],
   );
-  /** Use: the choice taken with its fields' values, the list folding. */
+  /** The choice taken with its fields' values, the menu folding. */
   const use = useCallback(
     (row: MenuRow, values: Readonly<Record<string, number | string>>): void => {
       const inside = rootRef.current?.contains(document.activeElement) === true;
@@ -749,10 +661,10 @@ export function SelectionBarView({
     const onPointerDown = (event: PointerEvent): void => {
       const root = rootRef.current;
       if (root?.contains(event.target as Node)) return;
-      // a press on another object IS a change of selection (track OM, 2026-11-26): the grown element closes at once,
-      // nothing of it folding over the object it leaves; on the bare mat or the selection itself it folds (M4)
+      // a press on another object IS a change of selection (track OM, 2026-11-26): the menu closes at once, nothing of it
+      // fading over the object it leaves; on the bare mat or the selection itself it fades (M4)
       if (root !== null && pressSelects?.(event) === true) {
-        grownOver.current = undefined;
+        openedOver.current = undefined;
         root.dataset.cut = "";
       }
       onOpenChange(false);
@@ -765,7 +677,7 @@ export function SelectionBarView({
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopImmediatePropagation();
-        // in a choice's field: its value put back first; Esc again folds the list (§8 "A choice's list")
+        // in a choice's field: its value put back first; Esc again folds the menu (§8 "More, and a choice's menu")
         if (
           typing &&
           rootRef.current?.contains(target) === true &&
@@ -790,11 +702,7 @@ export function SelectionBarView({
         event.preventDefault();
         event.stopImmediatePropagation();
         take(row);
-        if (
-          row.fields === undefined &&
-          row.opens !== true &&
-          rootRef.current?.contains(document.activeElement)
-        )
+        if (row.fields === undefined && rootRef.current?.contains(document.activeElement))
           focusOrigin();
       }
     };
@@ -805,71 +713,6 @@ export function SelectionBarView({
       window.removeEventListener("keydown", onKey, true);
     };
   }, [open, onOpenChange, pressSelects, walk, take, takeable, hot, focusOrigin]);
-
-  // IK — THE SWAP between the words' rows (§8 "The words bar"): to a choice act's choices, or back to the main row, by the
-  // 120 ms cross-fade, the glass's width following (reduced motion: a fade alone). The open row's stop is the words' choice,
-  // else Back.
-  const swapWords = useCallback(
-    (to: ChoiceCell | null, focus: WordsFocus | null): void => {
-      wordsFocus.current = focus;
-      setChoiceAt(to?.id ?? null);
-      if (to !== null) setPickRover(to.choices.findIndex((c) => c.on) + 1);
-      setWordsSwapping(true);
-      if (wordsSwapTimer.current !== null) clearTimeout(wordsSwapTimer.current);
-      wordsSwapTimer.current = setTimeout(() => {
-        wordsSwapTimer.current = null;
-        setWordsSwapping(false);
-      }, motion.swapMs + TRAVEL_GRACE_MS);
-    },
-    [motion.swapMs],
-  );
-  useEffect(
-    () => () => {
-      if (wordsSwapTimer.current !== null) clearTimeout(wordsSwapTimer.current);
-    },
-    [],
-  );
-
-  // a swap made from the keyboard: the focus goes into the row that came — the words' choice, else Back — or back to the
-  // cell that opened it (asked after each render the row or its acts changed; only a swap leaves a focus to give)
-  useEffect(() => {
-    const focus = wordsFocus.current;
-    if (focus === null) return;
-    wordsFocus.current = null;
-    if (focus.to === "pick") {
-      if (opener === undefined) return;
-      const at = opener.choices.findIndex((c) => c.on) + 1;
-      wordsRows.current
-        .get(opener.id)
-        ?.querySelector<HTMLElement>(`[data-cell="${at}"]`)
-        ?.focus({ preventScroll: true });
-      return;
-    }
-    const index = wordsRow?.cells.findIndex((c) => isChoice(c) && c.id === focus.id) ?? -1;
-    if (index < 0) return;
-    setWordsRover(index);
-    wordsRows.current
-      .get("main")
-      ?.querySelector<HTMLElement>(`[data-cell="${index}"]`)
-      ?.focus({ preventScroll: true });
-  }, [opener, wordsRow]);
-
-  // ESC while a choice act's choices are open returns to the main row — taken on the capture phase, ahead of the editor's
-  // field (whose lease would let the sheet go) and of the desk's Esc ladder; never an IME's own Esc
-  const choicesOpen = opener !== undefined;
-  const openerId = opener?.id;
-  useEffect(() => {
-    if (!choicesOpen || !visible || openerId === undefined) return;
-    const onKey = (event: globalThis.KeyboardEvent): void => {
-      if (event.key !== "Escape" || event.isComposing) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      const inside = rootRef.current?.contains(document.activeElement) === true;
-      swapWords(null, inside ? { to: "opener", id: openerId } : null);
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [choicesOpen, visible, openerId, swapWords]);
 
   // A PRESS ON THE WORDS' ROW KEEPS THE FOCUS where it is (§8, I60): the editor's field holds it and the range with it, so
   // the act runs on the words — the default of every press's `pointerdown` and `mousedown` prevented (the click still comes)
@@ -885,57 +728,34 @@ export function SelectionBarView({
     };
   }, [wordsShown]);
 
-  // THE TOOLBAR'S KEYS (R9): ← → between its cells, Home End to its ends, Esc back to the desk, Enter and Space
-  // run the cell — each taken from the desk's keymap (its arrows nudge, its ⏎ opens, its Esc climbs out). In hand the
-  // tools in hand are a toolbar of their own, keyed the same way.
-  const stops = cells.map((cell, index) => (focusable(cell) ? index : -1)).filter((i) => i >= 0);
-  const rovingAt = stops.includes(rover) ? rover : (stops[0] ?? 0);
-  const handStops = handShown
-    .map((cell, index) => (handFocusable(cell) ? index : -1))
-    .filter((i) => i >= 0);
-  const handRovingAt = handStops.includes(handRover) ? handRover : (handStops[0] ?? 0);
-
-  /** ← → Home End within one toolbar's stops. Answers true when the key was taken. */
-  const roveKey = (
-    event: KeyboardEvent<HTMLDivElement>,
-    index: number,
-    toolbarStops: readonly number[],
-    toolbar: HTMLDivElement | null,
-    setAt: (i: number) => void,
-  ): boolean => {
-    const at = toolbarStops.indexOf(index);
+  // THE TOOLBARS' KEYS (R9), one way for the three rows: ← → between a row's stops — a track's settings each a stop — Home End to its
+  // ends, Esc back to the desk, Enter and Space press, ↑ ↓ open the menu of a button that has one. Each is taken from the desk's keymap
+  // (its arrows nudge, its ⏎ opens, its Esc climbs out). The stops are the row's own `[data-stop]`s, in their order.
+  const onRowKey = (name: RowName) => (event: KeyboardEvent<HTMLDivElement>) => {
+    const row = event.currentTarget;
+    const target = (event.target as HTMLElement).closest<HTMLElement>("[data-stop]");
+    if (target === null || !row.contains(target)) return;
+    const stops = [...row.querySelectorAll<HTMLElement>("[data-stop]")];
+    const at = stops.indexOf(target);
     const go = (to: number): void => {
       event.preventDefault();
-      const next = toolbarStops[(to + toolbarStops.length) % toolbarStops.length];
-      if (next === undefined) return;
-      setAt(next);
-      toolbar?.querySelector<HTMLElement>(`[data-cell="${next}"]`)?.focus();
+      const next = (to + stops.length) % stops.length;
+      setRovers((now) => ({ ...now, [name]: next }));
+      stops[next]?.focus();
     };
     switch (event.key) {
       case "ArrowRight":
         go(at + 1);
-        return true;
+        return;
       case "ArrowLeft":
         go(at - 1);
-        return true;
+        return;
       case "Home":
         go(0);
-        return true;
+        return;
       case "End":
-        go(toolbarStops.length - 1);
-        return true;
-      default:
-        return false;
-    }
-  };
-
-  const onToolbarKey = (event: KeyboardEvent<HTMLDivElement>): void => {
-    const target = event.target as HTMLElement;
-    const index = Number(target.dataset.cell);
-    if (!Number.isFinite(index)) return;
-    const cell = cells[index];
-    if (roveKey(event, index, stops, rowRef.current, setRover)) return;
-    switch (event.key) {
+        go(stops.length - 1);
+        return;
       case "Escape":
         if (open) return; // the open menu's own Esc (above) takes it first
         event.preventDefault();
@@ -944,615 +764,416 @@ export function SelectionBarView({
       case "Enter":
       case " ":
         event.preventDefault();
-        if (cell !== undefined) press(cell, true);
+        fromKeys.current = true;
+        target.click();
         return;
       case "ArrowUp":
       case "ArrowDown":
         event.preventDefault();
-        if (cell?.kind === "desk" && cell.act === "more" && !open) {
-          focusOnOpen.current = true;
-          onOpenChange(true);
+        if (target.dataset.opens === undefined || open) return;
+        fromKeys.current = true;
+        target.click();
+        return;
+    }
+  };
+  /** A press answered: the keyboard's mark is spent unless a menu is opening on it. */
+  const pressed = (act: () => void, opens = false): void => {
+    if (!opens) fromKeys.current = false;
+    act();
+  };
+
+  /** The row's one stop the Tab key reaches: the last one the keys were at, the first where the row has become shorter. */
+  const countOf = (row: readonly (BarCell | HandCell | WordsCell)[]): number =>
+    row.reduce((n, cell) => n + stopsOf(cell), 0);
+  const stopsIn: Readonly<Record<RowName, number>> = {
+    selection: countOf(cells),
+    hand: countOf(handShown),
+    words: countOf(wordsRow?.cells ?? []),
+  };
+  /** One of a row's buttons: its place among the row's stops, and the focus it takes. */
+  const stopOf = (name: RowName, index: number): Stop => ({
+    "data-stop": index,
+    tabIndex: index === (rovers[name] < stopsIn[name] ? rovers[name] : 0) ? 0 : -1,
+    onFocus: () => setRovers((now) => (now[name] === index ? now : { ...now, [name]: index })),
+  });
+  const faint = (off: boolean) => (off ? { "aria-disabled": true, "data-disabled": "" } : {});
+
+  // THE CELLS the three rows share: Make a card, a track, a choice's button, More, one of the desk's acts
+  const copyNode = (tip: string, label: string, stop: Stop, act: () => void): ReactElement => (
+    <button
+      key="copy"
+      type="button"
+      className="vf-bar-copy"
+      data-act="copy"
+      title={tip}
+      onClick={() => pressed(act)}
+      {...stop}
+    >
+      <PaperCard stock={paper} />
+      <span>{label}</span>
+    </button>
+  );
+
+  /** A choice's settings on the bar (OM-D6): a track, the one it is on raised; each is a press, and shows itself on the object while it
+   * is pointed at. */
+  const trackNode = (
+    cell: TrackCell,
+    of: ChoiceOf,
+    first: number,
+    name: RowName,
+    gap = false,
+  ): ReactElement => (
+    <span
+      key={`${of}-${cell.id}`}
+      className="vf-bar-track"
+      role="radiogroup"
+      aria-label={cell.label}
+      data-track={`${of}:${cell.id}`}
+      {...(gap ? { "data-gap": "" } : {})}
+      {...faint(cell.disabled === true)}
+    >
+      {cell.choices.map((c, k) => {
+        const tries = trying.on(cell.disabled === true ? undefined : c.said.tries, c.on);
+        const stop = stopOf(name, first + k);
+        return (
+          // biome-ignore lint/a11y/useSemanticElements: one of a track's settings, a button among the bar's
+          <button
+            key={c.id}
+            type="button"
+            role="radio"
+            className="vf-bar-set"
+            data-choice={c.id}
+            aria-checked={c.on}
+            aria-label={c.label}
+            title={c.hint === undefined ? c.label : `${c.label}  ${c.hint}`}
+            {...tries}
+            {...stop}
+            onFocus={(event) => {
+              stop.onFocus();
+              tries.onFocus?.(event);
+            }}
+            onClick={() =>
+              pressed(() => {
+                if (cell.disabled === true) return;
+                if (open) onOpenChange(false);
+                onTake?.({ of, id: cell.id, choice: c.id });
+                trying.off();
+              })
+            }
+          >
+            {c.face === undefined ? null : <ChoiceFaceView face={c.face} label={c.label} />}
+          </button>
+        );
+      })}
+    </span>
+  );
+
+  /** A choice act that opens its menu: the choice it is on as it is drawn, or by name, and a chevron turned down. */
+  const choiceNode = (cell: ChoiceCell, of: ChoiceOf, stop: Stop, gap = false): ReactElement => {
+    const on = open && choosing?.of === of && choosing.id === cell.id;
+    return (
+      <button
+        key={`${of}-${cell.id}`}
+        type="button"
+        className="vf-bar-cell vf-bar-choice"
+        data-act={`${of}:${cell.id}`}
+        data-opens={opensOf({ of, id: cell.id })}
+        {...(cell.face === undefined ? { "data-named": "" } : {})}
+        {...(cell.mixed ? { "data-mixed": "" } : {})}
+        {...(gap ? { "data-gap": "" } : {})}
+        aria-label={cell.tip}
+        title={cell.tip}
+        aria-haspopup="menu"
+        aria-expanded={on}
+        {...faint(cell.disabled === true)}
+        onClick={() =>
+          pressed(() => {
+            if (cell.disabled !== true) onChoosing?.({ of, id: cell.id });
+          }, true)
         }
-        // ↓ on a choice's pill grows its list from the keyboard, as on More
-        if (cell?.kind === "choice" && cell.disabled !== true && !open) {
-          focusOnOpen.current = true;
-          onCell(cell);
-        }
-        return;
-    }
+        {...stop}
+      >
+        {cell.face !== undefined ? (
+          <ChoiceFaceView face={cell.face} label={cell.label} />
+        ) : (
+          <>
+            {cell.glyph === undefined ? null : <KindGlyph glyph={cell.glyph} label={cell.label} />}
+            <span className="vf-bar-choice-label">{cell.current}</span>
+          </>
+        )}
+        <FieldGlyph name="chevron" size={12} turn={90} className="vf-bar-chevron" />
+      </button>
+    );
   };
 
-  const onHandKey = (event: KeyboardEvent<HTMLDivElement>): void => {
-    const target = event.target as HTMLElement;
-    const index = Number(target.dataset.cell);
-    if (!Number.isFinite(index)) return;
-    const cell = handShown[index];
-    if (roveKey(event, index, handStops, handRowRef.current, setHandRover)) return;
-    switch (event.key) {
-      case "Escape":
-        event.preventDefault();
-        target.blur();
-        return;
-      case "Enter":
-      case " ":
-        event.preventDefault();
-        if (cell !== undefined) runHand(cell);
-        return;
-    }
+  const moreNode = (label: string, tip: string, stop: Stop): ReactElement => {
+    const on = open && choosing === null;
+    return (
+      <button
+        key="more"
+        type="button"
+        className="vf-bar-cell"
+        data-act="more"
+        data-opens="more"
+        aria-label={label}
+        title={tip}
+        aria-haspopup="menu"
+        aria-expanded={on}
+        // over a choice's menu, More's own opens in its place
+        onClick={() => pressed(() => onOpenChange(!on), true)}
+        {...stop}
+      >
+        <FieldGlyph name="ellipsis" size={16} />
+      </button>
+    );
   };
 
-  // IK — THE WORDS' ROWS' KEYS (R9, as the bar has): a toolbar named "Words" — ← → Home End between its cells (a rule is
-  // no stop; More a stop: ↑ ↓ or Enter grow it), Esc back to the desk, Enter and Space press; a choice act's row of choices is a toolbar of
-  // its own, named for the act, Back its first stop (its Esc, the capture's above, returns to the main row).
-  const wordsStops = (wordsRow?.cells ?? [])
-    .map((cell, index) => (cell.kind === "rule" ? -1 : index))
-    .filter((i) => i >= 0);
-  const wordsRovingAt = wordsStops.includes(wordsRover) ? wordsRover : (wordsStops[0] ?? 0);
+  const deskNode = (cell: DeskCell, stop: Stop, act: () => void): ReactElement => (
+    <button
+      key={cell.act}
+      type="button"
+      className="vf-bar-cell"
+      data-act={cell.act}
+      aria-label={cell.label}
+      title={cell.tip}
+      onClick={() => pressed(act)}
+      {...stop}
+    >
+      <FieldGlyph name={cell.glyph} size={16} />
+    </button>
+  );
 
-  /** A words act pressed: a choice act swaps in its choices; a toggle or a plain act runs; one its kind says is disabled
-   * does nothing; More grows the bar into the words' menu, or folds it. */
-  const pressWords = (cell: WordsCell, fromKeyboard: boolean): void => {
-    if ("disabled" in cell && cell.disabled) return;
-    if (cell.kind === "more") {
-      focusOnOpen.current = fromKeyboard && !open;
-      onOpenChange(!open);
-      return;
-    }
-    if (cell.kind === "choice") swapWords(cell, fromKeyboard ? { to: "pick" } : null);
-    else if (cell.kind === "toggle" || cell.kind === "act") onWords?.({ act: cell.id });
-  };
+  /** A kind's act: its glyph, its own colour, or its name (R3); a switch, lit while its kind says it is on (OM-D7). */
+  const actNode = (
+    cell: {
+      readonly id: string;
+      readonly label: string;
+      readonly tip?: string;
+      readonly glyph: ToolCell["glyph"];
+      readonly disabled?: boolean;
+      readonly swatch?: string;
+      readonly on?: boolean;
+    },
+    of: ChoiceOf,
+    stop: Stop,
+    act: () => void,
+  ): ReactElement => (
+    <button
+      key={`${of}-${cell.id}`}
+      type="button"
+      className={
+        cell.swatch !== undefined
+          ? "vf-bar-cell vf-bar-swatch"
+          : cell.glyph === undefined
+            ? "vf-bar-cell vf-bar-cell--text"
+            : "vf-bar-cell"
+      }
+      data-act={`${of}:${cell.id}`}
+      aria-label={cell.label}
+      title={cell.tip ?? cell.label}
+      {...(cell.on === undefined
+        ? {}
+        : { "aria-pressed": cell.on, "data-switch": "", ...(cell.on ? { "data-on": "" } : {}) })}
+      {...faint(cell.disabled === true)}
+      onClick={() =>
+        pressed(() => {
+          if (cell.disabled !== true) act();
+        })
+      }
+      {...stop}
+    >
+      {cell.swatch !== undefined ? (
+        <ChoiceFaceView
+          face={{ by: "paint", shape: "dot", paint: cell.swatch }}
+          label={cell.label}
+        />
+      ) : cell.glyph === undefined ? (
+        cell.label
+      ) : (
+        <KindGlyph glyph={cell.glyph} label={cell.label} />
+      )}
+    </button>
+  );
+  const ruleNode = (at: string): ReactElement => (
+    <span key={`rule-${at}`} className="vf-bar-rule" aria-hidden="true" />
+  );
 
-  /** A choice chosen: it runs at once and the row stays, so a second choice replaces the first (§8). */
-  const pick = (cell: ChoiceCell, choice: WordsChoice): void =>
-    onWords?.({ act: cell.id, choice: choice.id });
-
-  /** Back to the main row — the focus to the cell that opened it, when the press was the keyboard's. */
-  const back = (cell: ChoiceCell, fromKeyboard: boolean): void =>
-    swapWords(null, fromKeyboard ? { to: "opener", id: cell.id } : null);
-
-  const onWordsKey = (event: KeyboardEvent<HTMLDivElement>): void => {
-    const target = event.target as HTMLElement;
-    const index = Number(target.dataset.cell);
-    if (!Number.isFinite(index)) return;
-    const cell = wordsRow?.cells[index];
-    if (roveKey(event, index, wordsStops, wordsRows.current.get("main") ?? null, setWordsRover))
-      return;
-    switch (event.key) {
-      case "Escape":
-        if (open) return; // the open menu's own Esc takes it first
-        event.preventDefault();
-        target.blur();
-        return;
-      case "Enter":
-      case " ":
-        event.preventDefault();
-        if (cell !== undefined) pressWords(cell, true);
-        return;
-      case "ArrowUp":
-      case "ArrowDown":
-        event.preventDefault();
-        if (cell?.kind === "more" && !open) {
-          focusOnOpen.current = true;
-          onOpenChange(true);
-        }
-        return;
-    }
-  };
-
-  const onPickKey = (event: KeyboardEvent<HTMLDivElement>, cell: ChoiceCell): void => {
-    const target = event.target as HTMLElement;
-    const index = Number(target.dataset.cell);
-    if (!Number.isFinite(index)) return;
-    const stops = [0, ...cell.choices.map((_, k) => k + 1)];
-    if (roveKey(event, index, stops, wordsRows.current.get(cell.id) ?? null, setPickRover)) return;
-    if (event.key !== "Enter" && event.key !== " ") return;
-    event.preventDefault();
-    const choice = cell.choices[index - 1];
-    if (index === 0) back(cell, true);
-    else if (choice !== undefined) pick(cell, choice);
-  };
-
-  const press = (cell: BarCell, fromKeyboard: boolean): void => {
-    if (cell.kind === "rule" || cell.kind === "words") return;
-    if (cell.kind === "desk" && cell.act === "more") {
-      // over a choice's list More shows its own menu in the list's place; else it grows or folds the bar
-      const over = open && choosing !== null;
-      focusOnOpen.current = fromKeyboard && (!open || over);
-      onOpenChange(over ? true : !open);
-      return;
-    }
-    // an act its kind says is disabled now does nothing (ICE I61)
-    if ((cell.kind === "act" || cell.kind === "choice") && cell.disabled === true) return;
-    // a choice's pill: the controller grows its list, or folds it when it is the one listed
-    if (cell.kind === "choice") {
-      focusOnOpen.current = fromKeyboard;
-      onCell(cell);
-      return;
-    }
+  /** A press on the row folds an open menu first: the bar's other acts are not its. */
+  const run = (act: () => void) => (): void => {
     if (open) onOpenChange(false);
-    onCell(cell);
+    act();
   };
 
-  /** Copy, a tool used, or Done: never a faint slot, one its kind says is disabled (ICE I49), a rule or the readout. A
-   * choice's pill (ICE I62) grows its list under the head — the controller's to name. */
-  const runHand = (cell: HandCell): void => {
-    if (
-      cell.kind === "copy" ||
-      cell.kind === "done" ||
-      (cell.kind === "tool" && cell.look !== "faint" && !cell.disabled)
-    )
-      onHand?.(cell);
+  /** A row's cells drawn in order, each told its first stop. */
+  const drawRow = <C,>(
+    row: readonly C[],
+    stopsIn: (cell: C) => number,
+    node: (cell: C, first: number, index: number) => ReactElement,
+  ): ReactElement[] => {
+    let next = 0;
+    return row.map((cell, index) => {
+      const first = next;
+      next += stopsIn(cell);
+      return node(cell, first, index);
+    });
   };
 
-  const cellNode = (cell: BarCell, index: number): ReactElement => {
-    const stop = {
-      "data-cell": index,
-      tabIndex: index === rovingAt ? 0 : -1,
-      onFocus: () => setRover(index),
-    };
+  // over a selection: Make a card │ the object's own │ Duplicate · More │ Delete
+  const cellNode = (cell: BarCell, first: number): ReactElement => {
+    const stop = stopOf("selection", first);
     switch (cell.kind) {
       case "rule":
-        return <span key={cellKey(cell, index)} className="vf-bar-rule" aria-hidden="true" />;
+        return ruleNode(cell.at);
       case "words":
         return (
-          <span key={cellKey(cell, index)} className="vf-bar-words" data-bar-words="">
+          <span key="words" className="vf-bar-words" data-bar-words="">
             {cell.label}
           </span>
         );
       case "copy":
-        return (
-          <button
-            key={cellKey(cell, index)}
-            type="button"
-            className="vf-bar-copy"
-            data-act="copy"
-            title={cell.tip}
-            onClick={() => press(cell, false)}
-            {...stop}
-          >
-            <PaperCard stock={paper} />
-            <span>{cell.label}</span>
-          </button>
+        return copyNode(
+          cell.tip,
+          cell.label,
+          stop,
+          run(() => onCell(cell)),
         );
       case "act":
-        return (
-          <button
-            key={cellKey(cell, index)}
-            type="button"
-            className={
-              cell.swatch !== undefined
-                ? "vf-bar-cell vf-bar-swatch"
-                : cell.glyph === undefined
-                  ? "vf-bar-cell vf-bar-cell--text"
-                  : "vf-bar-cell"
-            }
-            data-act={`act:${cell.id}`}
-            aria-label={cell.label}
-            title={cell.label}
-            {...(cell.disabled === true ? { "aria-disabled": true, "data-disabled": "" } : {})}
-            {...(cell.swatch === undefined
-              ? {}
-              : { style: { "--vf-bar-swatch": cell.swatch } as CSSProperties })}
-            onClick={() => press(cell, false)}
-            {...stop}
-          >
-            {cell.swatch !== undefined ? (
-              <span className="vf-bar-dot-ink" aria-hidden="true" />
-            ) : cell.glyph === undefined ? (
-              cell.label
-            ) : (
-              <KindGlyph glyph={cell.glyph} label={cell.label} />
-            )}
-          </button>
+        return actNode(
+          cell,
+          "act",
+          stop,
+          run(() => onCell(cell)),
         );
-      case "choice": {
-        const on = open && choosing?.of === "act" && choosing.id === cell.id;
-        return (
-          <button
-            key={cellKey(cell, index)}
-            type="button"
-            className="vf-bar-cell vf-bar-choice"
-            data-act={`act:${cell.id}`}
-            data-choice=""
-            {...(cell.swatches === true ? { "data-swatch": "" } : {})}
-            {...(cell.mixed ? { "data-mixed": "" } : {})}
-            aria-label={cell.tip}
-            title={cell.tip}
-            aria-haspopup="menu"
-            aria-expanded={on}
-            {...(cell.disabled === true ? { "aria-disabled": true, "data-disabled": "" } : {})}
-            {...(cell.swatch === undefined
-              ? {}
-              : { style: { "--vf-bar-swatch": cell.swatch } as CSSProperties })}
-            onClick={() => press(cell, false)}
-            {...stop}
-          >
-            {choiceFace(cell.swatches === true, cell.glyph, cell.label, cell.current)}
-          </button>
-        );
-      }
-      case "desk": {
-        const more = cell.act === "more";
-        return (
-          <button
-            key={cellKey(cell, index)}
-            ref={more && !wordsShown ? moreRef : undefined}
-            type="button"
-            className="vf-bar-cell"
-            data-act={cell.act}
-            aria-label={cell.label}
-            title={cell.tip}
-            {...(more
-              ? { "aria-haspopup": "menu" as const, "aria-expanded": open && choosing === null }
-              : {})}
-            onClick={() => press(cell, false)}
-            {...stop}
-          >
-            <FieldGlyph name={cell.glyph} size={16} />
-          </button>
-        );
-      }
+      case "track":
+        return trackNode(cell, "act", first, "selection");
+      case "choice":
+        return choiceNode(cell, "act", stop);
+      case "desk":
+        return cell.act === "more"
+          ? moreNode(cell.label, cell.tip, stop)
+          : deskNode(
+              cell,
+              stop,
+              run(() => onCell(cell)),
+            );
     }
   };
 
-  // THE TOOLS IN HAND's cells (§8 "Tools in hand"): Make a card · rule · the kind's tools · the readout · rule · Done
-  const handNode = (cell: HandCell, index: number): ReactElement => {
-    const stop = {
-      "data-cell": index,
-      tabIndex: index === handRovingAt ? 0 : -1,
-      onFocus: () => setHandRover(index),
-    };
+  // THE TOOLS IN HAND (§8 "Tools in hand"): Make a card │ the kind's tools, Download…, More │ what the kind says │ Done
+  const handNode = (cell: HandCell, first: number): ReactElement => {
+    const stop = stopOf("hand", first);
+    const used = run(() => onHand?.(cell));
     switch (cell.kind) {
       case "rule":
-        return <span key={handKey(cell, index)} className="vf-bar-rule" aria-hidden="true" />;
+        return ruleNode(cell.at);
       case "copy":
-        return (
-          <button
-            key={handKey(cell, index)}
-            type="button"
-            className="vf-bar-copy"
-            data-act="copy"
-            title={cell.tip}
-            onClick={() => runHand(cell)}
-            {...stop}
-          >
-            <PaperCard stock={paper} />
-            <span>{cell.label}</span>
-          </button>
-        );
+        return copyNode(cell.tip, cell.label, stop, used);
+      case "track":
+        return trackNode(cell, "tool", first, "hand", cell.gap);
+      case "choice":
+        return choiceNode(cell, "tool", stop, cell.gap);
+      case "desk":
+        return deskNode(cell, stop, used);
+      case "more":
+        return moreNode(cell.label, cell.tip, stop);
       case "readout":
         return (
-          <span key={handKey(cell, index)} className="vf-bar-readout" data-readout="">
+          <span key="readout" className="vf-bar-readout" data-readout="">
             {cell.text}
           </span>
         );
       case "done":
         return (
           <button
-            key={handKey(cell, index)}
+            key="done"
             type="button"
             className="vf-bar-done"
             data-act="done"
             title={cell.tip}
-            onClick={() => runHand(cell)}
+            onClick={() => pressed(used)}
             {...stop}
           >
             {cell.label}
           </button>
         );
-      case "tool": {
-        const mode = cell.look === "dot" || cell.look === "mode";
-        const choice = cell.look === "choice";
-        const chosenNow = choice && open && choosing?.of === "tool" && choosing.id === cell.id;
-        const className = choice
-          ? "vf-bar-cell vf-bar-choice"
-          : cell.look === "dot"
+      case "tool":
+        return toolNode(cell, stop, used);
+    }
+  };
+  const toolNode = (cell: ToolCell, stop: Stop, used: () => void): ReactElement => {
+    const off = cell.look === "faint" || cell.disabled;
+    return (
+      <button
+        key={`tool-${cell.id}`}
+        type="button"
+        className={
+          cell.look === "dot"
             ? "vf-bar-cell vf-bar-dot"
             : cell.glyph === undefined
               ? "vf-bar-cell vf-bar-cell--text"
-              : "vf-bar-cell";
-        return (
-          <button
-            key={handKey(cell, index)}
-            type="button"
-            className={className}
-            data-tool={cell.id}
-            data-look={cell.look}
-            data-run={cell.run}
-            {...(cell.gap ? { "data-gap": "" } : {})}
-            {...(cell.on ? { "data-on": "" } : {})}
-            {...(cell.swatches === true ? { "data-swatch": "" } : {})}
-            {...(cell.mixed === true ? { "data-mixed": "" } : {})}
-            aria-label={choice ? cell.tip : cell.label}
-            title={cell.tip}
-            {...(mode ? { "aria-pressed": cell.on } : {})}
-            {...(choice ? { "aria-haspopup": "menu" as const, "aria-expanded": chosenNow } : {})}
-            {...(cell.look === "faint" || cell.disabled ? { "aria-disabled": true } : {})}
-            {...(cell.disabled ? { "data-disabled": "" } : {})}
-            {...(cell.swatch === undefined
-              ? {}
-              : { style: { "--vf-bar-swatch": cell.swatch } as CSSProperties })}
-            onClick={() => runHand(cell)}
-            {...stop}
-          >
-            {choice ? (
-              choiceFace(cell.swatches === true, cell.glyph, cell.label, cell.current ?? "")
-            ) : cell.look === "dot" ? (
-              <span className="vf-bar-dot-ink" aria-hidden="true" />
-            ) : cell.glyph === undefined ? (
-              cell.label
-            ) : (
-              <KindGlyph glyph={cell.glyph} label={cell.label} />
-            )}
-          </button>
-        );
-      }
-    }
-  };
-
-  // IK — THE WORDS' CELLS (§8 "The words bar"): a swatch in the desk palette's own ink (the dot of a pen, the stripe of a
-  // highlighter; hollow when none is shared), a kind's glyph by §13's table, or a label
-  const faceNode = (face: WordsFace, label: string): ReactElement | string => {
-    if (face.by === "glyph") return <KindGlyph glyph={face.glyph} label={label} />;
-    if (face.by === "label") return label;
-    const { shape, ink } = face.swatch;
-    return (
-      <span
-        className="vf-words-swatch"
-        data-shape={shape}
-        aria-hidden="true"
-        {...(ink === undefined
-          ? { "data-hollow": "" }
-          : { style: { "--vf-bar-swatch": ink } as CSSProperties })}
-      />
+              : "vf-bar-cell"
+        }
+        data-tool={cell.id}
+        data-look={cell.look}
+        data-run={cell.run}
+        {...(cell.gap ? { "data-gap": "" } : {})}
+        {...(cell.on ? { "data-on": "" } : {})}
+        aria-label={cell.label}
+        title={cell.tip}
+        {...(cell.presses ? { "aria-pressed": cell.on } : {})}
+        {...(cell.look === "action" && cell.presses ? { "data-switch": "" } : {})}
+        {...(off ? { "aria-disabled": true } : {})}
+        {...(cell.disabled ? { "data-disabled": "" } : {})}
+        onClick={() =>
+          pressed(() => {
+            if (!off) used();
+          })
+        }
+        {...stop}
+      >
+        {cell.look === "dot" ? (
+          <ChoiceFaceView
+            face={{ by: "paint", shape: "dot", paint: cell.swatch }}
+            label={cell.label}
+          />
+        ) : cell.glyph === undefined ? (
+          cell.label
+        ) : (
+          <KindGlyph glyph={cell.glyph} label={cell.label} />
+        )}
+      </button>
     );
   };
 
-  // the words' row: Pen ▾ · Highlight ▾ · rule · Strike · Underline · rule · Clear · More — as the kind declares them
-  const wordsNode = (cell: WordsCell, index: number): ReactElement => {
-    const stop = {
-      "data-cell": index,
-      tabIndex: index === wordsRovingAt ? 0 : -1,
-      onFocus: () => setWordsRover(index),
-    };
+  // IK — over the words selected on a sheet: the pens' track · Highlight ▾ │ Strike · Underline · Clear │ More, as the kind declares them
+  const wordsNode = (cell: WordsCell, first: number, index: number): ReactElement => {
+    const stop = stopOf("words", first);
     switch (cell.kind) {
       case "rule":
-        return <span key={`rule-${index}`} className="vf-bar-rule" aria-hidden="true" />;
+        return ruleNode(String(index));
+      case "track":
+        return trackNode(cell, "word", first, "words");
       case "choice":
-        return (
-          <button
-            key={`word-${cell.id}`}
-            type="button"
-            className={
-              cell.face.by === "label"
-                ? "vf-bar-cell vf-words-choice vf-bar-cell--text"
-                : "vf-bar-cell vf-words-choice"
-            }
-            data-act={`word:${cell.id}`}
-            data-face={cell.face.by}
-            aria-label={cell.label}
-            title={cell.tip}
-            {...(cell.disabled ? { "aria-disabled": true, "data-disabled": "" } : {})}
-            onClick={() => pressWords(cell, false)}
-            {...stop}
-          >
-            {faceNode(cell.face, cell.label)}
-            <FieldGlyph name="chevron" size={8} turn={90} />
-          </button>
-        );
-      case "toggle":
+        return choiceNode(cell, "word", stop);
       case "act":
-        return (
-          <button
-            key={`word-${cell.id}`}
-            type="button"
-            className={cell.glyph === undefined ? "vf-bar-cell vf-bar-cell--text" : "vf-bar-cell"}
-            data-act={`word:${cell.id}`}
-            aria-label={cell.label}
-            title={cell.tip}
-            {...(cell.kind === "toggle"
-              ? {
-                  "data-toggle": "",
-                  "aria-pressed": cell.on,
-                  ...(cell.on ? { "data-on": "" } : {}),
-                }
-              : {})}
-            {...(cell.disabled ? { "aria-disabled": true, "data-disabled": "" } : {})}
-            onClick={() => pressWords(cell, false)}
-            {...stop}
-          >
-            {cell.glyph === undefined ? (
-              cell.label
-            ) : (
-              <KindGlyph glyph={cell.glyph} label={cell.label} />
-            )}
-          </button>
+        return actNode(
+          cell,
+          "word",
+          stop,
+          run(() => onWords?.(cell.id)),
         );
       case "more":
-        return (
-          <button
-            key="more"
-            ref={moreRef}
-            type="button"
-            className="vf-bar-cell"
-            data-act="more"
-            aria-label={cell.label}
-            title={cell.tip}
-            aria-haspopup="menu"
-            aria-expanded={open}
-            onClick={() => pressWords(cell, false)}
-            {...stop}
-          >
-            <FieldGlyph name="ellipsis" size={16} />
-          </button>
-        );
+        return moreNode(cell.label, cell.tip, stop);
     }
   };
-
-  // a choice act's row: Back · each choice a 32 cell holding its swatch, the words' choice shown on — Back wears §13's
-  // chevron turned 180, its one drawing for going back
-  const choicesNode = (cell: ChoiceCell): ReactElement => {
-    const shown = wordsAt === cell.id;
-    const stop = (index: number) => ({
-      "data-cell": index,
-      tabIndex: index === (shown ? pickRover : 0) ? 0 : -1,
-      onFocus: () => setPickRover(index),
-    });
-    return (
-      <div
-        key={`choices-${cell.id}`}
-        ref={(el) => {
-          if (el === null) wordsRows.current.delete(cell.id);
-          else wordsRows.current.set(cell.id, el);
-        }}
-        className="vf-bar-row"
-        data-face-row="words"
-        data-words-row={cell.id}
-        {...(shown ? { "data-shown": "" } : {})}
-        role="toolbar"
-        aria-label={cell.label}
-        aria-orientation="horizontal"
-        {...(shown && face === "selection" ? {} : { "aria-hidden": true })}
-        inert={!shown || face !== "selection"}
-        onKeyDown={(event) => onPickKey(event, cell)}
-        style={{ height: BAR.height }}
-      >
-        <button
-          type="button"
-          className="vf-bar-cell"
-          data-act="back"
-          aria-label="Back"
-          title="Back"
-          onClick={() => back(cell, false)}
-          {...stop(0)}
-        >
-          <FieldGlyph name="chevron" size={16} turn={180} />
-        </button>
-        {cell.choices.map((choice, k) => (
-          <button
-            key={choice.id}
-            type="button"
-            className={
-              choice.face.by === "label"
-                ? "vf-bar-cell vf-words-pick vf-bar-cell--text"
-                : "vf-bar-cell vf-words-pick"
-            }
-            data-choice={choice.id}
-            data-face={choice.face.by}
-            aria-label={choice.label}
-            title={choice.label}
-            aria-pressed={choice.on}
-            {...(choice.on ? { "data-on": "" } : {})}
-            onClick={() => pick(cell, choice)}
-            {...stop(k + 1)}
-          >
-            {faceNode(choice.face, choice.label)}
-          </button>
-        ))}
-      </div>
-    );
-  };
-
-  // the list, nearest first in the DOM (it is read that way); grown up it stands bottom-up (column-reverse)
-  let order = 0;
-  const listNodes: ReactElement[] = [];
-  listGroups.forEach((group, g) => {
-    if (group.length === 0) return;
-    if (listNodes.length > 0) listNodes.push(<hr key={`sep-${g}`} className="vf-bar-sep" />);
-    for (const row of group) {
-      const delay = rowDelay(motion, order);
-      order += 1;
-      const choice = row.checked !== undefined;
-      const item = (
-        <button
-          key={row.id}
-          type="button"
-          role={choice ? "menuitemradio" : "menuitem"}
-          className="vf-bar-item"
-          data-row={row.id}
-          {...(choice ? { "aria-checked": row.checked === true } : {})}
-          {...(row.fields === undefined ? {} : { "aria-expanded": expanded === row.id })}
-          {...(row.id === hot ? { "data-hot": "" } : {})}
-          {...(row.danger === true ? { "data-danger": "" } : {})}
-          {...(row.waits === undefined
-            ? {}
-            : {
-                "aria-disabled": true,
-                title: row.waits === "" ? row.label : `${row.label} — ${row.waits}`,
-              })}
-          tabIndex={-1}
-          style={{ "--vf-bar-delay": `${delay}ms` } as CSSProperties}
-          onPointerEnter={() => {
-            if (row.waits === undefined) setHot(row.id);
-          }}
-          onClick={() => take(row)}
-        >
-          {choice ? (
-            <span className="vf-bar-check" aria-hidden="true">
-              {row.checked === true ? <FieldGlyph name="check" size={14} /> : null}
-            </span>
-          ) : null}
-          {row.swatch === undefined ? null : (
-            <span
-              className="vf-bar-swatch-dot"
-              aria-hidden="true"
-              style={{ "--vf-bar-swatch": row.swatch } as CSSProperties}
-            />
-          )}
-          <span className="vf-bar-item-label">{row.label}</span>
-          {row.key === undefined ? null : <span className="vf-bar-key">{row.key}</span>}
-        </button>
-      );
-      // a choice that asks for values: its row and its fields as one piece of the list, the fields UNDER the row
-      // whichever way the list reads (grown up, the list's column is reversed; this piece's is not)
-      listNodes.push(
-        row.fields === undefined ? (
-          item
-        ) : (
-          <div key={row.id} className="vf-bar-choice-item">
-            {item}
-            {expanded === row.id ? (
-              <ChoiceFields
-                key={`${row.id}-fields`}
-                fields={row.fields}
-                handleRef={fieldsRef}
-                autoFocus={seeded.current !== row.id}
-                onUse={(values) => use(row, values)}
-              />
-            ) : null}
-          </div>
-        ),
-      );
-    }
-  });
-  listNodes.push(
-    <div
-      key="eyebrow"
-      className="vf-bar-eye"
-      role="presentation"
-      style={{ "--vf-bar-delay": `${rowDelay(motion, order)}ms` } as CSSProperties}
-    >
-      {listEyebrow}
-    </div>,
-  );
 
   const rootStyle = {
-    "--vf-bar-grow-ms": `${motion.growMs}ms`,
-    "--vf-bar-fold-ms": `${motion.foldDelayMs}ms`,
-    "--vf-bar-firm-ms": `${motion.firmMs}ms`,
-    "--vf-bar-row-ms": `${motion.rowMs}ms`,
+    "--vf-bar-menu-ms": `${motion.menuMs}ms`,
     "--vf-bar-out-ms": `${motion.contentOutMs}ms`,
     "--vf-bar-swap-ms": `${motion.swapMs}ms`,
     opacity: visible ? 1 : 0,
     visibility: visible ? "visible" : "hidden",
-    transition: transitionOf(
-      swapPhase,
-      traveling,
-      swapping || (wordsSwapping && !reduced),
-      shown,
-      away,
-      clearing,
-    ),
+    transition: transitionOf(swapPhase, traveling, swapping, shown, away, clearing),
   } as CSSProperties;
 
   const selectionShown = face === "selection";
@@ -1574,19 +1195,6 @@ export function SelectionBarView({
       inert={!visible}
     >
       <div className="vf-bar-glass" aria-hidden="true" />
-      <div className="vf-bar-panel" aria-hidden="true">
-        <span className="vf-bar-hairline" />
-      </div>
-      <div
-        ref={listRef}
-        className="vf-bar-list"
-        role="menu"
-        aria-label={`${listEyebrow.charAt(0)}${listEyebrow.slice(1).toLowerCase()}`}
-        {...(choosing === null ? {} : { "data-choices": choosing.id })}
-        inert={!open}
-      >
-        {listNodes}
-      </div>
       <div
         ref={rowRef}
         className="vf-bar-row"
@@ -1596,33 +1204,27 @@ export function SelectionBarView({
         aria-orientation="horizontal"
         {...(objectsShown ? {} : { "aria-hidden": true })}
         inert={!objectsShown}
-        onKeyDown={onToolbarKey}
+        onKeyDown={onRowKey("selection")}
         style={{ height: BAR.height }}
       >
-        {cells.map(cellNode)}
+        {drawRow(cells, stopsOf, cellNode)}
       </div>
       {wordsRow === null ? null : (
         <div
-          ref={(el) => {
-            if (el === null) wordsRows.current.delete("main");
-            else wordsRows.current.set("main", el);
-          }}
+          ref={wordsRowRef}
           className="vf-bar-row"
           data-face-row="words"
-          data-words-row="main"
-          {...(wordsAt === "main" ? { "data-shown": "" } : {})}
           role="toolbar"
           aria-label={WORDS_TOOLBAR}
           aria-orientation="horizontal"
-          {...(wordsAt === "main" && selectionShown ? {} : { "aria-hidden": true })}
-          inert={wordsAt !== "main" || !selectionShown}
-          onKeyDown={onWordsKey}
+          {...(selectionShown ? {} : { "aria-hidden": true })}
+          inert={!selectionShown}
+          onKeyDown={onRowKey("words")}
           style={{ height: BAR.height }}
         >
-          {wordsRow.cells.map(wordsNode)}
+          {drawRow(wordsRow.cells, stopsOf, wordsNode)}
         </div>
       )}
-      {wordsRow === null ? null : wordsRow.cells.filter(isChoice).map(choicesNode)}
       {handShown.length === 0 ? null : (
         <div
           ref={handRowRef}
@@ -1633,12 +1235,51 @@ export function SelectionBarView({
           aria-orientation="horizontal"
           {...(selectionShown ? { "aria-hidden": true } : {})}
           inert={selectionShown}
-          onKeyDown={onHandKey}
+          onKeyDown={onRowKey("hand")}
           style={{ height: BAR.height }}
         >
-          {handShown.map(handNode)}
+          {drawRow(handShown, stopsOf, handNode)}
         </div>
       )}
+      <BarMenu
+        groups={menuGroupsShown}
+        label={menuLabelShown}
+        open={open}
+        hot={hot}
+        onHot={setHot}
+        onTake={take}
+        expanded={expanded}
+        onUse={use}
+        fieldsRef={fieldsRef}
+        focusFields={seeded.current !== expanded}
+        tries={(row) => trying.on(row.tries, row.checked === true)}
+        menuRef={menuRef}
+      />
     </div>
   );
+}
+
+/** The bar's three rows, as their stops are kept. */
+type RowName = "selection" | "hand" | "words";
+const NO_ROVERS: Readonly<Record<RowName, number>> = { selection: 0, hand: 0, words: 0 };
+
+/** A button's place among its row's stops. */
+interface Stop {
+  readonly "data-stop": number;
+  readonly tabIndex: number;
+  readonly onFocus: () => void;
+}
+
+/** How many of a cell's parts a key can reach: none of a rule, the missing face's words or the kind's word; each of a track's. */
+function stopsOf(cell: BarCell | HandCell | WordsCell): number {
+  switch (cell.kind) {
+    case "rule":
+    case "words":
+    case "readout":
+      return 0;
+    case "track":
+      return cell.choices.length;
+    default:
+      return 1;
+  }
 }

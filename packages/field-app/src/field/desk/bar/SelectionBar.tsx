@@ -1,4 +1,11 @@
-import { Camera, type Entity, PrefabId, selectedEntities } from "@vibecook/ice";
+import {
+  type ActChoiceTries,
+  Camera,
+  type Entity,
+  heldEntity,
+  PrefabId,
+  selectedEntities,
+} from "@vibecook/ice";
 import type { MenuSlot, SelectionAnchor } from "@vibecook/ice/desk";
 import { isEditableTarget, keyboardClaimOf } from "@vibecook/ice/dom";
 import {
@@ -16,14 +23,12 @@ import { type FrameSurface, foldSurface } from "../../../frame/frame-surface";
 import { sayOnLine } from "../../../frame/line-door";
 import { peekHost } from "../../../host";
 import { typeDefinition } from "../../../plugin-host/build-widget";
-import { useAppTheme } from "../../../theme";
 import { isCopyChord, listenForProductChord } from "../../product-chords";
 import { atWorkBarClear, atWorkInkScale } from "../at-work/at-work-model";
 import { atWorkStore } from "../at-work/at-work-store";
 import { copySelection } from "../copy/copy-to-hand";
 import { inHand } from "../desk-anchor";
 import { currentDesk, type MountedDesk, plainWords, subscribeDesk } from "../desk-door";
-import { deskLook } from "../desk-layer";
 import type { ObjectWords } from "../desk-object-words";
 import { pressedEntities, pressOn } from "../desk-press";
 import { whereMadeOfTypes } from "../homes/home-cell";
@@ -40,34 +45,33 @@ import {
   runWordsCommand,
 } from "./bar-acts";
 import { offScreen, type ScreenBox } from "./bar-geometry";
-import { type HandCell, type HeldSlot, handCells, slotsKey } from "./bar-hand";
+import { type HandCell, type HeldSlot, handCells, handMenu, slotsKey } from "./bar-hand";
 import {
   type BarCell,
   barCells,
-  choiceEyebrow,
+  type Choosing,
   choiceGroups,
-  choiceOfRow,
   type DeskKeys,
   type MenuRow,
-  menuEyebrow,
   menuGroups,
+  type RowTakes,
   type SelectionFacts,
 } from "./bar-model";
 import { TRAVEL_MS, useReducedMotion } from "./bar-motion";
 import { barStats } from "./bar-stats";
 import { wordsCells, wordsKey } from "./bar-words";
-import { commandOfRow, WORDS_EYEBROW, wordsMenuGroups, wordsPasteOf } from "./bar-words-more";
+import { commandOfRow, WORDS_MENU, wordsMenuGroups, wordsPasteOf } from "./bar-words-more";
 import { downloadable, downloadImage } from "./image-download";
 import {
   type PlaceAnchor,
   type SelectionBarHandle,
   SelectionBarView,
-  type WordsPress,
   type WordsRow,
 } from "./SelectionBarView";
+import { SizeOutline, type SizeOutlineHandle } from "./SizeOutline";
 
-// THE SELECTION BAR'S CONTROLLER (DK-11; DESIGN.md §8 "The doors", "The selection bar", "The bar grown — More, and
-// right-click"; R5, R7, R8, R26). ICE gives the chrome DATA, never pixels: `handle.selection` offers `anchor()` and
+// THE SELECTION BAR'S CONTROLLER (DK-11; DESIGN.md §8 "The doors", "The selection bar", "More, and a choice's
+// menu"; R5, R7, R8, R26). ICE gives the chrome DATA, never pixels: `handle.selection` offers `anchor()` and
 // `subscribe()` — the brackets' `box`, `count`, `locked`, `gesturing`, `editing`, the `view`, the `rulers`, the hand
 // (`held`) and the kinds' acts (`menu`), no ids, no types, no names. The host reads the rest itself, here, in one
 // place: the selection's entities (`selectedEntities`), each one's type (`PrefabId`), its definition
@@ -78,16 +82,16 @@ import {
 // what it says changed (the selection, its tape, its acts, its words, a gesture, the hand, the screen's edge), it
 // re-renders and then places once. Never a render per frame (`barStats`: placements ≤ publishes). A CHANGE OF
 // SELECTION that the desk publishes re-renders IN the publish (track OM, 2026-11-26): ICE publishes from its frame, right
-// after drawing it, and an update made there renders in a task after that frame's paint, so the bar (its grown
-// element with it) would stand a frame over the next object's brackets.
+// after drawing it, and an update made there renders in a task after that frame's paint, so the bar (its open
+// menu with it) would stand a frame over the next object's brackets.
 //
-// The grown menu is one of the frame's open surfaces (`surface === "selection"`, §10): opening it folds the rest,
+// The small menu is one of the frame's open surfaces (`surface === "selection"`, §10): opening it folds the rest,
 // any of them folds it. It closes on Esc, a press elsewhere (the view's), a gesture, a change of selection — and when
 // the bar goes (R5). A change of selection closes it AT ONCE (track OM, 2026-11-26): in the read that says the new
-// selection, and the view cuts the fold a press began, so nothing of the list is carried to the next object. A press
+// selection, and the view cuts the fade a press began, so nothing of it is carried to the next object. A press
 // the desk's pick lands on another object is that change already: the view cuts it as it lands (`pressSelects`).
 // RIGHT-CLICK (R26, I27 + I28): a `contextmenu` listener over the desk selects the object under
-// the pointer FIRST by the desk's pick (`handle.pick`), then grows this same bar into this same menu (MC-D6).
+// the pointer FIRST by the desk's pick (`handle.pick`), then opens the bar's More (MC-D6, as OM-D6 amends it).
 //
 // IN HAND (DK-12; §8 "Tools in hand"; R13): when an object is picked up (the anchor's `held`, not flying home) the same
 // bar TRAVELS into the hand and becomes the tools in hand — the kind's slots, the mode in hand, the kind's word — placed
@@ -95,20 +99,21 @@ import {
 // `ops.putDown()`. While the object flies home (`landing`) the bar steps aside, and comes back over it 200 ms after it
 // lands, as the bar over the selection again.
 //
-// A CHOICE (track OM, 2026-11-25; ICE I62; §8 "An act that is a choice", "A choice's list"): a kind's act or a held
-// action that offers choices is a pill; pressed, the SAME grown element shows its choices in More's place (`choosing`),
-// over a selection or under the head in hand — the frame's same open surface. A choice is taken through the engine's
-// op with it — `ops.runMenuAction(id, choice)` or `ops.useHeldTool(id, choice)` — its fields' values with it for one
-// that asks for values (the view holds them to their fields first; core holds them again).
+// A CHOICE (track OM, 2026-11-25; OM-D6, 2026-12-16; ICE I62, I67; §8 "An act that is a choice"): a kind's act, a words act or a
+// held action that offers choices stands on the bar as a track of its settings, or is a button whose menu lists them (`choosing`).
+// However it is taken, it runs through the engine's op with it — `ops.runMenuAction(id, choice)` or `ops.useHeldTool(id, choice)` —
+// its fields' values with it for one that asks for values (the view holds them to their fields first; core holds them again).
+// POINTED AT, a setting is TRIED ON the object (ICE I68: `handle.tryOn` draws the props it would set and writes nothing), and one that
+// would cut it to another size is outlined on the desk (SizeOutline). Taken, left, folded, or the bar gone, the object is itself again.
 //
-// MAKE A CARD (HN-D3, where Send to… stood; §8 "Make a card"): four doors — the bar's pill, the grown menu's row, the
+// MAKE A CARD (HN-D3, where Send to… stood; §8 "Make a card"): three doors — the bar's pill, the
 // pill in hand, and ⌘C over the desk — run ONE act (copy/copy-to-hand.ts): the selection, or the object in hand, dealt
 // into the hand as one card. Nothing is drafted and nothing waits on the line, so the bar never steps aside for it;
 // the tools in hand stay under the head (plan addendum (50)).
 //
-// DOWNLOAD… (item 578; §8 "The bar grown"): the grown menu's row for one image whose picture the desk holds, the
+// DOWNLOAD… (item 578; on the bar and in hand since OM-D5): one image whose picture the desk holds, the
 // host's own act (image-download.ts). Whether it is offered is read with the selection AND on every publish after,
-// because an image's picture can arrive after the image was selected, and the row must then appear.
+// because an image's picture can arrive after the image was selected, and it must then appear.
 //
 // OVER AN OBJECT AT WORK (item 550, 2026-11-18; §8 "The selection bar", Place): while any selected object is at work
 // the foot clears its marks (`atWorkClearOf`). The clearance is read at each publish and whenever the at-work store
@@ -122,11 +127,11 @@ import {
 // runs through `ops.runMenuAction(id, taken?, { range })` (bar-acts.ts `runWordsAct`), the range read at the press from
 // the publish's own copy — never a render's. A kind whose words declare no acts brings no words' row: the bar stays away
 // while it is written, as before.
-// Its MORE (V5b) grows the bar into the words' menu — Cut · Copy · Paste | Select all (bar-words-more.ts), each run through
+// Its MORE (V5b) opens the words' menu — Cut · Copy · Paste | Select all (bar-words-more.ts), each run through
 // the desk's one editor's `command` inside the press (bar-acts.ts `runWordsCommand`) — and a RIGHT-CLICK on the sheet being
-// written, while words on it are selected, grows the same menu from the bar over the words (ICE keeps the field's focus
+// written, while words on it are selected, opens the same menu from the bar over the words (ICE keeps the field's focus
 // through a right press on its writing). A right-click anywhere else is the objects' as before.
-// AT A BARE CARET (round two; the anchor's `caret`): no bar stands there, but a right-click on the sheet being written grows
+// AT A BARE CARET (round two; the anchor's `caret`): no bar stands there, but a right-click on the sheet being written opens
 // Paste | Select all AT THE CARET — the same bar, its row More alone, standing over the caret's box while the rows are
 // open and following it; they fold when the menu closes, the caret goes or words come.
 
@@ -184,13 +189,11 @@ interface BarFacts {
   readonly caretOnScreen: boolean;
 }
 
-/** IK — the words as the bar says them: the object's words acts (the anchor's `words.menu`), and their run. */
+/** IK — the words as the bar says them: the object's words acts (the anchor's `words.menu`). */
 interface WordsFacts {
   /** The acts as one key (what the bar says of them). */
   readonly key: string;
   readonly menu: readonly MenuSlot[];
-  /** Counts the runs of words: a new range after the words went (a press, a caret) is a new run, and closes the choices. */
-  readonly run: number;
 }
 
 /** IK — the anchor's words when they bring the words' row: some acts to offer, and nothing in hand. */
@@ -239,8 +242,8 @@ function offTheWriting(
 const writingOf = (key: string): string => `${key} (writing)`;
 
 /** IK round two — the bar at the caret: the words' row of a sheet with no words acts — More alone — which the caret's rows
- * grow from (§8). */
-const CARET_ROW: WordsRow = { cells: wordsCells([], {}), run: 0 };
+ * hang from (§8). */
+const CARET_ROW: WordsRow = { cells: wordsCells([]) };
 
 /** IK — the words as of this anchor: the live ones (`prev`'s own when nothing the bar says moved), else the last ones while
  * the bar is not to show the objects' row (`keep`), else none. */
@@ -252,9 +255,7 @@ function readWords(
   const was = prev?.words ?? null;
   if (live === undefined) return keep ? was : null;
   const key = wordsKey(live.menu);
-  const run = prev?.wordsLive === true && was !== null ? was.run : (was?.run ?? 0) + 1;
-  if (was !== null && was.key === key && was.run === run) return was;
-  return { key, menu: live.menu, run };
+  return was !== null && was.key === key ? was : { key, menu: live.menu };
 }
 
 /** The hand as the bar says it: the kind's slots (and their key), the mode in hand, the kind's word, the travel. */
@@ -294,22 +295,11 @@ const keyOf = (entities: readonly Entity[]): string =>
     .sort((a, b) => a - b)
     .join(",");
 
-const menuKeyOf = (menu: readonly MenuSlot[] | undefined): string =>
-  (menu ?? [])
-    .map(
-      (act) =>
-        `${act.id}:${act.label}:${JSON.stringify(act.glyph ?? null)}:${act.enabled === false ? "off" : ""}:${act.swatch ?? ""}:${JSON.stringify(act.choices ?? null)}`,
-    )
-    .join("|");
+/** The kinds' acts as one key: what the bar says of them, all of it plain data. */
+const menuKeyOf = (menu: readonly MenuSlot[] | undefined): string => JSON.stringify(menu ?? []);
 
-/** Whose choices the grown bar lists (ICE I62): a kind's act over a selection, or a tool in hand. */
-export interface Choosing {
-  readonly of: "act" | "tool";
-  readonly id: string;
-}
-
-/** The host's own read of the selection (§8 "The doors"): its types' words, whether the one selected opens, and
- * whether a comment pad can be laid here. */
+/** The host's own read of the selection (§8 "The doors"): its types' words, whether the one selected opens — into the hand, or, a
+ * container, by going inside it — and whether a comment pad can be laid beside it (never beside pads alone: each is one already). */
 function readSelection(
   anchor: SelectionAnchor,
   desk: MountedDesk,
@@ -332,9 +322,13 @@ function readSelection(
     menu: anchor.menu ?? [],
     words: typeWords,
     openable:
-      widget?.openable === true && widget.container === undefined && typeWords[0]?.state === null,
+      (widget?.openable === true || widget?.container !== undefined) &&
+      typeWords[0]?.state === null,
     downloadable: downloadable(desk, entities),
-    commentable: pad !== undefined && words(COMMENT_PAD_TYPE).state === null,
+    commentable:
+      pad !== undefined &&
+      words(COMMENT_PAD_TYPE).state === null &&
+      types.some((type) => type !== COMMENT_PAD_TYPE),
     elsewhere: livesElsewhere(desk, entities),
     ...placeholderOf(desk, entities, typeWords[0]),
   };
@@ -513,13 +507,13 @@ function SelectionBarOn({
   const open = surface === "selection";
   const surfaceRef = useRef({ surface, onSurfaceChange });
   surfaceRef.current = { surface, onSurfaceChange };
-  /** A right-click asked to grow the menu for this selection once the desk has drawn it (R26). */
+  /** A right-click asked to open More for this selection once the desk has drawn it (R26). */
   const growFor = useRef<string | null>(null);
-  /** Whose choices the grown bar lists, or null for More's menu (ICE I62). */
+  /** Whose choices the open menu lists, or null for More's (ICE I62). */
   const [choosing, setChoosing] = useState<Choosing | null>(null);
   const choosingRef = useRef(choosing);
   choosingRef.current = choosing;
-  /** IK round two — a right-click at the bare caret grew the caret's rows: the bar stands at the caret while they are open. */
+  /** IK round two — a right-click at the bare caret opened the caret's rows: the bar stands at the caret while they are open. */
   const [caretOpen, setCaretOpen] = useState(false);
   const caretOpenRef = useRef(false);
   caretOpenRef.current = caretOpen;
@@ -535,6 +529,43 @@ function SelectionBarOn({
     change(foldSurface(now, "selection"));
   }, []);
 
+  // POINTED AT (OM-D6; ICE I67, I68): the objects drawn as the setting would make them, and one it would cut to another size outlined
+  // on the desk. Nothing is written; null, and they are themselves again.
+  const outlineRef = useRef<SizeOutlineHandle>(null);
+  const sizeTried = useRef<ActChoiceTries["size"]>(undefined);
+  /** The outline about the one object the anchor's box is round, at the desk's zoom; none over several, or in hand. */
+  const drawOutline = useCallback(
+    (anchor: SelectionAnchor): void => {
+      const size = sizeTried.current;
+      const zoom = engine.world.getResource(Camera)?.zoom ?? 1;
+      outlineRef.current?.show(
+        size === undefined || anchor.count !== 1 || anchor.box === null || inHand(anchor)
+          ? null
+          : { about: anchor.box, width: size.w * zoom, height: size.h * zoom },
+      );
+    },
+    [engine],
+  );
+  const tryOn = useCallback(
+    (tries: ActChoiceTries | null): void => {
+      const { world } = engine;
+      const held = heldEntity(world);
+      const on = held === undefined ? selectedEntities(world) : [held];
+      // absent on a handle without it (a test's double)
+      const door = (handle as Partial<MountedDesk["handle"]>).tryOn;
+      door?.call(handle, tries?.props === undefined ? [] : on, tries?.props ?? null);
+      sizeTried.current = tries?.size;
+      drawOutline(source.anchor());
+    },
+    [engine, handle, source, drawOutline],
+  );
+  // what is tried on goes with the selection, the hand and the bar it was tried from
+  const triedFor = `${facts.key}/${facts.inHand ? "hand" : "desk"}`;
+  useEffect(() => {
+    void triedFor;
+    return () => tryOn(null);
+  }, [triedFor, tryOn]);
+
   // THE READS — each publish, and the anchor as the bar mounts: placed imperatively at once; or, when what the bar
   // SAYS changed (its width with it), remembered and placed once the bar has re-rendered. One read, one placement
   // at most — none while it is away or has nowhere to stand (a gesture's end places it where the object came to rest).
@@ -549,6 +580,7 @@ function SelectionBarOn({
       const prev = factsRef.current;
       const next = readFacts(anchor, desk, prev);
       clear = atWorkClearOf(desk);
+      if (sizeTried.current !== undefined) drawOutline(anchor);
       // IK: over words the bar stands over THEIR box, by its own place's rules; the range is kept for the acts' runs
       const live = liveWords(anchor);
       rangeRef.current =
@@ -571,8 +603,8 @@ function SelectionBarOn({
         if (says) barRef.current?.place(at, false);
         const commit = (): void => {
           setFacts(next);
-          // R5: a change of selection closes the grown bar in the read that says it, so it is never drawn grown over
-          // the next selection (track OM, 2026-11-26), unless a right-click grows it for that selection (R26)
+          // R5: a change of selection closes the menu in the read that says it, so it is never drawn over
+          // the next selection (track OM, 2026-11-26), unless a right-click opens it for that selection (R26)
           if (
             next.key !== prev.key &&
             growFor.current !== next.key &&
@@ -580,7 +612,7 @@ function SelectionBarOn({
           )
             fold();
           // L1c (2026-11-26): so does the bar turning between the words and the objects over the SAME selection, in this
-          // read too, so neither row is ever drawn grown over the other (the view cuts the fold: `writingOf`)
+          // read too, so neither row's menu is ever drawn over the other (the view cuts the fold: `writingOf`)
           if (
             next.key === prev.key &&
             (next.words === null) !== (prev.words === null) &&
@@ -619,7 +651,7 @@ function SelectionBarOn({
       offHomes();
       offRoster();
     };
-  }, [source, desk, fold]);
+  }, [source, desk, fold, drawOutline]);
 
   // IK round two — at the caret: its rows open over a bare caret (a right-click on the sheet being written)
   const atCaret = caretOpen && facts.caretLive;
@@ -634,13 +666,20 @@ function SelectionBarOn({
   const stepAside = atCaret ? false : facts.stepAside;
   const overWords = !atCaret && facts.words !== null;
 
-  // R5: the menu closes on a gesture and when the bar goes — into the hand too, unless it is a tool in hand's choices
-  // that are listed (ICE I62); and a choice's list closes as its role goes (picked up, or put down)
-  const listFits = choosing === null ? !facts.inHand : (choosing.of === "tool") === facts.inHand;
+  // R5: the menu closes on a gesture and when the bar goes; a choice's closes as its role goes (picked up, put down), and More's where
+  // the role it goes to has none (a hand whose tools leave nothing out)
+  const handRows = useMemo(
+    () => (facts.hand === null ? NO_ROWS : handMenu(facts.hand.tools)),
+    [facts.hand],
+  );
+  const listFits =
+    choosing === null
+      ? !facts.inHand || handRows.length > 0
+      : (choosing.of === "tool") === facts.inHand;
   useEffect(() => {
     if (open && (!shown || stepAside || !listFits)) fold();
   }, [open, shown, stepAside, listFits, fold]);
-  // folded, the bar lists More's menu again when it next grows
+  // folded, the menu is More's again when it next opens
   useEffect(() => {
     if (!open) setChoosing(null);
   }, [open]);
@@ -675,7 +714,7 @@ function SelectionBarOn({
   }, [facts.key]);
 
   // RIGHT-CLICK over the desk (R26, I27; MC-D6): the object under the pointer is selected FIRST by the desk's own
-  // pick, then the same bar grows the same menu. On the bare mat nothing grows (the mat's own menu is not built).
+  // pick, then the bar's More opens. On the bare mat nothing does (the mat's own menu is not built).
   useEffect(() => {
     const container = containerOf(desk);
     if (container === null) return;
@@ -720,7 +759,7 @@ function SelectionBarOn({
   }, [desk, engine, handle, source]);
 
   /** A press on the desk that its pick lands on another object than the selection IS a change of selection (track OM,
-   * 2026-11-26): the grown bar closes at once (the view's cut). A press on the bare mat, on the selection itself or off
+   * 2026-11-26): the menu closes at once (the view's cut). A press on the bare mat, on the selection itself or off
    * the desk is not, and folds it where it stands (M4). */
   const pressSelects = useCallback(
     (event: PointerEvent): boolean => {
@@ -738,55 +777,74 @@ function SelectionBarOn({
   const hand = useMemo(() => {
     if (facts.hand === null) return NO_HAND;
     const { tools, active, readout } = facts.hand;
-    return handCells({ tools, active, ...(readout === undefined ? {} : { readout }) }, keys);
-  }, [facts.hand, keys]);
+    return handCells(
+      {
+        tools,
+        active,
+        downloadable: facts.selection.downloadable,
+        ...(readout === undefined ? {} : { readout }),
+      },
+      keys,
+    );
+  }, [facts.hand, facts.selection.downloadable, keys]);
   /** The travel the anchor last told while something was in hand (I20) — the way home keeps it after the hand is gone. */
   const travel = useRef(TRAVEL_MS);
   if (facts.hand?.travelMs !== undefined) travel.current = facts.hand.travelMs;
-  /** The slot whose choices are listed, as the anchor last said it — its act's over a selection, its tool's in hand. */
+  /** The slot whose choices are listed, as the anchor last said it — its act's over a selection or over words, its tool's in hand. */
   const chosen = useMemo(() => {
     if (choosing === null) return undefined;
-    const slots = choosing.of === "act" ? facts.selection.menu : (facts.hand?.tools ?? []);
+    const slots =
+      choosing.of === "act"
+        ? facts.selection.menu
+        : choosing.of === "tool"
+          ? (facts.hand?.tools ?? [])
+          : (facts.words?.menu ?? []);
     const slot = slots.find((s) => s.id === choosing.id);
-    return slot?.choices === undefined ? undefined : { label: slot.label, choices: slot.choices };
-  }, [choosing, facts.selection, facts.hand]);
-  const objectGroups = useMemo(
-    () => (chosen === undefined ? menuGroups(facts.selection, keys) : choiceGroups(chosen.choices)),
-    [chosen, facts.selection, keys],
-  );
-  const objectEyebrow = useMemo(
-    () => (chosen === undefined ? menuEyebrow(facts.selection) : choiceEyebrow(chosen.label)),
-    [chosen, facts.selection],
-  );
-  // IK — over the words the menu is the words' own: Cut · Copy · Paste | Select all; Paste reads through the shell's clipboard
+    return slot?.choices === undefined ? undefined : { of: choosing.of, slot };
+  }, [choosing, facts.selection, facts.hand, facts.words]);
+  // IK — over the words More's menu is the words' own: Cut · Copy · Paste | Select all; Paste reads through the shell's clipboard
   // door (round two) and waits only where there is none (the browser catalog)
   const paste = wordsPasteOf(peekHost());
-  const wordsGroups = useMemo(() => wordsMenuGroups(keys, paste), [keys, paste]);
-  const caretGroups = useMemo(() => wordsMenuGroups(keys, paste, "caret"), [keys, paste]);
-  const groups = atCaret ? caretGroups : overWords ? wordsGroups : objectGroups;
-  const eyebrow = atCaret || overWords ? WORDS_EYEBROW : objectEyebrow;
-  // IK — the words' row, its swatches in the desk's own palette as the theme dresses it (the stage's `deskLook`)
-  const theme = useAppTheme().resolved;
-  const palette = useMemo(() => deskLook(theme).palette, [theme]);
+  const groups = useMemo(
+    () =>
+      chosen !== undefined
+        ? choiceGroups(chosen.of, chosen.slot)
+        : atCaret
+          ? wordsMenuGroups(keys, paste, "caret")
+          : overWords
+            ? wordsMenuGroups(keys, paste)
+            : facts.inHand
+              ? handRows
+              : menuGroups(facts.selection, keys),
+    [chosen, atCaret, overWords, facts.inHand, handRows, facts.selection, keys, paste],
+  );
+  const menuLabel =
+    chosen !== undefined
+      ? chosen.slot.label
+      : atCaret || overWords
+        ? WORDS_MENU
+        : facts.selection.words.map((w) => w.title).join(", ") || "Selection";
+  // IK — the words' row, its choices in the colours their kind says (ICE I67)
   const wordsRow = useMemo<WordsRow | null>(
     () =>
       atCaret
         ? CARET_ROW
         : facts.words === null
           ? null
-          : { cells: wordsCells(facts.words.menu, palette), run: facts.words.run },
-    [atCaret, facts.words, palette],
+          : { cells: wordsCells(facts.words.menu, keys) },
+    [atCaret, facts.words, keys],
   );
   // IK — a words act runs on the words as the anchor last said them, through the bar's one words run (bar-acts.ts)
-  const onWords = useCallback(
-    (press: WordsPress): void => {
+  const runWords = useCallback(
+    (press: { readonly act: string; readonly choice?: string }): void => {
       const range = rangeRef.current;
       if (range !== null) runWordsAct(engine, press, range);
     },
     [engine],
   );
+  const onWords = useCallback((act: string): void => runWords({ act }), [runWords]);
 
-  // More grows the bar into ITS menu — over a choice's list too, which gives way to it (§8 "A choice's list")
+  // More opens ITS menu — over a choice's too, which gives way to it
   const onOpenChange = useCallback(
     (next: boolean): void => {
       if (next) {
@@ -796,8 +854,8 @@ function SelectionBarOn({
     },
     [fold],
   );
-  /** A choice's pill pressed: its list grows in the bar — or, open on it already, the bar folds (ICE I62). */
-  const onChoice = useCallback(
+  /** A choice's button pressed: its menu opens — or, the one open already, folds (ICE I62). */
+  const onChoosing = useCallback(
     (next: Choosing): void => {
       const now = choosingRef.current;
       if (surfaceRef.current.surface === "selection" && now?.of === next.of && now.id === next.id) {
@@ -809,44 +867,42 @@ function SelectionBarOn({
     },
     [fold],
   );
-  /** A choice taken — with its fields' values for one that asks for them — through the engine's op (ICE I62). */
+  /** A choice taken, on its track or in a menu — with its fields' values for one that asks for them — through the engine's op (ICE
+   * I62); a words act's runs on the words. */
   const take = useCallback(
-    (id: string, values?: Readonly<Record<string, number | string>>): void => {
-      const now = choosingRef.current;
-      if (now === null) return;
-      const taken = values === undefined ? { id } : { id, values };
+    (takes: RowTakes, values?: Readonly<Record<string, number | string>>): void => {
+      if (takes.of === "word") {
+        runWords({ act: takes.id, choice: takes.choice });
+        return;
+      }
+      const taken = values === undefined ? { id: takes.choice } : { id: takes.choice, values };
       // BP mend 4 (2026-11-29): the person's press, for what the act may move only by it (desk-press.ts)
-      pressOn(engine, pressedEntities(engine, now.of));
-      if (now.of === "act") {
-        engine.ops.runMenuAction(now.id, taken);
+      pressOn(engine, pressedEntities(engine, takes.of));
+      if (takes.of === "act") {
+        engine.ops.runMenuAction(takes.id, taken);
         return;
       }
       // biome-ignore lint/correctness/useHookAtTopLevel: the engine's op, not a hook
-      engine.ops.useHeldTool(now.id, taken);
+      engine.ops.useHeldTool(takes.id, taken);
     },
-    [engine],
+    [engine, runWords],
   );
   const onCell = useCallback(
     (cell: BarCell): void => {
       const locked = factsRef.current.locked;
       if (cell.kind === "copy") copySelection(desk, "bar");
-      else if (cell.kind === "choice") onChoice({ of: "act", id: cell.id });
       else if (cell.kind === "act") runBarAct(engine, `act:${cell.id}`, locked);
-      else if (cell.kind === "desk" && cell.act !== "more") runBarAct(engine, cell.act, locked);
+      else if (cell.kind !== "desk" || cell.act === "more") return;
+      else if (cell.act === "download") void downloadImage(desk);
+      else runBarAct(engine, cell.act, locked);
     },
-    [desk, engine, onChoice],
+    [desk, engine],
   );
   const onRow = useCallback(
     (row: MenuRow, values?: Readonly<Record<string, number | string>>): void => {
       if (row.waits !== undefined) return;
-      const choice = choiceOfRow(row.id);
-      if (choice !== undefined) {
-        take(choice, values);
-        return;
-      }
-      // More's row for a choice act: its list in More's place, the menu staying grown
-      if (row.opens === true && row.id.startsWith("act:")) {
-        setChoosing({ of: "act", id: row.id.slice("act:".length) });
+      if (row.takes !== undefined) {
+        take(row.takes, values);
         return;
       }
       // IK — a words' row: the editor's own command, run now, inside the press
@@ -863,9 +919,7 @@ function SelectionBarOn({
         );
         return;
       }
-      if (row.id === "copy") copySelection(desk, "menu");
-      else if (row.id === "download") void downloadImage(desk);
-      else runBarAct(engine, row.id as BarActId, factsRef.current.locked);
+      runBarAct(engine, row.id as BarActId, factsRef.current.locked);
     },
     [desk, engine, take, keys],
   );
@@ -874,13 +928,13 @@ function SelectionBarOn({
   const onHand = useCallback(
     (cell: HandCell): void => {
       // Item 620 (2026-11-20): `useHeldTool` is the engine's op, not a React hook
-      if (cell.kind === "tool" && cell.look === "choice") onChoice({ of: "tool", id: cell.id });
       // biome-ignore lint/correctness/useHookAtTopLevel: the engine's op, not a hook
-      else if (cell.kind === "tool") engine.ops.useHeldTool(cell.id);
+      if (cell.kind === "tool") engine.ops.useHeldTool(cell.id);
       else if (cell.kind === "done") engine.ops.putDown();
       else if (cell.kind === "copy") copySelection(desk, "hand");
+      else if (cell.kind === "desk" && cell.act === "download") void downloadImage(desk);
     },
-    [desk, engine, onChoice],
+    [desk, engine],
   );
 
   // ⌘C — Copy over the desk (HN-D3; product-chords' `desk-copy`): a product chord on the capture phase, claimed only
@@ -914,29 +968,36 @@ function SelectionBarOn({
   );
 
   return (
-    <SelectionBarView
-      handleRef={barRef}
-      cells={cells}
-      groups={groups}
-      eyebrow={eyebrow}
-      stock={selectionStock(facts.selection.count, facts.selection.words[0]?.type)}
-      shown={shown}
-      stepAside={stepAside}
-      open={open && shown}
-      choosing={open && shown && chosen !== undefined ? choosing : null}
-      onOpenChange={onOpenChange}
-      pressSelects={pressSelects}
-      onCell={onCell}
-      onRow={onRow}
-      held={facts.inHand}
-      hand={hand}
-      travelMs={travel.current}
-      onHand={onHand}
-      reduced={reduced}
-      words={wordsRow}
-      onWords={onWords}
-    />
+    <>
+      <SizeOutline handleRef={outlineRef} />
+      <SelectionBarView
+        handleRef={barRef}
+        cells={cells}
+        groups={groups}
+        menuLabel={menuLabel}
+        stock={selectionStock(facts.selection.count, facts.selection.words[0]?.type)}
+        shown={shown}
+        stepAside={stepAside}
+        open={open && shown}
+        choosing={open && shown && chosen !== undefined ? choosing : null}
+        onOpenChange={onOpenChange}
+        onChoosing={onChoosing}
+        pressSelects={pressSelects}
+        onCell={onCell}
+        onTake={take}
+        onRow={onRow}
+        onTry={tryOn}
+        held={facts.inHand}
+        hand={hand}
+        travelMs={travel.current}
+        onHand={onHand}
+        reduced={reduced}
+        words={wordsRow}
+        onWords={onWords}
+      />
+    </>
   );
 }
 
+const NO_ROWS: ReturnType<typeof handMenu> = [];
 const NO_HAND: readonly HandCell[] = [];

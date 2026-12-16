@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * IK, V5b — THE WORDS BAR'S MORE (field/desk/bar/bar-words-more.ts, bar-acts.ts `runWordsCommand`; DESIGN.md §8 "The words
- * bar" — More, Keys; ICE I60's `DeskEditor.command`). Pure rows: Cut · Copy · Paste | Select all, nearest first, each with
+ * bar" — More, Keys; ICE I60's `DeskEditor.command`). Pure rows: Cut · Copy · Paste | Select all, each with
  * the platform field's key spelt for the platform; Paste reads through the shell's clipboard door (round two) and WAITS only
  * where there is none (the browser catalog),
  * saying the key that pastes; a row's id names its command and nothing else does. The one run: the editor's command, its
@@ -12,7 +12,7 @@ import { runWordsCommand } from "../src/field/desk/bar/bar-acts";
 import {
   commandOfRow,
   pasteWaits,
-  WORDS_EYEBROW,
+  WORDS_MENU,
   wordsMenuGroups,
   wordsMissed,
   wordsPasteOf,
@@ -32,12 +32,12 @@ const said = (groups: ReturnType<typeof wordsMenuGroups>): string[][] =>
   );
 
 describe("the words' menu (§8 'The words bar' — More)", () => {
-  it("nearest first: Cut · Copy · Paste | Select all, the field's keys on a Mac", () => {
+  it("as it is read: Cut · Copy · Paste | Select all, the field's keys on a Mac", () => {
     expect(said(wordsMenuGroups("mac", "door"))).toEqual([
       ["words:cut Cut ⌘X", "words:copy Copy ⌘C", "words:paste Paste ⌘V"],
       ["words:selectAll Select all ⌘A"],
     ]);
-    expect(WORDS_EYEBROW).toBe("WORDS");
+    expect(WORDS_MENU).toBe("Words");
   });
 
   it("the keys spelt for the platform elsewhere", () => {
@@ -84,7 +84,7 @@ describe("the words' menu (§8 'The words bar' — More)", () => {
     );
     for (const id of [
       "copy",
-      "act:ink.clear",
+      "choice:ink.highlight:pink",
       "words:",
       "words:delete",
       "words:toString",

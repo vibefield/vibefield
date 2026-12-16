@@ -141,15 +141,15 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
     }
   });
 
-  it("renders the complete single-page inventory — Glyphs: the shipping set, all 72, and Apps' package", async () => {
+  it("renders the complete single-page inventory — Glyphs: the shipping set, every name of it, and Apps' package", async () => {
     await act(async () => root?.render(<GlyphsSection />));
     expect(container?.querySelector("#glyphs")).not.toBeNull();
-    // DESIGN.md §13: the glyph section mounts the shipping set from the kit leaf, all 72 (SD-2's
+    // DESIGN.md §13: the glyph section mounts the shipping set from the kit leaf, all 86 (SD-2's
     // `sound` made it 65, OB-UI's three type glyphs — type-text, type-image, type-ref — 68, and IK's
     // words bar three — strike, underline, clear-marks — 71, and round two's `highlighter` 72; SG-D1 A's `session` came
-    // and `panes` retired, 72 still; IN-2's `star` 73): the wrapper's three (round 3) among them, drawn by the shipping
+    // and `panes` retired, 72 still; IN-2's `star` 73; the object menus' thirteen 86): the wrapper's three (round 3) among them, drawn by the shipping
     // component.
-    expect(container?.querySelectorAll("#glyphs .vf-ds-glyph")).toHaveLength(73);
+    expect(container?.querySelectorAll("#glyphs .vf-ds-glyph")).toHaveLength(86);
     for (const name of ["minimize", "maximize", "restore"]) {
       const tile = [...(container?.querySelectorAll("#glyphs .vf-ds-glyph") ?? [])].find(
         (figure) => figure.querySelector("code")?.textContent === name,
@@ -537,117 +537,110 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
     expect(inTheBar?.querySelector(".vf-package-button")?.getAttribute("aria-label")).toBe(
       "Apps — 2 sources unavailable",
     );
+    // OM-D4 … OM-D9 — the bar over a selection: a plate a state, the shipping view over the product's own model
+    const barPlates = [...(container?.querySelectorAll<HTMLElement>(".vf-ds-bar-plate") ?? [])];
+    const barPlate = (state: string): HTMLElement | undefined =>
+      barPlates.find((p) => p.dataset.state === state);
+    /** A row as a reader meets it: a track by its settings (the one it is on in brackets), a cell by its act, `|` a rule. */
+    const rowOf = (p: HTMLElement | undefined, face: string): (string | null)[] =>
+      [...(p?.querySelector(`[data-face-row="${face}"]`)?.children ?? [])].map((el) => {
+        if (el.classList.contains("vf-bar-rule")) return "|";
+        if (!el.hasAttribute("data-track"))
+          return el.getAttribute("data-tool") ?? el.getAttribute("data-act") ?? el.textContent;
+        return [...el.querySelectorAll<HTMLElement>("[data-choice]")]
+          .map((c) =>
+            c.getAttribute("aria-checked") === "true" ? `[${c.dataset.choice}]` : c.dataset.choice,
+          )
+          .join(" ");
+      });
+    expect(rowOf(barPlate("The pane — profile, devices, Mute lit"), "selection")).toEqual([
+      "copy",
+      "|",
+      "open",
+      "act:profile",
+      "[laptop] desktop tablet phone",
+      "act:sound",
+      "|",
+      "duplicate",
+      "more",
+      "|",
+      "delete",
+    ]);
+    const menuRows = (p: HTMLElement | undefined): string[] =>
+      [...(p?.querySelectorAll<HTMLElement>(".vf-bar-menu [data-row]") ?? [])].map(
+        (el) => `${el.dataset.row}${el.getAttribute("aria-disabled") === "true" ? ":waits" : ""}`,
+      );
+    expect(menuRows(barPlate("More — up, away from the object"))).toEqual([
+      "comment",
+      "front",
+      "back",
+      "tape",
+    ]);
+    expect(menuRows(barPlate("More — what the pane's track leaves out"))).toEqual([
+      "choice:device:custom",
+      "comment",
+      "front",
+      "back",
+      "tape",
+    ]);
+    // the fields open under their row, the button in the kind's word
+    expect(
+      barPlate("Custom size… — its fields open")?.querySelectorAll("[data-choice-fields] input"),
+    ).toHaveLength(3);
     // DK-12 — the tools in hand: a plate per specimen, the shipping bar in its hand's role, its tools in their order
-    const hands = [...(container?.querySelectorAll(".vf-ds-bar-plate") ?? [])].filter((p) =>
-      p.getAttribute("data-state")?.startsWith("In hand"),
-    );
+    const hands = barPlates.filter((p) => p.dataset.state?.startsWith("In hand"));
     expect(
       hands.map((p) => p.querySelector("[data-selection-bar]")?.getAttribute("data-face")),
-    ).toEqual(["hand", "hand", "hand", "hand"]);
-    expect(
-      hands.map((p) =>
-        [...(p.querySelectorAll('[data-face-row="hand"] [data-tool]') ?? [])]
-          .map((t) => t.getAttribute("data-tool"))
-          .join(" "),
-      ),
-    ).toEqual([
-      "turn:-1 turn:1 pen:felt pen:ball pen:fountain pen:red undo",
-      "marker:black marker:blue marker:red marker:green eraser undo redo",
-      "month:-1 month:1 today pen",
-      "seconds ring24 zone-back zone-ahead dial",
+    ).toEqual(["hand", "hand", "hand", "hand", "hand"]);
+    expect(hands.map((p) => rowOf(p, "hand").slice(2, -2).join(" · "))).toEqual([
+      "turn:-1 · turn:1 · pen:felt · pen:ball · pen:fountain · pen:red · undo · | · Page 1",
+      "marker:black · marker:blue · marker:red · marker:green · eraser · fine [bullet] chisel · wipe · undo · redo",
+      "month:-1 · month:1 · today · pen · | · September",
+      "[classic] station graphite · seconds · ring24 · zone-back · zone-ahead · | · 10:08:42",
+      "tool:profile · [laptop] desktop tablet phone · sound · more · | · Lumen Reader",
     ]);
-    expect(hands[0]?.querySelector("[data-readout]")?.textContent).toBe("Page 1");
-    // IK — the words bar: a plate per row, the shipping bar over the selected words in its words' row, its cells read by
-    // the product's own model; the pens' and the highlighters' rows opened by the view's own state, the words' choice on
-    const wordsPlates = [
-      ...(container?.querySelectorAll<HTMLElement>(".vf-ds-bar-plate") ?? []),
-    ].filter((p) => p.dataset.state?.startsWith("Words"));
-    const shownWords = (p: HTMLElement | undefined): HTMLElement | null | undefined =>
-      p?.querySelector<HTMLElement>('[data-face-row="words"][data-shown]');
-    expect(wordsPlates.map((p) => shownWords(p)?.dataset.wordsRow)).toEqual([
-      "main",
-      "main",
-      "ink.pen",
-      "ink.highlight",
-      "main",
-      "main",
-      "main",
-    ]);
+    // IK — the words bar: a plate per state, the shipping bar over the selected words in its words' row, its cells read by
+    // the product's own model; the pens a track, the highlighters and More each their menu
+    const wordsPlates = barPlates.filter((p) => p.dataset.state?.startsWith("Words"));
     expect(
       wordsPlates.map((p) => p.querySelector("[data-selection-bar]")?.hasAttribute("data-words")),
-    ).toEqual([true, true, true, true, true, true, true]);
-    expect(
-      [...(shownWords(wordsPlates[0])?.children ?? [])].map((el) =>
-        el.classList.contains("vf-bar-rule") ? "|" : el.getAttribute("data-act"),
-      ),
-    ).toEqual([
-      "word:ink.pen",
+    ).toEqual([true, true, true, true, true, true]);
+    expect(rowOf(wordsPlates[0], "words")).toEqual([
+      "felt ball [fountain] red",
       "word:ink.highlight",
       "|",
       "word:ink.strike",
       "word:ink.underline",
-      "|",
       "word:ink.clear",
+      "|",
       "more",
     ]);
-    // no pen shared and no highlight: both hollow
+    // no pen shared and no highlight: none marked, the stripe hollow
+    expect(rowOf(wordsPlates[1], "words")[0]).toBe("felt ball fountain red");
     expect(
-      [
-        ...(shownWords(wordsPlates[1])?.querySelectorAll<HTMLElement>(
-          ".vf-words-choice .vf-words-swatch",
-        ) ?? []),
-      ].map((s) => `${s.dataset.shape}${s.hasAttribute("data-hollow") ? ":hollow" : ""}`),
-    ).toEqual(["dot:hollow", "stripe:hollow"]);
-    const picks = (p: HTMLElement | undefined): string[] =>
-      [...(shownWords(p)?.querySelectorAll<HTMLElement>("[data-choice]") ?? [])].map(
-        (el) => `${el.dataset.choice}${el.getAttribute("aria-pressed") === "true" ? ":on" : ""}`,
-      );
-    expect(picks(wordsPlates[2])).toEqual(["felt", "ball", "fountain:on", "red"]);
-    expect(picks(wordsPlates[3])).toEqual(["yellow:on", "green", "pink", "blue", "orange", "none"]);
-    expect(shownWords(wordsPlates[2])?.firstElementChild?.getAttribute("data-act")).toBe("back");
-    // V5b — the keys ICE's written part declares, in the tips; the words' More grown on its two plates, its rows the
-    // product's own (`wordsMenuGroups`): where the host has the clipboard door, and where it has none, so Paste waits
+      wordsPlates[1]
+        ?.querySelector('[data-act="word:ink.highlight"] .vf-bar-paint')
+        ?.hasAttribute("data-hollow"),
+    ).toBe(true);
+    // V5b — the keys ICE's written part declares, in the tips
     const tipOf = (act: string): string | null | undefined =>
-      shownWords(wordsPlates[0])
-        ?.querySelector<HTMLElement>(`[data-act="word:${act}"]`)
-        ?.getAttribute("title");
+      wordsPlates[0]?.querySelector(`[data-act="word:${act}"]`)?.getAttribute("title");
     expect(["ink.highlight", "ink.strike", "ink.underline", "ink.clear"].map(tipOf)).toEqual([
-      "Highlight  ⇧⌘H",
+      "Highlight: Yellow",
       "Strike  ⇧⌘X",
       "Underline  ⌘U",
       "Clear",
     ]);
-    const rows = (p: HTMLElement | undefined): string[] =>
-      [...(p?.querySelectorAll<HTMLElement>(".vf-bar-list [data-row]") ?? [])].map(
-        (el) => `${el.dataset.row}${el.getAttribute("aria-disabled") === "true" ? ":waits" : ""}`,
-      );
-    expect(
-      wordsPlates.map((p) => p.querySelector("[data-selection-bar]")?.hasAttribute("data-open")),
-    ).toEqual([false, false, false, false, true, true, true]);
-    expect(rows(wordsPlates[4])).toEqual([
-      "words:cut",
-      "words:copy",
-      "words:paste",
-      "words:selectAll",
+    // the highlighters; the words' More where the host has the clipboard door, and where it has none, so Paste waits; at a bare
+    // caret Paste | Select all alone, from More alone, over no wash
+    expect(wordsPlates.slice(2).map(menuRows)).toEqual([
+      ["yellow", "green", "pink", "blue", "orange", "none"].map((n) => `choice:ink.highlight:${n}`),
+      ["words:cut", "words:copy", "words:paste", "words:selectAll"],
+      ["words:cut", "words:copy", "words:paste:waits", "words:selectAll"],
+      ["words:paste", "words:selectAll"],
     ]);
-    expect(rows(wordsPlates[5])).toEqual([
-      "words:cut",
-      "words:copy",
-      "words:paste:waits",
-      "words:selectAll",
-    ]);
-    expect(wordsPlates[4]?.querySelector(".vf-bar-eye")?.textContent).toBe("WORDS");
-    // round two — at a bare caret: the words' row More alone, the menu Paste | Select all, no wash
-    expect(rows(wordsPlates[6])).toEqual(["words:paste", "words:selectAll"]);
-    expect(
-      [...(shownWords(wordsPlates[6])?.children ?? [])].map((el) => el.getAttribute("data-act")),
-    ).toEqual(["more"]);
-    expect(wordsPlates[6]?.querySelector(".vf-ds-bar-wash")).toBeNull();
-    expect(
-      wordsPlates[4]
-        ?.querySelector('[data-words-row="main"] [data-act="more"]')
-        ?.getAttribute("aria-expanded"),
-    ).toBe("true");
+    expect(rowOf(wordsPlates[5], "words")).toEqual(["more"]);
+    expect(wordsPlates[5]?.querySelector(".vf-ds-bar-wash")).toBeNull();
     // HN — the hand: a plate per state, each the shipping fan (and the carried card) placed by the
     // product's own model over fixture cards, and never taking the page's keyboard
     const cardPlates = [...(container?.querySelectorAll<HTMLElement>(".vf-ds-cards-plate") ?? [])];

@@ -1396,6 +1396,11 @@
   gap: 12px;
 }
 
+/* the tools in hand: wide enough for the browser pane's */
+.vf-ds-bar-plates--hand {
+  grid-template-columns: repeat(auto-fill, minmax(660px, 1fr));
+}
+
 .vf-ds-bar-plate {
   position: relative;
   isolation: isolate;

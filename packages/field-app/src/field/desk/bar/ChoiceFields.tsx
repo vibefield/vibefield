@@ -10,9 +10,9 @@ import {
   useState,
 } from "react";
 
-// A CHOICE'S FIELDS (track OM, 2026-11-25; DESIGN.md §8 "The bar grown" — "A choice that asks for values"; ICE I62).
-// Controller-free, as the bar's view is: the values a choice asks for before it acts (the browser pane's Custom: a
-// width, a height, a user agent), opened under its row in the grown bar. Each field shows its label over it and its
+// A CHOICE'S FIELDS (track OM, 2026-11-25; DESIGN.md §8 "More, and a choice's menu" — "A choice that asks for values"; ICE I62).
+// Controller-free, as the bar's view is: the values a choice asks for before it acts (the browser pane's Custom size: a
+// width, a height, a user agent), opened under its row in the bar's small menu. Each field shows its label over it and its
 // value now; numbers side by side, a × between two; a text the list's width, its placeholder said. A value outside its
 // field's bounds or off its step, or a text too long, rings its field in the danger ink and says why under the fields,
 // and Use waits until every value fits — core holds the taken values to the same fields again (`takenChoice`). Return
@@ -25,6 +25,8 @@ export interface ChoiceFieldsHandle {
 
 export interface ChoiceFieldsProps {
   readonly fields: readonly ActChoiceField[];
+  /** The word on the button that takes them: the kind's ("Create", ICE I67), else Use. */
+  readonly verb?: string;
   /** Use, or Return in a field, with every value fitting its field: the values by field id. */
   readonly onUse: (values: Readonly<Record<string, number | string>>) => void;
   readonly handleRef?: Ref<ChoiceFieldsHandle>;
@@ -78,6 +80,7 @@ const textsOf = (fields: readonly ActChoiceField[]): Record<string, string> =>
 
 export function ChoiceFields({
   fields,
+  verb = "Use",
   onUse,
   handleRef,
   autoFocus = true,
@@ -189,7 +192,7 @@ export function ChoiceFields({
           {...(fits ? {} : { "aria-disabled": true, "data-waits": "" })}
           onClick={use}
         >
-          Use
+          {verb}
         </button>
       </div>
     </div>
