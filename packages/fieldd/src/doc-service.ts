@@ -2549,9 +2549,11 @@ export class DocumentService {
    * commit point. A kill before its rename leaves the previous revision whole and some files nobody names; a kill after
    * it leaves this one whole and the list's columns behind, which the next start takes from the pointer.
    *
-   * On a failure the disk may hold EITHER revision (the rename can land and the flush after it fail), so nothing is
-   * removed, the host is dropped to be rebuilt from whichever is there, and the row follows it. The caller refreshes the
-   * list once its host is the revision committed here. */
+   * On a failure the disk may hold EITHER revision (the rename can land and the flush after it fail), so the host is
+   * dropped to be rebuilt from whichever is there, and the row follows it. Once the pointer has said which, what was
+   * written here and it does not name is removed: a save a nearly full drive refuses is tried again and again, and each
+   * try left its files. Not in the background: an edit said again has the file name it had. The caller refreshes the list
+   * once its host is the revision committed here. */
   private async commitRevision(
     op: string,
     docId: string,
@@ -2571,8 +2573,13 @@ export class DocumentService {
     } catch (error) {
       const refused = this.storageError(op, error);
       this.host.delete(docId);
-      const landed = await this.readableCurrent(docId).catch(() => null);
-      if (landed !== null) this.followPointer(docId, landed);
+      const landed = await this.readableCurrent(docId).catch(() => undefined);
+      if (landed) this.followPointer(docId, landed);
+      if (landed !== undefined) {
+        const named = new Set(landed === null ? [] : filesOf(landed));
+        const written = files.map(([name]) => name).filter((name) => !named.has(name));
+        await this.removeRevisions(docId, written).catch(() => undefined); // the disk's refusal is what is told
+      }
       throw refused;
     }
     this.followPointer(docId, next);
@@ -2582,15 +2589,14 @@ export class DocumentService {
   private removeReplaced(docId: string, old: CurrentRevision, next: CurrentRevision): void {
     const kept = new Set(filesOf(next));
     const replaced = filesOf(old).filter((file) => !kept.has(file));
-    this.later(
-      "revision cleanup",
-      (async () => {
-        for (const file of replaced) {
-          this.home.check();
-          await rm(join(this.boardDir(docId), BOARD_REVISIONS, file), { force: true });
-        }
-      })(),
-    );
+    this.later("revision cleanup", this.removeRevisions(docId, replaced));
+  }
+
+  private async removeRevisions(docId: string, files: readonly string[]): Promise<void> {
+    for (const file of files) {
+      this.home.check();
+      await rm(join(this.boardDir(docId), BOARD_REVISIONS, file), { force: true });
+    }
   }
 
   private later(what: string, work: Promise<void>): void {

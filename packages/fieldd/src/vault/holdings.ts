@@ -4,7 +4,6 @@ import { lstat, open } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
   DocRegistryEntry,
-  FlowRunId,
   isWellFormedPluginId,
   SPARK_KEPT_FILE,
   SparkId,
@@ -16,8 +15,8 @@ import {
   isDamagedCopy,
   isRevisionFile,
 } from "../board-revision";
-import { JOURNAL_SUFFIX, RUNS_DIR } from "../flows/journal";
-import { RUN_RECORDS_DIR } from "../flows/records";
+import { RUNS_DIR } from "../flows/journal";
+import { isJournalFile, isRunRecordFile, RUN_RECORDS_DIR } from "../flows/records";
 import { KV_FILE, KV_TEMP } from "../plugin-storage";
 import { recordOfSetAside, recordOfTemp } from "../signed-record";
 import { isSignedSparkFile } from "../tool-plane/spark-kept";
@@ -62,8 +61,6 @@ const each = (is: (name: string) => boolean, shape: Shape) => (name: string) =>
 const signed = (isRecord: (name: string) => boolean, isCommitted = isRecord): Shape => ({
   file: (name) => isRecord(recordOfSetAside(name) ?? name) || isCommitted(recordOfTemp(name) ?? ""),
 });
-const ofRun = (suffix: string) => (name: string) =>
-  name.endsWith(suffix) && FlowRunId.safeParse(name.slice(0, -suffix.length)).success;
 /** The file an unfinished write of the boards' was for, or the name itself. */
 const meant = (name: string) => arrivingFor(name) ?? name;
 const LIBRARY_FILE =
@@ -107,8 +104,8 @@ const STORES: Record<Owner, Shape> = {
   },
   flows: {
     folder: only({
-      [RUNS_DIR]: signed(ofRun(JOURNAL_SUFFIX)),
-      [RUN_RECORDS_DIR]: signed(ofRun(".json")),
+      [RUNS_DIR]: signed(isJournalFile),
+      [RUN_RECORDS_DIR]: signed(isRunRecordFile),
     }),
   },
   plugins: {

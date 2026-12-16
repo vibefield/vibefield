@@ -131,6 +131,12 @@ const rows = (home: BoardsHome): DocRegistryEntry[] =>
 const refused = { kind: "UNAVAILABLE", details: { service: "docs", state: "storage" } };
 const fault = (code: string) => Object.assign(new Error(`${code}: the disk said no`), { code });
 
+/** Nothing in these folders is damaged, and nothing there is not the boards' own. */
+async function sound(data: string) {
+  const { held } = await verifyBoards(data);
+  expect({ unchecked: held.unchecked, left: held.left }).toEqual({ unchecked: [], left: [] });
+}
+
 /** A window's whole save and its edit, as the lane hands them over. */
 const wholeSave = (bytes: Uint8Array) => ({
   revisionId: crypto.randomUUID(),
@@ -293,6 +299,8 @@ describe("a save the disk refused", () => {
     const docs = open(home);
     const { docId, window } = await boardWithPeerEdit(docs);
     const before = await docs.readDoc(docId);
+    const files = () => readdirSync(join(home.docs, docId, "revisions")).sort();
+    const kept = files();
     window.edit("window", "second");
     for (const at of ["open", "sync", "rename"]) {
       disk.before = ({ op, path }) => {
@@ -302,6 +310,7 @@ describe("a save the disk refused", () => {
       disk.before = null;
       expect(docs.health().state).toBe("failed");
       expect(await docs.readDoc(docId)).toEqual(before);
+      expect(files(), at).toEqual(kept); // a window tries again for as long as the drive is full
     }
     await save(docs, docId, window.checkpoint());
     expect(docs.health().state).toBe("ready");
@@ -403,7 +412,7 @@ describe("a save the disk refused", () => {
     disk.before = null;
     const now = { window: "first", peer: "theirs, later" };
     expect((await replay(docs, docId)).board()).toEqual(now);
-    await verifyBoards(home.data);
+    await sound(home.data);
     await docs.writeDoc(docId, whole, put);
     expect((await replay(docs, docId)).board()).toEqual(now);
   });
@@ -447,7 +456,7 @@ describe("a process killed in the middle", () => {
     disk.before = null;
     keep({ op: "rm", path: "the end" });
     for (const { step, data } of copies) {
-      await verifyBoards(data); // what a backup would say of it, before anything repairs it
+      await sound(data); // what a backup would say of it, before anything repairs it
       const later = drive(data);
       const docs = open(later);
       await look(docs, later, step);
@@ -814,7 +823,7 @@ describe("a name, a keep-home or a delete", () => {
       keep();
       const seen: string[][] = [];
       for (const copy of copies) {
-        await verifyBoards(copy.data);
+        await sound(copy.data);
         const later = await start(drive(copy.data));
         const now = both(later, docId);
         if (copy.answered) expect(now, name).toEqual(after);
@@ -1005,7 +1014,7 @@ describe("the library's file in a vault", () => {
     disk.before = null;
     const names: Array<string | undefined> = [];
     for (const data of copies) {
-      await verifyBoards(data);
+      await sound(data);
       names.push((await load(drive(data))).get(A)?.name);
     }
     expect(copies.length).toBeGreaterThan(3);

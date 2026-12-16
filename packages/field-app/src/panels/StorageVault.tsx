@@ -17,7 +17,8 @@ const errors = {
   confirmation: "Storage changed or the estimate expired. Start again to review a new estimate.",
   space: "Make room on the profile or destination drive before trying again.",
   destination: "Choose a fresh location outside your profile and vault.",
-  verification: "Check the selected location, files and recovery key before trying again.",
+  verification:
+    "Couldn’t check the storage or the backup. Check the drive and the files you chose, then try again.",
   pause: "Couldn’t pause services safely. Wait for a connection and try again.",
   restart: "Couldn’t reconnect. Check the drives and retry the service.",
   operation: "Couldn’t verify completion. Keep both locations intact until you check the vault.",
