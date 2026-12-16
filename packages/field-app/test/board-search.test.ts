@@ -283,16 +283,20 @@ describe("the packs as they ship, read off their records (MK-S1)", () => {
     ]);
   });
 
-  it("“web” finds the Browser inside its pack's description, the pack being it alone (BD-7: the ruled page's sentence)", () => {
-    expect(browser.description).toContain("web pages");
+  it("“web” finds the Browser in its own line (BD-7: the ruled page's sentence), and “device” in its pack's, the pack being it alone", () => {
+    const own = browser.contributes.objects[0]?.description;
+    expect(own).toContain("web page");
+    expect(own).not.toContain("device");
+    expect(browser.description).toContain("device");
+    const found = [{ type: "vibefield.browser-pane", score: MATCH.inAbout }];
     const snapshot = packSnapshot([browser]);
     expect(snapshot.plugins[0]?.description).toBe(browser.description);
-    expect(searchBoard("web", itemsOf(snapshot, hangsOf(browser)))).toEqual([
-      { type: "vibefield.browser-pane", score: MATCH.inAbout },
-    ]);
-    // a record that carries no description: neither the Browser's name nor its row's words say it
+    expect(searchBoard("web", itemsOf(snapshot, hangsOf(browser)))).toEqual(found);
+    expect(searchBoard("device", itemsOf(snapshot, hangsOf(browser)))).toEqual(found);
+    // a record that carries no description: the Browser's own line still says "web", and nothing says "device"
     const bare = packSnapshot([browser], { bare: [browser.id] });
-    expect(searchBoard("web", itemsOf(bare, hangsOf(browser)))).toEqual([]);
+    expect(searchBoard("web", itemsOf(bare, hangsOf(browser)))).toEqual(found);
+    expect(searchBoard("device", itemsOf(bare, hangsOf(browser)))).toEqual([]);
   });
 
   it("reads the contracts' own fixture rows as the window gets them: each object's row, and its plugin's where it is one", () => {

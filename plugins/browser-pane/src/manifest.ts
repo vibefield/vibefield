@@ -48,8 +48,7 @@ export const browserPaneManifest: PluginManifestV1 = {
         type: BROWSER_PANE_TYPE,
         title: "Browser",
         // MK-S1 (2026-12-16; DESIGN.md §9 "In packs"): what it is, to a person
-        description:
-          "A live web page at any screen size. Each profile keeps its own sign-ins.",
+        description: "A live web page at any screen size. Each profile keeps its own sign-ins.",
         schemaVersion: 1,
         size: { w: PANE_SIZE.w, h: PANE_SIZE.h },
         minSize: { w: PANE_MIN_SIZE.w, h: PANE_MIN_SIZE.h },
