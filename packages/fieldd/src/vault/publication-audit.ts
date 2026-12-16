@@ -14,6 +14,7 @@ import {
   VIBEFIELD_APP_MANIFEST_FILE,
 } from "@vibefield/contracts";
 import type { VerifiedDrive } from "../workspace/host/publication-objects";
+import { isLitter } from "./migration-io";
 import {
   assertPublicationLink,
   decodeReleaseObject,
@@ -138,6 +139,12 @@ export async function verifyIndexedRelease(dir: string, record: AppVersion, driv
   return manifest;
 }
 
+/** What is in a folder that holds folders of ours alone, but for what a file browser left there. */
+async function folders(path: string) {
+  const found = await readdir(path, { withFileTypes: true });
+  return found.filter((entry) => !(entry.isFile() && isLitter(entry.name)));
+}
+
 // A missing hard link can make a still-needed object look collectible. Verify
 // every registered view against its private digest and its Mille object before
 // trusting link counts. An extra view is evidence for recovery, never garbage.
@@ -163,10 +170,10 @@ export async function checkPublicationLinks(
   }
   const registered = expected.size;
   const unregistered: string[] = [];
-  for (const app of await readdir(releases, { withFileTypes: true })) {
+  for (const app of await folders(releases)) {
     if (!app.isDirectory() || !ArtifactId.safeParse(app.name).success)
       throw new Error("Unexpected publication directory");
-    for (const folder of await readdir(join(releases, app.name), { withFileTypes: true })) {
+    for (const folder of await folders(join(releases, app.name))) {
       if (!folder.isDirectory() || !hex.test(folder.name))
         throw new Error("Recover unfinished publications before collection");
       const key = join(app.name, folder.name);

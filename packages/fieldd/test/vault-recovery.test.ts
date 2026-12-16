@@ -205,6 +205,9 @@ it("streams a multi-chunk payload, preserving link identity and read-only status
       ],
     }),
   );
+  // a person looked into each of these folders in Finder
+  for (const at of [".", "releases", join("releases", artifactId), dir])
+    writeFileSync(join(data, at, ".DS_Store"), "litter");
   const result = await backup(profile, vault, out, key, {});
   expect(result.bytes).toBeGreaterThanOrEqual(body.length);
   expect(result.bytes).toBeLessThan(body.length + 4096);

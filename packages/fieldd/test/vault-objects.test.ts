@@ -7,7 +7,7 @@ import { brotliCompressSync, brotliDecompressSync } from "node:zlib";
 import { blake3 } from "@noble/hashes/blake3.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { afterEach, expect, it } from "vitest";
-import { verifyIndexedRelease } from "../src/vault/publication-audit";
+import { checkPublicationLinks, verifyIndexedRelease } from "../src/vault/publication-audit";
 import { decodeReleaseObject, invalidReleasePath } from "../src/vault/publication-format";
 import { keepVersion, versionDigest } from "../src/workspace/host/keep-version";
 import { setMilleNativePath } from "../src/workspace/host/native-path";
@@ -134,6 +134,20 @@ it("retains one encoded payload per unique file, preserves v1 identity and refus
   await expect(publish()).rejects.toThrow();
   await expect(lstat(join(root, "a", "index.html"))).rejects.toThrow();
 }, 120000);
+
+it("takes what Finder leaves between the releases for nothing, and any other file there for a reason to stop", async () => {
+  const root = realpathSync.native(await mkdtemp(join(tmpdir(), "vf-object-test-")));
+  roots.push(root);
+  const artifactId = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+  const releases = join(root, "releases");
+  await mkdir(join(releases, artifactId), { recursive: true });
+  for (const at of [releases, join(releases, artifactId)])
+    await writeFile(join(at, ".DS_Store"), "litter");
+  const none = undefined as never; // nothing is registered, so no object is asked for
+  expect(await checkPublicationLinks(root, releases, none)).toMatchObject({ unregistered: [] });
+  await writeFile(join(releases, "notes.txt"), "a person's");
+  await expect(checkPublicationLinks(root, releases, none)).rejects.toThrow("Unexpected");
+});
 
 it("rejects a conflicting index and cleans up failed private stages", async () => {
   const { folder, publish, input } = await example();

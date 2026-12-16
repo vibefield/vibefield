@@ -30,6 +30,10 @@ export async function verifyLegacyRelease(
     const names = await everyName(dir);
     const portable = new Set<string>();
     for (const name of names) {
+      const path = join(dir, name);
+      const s = await lstat(path);
+      // Finder's, from a person who looked into the folder: no name of a release begins with a dot but the one below
+      if (name === ".DS_Store" && s.isFile()) continue;
       const relative = prefix + name;
       const normalized = name.normalize("NFC").toLowerCase();
       if (
@@ -40,8 +44,6 @@ export async function verifyLegacyRelease(
       )
         throw damaged();
       portable.add(normalized);
-      const path = join(dir, name);
-      const s = await lstat(path);
       if (s.isDirectory()) {
         await walk(path, relative + "/", depth + 1);
         continue;
