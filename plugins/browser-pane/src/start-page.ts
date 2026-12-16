@@ -18,7 +18,7 @@ export function pageTexels(viewport: readonly [number, number]): readonly [numbe
 
 /**
  * THE GLOBE on the kit's 24 grid (the design kit's glyph `globe`, said again here: a plugin imports the SDK alone, R10 —
- * test/start-page.test.ts holds the two equal): the rim, a circle r 8.5 about (12, 12); the equator `M3.5 12h17`; the two
+ * test/page.test.ts holds the two equal): the rim, a circle r 8.5 about (12, 12); the equator `M3.5 12h17`; the two
  * meridians, `M12 3.5a13 13 0 0 1 0 17` and `M12 3.5a13 13 0 0 0 0 17` — arcs of radius 13 from pole to pole, bowed right
  * and left. Its strokes are 1 of the 24, with round ends.
  */

@@ -7292,7 +7292,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   written in a form this build cannot read, or the desk has no homes; *added 2026-11-28 (WO mend A2)* ‹draft›: or the
   board is open read-only here, so an object made before homes is never claimed on it), the first word is **Can't
   check** instead. Never
-  dark with nothing said, and never the sample page. Nothing of it runs or takes input, and **the bar** carries the
+  dark with nothing said, and never the start page. Nothing of it runs or takes input, and **the bar** carries the
   board's acts alone, as for one that lives elsewhere: no act of its kind's and no Open, since none of them would write
   anything here. An agent's tool on it is answered with a wait (§9), never with its kind's defaults. A desktop that has
   read where its objects live keeps that reading while its connection to the same daemon drops and comes back, so a pane
@@ -7307,8 +7307,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   carries the board's acts alone, **Make a card**, **Duplicate**, **Tape it down**, **More** and **Delete** (§8 "The
   selection bar", Order), and none of the kind's, even those whose values travel (Device, Finish); More drops the
   kind's group and Open. **A double-click does not pick it up**, and ⏎ does not either. Make a card makes the card of
-  what it shows, the covered face. **A copy made here lives here** and starts as a new one does here: a pane on its
-  sample page, a phone unbound (the page: "A copy made on another Mac lives on that Mac and starts blank"). It moves,
+  what it shows, the covered face. **A copy made here lives here** and starts as a new one does here: a pane with
+  no address yet, a phone unbound (the page: "A copy made on another Mac lives on that Mac and starts blank"). It moves,
   resizes, tapes and goes from any desktop, as any object.
   *Corrected 2026-11-28 (WO mend B)* ‹draft›: that is a copy of an object that lives on another desktop. **A copy made on
   the desktop its object lives on** by the bar's **Duplicate** (or More's) keeps what its object keeps there: a pane its
