@@ -395,9 +395,10 @@ describe("the face on WebGPU (GP-5b, 2026-12-03; DESIGN.md §2.10)", () => {
       /\.vf-spark-face-live \{\s*position: absolute;\s*inset: calc\(\(1 - var\(--vf-spark-face-room\)\) \/ 2 \* 100%\);\s*inline-size: calc\(var\(--vf-spark-face-room\) \* 100%\);\s*block-size: calc\(var\(--vf-spark-face-room\) \* 100%\);\s*pointer-events: none;\s*\}/u,
     );
     expect(css).not.toMatch(/vf-spark-still-canvas|vf-spark-stage-layer/u);
-    // a still's picture has the same room, framed or free, so its ring and its badge are whole (SF-D1)
+    // a still's picture has the same room, framed or free, so its ring and its badge are whole (SF-D1), and the app's
+    // reset, which holds an img to its container's width, does not squash it
     expect(css).toMatch(
-      /\n\.vf-spark-face-picture \{\s*position: absolute;\s*inset: calc\(\(1 - var\(--vf-spark-face-room\)\) \/ 2 \* 100%\);\s*inline-size: calc\(var\(--vf-spark-face-room\) \* 100%\);\s*block-size: calc\(var\(--vf-spark-face-room\) \* 100%\);/u,
+      /\n\.vf-spark-face-picture \{\s*position: absolute;\s*inset: calc\(\(1 - var\(--vf-spark-face-room\)\) \/ 2 \* 100%\);\s*inline-size: calc\(var\(--vf-spark-face-room\) \* 100%\);\s*block-size: calc\(var\(--vf-spark-face-room\) \* 100%\);\s*max-inline-size: none;/u,
     );
   });
 

@@ -19,12 +19,15 @@
 }
 
 /* A still. Its picture is half again its box framed or free (FREE_FACE_ROOM, projected as --vf-spark-face-room),
-   centred on it, so a free face's props and a framed one's ring, badge and hat are whole (SF-D1). */
+   centred on it, so a free face's props and a framed one's ring, badge and hat are whole (SF-D1). The app's reset
+   (Tailwind's) holds every img to its container's width, which squashed a free still to two thirds of it from GP-5b
+   until SF-D1: the picture is wider than its box on purpose. */
 .vf-spark-face-picture {
   position: absolute;
   inset: calc((1 - var(--vf-spark-face-room)) / 2 * 100%);
   inline-size: calc(var(--vf-spark-face-room) * 100%);
   block-size: calc(var(--vf-spark-face-room) * 100%);
+  max-inline-size: none;
   pointer-events: none;
   user-select: none;
 }

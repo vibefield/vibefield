@@ -1004,7 +1004,7 @@ before they moved, and at 40 px it took a pixel or more off 29% of the stills: 6
 - **A framed still stands still.** It is drawn with every motion set aside and its waving arm up and straight, never
   caught in a hop or a wave, so the star of a still is whole on its disc. Its picture is half again its box, as a live
   face's canvas is, so its ring and its badge are whole: they were cut square at the box (item 197). A free still is
-  drawn as it was. A framed face drawn edge to edge, with no room round it, wears no ring and no badge.
+  drawn as it was, and shown at its own width: from GP-5b the app's reset had squashed it to two thirds. A framed face drawn edge to edge, with no room round it, wears no ring and no badge.
 
 The vendored engine is not edited. The disc and the pose are numbers the kit hands it, and the order the star and its
 disc are drawn in is the kit's own shaders' (WGSL on the Mac, Metal on the phone). Where the engine itself still draws a
