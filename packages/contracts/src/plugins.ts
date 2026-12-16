@@ -959,8 +959,8 @@ export type ObjectAgentHalf = z.infer<typeof ObjectAgentHalf>;
 export const agentFaceHasHandler = (face: Pick<ObjectAgentFace, "type">): boolean =>
   face.type === "text" || face.type === "file" || face.type === "link";
 
-/** Why one agent half's declaration cannot stand, each with where to look; none: it is coherent. Shared by the manifest's
- * law and by a test over the built-in kinds, which have no manifest (`desk-kinds.ts`). */
+/** Why one agent half's declaration cannot stand, each with where to look; none: it is coherent. The manifest's law reads
+ * it of every object row. */
 export function agentHalfProblems(half: {
   readonly faces: readonly ObjectAgentFace[];
   readonly tools: readonly ObjectAgentTool[];
@@ -1931,7 +1931,11 @@ export const PluginManifestV1: z.ZodEffects<typeof PluginManifestV1Shape> =
           ["tray", o.tray !== undefined],
           ["lives", o.lives !== undefined],
         ] as const)
-          if (said) issue(`${o.type} is drawn by the engine, which declares its ${field}`, [...path, field]);
+          if (said)
+            issue(`${o.type} is drawn by the engine, which declares its ${field}`, [
+              ...path,
+              field,
+            ]);
       // OB-D16 — a sticker paints from the kind's own props, each slot once (its art is `check`'s and fieldd's to read)
       if (o.sticker !== undefined)
         for (const problem of stickerDeclarationProblems(o.sticker, Object.keys(o.props)))

@@ -17,6 +17,9 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   OBJECT_LIMITS,
+  PACK_PICTURE_BYTES,
+  PACK_PICTURE_DIR,
+  PACK_PICTURE_FILES,
   type PluginManifestV1,
   STICKER_LIMITS,
   stickerArtProblems,
@@ -170,8 +173,58 @@ function checkStickers(root: string, manifest: PluginManifestV1): Verdict[] {
   return verdicts;
 }
 
+/** MK-S2 (2026-12-16) — a pack that declares its picture carries its files: the mat by day and by night, and its page's two
+ * or neither, each within the ceiling fieldd serves. fieldd shows a pack by its objects' names when a file is not there, so a
+ * missing one is a defect now, never a note. A pack that declares none is taken: Plugins shows its names. */
+function checkPicture(root: string, manifest: PluginManifestV1): Verdict[] {
+  if (manifest.picture === undefined) return [];
+  const verdicts: Verdict[] = [];
+  const there: number[] = [];
+  for (const [name, files] of Object.entries(PACK_PICTURE_FILES)) {
+    const sizes = Object.values(files).map((file) => {
+      const path = resolve(root, PACK_PICTURE_DIR, file);
+      return {
+        file,
+        bytes: existsSync(path) && statSync(path).isFile() ? statSync(path).size : null,
+      };
+    });
+    // the page's picture is the pack's to give or not; half of one is a mistake
+    if (name === "page" && sizes.every(({ bytes }) => bytes === null)) continue;
+    for (const { file, bytes } of sizes) {
+      if (bytes === null)
+        verdicts.push(
+          refuse(
+            "artifact",
+            "picture-missing",
+            `the pack declares its picture and ${PACK_PICTURE_DIR}/${file} is not on disk`,
+            { pointer: "/picture" },
+          ),
+        );
+      else if (bytes > PACK_PICTURE_BYTES)
+        verdicts.push(
+          refuse(
+            "artifact",
+            "picture-too-large",
+            `${PACK_PICTURE_DIR}/${file} is ${bytes} bytes, over the ${PACK_PICTURE_BYTES} fieldd serves`,
+            { pointer: "/picture" },
+          ),
+        );
+      else there.push(bytes);
+    }
+  }
+  if (verdicts.length > 0) return verdicts;
+  const total = there.reduce((sum, bytes) => sum + bytes, 0);
+  return [
+    pass("artifact", `the pack's picture is ${there.length} files, ${total} bytes, and ships`),
+  ];
+}
+
 export function checkArtifacts(root: string, manifest: PluginManifestV1): Verdict[] {
-  const guides = [...checkAgentGuides(root, manifest), ...checkStickers(root, manifest)];
+  const guides = [
+    ...checkAgentGuides(root, manifest),
+    ...checkStickers(root, manifest),
+    ...checkPicture(root, manifest),
+  ];
   const declared = declaredEntries(manifest);
   if (declared.length === 0) return [...guides, pass("artifact", "no entry modules declared")];
 

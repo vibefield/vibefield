@@ -4,7 +4,12 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ESSENTIAL_PACK, OBJECTS_NEED_DESK, OFFERED_CARD_STOCKS } from "@vibefield/contracts";
+import {
+  ESSENTIAL_PACK,
+  OBJECTS_NEED_DESK,
+  OFFERED_CARD_STOCKS,
+  PACK_PICTURE_BYTES,
+} from "@vibefield/contracts";
 import { describe, expect, it } from "vitest";
 import { emittedSpecifiers } from "../src/artifact-check";
 import { checkPlugin } from "../src/check";
@@ -702,6 +707,48 @@ describe("check — artifacts", () => {
       },
     });
     expect(refusalCodes(await checkPlugin({ dir: root }))).toEqual([]);
+  });
+});
+
+describe("check — a pack's picture (MK-S2)", () => {
+  const MAT = { "assets/picture/mat-day.webp": "day", "assets/picture/mat-night.webp": "night" };
+  const picture = { columns: 1 };
+  const run = async (declared: object | undefined, files: Record<string, string>) =>
+    await checkPlugin({
+      dir: makePlugin({
+        manifest: declared === undefined ? {} : { picture: declared },
+        files: { "dist/renderer.js": rendererModule({}), ...files },
+      }),
+    });
+  const codes = async (declared: object | undefined, files: Record<string, string>) =>
+    refusalCodes(await run(declared, files));
+
+  it("takes a mat by day and by night, its page's two beside them or none, and says what ships", async () => {
+    expect(await codes(picture, MAT)).toEqual([]);
+    const page = { "assets/picture/page-day.webp": "d", "assets/picture/page-night.webp": "n" };
+    const verdicts = await run(picture, { ...MAT, ...page });
+    expect(refusalCodes(verdicts)).toEqual([]);
+    expect(verdicts.map((v) => v.detail)).toContain(
+      "the pack's picture is 4 files, 10 bytes, and ships",
+    );
+  });
+
+  it("refuses a picture declared and not drawn, and half of one, naming each file that is missing", async () => {
+    expect(await codes(picture, {})).toEqual(["picture-missing", "picture-missing"]);
+    const half = await run(picture, { ...MAT, "assets/picture/page-day.webp": "d" });
+    expect(refusalCodes(half)).toEqual(["picture-missing"]);
+    const refusal = half.find((v) => v.code === "picture-missing");
+    expect(refusal?.detail).toContain("assets/picture/page-night.webp");
+    expect(refusal?.pointer).toBe("/picture");
+  });
+
+  it("refuses a file over the size fieldd serves", async () => {
+    const big = { ...MAT, "assets/picture/mat-night.webp": "x".repeat(PACK_PICTURE_BYTES + 1) };
+    expect(await codes(picture, big)).toEqual(["picture-too-large"]);
+  });
+
+  it("asks nothing of a pack that declares none: Plugins shows its objects' names", async () => {
+    expect(await codes(undefined, {})).toEqual([]);
   });
 });
 

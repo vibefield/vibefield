@@ -339,6 +339,21 @@ export const REFUSAL_CATALOG = {
     guidance:
       "keep it to shapes, its own gradients and its own styles; every reference a #id inside the file",
   },
+  "picture-missing": {
+    check: "artifact",
+    level: "refuse",
+    meaning:
+      "the manifest declares the pack's `picture` and a file of it is not on disk: the mat by day and by night, and its page's two or neither",
+    guidance:
+      "draw it with `plugin-playground <dir> --picture`, which writes every file under `assets/picture/`; or drop `picture`, and Plugins shows the objects' names",
+  },
+  "picture-too-large": {
+    check: "artifact",
+    level: "refuse",
+    meaning: "a file of the pack's picture is over the size fieldd serves",
+    guidance:
+      "draw it again with `plugin-playground <dir> --picture`: a mat of five objects is some 90 kB, and the ceiling is 524288 bytes (PACK_PICTURE_BYTES)",
+  },
   "object-create-failed": {
     check: "activation",
     level: "refuse",

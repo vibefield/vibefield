@@ -10740,7 +10740,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
       that doesn't match stands under its mat's own colour at 72%. ↵ acts on the first match. Nothing is hidden, so nothing
       moves.
     - **Keys.** ↑ ↓ ← → pick the nearest thing that way, across mats, while the field holds no words or the caret is at its
-      end; ↵ is the act; Tab walks the field, the mats' pills, the band and the close. Esc clears the words, then leaves a
+      end; ↵ is the act; Tab walks the field, its close, the mats' pills and the band. Esc clears the words, then leaves a
       question, then a page, then closes.
     - **The pictures** are the packs' own, drawn by the desk's engine from their shipping code when the pack is built, by day
       and by night, and carried in it (`assets/picture/`): the app's theme picks which. So a pack you don't have shows itself,
@@ -16177,6 +16177,9 @@ mat, a band and a question say the pack's name, or "this pack".
   "Nothing outside your desk. It asks for no permissions."), its settings, **Made by**, and **Remove this pack…**.
 - **Removing** asks "Remove ‹pack›? It goes from all your desktops. The ones on your desks stay, and draw as missing until
   you install it again." · **Cancel** · **Remove**. One desktop alone: "It goes from this Mac." ("this PC" off the Mac).
+- **What is wrong** stands on the band in the place of its line, with **Try again** as the act: "‹pack› isn't working right
+  now", and for one VibeField stopped, "Stopped after 3 crashes" (its row's "turn it on to try again" goes: the button says
+  it).
 - **Nothing matches** what you typed: "Nothing matches “‹words›”."
 **The install card** is this canon's name for the card every install asks first with (MK-D7). It is never "the consent
 card", which names History's card (§8 "History") and trust-and-distribution's TD-8 card (the app update's, naming the

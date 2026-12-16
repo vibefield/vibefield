@@ -5,8 +5,8 @@ import type { ObjectAgentTool } from "./plugins";
 // (`edit_text`) and marks them (`mark_text`), and it names the words it means by QUOTING them, never by an index: a quote
 // stays true while a person types elsewhere on the sheet, an index does not.
 //
-// Declared here, once, because a built-in kind's tools are contracts' (`desk-kinds.ts`, read by fieldd) and a plugin's are
-// its manifest's, and both list these. The handlers are the SDK's (`withInkTools`, `@vibefield/plugin-sdk/desk`), written
+// Declared here, once, because the Essential pack's note and comment pad list them in its manifest, and any plugin's own
+// sheet may list them in its own. The handlers are the SDK's (`withInkTools`, `@vibefield/plugin-sdk/desk`), written
 // over ICE's ink value. Contracts imports no ICE, so the desk's pens and highlighters are named here as words, in ICE's own
 // order; a test in the SDK holds the two lists to `PENS` and `HIGHLIGHTERS`.
 

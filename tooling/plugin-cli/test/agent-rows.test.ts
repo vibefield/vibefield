@@ -1,9 +1,10 @@
 // OB-2 — `vibefield-plugin check` on a kind's agent half: its schemas compile, its guide is on disk within the manual's
 // limit, and the object rows hold the manifest and the binding to each other.
+import { readFileSync } from "node:fs";
 import {
   AGENT_TOOL_SCHEMA_AJV,
-  DESK_KINDS,
   OBJECT_LIMITS,
+  PluginManifestV1,
   STICKER_LIMITS,
 } from "@vibefield/contracts";
 import { Ajv } from "ajv";
@@ -135,11 +136,20 @@ describe("check: the agent half", () => {
     });
   });
 
-  it("the built-in kinds' tools all compile under the room's own rule", () => {
+  it("the Essential pack's tools all compile under the room's own rule", () => {
     const ajv = new Ajv({ ...AGENT_TOOL_SCHEMA_AJV });
     expect(AGENT_TOOL_SCHEMA_AJV).toMatchObject({ strictSchema: true });
-    for (const kind of DESK_KINDS)
-      for (const tool of kind.agent.tools) expect(() => ajv.compile(tool.input)).not.toThrow();
+    const pack = PluginManifestV1.parse(
+      JSON.parse(
+        readFileSync(
+          new URL("../../../plugins/essential/vibefield.plugin.json", import.meta.url),
+          "utf8",
+        ),
+      ),
+    );
+    const tools = (pack.contributes?.objects ?? []).flatMap((object) => object.agent?.tools ?? []);
+    expect(tools.length).toBeGreaterThan(0);
+    for (const tool of tools) expect(() => ajv.compile(tool.input), tool.name).not.toThrow();
   });
 
   it("finds the guide on disk", async () => {

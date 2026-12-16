@@ -40,7 +40,7 @@ export type RegistryRelease = z.infer<typeof RegistryRelease>;
 // names, so fieldd hashes the fetched bytes against the pin before it caches or serves them, to the window only
 // through fieldd's cache and main's plugin scheme (MK-E9). Nothing fetches or serves a picture until MK-2 (MK-1b;
 // VF-PM's B1, 2026-11-11 08:48:07Z; MK-2's custody note §5). Every field but the title (and a picture's day
-// and night, a file's path and pin, an object's type, label and category) is optional, and every carrier of a
+// and night, a file's path and pin, an object's type and label) is optional, and every carrier of a
 // listing or a pick catches to undefined: one bad listing must never refuse the whole index (fieldd parses the index
 // whole, `plugin-install.ts`), it just goes unshown, as does a listing with a picture that has no pin. Its bounds are
 // the manifest's own (`PLUGIN_LIMITS`), since the registry writes it from the manifest.
@@ -77,8 +77,9 @@ export const RegistryListingObject = z
     type: z.string().min(1).max(256),
     /** its pegboard label (`tray.label`) */
     label: z.string().min(1).max(PLUGIN_LIMITS.TITLE_MAX),
-    /** the pegboard category it hangs under (`tray.category`) */
-    category: z.string().min(1).max(PLUGIN_LIMITS.ID_MAX),
+    /** retired and read by nothing (MK-S1, 2026-12-16): an object hangs with its pack. Taken as it was from a list that
+     * still says one. */
+    category: z.string().min(1).max(PLUGIN_LIMITS.ID_MAX).optional(),
     stills: RegistryListingPicture.optional(),
   })
   .passthrough();

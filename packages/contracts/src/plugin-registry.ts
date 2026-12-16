@@ -201,7 +201,10 @@ const PluginRegistrySnapshotShape = {
   problems: z.array(PluginRegistryProblem),
   /** MK-D9, built 2026-12-16 — the object types a person took OFF THE PEGBOARD, on every desktop of theirs (the shared set
    * carries them). The ones on their desks are untouched. Absent from an older fieldd: none. */
-  offPegboard: z.array(z.string().max(PLUGIN_LIMITS.ID_MAX * 2)).max(1024).optional(),
+  offPegboard: z
+    .array(z.string().max(PLUGIN_LIMITS.ID_MAX * 2))
+    .max(1024)
+    .optional(),
 };
 export const PluginRegistrySnapshot: z.ZodObject<
   typeof PluginRegistrySnapshotShape,
@@ -223,7 +226,13 @@ export type PluginsDisableParams = z.infer<typeof PluginsDisableParams>;
 /** MK-D9, built 2026-12-16 — `plugins.pegboard.set`: an object of a discovered pack taken off the pegboard, or hung again,
  * on every desktop of this account. Answers the snapshot that says so. */
 export const PluginsPegboardSetParams = z
-  .object({ object: z.string().min(1).max(PLUGIN_LIMITS.ID_MAX * 2), on: z.boolean() })
+  .object({
+    object: z
+      .string()
+      .min(1)
+      .max(PLUGIN_LIMITS.ID_MAX * 2),
+    on: z.boolean(),
+  })
   .passthrough();
 export type PluginsPegboardSetParams = z.infer<typeof PluginsPegboardSetParams>;
 

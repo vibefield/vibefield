@@ -74,7 +74,10 @@ export function packPictureProblems(
   for (const [index, place] of places.entries()) {
     const path = ["places", index];
     if (!objects.includes(place.object))
-      out.push({ message: `the picture places ${place.object}, which no object row declares`, path });
+      out.push({
+        message: `the picture places ${place.object}, which no object row declares`,
+        path,
+      });
     if (seen.has(place.object))
       out.push({ message: `the picture places ${place.object} twice`, path });
     seen.add(place.object);
@@ -84,7 +87,10 @@ export function packPictureProblems(
   if (objects.length > 1)
     for (const type of objects)
       if (!seen.has(type))
-        out.push({ message: `a pack of several objects places each: ${type} has no place`, path: ["places"] });
+        out.push({
+          message: `a pack of several objects places each: ${type} has no place`,
+          path: ["places"],
+        });
   return out;
 }
 

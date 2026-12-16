@@ -123,7 +123,7 @@ export const INSTALLED_LINE = {
   cantRun: (title: string) => `${title} can't run on this VibeField`,
   /** MK-5 (N21): a plugin that is on whose service fieldd stopped after it kept crashing, in the attention ink, its
    * switch off; a press turns it on, which starts it again (the ruled page's row, §9) */
-  stopped: `Stopped after ${PLUGIN_SERVICE_QUARANTINE_AT} crashes · turn it on to try again`,
+  stopped: `Stopped after ${PLUGIN_SERVICE_QUARANTINE_AT} crashes`,
   /** MK-5 (N21): a plugin from the plugin list that the list held no longer names (James's ruled words in place of
    * "dropped from registry", 2026-11-11 06:48:31Z at MK's lean; §9) */
   unlisted: "No longer listed · it keeps working here, with no more updates",

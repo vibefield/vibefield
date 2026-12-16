@@ -14,9 +14,7 @@ const PACKAGE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 describe("the crash ladder's count in the plugins words (item 432)", () => {
   it("is the contracts constant, in the words a stopped plugin's row says", () => {
-    expect(INSTALLED_LINE.stopped).toBe(
-      `Stopped after ${PLUGIN_SERVICE_QUARANTINE_AT} crashes · turn it on to try again`,
-    );
+    expect(INSTALLED_LINE.stopped).toBe(`Stopped after ${PLUGIN_SERVICE_QUARANTINE_AT} crashes`);
   });
 
   it("is never a number spelled in the words' own file", () => {
