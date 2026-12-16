@@ -226,17 +226,25 @@ describe("the phone reaches ICE through the SDK's doors alone (K-L1)", () => {
     expect(specifiersOf(src).sort()).toEqual(["x1", "x2", "x3", "x4", "x5", "x6"]);
   });
 
-  it("ships no Apple artwork (PHONE.md Q-9): no image in the package but the kind's own sticker, drawn in shapes, and the fixture draws from arithmetic", () => {
+  it("ships no Apple artwork (PHONE.md Q-9) but the logo on the phone in its pack's own picture (MK-S6): no other image but the kind's sticker, drawn in shapes, and the fixture draws from arithmetic", () => {
     // OB-D16 (2026-11-25): a kind an agent can hold ships its sticker in its own bundle. The phone's is our drawing of
-    // the phone in shapes, never a picture of Apple's: the sticker's own law refuses an <image> or any other file
-    expect(imagesIn(PKG)).toEqual(["assets/sticker.svg"]);
+    // the phone in shapes, never a picture of Apple's: the sticker's own law refuses an <image> or any other file.
+    // MK-S2 (2026-12-16): and its pack's picture, drawn by the engine from this kind: new phones, each wearing the logo,
+    // which is ruled to ship (DESIGN.md §8 "A screen with nothing on it yet")
+    expect(imagesIn(PKG)).toEqual([
+      "assets/picture/mat-day.webp",
+      "assets/picture/mat-night.webp",
+      "assets/picture/page-day.webp",
+      "assets/picture/page-night.webp",
+      "assets/sticker.svg",
+    ]);
     const sticker = readFileSync(join(PKG, "assets/sticker.svg"), "utf8");
     expect(stickerArtProblems(sticker)).toEqual([]);
     expect(readFileSync(join(PKG, "src/fixture.ts"), "utf8")).not.toMatch(
       /ios-home|\.png|OffscreenCanvas|drawImage/,
     );
     // PK-4 (2026-12-16; MK-S6): the Apple logo an unset phone shows is the system font's character, drawn at run time — so
-    // no file of the package holds it: not as the character, not as an outline or a text in the sticker, and no committed
+    // no source of the package holds it: not as the character, not as an outline or a text in the sticker, and no committed
     // raster of the words is a mark's
     const logo = String.fromCodePoint(0xf8ff);
     const files = [

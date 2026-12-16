@@ -42,7 +42,7 @@ import {
   facePlan,
   faceWords,
   NO_FACE,
-  unsetWords,
+  UNSET_WORDS,
   VIEW_ONLY,
   waitingWords,
 } from "./face";
@@ -330,7 +330,7 @@ export function simulatorKind(
       // the face's words, light over the screen (drawn by the lent raster; none lent — a Node still — the committed raster
       // its key names, else no words). PK-4 (2026-12-16; MK-S6): an unset phone's are its mark, the Apple logo alone — none
       // where no raster is lent, as no raster of it is committed
-      const said = binding === undefined ? unsetWords(look) : faceWords(plan, look);
+      const said = binding === undefined ? UNSET_WORDS : faceWords(plan, look);
       const notice =
         said === undefined
           ? undefined

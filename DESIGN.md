@@ -6680,7 +6680,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   is. *Ruled, to be built (BP-S6): until then the card stands as it is.*
 - **A screen with nothing on it yet** (MK-S5 A and MK-S6 A, ruled by James 2026-12-16 on the page *Plugin packs*; "the
   simulator should simply show an apple logo in the middle and thats all"). A pane or a phone nobody has set up is **dark,
-  with one lit mark in the middle**, and nothing else: no wallpaper, no icons, no sample page, no words. It is one picture
+  with one lit mark in the middle**, white, the screen's full light, and nothing else: no wallpaper, no icons, no sample
+  page, no words. It is one picture
   in three places: on the pegboard, in Plugins, and what lands on your desk. It is the same by day and by night, for it is
   a screen that is off, whatever its page's scheme is.
   - **The browser pane** wears the kit's `globe` (§13), drawn at 1.0 of its 24 grid, its circle's diameter the smaller of
@@ -6688,8 +6689,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     Its head is clear glass at rest, with nothing etched, and an empty capsule taking words in hand.
   - **The iPhone** wears Apple's logo at 30 % of its screen's width, until a model and an iOS version are chosen; then the
     simulator's own start screen takes over, which is the same logo. It is the character the Mac's system font holds
-    (U+F8FF), drawn as it is shown, so no file of Apple's art is in the app. *James ruled that it ships* (MK-S6 A, over the
-    lean: Apple's guidelines for third parties want its written permission for the logo in a product, read 2026-12-15).
+    (U+F8FF), drawn as it is shown: the phone's code holds no picture of it. The pack's own picture does (below, "In packs",
+    "The pictures"), for it is a drawing of this phone. *James ruled that it ships* (MK-S6 A, over the lean: Apple's
+    guidelines for third parties want its written permission for the logo in a product, read 2026-12-15). It is the Mac
+    app's alone: the iPhone and iPad app carries neither the object nor its picture.
   - **A new iPhone is silver** (`silver-17p`). One already on a desk keeps its colour.
   - **The glass's highlight** is a short curve of light at the pane's corner: the lamp's reflection in the polished edge at
     a shininess of 300. It was 1500, so sharp that it shrank to a white speck.
@@ -17451,7 +17454,9 @@ wears a computer**: a plain laptop drawn in the `unknown` screen's own construct
 silhouette, 2-unit walls, the 24-unit box, live area 2 to 22, `currentColor` — kept beside the other
 three in `os-marks.tsx` and its phone copy, and still named "macOS" to a screen reader. A phone,
 wherever a surface marks one, wears a device of its own drawing, never Apple's logo; no surface
-marks one today. On the
+marks one today. *Amended 2026-12-16 (MK-S6 A):* that is a mark for a platform. The iOS Simulator's
+phone, an object on the Mac's desk, shows the logo on its screen until a device is chosen for it
+(§8 "A screen with nothing on it yet"). On the
 phone (PJ-7) the OS marks are template SVGs in FieldDesign's `OSMarks.xcassets` (`DeviceMark`),
 copies of `os-marks.tsx`'s paths that `pnpm check:ios-fixtures` holds to them; and `start`,
 `resume` and `jump` join the phone's picks, so History's New agent, Resume and Jump to draw the

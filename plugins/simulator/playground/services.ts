@@ -2,7 +2,8 @@
 // the `covered` state is a phone on a desktop it does not live on (DESIGN.md §8 "An object that lives on another desktop"),
 // so its still is lent the desk's homes (`DESK_HOMES`) saying so: it lives on the Mac mini, which is online.
 //
-// PK-4 (2026-12-16; MK-S6): a state whose phone is UNSET (no device chosen for it, on the desktop it lives on) is lent the
+// PK-4 (2026-12-16; MK-S6): a state whose phone is UNSET (no device chosen for it, on the desktop it lives on), and the
+// pack's own PICTURE (`plugin-playground --picture` asks by the name "picture"; playground/picture.ts lays unset phones), is lent the
 // words' raster (`WORDS_RASTER`) the product's DOM half lends, drawn here on a Node canvas: the product's own `drawWords`
 // (notice-canvas.ts) in the Mac's system font, registered from its file. So its still shows the Apple logo as the product
 // draws it at run time, and no raster of the logo is committed: the package carries no picture of it. Where that file will
@@ -69,6 +70,6 @@ const UNSET = new Set(
 
 export default (state: string) => {
   if (state === "covered") return [service(DESK_HOMES, elsewhereHomes)];
-  const raster = UNSET.has(state) ? systemRaster() : undefined;
+  const raster = state === "picture" || UNSET.has(state) ? systemRaster() : undefined;
   return raster === undefined ? [] : [service(WORDS_RASTER, raster)];
 };

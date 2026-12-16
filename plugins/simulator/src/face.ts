@@ -197,13 +197,12 @@ export function faceWords(
  */
 export const UNSET_MARK: NoticeMark = { mark: String.fromCodePoint(0xf8ff), share: 0.3 };
 
-/** What an unset phone's screen shows, in the look's words' ink (the record and a still's raster key it alike). */
-export function unsetWords(look: Pick<PhoneLookValues, "words">): {
-  readonly words: NoticeMark;
-  readonly ink: string;
-} {
-  return { words: UNSET_MARK, ink: inkOf(look) };
-}
+/** What an unset phone's screen shows: its mark at the screen's full light, white, as a new browser pane's globe is — never
+ * in the look's `words` ink, which is a little grey (DESIGN.md §8 "A screen with nothing on it yet"). */
+export const UNSET_WORDS: { readonly words: NoticeMark; readonly ink: string } = {
+  words: UNSET_MARK,
+  ink: "white",
+};
 
 /**
  * WO-5 (2026-11-27; DESIGN.md §8 "An object that lives on another desktop") — the COVERED phone's words, verbatim: the

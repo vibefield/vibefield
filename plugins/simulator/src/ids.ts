@@ -14,9 +14,6 @@ export const SIMULATOR_KIND = SIMULATOR_TYPE;
 /** The renderer module's named export the manifest row's `binding.kind` names (object.ts). */
 export const SIMULATOR_BINDING_EXPORT = "simulator";
 
-/** The phone's category on the pegboard — a new chip, the devices' (the PT-S1 brief). */
-export const SIMULATOR_CATEGORY = "devices";
-
 /**
  * The phone's PROPS, by name — declared once: the manifest's keys, the kind's reads, the fixtures' keys.
  *  - `model` — the CoreSimulator device type the phone IS (its shape, its size, its band): the catalog's id

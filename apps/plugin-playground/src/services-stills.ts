@@ -11,6 +11,10 @@ import { type Refusal, refusal } from "./verdict";
 
 export const SERVICES_RELATIVE_PATH = "playground/services.ts";
 
+/** The name a pack's PICTURE asks its services by (`--picture`, MK-S2, 2026-12-16): its mat and its page are drawn with what
+ * the plugin lends this name, as a state's stills are with what it lends that state. A plugin that does not name it lends none. */
+export const PICTURE_SERVICES = "picture";
+
 /** One service as a still lends it (ICE's `Lent`: its key and the thing). */
 export type StillLent = ReturnType<typeof service>;
 

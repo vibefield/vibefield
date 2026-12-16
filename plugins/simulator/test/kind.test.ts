@@ -189,8 +189,8 @@ describe("the phone's world half", () => {
       expect(asked?.words).toBe(UNSET_MARK);
       expect(asked?.points).toEqual(shapeOf(DEFAULT_PHONE).points);
       expect(asked?.scale).toBe(NOTICE_SCALE);
-      // the words' own ink: one light by day and by night
-      expect(asked?.ink).toBe("rgb(230 232 234)");
+      // the screen's full light, by day and by night, as the browser's globe is: never the words' ink, a little grey
+      expect(asked?.ink).toBe("white");
       expect(r.notice?.key).toBe(noticeKey(asked as NoticeSpec));
       expect(r.notice?.key).toMatch(/^mark\|.*\|U\+F8FF\|0\.300\|/);
     }

@@ -1,7 +1,6 @@
 import type { PluginManifestV1 } from "@vibefield/contracts";
 import { DEVICE_IDS, hundredth, PANE_MIN_SIZE, PANE_SIZE } from "./devices";
 import {
-  BROWSER_PANE_CATEGORY,
   BROWSER_PANE_TYPE,
   PANE_FINISHES,
   PANE_SCHEMES,
@@ -23,7 +22,8 @@ import {
  * smallest viewport at the finest density; a pane's viewport is DERIVED from its size, never stored — PT-1 ruling 5);
  * its interaction (selectable, carried by core's drag, RESIZED by core's handles — they write the size, and the page
  * follows); what it PROVIDES (it lies on the desk; it does not go into a mini mat yet — no chip); and its tray entry — a
- * pane on a shelf under a NEW category, `portals`, its specimen a new pane's start page (PK-3) drawn with the kind's desk state. The
+ * pane on a shelf, its specimen a new pane's start page (PK-3) drawn with the kind's desk state. It names no group on the
+ * pegboard: an object hangs with its pack (MK-S1). The pack is this one object, so its picture's mat takes one column. The
  * code half is the export `binding.kind` names (object.ts). Emitted to `vibefield.plugin.json` by `pnpm gen:manifest`;
  * the imports here stay pure (ids and devices) so emitting needs no bundle.
  */
@@ -41,13 +41,15 @@ export const browserPaneManifest: PluginManifestV1 = {
   activation: [`onObject:${BROWSER_PANE_TYPE}`],
   // PT-2: a live page — the desk's LIVE service opens it only for an object whose plugin is granted both (ruling 3)
   capabilities: ["surface.attach", "surface.browser"],
+  picture: { columns: 1 },
   contributes: {
     objects: [
       {
         type: BROWSER_PANE_TYPE,
         title: "Browser",
+        // MK-S1 (2026-12-16; DESIGN.md §9 "In packs"): what it is, to a person
         description:
-          "A pane of glass cut to its page: resize it and its page re-lays out; switch its device and it is re-cut to that screen's size",
+          "A live web page at any screen size. Each profile keeps its own sign-ins.",
         schemaVersion: 1,
         size: { w: PANE_SIZE.w, h: PANE_SIZE.h },
         minSize: { w: PANE_MIN_SIZE.w, h: PANE_MIN_SIZE.h },
@@ -101,10 +103,9 @@ export const browserPaneManifest: PluginManifestV1 = {
           // (BP-D17 B); the host writes the one used last when a pane is made here, and only the person switches it
           profile: { kind: "string", default: "", maxLength: PROFILE_ID_MAX },
         },
-        // on the pegboard (ICE design-017 §8): a pane on a shelf under the portals' own category, hung at its own
-        // aspect, its specimen drawn with the kind's desk state (its head engraved by the host's service)
+        // on the pegboard (ICE design-017 §8): a pane on a shelf, hung at its own aspect, its specimen drawn with the
+        // kind's desk state (its head engraved by the host's service)
         tray: {
-          category: BROWSER_PANE_CATEGORY,
           label: "Browser",
           order: 0,
           hang: {
@@ -131,6 +132,7 @@ export const browserPaneManifest: PluginManifestV1 = {
         agent: {
           summary:
             "A web page on the desk. Work it with the browser tools; you can work only the pages you opened with them, not the user's.",
+          says: "Your agents can open pages of their own and work them. They never touch yours.",
           concurrency: "many",
           faces: [{ type: "ref", label: "Live" }],
           tools: [],

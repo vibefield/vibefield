@@ -192,7 +192,7 @@ export default {
       // the product's own sample print, the one a first desk is laid with
       {
         type: "desk.photo",
-        picture: "../../packages/field-app/src/field/desk/assets/sample-print.png.b64",
+        picture: "../../packages/field-app/src/field/desk/assets/sample-image.png.b64",
       },
       { type: "desk.note", props: { text: "buy milk\ncall mum back\nfix the desk lamp", seed: 1 } },
       {

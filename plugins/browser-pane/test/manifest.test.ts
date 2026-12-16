@@ -17,7 +17,6 @@ import {
 } from "@vibefield/plugin-sdk/testing";
 import { describe, expect, it } from "vitest";
 import {
-  BROWSER_PANE_CATEGORY,
   BROWSER_PANE_TYPE,
   browserPaneManifest,
   browserPaneRenderer,
@@ -37,7 +36,7 @@ import * as rendererModule from "../src/renderer";
 // one OBJECT row names an export of the renderer module whose kind the host will take — a desk kind whose registry name
 // IS the row's type, NOT the Artifacts panel's (`vibefield.browser`, untouched); it lies on the desk by the SDK's key and
 // goes into no mini mat yet; its size is a laptop's page and its floor the smallest viewport; no `viewport` prop (the
-// viewport is derived from the size); core resizes it; it hangs on a shelf under its own new category; and its
+// viewport is derived from the size); core resizes it; it hangs on a shelf, with its pack; and its
 // activation binds nothing (the kind is a static export).
 describe("vibefield.browser-pane", () => {
   const row = browserPaneManifest.contributes?.objects?.[0];
@@ -66,6 +65,14 @@ describe("vibefield.browser-pane", () => {
     );
     expect(row?.title).toBe("Browser");
     expect(row?.tray?.label).toBe("Browser");
+    expect(row?.description).toBe(
+      "A live web page at any screen size. Each profile keeps its own sign-ins.",
+    );
+  });
+
+  it("is a pack of this one object, so its mat takes one column and places nothing (MK-S2)", () => {
+    expect(browserPaneManifest.picture).toEqual({ columns: 1 });
+    expect(browserPaneManifest.contributes?.objects).toHaveLength(1);
   });
 
   it("lies on the desk by the SDK's key — and goes into no mini mat yet (it has no chip)", () => {
@@ -125,11 +132,9 @@ describe("vibefield.browser-pane", () => {
     });
   });
 
-  it("hangs on the pegboard on a SHELF under its own new category, `portals`, at its own aspect, its specimen with its desk state", () => {
+  it("hangs on the pegboard on a SHELF, at its own aspect, its specimen with its desk state — and names no group: it hangs with its pack (MK-S1)", () => {
     const tray = row?.tray;
-    expect(tray?.category).toBe(BROWSER_PANE_CATEGORY);
-    expect(tray?.category).toBe("portals");
-    expect(["paper", "surfaces", "things", "comments"]).not.toContain(tray?.category);
+    expect(tray?.category).toBeUndefined();
     expect(tray?.label).toBe("Browser");
     expect(tray?.hang.accessory).toBe("shelf");
     expect((tray?.hang.w ?? 0) / PANE_SIZE.w).toBeCloseTo((tray?.hang.h ?? 0) / PANE_SIZE.h, 4);
@@ -174,6 +179,7 @@ describe("vibefield.browser-pane", () => {
     expect(row?.agent).toEqual({
       summary:
         "A web page on the desk. Work it with the browser tools; you can work only the pages you opened with them, not the user's.",
+      says: "Your agents can open pages of their own and work them. They never touch yours.",
       concurrency: "many",
       // CF (2026-12-16): Live alone; the desk deals its Picture in its place until a page can be handed to an agent
       faces: [{ type: "ref", label: "Live" }],

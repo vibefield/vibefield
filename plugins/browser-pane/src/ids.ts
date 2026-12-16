@@ -13,9 +13,6 @@ export const BROWSER_PANE_TYPE = "vibefield.browser-pane";
  */
 export const BROWSER_PANE_KIND = BROWSER_PANE_TYPE;
 
-/** The pane's category on the pegboard — a new chip, the portals' (thinking-the-desk §1: a portal is a window onto something live). */
-export const BROWSER_PANE_CATEGORY = "portals";
-
 /** The glasses a pane is cut from (BROWSER.md §3): low-iron (the default), float, smoke, bronze. */
 export const PANE_FINISHES = ["low-iron", "float", "smoke", "bronze"] as const;
 export type PaneFinishName = (typeof PANE_FINISHES)[number];

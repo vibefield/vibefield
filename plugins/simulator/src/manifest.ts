@@ -6,7 +6,6 @@ import {
   NEW_FINISH,
   PROP,
   SIMULATOR_BINDING_EXPORT,
-  SIMULATOR_CATEGORY,
   SIMULATOR_TRAVELS,
   SIMULATOR_TYPE,
   UNBOUND,
@@ -51,8 +50,9 @@ const HANG = 0.4;
  * it is bound to: a device type and a runtime, never a UDID — contracts' `LiveSurfaceIosSimulatorBindingV1`; empty, unbound);
  * its size — the default model's body — and NO angle: a phone is never turned; its interaction (selectable, carried by core's
  * drag on the desk's springs, never resized: a phone is its model's size); what it PROVIDES (it lies on the desk; it goes into
- * no mini mat yet — no chip); and its tray entry — a phone on a shelf under a NEW category, `devices`, its specimen drawn by
- * its own pass with its desk state, bound to nothing: dark, the Apple logo in the middle (PK-4). Its CAPABILITIES (PT-S2; item 569):
+ * no mini mat yet — no chip); and its tray entry — a phone on a shelf, its specimen drawn by its own pass with its desk
+ * state, bound to nothing: dark, the Apple logo in the middle (PK-4); it names no group on the pegboard, for an object hangs
+ * with its pack (MK-S1), and the pack is this one object, so its picture's mat takes one column. Its CAPABILITIES (PT-S2; item 569):
  * `surface.attach` and `surface.simulator` — a bound device's own display, never another app's window: the desk's
  * `LIVE` service opens a Simulator only for an object whose plugin is granted both. The settings sheet reads compatible
  * models and installed runtimes from the host on demand.
@@ -74,14 +74,16 @@ export const simulatorManifest: PluginManifestV1 = {
   entries: { renderer: "./dist/renderer.js" },
   activation: [`onObject:${SIMULATOR_TYPE}`],
   capabilities: ["surface.attach", "surface.simulator"],
+  picture: { columns: 1 },
   contributes: {
     objects: [
       {
         type: SIMULATOR_TYPE,
         // item 572 (2026-11-19): the object is named as the plugin is
         title: "iOS Simulator",
+        // MK-S1 (2026-12-16; DESIGN.md §9 "In packs"): what it is, to a person
         description:
-          "Double-click to choose an iPhone and an iOS version, then use it on your desk.",
+          "An iPhone from Xcode that you tap and type into. Pick the model and iOS version.",
         schemaVersion: 1,
         size: { w: PHONE_SIZE.w, h: PHONE_SIZE.h },
         interaction: { selectable: true, movable: true, resizable: false, snap: "both" },
@@ -110,11 +112,10 @@ export const simulatorManifest: PluginManifestV1 = {
             default: UNBOUND,
           },
         },
-        // on the pegboard (ICE design-017 §8): a phone on a shelf under the devices' own category, hung at its own aspect,
+        // on the pegboard (ICE design-017 §8): a phone on a shelf, hung at its own aspect,
         // its specimen drawn with the kind's desk state (PK-4, 2026-12-16: its screen shows the logo the words' raster draws;
         // it opens no face and asks for no device)
         tray: {
-          category: SIMULATOR_CATEGORY,
           label: "iOS Simulator",
           order: 0,
           hang: {
@@ -156,6 +157,7 @@ export const simulatorManifest: PluginManifestV1 = {
           guide: "./assets/agent.md",
           summary:
             "An iPhone on the desk. Use simulator_open for a dedicated device and simulator_status and simulator_screenshot to check it. Tap, swipe, type or press keys with simulator tools. A phone placed without a binding waits for the user to choose a model and iOS version.",
+          says: "Your agents can open a phone of their own, tap, swipe, type and take screenshots.",
           concurrency: "one",
           faces: [{ type: "ref", id: "live", label: "Live" }],
           tools: [],

@@ -14,7 +14,6 @@ import {
   PHONE_SIZE,
   PROP,
   SIMULATOR_BINDING_EXPORT,
-  SIMULATOR_CATEGORY,
   SIMULATOR_KIND,
   SIMULATOR_TYPE,
   simulatorManifest,
@@ -27,7 +26,7 @@ import * as rendererModule from "../src/renderer";
 // OBJECT row names an export of the renderer module whose kind the host will take — a desk kind whose registry name IS the
 // row's type; it lies on the desk by the SDK's key and goes into no mini mat yet; its size is the default model's body at the
 // desk's one scale and it is never resized nor turned (no angle prop); its props are model, finish and binding — each named
-// once (ids.ts), the binding's default UNBOUND; it hangs on a shelf under its own new category; it asks for surface.attach and
+// once (ids.ts), the binding's default UNBOUND; it hangs on a shelf, with its pack; it asks for surface.attach and
 // surface.simulator (PT-S2; item 569 — a bound device's own display, the gate's pair, never another app's window); and its
 // activation binds nothing (the kind is a static
 // export).
@@ -57,8 +56,16 @@ describe("vibefield.simulator", () => {
       "Run iPhones from Xcode on your desk: choose a model and an iOS version, then tap and type into them. No account needed.",
     );
     expect(row?.description).toBe(
-      "Double-click to choose an iPhone and an iOS version, then use it on your desk.",
+      "An iPhone from Xcode that you tap and type into. Pick the model and iOS version.",
     );
+    expect(row?.agent?.says).toBe(
+      "Your agents can open a phone of their own, tap, swipe, type and take screenshots.",
+    );
+  });
+
+  it("is a pack of this one object, so its mat takes one column and places nothing (MK-S2)", () => {
+    expect(simulatorManifest.picture).toEqual({ columns: 1 });
+    expect(simulatorManifest.contributes?.objects).toHaveLength(1);
   });
 
   it("asks for no account, and says so last in its own description; the object's row does not (decided 2026-11-19)", () => {
@@ -110,11 +117,9 @@ describe("vibefield.simulator", () => {
     });
   });
 
-  it("hangs on the pegboard on a SHELF under its own new category, `devices`, at its own aspect, drawn with its desk state", () => {
+  it("hangs on the pegboard on a SHELF, at its own aspect, drawn with its desk state — and names no group: it hangs with its pack (MK-S1)", () => {
     const tray = row?.tray;
-    expect(tray?.category).toBe(SIMULATOR_CATEGORY);
-    expect(tray?.category).toBe("devices");
-    expect(["paper", "surfaces", "things", "comments", "portals"]).not.toContain(tray?.category);
+    expect(tray?.category).toBeUndefined();
     expect(tray?.label).toBe("iOS Simulator");
     expect(tray?.hang.accessory).toBe("shelf");
     expect((tray?.hang.w ?? 0) / PHONE_SIZE.w).toBeCloseTo((tray?.hang.h ?? 0) / PHONE_SIZE.h, 3);

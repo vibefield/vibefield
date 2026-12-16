@@ -20,6 +20,7 @@
           ],
           "guide": "./assets/agent.md",
           "room": "simulator",
+          "says": "Your agents can open a phone of their own, tap, swipe, type and take screenshots.",
           "summary": "An iPhone on the desk. Use simulator_open for a dedicated device and simulator_status and simulator_screenshot to check it. Tap, swipe, type or press keys with simulator tools. A phone placed without a binding waits for the user to choose a model and iOS version.",
           "tools": []
         },
@@ -29,7 +30,7 @@
         "card": {
           "stock": "cosmic"
         },
-        "description": "Double-click to choose an iPhone and an iOS version, then use it on your desk.",
+        "description": "An iPhone from Xcode that you tap and type into. Pick the model and iOS version.",
         "elsewhere": "own",
         "groups": {},
         "interaction": {
@@ -272,7 +273,6 @@
           "finish"
         ],
         "tray": {
-          "category": "devices",
           "hang": {
             "accessory": "shelf",
             "h": 157.48,
@@ -309,6 +309,9 @@
   },
   "id": "vibefield.simulator",
   "manifestVersion": 1,
+  "picture": {
+    "columns": 1
+  },
   "title": "iOS Simulator",
   "version": "0.1.0"
 }

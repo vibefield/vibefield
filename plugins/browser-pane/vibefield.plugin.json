@@ -18,6 +18,7 @@
             }
           ],
           "room": "pages",
+          "says": "Your agents can open pages of their own and work them. They never touch yours.",
           "summary": "A web page on the desk. Work it with the browser tools; you can work only the pages you opened with them, not the user's.",
           "tools": []
         },
@@ -27,7 +28,7 @@
         "card": {
           "stock": "low-iron"
         },
-        "description": "A pane of glass cut to its page: resize it and its page re-lays out; switch its device and it is re-cut to that screen's size",
+        "description": "A live web page at any screen size. Each profile keeps its own sign-ins.",
         "elsewhere": "own",
         "groups": {
           "page": [
@@ -160,7 +161,6 @@
           "scheme"
         ],
         "tray": {
-          "category": "portals",
           "hang": {
             "accessory": "shelf",
             "h": 138.58,
@@ -250,6 +250,9 @@
   },
   "id": "vibefield.browser-pane",
   "manifestVersion": 1,
+  "picture": {
+    "columns": 1
+  },
   "title": "Browser",
   "version": "0.1.0"
 }

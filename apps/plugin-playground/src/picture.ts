@@ -6,7 +6,8 @@
 //   - VibeField's palette (`productPalette`) and its light: soft light by day, and by night the GENTLER NIGHT, the desk's own
 //     numbers (field-app's `desk-light.ts`, read from the module the desk reads them from);
 //   - the desk's hand lent as the desk lends it: the text raster (text-raster.ts), the baked pen (`HAND_FACES`), a blob store
-//     holding the pictures its images show, and the pack's own live faces (`playground/live.ts`, through `stillLive`).
+//     holding the pictures its images show, the pack's own live faces (`playground/live.ts`, through `stillLive`), and the
+//     services the pack lends its picture (`playground/services.ts`, by the name `PICTURE_SERVICES`).
 // It writes `assets/picture/{mat,page}-{day,night}.webp` at two pixels a CSS px and prints each one's size. An AUTHORING step,
 // run by hand on a Mac when an object's look changes, as `--still --bless` is: never in CI, never at the app's build. With
 // `--check` it draws again and holds each file to the new drawing within a small tolerance (two hosts' GPUs differ), so a
@@ -60,6 +61,13 @@ import {
   typesOf,
 } from "./picture-scene";
 import type { Loader } from "./run";
+import {
+  lendFor,
+  PICTURE_SERVICES,
+  readServicesModule,
+  SERVICES_RELATIVE_PATH,
+  type StillServices,
+} from "./services-stills";
 import { STILL_THEMES, type StillGpu, stillGpu } from "./still";
 import { stillHandFaces, stillTextRaster } from "./text-raster";
 import { messageOf, type StillTheme } from "./verdict";
@@ -197,6 +205,7 @@ interface PictureDraw {
   readonly text: TextRaster;
   readonly hand: ReturnType<typeof stillHandFaces>;
   readonly live: LiveStills | undefined;
+  readonly services: StillServices | undefined;
   readonly blobs: ReturnType<typeof createMemoryBlobStore>;
   readonly stored: ReadonlyMap<string, StoredPicture>;
 }
@@ -258,6 +267,7 @@ async function drawPicture(d: PictureDraw): Promise<Still> {
           service(BLOB_STORE, d.blobs),
           // a fresh source per still: a face opened by one still is never another's
           ...(d.live === undefined ? [] : [service(LIVE, stillLive(gpu.device, d.live))]),
+          ...lendFor(d.services, PICTURE_SERVICES, () => {}),
         ],
         stage: async ({ engine }) => {
           const store = engine.docs.current()?.store;
@@ -398,7 +408,7 @@ export async function runPictures(options: PictureRunOptions): Promise<number> {
     }
   }
 
-  // --- the faces its portals show, the pictures its images show ---------------------------------------
+  // --- the faces its portals show, the services it lends, the pictures its images show ---------------------------------------
   let live: LiveStills | undefined;
   const livePath = join(root, LIVE_RELATIVE_PATH);
   if (existsSync(livePath)) {
@@ -410,6 +420,18 @@ export async function runPictures(options: PictureRunOptions): Promise<number> {
     }
     if (!faces.ok) return refuse(faces.detail);
     live = faces.live;
+  }
+  let services: StillServices | undefined;
+  const servicesPath = join(root, SERVICES_RELATIVE_PATH);
+  if (existsSync(servicesPath)) {
+    let lends: ReturnType<typeof readServicesModule>;
+    try {
+      lends = readServicesModule(await options.loader.load(servicesPath));
+    } catch (error) {
+      return refuse(`${servicesPath}: ${messageOf(error)}`);
+    }
+    if (!lends.ok) return refuse(lends.detail);
+    services = lends.services;
   }
   const blobs = createMemoryBlobStore();
   const stored = new Map<string, StoredPicture>();
@@ -488,6 +510,7 @@ export async function runPictures(options: PictureRunOptions): Promise<number> {
             text,
             hand,
             live,
+            services,
             blobs,
             stored,
           });
