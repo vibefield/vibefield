@@ -10,7 +10,7 @@ function group(kind: string, ...paths: (readonly string[])[]) {
   for (const path of paths) roots.set(path.join("/"), kind);
 }
 group("app-data", [...LAYOUT.DOCS_DIR, ".app-data"]);
-group("documents", LAYOUT.DOCS_DIR);
+group("boards", LAYOUT.DOCS_DIR);
 group("publications", LAYOUT.ARTIFACT_PUBLISHED_DIR);
 group("captured-pages", LAYOUT.ARTIFACT_MADE_DIR);
 group("history-exports", LAYOUT.DRIVE_IMPORT_DIR);

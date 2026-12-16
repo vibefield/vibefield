@@ -2875,6 +2875,9 @@ export const LAYOUT = {
   SETTINGS_DOC: ["fieldd", "settings", "doc.loro"],
   REGISTRIES_DIR: ["registries"],
   DOCS_DIR: ["docs"],
+  /** The pictures boards hold, each named by the SHA-256 of its bytes, for a fieldd that runs with no storage vault. With
+   * one, they are in the vault's `boards` dataset beside the boards themselves (fieldd's store-homes.ts). */
+  DOC_PICTURES_DIR: ["docs", ".pictures"],
   ARTIFACT_PREVIEWS_DIR: ["artifacts", "previews"],
   /** MA-1a (MA §4.4; the build plan's L7 and L20) — the made apps' folders: under `artifacts/made/<appId>/`, the
    * runnable document rosetta's export writes for an app's serve (RO-A1), one folder per page digest (the serve

@@ -1,6 +1,7 @@
 import { lstatSync, mkdirSync, readdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { LAYOUT, PUBLISHED_APP_REGISTRY_FILE } from "@vibefield/contracts";
+import { LOCAL_KINDS, makeOwnerFolders, provisionOwners, vaultHomes } from "./homes";
 import { provisioningMarker, withProvisioningLock } from "./maintenance";
 import { Vault } from "./storage";
 
@@ -53,7 +54,16 @@ export function storageFor(vault: Vault) {
   }
   checkHistory();
   checkPublications();
+  const { checkHomes, ...homes } = vaultHomes(vault);
   return {
+    /** Every owner's required folders, for the probe of an idle attachment. */
+    checkOwners: () => {
+      checkHistory();
+      checkPublications();
+      checkHomes();
+    },
+    /** Boards, sparks, flow runs and plugin data (store-homes.ts). */
+    ...homes,
     /** Called before each start of a program that can write the vault and outlive this process (rosettad, the files
      * worker): the first call signs the record that keeps a later fieldd out until such a program is known gone. A
      * start of fieldd that ends before any of them ran signs nothing, and leaves the vault free for the next. */
@@ -128,10 +138,7 @@ export async function initializeStorage(
     await Vault.create(
       profile,
       root,
-      [
-        { kind: "history", subject: "local" },
-        { kind: "publications", subject: "local" },
-      ],
+      LOCAL_KINDS.map((kind) => ({ kind, subject: "local" })),
       async (paths) => {
         const [history, publications] = paths;
         if (!history || !publications) throw new Error("Missing required datasets");
@@ -142,6 +149,7 @@ export async function initializeStorage(
           join(publications.data, "releases"),
         ];
         for (const dir of dirs) mkdirSync(dir, { mode: 0o700 });
+        for (const [i, kind] of LOCAL_KINDS.entries()) makeOwnerFolders(kind, paths[i]!);
         if (createDrive) {
           mkdirSync(join(publications.data, "placements"), { mode: 0o700 });
           await createDrive(join(publications.data, "mille"), "vf-publish-" + publications.id);
@@ -160,6 +168,7 @@ export function attachStorage(profile: string) {
   const vault = Vault.attach(profile);
   if (!vault) return undefined;
   try {
+    provisionOwners(vault);
     return { vault, storage: storageFor(vault) };
   } catch (error) {
     vault.close();
@@ -178,10 +187,7 @@ export function watchAttachment(
     if (stopped) return;
     const { vault, storage } = attachment;
     try {
-      vault.probe(() => {
-        storage.history.checkStorage();
-        storage.publications.check();
-      });
+      vault.probe(storage.checkOwners);
     } catch {
       stop();
       lost();

@@ -5,6 +5,7 @@ import { rootAboveUserRoot } from "@vibefield/users";
 import { nativeAlive, nativeMgmtEndpoint } from "../boot-env";
 import { safetyFloor } from "./capacity";
 import { closedSockets } from "./closed-sockets";
+import { LOCAL_KINDS, makeOwnerFolders } from "./homes";
 import { assertNoDaemons, provisioningMarker as lock, withProvisioningLock } from "./maintenance";
 import { appDataGroups, verifyAppData } from "./migration-app-data";
 import { type MigrationSource, scanMigration } from "./migration-copy";
@@ -138,8 +139,10 @@ async function owners(profile: string, options: MigrationOptions) {
     data,
     published,
     async prepare(handles: readonly DatasetPaths[]) {
-      const [h, p, ...apps] = handles;
+      const [h, p] = handles;
+      const apps = handles.slice(LOCAL_KINDS.length);
       if (!h || !p || apps.length !== data.length) throw new Error("Incomplete dataset provision");
+      for (const [i, kind] of LOCAL_KINDS.entries()) makeOwnerFolders(kind, handles[i]!);
       const destinations = [
         h.data,
         join(h.derived, "captured"),
@@ -260,8 +263,7 @@ export async function migrateProfile(
       throw new Error("Insufficient space for the profile binding");
     if (!report.enoughSpace) throw new Error("Insufficient destination space for migration");
     const datasets = [
-      { kind: "history", subject: "local" },
-      { kind: "publications", subject: "local" },
+      ...LOCAL_KINDS.map((kind) => ({ kind, subject: "local" })),
       ...input.data.map((group) => ({ kind: "app-data", subject: group.account })),
     ];
     await Vault.create(
@@ -282,7 +284,7 @@ export async function migrateProfile(
         if (releases.digest !== input.published.digest)
           throw new Error("Publication registry changed");
         for (const [i, group] of input.data.entries()) {
-          const result = await verifyAppData(handles[i + 2]!.data, group.account);
+          const result = await verifyAppData(handles[LOCAL_KINDS.length + i]!.data, group.account);
           if (result.digest !== group.digest) throw new Error("App-data copy differs from source");
         }
         // The profile's original released folders and policy are immutable.

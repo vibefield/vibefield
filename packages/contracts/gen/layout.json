@@ -28,6 +28,10 @@
   "DOCS_DIR": [
     "docs"
   ],
+  "DOC_PICTURES_DIR": [
+    "docs",
+    ".pictures"
+  ],
   "ARTIFACT_PREVIEWS_DIR": [
     "artifacts",
     "previews"

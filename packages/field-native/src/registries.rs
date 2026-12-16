@@ -362,6 +362,7 @@ pub mod layout {
     pub const SETTINGS_DOC: &[&str] = &["fieldd", "settings", "doc.loro"];
     pub const REGISTRIES_DIR: &[&str] = &["registries"];
     pub const DOCS_DIR: &[&str] = &["docs"];
+    pub const DOC_PICTURES_DIR: &[&str] = &["docs", ".pictures"];
     pub const ARTIFACT_PREVIEWS_DIR: &[&str] = &["artifacts", "previews"];
     pub const ARTIFACT_MADE_DIR: &[&str] = &["artifacts", "made"];
     pub const ARTIFACT_MADE_PREVIEWS_DIR: &[&str] = &["artifacts", "made-previews"];
@@ -471,6 +472,7 @@ pub mod layout {
         ("SETTINGS_DOC", SETTINGS_DOC),
         ("REGISTRIES_DIR", REGISTRIES_DIR),
         ("DOCS_DIR", DOCS_DIR),
+        ("DOC_PICTURES_DIR", DOC_PICTURES_DIR),
         ("ARTIFACT_PREVIEWS_DIR", ARTIFACT_PREVIEWS_DIR),
         ("ARTIFACT_MADE_DIR", ARTIFACT_MADE_DIR),
         ("ARTIFACT_MADE_PREVIEWS_DIR", ARTIFACT_MADE_PREVIEWS_DIR),

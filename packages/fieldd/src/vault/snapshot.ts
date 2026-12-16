@@ -3,6 +3,7 @@ import { constants } from "node:fs";
 import { lstat, open, readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { LAYOUT } from "@vibefield/contracts";
+import { LOCAL_KINDS } from "./homes";
 import { directory, exists, fingerprint, sha256 } from "./migration-io";
 import { type Catalog, privateRegistry, registryPath, type verifyOwners } from "./owners";
 import type { Vault } from "./storage";
@@ -86,7 +87,7 @@ export function validateSnapshot(m: Snapshot) {
       d.format !== 1 ||
       !hash.test(d.subject) ||
       keys.has(d.subject) ||
-      !["history", "app-data", "publications"].includes(d.kind)
+      !(d.kind === "app-data" || (LOCAL_KINDS as readonly string[]).includes(d.kind))
     )
       throw bad();
     const name = `vault/datasets/${d.id}/data`;
@@ -95,8 +96,7 @@ export function validateSnapshot(m: Snapshot) {
     keys.add(d.subject);
     if (d.kind !== "app-data" && d.subject !== sha256(`${d.kind}\0local`)) throw bad();
   }
-  for (const k of ["history", "publications"])
-    if (!c.datasets.some((d) => d.kind === k)) throw bad();
+  for (const k of LOCAL_KINDS) if (!c.datasets.some((d) => d.kind === k)) throw bad();
   let size = 0;
   for (const [i, e] of m.entries.entries()) {
     const parts = portable(e.name);

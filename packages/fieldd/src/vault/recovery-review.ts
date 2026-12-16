@@ -51,7 +51,10 @@ async function controls(dest: string, profile: string, m: Snapshot) {
   if (expected(LAYOUT.INDEX_MARKS_FILE))
     index.push(LAYOUT.INDEX_MARKS_FILE[1], LAYOUT.INDEX_MARKS_KEY_FILE[1]);
   for (const [path, names] of [
-    [profile, [authorityName, bindingName, requiredName, receiptName, "registries", "index"]],
+    [
+      profile,
+      [authorityName, bindingName, requiredName, receiptName, "registries", "index", "fieldd"],
+    ],
     [join(profile, "registries"), registry ? [registryPath.at(-1)!] : []],
     [join(profile, "index"), index],
   ] as const) {

@@ -9,6 +9,7 @@ import {
 } from "@vibefield/contracts";
 import { setMilleNativePath } from "../workspace/host/native-path";
 import { openPublicationDrive } from "../workspace/host/publication-objects";
+import { LOCAL_KINDS } from "./homes";
 import { marksDigest } from "./marks";
 import { type AppSnapshotObserver, verifyAppData } from "./migration-app-data";
 import { inspect } from "./migration-history";
@@ -20,6 +21,11 @@ import { checkPublicationLinks } from "./publication-audit";
 import { parseVaultRegistry } from "./publication-limits";
 import { bindingIdentity, destinationIdentity, review } from "./review";
 import type { Vault } from "./storage";
+import { verifyBoards } from "./verify-boards";
+import { verifyFlows } from "./verify-flows";
+import { verifyPictures } from "./verify-pictures";
+import { verifyPlugins } from "./verify-plugins";
+import { verifySparks } from "./verify-sparks";
 
 export type Catalog = ReturnType<Vault["catalog"]>;
 export type Companions = { mille?: string; rosettad?: string };
@@ -100,10 +106,7 @@ export async function verifyOwners(
 ) {
   const reports = [];
   let proof: HistoryProof | null = null;
-  if (
-    catalog.datasets.filter((d) => d.kind === "history").length !== 1 ||
-    catalog.datasets.filter((d) => d.kind === "publications").length !== 1
-  )
+  if (LOCAL_KINDS.some((kind) => catalog.datasets.filter((d) => d.kind === kind).length !== 1))
     throw new Error("Incomplete owner catalog");
   for (const d of catalog.datasets) {
     if (d.format !== 1) throw new Error("Unsupported dataset revision");
@@ -152,6 +155,23 @@ export async function verifyOwners(
         reports.push({ id: d.id, kind: d.kind, versions, registry: sha256(registry ?? "") });
         break;
       }
+      case "boards":
+        reports.push({
+          id: d.id,
+          kind: d.kind,
+          ...(await verifyBoards(data)),
+          pictures: await verifyPictures(join(data, "pictures")),
+        });
+        break;
+      case "sparks":
+        reports.push({ id: d.id, kind: d.kind, ...(await verifySparks(profile, data)) });
+        break;
+      case "flows":
+        reports.push({ id: d.id, kind: d.kind, ...(await verifyFlows(profile, data)) });
+        break;
+      case "plugins":
+        reports.push({ id: d.id, kind: d.kind, ...(await verifyPlugins(data)) });
+        break;
       default:
         throw new Error("This version cannot verify every owner in the vault");
     }

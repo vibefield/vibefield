@@ -499,6 +499,7 @@ import { ShellLease } from "./shell-lease";
 import { SparkSpine, withSpine } from "./spark-spine";
 import { SparkTranscriptRecorder, SparkTranscripts } from "./spark-transcripts";
 import { storageCapacity, storageUsage } from "./storage-usage";
+import { profileHomes } from "./store-homes";
 import { createSurfaceService } from "./surface-service";
 import { oweSyncQuestion } from "./sync-question";
 import { peerAnswerBytes, tailnetRowLimit } from "./tailnet-rows";
@@ -1656,21 +1657,23 @@ export async function bootstrap(
     logger,
   });
   const projectIntents = projectIntentWriter(projectRecords);
+  // Where the person's own stores live: the storage vault, or the profile of a fieldd that runs without one.
+  const homes = config.storage ?? profileHomes(config.dataDir);
   const sparkStore = new SparkStore({
-    dir: join(config.dataDir, ...LAYOUT.SPARKS_DIR),
+    dir: homes.sparks.records,
     keyPath: join(config.dataDir, ...LAYOUT.SPARKS_KEY_FILE),
     logger: logger.child({ component: "compose.sparks" }),
   });
   // item 159 (TH0-Q11 (b)) — fieldd's own folder for each spark, and its kept record in it, under the folder's one key
   const sparkKept = new SparkKeptStore({
-    dir: join(config.dataDir, ...LAYOUT.SPARK_FILES_DIR),
+    dir: homes.sparks.files,
     keyPath: join(config.dataDir, ...LAYOUT.SPARK_FILES_KEY_FILE),
     logger: logger.child({ component: "compose.spark_kept" }),
   });
   // TH-1 (TH0-Q1 = O1) — each spark's transcript, one file per run in that same folder under its key, and the recorder
   // that writes it from the spark's own runs and from fieldd's own facts (spark-transcripts.ts)
   const sparkTranscripts = new SparkTranscripts({
-    dir: join(config.dataDir, ...LAYOUT.SPARK_FILES_DIR),
+    dir: homes.sparks.files,
     keyPath: join(config.dataDir, ...LAYOUT.SPARK_FILES_KEY_FILE),
     logger: logger.child({ component: "compose.transcripts" }),
   });
@@ -1686,7 +1689,7 @@ export async function bootstrap(
       config.transcriptHost,
       typeof __dirname === "string" ? __dirname : undefined,
     ),
-    dir: join(config.dataDir, ...LAYOUT.SPARK_FILES_DIR),
+    dir: homes.sparks.files,
     key: () => sparkTranscripts.secret(),
     allowedOrigins: config.allowedOrigins ?? [],
     ...(config.transcriptHostTimings !== undefined
@@ -4114,7 +4117,7 @@ export async function bootstrap(
         settled: () => agents.reattachSettled(),
       },
       sparkStore,
-      sparkFilesDir: join(config.dataDir, ...LAYOUT.SPARK_FILES_DIR),
+      sparkFilesDir: homes.sparks.files,
       sparkService: {
         homes: join(config.dataDir, ...LAYOUT.SPARK_HOMES_DIR),
         requireSupport: (provider) => briefings.requireSupported(provider),

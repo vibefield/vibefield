@@ -27,7 +27,11 @@ export const STORAGE_SETTINGS_FIXTURE: StorageUsageResult = {
     categories: [
       { kind: "history", bytes: 36_000_000_000, partial: false, change: 2_000_000_000 },
       { kind: "publications", bytes: 15_000_000_000, partial: false, change: 0 },
-      { kind: "app-data", bytes: 1_000_000_000, partial: false, change: 0 },
+      { kind: "boards", bytes: 700_000_000, partial: false, change: 0 },
+      { kind: "app-data", bytes: 250_000_000, partial: false, change: 0 },
+      { kind: "sparks", bytes: 48_000_000, partial: false, change: 0 },
+      { kind: "flows", bytes: 1_500_000, partial: false, change: 0 },
+      { kind: "plugins", bytes: 500_000, partial: false, change: 0 },
     ],
   },
 };

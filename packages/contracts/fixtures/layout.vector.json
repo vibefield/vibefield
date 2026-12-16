@@ -6,6 +6,7 @@
   "SETTINGS_DOC": ["fieldd", "settings", "doc.loro"],
   "REGISTRIES_DIR": ["registries"],
   "DOCS_DIR": ["docs"],
+  "DOC_PICTURES_DIR": ["docs", ".pictures"],
   "ARTIFACT_PREVIEWS_DIR": ["artifacts", "previews"],
   "ARTIFACT_MADE_DIR": ["artifacts", "made"],
   "ARTIFACT_MADE_PREVIEWS_DIR": ["artifacts", "made-previews"],

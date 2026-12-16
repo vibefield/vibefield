@@ -20,6 +20,7 @@ export default defineConfig({
       "test/rosettad-capacity.test.ts",
       "test/rosettad-storage.test.ts",
       "test/vault-storage.test.ts",
+      "test/vault-homes.test.ts",
       "test/vault-lifecycle.test.ts",
       "test/vault-orphan.test.ts",
       "test/vault-boot-fence.test.ts",

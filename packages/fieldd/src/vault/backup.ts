@@ -3,6 +3,7 @@ import { constants } from "node:fs";
 import { copyFile, link, lstat, mkdir, open, rename, statfs, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { storageFor } from "./adapters";
+import { makeOwnerFolders } from "./homes";
 import { rekeyRestoredMarks } from "./marks";
 import { directory, exists, fingerprint } from "./migration-io";
 import { type Companions, verifyOwners } from "./owners";
@@ -19,6 +20,8 @@ import {
 } from "./seal";
 import { maxManifest, type Snapshot, snapshot, validateSnapshot } from "./snapshot";
 import { assertUnmanagedDestination, inside, Vault } from "./storage";
+import { rekeyRestoredFlows } from "./verify-flows";
+import { rekeyRestoredSparks } from "./verify-sparks";
 
 function absolute(path: string) {
   if (!isAbsolute(path) || resolve(path) !== path || dirname(path) === path)
@@ -280,6 +283,7 @@ async function prepare(dest: string, m: Snapshot) {
   }
   await add(join(profile, "registries"));
   await add(join(profile, "index"));
+  await add(join(profile, "fieldd"));
   await makePrivateRoot(root);
   dirs.push(root);
   await record(join(root, "vault.json"), { version: 1, id: m.catalog.id, recovery: m.id });
@@ -294,6 +298,7 @@ async function prepare(dest: string, m: Snapshot) {
       await add(join(d, "work", "history"));
       await add(join(d, "work", "export"));
     }
+    makeOwnerFolders(dataset.kind, { data: join(d, "data"), work: join(d, "work") }, "work");
   }
   return { profile, root, dirs, pending, receipt };
 }
@@ -383,6 +388,12 @@ export async function readSnapshot(
     }
     const { profile, root, dirs, pending, receipt } = state;
     await rekeyRestoredMarks(profile);
+    // The signing keys never travel. Each signed owner gets a new one here, before its digest is compared.
+    for (const { kind, id } of m.catalog.datasets) {
+      const data = join(root, "datasets", id, "data");
+      if (kind === "sparks") await rekeyRestoredSparks(profile, data);
+      if (kind === "flows") await rekeyRestoredFlows(profile, data);
+    }
     const restored = await verifyOwners(profile, root, m.catalog, tools, m.owners.history);
     if (restored.digest !== m.owners.digest)
       throw new Error("Recovered data failed owner verification");

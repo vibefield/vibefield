@@ -52,7 +52,7 @@ it("inventories only the legacy user root without exposing names or changing the
     previews: ["artifacts/previews/capture.png", "artifacts/made-previews/capture.png"],
     "history-exports": ["drive/import/a"],
     "captured-pages": ["artifacts/made/app/page.html"],
-    documents: ["docs/.library/notes.loro"],
+    boards: ["docs/.library/notes.loro"],
     "app-data": ["docs/.app-data/account/index.loro"],
     "browser-caches": [
       "browser/profiles/private/Cache/Cache_Data/page",
@@ -108,7 +108,7 @@ it("counts cross-category hardlinks once, ignores directory links and reports pa
     skipped: { links: 2 },
     totals: { files: 2, logical: 14, unique: 7 },
   });
-  expect(report.categories.find((row) => row.kind === "documents")).toMatchObject({
+  expect(report.categories.find((row) => row.kind === "boards")).toMatchObject({
     logical: 7,
     unique: 0,
   });
