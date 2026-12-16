@@ -53,12 +53,13 @@ import { PEERS } from "./peers/peers-model";
 export const DESK_HOLD = { top: 116, band: 100, travelMs: 560 } as const;
 
 /**
- * The pegboard (DESIGN.md §8 "The pegboard"; ICE I21, I64): its bottom edge a 16 px fade into a 4 px border — the
- * content reaches the narrow strip at the bottom of the board, the controls float above it — and, picked on the page
- * The Pegboard, Redrawn (track BD, 2026-12-05), the walnut board, its holes round and drilled blind (BD-D1 (a), BD-D2
- * (a)), edge to edge (BD-D3 (a)), its names carved into it and filled (BD-D4 (d)) in the product's sans (`deskTray`).
+ * The pegboard (DESIGN.md §8 "The pegboard"; ICE I64, I66): the teak board (BD-D10), its header a plank laid over it
+ * that what scrolls up slides under, its seam showing only once the board has scrolled (BD-D11), its holes round and
+ * drilled blind (BD-D2 (a)), edge to edge (BD-D3 (a)), its names carved into it and filled (BD-D4 (d)) in the
+ * product's sans (`deskTray`). No foot inset (BD-D12, 2026-12-16): nothing is laid over the board's content at its
+ * bottom edge, which runs bare to the view's foot, and the controls float above it.
  */
-export const DESK_TRAY = { foot: 4, footFade: 16, board: "walnut", bleed: true } as const;
+export const DESK_TRAY = { board: "teak", bleed: true, plank: true } as const;
 
 /** The board's options as the mount hands them: `DESK_TRAY`, and the names' face — the product's sans token, read off
  * the root, never a literal here; with none (a test's DOM) ICE cuts them in its own sans. */

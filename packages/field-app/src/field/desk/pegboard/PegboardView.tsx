@@ -25,7 +25,7 @@ import "./pegboard.css";
 // THE PEGBOARD'S CHROME, controller-free (DK-13; DESIGN.md §8 "The pegboard — Objects, behind the line"; UI_SYSTEM's
 // controller/view split): the board itself is the DESK's — drawn on the GPU behind the line, its specimens hung by
 // category over their names — and what VibeField draws over it is screen-space chrome. BD-2 (2026-12-05): the board's
-// clear HEADER BAND holds three things carved into the wood and filled with the names' bone (the wood's inks are
+// clear HEADER BAND holds three things carved into the wood and filled with the names' fill (the wood's inks are
 // tokens, §8 "The wood's inks"): the SEARCH FIELD at its left end, a real input whose slot is routed under it while it
 // is in use; THE FILTERS centred (the kit's segmented control, cut for the wood: carved words, the chosen one filled
 // whole over a brass bar, the kit's thumb); and MORE IN PLUGINS… at its right end (MK-D1), which opens the Plugins

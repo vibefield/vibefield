@@ -1,13 +1,14 @@
 /* THE PEGBOARD'S CHROME (DK-13; DESIGN.md §8 "The pegboard — Objects, behind the line"; R14, R19; §5, §10). Tokens only.
- * The board is the DESK's (drawn on the GPU behind the line, its lay running under the line to 4 above the view's
- * foot, under a 16 px fade: §10 "The mat's places"); over it VibeField draws screen-space chrome — it stands over the
- * desk and under the frame (§10): above the canvas, with the selection bar (30), below the head (50), the cover (60),
- * the status line (61) and the line and the corner (62). Where the header band and the ring stand is written by the
- * controller on each publish of the tray (a transform, a width, an opacity); everything they look like is here.
- * BD-2 (2026-12-05): the header band's field, filters and More in Plugins… are CARVED into the wood — the wood's inks
- * (§8 "The wood's inks": a word filled whole in the names' bone, half filled at 0.41 of it, each with the cut's two
- * walls, a hair of shade on its upper left and of the lamp's light on its lower right). Chrome follows the theme: the
- * anchor's `night` is never read; `.dark` is the desk's night. */
+ * The board is the DESK's (drawn on the GPU behind the line, its lay running under the line to the view's foot with
+ * nothing laid over it there: §10 "The mat's places"; its header a plank laid over it, BD-D11); over it VibeField draws
+ * screen-space chrome — it stands over the desk and under the frame (§10): above the canvas, with the selection bar
+ * (30), below the head (50), the cover (60), the status line (61) and the line and the corner (62). Where the header
+ * band and the ring stand is written by the controller on each publish of the tray (a transform, a width, an opacity);
+ * everything they look like is here. BD-2 (2026-12-05): the header band's field, filters and More in Plugins… are
+ * CARVED into the wood — the wood's inks (§8 "The wood's inks": a word filled whole in the names' fill, half filled
+ * 0.76 of the way from the wood to it, each with the cut's two walls, a hair of shade on its upper left and of the
+ * lamp's light on its lower right). Chrome follows the theme: the anchor's `night` is never read; `.dark` is the desk's
+ * night. */
 
 .vf-pegboard {
   position: absolute;

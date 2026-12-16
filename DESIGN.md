@@ -6743,9 +6743,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   empty search leaves the board bare and its sentence and its offer stand on the face (BD-4); the band's words are
   the host's clear rects, where no hole is drilled; and the pointer's chip names the specimen ICE says is under it
   (BD-5). BD-2…BD-5 were built on 0.24.0's doors, through the same port, before I64's release.*
-  *Status 2026-12-16: the teak, the plank and the bare foot (BD-D10…D12) being built, on ICE's petition I66 (the teak
-  board and the plank, by addition: the walnut and its veil stay ICE's as they were), which ships in ICE 0.27.0;
-  until its EL8 the board is the walnut above, and the bottom strip its 16 px fade above a 4 px border.*
+  *Status 2026-12-16: built, on ICE 0.27.0 (petition I66: the teak board and the plank, by addition — the walnut and
+  its veil stay ICE's as they were), through the same port: the teak (BD-D10), its grain rough as the mock's, the
+  plank over its header with its seam only once the board has scrolled (BD-D11), and the bottom edge bare (BD-D12).*
   *This said, before BD (DK-13; MK-4d, 2026-11-14; item 433, 2026-11-17):* the board was ICE's tempered hardboard in
   its 1120 drawer, its stadium slots cut through to the desk, with a rim, an inner shadow and a label tape under each
   specimen; the filters were the kit's segmented control on a sunk glass track (the chrome's solid at 55 % over a 12

@@ -392,13 +392,13 @@ export function ChromeSection({
           ))}
         </div>
         <p className="vf-ds-stage-caption">
-          The board is the desk's own drawer, walnut and edge to edge, risen behind the line by its
-          create or B; the stage behind it neither recedes nor dims. Carved into its clear header
-          band VibeField draws the search field at its left end, the filters centred — the kit's
-          segmented control cut for the wood, each word half filled and the chosen one filled whole
-          over a brass bar that slides 240 ms on the drawer's curve, All, then the categories the
-          lay offers whose plugin is on, no counts — and More in Plugins at its right end. Past the
-          band's room the filters scroll, the end where more lies fading. The band follows the
+          The board is the desk's own drawer, teak and edge to edge, risen behind the line by its
+          create or B; the stage behind it neither recedes nor dims. Carved into the plank laid over
+          its header VibeField draws the search field at its left end, the filters centred — the
+          kit's segmented control cut for the wood, each word half filled and the chosen one filled
+          whole over a brass bar that slides 240 ms on the drawer's curve, All, then the categories
+          the lay offers whose plugin is on, no counts — and More in Plugins at its right end. Past
+          the band's room the filters scroll, the end where more lies fading. The band follows the
           drawer every frame of its slide and fades in over its last 40 %. From the keyboard the
           board is a stop of Tab after them: the arrows ring the specimen in focus where the desk
           draws it, its name on a chip under the ring, ⏎ lays it at the view's centre, Esc closes.
