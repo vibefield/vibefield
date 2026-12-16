@@ -523,6 +523,25 @@ describe("the route is the key (TP-L-C)", () => {
     expect(attached.get(id)).toBe(state);
   });
 
+  it("gives a second view another desktop's summary while the window holds it: the owner's latest word, and none for this desktop's", () => {
+    pool.openTerminalPool(fieldd, { sessionIds: [] });
+    const held = runtimeSummary("far-1");
+    registered.set("near-1", runtimeSummary("near-1"));
+    expect(pool.remoteTerminalSessionSummary("far-1")).toBeNull();
+    pool.adoptRemoteTerminalSession("studio", held);
+    // before the runtime says more, what the window attached it with
+    expect(pool.remoteTerminalSessionSummary("far-1")).toBe(held);
+    const renamed = { ...held, title: "codex" };
+    registered.set("far-1", renamed);
+    expect(pool.remoteTerminalSessionSummary("far-1")).toBe(renamed);
+    // a runtime whose record of that id is another session's is not believed
+    registered.set("far-1", runtimeSummary("near-1"));
+    expect(pool.remoteTerminalSessionSummary("far-1")).toBe(held);
+    expect(pool.remoteTerminalSessionSummary("near-1")).toBeNull();
+    pool.disposeTerminalPool();
+    expect(pool.remoteTerminalSessionSummary("far-1")).toBeNull();
+  });
+
   it("never names a cell to a consumer (TP-L-C holds without the pin)", async () => {
     cellOf = { "a-1": "cell-a-boot-1", "b-1": "cell-b-boot-9" };
     pool.openTerminalPool(fieldd, { sessionIds: ["a-1", "b-1"] });

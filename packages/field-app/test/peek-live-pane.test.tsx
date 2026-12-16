@@ -35,6 +35,16 @@ import { setHost } from "../src/host";
  * in here. */
 let runtimeCalls: { verb: string; args: readonly unknown[] }[] = [];
 let sessions: unknown[] = [];
+/** What the runtime was told of each session, and the routed host it asks for a mounted view's ticket. */
+const registered = new Map<string, unknown>();
+interface TicketHost {
+  openTicket(sessionId: string): Promise<unknown>;
+  terminate(sessionId: string): Promise<void>;
+}
+let host: TicketHost | null = null;
+/** Every ask of fieldd, and a case's own answer to one. */
+let asked: { method: string; params: unknown }[] = [];
+let answer: (() => Promise<unknown>) | null = null;
 
 const SESSION = {
   id: "session-a",
@@ -67,47 +77,56 @@ vi.mock("@vibecook/ghosttea-react", async (importOriginal) => {
   return {
     ...actual,
     waitForGhostteaRendererPorts: () => new Promise(() => undefined),
-    createGhostteaTerminalRuntime: () => ({
-      connect: () => Promise.resolve(),
-      dispose: record("dispose"),
-      rendererBackend: "test",
-      listSessions: () => {
-        runtimeCalls.push({ verb: "listSessions", args: [] });
-        return Promise.resolve(sessions);
-      },
-      sessionMetadata: () => SESSION,
-      mount: (...args: unknown[]) => {
-        runtimeCalls.push({ verb: "mount", args });
-        return { resize: record("mount.resize"), dispose: record("mount.dispose") };
-      },
-      // What a watcher must never reach — present so a call is RECORDED.
-      resize: record("resize"),
-      claimResizeControl: record("claimResizeControl"),
-      releaseResizeControl: record("releaseResizeControl"),
-      setViewInputPolicy: record("setViewInputPolicy"),
-      setFocused: record("setFocused"),
-      setTheme: record("setTheme"),
-      setSelection: record("setSelection"),
-      sendKey: record("sendKey"),
-      sendText: record("sendText"),
-      paste: record("paste"),
-      sendMouse: record("sendMouse"),
-      scroll: record("scroll"),
-      scrollTo: record("scrollTo"),
-      interrupt: record("interrupt"),
-      terminate: record("terminate"),
-      unregisterSession: record("unregisterSession"),
-      copySelection: async () => "",
-      // Allowed.
-      setVisible: record("setVisible"),
-      setEffects: record("setEffects"),
-      scrollbar: () => undefined,
-      isMouseTracking: () => false,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-      startPerformanceMeasurement: () => Promise.resolve(),
-      finishPerformanceMeasurement: () => Promise.resolve({ backend: "test" }),
-    }),
+    createGhostteaTerminalRuntime: (options: { host: TicketHost }) => {
+      host = options.host;
+      return {
+        connect: () => Promise.resolve(),
+        dispose: record("dispose"),
+        rendererBackend: "test",
+        listSessions: () => {
+          runtimeCalls.push({ verb: "listSessions", args: [] });
+          return Promise.resolve(sessions);
+        },
+        sessionMetadata: () => SESSION,
+        registerSession: (session: { id: string }) => {
+          registered.set(session.id, session);
+        },
+        sessionSummary: (id: string) => registered.get(id),
+        mount: (...args: unknown[]) => {
+          runtimeCalls.push({ verb: "mount", args });
+          // as upstream does: the view's activation asks the routed host for the session's ticket
+          void options.host.openTicket(String(args[0])).catch(() => undefined);
+          return { resize: record("mount.resize"), dispose: record("mount.dispose") };
+        },
+        // What a watcher must never reach — present so a call is RECORDED.
+        resize: record("resize"),
+        claimResizeControl: record("claimResizeControl"),
+        releaseResizeControl: record("releaseResizeControl"),
+        setViewInputPolicy: record("setViewInputPolicy"),
+        setFocused: record("setFocused"),
+        setTheme: record("setTheme"),
+        setSelection: record("setSelection"),
+        sendKey: record("sendKey"),
+        sendText: record("sendText"),
+        paste: record("paste"),
+        sendMouse: record("sendMouse"),
+        scroll: record("scroll"),
+        scrollTo: record("scrollTo"),
+        interrupt: record("interrupt"),
+        terminate: record("terminate"),
+        unregisterSession: record("unregisterSession"),
+        copySelection: async () => "",
+        // Allowed.
+        setVisible: record("setVisible"),
+        setEffects: record("setEffects"),
+        scrollbar: () => undefined,
+        isMouseTracking: () => false,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        startPerformanceMeasurement: () => Promise.resolve(),
+        finishPerformanceMeasurement: () => Promise.resolve({ backend: "test" }),
+      };
+    },
   };
 });
 
@@ -122,12 +141,19 @@ const { MIRROR_REFUSED_VERBS, watchOnlyRuntime } = await import(
   "../src/frame/peek-pane/watch-only"
 );
 const { FielddProvider } = await import("@vibefield/fieldd-client/react");
+const { FielddRpcError } = await import("@vibefield/fieldd-client");
 
 type PoolClient = Parameters<typeof pool.openTerminalPool>[0];
 const fieldd = {
   status: "ready",
   onStatusChange: () => () => undefined,
-  request: () => Promise.resolve({ ticket: { token: "t", controlSocket: "c", frameSocket: "f" } }),
+  request: (method: string, params: unknown) => {
+    asked.push({ method, params });
+    return (
+      answer?.() ??
+      Promise.resolve({ ticket: { token: "t", controlSocket: "c", frameSocket: "f" } })
+    );
+  },
 } as unknown as PoolClient;
 
 let root: Root | null = null;
@@ -146,6 +172,9 @@ async function settle(): Promise<void> {
 beforeEach(() => {
   runtimeCalls = [];
   sessions = [SESSION];
+  registered.clear();
+  asked = [];
+  answer = null;
   pool.disposeTerminalPool();
   pool.configureTerminalPool({
     transport: "routed",
@@ -174,13 +203,16 @@ afterEach(() => {
 });
 
 /** Mount the pane on `session-a`, the pool opened by the pane itself. */
-async function mountPane(sessionId = "session-a"): Promise<void> {
+async function mountPane(sessionId = "session-a", missing?: string): Promise<void> {
   await act(async () => {
     root?.render(
       createElement(
         FielddProvider,
         { client: fieldd as never },
-        createElement(LivePeekPane, { sessionId }),
+        createElement(LivePeekPane, {
+          sessionId,
+          ...(missing === undefined ? {} : { missing }),
+        }),
       ),
     );
     await settle();
@@ -311,6 +343,102 @@ describe("the live peek cannot take input focus, nor claim the terminal's size",
     expect(container?.textContent).toBe(NO_TERMINALS);
     expect(NO_TERMINALS).toBe("This window has no terminals to show it with.");
     expect(runtimeCalls).toEqual([]);
+  });
+});
+
+describe("another desktop's session, which this window holds (CF, 2026-12-16)", () => {
+  const FAR = { ...SESSION, id: "session-far", handle: "handle-far" };
+  /** The pool opened, and the session taken into this window as the deck takes it. */
+  const attach = async (): Promise<void> => {
+    await mountPane();
+    await act(async () => {
+      root?.render(null);
+      await settle();
+    });
+    pool.adoptRemoteTerminalSession("studio", FAR as never);
+    runtimeCalls = [];
+    asked = [];
+  };
+  const tickets = (): unknown[] =>
+    asked.filter((ask) => ask.method === "terminal.openTicket").map((ask) => ask.params);
+  /** an owner that has the ask and has not answered it yet */
+  const unanswered = (): Promise<never> => new Promise(() => undefined);
+  const offline = (): Promise<never> =>
+    Promise.reject(
+      new FielddRpcError("UNAVAILABLE", "studio is offline", true, {
+        service: "peer-link",
+        state: "offline",
+      }),
+    );
+
+  it("is watched by the summary the pool holds, its ticket asked of its owner, and never of this desktop's floor", async () => {
+    await attach();
+    answer = unanswered;
+    await mountPane("session-far");
+    expect(pane().getAttribute("data-live-peek")).toBe("watching");
+    const mounts = runtimeCalls.filter((call) => call.verb === "mount");
+    expect(mounts.map((call) => call.args.slice(0, 2))).toEqual([["session-far", "handle-far"]]);
+    expect(tickets()).toEqual([{ device: "studio", sessionId: "session-far" }]);
+    expect(runtimeCalls.some((call) => call.verb === "listSessions")).toBe(false);
+    expect(pool.terminalSessionDemand("session-far")).toBe("live");
+  });
+
+  it("claims no size and takes no input, by the same five layers, whatever is pressed or typed at it", async () => {
+    await attach();
+    await mountPane("session-far");
+    expect(container?.querySelector(".vf-peek-livepane-surface")?.hasAttribute("inert")).toBe(true);
+    const input = container?.querySelector<HTMLTextAreaElement>(".terminal-input");
+    expect(input?.readOnly).toBe(true);
+    await act(async () => {
+      input?.focus();
+      input?.dispatchEvent(new FocusEvent("focus", { bubbles: false }));
+      input?.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      input?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      input?.dispatchEvent(
+        new InputEvent("beforeinput", { inputType: "insertText", data: "x", bubbles: true }),
+      );
+      await settle();
+    });
+    expect(claims()).toEqual([]);
+    for (const verb of ["sendKey", "sendText", "paste", "sendMouse", "interrupt", "setTheme"])
+      expect(runtimeCalls.filter((call) => call.verb === verb)).toEqual([]);
+    const policies = runtimeCalls.filter((call) => call.verb === "setViewInputPolicy");
+    expect(policies.length).toBeGreaterThan(0);
+    expect(policies.every((call) => call.args[1] === false)).toBe(true);
+  });
+
+  it("says its owner's refusal in the picture's place, and stays mounted so the ask is answered when that desktop wakes", async () => {
+    await attach();
+    answer = offline;
+    await mountPane("session-far");
+    expect(pane().getAttribute("data-live-peek")).toBe("refused");
+    expect(pane().querySelector(".vf-peek-livepane-words")?.textContent).toBe(
+      "That desktop is asleep.",
+    );
+    expect(pane().querySelector(".vf-peek-livepane-surface")).not.toBeNull();
+    expect(tickets()).toHaveLength(1);
+    await act(async () => {
+      pool.remoteTerminalDeviceFlipped("studio");
+      await settle();
+    });
+    expect(tickets()).toHaveLength(2);
+    expect(runtimeCalls.filter((call) => call.verb === "mount")).toHaveLength(1);
+  });
+
+  it("once it has ended, is a session this window does not find, in words its reader chose to be true of either desktop", async () => {
+    await attach();
+    answer = unanswered;
+    await mountPane("session-far", "It may have ended.");
+    expect(pane().getAttribute("data-live-peek")).toBe("watching");
+    answer = () => Promise.resolve({ terminated: true });
+    await act(async () => {
+      await host?.terminate("session-far").catch(() => undefined);
+      await settle();
+    });
+    expect(pool.isRemoteTerminalSession("session-far")).toBe(false);
+    expect(pane().getAttribute("data-live-peek")).toBe("unavailable");
+    expect(container?.textContent).toBe("It may have ended.");
+    expect(pool.terminalPoolViewCount()).toBe(0);
   });
 });
 

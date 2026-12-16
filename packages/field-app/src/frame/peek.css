@@ -895,6 +895,13 @@
   pointer-events: none;
 }
 
+/* refused by its owner: the words in the picture's place, the surface kept mounted under them */
+.vf-peek-livepane[data-live-peek="refused"] .vf-peek-livepane-surface {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+}
+
 .vf-peek-livepane-words,
 .vf-peek-live-words p {
   margin: auto;

@@ -41,6 +41,7 @@ export {
   refreshTerminalRoster,
   releaseTerminalSession,
   remoteTerminalDeviceFlipped,
+  remoteTerminalSessionSummary,
   retryTerminalPool,
   subscribeTerminalPool,
   TERMINAL_PREWARM_TIMEOUT_MS,

@@ -150,9 +150,11 @@ describe("what a pane's band says of its run now", () => {
     expect(paneFactsOf(agent(), [row({ alive: false })]).state).toBe("Ended");
   });
 
-  it("finds a run its card does not name by the pane's own session", () => {
-    expect(paneFactsOf(agent({ run: undefined }), [row()]).state).toBe("Working");
-    expect(paneFactsOf(agent({ run: undefined, terminal: "floor-2" }), [row()])).toEqual({});
+  it("says nothing of another run that stands in the same pane by now: a card's facts are its own run's", () => {
+    // run-1 has left the board, and run-2 works in the terminal it ran in
+    const next = row({ runtimeRunId: "run-2", model: { id: "gpt-5" } });
+    expect(paneFactsOf(agent(), [next])).toEqual({});
+    expect(paneFactsOf(agent(), [next, row()]).readout).toBe("opus 5.5 · high");
   });
 
   it("says nothing it does not know: no board, a run the board does not hold, a status not heard, a plain terminal", () => {

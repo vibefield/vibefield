@@ -41,15 +41,12 @@ type SparkCardFace = Extract<SessionFace, { who: "spark" }>;
 export const livePicture: LivePicture = (face) =>
   face.who === "spark" ? <LiveSpark face={face} /> : <LivePane face={face} />;
 
-/** The run a card's session is, on the window's board: its own run, else whatever its pane runs. */
+/** The run a card names, on the window's board. By its run alone: its pane may run another by now, whose facts are not
+ * this card's. */
 function rowOf(face: PaneFace, rows: BoardRows): AgentFieldRow | null {
-  if (face.who === "terminal" || !Array.isArray(rows)) return null;
+  if (face.who === "terminal" || face.run === undefined || !Array.isArray(rows)) return null;
   const board: readonly AgentFieldRow[] = rows;
-  const own = face.run === undefined ? undefined : board.find((r) => r.runtimeRunId === face.run);
-  if (own !== undefined) return own;
-  const { terminal } = face;
-  if (terminal === undefined) return null;
-  return board.find((r) => r.terminal?.runtimeSessionId === terminal) ?? null;
+  return board.find((row) => row.runtimeRunId === face.run) ?? null;
 }
 
 /** What its pane's band says of a run now. A run the board does not hold says nothing. PURE. */
@@ -78,14 +75,14 @@ function LivePane({ face }: { readonly face: PaneFace }): ReactElement {
   );
 }
 
-/** Its screen, watched; or why it cannot be. A window with no terminals at all, and a session the floor no longer
- * holds, the watched pane says itself. */
+/** Its screen, watched, on whichever desktop it runs; or why it cannot be. A window with no terminals at all, and an
+ * owner that refuses, the watched pane says itself. */
 function WatchedScreen({ terminal }: { readonly terminal: string | undefined }): ReactElement {
   const { phase } = useTerminalPool();
   if (terminal === undefined) return <NoPicture words={INSPECT_WORDS.noPane} />;
   if (terminalPoolConfigured() && phase === "failed")
     return <NoPicture words={INSPECT_WORDS.cannotWatch} />;
-  return <LivePeekPane sessionId={terminal} />;
+  return <LivePeekPane sessionId={terminal} missing={INSPECT_WORDS.notFound} />;
 }
 
 const plain = (runs: readonly InlineRun[]): string =>

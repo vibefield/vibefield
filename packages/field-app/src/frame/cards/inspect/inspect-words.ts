@@ -98,6 +98,8 @@ export const INSPECT_WORDS = {
   live: "Live",
   /** a card that names no floor session to watch */
   noPane: "It has no pane on this desktop to watch.",
+  /** a session this window does not find, on this desktop or another: why is not known, so it is not said */
+  notFound: "VibeField can't find its terminal. It may have ended.",
   /** the window's terminals could not be opened */
   cannotWatch: "VibeField can't show its terminal right now.",
   /** a still or a picture that does not load */

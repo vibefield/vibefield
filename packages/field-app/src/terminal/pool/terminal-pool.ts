@@ -1102,6 +1102,19 @@ export function isRemoteTerminalSession(sessionId: string): boolean {
   return remoteSessions.has(sessionId);
 }
 
+/**
+ * The engine summary of a session ANOTHER desktop holds, while this window holds it (`adoptRemoteTerminalSession`): what
+ * a second view of it mounts by, as this desktop's own `listSessions` never lists it. The runtime's latest word from the
+ * owner, else what the window attached it with. Null for this desktop's sessions, and for one the window let go of. A
+ * read: it asks no one, and a view that mounts by it is routed to the owner as the first one was.
+ */
+export function remoteTerminalSessionSummary(sessionId: string): SessionSummary | null {
+  const remote = remoteSessions.get(sessionId);
+  if (remote === undefined) return null;
+  const latest = runtime?.sessionSummary(sessionId);
+  return latest?.id === sessionId ? latest : remote.summary;
+}
+
 export function adoptRemoteTerminalSession(device: string, summary: SessionSummary): void {
   const target = ensureRuntime();
   const sameOwner = remoteSessions.get(summary.id)?.device === device;
