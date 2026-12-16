@@ -1535,17 +1535,24 @@ night (the night is the lamp's and `--vf-card-dim`'s).
   reads 3 to 4.4:1. **Known under it**, by arithmetic over the tokens (`card-light-floor.test.ts` names each): `kraft`'s 74%
   (a file's extension, 4.5:1 by day, 3.95 by night, 3.3 at the floor), a note's letters at their mean press (4.05 at the
   floor; the note on the desk is written the same), and `cosmic`'s marks at the floor (2.85, a ringed one 2.4: a kind that
-  deals more than Live does better on another stock).
+  deals more than Live does better on another stock). Turned, the light may take them lower, to **3:1** by the tokens and no
+  lower ("The lamp, live"), but for cosmic's marks after its first. On the print itself the paper's mottle moves these by a
+  tenth or two: read back at the worst turn, cosmic's first mark is 2.8:1 at its worst patch by night (2.99 held flat),
+  2.98 by day, and clay's ringed marks 2.9.
 - **The film** (`holo`, `black`): a diffraction grating's rainbow. `holo`'s pearl is a cool white (0.93, 0.932, 0.948) with a
   13% pastel drift across it; over it, and over `black` where its edge is (2.4 inside the cut), bands of the spectrum run
   across the card at 0.0145 and 0.009 of a turn a unit, at 0.30 of full at rest (0.34 on black), bright where the lamp
   and the room's soft light come back to the eye, with a fine glitter (one facet in thirty of a 1.6-a-unit grid). Laid
   at 62% on pearl and 90% on black. Held and turned, the bands sweep. The film is Godview's: no other maker wears it.
+  Where it lies the varnish adds no white of its own, so turned to the lamp it stays in colour; and the pearl
+  (`--vf-stock-holo-pearl`) is shown no darker than its words read on, paler toward its foot.
 - **The night** (`night`): a spark's disc's night grown to the card. Its sky falls from its palette's deep hue, 62% toward
   `#090817`, to its two deep hues mixed at 40% and taken to 82%; a band of its own light crosses it at its seed's angle, a
   halo in its aura stands round its star, and its stars (a dust along the band, a scatter, six with rays) are dealt by
   its seed and printed in glossy ink. The sky is quieter round its name. Its stars and its halo are light: they shine a
   little by day and more by night. Two sparks never share a card.
+  Turned, it takes only as much of the sheen as its white name reads on at 4.5:1, its stars all of it. Its deep is
+  `--vf-stock-night` and its name's ink `--vf-stock-night-ink`.
 - *Withdrawn 2026-12-16 (CF):* the one dark stock (`--vf-card-dark-stock` and its inks) was the session card's. It left with
   that face. `--vf-card-dark-stock` stays the reached card's chip's ground (§8 "The hand").
 
@@ -1609,20 +1616,26 @@ up wears a print at 2.4×). Until it has printed, and wherever WebGL2 is refused
     (0.72)** (item 613), so a card's words keep §2.4's floor turned from the lamp as they do held flat, by day and by
     night ("The floors", above). The lamp's own give-back, the
     sheen and the back's lights, is figured over the light the card is shown at, so it follows the floor: by night,
-    turned from the lamp, the back's lights stay under their rest. **Toward the lamp, at the worst turn, small words are
-    under it**: there a light paper goes to white and the varnish's sheen greys the ink (measured on round 5's face,
-    2026-11-20: 3.04:1 at the least). It is a known break of §2.4 until the sheen's own question is decided (item 619).
-  - **What crosses it.** Over the side that is up, under its cut edge, **the lamp** draws what is left of the light,
-    added to the print: the weave, the paper's tooth and the back's pressed mark shading and catching as their faces
-    turn; the satin varnish's sheen where the lamp (up and to the right) and the room's soft light (above you) come back
-    to the eye, which stands 1000 out from the card's middle, the turn's own perspective; a picture's gloss in the
-    window (a picture is smooth: no weave shows on it); and the back's three lights, which hold their colour in shadow.
-    **Head on and flat it draws nothing**: the print is that light already. All that changes when the lamp is lit is
-    that the stock's still gloss (above) steps aside, in 240ms plain `ease`.
+    turned from the lamp, the back's lights stay under their rest. **Toward the lamp the ink still
+    reads** (item 619, closed by CF, 2026-12-16): the lamp lies on the paper and never on the ink, and takes the paper no
+    further than its ink reads on ("What crosses it", below), so at the worst turn, by day and by night, a paper's words
+    and its marks hold **3:1** by its tokens ("The floors", above, says where the print falls short).
+  - **What crosses it.** On the paper, under the face, **the lamp** draws what is left of the light over the print: the
+    weave and the tooth shading and catching as their faces turn, and what the varnish gives back where the lamp (up and to
+    the right) and the room's soft light (above you) come back to the eye, which stands 1000 out from the card's middle,
+    the turn's own perspective. **It comes back in the paper's own colour** (CF, 2026-12-16): a paper goes toward a lighter
+    paper of its own, half way to white at the most, so kraft stays kraft. Where the ink is the lighter of the two it goes
+    only as far as the ink reads at 3.2:1, or as well as it read held flat where that is less, and a paper that the card's
+    brightness alone would take past that (cosmic) is held back with it. A plain terminal's black does the same. A desk
+    object's still lies on the paper and takes no varnish. Two things are lit from over: **a picture**, by its own gloss,
+    cut to its outline (0.22 of the room's light and 0.28 of the lamp's), and **the back**, by its varnish's sheen, its
+    pressed mark and its three lights, which hold their colour in shadow. **Head on and flat it draws nothing**: the print
+    is that light already. All that changes when the lamp is lit is that the stock's still gloss (above) steps aside, in
+    240ms plain `ease`.
   - **What it asks of the GPU.** One WebGL2 surface the size of the held print (288 × 403, at the window's pixel
     density) for a side that is up: the front's, lit when the card comes up; the back's, lit the first time the card is
     turned over. It draws only on a frame in which the turn moved or the card is turning over. A card held still, turned
-    or flat, draws nothing; its surfaces are kept until it goes home, and let go then. The fan, the reach, the deal and
+    or flat, draws nothing, but a plain terminal's, whose cursor blinks in its ground, two draws each 1060ms; its surfaces are kept until it goes home, and let go then. The fan, the reach, the deal and
     the carry stay printed.
   - **On the film and the night** (CF, 2026-12-16) the light is the print: their bands and their shine move with the turn,
     so while the card is held its ground is drawn live, under the face, by the code that printed it. It asks for one

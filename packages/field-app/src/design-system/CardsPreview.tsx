@@ -400,11 +400,10 @@ const PANE_STAND_IN: CSSProperties = {
   boxShadow: "0 0 0 1px var(--vf-hairline), var(--vf-shadow-island)",
 };
 
-/** The press for this page's cards (DESIGN.md §5 "the press"; item 403): the shipping hook,
- * handed the page's theme as a host hands the product its own (never the theme's owner), prints
- * the stock for that theme and the window's pixel density, and the page's paper cards wear the
- * print as the product's do: the hand at rest at 1×, a card picked up at 2.4×. Where WebGL2 is
- * refused, as in a browser without it, nothing is printed and they keep the flat stock. It draws
+/** The press for this page's cards (DESIGN.md §5 "the press"; item 403): the shipping hook, handed the page's theme as a
+ * host hands the product its own (never the theme's owner). It says the light and the window's pixel density on the root,
+ * which every card's own print is made for (one a stock, the first time one is worn), and prints the back they share.
+ * Where WebGL2 is refused, as in a browser without it, nothing is printed and the cards keep their flat paper. It draws
  * nothing of its own. */
 export function CardsPress({ dark }: { readonly dark: boolean }): null {
   usePrintedStockFor(dark);
