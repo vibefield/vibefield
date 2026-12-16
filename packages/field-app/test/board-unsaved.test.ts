@@ -192,8 +192,10 @@ describe("a save the drive refused", () => {
     await expect(lease.flush()).rejects.toThrow("ENOSPC");
     expect(getBoardStatus().state).toBe("unsaved");
     await expect(lease.close()).rejects.toThrow("ENOSPC");
+    await expect(lease.flush()).rejects.toThrow("ENOSPC");
     lane.refuses = false;
     await lease.close(); // the dialog's Retry
+    await lease.saved(); // and nobody waits for a board that closed
     expect(getBoardStatus().state).toBe("live");
     lane.refuses = true;
     unbind();
@@ -258,14 +260,48 @@ describe("a save the drive refused", () => {
     }
   });
 
-  it("is over with the board: one that was deleted saves nothing more", async () => {
+  it("holds whoever would reload the window until one lands, and no longer", async () => {
+    await pass(1_000);
+    expect(lease.unsaved()).toBe(false);
+    await lease.saved(); // nothing is owed: at once, and nothing is sent
+    const settled = lane.asked;
+    edit(ce);
+    expect(lease.unsaved()).toBe(true); // drawn, and not yet asked to be saved
+    lane.refuses = true;
+    let done = false;
+    const saved = lease.saved().then(() => {
+      done = true;
+    });
+    await pass(600_000);
+    expect(done).toBe(false);
+    expect(lane.asked).toBeLessThan(settled + 30); // the retries' own beat
+    edit(ce); // the window is in use meanwhile
+    lane.refuses = false;
+    await pass(SAVE_RETRY_MS.most);
+    await saved;
+    expect(lease.unsaved()).toBe(false);
+    const again = createFieldEngine(buildRegistry());
+    expect(again.docs.open(lane.kept.at(-1)?.bytes as Uint8Array).ok).toBe(true);
+    again.world.sync();
+    expect(count(again)).toBe(count(ce));
+    again.dispose();
+  });
+
+  it("is over with the board: one that was deleted saves nothing more and holds nobody", async () => {
     await pass(1_000);
     lane.refuses = true;
     edit(ce);
     await pass(1_000);
+    let released = false;
+    void lease.saved().then(() => {
+      released = true;
+    });
     lease.abandon();
     expect(getStatusNotice()).toBeNull();
+    expect(lease.unsaved()).toBe(false);
     await lease.flush(); // the switch away from it
+    await pass(0);
+    expect(released).toBe(true);
     const settled = lane.asked;
     edit(ce);
     await pass(120_000);

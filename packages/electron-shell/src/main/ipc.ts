@@ -57,6 +57,7 @@ import {
   createClipboardDoor,
   createClipboardImageDoor,
 } from "./clipboard-door";
+import { rendererSaved } from "./close";
 import { type FielddEnsure, FielddStoppingError } from "./fieldd-handle-coordinator";
 import { createHandFileDoor, createHandKeptDoor, createHandPictureDoor } from "./hand-pictures";
 import { shellIdentity } from "./login-shell";
@@ -93,6 +94,7 @@ export function registerWindowBootstrap(
   const handle = createBootstrapHandler({
     owns: (sender) => registry.owns(sender),
     ensure,
+    saved: (page) => rendererSaved(page),
     desktopBootId,
     terminal: {
       // TP-S3e: the transport IS routed — the rollback flag and the bridge it
@@ -273,6 +275,9 @@ export function registerViewSet(
  * every door; the answer RACES the reload, as the users doors' do. */
 export function registerRendererReplace(
   registry: WindowRegistry,
+  /** The person asks for the field service (the status line's Reconnect or Try again): started as the status item starts
+   * it. A page is never reloaded for it: what was drawn while it was away is in that page alone. */
+  startFieldService: () => Promise<unknown>,
   logger?: Logger,
   reload: (sender: WebContents) => void = (sender) => {
     setImmediate(() => {
@@ -290,6 +295,10 @@ export function registerRendererReplace(
       throw new Error("renderer replace refused: unregistered sender");
     }
     const request = RendererReplaceRequest.parse(raw);
+    if (request.reason === "field-service") {
+      await startFieldService();
+      return RendererReplaceResult.parse({ replacing: true });
+    }
     logger?.info(
       "desktop.ipc.renderer_replace",
       "A window's renderer is replaced at its own asking: main reloads it",

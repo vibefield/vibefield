@@ -1,8 +1,8 @@
 // @vitest-environment node
 // A save the DISK refused, end to end (2026-12-16): a real fieldd whose board folder cannot be written, the real lane and
 // DocManager, a real ICE engine on the real persistence controller. The window is told, nobody touches the board, the
-// folder can be written again, and the board is saved with the edit in it. Or it is deleted meanwhile.
-// board-unsaved.test.ts holds the window's half.
+// folder can be written again, and the board is saved with the edit in it. And two more ways out of that state: a fieldd
+// that restarted, and a board that was deleted. board-unsaved.test.ts holds the window's half.
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -78,6 +78,26 @@ async function open() {
   return { dir, ...first, manager, docId: pending.docId, draw, unbind };
 }
 
+/** What main gives a document its fieldd's restart outlived: a connection for boards alone. */
+function boardsAlone(next: Awaited<ReturnType<typeof fieldd>>) {
+  const shell = next.connect(next.daemon.shellToken, "shell-main");
+  const dialled: FielddClient[] = [];
+  const dial = async () => {
+    const { token } = (await shell.request("system.mintWindowToken", {
+      scopes: ["doc.read", "doc.write"],
+      label: "window-1",
+      rendererParticipant: {
+        participantId: "renderer:t:window-1",
+        incarnation: "renderer:t:window-1:document-1",
+      },
+    })) as { token: string };
+    const client = next.connect(token);
+    dialled.push(client);
+    return client;
+  };
+  return { dial, dialled };
+}
+
 /** What the board holds on the disk, opened as a window would. */
 async function drawn(daemon: Awaited<ReturnType<typeof bootstrap>>, docId: string) {
   const stored = await daemon.docs.readDoc(docId);
@@ -115,6 +135,48 @@ it.skipIf(process.platform === "win32")(
   },
   60_000,
 );
+
+it("keeps what was drawn while fieldd was away: the fieldd that comes back has it before the window may be replaced", async () => {
+  const { dir, stop, manager, docId, draw } = await open();
+  await stop(); // its drive was pulled, or it crashed
+  draw();
+  await vi.waitFor(() => expect(getBoardStatus().state).not.toBe("live"), 10_000);
+  const away = () => Promise.reject(new Error("no fieldd yet"));
+  await expect(manager.letGoToNext(away)).rejects.toThrow("no fieldd yet");
+  draw(); // the person goes on
+
+  // Another fieldd, as far as anybody can tell: it has other ports, and knows none of the old one's tokens. Main gives
+  // the old document a connection for its boards alone (electron-shell bootstrap.ts).
+  const next = await fieldd(dir);
+  const { dial, dialled } = boardsAlone(next);
+  await vi.waitFor(() => manager.letGoToNext(dial), { timeout: 30_000, interval: 500 });
+  expect(dialled).toHaveLength(1);
+  expect(await drawn(next.daemon, docId)).toEqual({ [NOTE_TYPE]: 2 });
+  expect(manager.getState().loading?.stage).toBe("saving document"); // veiled: nothing more is drawn on it
+  // and one with nothing to save asks for nothing
+  await manager.letGoToNext(away);
+}, 60_000);
+
+it("says it can't be saved when the board was deleted on another desktop meanwhile, and does not let go of it", async () => {
+  const { dir, stop, manager, docId, draw } = await open();
+  await stop();
+  draw();
+  await vi.waitFor(() => expect(getBoardStatus().state).not.toBe("live"), 10_000);
+  const next = await fieldd(dir);
+  await next.daemon.docs.delete(docId);
+  let replaced = false;
+  void manager.letGoToNext(boardsAlone(next).dial).then(
+    () => {
+      replaced = true;
+    },
+    () => undefined,
+  );
+  await vi.waitFor(
+    () => expect(getStatusNotice()?.text).toMatch(/^This field can't be saved from this window/),
+    20_000,
+  );
+  expect(replaced).toBe(false);
+}, 60_000);
 
 it.skipIf(process.platform === "win32")(
   "lets the window leave a board that was deleted while its save was refused",

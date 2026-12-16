@@ -54,6 +54,31 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
+describe("a window asked to save because fieldd restarted (2026-12-16)", () => {
+  it("answers at once when it has no board yet, so it can be replaced", async () => {
+    let ask: Parameters<FieldHost["onPrepareClose"]>[0] = () => undefined;
+    const completeClose = vi.fn();
+    const getConnection = vi.fn(host.getConnection);
+    mountFieldApp({
+      container,
+      host: {
+        ...host,
+        getConnection,
+        completeClose,
+        onPrepareClose: (handler) => {
+          ask = handler;
+          return () => undefined;
+        },
+      },
+    });
+    ask("1:1", "restart");
+    await vi.waitFor(() =>
+      expect(completeClose).toHaveBeenCalledWith({ requestId: "1:1", ok: true }),
+    );
+    expect(getConnection).not.toHaveBeenCalled();
+  });
+});
+
 describe("the first frame", () => {
   it("is the splash, drawn before mountFieldApp returns, in the stored theme", () => {
     localStorage.setItem("vf-dark", "true");

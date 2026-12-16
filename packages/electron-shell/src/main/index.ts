@@ -103,6 +103,7 @@ import { buildSupervisor, dataRoot, sayFatalSmokeHome } from "./fieldd";
 import {
   FIELDD_RECOVERY_INTENSITY,
   FielddDaemonBootFence,
+  type FielddEnsure,
   FielddHandleCoordinator,
   type FielddRecoveryState,
   FielddStoppingError,
@@ -475,7 +476,7 @@ let pagesPlane: PagesComposition | null = null;
 // and once disposed. With none attached (before boot, after teardown) nothing starts it. The bare
 // `supervisor.ensure` road this replaced could not start a pair after teardown either, but only because the
 // supervisor is disposed in the same run as the shell (lifecycle.ts; the guard in test/lifecycle.test.ts).
-const ensureFieldd: FielddSupervisor["ensure"] = (options) => {
+const ensureFieldd: FielddEnsure = (options) => {
   if (fielddHandles !== null) return fielddHandles.ensure(options);
   return Promise.reject(new FielddStoppingError("fieldd supervisor is unavailable"));
 };
@@ -1670,7 +1671,7 @@ async function main(
       void plane?.endEveryRun();
       logger.warn(
         "desktop.fieldd.boot_authority_changed",
-        "fieldd restarted; every surviving renderer document was fenced",
+        "fieldd restarted; every surviving window is replaced once its board is saved",
         { ...transition, ...replacement },
       );
     });
@@ -2447,7 +2448,11 @@ async function main(
   });
   registerDeckSet(registry, windowLights, logger.child({ component: "ipc.deck" }));
   // DK-9: a window replaces its renderer at its own asking (a plugin's kinds changed)
-  registerRendererReplace(registry, logger.child({ component: "ipc.renderer" }));
+  registerRendererReplace(
+    registry,
+    () => ensureFieldd({ person: true }),
+    logger.child({ component: "ipc.renderer" }),
+  );
   registerSimulatorSetup(registry, {
     check: async () => liveSurfaceSupport?.checkSimulatorSetup() ?? { stage: "unavailable" },
     open: async (target) => {

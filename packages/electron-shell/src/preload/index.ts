@@ -20,6 +20,7 @@ import {
   ClipboardReadRequest,
   ClipboardReadResult,
   ClipboardWriteImageResult,
+  type CloseReason,
   CloseRequest,
   CloseResult,
   type DesktopShellState,
@@ -647,7 +648,7 @@ contextBridge.exposeInMainWorld("vibefield", {
       return PictureSaveResult.parse(answer);
     },
   },
-  onPrepareClose: (handler: (requestId: string) => void): (() => void) => {
+  onPrepareClose: (handler: (requestId: string, reason: CloseReason) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, raw: unknown) => {
       const request = CloseRequest.safeParse(raw);
       if (!request.success) {
@@ -669,7 +670,7 @@ contextBridge.exposeInMainWorld("vibefield", {
         );
         return;
       }
-      handler(request.data.requestId);
+      handler(request.data.requestId, request.data.reason);
     };
     ipcRenderer.on(IPC_CHANNELS.prepareClose, listener);
     return () => ipcRenderer.off(IPC_CHANNELS.prepareClose, listener);

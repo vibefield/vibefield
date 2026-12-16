@@ -6362,6 +6362,12 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   sessions sentence is true by the two
   planes (the terminal service outlives the field service) and says nothing more; the tries are
   the status item's words too (§9 "The field service's words").
+  *Corrected 2026-12-16:* neither **Try again** nor the vault's **Reconnect** and **Check again** reloads the window. What
+  was drawn while the field service was away is in the window alone, and a reload threw it away without a word. The act
+  asks main to start the field service for the person, as the status item's does, and begins its count again; if it does
+  not start, the notice stays. A field service that restarted still needs the window opened again: the window first saves
+  its field, however long that takes, and only then opens again on it, behind the opening veil. A window that has stopped
+  answering can save nothing, and is opened again after 15 seconds.
   *Amended 2026-11-06 (item 212, RV #67; the words at the lean James ruled
   (rv-service-recovery, 11-06)):* the field service is said here too when it is **up and stops
   answering** (`desktopState.fieldd`, `unresponsive`). Main asks it how it is every five seconds,
@@ -6385,13 +6391,14 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   status says the same of the field ("unsaved", its dot `--vf-red`, §2.5's failed, with the time it was last saved).
   Closing the window still saves first and asks when it can't, and opening another field still waits for this one's
   save. While the field service is away the line has its words instead (above), and the save is owed the moment it is
-  back.
-  *Added 2026-12-16:* a save can also be **refused for good**: this field's history was trimmed while this window was away
-  from the field service, or the field is larger than a save can be. Nothing is tried again, so
-  nothing is promised, and the line holds **"This field can't be saved from this window any more. Copy what you need from
-  it, then close the window and open it again."**, with no act. Reopened, the field is as it was last saved, with what
-  your other desktops did since. Settings → System status adds "can't be saved from this window". A field deleted while it
-  could not be saved leaves at once, and what it owed goes with it.
+  back. A plugin's update that needs the window opened again waits for the save too.
+  *Added 2026-12-16:* a save can also be **refused for good**: while this window was away from the field service this
+  field's history was trimmed, or the field was deleted or kept on another desktop; or it is larger than a save can
+  be. Nothing is tried again, so nothing is promised, and the line holds **"This field can't be saved from this window
+  any more. Copy what you need from it, then close the window and open it again."**, with no act. Reopened, the field
+  is as it was last saved, with what your other desktops did since, a delete included. Settings → System status adds
+  "can't be saved from this window". A field deleted while it could not be saved leaves at once, and what it owed goes
+  with it.
 - **The selection bar** (Chrome on the Mat §3.1; MC-D2 the line's glass, ruled 2026-10-01; MC-D1;
   One Frame §7; R1, R2, R3, R7–R10, R23, R25; DK-11): one element over `handle.selection`'s anchor,
   placed imperatively each time the anchor publishes — never a render per frame.

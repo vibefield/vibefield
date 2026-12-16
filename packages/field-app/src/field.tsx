@@ -144,11 +144,11 @@ export function FieldView({
       },
       remountGeneration: async (reason) => await manager.remount(reason),
       replaceRenderer: () => {
-        // the board saved first (its lease closed, its lane drained) — then a NEW realm, made by the
+        // the board saved first, however long that takes — then a NEW realm, made by the
         // shell (main reloads the page: its own reload is refused outside dev), which stages the
         // approved set and reopens this window's own board (`vf-window-doc`) with the new kinds
         void replaceThisRenderer({
-          shutdown: () => manager.shutdown(),
+          letGo: () => manager.letGo(),
           door: peekHost()?.replaceRenderer,
           reload: () => globalThis.location?.reload(),
           log,

@@ -405,6 +405,69 @@ describe("createBootstrapHandler (once per generation)", () => {
     expect(second.rendererParticipant.incarnation).not.toBe(first.rendererParticipant.incarnation);
   });
 
+  it("replaces a window fieldd's restart outlived only once its board is saved, over a connection for boards alone", async () => {
+    const daemon = fakeDaemon();
+    const saving = new Map<WebContents, () => void>();
+    const handler = createBootstrapHandler({
+      owns: () => true,
+      ensure: daemon.ensure,
+      desktopBootId: DESKTOP_BOOT_ID,
+      saved: (page) => new Promise<void>((resolve) => saving.set(page, resolve)),
+    });
+    const a = fakeSender(1);
+    const b = fakeSender(2);
+    const first = await handler({ sender: a.wc });
+    await handler({ sender: b.wc });
+    const scopes = () =>
+      daemon.request.mock.calls
+        .filter(([method]) => method === "system.mintWindowToken")
+        .map(([, params]) => (params as { scopes: string[] }).scopes);
+    expect(scopes()[0]).toContain("terminal.attach");
+
+    expect(handler.requestAllReplacements()).toEqual({ requested: 2, unavailable: 0 });
+    expect(a.crashRequests() + b.crashRequests()).toBe(0);
+    // b has nothing to save
+    saving.get(b.wc)?.();
+    await vi.waitFor(() => expect(b.crashRequests()).toBe(1));
+    expect(a.crashRequests()).toBe(0);
+    // a asks for a way to the new fieldd, and has one answer until fieldd restarts again
+    const over = await handler({ sender: a.wc });
+    expect(over.token).not.toBe(first.token);
+    expect(over.rendererParticipant).toEqual(first.rendererParticipant);
+    expect((await handler({ sender: a.wc })).token).toBe(over.token);
+    expect(scopes().slice(2)).toEqual([["doc.read", "doc.write"]]);
+    handler.requestAllReplacements();
+    expect((await handler({ sender: a.wc })).token).not.toBe(over.token);
+    expect(a.crashRequests()).toBe(0);
+
+    saving.get(a.wc)?.();
+    await vi.waitFor(() => expect(a.crashRequests()).toBe(1));
+    a.processGone();
+    // the grant it saved over goes with it, before the new document has one
+    await vi.waitFor(() => expect(daemon.revoked).toEqual(["tk_000000000004"]));
+    await vi.waitFor(() => expect(a.reloads()).toBe(1));
+    await handler({ sender: a.wc });
+    expect(scopes().at(-1)).toContain("terminal.attach");
+  });
+
+  it("asks the new fieldd again for a page whose connection to it failed, and never for the whole of it", async () => {
+    const daemon = fakeDaemon();
+    const handler = createBootstrapHandler({
+      owns: () => true,
+      ensure: daemon.ensure,
+      desktopBootId: DESKTOP_BOOT_ID,
+      saved: () => new Promise<void>(() => undefined),
+    });
+    const s = fakeSender(1);
+    await handler({ sender: s.wc });
+    handler.requestAllReplacements();
+    vi.mocked(daemon.ensure).mockRejectedValueOnce(new Error("fieldd went again"));
+    await expect(handler({ sender: s.wc })).rejects.toThrow("fieldd went again");
+    await handler({ sender: s.wc });
+    const last = daemon.request.mock.calls.at(-1)?.[1] as { scopes: string[] };
+    expect(last.scopes).toEqual(["doc.read", "doc.write"]);
+  });
+
   it("fences two current windows once and reloads each only after exact process death", async () => {
     const daemon = fakeDaemon();
     const handler = createBootstrapHandler({

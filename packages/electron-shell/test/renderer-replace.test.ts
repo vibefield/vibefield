@@ -37,11 +37,41 @@ function fakeSender(id: number) {
   return { id, isDestroyed: vi.fn(() => false), reload: vi.fn() };
 }
 
+const noService = async () => {
+  throw new Error("nobody asked for the field service");
+};
+
 describe("the renderer replacement door, main's half (DK-9)", () => {
+  it("starts the field service for the person's act on its notice, and reloads nothing (2026-12-16)", async () => {
+    const sender = fakeSender(2);
+    const reload = vi.fn();
+    const start = vi.fn(async () => undefined);
+    registerRendererReplace(
+      { owns: (s: unknown) => s === sender } as never,
+      start,
+      undefined,
+      reload,
+    );
+    const handle = handlers.get(IPC_CHANNELS.rendererReplace);
+    expect(await handle?.({ sender }, { reason: "field-service" })).toEqual({ replacing: true });
+    expect(start).toHaveBeenCalledTimes(1);
+    // the drive is still away: the page hears it, and its notice stands
+    start.mockRejectedValueOnce(new Error("vault-offline"));
+    await expect(handle?.({ sender }, { reason: "field-service" })).rejects.toThrow(
+      "vault-offline",
+    );
+    expect(reload).not.toHaveBeenCalled();
+  });
+
   it("answers a registered window, then MAIN reloads that window", async () => {
     const sender = fakeSender(3);
     const reload = vi.fn();
-    registerRendererReplace({ owns: (s: unknown) => s === sender } as never, undefined, reload);
+    registerRendererReplace(
+      { owns: (s: unknown) => s === sender } as never,
+      noService,
+      undefined,
+      reload,
+    );
     const handle = handlers.get(IPC_CHANNELS.rendererReplace);
     expect(await handle?.({ sender }, { reason: "plugin-kinds" })).toEqual({ replacing: true });
     expect(reload).toHaveBeenCalledWith(sender);
@@ -50,7 +80,12 @@ describe("the renderer replacement door, main's half (DK-9)", () => {
   it("refuses a stranger and a reason it does not know — and reloads nothing", async () => {
     const sender = fakeSender(4);
     const reload = vi.fn();
-    registerRendererReplace({ owns: (s: unknown) => s === sender } as never, undefined, reload);
+    registerRendererReplace(
+      { owns: (s: unknown) => s === sender } as never,
+      noService,
+      undefined,
+      reload,
+    );
     const handle = handlers.get(IPC_CHANNELS.rendererReplace);
     await expect(handle?.({ sender: fakeSender(9) }, { reason: "plugin-kinds" })).rejects.toThrow(
       /unregistered sender/,
@@ -63,7 +98,7 @@ describe("the renderer replacement door, main's half (DK-9)", () => {
     const live = fakeSender(5);
     const gone = fakeSender(6);
     gone.isDestroyed.mockReturnValue(true);
-    registerRendererReplace({ owns: () => true } as never);
+    registerRendererReplace({ owns: () => true } as never, noService);
     const handle = handlers.get(IPC_CHANNELS.rendererReplace);
     await handle?.({ sender: live }, { reason: "plugin-kinds" });
     await handle?.({ sender: gone }, { reason: "plugin-kinds" });

@@ -32,8 +32,8 @@ import { importPeer } from "./desk/homes/home-guard";
 // read "saving" for as long as nobody touched it. So a refused whole save says the board is not saved and is tried again
 // here, a little later each time, until one lands. While the lane itself is away there is nothing to try: the board is
 // `detached`, the field service's own words say why, and the save is owed the moment the lane is back. A save fieldd
-// refuses for good (its board was compacted under this window, or it is over the lane's ceiling) is never tried again by
-// itself: the line says so, and the person's next edit is the next try.
+// refuses for good (its board was compacted under this window, or deleted while the lane was away, or it is over the lane's
+// ceiling) is never tried again by itself: the line says so, and the person's next edit is the next try.
 
 /** How long a refused save waits before it is tried again, doubling to the most. */
 export const SAVE_RETRY_MS = { first: 2_000, most: 30_000 } as const;
@@ -54,6 +54,11 @@ export function bindPersistence(opts: {
   /** …and fieldd refused it for good. */
   let unsavable = false;
   let tries = 0;
+  /** Who waits for the next save that lands (`saved`), or for this board to leave the window. */
+  const waiting: Array<() => void> = [];
+  const heard = (): void => {
+    for (const resolve of waiting.splice(0)) resolve();
+  };
   let retry: ReturnType<typeof setTimeout> | null = null;
   const tryAgainIn = (ms: number): void => {
     if (retry !== null) clearTimeout(retry);
@@ -70,6 +75,7 @@ export function bindPersistence(opts: {
     owed = false;
     unsavable = false;
     sayBoardSaved();
+    heard();
   };
   const sayRefused = (): void => {
     setBoardStatus({
@@ -125,9 +131,27 @@ export function bindPersistence(opts: {
     put: (bytes) => persist("checkpoint", bytes),
     append: (bytes) => persist("update", bytes),
   });
+  const unsaved = (): boolean => bound && !["saved", "idle"].includes(autosave.state().status);
   const unregister = manager.registerPersistence(pending.generation, {
     flush: () => autosave.flush(),
     close: () => autosave.close(),
+    unsaved,
+    saved: async () => {
+      // a flush that lands has written everything drawn before it; after one that is refused the retries keep their own
+      // beat, and the save that ends them is what is waited for
+      while (unsaved()) {
+        const wrote = await autosave.flush().then(
+          () => true,
+          () => false,
+        );
+        if (wrote) return;
+        if (bound) await new Promise<void>((resolve) => waiting.push(resolve));
+      }
+    },
+    lost: () => {
+      if (unsaved())
+        refused(new FielddRpcError("NOT_FOUND", "fieldd no longer opens this board here"));
+    },
     abandon: () => {
       stop();
       setBoardStatus({ state: "detached", detail: "deleted" });
@@ -159,6 +183,7 @@ export function bindPersistence(opts: {
     offLane();
     offPush();
     autosave.stop();
+    heard();
   };
   return () => {
     stop();

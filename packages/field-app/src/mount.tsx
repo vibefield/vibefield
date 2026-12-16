@@ -33,17 +33,18 @@ export function mountFieldApp(opts: {
   hearPageFaults(opts.host.logger);
   performance.mark("vf:renderer:entry");
 
+  const makeClient = (conn: { port: number; token: string }) => {
+    const client = new FielddClient({
+      url: `ws://127.0.0.1:${conn.port}`,
+      token: conn.token,
+    });
+    client.connect();
+    return client;
+  };
   const machine = createBootMachine({
     host: opts.host,
     importWorkspace: () => import("./workspace"),
-    makeClient: (conn) => {
-      const client = new FielddClient({
-        url: `ws://127.0.0.1:${conn.port}`,
-        token: conn.token,
-      });
-      client.connect();
-      return client;
-    },
+    makeClient,
   });
 
   // VT-3c — this window's long frames reach fieldd's census through the window's own client, once it has one.
@@ -53,9 +54,18 @@ export function mountFieldApp(opts: {
     logger: opts.host.logger,
   });
 
-  opts.host.onPrepareClose((requestId) => {
+  opts.host.onPrepareClose((requestId, reason) => {
     void (async () => {
       try {
+        if (reason === "restart") {
+          // 2026-12-16: fieldd restarted, and main replaces this document once the board is saved. One that says not yet
+          // is asked again
+          await machine.ready?.manager.letGoToNext(async () =>
+            makeClient(await opts.host.getConnection()),
+          );
+          opts.host.completeClose({ requestId, ok: true });
+          return;
+        }
         // PRC-3d: seal every plugin/window authority before document/engine and product-client
         // teardown. Cleanup may still need those host doors, so the exact renderer targets go first.
         await machine.closePlugins();

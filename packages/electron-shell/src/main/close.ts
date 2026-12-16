@@ -1,6 +1,11 @@
-import { type CloseRequest, type CloseResult, IPC_CHANNELS } from "@vibefield/contracts";
+import {
+  type CloseReason,
+  type CloseRequest,
+  type CloseResult,
+  IPC_CHANNELS,
+} from "@vibefield/contracts";
 import type { Logger } from "@vibefield/logging";
-import { type BrowserWindow, dialog, ipcMain } from "electron";
+import { type BrowserWindow, dialog, ipcMain, type WebContents } from "electron";
 
 // The durable-close protocol, main side (ESR §6.4): one active attempt per
 // window, request ids bind replies, sender is checked, renderer destruction is
@@ -8,33 +13,55 @@ import { type BrowserWindow, dialog, ipcMain } from "electron";
 
 let closeRequestSequence = 0;
 
-export function prepareRendererClose(win: BrowserWindow, timeoutMs = 15_000): Promise<void> {
-  const requestId = `${win.id}:${++closeRequestSequence}`;
+/** The page said nothing: it is gone, or it hangs. */
+class RendererSilent extends Error {}
+
+function askRenderer(page: WebContents, reason: CloseReason, timeoutMs: number): Promise<void> {
+  const requestId = `${page.id}:${++closeRequestSequence}`;
   return new Promise((resolve, reject) => {
     const finish = (error?: Error) => {
       clearTimeout(timeout);
       ipcMain.off(IPC_CHANNELS.closeResult, onReply);
-      win.webContents.off("destroyed", onDestroyed);
+      page.off("destroyed", onDestroyed);
       if (error === undefined) resolve();
       else reject(error);
     };
     const onReply = (event: Electron.IpcMainEvent, result: CloseResult) => {
-      if (event.sender !== win.webContents || result?.requestId !== requestId) return;
+      if (event.sender !== page || result?.requestId !== requestId) return;
       if (result.ok) finish();
       else finish(new Error(result.error ?? "renderer could not persist the document"));
     };
-    const onDestroyed = () => finish(new Error("renderer exited before saving completed"));
+    const onDestroyed = () => finish(new RendererSilent("renderer exited before saving completed"));
     const timeout = setTimeout(
-      () => finish(new Error(`document shutdown timed out after ${timeoutMs}ms`)),
+      () => finish(new RendererSilent(`document shutdown timed out after ${timeoutMs}ms`)),
       timeoutMs,
     );
     ipcMain.on(IPC_CHANNELS.closeResult, onReply);
-    win.webContents.once("destroyed", onDestroyed);
-    win.webContents.send(IPC_CHANNELS.prepareClose, {
-      requestId,
-      reason: "window",
-    } satisfies CloseRequest);
+    page.once("destroyed", onDestroyed);
+    page.send(IPC_CHANNELS.prepareClose, { requestId, reason } satisfies CloseRequest);
   });
+}
+
+export function prepareRendererClose(win: BrowserWindow, timeoutMs = 15_000): Promise<void> {
+  return askRenderer(win.webContents, "window", timeoutMs);
+}
+
+/** fieldd restarted, and this page's document is replaced next (2026-12-16). What was drawn while fieldd was away is in
+ * the page alone, so it is asked until it says its board is saved. Resolves then, or when the page says nothing at all: a
+ * page that hangs saves nothing, and a new document is its repair. */
+export async function rendererSaved(
+  page: WebContents,
+  timeoutMs = 15_000,
+  againMs = 1_000,
+): Promise<void> {
+  while (!page.isDestroyed()) {
+    try {
+      return await askRenderer(page, "restart", timeoutMs);
+    } catch (error) {
+      if (error instanceof RendererSilent) return;
+      await new Promise((resolve) => setTimeout(resolve, againMs));
+    }
+  }
 }
 
 export function installDurableClose(

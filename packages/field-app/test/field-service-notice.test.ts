@@ -3,8 +3,8 @@
  * 2026-11-06; the words at the lean James ruled (rv-service-recovery, 11-06)): main's `desktopState.fieldd` said as ONE
  * held notice — "Reconnecting to the field service…" while main starts it again; "VibeField's field service stopped
  * after 3 tries. Your terminal sessions keep running." with Try again once main stopped trying — and withdrawn the
- * moment it is back. Try again asks main to replace the window through the existing door (`field-service`): the
- * reloaded window's bootstrap is the person's ask. The states are contracts' EL9 fixtures, read as the window reads
+ * moment it is back. Try again asks main, through the existing door (`field-service`), to start it for the person; main
+ * reloads nothing for it (2026-12-16; electron-shell renderer-replace.test.ts). The states are contracts' EL9 fixtures, read as the window reads
  * main's desktop state.
  */
 import { readFileSync } from "node:fs";
@@ -60,7 +60,7 @@ describe("the field service on the status line (item 212, RV #29)", () => {
     teller.tell(null);
     expect(getStatusNotice()).toBeNull();
   });
-  it("holds the stopped notice with Try again, which asks main to replace this window", () => {
+  it("holds the stopped notice with Try again, which asks main to start it again", () => {
     const replaceRenderer = vi.fn(async () => ({ replacing: true }));
     const teller = fieldServiceTeller({ replaceRenderer });
     teller.tell(CRASH_LOOP);

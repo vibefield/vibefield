@@ -21,6 +21,7 @@ import type {
   BrowserProfilesDoneResult,
   BrowserProfilesLastUsedParams,
   BrowserProfilesListResult,
+  CloseReason,
   DesktopShellState,
   FrameView,
   FrameViewState,
@@ -390,8 +391,8 @@ export interface FieldHost {
    * own reload is a navigation the shell refuses outside dev. Save the board FIRST.
    * Same reload race as `usersCreate`. Optional: a browser harness has no main, and
    * reloads the page itself (plugin-host/replace-renderer.ts). Item 212 (RV #29): also
-   * the status line's Try again (`field-service`), whose reloaded window is the person's
-   * ask for the field service (frame/field-service-notice.ts). */
+   * the status line's act (`field-service`), which starts the field service for the person
+   * and reloads nothing (frame/field-service-notice.ts). */
   readonly replaceRenderer?: (reason: RendererReplaceReason) => Promise<unknown>;
   /** SNAP-D3 — the native screenshot helper, through main. Optional like the
    * users doors: a browser harness has no helper to spawn, and a surface that
@@ -439,7 +440,9 @@ export interface FieldHost {
    * file card brought in there says it can't be pasted yet. */
   readonly pathForFile?: (file: File) => string | null;
   getConnection(): Promise<FieldConnection>;
-  onPrepareClose(handler: (requestId: string) => void): () => void;
+  /** Main asks this window to save, and why (contracts' `CloseReason`): it closes, or (`restart`) fieldd restarted and the
+   * document is replaced next. */
+  onPrepareClose(handler: (requestId: string, reason: CloseReason) => void): () => void;
   completeClose(result: { requestId: string; ok: boolean; error?: string }): void;
   onShellCommand?(handler: (command: ShellCommand) => void): () => void;
   onDesktopState?(handler: (state: DesktopShellState) => void): () => void;

@@ -128,6 +128,8 @@ export const WindowConnection = z
   .passthrough();
 export type WindowConnection = z.infer<typeof WindowConnection>;
 
+/** Why main asks a window to save (`CloseRequest`): `window`, it is closing; `restart` (2026-12-16), fieldd restarted and
+ * main replaces this window's document next, so the open board is saved first. */
 export const CloseReason = z.enum(["window", "app-quit", "restart", "update"]);
 export type CloseReason = z.infer<typeof CloseReason>;
 
@@ -280,9 +282,10 @@ export type WindowLightsState = z.infer<typeof WindowLightsState>;
  *  · `plugin-kinds` — a plugin's KINDS changed in a way this realm cannot take: an update's
  *    new code or schema, or a type a board's ghost stub defined faceless (field-app
  *    window-kinds.ts);
- *  · `field-service` — the person's Try again on the status line's field-service notice
- *    (item 212, RV #29): the reloaded window's bootstrap is the person's ask, which starts
- *    fieldd again after main stopped trying (`FIELDD_LINK.STATE_CRASH_LOOP`). */
+ *  · `field-service` — the person's act on the status line's field-service notice (item 212,
+ *    RV #29): main starts fieldd for the person, as the status item does. *Corrected 2026-12-16:*
+ *    it reloads nothing, because the window may hold edits no fieldd was there to save. A fieldd
+ *    that restarted has main replace the window once its board is saved (`CloseReason` `restart`). */
 export const RendererReplaceReason = z.enum(["plugin-kinds", "field-service"]);
 export type RendererReplaceReason = z.infer<typeof RendererReplaceReason>;
 
@@ -291,7 +294,7 @@ export const RendererReplaceRequest = z.object({ reason: RendererReplaceReason }
 export type RendererReplaceRequest = z.infer<typeof RendererReplaceRequest>;
 
 /** main → renderer: the replacement is under way — main reloads the page right after
- * this answer, which the page may never see. */
+ * this answer, which the page may never see. For `field-service`, fieldd is up again. */
 export const RendererReplaceResult = z.object({ replacing: z.literal(true) }).passthrough();
 export type RendererReplaceResult = z.infer<typeof RendererReplaceResult>;
 

@@ -206,7 +206,7 @@ describe("what hands a person's ask on, and who makes one (C1)", () => {
     expect(handsOn).not.toMatch(/\.\.\./u);
   });
 
-  it("a person's asks in main are the bootstrap, the switch and Try Again; the boot's own ensure is nobody's", () => {
+  it("a person's asks in main are the bootstrap, the switch, Try Again and the window's act; the boot's own ensure is nobody's", () => {
     const main = source("main/index.ts");
     expect(source("main/bootstrap.ts")).toContain("const handle = await ensure({ person: true });");
     // HQ-10 (2026-11-24): the window boundary takes the guarded road, never the coordinator itself (a window
@@ -218,7 +218,9 @@ describe("what hands a person's ask on, and who makes one (C1)", () => {
     expect(main).not.toContain("fielddHandles!.ensure");
     expect(main).toContain("await bundle.handles.ensure({ person: true });");
     expect(main).toContain("await fielddHandles?.ensure({ person: true });");
-    expect(main.match(/person: true/gu)).toHaveLength(2);
+    // 2026-12-16: the status line's Reconnect and Try again, which reloaded the window to ask
+    expect(main).toContain("() => ensureFieldd({ person: true }),");
+    expect(main.match(/person: true/gu)).toHaveLength(3);
     expect(main).toContain("const fielddReady = fielddHandles.ensure();");
   });
 

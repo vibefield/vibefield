@@ -12,14 +12,15 @@ import { type StatusNotice, sayStatus, withdrawStatus } from "./status-line";
 // (`desktopState.fieldd`, electron-shell main/fieldd-link.ts, the ONE detector); this window says it on its status line
 // and detects nothing itself. One held notice at a time: "Reconnecting to the field service…" while main starts it
 // again; once main stopped trying, "VibeField's field service stopped after 3 tries. Your terminal sessions keep
-// running." with Try again, which asks main to replace this window through the existing door (`field-service`): the
-// reloaded window's bootstrap is the person's ask. Withdrawn the moment the field service is back. The status line
+// running." with Try again, which asks main through the existing door (`field-service`) to start it for the person, as the
+// status item does. *Corrected 2026-12-16:* it reloaded the window to ask, and threw away what was drawn while the field
+// service was away. Withdrawn the moment the field service is back. The status line
 // stands over every view's cover, Godview's included, so no view says it twice. RV #67: while it is up and its
 // replies are silent, "VibeField's field service isn't responding. …" is held, with no act, until it answers.
 
 const log = () => getRendererLogger().child({ component: "frame.field-service" });
 
-/** The shell's replace door (`FieldHost.replaceRenderer`); a host without one has no Try again. */
+/** The shell's door (`FieldHost.replaceRenderer`); a host without one has no Try again. */
 export interface FieldServiceDoor {
   readonly replaceRenderer?: (reason: RendererReplaceReason) => Promise<unknown>;
 }
@@ -81,15 +82,15 @@ export function fieldServiceTeller(door: FieldServiceDoor): {
   stop(): void;
 } {
   const replace = door.replaceRenderer;
-  // The reload is the answer. A refused door (no reload) leaves the notice and its act standing, to be taken again.
+  // The field service back is the answer. One that did not start leaves the notice and its act standing, to be taken again.
   const retry =
     replace === undefined
       ? undefined
       : () => {
           void replace("field-service").catch((error: unknown) => {
             log().error(
-              "renderer.field_service.replace_refused",
-              "The shell did not replace this window for Try again; the notice stands",
+              "renderer.field_service.start_refused",
+              "The shell did not start the field service for the person's ask; the notice stands",
               error,
             );
           });

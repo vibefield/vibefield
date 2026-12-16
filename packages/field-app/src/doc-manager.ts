@@ -46,6 +46,8 @@ const WINDOW_DOC_KEY = "vf-window-doc";
 export const DEFAULT_DOC_NAME = "Field";
 const SWITCH_COVER_MS = 220;
 const CANVAS_PRESENT_TIMEOUT_MS = 2_500;
+/** How long one ask to let go waits for a save before it answers "not yet". */
+const LET_GO_ANSWER_MS = 10_000;
 
 /** One engine-attachable doc session; FieldView's attach effect keys on generation. */
 export interface DocSessionPending {
@@ -104,6 +106,12 @@ export interface DocManagerApi {
 export interface DocPersistenceLease {
   flush(): Promise<void>;
   close(): Promise<void>;
+  /** Something drawn here is on no disk yet. */
+  unsaved(): boolean;
+  /** Resolves once nothing is, however many saves are refused before one lands. */
+  saved(): Promise<void>;
+  /** fieldd no longer opens this board here: what is unsaved of it has nowhere to go, and the person hears so. */
+  lost(): void;
   /** The board was deleted: nothing of it is saved any more, or said to be owed. */
   abandon(): void;
 }
@@ -156,6 +164,13 @@ function readWindowDocId(): string | null {
 /** The lock's refusal (design-02 §3.5): another lane — another window — writes this board. */
 function writerBusy(e: unknown): boolean {
   return e instanceof FielddRpcError && e.kind === "PRECONDITION_FAILED";
+}
+
+/** The board was deleted, or kept home by another desktop, while this window's lane was away. */
+function notHereAnyMore(e: unknown): boolean {
+  if (!(e instanceof FielddRpcError)) return false;
+  const details = e.details as { state?: unknown } | undefined;
+  return e.kind === "NOT_FOUND" || details?.state === "held-elsewhere";
 }
 
 function writeLastDocId(docId: string): void {
@@ -211,9 +226,11 @@ export class DocManager {
   );
   private activeStills: { generation: number; docId: string; taker: DocStillTaker } | null = null;
   private activeReopen: { generation: number; reopen: DocReopen } | null = null;
+  private lettingGo: Promise<void> | null = null;
 
   constructor(
-    private readonly client: FielddClient,
+    /** The window's, until fieldd restarts under it (`letGoToNext`). */
+    private client: FielddClient,
     private readonly opts: {
       timeoutMs?: number;
       /** PT-5b — who forgets a deleted board's page stills (the page's own keeper, unless a test says). */
@@ -590,6 +607,35 @@ export class DocManager {
     await Promise.all(this.drains.splice(0));
   }
 
+  /**
+   * The window's document is replaced next (a plugin's new kinds, a fieldd that restarted). Resolves once the open board
+   * is saved and the veil is up over it. Until then it stands as it was, its edits and its saves' retries with it, however
+   * long that is: what no disk has is in this window alone, so nothing may reload it (2026-12-16).
+   */
+  letGo(): Promise<void> {
+    this.lettingGo ??= (async () => {
+      await this.activePersistence?.lease.saved();
+      this.stage(0, "saving document");
+      await this.waitForSwitchCover();
+      await this.closeActiveStills().catch(() => undefined); // a picture is nothing to hold a window for
+      await this.activePersistence?.lease.saved(); // what was drawn on the way to the veil
+    })().finally(() => {
+      this.lettingGo = null;
+    });
+    return this.lettingGo;
+  }
+
+  /** `letGo` for a fieldd that restarted: it knows none of this window's tokens, so the board is saved over a client of
+   * the new one (`dial`). Rejects while it is not saved yet. */
+  async letGoToNext(dial: () => Promise<FielddClient>): Promise<void> {
+    if (this.activePersistence?.lease.unsaved() === true && this.client.status !== "ready") {
+      const gone = this.client;
+      this.client = await dial();
+      gone.close(); // the lane waiting on it to reconnect asks the new one
+    }
+    await withTimeout(this.letGo(), LET_GO_ANSWER_MS, "saving the board");
+  }
+
   /** FieldView reports presentation only after the arrival camera has framed
    * the restored world. Bytes-applied is not visual-ready: widgets/GL mount on
    * the following frames, which is exactly what the veil must conceal. */
@@ -642,9 +688,18 @@ export class DocManager {
     let initialUpdates: Uint8Array[] = [];
     this.stage(0.25, "fetching board");
     for (let attempt = 0; ; attempt++) {
-      const candidate = new DocLaneClient({
-        openLane: async () =>
-          DocOpenResult.parse(await this.client.request("doc.open", { docId: entry.docId })),
+      const candidate: DocLaneClient = new DocLaneClient({
+        openLane: async () => {
+          try {
+            return DocOpenResult.parse(
+              await this.client.request("doc.open", { docId: entry.docId }),
+            );
+          } catch (error) {
+            if (this.state.pending?.lane === candidate && notHereAnyMore(error))
+              this.activePersistence?.lease.lost();
+            throw error;
+          }
+        },
         opTimeoutMs: timeoutMs,
       });
       try {

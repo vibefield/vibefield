@@ -45,8 +45,8 @@ export type FielddRecoveryState =
 export interface FielddEnsureOptions {
   readonly signal?: AbortSignal;
   /** Item 212 (RV #29) — a person's ask (WG-D5's shape): one attempt runs at once, out of a crash loop too, and a
-   * recovery under way begins its count again. A window booting (its bootstrap's mint), the status item's Try Again
-   * and a switch to a person. Every other caller is incidental. */
+   * recovery under way begins its count again. A window booting (its bootstrap's mint), the status item's Try Again, the
+   * status line's act in a window and a switch to a person. Every other caller is incidental. */
   readonly person?: boolean;
 }
 

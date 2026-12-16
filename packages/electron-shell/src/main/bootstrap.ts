@@ -41,7 +41,8 @@ export interface WindowRendererBoundary {
    * destroyed senders — a stale renderer document can never bind new authority. */
   resolveCurrent(identity: RendererParticipantIdentityValue): { webContentsId: number } | null;
   /** Requests every current document generation after fieldd's boot authority
-   * changes. The later process-gone events remain the positive death facts. */
+   * changes, each once its page has saved (`deps.saved`). The later process-gone
+   * events remain the positive death facts. */
   requestAllReplacements(): { requested: number; unavailable: number };
   /** Counts-only ownership census for Doctor/physical soak. Reading it never
    * waits a mint/revocation or retains a renderer generation. */
@@ -71,6 +72,9 @@ export function createBootstrapHandler(deps: {
   desktopBootId: string;
   /** Main-owned transport choice and shell policy for this renderer boot. */
   terminal?: WindowTerminalBootstrap;
+  /** 2026-12-16 — resolves when a page fieldd's restart outlived may be replaced: its board is saved (close.ts). Absent:
+   * at once. */
+  saved?: (page: WebContents) => Promise<void>;
   onRevokeError?: (error: unknown, details: { senderId: number; tokenId: string }) => void;
   onReplacementError?: (error: unknown, details: { senderId: number }) => void;
 }): WindowBootstrapHandler {
@@ -86,6 +90,9 @@ export function createBootstrapHandler(deps: {
     readonly sender: WebContents;
     replacementRequested: boolean;
     retired: boolean;
+    /** Its fieldd is gone, and main waits for its board to be saved. The connection it asks for then is the new fieldd's,
+     * for its boards alone: nothing else of the old document's may reach the new authority. */
+    outlived: "unconnected" | "connected" | null;
   }
 
   const generations = new Map<number, Generation>();
@@ -188,6 +195,18 @@ export function createBootstrapHandler(deps: {
       return Promise.reject(new Error("window bootstrap refused: unregistered sender"));
     }
     const cached = generations.get(sender.id);
+    if (cached?.outlived === "unconnected") {
+      cached.outlived = "connected";
+      const result = mint(deps.ensure, reapStaleForBoot, sender.id, cached.identity, undefined, [
+        "doc.read",
+        "doc.write",
+      ]);
+      cached.result = result;
+      cached.connection = result.then((minted) => minted.connection);
+      cached.connection.catch(() => {
+        if (cached.result === result) cached.outlived = "unconnected"; // the page asks again
+      });
+    }
     if (cached) return cached.connection;
 
     if (!hooked.has(sender.id)) {
@@ -232,6 +251,7 @@ export function createBootstrapHandler(deps: {
       identity,
       sender,
       replacementRequested: false,
+      outlived: null,
     } as Generation;
     generation.retired = false;
     const predecessor = retirements.get(sender.id);
@@ -294,7 +314,13 @@ export function createBootstrapHandler(deps: {
     let unavailable = 0;
     for (const generation of [...generations.values()]) {
       if (generation.retired || generation.replacementRequested) continue;
-      if (requestGenerationReplacement(generation)) requested += 1;
+      if (deps.saved !== undefined) {
+        const asked = generation.outlived !== null;
+        generation.outlived = "unconnected";
+        if (asked) continue; // fieldd restarted once more while the page was saving: the same wait goes on
+        requested += 1;
+        void deps.saved(generation.sender).then(() => requestGenerationReplacement(generation));
+      } else if (requestGenerationReplacement(generation)) requested += 1;
       else unavailable += 1;
     }
     return Object.freeze({ requested, unavailable });
@@ -323,6 +349,8 @@ async function mint(
   senderId: number,
   rendererParticipant: RendererParticipantIdentityValue,
   terminal: WindowTerminalBootstrap | undefined,
+  /** Not the window's whole set below: these alone. */
+  only?: readonly string[],
 ): Promise<{ connection: WindowConnection; tokenId: string; handle: FielddHandle }> {
   const handle = await ensure({ person: true });
   // A production fieldd outlives Electron. Reap grants left by a previous
@@ -394,7 +422,7 @@ async function mint(
     // Remove, Refresh preview) and shell.dialog (Folder's native picker, the scope's only method).
     // Neither is in a tailnet preset. Opening a Live app is `artifact.reveal`, on apps.use: the
     // window still does NOT hold shell.open.
-    scopes: [
+    scopes: only ?? [
       "doc.read",
       "doc.write",
       "workspace.read",

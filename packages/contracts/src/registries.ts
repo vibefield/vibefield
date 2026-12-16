@@ -3421,7 +3421,9 @@ export const IPC_CHANNELS = {
    * re-define a type in a realm — is carried by a new document, which reopens the
    * window's board with them). The page saves its board first; main answers, then
    * reloads the page FROM MAIN: a page's own reload is a navigation the contents
-   * policy refuses outside dev. The answer races the reload, as the users doors' do. */
+   * policy refuses outside dev. The answer races the reload, as the users doors' do.
+   * Item 212: the status line's act on its field-service notice too, which reloads
+   * nothing (`RendererReplaceReason`). */
   rendererReplace: "vibefield:shell:renderer-replace",
   /** Focused product window. HTTP cache only, with a one-use preview. */
   browserCache: "vibefield:browser:http-cache",
