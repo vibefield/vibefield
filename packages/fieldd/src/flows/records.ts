@@ -8,7 +8,6 @@ import {
   fsyncSync,
   ftruncateSync,
   openSync,
-  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -32,20 +31,20 @@ import {
   RECORD_STORES,
   type SparkId,
 } from "@vibefield/contracts";
-import { createNoopLogger, durableRenameSync, type Logger } from "@vibefield/logging";
+import { createNoopLogger, type Logger } from "@vibefield/logging";
 import type { RpcCallError } from "../native-link";
 import {
+  commitRecordFile,
   ensureRecordDirectory,
   RecordSigner,
-  recordExposed,
   recordsUnreadable,
   type SetAsideWhy,
   StoreGuard,
   setAsideFile,
+  sweepRecordTemps,
   UNREADABLE_WORDS,
 } from "../signed-record";
 import type { FlowRunsHome } from "../store-homes";
-import { syncParent } from "../vault/metadata";
 import {
   type FlowJournalEntry,
   type FlowJournalHeadEntry,
@@ -70,14 +69,15 @@ import {
 // name, is set aside as forged and never served (docs/LANDED.md: a signature binds a file to its name only when the
 // name is inside it). Every file is 0600 in a 0700 directory. That holds against an edit; it is no wall against an
 // agent that reads the key, which is 0600 to the same uid, as the sparks' is (EL7).
-// A write goes beside, is synced, is renamed, and its folder is synced (`#write`; on Windows the file alone), and it
-// throws when the disk does not take it, so nothing is acted on that a restart would not find.
+// A write goes beside, is synced, is renamed, and its folder is synced (`commitRecordFile`; on Windows the file alone),
+// and it throws when the disk does not take it, so nothing is acted on that a restart would not find.
 // *Item 231, fixed 2026-12-16: until then nothing but a journal's later lines was synced, so a power loss could take a
 // record, an approval or a run's head this store had said it kept.*
 // The runs are the person's own work and live in their home (store-homes.ts, whose rules this store keeps): the storage
 // vault, or this folder in a fieldd that runs with no vault. What was approved stays here in the profile with the key:
 // an approval is this computer's, and a restore asks for each again. So a vault can hold runs whose key the profile has
-// lost, and then every ask is refused and nothing is set aside (`#signer`).
+// lost, and then every ask is refused and nothing is set aside (`holds`); a restore from a backup signs its runs with a
+// key it makes (vault/verify-flows.ts).
 // - `runs/<run>.jsonl` (CP-4a2a; 4A2-Q10 (a)): each run's journal (journal.ts), its head written beside and renamed, each
 //   line after it appended and fsynced before the call it names is handed on (a log line is synced with the next line
 //   that is, or at a park: CP-4a2b, D13). A journal is read whole at each ask; one whose line is not VibeField's is set
@@ -103,12 +103,6 @@ const APPROVALS_DIR = "approvals";
 const PROPOSALS_DIR = "proposals";
 const RECORD_SUFFIX = ".json";
 const BYTES_SUFFIX = ".flow.js";
-
-/** What a runs' folder may hold beside its runs, neither ever read as one: what a write a kill cut short left beside
- * its file (`#write` names it; swept as the store opens), and a file set aside (`setAsideFile`), kept for a person to
- * look at. */
-export const RUN_TEMP = /^fr-[0-9a-z]{6,32}\.jsonl?\.\d+\.tmp$/;
-export const RUN_ASIDE = /^fr-[0-9a-z]{6,32}\.jsonl?\.(?:exposed|unsigned|forged|unreadable)-\d+$/;
 
 export interface FlowRecordsOptions {
   /** LAYOUT.FLOWS_DIR, absolute: the approved bytes, the approvals and the proposals, in the profile with the key */
@@ -182,15 +176,14 @@ function refused(): RpcCallError {
   return recordsUnreadable(RECORD_STORES.SERVICE_FLOWS, UNREADABLE_WORDS.flows, true);
 }
 
-/** Whether the profile holds the runs' key as the signer reads it: private, and 32 bytes of hex. Anything else it would
- * replace. */
-function keyStands(path: string): boolean {
-  try {
-    return !recordExposed(path) && /^[0-9a-f]{64}$/i.test(readFileSync(path, "utf8").trim());
-  } catch {
-    return false;
-  }
-}
+/** The profile's own folders, which no drive takes away. */
+const PROFILE = { check: () => {} };
+
+/** Whether a file in the runs' home is one this store writes: a run's journal, or its record. */
+const runFile = (suffix: string) => (name: string) =>
+  name.endsWith(suffix) && FlowRunId.safeParse(name.slice(0, -suffix.length)).success;
+export const isJournalFile = runFile(JOURNAL_SUFFIX);
+export const isRunRecordFile = runFile(RECORD_SUFFIX);
 
 /** A version's name: the SHA-256 of its bytes, lowercase hex. */
 export function flowHashOf(bytes: Uint8Array): FlowHash {
@@ -217,17 +210,13 @@ export type FlowRunRead =
   | { readonly kind: "unbegun"; readonly record: FlowRunRecord };
 
 export class FlowRecords {
-  /** used through `#signer` alone, which asks for the key first */
-  readonly #keyed: RecordSigner;
-  /** the key stands, or there was no run it could be missing for */
-  #keyAsked = false;
-  /** the key file is synced: no run on the drive is signed by a key a power loss could take */
-  #keySynced = false;
-  /** the home's loss was said already: every ask after it is refused for the same cause */
-  #homeLost = false;
+  readonly #signer: RecordSigner;
   readonly #logger: Logger;
   readonly #now: () => Date;
+  /** what was approved and proposed, in the profile: answered while the runs' drive is away */
   readonly #guard: StoreGuard;
+  /** the runs, in their home */
+  readonly #runs: StoreGuard;
   /** each run's journal's last line, as this store last wrote or read it, and where its whole lines end (bytes) */
   readonly #tails = new Map<string, JournalTail & { readonly bytes: number }>();
   /** CP-4a2b (D13, D18) — each run's journal's last line this store synced: what its record names. A read adds none
@@ -242,18 +231,21 @@ export class FlowRecords {
     this.#now = opts.now ?? (() => new Date());
     this.#sync = opts.sync ?? fsyncSync;
     this.#journalMax = opts.journalMaxBytes ?? FLOW_LIMITS.JOURNAL_MAX_BYTES;
-    this.#guard = new StoreGuard({
-      store: "flows",
-      format: FLOW_RECORD_FORMAT,
-      refusal: refused,
-      logger: this.#logger,
-    });
-    this.#keyed = new RecordSigner({
+    const store = { store: "flows", format: FLOW_RECORD_FORMAT, refusal: refused };
+    this.#guard = new StoreGuard({ ...store, logger: this.#logger });
+    this.#runs = new StoreGuard({ ...store, home: opts.home, logger: this.#logger });
+    this.#signer = new RecordSigner({
       keyPath: opts.keyPath,
       logger: this.#logger,
       readFile: opts.readFile,
+      // A fieldd with no vault loses its key and its runs together.
+      holds: () =>
+        opts.home.managed && (this.#recorded().length > 0 || this.#journaled().length > 0),
     });
-    this.#sweep();
+    sweepRecordTemps(opts.home, opts.home.runs, isJournalFile);
+    sweepRecordTemps(opts.home, opts.home.records, isRunRecordFile);
+    for (const sub of [BYTES_DIR, APPROVALS_DIR, PROPOSALS_DIR])
+      sweepRecordTemps(PROFILE, join(opts.dir, sub), () => true);
   }
 
   /** A new proposal's id: fieldd's, never reused. */
@@ -383,7 +375,7 @@ export class FlowRecords {
       kind: "head",
       at: this.#now().toISOString(),
     });
-    const mac = this.#signer.sign(journalMacInput(run, "", head));
+    const mac = this.#signed(journalMacInput(run, "", head));
     this.#writeRecord(
       FlowRunRecord.parse({
         ...start,
@@ -412,11 +404,11 @@ export class FlowRecords {
    * be kept (item 172: its boot read failed, or a newer VibeField holds the id; its home is gone, or its key is), and a
    * run already kept under it. */
   checkBegin(run: FlowRunId): void {
-    this.#needsKey();
-    this.#guard.writable(this.#key(RUNS_DIR, run));
+    this.#commit(() => this.#signer.secret());
+    this.#runs.writable(this.#key(RUNS_DIR, run));
     if (existsSync(this.#journalPath(run)) || existsSync(this.#recordPath(run)))
       throw new Error(`a run is already kept under ${run}`);
-    this.#standing();
+    this.#runs.here();
   }
 
   /** CP-4a2a — append a line to a run's journal, chained to the one before it, and fsynced before this returns: a
@@ -432,7 +424,7 @@ export class FlowRecords {
    * no end road can be refused, and a journal never passes the bound plus its end lines (F7). */
   appendRun(run: FlowRunId, entry: FlowJournalEntry): FlowJournalKnownLine {
     const tail = this.#tailOf(run);
-    this.#guard.writable(this.#key(RUNS_DIR, run));
+    this.#runs.writable(this.#key(RUNS_DIR, run));
     const line = {
       ...entry,
       format: FLOW_RECORD_FORMAT,
@@ -442,7 +434,7 @@ export class FlowRecords {
     const known = flowJournalLineOf(line);
     if (known === undefined || known.kind === "head")
       throw new TypeError(`a ${entry.kind} line this journal cannot keep`);
-    const mac = this.#signer.sign(journalMacInput(run, tail.mac, known));
+    const mac = this.#signed(journalMacInput(run, tail.mac, known));
     const text = `${JSON.stringify({ ...known, mac })}\n`;
     const bytes = Buffer.byteLength(text, "utf8");
     // J1: its bytes, never its characters (a two-byte character counts twice); the bound itself is kept (`>`)
@@ -507,7 +499,7 @@ export class FlowRecords {
    * aside with its journal, so it never reads as a run that never began. */
   readRun(run: string): FlowRunRead {
     if (!FlowRunId.safeParse(run).success) return { kind: "absent" };
-    this.#standing();
+    this.#runs.here();
     const path = this.#journalPath(run);
     const text = this.#signer.readText(path);
     if (typeof text !== "string") {
@@ -542,7 +534,7 @@ export class FlowRecords {
       return verdict;
     }
     if (verdict.kind === "newer") {
-      this.#guard.newer(this.#key(RUNS_DIR, run), path, { format: verdict.format });
+      this.#runs.newer(this.#key(RUNS_DIR, run), path, { format: verdict.format });
       return verdict;
     }
     // the tail this store wrote or read is an anchor while it lives: a journal shorter than it was cut, never crashed
@@ -568,7 +560,7 @@ export class FlowRecords {
    * never names a line the disk may not hold. Durable when it returns (item 231, fixed 2026-12-16); throws when the disk
    * does not take it, and the store's refusal while the run's record cannot be read or a newer VibeField's holds it. */
   writeRunRecord(run: FlowRunId, fields: FlowRunStart): void {
-    this.#guard.writable(this.#key(RUNS_DIR, run));
+    this.#runs.writable(this.#key(RUNS_DIR, run));
     const read = this.#readRecord(run);
     if (read.kind !== "kept")
       throw new Error(`no run record this VibeField keeps stands under ${run}`);
@@ -583,11 +575,11 @@ export class FlowRecords {
    * VibeField's as that road refuses them. Durable when it returns; throws when the disk does not take it. Slice 14's
    * boot settles a running record that never began by this same write. */
   endUnbegun(run: FlowRunId, fields: FlowRunStart): void {
-    this.#guard.writable(this.#key(RUNS_DIR, run));
+    this.#runs.writable(this.#key(RUNS_DIR, run));
     const read = this.readRun(run);
     if (read.kind !== "unbegun") {
       // a newer VibeField's record or journal: its key is held now, and the store refuses the write
-      this.#guard.writable(this.#key(RUNS_DIR, run));
+      this.#runs.writable(this.#key(RUNS_DIR, run));
       throw new Error(`${run} is no run this VibeField keeps that never began (${read.kind})`);
     }
     this.#writeRecord(this.#rewritten(read.record, fields, read.record.tail));
@@ -597,7 +589,7 @@ export class FlowRecords {
    * Throws the store's refusal when it cannot be read; nothing for one set aside or a newer VibeField's. */
   runRecord(run: string): FlowRunRecord | undefined {
     if (!FlowRunId.safeParse(run).success) return undefined;
-    this.#standing();
+    this.#runs.here();
     const read = this.#readRecord(run);
     return read.kind === "kept" ? read.record : undefined;
   }
@@ -639,12 +631,12 @@ export class FlowRecords {
    * answer is refused in the store's words. */
   journalBytes(run: string): number | undefined {
     if (!FlowRunId.safeParse(run).success) return undefined;
-    this.#standing();
+    this.#runs.here();
     const path = this.#journalPath(run);
     try {
       return statSync(path).size;
     } catch (error) {
-      this.#standing();
+      this.#runs.here();
       const code = (error as NodeJS.ErrnoException).code ?? "unreadable";
       if (code === "ENOENT") return undefined;
       return this.#guard.unavailable(path, code);
@@ -657,83 +649,20 @@ export class FlowRecords {
    * forged, unparseable or mis-signed record aside on this read as on every other (:671, :680, :685 at 852b04096).* */
   recordIsNewer(run: string): boolean {
     if (!FlowRunId.safeParse(run).success) return false;
-    this.#standing();
+    this.#runs.here();
     return this.#readRecord(run).kind === "newer";
   }
 
-  /** The store's refusal while the drive holds runs whose key the profile does not hold. The signer would make a new
-   * key, every run would read as forged, and each would be set aside. So this is asked before the signer is first used,
-   * an approval's read included, and nothing is moved until the key is back; a restore from a backup signs its runs with
-   * a key it makes (vault/verify-flows.ts). A fieldd with no vault loses its key and its runs together, and keeps the
-   * signer's own rule. */
-  #needsKey(): void {
-    if (this.#keyAsked) return;
-    if (
-      this.opts.home.managed &&
-      !keyStands(this.opts.keyPath) &&
-      (this.#recorded().length > 0 || this.#journaled().length > 0)
-    ) {
-      this.#logger.error(
-        "fieldd.flows.key_missing",
-        "The flow runs' signing key is missing or not private; no run is read, set aside or written until it is back",
-      );
-      throw refused();
-    }
-    this.#keyAsked = true;
-  }
-
-  get #signer(): RecordSigner {
-    this.#needsKey();
-    return this.#keyed;
-  }
-
-  /** The runs' home is the one that was opened, or the store's refusal. A drive that went away reads exactly like an
-   * empty one, so this is asked before a read, again where a read found nothing or something to set aside, and on both
-   * sides of every write. */
-  #standing(): void {
+  /** One write in the runs' home, or the store's refusal while the home is gone or the key that signed its runs is
+   * missing. One that returns is on the drive that was opened; what this store remembers of a run moves only after it. */
+  #commit<T>(write: () => T): T {
     try {
-      this.opts.home.check();
+      this.#runs.here();
+      const done = write();
+      this.#runs.here();
+      return done;
     } catch (error) {
-      if (!this.#homeLost)
-        this.#logger.error(
-          "fieldd.flows.home_lost",
-          "The place the flow runs live is not the one fieldd opened; nothing in it is read, moved or written",
-          undefined,
-          { code: (error as NodeJS.ErrnoException).code ?? "unavailable" },
-        );
-      this.#homeLost = true;
-      throw refused();
-    }
-  }
-
-  /** One write in the runs' home. One that returns is on the drive that was opened; what this store remembers of a run
-   * moves only after it. */
-  #commit(write: () => void): void {
-    this.#standing();
-    try {
-      write();
-    } finally {
-      this.#standing();
-    }
-  }
-
-  /** What a write a kill cut short left beside its file, removed as the store opens. Nothing reads it, so a home that
-   * does not answer now keeps it until the next open. */
-  #sweep(): void {
-    const { home } = this.opts;
-    try {
-      home.check();
-      for (const folder of [home.runs, home.records]) {
-        if (!existsSync(folder)) continue;
-        for (const name of readdirSync(folder))
-          if (RUN_TEMP.test(name)) rmSync(join(folder, name), { force: true });
-      }
-    } catch (error) {
-      this.#logger.warn(
-        "fieldd.flows.sweep",
-        "What an unfinished write left beside the flow runs could not be removed; the next start tries again",
-        { code: (error as NodeJS.ErrnoException).code ?? "unavailable" },
-      );
+      return this.#runs.refused(error);
     }
   }
 
@@ -743,19 +672,11 @@ export class FlowRecords {
 
   /** The runs whose journals are there, and those whose records are, each sorted. */
   #journaled(): FlowRunId[] {
-    return this.#names(this.#listed(this.opts.home.runs), FlowRunId, JOURNAL_SUFFIX);
+    return this.#names(this.#runs.entries(this.opts.home.runs), FlowRunId, JOURNAL_SUFFIX);
   }
 
   #recorded(): FlowRunId[] {
-    return this.#names(this.#listed(this.opts.home.records), FlowRunId);
-  }
-
-  /** A folder of the runs' home, its entries: none only while the home stands. */
-  #listed(folder: string): Dirent[] {
-    this.#standing();
-    const entries = this.#guard.entries(folder);
-    if (entries.length === 0) this.#standing();
-    return entries;
+    return this.#names(this.#runs.entries(this.opts.home.records), FlowRunId);
   }
 
   /** Where a run's journal stands, read from its file when this store has not written or read it yet. */
@@ -765,7 +686,7 @@ export class FlowRecords {
     const read = this.readRun(run);
     if (read.kind === "kept") return { ...read.tail, bytes: read.bytes };
     // a newer VibeField's journal: its key is held now, and the store refuses the write
-    this.#guard.writable(this.#key(RUNS_DIR, run));
+    this.#runs.writable(this.#key(RUNS_DIR, run));
     throw new Error(`no journal this VibeField keeps stands under ${run} (${read.kind})`);
   }
 
@@ -822,11 +743,11 @@ export class FlowRecords {
     const read = this.#signer.read(path);
     if ("unavailable" in read) return this.#guard.unavailable(path, read.unavailable);
     if (!("body" in read)) {
-      this.#standing();
+      this.#runs.here();
       if ("why" in read) this.#setAside(path, read.why);
       return { kind: "none" };
     }
-    if (this.#guard.newer(this.#key(RUNS_DIR, run), path, read.body))
+    if (this.#runs.newer(this.#key(RUNS_DIR, run), path, read.body))
       return { kind: "newer", format: Number(read.body["format"]) };
     const parsed = FlowRunRecord.safeParse(read.body);
     if (!parsed.success) {
@@ -860,28 +781,14 @@ export class FlowRecords {
   }
 
   /** CP-4a2b (D18) — keep a run's record whole and signed under its run's id, durable when this returns (item 231,
-   * fixed 2026-12-16). The key that signed it is durable first: a run on the drive whose key a power loss took from the
-   * profile could never be read again. */
+   * fixed 2026-12-16). */
   #writeRecord(record: FlowRunRecord): void {
-    this.#commit(() => {
-      if (!this.#keySynced) {
-        this.#signer.secret();
-        const fd = openSync(this.opts.keyPath, "r+");
-        try {
-          fsyncSync(fd);
-        } finally {
-          closeSync(fd);
-        }
-        syncParent(this.opts.keyPath);
-        this.#keySynced = true;
-      }
-      this.#writeSigned(this.#folder(this.opts.home.records), record.run, record);
-    });
+    this.#commit(() => this.#writeSigned(this.#folder(this.opts.home.records), record.run, record));
   }
 
   /** A run set aside: its journal, and its record with it, so it never reads as a run that never began (D18). */
   #lost(run: string, path: string, why: SetAsideWhy): void {
-    this.#standing();
+    this.#runs.here();
     this.#tails.delete(run);
     this.#synced.delete(run);
     this.#setAside(path, why);
@@ -940,7 +847,7 @@ export class FlowRecords {
     const { signature: _previous, ...unsigned } = record as Record<string, unknown> & {
       signature?: unknown;
     };
-    const signature = this.#signer.sign(unsigned);
+    const signature = this.#signed(unsigned);
     this.#write(
       join(folder, `${name}${RECORD_SUFFIX}`),
       `${JSON.stringify({ ...unsigned, signature })}\n`,
@@ -964,13 +871,19 @@ export class FlowRecords {
     return dir;
   }
 
-  /** Written beside, synced, then renamed, 0600, and the folder synced (not on Windows). A kill before the rename leaves
-   * the file that stood; one after it, the new one. */
+  /** A signature by the store's key, or the store's refusal while the runs on the drive were signed by one that is
+   * missing: whatever is signed, a new key would make every one of them read as forged. */
+  #signed(unsigned: unknown): string {
+    try {
+      return this.#signer.sign(unsigned);
+    } catch (error) {
+      return this.#guard.refused(error);
+    }
+  }
+
+  /** One file whole and durable (`commitRecordFile`). `#commit` asks for the runs' home around it. */
   #write(path: string, data: Uint8Array | string): void {
-    const temp = `${path}.${process.pid}.tmp`;
-    writeFileSync(temp, data, { mode: 0o600, flush: true });
-    durableRenameSync(temp, path);
-    syncParent(path);
+    commitRecordFile(PROFILE, path, data);
   }
 
   #setAside(path: string, why: SetAsideWhy): undefined {

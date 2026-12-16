@@ -5,13 +5,12 @@ import {
   canonicalJson,
   FLOW_LIMITS,
   FLOW_RECORD_FORMAT,
-  FlowRunId,
   FlowRunRecord,
   LAYOUT,
 } from "@vibefield/contracts";
 import { JOURNAL_SUFFIX, journalMacInput, RUNS_DIR, readJournal } from "../flows/journal";
-import { RUN_ASIDE, RUN_RECORDS_DIR, RUN_TEMP } from "../flows/records";
-import { RecordSigner, recordExposed } from "../signed-record";
+import { isJournalFile, isRunRecordFile, RUN_RECORDS_DIR } from "../flows/records";
+import { RecordSigner, recordExposed, recordOfSetAside, recordOfTemp } from "../signed-record";
 import { OWNER_FOLDERS } from "./homes";
 import { entries, exists, readSafe, sha256 } from "./migration-io";
 
@@ -36,14 +35,12 @@ const invalid = () =>
 
 /** The runs a folder holds, by their ids. A file set aside and what a cut-short write left are the store's own names:
  * no run, never read, carried as they are. */
-async function runsIn(folder: string, suffix: string) {
+async function runsIn(folder: string, suffix: string, isRun: (name: string) => boolean) {
   const runs = new Set<string>();
   for (const name of await entries(folder)) {
-    if (RUN_ASIDE.test(name) || RUN_TEMP.test(name)) continue;
-    const run = name.slice(0, -suffix.length);
-    if (!name.endsWith(suffix) || !FlowRunId.safeParse(run).success)
-      throw new Error("Unrecognized file in flow storage");
-    runs.add(run);
+    if (isRun(recordOfSetAside(name) ?? recordOfTemp(name) ?? "")) continue;
+    if (!isRun(name)) throw new Error("Unrecognized file in flow storage");
+    runs.add(name.slice(0, -suffix.length));
   }
   return runs;
 }
@@ -52,8 +49,8 @@ async function runsOf(data: string) {
   if (JSON.stringify(await entries(data)) !== JSON.stringify([...OWNER_FOLDERS.flows.data].sort()))
     throw new Error("Unrecognized or missing flow storage");
   return {
-    journals: await runsIn(join(data, RUNS_DIR), JOURNAL_SUFFIX),
-    records: await runsIn(join(data, RUN_RECORDS_DIR), RECORD_SUFFIX),
+    journals: await runsIn(join(data, RUNS_DIR), JOURNAL_SUFFIX, isJournalFile),
+    records: await runsIn(join(data, RUN_RECORDS_DIR), RECORD_SUFFIX, isRunRecordFile),
   };
 }
 

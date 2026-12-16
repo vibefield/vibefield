@@ -77,8 +77,7 @@ it.skipIf(process.platform === "win32")(
       `sync ${basename(home.records)}`,
     ];
     expect(seen.log).toEqual([
-      "write flows.key",
-      "sync flows.key",
+      "write flows.key + sync",
       "sync fieldd",
       ...record,
       `write ${RUN}.jsonl.tmp + sync`,

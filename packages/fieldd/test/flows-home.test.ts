@@ -147,10 +147,11 @@ describe("a drive that goes away", () => {
     expect(refusedAll(records)).toEqual(ALL_REFUSED);
     // a store opened while it is gone, with nothing of the run in memory
     expect(refusedAll(open())).toEqual(ALL_REFUSED);
-    // what was approved is the profile's, and is still answered
-    expect(records.approvals()).toEqual([]);
     expect(existsSync(disk)).toBe(false);
     expect(existsSync(join(profile, ...LAYOUT.FLOWS_DIR))).toBe(false);
+    // what is approved is the profile's: still kept, and still answered
+    const approved = records.approve("release-check", SCRIPT);
+    expect(records.approvals()).toEqual([approved]);
 
     renameSync(join(root, "unplugged"), disk);
     // the attachment is over, though the same drive is back; the next one finds the run whole
@@ -275,16 +276,20 @@ describe("a write the disk refuses", () => {
 });
 
 it("removes what a killed write left as it opens, and nothing else", async () => {
-  const { home, open } = await drive();
+  const { profile, home, open } = await drive();
   ran(open());
+  open().approve("release-check", SCRIPT);
   const aside = `${RUN}.json.forged-1765843200000`;
   writeFileSync(join(home.runs, "fr-unfinished1.jsonl.4242.tmp"), '{"format":1,');
   writeFileSync(join(home.records, `${RUN}.json.4242.tmp`), '{"format":1,');
+  const approvals = join(profile, ...LAYOUT.FLOWS_DIR, "approvals");
+  writeFileSync(join(approvals, "release-check.json.4242.tmp"), '{"format":1,');
   writeFileSync(join(home.records, aside), "{}");
   const records = open();
   expect(readdirSync(home.runs)).toEqual([`${RUN}.jsonl`]);
   expect(readdirSync(home.records)).toEqual([`${RUN}.json`, aside]);
   expect(records.readRun(RUN).kind).toBe("kept");
+  expect(readdirSync(approvals)).toEqual(["release-check.json"]);
 });
 
 it("names in a record only a line it synced, whoever read the journal since", async () => {

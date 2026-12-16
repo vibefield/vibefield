@@ -474,7 +474,11 @@ export class RecordSigner {
  * then renamed over it, then the folder is flushed. A kill at any of these leaves the file as it was or as it is now,
  * never a piece of it, and at most that temp file, which the store sweeps at its next open (`sweepRecordTemps`). The
  * home is asked first, and again once the write is done: an error means the caller may not count on it. */
-export function commitRecordFile(home: Pick<StoreHome, "check">, path: string, text: string): void {
+export function commitRecordFile(
+  home: Pick<StoreHome, "check">,
+  path: string,
+  text: string | Uint8Array,
+): void {
   const temp = `${path}.${process.pid}.tmp`;
   home.check();
   try {
