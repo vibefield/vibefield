@@ -20,7 +20,8 @@
 //   · THE LOGO (FG-4b, FG-D24), at the welcome's title card:
 //     - the logo stands (`data-logo`), its box the field's mark at the window's centre (`FIRST_RUN_MARK`);
 //     - on the live field the field draws it (`data-glass="field"`, the page's own logo hidden); over the still the
-//       page's logo stands;
+//       page's logo stands. The welcome may come before the field's first frame, so the walk waits for that frame
+//       (`FIRST_RUN.fieldMs`), and says how long (the logo's `fieldWaitMs`);
 //     - in the pixels the mark stands at that centre: darker than its glass by day (inverted on milk), lighter by night.
 //   · THE FROZEN FRAME (FG-6's last gate; DESIGN.md §8 "Held to the browser's glass"), there on the live field: the
 //     field held on one frame through its door (`window.__vfField`), the glass captured as the field draws it, as the
@@ -94,6 +95,9 @@ export function parseWalk(value: string | undefined): FirstRunWalk | null {
 export const FIRST_RUN = {
   /** a pane, or a load before it, standing */
   paneMs: 30_000,
+  /** the live field drawing the glass, after the welcome's logo stands whole: the welcome may come first, on the
+   * field's bare ground (DESIGN.md §8 "The boot splash") */
+  fieldMs: 10_000,
   /** the wizard gone after Setting up's line stands (History's first pass, the welcome's beat, the leave) */
   revealMs: 90_000,
   /** DESIGN.md §6: a hold that began to show stands this long from its fade in */
@@ -1846,6 +1850,16 @@ export async function firstRunRows(
       const seen = await page<LogoSeen | null>("logo()");
       return seen !== null && seen.level >= 0.999 ? seen : null;
     });
+    // a live field may come after the welcome does: the glass is the field's once its first frame is up. One that
+    // never comes is the judge's to say (`judgeLogo`), not a stop
+    const wholeAt = Date.now();
+    while (
+      walk.webgpu &&
+      Date.now() - wholeAt < FIRST_RUN.fieldMs &&
+      (await page<LogoSeen | null>("logo()"))?.glass !== "field"
+    )
+      await sleep(50);
+    const fieldWaitMs = Date.now() - wholeAt;
     // the field draws the level a frame or two after the glass says it
     await sleep(250);
     const logo = await until("the welcome's logo read", 5_000, () =>
@@ -1862,7 +1876,7 @@ export async function firstRunRows(
     const mark = measureMark(await capture("welcome-logo", region), region.width, region.height);
     const ink: InkSeen | null =
       mark === null ? null : { ...mark, at: { x: region.x + mark.at.x, y: region.y + mark.at.y } };
-    facts["logo"] = { box: logo.box, glass: logo.glass, ink };
+    facts["logo"] = { box: logo.box, glass: logo.glass, fieldWaitMs, ink };
     problems.push(...judgeLogo(logo, walk, ink));
     // FG-6's frozen frame (DESIGN.md §8 "Held to the browser's glass"), the welcome's glass at rest with its logo
     // whole: the live field held on one frame through its door, the glass captured as the field draws it, as the

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { BrowserWindow } from "electron";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   cancelClearOfFade,
   expectedLogoBox,
@@ -1443,9 +1443,10 @@ describe("the frame (FG-4a, FG-L3)", () => {
 });
 
 describe("a walk that stops (firstRunRows)", () => {
-  it("says every problem it found before its stop, the stop last, and reads nothing after the walk (row 32 at run52b)", async () => {
-    // a window the walk drives with no Electron: the welcome stands with its logo whole on the day's milk, the mark
-    // drawn 10 px right of the window's centre, and the next pane's read rejects, as a renderer gone would
+  // a window the walk drives with no Electron: the welcome stands with its logo whole on the day's milk, the mark
+  // drawn `off` px right of the window's centre, and the next pane's read rejects, as a renderer gone would.
+  // `fieldAt`: the field draws the glass from this many ms after the welcome's first read (0: at once)
+  const stopped = async (off: number, fieldAt: number) => {
     const viewport = { width: 1180, height: 748 };
     const size = expectedLogoBox(viewport.width, viewport.height, false);
     const logo: LogoSeen = {
@@ -1459,6 +1460,7 @@ describe("a walk that stops (firstRunRows)", () => {
     };
     const calls: string[] = [];
     let standing = 0;
+    let firstRead: number | null = null;
     const answer = (call: string): unknown => {
       calls.push(call);
       if (call.includes("standing()")) {
@@ -1466,7 +1468,12 @@ describe("a walk that stops (firstRunRows)", () => {
         if (standing > 1) throw new Error("the renderer went away");
         return "welcome";
       }
-      if (call.includes("logo()")) return logo;
+      if (call.includes("logo()")) {
+        firstRead ??= Date.now();
+        return Date.now() - firstRead >= fieldAt
+          ? logo
+          : { ...logo, glass: null, visibility: "visible" };
+      }
       if (call.includes("target(")) return { hit: true, x: 590, y: 600 };
       return null;
     };
@@ -1477,8 +1484,8 @@ describe("a walk that stops (firstRunRows)", () => {
           rect === undefined
             ? new Uint8Array(4)
             : capture(rect.width, rect.height, 1, 230, {
-                x0: 600 - rect.x - 10,
-                x1: 600 - rect.x + 10,
+                x0: 590 + off - rect.x - 10,
+                x1: 590 + off - rect.x + 10,
                 y0: 374 - rect.y - 10,
                 y1: 374 - rect.y + 10,
                 level: 40,
@@ -1499,7 +1506,7 @@ describe("a walk that stops (firstRunRows)", () => {
     const shotDir = mkdtempSync(join(tmpdir(), "fg-walk-stops-"));
     const said: string[] = [];
     try {
-      const { facts, problems } = await firstRunRows({
+      const walk = firstRunRows({
         win,
         viteUrl: "http://127.0.0.1:5173/",
         walk: "day",
@@ -1508,24 +1515,50 @@ describe("a walk that stops (firstRunRows)", () => {
         users: { root: shotDir, userId: "ada" },
         say: (line) => said.push(line),
       });
-      expect(problems).toEqual([
-        "the mark's ink centres at 600.0, 374.0, not the window's 590, 374",
-        // a page with no field's door: the frozen frame finds nothing to hold, and the walk goes on
-        "on the live field the field's door held no frame (window.__vfField)",
-        "the walk stopped at you: the renderer went away",
-      ]);
-      expect(facts["stoppedAt"]).toBe("you");
-      // the still of where it stood, and no read after the walk: the recorder, the holds, the band, users.json
-      expect(facts["shots"]).toEqual([
-        "01-welcome.png",
-        "02-welcome-logo.png",
-        "03-at-failure.png",
-      ]);
-      expect(calls.some((call) => call.includes("read()"))).toBe(false);
-      expect(said.at(-1)).toBe("SMOKE_FIRST_RUN_STEP day you");
+      await vi.runAllTimersAsync();
+      return { ...(await walk), calls, said };
     } finally {
       rmSync(shotDir, { recursive: true, force: true });
     }
+  };
+  // a page with no field's door: the frozen frame finds nothing to hold, and the walk goes on
+  const doorless = "on the live field the field's door held no frame (window.__vfField)";
+  const stop = "the walk stopped at you: the renderer went away";
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("says every problem it found before its stop, the stop last, and reads nothing after the walk (row 32 at run52b)", async () => {
+    const { facts, problems, calls, said } = await stopped(10, 0);
+    expect(problems).toEqual([
+      "the mark's ink centres at 600.0, 374.0, not the window's 590, 374",
+      doorless,
+      stop,
+    ]);
+    expect(facts["stoppedAt"]).toBe("you");
+    // the still of where it stood, and no read after the walk: the recorder, the holds, the band, users.json
+    expect(facts["shots"]).toEqual(["01-welcome.png", "02-welcome-logo.png", "03-at-failure.png"]);
+    expect(calls.some((call) => call.includes("read()"))).toBe(false);
+    expect(said.at(-1)).toBe("SMOKE_FIRST_RUN_STEP day you");
+  });
+
+  it("waits for a live field that comes after the welcome, and says how long it took", async () => {
+    // the gates of 2026-12-16: the welcome stood on the field's bare ground, its logo whole, and the field's first
+    // frame came within the next second; the walk had read the glass before it
+    const { facts, problems } = await stopped(0, 900);
+    expect(problems).toEqual([doorless, stop]);
+    expect(facts["logo"]).toMatchObject({ glass: "field", fieldWaitMs: 900 });
+  });
+
+  it("is red on a live field that never draws the glass, once its wait is over", async () => {
+    const { facts, problems } = await stopped(0, Number.POSITIVE_INFINITY);
+    expect(problems).toEqual([
+      "on the live field the glass is not the field's (data-glass)",
+      "on the live field the page's own logo is not hidden",
+      doorless,
+      stop,
+    ]);
+    expect(facts["logo"]).toMatchObject({ glass: null, fieldWaitMs: FIRST_RUN.fieldMs });
   });
 });
 
