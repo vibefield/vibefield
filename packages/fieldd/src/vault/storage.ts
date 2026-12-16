@@ -434,6 +434,10 @@ export class Vault {
     this.authority.external(this.epoch, true);
     this.external = true;
   }
+  /** Whether a program that can outlive this process may have been started on the vault. */
+  get hasExternalWriter() {
+    return this.external;
+  }
   confirmWritersStopped() {
     if (!this.external) return;
     // Only the daemon's confirmed stop may clear the local orphan fence.

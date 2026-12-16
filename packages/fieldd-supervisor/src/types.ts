@@ -210,9 +210,9 @@ export interface FielddSupervisorOptions {
    * the field-native its record names, a floor that fieldd adopted included —
    * never an adopted fieldd. */
   shutdownPolicy: "leave-running" | "stop-owned";
-  /** How long a spawned fieldd has to become ready, and (item 212, RV #30) the patience a busy incumbent gets: a
-   * probe-timeout from a recorded pid that still exists is waited on this long before the spawn supersedes it as a
-   * named takeover. */
+  /** How long a spawned fieldd has to become ready (default: contracts' START_WAIT.FIELDD_MS, while it lives), and
+   * (item 212, RV #30) the patience a busy incumbent gets (default: 20 s): a probe-timeout from a recorded pid that
+   * still exists is waited on this long before the spawn supersedes it as a named takeover. */
   readinessDeadlineMs?: number;
   /** TERM grace before a spawned fieldd is force-killed. Dev/smoke callers
    * must budget for the daemon's bounded plugin-deactivation deadline. */

@@ -10,6 +10,7 @@ import {
   type ProductInfo,
   type ShellLeaveReason,
   SOCKET_ALIAS_PARENT_ENV,
+  START_WAIT,
   socketAliasParentFrom,
 } from "@vibefield/contracts";
 import type { FielddClient } from "@vibefield/fieldd-client";
@@ -43,13 +44,15 @@ import {
 // and an adopted fieldd is never killed by any path here. A spawned one's stop
 // also ends the floor its record names, one that fieldd adopted included.
 // Item 212 (RV #30): a probe-timeout is a fieldd BUSY, not gone — it is waited on
-// for the spawn's own readiness bound before any takeover — and the record a
+// for an ordinary start's time before any takeover — and the record a
 // spawn supersedes, answering late, is never read as the race's winner.
 // Item 212 (RV #67): every handle's link is watched for the silence of its
 // replies (liveness.ts); a SPAWNED fieldd silent past the wedge bound is ended
 // alone, by the same child-only ladder a failed start uses, and an adopted one
 // is only said.
 
+/** An ordinary start's time: the patience a busy incumbent gets, and the hand-off's write. The fieldd this supervisor
+ * started itself is waited for longer, while it lives (contracts' START_WAIT). */
 const READINESS_DEADLINE_MS = 20_000;
 const ADOPT_PROBE_MS = 1_500;
 /** ESP-18 (item 341) — how long a spawn waits on `spawnEnvironment` before it goes on without it. */
@@ -297,7 +300,7 @@ export function createFielddSupervisor(opts: FielddSupervisorOptions): FielddSup
           exited: () => exitState.info !== null,
           exitWaiters,
         });
-        const boundMs = opts.readinessDeadlineMs ?? READINESS_DEADLINE_MS;
+        const boundMs = opts.readinessDeadlineMs ?? START_WAIT.FIELDD_MS;
         const deadline = Date.now() + boundMs;
         let said: FielddReadySignal | null = null;
         for (;;) {
@@ -343,7 +346,8 @@ export function createFielddSupervisor(opts: FielddSupervisorOptions): FielddSup
         });
         return makeHandle("spawned", { ok: true, client: paired.client, info });
       }
-      const deadline = Date.now() + (opts.readinessDeadlineMs ?? READINESS_DEADLINE_MS);
+      const boundMs = opts.readinessDeadlineMs ?? START_WAIT.FIELDD_MS;
+      const deadline = Date.now() + boundMs;
       let lastFailure: ProbeFailure = "no-run-files";
       let answeredLate = false;
       while (Date.now() < deadline) {
@@ -412,8 +416,7 @@ export function createFielddSupervisor(opts: FielddSupervisorOptions): FielddSup
       }
       throw new SupervisorError(
         "readiness-timeout",
-        `fieldd did not come up within ${opts.readinessDeadlineMs ?? READINESS_DEADLINE_MS}ms ` +
-          `(last probe: ${lastFailure})`,
+        `fieldd did not come up within ${boundMs}ms ` + `(last probe: ${lastFailure})`,
         lastFailure,
       );
     } catch (error) {
@@ -658,7 +661,7 @@ export function createFielddSupervisor(opts: FielddSupervisorOptions): FielddSup
   }
 
   /** Item 212 (RV #30) — a probe-timeout is a listener that took the dial and not the hello inside the budget: a
-   * fieldd busy, not gone. It is waited on as long as a spawn is waited for (the readiness bound; no new constant).
+   * fieldd busy, not gone. It is waited on for an ordinary start's time (`READINESS_DEADLINE_MS`).
    * Each round first asks whether its recorded pid exists — `process.kill(pid, 0)` checks and delivers NO signal, so
    * WP12 D10's "no signal is ever sent to a pid read from a file" holds — then probes again (re-reading product.json),
    * the budget doubling from the first probe's and clipped to the patience left. It returns:

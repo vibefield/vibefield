@@ -30,7 +30,7 @@ type Mode =
   | "rebuilding"
   | "stuck-rebuild";
 
-function fixture(mode: Mode = "ok", managed = true) {
+function fixture(mode: Mode = "ok", managed = true, beforeWriter?: () => void) {
   const root = mkdtempSync(join(realpathSync.native(tmpdir()), "rosettad-storage-"));
   const data = join(root, "vault", "data");
   const scratchRoot = join(root, "vault", "work", "history");
@@ -128,6 +128,7 @@ function fixture(mode: Mode = "ok", managed = true) {
       ? {
           scratchRoot,
           reserveHistory: () => () => {},
+          ...(beforeWriter === undefined ? {} : { beforeWriter }),
           checkStorage: () => {
             if (!attached) throw new Error("attachment lost");
           },
@@ -236,6 +237,28 @@ describe("managed History child storage", () => {
       });
       expect(process.env.TMPDIR).not.toBe(scratchRoot);
     }
+  });
+
+  it("signs the vault's writer record before every serve and rebuild", async () => {
+    const before: number[] = [];
+    const world = fixture("mismatch", true, () => before.push(world.launches.length));
+    await world.supervisor.start();
+    await vi.waitFor(() => expect(world.supervisor.state().phase).toBe("ready"), {
+      timeout: 10_000,
+    });
+    expect(world.launches.map(({ args }) => args[0])).toEqual(["serve", "rebuild", "serve"]);
+    // each call found one launch fewer than the one it stood before
+    expect(before).toEqual([0, 1, 2]);
+  });
+
+  it("starts nothing when the writer record cannot be signed", async () => {
+    const { supervisor, launches, tokenFile } = fixture("ok", true, () => {
+      throw new Error("the binding changed");
+    });
+    expect(await supervisor.start()).toBeNull();
+    expect(supervisor.state().phase).toBe("failed");
+    expect(launches).toHaveLength(0);
+    expect(existsSync(tokenFile)).toBe(false);
   });
 
   it.each([

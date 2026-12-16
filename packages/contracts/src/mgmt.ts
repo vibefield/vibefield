@@ -432,6 +432,19 @@ export const NATIVE_SUPERVISION = {
   RESPAWN_WINDOW_MS: 60_000,
 } as const;
 
+/** How long a start waits for the daemons it started itself (2026-12-15). The first run of a newly installed or newly
+ * built program can stand for many seconds while the operating system scans it: 16 s were measured for a floor that
+ * otherwise answers in one, past fieldd's ordinary 10 s wait, and the start failed. So a process the waiter started is
+ * waited for while it lives, up to these bounds; one that has ended, or that the waiter did not start, gets the
+ * ordinary wait alone.
+ *  - FLOOR_MS — fieldd's wait for the floor it started.
+ *  - FIELDD_MS — the shell's wait for the fieldd it started. Past FLOOR_MS by more than a whole ordinary start: the
+ *    shell ends a fieldd past its bound, and must not end one that is still inside its own. */
+export const START_WAIT = {
+  FLOOR_MS: 60_000,
+  FIELDD_MS: 90_000,
+} as const;
+
 /** WG-D4/WG-D6 — the native plane's refusal vocabulary. Generated into Rust
  * (`registries::native_refusals`), so the floor's TIMEOUT and fieldd's readers
  * spell one word. */

@@ -35,6 +35,7 @@ import {
 } from "../src/workspace/paths";
 import { ATTACH_END_REASONS, readFromWorker } from "../src/workspace/protocol";
 import { ATTACH_END_REASON_CODES, WorkspaceSessionAudit } from "../src/workspace/session-audit";
+import { FilesHostSupervisor } from "../src/workspace/supervisor";
 
 const PACKAGE_ROOT = join(import.meta.dirname, "..");
 
@@ -329,6 +330,41 @@ describe("the worker's launch (L1: fieldd's own executable in a files-host role)
     const named = [...source.matchAll(/\btest\/[\w./-]+\.test\.ts\b/g)].map((m) => m[0]);
     expect(named).toContain("test/workspace-units.test.ts");
     for (const file of named) expect(existsSync(join(PACKAGE_ROOT, file)), file).toBe(true);
+  });
+});
+
+describe("the vault's writer record (vault/adapters.ts `beforeWriter`)", () => {
+  const launch = { command: "files-worker", args: [], milleNative: "mille.node" };
+
+  it("is asked for before the worker is started", () => {
+    const said: string[] = [];
+    const supervisor = new FilesHostSupervisor({
+      launch: { kind: "launch", launch },
+      beforeWriter: () => said.push("record"),
+      spawnProcess: (() => {
+        said.push("start");
+        throw new Error("no such program");
+      }) as unknown as typeof import("node:child_process").spawn,
+    });
+    supervisor.start();
+    expect(said).toEqual(["record", "start"]);
+  });
+
+  it("refuses the start when it cannot be signed", () => {
+    let starts = 0;
+    const supervisor = new FilesHostSupervisor({
+      launch: { kind: "launch", launch },
+      beforeWriter: () => {
+        throw new Error("the binding changed");
+      },
+      spawnProcess: (() => {
+        starts += 1;
+        throw new Error("no such program");
+      }) as unknown as typeof import("node:child_process").spawn,
+    });
+    supervisor.start();
+    expect(starts).toBe(0);
+    expect(supervisor.health().phase).toBe("failed");
   });
 });
 

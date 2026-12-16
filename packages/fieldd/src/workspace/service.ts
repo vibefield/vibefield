@@ -37,6 +37,9 @@ export interface WorkspaceServiceConfig {
   /** MA-3f — the made view's two roots, handed to every generation's `init` (DR-1b). Absent: a
    * worker that refuses every view. */
   made?: MadeViewRoots | undefined;
+  /** the vault's writer record, signed before the worker starts (vault/adapters.ts `beforeWriter`); absent without
+   * a vault */
+  beforeWriter?: (() => void) | undefined;
   /** test seam: the browse enumerator's facts */
   browse?: (() => BrowseFacts) | undefined;
   /** test seam: the roots subscription's re-read cadence */
@@ -74,6 +77,7 @@ export function createWorkspaceService(config: WorkspaceServiceConfig): Workspac
     launch: launchSpecFor(config),
     ...(config.timings !== undefined ? { timings: config.timings } : {}),
     ...(config.made !== undefined ? { made: config.made } : {}),
+    ...(config.beforeWriter !== undefined ? { beforeWriter: config.beforeWriter } : {}),
     treeSizesFile: join(config.dataDir, ...LAYOUT.WORKSPACE_TREE_SIZES_FILE),
     logger: config.logger.child({ component: "files_host" }),
   });

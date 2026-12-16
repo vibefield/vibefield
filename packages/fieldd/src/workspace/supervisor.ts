@@ -120,6 +120,9 @@ export interface FilesHostSupervisorOptions {
    * `buildMadeView` op), handed to every generation in its `init`; absent,
    * the worker refuses every view */
   made?: MadeViewRoots;
+  /** Called before each worker this supervisor starts: the worker writes the vault's publications and can outlive
+   * fieldd (vault/adapters.ts `beforeWriter`). A throw refuses the start. */
+  beforeWriter?: () => void;
   /** HD-3 — where the worker keeps what worktree folders hold on disk
    * (LAYOUT.WORKSPACE_TREE_SIZES_FILE under the data root), handed to every
    * generation in its `init`; absent, figures live only as long as a worker */
@@ -405,6 +408,7 @@ export class FilesHostSupervisor extends EventEmitter {
     });
     let proc: ChildProcess;
     try {
+      this.#opts.beforeWriter?.();
       proc = this.#spawn(launch.command, [...launch.args], {
         stdio: ["ignore", "pipe", "pipe", "ipc"],
         env: {

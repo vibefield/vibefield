@@ -217,6 +217,7 @@ import {
   type ShellOpenExternalResult,
   SOCKETS,
   SparkSummary,
+  START_WAIT,
   STORES,
   StorageUsageParams,
   type SystemHealthV1,
@@ -1289,6 +1290,14 @@ export async function bootstrap(
   // (unknown, and nobody, until they exist).
   let floorCensus: ((forStop: boolean) => Promise<FloorCensus>) | null = null;
   let windowPresent: (() => boolean) | null = null;
+  // signal 0 asks the kernel whether a pid runs and delivers nothing
+  const pidAlive = (pid: number): boolean => {
+    try {
+      return process.kill(pid, 0);
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === "EPERM";
+    }
+  };
   const supervisor = new NativeSupervisor({
     link: native,
     // Item 345: the probe dials too, so the keeper runs first. A refused home reads as not alive, said once in
@@ -1314,14 +1323,7 @@ export async function bootstrap(
         return false; // already gone — the ladder's job is done
       }
     },
-    // the drain ladder's exit witness: signal 0 asks the kernel and delivers nothing
-    pidAlive: (pid) => {
-      try {
-        return process.kill(pid, 0);
-      } catch (error) {
-        return (error as NodeJS.ErrnoException).code === "EPERM";
-      }
-    },
+    pidAlive, // the drain ladder's exit witness
     census: (forStop) => floorCensus?.(forStop) ?? Promise.resolve(UNKNOWN_FLOOR_CENSUS),
     // WG-E5 — the floor's OS waits where the platform says them (Linux procfs, WG-D3)
     osWaits: platformOsWaits(),
@@ -1398,6 +1400,7 @@ export async function bootstrap(
                 scratchRoot: config.storage.history.scratchRoot,
                 checkStorage: config.storage.history.checkStorage,
                 reserveHistory: config.storage.history.reserveHistory,
+                beforeWriter: config.storage.beforeWriter,
               }
             : {}),
           // fieldd's PRIVATE announce dir (EL7 — never rosetta's shared one);
@@ -1595,6 +1598,7 @@ export async function bootstrap(
     bundleDir: typeof __dirname === "string" ? __dirname : undefined,
     timings: config.filesHostTimings,
     made: madeRoots,
+    beforeWriter: config.storage?.beforeWriter,
     browse: config.workspace?.browse,
     rootsPollMs: config.workspace?.rootsPollMs,
     // R6 — each attachment's establish and end, beside its mint
@@ -1887,7 +1891,12 @@ export async function bootstrap(
 
   // everything past pairing is transactional — never leak the client slot
   try {
-    await native.connect();
+    const floorPid = config.nativePid;
+    await native.connect(
+      floorPid === undefined
+        ? undefined
+        : { running: () => pidAlive(floorPid), waitMs: START_WAIT.FLOOR_MS },
+    );
     logger.info("fieldd.native_link.connected", "The native management link connected");
     const diagnosticsService = new DiagnosticsService({
       native,

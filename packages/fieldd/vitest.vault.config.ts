@@ -22,6 +22,7 @@ export default defineConfig({
       "test/vault-storage.test.ts",
       "test/vault-lifecycle.test.ts",
       "test/vault-orphan.test.ts",
+      "test/vault-boot-fence.test.ts",
       "test/vault-install.test.ts",
       "test/vault-move-recovery.test.ts",
       "test/vault-privacy.test.ts",

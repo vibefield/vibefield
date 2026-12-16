@@ -358,6 +358,9 @@ export interface RosettadSupervisorOptions {
   checkStorage?: (() => void) | undefined;
   /** Only the trusted parent can allocate capacity under this attachment. */
   reserveHistory?: ReserveHistory | undefined;
+  /** Called before each rosettad this supervisor starts, serve or rebuild: the attachment's writer record
+   * (vault/adapters.ts `beforeWriter`). A throw refuses the start. */
+  beforeWriter?: (() => void) | undefined;
   /** the wire version fieldd's client speaks (`@vibefield/rosetta-protocol`
    * PROTOCOL_VERSION); a daemon that announces another is the wrong binary. */
   expectedProtocolVersion: number;
@@ -948,6 +951,7 @@ export class RosettadSupervisor extends EventEmitter {
     let proc: ChildProcess;
     try {
       this.verifyStorage();
+      this.opts.beforeWriter?.();
       proc = this.spawnProcess(this.opts.bin, args, {
         env: this.temporaryEnvironment(),
         stdio: [this.opts.reserveHistory ? "pipe" : "ignore", "pipe", "pipe"],
@@ -1340,6 +1344,7 @@ export class RosettadSupervisor extends EventEmitter {
     }
     try {
       this.verifyStorage();
+      this.opts.beforeWriter?.();
       proc = this.spawnProcess(this.opts.bin, args, {
         env: this.stopOnEof
           ? { ...this.temporaryEnvironment(), ROSETTAD_STOP_ON_STDIN_EOF: "1" }

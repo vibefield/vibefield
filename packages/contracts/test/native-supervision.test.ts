@@ -14,6 +14,7 @@ import {
   NativeTickParams,
   NativeUnavailableDetails,
   PingAck,
+  START_WAIT,
   SystemNativeRestartParams,
   SystemNativeRestartResult,
 } from "../src/mgmt";
@@ -30,6 +31,15 @@ import { CELL_SUPERVISION, NATIVE_FLOOR_TICK, TAILNET_SCOPES } from "../src/regi
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "..", "fixtures");
 const fixture = (name: string): unknown => JSON.parse(readFileSync(join(FIXTURES, name), "utf8"));
+
+describe("START_WAIT — how long a start waits for the daemons it started", () => {
+  it("gives the shell an ordinary start's twenty seconds past fieldd's whole wait for its floor", () => {
+    const { FLOOR_MS, FIELDD_MS } = START_WAIT;
+    expect(FIELDD_MS - FLOOR_MS).toBeGreaterThanOrEqual(20_000);
+    // the first run that was measured, with room: 16 s
+    expect(FLOOR_MS).toBeGreaterThanOrEqual(3 * 16_000);
+  });
+});
 
 describe("NATIVE_SUPERVISION — the ladder's bounds (WG-D1; WG-D2's first values)", () => {
   const t = NATIVE_SUPERVISION;

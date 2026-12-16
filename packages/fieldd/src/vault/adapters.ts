@@ -54,6 +54,10 @@ export function storageFor(vault: Vault) {
   checkHistory();
   checkPublications();
   return {
+    /** Called before each start of a program that can write the vault and outlive this process (rosettad, the files
+     * worker): the first call signs the record that keeps a later fieldd out until such a program is known gone. A
+     * start of fieldd that ends before any of them ran signs nothing, and leaves the vault free for the next. */
+    beforeWriter: () => vault.markExternalWriter(),
     space: () => vault.space(),
     observeVolume: () => vault.observeVolume(),
     measurementIdentity: () => {

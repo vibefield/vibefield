@@ -529,13 +529,32 @@ export class NativeLink extends EventEmitter {
   }
 
   /** Waits for field-native's pairing file + socket (it creates both), dials, hellos. A link handed its pairing
-   * secret (`pairingSecret`) waits for the socket alone: no file is looked for. */
-  async connect(): Promise<void> {
+   * secret (`pairingSecret`) waits for the socket alone: no file is looked for.
+   *
+   * `floor`: the caller started the floor itself. Past the ordinary wait, the link goes on waiting while that floor
+   * still runs, up to `waitMs`: a first run the operating system scans is slow, not gone (contracts' START_WAIT). */
+  async connect(floor?: { running: () => boolean; waitMs: number }): Promise<void> {
     this.assertOpen();
     if (this.connected) return;
-    const deadline = Date.now() + (this.opts.waitForDaemonMs ?? 10_000);
+    const began = Date.now();
+    const deadline = began + (this.opts.waitForDaemonMs ?? 10_000);
+    let slow = false;
+    const waits = (): boolean => {
+      if (Date.now() <= deadline) return true;
+      if (floor === undefined || Date.now() > began + floor.waitMs || !floor.running())
+        return false;
+      if (!slow) {
+        slow = true;
+        this.logger.warn(
+          "fieldd.native_link.floor_slow",
+          "The floor this fieldd started runs and has not answered yet; the start goes on waiting for it",
+          { waitedMs: Date.now() - began, upToMs: floor.waitMs },
+        );
+      }
+      return true;
+    };
     let lastTransportFailure: unknown;
-    while (Date.now() <= deadline) {
+    while (waits()) {
       this.assertOpen();
       // Item 458: the alias's keeper BEFORE the probe, as before every dial. On a root over the
       // line the probe looks at the alias, so a link that went while the floor ran is put back

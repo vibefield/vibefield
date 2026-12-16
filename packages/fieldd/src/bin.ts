@@ -16,7 +16,7 @@
 // argument is a role or is refused in one line (roles.ts `roleOf`; item 203).
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
-import { homedir } from "node:os";
+import { constants, homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 // a type alone: nothing of the daemon's is imported here at run time (the header's rule; `import type` is erased)
 import type { FielddConfig } from "./daemon";
@@ -360,14 +360,37 @@ async function main(): Promise<void> {
   // OB custody (C2) — a config that carries what was handed boots sealed (daemon.ts `bootstrap`); one that carries
   // nothing is today's boot
   const sealed = custody === undefined ? undefined : { ...config, custody };
-  attachment?.vault.markExternalWriter();
+  // The vault's writer record is NOT signed here: the first program that can write the vault and outlive this process
+  // signs it as it starts (vault/adapters.ts `beforeWriter`), at the boot's very end. Until then there is nobody to
+  // guard against, and a start that fails or is killed leaves the vault free for the next one.
+  let booted = false;
+  let stopping = false;
+  let stopAsked = false;
+  let lost = false;
+  // A signal before the boot has finished ends the process there, as it did when nobody listened for it, and lets the
+  // vault go first. Once a writer may run, the few steps left of the boot finish and the ordinary stop takes it down.
+  const onSignal = (signal: "SIGINT" | "SIGTERM"): void => {
+    if (booted) {
+      shutdown();
+      return;
+    }
+    stopAsked = true;
+    if (attachment?.vault.hasExternalWriter) return;
+    try {
+      attachment?.vault.close();
+    } catch {
+      // the drive is gone, or a reservation stands: the next attachment supersedes the lock this leaves
+    }
+    process.exit(128 + constants.signals[signal]);
+  };
+  process.on("SIGINT", () => onSignal("SIGINT"));
+  process.on("SIGTERM", () => onSignal("SIGTERM"));
   const daemon = sealed === undefined ? await bootstrap(config) : await bootstrap(sealed);
+  booted = true;
   process.stdout.write(
     `${JSON.stringify({ ready: true, port: daemon.controlPort, bootId: daemon.bootId })}\n`,
   );
 
-  let stopping = false;
-  let lost = false;
   const stopWatching = attachment
     ? watchAttachment(attachment, () => {
         lost = true;
@@ -390,11 +413,10 @@ async function main(): Promise<void> {
       (code) => process.exit(lost && code === 0 ? FIELDD_VAULT_EXIT["vault-offline"] : code),
     );
   }
-  process.on("SIGINT", shutdown);
-  process.on("SIGTERM", shutdown);
   // WIN-D5 — the same graceful path, reachable as a VERB: SIGTERM never fires
   // on win32, so the supervisor asks over the authenticated channel instead.
   daemon.onShutdownRequest(shutdown);
+  if (stopAsked) shutdown();
 }
 
 /** Whether this process is fieldd's single executable (a packaged build). */
