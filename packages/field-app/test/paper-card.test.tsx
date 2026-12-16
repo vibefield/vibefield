@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { loadSparklings } from "@vibefield/design-kit/spark-face";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { CardStock } from "../src/frame/cards/card-maker";
 import { PAPER_CARD_BAND, PaperCard } from "../src/frame/cards/PaperCard";
 
@@ -101,11 +101,12 @@ describe("the paper card wears the stock of the card it makes (§13; CF, 2026-12
     const [top, bottom] = engine.PALETTES[engine.agentDNA(seed).palette]?.deep ?? [];
     const paper = draw({ name: "night", seed });
     expect(paper.dataset.stock).toBe("night");
-    await act(() =>
-      vi.waitFor(() =>
-        expect(paper.style.getPropertyValue("--vf-paper-card-deep")).toBe(String(top)),
-      ),
-    );
+    expect(paper.getAttribute("style"), "flat before the engine answers").toBeNull();
+    // the engine is the one the face loaded: its answer reaches the card it was asked for first
+    await act(async () => {
+      await loadSparklings();
+    });
+    expect(paper.style.getPropertyValue("--vf-paper-card-deep")).toBe(String(top));
     expect(paper.style.getPropertyValue("--vf-paper-card-deep-2")).toBe(String(bottom));
     // its ground is the night's own, which stands alone until both hues are there
     const night = rule('.vf-paper-card[data-stock="night"]');

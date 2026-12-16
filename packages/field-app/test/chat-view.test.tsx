@@ -290,10 +290,14 @@ function words(element: HTMLElement | null): string {
   return parts.join(" ");
 }
 /** The head's acts as a person reads them, in order: each pill's words and the act it is (TH-2). */
+/** The thread's acts in the head's end slot: Pause, then Jump to or Wake. Make a card stands after them and is no act of
+ * the thread's (CF, 2026-12-16): its own test reads it. */
 const headActs = (): string[][] =>
-  [...(host?.querySelectorAll<HTMLButtonElement>(".vf-chat-thread-acts button") ?? [])].map(
-    (button) => [words(button), button.dataset.act ?? ""],
-  );
+  [
+    ...(host?.querySelectorAll<HTMLButtonElement>(
+      '.vf-chat-thread-acts button:not([data-act="card"])',
+    ) ?? []),
+  ].map((button) => [words(button), button.dataset.act ?? ""]);
 const headAct = (name: string): HTMLButtonElement | null =>
   host?.querySelector<HTMLButtonElement>(`.vf-chat-thread-acts button[data-act="${name}"]`) ?? null;
 /** Type into the draft as the browser leaves it: the text in the editor, the caret at its end, an input event. */
@@ -465,11 +469,12 @@ describe('the panel (DESIGN.md §8 "Chat\'s list")', () => {
       );
     mount(<div />);
     draw(<div data-the-flow="vela" />);
-    expect(words($(".vf-chat-thread-head"))).toBe("Vela Asking you Jump to");
+    expect(words($(".vf-chat-thread-head"))).toBe("Vela Asking you Jump to Make a card");
     expect($("[data-the-flow]")?.closest(".vf-chat-thread")).not.toBeNull();
     // SP-1d's Show returns as the head's Jump to (TH-2): the thread's one button, a run blocked offering no Pause
     expect(headActs()).toEqual([["Jump to", "jump"]]);
-    expect(host?.querySelectorAll(".vf-chat-thread button")).toHaveLength(1);
+    // …and Make a card after it (CF, 2026-12-16)
+    expect(host?.querySelectorAll(".vf-chat-thread button")).toHaveLength(2);
     // with no flow handed in, the column is the head and the foot alone: nothing stands for a pane
     draw();
     expect([...($(".vf-chat-thread")?.children ?? [])].map((child) => child.className)).toEqual([
@@ -501,7 +506,7 @@ describe('the panel (DESIGN.md §8 "Chat\'s list")', () => {
     expect(onChoose).toHaveBeenLastCalledWith("sp-kiwi0001");
     draw("sp-kiwi0001");
     // the status word says it sleeps; no line under the head (the pane's line left with it)
-    expect(words($(".vf-chat-thread-head"))).toBe("Kiwi Asleep Wake");
+    expect(words($(".vf-chat-thread-head"))).toBe("Kiwi Asleep Wake Make a card");
     expect($(".vf-chat-thread-line")).toBeNull();
     expect(headActs()).toEqual([["Wake", "wake"]]);
     // its conversation is drawn asleep too
@@ -519,9 +524,11 @@ describe('the panel (DESIGN.md §8 "Chat\'s list")', () => {
     expect($(".vf-chat-thread-status")?.getAttribute("data-tone")).toBe("attention");
     expect(headActs()).toEqual([["Wake", "wake"]]);
     draw("sp-nova0001");
-    // no act of its own: Send starts it
-    expect($(".vf-chat-thread-acts")).toBeNull();
-    expect($(".vf-chat-thread button")).toBeNull();
+    // no act of its own: Send starts it; Make a card alone stands in the end slot (CF, 2026-12-16)
+    expect(headActs()).toEqual([]);
+    expect(
+      [...(host?.querySelectorAll<HTMLElement>(".vf-chat-thread button") ?? [])].map(words),
+    ).toEqual(["Make a card"]);
     // a refusal Wake never asked for is never said for a spark with no Wake (Send says its own, in its note)
     draw("sp-nova0001", { state: "refused", reason: "the spark's agent has no sign-in" });
     expect(words($(".vf-chat-thread-status"))).not.toContain("Couldn't wake");
@@ -544,7 +551,7 @@ describe('the panel (DESIGN.md §8 "Chat\'s list")', () => {
     expect(kiwi?.querySelector(".vf-chat-row-status")?.getAttribute("data-tone")).toBe("attention");
     expect(kiwi?.querySelector(".vf-chat-row-dot")?.getAttribute("data-mark")).toBe("needs");
     // the head says the item's word, in the attention ink; the face says the same status (S-3); its act is Wake (TH-2)
-    expect(words($(".vf-chat-thread-head"))).toBe("Kiwi Needs your OK Wake");
+    expect(words($(".vf-chat-thread-head"))).toBe("Kiwi Needs your OK Wake Make a card");
     expect($(".vf-chat-thread-status")?.getAttribute("data-tone")).toBe("attention");
     // awake is read from its session, never its word: asleep, with Wake
     expect(headActs()).toEqual([["Wake", "wake"]]);
@@ -578,6 +585,37 @@ describe('the panel (DESIGN.md §8 "Chat\'s list")', () => {
         ),
       );
 
+    it("stands Make a card after the act in every state, before the spark has started too, and deals the spark from its star (CF, 2026-12-16)", () => {
+      const onMakeCard = vi.fn();
+      const ends = (): string[] =>
+        [...(host?.querySelectorAll<HTMLButtonElement>(".vf-chat-thread-acts button") ?? [])].map(
+          (button) => button.dataset.act ?? "",
+        );
+      mount(<div />);
+      draw([own()], { onMakeCard });
+      expect(ends()).toEqual(["jump", "card"]);
+      const make = headAct("card");
+      expect(words(make)).toBe("Make a card");
+      // it wears the paper card in the spark's own night, dealt from its seed
+      const paper = make?.querySelector<HTMLElement>(".vf-paper-card");
+      expect(paper?.dataset.stock).toBe("night");
+      expect(paper?.getAttribute("aria-hidden")).toBe("true");
+      draw([WORKS], { onMakeCard });
+      expect(ends()).toEqual(["pause", "jump", "card"]);
+      draw([own()], { onMakeCard }, "sp-kiwi0001");
+      expect(ends()).toEqual(["wake", "card"]);
+      draw([own()], { onMakeCard }, "sp-nova0001");
+      expect(ends()).toEqual(["card"]);
+      // the card leaves from the head's star
+      const star = $(".vf-chat-thread-head > .vf-chat-thread-star");
+      if (star === null) throw new Error("no star in the head");
+      star.getBoundingClientRect = () => new DOMRect(600, 16, 40, 40);
+      act(() => headAct("card")?.click());
+      expect(onMakeCard).toHaveBeenCalledTimes(1);
+      expect(onMakeCard.mock.calls[0]?.[0]?.spark.id).toBe("sp-nova0001");
+      expect(onMakeCard.mock.calls[0]?.[1]).toEqual({ left: 600, top: 16, width: 40, height: 40 });
+    });
+
     it("holds one place at the head's end: Jump to awake, Wake asleep, nothing before the spark started", () => {
       const onJump = vi.fn();
       const onWake = vi.fn();
@@ -603,9 +641,9 @@ describe('the panel (DESIGN.md §8 "Chat\'s list")', () => {
       expect(headAct("wake")?.querySelector("svg")).not.toBeNull();
       act(() => headAct("wake")?.click());
       expect(onWake.mock.calls[0]?.[0]?.spark.id).toBe("sp-kiwi0001");
-      // not started: no act, and no end slot drawn
+      // not started: no act; the end slot holds Make a card alone (CF, 2026-12-16)
       draw([own()], { onJump, onWake }, "sp-nova0001");
-      expect($(".vf-chat-thread-acts")).toBeNull();
+      expect(headActs()).toEqual([]);
     });
 
     it("stands Pause current turn before Jump to while Vela's own run works, pausing while it is sent, and offers no End run", () => {
@@ -1130,13 +1168,13 @@ describe("Chat, live (the feed and its acts)", () => {
       await act(async () => history.append("Push it."));
       await settle();
       expect(words($(".vf-chat-flow"))).toContain("Push it.");
-      // no pane, and no line: the head's one act, Jump to (TH-2), and the composer's buttons
+      // no pane, and no line: the head's one act, Jump to (TH-2), then Make a card (CF), and the composer's buttons
       expect($(".vf-chat-pane")).toBeNull();
       expect($(".vf-chat-thread-line")).toBeNull();
       const buttons = [
         ...(host?.querySelectorAll<HTMLElement>(".vf-chat-thread-head button") ?? []),
       ];
-      expect(buttons.map(words)).toEqual(["Jump to"]);
+      expect(buttons.map(words)).toEqual(["Jump to", "Make a card"]);
       expect($(".vf-chat-foot .vf-chat-composer")).not.toBeNull();
     } finally {
       unlay();

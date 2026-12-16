@@ -8,7 +8,10 @@ import {
   sparkStatusWord,
 } from "@vibefield/design-kit/spark-face";
 import { ChromeBoundary } from "@vibefield/puppeteer-views";
-import type { CSSProperties, ReactElement, ReactNode, Ref } from "react";
+import { type CSSProperties, type ReactElement, type ReactNode, type Ref, useRef } from "react";
+import type { DealFrom } from "../frame/cards/cards-store";
+import { MAKE_WORDS } from "../frame/cards/cards-words";
+import { PaperCard } from "../frame/cards/PaperCard";
 import { COVER_RESERVE_PX, HEAD_BAND_PX } from "../frame/frame-geometry";
 import { ChatEmptyView } from "./ChatEmptyView";
 import { headActOf, NO_PAUSE, type PauseAct } from "./head-act";
@@ -27,7 +30,9 @@ import "./chat.css";
 // chosen spark's head, its conversation (`ThreadFlowView`, handed in), then the foot: what waits on you (the needs-you
 // card, CP-3), above the composer, covering nothing. TH-2: the head carries the thread's act in its end slot
 // (`head-act.ts`): Jump to awake, Wake asleep, and Pause current turn before Jump to while the spark's own run works;
-// the status's place says a refused Wake or Pause, or a cancellation fieldd could not confirm.
+// the status's place says a refused Wake or Pause, or a cancellation fieldd could not confirm. CF (2026-12-16): Make a card
+// stands after the act, the paper card in the spark's night and the word, before the spark has started too; it deals the
+// spark's card from the head's star.
 // *Amended 2026-11-05 (TH-1, the pane leaves Chat):* the column was the head, the spark's own pane (`SparkPane`,
 // handed in) or, asleep or not started, one honest line under the head, then the foot, whose items stood over the
 // pane's bottom rows. The pane, its place's words and the line left Chat with TH-1; they are in git.
@@ -61,6 +66,8 @@ export interface ChatPanelViewProps {
   onPause?: ((entry: SparkEntry) => void) | undefined;
   /** TH-2 — the shown spark's own Pause: pressed, sent or refused, for the turn it was pressed in */
   pause?: PauseAct | undefined;
+  /** CF, 2026-12-16 — Make a card, in the head: the spark's card, dealt from its star's box (null where it has none) */
+  onMakeCard?: ((entry: SparkEntry, from: DealFrom | null) => void) | undefined;
   /** TH-1 — the shown spark's conversation, drawn (the product's and the catalog's `ThreadFlowView`), under the head,
    * awake or asleep; absent, the column is the head and the foot alone */
   flow?: ReactNode;
@@ -114,6 +121,7 @@ export function ChatPanelView({
   jumping = false,
   onPause,
   pause = NO_PAUSE,
+  onMakeCard,
   flow,
   items = [],
   sending = false,
@@ -182,6 +190,7 @@ export function ChatPanelView({
             jumping={jumping}
             onPause={onPause}
             pause={pause}
+            onMakeCard={onMakeCard}
             flow={flow}
             items={items}
             sending={sending}
@@ -248,6 +257,7 @@ function ThreadColumn({
   jumping,
   onPause,
   pause,
+  onMakeCard,
   flow,
   items,
   sending,
@@ -263,6 +273,7 @@ function ThreadColumn({
   jumping: boolean;
   onPause: ((entry: SparkEntry) => void) | undefined;
   pause: PauseAct;
+  onMakeCard: ((entry: SparkEntry, from: DealFrom | null) => void) | undefined;
   flow: ReactNode;
   items: readonly ThreadItem[];
   sending: boolean;
@@ -274,10 +285,18 @@ function ThreadColumn({
   const { spark, status, needsYou } = entry;
   // a refused Wake is said in the status's place while the spark sleeps, Wake standing (TH-1, the line's words moved)
   const head = headActOf(entry, pause, act.state === "refused" ? act.reason : null);
+  const headRef = useRef<HTMLElement>(null);
   return (
     <section className="vf-chat-thread" aria-label={`${spark.name}'s thread`}>
-      <header className="vf-chat-thread-head">
-        <SparkFace seed={spark.face.seed} status={status} size={40} live />
+      <header ref={headRef} className="vf-chat-thread-head">
+        {/* its star: where a card made of the spark leaves from (CF, 2026-12-16) */}
+        <SparkFace
+          seed={spark.face.seed}
+          status={status}
+          size={40}
+          live
+          className="vf-chat-thread-star"
+        />
         <span className="vf-chat-thread-words">
           <span className="vf-chat-thread-name">{spark.name}</span>
           <span
@@ -287,8 +306,9 @@ function ThreadColumn({
             {head.says ?? sparkStatusWord(status)}
           </span>
         </span>
-        {head.main === null ? null : (
-          // the head's end slot (TH-2): Pause while the run works, then the one place, Jump to or Wake
+        {
+          // the head's end slot (TH-2): Pause while the run works, then the one place, Jump to or Wake (none before the
+          // spark has started); then Make a card, always, which is no act of the thread's (CF, 2026-12-16)
           <span className="vf-chat-thread-acts">
             {head.pause === null ? null : (
               <UiButton
@@ -302,7 +322,7 @@ function ThreadColumn({
                 {head.pause === "pausing" ? "Pausing current turn…" : "Pause current turn"}
               </UiButton>
             )}
-            {head.main === "jump" ? (
+            {head.main === null ? null : head.main === "jump" ? (
               <UiButton
                 key="jump"
                 className="vf-chat-thread-act"
@@ -328,8 +348,18 @@ function ThreadColumn({
                 <span>{act.state === "busy" ? "Waking…" : "Wake"}</span>
               </UiButton>
             )}
+            <UiButton
+              className="vf-chat-thread-act"
+              data-act="card"
+              onClick={() =>
+                onMakeCard?.(entry, boxOf(headRef.current?.querySelector(".vf-chat-thread-star")))
+              }
+            >
+              <PaperCard stock={{ name: "night", seed: spark.face.seed }} />
+              <span>{MAKE_WORDS.make}</span>
+            </UiButton>
           </span>
-        )}
+        }
       </header>
       {flow === undefined ? null : (
         // the flow is a chrome piece of its own, tried again for the spark it draws
@@ -343,4 +373,11 @@ function ThreadColumn({
       </div>
     </section>
   );
+}
+
+/** An element's box in the window, as a card leaves from one; null with none. */
+function boxOf(element: Element | null | undefined): DealFrom | null {
+  if (element === null || element === undefined) return null;
+  const { left, top, width, height } = element.getBoundingClientRect();
+  return { left, top, width, height };
 }

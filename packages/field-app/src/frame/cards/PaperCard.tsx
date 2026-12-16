@@ -1,5 +1,5 @@
 import { FieldGlyph } from "@vibefield/design-kit/glyphs";
-import { loadSparklings } from "@vibefield/design-kit/spark-face";
+import { loadSparklings, type Sparklings } from "@vibefield/design-kit/spark-face";
 import { type CSSProperties, type ReactElement, useEffect, useState } from "react";
 import type { CardStock } from "./card-maker";
 import "./paper-card.css";
@@ -63,18 +63,20 @@ function paperOf(stock: CardStock, hues: NightHues | null): CSSProperties | unde
 /** A palette's backdrop, top then bottom: the two deep hues a spark's night is dealt in. */
 type NightHues = readonly [string, string];
 
+/** The kit's engine once a paper card has loaded it: every night after the first is dealt as it is drawn. */
+let loaded: Sparklings | null = null;
+
 /** A spark's two deep hues, from its seed through the kit's engine (DESIGN.md §2.10); null until the engine has loaded,
  * for a seed whose palette it does not hold, and where it cannot load: the paper card stays its flat night. */
 function useNightHues(seed: number | undefined): NightHues | null {
-  const [hues, setHues] = useState<NightHues | null>(null);
+  const [engine, setEngine] = useState<Sparklings | null>(() => loaded);
   useEffect(() => {
-    setHues(null);
-    if (seed === undefined) return;
+    if (seed === undefined || engine !== null) return;
     let live = true;
     loadSparklings().then(
-      (engine) => {
-        const [top, bottom] = engine.PALETTES[engine.agentDNA(seed).palette]?.deep ?? [];
-        if (live && top !== undefined && bottom !== undefined) setHues([top, bottom]);
+      (answered) => {
+        loaded = answered;
+        if (live) setEngine(answered);
       },
       // the engine did not load: the night stays flat, as it stands before it loads
       () => undefined,
@@ -82,6 +84,8 @@ function useNightHues(seed: number | undefined): NightHues | null {
     return () => {
       live = false;
     };
-  }, [seed]);
-  return hues;
+  }, [seed, engine]);
+  if (seed === undefined || engine === null) return null;
+  const [top, bottom] = engine.PALETTES[engine.agentDNA(seed).palette]?.deep ?? [];
+  return top === undefined || bottom === undefined ? null : [top, bottom];
 }

@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useReducedMotion } from "../field/desk/bar/bar-motion";
 import type { KeyedCallClient } from "../forwarded-call";
+import { dealSession } from "../frame/cards/cards-sources";
 import { handOver } from "../frame/cards/hand-over";
 import type { FrameSurface } from "../frame/frame-surface";
 import { jumpNote, sayOnLine } from "../frame/line-door";
@@ -37,6 +38,7 @@ import {
 } from "./pending-says";
 import { useProfileSets } from "./profile-sets";
 import { revealRun } from "./reveal-run";
+import { sparkCardOrigin, sparkCardSession } from "./spark-card";
 import type { SparkEntry } from "./spark-status";
 import {
   boardRowNow,
@@ -714,6 +716,9 @@ export function ChatView({
       jumping={shown !== undefined && jumping.has(shown.spark.id)}
       {...(pauser === null ? {} : { onPause: (entry: SparkEntry) => void pause(pauser, entry) })}
       pause={shown === undefined ? NO_PAUSE : (pauses.get(shown.spark.id) ?? NO_PAUSE)}
+      onMakeCard={(entry, from) => {
+        dealSession(sparkCardSession(entry), sparkCardOrigin(entry), from);
+      }}
       {...(flow === undefined ? {} : { flow })}
       items={footItems}
       sending={shown !== undefined && heldThreads.has(shown.spark.id)}
