@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 import {
   BROWSER_PROFILE_PROP,
   BROWSER_PROFILE_REF_PATTERN,
+  stickerArtProblems,
+  stickerViewBox,
   validatePluginManifest,
 } from "@vibefield/contracts";
 import { canonicalJson } from "@vibefield/plugin-build";
@@ -294,6 +296,22 @@ describe("vibefield.browser-pane", () => {
     ]);
     // it reads no value from code, so it asks for no storage power to hold one
     expect(browserPaneManifest.capabilities).not.toContain("storage.self");
+  });
+
+  it("PK-3: its sticker is the start page in small — the glass, the dark page, the kit's white globe — and sound art", () => {
+    const sticker = browserPaneManifest.contributes?.objects?.[0]?.sticker;
+    expect(sticker?.art).toBe("./assets/sticker.svg");
+    const art = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "..", "assets", "sticker.svg"),
+      "utf8",
+    );
+    expect(stickerArtProblems(art)).toEqual([]);
+    expect(stickerViewBox(art)).toEqual({ x: 0, y: 0, width: 44, height: 32 });
+    // the kit's globe, stroked white with round ends, over a dark page
+    expect(art).toContain('<circle cx="12" cy="12" r="8.5"/>');
+    expect(art).toContain('d="M3.5 12h17M12 3.5a13 13 0 0 1 0 17M12 3.5a13 13 0 0 0 0 17"');
+    expect(art).toMatch(/stroke="#ffffff"[^>]*stroke-linecap="round"/);
+    expect(art).toContain('fill="#212225"');
   });
 
   it("keeps the committed manifest byte-identical to its validated canonical emission", () => {

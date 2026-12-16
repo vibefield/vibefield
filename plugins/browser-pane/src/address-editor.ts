@@ -1,4 +1,5 @@
 import type { ObjectDomHost } from "@vibefield/plugin-sdk/desk";
+import { PROMPT } from "./address";
 
 /** Lease the desk's editor in place, keeping native selection, clipboard, caret and IME behavior. */
 export function mountAddressEditor({ container, editor }: ObjectDomHost) {
@@ -17,14 +18,19 @@ export function mountAddressEditor({ container, editor }: ObjectDomHost) {
       outline: 2px solid var(--vf-select) !important;
       outline-offset: 1px;
     }
+    textarea[data-browser-pane-address]::placeholder {
+      color: var(--vf-text-tertiary);
+    }
     textarea[data-desk-editor][data-browser-pane-address]::selection {
       background: var(--vf-select);
       color: var(--vf-state-on-solid);
     }
   `;
   container.appendChild(sheet);
+  // PK-3 (2026-12-16): an empty field (a pane with no address yet takes typing at once) shows the capsule's own prompt
   const attributes: Record<string, string> = {
     "aria-label": "Search or enter address",
+    placeholder: PROMPT,
     inputmode: "url",
     autocomplete: "off",
     autocapitalize: "off",
