@@ -1571,8 +1571,10 @@ describe("Make a card — four doors deal ONE card (HN-D3)", () => {
     mount();
     const pill = cell("copy");
     expect(pill.textContent).toBe("Make a card");
-    // CS-D12 E (§13): it wears the paper card, a card in the hand's stock — and no clipboard
+    // CS-D12 E (§13): it wears the paper card — and no clipboard — in the stock of the card it makes: a note's yellow
+    // (JC-D6 (a); CF, 2026-12-16)
     expect(pill.querySelector(".vf-paper-card")).not.toBeNull();
+    expect(pill.querySelector(".vf-paper-card")?.getAttribute("data-stock")).toBe("note");
     expect(pill.querySelector(".vf-paper-card svg")).not.toBeNull();
     expect(pill.querySelector('[data-glyph="clipboard"]')).toBeNull();
     expect(pill.getAttribute("title")).toBe("Make a card  ⌘C");

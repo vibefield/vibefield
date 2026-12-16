@@ -30,6 +30,7 @@ import { whereMadeOfTypes } from "../homes/home-cell";
 import { placeholderWords } from "../homes/home-props";
 import { desktopOf, windowRoster } from "../homes/home-roster";
 import { homesFor, subscribeHomes } from "../homes/homes";
+import { selectionStock } from "../kind-stock";
 import { profileMenu } from "../profiles/profile-menu";
 import {
   type BarActId,
@@ -918,6 +919,7 @@ function SelectionBarOn({
       cells={cells}
       groups={groups}
       eyebrow={eyebrow}
+      stock={selectionStock(facts.selection.count, facts.selection.words[0]?.type)}
       shown={shown}
       stepAside={stepAside}
       open={open && shown}

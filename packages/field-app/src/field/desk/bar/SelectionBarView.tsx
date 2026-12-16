@@ -1,3 +1,4 @@
+import { type CardStockName, PLAIN_CARD_STOCK } from "@vibefield/contracts";
 import { FieldGlyph } from "@vibefield/design-kit/glyphs";
 import {
   type CSSProperties,
@@ -8,9 +9,11 @@ import {
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
+import { PaperCard } from "../../../frame/cards/PaperCard";
 import { AT_WORK_MOTION } from "../at-work/at-work-model";
 import {
   BAR,
@@ -36,7 +39,6 @@ import { barStats } from "./bar-stats";
 import { WORDS_TOOLBAR, type WordsCell, type WordsChoice, type WordsFace } from "./bar-words";
 import { ChoiceFields, type ChoiceFieldsHandle } from "./ChoiceFields";
 import { KindGlyph } from "./KindGlyph";
-import { PaperCard } from "./PaperCard";
 import "./selection-bar.css";
 
 // THE SELECTION BAR (DK-11; DESIGN.md §8 "The selection bar", "The bar grown — More, and right-click"; MC-1, MC-2,
@@ -137,6 +139,9 @@ export interface SelectionBarViewProps {
   readonly expandedRow?: string;
   /** What the menu acts on, at its far end ("NOTE", "2 OBJECTS", "CLOCK · PLUGIN OFF"). */
   readonly eyebrow: string;
+  /** CF, 2026-12-16 — the stock the selection's card is printed on, which Make a card's paper card wears (`selectionStock`);
+   * absent, the house's. */
+  readonly stock?: CardStockName;
   /** A selection on screen to stand over — or an object in hand (false: the bar fades out, keeping what it said). */
   readonly shown: boolean;
   /** A gesture is on, or a note is being written — or, in hand, the object flies home: the bar steps aside (R8). */
@@ -258,6 +263,7 @@ export function SelectionBarView({
   cells,
   groups,
   eyebrow,
+  stock = PLAIN_CARD_STOCK,
   shown,
   stepAside,
   open,
@@ -280,6 +286,7 @@ export function SelectionBarView({
 }: SelectionBarViewProps): ReactElement {
   barStats.renders += 1;
   const role: BarRole = held ? "hand" : "selection";
+  const paper = useMemo(() => ({ name: stock }), [stock]);
   const motion = barMotion(reduced);
   const rootRef = useRef<HTMLDivElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -1103,7 +1110,7 @@ export function SelectionBarView({
             onClick={() => press(cell, false)}
             {...stop}
           >
-            <PaperCard />
+            <PaperCard stock={paper} />
             <span>{cell.label}</span>
           </button>
         );
@@ -1209,7 +1216,7 @@ export function SelectionBarView({
             onClick={() => runHand(cell)}
             {...stop}
           >
-            <PaperCard />
+            <PaperCard stock={paper} />
             <span>{cell.label}</span>
           </button>
         );

@@ -1,0 +1,77 @@
+/* THE PAPER CARD (CS-D12 E; JC-D6 (a); CF, 2026-12-16; DESIGN.md §13 "the paper card"): a card 13.5 × 19, corners 2.4,
+   in the stock and the ink of the card it makes, its cut edge and its shadow, turned −7°, `type-ref` at 9 printed on it.
+   Under the pointer it turns to −11° and rises 1.5, in 180ms on the pop curve; reduced motion (M6), no turn and no rise.
+   On a Godview pane's band it stands at 0.82 of its size. Each stock is its tokens; the film and the night are CSS, so
+   the paper card asks nothing of the GPU. */
+.vf-paper-card {
+  --vf-paper-card-k: 1;
+  /* the house's paper and ink, until the card's stock names its own (`PaperCard`) */
+  --vf-paper-card-paper: var(--vf-stock-house);
+  --vf-paper-card-ink: var(--vf-stock-house-ink);
+  /* the film, held still: one sweep of pale colour, each of the spectrum's lights a little over the pearl */
+  --vf-paper-card-film: linear-gradient(
+    135deg,
+    color-mix(in oklab, var(--vf-mark-cobalt) 16%, var(--vf-stock-holo)) 0%,
+    color-mix(in oklab, var(--vf-cyan) 26%, var(--vf-stock-holo)) 30%,
+    color-mix(in oklab, var(--vf-yellow) 30%, var(--vf-stock-holo)) 56%,
+    color-mix(in oklab, var(--vf-mark-mint) 22%, var(--vf-stock-holo)) 78%,
+    color-mix(in oklab, var(--vf-mark-rose) 18%, var(--vf-stock-holo)) 100%
+  );
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: calc(13.5px * var(--vf-paper-card-k));
+  height: calc(19px * var(--vf-paper-card-k));
+  border-radius: calc(2.4px * var(--vf-paper-card-k));
+  color: var(--vf-paper-card-ink);
+  background: var(--vf-paper-card-paper);
+  box-shadow: var(--vf-paper-card-shadow);
+  transform: rotate(-7deg);
+  transition: transform 180ms var(--vf-ease-pop);
+}
+
+.vf-paper-card[data-size="band"] {
+  --vf-paper-card-k: 0.82;
+}
+
+/* an agent's: the pearl under its film, all over it */
+.vf-paper-card[data-stock="holo"] {
+  --vf-paper-card-ink: var(--vf-stock-holo-ink);
+  background: var(--vf-paper-card-film);
+}
+
+/* a plain terminal's: black, the film on its edge */
+.vf-paper-card[data-stock="black"] {
+  --vf-paper-card-ink: var(--vf-stock-black-ink);
+  border: calc(0.9px * var(--vf-paper-card-k)) solid transparent;
+  background:
+    linear-gradient(var(--vf-stock-black), var(--vf-stock-black)) padding-box,
+    var(--vf-paper-card-film) border-box;
+}
+
+/* a spark's: its night in its palette's two deep hues, the first near the night's own at the top; a flat night until the
+   engine has dealt them (the gradient names a hue that is not there yet, so only the ground stands) */
+.vf-paper-card[data-stock="night"] {
+  --vf-paper-card-ink: var(--vf-stock-night-ink);
+  background-color: var(--vf-spark-night);
+  background-image: linear-gradient(
+    172deg,
+    color-mix(in oklab, var(--vf-paper-card-deep) 38%, var(--vf-spark-night)),
+    color-mix(in oklab, var(--vf-paper-card-deep) 60%, var(--vf-paper-card-deep-2))
+  );
+}
+
+button:hover > .vf-paper-card {
+  transform: rotate(-11deg) translateY(-1.5px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vf-paper-card {
+    transition: none;
+  }
+
+  button:hover > .vf-paper-card {
+    transform: rotate(-7deg);
+  }
+}

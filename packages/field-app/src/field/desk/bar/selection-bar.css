@@ -208,35 +208,6 @@
   transform: scale(0.97);
 }
 
-/* The paper card (CS-D12 E; §13): a card 13.5 × 19 in the hand's stock, turned −7°; under the pointer −11° and up 1.5. */
-.vf-paper-card {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 13.5px;
-  height: 19px;
-  border-radius: 2.4px;
-  color: var(--vf-card-stock-ink);
-  background: var(--vf-card-stock);
-  box-shadow: var(--vf-paper-card-shadow);
-  transform: rotate(-7deg);
-  transition: transform 180ms var(--vf-ease-pop);
-}
-
-.vf-bar-copy:hover .vf-paper-card {
-  transform: rotate(-11deg) translateY(-1.5px);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .vf-paper-card {
-    transition: none;
-  }
-
-  .vf-bar-copy:hover .vf-paper-card {
-    transform: rotate(-7deg);
-  }
-}
-
 .vf-bar-cell:focus-visible,
 .vf-bar-copy:focus-visible {
   outline: 2px solid var(--vf-select);
