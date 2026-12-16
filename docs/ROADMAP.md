@@ -8,7 +8,8 @@
 > Last rewritten: 2026-12-16, on `1259276bb`, after M632: the storage vaults (their block in §2, their lines in §5 and
 > §6, their row in §8) and track AT's lines for what they change and for AP-9, made from LANDED M631 and M632.
 > Nothing else was read again: the Windows desktop, One Frame and the iOS Simulator tools of 2026-12-14 have no
-> ledger entry, and GP-12 (M630) changed one line of §6 and not this header. The rewrite before it: 2026-12-06,
+> ledger entry, and GP-12 (M630) and then GP-13 and GP-14 (M633) changed one line of §6 and not this header.
+> The rewrite before it: 2026-12-06,
 > by the commit that drops ICE 0.24.0's and rosetta 0.1.13's release-age rows: §6's lines
 > on those rows, on the landing gates and on smoke:canvas, and track AT's third line in §2 and §8 (landed and
 > pushed), made from that commit, the gates' logs and VF-PM's land line. Nothing else was read again. The rewrite
@@ -2858,8 +2859,10 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
   note of 2026-12-10.
 - `smoke:first-run`'s catalog walk took a capture one scroll behind, twice in one night walk on 2026-12-10 at `778510eb2`
   (sixteen ramp lines and one word red from them; green minutes later). MENDED at M630: a still waits for a frame made
-  after the walk's own read. The mended walk has run green on a window once, on 2026-12-10 over `de6b15aeb`; it has not
-  run on a window since it was re-based over the storage vaults — LANDED M630.
+  after the walk's own read. On a window since the storage vaults (2026-12-16): that mend held in every run, and two of
+  six were red where the walk looked too soon — a catalog page stopped half way through its load, and a welcome that
+  stood before the field's first frame. MENDED at M633, then green three times of three. In those three the field was
+  up before the welcome each time, so the wait for a late one is held by its tests alone — LANDED M630, M633.
 - ICE, outside I64: under WebKit the notebook's and the calendar's layer passes set viewports outside their targets (the
   device refuses the pass and the desk degrades), and the paper and photo kinds' vertex shaders fail to compile;
   Electron hits neither, a WKWebView would — LANDED M627.

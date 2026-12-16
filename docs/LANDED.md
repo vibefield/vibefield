@@ -73533,7 +73533,9 @@ back 2. yes 3. yes"**.
   this tree moved between the two. On a window, the mended walk ran green once, on 2026-12-10 over `de6b15aeb`: 118
   stills, 58 faces by day and 58 by night, the longest wait 55 ms.
 - **Owed.** `smoke:first-run` on a window at the landed tip, and the rest of the landing gates over the storage vaults'
-  commits (none is recorded here).
+  commits (none is recorded here). *Corrected 2026-12-16:* the first is done. On a window the row was red once and green
+  once at this entry's tip `1259276bb`, and green twice at `af2aa4842` under it. This entry's wait held in the run that
+  was red (its longest 453 ms); the red was two other waits of the row's, mended at M633. The rest stay owed.
 
 ## Storage vaults — each user's History, app records and publications in one vault, releases over an object store (M631)
 
@@ -73600,3 +73602,24 @@ on the phone fix and the records: "go ahead".
 - **Ran:** FieldHomeTests 971 and FieldProductTests 449 passed on this Mac's iPhone simulator, four rows new
   (`ios9-test-1`). **Not seen** on a phone or against a live share.
 - **Left:** a share that answers `failed` still has no button on the phone (the Mac offers Share).
+
+## GP-13 and GP-14 — the first-run walk waits for a page still loading, and for a field that comes late (M633)
+
+- **What was wrong.** `smoke:first-run` judged two things before they were there, in two of six runs on a window on
+  2026-12-16. Neither was the product's fault.
+  - **The catalog walk (GP-13)** took one second without a move for a page at rest. A catalog page still mounting its
+    views can answer nothing for longer than that: in one run the wait ended at 1,422 ms with the document at
+    56,637 px of the 117,759.5 a green run reaches, and none of the Text ramp's sixteen chips could be cut.
+  - **The day walk (GP-14)** read the welcome's glass 250 ms after its logo stood whole. The welcome may stand before
+    the field's first frame, on the field's bare ground (DESIGN.md §8 "The boot splash"), and in both red runs its
+    still shows that ground; in the four green ones it shows the field.
+- **What they do now.** The walk's very first wait asks for three seconds at rest, every later one still for one. On
+  the live field the walk waits up to 10 s for the field's glass, then judges as before: a field that never comes is
+  red in the same two lines. The logo's facts say how long the field took (`fieldWaitMs`).
+- **Files.** `packages/electron-shell/src/testing/smoke-catalog.ts` and `smoke-first-run.ts`, and their tests. No
+  product code.
+- **Proof.** Both reds are rows in the tests, red before the mends. On a window: GP-13's wait alone, the catalog walk
+  green twice (one of those two runs was red in its day walk, GP-14's cause); both mends, all four walks green three
+  times of three (at `a69ebee27`). In those three the field was up before the welcome each time, so GP-14's wait has
+  met a late field in its tests alone.
+- **Owed.** The rest of the landing gates over the storage vaults' commits, as M630 says.
