@@ -1680,7 +1680,6 @@ describe("Chat, live (the feed and its acts)", () => {
       at: 0,
       origin: { view: "canvas", how: "copy" },
       title: "Q3 plan",
-      about: "Mind map",
       faces: [
         {
           id: "ref",

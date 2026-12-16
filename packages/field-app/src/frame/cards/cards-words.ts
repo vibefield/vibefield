@@ -1,8 +1,7 @@
-import {
-  type ClipboardCopyTooLarge,
-  type FrameView,
-  type ScreenshotCaptureError,
-  utf8ByteLength,
+import type {
+  ClipboardCopyTooLarge,
+  FrameView,
+  ScreenshotCaptureError,
 } from "@vibefield/contracts";
 import { sizeWords } from "../../format/bytes";
 import { relativeTime } from "../../format/relative-time";
@@ -82,24 +81,14 @@ export function reachName(card: Card): string {
   return `${points.slice(0, REACH_POINTS).join("").trimEnd()}…`;
 }
 
-/** Lines and size of some words, as a card's held bar counts them. */
-function lineFacts(text: string): readonly string[] {
-  const lines = text.trimEnd() === "" ? 0 : text.trimEnd().split(/\r?\n/u).length;
-  if (lines === 0) return [];
-  return [`${lines} ${lines === 1 ? "line" : "lines"}`, sizeWords(utf8ByteLength(text))];
-}
-
 /** A kind as a path's or file's name says it ("PDF"); null with none. PURE. */
 function extension(name: string): string | null {
   const dot = name.lastIndexOf(".");
   return dot > 0 && dot < name.length - 1 ? name.slice(dot + 1).toUpperCase() : null;
 }
 
-/** The held bar's bold half (OB-1a): what a card is, from what its first face holds. */
+/** What a picture and a file are, in the inspect's line under each ("PNG · 1440 × 900 · 412 KB", "PDF · 2.4 MB"). */
 export const ABOUT_WORDS = {
-  text: (text: string) => ["Text", ...lineFacts(text)].join(" · "),
-  terminal: (text: string) => ["Terminal", ...lineFacts(text)].join(" · "),
-  message: "Message",
   picture: (face: Pick<ImageFace, "width" | "height" | "bytes" | "path">) => {
     const kind = face.bytes?.type.replace("image/", "").toUpperCase() || extension(face.path ?? "");
     const size = face.width > 0 && face.height > 0 ? `${face.width} × ${face.height}` : null;
@@ -107,7 +96,6 @@ export const ABOUT_WORDS = {
     return [kind || "Picture", size, weight].filter((part) => part !== null).join(" · ");
   },
   file: (face: Pick<FileFace, "name" | "facts">) => face.facts ?? extension(face.name) ?? "File",
-  session: { agent: "Agent session", terminal: "Terminal", spark: "Spark" },
 } as const;
 
 /** A place's own sentence in its halves, verb and noun (§8 sets them apart on a bud): the carried card's label joins them. */

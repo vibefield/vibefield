@@ -158,7 +158,6 @@ const OUTLINE: Face = {
 const objectCard = (object: Partial<CardObject>, faces: Card["faces"] = [LIVE]): Card => ({
   ...base("object"),
   title: "Q3 plan",
-  about: "Mind map",
   object: {
     kind: "vibefield.mind-map",
     title: "Mind map",
@@ -342,7 +341,6 @@ describe("a card of words", () => {
     const link: Card = {
       ...base("link"),
       title: "VibeField",
-      about: "",
       faces: [
         { id: "link", type: "link", label: "Link", url: "https://a.example/", title: "A page" },
       ],

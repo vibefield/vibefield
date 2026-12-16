@@ -6,7 +6,6 @@ import {
   SCREENSHOT_LIMITS,
 } from "@vibefield/contracts";
 import { COVER_RESERVE_PX } from "../frame-geometry";
-import { ABOUT_WORDS } from "./cards-words";
 
 /**
  * The hand (track HN, *Cards in Hand*; DESIGN.md §8 "The hand"): every copy made
@@ -207,8 +206,6 @@ export interface Card {
   readonly waiting?: true;
   /** what the card is called in the hand's words: the head's one line */
   readonly title: string;
-  /** the held bar's bold half: "Mind map" · "TypeScript · 343 lines · 13 KB" · "PNG · 1440 × 900 · 412 KB" */
-  readonly about: string;
   /** the desk object it was made from; absent: a card of words, a file, a picture or a session */
   readonly object?: CardObject;
   /** every face, in the kind's order, never empty (OB-D2). A card's type is the first's. */
@@ -259,7 +256,6 @@ function wordsCard(
   return {
     ...base,
     title: show.title,
-    about: ABOUT_WORDS.text(text),
     faces: [
       {
         id: "text",
@@ -305,7 +301,6 @@ export function termCardOf(text: string, base: CardStub): Card {
   return {
     ...base,
     title: first,
-    about: ABOUT_WORDS.terminal(text),
     faces: [
       {
         id: "text",
@@ -327,7 +322,6 @@ export function messageCardOf(
   return {
     ...base,
     title: `${message.speaker}: ${message.words}`,
-    about: ABOUT_WORDS.message,
     faces: [
       {
         id: "text",
@@ -355,7 +349,6 @@ export function pictureCardOf(
   return {
     ...base,
     title,
-    about: ABOUT_WORDS.picture(rest),
     faces: [pictureFaceOf(rest)],
   };
 }
@@ -365,7 +358,6 @@ export function fileCardOf(file: Omit<FileFace, "id" | "type" | "label">, base: 
   return {
     ...base,
     title: file.name,
-    about: ABOUT_WORDS.file(file),
     faces: [{ id: "file", type: "file", label: "File", ...file }],
   };
 }
@@ -378,7 +370,6 @@ export function sessionCardOf(
   return {
     ...base,
     title: sessionName(session),
-    about: ABOUT_WORDS.session[session.who],
     faces: [{ id: "live", type: "session", label: "Live", ...session }],
   };
 }

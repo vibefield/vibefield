@@ -149,11 +149,11 @@ describe("the fan at rest and the reach (HN: Holding them)", () => {
     expect(label?.lastChild?.textContent).toBe(provenance(CARDS[2] as Card, NOW, "mac"));
     expect(label?.lastChild?.textContent).toBe("Godview · claude·2 · 2m ago");
     expect(Number.parseFloat(label?.style.left ?? "")).toBeCloseTo(centre, 1);
-    const above = (REST.slots[2]?.y ?? 0) - CARD_LIFT - 32;
+    const above = (REST.slots[2]?.y ?? 0) - CARD_LIFT - 44;
     expect(Number.parseFloat(label?.style.top ?? "")).toBeCloseTo(above, 1);
   });
 
-  it("lifts by the view's reach: in Chat the reached card rises its 20, and its words stand 32 above that (SP-1d; Q5)", () => {
+  it("lifts by the view's reach: in Chat the reached card rises its 20, and its words stand 44 above that, clear of its chip (SP-1d; Q5)", () => {
     const centre = (REST.slots[2]?.x ?? 0) + CARD_W / 2;
     const lifts = reachLift(REST.slots, centre);
     const el = mount(<CardsView {...props({ lifts, reached: 2, reach: CHAT_REACH })} />);
@@ -166,7 +166,7 @@ describe("the fan at rest and the reach (HN: Holding them)", () => {
       1,
     );
     const label = el.querySelector<HTMLElement>(".vf-cards-label");
-    const above = (REST.slots[2]?.y ?? 0) - CHAT_REACH.lift - 32;
+    const above = (REST.slots[2]?.y ?? 0) - CHAT_REACH.lift - 44;
     expect(Number.parseFloat(label?.style.top ?? "")).toBeCloseTo(above, 1);
   });
 

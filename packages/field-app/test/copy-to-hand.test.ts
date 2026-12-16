@@ -337,7 +337,6 @@ describe("THE DESK'S COPY — the act (copy-to-hand.ts)", () => {
       { docId: "doc-1", key: ce.docs.current()?.store.keyOf(noteE), kind: "desk.note" },
     ]);
     const [card] = store.snapshot().cards;
-    expect(card?.about).toBe("Note");
     expect(card?.faces.map((face) => [face.id, face.type])).toEqual([
       ["live", "ref"],
       ["words", "text"],
@@ -384,7 +383,6 @@ describe("THE DESK'S COPY — the act (copy-to-hand.ts)", () => {
     expect(refFor).toHaveBeenCalledTimes(1);
     const [card] = store.snapshot().cards;
     expect(card?.faces.map((face) => face.type)).toEqual(["ref"]);
-    expect(card?.about).toBe("Comment pad");
     // CF: printed on the stock its manifest names, its still the preview; this desk resolved no geometry for it (no
     // layer drew here), so its corner is square
     expect(card?.object).toEqual({

@@ -99,7 +99,6 @@ const DESK: Destination = { at: "desk" };
 const card = (...faces: readonly [Face, ...Face[]]): Card => ({
   ...BASE,
   title: "Q3 plan",
-  about: "Mind map",
   faces,
 });
 

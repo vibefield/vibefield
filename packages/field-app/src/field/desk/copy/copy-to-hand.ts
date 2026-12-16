@@ -313,8 +313,8 @@ export function copySelection(desk: MountedDesk, from: CopyFrom, seams: CopySeam
   const readNow = (object: CopiedObject): Readonly<Record<string, unknown>> | null =>
     // a board with no keys has only what the press read
     object.key === undefined ? object.props : propsNow(engine, object);
-  /** The card with every face its kind offers and what it is made of (CF, 2026-12-16); a Live first says the kind's word on
-   * the held bar. A still none of its faces shows (a note's words alone, with no Live) is let go at once. */
+  /** The card with every face its kind offers and what it is made of (CF, 2026-12-16). A still none of its faces shows (a
+   * note's words alone, with no Live) is let go at once. */
   const madeOf = (card: Card, faces: readonly Face[], still: string | null): Card => {
     const [first, ...rest] = faces;
     const object = cardObjectOf(objects);
@@ -325,7 +325,6 @@ export function copySelection(desk: MountedDesk, from: CopyFrom, seams: CopySeam
             ...card,
             object,
             faces: [first, ...rest],
-            about: first.type === "ref" ? first.kindName : card.about,
           };
     if (still !== null && !blobUrlsOf(made).includes(still)) URL.revokeObjectURL(still);
     return made;

@@ -4163,7 +4163,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     never its 86, so no card stands over the composer or under it. The card under the pointer rises
     those 20, not whole. *(The rise of 20 is SP-1d's reading of Q5's outcome, VF-PM's to overturn.)*
     Its × and its words (below) are drawn as everywhere, so while the pointer is on the hand under the
-    panel its words stand over the composer's bottom 16 (y 660–684). Raised (⇧⌘V, below) is asked for
+    panel its words stand over the composer's foot (y 648–672; CF, 2026-12-16: 44 over the card, clear of its chip, where they were 32). Raised (⇧⌘V, below) is asked for
     and takes the keyboard, so it lifts the hand over the composer as over any view's foot.
     Elsewhere the card under the pointer rises whole, says its name (600, the primary ink, cut at 28 characters; CF,
     2026-12-16: the card prints none) and where it came from above itself — "Godview · claude·2 · 2m ago", "Canvas · snapshot · just now", a copy made in

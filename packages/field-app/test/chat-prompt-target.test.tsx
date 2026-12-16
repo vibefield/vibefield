@@ -250,7 +250,6 @@ describe('the composer as a place for cards (DESIGN.md §8 "Chat\'s composer", a
       at: 0,
       origin: { view: "canvas", how: "copy" },
       title: "Q3 plan",
-      about: "Mind map",
       faces: [
         {
           id: "ref",

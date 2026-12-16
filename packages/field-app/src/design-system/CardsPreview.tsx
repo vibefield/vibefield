@@ -154,7 +154,6 @@ const NOTE: Card = {
   at: minutesAgo(2),
   origin: { view: "canvas", how: "copy" },
   title: NOTE_WORDS,
-  about: "Note",
   object: {
     kind: "desk.note",
     title: "Note",
@@ -186,7 +185,6 @@ const BROWSER: Card = {
   at: minutesAgo(3),
   origin: { view: "canvas", how: "copy" },
   title: "Release notes",
-  about: "Browser",
   object: {
     kind: "vibefield.browser-pane",
     title: "Browser",
@@ -214,7 +212,6 @@ const PHONE: Card = {
   at: minutesAgo(6),
   origin: { view: "canvas", how: "copy" },
   title: "iPhone 17 Pro",
-  about: "iOS Simulator",
   object: {
     kind: "vibefield.simulator",
     title: "iOS Simulator",

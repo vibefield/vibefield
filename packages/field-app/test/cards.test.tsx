@@ -883,7 +883,7 @@ describe('the reach while Chat shows (SP-1d; Q5, DESIGN.md §8 "The hand", Holdi
     expect(drawnTop(el, "b")).toBeCloseTo(restSlot(3, 1).y, 1);
   });
 
-  it("lifts the near card 20 at most from under the panel: its tip to the panel's foot, never over the composer, its words 32 over that", () => {
+  it("lifts the near card 20 at most from under the panel: its tip to the panel's foot, never over the composer, its words 44 over that", () => {
     inChat();
     const store = handOf("a", "b", "c");
     const el = mount(<Owned store={store} host={fakeHost()} />);
@@ -899,7 +899,7 @@ describe('the reach while Chat shows (SP-1d; Q5, DESIGN.md §8 "The hand", Holdi
     }
     const label = el.querySelector<HTMLElement>(".vf-cards-label");
     expect(label?.textContent).toContain("History");
-    expect(Number.parseFloat(label?.style.top ?? "NaN")).toBeCloseTo(slot.y - 20 - 32, 1);
+    expect(Number.parseFloat(label?.style.top ?? "NaN")).toBeCloseTo(slot.y - 20 - 44, 1);
   });
 
   it("grabs a press where the card is drawn, risen its 20", () => {

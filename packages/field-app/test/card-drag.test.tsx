@@ -1336,7 +1336,6 @@ const MAP: Card = {
   at: 0,
   origin: { view: "canvas", how: "copy" },
   title: "Q3 plan",
-  about: "Mind map",
   faces: [LIVE, OUTLINE, PNG_FACE],
 };
 

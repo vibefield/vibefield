@@ -48,8 +48,9 @@ import "./cards.css";
 
 /** How far a card rises when a paste was already it (HN-D10). */
 export const NUDGE_RISE = 12;
-/** A label stands this far above the top of the card it speaks for: its 24 and a gap of 8. */
-const LABEL_ABOVE = 32;
+/** A label stands this far above the top of the card it speaks for: its 24, clear of the card's chip, which stands 15 over
+ * its corner, by 5 (CF, 2026-12-16: with the card's name in it a label is often wider than the card). */
+const LABEL_ABOVE = 44;
 /** A leaving card goes this far past the window's foot. */
 export const LEAVE_PAST = 24;
 /** A reduced-motion deal is a fade at its place: its length and a frame or two. */
