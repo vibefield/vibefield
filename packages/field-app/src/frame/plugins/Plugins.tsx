@@ -946,8 +946,10 @@ export function Plugins({
       setPick(thingsOf(pack)[0] ?? null);
       if (press === "install") install(id);
       else startUpdate(id);
+      // the pill goes as its step or its page stands, so the field takes the keyboard and ↵ is the act there
+      toField();
     },
-    [packOf, install, startUpdate],
+    [packOf, install, startUpdate, toField],
   );
   // the picked thing stays in sight as the keys walk it
   useEffect(() => {

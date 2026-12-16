@@ -553,6 +553,8 @@ describe("a pack from the plugin list (O2-C; MK-O3D)", () => {
     expect(sent).toContain("prepare vibefield.desk-things");
     expect($(".vf-pack-page")).not.toBeNull();
     expect($(".vf-plugins-card")).not.toBeNull();
+    // the pill went with the mats, and the field took the keyboard from it, so ↵ is the card's Install
+    expect(document.activeElement).toBe(input());
     await key("Enter");
     expect(sent.some((one) => one.startsWith("commit"))).toBe(true);
     expect(takeCarry()).toEqual({ page: "vibefield.desk-things" });
