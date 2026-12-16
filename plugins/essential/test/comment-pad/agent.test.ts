@@ -7,12 +7,11 @@ import {
   runKindConformance,
 } from "@vibefield/plugin-sdk/testing";
 import { describe, expect, it } from "vitest";
-import states from "../playground/states";
-import { commentPadManifest } from "../src/manifest";
-import { commentPad, commentPadAgent } from "../src/object";
+import states from "../../playground/states";
+import { commentPadAgent } from "../../src/comment-pad/agent";
+import { commentPad } from "../../src/comment-pad/object";
+import { commentPadRow as row } from "../../src/comment-pad/row";
 
-const row = commentPadManifest.contributes?.objects?.[0];
-if (row === undefined) throw new Error("no object row");
 const pads = (states as Record<string, Record<string, Record<string, unknown>>>)[row.type];
 
 describe("the comment pad's agent half", () => {

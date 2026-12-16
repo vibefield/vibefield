@@ -16,22 +16,24 @@ import {
 } from "@vibefield/plugin-sdk/desk";
 import { type KindReport, productPalette, runKindConformance } from "@vibefield/plugin-sdk/testing";
 import { describe, expect, it } from "vitest";
-import states from "../playground/states";
+import states from "../../playground/states";
 import {
   accentOf,
   COMMENT_PAD_PALETTE,
   commentPad,
   commentPadKind,
-  commentPadManifest,
+  essentialManifest,
   type PadGeometry,
   type PadInstance,
   type PadLook,
   type PadWriting,
   padLook,
+  commentPadRow as row,
   writingBox,
-} from "../src";
+} from "../../src";
 
-const row = commentPadManifest.contributes?.objects?.[0];
+/** The pad's row's place in the pack's manifest, where the harness's verdicts point. */
+const at = `/contributes/objects/${essentialManifest.contributes?.objects?.indexOf(row)}`;
 const refusals = (r: KindReport) =>
   r.verdicts.filter((v) => v.status === "refused").map((v) => v.code);
 const fixtures = (states as Record<string, Record<string, Record<string, unknown>>>)[
@@ -40,11 +42,10 @@ const fixtures = (states as Record<string, Record<string, Record<string, unknown
 
 describe("the comment pad's kind, judged by the kind-conformance harness WITH the product's palette (§5a)", () => {
   it("passes: its declaration, its program, every playground state in every mode and zoom, its dispose", async () => {
-    if (row === undefined) throw new Error("the manifest declares no object");
     const r = await runKindConformance({
       binding: commentPad,
       row,
-      at: "/contributes/objects/0",
+      at,
       states: fixtures,
       palette: productPalette,
     });
@@ -63,7 +64,6 @@ describe("the comment pad's kind, judged by the kind-conformance harness WITH th
   });
 
   it("is REFUSED under the harness's two-role default — its ink is read from the host's palette, never a fallback of its own", async () => {
-    if (row === undefined) throw new Error("the manifest declares no object");
     const r = await runKindConformance({ binding: commentPad, row, states: fixtures });
     // every fixture, at its first state: the record cannot write in a pen the host never named
     expect(refusals(r)).toEqual(Array(4).fill("state-spawn-failed"));

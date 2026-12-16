@@ -27,7 +27,7 @@ export const commentPadRow: ObjectContribution = {
   schemaVersion: 1,
   size: { w: PAD_SIZE.w, h: PAD_SIZE.h },
   interaction: { selectable: true, movable: true, resizable: false, snap: "both" },
-  // the SDK's DESK_OBJECT and CONTAINABLE (test/manifest.test.ts holds them equal): it lies on the desk and
+  // the SDK's DESK_OBJECT and CONTAINABLE (test/comment-pad/row.test.ts holds them equal): it lies on the desk and
   // goes into a mini mat by what it provides, never by a list that names it (K8a)
   provides: [COMMENT_PAD_TYPE, "desk.object", "desk.containable"],
   props: {
@@ -94,10 +94,7 @@ export const commentPadRow: ObjectContribution = {
         prop: "accent",
         slot: "--accent",
         values: Object.fromEntries(
-          Object.entries(COMMENT_PAD_PALETTE.accents).map(([name, token]) => [
-            name,
-            token.css,
-          ]),
+          Object.entries(COMMENT_PAD_PALETTE.accents).map(([name, token]) => [name, token.css]),
         ),
         fallback: COMMENT_PAD_PALETTE.accents.indigo.css,
       },

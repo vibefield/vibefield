@@ -58,7 +58,7 @@ export interface CommentPadPalette extends Palette {
 const t = (token: string, css: string): TokenRef => ({ token: `comment-pad: ${token}`, css });
 const accent = (hex: string): TokenRef => t(`DESIGN.md §2.6 organizational accent ${hex}`, hex);
 
-/** The plugin's own dress. */
+/** The pad's own dress. */
 export const COMMENT_PAD_PALETTE: PadTokens = {
   paper: t("writing paper — the desk's notebook ivory (ICE NOTEBOOK_LOOK.paper)", "#f3ebdc"),
   sheet: t("the block's edge — the ivory a shade down", "#ddd2bf"),

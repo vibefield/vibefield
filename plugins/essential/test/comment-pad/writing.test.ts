@@ -32,7 +32,7 @@ import {
   WRITTEN,
 } from "@vibefield/plugin-sdk/desk";
 import { describe, expect, it } from "vitest";
-import { createPadWriting, type InkBitmap, PAD_HAND, type PadRuns, writingBox } from "../src";
+import { createPadWriting, type InkBitmap, PAD_HAND, type PadRuns, writingBox } from "../../src";
 import { fixtureFace } from "./face";
 
 const SIZE = { w: 220, h: 280 } as const;

@@ -1,11 +1,5 @@
 import type { PackPicture } from "@vibefield/contracts";
-import {
-  COMMENT_PAD_TYPE,
-  IMAGE_TYPE,
-  MINI_MAT_TYPE,
-  NOTE_TYPE,
-  WHITEBOARD_TYPE,
-} from "./ids";
+import { COMMENT_PAD_TYPE, IMAGE_TYPE, MINI_MAT_TYPE, NOTE_TYPE, WHITEBOARD_TYPE } from "./ids";
 
 /** The pack's mat (DESIGN.md §8 "In packs"): its five objects on one line, each at its true size at 0.345 of it, standing on
  * one foot with room under it for their names. `playground/picture.ts` draws it from these very places. */

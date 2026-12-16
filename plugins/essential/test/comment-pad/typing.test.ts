@@ -37,7 +37,7 @@ import {
   padGeometry,
   padSink,
   writingBox,
-} from "../src";
+} from "../../src";
 
 const INK = { name: "vibefield.comment-pad:ink" };
 const PROPS = { name: "vibefield.comment-pad:props" };

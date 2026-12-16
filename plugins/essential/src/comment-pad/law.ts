@@ -39,7 +39,7 @@ export const PAD = {
   band: { min: 0.5, max: 4 },
 } as const;
 
-/** The pad's numbers (`PAD`) — the plugin's unless a test says. */
+/** The pad's numbers (`PAD`) — its own unless a test says. */
 export type PadLaw = typeof PAD;
 
 /** The hand the pad is written in: the desk's (kit `HAND`), smaller and with room between the lines for the rules. */

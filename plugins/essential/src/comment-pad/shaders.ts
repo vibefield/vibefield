@@ -7,7 +7,7 @@
 // wash). The kit's text comes from the host's `ShaderText` (the desk's generated module in a browser).
 //
 // The reference below types the `.wgsl` imports wherever this module is compiled — in this package and in any
-// program that reaches it (the host's suite imports the plugin to witness its compile).
+// program that reaches it (the host's suite imports the pack to witness its compile).
 /// <reference path="./wgsl.d.ts" />
 
 import { type ComposeOptions, kitWgsl, type ShaderText } from "@vibefield/plugin-sdk/desk";

@@ -1,5 +1,6 @@
-// The comment pad's IDS — durable: its type lives in boards. Pure (no import), so the manifest's emit
-// (plain Node, before any bundle exists) and the kind read the same strings.
+// The comment pad's NAMES and FIXED NUMBERS: its type (durable: boards store it), its kind and its text part, its size,
+// its accents and its pens. Pure (no import), so the pack's manifest emit (plain Node, before any bundle exists) and
+// the kind read the same strings.
 
 /** The pad's durable type id: the id of the plugin it was, before it joined the Essential pack. Boards store it, so it stays. */
 export const COMMENT_PAD_TYPE = "vibefield.comment-pad";
@@ -29,5 +30,5 @@ export const PAD_ACCENTS = [
 ] as const;
 export type PadAccent = (typeof PAD_ACCENTS)[number];
 
-/** The pens the hand writes with — the kit's `PENS`, by name (the inks are the host's; test/manifest.test.ts holds them equal). */
+/** The pens the hand writes with — the kit's `PENS`, by name (the inks are the host's; test/comment-pad/row.test.ts holds them equal). */
 export const PAD_PENS = ["felt", "ball", "fountain", "red"] as const;

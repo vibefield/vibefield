@@ -1,11 +1,12 @@
 // @vitest-environment node
-// THE IMPORT WALL (DK-8; ICE design-016 K-L1/K-L4 — VibeField's own kind, walled as the clock is, beside R10): every module
-// the pad SHIPS (src/) reaches ICE through the SDK's `/desk` door alone — never `@vibecook/ice` or any of
-// its entries, never a workspace-internal `@ice/*` name, and above all never `/desk/objects` (a kind never
-// imports a built-in; it names another only by its registry name). What it may name: the SDK's root and
-// `/desk`, the contracts' types (the manifest), and its own modules — its `.wgsl` files among them. Its
-// authoring-time trees (scripts/, test/) may add the build kit, the SDK's testing door, the runner and
-// Node's builtins. The example clock holds itself to the same wall (`examples/plugins/desk-clock/test/imports.test.ts`).
+// THE IMPORT WALL (DK-8; ICE design-016 K-L1/K-L4 — VibeField's own pack, walled as the clock is, beside R10): every
+// module the pack SHIPS (src/, each object's folder in it) reaches ICE through the SDK's `/desk` door alone — never
+// `@vibecook/ice` or any of its entries, never a workspace-internal `@ice/*` name, and above all never `/desk/objects`
+// (a kind never imports a built-in; it names another only by its registry name, and the engine's four objects are bound
+// by their types, `engineObject`). What it may name: the SDK's root and `/desk`, the contracts (the manifest), and its
+// own modules — the comment pad's `.wgsl` files among them. Its authoring-time trees (scripts/, test/) may add the build
+// kit, the SDK's testing door, the runner and Node's builtins. The example clock holds itself to the same wall
+// (`examples/plugins/desk-clock/test/imports.test.ts`), and the repo's walls hold every plugin to it too (R10).
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -70,7 +71,7 @@ const authoring = [
   join(PKG, "vitest.config.ts"),
 ];
 
-describe("the comment pad reaches ICE through the SDK's /desk door alone (K-L1)", () => {
+describe("the Essential pack reaches ICE through the SDK's /desk door alone (K-L1)", () => {
   it("finds the package's modules, and they really consume ICE — through the door, and its WGSL as files", () => {
     expect(shipped.length).toBeGreaterThan(8);
     const named = shipped.flatMap((f) => specifiersOf(readFileSync(f, "utf8")));
@@ -127,6 +128,17 @@ describe("the comment pad reaches ICE through the SDK's /desk door alone (K-L1)"
       "./pad.wgsl",
     ])
       expect(violation(f, spec, false), spec).toBeNull();
+  });
+
+  it("holds at an object's folder's depth: its own pack's modules, never a climb out of it", () => {
+    const f = join(PKG, "src/note/agent.ts");
+    for (const spec of ["../ids", "./law", "../comment-pad/ids"])
+      expect(violation(f, spec, false), spec).toBeNull();
+    for (const spec of [
+      "../../../../packages/plugin-sdk/src/desk",
+      "../../../browser-pane/src/index",
+    ])
+      expect(violation(f, spec, false), spec).toMatch(/climbs out of the package/);
   });
 
   it("reads type-only, re-export, side-effect and dynamic specifiers alike", () => {
