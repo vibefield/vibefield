@@ -1,10 +1,9 @@
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { PLUGIN_LIMITS } from "@vibefield/contracts";
-import { createNoopLogger, durableRename, type Logger } from "@vibefield/logging";
+import { createNoopLogger, type Logger } from "@vibefield/logging";
 import { RpcCallError } from "./native-link";
-import { syncDirectory } from "./plugin-artifact-store";
-import type { PluginDataHome } from "./store-homes";
+import { commitFile, type PluginDataHome, syncFolder } from "./store-homes";
 import { exists } from "./vault/migration-io";
 
 // Plugin KV storage (spec §16.3, P5): small JSON control data, self-scoped,
@@ -26,8 +25,11 @@ import { exists } from "./vault/migration-io";
 //   use", and the next `set` replaced the person's data with one key.
 // - A `set` that answers is on the disk: written beside, synced, renamed, the
 //   folder synced. What is served is never ahead of it.
-// - One act at a time per plugin: two writes that overlapped each started from
-//   the same entries, and the first one's key was lost.
+// - One act at a time per plugin, in the order they were asked: two writes that
+//   overlapped each started from the same entries, and the first one's key was
+//   lost. The saves that wait together, with nothing else asked between them,
+//   are one write, so a plugin that saves at each step of a drag does not make
+//   its next read wait for every step.
 
 /** A plugin's file, and what a write a kill cut short left beside it: never read, removed at the plugin's next use. */
 export const KV_FILE = "kv.json";
@@ -63,11 +65,22 @@ const REFUSED = {
 /** A file that is there and is not one this version wrote: asking again finds the same. */
 const DAMAGED = "damaged";
 
+type Entries = KvFile["entries"];
+/** What one save makes of a plugin's entries. It throws the save's own refusal, and then changes nothing. */
+type Edit = (entries: Entries) => Entries;
+/** Saves waiting for one turn, and what that turn answers each of them: nothing, or its refusal. */
+interface Waiting {
+  readonly edits: Edit[];
+  readonly written: Promise<unknown[]>;
+}
+
 export class PluginKvStore {
   /** Each plugin's file as it was last read or written. */
   private readonly cache = new Map<string, KvFile>();
   /** Each plugin's last act, once it has ended either way. */
   private readonly turns = new Map<string, Promise<unknown>>();
+  /** Each plugin's saves that wait for a turn another save may still join. */
+  private readonly waiting = new Map<string, Waiting>();
 
   constructor(
     private readonly home: PluginDataHome,
@@ -81,6 +94,7 @@ export class PluginKvStore {
     act: keyof typeof REFUSED,
     body: () => Promise<T>,
   ): Promise<T> {
+    this.waiting.delete(pluginId); // a save asked after this act takes its turn after it
     const turn = (this.turns.get(pluginId) ?? Promise.resolve()).then(async () => {
       try {
         return await body();
@@ -128,24 +142,44 @@ export class PluginKvStore {
     return file;
   }
 
-  private async save(pluginId: string, file: KvFile, body: string): Promise<void> {
+  /** One save, joined to those that wait already. */
+  private async save(pluginId: string, edit: Edit): Promise<void> {
+    let group = this.waiting.get(pluginId);
+    if (group === undefined) {
+      const edits: Edit[] = [];
+      const written = this.inTurn(pluginId, "save", () => this.write(pluginId, edits));
+      group = { edits, written };
+      this.waiting.set(pluginId, group);
+    }
+    const place = group.edits.push(edit) - 1;
+    const refused = (await group.written)[place];
+    if (refused !== undefined) throw refused;
+  }
+
+  private async write(pluginId: string, edits: readonly Edit[]): Promise<unknown[]> {
+    // its turn has come: a save asked from here on waits for the next
+    if (this.waiting.get(pluginId)?.edits === edits) this.waiting.delete(pluginId);
+    const { entries: before } = await this.load(pluginId);
+    let entries = before;
+    const refused = edits.map((edit) => {
+      try {
+        entries = edit(entries);
+        return undefined;
+      } catch (error) {
+        return error;
+      }
+    });
+    if (entries === before) return refused;
     const dir = this.home.of(pluginId);
     const temp = join(dir, KV_TEMP);
     this.home.mkdir(dir); // asks first whether the home still stands
     // a write that fails part way is read back from the disk, whichever side of the rename it stopped on
     this.cache.delete(pluginId);
-    try {
-      await rm(temp, { force: true });
-      await writeFile(temp, `${body}\n`, { flag: "wx", mode: 0o600, flush: true });
-      this.home.check();
-      await durableRename(temp, join(dir, KV_FILE));
-      await syncDirectory(dir);
-      this.home.check();
-    } catch (error) {
-      await rm(temp, { force: true }).catch(() => undefined);
-      throw error;
-    }
+    await rm(temp, { force: true });
+    const file: KvFile = { version: 1, entries };
+    await commitFile(this.home, join(dir, KV_FILE), `${JSON.stringify(file)}\n`, temp);
     this.cache.set(pluginId, file);
+    return refused;
   }
 
   async get(pluginId: string, key: string): Promise<unknown> {
@@ -171,32 +205,25 @@ export class PluginKvStore {
         currentBytes: valueBytes,
         limitBytes: PLUGIN_LIMITS.KV_VALUE_MAX_BYTES,
       });
-    await this.inTurn(pluginId, "save", async () => {
-      const file = await this.load(pluginId);
-      const next: KvFile = {
-        version: 1,
-        entries: { ...file.entries, [key]: JSON.parse(serialized) as unknown },
-      };
-      const body = JSON.stringify(next);
-      const totalBytes = Buffer.byteLength(body, "utf8");
+    await this.save(pluginId, (entries) => {
+      const next = { ...entries, [key]: JSON.parse(serialized) as unknown };
+      const totalBytes = Buffer.byteLength(JSON.stringify({ version: 1, entries: next }), "utf8");
       if (totalBytes > PLUGIN_LIMITS.KV_TOTAL_MAX_BYTES)
         throw new RpcCallError("PRECONDITION_FAILED", `kv store exceeds its total quota`, false, {
           pluginKind: "PLUGIN_QUOTA_EXCEEDED",
           currentBytes: totalBytes,
           limitBytes: PLUGIN_LIMITS.KV_TOTAL_MAX_BYTES,
         });
-      await this.save(pluginId, next, body);
+      return next;
     });
   }
 
   async delete(pluginId: string, key: string): Promise<void> {
-    await this.inTurn(pluginId, "save", async () => {
-      const file = await this.load(pluginId);
-      if (!Object.hasOwn(file.entries, key)) return;
-      const entries = { ...file.entries };
-      delete entries[key];
-      const next: KvFile = { version: 1, entries };
-      await this.save(pluginId, next, JSON.stringify(next));
+    await this.save(pluginId, (entries) => {
+      if (!Object.hasOwn(entries, key)) return entries;
+      const next = { ...entries };
+      delete next[key];
+      return next;
     });
   }
 
@@ -216,7 +243,7 @@ export class PluginKvStore {
       this.cache.delete(pluginId);
       if (await exists(dir)) {
         await rm(dir, { recursive: true });
-        await syncDirectory(dirname(dir));
+        await syncFolder(dirname(dir));
       }
       this.home.check();
     });

@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { open, readdir, readFile, rm } from "node:fs/promises";
+import { readdir, readFile, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import {
   DOC_HOST,
@@ -15,7 +15,7 @@ import {
   LANE_MAX_FRAME_BYTES,
   type LanePutMeta,
 } from "@vibefield/contracts";
-import { createNoopLogger, durableRename, type Logger } from "@vibefield/logging";
+import { createNoopLogger, type Logger } from "@vibefield/logging";
 import type { LoroDoc, VersionVector } from "loro-crdt";
 import {
   arrivingFor,
@@ -53,7 +53,7 @@ import {
   watermark,
 } from "./loro-host";
 import { RpcCallError } from "./native-link";
-import type { BoardsHome } from "./store-homes";
+import { type BoardsHome, commitFile } from "./store-homes";
 
 // DocumentService (design-02 §3.5, B3 shape A): fieldd owns the board's at-rest
 // bytes and NOTHING about their meaning. A doc is an OPAQUE ICE1 checkpoint plus
@@ -2749,49 +2749,15 @@ export class DocumentService {
     }
   }
 
-  /** One file, whole or not at all: written beside under a name nothing reads, flushed, renamed, and its folder flushed.
-   * The home is asked before the first byte and again before the rename, so an unplugged vault's path never gains a
-   * file; and once more after, so a commit the caller is told of is on the drive that was opened. */
+  /** One file of the boards' home (store-homes.ts `commitFile`), written beside under a name nothing reads. */
   private async putFile(dir: string, name: string, data: Uint8Array | string): Promise<void> {
     const tmp = join(dir, arrivingName(name, randomBytes(6).toString("hex")));
-    this.home.check();
     this.arriving.add(tmp);
     try {
-      const fd = await open(tmp, "wx", 0o600);
-      try {
-        await fd.writeFile(data);
-        await fd.sync();
-      } finally {
-        await fd.close();
-      }
-      this.home.check();
-      // `durableRename`, never a bare `rename`: the win32 retry it carries is not
-      // a nicety here. This is where the miss was FOUND — a real commit failure
-      // under full-suite load, `document storage append failed: EPERM ... rename
-      // current.json.tmp-… -> current.json`, which on a user's machine is a LOST
-      // DOCUMENT SAVE rather than a flaky test. Atomicity is untouched: each
-      // attempt is the same all-or-nothing rename (@vibefield/logging owns the
-      // budget and the reasoning).
-      await durableRename(tmp, join(dir, name));
-    } catch (error) {
-      await rm(tmp, { force: true }).catch(() => {});
-      throw error;
+      await commitFile(this.home, join(dir, name), data, tmp);
     } finally {
       this.arriving.delete(tmp);
     }
-    // Directory fsync persists the rename. Windows cannot open a directory handle
-    // for fsync (EPERM); the atomic rename still holds, so skip it there — the
-    // same durability posture the audit store takes (audit/src/index.ts
-    // syncDirectory), with packaged-Windows durability proven by its own gate.
-    if (process.platform !== "win32") {
-      const folder = await open(dir, "r");
-      try {
-        await folder.sync();
-      } finally {
-        await folder.close();
-      }
-    }
-    this.home.check();
   }
 
   /** The disk's refusal, as every caller hears it. Logged when it begins, not at every retry. */

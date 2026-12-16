@@ -118,6 +118,55 @@ describe.each([
     expect(await new PluginKvStore(home).list(ID)).toHaveLength(8);
   });
 
+  it("writes once for the saves that wait together, each answered for itself, and nothing is read out of its turn", async () => {
+    const { home } = await place();
+    let folders = 0;
+    const store = new PluginKvStore({
+      ...home,
+      // asked once for each write
+      mkdir: (path) => {
+        folders += 1;
+        home.mkdir(path);
+      },
+    });
+    // a drag: a save at each step, then one read
+    const steps = Array.from({ length: 30 }, (_, x) => store.set(ID, "at", { x }));
+    expect(await store.get(ID, "at")).toEqual({ x: 29 });
+    expect(folders).toBe(1);
+    await Promise.all(steps);
+    // a read asked between two saves has the first and not the second
+    const [, between, , after] = await Promise.all([
+      store.set(ID, "at", "before"),
+      store.get(ID, "at"),
+      store.set(ID, "at", "after"),
+      store.get(ID, "at"),
+    ]);
+    expect([between, after]).toEqual(["before", "after"]);
+    // one past the quota is refused alone
+    const fill = "x".repeat(PLUGIN_LIMITS.KV_VALUE_MAX_BYTES - 2);
+    const some = Math.floor(PLUGIN_LIMITS.KV_TOTAL_MAX_BYTES / PLUGIN_LIMITS.KV_VALUE_MAX_BYTES);
+    const answers = await Promise.all([
+      ...Array.from({ length: some }, (_, n) => answer(store.set(ID, `fill-${n}`, fill))),
+      answer(store.set(ID, "small", 1)),
+      answer(store.delete(ID, "fill-0")),
+    ]);
+    expect(answers.filter((said) => said !== undefined)).toEqual([
+      expect.objectContaining({ kind: "PRECONDITION_FAILED" }),
+    ]);
+    const kept = new PluginKvStore(home);
+    expect(await kept.get(ID, "small")).toBe(1);
+    expect(await kept.get(ID, "at")).toBe("after");
+    expect(await kept.list(ID, "fill-")).toHaveLength(some - 2);
+    // and one disk's refusal is every save's that waited for it
+    mkdirSync(join(home.of(ID), "kv.json.tmp"));
+    const refused = await Promise.all([
+      answer(store.set(ID, "a", 1)),
+      answer(store.set(ID, "b", 2)),
+    ]);
+    expect(refused).toEqual([refused[0], refused[0]]);
+    expect(refused[0]).toMatchObject({ kind: "UNAVAILABLE" });
+  });
+
   it.each([
     ["cut short", '{"version":1,"entr'],
     ["a newer version's", '{"version":2,"entries":{"a":1}}'],

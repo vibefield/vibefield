@@ -1,6 +1,8 @@
 import { mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { open, rm } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { LAYOUT, STORES } from "@vibefield/contracts";
+import { durableRename } from "@vibefield/logging";
 import { ensureRecordDirectory } from "./signed-record";
 
 // WHERE THE PERSON'S OWN STORES LIVE. Boards with their pictures, the sparks' records and conversations, the flows' runs
@@ -27,6 +29,49 @@ export interface StoreHome {
   /** Throws `code: "VAULT_SPACE"` when the drive cannot take `bytes` and keep its safety margin. For a large write; a
    * person's small edit is never refused for a margin, and the drive itself says when it is full. */
   room(bytes: number): void;
+}
+
+/** One file, whole or not at all, and on the disk when this answers (signed-record.ts `commitRecordFile`, for a store
+ * that awaits): written beside as `temp`, a name in the same folder that its store sweeps and never reads, flushed,
+ * renamed over `path`, and the folder flushed. The home is asked before the first byte and again before the rename, so
+ * an unplugged vault's path never gains a file; and once more after, so a commit the caller is told of is on the drive
+ * that was opened. `durableRename`, never a bare `rename`: without the win32 retry it carries, a scanner that holds the
+ * file for a moment is a lost save (@vibefield/logging has the budget and the reasoning). */
+export async function commitFile(
+  home: Pick<StoreHome, "check">,
+  path: string,
+  data: Uint8Array | string,
+  temp: string,
+): Promise<void> {
+  home.check();
+  try {
+    const file = await open(temp, "wx", 0o600);
+    try {
+      await file.writeFile(data);
+      await file.sync();
+    } finally {
+      await file.close();
+    }
+    home.check();
+    await durableRename(temp, path);
+  } catch (error) {
+    await rm(temp, { force: true }).catch(() => undefined);
+    throw error;
+  }
+  await syncFolder(dirname(path));
+  home.check();
+}
+
+/** A rename is on the disk once the folder it landed in is. Windows cannot open a folder to flush it, and there the
+ * atomic rename stands alone. */
+export async function syncFolder(path: string): Promise<void> {
+  if (process.platform === "win32") return;
+  const folder = await open(path, "r");
+  try {
+    await folder.sync();
+  } finally {
+    await folder.close();
+  }
 }
 
 export interface BoardsHome extends StoreHome {
