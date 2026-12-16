@@ -1,6 +1,7 @@
 import {
   type DeviceInfo,
   DeviceListResult,
+  PluginPicturesResult,
   PluginsCatalog,
   PluginsInstallPrepareResult,
   SettingsGetResult,
@@ -83,6 +84,9 @@ export interface PluginsPort {
    * fieldd gave it, for the row's door to parse. A port without it reaches no plugin's method, so such a row is not
    * drawn. */
   serve?(method: string, request: SettingsRowRequest): Promise<unknown>;
+  /** PK-8 (MK-S2, 2026-12-16): the packs' pictures (`plugins.pictures`), each file a URL of main's plugin scheme, read
+   * by `usePackPictures` (pack-pictures.ts). A port without it shows no pack's picture. */
+  pictures?(): Promise<PluginPicturesResult>;
 }
 
 /** What the port asks of a fieldd client: one request door. */
@@ -142,6 +146,10 @@ export function pluginsPortOver(client: PluginsDoorClient): PluginsPort {
     },
     serve(method, request) {
       return client.request(method, SettingsRowRequest.parse(request));
+    },
+    // PK-8: the packs' pictures, parsed as every answer the popup shows
+    async pictures() {
+      return PluginPicturesResult.parse(await client.request("plugins.pictures", {}));
     },
   };
 }
