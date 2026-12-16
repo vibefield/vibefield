@@ -1,25 +1,29 @@
 import type { TrayCategory } from "@vibecook/ice";
 import { type TrayHang, type TrayItem, trayOrder } from "@vibecook/ice/kernel";
 import type { PluginRegistrySnapshot } from "@vibefield/contracts";
+import { groupNames } from "./pegboard-model";
 
 // THE PEGBOARD'S SEARCH, ITS MATCH (track BD, BD-3, 2026-12-05; BD-D7 (a); DESIGN.md §8 "The pegboard", "A search") —
 // pure: the words of each object the board hangs, and the objects a query finds, best first. Every word typed must
-// match, folded (lower case, accents off). A word scores 6 when the object's name starts with it, 5 when a word of the
-// name does, 4 a word of its category's name, 3 a word of its plugin's name; from three letters on, 2 inside a word of
-// the name and 1 inside the descriptions its manifest gives. Ties keep the lay's (category, order, type) order — ICE's
-// own `trayOrder`, so a match and the board never disagree on it. ICE's own objects have no plugin and no description:
-// they are found by their names and categories alone.
+// match, folded (lower case, accents off). Ties keep the lay's (category, order, type) order — ICE's own `trayOrder`,
+// so a match and the board never disagree on it.
+// MK-S1 (2026-12-16): an object's group is its pack, and its pack is its plugin, so the category's 4 and the plugin's 3
+// are one row now. THE TABLE: a word scores
+//   6  the object's name starts with it
+//   5  a word of the name starts with it
+//   4  a word of its pack's name starts with it ("Essential pack"; a stand-in's group, ICE's label)
+//   2  from three letters on, it stands inside a word of the name
+//   1  from three letters on, it stands inside a word of the descriptions the manifest gives of it.
+// ICE's own objects are the Essential pack's, whose rows describe them, so they are found by those words too.
 
-/** A word's points, by where it matched (§8 "A search"). */
+/** A word's points, by where it matched (§8 "A search", as MK-S1 amends it). */
 export const MATCH = {
   /** the name starts with it */
   start: 6,
   /** a word of the name starts with it */
   nameWord: 5,
-  /** a word of the category's name starts with it */
-  category: 4,
-  /** a word of the plugin's name starts with it */
-  plugin: 3,
+  /** a word of its pack's name starts with it */
+  pack: 4,
   /** from `inside` letters on, it stands inside a word of the name */
   inName: 2,
   /** from `inside` letters on, it stands inside a word of the descriptions */
@@ -47,11 +51,9 @@ export function wordsOf(text: string): string[] {
 export interface BoardItem extends TrayItem {
   /** Its name on the board (`tray.label`). */
   readonly label: string;
-  /** Its category's name as the board says it (its filter's word); none under All alone. */
-  readonly categoryLabel: string;
-  /** Its plugin's name; "" for ICE's own objects. */
-  readonly plugin: string;
-  /** The descriptions its manifest gives; none for ICE's own objects. */
+  /** Its pack's name, whole ("Essential pack"); "" under All alone, or for a pack no record names yet. */
+  readonly pack: string;
+  /** The descriptions its manifest gives of it; none for an object no record describes. */
   readonly about: readonly string[];
 }
 
@@ -66,14 +68,12 @@ function scoreWord(
   word: string,
   name: readonly string[],
   whole: string,
-  category: readonly string[],
-  plugin: readonly string[],
+  pack: readonly string[],
   about: readonly string[],
 ): number {
   if (whole.startsWith(word)) return MATCH.start;
   if (name.some((w) => w.startsWith(word))) return MATCH.nameWord;
-  if (category.some((w) => w.startsWith(word))) return MATCH.category;
-  if (plugin.some((w) => w.startsWith(word))) return MATCH.plugin;
+  if (pack.some((w) => w.startsWith(word))) return MATCH.pack;
   if (word.length < MATCH.inside) return 0;
   if (name.some((w) => w.includes(word))) return MATCH.inName;
   if (about.some((w) => w.includes(word))) return MATCH.inAbout;
@@ -91,12 +91,11 @@ export function searchBoard(query: string, items: readonly BoardItem[]): BoardMa
   for (const item of items) {
     const name = wordsOf(item.label);
     const whole = name.join(" ");
-    const category = wordsOf(item.categoryLabel);
-    const plugin = wordsOf(item.plugin);
+    const pack = wordsOf(item.pack);
     const about = item.about.flatMap(wordsOf);
     let score = 0;
     for (const word of words) {
-      const points = scoreWord(word, name, whole, category, plugin, about);
+      const points = scoreWord(word, name, whole, pack, about);
       if (points === 0) {
         score = 0;
         break;
@@ -114,25 +113,27 @@ export function searchWords(query: string): string {
   return wordsOf(query).length === 0 ? "" : query.trim();
 }
 
-/** What a plugin's manifest gives a search of each of its objects: its plugin's name and its descriptions. */
-export interface ObjectWords {
-  readonly plugin: string;
-  readonly about: readonly string[];
-}
-
 /**
- * The words the window holds of each plugin's objects (fieldd's records: `plugins.subscribe`), by object type: the
- * plugin's title as its name, and the descriptions — the object's own and its plugin's (BD-7: the manifest's, on the
- * record since 2026-12-05). ICE's own objects have no record.
+ * The descriptions the window's records give of each object (fieldd's `plugins.subscribe`), by type: its own row's,
+ * and its pack's where the pack adds that object alone (BD-7: the manifest's, on the record since 2026-12-05). MK-S1: a
+ * pack's description speaks of every object it adds — the Essential pack's names all five — so it describes an object
+ * only where the pack is that one object; read for each of the Essential pack's five, it would find every one of them
+ * by any other's name.
  */
-export function objectWordsOf(snapshot: PluginRegistrySnapshot | null): Map<string, ObjectWords> {
-  const out = new Map<string, ObjectWords>();
+export function objectAboutOf(
+  snapshot: PluginRegistrySnapshot | null,
+): Map<string, readonly string[]> {
+  const out = new Map<string, readonly string[]>();
   for (const record of snapshot?.plugins ?? []) {
-    for (const object of record.contributions.objects) {
-      const about = [object.description, record.description].filter(
-        (words): words is string => words !== undefined && words !== "",
+    const objects = record.contributions.objects;
+    const pack = objects.length === 1 ? record.description : undefined;
+    for (const object of objects) {
+      out.set(
+        object.type,
+        [object.description, pack].filter(
+          (words): words is string => words !== undefined && words !== "",
+        ),
       );
-      out.set(object.type, { plugin: record.title, about });
     }
   }
   return out;
@@ -150,30 +151,34 @@ export interface HungEntry {
 }
 
 /**
- * The items a search reads (§8 "A search"): every type the board hangs (core's `hungTypes`) but one the desk was
- * mounted without (P3c — a plugin off), each with its category's name as the board says it, and its plugin's words.
+ * The items a search reads (§8 "A search"): every type the board hangs (core's `hungTypes`) but one it hangs nowhere
+ * (`off`: a kind the desk was mounted without, P3c; an object switched off the pegboard, MK-D9), each with its pack's
+ * name (`groupNames`: its record's title by its group, a stand-in's group as ICE labels it) and its descriptions.
  */
 export function boardItemsOf(
   hung: readonly HungEntry[],
   categories: readonly TrayCategory[],
   off: ReadonlySet<string>,
-  words: ReadonlyMap<string, ObjectWords>,
+  about: ReadonlyMap<string, readonly string[]>,
+  titles: ReadonlyMap<string, string>,
 ): BoardItem[] {
-  const names = new Map(categories.map((c) => [c.id, c.label]));
+  const labels = new Map(categories.map((c) => [c.id, c.label]));
   return hung
     .filter((h) => !off.has(h.type))
     .map((h) => {
       const category = h.tray.category ?? "";
-      const own = words.get(h.type);
+      const pack =
+        category === ""
+          ? ""
+          : (groupNames(category, labels.get(category) ?? category, titles)?.name ?? "");
       return {
         type: h.type,
         hang: h.tray.hang,
         category,
         ...(h.tray.order === undefined ? {} : { order: h.tray.order }),
         label: h.tray.label,
-        categoryLabel: names.get(category) ?? category,
-        plugin: own?.plugin ?? "",
-        about: own?.about ?? [],
+        pack,
+        about: about.get(h.type) ?? [],
       };
     });
 }

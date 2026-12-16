@@ -1,5 +1,6 @@
 // THE PEGBOARD'S WORDS (track BD, BD-D4…D9, 2026-12-05; DESIGN.md §9 "The pegboard's words"): the field's, the
 // filters' group, the board's listbox, what a search finds, said to assistive tech, and an empty search's sentence.
+// MK-S1 (2026-12-16): the filters say All, then each pack's name; a pack's name is its record's, never written here.
 // “words” is what was typed in the field, trimmed, never folded. The doors to the Plugins popup — More in Plugins and
 // the empty board's offer — are the popup's words (`plugins-words.ts`, PLUGINS_DOOR).
 
@@ -12,6 +13,11 @@ export const BOARD_WORDS = {
   clear: "Clear the search",
   /** The filters' group, to assistive tech. */
   filters: "Objects",
+  /** The first filter: every pack's objects. */
+  all: "All",
+  /** The Essential pack's filter while no record of it is read yet (MK-S1, 2026-12-16): its name, as every other
+   * pack's is its record's. */
+  essential: "Essential",
   /** The board's listbox, to assistive tech. */
   board: "Objects on the pegboard",
 } as const;

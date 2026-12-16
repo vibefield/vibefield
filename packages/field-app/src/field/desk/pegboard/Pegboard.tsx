@@ -27,9 +27,13 @@ import { type FrameSurface, foldSurface } from "../../../frame/frame-surface";
 import { requestView } from "../../../frame/view-state";
 import { viewKeysOf } from "../../../frame/views";
 import { getHost } from "../../../host";
-import { usePluginRegistrySnapshot } from "../../../plugin-host/plugin-registry-store";
+import {
+  getPluginRegistrySnapshot,
+  usePluginRegistrySnapshot,
+} from "../../../plugin-host/plugin-registry-store";
 import { isSearchChord } from "../../product-chords";
-import { currentDesk } from "../desk-door";
+import { currentDesk, type MountedDesk } from "../desk-door";
+import { packOfGroup } from "../pack-groups";
 import {
   boardDoor,
   boardReveal,
@@ -41,7 +45,7 @@ import {
   takeBoardFocusRequest,
 } from "./board-door";
 import { boardPort } from "./board-port";
-import { boardItemsOf, objectWordsOf, searchBoard, searchWords } from "./board-search";
+import { boardItemsOf, objectAboutOf, searchBoard, searchWords } from "./board-search";
 import { boardStats } from "./board-stats";
 import { bandStyle, chipStyle, emptyStyle, PegboardView, ringStyle } from "./PegboardView";
 import {
@@ -55,7 +59,9 @@ import {
   filterOptions,
   type HungType,
   type LaidSpecimen,
+  offBoard,
   offeredCategories,
+  packTitlesOf,
   placeBand,
   placeEmpty,
   revealPlan,
@@ -74,18 +80,24 @@ import { foundWords, nothingWords } from "./pegboard-words";
 //    folds it.
 //  - THE HEADER BAND (BD-2, 2026-12-05), placed imperatively each time the tray publishes — following the drawer every
 //    frame of its slide, fading in over its last 40 % — never a render per frame: the search field at its left end,
-//    THE FILTERS centred — All, then the categories the board hangs whose plugin is on (P3c), chosen by a click or ← →
-//    Home End (`tray.category(id)`) — and More in Plugins… at its right end, all three carved into the wood.
+//    THE FILTERS centred — All, then the PACKS the board hangs something of (MK-S1, 2026-12-16: each type's group is
+//    its pack, written by the host; P3c: a plugin on), in the lay's order, each by its record's name, chosen by a click
+//    or ← → Home End (`tray.category(id)`) — and More in Plugins… at its right end, all three carved into the wood.
+//  - SWITCHED OFF THE PEGBOARD (MK-D9; MK-S1, 2026-12-16): the objects a person took off the board in Plugins (the
+//    snapshot's `offPegboard`) hang nowhere — the desk told as it mounts and at each snapshot (`tray.hide`, ICE I54),
+//    from an effect, never inside its frame — and no filter offers them, no search finds them. The board is the hide's
+//    one caller; a plugin that is off (the mount's off set) and a search's held set are their own doors, and stack.
 //  - INSERTING BY KEYBOARD (R14), on ICE's own doors since desk.6 (I37; DK-17b retired DK-13's re-derived focus, take
 //    and scroll): the board a stop of Tab after the filters, its first specimen focused as it takes the keyboard
 //    (`tray.focus("first")`); ← → ICE's walk in the lay's order (`focus("prev" | "next")`), ↑ ↓ the specimen nearest in
 //    the row above or below, focused by its id — ICE scrolls the least that shows it; the RING over the focused object
 //    where the last frame drew it (`anchor().focused.rect`, 2 out); ⏎ `tray.lay()` — the tray's own take at the view's
 //    centre, one undo step, selected, the board folding as a handed take's does; Esc closes the board.
-//  - MORE IN PLUGINS… (MK-D1; BD-D5 (a)): at the band's right end; a press hands the frame the board's category
-//    (`onMorePlugins`): the frame opens the Plugins popup, which folds the board.
+//  - MORE IN PLUGINS… (MK-D1; BD-D5 (a)): at the band's right end; a press hands the frame the board's chosen pack
+//    (`onMorePlugins`, MK-S1: the pack's id, read back from its group): the frame opens the Plugins popup on it, which
+//    folds the board.
 //  - THE SEARCH (BD-3, 2026-12-05; BD-D7, BD-D8 (a)): the field's words matched against what the board hangs
-//    (`searchBoard`: names, categories, plugins' names and descriptions), the matches laid together as a held set
+//    (`searchBoard`: names, packs' names and descriptions), the matches laid together as a held set
 //    through the board's port (`boardPort().only`), the best focused and ringed once ICE hangs it. With the board out any
 //    printable key but a space starts a search (B too: the line's B only raises the board), ⌘F puts the caret in the
 //    field; there ← → ↑ ↓ walk the board, ⏎ lays the focused object, Esc clears the words and then folds the board. A
@@ -100,7 +112,7 @@ import { foundWords, nothingWords } from "./pegboard-words";
 //    the pointer and 24 under it — the pointer read from the window's own pointer events, never from ICE's canvas.
 //    None while the board slides, while an object is in hand or under a cover.
 //  - A SET SHOWN AFTER AN INSTALL (MK-D8's fallback B, MK-E14; MK-4d): the popup's act asks it (`showOnBoard`); over
-//    a covered view Canvas first, then the board raised holding the keyboard, on the set's first category in the
+//    a covered view Canvas first, then the board raised holding the keyboard, on the set's first pack in the
 //    board's order with its first object focused, asked again on each publish until the board hangs the set. A view
 //    that covers the desk once the showing stood on Canvas is the person's move: the showing goes, Canvas not asked.
 
@@ -177,6 +189,20 @@ function hungOf(engine: CanvasEngine): HungType[] {
   return hungTypes(engine.world).map((w) => ({ type: w.type, category: w.tray?.category ?? "" }));
 }
 
+/** What the board hangs nowhere on `desk`: the kinds it was mounted without and what a person switched off the
+ * pegboard (`offBoard`). */
+const offOf = (
+  desk: MountedDesk,
+  offPegboard: readonly string[] | undefined,
+): ReadonlySet<string> => offBoard(desk.off ?? new Set(), offPegboard);
+
+/** Where More in Plugins… opens the popup (MK-S1, 2026-12-16): on the board's chosen pack, by its id, or searching a
+ * search's words; with neither, on All. */
+export interface BoardPluginsAt {
+  readonly pack?: string;
+  readonly words?: string;
+}
+
 /** The specimens core laid on the board now (the category's), less the kinds the desk was mounted without. */
 function laidOf(engine: CanvasEngine, off: ReadonlySet<string>): LaidSpecimen[] {
   const world = engine.world;
@@ -230,12 +256,12 @@ export function Pegboard({
   /** A view covers the desk (every view but Canvas): a showing asks for Canvas first (MK-E14). */
   covered: boolean;
   /**
-   * More in Plugins… pressed (MK-D1): the frame opens the Plugins popup on Discover. It is handed the board's
-   * category ("" All), which Discover opens on, its categories being the pegboard's (item 433; DESIGN.md §8 "The
-   * pegboard"). While a search stands it is handed the search's words too, which Discover opens searching (BD-D9); an
-   * empty search's offer hands them with All.
+   * More in Plugins… pressed (MK-D1): the frame opens the Plugins popup. It is handed the board's chosen pack (MK-S1:
+   * its id; none on All, or on a group no pack wrote), which the popup opens on (DESIGN.md §8 "The pegboard"). While a
+   * search stands it is handed the search's words instead, which the popup opens searching (BD-D9); an empty search's
+   * offer hands them too.
    */
-  onMorePlugins: (category: string, words?: string) => void;
+  onMorePlugins: (at: BoardPluginsAt) => void;
 }): ReactElement {
   const state = useSyncExternalStore(subscribeCounted, boardState, () => NO_BOARD);
   const bandRef = useRef<HTMLDivElement | null>(null);
@@ -278,27 +304,39 @@ export function Pegboard({
   /** The specimens the board hangs now — the listbox's options (re-set only when the list itself changes). */
   const [hung, setHung] = useState<readonly { type: string; label: string }[]>([]);
 
-  // P3c — All, then the categories the board hangs whose plugin is on (the mount's off set), in the lay's order
+  // the window's plugin records: the packs' names (MK-S1) and what a person switched off the pegboard (MK-D9)
+  const snapshot = usePluginRegistrySnapshot();
+  const titles = useMemo(() => packTitlesOf(snapshot), [snapshot]);
+  const offPegboard = snapshot?.offPegboard;
+
+  // P3c, MK-S1 — All, then the packs the board hangs something of that it does not hang nowhere (a plugin off, an
+  // object switched off the pegboard), in the lay's order, by their names
   const options = useMemo(() => {
     const desk = currentDesk();
-    if (!state.ready || desk === null) return filterOptions([]);
+    if (!state.ready || desk === null) return filterOptions([], titles);
     return filterOptions(
-      offeredCategories(state.categories, hungOf(desk.engine), desk.off ?? new Set()),
+      offeredCategories(state.categories, hungOf(desk.engine), offOf(desk, offPegboard)),
+      titles,
     );
-  }, [state]);
+  }, [state, titles, offPegboard]);
   const category = options.some((o) => o.id === state.category) ? state.category : "";
 
-  // BD-3 — what a search reads of each object the board hangs (its name, its category's name, its plugin's name and
-  // descriptions, the window's plugin records), and what the field's words find: best first, then the lay's order
-  const snapshot = usePluginRegistrySnapshot();
+  // BD-3 — what a search reads of each object the board hangs (its name, its pack's name, the descriptions the window's
+  // plugin records give of it), and what the field's words find: best first, then the lay's order
   const items = useMemo(() => {
     const desk = currentDesk();
     if (!state.ready || desk === null) return [];
     const hung = hungTypes(desk.engine.world).flatMap((w) =>
       w.tray === undefined ? [] : [{ type: w.type, tray: w.tray }],
     );
-    return boardItemsOf(hung, state.categories, desk.off ?? new Set(), objectWordsOf(snapshot));
-  }, [state, snapshot]);
+    return boardItemsOf(
+      hung,
+      state.categories,
+      offOf(desk, offPegboard),
+      objectAboutOf(snapshot),
+      titles,
+    );
+  }, [state, snapshot, titles, offPegboard]);
   const matches = useMemo(() => searchBoard(query, items), [query, items]);
   /** The words a search stands on (trimmed, as typed), "" while the field holds none. */
   const words = searchWords(query);
@@ -309,11 +347,26 @@ export function Pegboard({
    * only when it does (a lay that moves the board's facts finds the same matches again). */
   const matchKey = searching ? matches.map((m) => m.type).join("\n") : null;
 
-  // a category whose every kind's plugin went off is no longer offered: the board shows All
+  // a group whose every object went off the board (its plugin off, each switched off the pegboard) is no longer
+  // offered: the board shows All
   useEffect(() => {
     if (state.category !== "" && !options.some((o) => o.id === state.category))
       boardDoor()?.category("");
   }, [state.category, options]);
+
+  // MK-D9, MK-S1 — what a person switched off the pegboard hangs nowhere: the desk is told as it mounts and at each
+  // snapshot (`tray.hide`), from an effect, never inside its frame, and only when its list differs (a new world starts
+  // with none; a remount on one engine keeps it)
+  const hiddenKey = offPegboard === undefined ? "" : [...offPegboard].sort().join("\n");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the desk mounted is what this runs on
+  useEffect(() => {
+    const door = boardDoor();
+    if (!state.ready || door === null) return;
+    const hide = hiddenKey === "" ? [] : hiddenKey.split("\n");
+    const now = door.hide();
+    if (now.length === hide.length && now.every((type, i) => type === hide[i])) return;
+    door.hide(hide);
+  }, [state.ready, state.desk, hiddenKey]);
 
   // ── the imperative placements: the header band, the ring over the focused specimen ─────────────────────────────
   // The ring stands where the LAST FRAME drew the focused object (ICE's `anchor().focused.rect` — the fit inside its
@@ -382,9 +435,14 @@ export function Pegboard({
     const anchor = boardDoor()?.anchor() ?? null;
     if (want === null || desk === null || anchor === null) return;
     if (!anchor.open || anchor.drawer === null || revealAsked.current) return;
-    const off: ReadonlySet<string> = desk.off ?? new Set();
+    const snapshot = getPluginRegistrySnapshot();
+    const off = offOf(desk, snapshot?.offPegboard);
     const hangs = hungOf(desk.engine);
-    const offered = offeredCategories(anchor.categories, hangs, off);
+    // the groups the filters offer (MK-S1: a pack with no name yet is none), so a showing lands on one the board shows
+    const offered = filterOptions(
+      offeredCategories(anchor.categories, hangs, off),
+      packTitlesOf(snapshot),
+    ).filter((option) => option.id !== "");
     const plan = revealPlan(want.types, offered, hangs, off);
     if (plan === null) return;
     revealAsked.current = true;
@@ -772,14 +830,18 @@ export function Pegboard({
     placeChip();
   }, [covered, placeChip]);
 
-  // ── MK-4d: More in Plugins… (MK-D1) — the board's category to the frame, whose popup folds the board; while a search
-  // stands, on All with its words (BD-D9) ───────────────────────────────────────────────────────────────────────
-  const onMore = useCallback(
-    () => onMorePlugins(searching ? "" : category, words),
-    [onMorePlugins, searching, category, words],
-  );
-  // ── BD-4: an empty search's offer — Plugins on Discover, searching its words ─────────────────────────────────────
-  const onOffer = useCallback(() => onMorePlugins("", words), [onMorePlugins, words]);
+  // ── MK-4d: More in Plugins… (MK-D1) — the board's chosen pack to the frame (MK-S1: its id, read back from its group),
+  // whose popup folds the board; while a search stands, its words (BD-D9) ──────────────────────────────────────────
+  const onMore = useCallback(() => {
+    if (searching) {
+      onMorePlugins({ words });
+      return;
+    }
+    const pack = packOfGroup(category);
+    onMorePlugins(pack === undefined ? {} : { pack });
+  }, [onMorePlugins, searching, category, words]);
+  // ── BD-4: an empty search's offer — Plugins, searching its words ─────────────────────────────────────────────────
+  const onOffer = useCallback(() => onMorePlugins({ words }), [onMorePlugins, words]);
   /** An empty search's words show on the face, which the held empty set leaves bare (ICE I64), on a mounted desk. */
   const showEmpty = nothing && boardPort() !== null;
   // placed as they come, before the next publish (an empty set held may change no frame)

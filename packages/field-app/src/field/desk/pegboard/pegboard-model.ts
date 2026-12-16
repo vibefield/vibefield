@@ -1,5 +1,8 @@
 import type { TrayCategory } from "@vibecook/ice";
 import { specimenFit } from "@vibecook/ice/kernel";
+import { ESSENTIAL_PACK, type PluginRegistrySnapshot, packShortName } from "@vibefield/contracts";
+import { packOfGroup } from "../pack-groups";
+import { BOARD_WORDS } from "./pegboard-words";
 
 // THE PEGBOARD'S MODEL (DK-13; DESIGN.md §8 "The pegboard — Objects, behind the line"; R14, R19, P3c) — pure: what the
 // filters offer, where the board's header band stands (BD-2, 2026-12-05: the search field at its left end, the filters
@@ -9,6 +12,9 @@ import { specimenFit } from "@vibecook/ice/kernel";
 // hands it the desk's facts (the tray's anchor, the specimens core laid) and writes what it answers. MK-4d: what a
 // showing of a set after an install does next (MK-D8's fallback B, MK-E14). BD-4: where an empty search's words stand
 // on the face, and the rects the board keeps them clear of holes by. BD-5: where the name chip stands.
+// MK-S1 (2026-12-16): THE FILTERS ARE PACKS. The host writes each type's group as its pack (`pack-groups.ts`), so a
+// group is read back to its pack and named by the pack's record, never by ICE's label; and what a person switched off
+// the pegboard (MK-D9) hangs nowhere, as a kind the desk was mounted without does.
 
 /** The canon's numbers (§8 "The pegboard"). */
 export const PEGBOARD = {
@@ -42,8 +48,21 @@ export interface HungType {
 }
 
 /**
+ * What the board hangs nowhere: the kinds the desk was mounted WITHOUT (P3c — a plugin off, its kind not drawn) and the
+ * objects a person switched off the pegboard (MK-D9; the snapshot's `offPegboard`, which the desk is told as
+ * `tray.hide`). One set, so a filter, a search and a showing pass both by alike.
+ */
+export function offBoard(
+  off: ReadonlySet<string>,
+  offPegboard: readonly string[] | undefined,
+): ReadonlySet<string> {
+  if (offPegboard === undefined || offPegboard.length === 0) return off;
+  return new Set([...off, ...offPegboard]);
+}
+
+/**
  * P3c — the board hangs only the kinds whose plugin is on: of the categories `tray.categories()` offers, those whose
- * every hung type is one the desk was mounted WITHOUT (a plugin off — its kind not drawn) are not offered.
+ * every hung type the board hangs nowhere (`off`: mounted without, or switched off the pegboard) are not offered.
  */
 export function offeredCategories(
   categories: readonly TrayCategory[],
@@ -53,9 +72,47 @@ export function offeredCategories(
   return categories.filter((c) => hung.some((h) => h.category === c.id && !off.has(h.type)));
 }
 
-/** All first, then the offered categories in the lay's order — their labels as ICE gives them (no counts). */
-export function filterOptions(offered: readonly TrayCategory[]): FilterOption[] {
-  return [{ id: "", label: "All" }, ...offered.map((c) => ({ id: c.id, label: c.label }))];
+/** The packs' names by their ids: a pack is one plugin, its name its record's title (MK-S1). None with no snapshot. */
+export function packTitlesOf(snapshot: PluginRegistrySnapshot | null): ReadonlyMap<string, string> {
+  return new Map((snapshot?.plugins ?? []).map((record) => [record.id, record.title]));
+}
+
+/** A group's names: its pack's whole name, which a search reads, and its word on the board, which its filter says. */
+export interface GroupNames {
+  readonly name: string;
+  readonly word: string;
+}
+
+/**
+ * A group's names (MK-S1, 2026-12-16; §8 "The pegboard", "the filters are your packs"). A group the host wrote is its
+ * pack's: named by the pack's record ("Essential pack"), its word that name without its closing "pack" ("Essential",
+ * `packShortName`) — the Essential pack's "Essential" while no record of it is read. A pack no record names yet has no
+ * name (null): it is not offered, and its objects hang under All. A group this host did not write (a stand-in's) is
+ * named as ICE labels it (`label`).
+ */
+export function groupNames(
+  id: string,
+  label: string,
+  titles: ReadonlyMap<string, string>,
+): GroupNames | null {
+  const pack = packOfGroup(id);
+  if (pack === undefined) return { name: label, word: label };
+  const title = titles.get(pack) ?? (pack === ESSENTIAL_PACK ? BOARD_WORDS.essential : undefined);
+  return title === undefined ? null : { name: title, word: packShortName(title) };
+}
+
+/** All first, then the offered groups in the lay's order (comparePacks' for packs), each by its word — no counts. */
+export function filterOptions(
+  offered: readonly TrayCategory[],
+  titles: ReadonlyMap<string, string>,
+): FilterOption[] {
+  return [
+    { id: "", label: BOARD_WORDS.all },
+    ...offered.flatMap((c) => {
+      const names = groupNames(c.id, c.label, titles);
+      return names === null ? [] : [{ id: c.id, label: names.word }];
+    }),
+  ];
 }
 
 /** The band's opacity over the slide `p` (0 shut … 1 out): nothing until 60 %, whole at 100 %, eased. */
@@ -167,14 +224,15 @@ export interface RevealPlan {
 
 /**
  * MK-D8's fallback B (§8 "The pegboard", "After an install"): the set's first category in the BOARD's order — of the
- * categories the filters offer (`offered`, the lay's order, P3c) the first any of the set's objects hangs under — and
- * there the set's first object, in the set's own order. A set none of whose objects hangs under an offered category
- * (its entries name none) shows under All, its first that hangs focused. Null while none of the set hangs yet — a
- * kind the desk was mounted without (`off`), or one an install brings by a remount still to come — so the board waits.
+ * groups the filters offer (`offered`, the lay's order, P3c; a pack's since MK-S1) the first any of the set's objects
+ * hangs under — and there the set's first object, in the set's own order. A set none of whose objects hangs under an
+ * offered group (its entries name none, or its pack has no name yet) shows under All, its first that hangs focused.
+ * Null while none of the set hangs yet — a kind the desk was mounted without, or one switched off the pegboard (`off`),
+ * or one an install brings by a remount still to come — so the board waits.
  */
 export function revealPlan(
   set: readonly string[],
-  offered: readonly TrayCategory[],
+  offered: readonly { readonly id: string }[],
   hung: readonly HungType[],
   off: ReadonlySet<string>,
 ): RevealPlan | null {

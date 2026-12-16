@@ -1,55 +1,70 @@
 /**
  * The pegboard's search, its match (track BD, BD-3, 2026-12-05; BD-D7 (a); DESIGN.md §8 "The pegboard", "A search"):
  * the words folded, the points a word scores and where, every word needed, best first then the lay's order, and what a
- * search reads of each object the board hangs — its name, its category's name, its plugin's name and descriptions.
+ * search reads of each object the board hangs — its name, its pack's name and the descriptions its records give of it.
+ * MK-S1 (2026-12-16): a group is a pack and a pack is a plugin, so the category's 4 and the plugin's 3 are one row, the
+ * pack's name at 4; ICE's own objects are the Essential pack's, found by its rows' descriptions too.
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PluginRegistrySnapshot } from "@vibefield/contracts";
+import { ESSENTIAL_PACK, PluginRegistrySnapshot } from "@vibefield/contracts";
 import { describe, expect, it } from "vitest";
+import { packGroup } from "../src/field/desk/pack-groups";
 import {
   type BoardItem,
   boardItemsOf,
   fold,
   type HungEntry,
   MATCH,
-  objectWordsOf,
+  objectAboutOf,
   searchBoard,
   searchWords,
   wordsOf,
 } from "../src/field/desk/pegboard/board-search";
+import { packTitlesOf } from "../src/field/desk/pegboard/pegboard-model";
+import { packManifest, packSnapshot } from "./pack-records";
 
 const HANG = { w: 80, h: 80, pegs: [[0, 0]] as const, accessory: "hook" as const };
+
+const ESSENTIAL = packGroup({ id: ESSENTIAL_PACK, title: "Essential pack" });
+const CLOCKS = packGroup({ id: "acme.clockwork", title: "Clockwork pack" });
 
 /** An object the board hangs, as a search reads it. */
 const item = (
   type: string,
   label: string,
   category: string,
-  more: Partial<Pick<BoardItem, "order" | "plugin" | "about">> = {},
+  pack: string,
+  more: Partial<Pick<BoardItem, "order" | "about">> = {},
 ): BoardItem => ({
   type,
   hang: HANG,
   category,
   label,
-  categoryLabel: category.charAt(0).toUpperCase() + category.slice(1),
-  plugin: more.plugin ?? "",
+  pack,
   about: more.about ?? [],
   ...(more.order === undefined ? {} : { order: more.order }),
 });
 
-/** ICE's own objects (no plugin, no description) and one plugin's two, as the first launch's board hangs them. */
+/** The Essential pack's three that hang, by its rows' words, and a maker's pack of two, as a board hangs them. */
 const ITEMS: readonly BoardItem[] = [
-  item("desk.note", "Note", "paper", { order: 1 }),
-  item("desk.print", "Print", "paper", { order: 2 }),
-  item("desk.whiteboard", "Whiteboard", "surfaces", { order: 1 }),
-  item("desk.mini-mat", "Mini mat", "surfaces", { order: 2 }),
-  item("clock.face", "Desk clock", "things", {
-    plugin: "Clockwork",
+  item("desk.note", "Note", ESSENTIAL, "Essential pack", {
+    order: 1,
+    about: ["A sticky note. Tap it and write."],
+  }),
+  item("desk.board", "Whiteboard", ESSENTIAL, "Essential pack", {
+    order: 4,
+    about: ["Draw on it in four colours, and wipe it clean."],
+  }),
+  item("desk.minimat", "Mini mat", ESSENTIAL, "Essential pack", {
+    order: 5,
+    about: ["A smaller desk with a name, to keep notes and pads together."],
+  }),
+  item("clock.face", "Desk clock", CLOCKS, "Clockwork pack", {
     about: ["A round clock for the desk, its hands sweeping"],
   }),
-  item("clock.timer", "Timer", "things", { plugin: "Clockwork", about: ["Counts down"] }),
+  item("clock.timer", "Egg timer", CLOCKS, "Clockwork pack", { about: ["Counts down"] }),
 ];
 
 const found = (query: string): [string, number][] =>
@@ -75,33 +90,37 @@ describe("the words a search reads (BD-D7 (a))", () => {
   });
 });
 
-describe("the match (BD-D7 (a))", () => {
+describe("the match (BD-D7 (a), as MK-S1 amends it)", () => {
+  it("is one table: 6 the name's start, 5 a word of the name, 4 a word of the pack's name, 2 inside the name, 1 inside the descriptions", () => {
+    expect(MATCH).toEqual({ start: 6, nameWord: 5, pack: 4, inName: 2, inAbout: 1, inside: 3 });
+  });
+
   it("scores 6 when the name starts with the word, 5 when a word of the name does", () => {
     expect(found("no")).toEqual([["desk.note", MATCH.start]]);
-    expect(found("mini m")).toEqual([["desk.mini-mat", MATCH.start + MATCH.start]]);
-    expect(found("mat")).toEqual([["desk.mini-mat", MATCH.nameWord]]);
-    // the timer is its plugin's object, the plugin's name a word starting so too: a lesser match, after it
+    expect(found("mini m")).toEqual([["desk.minimat", MATCH.start + MATCH.start]]);
+    expect(found("mat")).toEqual([["desk.minimat", MATCH.nameWord]]);
+    // the timer is its pack's object, the pack's name a word starting so too: a lesser match, after it
     expect(found("clo")).toEqual([
       ["clock.face", MATCH.nameWord],
-      ["clock.timer", MATCH.plugin],
+      ["clock.timer", MATCH.pack],
     ]);
   });
 
-  it("scores 4 for a word of the category's name and 3 for a word of the plugin's — ties in the lay's order", () => {
-    // every Surfaces object, in the lay's (category, order, type) order
-    expect(found("surf")).toEqual([
-      ["desk.whiteboard", MATCH.category],
-      ["desk.mini-mat", MATCH.category],
+  it("scores 4 for a word of the pack's name — ties in the lay's order", () => {
+    // every Essential object, in the lay's (category, order, type) order
+    expect(found("ess")).toEqual([
+      ["desk.note", MATCH.pack],
+      ["desk.board", MATCH.pack],
+      ["desk.minimat", MATCH.pack],
     ]);
-    // the plugin's name finds both its objects; its object named for it first
     expect(found("clockw")).toEqual([
-      ["clock.face", MATCH.plugin],
-      ["clock.timer", MATCH.plugin],
+      ["clock.face", MATCH.pack],
+      ["clock.timer", MATCH.pack],
     ]);
   });
 
   it("finds a word inside the name (2) or the descriptions (1) only from three letters on", () => {
-    expect(found("board")).toEqual([["desk.whiteboard", MATCH.inName]]);
+    expect(found("board")).toEqual([["desk.board", MATCH.inName]]);
     expect(found("swee")).toEqual([["clock.face", MATCH.inAbout]]);
     // two letters match only at a word's start
     expect(found("rd")).toEqual([]);
@@ -110,20 +129,21 @@ describe("the match (BD-D7 (a))", () => {
 
   it("needs every word typed to match somewhere, and adds their points — best first", () => {
     expect(found("desk clock")).toEqual([["clock.face", MATCH.start + MATCH.nameWord]]);
-    // "desk" is no word of the note's: ICE's own objects have no plugin and no description
-    expect(found("desk note")).toEqual([]);
-    // the timer's name is its plugin's object, found by the plugin's name and its own description's word
-    expect(found("clockwork counts")).toEqual([["clock.timer", MATCH.plugin + MATCH.inAbout]]);
+    // ICE's own objects are found by their rows' words: the mini mat keeps notes on a desk
+    expect(found("desk note")).toEqual([["desk.minimat", MATCH.inAbout + MATCH.inAbout]]);
+    expect(found("clockwork counts")).toEqual([["clock.timer", MATCH.pack + MATCH.inAbout]]);
     // a better match leads whatever the lay's order
-    expect(found("t")).toEqual([
+    expect(found("e")).toEqual([
       ["clock.timer", MATCH.start],
-      ["clock.face", MATCH.category],
+      ["desk.note", MATCH.pack],
+      ["desk.board", MATCH.pack],
+      ["desk.minimat", MATCH.pack],
     ]);
   });
 
   it("folds what is typed as it folds the names: case and accents never matter", () => {
-    expect(found("NÔTE")).toEqual([["desk.note", MATCH.start]]);
-    expect(found("Prínt")).toEqual([["desk.print", MATCH.start]]);
+    expect(found("NÔ")).toEqual([["desk.note", MATCH.start]]);
+    expect(found("Whíteboard")).toEqual([["desk.board", MATCH.start]]);
   });
 
   it("finds nothing for words that match nowhere, and nothing for a query with no words", () => {
@@ -133,48 +153,59 @@ describe("the match (BD-D7 (a))", () => {
   });
 });
 
-describe("what a search reads of the board (BD-3)", () => {
-  /** Two plugins' records as fieldd's `plugins.subscribe` hands them: titles, their own descriptions (BD-7) and
-   * their objects'. */
+describe("what a search reads of the board (BD-3; MK-S1)", () => {
+  /** Two packs' records as fieldd's `plugins.subscribe` hands them: a maker's pack of two and a pack of one. */
   const SNAPSHOT = {
     generation: 3,
     problems: [],
     plugins: [
       {
-        title: "Clockwork",
+        id: "acme.clockwork",
+        title: "Clockwork pack",
         description: "Clocks and timers for the desk",
         contributions: {
           objects: [{ type: "clock.face", description: "A round clock" }, { type: "clock.timer" }],
         },
       },
-      { title: "Sketchbook", contributions: { objects: [{ type: "sketch.pad" }] } },
+      {
+        id: "acme.sketchbook",
+        title: "Sketchbook",
+        description: "A pad to sketch on",
+        contributions: { objects: [{ type: "sketch.pad", description: "Pencil on paper" }] },
+      },
     ],
   } as unknown as PluginRegistrySnapshot;
 
-  it("takes each plugin object's plugin name and descriptions — its own and its plugin's — from the window's records", () => {
-    const words = objectWordsOf(SNAPSHOT);
-    expect([...words.entries()]).toEqual([
-      [
-        "clock.face",
-        { plugin: "Clockwork", about: ["A round clock", "Clocks and timers for the desk"] },
-      ],
-      ["clock.timer", { plugin: "Clockwork", about: ["Clocks and timers for the desk"] }],
-      ["sketch.pad", { plugin: "Sketchbook", about: [] }],
+  it("takes each object's own description, and its pack's where the pack is that object alone", () => {
+    expect([...objectAboutOf(SNAPSHOT).entries()]).toEqual([
+      ["clock.face", ["A round clock"]],
+      ["clock.timer", []],
+      ["sketch.pad", ["Pencil on paper", "A pad to sketch on"]],
     ]);
-    expect(objectWordsOf(null).size).toBe(0);
+    expect(objectAboutOf(null).size).toBe(0);
   });
 
-  it("reads every type the board hangs but those whose plugin is off, with its category's name as the board says it", () => {
+  it("reads every type the board hangs but those it hangs nowhere, each with its pack's whole name — a stand-in's group as ICE labels it", () => {
+    const sketch = packGroup({ id: "acme.sketchbook", title: "Sketchbook" });
+    const unread = packGroup({ id: "acme.unread", title: "Unread" });
     const hung = [
       { type: "desk.note", tray: { label: "Note", hang: HANG, category: "paper", order: 1 } },
-      { type: "clock.face", tray: { label: "Desk clock", hang: HANG, category: "things" } },
-      { type: "sketch.pad", tray: { label: "Pad", hang: HANG, category: "paper", order: 3 } },
+      { type: "clock.face", tray: { label: "Desk clock", hang: HANG, category: CLOCKS } },
+      { type: "sketch.pad", tray: { label: "Pad", hang: HANG, category: sketch, order: 3 } },
+      { type: "acme.ghost", tray: { label: "Ghost", hang: HANG, category: unread } },
+      { type: "acme.loose", tray: { label: "Loose", hang: HANG } },
     ];
     const categories = [
-      { id: "paper", label: "Paper", count: 2 },
-      { id: "things", label: "Things", count: 1 },
+      { id: "paper", label: "Paper", count: 1 },
+      { id: CLOCKS, label: "Never shown", count: 1 },
     ];
-    const items = boardItemsOf(hung, categories, new Set(["sketch.pad"]), objectWordsOf(SNAPSHOT));
+    const items = boardItemsOf(
+      hung,
+      categories,
+      new Set(["sketch.pad"]),
+      objectAboutOf(SNAPSHOT),
+      packTitlesOf(SNAPSHOT),
+    );
     expect(items).toEqual([
       {
         type: "desk.note",
@@ -182,86 +213,82 @@ describe("what a search reads of the board (BD-3)", () => {
         category: "paper",
         order: 1,
         label: "Note",
-        categoryLabel: "Paper",
-        plugin: "",
+        pack: "Paper",
         about: [],
       },
       {
         type: "clock.face",
         hang: HANG,
-        category: "things",
+        category: CLOCKS,
         label: "Desk clock",
-        categoryLabel: "Things",
-        plugin: "Clockwork",
-        about: ["A round clock", "Clocks and timers for the desk"],
+        pack: "Clockwork pack",
+        about: ["A round clock"],
       },
+      // a pack no record names yet: no name to find it by
+      { type: "acme.ghost", hang: HANG, category: unread, label: "Ghost", pack: "", about: [] },
+      { type: "acme.loose", hang: HANG, category: "", label: "Loose", pack: "", about: [] },
     ]);
   });
 });
 
-describe("“web” finds the Browser (BD-7: the ruled page's sentence)", () => {
-  const here = dirname(fileURLToPath(import.meta.url));
-  /** The Browser plugin's own manifest, as it ships. */
-  const manifest = JSON.parse(
-    readFileSync(join(here, "../../../plugins/browser-pane/vibefield.plugin.json"), "utf8"),
-  ) as {
-    id: string;
-    title: string;
-    description: string;
-    contributes: { objects: { type: string; tray: unknown }[] };
-  };
-  /** A snapshot carrying the Browser's record, on the contracts' own fixture row, read through the contract. */
-  const snapshotWith = (description: string | undefined): PluginRegistrySnapshot => {
-    const fixture = JSON.parse(
-      readFileSync(
-        join(here, "../../contracts/fixtures/plugin-registry-snapshot.valid.json"),
-        "utf8",
-      ),
-    ) as { plugins: Record<string, unknown>[] };
-    const { description: _theirs, ...row } = fixture.plugins[0] ?? {};
-    return PluginRegistrySnapshot.parse({
-      generation: 1,
-      problems: [],
-      plugins: [
-        {
-          ...row,
-          id: manifest.id,
-          title: manifest.title,
-          ...(description === undefined ? {} : { description }),
-          contributions: {
-            ...(row["contributions"] as object),
-            objects: manifest.contributes.objects,
-          },
-        },
-      ],
+describe("the packs as they ship, read off their records (MK-S1)", () => {
+  const essential = packManifest("essential");
+  const browser = packManifest("browser-pane");
+  /** The board hanging a pack's objects that have entries, each in the pack's group as the host writes it. */
+  const hangsOf = (manifest: typeof essential): HungEntry[] => {
+    const category = packGroup(manifest);
+    return manifest.contributes.objects.flatMap((o) => {
+      const tray = o.tray as Omit<HungEntry["tray"], "category"> | undefined;
+      return tray === undefined ? [] : [{ type: o.type, tray: { ...tray, category } }];
     });
   };
-  /** The board hanging the Browser's one object, as its manifest's tray entry says. */
-  const items = (snapshot: PluginRegistrySnapshot): BoardItem[] =>
-    boardItemsOf(
-      manifest.contributes.objects.map((o) => ({
-        type: o.type,
-        tray: o.tray as HungEntry["tray"],
-      })),
-      [{ id: "portals", label: "Portals", count: 1 }],
-      new Set(),
-      objectWordsOf(snapshot),
-    );
+  /** The engine's own entries for the Essential pack's three that hang (their rows declare none: the engine's half). */
+  const ENGINE: HungEntry[] = [
+    ["desk.note", "Note"],
+    ["desk.board", "Whiteboard"],
+    ["desk.minimat", "Mini mat"],
+  ].map(([type = "", label = ""], order) => ({
+    type,
+    tray: { label, hang: HANG, order, category: packGroup(essential) },
+  }));
+  const itemsOf = (snapshot: PluginRegistrySnapshot, hung: readonly HungEntry[]): BoardItem[] =>
+    boardItemsOf(hung, [], new Set(), objectAboutOf(snapshot), packTitlesOf(snapshot));
 
-  it("finds it inside its plugin's description, the record's since BD-7 — the one place the word stands", () => {
-    expect(manifest.description).toContain("web pages");
-    const snapshot = snapshotWith(manifest.description);
-    expect(snapshot.plugins[0]?.description).toBe(manifest.description);
-    expect(searchBoard("web", items(snapshot))).toEqual([
-      { type: "vibefield.browser-pane", score: MATCH.inAbout },
+  it("finds ICE's own objects by their rows' words, never by the Essential pack's own, which names all five", () => {
+    const items = itemsOf(packSnapshot([essential]), ENGINE);
+    expect(items.map((i) => i.pack)).toEqual([
+      "Essential pack",
+      "Essential pack",
+      "Essential pack",
+    ]);
+    // the note's row: "Tap it and write"
+    expect(searchBoard("write", items)).toEqual([{ type: "desk.note", score: MATCH.inAbout }]);
+    // the mini mat's row keeps pads; the pack's "comment pads" finds no other
+    expect(essential.description).toContain("comment pads");
+    expect(searchBoard("pads", items)).toEqual([{ type: "desk.minimat", score: MATCH.inAbout }]);
+    expect(searchBoard("comment", items)).toEqual([]);
+    // its name finds every one of them, in the lay's order
+    expect(searchBoard("essential", items).map((m) => m.type)).toEqual([
+      "desk.note",
+      "desk.board",
+      "desk.minimat",
     ]);
   });
 
-  it("finds nothing by it through a record that carries no description — neither the Browser's name nor its object's words say it", () => {
-    expect(searchBoard("web", items(snapshotWith(undefined)))).toEqual([]);
+  it("“web” finds the Browser inside its pack's description, the pack being it alone (BD-7: the ruled page's sentence)", () => {
+    expect(browser.description).toContain("web pages");
+    const snapshot = packSnapshot([browser]);
+    expect(snapshot.plugins[0]?.description).toBe(browser.description);
+    expect(searchBoard("web", itemsOf(snapshot, hangsOf(browser)))).toEqual([
+      { type: "vibefield.browser-pane", score: MATCH.inAbout },
+    ]);
+    // a record that carries no description: neither the Browser's name nor its row's words say it
+    const bare = packSnapshot([browser], { bare: [browser.id] });
+    expect(searchBoard("web", itemsOf(bare, hangsOf(browser)))).toEqual([]);
   });
 
-  it("reads the contracts' own fixture row as the window gets it: the comment pad's words, its object's and its plugin's", () => {
+  it("reads the contracts' own fixture rows as the window gets them: each object's row, and its plugin's where it is one", () => {
+    const here = dirname(fileURLToPath(import.meta.url));
     const fixture = PluginRegistrySnapshot.parse(
       JSON.parse(
         readFileSync(
@@ -270,11 +297,18 @@ describe("“web” finds the Browser (BD-7: the ruled page's sentence)", () => 
         ),
       ),
     );
-    const pad = fixture.plugins[0];
-    expect(pad?.description).toBeDefined();
-    expect(objectWordsOf(fixture).get("vibefield.comment-pad")).toEqual({
-      plugin: "Comment pad",
-      about: [pad?.contributions.objects[0]?.description, pad?.description],
-    });
+    const about = objectAboutOf(fixture);
+    let read = 0;
+    for (const record of fixture.plugins) {
+      const objects = record.contributions.objects;
+      for (const object of objects) {
+        const pack = objects.length === 1 ? record.description : undefined;
+        expect(about.get(object.type)).toEqual(
+          [object.description, pack].filter((words) => words !== undefined && words !== ""),
+        );
+        read += 1;
+      }
+    }
+    expect(read).toBeGreaterThan(0);
   });
 });
