@@ -22,7 +22,15 @@ export const OFFERED_CARD_STOCKS = [
   "graphite",
 ] as const;
 export type OfferedCardStock = (typeof OFFERED_CARD_STOCKS)[number];
-export const OfferedCardStock = z.enum(OFFERED_CARD_STOCKS);
+/** A stock the book offers a kind. A refusal names the ones it does, so `vibefield-plugin check` says what to write. */
+export const OfferedCardStock = z.enum(OFFERED_CARD_STOCKS, {
+  errorMap: (issue, ctx) =>
+    issue.code === "invalid_enum_value"
+      ? {
+          message: `${JSON.stringify(issue.received)} is not a stock the book offers a kind: one of ${OFFERED_CARD_STOCKS.join(", ")}`,
+        }
+      : { message: ctx.defaultError },
+});
 
 /** The stocks of VibeField's own makers, which no plugin names: words, the note, a file, a picture, the mat. */
 export const HOUSE_CARD_STOCKS = ["house", "note", "kraft", "photo", "mat"] as const;

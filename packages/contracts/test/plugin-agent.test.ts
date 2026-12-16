@@ -156,10 +156,10 @@ describe("the built-in kinds' durable halves", () => {
       ["edit_text", false],
       ["mark_text", false],
     ]);
+    // CF (2026-12-16): a note deals Live and its words, and no Picture: a kind deals the faces it declares
     expect(deskKind("desk.note")?.agent.faces.map((face) => face.label)).toEqual([
       "Live",
       "Its words",
-      "Picture",
     ]);
     expect(deskKind("desk.minimat")?.agent.tools.map((tool) => tool.name)).toEqual(["rename"]);
     expect(deskKind("desk.photo")?.placeable).toBe(false);
