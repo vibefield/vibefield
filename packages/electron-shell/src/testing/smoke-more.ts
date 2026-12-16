@@ -1,8 +1,7 @@
-// MK-6 — MORE IN PLUGINS… AND THE BOARD'S RISE, IN THE PRODUCT (smoke:canvas and smoke:market;
-// DESIGN.md §8 "The pegboard", its More in Plugins… and After an install; §8 "Plugins — the
-// frame's second popup"). Read back off the DOM the chrome drew and off the desk's door
-// (`window.__vfDesk`: the tray's anchor, ICE's focus, the census), as DK-13's rows are
-// (smoke-pegboard.ts):
+// MK-6 — MORE IN PLUGINS…, THE PEGBOARD SWITCH, THE PACKS' PICTURES AND PUT ONE ON THE DESK, IN THE PRODUCT (smoke:canvas
+// and smoke:market; DESIGN.md §8 "The pegboard", its More in Plugins…; §8 "Plugins — the frame's second popup", "In
+// packs"). Read back off the DOM the chrome drew and off the desk's door (`window.__vfDesk`: the tray's anchor, the
+// selection's, the census), as DK-13's rows are (smoke-pegboard.ts):
 //   MORE — smoke:canvas, after DK-13. The board raised by the create, More in Plugins is drawn
 //          whole at its header band's right end (BD-2, 2026-12-05; BD-D5 (a)): 32 tall, its right
 //          edge 28 in from the board's, its centre on the band's centre line, wearing `plugin`
@@ -17,19 +16,24 @@
 //          100 above the window's, the third stop of Tab, stepping aside while an object was in
 //          hand; the IN HAND part that read the step aside mid-take retired with it, for More
 //          no longer steps aside.*
-//   RISE — smoke:market, after an install (MK-D8's fallback B, MK-E2). The page's Show on the
-//          pegboard ("Show them on the pegboard" for a set of more) folds the popup, and the
-//          board rises on the set's first category with its first object ICE's focus
-//          (`anchor.focused`) and ringed, the board holding the keyboard; ↵ lays it. Over
-//          Godview the frame goes to Canvas first (MK-E14).
-// Words are §9's ("The plugins' words"). More in Plugins and every act are found by their words,
-// never by a class, so the rows read what a person reads. Every press is `sendInputEvent`, and
-// no window is made the key window (smoke-window.test.ts).
+//   PEG — smoke:canvas, after MORE (PK-9, 2026-12-16; §8 "In packs", "On the pegboard"). Plugins opened from the
+//          palette, the Essential pack's Note picked, its On the pegboard switched off: the board, raised on Essential,
+//          hangs no Note; switched on again, it hangs one. The row leaves it on.
+//   PICTURES — smoke:canvas, after PEG (PK-8, PK-9; §8 "In packs", "The pictures"). The Essential pack's mat stands on its
+//          picture, and each file its style names, by day and by night, loads in the window under the window's own
+//          policy at its drawn size, 1856 × 460, from neither the web nor a file.
+//   LAY — smoke:market, after an install (PK-9; §8 "In packs", "The act"; it read RISE, the board risen by Show on the
+//          pegboard, which went with the tabs). The installed pack's mat picked, the band names its object, and Put one
+//          on the desk folds Plugins: one object of that type lies in the middle of the view, selected, and ⌘Z takes it
+//          back in one step. Over Godview the frame turns to Canvas first and lays it there; that one stays, for REMOVE.
+// Words are §9's ("The plugins' words"). Every act is found by its words, a mat by its name, never by a class alone, so
+// the rows read what a person reads. Every press is `sendInputEvent`, and no window is made the key window
+// (smoke-window.test.ts).
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { BrowserWindow } from "electron";
-import { BOARD_PACKS, FILTERS_READ, filterChosen } from "./smoke-pegboard";
+import { BOARD_PACKS, filterChosen, judgeCentred } from "./smoke-pegboard";
 
 /** A point on screen, CSS px. */
 export interface Point {
@@ -54,11 +58,8 @@ export const MORE = {
   end: 28,
 } as const;
 
-/** §9 "Installing, and after": the act after an install, for a set of one and of more. */
-export const SHOW_ON_BOARD = ["Show on the pegboard", "Show them on the pegboard"] as const;
-
 /** §9 "The plugins' words", "In packs" (MK-S1…MK-S7): the popup to assistive tech, its body, the Essential pack's mat and
- * what it says, and each of its objects' line, which the band says of the one picked. */
+ * what it says, each of its objects' line, which the band says of the one picked, and the words the rows press. */
 export const PACKS_WORDS = {
   popup: "Plugins",
   body: "Packs",
@@ -71,7 +72,23 @@ export const PACKS_WORDS = {
     "Draw on it in four colours, and wipe it clean.",
     "A smaller desk with a name, to keep notes and pads together.",
   ],
+  /** after a mat's name, to assistive tech, for a pack you don't have */
+  notInstalled: ", not installed",
+  install: "Install",
+  update: "Update",
+  /** the band's act */
+  lay: "Put one on the desk",
+  /** the band's switch, by its name */
+  onPegboard: "On the pegboard",
+  details: "Details",
+  remove: "Remove this pack…",
 } as const;
+
+/** The Essential pack's note: what PEG switches off and on (it hangs on the board, `ESSENTIAL_HUNG`). */
+export const ESSENTIAL_NOTE = { type: "desk.note", name: "Note" } as const;
+
+/** The Essential pack's picture as the pack's build drew it (`plugins/essential/assets/picture`, day and night alike). */
+export const ESSENTIAL_PICTURE = { w: 1856, h: 460 } as const;
 
 const near = (a: number, b: number, eps = 1.5): boolean => Math.abs(a - b) <= eps;
 
@@ -115,36 +132,106 @@ export function judgePlace(more: MoreSeen | null, drawer: DrawerAt | null): stri
   return problems;
 }
 
-/** The board as RISE reads it after Show on the pegboard. */
-export interface RiseSeen {
-  readonly popupOpen: boolean;
-  readonly boardOpen: boolean;
-  /** the chosen filter's words: the pack the board shows (MK-S1) */
-  readonly pack: string | null;
-  readonly focused: string | null;
-  readonly boardHasKeyboard: boolean;
-  readonly ring: boolean;
-  readonly view: string | null;
+/** The switch and the board as PEG reads them, once with the switch off and once on: the switch's state as drawn
+ * (`aria-checked`; null: no switch stood), and whether the board, raised on Essential, hangs the object. */
+export interface PegSeen {
+  readonly checked: boolean | null;
+  readonly hung: boolean;
 }
 
-/** The board risen on the set's pack, its first object ICE's focus, the keyboard its. */
-export function judgeRise(
-  seen: RiseSeen,
-  first: { readonly type: string; readonly pack: string },
-): string[] {
+/** PEG: switched off, the board hangs the object no more; switched on, it hangs it again. */
+export function judgePeg(type: string, off: PegSeen, on: PegSeen): string[] {
   const problems: string[] = [];
-  if (seen.popupOpen) problems.push("the popup did not fold");
-  if (seen.view !== null && seen.view !== "canvas")
-    problems.push(`the frame stayed on ${seen.view}, not Canvas (MK-E14)`);
-  if (!seen.boardOpen) return [...problems, "the board did not rise"];
-  if (seen.pack !== first.pack)
-    problems.push(`the board rose on ${JSON.stringify(seen.pack)}, not ${first.pack}`);
-  if (seen.focused !== first.type)
+  if (off.checked === null) return [`the band showed no "${PACKS_WORDS.onPegboard}" switch`];
+  if (off.checked) problems.push("the switch did not turn off");
+  if (off.hung) problems.push(`the board still hangs ${type} with it off`);
+  if (on.checked !== true) problems.push("the switch did not turn back on");
+  if (!on.hung) problems.push(`the board does not hang ${type} again with it on`);
+  return problems;
+}
+
+/** One picture file a mat's style names, as the window loaded it: the value as written (`url("…")`), the address in it,
+ * and the image's natural size once loaded. */
+export interface PictureLoaded {
+  readonly named: string;
+  readonly url: string | null;
+  readonly loaded: boolean;
+  readonly w: number;
+  readonly h: number;
+}
+
+/** The Essential pack's mat as PICTURES reads it: what it stands on (`data-ground`), and its two files. */
+export interface MatPictureSeen {
+  readonly ground: string | null;
+  readonly day: PictureLoaded;
+  readonly night: PictureLoaded;
+}
+
+/** The address in a stylesheet's `url(…)`, quoted or not; null when the value names none. */
+export function cssUrl(value: string): string | null {
+  const hit = /^url\(\s*(["']?)(.*?)\1\s*\)$/u.exec(value.trim());
+  return hit === null || hit[2] === undefined || hit[2] === "" ? null : hit[2];
+}
+
+/** PICTURES: the mat on its picture, and each file loaded through the app's own scheme (never the web, never a file) at
+ * the size the pack's build drew. */
+export function judgeMatPicture(seen: MatPictureSeen | null): string[] {
+  if (seen === null) return [`no "${PACKS_WORDS.essential}" mat stood among the packs`];
+  const problems: string[] = [];
+  if (seen.ground !== "picture")
+    problems.push(`the Essential pack's mat stands on ${String(seen.ground)}, not its picture`);
+  for (const side of ["day", "night"] as const) {
+    const file = seen[side];
+    if (file.url === null) {
+      problems.push(`the mat names no ${side} picture (${JSON.stringify(file.named)})`);
+      continue;
+    }
+    const scheme = /^([a-z][a-z0-9+.-]*):/iu.exec(file.url)?.[1]?.toLowerCase() ?? "";
+    if (scheme === "http" || scheme === "https" || scheme === "file" || scheme === "")
+      problems.push(`the ${side} picture comes from ${scheme === "" ? "no scheme" : `${scheme}:`}`);
+    if (!file.loaded) {
+      problems.push(`the ${side} picture did not load`);
+      continue;
+    }
+    if (file.w !== ESSENTIAL_PICTURE.w || file.h !== ESSENTIAL_PICTURE.h)
+      problems.push(
+        `the ${side} picture is ${file.w} × ${file.h}, not ${ESSENTIAL_PICTURE.w} × ${ESSENTIAL_PICTURE.h}`,
+      );
+  }
+  return problems;
+}
+
+/** The desk as LAY reads it after Put one on the desk: the popup, the frame's view, the objects of the type laid, the
+ * selection (its count, its box, the view it was placed in), the band's refusal if the popup stayed, and the objects
+ * left after ⌘Z (null: no ⌘Z asked). */
+export interface LaySeen {
+  readonly popupOpen: boolean;
+  readonly note: string | null;
+  readonly view: string | null;
+  readonly laid: number;
+  readonly selected: number;
+  readonly box: Rect | null;
+  readonly deskView: { readonly width: number; readonly height: number } | null;
+  readonly undone: number | null;
+}
+
+/** LAY: Plugins folded, the frame on Canvas, one of the type laid in the middle of the view and selected, and ⌘Z
+ * taking it back in one step. */
+export function judgeLay(seen: LaySeen, type: string): string[] {
+  const problems: string[] = [];
+  if (seen.popupOpen)
     problems.push(
-      `ICE's focus is ${JSON.stringify(seen.focused)}, not the set's first ${first.type}`,
+      `Plugins did not fold${seen.note === null ? "" : ` (the band says "${seen.note}")`}`,
     );
-  if (!seen.boardHasKeyboard) problems.push("the board did not hold the keyboard");
-  if (!seen.ring) problems.push("no ring stood over the focused object");
+  if (seen.view !== null && seen.view !== "canvas")
+    problems.push(`the frame stayed on ${seen.view}, not Canvas`);
+  if (seen.laid !== 1) problems.push(`${seen.laid} ${type} laid, not 1`);
+  else {
+    if (seen.selected !== 1) problems.push(`${seen.selected} selected, not the one laid`);
+    else if (seen.deskView !== null) problems.push(...judgeCentred(seen.deskView, seen.box));
+  }
+  if (seen.undone !== null && seen.undone !== 0)
+    problems.push(`⌘Z left ${seen.undone} ${type} more than before, not 0`);
   return problems;
 }
 
@@ -317,7 +404,77 @@ export interface MoreSeen {
 }
 
 /** The popup, by its name to assistive tech (§9 "In packs"). */
-const POPUP = `[role="dialog"][aria-label=${JSON.stringify(PACKS_WORDS.popup)}]`;
+export const POPUP = `[role="dialog"][aria-label=${JSON.stringify(PACKS_WORDS.popup)}]`;
+/** Its body of mats, by its name. */
+export const PACKS = `${POPUP} [aria-label="${PACKS_WORDS.body}"]`;
+
+/** An expression: the mat whose name is `title` (a pack you have) or `title` with ", not installed" (one you don't), its
+ * centre scrolled into sight; null while none shows. A pack of one object is one button; a mat of several is pressed by
+ * its objects' names instead (`pressWords` over `PACKS`). */
+export function matAt(title: string): string {
+  return `(() => {
+    const names = ${JSON.stringify([title, `${title}${PACKS_WORDS.notInstalled}`])};
+    const mat = [...document.querySelectorAll(${JSON.stringify(`${PACKS} button[aria-label]`)})].find((m) =>
+      names.includes(m.getAttribute("aria-label")),
+    );
+    if (mat === undefined || mat.getClientRects().length === 0) return null;
+    mat.scrollIntoView({ block: "nearest" });
+    const r = mat.getBoundingClientRect();
+    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+  })()`;
+}
+
+/** An expression: the pill on the mat whose name is `title`, as `matAt` names it, when its words are `words`; null
+ * while none shows. */
+export function pillAt(title: string, words: string): string {
+  return `(() => {
+    const names = ${JSON.stringify([title, `${title}${PACKS_WORDS.notInstalled}`])};
+    const slot = [...document.querySelectorAll(${JSON.stringify(`${PACKS} .vf-pack-slot`)})].find((s) =>
+      [...s.children].some((m) => m.classList.contains("vf-pack-mat") && names.includes(m.getAttribute("aria-label"))),
+    );
+    const pill = slot === undefined ? null : slot.querySelector(":scope > button.vf-pack-pill");
+    if (pill === null || (pill.textContent ?? "").trim() !== ${JSON.stringify(words)}) return null;
+    pill.scrollIntoView({ block: "nearest" });
+    const r = pill.getBoundingClientRect();
+    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+  })()`;
+}
+
+/** An expression: the band's name (what is picked), or null while no band names one. */
+export const BAND_NAME = `(document.querySelector(${JSON.stringify(`${POPUP} .vf-pack-band h2`)})?.textContent ?? null)`;
+
+/** An expression: true while the band names `name`. */
+export const bandNames = (name: string): string => `${BAND_NAME} === ${JSON.stringify(name)}`;
+
+/** "Reading the plugin list…" (§9), the list's line while a read runs */
+const READING = "Reading the plugin list…";
+/** The popup's mats drawn and its read on open done: the list's line (where one stands) says the read no more. */
+export const READ_DONE = `(() => {
+  if (document.querySelector(${JSON.stringify(PACKS)}) === null) return false;
+  const line = document.querySelector(${JSON.stringify(`${POPUP} .vf-pack-list-line [role="status"]`)});
+  return !(line?.textContent ?? "").startsWith(${JSON.stringify(READING)});
+})()`;
+
+/** Plugins opened by the palette's act (`plugins`: Plugins…; `plugins-updates`: Check plugins for updates — the same
+ * page since MK-S7), and its read on open awaited: it ends within fieldd's fetch timeout (20 s, plugin-install.ts). */
+export async function openFromPalette(
+  hands: WindowHands,
+  act: "plugins" | "plugins-updates" = "plugins",
+): Promise<void> {
+  await hands.chord("k");
+  await hands.until(
+    "the palette",
+    5_000,
+    `document.querySelector(".vf-palette-layer[data-visible]") !== null`,
+  );
+  await hands.pressAt(`.vf-command-palette [data-row="${act}"]`);
+  await hands.until(
+    "Plugins open",
+    5_000,
+    `document.querySelector(${JSON.stringify(POPUP)}) !== null`,
+  );
+  await hands.until("the read on open done", 25_000, READ_DONE);
+}
 
 /** The popup as MORE reads it: open, its body's words (its mats), and all it says (the band among it). */
 const POPUP_BRIEF = `(() => {
@@ -351,7 +508,7 @@ const BOARD_SHUT = `(() => {
 const POPUP_OPEN = `document.querySelector(${JSON.stringify(POPUP)}) !== null`;
 const POPUP_SHUT = `document.querySelector(${JSON.stringify(POPUP)}) === null`;
 /** The packs drawn: the Essential pack's mat stands in the popup's body. */
-const MATS_DRAWN = `(document.querySelector(${JSON.stringify(`${POPUP} [aria-label="${PACKS_WORDS.body}"]`)})?.textContent ?? "").includes(${JSON.stringify(PACKS_WORDS.essential)})`;
+const MATS_DRAWN = `(document.querySelector(${JSON.stringify(PACKS)})?.textContent ?? "").includes(${JSON.stringify(PACKS_WORDS.essential)})`;
 /** MK-6 (2026-11-21): what the board and the frame were when a board wait ran out, read once at the
  * throw: the tray's open, held and slide, whether the popup stands, and the focused element by its
  * tag and first class. Facts of the chrome only, never an object's text. */
@@ -365,6 +522,40 @@ const BOARD_FACTS = `(() => {
     focus: a === null ? null : a.tagName + (first === "" ? "" : "." + first),
   });
 })()`;
+/** The band's On the pegboard switch, by its name. */
+const PEG_SWITCH = `${POPUP} .vf-pack-band [role="switch"][aria-label="${PACKS_WORDS.onPegboard}"]`;
+/** An expression: the switch's state as drawn; null while none stands. */
+const PEG_CHECKED = `(() => {
+  const s = document.querySelector(${JSON.stringify(PEG_SWITCH)});
+  return s === null ? null : s.getAttribute("aria-checked") === "true";
+})()`;
+/** An expression: true while the board hangs `type` among what it shows — read off the desk's own drawing (`specimens`),
+ * as DK-13's FILTERS row reads a chosen pack, for a chosen pack shows its objects alone through ICE's `tray.only`. */
+const hangs = (type: string): string =>
+  `(globalThis.__vfDesk.pegboard()?.specimens ?? []).some((s) => s.type === ${JSON.stringify(type)})`;
+/** An expression: the two picture files the Essential pack's mat's style names, as written, and what the mat stands on;
+ * null while no such mat stands. */
+const MAT_PICTURE_NAMED = `(() => {
+  const mat = [...document.querySelectorAll(${JSON.stringify(`${PACKS} .vf-pack-mat`)})].find(
+    (m) => m.getAttribute("aria-label") === ${JSON.stringify(PACKS_WORDS.essential)},
+  );
+  const slot = mat?.closest(".vf-pack-slot") ?? null;
+  if (mat === undefined || slot === null) return null;
+  return {
+    ground: mat.getAttribute("data-ground"),
+    day: slot.style.getPropertyValue("--vf-pack-day"),
+    night: slot.style.getPropertyValue("--vf-pack-night"),
+  };
+})()`;
+/** An expression: `url` loaded by an Image in the window, under the window's own policy; its natural size once loaded,
+ * or not loaded (an error, a refusal, or nothing in 10 s). */
+const loadPicture = (url: string): string => `new Promise((done) => {
+  const img = new Image();
+  const timer = setTimeout(() => done({ loaded: false, w: 0, h: 0 }), 10000);
+  img.onload = () => { clearTimeout(timer); done({ loaded: true, w: img.naturalWidth, h: img.naturalHeight }); };
+  img.onerror = () => { clearTimeout(timer); done({ loaded: false, w: 0, h: 0 }); };
+  img.src = ${JSON.stringify(url)};
+})`;
 
 export interface MoreRowsDriver {
   readonly win: BrowserWindow;
@@ -372,13 +563,13 @@ export interface MoreRowsDriver {
   readonly say: (line: string) => void;
 }
 
-/** MORE (above), over smoke:canvas's first board after DK-13's rows. The problems, in words. */
+/** MORE, PEG and PICTURES (above), over smoke:canvas's first board after DK-13's rows. The problems, in words. */
 export async function moreRows(d: MoreRowsDriver): Promise<string[]> {
   const hands = handsOver(d.win, d.shotDir);
   const { js, until, key } = hands;
   const problems: string[] = [];
   // MK-6 (2026-11-21): the part running now, said in a wait's words when it runs out, so a red names
-  // which of the board openings it was (PLACE, TAB, PRESS)
+  // which of the board openings it was (PLACE, TAB, PRESS, PEG)
   let part = "PLACE";
   const more = (): Promise<MoreSeen | null> => js<MoreSeen | null>(MORE_READ);
   const settled = async (): Promise<void> => {
@@ -398,6 +589,17 @@ export async function moreRows(d: MoreRowsDriver): Promise<string[]> {
       10_000,
       `globalThis.__vfDesk.theme() === ${JSON.stringify(name)}`,
     );
+  };
+  /** a wait that answers whether it held, never throws: a row reads what stands once it ends and judges that */
+  const held = (label: string, timeoutMs: number, expression: string): Promise<boolean> =>
+    until(label, timeoutMs, expression).then(
+      () => true,
+      () => false,
+    );
+  /** the popup folded and the board shut, whichever stands: a part that threw leaves the next one where it would start */
+  const tidy = async (): Promise<void> => {
+    for (let i = 0; i < 3 && !(await js<boolean>(POPUP_SHUT)); i += 1) await key("Escape");
+    if (!(await js<boolean>(BOARD_SHUT))) await key("Escape");
   };
   /** Plugins opened from More in Plugins: open, the board folded, the Essential pack's mat always installed; from a
    * chosen Essential, one of its objects picked (the band says its line) */
@@ -457,152 +659,293 @@ export async function moreRows(d: MoreRowsDriver): Promise<string[]> {
       );
       await key("Escape");
       await until("the board shut", 5_000, BOARD_SHUT);
-      return problems;
+    } else {
+      await hands.shoot("mk-6-more-light.png");
+      await theme("dark");
+      await hands.shoot("mk-6-more-dark.png");
+      await theme("light");
+      await key("Escape");
+      await until("the board shut", 5_000, BOARD_SHUT);
+
+      // ── TAB + ↵: B raises the board with the keyboard; ⇧Tab reaches More, the stop before the board's ──
+      part = "TAB";
+      await key("B", [], true);
+      await settled();
+      await until(
+        "the board focused",
+        5_000,
+        `document.activeElement?.classList.contains("vf-pegboard-board") === true`,
+      );
+      await key("Tab", ["shift"]);
+      const tabbed = await more();
+      if (tabbed?.focused !== true)
+        problems.push("MORE: ⇧Tab from the board did not reach More in Plugins");
+      // ↵ as a person's Enter reaches a focused button: its key down, its character and its key up. A
+      // key down alone is no press to a button (the browser clicks one on the character), so More
+      // took none and Plugins never opened (item 649, 2026-11-21)
+      d.win.webContents.sendInputEvent({ type: "keyDown", keyCode: "Return" });
+      d.win.webContents.sendInputEvent({ type: "char", keyCode: "\r" });
+      d.win.webContents.sendInputEvent({ type: "keyUp", keyCode: "Return" });
+      await sleep(80);
+      const keyed = await opened("↵", null);
+
+      // ── PRESS from a chosen pack: the board on Essential, More in Plugins pressed ─────────────────
+      part = "PRESS";
+      await hands.pressAt(".vf-line-create");
+      await settled();
+      if (!(await hands.pressWords(".vf-pegboard-track", [BOARD_PACKS.essential])))
+        throw new Error("the board offers no Essential");
+      await until("the board showing Essential", 5_000, filterChosen(BOARD_PACKS.essential));
+      let clicked: PopupBrief | null = null;
+      if (await hands.pressWords(".vf-pegboard", [MORE.words]))
+        clicked = await opened("press", BOARD_PACKS.essential);
+      else problems.push("MORE: no More in Plugins to press on Essential");
+      d.say(
+        `SMOKE_CANVAS_MORE ${JSON.stringify({ tabbed: tabbed?.focused ?? null, keyed, clicked })}`,
+      );
     }
-    await hands.shoot("mk-6-more-light.png");
-    await theme("dark");
-    await hands.shoot("mk-6-more-dark.png");
-    await theme("light");
-    await key("Escape");
-    await until("the board shut", 5_000, BOARD_SHUT);
-
-    // ── TAB + ↵: B raises the board with the keyboard; ⇧Tab reaches More, the stop before the board's ──
-    part = "TAB";
-    await key("B", [], true);
-    await settled();
-    await until(
-      "the board focused",
-      5_000,
-      `document.activeElement?.classList.contains("vf-pegboard-board") === true`,
-    );
-    await key("Tab", ["shift"]);
-    const tabbed = await more();
-    if (tabbed?.focused !== true)
-      problems.push("MORE: ⇧Tab from the board did not reach More in Plugins");
-    // ↵ as a person's Enter reaches a focused button: its key down, its character and its key up. A
-    // key down alone is no press to a button (the browser clicks one on the character), so More
-    // took none and Plugins never opened (item 649, 2026-11-21)
-    d.win.webContents.sendInputEvent({ type: "keyDown", keyCode: "Return" });
-    d.win.webContents.sendInputEvent({ type: "char", keyCode: "\r" });
-    d.win.webContents.sendInputEvent({ type: "keyUp", keyCode: "Return" });
-    await sleep(80);
-    const keyed = await opened("↵", null);
-
-    // ── PRESS from a chosen pack: the board on Essential, More in Plugins pressed ─────────────────
-    part = "PRESS";
-    await hands.pressAt(".vf-line-create");
-    await settled();
-    if (!(await hands.pressWords(".vf-pegboard-track", [BOARD_PACKS.essential])))
-      throw new Error("the board offers no Essential");
-    await until("the board showing Essential", 5_000, filterChosen(BOARD_PACKS.essential));
-    let clicked: PopupBrief | null = null;
-    if (await hands.pressWords(".vf-pegboard", [MORE.words]))
-      clicked = await opened("press", BOARD_PACKS.essential);
-    else problems.push("MORE: no More in Plugins to press on Essential");
-    d.say(
-      `SMOKE_CANVAS_MORE ${JSON.stringify({ tabbed: tabbed?.focused ?? null, keyed, clicked })}`,
-    );
   } catch (error) {
     problems.push(`MORE (${part}): ${error instanceof Error ? error.message : String(error)}`);
+    await tidy().catch(() => undefined);
+  }
+
+  // ── PEG: the Essential pack's Note off the board by its switch, then on again ─────────────────────────────────────
+  part = "PEG";
+  try {
+    const note = ESSENTIAL_NOTE;
+    /** Plugins opened, Note picked, its switch turned to `on`; the switch as drawn once it has, or as it stands when the
+     * wait runs out */
+    const turn = async (on: boolean): Promise<boolean | null> => {
+      await openFromPalette(hands);
+      // a mat of several is pressed by its objects' names; Plugins opens on Note in any case (the first that can be put
+      // on a desk), so a mat drawn whole still picks it
+      await hands.pressWords(PACKS, [note.name]);
+      await until(`the band names ${note.name}`, 5_000, bandNames(note.name));
+      const was = await js<boolean | null>(PEG_CHECKED);
+      if (was !== null && was !== on) {
+        await hands.pressAt(PEG_SWITCH);
+        await held(`the switch ${on ? "on" : "off"}`, 5_000, `${PEG_CHECKED} === ${on}`);
+      }
+      const now = await js<boolean | null>(PEG_CHECKED);
+      if (now !== null) await hands.shoot(`pk-9-peg-${on ? "on" : "off"}.png`);
+      await key("Escape");
+      await until("the popup folded", 5_000, POPUP_SHUT);
+      return now;
+    };
+    /** the board raised on Essential, read once it hangs `type` as `want` says or the wait runs out, then shut */
+    const board = async (want: boolean): Promise<boolean> => {
+      await hands.pressAt(".vf-line-create");
+      await settled();
+      if (!(await hands.pressWords(".vf-pegboard-track", [BOARD_PACKS.essential])))
+        throw new Error("the board offers no Essential");
+      await until("the board showing Essential", 5_000, filterChosen(BOARD_PACKS.essential));
+      const expression = want ? hangs(note.type) : `!(${hangs(note.type)})`;
+      await held(`the board ${want ? "hanging" : "without"} ${note.type}`, 5_000, expression);
+      const hung = await js<boolean>(hangs(note.type));
+      await key("Escape");
+      await until("the board shut", 5_000, BOARD_SHUT);
+      return hung;
+    };
+    const offChecked = await turn(false);
+    const off: PegSeen = {
+      checked: offChecked,
+      hung: offChecked === null ? true : await board(false),
+    };
+    const onChecked = offChecked === null ? null : await turn(true);
+    const on: PegSeen = {
+      checked: onChecked,
+      hung: offChecked === null ? true : await board(true),
+    };
+    problems.push(...judgePeg(note.type, off, on).map((p) => `PEG: ${p}`));
+    d.say(`SMOKE_CANVAS_PEG ${JSON.stringify({ off, on })}`);
+  } catch (error) {
+    problems.push(`PEG: ${error instanceof Error ? error.message : String(error)}`);
+    await tidy().catch(() => undefined);
+  }
+
+  // ── PICTURES: the Essential pack's mat on its picture, each file loaded under the window's own policy ─────────────────
+  part = "PICTURES";
+  try {
+    await openFromPalette(hands);
+    // the pictures are read as the popup opens (`usePackPictures`), so the mat names them a moment after it stands
+    await held(
+      "the Essential pack's mat naming its picture",
+      10_000,
+      `(${MAT_PICTURE_NAMED})?.day !== ""`,
+    );
+    const named = await js<{ ground: string | null; day: string; night: string } | null>(
+      MAT_PICTURE_NAMED,
+    );
+    let seen: MatPictureSeen | null = null;
+    if (named !== null) {
+      const file = async (value: string): Promise<PictureLoaded> => {
+        const url = cssUrl(value);
+        if (url === null) return { named: value, url, loaded: false, w: 0, h: 0 };
+        const read = await js<{ loaded: boolean; w: number; h: number }>(loadPicture(url));
+        return { named: value, url, ...read };
+      };
+      seen = { ground: named.ground, day: await file(named.day), night: await file(named.night) };
+    }
+    problems.push(...judgeMatPicture(seen).map((p) => `PICTURES: ${p}`));
+    d.say(`SMOKE_CANVAS_PICTURES ${JSON.stringify(seen)}`);
+    await hands.shoot("pk-9-pictures-light.png");
+    await theme("dark");
+    await hands.shoot("pk-9-pictures-dark.png");
+    await theme("light");
+    await key("Escape");
+    await until("the popup folded", 5_000, POPUP_SHUT);
+  } catch (error) {
+    problems.push(`PICTURES: ${error instanceof Error ? error.message : String(error)}`);
+    await tidy().catch(() => undefined);
   }
   return problems;
 }
 
-/** In the open popup: Installed, then the row whose title is `title`, pressed, and its page
- * awaited (MK-4c's rows: `.vf-plugins-item`, its press `.vf-plugins-row`, its title
- * `.vf-plugins-title`). */
-export async function openInstalledPage(hands: WindowHands, title: string): Promise<void> {
-  if (!(await hands.pressWords('.vf-plugins-pop[role="dialog"]', ["Installed"])))
-    throw new Error("no Installed in the popup's switch");
-  const row = `[...document.querySelectorAll(".vf-plugins-item")]
-    .find((i) => i.querySelector(".vf-plugins-title")?.textContent === ${JSON.stringify(title)})
-    ?.querySelector(".vf-plugins-row") ?? null`;
-  await hands.until(`${title}'s row in Installed`, 10_000, `(${row}) !== null`);
-  const at = await hands.atRest(`(() => {
-    const row = ${row};
-    if (row === null) return null;
-    row.scrollIntoView({ block: "nearest" });
-    const r = row.getBoundingClientRect();
-    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
-  })()`);
-  if (at === null) throw new Error(`${title}'s row did not show`);
-  await hands.press(at);
-  await hands.until(
-    `${title}'s page`,
-    5_000,
-    `document.querySelector(".vf-plugins-page") !== null`,
-  );
-}
-
-export interface RiseRowsDriver {
+export interface LayRowsDriver {
   readonly win: BrowserWindow;
   readonly shotDir: string | undefined;
   readonly say: (line: string) => void;
-  /** the installed set's first object, in the board's order: its type and its pack's words */
-  readonly first: { readonly type: string; readonly pack: string };
-  /** the installed plugin's title, as its row in Installed says it */
+  /** the installed pack's name on its mat (its plugin's title) */
   readonly title: string;
+  /** its object, laid: its type and the name the band says */
+  readonly object: { readonly type: string; readonly label: string };
   /** opens Plugins from where the window stands (the palette's Plugins…), its read awaited */
   readonly openPlugins: () => Promise<void>;
 }
 
-/** The rise read back: the popup, the board, ICE's focus, the keyboard, the ring, the view. */
-const RISE_READ = `(() => {
-  const b = globalThis.__vfDesk.pegboard();
+/** The desk after a lay: the popup, the band's refusal, the frame's view, the census of the type, the selection. */
+const layRead = (type: string): string => `(() => {
+  const d = globalThis.__vfDesk;
+  const a = d.anchor();
   return {
-    popupOpen: document.querySelector('.vf-plugins-pop[role="dialog"]') !== null,
-    boardOpen: b?.anchor.open === true,
-    pack: (${FILTERS_READ}).find((f) => f.pressed)?.label ?? null,
-    focused: b?.anchor.focused?.id ?? null,
-    boardHasKeyboard: document.activeElement?.classList.contains("vf-pegboard-board") === true,
-    ring: document.querySelector(".vf-pegboard-ring")?.hasAttribute("data-shown") === true,
+    popupOpen: document.querySelector(${JSON.stringify(POPUP)}) !== null,
+    note: document.querySelector(${JSON.stringify(`${POPUP} .vf-pack-band .vf-pack-note`)})?.textContent ?? null,
     view: document.querySelector(".vf-line")?.getAttribute("data-view") ?? null,
+    count: d.census()[${JSON.stringify(type)}] ?? 0,
+    selected: a?.count ?? 0,
+    box: a?.box ?? null,
+    deskView: a?.view ?? null,
   };
 })()`;
 
-/** RISE (above), from the installed plugin's page. The problems, in words. It leaves one laid
- * object on the desk, for REMOVE's question to name. */
-export async function riseRows(d: RiseRowsDriver): Promise<string[]> {
+interface LayRead {
+  readonly popupOpen: boolean;
+  readonly note: string | null;
+  readonly view: string | null;
+  readonly count: number;
+  readonly selected: number;
+  readonly box: Rect | null;
+  readonly deskView: { readonly width: number; readonly height: number } | null;
+}
+
+/** LAY (above), from the installed pack's mat. The problems, in words. It leaves the one laid over Godview on the desk,
+ * for REMOVE to find it drawn as missing. */
+export async function layRows(d: LayRowsDriver): Promise<string[]> {
   const hands = handsOver(d.win, d.shotDir);
   const { js, until, key } = hands;
   const problems: string[] = [];
-  const show = async (label: string): Promise<void> => {
+  const { type, label } = d.object;
+  const count = async (): Promise<number> =>
+    (await js<Record<string, number>>("globalThis.__vfDesk.census()"))[type] ?? 0;
+  const held = (what: string, timeoutMs: number, expression: string): Promise<boolean> =>
+    until(what, timeoutMs, expression).then(
+      () => true,
+      () => false,
+    );
+  /** Plugins opened, the pack's mat pressed and its object named on the band, then Put one on the desk pressed; what
+   * stands once one more lies on the desk, or once the wait for it runs out */
+  const lay = async (part: string, before: number): Promise<LayRead> => {
     await d.openPlugins();
-    await openInstalledPage(hands, d.title);
-    if (!(await hands.pressWords('.vf-plugins-pop[role="dialog"]', SHOW_ON_BOARD)))
-      throw new Error(`${label}: the page offered no ${SHOW_ON_BOARD.join(" / ")}`);
-    await until(`${label}: the board risen`, 10_000, BOARD_SETTLED);
-    await sleep(400); // ICE's focus is asked again once the board hangs the set (I37)
+    const at = await hands.atRest(matAt(d.title));
+    if (at === null) throw new Error(`${part}: no mat named ${d.title} among the packs`);
+    await hands.press(at);
+    await until(`${part}: the band names ${label}`, 5_000, bandNames(label));
+    if (!(await hands.pressWords(POPUP, [PACKS_WORDS.lay])))
+      throw new Error(`${part}: the band offered no ${PACKS_WORDS.lay}`);
+    await held(`${part}: Plugins folded`, 5_000, POPUP_SHUT);
+    await held(
+      `${part}: the frame on Canvas`,
+      10_000,
+      `document.querySelector(".vf-line")?.getAttribute("data-view") === "canvas"`,
+    );
+    await held(
+      `${part}: one ${type} more`,
+      10_000,
+      `(globalThis.__vfDesk.census()[${JSON.stringify(type)}] ?? 0) > ${before}`,
+    );
+    await held(`${part}: it selected`, 5_000, "(globalThis.__vfDesk.anchor()?.count ?? 0) > 0");
+    return js<LayRead>(layRead(type));
   };
+  const seenOf = (read: LayRead, before: number, undone: number | null): LaySeen => ({
+    popupOpen: read.popupOpen,
+    note: read.note,
+    view: read.view,
+    laid: read.count - before,
+    selected: read.selected,
+    box: read.box,
+    deskView: read.deskView,
+    undone,
+  });
 
-  // ── on Canvas: the page's act, the board on the set's first category, its first object focused
-  await show("RISE");
-  const risen = await js<RiseSeen>(RISE_READ);
-  problems.push(...judgeRise(risen, d.first).map((p) => `RISE: ${p}`));
-  await hands.shoot("mk-6-rise.png");
-  // ↵ lays it: one object more, and it stays on the desk for REMOVE
-  const before = await js<Record<string, number>>("globalThis.__vfDesk.census()");
-  await key("Return");
-  await until("the board folded after ↵", 5_000, BOARD_SHUT);
-  await sleep(400);
-  const after = await js<Record<string, number>>("globalThis.__vfDesk.census()");
-  const laid = (after[d.first.type] ?? 0) - (before[d.first.type] ?? 0);
-  if (laid !== 1) problems.push(`RISE: ↵ laid ${laid} ${d.first.type}, not 1`);
-  d.say(`SMOKE_MARKET_RISE ${JSON.stringify({ risen, laid })}`);
-  await key("Escape");
+  // ── on Canvas: laid, selected, in the middle of the view; ⌘Z takes it back in one step
+  const before = await count();
+  const read = await lay("LAY", before);
+  await hands.shoot("pk-9-lay.png");
+  let undone: number | null = null;
+  if (read.count > before) {
+    await key("z", [process.platform === "darwin" ? "meta" : "control"]);
+    await held(
+      "LAY: ⌘Z took it back",
+      5_000,
+      `(globalThis.__vfDesk.census()[${JSON.stringify(type)}] ?? 0) <= ${before}`,
+    );
+    undone = (await count()) - before;
+  }
+  const seen = seenOf(read, before, undone);
+  problems.push(...judgeLay(seen, type).map((p) => `LAY: ${p}`));
+  d.say(`SMOKE_MARKET_LAY ${JSON.stringify(seen)}`);
+  if (read.popupOpen) await key("Escape");
 
-  // ── over Godview (MK-E14): the frame goes to Canvas first, where the board is ───────────────
+  // ── over Godview: the popup folds, the frame turns to Canvas, and it is laid there; it stays, for REMOVE
   await hands.chord("2");
   await until(
     "Godview's cover",
     10_000,
     `document.querySelector(".vf-line")?.getAttribute("data-view") === "godview"`,
   );
-  await show("RISE COVERED");
-  const covered = await js<RiseSeen>(RISE_READ);
-  problems.push(...judgeRise(covered, d.first).map((p) => `RISE COVERED: ${p}`));
-  d.say(`SMOKE_MARKET_RISE_COVERED ${JSON.stringify(covered)}`);
+  const coveredBefore = await count();
+  const covered = seenOf(await lay("LAY COVERED", coveredBefore), coveredBefore, null);
+  problems.push(...judgeLay(covered, type).map((p) => `LAY COVERED: ${p}`));
+  d.say(`SMOKE_MARKET_LAY_COVERED ${JSON.stringify(covered)}`);
+  if (covered.popupOpen) await key("Escape");
   await key("Escape");
-  await until("the board shut", 5_000, BOARD_SHUT);
   return problems;
 }
+
+/** Every expression the rows here send the window, each built as a row builds it: the tests compile them all, for a slip
+ * in one would show only in a running app. */
+export const MORE_READS: Readonly<Record<string, string>> = {
+  MORE_READ,
+  POPUP_BRIEF,
+  BOARD_OPEN,
+  BOARD_SETTLED,
+  BOARD_SHUT,
+  POPUP_OPEN,
+  POPUP_SHUT,
+  MATS_DRAWN,
+  BOARD_FACTS,
+  READ_DONE,
+  BAND_NAME,
+  PEG_CHECKED,
+  pegTurned: `${PEG_CHECKED} === false`,
+  hangs: hangs(ESSENTIAL_NOTE.type),
+  hangsNot: `!(${hangs(ESSENTIAL_NOTE.type)})`,
+  MAT_PICTURE_NAMED,
+  pictureNamed: `(${MAT_PICTURE_NAMED})?.day !== ""`,
+  loadPicture: loadPicture("vibefield-plugin://vibefield.essential/mat-day.webp"),
+  bandNames: bandNames(ESSENTIAL_NOTE.name),
+  matAt: matAt("Desk clock"),
+  pillAt: pillAt("Desk clock", PACKS_WORDS.install),
+  wordsAt: wordsAt(PACKS, [ESSENTIAL_NOTE.name]),
+  layRead: layRead(ESSENTIAL_NOTE.type),
+};

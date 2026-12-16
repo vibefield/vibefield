@@ -1,5 +1,5 @@
 // MK-6 — THE PLUGINS POPUP OVER A PLUGIN LIST OF THE RUN'S OWN: `pnpm smoke:market` (desk-gates
-// row 37; DESIGN.md §8 "Plugins — the frame's second popup", its words §9 "The plugins' words").
+// row 37; DESIGN.md §8 "Plugins — the frame's second popup", "In packs"; its words §9 "The plugins' words").
 //
 // `apps/desktop/packaging/stage-market-fixture.mjs` stages a signed plugin list as the registry
 // rung will serve one (index v1 with `listing` and `featured`), on file:// and signed by keys it
@@ -16,13 +16,14 @@
 //   offline  — the list's address names no file: the read finds nothing;
 //   update   — the clock installed at its first version, then the list moved to a second that
 //              asks for one power more.
-// Each run's rows are MARKET_ROWS, below. A row with no `needs` runs on what the lane has built:
-// fieldd's own doors over main's fieldd client, and the popup's states. A row that drives
-// the popup's acts names the slice it waits on, and is red until that slice is built, never
-// skipped. A row whose part no slice of MK's order builds is PARKED instead (C36, VF-PM
-// 2026-11-14 06:56Z: "A gate that is red at every landing teaches people to read past red"): it
-// is left out of the run's rows and said, with its reason, on the run's SMOKE_MARKET_ROWS line.
-// `VF_MARKET_ROWS` narrows a run to the rows it names, a parked row among them.
+// Each run's rows are MARKET_ROWS, below. Since PK-9 (2026-12-16) the popup is one page of mats, a pack each, with a band
+// under them and a page for each pack (§8 "In packs"), and every row drives that page: a mat by its name, its pill, the
+// band's act and switch, a pack's page and its card, each by the words a person reads. The tabs, the shelf, Installed's
+// rows, Updates' rows and Show on the pegboard went with MK-S7, so no row reads them. A row whose part no slice builds
+// is PARKED (C36, VF-PM 2026-11-14 06:56Z: "A gate that is red at every landing teaches people to read past red"): it is
+// left out of the run's rows and said, with its reason, on the run's SMOKE_MARKET_ROWS line; none is parked since PK-9
+// (PICTURES moved to smoke:canvas's own rows, `smoke-more.ts`, where the Essential pack's mat has a picture to load).
+// `VF_MARKET_ROWS` narrows a run to the rows it names.
 // Every popup word a row reads is held to §9's insides: no key, signature, hash, rung, registry,
 // manifest, worker, process, restart, reload, repository or daemon, no address and no id (James,
 // 2026-11-10 00:46Z: "a user does not care about key or custody … it is either the app runs or
@@ -42,12 +43,19 @@ import {
 } from "@vibefield/contracts";
 import type { BrowserWindow } from "electron";
 import {
+  BAND_NAME,
   BOARD_SETTLED,
+  bandNames,
   handsOver,
+  layRows,
   MORE,
-  openInstalledPage,
+  matAt,
+  openFromPalette,
+  PACKS,
+  PACKS_WORDS,
+  POPUP,
   type Point,
-  riseRows,
+  pillAt,
   sleep,
   wordsAt,
 } from "./smoke-more";
@@ -66,8 +74,9 @@ export const MARKET_ROWS_ENV = "VF_MARKET_ROWS";
 export const MARKET_RUNS = ["listed", "tampered", "forged", "offline", "update"] as const;
 export type MarketRun = (typeof MARKET_RUNS)[number];
 
-/** The pictures the stager draws, by their sizes: a day picture and a night one differ by a pixel
- * of width, so a row knows which the theme picked by its natural size alone. */
+/** The pictures the stager draws for the list's listings, by their sizes (index v1 pins a spread and a still per
+ * listing): a day picture and a night one differ by a pixel of width. Plugins draws no picture of a pack read from the
+ * list alone (PK-9), so no row reads them; the list's format still asks them. */
 export const MARKET_PICTURE = {
   spread: { day: { w: 96, h: 60 }, night: { w: 97, h: 60 } },
   still: { day: { w: 48, h: 48 }, night: { w: 49, h: 48 } },
@@ -81,40 +90,25 @@ export interface MarketRow {
   readonly parked?: string;
 }
 
-// C36's (2026-11-14): a row that waits on a part no slice of MK's order builds.
-// Desk-gates row 37 says it, with the item and the owner it was given. CARRY was the other, until
-// item 433 drew Discover's categories (2026-11-17): it runs by default now, after RISE, while the
-// clock INSTALL took hangs its pack on the board (its category until MK-S1).
-const PARKED_PICTURES =
-  "waits on MK-E9's window half, behind ob/ui's custody fix; no slice of MK's order builds it";
-
-const ACTS = "the Discover shelf, its tiles and a page's Install and Remove… (MK-4, mk-acts)";
+// PK-9 (2026-12-16): every row drives what is built — the mats, the band, a pack's page and its card — so none waits on
+// a slice and none is parked. LAY took RISE's place, after INSTALL: CARRY then reads the clock's pack on the board, which
+// hangs it only while the clock is installed (the stager hands no development plugin), and REMOVE takes it away.
 export const MARKET_ROWS: Readonly<Record<MarketRun, readonly MarketRow[]>> = {
   listed: [
     { name: "READ", needs: null },
     { name: "COMMUNITY-CLOSED", needs: null },
     { name: "DOOR", needs: null },
-    { name: "SHELF", needs: ACTS },
-    {
-      name: "PICTURES",
-      needs: "the pictures through main's plugin scheme (MK-E9's window half)",
-      parked: PARKED_PICTURES,
-    },
-    { name: "INSTALL", needs: `${ACTS}, the install card and its progress` },
-    { name: "RISE", needs: "Show on the pegboard, MK-D8's fallback B (MK-4d)" },
-    // after INSTALL and RISE: the clock's pack hangs on the board only while the clock is
-    // installed (the stager hands no development plugin), and REMOVE takes it away
-    {
-      name: "CARRY",
-      needs: "More in Plugins… (MK-4d) opening on the board's pack (MK-S1), the clock INSTALL took",
-    },
-    { name: "REMOVE", needs: ACTS },
-    { name: "COMMUNITY", needs: "the community tile and its switch (O3-D, mk-o3d)" },
+    { name: "SHELF", needs: null },
+    { name: "INSTALL", needs: null },
+    { name: "LAY", needs: null },
+    { name: "CARRY", needs: null },
+    { name: "REMOVE", needs: null },
+    { name: "COMMUNITY", needs: null },
   ],
   tampered: [
     { name: "READ", needs: null },
     { name: "DOOR", needs: null },
-    { name: "FAILED", needs: ACTS },
+    { name: "FAILED", needs: null },
   ],
   forged: [
     { name: "READ", needs: null },
@@ -127,7 +121,7 @@ export const MARKET_ROWS: Readonly<Record<MarketRun, readonly MarketRow[]>> = {
   update: [
     { name: "SETUP", needs: null },
     { name: "COUNT", needs: null },
-    { name: "UPDATE", needs: "the Updates rows and the update card (mk-uc, mk-acts)" },
+    { name: "UPDATE", needs: null },
   ],
 };
 
@@ -294,31 +288,26 @@ export const NO_LIST_WORDS = {
   unreachable: "Offline · no plugin list yet",
 } as const;
 
-/** A held list read and current (§9 "Reading the list"; `plugins-words.ts` CATALOG_FOOT.ready):
- * "12 plugins, 31 objects · checked 14:02", a list from another day with its day, and
- * "· community off" once that clause is built. */
+/** A held list read and current (§9 "Reading the list"; `plugins-words.ts` CATALOG_FOOT.ready), the line after the last
+ * mat: "12 plugins, 31 objects · checked 14:02", a list from another day with its day, and "· community off" while the
+ * community switch is. */
 export const READY_FOOT =
   /^\d+ plugins?, \d+ objects? · checked (?:[A-Z][a-z]{2} \d{1,2}, )?\d{2}:\d{2}(?: · community off)?$/u;
 
-/** The popup as READ reads it. */
+/** The popup as READ reads it: the list's line after the last mat, and every word it shows. */
 export interface PopupSeen {
-  readonly tab: string | null;
-  readonly count: string | null;
-  readonly foot: string;
-  readonly body: string;
+  readonly line: string;
   /** every word the popup shows, as the page lays it out */
   readonly all: string;
 }
 
-/** READ: the tab, fieldd's list, and the words for it. What is wrong, in words. */
+/** READ: fieldd's list, and the list's line for it. What is wrong, in words. */
 export function judgeRead(
   fixture: MarketFixture,
   catalog: PluginsCatalog,
   seen: PopupSeen,
-  tab: "Discover" | "Updates" = "Discover",
 ): string[] {
   const problems: string[] = [];
-  if (seen.tab !== tab) problems.push(`the popup opened on ${seen.tab}, not ${tab}`);
   const want = expectedCatalogState(fixture.run);
   if (catalog.state !== want) problems.push(`fieldd's list is ${catalog.state}, not ${want}`);
   if (want === "ready") {
@@ -335,15 +324,15 @@ export function judgeRead(
       problems.push(
         `the pick is ${JSON.stringify(catalog.featured)}, not ${JSON.stringify(fixture.featured)}`,
       );
-    if (!READY_FOOT.test(seen.foot))
-      problems.push(`the foot says "${seen.foot}", not "N plugins, N objects · checked HH:MM"`);
+    if (!READY_FOOT.test(seen.line))
+      problems.push(
+        `the list's line says "${seen.line}", not "N plugins, N objects · checked HH:MM"`,
+      );
     return problems;
   }
   if (catalog.checkedAt !== null) problems.push("a list is held from a run that read none");
   const words = NO_LIST_WORDS[want];
-  if (seen.foot !== words) problems.push(`the foot says "${seen.foot}", not "${words}"`);
-  if (tab === "Discover" && !seen.body.includes(words))
-    problems.push(`Discover says "${seen.body.slice(0, 160)}", not "${words}"`);
+  if (seen.line !== words) problems.push(`the list's line says "${seen.line}", not "${words}"`);
   return problems;
 }
 
@@ -460,67 +449,133 @@ export function judgeAbsent(snapshot: PluginRegistrySnapshot, id: string): strin
   return snapshot.plugins.some((r) => r.id === id) ? [`${id}: a row stands, installed`] : [];
 }
 
-/** A picture as the popup shows it. */
-export interface PictureSeen {
-  readonly src: string;
-  readonly w: number;
-  readonly h: number;
-  readonly complete: boolean;
+/** One mat as a person reads it: its name (", not installed" after a pack's name for one you don't have, as assistive
+ * tech hears it), the words of its pill (null: none), and whether typed words dimmed it. */
+export interface MatSeen {
+  readonly name: string;
+  readonly pill: string | null;
+  readonly dim: boolean;
 }
 
-/** PICTURES: each picture loaded, none from a remote host or a file (MK-E9: fieldd's cache and
- * main's plugin scheme alone; EL2), and each the theme's own by its size. */
-export function judgePictures(pictures: readonly PictureSeen[], theme: "light" | "dark"): string[] {
-  if (pictures.length === 0) return ["the popup showed no picture"];
-  const side = theme === "light" ? "day" : "night";
-  const sizes = [MARKET_PICTURE.spread[side], MARKET_PICTURE.still[side]];
-  const said = sizes.map((s) => `${s.w} × ${s.h}`).join(", ");
-  const problems: string[] = [];
-  for (const picture of pictures) {
-    const scheme = /^([a-z][a-z0-9+.-]*):/iu.exec(picture.src)?.[1]?.toLowerCase() ?? "";
-    if (scheme === "http" || scheme === "https" || scheme === "file" || scheme === "")
-      problems.push(`a picture came from ${scheme === "" ? "no scheme" : `${scheme}:`}`);
-    if (!picture.complete || picture.w === 0) {
-      problems.push("a picture did not load");
-      continue;
-    }
-    if (!sizes.some((size) => size.w === picture.w && size.h === picture.h))
-      problems.push(`a picture ${picture.w} × ${picture.h} is not the ${side}'s (${said})`);
-  }
-  return problems;
-}
-
-/** SHELF: Discover's sets in their order (each by its plugin's id), and the community tile's
- * place among the shelf's tiles. */
+/** The packs in the order they stand, and where the community tile stands among the body's tiles. */
 export interface ShelfSeen {
-  readonly sets: readonly string[];
-  /** where "Community plugins" stands among the tiles: its index, or -1 */
+  readonly mats: readonly MatSeen[];
+  /** where "Community plugins" stands among the body's tiles: its index, or -1 */
   readonly communityTile: number;
   readonly tiles: number;
 }
 
+/** A mat's name read back into its pack's title and whether you have it. */
+export function packOfMat(name: string): { readonly title: string; readonly installed: boolean } {
+  const not = name.endsWith(PACKS_WORDS.notInstalled);
+  return {
+    title: not ? name.slice(0, -PACKS_WORDS.notInstalled.length) : name,
+    installed: !not,
+  };
+}
+
+/** SHELF (and COMMUNITY): the Essential pack's mat first; every pack you have before every one you don't; VibeField's own
+ * listed pack on its mat with Install in its pill until it is installed; the community pack only while community plugins
+ * are on, and then after VibeField's; the community tile at the order's end. */
 export function judgeShelf(
   fixture: MarketFixture,
   shelf: ShelfSeen,
   communityOn: boolean,
 ): string[] {
   const problems: string[] = [];
-  const [first] = fixture.featured;
-  if (first !== undefined && shelf.sets[0] !== first)
-    problems.push(`the shelf opens on ${shelf.sets[0] ?? "nothing"}, not the pick ${first}`);
-  const own = shelf.sets.indexOf(fixture.vibefield.id);
-  const theirs = shelf.sets.lastIndexOf(fixture.community.id);
-  if (own < 0) problems.push(`${fixture.vibefield.id} is not on the shelf`);
+  const mats = shelf.mats.map((mat) => ({ ...mat, ...packOfMat(mat.name) }));
+  if (mats[0]?.title !== PACKS_WORDS.essential)
+    problems.push(`the first mat is ${mats[0]?.title ?? "nothing"}, not the Essential pack`);
+  const lastHad = mats.map((m) => m.installed).lastIndexOf(true);
+  const firstNot = mats.findIndex((m) => !m.installed);
+  if (firstNot >= 0 && lastHad > firstNot)
+    problems.push(
+      `${mats[firstNot]?.title}, which you don't have, stands before ${mats[lastHad]?.title}, which you do`,
+    );
+  const own = mats.findIndex((m) => m.title === fixture.vibefield.title);
+  const theirs = mats.findIndex((m) => m.title === fixture.community.title);
+  const ownMat = mats[own];
+  if (ownMat === undefined) problems.push(`${fixture.vibefield.title} has no mat`);
+  else {
+    if (ownMat.installed) problems.push(`${fixture.vibefield.title} stands installed`);
+    if (ownMat.pill !== PACKS_WORDS.install)
+      problems.push(
+        `${fixture.vibefield.title}'s pill says ${JSON.stringify(ownMat.pill)}, not ${PACKS_WORDS.install}`,
+      );
+  }
   if (!communityOn && theirs >= 0)
-    problems.push(`${fixture.community.id} is on the shelf while community plugins are off`);
+    problems.push(`${fixture.community.title} has a mat while community plugins are off`);
   if (communityOn && theirs < 0)
-    problems.push(`${fixture.community.id} is not on the shelf with community plugins on`);
+    problems.push(`${fixture.community.title} has no mat with community plugins on`);
   if (communityOn && theirs >= 0 && own > theirs)
-    problems.push("a community set stands before VibeField's");
+    problems.push("a community pack stands before VibeField's");
   if (shelf.communityTile !== shelf.tiles - 1)
     problems.push(
       `"Community plugins" stands at ${shelf.communityTile} of ${shelf.tiles}, not at the end`,
     );
+  return problems;
+}
+
+/** SHELF's search: the words typed are an object's name; the band names it (the first match is picked) and its pack's
+ * mat stands undimmed. */
+export function judgeSearch(plugin: MarketPlugin, band: string | null, shelf: ShelfSeen): string[] {
+  const object = plugin.objects[0];
+  if (object === undefined) return [];
+  const problems: string[] = [];
+  if (band !== object.label)
+    problems.push(`"${object.label}" picked ${JSON.stringify(band)}, not ${object.label}`);
+  const mat = shelf.mats.find((m) => packOfMat(m.name).title === plugin.title);
+  if (mat === undefined) problems.push(`"${object.label}" left ${plugin.title} no mat`);
+  else if (mat.dim) problems.push(`"${object.label}" dimmed ${plugin.title}'s mat`);
+  return problems;
+}
+
+/** INSTALL's card: what the pack adds by its objects' names, that it asks for nothing beyond drawing them, and where it
+ * installs (one desktop: this one). */
+export function judgeCard(plugin: MarketPlugin, words: string): string[] {
+  const said = words.replace(/\s+/gu, " ");
+  const problems: string[] = [];
+  for (const want of [
+    ...plugin.objects.map((o) => o.label),
+    "Nothing beyond drawing its own objects",
+  ])
+    if (!said.includes(want)) problems.push(`the card does not say "${want}"`);
+  if (!/It installs on this (?:Mac|PC)\./u.test(said))
+    problems.push("the card does not say where it installs");
+  return problems;
+}
+
+/** REMOVE's question (§9 "In packs", "Removing"): it names the pack, the one desktop it goes from (a fresh run's roster
+ * holds one), and that the ones on your desks stay and draw as missing. */
+export function judgeRemoveAsk(title: string, words: string): string[] {
+  const said = words.replace(/\s+/gu, " ");
+  const problems: string[] = [];
+  if (!said.includes(`Remove ${title}?`))
+    problems.push(`the question does not ask "Remove ${title}?"`);
+  if (!/It goes from this (?:Mac|PC)\./u.test(said))
+    problems.push("the question does not say it goes from this desktop alone");
+  if (!said.includes("draw as missing"))
+    problems.push("the question does not say the ones on your desks draw as missing");
+  return problems;
+}
+
+/** CARRY: Plugins as More in Plugins… opened it from the board on a pack — the band's name, the mat pressed (picked), and
+ * whether the board folded. */
+export interface CarrySeen {
+  readonly band: string | null;
+  readonly pressed: string | null;
+  readonly folded: boolean;
+}
+
+export function judgeCarry(seen: CarrySeen, title: string, label: string): string[] {
+  const problems: string[] = [];
+  if (seen.band !== label)
+    problems.push(
+      `Plugins opened from ${title} with the band on ${JSON.stringify(seen.band)}, not ${label}`,
+    );
+  if (seen.pressed !== null && packOfMat(seen.pressed).title !== title)
+    problems.push(`Plugins opened from ${title} with ${seen.pressed} picked`);
+  if (!seen.folded) problems.push("the board did not fold as More in Plugins opened Plugins");
   return problems;
 }
 
@@ -540,9 +595,8 @@ export interface MarketDriver {
   readonly say: (line: string) => void;
 }
 
-const POPUP = '.vf-plugins-pop[role="dialog"]';
-const POPUP_OPEN = `document.querySelector('${POPUP}') !== null`;
-const POPUP_SHUT = `document.querySelector('${POPUP}') === null`;
+const POPUP_OPEN = `document.querySelector(${JSON.stringify(POPUP)}) !== null`;
+const POPUP_SHUT = `document.querySelector(${JSON.stringify(POPUP)}) === null`;
 const PALETTE_OPEN = `document.querySelector(".vf-palette-layer[data-visible]") !== null`;
 const ME_OPEN = `document.querySelector(".vf-me[data-open]") !== null`;
 /** Item 646 (2026-11-21): what the window was when a row threw, read once in its catch: the desk's generation,
@@ -567,71 +621,89 @@ interface DeskAt {
   readonly generation: number;
   readonly mount: number;
 }
-/** Item 652 (2026-11-21): what RISE's popup showed when it threw: its checked tab, whether a page
- * stands, and the plugins Installed lists, by their titles (the window's own snapshot, as drawn). */
-const INSTALLED_FACTS = `(() => {
-  const pop = document.querySelector('${POPUP}');
+/** Item 652 (2026-11-21), PK-9: what the popup showed when a row on its acts threw: the page that stands (its name), the
+ * band's name, and the mats by their names, the picked one marked. */
+const POPUP_FACTS = `(() => {
+  const pop = document.querySelector(${JSON.stringify(POPUP)});
   if (pop === null) return JSON.stringify(null);
-  const checked = pop.querySelector('.vf-plugins-seg [role="radio"][aria-checked="true"]');
   return JSON.stringify({
-    tab: checked?.childNodes[0]?.textContent?.trim() ?? null,
-    page: pop.querySelector(".vf-plugins-page") !== null,
-    installed: [...pop.querySelectorAll(".vf-plugins-list .vf-plugins-title")].map(
-      (t) => t.textContent ?? "",
+    page: pop.querySelector(".vf-pack-page h2")?.textContent ?? null,
+    band: ${BAND_NAME},
+    mats: [...pop.querySelectorAll(".vf-pack-slot > .vf-pack-mat")].map(
+      (m) => (m.getAttribute("aria-label") ?? "") + (m.getAttribute("aria-pressed") === "true" ? " (picked)" : ""),
     ),
   });
 })()`;
+/** The community tile's switch, by its name. */
+const COMMUNITY_SWITCH = `${PACKS} [role="switch"][aria-label="Community plugins"]`;
 /** Item 652 (2026-11-21): the community tile's switch when COMMUNITY threw: on, and whether it takes
  * a press. */
 const SWITCH_FACTS = `(() => {
-  const s = document.querySelector('${POPUP} [data-community-tile] [role="switch"]');
+  const s = document.querySelector(${JSON.stringify(COMMUNITY_SWITCH)});
   if (s === null) return JSON.stringify(null);
   return JSON.stringify({
     checked: s.getAttribute("aria-checked"),
     disabled: s.disabled === true || s.getAttribute("aria-disabled") === "true",
   });
 })()`;
-/** "Reading the plugin list…" (§9), the foot while a read runs */
-const READING = "Reading the plugin list…";
-/** The read on open done: the foot says it no more. */
-const READ_DONE = `!(document.querySelector('${POPUP} .vf-plugins-said')?.textContent ?? "").startsWith(${JSON.stringify(READING)})`;
 
-/** The popup read whole: its tab, Updates' count, the foot, the body, its words, its pictures, and
- * its sets (MK-4's shelf, as this module asks it to mark them: `data-plugin` on a set's tile,
- * `data-community-tile` on the community tile). */
+/** The popup read whole: the list's line, its words, the band's name, and the mats in their order with the community
+ * tile's place among the body's tiles. */
 const POPUP_READ = `(() => {
-  const pop = document.querySelector('${POPUP}');
+  const pop = document.querySelector(${JSON.stringify(POPUP)});
   if (pop === null) return null;
   const text = (el) => (el?.textContent ?? "").replace(/\\s+/gu, " ").trim();
-  const checked = pop.querySelector('.vf-plugins-seg [role="radio"][aria-checked="true"]');
-  const tiles = [
-    ...pop.querySelectorAll(".vf-plugins-body [data-plugin], .vf-plugins-body [data-community-tile]"),
-  ];
-  const pictures = [...pop.querySelectorAll("img")].map((i) => ({
-    src: i.currentSrc || i.src,
-    w: i.naturalWidth,
-    h: i.naturalHeight,
-    complete: i.complete,
-  }));
+  const body = pop.querySelector(${JSON.stringify(`[aria-label="${PACKS_WORDS.body}"]`)});
+  const tiles = body === null ? [] : [...body.children];
+  const mats = tiles.flatMap((tile) => {
+    const mat = [...tile.children].find((c) => c.classList.contains("vf-pack-mat"));
+    if (mat === undefined) return [];
+    const pill = [...tile.children].find((c) => c.classList.contains("vf-pack-pill"));
+    return [{ name: mat.getAttribute("aria-label") ?? "", pill: pill === undefined ? null : text(pill), dim: mat.getAttribute("data-dim") === "true" }];
+  });
   return {
-    tab: checked?.childNodes[0]?.textContent?.trim() ?? null,
-    count: pop.querySelector(".vf-plugins-count")?.textContent ?? null,
-    foot: text(pop.querySelector(".vf-plugins-said")),
-    body: text(pop.querySelector(".vf-plugins-body")),
+    line: text(pop.querySelector('.vf-pack-list-line [role="status"]')),
     all: pop.innerText,
-    pictures,
-    shelf: {
-      sets: tiles.filter((t) => t.hasAttribute("data-plugin")).map((t) => t.getAttribute("data-plugin")),
-      communityTile: tiles.findIndex((t) => t.hasAttribute("data-community-tile")),
-      tiles: tiles.length,
-    },
+    band: ${BAND_NAME},
+    shelf: { mats, communityTile: tiles.findIndex((t) => t.hasAttribute("data-community-tile")), tiles: tiles.length },
   };
 })()`;
 
 interface PopupRead extends PopupSeen {
-  readonly pictures: readonly PictureSeen[];
+  readonly band: string | null;
   readonly shelf: ShelfSeen;
 }
+
+/** An expression: a pack's page stands, named `title`, and says `words` (its act, its Remove). */
+const pageSays = (title: string, words: readonly string[]): string => `(() => {
+  const page = document.querySelector(${JSON.stringify(`${POPUP} .vf-pack-page`)});
+  if (page === null || page.querySelector("h2")?.textContent !== ${JSON.stringify(title)}) return false;
+  const said = (page.innerText ?? "").replace(/\\s+/gu, " ");
+  return ${JSON.stringify(words)}.every((w) => said.includes(w));
+})()`;
+
+/** An expression: the popup says these words, its spaces folded. */
+const saysIn = (words: string): string =>
+  `(document.querySelector(${JSON.stringify(POPUP)})?.innerText ?? "").replace(/\\s+/gu, " ").includes(${JSON.stringify(words)})`;
+
+/** An expression: the community tile's switch, its centre scrolled into sight; null while none stands. */
+const COMMUNITY_SWITCH_AT = `(() => {
+  const s = document.querySelector(${JSON.stringify(COMMUNITY_SWITCH)});
+  if (s === null) return null;
+  s.scrollIntoView({ block: "nearest" });
+  const r = s.getBoundingClientRect();
+  return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+})()`;
+
+/** An expression: the name of the mat picked (pressed), or null. */
+const PICKED_MAT = `document.querySelector(${JSON.stringify(`${PACKS} .vf-pack-mat[aria-pressed="true"]`)})?.getAttribute("aria-label") ?? null`;
+
+/** An expression: the field holds the keyboard. */
+const FIELD_FOCUSED = `document.activeElement === document.querySelector(${JSON.stringify(`${POPUP} input`)})`;
+
+/** An expression: the mat named `name` stands among the packs. */
+const matNamed = (name: string): string =>
+  `[...document.querySelectorAll(${JSON.stringify(`${PACKS} .vf-pack-mat`)})].some((m) => m.getAttribute("aria-label") === ${JSON.stringify(name)})`;
 
 /** §7's statement, word for word (§9 "Community plugins"; trust-and-distribution §7). */
 const STATEMENT =
@@ -710,54 +782,42 @@ export async function marketRunRows(
     }
     return seen;
   };
-  /** The popup opened by the palette's act (`plugins`: Discover; `plugins-updates`: Updates), and
-   * its read on open awaited: it ends within fieldd's fetch timeout (20 s, plugin-install.ts). */
-  const open = async (act: "plugins" | "plugins-updates" = "plugins"): Promise<void> => {
-    await hands.chord("k");
-    await until(
-      "the palette",
-      5_000,
-      `document.querySelector(".vf-palette-layer[data-visible]") !== null`,
-    );
-    await hands.pressAt(`.vf-command-palette [data-row="${act}"]`);
-    await until("Plugins open", 5_000, POPUP_OPEN);
-    await until("the read on open done", 25_000, READ_DONE);
-  };
+  /** Plugins opened by the palette's act, its read on open awaited (`openFromPalette`) */
+  const open = (act: "plugins" | "plugins-updates" = "plugins"): Promise<void> =>
+    openFromPalette(hands, act);
   const fold = async (): Promise<void> => {
     for (let i = 0; i < 3 && !(await js<boolean>(POPUP_SHUT)); i += 1) await key("Escape");
     await until("the popup folded", 5_000, POPUP_SHUT);
   };
-  const pressIn = async (words: readonly string[], label: string): Promise<void> => {
-    if (!(await hands.pressWords(POPUP, words)))
+  const pressIn = async (scope: string, words: readonly string[], label: string): Promise<void> => {
+    if (!(await hands.pressWords(scope, words)))
       throw new Error(`${label}: no ${words.join(" / ")} in the popup`);
   };
-  /** an expression: the popup says these words, its spaces folded */
-  const saysIn = (words: string): string =>
-    `(document.querySelector('${POPUP}')?.innerText ?? "").replace(/\\s+/gu, " ").includes(${JSON.stringify(words)})`;
-  const installedSays = `[...document.querySelectorAll('${POPUP} .vf-plugins-page-act')].some((a) => a.textContent === "Installed")`;
   const pressPoint = async (expression: string, label: string): Promise<void> => {
     // 2026-11-30: measured once it holds still, as `pressWords` measures (smoke-more.ts `atRest`)
     const at = await hands.atRest(expression);
     if (at === null) throw new Error(label);
     await hands.press(at);
   };
-  const centreOf = (selector: string): string => `(() => {
-    const el = document.querySelector(${JSON.stringify(selector)});
-    if (el === null) return null;
-    el.scrollIntoView({ block: "nearest" });
-    const r = el.getBoundingClientRect();
-    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
-  })()`;
-  const openTile = async (plugin: MarketPlugin): Promise<void> => {
-    await pressPoint(
-      centreOf(`${POPUP} [data-plugin="${plugin.id}"]`),
-      `no tile of ${plugin.title} on the shelf`,
-    );
-    await until(
-      `${plugin.title}'s page`,
-      5_000,
-      `document.querySelector(".vf-plugins-page") !== null`,
-    );
+  /** a mat pressed by its name, and the band naming what it picked */
+  const pick = async (plugin: MarketPlugin, object: MarketObject): Promise<void> => {
+    await pressPoint(matAt(plugin.title), `no mat named ${plugin.title} among the packs`);
+    await until(`the band on ${object.label}`, 5_000, bandNames(object.label));
+  };
+  /** a wait that answers whether it held, never throws, polled across the window coming back (a read while the document
+   * is replaced fails, and is no answer) */
+  const heldAcross = async (
+    label: string,
+    timeoutMs: number,
+    expression: string,
+  ): Promise<boolean> => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if ((await js<unknown>(expression).catch(() => false)) === true) return true;
+      await sleep(200);
+    }
+    d.say(`SMOKE_MARKET_WAIT ${fixture.run} ${JSON.stringify({ label, timeoutMs })}`);
+    return false;
   };
 
   // the desk under it
@@ -783,13 +843,13 @@ export async function marketRunRows(
     (await js<{ state: unknown }>(`globalThis.__vfDesk.words(${JSON.stringify(type)})`)).state;
 
   const rows: Record<string, () => Promise<void>> = {
-    // the read on open: the palette's Plugins…, fieldd's list, the foot's words for it
+    // the read on open: the palette's Plugins…, fieldd's list, the list's line for it after the last mat
     READ: async () => {
       await open();
       const seen = await read("READ");
       const held = await catalog();
       problems.push(...judgeRead(fixture, held, seen).map((p) => `READ: ${p}`));
-      facts["READ"] = { state: held.state, foot: seen.foot, entries: held.plugins.length };
+      facts["READ"] = { state: held.state, line: seen.line, entries: held.plugins.length };
       await hands.shoot(`mk-6-market-${fixture.run}-read.png`);
       await fold();
     },
@@ -861,54 +921,95 @@ export async function marketRunRows(
       );
       facts["DOOR"] = { discarded: discarded.discarded, installed: true, removed: true };
     },
-    // Discover's shelf: the pick first, VibeField's sets, the community tile last, no community
-    // set while community plugins are off
+    // the mats: the Essential pack first, the packs you have before the ones you don't, VibeField's own with Install in
+    // its pill, no community pack while community plugins are off, the community tile last; then an object's name typed
+    // picks it and leaves its pack's mat undimmed (MK-D4; PK-9)
     SHELF: async () => {
       await open();
       const seen = await read("SHELF");
       problems.push(...judgeShelf(fixture, seen.shelf, false).map((p) => `SHELF: ${p}`));
-      // a set is found by one of its objects' labels (MK-D4), the caret in the field as the popup
-      // opens; while community plugins are off the results say theirs are not searched
+      // the caret stands in the field as the popup opens
       for (const character of firstObject.label) await key(character, [], true);
-      await sleep(300);
+      await until(
+        `the field holding "${firstObject.label}"`,
+        5_000,
+        `document.querySelector(${JSON.stringify(`${POPUP} input`)})?.value === ${JSON.stringify(firstObject.label)}`,
+      );
+      await until(`the band on ${firstObject.label}`, 5_000, bandNames(firstObject.label)).catch(
+        () => undefined,
+      );
       const searched = await read("SHELF search");
-      if (!searched.shelf.sets.includes(installed.id))
-        problems.push(`SHELF: "${firstObject.label}" did not find ${installed.title}`);
-      if (!searched.body.includes("Community plugins are off, so their objects aren't searched."))
-        problems.push("SHELF: a search with community plugins off did not say so");
-      facts["SHELF"] = { shelf: seen.shelf, searched: searched.shelf.sets };
+      problems.push(
+        ...judgeSearch(installed, searched.band, searched.shelf).map((p) => `SHELF: ${p}`),
+      );
+      facts["SHELF"] = { shelf: seen.shelf, band: searched.band };
       await fold();
     },
-    // the pictures through fieldd's cache and main's plugin scheme, the theme's own by day and by
-    // night
-    PICTURES: async () => {
-      for (const theme of ["light", "dark"] as const) {
-        await js(`globalThis.vibefield.theme.set(${JSON.stringify(theme)})`);
-        await until(
-          `the desk dressed ${theme}`,
-          10_000,
-          `globalThis.__vfDesk.theme() === ${JSON.stringify(theme)}`,
+    // Install from the pack's pill: its page, and the card in the act's place; Cancel throws the download away; ↵ in the
+    // field asks again and ↵ on the card installs it; the page then offers Put one on the desk and Remove this pack…
+    INSTALL: async () => {
+      await open();
+      await pressPoint(
+        pillAt(installed.title, PACKS_WORDS.install),
+        `no Install in ${installed.title}'s pill`,
+      );
+      const question = `Install ${installed.title}?`;
+      await until("the install card", 20_000, saysIn(question));
+      const card = await read("INSTALL card");
+      problems.push(...judgeCard(installed, card.all).map((p) => `INSTALL: ${p}`));
+      await hands.shoot("mk-6-market-card.png");
+      await pressIn(POPUP, ["Cancel"], "INSTALL");
+      await until("the act says Install again", 5_000, `!(${saysIn(question)})`);
+      problems.push(
+        ...judgeAbsent(await plugins(), installed.id).map((p) => `INSTALL cancelled: ${p}`),
+      );
+      // Cancel hands the field the keyboard; on a page ↵ there presses the page's act, and on the card its Install
+      await until("the field holding the keyboard", 5_000, FIELD_FOCUSED);
+      const from = await mount();
+      await key("Return");
+      await until("the install card again", 20_000, saysIn(question));
+      await key("Return");
+      const done = await heldAcross(
+        "the page offering Put one on the desk",
+        30_000,
+        pageSays(installed.title, [PACKS_WORDS.lay, PACKS_WORDS.remove]),
+      );
+      if (!done)
+        problems.push(
+          `INSTALL: ${installed.title}'s page did not offer ${PACKS_WORDS.lay} and ${PACKS_WORDS.remove}`,
         );
-        await open();
-        await until(
-          "the shelf's pictures loaded",
-          10_000,
-          `(() => { const all = [...document.querySelectorAll('${POPUP} img')]; return all.length > 0 && all.every((i) => i.complete); })()`,
-        );
-        const seen = await read(`PICTURES ${theme}`);
-        problems.push(...judgePictures(seen.pictures, theme).map((p) => `PICTURES ${theme}: ${p}`));
-        await hands.shoot(`mk-6-market-shelf-${theme}.png`);
-        await fold();
-      }
-      await js(`globalThis.vibefield.theme.set("light")`);
-      await until("the desk dressed light", 10_000, `globalThis.__vfDesk.theme() === "light"`);
+      problems.push(
+        ...judgeListedRow(
+          await listedUntil(installed.id, installed.version),
+          installed.id,
+          installed.version,
+        ).map((p) => `INSTALL: ${p}`),
+      );
+      await remounted("the desk remounted with the clock's kind", from);
+      await read("INSTALL installed");
+      facts["INSTALL"] = { installed: true, page: done };
+      await fold();
+    },
+    // Put one on the desk from the pack's mat: folded, laid in the middle of the view, selected, ⌘Z; over Godview, Canvas
+    // first (PK-9; it read RISE, Show on the pegboard, which went with the tabs)
+    LAY: async () => {
+      problems.push(
+        ...(await layRows({
+          win: d.win,
+          shotDir: d.shotDir,
+          say: d.say,
+          title: installed.title,
+          object: firstObject,
+          openPlugins: () => open(),
+        })),
+      );
     },
     // More in Plugins… opens Plugins with the board's chosen pack's object picked (MK-S1, MK-S7, 2026-12-16; it opened
     // Discover on the board's category, item 433): the board raised and its slide done (its header band fades in over the
     // slide's last 40 %, so a press before then lands on the dimmed desk), then on All and then on the installed clock's
-    // pack, by the words on its filter, each press waited on (RISE left the board on that pack, so a press on it alone
-    // would prove nothing), More in Plugins pressed at the band's right end (BD-2, 2026-12-05), and the popup read once
-    // it stands: the band names the pack's object, and the board folded as the popup opened
+    // pack, by the words on its filter, each press waited on (a board already on that pack would prove nothing), More in
+    // Plugins pressed at the band's right end (BD-2, 2026-12-05), and the popup read once the band names what it picked:
+    // the clock's object, on the clock's mat, the board folded
     CARRY: async () => {
       const pack = packShortName(installed.title);
       await hands.pressAt(".vf-line-create");
@@ -923,85 +1024,40 @@ export async function marketRunRows(
       if (!(await hands.pressWords(".vf-pegboard", [MORE.words])))
         throw new Error("no More in Plugins at the header band's right end");
       await until("Plugins open from More in Plugins", 5_000, POPUP_OPEN);
-      await sleep(400);
-      const said = await js<string>(
-        `(document.querySelector('${POPUP}')?.textContent ?? "").replace(/\\s+/gu, " ")`,
+      await until(`the band naming what it picked`, 5_000, `${BAND_NAME} !== null`).catch(
+        () => undefined,
       );
-      const picked = said.includes(firstObject.label);
-      if (!picked)
-        problems.push(
-          `CARRY: Plugins opened from ${pack} with no ${firstObject.label} picked ("${said.slice(0, 160)}")`,
-        );
-      const folded = await js<boolean>("globalThis.__vfDesk.pegboard()?.anchor.open !== true");
-      if (!folded) problems.push("CARRY: the board did not fold as More in Plugins opened Plugins");
-      facts["CARRY"] = { pack, picked, folded };
+      const seen: CarrySeen = {
+        band: await js<string | null>(BAND_NAME),
+        pressed: await js<string | null>(PICKED_MAT),
+        folded: await js<boolean>("globalThis.__vfDesk.pegboard()?.anchor.open !== true"),
+      };
+      problems.push(
+        ...judgeCarry(seen, installed.title, firstObject.label).map((p) => `CARRY: ${p}`),
+      );
+      facts["CARRY"] = { pack, ...seen };
       await hands.shoot("mk-6-market-carry.png");
       await fold();
     },
-    // Install grows into the card; Cancel throws the download away; Install again, ↵, Installed
-    INSTALL: async () => {
-      await open();
-      await openTile(installed);
-      await pressIn(["Install"], "INSTALL");
-      const question = `Install ${installed.title}?`;
-      await until("the install card", 20_000, saysIn(question));
-      const card = await read("INSTALL card");
-      const cardWords = card.all.replace(/\s+/gu, " ");
-      for (const words of [
-        ...installed.objects.map((o) => o.label),
-        "Nothing beyond drawing its own objects",
-      ])
-        if (!cardWords.includes(words)) problems.push(`INSTALL: the card does not say "${words}"`);
-      if (!/It installs on this (?:Mac|PC)\./u.test(cardWords))
-        problems.push("INSTALL: the card does not say where it installs");
-      await hands.shoot("mk-6-market-card.png");
-      await pressIn(["Cancel"], "INSTALL");
-      await until("the act says Install again", 5_000, `!(${saysIn(question)})`);
-      problems.push(
-        ...judgeAbsent(await plugins(), installed.id).map((p) => `INSTALL cancelled: ${p}`),
-      );
-      const from = await mount();
-      await pressIn(["Install"], "INSTALL again");
-      await until("the install card again", 20_000, saysIn(question));
-      await key("Return");
-      await until("Installed", 30_000, installedSays);
-      problems.push(
-        ...judgeListedRow(
-          await listedUntil(installed.id, installed.version),
-          installed.id,
-          installed.version,
-        ).map((p) => `INSTALL: ${p}`),
-      );
-      await remounted("the desk remounted with the clock's kind", from);
-      await read("INSTALL installed");
-      facts["INSTALL"] = { installed: true };
-      await fold();
-    },
-    // Show on the pegboard: the board on the set's pack, its first object focused
-    RISE: async () => {
-      problems.push(
-        ...(await riseRows({
-          win: d.win,
-          shotDir: d.shotDir,
-          say: d.say,
-          first: { type: firstObject.type, pack: packShortName(installed.title) },
-          title: installed.title,
-          openPlugins: () => open(),
-        })),
-      );
-    },
-    // Remove… asks, naming the objects on your desks; the row goes, and they draw as missing
+    // Remove this pack… on its page asks one question; Remove takes the row away, the clock left on the desk draws as
+    // missing, and the pack's mat stands again as one you don't have
     REMOVE: async () => {
       const onDesk = (await census())[firstObject.type] ?? 0;
       await open();
-      await openInstalledPage(hands, installed.title);
-      await pressIn(["Remove…"], "REMOVE");
+      await pick(installed, firstObject);
+      await pressIn(POPUP, [PACKS_WORDS.details], "REMOVE");
+      await until(
+        `${installed.title}'s page`,
+        5_000,
+        pageSays(installed.title, [PACKS_WORDS.remove]),
+      );
+      await pressIn(POPUP, [PACKS_WORDS.remove], "REMOVE");
       await until("Remove's question", 5_000, saysIn(`Remove ${installed.title}?`));
       const asked = await read("REMOVE question");
-      if (onDesk > 0 && !asked.all.includes(firstObject.label))
-        problems.push(`REMOVE: the question does not name the ${firstObject.label} on your desks`);
-      await pressIn(["Remove"], "REMOVE");
-      const gone = await pluginsUntil((s) => !s.plugins.some((r) => r.id === installed.id), 20_000);
+      problems.push(...judgeRemoveAsk(installed.title, asked.all).map((p) => `REMOVE: ${p}`));
+      await hands.shoot("mk-6-market-remove.png");
+      await pressIn(`${POPUP} .vf-pack-sure`, ["Remove"], "REMOVE");
+      const gone = await goneUntil(installed.id);
       problems.push(...judgeAbsent(gone, installed.id).map((p) => `REMOVE: ${p}`));
       if (onDesk > 0)
         await until(
@@ -1009,27 +1065,30 @@ export async function marketRunRows(
           30_000,
           `globalThis.__vfDesk.words(${JSON.stringify(firstObject.type)}).state !== null`,
         );
-      facts["REMOVE"] = { onDesk };
+      const back = await heldAcross(
+        `${installed.title}'s mat as one you don't have`,
+        10_000,
+        matNamed(`${installed.title}${PACKS_WORDS.notInstalled}`),
+      );
+      if (!back) problems.push(`REMOVE: ${installed.title}'s mat did not stand as not installed`);
+      facts["REMOVE"] = { onDesk, back };
       await fold();
     },
     // the community tile's switch asks, in place, with §7's statement (this run's root is a fresh
-    // desktop, so O3-D's shown-here mark has not been set); the dial then joins the shelf after
-    // VibeField's sets, and fieldd prepares it
+    // desktop, so O3-D's shown-here mark has not been set); the dial's mat then joins the packs after
+    // VibeField's, and fieldd prepares it
     COMMUNITY: async () => {
       await open();
-      await pressPoint(
-        centreOf(`${POPUP} [data-community-tile] [role="switch"]`),
-        "no switch on the community tile",
-      );
+      await pressPoint(COMMUNITY_SWITCH_AT, "no switch on the community tile");
       await until("Turn on community plugins?", 5_000, saysIn("Turn on community plugins?"));
       const asked = await read("COMMUNITY ask");
       if (!asked.all.replace(/\s+/gu, " ").includes(STATEMENT))
         problems.push("COMMUNITY: the ask does not say §7's statement word for word");
-      await pressIn(["Turn on community plugins"], "COMMUNITY");
+      await pressIn(POPUP, ["Turn on community plugins"], "COMMUNITY");
       await until(
-        "the dial on the shelf",
+        "the dial's mat",
         20_000,
-        `document.querySelector('${POPUP} [data-plugin="${fixture.community.id}"]') !== null`,
+        matNamed(`${fixture.community.title}${PACKS_WORDS.notInstalled}`),
       );
       const seen = await read("COMMUNITY on");
       problems.push(...judgeShelf(fixture, seen.shelf, true).map((p) => `COMMUNITY: ${p}`));
@@ -1038,11 +1097,13 @@ export async function marketRunRows(
       facts["COMMUNITY"] = { shelf: seen.shelf };
       await fold();
     },
-    // a download that does not match the list: plain words, a way to try again, nothing installed
+    // a download that does not match the list: plain words on the pack's page, a way to try again, nothing installed
     FAILED: async () => {
       await open();
-      await openTile(installed);
-      await pressIn(["Install"], "FAILED");
+      await pressPoint(
+        pillAt(installed.title, PACKS_WORDS.install),
+        `no Install in ${installed.title}'s pill`,
+      );
       const words = `VibeField didn't install ${installed.title}. Nothing changed.`;
       await until("the failed install's words", 20_000, saysIn(words));
       await read("FAILED");
@@ -1073,14 +1134,19 @@ export async function marketRunRows(
       d.copy(next.index, next.into);
       facts["SETUP"] = { installed: installed.version, next: next.version };
     },
-    // the read finds it: Updates' count, and the Me menu's "1 update"
+    // the read finds it: fieldd counts 1, the clock's mat carries Update in its pill, and the Me menu's "1 update"
     COUNT: async () => {
       await open("plugins-updates");
       const seen = await read("COUNT");
       const held = await catalog();
-      problems.push(...judgeRead(fixture, held, seen, "Updates").map((p) => `COUNT: ${p}`));
+      problems.push(...judgeRead(fixture, held, seen).map((p) => `COUNT: ${p}`));
       if (held.updates !== 1) problems.push(`COUNT: fieldd counts ${held.updates} updates, not 1`);
-      if (seen.count !== "1") problems.push(`COUNT: Updates carries ${seen.count}, not 1`);
+      const pill =
+        seen.shelf.mats.find((m) => packOfMat(m.name).title === installed.title)?.pill ?? null;
+      if (pill !== PACKS_WORDS.update)
+        problems.push(
+          `COUNT: ${installed.title}'s pill says ${JSON.stringify(pill)}, not ${PACKS_WORDS.update}`,
+        );
       await fold();
       await hands.pressAt(".vf-me-face");
       await until("the Me menu", 5_000, `document.querySelector(".vf-me[data-open]") !== null`);
@@ -1092,49 +1158,53 @@ export async function marketRunRows(
       })()`);
       if (end !== "1 update")
         problems.push(`COUNT: the Me menu's Plugins… ends ${JSON.stringify(end)}`);
-      facts["COUNT"] = { updates: held.updates, count: seen.count, me: end };
+      facts["COUNT"] = { updates: held.updates, pill, me: end };
       await key("Escape");
     },
-    // Update asks for more, so its card shows; then Installed at the new version, the popup back
-    // on the plugin's page once the window has come back (MK-E6)
+    // Update from the clock's pill asks for more, so its card stands on the pack's page; its Update takes it, and the
+    // pack's page stands again offering Put one on the desk once the update is in — across the window coming back, where
+    // it does (MK-E6, the carry); fieldd's row at the new version
     UPDATE: async () => {
       const next = fixture.next as MarketNext;
       await open("plugins-updates");
-      await pressIn(["Update", "Update…"], "UPDATE");
+      await pressPoint(
+        pillAt(installed.title, PACKS_WORDS.update),
+        `no Update in ${installed.title}'s pill`,
+      );
       // the update card's question and its lead before the new powers (mk-uc's §9 words, ‹draft›)
       await until("the update's card", 20_000, saysIn(`Update ${installed.title}?`));
       const card = await read("UPDATE card");
       if (!card.all.replace(/\s+/gu, " ").includes("This version can also:"))
         problems.push('UPDATE: the card does not say "This version can also:"');
+      await hands.shoot("mk-6-market-update-card.png");
       const loads = await js<number>("performance.timeOrigin");
-      await key("Return");
-      // a new document, then the popup reopened on the plugin's page; while the document is
-      // replaced a read can fail, so it is polled on
-      const back = `performance.timeOrigin !== ${loads} && document.querySelector(".vf-plugins-page") !== null`;
-      const deadline = Date.now() + 60_000;
-      let fresh = false;
-      while (!fresh && Date.now() < deadline) {
-        fresh = await js<boolean>(back).catch(() => false);
-        if (!fresh) await sleep(200);
-      }
-      if (!fresh) throw new Error("the window did not come back on the plugin's page in 60000ms");
-      await until(
-        "Installed at the new version",
-        30_000,
-        `${installedSays} && ${saysIn(next.version)}`,
+      await pressIn(`${POPUP} .vf-plugins-card`, [PACKS_WORDS.update], "UPDATE");
+      const back = await heldAcross(
+        `${installed.title}'s page after the update`,
+        60_000,
+        pageSays(installed.title, [PACKS_WORDS.lay]),
       );
-      await read("UPDATE installed");
+      if (!back)
+        problems.push(
+          `UPDATE: ${installed.title}'s page did not stand offering ${PACKS_WORDS.lay} after the update`,
+        );
+      const reloaded = (await js<number>("performance.timeOrigin").catch(() => loads)) !== loads;
       problems.push(
-        ...judgeListedRow(await plugins(), installed.id, next.version).map((p) => `UPDATE: ${p}`),
+        ...judgeListedRow(
+          await listedUntil(installed.id, next.version),
+          installed.id,
+          next.version,
+        ).map((p) => `UPDATE: ${p}`),
       );
-      facts["UPDATE"] = { version: next.version };
+      if (back) await read("UPDATE installed");
+      facts["UPDATE"] = { version: next.version, back, reloaded };
       await fold();
     },
   };
 
   /** Item 646 (2026-11-21) — after a row threw: the popup folded (its Esc answers the nearest first, so up to
    * three), the palette and the Me menu shut, and after the listed run's DOOR the clock it installed taken away
-   * (DOOR throws before its own uninstall, so INSTALL found "Installed"). What it did, in words. */
+   * (DOOR throws before its own uninstall, so INSTALL found it installed). What it did, in words. */
   const tidy = async (name: string): Promise<string[]> => {
     const did: string[] = [];
     for (let i = 0; i < 3 && !(await js<boolean>(POPUP_SHUT)); i += 1) {
@@ -1163,16 +1233,19 @@ export async function marketRunRows(
     return did;
   };
 
-  // Item 652 (2026-11-21): the two rows whose reds the window's facts could not split say more of what
+  // Item 652 (2026-11-21): the rows whose reds the window's facts could not split say more of what
   // they met, read once at the throw; they say, and mend nothing
   const rowFacts = async (name: string): Promise<string | null> => {
-    if (name === "RISE") return `the popup ${await js<string>(INSTALLED_FACTS)}`;
-    if (name !== "COMMUNITY") return null;
-    const shown = await d.request("plugins.community.statement.get", {}).then(
-      (answer) => JSON.stringify((answer as { shownHere?: unknown }).shownHere ?? null),
-      () => "unread",
-    );
-    return `the switch ${await js<string>(SWITCH_FACTS)}; the statement shown here ${shown}`;
+    if (name === "COMMUNITY") {
+      const shown = await d.request("plugins.community.statement.get", {}).then(
+        (answer) => JSON.stringify((answer as { shownHere?: unknown }).shownHere ?? null),
+        () => "unread",
+      );
+      return `the switch ${await js<string>(SWITCH_FACTS)}; the statement shown here ${shown}`;
+    }
+    if (["SHELF", "INSTALL", "LAY", "CARRY", "REMOVE", "FAILED", "COUNT", "UPDATE"].includes(name))
+      return `the popup ${await js<string>(POPUP_FACTS)}`;
+    return null;
   };
 
   for (const row of d.rows) {
@@ -1209,3 +1282,19 @@ export async function marketRunRows(
   }
   return { problems, facts };
 }
+
+/** Every expression the rows here send the window, each built as a row builds it: the tests compile them all, for a slip
+ * in one would show only in a running app. */
+export const MARKET_READS: Readonly<Record<string, string>> = {
+  WINDOW_FACTS,
+  POPUP_FACTS,
+  SWITCH_FACTS,
+  POPUP_READ,
+  COMMUNITY_SWITCH_AT,
+  PICKED_MAT,
+  FIELD_FOCUSED,
+  saysIn: saysIn("Install Desk clock?"),
+  notSaysIn: `!(${saysIn("Install Desk clock?")})`,
+  pageSays: pageSays("Desk clock", [PACKS_WORDS.lay, PACKS_WORDS.remove]),
+  matNamed: matNamed("Desk dial, not installed"),
+};

@@ -6,7 +6,7 @@
 // signed verifies against the key the run was handed and every pin matches its bytes; the tampered
 // copy's artifact misses its pin; the forged copy's signature is a stranger's; the offline address
 // names no file; the update's second list verifies and moves VibeField's own on. Its last line,
-// MARKET_FIXTURE_DONE, says each run's exit and its parked rows by name (C36). It lives beside
+// MARKET_FIXTURE_DONE, says each run's exit and its parked rows by name (C36; none since PK-9). It lives beside
 // bundled-smoke-fixture.test.mjs, for the packaging scripts have no test target of their own.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -168,11 +168,11 @@ test("five runs, each on its own copy of a list signed by dev keys, keyed to it 
   assert.equal(update.fixture.next.version, "0.2.0");
   assert.deepEqual(update.fixture.next.asks, ["canvas.write"]);
 
-  // every run's exit, and listed's parked row by name (C36; CARRY runs since item 433): the line
-  // the landing gate quotes
+  // every run's exit, and the parked rows by name (C36): none since PK-9 (2026-12-16), PICTURES having moved to
+  // smoke:canvas's rows; the line the landing gate quotes
   assert.deepEqual(result.lines("MARKET_FIXTURE_DONE")[0], {
     runs: { listed: 0, tampered: 0, forged: 0, offline: 0, update: 0 },
-    parked: { listed: ["PICTURES"] },
+    parked: {},
   });
   const [removed] = result.lines("MARKET_FIXTURE_REMOVED");
   assert.equal(removed.root, staged.root);
@@ -186,7 +186,7 @@ test("a red run is the stager's exit, and the runs after it still run", () => {
   assert.equal(result.status, 3);
   assert.deepEqual(result.lines("MARKET_FIXTURE_DONE")[0], {
     runs: { listed: 0, tampered: 0, forged: 3, offline: 0, update: 0 },
-    parked: { listed: ["PICTURES"] },
+    parked: {},
   });
   assert.equal(existsSync(result.lines("MARKET_FIXTURE")[0].root), false);
 });
@@ -203,21 +203,16 @@ test("--runs picks runs by name; an unknown run, a third plugin or a missing com
   assert.equal(stager(["--plugins", plugins]).status, 2);
 });
 
-test("the DONE line names the parked rows a run leaves out, and none it runs (C36)", () => {
+test("the DONE line says a run that parks nothing with an empty object, never a missing key (C36)", () => {
   const only = (run, env) =>
     stager(["--plugins", plugins, "--runs", run, "--", process.execPath, PROBE], env);
-  // named, the parked row runs and is no longer said, so the run is left out of `parked`
-  const named = only("listed", { VF_MARKET_ROWS: "PICTURES" });
-  assert.equal(named.status, 0, named.stderr);
-  assert.deepEqual(named.lines("MARKET_FIXTURE_DONE")[0], { runs: { listed: 0 }, parked: {} });
-  // naming another row leaves it said
-  const other = only("listed", { VF_MARKET_ROWS: "CARRY" });
-  assert.equal(other.status, 0, other.stderr);
-  assert.deepEqual(other.lines("MARKET_FIXTURE_DONE")[0], {
-    runs: { listed: 0 },
-    parked: { listed: ["PICTURES"] },
-  });
-  // a run that parks nothing says so with an empty object, never a missing key
+  // no row is parked since PK-9, narrowed or not
+  const listed = only("listed");
+  assert.equal(listed.status, 0, listed.stderr);
+  assert.deepEqual(listed.lines("MARKET_FIXTURE_DONE")[0], { runs: { listed: 0 }, parked: {} });
+  const narrowed = only("listed", { VF_MARKET_ROWS: "CARRY" });
+  assert.equal(narrowed.status, 0, narrowed.stderr);
+  assert.deepEqual(narrowed.lines("MARKET_FIXTURE_DONE")[0], { runs: { listed: 0 }, parked: {} });
   const offline = only("offline");
   assert.equal(offline.status, 0, offline.stderr);
   assert.deepEqual(offline.lines("MARKET_FIXTURE_DONE")[0], { runs: { offline: 0 }, parked: {} });

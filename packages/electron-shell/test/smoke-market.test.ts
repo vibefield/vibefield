@@ -1,7 +1,8 @@
 // MK-6 — smoke:market's pure half (testing/smoke-market.ts): the run's fixture as the stager hands
 // it (`VF_MARKET_FIXTURE`), the rows a run runs, and each judge the rows hold the popup and
-// fieldd's doors to. The rows themselves are held in the product: `pnpm smoke:market`, five
-// launches over a plugin list of the run's own (desk-gates row 37).
+// fieldd's doors to — since PK-9 (2026-12-16) the popup's one page of mats, its band, a pack's page and its card. The rows
+// themselves are held in the product: `pnpm smoke:market`, five launches over a plugin list of the run's own (desk-gates
+// row 37); here every expression they send the window is compiled.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,14 +11,17 @@ import { describe, expect, it } from "vitest";
 import {
   expectedCatalogState,
   judgeAbsent,
+  judgeCard,
+  judgeCarry,
   judgeInsideWords,
   judgeListedRow,
-  judgePictures,
   judgeRead,
   judgeRefused,
+  judgeRemoveAsk,
+  judgeSearch,
   judgeShelf,
   MARKET_FIXTURE_ENV,
-  MARKET_PICTURE,
+  MARKET_READS,
   MARKET_ROWS,
   MARKET_ROWS_ENV,
   MARKET_RUNS,
@@ -27,8 +31,10 @@ import {
   marketRows,
   marketRowsLine,
   NO_LIST_WORDS,
+  packOfMat,
   READY_FOOT,
   refusalOf,
+  type ShelfSeen,
 } from "../src/testing/smoke-market";
 
 const CLOCK = "vibefield.example.desk-clock";
@@ -88,13 +94,7 @@ function catalog(over: Partial<PluginsCatalog> = {}): PluginsCatalog {
   } as PluginsCatalog;
 }
 
-const seen = (foot: string, body = "", tab = "Discover") => ({
-  tab,
-  count: null,
-  foot,
-  body,
-  all: `${body} ${foot}`,
-});
+const seen = (line: string) => ({ line, all: `Essential pack Always installed ${line}` });
 
 type Row = PluginRegistrySnapshot["plugins"][number];
 const row = (id: string, over: Partial<Row> = {}): Row =>
@@ -176,8 +176,7 @@ describe("the rows a run runs", () => {
     const narrowed = marketRows("listed", { [MARKET_ROWS_ENV]: " READ,DOOR ,NOPE" });
     expect(narrowed.rows.map((r) => r.name)).toEqual(["READ", "DOOR"]);
     expect(narrowed.unknown).toEqual(["NOPE"]);
-    // a narrowed run still says the parked row it leaves out (C36)
-    expect(narrowed.parked.map((r) => r.name)).toEqual(["PICTURES"]);
+    expect(narrowed.parked).toEqual([]);
     // one list for every run: a run runs those of its own it names, and another run's are no error
     expect(marketRows("update", { [MARKET_ROWS_ENV]: "READ,COUNT" })).toEqual({
       rows: [{ name: "COUNT", needs: null }],
@@ -186,47 +185,36 @@ describe("the rows a run runs", () => {
     });
   });
 
-  it("park PICTURES alone, run CARRY after RISE, and run a parked row VF_MARKET_ROWS names (C36; item 433)", () => {
+  it("park none, wait on none, and run LAY after INSTALL and CARRY after LAY (PK-9; it was RISE, C36)", () => {
     const listed = marketRows("listed", {});
-    // CARRY by default since Discover draws its categories (item 433), after INSTALL and RISE:
-    // the clock's pack hangs on the board while the clock is installed, until REMOVE
+    // CARRY reads the clock's pack on the board, which hangs it only while the clock INSTALL took is installed, until
+    // REMOVE; LAY took RISE's place, and PICTURES moved to smoke:canvas's rows (smoke-more.ts)
     expect(listed.rows.map((r) => r.name)).toEqual([
       "READ",
       "COMMUNITY-CLOSED",
       "DOOR",
       "SHELF",
       "INSTALL",
-      "RISE",
+      "LAY",
       "CARRY",
       "REMOVE",
       "COMMUNITY",
     ]);
-    expect(listed.parked.map((r) => r.name)).toEqual(["PICTURES"]);
-    expect(MARKET_ROWS.listed.find((r) => r.name === "CARRY")?.parked).toBeUndefined();
-    // each parked row waits on a part, and says why it is parked
-    for (const row of listed.parked) {
-      expect(row.needs, row.name).not.toBeNull();
-      expect(row.parked, row.name).toMatch(/^waits on .+; no slice of MK's order builds it$/u);
+    for (const run of MARKET_RUNS) {
+      expect(marketRows(run, {}), run).toEqual({ rows: MARKET_ROWS[run], parked: [], unknown: [] });
+      for (const row of MARKET_ROWS[run]) {
+        expect(row.needs, `${run} ${row.name}`).toBeNull();
+        expect(row.parked, `${run} ${row.name}`).toBeUndefined();
+      }
     }
-    // no other run parks a row
-    for (const run of MARKET_RUNS.filter((r) => r !== "listed")) {
-      expect(marketRows(run, {}), run).toEqual({
-        rows: MARKET_ROWS[run],
-        parked: [],
-        unknown: [],
-      });
-    }
-    // named, the parked row runs and is no longer said as parked; naming another leaves it said
-    const named = marketRows("listed", { [MARKET_ROWS_ENV]: "PICTURES" });
-    expect(named.rows.map((r) => r.name)).toEqual(["PICTURES"]);
-    expect(named.parked).toEqual([]);
-    expect(named.unknown).toEqual([]);
-    const carry = marketRows("listed", { [MARKET_ROWS_ENV]: "CARRY" });
-    expect(carry.rows.map((r) => r.name)).toEqual(["CARRY"]);
-    expect(carry.parked.map((r) => r.name)).toEqual(["PICTURES"]);
+    // the names the tabs' rows had are no row's now
+    expect(marketRows("listed", { [MARKET_ROWS_ENV]: "RISE,PICTURES" }).unknown).toEqual([
+      "RISE",
+      "PICTURES",
+    ]);
   });
 
-  it("say each parked row with its reason on the run's SMOKE_MARKET_ROWS line (C36)", () => {
+  it("say each run's rows on its SMOKE_MARKET_ROWS line, and an empty parked (C36)", () => {
     const said = (run: MarketRun, env: NodeJS.ProcessEnv = {}) => {
       const line = marketRowsLine(run, marketRows(run, env));
       expect(line.startsWith("SMOKE_MARKET_ROWS {")).toBe(true);
@@ -239,10 +227,8 @@ describe("the rows a run runs", () => {
     const listed = said("listed");
     expect(listed.run).toBe("listed");
     expect(listed.rows).toEqual(marketRows("listed", {}).rows.map((r) => r.name));
-    expect(Object.keys(listed.parked)).toEqual(["PICTURES"]);
-    for (const [name, why] of Object.entries(listed.parked))
-      expect(why, name).toBe(MARKET_ROWS.listed.find((r) => r.name === name)?.parked);
-    expect(said("listed", { [MARKET_ROWS_ENV]: "CARRY,PICTURES" }).parked).toEqual({});
+    expect(listed.parked).toEqual({});
+    expect(said("listed", { [MARKET_ROWS_ENV]: "CARRY" }).parked).toEqual({});
     expect(said("forged").parked).toEqual({});
   });
 });
@@ -258,15 +244,15 @@ describe("READ — the read on open", () => {
     ]);
   });
 
-  it("passes a ready list with both entries as listed, the pick and the foot's time", () => {
-    const foot = "2 plugins, 2 objects · checked 14:02";
-    expect(judgeRead(fixture("listed"), catalog(), seen(foot))).toEqual([]);
+  it("passes a ready list with both entries as listed, the pick, and the list's line with its time", () => {
+    const line = "2 plugins, 2 objects · checked 14:02";
+    expect(judgeRead(fixture("listed"), catalog(), seen(line))).toEqual([]);
     expect(READY_FOOT.test("1 plugin, 1 object · checked Nov 6, 14:02")).toBe(true);
     expect(READY_FOOT.test("2 plugins, 2 objects · checked 14:02 · community off")).toBe(true);
     expect(READY_FOOT.test("Reading the plugin list… · showing the list from 14:02")).toBe(false);
   });
 
-  it("names a community entry read as VibeField's, a missing pick, a foot with no time", () => {
+  it("names a community entry read as VibeField's, a missing pick, a line with no time", () => {
     const flipped = catalog({
       plugins: [
         { id: CLOCK, listedAs: "vibefield", latest: release, compatible: true },
@@ -277,39 +263,29 @@ describe("READ — the read on open", () => {
     expect(judgeRead(fixture("listed"), flipped, seen("2 plugins, 2 objects"))).toEqual([
       `${DIAL} is listed as vibefield, not community`,
       `the pick is [], not ["${CLOCK}"]`,
-      'the foot says "2 plugins, 2 objects", not "N plugins, N objects · checked HH:MM"',
+      'the list\'s line says "2 plugins, 2 objects", not "N plugins, N objects · checked HH:MM"',
     ]);
   });
 
-  it("holds a forged and an offline run to the words for no list, in the foot and on Discover", () => {
+  it("holds a forged and an offline run to the words for no list, on the list's line", () => {
     const refused = catalog({ state: "refused", checkedAt: null, plugins: [] });
     const words = NO_LIST_WORDS.refused;
-    expect(judgeRead(fixture("forged"), refused, seen(words, words))).toEqual([]);
+    expect(judgeRead(fixture("forged"), refused, seen(words))).toEqual([]);
     const offline = catalog({ state: "unreachable", checkedAt: null, plugins: [] });
-    expect(judgeRead(fixture("offline"), offline, seen(words, NO_LIST_WORDS.unreachable))).toEqual([
-      `the foot says "${words}", not "${NO_LIST_WORDS.unreachable}"`,
+    expect(judgeRead(fixture("offline"), offline, seen(words))).toEqual([
+      `the list's line says "${words}", not "${NO_LIST_WORDS.unreachable}"`,
     ]);
-    expect(judgeRead(fixture("forged"), catalog(), seen(words, words))).toEqual([
+    expect(judgeRead(fixture("forged"), catalog(), seen(words))).toEqual([
       "fieldd's list is ready, not refused",
       "a list is held from a run that read none",
     ]);
-  });
-
-  it("names the tab it opened on", () => {
-    const foot = "2 plugins, 2 objects · checked 14:02";
-    expect(judgeRead(fixture("listed"), catalog(), seen(foot, "", "Installed"))).toEqual([
-      "the popup opened on Installed, not Discover",
-    ]);
-    expect(judgeRead(fixture("update"), catalog(), seen(foot, "", "Updates"), "Updates")).toEqual(
-      [],
-    );
   });
 });
 
 describe("WORDS — no inside of VibeField's on screen", () => {
   it("passes the popup's own words", () => {
     const words =
-      "Discover Installed Updates Nothing to discover yet The plugins that come with VibeField are in Installed. Show installed ↵ Offline · no plugin list yet Keyboard";
+      "Essential pack Always installed Desk clock Install Community plugins Off until you turn them on Note A sticky note. Tap it and write. Put one on the desk ↵ On the pegboard Details Offline · no plugin list yet";
     expect(judgeInsideWords(words, [CLOCK])).toEqual([]);
   });
 
@@ -399,51 +375,131 @@ describe("fieldd's rows", () => {
   });
 });
 
-describe("PICTURES — through the app's own scheme, the theme's own", () => {
-  const day = MARKET_PICTURE.spread.day;
-  const night = MARKET_PICTURE.still.night;
+describe("SHELF — the mats in their order, the community tile last", () => {
+  const mat = (name: string, pill: string | null = null, dim = false) => ({ name, pill, dim });
+  const shelf = (mats: ShelfSeen["mats"], at = mats.length): ShelfSeen => ({
+    mats,
+    communityTile: at,
+    tiles: mats.length + 1,
+  });
+  const off = shelf([
+    mat("Essential pack"),
+    mat("Browser"),
+    mat("Desk clock, not installed", "Install"),
+  ]);
 
-  it("passes the day's pictures by day and the night's by night", () => {
-    const src = "vibefield-plugin://listing/abc";
-    expect(judgePictures([{ src, ...day, complete: true }], "light")).toEqual([]);
-    expect(judgePictures([{ src, ...night, complete: true }], "dark")).toEqual([]);
+  it("reads a mat's name back into its pack and whether you have it", () => {
+    expect(packOfMat("Desk clock, not installed")).toEqual({
+      title: "Desk clock",
+      installed: false,
+    });
+    expect(packOfMat("Essential pack")).toEqual({ title: "Essential pack", installed: true });
   });
 
-  it("names no picture, a remote or file picture, one unloaded, and the other theme's", () => {
-    expect(judgePictures([], "light")).toEqual(["the popup showed no picture"]);
-    expect(
-      judgePictures([{ src: "https://example.test/a.png", ...day, complete: true }], "light"),
-    ).toEqual(["a picture came from https:"]);
-    expect(
-      judgePictures([{ src: "file:///tmp/a.png", w: 0, h: 0, complete: false }], "light"),
-    ).toEqual(["a picture came from file:", "a picture did not load"]);
-    expect(
-      judgePictures([{ src: "vibefield-plugin://x", ...day, complete: true }], "dark"),
-    ).toHaveLength(1);
-  });
-});
-
-describe("SHELF — the pick first, the community tile last", () => {
-  it("passes the pick first and the community tile at the end, no community set while off", () => {
-    const shelf = { sets: [CLOCK], communityTile: 1, tiles: 2 };
-    expect(judgeShelf(fixture("listed"), shelf, false)).toEqual([]);
-    const on = { sets: [CLOCK, DIAL], communityTile: 2, tiles: 3 };
+  it("passes the Essential pack first, the ones you have first, the clock with Install, the tile last", () => {
+    expect(judgeShelf(fixture("listed"), off, false)).toEqual([]);
+    const on = shelf([...off.mats, mat("Desk dial, not installed", "Install")]);
     expect(judgeShelf(fixture("listed"), on, true)).toEqual([]);
   });
 
-  it("names a community set while off, one before VibeField's, the tile out of place", () => {
-    expect(
-      judgeShelf(fixture("listed"), { sets: [CLOCK, DIAL], communityTile: 0, tiles: 3 }, false),
-    ).toEqual([
-      `${DIAL} is on the shelf while community plugins are off`,
-      '"Community plugins" stands at 0 of 3, not at the end',
+  it("names the Essential pack out of first place, one you don't have before one you do, and the clock's pill", () => {
+    const wrong = shelf([
+      mat("Desk clock, not installed", "Update"),
+      mat("Essential pack"),
+      mat("Browser"),
+    ]);
+    expect(judgeShelf(fixture("listed"), wrong, false)).toEqual([
+      "the first mat is Desk clock, not the Essential pack",
+      "Desk clock, which you don't have, stands before Browser, which you do",
+      'Desk clock\'s pill says "Update", not Install',
     ]);
     expect(
-      judgeShelf(fixture("listed"), { sets: [DIAL, CLOCK], communityTile: 2, tiles: 3 }, true),
-    ).toEqual([
-      `the shelf opens on ${DIAL}, not the pick ${CLOCK}`,
-      "a community set stands before VibeField's",
+      judgeShelf(fixture("listed"), shelf([mat("Essential pack"), mat("Desk clock")]), false),
+    ).toEqual(["Desk clock stands installed", "Desk clock's pill says null, not Install"]);
+    expect(judgeShelf(fixture("listed"), shelf([mat("Essential pack")]), false)).toEqual([
+      "Desk clock has no mat",
     ]);
+  });
+
+  it("names a community pack while off, none while on, one before VibeField's, the tile out of place", () => {
+    const dial = mat("Desk dial, not installed", "Install");
+    expect(judgeShelf(fixture("listed"), shelf([...off.mats, dial], 0), false)).toEqual([
+      "Desk dial has a mat while community plugins are off",
+      '"Community plugins" stands at 0 of 5, not at the end',
+    ]);
+    expect(judgeShelf(fixture("listed"), off, true)).toEqual([
+      "Desk dial has no mat with community plugins on",
+    ]);
+    const before = shelf([
+      mat("Essential pack"),
+      dial,
+      mat("Desk clock, not installed", "Install"),
+    ]);
+    expect(judgeShelf(fixture("listed"), before, true)).toEqual([
+      "a community pack stands before VibeField's",
+    ]);
+  });
+
+  it("holds a search by an object's name to that object picked and its pack's mat undimmed", () => {
+    const clock = fixture("listed").vibefield;
+    const searched = shelf([
+      mat("Essential pack", null, true),
+      mat("Desk clock, not installed", "Install"),
+    ]);
+    expect(judgeSearch(clock, "Clock", searched)).toEqual([]);
+    expect(
+      judgeSearch(clock, "Note", shelf([mat("Desk clock, not installed", "Install", true)])),
+    ).toEqual(['"Clock" picked "Note", not Clock', '"Clock" dimmed Desk clock\'s mat']);
+    expect(judgeSearch(clock, null, shelf([]))).toEqual([
+      '"Clock" picked null, not Clock',
+      '"Clock" left Desk clock no mat',
+    ]);
+  });
+});
+
+describe("INSTALL, CARRY and REMOVE — the card, the pick from the board, the question", () => {
+  const clock = fixture("listed").vibefield;
+
+  it("holds the card to the pack's objects, nothing beyond drawing them, and where it installs", () => {
+    const card =
+      "Install Desk clock? It adds 1 object to your pegboard: Clock It can: Nothing beyond drawing its own objects It installs on this Mac. Cancel Install ↵";
+    expect(judgeCard(clock, card)).toEqual([]);
+    expect(judgeCard(clock, "Install Desk clock? It installs everywhere.")).toEqual([
+      'the card does not say "Clock"',
+      'the card does not say "Nothing beyond drawing its own objects"',
+      "the card does not say where it installs",
+    ]);
+  });
+
+  it("holds the question to the pack, this one desktop, and the ones on your desks drawing as missing", () => {
+    const asked =
+      "Remove Desk clock? It goes from this Mac. The ones on your desks stay, and draw as missing until you install it again. Cancel Remove";
+    expect(judgeRemoveAsk("Desk clock", asked)).toEqual([]);
+    expect(judgeRemoveAsk("Desk clock", "Remove it? It goes from all your desktops.")).toEqual([
+      'the question does not ask "Remove Desk clock?"',
+      "the question does not say it goes from this desktop alone",
+      "the question does not say the ones on your desks draw as missing",
+    ]);
+  });
+
+  it("holds More in Plugins… from the board on a pack to that pack's object picked, the board folded", () => {
+    expect(
+      judgeCarry({ band: "Clock", pressed: "Desk clock", folded: true }, "Desk clock", "Clock"),
+    ).toEqual([]);
+    expect(
+      judgeCarry({ band: "Note", pressed: "Essential pack", folded: false }, "Desk clock", "Clock"),
+    ).toEqual([
+      'Plugins opened from Desk clock with the band on "Note", not Clock',
+      "Plugins opened from Desk clock with Essential pack picked",
+      "the board did not fold as More in Plugins opened Plugins",
+    ]);
+  });
+});
+
+describe("the reads the rows send the window", () => {
+  it("each compiles as JavaScript", () => {
+    for (const [name, expression] of Object.entries(MARKET_READS))
+      expect(() => new Function(`return (${expression});`), name).not.toThrow();
   });
 });
 
@@ -495,19 +551,19 @@ describe("smoke:market's row", () => {
     expect(gates).toContain(`| \`${MARKET_ROWS_ENV}\` |`);
   });
 
-  it("says in row 37 that each parked row is parked, by name, and CARRY runs (C36; item 433)", () => {
+  it("says in row 37 that no row is parked, and what LAY, SHELF and CARRY read now (C36; PK-9)", () => {
     const lines = read("docs/desk-gates.md").split("\n");
     const row37 = lines.find((line) => line.startsWith("| 37 | smoke:market |")) ?? "";
-    expect(row37).toContain("**One row is parked**");
-    const parked = MARKET_RUNS.flatMap((run) => marketRows(run, {}).parked.map((r) => r.name));
-    expect(parked).toEqual(["PICTURES"]);
-    for (const name of parked) expect(row37).toContain(`**${name}** — item `);
-    expect(row37).not.toContain("**CARRY**, parked");
+    expect(MARKET_RUNS.flatMap((run) => marketRows(run, {}).parked)).toEqual([]);
+    expect(row37).toContain("**No row is parked**");
+    for (const name of ["LAY", "SHELF", "CARRY", "INSTALL", "REMOVE", "COMMUNITY", "UPDATE"])
+      expect(row37, name).toContain(`**${name}**`);
+    expect(row37).not.toContain("**RISE**");
     // the doors' table says the same of an unset VF_MARKET_ROWS
     const door = lines.find((line) => line.startsWith(`| \`${MARKET_ROWS_ENV}\` |`)) ?? "";
-    expect(door).toContain("unset, every row but the parked (PICTURES, row 37)");
-    // and where they are said: each run's rows line, and the stager's last line, which the
-    // landing gate's verdict quotes
+    expect(door).toContain("unset, every row of the run (none is parked since PK-9)");
+    // and where a parked row would be said: each run's rows line, and the stager's last line, which the landing gate's
+    // verdict quotes
     expect(row37).toContain("`SMOKE_MARKET_ROWS {run, rows, parked}`");
     expect(row37).toContain("`MARKET_FIXTURE_DONE {runs, parked}`");
   });
