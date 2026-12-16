@@ -25,8 +25,8 @@ import {
 } from "@vibefield/plugin-sdk/desk";
 import { HOST_SCOPE, RESERVED_HOMES, scopeHandle } from "../../plugin-host/kind-homes";
 import { deskHand, deskText } from "./desk-assets";
-import { deskBlobs } from "./desk-blobs";
 import { deskLightLook, deskNightTheme } from "./desk-light";
+import { deskPictures } from "./desk-pictures";
 import { takePress } from "./desk-press";
 import { typeOfEntity } from "./homes/home-cell";
 import type { HostHomes } from "./homes/home-service";
@@ -240,7 +240,7 @@ export function fieldDeskLayer(opts: FieldDeskLayerOptions): DeskLayerFactory {
     // IK (2026-11-25; ICE I59): the same faces baked — lent to every kind as `HAND_FACES`, so a note writes with the pen
     hand: deskHand(),
     docs: opts.engine.docs,
-    blobs: deskBlobs(),
+    blobs: deskPictures(),
     grid: deskGrid(light),
     hold: DESK_HOLD,
     tray: deskTray(),

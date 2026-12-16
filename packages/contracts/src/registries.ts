@@ -3559,6 +3559,18 @@ export const SHELL_PICTURE_SAVE = {
   MAX_BYTES: SCREENSHOT_STILL.MAX_BYTES,
 } as const;
 
+/** 2026-12-16 — the pictures boards hold (a print's), kept by fieldd beside the boards and carried to this desktop's own
+ * windows over a loopback HTTP door inside fieldd, never over JSON-RPC (`doc.pictures.openTicket`, docs.ts). A picture is
+ * asked for at `PATH/<the SHA-256 of its bytes, lowercase hex>`. MAX_BYTES is no number of its own: the largest picture a
+ * card can hold is the largest a board takes. SERVICE and STATE_CLOSED are the method's UNAVAILABLE words while fieldd's
+ * door does not listen. TS-only: no native reader. */
+export const DOC_PICTURES = {
+  SERVICE: "board-pictures",
+  STATE_CLOSED: "closed",
+  PATH: "/pictures",
+  MAX_BYTES: SCREENSHOT_STILL.MAX_BYTES,
+} as const;
+
 /** DS-9 (2026-12-03, AT-D1 (b)) — the page proxy: truffle's E3 (RFC 026, `Node::egress_http_proxy`), a loopback HTTP
  * CONNECT proxy that carries a page to a peer's tailnet address as THIS desktop's node, so an app's window loads the
  * app at its real HTTPS origin on a Mac with no Tailscale app (`thinking-desktop-sync-plane.md` §4 E3, DS-D11). The

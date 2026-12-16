@@ -47,8 +47,8 @@ import { kindDocsFor } from "./kind-docs";
 //  - `BROWSER_NAVIGATION`: `navigate`, `respec` and `evict` for such a key answer false, and nothing is sent.
 //  - `DESK_HOLD`: `pickUp` and `putDown` of such an entity answer false.
 //  - `SIMULATOR_DEVICES` names no object (this Mac's devices): handed as the SDK says it, nothing of the host's beside it.
-//  - `BLOB_STORE`: `put` and `get` alone, by hash, as the board's own props name a picture. Never the byte store's keyed
-//    shelf, where the pages' last stills are kept.
+//  - `BLOB_STORE`: `put` and `get` alone, by hash, as the board's own props name a picture: the desk's pictures, which
+//    fieldd keeps (field/desk/desk-pictures.ts), and nothing else the host asks of them.
 //  - `DESK_HOMES`: the kind's own view. A desk with the handle and no homes hands none, as before WO-4. The desk lends a
 //    REFUSING `DESK_HOMES` under the name itself (`RESERVED_HOMES`), so a DOM half that lends one throws (ICE: a name lent
 //    twice throws), and one that asks the desk's services by name is refused everything.

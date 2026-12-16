@@ -8,8 +8,8 @@
  * that the layer lends it.
  */
 import { type CanvasEngine, type Entity, heldEntity, selectedEntities } from "@vibecook/ice";
+import { createMemoryBlobStore } from "@vibecook/ice/desk/kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createDeskBlobStore } from "../src/field/desk/desk-blobs";
 import { deskObjects } from "../src/field/desk/desk-door";
 import { deskHold } from "../src/field/desk/desk-layer";
 import { buildRegistry, createFieldEngine, seedField } from "../src/field-engine";
@@ -22,7 +22,7 @@ let note: Entity;
 
 beforeEach(async () => {
   ce = createFieldEngine(buildRegistry());
-  await seedField(ce, ce.docs.create(), createDeskBlobStore(), undefined, { examples: true });
+  await seedField(ce, ce.docs.create(), createMemoryBlobStore(), undefined, { examples: true });
   ce.step(16);
   board = deskObjects(ce, "desk.board")[0]?.entity as Entity;
   note = deskObjects(ce, "desk.note")[0]?.entity as Entity;

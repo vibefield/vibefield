@@ -32,13 +32,13 @@ import {
   presenceCanvasOf,
   Viewport,
 } from "@vibecook/ice";
+import { createMemoryBlobStore } from "@vibecook/ice/desk/kit";
 import { MINIMAT_TYPE } from "@vibecook/ice/desk/objects";
 import { EngineProvider } from "@vibecook/ice/react";
 import type { DocLaneClient } from "@vibefield/fieldd-client/doclane";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createDeskBlobStore } from "../src/field/desk/desk-blobs";
 import { PeersOnTheMat, peersRenders } from "../src/field/desk/peers/PeersOnTheMat";
 import {
   arrowBoxAt,
@@ -76,7 +76,7 @@ async function host(seeded = false): Promise<CanvasEngine> {
   const ce = createFieldEngine(buildRegistry());
   cleanups.push(() => ce.dispose());
   const session = ce.docs.create();
-  if (seeded) await seedField(ce, session, createDeskBlobStore());
+  if (seeded) await seedField(ce, session, createMemoryBlobStore());
   ce.docs.attachPresence({ name: "🐙 Host", color: "#68686b" });
   ce.world.setResource(Camera, { x: 0, y: 0, zoom: 1, gesturing: false });
   return ce;

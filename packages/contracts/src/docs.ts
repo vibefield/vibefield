@@ -4,7 +4,8 @@ import { ErrorKind } from "./errors";
 // DocumentService wire shapes (design-01 §5.1/§6.3, B3 P0 subset: create/list/open;
 // subscribeRegistry/close/delete/compact/export/import are deferred and undeclared).
 // fieldd stores the doc payload as an OPAQUE ICE1 envelope — none of these shapes
-// carries doc bytes (EL2: bytes ride the :9411 lane, never JSON-RPC).
+// carries doc bytes (EL2: bytes ride the :9411 lane, never JSON-RPC), nor a picture's (they ride fieldd's picture door,
+// `DocPicturesTicket`).
 
 /** UA-D7 — where a doc is willing to go. `local` keeps it on the device that
  * holds it: no lane opens for it, no peer's record lands in it, and it leaves
@@ -196,6 +197,26 @@ export const DocOpenResult = z
   })
   .passthrough();
 export type DocOpenResult = z.infer<typeof DocOpenResult>;
+
+/** 2026-12-16 — `doc.pictures.openTicket`: where a window reads and keeps the pictures boards hold, on fieldd's own
+ * loopback door (`DOC_PICTURES`). `GET <url>/<sha256>` answers a picture's bytes; `PUT` keeps the bytes sent under that
+ * name, and answers once they are durable. Each request carries `Authorization: Bearer <grant>`, never the address. The
+ * grant is the window's own for as long as its token lives, so asking again hands back the same one; a fieldd that
+ * restarted has a new door and knows no earlier grant. */
+export const DocPicturesTicket = z
+  .object({ url: z.string().url(), grant: z.string() })
+  .passthrough();
+export type DocPicturesTicket = z.infer<typeof DocPicturesTicket>;
+
+/** Why the picture door did not give or keep a picture, as its answer's JSON body says it to a window it knows. A caller
+ * with no grant of this fieldd's gets a bare 404 with no body, so only `not-kept` ever means "fieldd holds no such
+ * picture". `damaged`: the bytes are not the ones the name or the announced length says. */
+export const DocPictureRefusal = z
+  .object({
+    reason: z.enum(["not-kept", "damaged", "not-a-picture", "too-large", "no-room", "unavailable"]),
+  })
+  .passthrough();
+export type DocPictureRefusal = z.infer<typeof DocPictureRefusal>;
 
 /** Sidecar meta persisted next to the envelope (docs/{docId}/meta.json). */
 export const DocMeta = z

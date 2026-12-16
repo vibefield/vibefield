@@ -340,6 +340,8 @@ export function createBootMachine(deps: BootMachineDeps): BootMachine {
       // component can prewarm or claim the window-level terminal pool. Optional
       // chaining keeps an older/browser workspace harness compatible.
       mod.configureTerminalPool?.(conn.terminal);
+      // and before any desk is built, or a plugin's object asks for a picture
+      mod.configureDeskPictures?.(client);
 
       // P8b-3 — the staged plugin load STARTS here and is awaited below, just
       // before the document opens. Started early so it overlaps the onboarding

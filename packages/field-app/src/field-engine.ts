@@ -17,8 +17,8 @@ import {
 } from "@vibefield/contracts";
 import { PluginRegistry } from "@vibefield/plugin-runtime";
 import { type AnyObjectBinding, isEngineBinding } from "@vibefield/plugin-sdk/desk";
-import { deskBlobs } from "./field/desk/desk-blobs";
 import { FIELD_DESK_OBJECTS, RETIRED_DESK_OBJECTS } from "./field/desk/desk-objects";
+import { deskPictures } from "./field/desk/desk-pictures";
 import { type SeedOptions, seedDesk } from "./field/desk/desk-seed";
 import { packGroup } from "./field/desk/pack-groups";
 import { getRendererLogger } from "./logging";
@@ -428,13 +428,13 @@ function pluginIdForBehavior(behaviorId: string): string | undefined {
 }
 
 /** THE FIRST-RUN BOARD (DK-3's six; DK-8 the product's composition) — ICE's six reference kinds and the
- * comment pad, the image through the byte store, the example clock only where the run asks for the
+ * comment pad, the image once fieldd keeps its picture, the example clock only where the run asks for the
  * examples (field/desk/desk-seed.ts). Requires a live doc session. The composition lands before this
  * returns; the promise resolves once the image is laid. */
 export function seedField(
   ce: CanvasEngine,
   session: DocSession,
-  blobs: BlobStore = deskBlobs(),
+  blobs: BlobStore = deskPictures(),
   now?: Date,
   opts?: SeedOptions,
 ): Promise<void> {

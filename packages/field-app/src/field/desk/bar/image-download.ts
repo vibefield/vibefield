@@ -1,25 +1,27 @@
 import { type CanvasEngine, type Entity, PrefabId, selectedEntities } from "@vibecook/ice";
-import type { StoredBlob } from "@vibecook/ice/desk/kit";
 import { PHOTO_TYPE } from "@vibecook/ice/desk/objects";
-import { type PictureSaveResult, pictureSaveTypeOf } from "@vibefield/contracts";
+import type { PictureSaveResult } from "@vibefield/contracts";
 import { sayOnLine } from "../../../frame/line-door";
 import { type FieldHost, peekHost } from "../../../host";
 import { getRendererLogger } from "../../../logging";
-import { type DeskBlobStore, deskBlobs } from "../desk-blobs";
+import { type DeskPictures, deskPictures } from "../desk-pictures";
 
 // DOWNLOAD… (item 578, 2026-11-19; DESIGN.md §8 "The bar grown"). The grown menu's row for ONE selected image whose
-// picture this desk holds: the picture is saved where the person chooses, as the desk holds it, never re-encoded.
+// picture this desk has drawn: the picture is saved where the person chooses, as the desk holds it, never re-encoded.
 // The save is main's (a page may not write the person's disk): this hands the host's door the picture's bytes and
 // nothing else, and main reads their format, makes the name and opens its own save panel. So the row is offered only
-//  · for exactly one selected object that is an image (`desk.photo`; a print until MK-S3, 2026-12-16) naming a picture
-//    (its `blob`),
-//  · whose bytes the desk's store holds NOW (an image still waiting for its picture offers none),
-//  · in a format the save door takes (`pictureSaveTypeOf`: a format it would refuse is never offered),
+//  · for exactly one selected object that is an image (`desk.photo`) naming a picture (its `blob`),
+//  · that this window has met (`DeskPictures.met`: an image still waiting for its picture, or one fieldd does not hold,
+//    offers none). The formats fieldd keeps are the save door's own, so a picture met can always be saved,
 //  · where a save door exists (a harness without the shell has no disk to save to).
 // Taped or on a desk one can only read, it is still offered: saving moves nothing. It is the HOST's act, like Make a
 // card and Comment, never a kind's: it runs no engine op and writes nothing to the document.
 // Its words, said once on the status line: "Saved to ‹folder›" with the folder's own name, or the one sentence for a
 // picture that could not be saved, whatever the cause; the cause goes to the log. A cancelled panel says nothing.
+
+/** How long the picture may take to come back from fieldd, when it is no longer in memory, before the row says that it
+ * could not be saved. */
+const READ_PATIENCE_MS = 10_000;
 
 export const DOWNLOAD_WORDS = {
   /** the folder's own name, never a path; a disk's own top has none, and then no place is named */
@@ -33,8 +35,8 @@ export interface DownloadDesk {
 }
 
 export interface DownloadSeams {
-  /** the desk's byte store (left out: the page's one store) */
-  readonly blobs?: Pick<DeskBlobStore, "held">;
+  /** the desk's pictures (left out: the window's one store) */
+  readonly pictures?: Pick<DeskPictures, "met" | "get">;
   /** the save door's host (undefined: the window's; null: none) */
   readonly host?: Pick<FieldHost, "pictures"> | null;
   /** the selection (left out: the engine's own, read now) */
@@ -55,18 +57,17 @@ function blobOf(engine: DownloadDesk["engine"], entity: Entity): string {
   return "";
 }
 
-/** The one selected image's picture as this desk holds it, in a format the save door takes; null for anything else. */
+/** The name of the one selected image's picture, when this window has met it; null for anything else. */
 export function downloadablePicture(
   desk: DownloadDesk,
   entities: readonly Entity[],
-  blobs: Pick<DeskBlobStore, "held"> = deskBlobs(),
-): StoredBlob | null {
+  pictures: Pick<DeskPictures, "met"> = deskPictures(),
+): string | null {
   const one = entities[0];
   if (entities.length !== 1 || one === undefined) return null;
   if (desk.engine.world.get(one, PrefabId)?.id !== PHOTO_TYPE) return null;
   const hash = blobOf(desk.engine, one);
-  const picture = hash === "" ? undefined : blobs.held(hash);
-  return picture === undefined || pictureSaveTypeOf(picture.bytes) === null ? null : picture;
+  return pictures.met(hash) ? hash : null;
 }
 
 const doorOf = (seams: DownloadSeams): FieldHost["pictures"] =>
@@ -80,7 +81,7 @@ export function downloadable(
   seams: DownloadSeams = {},
 ): boolean {
   if (entities.length !== 1 || doorOf(seams) === undefined) return false;
-  return downloadablePicture(desk, entities, seams.blobs) !== null;
+  return downloadablePicture(desk, entities, seams.pictures) !== null;
 }
 
 export type DownloadOutcome = "saved" | "cancelled" | "failed" | "none";
@@ -93,8 +94,9 @@ export async function downloadImage(
 ): Promise<DownloadOutcome> {
   const door = doorOf(seams);
   const selected = seams.selected ?? selectedEntities(desk.engine.world);
-  const picture = door === undefined ? null : downloadablePicture(desk, selected, seams.blobs);
-  if (door === undefined || picture === null) return "none";
+  const pictures = seams.pictures ?? deskPictures();
+  const hash = door === undefined ? null : downloadablePicture(desk, selected, pictures);
+  if (door === undefined || hash === null) return "none";
   const say = seams.say ?? sayOnLine;
   const failed = (reason: string): DownloadOutcome => {
     getRendererLogger()
@@ -103,6 +105,11 @@ export async function downloadImage(
     say(DOWNLOAD_WORDS.failed);
     return "failed";
   };
+  const late = new Promise<undefined>((resolve) => {
+    setTimeout(resolve, READ_PATIENCE_MS, undefined);
+  });
+  const picture = await Promise.race([pictures.get(hash).catch(() => undefined), late]);
+  if (picture === undefined) return failed("not-read");
   let result: PictureSaveResult;
   try {
     result = await door.save(picture.bytes);

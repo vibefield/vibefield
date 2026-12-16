@@ -14,12 +14,12 @@ import {
   PresencePeer,
   Viewport,
 } from "@vibecook/ice";
+import { createMemoryBlobStore } from "@vibecook/ice/desk/kit";
 import { COMMENT_PAD_TYPE } from "@vibefield/plugin-essential";
 import { afterEach, describe, expect, it } from "vitest";
 import { setBoardStatus } from "../src/board-status";
 import { atWorkPassDeclined } from "../src/field/desk/at-work/at-work-layer";
 import { atWorkStore } from "../src/field/desk/at-work/at-work-store";
-import { createDeskBlobStore } from "../src/field/desk/desk-blobs";
 import { deskObjects, installDeskDoor, type VfDeskDoor } from "../src/field/desk/desk-door";
 import { buildRegistry, createFieldEngine, seedField } from "../src/field-engine";
 import { createDeskLiveSources } from "../src/surfaces/live/desk-live";
@@ -35,7 +35,7 @@ afterEach(() => {
 describe("the desk door's reads (DK-8)", () => {
   it("reads each object of a type with its props merged across its groups — the pad's ink and its dress together", async () => {
     const ce = createFieldEngine(buildRegistry());
-    await seedField(ce, ce.docs.create(), createDeskBlobStore(), undefined, { examples: true });
+    await seedField(ce, ce.docs.create(), createMemoryBlobStore(), undefined, { examples: true });
     const pads = deskObjects(ce, COMMENT_PAD_TYPE);
     expect(pads).toHaveLength(1);
     expect(pads[0]?.props).toEqual({
@@ -52,7 +52,7 @@ describe("the desk door's reads (DK-8)", () => {
 
   it("PT-1: reads each object's RECT beside its props — its Position and Size, what a resize writes — a kind's DESK STATE by its name, and the CAMERA; PT-2: its durable KEY and the smokes' one WRITE", async () => {
     const ce = createFieldEngine(buildRegistry());
-    await seedField(ce, ce.docs.create(), createDeskBlobStore(), undefined, { examples: true });
+    await seedField(ce, ce.docs.create(), createMemoryBlobStore(), undefined, { examples: true });
     const pad = deskObjects(ce, COMMENT_PAD_TYPE)[0];
     expect(pad?.rect.w).toBe(220);
     expect(pad?.rect.h).toBe(280);
@@ -295,7 +295,7 @@ describe("the desk door's reads (DK-8)", () => {
 
   it("DK-12: reads the object IN HAND and where the desk drew it — the held pose seam's frame — and nothing when none is held", async () => {
     const ce = createFieldEngine(buildRegistry());
-    await seedField(ce, ce.docs.create(), createDeskBlobStore(), undefined, { examples: true });
+    await seedField(ce, ce.docs.create(), createMemoryBlobStore(), undefined, { examples: true });
     ce.step(16);
     const undo = installDeskDoor(
       { engine: ce, handle: {} as never, generation: 1, mount: 0, theme: "light" },

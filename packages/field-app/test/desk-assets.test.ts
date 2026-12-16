@@ -1,7 +1,7 @@
 /**
  * DK-3 — the desk's assets load with NO `fetch` (the orchestrator's ruling 8; r6 §3).
  *
- * The packaged renderer's CSP admits `connect-src ws://127.0.0.1:*` alone, so ICE's own app's
+ * The packaged renderer's CSP admits loopback alone in `connect-src` (`ws:` and `http:`), so ICE's own app's
  * `fetch(url)` of its gobo plates is refused there; `FontFace(url)` is the font loader's road,
  * which `default-src 'self'` admits. This file stands in for that policy: every request door the
  * CSP's `connect-src` governs — `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`,

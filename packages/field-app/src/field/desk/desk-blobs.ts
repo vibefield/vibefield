@@ -1,19 +1,15 @@
-import { type BlobStore, hashBytes, type StoredBlob } from "@vibecook/ice/desk/kit";
+import type { StoredBlob } from "@vibecook/ice/desk/kit";
 import { getRendererLogger } from "../../logging";
 
-// THE DESK'S BYTE STORE (DK-3; DK-D21 ruled 2 Oct): renderer-local and CONTENT-ADDRESSED — a print's
-// picture goes by the SHA-256 of its bytes (`hashBytes`, the name every desk store must give), kept in
-// the origin-private file system under `vibefield-desk-blobs/`: the bytes in `<hash>`, their media type
-// beside them in `<hash>.type`. Memory holds what this page has met; OPFS keeps it across launches.
-// The cross-device half is the upload plane's (Phase 6): a print whose bytes live on another desktop
-// names a hash this store does not hold, and the desk draws that print's paper alone — the honest
-// "elsewhere" face (ICE's photo kind with no blob). Bytes never ride JSON-RPC (EL2): nothing here
-// talks to fieldd.
+// THE KEYED SHELF (DK-4, DK-D27): pictures VibeField draws itself and can draw again, kept under a key that names and
+// REPLACES them, in the window's own origin-private file system: `vibefield-desk-blobs/keyed/<key>`, its media type
+// beside it in `<key>.type`. The explorer's stills, one per document id, and the pages' last stills. A still is retaken
+// every time its board settles, so keying it by content would keep every one it ever was; keyed, a board holds one
+// picture, and a new one takes its place. All of it is this device's cache: it is never backed up, and losing one leaves a
+// tile or a pane blank until its next still is taken.
 //
-// BESIDE the content-addressed bytes, a KEYED shelf (DK-4, DK-D27): bytes a key names and REPLACES —
-// the explorer's stills, one per document id, in `vibefield-desk-blobs/keyed/<key>` (+ `.type`). A
-// still is retaken every time its board settles, so keying it by content would keep every one it ever
-// was; keyed, a board holds one picture, and a new one takes its place.
+// What a person put on a board is NOT here. A print's picture is fieldd's, beside the boards (desk-pictures.ts). Until
+// 2026-12-16 this store held those too, by their hash, in the folder above `keyed`; nothing reads them now.
 //
 // THE SHELF'S INDEX (PT-5b): `list(prefix)` — what the shelf keeps under names that begin so, each with its bytes' count and
 // when it was last written. No index FILE: the directory is the truth (a list reads it), so nothing can fall out of step
@@ -21,12 +17,9 @@ import { getRendererLogger } from "../../logging";
 
 const DIR = "vibefield-desk-blobs";
 const KEYED = "keyed";
-const HASH = /^[0-9a-f]{64}$/;
 /** A key names one file on the shelf: letters, digits, `.`, `_`, `-` — never a path. */
 const KEY = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const UNTYPED = "application/octet-stream";
-
-export type DeskBlobPersistence = "opfs" | "memory";
 
 /** One thing the keyed shelf keeps, as its index says it (PT-5b). */
 export interface KeptEntry {
@@ -37,18 +30,10 @@ export interface KeptEntry {
   readonly modified: number;
 }
 
-export interface DeskBlobStore extends BlobStore {
-  /** Where the bytes outlive the page: `opfs`, or `memory` where the origin has no file system (a
-   * test, an origin that refused it) — resolved on first use. */
-  persistence(): Promise<DeskBlobPersistence>;
-  /** Hashes held in memory now (a witness, not an index of what OPFS keeps). */
-  size(): number;
-  /** Item 578 — what memory holds under a hash NOW, with no read: a print this page has drawn is here (the desk
-   * asked for its bytes to draw it), one whose picture has not arrived is not. The bar asks it to know, as the
-   * selection is read, whether a print's picture can be saved. */
-  held(hash: string): StoredBlob | undefined;
-  /** Keep `bytes` under `key` on the keyed shelf, in place of what it held. A key that is not a plain
-   * name throws. */
+/** Where the origin has no file system (a test, an origin that refused it), or a write failed, the shelf holds what it
+ * was given in memory for the page's life. */
+export interface DeskBlobStore {
+  /** Keep `bytes` under `key`, in place of what it held. A key that is not a plain name throws. */
   keep(key: string, bytes: Uint8Array<ArrayBuffer>, type: string): Promise<void>;
   /** What the shelf keeps under `key` — this page's or a former launch's — or undefined. */
   kept(key: string): Promise<StoredBlob | undefined>;
@@ -70,33 +55,10 @@ const opfsRoot: DirectorySource = async () => {
 };
 
 export function createDeskBlobStore(opts: { root?: DirectorySource } = {}): DeskBlobStore {
-  const memory = new Map<string, StoredBlob>();
   /** What the shelf holds in memory only (no file system, or a write that failed), with when it was kept. */
   const shelf = new Map<string, StoredBlob & { readonly modified: number }>();
   const log = getRendererLogger().child({ component: "desk.blobs" });
   let directory: Promise<FileSystemDirectoryHandle | undefined> | null = null;
-  let keyedDirectory: Promise<FileSystemDirectoryHandle | undefined> | null = null;
-
-  const dir = (): Promise<FileSystemDirectoryHandle | undefined> => {
-    directory ??= (async () => {
-      try {
-        const root = await (opts.root ?? opfsRoot)();
-        return root === undefined
-          ? undefined
-          : await root.getDirectoryHandle(DIR, { create: true });
-      } catch (error) {
-        log.warn(
-          "renderer.desk.blobs_memory_only",
-          "The desk's byte store keeps images in memory only",
-          {
-            error: String(error),
-          },
-        );
-        return undefined;
-      }
-    })();
-    return directory;
-  };
 
   const write = async (
     at: FileSystemDirectoryHandle,
@@ -109,12 +71,13 @@ export function createDeskBlobStore(opts: { root?: DirectorySource } = {}): Desk
     await writable.close();
   };
 
-  /** The keyed shelf's directory inside the store's, made on first use. */
+  /** The shelf's directory, made on first use. */
   const keyedDir = (): Promise<FileSystemDirectoryHandle | undefined> => {
-    keyedDirectory ??= (async () => {
-      const at = await dir();
-      if (at === undefined) return undefined;
+    directory ??= (async () => {
       try {
+        const root = await (opts.root ?? opfsRoot)();
+        if (root === undefined) return undefined;
+        const at = await root.getDirectoryHandle(DIR, { create: true });
         return await at.getDirectoryHandle(KEYED, { create: true });
       } catch (error) {
         log.warn("renderer.desk.blobs_keyed_memory_only", "The desk's keyed shelf is memory only", {
@@ -123,7 +86,7 @@ export function createDeskBlobStore(opts: { root?: DirectorySource } = {}): Desk
         return undefined;
       }
     })();
-    return keyedDirectory;
+    return directory;
   };
 
   /** A file and its `.type` beside it, from one directory. */
@@ -144,7 +107,7 @@ export function createDeskBlobStore(opts: { root?: DirectorySource } = {}): Desk
       return { bytes, type };
     } catch (error) {
       if ((error as { name?: string }).name !== "NotFoundError") {
-        log.warn("renderer.desk.blob_read_failed", "An image's bytes could not be read", {
+        log.warn("renderer.desk.blob_read_failed", "A kept picture could not be read", {
           name,
           error: String(error),
         });
@@ -153,43 +116,12 @@ export function createDeskBlobStore(opts: { root?: DirectorySource } = {}): Desk
     }
   };
 
-  const read = async (hash: string): Promise<StoredBlob | undefined> => readFrom(await dir(), hash);
-
   const keyOf = (key: string): string => {
     if (!KEY.test(key)) throw new Error(`desk blobs: "${key}" is not a key the shelf can name`);
     return key;
   };
 
   return {
-    async put(bytes, type) {
-      const hash = await hashBytes(bytes);
-      if (memory.has(hash)) return hash;
-      memory.set(hash, { bytes: bytes.slice(), type });
-      const at = await dir();
-      if (at !== undefined) {
-        try {
-          await write(at, hash, bytes);
-          await write(at, `${hash}.type`, type);
-        } catch (error) {
-          log.warn("renderer.desk.blob_write_failed", "An image's bytes were kept in memory only", {
-            hash,
-            error: String(error),
-          });
-        }
-      }
-      return hash;
-    },
-    async get(hash) {
-      if (!HASH.test(hash)) return undefined;
-      const held = memory.get(hash);
-      if (held !== undefined) return held;
-      const found = await read(hash);
-      if (found !== undefined) memory.set(hash, found);
-      return found;
-    },
-    persistence: async () => ((await dir()) === undefined ? "memory" : "opfs"),
-    size: () => memory.size,
-    held: (hash) => memory.get(hash),
     // The keyed shelf holds nothing in memory where the file system keeps it: its readers (the
     // explorer's `blob:` URLs) hold their own copy, and a board's still need not be held twice.
     async keep(key, bytes, type) {
@@ -267,7 +199,7 @@ export function createDeskBlobStore(opts: { root?: DirectorySource } = {}): Desk
 
 let shared: DeskBlobStore | null = null;
 
-/** The page's ONE store: the layer reads it, the seed and every print write it. */
+/** The page's one shelf. */
 export function deskBlobs(): DeskBlobStore {
   shared ??= createDeskBlobStore();
   return shared;

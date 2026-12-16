@@ -17,13 +17,14 @@ import {
   Position,
   PrefabId,
 } from "@vibecook/ice";
+import { createMemoryBlobStore } from "@vibecook/ice/desk/kit";
 import { bootstrap, type FielddDaemon } from "@vibefield/fieldd";
 import { MockMgmtServer, standInEndpoint } from "@vibefield/fieldd/testing";
 import { FielddClient } from "@vibefield/fieldd-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_DOC_NAME, DocManager } from "../src/doc-manager";
 import { stillKey } from "../src/doc-stills";
-import { createDeskBlobStore, deskBlobs } from "../src/field/desk/desk-blobs";
+import { deskBlobs } from "../src/field/desk/desk-blobs";
 import { deskCensus } from "../src/field/desk/desk-door";
 import { SEED_TYPES } from "../src/field/desk/desk-seed";
 import { buildRegistry, createFieldEngine, seedField } from "../src/field-engine";
@@ -98,7 +99,7 @@ async function applyPending(manager: DocManager): Promise<ReturnType<typeof crea
     ce.world.sync();
   } else {
     const session = ce.docs.create();
-    if (pending.seed) await seedField(ce, session, createDeskBlobStore());
+    if (pending.seed) await seedField(ce, session, createMemoryBlobStore());
     else ce.world.sync();
   }
   presented(manager, pending.generation);

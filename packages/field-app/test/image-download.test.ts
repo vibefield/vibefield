@@ -1,24 +1,23 @@
 // @vitest-environment happy-dom
 /**
  * Item 578 — DOWNLOAD… (DESIGN.md §8 "The bar grown"): the desk's half. The row is offered for exactly one selected
- * image whose picture this desk holds in a format the save door takes, and only where a save door exists; taking it
- * hands the door the picture's bytes as held, and says on the line "Saved to ‹folder›" or the one sentence for a
- * picture that could not be saved. A cancelled panel says nothing.
+ * image whose picture this window has met, and only where a save door exists; taking it hands the door the picture's
+ * bytes, and says on the line "Saved to ‹folder›" or the one sentence for a picture that could not be saved. A cancelled
+ * panel says nothing.
  */
 import { type Entity, PrefabId } from "@vibecook/ice";
+import { createMemoryBlobStore } from "@vibecook/ice/desk/kit";
 import { NOTE_TYPE, PHOTO_TYPE } from "@vibecook/ice/desk/objects";
 import { IPC_CHANNELS, type PictureSaveResult } from "@vibefield/contracts";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   DOWNLOAD_WORDS,
   downloadable,
   downloadablePicture,
   downloadImage,
 } from "../src/field/desk/bar/image-download";
-import { createDeskBlobStore } from "../src/field/desk/desk-blobs";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
-const RAW = new Uint8Array([7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7]);
 const PROPS = Symbol("photo props");
 
 interface Laid {
@@ -48,7 +47,23 @@ function deskOf(laid: readonly Laid[]) {
   return { desk: { engine } as never, entities };
 }
 
-const memoryStore = () => createDeskBlobStore({ root: async () => undefined });
+/** The desk's pictures as the row reads them: what the window has met, and a read of it. */
+function picturesOf() {
+  const kept = createMemoryBlobStore();
+  const known = new Set<string>();
+  return {
+    met: (hash: string) => known.has(hash),
+    get: kept.get,
+    async lay(bytes: Uint8Array<ArrayBuffer>) {
+      const hash = await kept.put(bytes, "image/png");
+      known.add(hash);
+      return hash;
+    },
+  };
+}
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 /** A save door that answers `result` and keeps what it was handed. */
 function doorOf(result: PictureSaveResult | Error) {
@@ -65,74 +80,57 @@ function doorOf(result: PictureSaveResult | Error) {
   return { host, asked };
 }
 
-describe("what the desk's byte store holds now (item 578)", () => {
-  it("answers a picture this page has met with no read, and nothing for one it has not", async () => {
-    const blobs = memoryStore();
-    const hash = await blobs.put(PNG, "image/png");
-    expect(blobs.held(hash)).toEqual({ bytes: PNG, type: "image/png" });
-    expect(blobs.held("0".repeat(64))).toBeUndefined();
-    expect(blobs.held("not a hash")).toBeUndefined();
-  });
-});
-
 describe("the image the Download row is offered for (item 578)", () => {
-  it("is exactly one selected image whose picture the desk holds", async () => {
-    const blobs = memoryStore();
-    const hash = await blobs.put(PNG, "image/png");
+  it("is exactly one selected image whose picture the window has met", async () => {
+    const pictures = picturesOf();
+    const hash = await pictures.lay(PNG);
     const { desk, entities } = deskOf([{ type: PHOTO_TYPE, blob: hash }]);
-    expect(downloadablePicture(desk, entities, blobs)).toEqual({ bytes: PNG, type: "image/png" });
+    expect(downloadablePicture(desk, entities, pictures)).toBe(hash);
   });
 
-  it("is none for two objects, another kind, an image with no picture, or one whose bytes are not here", async () => {
-    const blobs = memoryStore();
-    const hash = await blobs.put(PNG, "image/png");
+  it("is none for two objects, another kind, an image with no picture, or one whose picture has not come", async () => {
+    const pictures = picturesOf();
+    const hash = await pictures.lay(PNG);
     const two = deskOf([
       { type: PHOTO_TYPE, blob: hash },
       { type: PHOTO_TYPE, blob: hash },
     ]);
-    expect(downloadablePicture(two.desk, two.entities, blobs)).toBeNull();
+    expect(downloadablePicture(two.desk, two.entities, pictures)).toBeNull();
     const note = deskOf([{ type: NOTE_TYPE }]);
-    expect(downloadablePicture(note.desk, note.entities, blobs)).toBeNull();
+    expect(downloadablePicture(note.desk, note.entities, pictures)).toBeNull();
     const empty = deskOf([{ type: PHOTO_TYPE }]);
-    expect(downloadablePicture(empty.desk, empty.entities, blobs)).toBeNull();
+    expect(downloadablePicture(empty.desk, empty.entities, pictures)).toBeNull();
     const elsewhere = deskOf([{ type: PHOTO_TYPE, blob: "a".repeat(64) }]);
-    expect(downloadablePicture(elsewhere.desk, elsewhere.entities, blobs)).toBeNull();
-    expect(downloadablePicture(note.desk, [], blobs)).toBeNull();
-  });
-
-  it("is none for a picture in a format the save door does not take", async () => {
-    const blobs = memoryStore();
-    const hash = await blobs.put(RAW, "image/x-ice-rgba");
-    const { desk, entities } = deskOf([{ type: PHOTO_TYPE, blob: hash }]);
-    expect(downloadablePicture(desk, entities, blobs)).toBeNull();
+    expect(downloadablePicture(elsewhere.desk, elsewhere.entities, pictures)).toBeNull();
+    expect(downloadablePicture(note.desk, [], pictures)).toBeNull();
   });
 
   it("is offered only where a save door exists", async () => {
-    const blobs = memoryStore();
-    const hash = await blobs.put(PNG, "image/png");
+    const pictures = picturesOf();
+    const hash = await pictures.lay(PNG);
     const { desk, entities } = deskOf([{ type: PHOTO_TYPE, blob: hash }]);
     const { host } = doorOf({ status: "cancelled" });
-    expect(downloadable(desk, entities, { blobs, host })).toBe(true);
-    expect(downloadable(desk, entities, { blobs, host: null })).toBe(false);
-    expect(downloadable(desk, entities, { blobs, host: {} })).toBe(false);
+    expect(downloadable(desk, entities, { pictures, host })).toBe(true);
+    expect(downloadable(desk, entities, { pictures, host: null })).toBe(false);
+    expect(downloadable(desk, entities, { pictures, host: {} })).toBe(false);
     const note = deskOf([{ type: NOTE_TYPE }]);
-    expect(downloadable(note.desk, note.entities, { blobs, host })).toBe(false);
+    expect(downloadable(note.desk, note.entities, { pictures, host })).toBe(false);
   });
 });
 
 describe("taking the Download row (item 578)", () => {
   const laid = async () => {
-    const blobs = memoryStore();
-    const hash = await blobs.put(PNG, "image/png");
-    return { blobs, ...deskOf([{ type: PHOTO_TYPE, blob: hash }]) };
+    const pictures = picturesOf();
+    const hash = await pictures.lay(PNG);
+    return { pictures, ...deskOf([{ type: PHOTO_TYPE, blob: hash }]) };
   };
 
-  it("hands the door the picture as held and says where it was saved", async () => {
-    const { blobs, desk, entities } = await laid();
+  it("hands the door the picture and says where it was saved", async () => {
+    const { pictures, desk, entities } = await laid();
     const { host, asked } = doorOf({ status: "saved", folder: "Downloads" });
     const said: string[] = [];
     const outcome = await downloadImage(desk, {
-      blobs,
+      pictures,
       host,
       selected: entities,
       say: (words) => said.push(words),
@@ -144,17 +142,17 @@ describe("taking the Download row (item 578)", () => {
   });
 
   it("says nothing when the panel was cancelled", async () => {
-    const { blobs, desk, entities } = await laid();
+    const { pictures, desk, entities } = await laid();
     const { host } = doorOf({ status: "cancelled" });
     const said: string[] = [];
     expect(
-      await downloadImage(desk, { blobs, host, selected: entities, say: (w) => said.push(w) }),
+      await downloadImage(desk, { pictures, host, selected: entities, say: (w) => said.push(w) }),
     ).toBe("cancelled");
     expect(said).toEqual([]);
   });
 
   it("says the one sentence for every picture that could not be saved, and never the cause", async () => {
-    const { blobs, desk, entities } = await laid();
+    const { pictures, desk, entities } = await laid();
     const said: string[] = [];
     // the bridge's own error, as Electron words it: it names the channel and may name a path
     const bridge = `Error invoking remote method '${IPC_CHANNELS.pictureSave}': Error: EACCES /a/b`;
@@ -168,7 +166,7 @@ describe("taking the Download row (item 578)", () => {
     for (const answer of answers) {
       const { host } = doorOf(answer);
       expect(
-        await downloadImage(desk, { blobs, host, selected: entities, say: (w) => said.push(w) }),
+        await downloadImage(desk, { pictures, host, selected: entities, say: (w) => said.push(w) }),
       ).toBe("failed");
     }
     expect(said).toEqual(
@@ -176,19 +174,45 @@ describe("taking the Download row (item 578)", () => {
     );
   });
 
+  it("says the same sentence when the picture cannot be read again: refused, gone, or too long in coming", async () => {
+    const { desk, entities } = await laid();
+    const { host, asked } = doorOf({ status: "saved", folder: "Downloads" });
+    const said: string[] = [];
+    const reads: Array<() => Promise<undefined>> = [
+      () => Promise.reject(new Error("the picture is damaged")),
+      () => Promise.resolve(undefined),
+      () => new Promise(() => {}),
+    ];
+    vi.useFakeTimers();
+    for (const get of reads) {
+      const taken = downloadImage(desk, {
+        pictures: { met: () => true, get },
+        host,
+        selected: entities,
+        say: (w) => said.push(w),
+      });
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await taken).toBe("failed");
+    }
+    expect(said).toEqual(reads.map(() => DOWNLOAD_WORDS.failed));
+    expect(asked).toEqual([]);
+  });
+
   it("does nothing where the row was offered in vain: no image, no picture here, no door", async () => {
-    const { blobs, desk, entities } = await laid();
+    const { pictures, desk, entities } = await laid();
     const { host, asked } = doorOf({ status: "saved", folder: "Downloads" });
     const said: string[] = [];
     const say = (words: string) => said.push(words);
     const note = deskOf([{ type: NOTE_TYPE }]);
-    expect(await downloadImage(note.desk, { blobs, host, selected: note.entities, say })).toBe(
+    expect(await downloadImage(note.desk, { pictures, host, selected: note.entities, say })).toBe(
       "none",
     );
-    expect(await downloadImage(desk, { blobs, host: null, selected: entities, say })).toBe("none");
-    expect(await downloadImage(desk, { blobs: memoryStore(), host, selected: entities, say })).toBe(
+    expect(await downloadImage(desk, { pictures, host: null, selected: entities, say })).toBe(
       "none",
     );
+    expect(
+      await downloadImage(desk, { pictures: picturesOf(), host, selected: entities, say }),
+    ).toBe("none");
     expect(asked).toEqual([]);
     expect(said).toEqual([]);
   });

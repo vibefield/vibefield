@@ -22,13 +22,14 @@ import type { DeskPlant } from "./desk-plates";
 //   page; a face loads once, the first time a note asks for it.
 // - THE HAND'S PEN (IK, 2026-11-25; ICE I59): the same three faces BAKED (assets/hand, OFL.txt beside
 //   them; `pnpm gen:hands`), lent to every kind under the same names. ICE's lender reads a face's two
-//   files through a `fetch` the host may hand it, and the window's own `fetch` is what `connect-src
-//   ws://127.0.0.1:*` refuses packaged — so this one reads each file from a BUNDLED MODULE, as the
+//   files through a `fetch` the host may hand it, and the window's own `fetch` of them is what the
+//   packaged `connect-src` refuses (loopback alone, `ws:` and `http:`, never `'self'`:
+//   main/security-policy.ts) — so this one reads each file from a BUNDLED MODULE, as the
 //   plates are: the json's text (`?raw`), the bin's bytes as a data URL (`?url&inline`, base64, decoded
 //   here). Each file is its own lazy chunk, reached only on a sheet's first ask for its face. The
 //   raster stays: it still writes a sheet the face cannot (a glyph it lacks).
-// - THE PLATES: lazy modules, one per plant (desk-plates.ts) — never a `fetch`, which `connect-src
-//   ws://127.0.0.1:*` refuses packaged.
+// - THE PLATES: lazy modules, one per plant (desk-plates.ts) — never a `fetch`, which the
+//   packaged `connect-src` refuses the same way.
 // - THE SEED'S IMAGE: a lazy module too (desk-sample-image.ts).
 
 /** The faces' files, by the desk's names for them (`PEN_FACES`). */

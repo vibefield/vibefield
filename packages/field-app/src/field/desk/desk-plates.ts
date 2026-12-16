@@ -1,7 +1,7 @@
 // THE PLANTS' PLATES (DK-3; the orchestrator's ruling 8 — the packaged CSP is NOT widened; item 583): the 512² rgba8
 // gobo plates a desk can wear, one per plant of Settings → Canvas (DESIGN.md §8), shipped as BUNDLED MODULES: each
 // plate's gzip as base64 text, imported `?raw`, inflated in memory (desk-bytes.ts). Nothing is requested — the
-// packaged renderer's `connect-src` admits `ws://127.0.0.1:*` alone, so a `fetch(url)` of a plate is refused there
+// packaged renderer's `connect-src` admits loopback alone (`ws:` and `http:`), so a `fetch(url)` of a plate is refused there
 // (r6 §3). EACH PLATE IS ITS OWN LAZY CHUNK, reached only through the `import()` below, so a desk loads the one plant
 // it wears and no plate's text rides the boot graph.
 //

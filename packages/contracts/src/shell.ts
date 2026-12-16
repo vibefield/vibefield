@@ -615,7 +615,8 @@ export const SHELL_CLIPBOARD_AUDIT_ACTIONS = {
 
 /** Item 578 (2026-11-19) — the formats the picture save door takes (`IPC_CHANNELS.pictureSave`), a CLOSED list: a
  * print's picture is saved as the desk holds it, never re-encoded, so the door takes only bytes that open as one of
- * these. Anything else (a document, a page, a program) is refused before a panel opens. */
+ * these. Anything else (a document, a page, a program) is refused before a panel opens. The pictures fieldd keeps for
+ * boards are these four too (`DOC_PICTURES`, 2026-12-16), so every picture on a board can be saved. */
 export const PICTURE_SAVE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
 export const PictureSaveType = z.enum(PICTURE_SAVE_TYPES);
 export type PictureSaveType = z.infer<typeof PictureSaveType>;

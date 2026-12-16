@@ -319,6 +319,8 @@ import {
   AuditService,
   type AuditWriterTestHooks,
 } from "./audit-service";
+import { BoardPictures } from "./board-pictures";
+import { BoardPicturesDoor } from "./board-pictures-door";
 import {
   ensureNativeSocketDir,
   nativeAlive,
@@ -6617,6 +6619,7 @@ export async function bootstrap(
         windowTokenIds.delete(tokenId);
         windowTokenParticipants.delete(tokenId);
         const revoked = tokens.revoke(tokenId);
+        boardPictures.revoke(tokenId);
         await workspace.tickets.revokeClient(tokenId);
         await transcriptTickets.revokeClient(tokenId); // TH-1 — its transcript sockets close too
         const droppedConnections = api.dropTokenConnections(tokenId);
@@ -6807,6 +6810,23 @@ export async function bootstrap(
       logger: logger.child({ component: "docs.lane" }),
     });
     const dataPort = await docLane.listen();
+    // 2026-12-16 — the door to the pictures boards hold (board-pictures-door.ts), from where the boards themselves live.
+    // One that does not open here is tried again when a window asks, so it costs the pictures and never the boot.
+    const boardPictures = new BoardPicturesDoor({
+      pictures: new BoardPictures(homes.boards, logger.child({ component: "board_pictures" })),
+      allowedOrigins: config.allowedOrigins ?? [],
+      hasWindow: (tokenId) => windowTokenIds.has(tokenId),
+      logger,
+    });
+    await boardPictures
+      .start()
+      .catch((error: unknown) =>
+        logger.error(
+          "fieldd.board_pictures.door_unbound",
+          "The picture door did not open at the boot",
+          error,
+        ),
+      );
 
     const requireLocalDocumentCaller = (ctx: { transport: string }): void => {
       if (ctx.transport !== "ws-loopback") {
@@ -6865,6 +6885,7 @@ export async function bootstrap(
       };
       return result;
     });
+    api.register("doc.pictures.openTicket", (ctx) => boardPictures.openTicket(ctx));
     api.register("doc.rename", async (ctx, params) => {
       requireLocalDocumentCaller(ctx);
       const parsed = DocRenameParams.safeParse(params);
@@ -10579,6 +10600,7 @@ export async function bootstrap(
       supervisor.stop(); // the new owner supervises the plane now, not us
       api.close();
       docLane.close();
+      const picturesClosed = boardPictures.close();
       void appData.close(); // PB-3 — the app door, with its live streams
       const reason = fatalReason;
       placeScanner.dispose(); // PJ-1 — no scan asks a worker that is leaving
@@ -10605,6 +10627,7 @@ export async function bootstrap(
           rosettad?.stop() ?? Promise.resolve(),
           workspace.stop(), // FS-1a — the files worker leaves with the daemon
           transcriptHost.stop(), // TH-1 — and the transcript worker
+          picturesClosed, // 2026-12-16 — a picture being written is whole or taken back
         ]);
         await settleDocHolders(); // DS-5d — the holders ledger's last write, bounded (M176)
         indexTail.dispose(); // SP-6 — the session sockets close with the daemon they follow
@@ -10717,6 +10740,7 @@ export async function bootstrap(
       detachHealthSources?.();
       api.close();
       docLane.close(); // release the lane port before the outer rollback runs
+      await boardPictures.close();
       await updateManager.dispose();
       runtimeDiagnostics.dispose();
       await presenceRooms?.stop();
@@ -11945,6 +11969,8 @@ export async function bootstrap(
             ["app-data", () => appData.close()],
             ["api", () => api.close()],
             ["doc-lane", () => docLane.close()],
+            // a picture being written is whole or taken back before the vault is let go
+            ["board-pictures", () => boardPictures.close()],
             ["presence-rooms", () => presenceRooms?.stop()],
             ["tool-plane", () => toolPlane?.stop()],
             ["pages-stills", () => pagesStillsSweeps.stop()],

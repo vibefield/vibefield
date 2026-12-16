@@ -186,6 +186,7 @@ import { type PagesSmokeDoor, pagesFixture, runPagesRows } from "./smoke-pages";
 import { faultRows, peersRows } from "./smoke-peers";
 import { pegboardRows } from "./smoke-pegboard";
 import { PHONE_FLAG, type PhoneRowsDriver, phoneRows as phonePaneRows } from "./smoke-phone";
+import { printPictures } from "./smoke-pictures";
 import { profileSeedRows, profileSeedUrl } from "./smoke-profile-seed";
 import { putDownRow } from "./smoke-put-down";
 import { restRows } from "./smoke-rest";
@@ -2108,7 +2109,7 @@ async function deskWitnesses(win: BrowserWindow, shotDir: string | undefined): P
   }
 
   // THE PACKAGED CSP: the plates set and every face loaded by the roads it admits.
-  const assets = await js<{ plates: boolean; faces: Record<string, boolean>; blobs: string }>(
+  const assets = await js<{ plates: boolean; faces: Record<string, boolean> }>(
     `(async () => {
       const d = globalThis.__vfDesk;
       const deadline = Date.now() + 10000;
@@ -2123,6 +2124,11 @@ async function deskWitnesses(win: BrowserWindow, shotDir: string | undefined): P
   if (unloaded.length > 0) {
     problems.push(`faces not loaded: ${unloaded.map(([name]) => name).join(", ")}`);
   }
+
+  // THE SEED'S PRINT HAS ITS PICTURE (2026-12-16): kept by fieldd and read back over its door (smoke-pictures.ts).
+  const pictures = await printPictures(win, true);
+  console.log(`SMOKE_CANVAS_PICTURES ${JSON.stringify(pictures.seen)}`);
+  problems.push(...pictures.problems);
 
   // THE THEME: the app's one owner (main) moves, and the desk is re-dressed — its still changes,
   // darker by night. The window's stills are kept here for the grader. Nothing is put back: the
@@ -4841,6 +4847,15 @@ export async function runSmokePluginRestart(opts: {
           `SMOKE_PLUGIN_RESTART_DESK ${JSON.stringify({ phase: "recovered", cycle, windows: read.desks })}`,
         );
         replacementProblems.push(...read.problems);
+        // 2026-12-16: a picture outlives the fieldd it was given to, and the next one's door hands it over. The rows
+        // before may have moved the print out of sight, so a desk that asks for none is only printed.
+        for (const [index, win] of windows.entries()) {
+          const { seen, problems: missing } = await printPictures(win, false);
+          console.log(
+            `SMOKE_PLUGIN_RESTART_PICTURES ${JSON.stringify({ cycle, window: index + 1, seen })}`,
+          );
+          replacementProblems.push(...missing.map((each) => `window ${index + 1}: ${each}`));
+        }
         for (const [index, desk] of read.desks.entries()) {
           const before = desks[index]?.docId ?? null;
           if (desk.docId === null || desk.docId !== before) {

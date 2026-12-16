@@ -39,6 +39,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type CanvasEngine, type Entity, setWidgetProps } from "@vibecook/ice";
 import type { MenuSlot, SelectionAnchor, WordsAnchor } from "@vibecook/ice/desk";
+import { createMemoryBlobStore } from "@vibecook/ice/desk/kit";
 import type { ObjectsPresenceSnapshot } from "@vibefield/contracts";
 import { act, createElement, type ReactElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -48,7 +49,6 @@ import { atWorkStore } from "../src/field/desk/at-work/at-work-store";
 import { readBarStats, resetBarStatsForTest } from "../src/field/desk/bar/bar-stats";
 import { SelectionBar } from "../src/field/desk/bar/SelectionBar";
 import { lastCopy } from "../src/field/desk/copy/copy-record";
-import { createDeskBlobStore } from "../src/field/desk/desk-blobs";
 import {
   currentDesk,
   deskObjects,
@@ -225,7 +225,7 @@ const key = (k: string, target: EventTarget, init: KeyboardEventInit = {}): Keyb
 beforeEach(async () => {
   resetBarStatsForTest();
   ce = createFieldEngine(buildRegistry());
-  await seedField(ce, ce.docs.create(), createDeskBlobStore(), undefined, { examples: true });
+  await seedField(ce, ce.docs.create(), createMemoryBlobStore(), undefined, { examples: true });
   note = deskObjects(ce, "desk.note")[0]?.entity as Entity;
   ce.ops.setSelection([note]);
   selection = fakeSelection(restingAnchor({ editing: true, words: words() }));

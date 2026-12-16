@@ -6,8 +6,8 @@
 // world reset; six onReady-wired layers would each need reset handling). This
 // test is the canary that tells us the day the in-place path becomes viable.
 import { defineQuery, Position, PrefabId, WirePorts } from "@vibecook/ice";
+import { createMemoryBlobStore } from "@vibecook/ice/desk/kit";
 import { describe, expect, it } from "vitest";
-import { createDeskBlobStore } from "../src/field/desk/desk-blobs";
 import { deskCensus } from "../src/field/desk/desk-door";
 import { SEED_TYPES } from "../src/field/desk/desk-seed";
 import { buildRegistry, createFieldEngine, seedField } from "../src/field-engine";
@@ -31,7 +31,7 @@ describe("in-place doc swap on one engine", () => {
   it("close → create empties the world; close → open restores", async () => {
     const ce = createFieldEngine(buildRegistry());
     const a = ce.docs.create();
-    await seedField(ce, a, createDeskBlobStore());
+    await seedField(ce, a, createMemoryBlobStore());
     const seeded = { widgets: SEED_TYPES.length, wires: 0 };
     const oneEach = Object.fromEntries(SEED_TYPES.map((type) => [type, 1]));
     expect(census(ce)).toEqual(seeded);

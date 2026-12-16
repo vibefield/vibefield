@@ -2,10 +2,13 @@
 // The product's first board: four active ICE objects, plus the comment pad and the example clock
 // a DEV/SMOKE SWITCH (ruling 1: never a user's first board): a dev build or `?deskSeedExamples=1`.
 import { defineQuery, Not, Position, PrefabId, Size, Specimen } from "@vibecook/ice";
+import { createMemoryBlobStore } from "@vibecook/ice/desk/kit";
+import { PHOTO_TYPE } from "@vibecook/ice/desk/objects";
 import { COMMENT_PAD_TYPE } from "@vibefield/plugin-essential";
 import { describe, expect, it } from "vitest";
-import { createDeskBlobStore } from "../src/field/desk/desk-blobs";
 import { deskCensus } from "../src/field/desk/desk-door";
+import { PictureNotKept } from "../src/field/desk/desk-pictures";
+import { SAMPLE_IMAGE } from "../src/field/desk/desk-sample-image";
 import {
   SEED_CLOCK,
   SEED_EXAMPLES,
@@ -40,7 +43,7 @@ describe("the product's first board (DK-8)", () => {
 
   it("seeds only active objects and leaves the retired calendar off the canvas", async () => {
     const ce = createFieldEngine(buildRegistry());
-    await seedField(ce, ce.docs.create(), createDeskBlobStore(), NOW, { examples: true });
+    await seedField(ce, ce.docs.create(), createMemoryBlobStore(), NOW, { examples: true });
     expect(deskCensus(ce)).toEqual({
       ...Object.fromEntries(SEED_TYPES.map((t) => [t, 1])),
       [COMMENT_PAD_TYPE]: 1,
@@ -48,6 +51,44 @@ describe("the product's first board (DK-8)", () => {
     expect(ce.catalog.widget("desk.calendar")).toBeUndefined();
     expect(seedObjects(NOW).some((s) => s.type === "desk.calendar")).toBe(false);
     ce.dispose();
+  });
+
+  it("lays its print only once the picture is kept, naming the picture's hash — and none when it is not kept", async () => {
+    const pictures = createMemoryBlobStore();
+    const prints = (ce: ReturnType<typeof createFieldEngine>): string[] => {
+      const group = ce.catalog.widget(PHOTO_TYPE)?.groups.find((g) => "blob" in g.fields);
+      const named: string[] = [];
+      ce.world.query(objectsQ).each((batch) => {
+        for (const row of batch) {
+          const e = batch.entity(row);
+          if (ce.world.get(e, PrefabId)?.id !== PHOTO_TYPE || group === undefined) continue;
+          named.push(String((ce.world.get(e, group.component) as { blob?: unknown }).blob));
+        }
+      });
+      return named;
+    };
+    const ce = createFieldEngine(buildRegistry());
+    let before: string[] | undefined;
+    await seedField(ce, ce.docs.create(), {
+      ...pictures,
+      put: async (bytes, type) => {
+        before = prints(ce);
+        return pictures.put(bytes, type);
+      },
+    });
+    expect(before).toEqual([]);
+    expect(prints(ce)).toEqual([SAMPLE_IMAGE.sha256]);
+    expect((await pictures.get(SAMPLE_IMAGE.sha256))?.type).toBe(SAMPLE_IMAGE.type);
+    ce.dispose();
+
+    const full = createFieldEngine(buildRegistry());
+    const refused = new PictureNotKept("no-room");
+    await expect(
+      seedField(full, full.docs.create(), { ...pictures, put: () => Promise.reject(refused) }),
+    ).rejects.toBe(refused);
+    expect(prints(full)).toEqual([]);
+    expect(deskCensus(full)["desk.note"]).toBe(1); // the rest of the board stands
+    full.dispose();
   });
 
   it("the example switch: a dev build, or a load that asks — never otherwise", () => {
@@ -88,7 +129,7 @@ describe("the try board (DK-10)", () => {
 
   it("lays the named types ALONE — one each, at its declared size — and passes by a type the desk cannot place", async () => {
     const ce = createFieldEngine(buildRegistry());
-    await seedField(ce, ce.docs.create(), createDeskBlobStore(), NOW, {
+    await seedField(ce, ce.docs.create(), createMemoryBlobStore(), NOW, {
       examples: true,
       try: [COMMENT_PAD_TYPE, "desk.note", "nobody.absent-kind"],
     });

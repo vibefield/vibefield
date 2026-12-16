@@ -14,6 +14,7 @@ import {
   Size,
   selectedEntities,
 } from "@vibecook/ice";
+import { createMemoryBlobStore } from "@vibecook/ice/desk/kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   COMMENT_GAP,
@@ -22,7 +23,6 @@ import {
   runBarAct,
   selectionWorldBox,
 } from "../src/field/desk/bar/bar-acts";
-import { createDeskBlobStore } from "../src/field/desk/desk-blobs";
 import { deskCensus, deskObjects } from "../src/field/desk/desk-door";
 import { buildRegistry, createFieldEngine, seedField } from "../src/field-engine";
 
@@ -37,7 +37,7 @@ const step = (): void => {
 
 beforeEach(async () => {
   ce = createFieldEngine(buildRegistry());
-  await seedField(ce, ce.docs.create(), createDeskBlobStore(), undefined, { examples: true });
+  await seedField(ce, ce.docs.create(), createMemoryBlobStore(), undefined, { examples: true });
 });
 
 afterEach(() => {

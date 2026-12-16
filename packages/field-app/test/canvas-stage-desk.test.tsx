@@ -138,7 +138,7 @@ vi.mock("@vibecook/ice/react", async (importOriginal) => {
 
 const { CanvasStage } = await import("../src/field/CanvasStage");
 const { createFieldEngine, buildRegistry, seedField } = await import("../src/field-engine");
-const { createDeskBlobStore } = await import("../src/field/desk/desk-blobs");
+const { createMemoryBlobStore } = await import("@vibecook/ice/desk/kit");
 const { resetDeskNoticesForTest } = await import("../src/field/desk/desk-notices");
 const { emitCanvasReadyMarker, resetDeskMarkersForTest } = await import(
   "../src/development-console"
@@ -199,7 +199,7 @@ async function mountStage(refused: boolean = false, kinds?: unknown, seeded = fa
   const ce = createFieldEngine(buildRegistry());
   // DK-11: a board laid with the first-run seed (the six and the pad), for the rows that read its census
   if (seeded)
-    await seedField(ce, ce.docs.create(), createDeskBlobStore(), undefined, { examples: true });
+    await seedField(ce, ce.docs.create(), createMemoryBlobStore(), undefined, { examples: true });
   await act(async () =>
     root.render(
       createElement(CanvasStage, {

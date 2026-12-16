@@ -7,9 +7,9 @@
 // it only where the run asks for the examples (a dev build, the canvas smoke) — never a user's first board.
 import { defineQuery, Not, Position, PrefabId, Size, Specimen } from "@vibecook/ice";
 import { CONTAINABLE, DESK_OBJECT, objectKindOf } from "@vibecook/ice/desk";
+import { createMemoryBlobStore } from "@vibecook/ice/desk/kit";
 import * as deskClock from "@vibefield/plugin-example-desk-clock";
 import { describe, expect, it } from "vitest";
-import { createDeskBlobStore } from "../src/field/desk/desk-blobs";
 import { deskCensus } from "../src/field/desk/desk-door";
 import { SEED_CLOCK, SEED_PAD, SEED_TYPES } from "../src/field/desk/desk-seed";
 import { packGroup } from "../src/field/desk/pack-groups";
@@ -99,7 +99,7 @@ describe("the example clock is a DEV/SMOKE switch on the first board, never the 
   it("where the run asks for the examples: beside the product's four and the comment pad, in the working column, a minute clock — the census the smoke reads", async () => {
     const ce = createFieldEngine(await devSet());
     const session = ce.docs.create();
-    await seedField(ce, session, createDeskBlobStore(), undefined, { examples: true });
+    await seedField(ce, session, createMemoryBlobStore(), undefined, { examples: true });
     expect(deskCensus(ce)).toEqual({ ...product, [SEED_PAD.type]: 1, [CLOCK_TYPE]: 1 });
     let found: { x: number; y: number; w: number; h: number; props: unknown } | undefined;
     const group = ce.catalog.widget(CLOCK_TYPE)?.groups.find((g) => g.name === "props");
@@ -131,7 +131,7 @@ describe("the example clock is a DEV/SMOKE switch on the first board, never the 
   it("A USER'S FIRST BOARD never carries it — its plugin staged, the product's seed lays the four and passes the clock by", async () => {
     const ce = createFieldEngine(await devSet());
     const session = ce.docs.create();
-    await seedField(ce, session, createDeskBlobStore());
+    await seedField(ce, session, createMemoryBlobStore());
     expect(deskCensus(ce)).toEqual(product);
     ce.dispose();
   });
@@ -139,7 +139,7 @@ describe("the example clock is a DEV/SMOKE switch on the first board, never the 
   it("…and where the run asks for the examples with the clock's plugin OFF, the clock is passed by", async () => {
     const ce = createFieldEngine(buildRegistry());
     const session = ce.docs.create();
-    await seedField(ce, session, createDeskBlobStore(), undefined, { examples: true });
+    await seedField(ce, session, createMemoryBlobStore(), undefined, { examples: true });
     expect(deskCensus(ce)).toEqual({ ...product, [SEED_PAD.type]: 1 });
     ce.dispose();
   });

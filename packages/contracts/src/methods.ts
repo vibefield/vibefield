@@ -1117,6 +1117,16 @@ export const METHODS: MethodDef[] = [
     idempotent: false,
     locality: "stream",
   }),
+  // 2026-12-16 — the door to the pictures boards hold (docs.ts `DocPicturesTicket`). The scope is doc.open's, and the
+  // handler is narrower than it: a window of this desktop alone, though a plugin may hold `doc.write` too. Asking again
+  // answers the window's same grant, so a blind retry is safe.
+  defineMethod({
+    surface: "product",
+    method: "doc.pictures.openTicket",
+    scope: "doc.write",
+    idempotent: true,
+    locality: "local",
+  }),
   // Relabels a doc; idempotent, and never bumps updatedAt (recency is content, not the label).
   defineMethod({
     surface: "product",

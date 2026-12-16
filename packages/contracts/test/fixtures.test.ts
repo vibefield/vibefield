@@ -202,6 +202,8 @@ import {
   DocLibraryEntry,
   DocMeta,
   DocOpenResult,
+  DocPictureRefusal,
+  DocPicturesTicket,
   DocRegistryEntry,
   DocRenameParams,
   LaneErr,
@@ -856,6 +858,10 @@ const SCHEMA_BY_PREFIX: Record<string, ZodTypeAny> = {
   "doc-holders-slice": DocHoldersSlice,
   "doc-library-entry": DocLibraryEntry,
   "doc-open-result": DocOpenResult,
+  // 2026-12-16 — the picture door: the ticket, and one refusal a board's window reads. fieldd writes both and the
+  // window reads both (fieldd board-pictures.test.ts, field-app desk-pictures.test.ts).
+  "doc-pictures-ticket": DocPicturesTicket,
+  "doc-picture-refusal": DocPictureRefusal,
   "doc-rename-params": DocRenameParams,
   "doc-meta": DocMeta,
   "lane-hello": LaneHello,

@@ -426,6 +426,28 @@ describe("boot machine (ESR slice 4 — splash-gated boot)", () => {
     expect(order.slice(0, 2)).toEqual(["configure", "prepare"]);
   });
 
+  it("hands the desk's pictures the window's client before a plugin or a board could ask for one", async () => {
+    const h = harness();
+    const order: string[] = [];
+    const configureDeskPictures = vi.fn((_client: unknown) => order.push("pictures"));
+    const prepareFieldPlugins = vi.fn(async () => {
+      order.push("prepare");
+      return { generation: -1, staged: [], bundled: [] };
+    });
+    h.getConnection.mockResolvedValue({ port: 4242, token: "abc" });
+    h.importWorkspace.mockResolvedValue({
+      ...workspaceModule,
+      configureDeskPictures,
+      prepareFieldPlugins,
+    } as unknown as WorkspaceModule);
+
+    h.machine.start();
+    await flush();
+
+    expect(configureDeskPictures.mock.calls).toEqual([[h.machine.client]]);
+    expect(order).toEqual(["pictures", "prepare"]);
+  });
+
   it("hands plugin activation the exact window client before FieldView mounts", async () => {
     const h = harness();
     const prepareFieldPlugins = vi.fn(async () => ({

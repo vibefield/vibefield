@@ -16,6 +16,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deskCardTarget, followDeskCardTarget } from "../src/field/desk/desk-card-target";
 import { type MountedDesk, publishDesk } from "../src/field/desk/desk-door";
+import { PictureNotKept } from "../src/field/desk/desk-pictures";
 import { type DeskHomes, publishHomes } from "../src/field/desk/homes/homes";
 import {
   CarriedCardLayer,
@@ -1164,7 +1165,7 @@ describe("the desk takes a card (HN-D7)", () => {
     }
   });
 
-  it("a picture lands as an image from its own bytes, kept in the byte store first, falling in", async () => {
+  it("a picture lands as an image from its own bytes, kept first, falling in", async () => {
     const { desk, spawned, selected, arrived } = deskOf();
     const put = vi.fn(async (_bytes: Uint8Array<ArrayBuffer>, _type: string) => "hash-1");
     const bytes = new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" });
@@ -1226,6 +1227,28 @@ describe("the desk takes a card (HN-D7)", () => {
       note: "Not placed — that snapshot is no longer kept",
     });
     expect(gone.spawned).toEqual([]);
+  });
+
+  it("is not placed when its picture is not kept, and says when the drive has no room for it", async () => {
+    const cases: Array<[unknown, string]> = [
+      [new PictureNotKept("no-room"), "Not placed — not enough space on the drive"],
+      [new PictureNotKept("unavailable"), OUTCOME_WORDS.notPlaced],
+      [new PictureNotKept("too-large"), OUTCOME_WORDS.notPlaced],
+      [new Error("anything else"), OUTCOME_WORDS.notPlaced],
+    ];
+    for (const [cause, note] of cases) {
+      const { desk, spawned, selected } = deskOf();
+      const target = deskCardTarget(desk, {
+        host: { screenshotStillBytes: async () => new Uint8Array([1, 2, 3]) },
+        blobs: { put: () => Promise.reject(cause) },
+      });
+      await expect(
+        target.play(SNAPSHOT, SNAPSHOT.faces[0].id, { x: 400, y: 300 }),
+      ).resolves.toEqual({ ok: false, note });
+      expect(spawned).toEqual([]);
+      expect(selected).toEqual([]);
+      document.body.innerHTML = "";
+    }
   });
 
   it("asks the desk again once the bytes have come: taken into hand, the pegboard out, or another view meanwhile, it lays nothing", async () => {

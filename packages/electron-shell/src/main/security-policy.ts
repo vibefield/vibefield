@@ -60,7 +60,9 @@ export function buildCsp(mode: ShellMode, importMapHashes: readonly string[] = [
   // same reasoning holds: rosettad's listener refuses every route without a
   // credential since RO-1 — this window holds per-session grants, never the
   // bearer (EL7) — and the port is per daemon start, so a pinned enumeration
-  // would refuse the very origin the ticket names.
+  // would refuse the very origin the ticket names. fieldd's picture door
+  // (2026-12-16, contracts `DocPicturesTicket`) is asked over the same source,
+  // and refuses every request without this window's own grant.
   const connect = "ws://127.0.0.1:* http://127.0.0.1:*";
   // Smoke-like modes may spawn blob: workers (TP-S3a's door probe dials a cell
   // from a worker context built in place); production keeps workers on 'self'

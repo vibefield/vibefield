@@ -64,12 +64,12 @@ import {
 } from "@vibecook/ice";
 import type { DeskTrayDoor, TrayAnchor } from "@vibecook/ice/desk";
 import { DRAWER } from "@vibecook/ice/desk";
+import { createMemoryBlobStore } from "@vibecook/ice/desk/kit";
 import { screenToWorld } from "@vibecook/ice/kernel";
 import { ESSENTIAL_PACK, type PluginManifestV1 } from "@vibefield/contracts";
 import { act, createElement, type ReactElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createDeskBlobStore } from "../src/field/desk/desk-blobs";
 import {
   deskCensus,
   deskObjects,
@@ -379,7 +379,7 @@ async function mountDesk(off: ReadonlySet<string> = new Set(), mount = 0): Promi
   ce = createFieldEngine(
     buildRegistry({ generation: -1, staged: [], bundled: await bundledInPacks() }),
   );
-  await seedField(ce, ce.docs.create(), createDeskBlobStore());
+  await seedField(ce, ce.docs.create(), createMemoryBlobStore());
   ce.world.setResource(Viewport, { w: VIEW.width, h: VIEW.height, dpr: 1 });
   ensureTray(ce.world);
   door = trayDoor(ce);

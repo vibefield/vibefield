@@ -44,6 +44,8 @@ export const STOP_STEPS = [
   "app-data",
   "api",
   "doc-lane",
+  // 2026-12-16: the picture door closes, and what it was writing is whole or taken back
+  "board-pictures",
   "presence-rooms",
   "tool-plane",
   // EY-2 (2b, 2026-11-19): the pages room's stills keeper stops its daily sweep

@@ -12,12 +12,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ENGINE_SCHEMA_VERSION } from "@vibecook/ice";
+import { createMemoryBlobStore } from "@vibecook/ice/desk/kit";
 import { bootstrap, type FielddDaemon } from "@vibefield/fieldd";
 import { MockMgmtServer, standInEndpoint } from "@vibefield/fieldd/testing";
 import { FielddClient } from "@vibefield/fieldd-client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DocManager } from "../src/doc-manager";
-import { createDeskBlobStore } from "../src/field/desk/desk-blobs";
 import { deskCensus } from "../src/field/desk/desk-door";
 import { SEED_TYPES } from "../src/field/desk/desk-seed";
 import { buildRegistry, createFieldEngine, seedField } from "../src/field-engine";
@@ -81,7 +81,7 @@ async function applyPending(manager: DocManager): Promise<ReturnType<typeof crea
     ce.world.sync();
   } else {
     const session = ce.docs.create();
-    if (pending.seed) await seedField(ce, session, createDeskBlobStore());
+    if (pending.seed) await seedField(ce, session, createMemoryBlobStore());
     else ce.world.sync();
   }
   manager.contentApplied(pending.generation);

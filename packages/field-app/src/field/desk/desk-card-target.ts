@@ -30,8 +30,8 @@ import { type RefPlace, resolveRef } from "../../frame/cards/hand-over";
 import { getActiveView, subscribeActiveView } from "../../frame/view-state";
 import { type FieldHost, peekHost } from "../../host";
 import { getRendererLogger } from "../../logging";
-import { deskBlobs } from "./desk-blobs";
 import { currentDesk, type MountedDesk, subscribeDesk } from "./desk-door";
+import { deskPictures, PictureNotKept } from "./desk-pictures";
 import { makeHere } from "./homes/host-make";
 import { lookAtObject } from "./look-at-object";
 import { trayOf } from "./pegboard/board-door";
@@ -41,8 +41,9 @@ import { trayOf } from "./pegboard/board-door";
 // Both kinds are on the desk today; a file or an agent says the desk can't hold one yet. Each lands
 // by ONE spawn through the engine's ops — one undo step — and becomes the selection, as Comment's
 // pad does (bar-acts.ts). A print is made from bytes, never a URL: the card's own (the desk's
-// Copy, a paste) or, for a snapshot, the still's own through the shell's still door, kept in the
-// desk's byte store first, as the seed keeps its sample print (desk-seed.ts). The desk takes
+// Copy, a paste) or, for a snapshot, the still's own through the shell's still door, on
+// fieldd's disk first (desk-pictures.ts), as the seed keeps its sample print (desk-seed.ts); one that
+// cannot be kept is not placed. The desk takes
 // nothing while it is inert to the pointer — an object in hand, the pegboard out — or while its
 // board is one this window may not write, and says why in the desk's own words.
 
@@ -54,7 +55,7 @@ export interface DeskCardTargetDeps {
   readonly host?: Pick<FieldHost, "screenshotStillBytes">;
   /** Where a ref's object lies (undefined: `objects.resolve`, through the window's door). */
   readonly resolve?: (ref: ObjectRef) => Promise<RefPlace | null>;
-  /** Where a print's picture is kept (undefined: the page's one byte store). */
+  /** Where a print's picture is kept (undefined: the window's one store, `deskPictures`). */
   readonly blobs?: { put(bytes: Uint8Array<ArrayBuffer>, type: string): Promise<string> };
 }
 
@@ -154,10 +155,11 @@ async function printOnto(
   try {
     const bytes = await pictureBytes(picture, still);
     if (bytes === null) return { ok: false, note: OUTCOME_WORDS.imageGone };
-    hash = await (deps.blobs ?? deskBlobs()).put(bytes, picture.bytes?.type || "image/png");
+    hash = await (deps.blobs ?? deskPictures()).put(bytes, picture.bytes?.type || "image/png");
   } catch (cause) {
     log().error("renderer.cards.desk_print_bytes", "A card's picture could not be kept", cause);
-    return { ok: false, note: OUTCOME_WORDS.notPlaced };
+    const noRoom = cause instanceof PictureNotKept && cause.reason === "no-room";
+    return { ok: false, note: noRoom ? OUTCOME_WORDS.notPlacedNoRoom : OUTCOME_WORDS.notPlaced };
   }
   // the desk may have changed while the bytes came: another board (the seed asks the same,
   // desk-seed.ts); an object taken into hand, the pegboard out, a board turned read-only — what

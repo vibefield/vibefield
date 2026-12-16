@@ -4271,7 +4271,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     picture with no file says it can't be pasted yet, and so does a file with no path ("A file with
     no path can't be pasted yet"), and a snapshot whose still main no longer keeps
     says "Not pasted — that snapshot is no longer kept". **The desk** (Canvas) takes text as a note and a picture as an image, where you let go
-    (HN-D7); a file or an agent says the desk can't hold it yet. **Chat's composer** takes a card as a
+    (HN-D7); a picture VibeField cannot keep is not placed, and when the drive is why the note says so: "Not placed — not
+    enough space on the drive" (2026-12-16); a file or an agent says the desk can't hold it yet. **Chat's composer** takes a card as a
     chip (§8 "Chat's composer"): "Add to your message to Vela", then "Added to your message to
     Vela". *(SP-1d, 2026-10-31: Chat's thread pane takes no card yet; it joins the places that take one
     with SP-1e.)* *Since TH-1 (2026-11-05; ER-C15):* the thread's flow takes a card as the composer does, a chip in

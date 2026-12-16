@@ -58,7 +58,6 @@ import { type BarStats, readBarStats } from "./bar/bar-stats";
 import { type CopyRecord, lastCopy } from "./copy/copy-record";
 import { type CoverRecord, coverCaptures, coverRecords } from "./cover-still";
 import { DESK_FACE_URLS, deskText } from "./desk-assets";
-import { deskBlobs } from "./desk-blobs";
 import type { ObjectWords } from "./desk-object-words";
 import { whereMadeOfTypes } from "./homes/home-cell";
 import { importPeer } from "./homes/home-guard";
@@ -412,11 +411,10 @@ export interface VfDeskDoor {
   /** The board's persistence as its status row reads it — `live` with the last acknowledged save's time once a save lands. */
   board(): { readonly state: BoardPersistenceState; readonly lastSavedAt: number | null };
   /** What the desk was fed, by the routes the packaged CSP admits (ruling 8): the plates set, each
-   * face loaded through `FontFace(url)`, where the byte store keeps its prints. */
+   * face loaded through `FontFace(url)`. */
   assets(): Promise<{
     readonly plates: boolean;
     readonly faces: Readonly<Record<string, boolean>>;
-    readonly blobs: string;
   }>;
   /** The wind's policy: read, or set (a freeze witness makes the desk busy before covering it). */
   ambient(mode?: AmbientMode): AmbientMode;
@@ -743,7 +741,6 @@ export function installDeskDoor(desk: MountedDesk, platesSet: () => boolean): ()
       return {
         plates: platesSet(),
         faces: Object.fromEntries(names.map((name, i) => [name, loaded[i] === true])),
-        blobs: await deskBlobs().persistence(),
       };
     },
     ambient(mode) {

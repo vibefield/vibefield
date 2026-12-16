@@ -1,6 +1,6 @@
 import { defineQuery, Position, PrefabId, WirePorts } from "@vibecook/ice";
+import { createMemoryBlobStore } from "@vibecook/ice/desk/kit";
 import { describe, expect, it } from "vitest";
-import { createDeskBlobStore } from "../src/field/desk/desk-blobs";
 import { SEED_TYPES } from "../src/field/desk/desk-seed";
 import { buildRegistry, createFieldEngine, seedField } from "../src/field-engine";
 
@@ -34,7 +34,7 @@ function census(ce: ReturnType<typeof createFieldEngine>) {
 describe("board persistence (headless)", () => {
   it("seedField produces the desk's census: one of each reference kind, no wires", async () => {
     const ce = createFieldEngine(buildRegistry());
-    await seedField(ce, ce.docs.create(), createDeskBlobStore());
+    await seedField(ce, ce.docs.create(), createMemoryBlobStore());
     const c = census(ce);
     expect(c.widgets).toBe(SEED_TYPES.length);
     expect(c.wires).toBe(0);
@@ -45,7 +45,7 @@ describe("board persistence (headless)", () => {
   it("an exported envelope reopens on a fresh engine with an identical census", async () => {
     const seeder = createFieldEngine(buildRegistry());
     const session = seeder.docs.create();
-    await seedField(seeder, session, createDeskBlobStore());
+    await seedField(seeder, session, createMemoryBlobStore());
     const before = census(seeder);
     const bytes = session.exportEnvelope(1_753_142_400_000);
     seeder.dispose();
