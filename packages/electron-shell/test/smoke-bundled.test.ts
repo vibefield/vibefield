@@ -12,7 +12,8 @@ import {
 } from "../src/testing/smoke-bundled";
 
 const BROWSER = "vibefield.browser";
-const PAD = "vibefield.comment-pad";
+/** the Essential pack (MK-S1), first on the bundled list: the comment pad's plugin was until 2026-12-16 */
+const ESSENTIAL = "vibefield.essential";
 const ROOT = "/tmp/vf-bundled-fixture-x/loads/plugins/bundled";
 const HASH = (c: string) => `sha256:${c.repeat(64)}`;
 
@@ -20,8 +21,8 @@ function fixture(run: BundledFixture["run"]): BundledFixture {
   return {
     run,
     root: ROOT,
-    plugins: [BROWSER, PAD],
-    renderers: [BROWSER, PAD],
+    plugins: [BROWSER, ESSENTIAL],
+    renderers: [BROWSER, ESSENTIAL],
     corrupted: run === "loads" ? null : { id: BROWSER, path: "dist/renderer.js" },
   };
 }
@@ -98,7 +99,7 @@ describe("the fixture the stager hands the run", () => {
 });
 
 describe("loads — the root as staged", () => {
-  const rows = [verified(BROWSER, HASH("1")), verified(PAD, HASH("2"))];
+  const rows = [verified(BROWSER, HASH("1")), verified(ESSENTIAL, HASH("2"))];
 
   it("passes with every row enabled under its provenance and every renderer staged", () => {
     const judged = judgeBundled(fixture("loads"), 2, snapshot(rows));
@@ -108,28 +109,32 @@ describe("loads — the root as staged", () => {
 
   it("names a renderer that did not come through the staged path", () => {
     expect(judgeBundled(fixture("loads"), 1, snapshot(rows)).problems).toEqual([
-      `1 plugin(s) came through the staged path, not 2 (${BROWSER}, ${PAD})`,
+      `1 plugin(s) came through the staged path, not 2 (${BROWSER}, ${ESSENTIAL})`,
     ]);
   });
 
   it("names a row without its provenance, a disabled row, a missing row", () => {
-    const { registry: _r, ...bare } = verified(PAD, HASH("2"));
+    const { registry: _r, ...bare } = verified(ESSENTIAL, HASH("2"));
     expect(
       judgeBundled(fixture("loads"), 2, snapshot([rows[0] as Row, bare as Row])).problems,
-    ).toEqual([`${PAD}: no provenance block`]);
-    const disabled = { ...verified(PAD, HASH("2")), state: "disabled", enabled: false } as Row;
+    ).toEqual([`${ESSENTIAL}: no provenance block`]);
+    const disabled = {
+      ...verified(ESSENTIAL, HASH("2")),
+      state: "disabled",
+      enabled: false,
+    } as Row;
     expect(
       judgeBundled(fixture("loads"), 2, snapshot([rows[0] as Row, disabled])).problems,
-    ).toEqual([`${PAD}: disabled, not enabled`]);
+    ).toEqual([`${ESSENTIAL}: disabled, not enabled`]);
     expect(judgeBundled(fixture("loads"), 2, snapshot([rows[0] as Row])).problems).toContain(
-      `${PAD}: no row`,
+      `${ESSENTIAL}: no row`,
     );
   });
 
   it("names an installRevision that is not the artifact hash", () => {
-    const moved = { ...verified(PAD, HASH("2")), installRevision: "f".repeat(64) } as Row;
+    const moved = { ...verified(ESSENTIAL, HASH("2")), installRevision: "f".repeat(64) } as Row;
     expect(judgeBundled(fixture("loads"), 2, snapshot([rows[0] as Row, moved])).problems).toEqual([
-      `${PAD}: installRevision ${"f".repeat(64)} is not the artifact hash ${HASH("2")}`,
+      `${ESSENTIAL}: installRevision ${"f".repeat(64)} is not the artifact hash ${HASH("2")}`,
     ]);
   });
 
@@ -140,7 +145,7 @@ describe("loads — the root as staged", () => {
     } as Row;
     expect(judgeBundled(fixture("loads"), 3, snapshot([...rows, dev])).problems).toEqual([
       "rows from outside the staged root (dev-linked:vibefield.example.desk-clock) — the run's environment did not key fieldd to it alone",
-      `3 plugin(s) came through the staged path, not 2 (${BROWSER}, ${PAD})`,
+      `3 plugin(s) came through the staged path, not 2 (${BROWSER}, ${ESSENTIAL})`,
     ]);
   });
 
@@ -162,7 +167,7 @@ describe("corrupt — one byte of one renderer flipped", () => {
     const judged = judgeBundled(
       fixture("corrupt"),
       1,
-      snapshot([refused(BROWSER, said), verified(PAD, HASH("2"))]),
+      snapshot([refused(BROWSER, said), verified(ESSENTIAL, HASH("2"))]),
     );
     expect(judged.problems).toEqual([]);
     expect(judged.facts).toMatchObject({ corrupted: { id: BROWSER, path: "dist/renderer.js" } });
@@ -173,16 +178,16 @@ describe("corrupt — one byte of one renderer flipped", () => {
       judgeBundled(
         fixture("corrupt"),
         2,
-        snapshot([verified(BROWSER, HASH("1")), verified(PAD, HASH("2"))]),
+        snapshot([verified(BROWSER, HASH("1")), verified(ESSENTIAL, HASH("2"))]),
       ).problems,
     ).toEqual([
       `${BROWSER}: enabled with dist/renderer.js corrupted, not invalid`,
       `${BROWSER}: refused as nothing, not ${BUNDLED_REFUSAL_KIND}`,
       `${BROWSER}: the refusal does not name dist/renderer.js: ""`,
-      `2 plugin(s) came through the staged path, not 1 (${PAD})`,
+      `2 plugin(s) came through the staged path, not 1 (${ESSENTIAL})`,
     ]);
     expect(
-      judgeBundled(fixture("corrupt"), 1, snapshot([verified(PAD, HASH("2"))])).problems,
+      judgeBundled(fixture("corrupt"), 1, snapshot([verified(ESSENTIAL, HASH("2"))])).problems,
     ).toEqual([`${BROWSER}: no row — a corrupted copy is refused ON ITS ROW, never dropped`]);
   });
 
@@ -191,7 +196,7 @@ describe("corrupt — one byte of one renderer flipped", () => {
       judgeBundled(
         fixture("corrupt"),
         1,
-        snapshot([refused(BROWSER, "something is wrong"), verified(PAD, HASH("2"))]),
+        snapshot([refused(BROWSER, "something is wrong"), verified(ESSENTIAL, HASH("2"))]),
       ).problems,
     ).toEqual([`${BROWSER}: the refusal does not name dist/renderer.js: "something is wrong"`]);
   });
@@ -216,9 +221,9 @@ describe("forged — the index re-signed by a stranger", () => {
 
   it("names a row from the refused root, a second problem, a problem that is not the signature", () => {
     expect(
-      judgeBundled(forged, 1, snapshot([verified(PAD, HASH("2"))], [problem])).problems,
+      judgeBundled(forged, 1, snapshot([verified(ESSENTIAL, HASH("2"))], [problem])).problems,
     ).toEqual([
-      `1 bundled row(s) from a root whose index a stranger signed: ${PAD}`,
+      `1 bundled row(s) from a root whose index a stranger signed: ${ESSENTIAL}`,
       "1 plugin(s) staged from a refused root, not 0",
     ]);
     expect(judgeBundled(forged, 0, snapshot([], [problem, problem])).problems).toEqual([

@@ -273,12 +273,16 @@ const ownNext = {
 };
 writeFileSync(join(ownNextDir, "vibefield.plugin.json"), `${JSON.stringify(ownNext, null, 2)}\n`);
 
-/** An object as its listing and the smoke's fixture both say it. */
+/** An object as its listing and the smoke's fixture both say it. It hangs among its pack's objects on the pegboard
+ * (MK-S1), so the pack's words are its plugin's title, which the fixture carries beside it. */
 const objectOf = (row) => ({
   type: row.type,
   label: row.tray?.label ?? row.title,
-  category: row.tray?.category ?? "things",
 });
+
+/** The category a listing's object still carries: the list's format (index v1, contracts' `RegistryListingObject`)
+ * asks one, though nothing reads it since MK-S1 (2026-12-16). */
+const listingCategory = (row) => row.tray?.category ?? "things";
 
 const generatedAt = Date.now();
 /** One release of a plugin: its artifact packed into `artifacts/`, its pin and its ranges. */
@@ -311,6 +315,7 @@ function listing(manifest, publisherName, size, colours, summary) {
     spread: picture(manifest.id, "spread", MARKET_PICTURE.spread, colours.day, colours.night),
     objects: manifest.contributes.objects.map((row) => ({
       ...objectOf(row),
+      category: listingCategory(row),
       stills: picture(manifest.id, "still", MARKET_PICTURE.still, colours.day, colours.night),
     })),
     size,

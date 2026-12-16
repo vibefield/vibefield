@@ -38,6 +38,7 @@ import {
   PluginsCatalog as PluginsCatalogSchema,
   PluginsInstallPrepareResult,
   PluginsListResult,
+  packShortName,
 } from "@vibefield/contracts";
 import type { BrowserWindow } from "electron";
 import {
@@ -50,6 +51,7 @@ import {
   sleep,
   wordsAt,
 } from "./smoke-more";
+import { BOARD_PACKS, filterChosen } from "./smoke-pegboard";
 
 /** The flag the stager passes after `--smoke-canvas`: the market's rows, not the canvas's. */
 export const MARKET_FLAG = "--market";
@@ -82,7 +84,7 @@ export interface MarketRow {
 // C36's (2026-11-14): a row that waits on a part no slice of MK's order builds.
 // Desk-gates row 37 says it, with the item and the owner it was given. CARRY was the other, until
 // item 433 drew Discover's categories (2026-11-17): it runs by default now, after RISE, while the
-// clock INSTALL took hangs its category on the board.
+// clock INSTALL took hangs its pack on the board (its category until MK-S1).
 const PARKED_PICTURES =
   "waits on MK-E9's window half, behind ob/ui's custody fix; no slice of MK's order builds it";
 
@@ -100,11 +102,11 @@ export const MARKET_ROWS: Readonly<Record<MarketRun, readonly MarketRow[]>> = {
     },
     { name: "INSTALL", needs: `${ACTS}, the install card and its progress` },
     { name: "RISE", needs: "Show on the pegboard, MK-D8's fallback B (MK-4d)" },
-    // after INSTALL and RISE: the clock's category hangs on the board only while the clock is
+    // after INSTALL and RISE: the clock's pack hangs on the board only while the clock is
     // installed (the stager hands no development plugin), and REMOVE takes it away
     {
       name: "CARRY",
-      needs: "More in Plugins… (MK-4d), Discover's categories (item 433), the clock INSTALL took",
+      needs: "More in Plugins… (MK-4d) opening on the board's pack (MK-S1), the clock INSTALL took",
     },
     { name: "REMOVE", needs: ACTS },
     { name: "COMMUNITY", needs: "the community tile and its switch (O3-D, mk-o3d)" },
@@ -133,8 +135,6 @@ export interface MarketObject {
   readonly type: string;
   /** its pegboard label (`tray.label`) */
   readonly label: string;
-  /** the pegboard category it hangs under (`tray.category`) */
-  readonly category: string;
 }
 
 export interface MarketPlugin {
@@ -178,8 +178,7 @@ function pluginOf(v: unknown): MarketPlugin | null {
     return null;
   if (!Array.isArray(p.objects) || p.objects.length === 0) return null;
   const objects = p.objects.filter(
-    (o): o is MarketObject =>
-      typeof o?.type === "string" && typeof o.label === "string" && typeof o.category === "string",
+    (o): o is MarketObject => typeof o?.type === "string" && typeof o.label === "string",
   );
   if (objects.length !== p.objects.length) return null;
   return { id: p.id, title: p.title, version: p.version, objects };
@@ -596,9 +595,6 @@ const SWITCH_FACTS = `(() => {
 const READING = "Reading the plugin list…";
 /** The read on open done: the foot says it no more. */
 const READ_DONE = `!(document.querySelector('${POPUP} .vf-plugins-said')?.textContent ?? "").startsWith(${JSON.stringify(READING)})`;
-/** Discover's category chosen (item 433): the id its segment carries (the kit's `data-id`, `""`
- * All), or null while no category row stands. */
-const CATEGORY_CHOSEN = `document.querySelector('${POPUP} .vf-plugins-body [data-id][aria-pressed="true"]')?.getAttribute("data-id") ?? null`;
 
 /** The popup read whole: its tab, Updates' count, the foot, the body, its words, its pictures, and
  * its sets (MK-4's shelf, as this module asks it to mark them: `data-plugin` on a set's tile,
@@ -907,45 +903,38 @@ export async function marketRunRows(
       await js(`globalThis.vibefield.theme.set("light")`);
       await until("the desk dressed light", 10_000, `globalThis.__vfDesk.theme() === "light"`);
     },
-    // More in Plugins… opens Discover on the board's chosen category (item 433): the board raised
-    // and its slide done (its header band fades in over the slide's last 40 %, so a press before then
-    // lands on the dimmed desk), then on All and then on the installed clock's category, each press
-    // waited on (RISE left the board on that category, so a press on it alone would prove nothing),
-    // More in Plugins pressed at the band's right end (BD-2, 2026-12-05; it was the pill at the
-    // board's foot, "More in Plugins…" — its chevron stands for the "…" now), and Discover's
-    // categories read once the read on open is done (they are
-    // drawn from the list it holds); the set on the shelf is the clock's, with no featured row
-    // (the featured set stands under All alone), and the board folded as the popup opened
+    // More in Plugins… opens Plugins with the board's chosen pack's object picked (MK-S1, MK-S7, 2026-12-16; it opened
+    // Discover on the board's category, item 433): the board raised and its slide done (its header band fades in over the
+    // slide's last 40 %, so a press before then lands on the dimmed desk), then on All and then on the installed clock's
+    // pack, by the words on its filter, each press waited on (RISE left the board on that pack, so a press on it alone
+    // would prove nothing), More in Plugins pressed at the band's right end (BD-2, 2026-12-05), and the popup read once
+    // it stands: the band names the pack's object, and the board folded as the popup opened
     CARRY: async () => {
-      const boardOn = (category: string): string =>
-        `globalThis.__vfDesk.pegboard()?.anchor.category === ${JSON.stringify(category)}`;
+      const pack = packShortName(installed.title);
       await hands.pressAt(".vf-line-create");
       await until("the board's slide done", 10_000, BOARD_SETTLED);
       await sleep(350); // the band's fade, the bar's 240 ms (MORE's settled)
-      await hands.pressAt('.vf-pegboard-track button[data-id=""]');
-      await until("the board on All", 5_000, boardOn(""));
-      await hands.pressAt(`.vf-pegboard-track button[data-id="${firstObject.category}"]`);
-      await until(`the board on ${firstObject.category}`, 5_000, boardOn(firstObject.category));
+      if (!(await hands.pressWords(".vf-pegboard-track", [BOARD_PACKS.all])))
+        throw new Error("the board offers no All");
+      await until("the board on All", 5_000, filterChosen(BOARD_PACKS.all));
+      if (!(await hands.pressWords(".vf-pegboard-track", [pack])))
+        throw new Error(`the board offers no ${pack}`);
+      await until(`the board on ${pack}`, 5_000, filterChosen(pack));
       if (!(await hands.pressWords(".vf-pegboard", [MORE.words])))
         throw new Error("no More in Plugins at the header band's right end");
       await until("Plugins open from More in Plugins", 5_000, POPUP_OPEN);
-      await until("the read on open done", 25_000, READ_DONE);
-      await until("Discover's categories drawn", 5_000, `(${CATEGORY_CHOSEN}) !== null`);
-      const chosen = await js<string | null>(CATEGORY_CHOSEN);
-      if (chosen !== firstObject.category)
-        problems.push(
-          `CARRY: Discover opened on ${JSON.stringify(chosen)}, not ${firstObject.category}`,
-        );
-      const seen = await read("CARRY");
-      if (!seen.shelf.sets.includes(installed.id))
-        problems.push(`CARRY: ${installed.title} is not on the shelf under its category`);
-      const featured = await js<boolean>(
-        `document.querySelector('${POPUP} .vf-plugins-body [data-featured="true"]') !== null`,
+      await sleep(400);
+      const said = await js<string>(
+        `(document.querySelector('${POPUP}')?.textContent ?? "").replace(/\\s+/gu, " ")`,
       );
-      if (featured) problems.push("CARRY: the featured row stood under a category");
+      const picked = said.includes(firstObject.label);
+      if (!picked)
+        problems.push(
+          `CARRY: Plugins opened from ${pack} with no ${firstObject.label} picked ("${said.slice(0, 160)}")`,
+        );
       const folded = await js<boolean>("globalThis.__vfDesk.pegboard()?.anchor.open !== true");
       if (!folded) problems.push("CARRY: the board did not fold as More in Plugins opened Plugins");
-      facts["CARRY"] = { chosen, sets: seen.shelf.sets, featured, folded };
+      facts["CARRY"] = { pack, picked, folded };
       await hands.shoot("mk-6-market-carry.png");
       await fold();
     },
@@ -988,14 +977,14 @@ export async function marketRunRows(
       facts["INSTALL"] = { installed: true };
       await fold();
     },
-    // Show on the pegboard: the board on the set's first category, its first object focused
+    // Show on the pegboard: the board on the set's pack, its first object focused
     RISE: async () => {
       problems.push(
         ...(await riseRows({
           win: d.win,
           shotDir: d.shotDir,
           say: d.say,
-          first: firstObject,
+          first: { type: firstObject.type, pack: packShortName(installed.title) },
           title: installed.title,
           openPlugins: () => open(),
         })),

@@ -45,7 +45,7 @@ function fixturePlugin(name, id) {
               size: { w: 200, h: 120 },
               provides: ["desk.object"],
               binding: { kind: "card" },
-              tray: { category: "things", label: "Card" },
+              tray: { label: "Card" },
             },
           ],
         },
@@ -141,9 +141,7 @@ test("five runs, each on its own copy of a list signed by dev keys, keyed to it 
     assert.equal(probe.privateKeyInEnv, false, `${probe.fixture.run} was handed a private key`);
     assert.notEqual(probe.fixture.list, "file:///nowhere/index.json");
     assert.equal(probe.fixture.vibefield.id, OWN);
-    assert.deepEqual(probe.fixture.vibefield.objects, [
-      { type: `${OWN}.card`, label: "Card", category: "things" },
-    ]);
+    assert.deepEqual(probe.fixture.vibefield.objects, [{ type: `${OWN}.card`, label: "Card" }]);
     assert.equal(probe.fixture.community.id, THEIRS);
     lists.add(probe.fixture.list);
   }

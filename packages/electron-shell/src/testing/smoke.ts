@@ -396,7 +396,8 @@ interface CanvasFacts {
  * a registry census on its own, so without this number a renderer that quietly
  * fell back would look exactly like one that staged correctly — the field must
  * be filled the real way. Since FL-2 the staged renderer modules are FOUR: the
- * repo's two (VibeField's own comment pad, `plugins/comment-pad`, and the browser pane,
+ * repo's two (the Essential pack, `plugins/essential`, with VibeField's own comment pad among its objects — MK-S1,
+ * 2026-12-16; it was the pad's own plugin, `plugins/comment-pad` — and the browser pane,
  * `plugins/browser-pane`, in a dev run's `plugins/` root; the packaged app bundles the pane again since 2026-11-19,
  * after none carried it from 2026-11-09),
  * built by build:all through field-app's dependencies) and two dev-linked examples — the behavior-conformance carrier and
@@ -431,6 +432,7 @@ const CANVAS_CENSUS = {
   // pad, the behavior-conformance carrier and the example desk clock stay. PT-1: 4 → 5 — the browser pane
   // (`plugins/browser-pane`, objects-only, in a dev run's root, built through field-app's dependencies as the pad is).
   // FL-2: 5 → 4 — the browser's Artifacts panel is field-app's own (2026-11-09), and its plugin is gone.
+  // MK-S1 (2026-12-16): 4 stays — the Essential pack stages where the comment pad's own plugin did.
   minStagedPlugins: 4,
   // THE CSS CENSUS RETIRED (DK-8; the plan's retire table — "the CSS census in `smoke:canvas` and
   // `smoke:plugin-restart`", DK-5 kept it for here): it counted the scoped stylesheets of the plugins that
@@ -833,7 +835,7 @@ async function commentPadCensusRow(win: BrowserWindow): Promise<string[]> {
 }
 
 /**
- * DK-8 (DK-D14) — VIBEFIELD'S OWN KIND IN THE PRODUCT: the comment pad (`plugins/comment-pad`, a plugin kind through
+ * DK-8 (DK-D14) — VIBEFIELD'S OWN KIND IN THE PRODUCT: the comment pad (the Essential pack's, `plugins/essential`, a kind through
  * `@vibefield/plugin-sdk/desk` alone, staged with the product's plugins) — on the first board (its census, 1); DRAWN
  * (its kind not refused at the desk's mount — its WGSL compiled on the host's device — and its block picked on the
  * drawn frame); the view pinched in over it (Ctrl-wheel zooms about the pointer); then A LINE TYPED: a tap where
@@ -1673,7 +1675,7 @@ export async function runSmokeCanvas(opts: {
           problems.push(`DK-13: ${error instanceof Error ? error.message : String(error)}`);
         }
         // MK-6: More in Plugins… at the header band's right end since BD-2 — its place, the stop before the board's
-        // (⇧Tab), ↵ and a press opening the Plugins popup on Discover with the board folded (testing/smoke-more.ts)
+        // (⇧Tab), ↵ and a press opening the Plugins popup with the board folded (testing/smoke-more.ts)
         try {
           problems.push(...(await moreRows({ win, shotDir, say: (line) => console.log(line) })));
         } catch (error) {

@@ -42,13 +42,13 @@ function fixture(run: MarketRun): MarketFixture {
       id: CLOCK,
       title: "Desk clock",
       version: "0.1.0",
-      objects: [{ type: CLOCK, label: "Clock", category: "things" }],
+      objects: [{ type: CLOCK, label: "Clock" }],
     },
     community: {
       id: DIAL,
       title: "Desk dial",
       version: "1.0.0",
-      objects: [{ type: DIAL, label: "Dial", category: "things" }],
+      objects: [{ type: DIAL, label: "Dial" }],
     },
     featured: [CLOCK],
     next:
@@ -189,7 +189,7 @@ describe("the rows a run runs", () => {
   it("park PICTURES alone, run CARRY after RISE, and run a parked row VF_MARKET_ROWS names (C36; item 433)", () => {
     const listed = marketRows("listed", {});
     // CARRY by default since Discover draws its categories (item 433), after INSTALL and RISE:
-    // the clock's category hangs on the board while the clock is installed, until REMOVE
+    // the clock's pack hangs on the board while the clock is installed, until REMOVE
     expect(listed.rows.map((r) => r.name)).toEqual([
       "READ",
       "COMMUNITY-CLOSED",

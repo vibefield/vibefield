@@ -1,6 +1,6 @@
 // MK-6 — More in Plugins' and the board's rise's pure judges (testing/smoke-more.ts): More in
 // Plugins at the header band's right end by §8's numbers (BD-2, 2026-12-05; it was a pill at the
-// board's foot), and the board risen after an install on the set's first category with its first
+// board's foot), and the board risen after an install on the set's pack (MK-S1) with its first
 // object ICE's focus. The rows are held in the product: smoke:canvas's MORE and smoke:market's
 // RISE (desk-gates rows 17 and 37).
 import type { BrowserWindow } from "electron";
@@ -64,18 +64,18 @@ describe("MORE — More in Plugins at the header band's right end (BD-2)", () =>
 });
 
 describe("RISE — the board after Show on the pegboard", () => {
-  const first = { type: "vibefield.example.desk-clock", category: "things" };
+  const first = { type: "vibefield.example.desk-clock", pack: "Desk clock" };
   const risen: RiseSeen = {
     popupOpen: false,
     boardOpen: true,
-    category: "things",
+    pack: "Desk clock",
     focused: first.type,
     boardHasKeyboard: true,
     ring: true,
     view: "canvas",
   };
 
-  it("passes the board on the set's first category, its first object focused and ringed", () => {
+  it("passes the board on the set's pack, its first object focused and ringed", () => {
     expect(judgeRise(risen, first)).toEqual([]);
   });
 
@@ -88,12 +88,12 @@ describe("RISE — the board after Show on the pegboard", () => {
     ]);
   });
 
-  it("names the wrong category, the wrong focus, no keyboard and no ring", () => {
+  it("names the wrong pack, the wrong focus, no keyboard and no ring", () => {
     expect(
       judgeRise(
         {
           ...risen,
-          category: "",
+          pack: "All",
           focused: "desk.note",
           boardHasKeyboard: false,
           ring: false,
@@ -101,7 +101,7 @@ describe("RISE — the board after Show on the pegboard", () => {
         first,
       ),
     ).toEqual([
-      'the board rose on "", not things',
+      'the board rose on "All", not Desk clock',
       `ICE's focus is "desk.note", not the set's first ${first.type}`,
       "the board did not hold the keyboard",
       "no ring stood over the focused object",
