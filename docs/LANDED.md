@@ -73626,7 +73626,7 @@ on the phone fix and the records: "go ahead".
 
 ## SF-D1 — a spark's star stands whole on its own disc (M635)
 
-**`414c10112`, `a4f5038a0`, `b067c8c61` · 3 commits, 2026-12-16 (UTC), by subject:** "SF-D1: DESIGN.md first — a framed spark's disc
+**`920c43b12`, `4e228ec16`, `ab2f46d62` · 3 commits, 2026-12-16 (UTC), by subject:** "SF-D1: DESIGN.md first — a framed spark's disc
 is its star's own, and it is ground, never a mask" · "SF-D1: a spark's star stands whole on its own disc, on the Mac and
 the phone" · "SF-D1: a still is shown at its own width — the app's reset had squashed a picture wider than its box".
 James: "currently seems sometimes the avatar is getting clipped out by the circle, investigate this and help
@@ -73640,10 +73640,11 @@ me design better"; then the page Room for the star, his pick A, and "good, picke
   one order changed in the kit's two shaders. The vendored engine is not edited, and needs no new revision.
 - **The goldens** are dealt again: the stills on an M4 with Electron 45.6.0. The three free stills are pixel for pixel
   what they were, the hatch's 19 frames byte for byte.
-- **Ran:** the whole `pnpm verify` at `b067c8c61`, exit 0, on an M1 Max. The parity check, the phone's shader on the M4 and the kit's tests as the commit says.
+- **Ran:** the whole `pnpm verify` at `b067c8c61` (the same three before their re-base), exit 0, on an M1 Max; then the
+  combined run M638 names. The parity check, the phone's shader on the M4 and the kit's tests as the commit says.
 - **Found by looking, not by a test:** the app's reset held a still to its box's width, so every free still had been
   drawn two thirds as wide as it is tall since GP-5b (the desk's at-work star at rest). Mended with it.
-- **Not seen:** a live face on a phone; the landing smokes were not run in the lane.
+- **Not seen:** a live face on a phone.
 - **Host-bound, as before:** SparkStarStillTests' pixel row is red on an M1 Max and held on an M4.
 
 ## BD — the pegboard in teak, its header a plank, its bottom edge bare; ICE 0.27.0 (M634)
@@ -73680,5 +73681,118 @@ land this".
   and 3 skipped, the history witness's, which runs only with a built rosettad named by `FIELDD_ROSETTAD_BIN`), `pnpm
   still` (0, 22 of 22, byte for byte, nothing re-blessed) and biome on the six code files of BD-9 and BD-10 (0). BD-9
   and BD-10 are cherry-picked unchanged from `bd/land2` (`008a3a115`, `e70e9522f`: the same patch-ids).
-- **Not run in the lane:** the whole `pnpm verify` and the landing smokes; one run of each is made for the group branch
-  (land/group-1216) on a test Mac.
+- **Not run in the lane:** the whole `pnpm verify` and the landing smokes; the combined run M638 names is both. Two rows of
+  smoke:canvas that held what this changed were mended after it: `8629ae768` (BD-11, the bare foot) and `c2fbe6dc6` (the kept
+  copy's let-go).
+
+## The storage vault — a first start that fails leaves it free, and a slow native floor is waited for (M636)
+
+**`da82e3f57` · 1 commit, 2026-12-16 (UTC), by subject:** "Vault: a first start that fails leaves the vault free, and a
+slow native floor is waited for".
+
+- **What was wrong.** A new VibeField's first start could fail and leave the person's vault locked until the computer
+  restarted. The first run of a new field-native stood 16 s while macOS scanned it, and fieldd gives its floor 10 s.
+  fieldd had signed the vault's external writer record before that wait. Only an offline check after a restart may clear
+  the record, so every later start answered `vault-busy`, though nothing that writes the vault had been started. Seen
+  once, on 2026-12-15, on a fresh checkout's first start.
+- **What it does now.** The record is signed when the first program that can write the vault and outlive fieldd starts:
+  rosettad (serve or rebuild) or the files worker. A start that fails or is killed before then leaves the vault free. A
+  start waits for the daemons it started itself while they run: fieldd up to 60 s for its floor, the shell up to 90 s for
+  its fieldd (contracts' `START_WAIT`); every other wait is as it was. SIGINT or SIGTERM during the boot, with no such
+  program started, closes the vault and leaves at once.
+- **Ran:** `vault-boot-fence.test.ts` runs fieldd's own entry as a real process on a vault. Of its first four rows, run on
+  the code before the fix, three were red and the one that guards a running writer was green; all seven are green now.
+  The whole `pnpm verify` at `f394a69c5` (the same patch before its re-base), exit 0.
+- **The combined run** M638 names holds this commit too.
+- **Not tested:** the change in the running app, packaged or not; a first start under a real macOS scan (the tests stand
+  small programs in for the floor, rosettad and the files worker); Windows.
+- **Left:** a fieldd that is killed, or a Mac that loses power, while a writer runs still leaves the vault refused until
+  the offline `recover-writer` command after a restart. The app's **Check again** cannot clear it.
+
+## WW — the mind map: ideas written in the desk's hand, worked when it is opened (M637)
+
+**`4bb0f3b57` … `8a4b58820` · 5 commits, 2026-12-16 (UTC), by subject:** three "WW-1" (the plugin; DESIGN.md's canon; the host) ·
+"WW-2: a mind map is worked only when it is opened, on one sheet with no edge, and what is selected is one contour" ·
+"WW-3: the mind map's contour stands clear of its words, its tree grows to the right first, and a click on the bare
+paper leaves nothing selected". A new plugin, `plugins/mind-map` (`vibefield.mind-map`), built as a third party builds a
+kind, through `@vibefield/plugin-sdk` alone.
+
+James, 2026-12-06, on the page *Pen & Sheet*: "now implement it as a new plugin, do it proper". On 2026-12-16, after
+trying it: "let's make it that it is only editable and interactable when opened like whiteboard, and when opended, the
+opened paper size should be a fixed size area which can be paned infinite like a infinite canvas just like xmind", and
+"when i select multiple node and their branch, the entire thing should be selected with a continius contour that go
+through all its node and branch" (WW-2). After trying that: "the selection is too small, there should be more padding",
+"make a line each the default, and make it that the tree should grow from right first like xmind", "i'm not able to
+click empty space to deselect, fix" (WW-3).
+
+- **What a person has.** A sheet of writing paper, 600 × 400, clipped among the pegboard's papers. On the desk it is a
+  still of the whole map. ↩ or a double-click opens it, and only then is it worked: two fingers slide it without end, a
+  pinch brings the map closer and the sheet stays its size, and the keys are the mind-map apps' own. Three options a map:
+  Shape (Tree, Web), Colour (By branch, One ink), Leaves (A line each, In a list).
+- **What is selected is one contour.** Each idea and each branch lays a soft field, the fields are summed, and the line
+  runs where the sum crosses a half: round every idea selected and the branches between them, in the branches' colours,
+  and round no word that is not selected. Ideas nothing joins have a contour each.
+- **The tree grows to the right first.** Three of the centre's ideas stand right of it before one goes left; from the
+  seventh on, half of them. Their number alone decides it. XMind's own rule was looked for in its guides and not found.
+- **A copy** is a Markdown list, a rich list and the branch itself, in one write. **An agent** reads a map as an outline
+  and works it by an idea's id, with six tools.
+- **DESIGN.md** §8 "The mind map" and §9 "The mind map's keys".
+- **Stated, not hidden.** A map is ONE cell, so two desktops changing one map at once is last write wins. WW-D1 (a), an
+  entity an idea, waits for a door in the plugin kit. The pinch is heard at the window, only while a map is in the hand,
+  because ICE keeps it for bringing the object closer. How a map lies on its sheet is not kept between openings. A web of
+  hundreds of ideas, a line to each leaf, has a few lines that cross (3 of 260 in the test's map).
+- **Not in the packaged app.** A run from a checkout loads it; `BUNDLED_PLUGINS` is unchanged.
+- **Proof, at the lane's tip `aac0e512e` (the same five before their re-base):** the whole `pnpm verify`, exit 0, ended 2026-12-16T13:48Z. The run before it
+  was red at two `mesh_unit` rows that wait 30 s for a stand-in sidecar, the machine's five-minute load average above
+  100. Run alone, that file was red once more at a one-minute load of 18 and then green six times of six under 11, three
+  on this commit and three on the one before, whose Rust is the same. The plugin's 144 tests, the host's 9 on ICE's
+  engine and editor, and on Dawn 13 rows, of which 11 judge the opened map by its pixels. In the app, its window driven
+  by the browser's own events: WW-2's roads at `5668a7064`, and WW-3's on its tree before the commit. On ICE
+  0.27.0, after the re-base: `pnpm still` with the map's golden unmoved, the plugin's 144, and the combined run M638 names.
+- **Not checked by the lane:** a trackpad's own scroll and pinch, an input method choosing among candidates, the system
+  clipboard, two desktops on one map, and any landing smoke.
+
+## The storage vault — a quit gives the vault back (M638)
+
+**`82d6a511a` · 1 commit, 2026-12-16 (UTC), by subject:** "Vault: a quit gives the vault back — a floor that has exited has
+no route to withdraw". Found on 2026-12-16 on two test profiles that had been quit, while the mind map (M637) was tried.
+
+- **What was wrong.** Since 2026-12-14 an ordinary quit left the person's vault refused until the computer restarted. A
+  quit stops field-native first. fieldd's own stop then began by asking that floor to take the vault's routes down, got
+  "not connected" and did not finish, and only a stop that finished clears the vault's signed external writer record. So
+  the next start answered `vault-busy`. An app update and the idle stop end the floor the same way, and so did a signal
+  after the floor had crashed. No test in the gate held a consented quit on a profile with a vault, and no landing smoke
+  does.
+- **What it does now.** fieldd revokes the routes on its own side first, as before. Then either the floor confirms, or the
+  floor has exited: the link is down and the pid the floor stated in its hello is no process, watched for at most 2 s. A
+  failed request, a closed link or a floor that stated no pid proves nothing. A floor that still runs and refuses, cannot
+  be reached or lingers keeps the record, and so does a writer that did not confirm its stop.
+- **Ran:** `vault-quit.test.ts`, fieldd's own entry on a vault with a writer started. On the code before the fix its four
+  rows whose floor has gone were red (a quit, an update, the idle stop, a crash) and the three with a floor still running
+  were green; all seven are green now. The vault suite: 374 passed, 13 skipped. By hand, once, a quit and an update over
+  the real field-native with its mesh off, each with a second start.
+- **Not tested:** the running app, packaged or not; a floor with a live tailnet node; a real rosettad; Windows.
+- **Left.** A vault that is locked already is not freed: it still needs the restart and the offline `recover-writer`
+  command. A fieldd that is superseded exits without confirming its writers (`stopForSupersession`), which leaves the same
+  record; it should be rare, since a second fieldd is refused the vault's lock first. A landing smoke that quits and
+  starts again on a vault is owed.
+
+**The combined run of M634…M638**, one whole `pnpm verify` and one set of landing smokes for the five:
+
+On a test Mac at `82d6a511a`, 2026-12-16: `pnpm verify`, exit 0, 811 s, no cache. Then 17 landing smokes, its screen locked all
+through: 13 green; four red, each judged beside a run of main (`4e626e848`) on the same Mac with the same locked screen, but
+for `smoke:studio`.
+
+- `smoke:canvas`: two reds were this land's, both rows that held what it had changed, both mended in it. OPEN asked for the
+  board's old foot of 4, which the teak took off (`8629ae768`, BD-11). AT WORK REST counted one wake in 3 s, three runs of
+  three: ICE 0.26.0 lets the desk's kept copy go 5 s after its last use, on a timer, drawing nothing; the row now waits for
+  that and then asks for the same zeros (`c2fbe6dc6`). At `c2fbe6dc6` it is red on MORE, HN-3 and DOWN-GONE alone, and main is
+  red on the same three.
+- **Not steady, cause not found:** in four runs, DK-11's press on desk.note took no selection once, and DROP's note was not
+  where its card was let go once. Main's one run had neither, but DROP runs after HN-3, whose throw ends the copy rows and
+  drops the problems they had found: main's NOTE ("a still was taken for a note's words") was hidden by it.
+- `smoke:chat-night` (the hand-off, about 3,150 pixels moved over a bar of 1,186, four of four) and `smoke:first-run` (the glass
+  beside the browser's, the catalog's contrast) are red on main there with the same readings.
+- `smoke:studio` timed out waiting for its window to show, which a locked screen gives. It is **owed** on an unlocked one.
+- `still` ran on an M1 Max, green; `smoke:pages` was not run (no engine there).
+- At the tip `c2fbe6dc6`: `pnpm verify` again, whole, exit 0, 866 s, on an M1 Max, 20 of the 29 tasks of one Nx run from its cache.

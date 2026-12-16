@@ -8,7 +8,8 @@
 > Last rewritten: 2026-12-16, on `1259276bb`, after M632: the storage vaults (their block in §2, their lines in §5 and
 > §6, their row in §8) and track AT's lines for what they change and for AP-9, made from LANDED M631 and M632.
 > Nothing else was read again: the Windows desktop, One Frame and the iOS Simulator tools of 2026-12-14 have no
-> ledger entry, and GP-12 (M630) and then GP-13 and GP-14 (M633) changed one line of §6 and not this header.
+> ledger entry, and GP-12 (M630) and then GP-13 and GP-14 (M633) changed one line of §6 and not this header. The land of
+> M634…M638 the same day changed BD's and the storage vaults' blocks, the mind map's row and §6's lines, and no more.
 > The rewrite before it: 2026-12-06,
 > by the commit that drops ICE 0.24.0's and rosetta 0.1.13's release-age rows: §6's lines
 > on those rows, on the landing gates and on smoke:canvas, and track AT's third line in §2 and §8 (landed and
@@ -2137,6 +2138,9 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
 - Landed 12-15 (M631): one vault per user, made at the first packaged start; History, app records and publications as
   its datasets; moves, encrypted backups and private restores; releases kept as deduplicated file objects; routes,
   shares and app writes fenced by the vault's attachment.
+- Landed 12-16: a first start that fails no longer locks the vault (M636), and a quit, an update and the idle stop give it
+  back (M638). Left: a vault locked already still needs a restart and `recover-writer`; a superseded fieldd exits without
+  confirming its writers; no landing smoke quits and starts again on a vault (§6).
 - Open, in `docs/storage-vaults.md`'s order ("Remaining release gates"): the installed dialogs and cleanup of the
   retained originals; physical removal, low space and power loss; signed upgrades and downgrade refusal; activating a
   restore; the owners' contracts under load.
@@ -2378,7 +2382,7 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
 | MV-8b ruling 8 | the transcript-provider migration: puppeteer 0.2.3 still ships adapter-claude's `observation/transcript/provider.ts` | its own track after MV | DECISIONS MV-8b, `docs/agent-plane/architecture.html` |
 | MV · SB | third-party views (MV-D14) · SB-4, SB-6 (after DS); SB's M4/L7/M5/L8 RULED at the built leans (Q14); SB-5 was delivered by PJ-7 (PJ-7's own Q4) | the next MV slot | `design-mv.md`, `thinking-spawn-bloom.md` |
 | Desk Phase 6 | STRING (ports on objects, ICE's wires, the Wire tool DK-D29) · OBJECT KIT (panel, controls, screens, cables, `process`) · AGENT'S EYES, now the tool plane's rooms (`thinking-tool-plane.md` §13; the `canvas_*` rows for DK-D26's MCP canvas tools); its browser half is the pages room, track EY (§2 above; `thinking-agents-eyes.md`), and EY-D8 A retired the reserved `surface.control` scope · UPLOAD PLANE + the mini-app bridge (SP-D9/SP-D7; UP v0.1 and MB v0.1 drafted 10-01; UP-D1…D8, MB-D1…D9 unruled; AH-D10's cross-device CAS rides it). It replaces the four dogfood packs (Q9); the microservice pack retires or becomes an OBJECT KIT `process` candidate | a thinking doc each; STRING first | `thinking-desk-migration.md`, `thinking-upload-plane.md`, `thinking-mini-app-bridge.md` |
-| Mind map pack | the next release's headline, not 0.9 (James, 2026-11-09, DECISIONS "FL"); waits for STRING; redesign from Paper & String (MD-1…MD-15); v3's MM-D1…D14 were cut for the pre-desk canvas, MM-D14 moot (DK-D30) | STRING's thinking doc | `draft/mindmap/`, `thinking-mindmap-pack.md`, `predesign-mindmap-evidence.md` |
+| Mind map (track WW) | LANDED 2026-12-16 in M637, in a run from a checkout; not in `BUNDLED_PLUGINS` (James, 2026-11-09, DECISIONS "FL": not 0.9, the next release's headline). Left: an SDK door for a kind's own entities, so two desktops keep each other's ideas (WW-D1 (a)) · an ICE door for a kind that zooms inside itself, in place of the pinch heard at the window · a person's trackpad, input method and clipboard, unseen. It does not wait for STRING: no cord is drawn. The earlier designs (MD-1…MD-15, MM-D1…D14) are not what was built | James: the packaged lineup · a plugin kit lane for the entities · an ICE petition for the pinch, not written | `draft/mindmap-pen/`, `plugins/mind-map/README.md`, DESIGN.md §8 |
 | The bare mat's menu | "Paste here", "New note here": unbuilt | a desk lane | DESIGN.md §8, ICE design-015 §7 |
 | PT — PORTALS | PT-S is §2's (resumed 10-29; PT-S1 built 10-18 and 10-29, gated and looked at 10-29, LANDED 10-30 `1de84540b`; item 119's fix LANDED 10-31 `265325d09`; PT-S2 built code-only and light-green 10-30, LANDED 10-31 `e4aa3d367`; PT-S3 built code-only and light-green 10-31, LANDED 10-31 `c564de0e4`, its live run owed to James's unlock) · then PT-C, PT-T (form ruled last, PT-D10) · James's 10-14 A2, B4, the 5 s wind tail, unbuilt | PT-C, PT-T: after PT-S (PT-D11's order: the simulator, window capture, the terminal) · A2, B4, the tail: a PT lane | `thinking-portals.md`, `draft/portals-maps/`, ICE design-019 |
 | PLUG follow-ups | the KIT slice · third-party listing (P8e: TD registry + R2 process host; PA-24, §20.5, §21.8) · sideload · R2 `host:"process"` · PRC-5's power loss (§6) · PRC residual policies (§14–§15) · per-section undo/⌘Z/timeline (D29′, P7) | first-party publishing; third-party plugins; a Settings history design; runtime validation is tracked separately in §6 | `specs/plugin-architecture.md`, `thinking-p8-loadable-artifact.md` |
@@ -2787,6 +2791,12 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
   — LANDED M631.
 - In a vault every start reads each app's and page's version on show whole, one after another, before it is served
   (`PublishService.start`); the time with many of them is not measured — LANDED M631.
+- No landing smoke quits VibeField and starts it again on a profile with a vault; a quit that locked the vault stood on
+  main from 12-14 to 12-16 unseen — LANDED M638.
+- A superseded fieldd (`stopForSupersession`) exits without confirming that its vault writers stopped, so the vault would
+  stay refused until a restart — LANDED M638.
+- `smoke:studio` on an unlocked screen is owed over M634…M638; two rows of smoke:canvas were red once in four runs, their
+  cause not found: DK-11's press on desk.note, and DROP — LANDED M638.
 - The phone's share card has no button for a share that answers `failed`; the Mac's offers Share — LANDED M632.
 - `agent-session.test.ts` with eight other fieldd files printed nothing for 20 minutes under a load of 226 and was
   ended; it passed alone after, so whether anything of the track played a part is not known — LANDED M607.
