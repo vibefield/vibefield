@@ -33,6 +33,7 @@ export default defineConfig({
       "test/board-pictures-daemon.test.ts",
       "test/vault-pictures.test.ts",
       "test/vault-carried.test.ts",
+      "test/vault-damage.test.ts",
       "test/vault-lifecycle.test.ts",
       "test/vault-orphan.test.ts",
       "test/vault-boot-fence.test.ts",

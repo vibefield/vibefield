@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import { DocRegistryEntry } from "@vibefield/contracts";
 import {
   arrivingFor,
@@ -6,118 +5,115 @@ import {
   BOARD_REVISIONS,
   contentIdOf,
   filesOf,
-  isDamagedCopy,
-  isRevisionFile,
   parseCurrentRevision,
 } from "../board-revision";
 import { liftIce1 } from "../ice1-envelope";
 import { HostedDoc, isSnapshotPayload, loroBlobMode } from "../loro-host";
-import { BOARD_CATALOG, OWNER_FOLDERS } from "./homes";
-import { directory, entries, readSafe, sha256 } from "./migration-io";
+import { type Holdings, holdings, libraryOf } from "./holdings";
+import { BOARD_CATALOG } from "./homes";
+import { sha256 } from "./migration-io";
 
 // Every board, its edits, the list and the library, read as they lie: no store class is opened here, because each of
-// those repairs, sweeps and sets aside, and what a backup carries must be what was there. What it refuses: a name no
-// store writes, a file a pointer names that is missing or not byte for byte what was saved, a board that does not
-// replay to a whole document, a list that does not read, a board the list says has content and has none.
+// those repairs, sweeps and sets aside, and what a backup carries must be what was there.
 //
-// What it lets stand: files a killed process was still writing, revisions no pointer names (a save that did not
-// finish), damaged copies set aside beside their replacement, a board the list lost (the service lists it again when it
-// opens), and a board in OPAQUE custody (a frame this build cannot lift is a newer engine's, and its bytes are whole).
-// None of the first four is content, so none is in the digest.
+// A board is damaged, and goes as it is, when a file its pointer names is missing or not byte for byte what was saved,
+// when it does not replay to a whole document, and when the list says it has content and it has none. So is a list or a
+// library that does not read.
+//
+// What is neither damage nor content, so in no digest: files a killed process was still writing, revisions no pointer
+// names (a save that did not finish), damaged copies set aside beside their replacement, and a board the list lost (the
+// service lists it again when it opens). A board in OPAQUE custody is whole: a frame this build cannot lift is a newer
+// engine's.
 
-const unreadable = (what: string) => new Error(`${what} could not be verified. Repair it first.`);
-const isDocId = (name: string) => DocRegistryEntry.shape.docId.safeParse(name).success;
+const LARGEST = 256 * 1024 * 1024;
 
-/** One board's folder: its pointer and every file the pointer names, whole, and replayed when the frame lifts. */
-async function verifyBoard(dir: string, docId: string) {
-  const names = await entries(dir);
-  for (const name of names)
-    if (name !== BOARD_REVISIONS && name !== BOARD_POINTER && arrivingFor(name) !== BOARD_POINTER)
-      throw new Error("Unrecognized board storage");
-  const revisions = join(dir, BOARD_REVISIONS);
-  const files = await entries(revisions);
-  for (const name of files)
-    if (!isRevisionFile(name) && !isRevisionFile(arrivingFor(name) ?? ""))
-      throw new Error("Unrecognized board storage");
-  if (!names.includes(BOARD_POINTER)) return null; // made, and never saved
+/** Whether a board's stored bytes are a newer engine's. Throws when they are ours and do not replay. */
+function replay(docId: string, [checkpoint, ...updates]: readonly Uint8Array[]): boolean {
+  const lifted = checkpoint && liftIce1(checkpoint);
+  if (!lifted?.ok || !isSnapshotPayload(lifted.payload)) return true;
+  // A compacted board's base is a shallow snapshot, and as whole as a full one.
+  const hosted = new HostedDoc(docId);
+  try {
+    for (const bytes of [lifted.payload, ...updates])
+      if (hosted.import(bytes).pending) throw new Error("An edit's base is not in the board");
+  } finally {
+    hosted.doc.free();
+  }
+  return false;
+}
 
-  const pointer = await readSafe(join(dir, BOARD_POINTER), 256 * 1024 * 1024);
-  const current = parseCurrentRevision(pointer.toString("utf8"), docId);
-  const sizes = [current.byteLength, ...current.updates.map((update) => update.byteLength)];
-  const ids = [current.contentId, ...current.updates.map((update) => update.contentId)];
+/** One board: its pointer and every file the pointer names, whole, and replayed when the frame lifts. Nothing for one
+ * that was made and never saved. */
+async function verifyBoard(held: Holdings, docId: string) {
+  const dir = `docs/${docId}`;
+  const revisions = `${dir}/${BOARD_REVISIONS}`;
+  const pointer = await held.check(`${dir}/${BOARD_POINTER}`, LARGEST, (bytes) =>
+    parseCurrentRevision(bytes.toString("utf8"), docId),
+  );
+  if (!pointer) return undefined;
+  const current = pointer.value;
+  if (!current) return { digest: undefined, opaque: false };
+  const rows = [current, ...current.updates];
   const digests: string[] = [];
   const stored: Uint8Array[] = [];
   for (const [i, file] of filesOf(current).entries()) {
-    if (!files.includes(file)) throw unreadable("A board's saved content");
-    const bytes = new Uint8Array(await readSafe(join(revisions, file), sizes[i] ?? 0));
-    if (bytes.byteLength !== sizes[i] || contentIdOf(bytes) !== ids[i])
-      throw unreadable("A board's saved content");
-    digests.push(sha256(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)));
-    stored.push(bytes);
+    const { byteLength, contentId } = rows[i]!;
+    const found = await held.check(`${revisions}/${file}`, byteLength, (bytes) => {
+      // a copy of its own: Loro reads from the start of a buffer
+      const whole = new Uint8Array(bytes);
+      if (whole.byteLength !== byteLength || contentIdOf(whole) !== contentId)
+        throw new Error("Not what was saved");
+      return whole;
+    });
+    if (!found?.value) return { digest: undefined, opaque: false };
+    digests.push(found.digest);
+    stored.push(found.value);
   }
-  const [checkpoint, ...updates] = stored;
-  const lifted = checkpoint && liftIce1(checkpoint);
-  const opaque = !lifted?.ok || !isSnapshotPayload(lifted.payload);
-  if (!opaque) {
-    // A compacted board's base is a shallow snapshot, and as whole as a full one.
-    const hosted = new HostedDoc(docId);
-    try {
-      for (const bytes of [lifted.payload, ...updates])
-        if (hosted.import(bytes).pending) throw unreadable("A board's edits");
-    } catch {
-      throw unreadable("A board's edits");
-    } finally {
-      hosted.doc.free();
-    }
-  }
-  return { digest: [docId, sha256(pointer), ...digests], opaque };
-}
-
-/** The boards' list, when there is one. A list that was lost is not content that was lost: the boards are beside it. */
-async function verifyCatalog(data: string, names: string[]) {
-  if (!names.includes(BOARD_CATALOG)) return { rows: [], digest: null };
-  const bytes = await readSafe(join(data, BOARD_CATALOG), 256 * 1024 * 1024);
-  let rows: unknown;
   try {
-    rows = JSON.parse(bytes.toString("utf8"));
+    const opaque = replay(docId, stored);
+    return { digest: [docId, pointer.digest, ...digests], opaque };
   } catch {
-    throw unreadable("The list of boards");
+    return { digest: undefined, opaque: false };
   }
-  const parsed = DocRegistryEntry.array().safeParse(rows);
-  if (!parsed.success || new Set(parsed.data.map((row) => row.docId)).size !== parsed.data.length)
-    throw unreadable("The list of boards");
-  return { rows: parsed.data, digest: sha256(bytes) };
 }
 
-const libraryFile =
-  /^([0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\.loro(?:\.\d+\.tmp|(?:\.last-good)?(?:\.torn-\d+)?)$/;
+/** What is there of a damaged board, as it is. */
+async function asItIs(held: Holdings, docId: string) {
+  const digest: unknown[] = ["damaged", docId];
+  for (const folder of [`docs/${docId}`, `docs/${docId}/${BOARD_REVISIONS}`])
+    for (const name of held.filesIn(folder)) {
+      if (arrivingFor(name)) continue;
+      const bytes = await held.digest(`${folder}/${name}`);
+      if (bytes) digest.push([name, bytes]);
+    }
+  return digest;
+}
 
 /** The libraries, one per account: the copy each would open with, the last good one only where the newest is missing
- * (a kill between the two renames of a write). A newest copy that is there and torn is refused, though its service
- * would open the older: what the older lacks is a loss somebody should know of before it is carried anywhere. */
-async function verifyLibraries(dir: string) {
-  const names = await entries(dir);
-  const digests: string[][] = [];
-  const ids = new Set<string>();
-  for (const name of names) {
-    const id = libraryFile.exec(name)?.[1];
-    if (!id) throw new Error("Unrecognized library storage");
-    ids.add(id);
-  }
-  for (const id of [...ids].sort()) {
+ * (a kill between the two renames of a write). A newest copy that is there and torn is damage, though its service would
+ * open the older: what the older lacks is a loss somebody should know of. */
+async function verifyLibraries(held: Holdings) {
+  const names = held.filesIn("library");
+  const digests: unknown[] = [];
+  for (const id of [...new Set(names.map(libraryOf))].sort()) {
     const name = [`${id}.loro`, `${id}.loro.last-good`].find((file) => names.includes(file));
-    if (!name) continue;
-    const bytes = new Uint8Array(await readSafe(join(dir, name), 256 * 1024 * 1024));
-    const hosted = new HostedDoc(id);
-    try {
-      // The one shape the library writes; it is never compacted.
-      if (loroBlobMode(bytes) !== "snapshot" || hosted.import(bytes).pending) throw unreadable("");
-    } catch {
-      throw unreadable("A boards library");
-    } finally {
-      hosted.doc.free();
-    }
-    digests.push([id, sha256(Buffer.from(bytes))]);
+    const found =
+      name &&
+      (await held.check(`library/${name}`, LARGEST, (bytes) => {
+        const whole = new Uint8Array(bytes);
+        const hosted = new HostedDoc(id!);
+        try {
+          // The one shape the library writes; it is never compacted.
+          if (loroBlobMode(whole) !== "snapshot" || hosted.import(whole).pending)
+            throw new Error("Not a library");
+        } finally {
+          hosted.doc.free();
+        }
+        return true;
+      }));
+    if (!found) continue;
+    if (!found.value) held.unchecked.push({ what: "board-list" });
+    digests.push(found.value ? [id, found.digest] : ["damaged", id, found.digest]);
   }
   return digests;
 }
@@ -125,41 +121,35 @@ async function verifyLibraries(dir: string) {
 /** Every board, its edits and the lists that name them, read without repairing anything. `pictures` is checked by
  * verify-pictures.ts. */
 export async function verifyBoards(data: string) {
-  const names = await entries(data);
-  const folders: readonly string[] = OWNER_FOLDERS.boards.data;
-  const ours = (name: string) => name === BOARD_CATALOG || isDamagedCopy(name, BOARD_CATALOG);
-  if (
-    folders.some((name) => !names.includes(name)) ||
-    names.some((name) => !folders.includes(name) && !ours(name) && !ours(arrivingFor(name) ?? ""))
-  )
-    throw new Error("Unrecognized or missing board storage");
-  const docs = join(data, "docs");
-  const library = join(data, "library");
-  await directory(docs);
-  await directory(library);
-
-  const catalog = await verifyCatalog(data, names);
-  const listed = new Map(catalog.rows.map((row) => [row.docId, row]));
-  const boards: string[][] = [];
+  const held = await holdings("boards", data);
+  // A list that was lost is not content that was lost: the boards are beside it.
+  const list = await held.check(BOARD_CATALOG, LARGEST, (bytes) => {
+    const rows = DocRegistryEntry.array().parse(JSON.parse(bytes.toString("utf8")));
+    if (new Set(rows.map((row) => row.docId)).size !== rows.length)
+      throw new Error("A board is listed twice");
+    return rows;
+  });
+  if (list && !list.value) held.unchecked.push({ what: "board-list" });
+  const listed = new Map(list?.value?.map((row) => [row.docId, row]));
+  const boards: unknown[] = [];
   let opaque = 0;
   let unlisted = 0;
-  for (const docId of await entries(docs)) {
-    if (!isDocId(docId)) throw new Error("Unrecognized board storage");
-    const dir = join(docs, docId);
-    await directory(dir);
-    const board = await verifyBoard(dir, docId);
-    if (!board) continue;
-    boards.push(board.digest);
-    if (board.opaque) opaque++;
-    if (!listed.has(docId)) unlisted++;
-    listed.delete(docId);
+  for (const docId of new Set([...held.names("docs"), ...listed.keys()])) {
+    const row = listed.get(docId);
+    const board = await verifyBoard(held, docId);
+    if (!board && !(row && row.sizeBytes > 0)) continue;
+    if (!row) unlisted++;
+    if (board?.opaque) opaque++;
+    if (!board?.digest)
+      held.unchecked.push({ what: row?.deletedAt ? "deleted-board" : "board", name: row?.name });
+    boards.push(board?.digest ?? (await asItIs(held, docId)));
   }
-  for (const row of listed.values())
-    if (row.sizeBytes > 0) throw unreadable("A board's saved content");
+  const digest = [boards, list && [list.digest, !!list.value], await verifyLibraries(held)];
   return {
     boards: boards.length,
     opaque,
     unlisted,
-    digest: sha256(JSON.stringify([boards, catalog.digest, await verifyLibraries(library)])),
+    digest: sha256(JSON.stringify(digest)),
+    held,
   };
 }

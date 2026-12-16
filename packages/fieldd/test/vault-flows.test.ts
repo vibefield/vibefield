@@ -9,6 +9,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  truncateSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -26,10 +27,11 @@ import { Vault } from "../src/vault/storage";
 import { verifyFlows } from "../src/vault/verify-flows";
 import { beganRun, RUN_START } from "./flows-run-records";
 import { exposeFile } from "./native-fs";
+import { bytesIn, said, trial } from "./vault-trial";
 
-// Flow runs in a vault that is moved, backed up and restored (2026-12-16): what is verified, what is refused, and what
-// a restore signs again. The runs are written and read back by the REAL store (FlowRecords); plugin data rides along,
-// for the one digest covers every owner.
+// Flow runs in a vault that is moved, backed up and restored (2026-12-16): what is verified, what goes as it is because
+// it does not check out, and what a restore signs again. The runs are written and read back by the REAL store
+// (FlowRecords); plugin data rides along, for the one digest covers every owner.
 
 const made: string[] = [];
 const held: Vault[] = [];
@@ -173,8 +175,8 @@ it("runs and plugin data survive a move and a backup with a private restore, and
   expect(await saved.get("aux.mixer", "levels")).toEqual({ left: 3 });
 }, 120_000);
 
-it("refuses to back up runs it cannot vouch for, and takes them once they are whole", async () => {
-  const { home, profile, key, out } = await fixture();
+it("carries a run it can't check as it is, never signs it, and stops for none", async () => {
+  const { home, profile, key } = await fixture();
   const { vault, storage, records, data, digest } = attach(profile);
   ran(records(), storage.flows);
   const whole = await digest();
@@ -188,52 +190,78 @@ it("refuses to back up runs it cannot vouch for, and takes them once they are wh
     const next = { ...body, ...edit };
     writeFileSync(record, JSON.stringify({ ...next, signature: signer.sign(next) }));
   };
-  const cases: Record<string, () => void> = {
+  const one: Record<string, () => void> = {
     "a journal cut short": () => writeFileSync(journal, `${lines().slice(0, 2).join("\n")}\n`),
     "a journal cut to its torn piece": () => writeFileSync(journal, '{"format":1'),
+    "a journal too long to be one": () => truncateSync(journal, 80 * 1024 * 1024),
     "a changed line": () =>
       writeFileSync(journal, readFileSync(journal, "utf8").replace('"clean"', '"wrong"')),
     "a line taken out": () =>
       writeFileSync(journal, `${[lines()[0], ...lines().slice(2)].join("\n")}\n`),
     "a journal without its record": () => rmSync(record),
     "a record whose journal is gone": () => rmSync(journal),
-    "a missing key": () => rmSync(keyPath),
-    "another key": () => writeFileSync(keyPath, "7".repeat(64)),
-    "a damaged key": () => writeFileSync(keyPath, ""),
     "a changed record": () =>
       writeFileSync(record, readFileSync(record, "utf8").replace('"calls":1', '"calls":2')),
     "a record that is not whole": () =>
       writeFileSync(record, readFileSync(record, "utf8").slice(0, 40)),
+    "a record anchored to another journal": () => signedRecord({ head: "0".repeat(64) }),
+    "a newer version's record": () => signedRecord({ format: FLOW_RECORD_FORMAT + 1 }),
+    "a journal open to others": () => exposeFile(journal),
     "a record of another run": () => {
       cpSync(record, join(storage.flows.records, "fr-copied0001.json"));
     },
-    "a record anchored to another journal": () => signedRecord({ head: "0".repeat(64) }),
-    "a newer version's record": () => signedRecord({ format: FLOW_RECORD_FORMAT + 1 }),
-    "a file it does not know": () => writeFileSync(join(storage.flows.runs, "notes.txt"), "x"),
-    "a folder it does not know": () => mkdirSync(join(data, "bytes")),
-    "a journal open to others": () => exposeFile(journal),
+  };
+  const every: Record<string, () => void> = {
+    "a missing key": () => rmSync(keyPath),
+    "another key": () => writeFileSync(keyPath, "7".repeat(64)),
+    "a damaged key": () => writeFileSync(keyPath, ""),
+    "a key open to others": () => exposeFile(keyPath),
   };
   const copies = [data, keyPath].map((path, i) => [path, join(home, `copy-${i}`)] as const);
   for (const [path, copy] of copies) cpSync(path, copy, { recursive: true });
-  for (const [name, spoil] of Object.entries(cases)) {
+  for (const [name, spoil] of Object.entries({ ...one, ...every })) {
     spoil();
-    const refusal = await backup(profile, vault, out, key, {}).then(
-      () => "taken",
-      (error: Error) => error.message,
-    );
-    expect(refusal, name).toMatch(/[Ff]low/);
-    expect(refusal, name).not.toContain(home);
-    expect(refusal, name).not.toContain(DONE);
-    expect(existsSync(out), name).toBe(false);
+    const spoilt = bytesIn(data);
+    const found = await trial({ home, profile, key, vault }, (copy) => {
+      const restored = storageFor(copy.vault).flows;
+      const there = bytesIn(join(restored.runs, ".."));
+      expect(Object.keys(there), name).toEqual(Object.keys(spoilt));
+      const dir = join(copy.profile, ...LAYOUT.FLOWS_DIR);
+      const store = new FlowRecords({
+        dir,
+        home: restored,
+        keyPath: join(copy.profile, ...LAYOUT.FLOWS_KEY_FILE),
+      });
+      const keyed = !["a missing key", "a damaged key", "a key open to others"].includes(name);
+      expect(existsSync(join(copy.profile, ...LAYOUT.FLOWS_KEY_FILE)), name).toBe(keyed);
+      if (name in every || name === "a record of another run") return;
+      for (const path of [`runs/${DONE}.jsonl`, `run-records/${DONE}.json`])
+        expect(there[path], name).toBe(spoilt[path]);
+      // what was no run of ours is none after it either, and the others read as they did
+      expect(store.readRun(DONE).kind, name).not.toBe("kept");
+      expect(store.readRun(LIVE).kind, name).toBe("kept");
+    });
+    expect(found.unchecked, name).toEqual([{ what: "flow-run", count: name in every ? 3 : 1 }]);
+    expect(found.left, name).toEqual([]);
     // (the folder is the dataset's own and stays: only what is in it goes back)
     for (const entry of readdirSync(data)) rmSync(join(data, entry), { recursive: true });
     cpSync(copies[0]![1], data, { recursive: true });
+    rmSync(keyPath, { force: true });
     cpSync(copies[1]![1], keyPath);
   }
   expect(await digest()).toBe(whole);
-  await backup(profile, vault, out, key, {});
-  expect(existsSync(out)).toBe(true);
-}, 120_000);
+  // what is no run at all is left out
+  writeFileSync(join(storage.flows.runs, "notes.txt"), "x");
+  writeFileSync(join(storage.flows.runs, `${DONE} copy.jsonl`), "x");
+  mkdirSync(join(data, "bytes"));
+  const found = await trial({ home, profile, key, vault });
+  expect(found).toMatchObject({ digest: whole, unchecked: [] });
+  expect(found.left.map(({ path }) => path)).toEqual([
+    "flows/bytes",
+    `flows/runs/${DONE} copy.jsonl`,
+    "flows/runs/notes.txt",
+  ]);
+}, 240_000);
 
 it("reads nothing into what a killed write left, and a vault with no run needs no key", async () => {
   const { profile } = await fixture();
@@ -241,11 +269,11 @@ it("reads nothing into what a killed write left, and a vault with no run needs n
   const none = await verifyFlows(profile, data);
   expect(none.runs).toBe(0);
   ran(records(), storage.flows);
-  const kept = await verifyFlows(profile, data);
+  const kept = await said(verifyFlows(profile, data));
   expect(kept.runs).toBe(3);
   writeFileSync(join(storage.flows.runs, "fr-unfinished1.jsonl.4242.tmp"), "{");
   writeFileSync(join(storage.flows.records, `${DONE}.json.4242.tmp`), "{");
-  expect(await verifyFlows(profile, data)).toEqual(kept);
+  expect(await said(verifyFlows(profile, data))).toEqual(kept);
   // a run that says something else is another digest
   records().writeRunRecord(LIVE, { ...RUN_START, state: "waiting", calls: 1 });
   expect((await verifyFlows(profile, data)).digest).not.toBe(kept.digest);

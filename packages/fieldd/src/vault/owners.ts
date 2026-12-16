@@ -9,6 +9,7 @@ import {
 } from "@vibefield/contracts";
 import { setMilleNativePath } from "../workspace/host/native-path";
 import { openPublicationDrive } from "../workspace/host/publication-objects";
+import { type Holdings, uncheckedIn } from "./holdings";
 import { LOCAL_KINDS } from "./homes";
 import { marksDigest } from "./marks";
 import { type AppSnapshotObserver, verifyAppData } from "./migration-app-data";
@@ -19,6 +20,7 @@ import { moveEvidence } from "./move-evidence";
 import { readMove } from "./move-journal";
 import { checkPublicationLinks } from "./publication-audit";
 import { parseVaultRegistry } from "./publication-limits";
+import { type Cause, Refusal, refusedByDrive } from "./refusal";
 import { bindingIdentity, destinationIdentity, review } from "./review";
 import type { Vault } from "./storage";
 import { verifyBoards } from "./verify-boards";
@@ -96,6 +98,16 @@ export type RecoveryObserver = {
   enrollment: (digest: string | null) => void;
 };
 
+/** The owners that refuse what they cannot vouch for, each by the word the person's window knows it by. */
+const STRICT: Partial<Record<string, Cause>> = {
+  history: "history",
+  "app-data": "records",
+  publications: "publications",
+};
+
+/** Every owner's content, checked, and one digest over it that a move and a private restore leave as it is. The person's
+ * own work is carried with its damage (holdings.ts): `unchecked` is what they are told of it, and `held` each owner's
+ * one listing, which a backup archives and no archive or report holds. */
 export async function verifyOwners(
   profile: string,
   root: string,
@@ -104,11 +116,12 @@ export async function verifyOwners(
   prior?: HistoryProof | null,
   observe?: RecoveryObserver,
 ) {
-  const reports = [];
-  let proof: HistoryProof | null = null;
+  const reports: object[] = [];
+  const held = new Map<string, Holdings[]>();
+  let proof = null as HistoryProof | null;
   if (LOCAL_KINDS.some((kind) => catalog.datasets.filter((d) => d.kind === kind).length !== 1))
     throw new Error("Incomplete owner catalog");
-  for (const d of catalog.datasets) {
+  async function verify(d: Catalog["datasets"][number]) {
     if (d.format !== 1) throw new Error("Unsupported dataset revision");
     const data = join(root, "datasets", d.id, "data");
     switch (d.kind) {
@@ -155,34 +168,60 @@ export async function verifyOwners(
         reports.push({ id: d.id, kind: d.kind, versions, registry: sha256(registry ?? "") });
         break;
       }
-      case "boards":
-        reports.push({
-          id: d.id,
-          kind: d.kind,
-          ...(await verifyBoards(data)),
-          pictures: await verifyPictures(join(data, "pictures")),
-        });
+      case "boards": {
+        const { held: boards, ...report } = await verifyBoards(data);
+        const { held: shelves, ...pictures } = await verifyPictures(join(data, "pictures"));
+        held.set(d.id, [boards, shelves]);
+        reports.push({ id: d.id, kind: d.kind, ...report, pictures });
         break;
+      }
       case "sparks":
-        reports.push({ id: d.id, kind: d.kind, ...(await verifySparks(profile, data)) });
-        break;
       case "flows":
-        reports.push({ id: d.id, kind: d.kind, ...(await verifyFlows(profile, data)) });
+      case "plugins": {
+        const { held: own, ...report } =
+          d.kind === "sparks"
+            ? await verifySparks(profile, data)
+            : d.kind === "flows"
+              ? await verifyFlows(profile, data)
+              : await verifyPlugins(data);
+        held.set(d.id, [own]);
+        reports.push({ id: d.id, kind: d.kind, ...report });
         break;
-      case "plugins":
-        reports.push({ id: d.id, kind: d.kind, ...(await verifyPlugins(data)) });
-        break;
+      }
       default:
         throw new Error("This version cannot verify every owner in the vault");
     }
   }
+  /** An older owner's refusal in its own name. */
+  const strictly = (cause: Cause | undefined) => (error: unknown) => {
+    throw cause ? new Refusal(cause, error instanceof Error ? error.message : "") : error;
+  };
+  for (const d of catalog.datasets) await verify(d).catch(strictly(STRICT[d.kind]));
   const enrollment = join(profile, ...LAYOUT.INDEX_ENROLLMENT_FILE);
   const enrollmentDigest = (await exists(enrollment))
     ? sha256(await readSafe(enrollment, 16 * 1024 * 1024))
     : null;
   observe?.enrollment(enrollmentDigest);
-  const evidence = [enrollmentDigest, await marksDigest(profile, observe?.mark)];
-  return { digest: sha256(JSON.stringify([reports, evidence])), history: proof };
+  const marks = await marksDigest(profile, observe?.mark).catch(strictly("history"));
+  const lists = [...held.values()].flat();
+  return {
+    digest: sha256(JSON.stringify([reports, [enrollmentDigest, marks]])),
+    history: proof,
+    unchecked: uncheckedIn(lists),
+    unkeyed: lists.flatMap((each) => each.unkeyed),
+    held,
+  };
+}
+
+/** Why the whole tree could not be read for a move, which copies every file of it and refuses what is none. */
+function unmovable(error: unknown): never {
+  const message = error instanceof Error ? error.message : "";
+  if (refusedByDrive(error))
+    throw new Refusal("unreadable", "A file of the vault could not be read");
+  if (/hard.link/i.test(message)) throw new Refusal("linked", message);
+  throw (error as NodeJS.ErrnoException).code === undefined
+    ? new Refusal("foreign", message)
+    : error;
 }
 
 async function reviewMove(
@@ -194,7 +233,7 @@ async function reviewMove(
 ) {
   const catalog = vault.catalog();
   const before = await verifyOwners(profile, vault.root, catalog, tools);
-  const original = await moveEvidence(vault.root);
+  const original = await moveEvidence(vault.root).catch(unmovable);
   const dest = await destinationIdentity(to);
   const plan = await vault.planMove(to);
   const confirmation = review(
@@ -211,7 +250,13 @@ async function reviewMove(
     ],
     expected,
   );
-  return { report: { ...plan, confirmation }, before, original, catalog, dest };
+  return {
+    report: { ...plan, unchecked: before.unchecked, confirmation },
+    before,
+    original,
+    catalog,
+    dest,
+  };
 }
 
 export async function planVerifiedMove(

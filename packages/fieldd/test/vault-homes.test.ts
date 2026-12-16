@@ -380,17 +380,25 @@ it("asks every owner before a vault is moved or backed up", async () => {
     for (const name of [".DS_Store", "Thumbs.db", "desktop.ini"])
       writeFileSync(join(folder, name), "litter");
   expect((await verifyOwners(profile, root, catalog, {})).digest).toBe(before.digest);
+  // what is not an owner's is none of its content, and each says so of its own folders
   for (const path of [
     join(storage.boards.docs, "unknown"),
     join(storage.boards.pictures, "unknown"),
     join(storage.sparks.records, "unknown"),
     join(storage.flows.runs, "unknown"),
     storage.plugins.of("unknown"),
-  ]) {
+  ])
     writeFileSync(path, "x");
-    await expect(verifyOwners(profile, root, catalog, {})).rejects.toThrow();
-    rmSync(path);
-  }
+  const after = await verifyOwners(profile, root, catalog, {});
+  expect(after.digest).toBe(before.digest);
+  const left = [...after.held.values()].flat().flatMap((held) => held.left);
+  expect(left.map(({ path }) => path).sort()).toEqual([
+    "docs/unknown",
+    "records/unknown",
+    "runs/unknown",
+    "unknown",
+    "unknown",
+  ]);
   await expect(
     verifyOwners(
       profile,

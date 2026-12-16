@@ -19,7 +19,7 @@ import {
   unseal,
   writeChunk,
 } from "./seal";
-import { maxManifest, type Snapshot, snapshot, validateSnapshot } from "./snapshot";
+import { damageIn, maxManifest, type Snapshot, snapshot, validateSnapshot } from "./snapshot";
 import { assertUnmanagedDestination, inside, Vault } from "./storage";
 import { rekeyRestoredFlows } from "./verify-flows";
 import { rekeyRestoredSparks } from "./verify-sparks";
@@ -55,6 +55,7 @@ function summary(m: Snapshot, left: Left) {
     entries: m.entries.length,
     datasets: m.catalog.datasets.map((d) => d.kind),
     left,
+    unchecked: m.owners.unchecked,
   };
 }
 
@@ -110,6 +111,7 @@ async function inspectBackup(
       bytes: manifest.bytes,
       entries: manifest.entries.length,
       left: manifest.left,
+      unchecked: owners.unchecked,
       confirmation,
     },
     manifest,
@@ -411,8 +413,9 @@ export async function readSnapshot(
     // The signing keys never travel. Each signed owner gets a new one here, before its digest is compared.
     for (const { kind, id } of m.catalog.datasets) {
       const data = join(root, "datasets", id, "data");
-      if (kind === "sparks") await rekeyRestoredSparks(profile, data);
-      if (kind === "flows") await rekeyRestoredFlows(profile, data);
+      const { unkeyed } = m.owners;
+      if (kind === "sparks") await rekeyRestoredSparks(profile, data, damageIn(m, id), unkeyed);
+      if (kind === "flows") await rekeyRestoredFlows(profile, data, damageIn(m, id), unkeyed);
     }
     const restored = await verifyOwners(profile, root, m.catalog, tools, m.owners.history);
     if (restored.digest !== m.owners.digest)
@@ -431,7 +434,13 @@ export async function readSnapshot(
     }
     await syncDirectory(dest);
     await syncDirectory(dirname(dest));
-    return { ...summary(m, left), restored: true, private: true };
+    // What its own check found, whatever the archive said of itself.
+    return {
+      ...summary(m, left),
+      unchecked: restored.unchecked,
+      restored: true,
+      private: true,
+    };
   } finally {
     await stream.return(undefined);
   }

@@ -18,6 +18,7 @@ import {
   ProfileSetSchema,
 } from "@vibefield/puppeteer-core";
 import { LoroDoc } from "loro-crdt";
+import { folded, portable } from "./holdings";
 import { directory, fingerprint, readSafe, sha256 } from "./migration-io";
 import { registryPath } from "./owners";
 
@@ -54,37 +55,24 @@ const TREES = [
   { name: at(LAYOUT.FLOWS_LIBRARY_DIR), levels: 0 },
 ];
 
-/** Rebuilt by the tools that made them, at any depth, as a folder with a cache tag is (`rebuilt`). Not named one by one:
- * what a backup never holds is said once, in words. */
-const REBUILT = new Set(["node_modules", ".venv", "__pycache__", ".DS_Store"]);
+/** Rebuilt by the tools that made them, at any depth, as a folder with a cache tag is (`rebuilt`), and what a file
+ * manager leaves behind. Not named one by one: what a backup never holds is said once, in words. */
+const REBUILT = new Set([
+  "node_modules",
+  ".venv",
+  "__pycache__",
+  ".DS_Store",
+  "Thumbs.db",
+  "desktop.ini",
+]);
 /** Claude Code's answers of "always allow" in one folder: a grant. An archive that holds one was not made here. */
 const GRANTS = /\/\.claude\/settings\.local\.json$/i;
 
 const invalid = () => new Error("Unreadable profile settings");
 
-/** The parts of a name every supported system can hold, or undefined. */
-export function portable(name: string): string[] | undefined {
-  if (typeof name !== "string" || Buffer.byteLength(name) > 4096) return undefined;
-  const parts = name.split("/");
-  if (parts.length > 128) return undefined;
-  for (const part of parts) {
-    if (
-      !part ||
-      part.endsWith(".") ||
-      part.endsWith(" ") ||
-      Buffer.byteLength(part) > 255 ||
-      /[<>:"\\|?*\p{Cc}\uFFFD]/u.test(part) ||
-      /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(part)
-    )
-      return undefined;
-  }
-  return parts;
-}
 /** macOS takes a path of 1,023 bytes. A folder as deep as that here could be restored nowhere with a longer name of its
  * own, and one file that cannot be written fails the whole restore. */
 const LONGEST = 800;
-/** Two names that are one on a drive that folds case or accents. */
-export const folded = (name: string) => name.normalize("NFC").toLowerCase();
 
 /** The profile, and the folders a restore makes in it before the first entry. */
 export const RESTORED_INTO = ["profile", "profile/registries", "profile/index", "profile/fieldd"];
@@ -125,7 +113,7 @@ export function carriedName(name: string, kind: string): boolean {
 
 /** Why something was left out: a link · a socket, a pipe or a device · a folder of another drive · a name another
  * system cannot hold, or two names that are one there · still being written · not readable · too many files ·
- * an MCP server whose command or address may hold a key. */
+ * an MCP server whose command or address may hold a key · in the vault, nothing a store of ours writes. */
 const LEFT_WHY = [
   "link",
   "special",
@@ -135,16 +123,19 @@ const LEFT_WHY = [
   "unreadable",
   "many",
   "server",
+  "stray",
 ] as const;
 type LeftWhy = (typeof LEFT_WHY)[number];
-/** What a backup left out: how many, and the first of them by their names in the profile. */
+/** What a backup left out: how many, and the first of them by their names in the profile, or in the vault. */
 export type Left = { total: number; items: { path: string; why: LeftWhy }[] };
 const NAMED = 50;
 const NAMED_CHARS = 512;
+export const nothingLeft = (): Left => ({ total: 0, items: [] });
 export function leave(left: Left, name: string, why: LeftWhy) {
   left.total++;
-  if (left.items.length < NAMED)
-    left.items.push({ path: name.slice(AT.length, AT.length + NAMED_CHARS), why });
+  if (left.items.length >= NAMED) return;
+  const path = name.startsWith(AT) ? name.slice(AT.length) : name;
+  left.items.push({ path: path.slice(0, NAMED_CHARS), why });
 }
 export function validLeft(left: Left): boolean {
   return (
@@ -350,12 +341,11 @@ class TooMany extends Error {}
 
 /** The trees' own bound. A spark can clone a whole system's source. */
 const TREE_ENTRIES = 50_000;
-const empty = (): Left => ({ total: 0, items: [] });
 const part = (name: string): Part => ({
   name,
   entries: [],
   used: { entries: 0, bytes: 0 },
-  left: empty(),
+  left: nothingLeft(),
 });
 const over = (used: Room, room: Room) => used.entries > room.entries || used.bytes > room.bytes;
 /** An entry's line in the manifest is under 160 bytes beside its name. */
@@ -548,8 +538,8 @@ async function trees(profile: string, room: Room, left: Left): Promise<Part[]> {
 export async function carried(
   profile: string,
   room: Room,
+  left = nothingLeft(),
 ): Promise<{ entries: CarriedEntry[]; left: Left }> {
-  const left = empty();
   const files = new Shelf(room, left);
   const path = (name: string) => join(profile, ...name.slice(AT.length).split("/"));
   async function names(folder: string) {
@@ -582,7 +572,7 @@ export async function carried(
           }
           const body = cleanCopy(name, await readSafe(path(from), 4 * MAX_COPY), to.left);
           // What a restore would not write as it stands is not worth keeping.
-          if (body.length > MAX_COPY || !cleanCopy(name, body, empty()).equals(body))
+          if (body.length > MAX_COPY || !cleanCopy(name, body, nothingLeft()).equals(body))
             throw invalid();
           add(to, { kind: "file", name, body }, space);
         });

@@ -26,8 +26,46 @@ export interface VaultScope {
   resume(): Promise<boolean>;
 }
 
+/** Why the worker stopped, by its one word (fieldd's vault/refusal.ts), as the person reads it here. The window that
+ * asked hears only the outcome. */
+const causes = new Map([
+  [
+    "clearing",
+    "Spark history is still being cleared. Leave VibeField open until it’s done, then try again.",
+  ],
+  [
+    "folders",
+    "A folder of the vault’s own is missing. Put it back, or connect the original drive, then try again.",
+  ],
+  [
+    "linked",
+    "A file in the vault is also a file somewhere else (a hard link), so it can’t be copied. Remove one of the two, then try again.",
+  ],
+  [
+    "foreign",
+    "The vault holds something that can’t be moved: a link, or something that isn’t a file. Take out what you put there, then try again.",
+  ],
+  [
+    "unreadable",
+    "The drive didn’t give VibeField one of the vault’s files. Check the drive, then try again.",
+  ],
+  ["history", "VibeField couldn’t check your History, so it stopped."],
+  ["records", "VibeField couldn’t check what your apps saved, so it stopped."],
+  ["publications", "VibeField couldn’t check your published apps and pages, so it stopped."],
+]);
+const outcomes = ["confirmation", "space", "destination", "verification", "operation"] as const;
+/** What the worker's one word says, or `outcome` alone when it is none of the fixed ones. */
+export function vaultRefusal(said: string, outcome: Reason): VaultRefusal {
+  const word = /^Vault operation failed \[([a-z]+)\]$/.exec(said.trim())?.[1] ?? "";
+  return new VaultRefusal(outcomes.find((each) => each === word) ?? outcome, causes.get(word));
+}
+
 export class VaultRefusal extends Error {
-  constructor(readonly reason: Reason) {
+  constructor(
+    readonly reason: Reason,
+    /** The cause, when it is known, in place of the outcome's own sentence. */
+    readonly says?: string,
+  ) {
     super(reason);
   }
 }
@@ -54,6 +92,19 @@ const whys = new Map([
   ["unreadable", "couldn’t be read"],
   ["many", "too many files"],
   ["server", "may hold a key"],
+  ["stray", "not VibeField’s"],
+]);
+/** What the worker couldn't check (fieldd's vault/holdings.ts): one of it, and several. */
+const things = new Map([
+  ["board", ["a board", "boards"]],
+  ["deleted-board", ["a deleted board", "deleted boards"]],
+  ["board-list", ["a list of your boards", "lists of your boards"]],
+  ["picture", ["a picture", "pictures"]],
+  ["spark", ["a spark", "sparks"]],
+  ["spark-agents", ["a list of agents", "lists of agents"]],
+  ["conversation", ["a conversation", "conversations"]],
+  ["flow-run", ["a flow run", "flow runs"]],
+  ["plugin-data", ["what it saved", "plugins’ data"]],
 ]);
 /** A name is the person's, or a program's: one that holds a line break could write a line of its own in this window. */
 function shown(path: string) {
@@ -62,21 +113,53 @@ function shown(path: string) {
     ? name.slice(0, 39).join("") + "…" + name.slice(-40).join("")
     : name.join("");
 }
-/** What the backup could not take, the first of it by name. Empty when it took everything. */
-function leftOut(report: Report): string[] {
-  const left = report["left"] as { total?: unknown; items?: unknown } | undefined;
-  const total = number(left?.total);
+/** A report's list in this window: its head, the first of it, and how much more there is. Nothing for an empty one. */
+function listed(
+  found: unknown,
+  head: (total: number) => string,
+  line: (item: Report) => string,
+  count: (item: Report) => number,
+): string[] {
+  const { total: said, items } = (found ?? {}) as { total?: unknown; items?: unknown };
+  const total = number(said);
   if (total === 0) return [];
-  if (!Array.isArray(left?.items)) throw new VaultRefusal("verification");
-  const lines = left.items.slice(0, 5).map((item: { path?: unknown; why?: unknown } | null) => {
-    const why = whys.get(String(item?.why));
-    if (typeof item?.path !== "string" || !why) throw new VaultRefusal("verification");
-    return shown(item.path) + " · " + why;
-  });
-  if (total > lines.length) lines.push("and " + (total - lines.length) + " more");
-  const head = "Left out of this backup: " + total + (total === 1 ? " item" : " items");
-  return [[head, ...lines].join("\n")];
+  if (!Array.isArray(items)) throw new VaultRefusal("verification");
+  const first: Report[] = items.slice(0, 5).map((item) => item ?? {});
+  const lines = first.map(line);
+  const rest = total - first.reduce((sum, item) => sum + count(item), 0);
+  if (rest > 0) lines.push("and " + rest + " more");
+  return [[head(total), ...lines].join("\n")];
 }
+/** What the backup could not take, the first of it by name. */
+const leftOut = (report: Report) =>
+  listed(
+    report["left"],
+    (total) => "Left out of this backup: " + total + (total === 1 ? " item" : " items"),
+    ({ path, why }) => {
+      const reason = whys.get(String(why));
+      if (typeof path !== "string" || !reason) throw new VaultRefusal("verification");
+      return shown(path) + " · " + reason;
+    },
+    () => 1,
+  );
+/** What is damaged and goes with the rest as it is. */
+const asItIs = (report: Report) =>
+  listed(
+    report["unchecked"],
+    (total) =>
+      total === 1
+        ? "Carried as it is, because VibeField couldn’t check it: 1 item"
+        : "Carried as they are, because VibeField couldn’t check them: " + total + " items",
+    ({ what, name, count }) => {
+      const thing = things.get(String(what));
+      if (!thing || (name !== undefined && typeof name !== "string"))
+        throw new VaultRefusal("verification");
+      const many = number(count);
+      const said = many === 1 ? thing[0] : many + " " + thing[1];
+      return name ? shown(name) + " · " + said : String(said);
+    },
+    ({ count }) => number(count),
+  );
 const captions = {
   place: "Create vault",
   move: "Move vault",
@@ -101,6 +184,7 @@ function preview(action: VaultAction, report: Report, destination: string, key: 
   if (report["profileHeadroomBytes"] !== undefined)
     detail.push("Keep free on profile drive: " + amount(number(report["profileHeadroomBytes"])));
   if (action === "place" || action === "move") {
+    if (action === "move") detail.push(...asItIs(report));
     if (action === "place")
       detail.push(
         number(report["historyStores"]) +
@@ -122,6 +206,7 @@ function preview(action: VaultAction, report: Report, destination: string, key: 
       "In this backup\nYour boards and their pictures, sparks, flow runs, plugin data, History, app records, and published apps and pages. Your settings, terminal settings, agent profiles, MCP servers, skills, spark folders and flow scripts. A key you keep in a file of a skill or a spark folder goes with it.",
       "Not in it\nSign-ins, saved keys, plugins you installed and permissions you gave. Your theme and the Godview look. Folders that can be rebuilt, such as node_modules.",
       ...leftOut(report),
+      ...asItIs(report),
       "New recovery key\n" + key,
       "Keep the key safe and separate. Without it you cannot restore this encrypted backup.",
     );
@@ -131,6 +216,7 @@ function preview(action: VaultAction, report: Report, destination: string, key: 
     detail.push(
       "Backup from " + new Date(created).toLocaleString() + " · " + amount(number(report["bytes"])),
       ...leftOut(report),
+      ...asItIs(report),
       "Only restore a backup you own. This creates an offline copy for review. Your active data stays in place. No accounts are signed in or links shared.",
     );
   }
@@ -146,12 +232,29 @@ const reasons: Record<Reason, string> = {
   destination:
     "Choose a fresh location on a supported local drive. Keep backups and keys outside the vault.",
   verification:
-    "The storage or backup could not be verified. Check the selected drive and recovery key.",
+    "VibeField couldn’t check your storage, so it stopped. Check that the drive is connected, then try again.",
   operation:
     "The operation did not return a verified result. Keep both locations intact and check the vault before retrying.",
   restart:
     "The service did not reconnect. Reconnect the original drive and retry the service before making other changes.",
 };
+/** An outcome that means something else where nothing of the vault is at stake. */
+const instead: Partial<Record<VaultAction, Partial<Record<Reason, string>>>> = {
+  backup: {
+    operation:
+      "VibeField couldn’t finish the backup. Your vault hasn’t changed. Check the destination drive, then try again.",
+  },
+  restore: {
+    verification:
+      "VibeField couldn’t check this backup. Choose the recovery key that was made with it. If that is the one you chose, the file is damaged.",
+  },
+};
+/** A move or a restore that stopped half way also says what to do with its two places. */
+function explain(action: VaultAction, reason: Reason, cause?: string) {
+  const outcome = instead[action]?.[reason] ?? reasons[reason];
+  if (!cause || reason === "restart") return outcome;
+  return reason === "operation" && action !== "backup" ? cause + "\n\n" + outcome : cause;
+}
 const complete = {
   place: "The new vault is ready. Your original files are still in your profile.",
   move: "VibeField switched to the verified vault. Keep the original copy until you have checked the new one.",
@@ -180,7 +283,8 @@ export class VaultMaintenance {
     let result: VaultResult = { state: "cancelled" };
     let destination = "";
     let explainedSpace = false;
-    let left: string[] = [];
+    let notes: string[] = [];
+    let cause: string | undefined;
     const work = async (): Promise<VaultResult> => {
       const caps = await run(["capabilities"]);
       if (caps["version"] !== 1 || caps["maintenance"] !== true) return { state: "unavailable" };
@@ -294,7 +398,7 @@ export class VaultMaintenance {
       )
         throw new VaultRefusal("operation");
       // The person can have written in a spark's folder while the question was open.
-      if (action === "backup") left = leftOut(answer);
+      if (action === "backup") notes = [...leftOut(answer), ...asItIs(answer)];
       return { state: "finished", action, restarted: true };
     };
     phase("choosing");
@@ -302,6 +406,7 @@ export class VaultMaintenance {
       try {
         result = await work();
       } catch (error) {
+        if (error instanceof VaultRefusal) cause = error.says;
         result = {
           state: "failed",
           reason:
@@ -330,13 +435,15 @@ export class VaultMaintenance {
               [
                 complete[action],
                 destination,
-                ...left,
+                ...notes,
                 ...(result.restarted ? [] : [reasons.restart]),
               ].join("\n\n"),
             )
             .catch(() => {});
         if (result.state === "failed" && (!explainedSpace || result.reason !== "space"))
-          await dialogs.notice("Storage needs attention", reasons[result.reason]).catch(() => {});
+          await dialogs
+            .notice("Storage needs attention", explain(action, result.reason, cause))
+            .catch(() => {});
       }
       return result;
     } finally {

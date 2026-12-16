@@ -1,5 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
-import { lstat, rename, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import {
   canonicalJson,
@@ -8,9 +7,8 @@ import {
   SESSION_MARKS_LINE_VERSION,
   SessionMarksKnownLine,
 } from "@vibefield/contracts";
-import { RecordSigner } from "../signed-record";
-import { windowsRecordExposed } from "../windows-record-acl";
 import { exists, readSafe } from "./migration-io";
+import { newProfileSigner, profileSigner, rewrite } from "./profile-key";
 
 const invalid = () =>
   new Error("History marks are incomplete, unsigned or written by an unsupported version");
@@ -46,13 +44,8 @@ export async function marksDigest(
 ) {
   const rows = await lines(profile);
   if (!rows) return null;
-  const keyPath = join(profile, ...LAYOUT.INDEX_MARKS_KEY_FILE);
-  const meta = await lstat(keyPath);
-  if (process.platform === "win32" ? windowsRecordExposed(keyPath) : (meta.mode & 0o077) !== 0)
-    throw invalid();
-  const key = (await readSafe(keyPath, 256)).toString("utf8").trim();
-  if (!/^[a-f0-9]{64}$/i.test(key)) throw invalid();
-  const signer = new RecordSigner({ key: Buffer.from(key, "hex"), keyPath });
+  const signer = await profileSigner(profile, LAYOUT.INDEX_MARKS_KEY_FILE);
+  if (!signer) throw invalid();
   const hash = createHash("sha256");
   let prev = "";
   for (const { mac, line } of rows) {
@@ -70,9 +63,7 @@ export async function marksDigest(
 export async function rekeyRestoredMarks(profile: string) {
   const rows = await lines(profile);
   if (!rows) return;
-  const keyPath = join(profile, ...LAYOUT.INDEX_MARKS_KEY_FILE);
-  const key = randomBytes(32);
-  const signer = new RecordSigner({ key, keyPath });
+  const signer = await newProfileSigner(profile, LAYOUT.INDEX_MARKS_KEY_FILE);
   let prev = "";
   const output = rows
     .map(({ line }) => {
@@ -81,9 +72,5 @@ export async function rekeyRestoredMarks(profile: string) {
       return JSON.stringify({ ...line, mac }) + "\n";
     })
     .join("");
-  const path = join(profile, ...LAYOUT.INDEX_MARKS_FILE);
-  const options = { flag: "wx", mode: 0o600, flush: true };
-  await writeFile(keyPath, key.toString("hex"), options);
-  await writeFile(path + ".rekey", output, options);
-  await rename(path + ".rekey", path);
+  await rewrite(join(profile, ...LAYOUT.INDEX_MARKS_FILE), output);
 }

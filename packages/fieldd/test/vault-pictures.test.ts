@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import {
+  existsSync,
   linkSync,
   mkdirSync,
   mkdtempSync,
@@ -18,14 +19,15 @@ import { DOC_PICTURES } from "@vibefield/contracts";
 import { afterEach, expect, it } from "vitest";
 import { BoardPictures } from "../src/board-pictures";
 import { initializeStorage, storageFor } from "../src/vault/adapters";
-import { backup, readSnapshot } from "../src/vault/backup";
+import { backup } from "../src/vault/backup";
 import { moveVerified, verifyOwners } from "../src/vault/owners";
 import { createRecoveryKey } from "../src/vault/seal";
 import { Vault } from "../src/vault/storage";
 import { verifyPictures } from "../src/vault/verify-pictures";
+import { said, trial } from "./vault-trial";
 
-// The pictures boards hold, when the vault is asked about (2026-12-16): each is the content its name says, or the vault
-// is not moved, backed up or restored.
+// The pictures boards hold, when the vault is asked about (2026-12-16): one that is not the content its name says is
+// carried as it is and counted, and what no board's picture is called is left out and named.
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const picture = (size: number): Buffer => Buffer.concat([PNG, randomBytes(size)]);
@@ -65,132 +67,137 @@ async function fixture() {
 it("takes every picture kept, in any order, and tells two sets apart", async () => {
   const one = await fixture();
   const two = await fixture();
-  const empty = await verifyPictures(one.pictures);
+  const empty = await said(verifyPictures(one.pictures));
   expect(empty.pictures).toBe(0);
   const bytes = [picture(10), picture(300_000), picture(5)];
   for (const each of bytes) await one.keep(each);
   for (const each of [...bytes].reverse()) await two.keep(each);
-  const report = await verifyPictures(one.pictures);
+  const report = await said(verifyPictures(one.pictures));
   expect(report.pictures).toBe(3);
-  expect(await verifyPictures(two.pictures)).toEqual(report);
+  expect(await said(verifyPictures(two.pictures))).toEqual(report);
   rmSync(await two.keep(bytes[0]!));
   const fewer = await verifyPictures(two.pictures);
   expect(fewer.pictures).toBe(2);
   expect(new Set([empty.digest, report.digest, fewer.digest]).size).toBe(3);
 });
 
-it("refuses anything that is not a picture under its own name, and says no name", async () => {
-  const { pictures, keep, home } = await fixture();
+it("carries a picture that is not what its name says as it is, and leaves out what no picture is called", async () => {
+  const at = await fixture();
+  const { pictures, keep, home } = at;
+  const key = join(home, "user.key");
+  await createRecoveryKey(key);
   const bytes = picture(1000);
   const path = await keep(bytes);
+  await keep(picture(50));
   const name = nameOf(bytes);
-  const folder = join(pictures, name.slice(0, 2));
+  const shelf = name.slice(0, 2);
   const flipped = Buffer.from(bytes);
   flipped[500] = flipped[500]! ^ 1;
   const words = Buffer.from("plain words, and no picture at all");
   const elsewhere = join(pictures, name.startsWith("00") ? "01" : "00");
-  const cases: Array<[string, () => void, () => void]> = [
-    ["one flipped byte", () => writeFileSync(path, flipped), () => writeFileSync(path, bytes)],
-    ["a picture cut short", () => truncateSync(path, 900), () => writeFileSync(path, bytes)],
-    [
-      "a file beside the folders",
-      () => writeFileSync(join(pictures, "a"), ""),
-      () => rmSync(join(pictures, "a")),
-    ],
-    [
-      "a folder of another name",
-      () => mkdirSync(join(pictures, "zz")),
-      () => rmSync(join(pictures, "zz"), { recursive: true }),
-    ],
-    ["a half arrived file", () => writeFileSync(`${path}.tmp`, bytes), () => rmSync(`${path}.tmp`)],
-    [
-      "a second name for it",
-      () => linkSync(path, join(home, "other")),
-      () => rmSync(join(home, "other")),
-    ],
-    [
-      "a link in its place",
-      () => {
-        renameSync(path, join(home, "moved"));
-        symlinkSync(join(home, "moved"), path);
-      },
-      () => {
-        rmSync(path);
-        renameSync(join(home, "moved"), path);
-      },
-    ],
-    [
-      "a picture in another's folder",
-      () => {
-        mkdirSync(elsewhere);
-        writeFileSync(join(elsewhere, name), bytes);
-      },
-      () => rmSync(elsewhere, { recursive: true }),
-    ],
-    [
-      "a folder under a picture's name",
-      () => mkdirSync(join(folder, `${name.slice(0, 2)}${"0".repeat(62)}`)),
-      () => rmSync(join(folder, `${name.slice(0, 2)}${"0".repeat(62)}`), { recursive: true }),
-    ],
+  const whole = await trial({ ...at, key }, (copy) => {
+    const { boards } = storageFor(copy.vault);
+    expect(readFileSync(path.replace(pictures, boards.pictures)).equals(bytes)).toBe(true);
+    expect(readdirSync(boards.arriving)).toEqual([]);
+  });
+  expect(whole).toMatchObject({ unchecked: [], left: [] });
+  const back = () => writeFileSync(path, bytes);
+  const damage: Array<[string, () => void, () => void]> = [
+    ["one flipped byte", () => writeFileSync(path, flipped), back],
+    ["a picture cut short", () => truncateSync(path, 900), back],
+    ["nothing at all", () => truncateSync(path, 0), back],
     [
       "words under their own hash",
       () => {
-        const at = join(pictures, nameOf(words).slice(0, 2));
-        mkdirSync(at, { recursive: true });
-        writeFileSync(join(at, nameOf(words)), words);
+        mkdirSync(join(pictures, nameOf(words).slice(0, 2)), { recursive: true });
+        writeFileSync(join(pictures, nameOf(words).slice(0, 2), nameOf(words)), words);
       },
       () => rmSync(join(pictures, nameOf(words).slice(0, 2), nameOf(words))),
     ],
+    ["more than a board takes", () => truncateSync(path, DOC_PICTURES.MAX_BYTES + 1), back],
+  ];
+  for (const [what, spoil, mend] of damage) {
+    spoil();
+    const spoilt = readFileSync(path);
+    const found = await trial({ ...at, key }, (copy) => {
+      const there = path.replace(pictures, storageFor(copy.vault).boards.pictures);
+      expect(readFileSync(there).equals(spoilt), what).toBe(true);
+    });
+    expect(found.unchecked, what).toEqual([{ what: "picture", count: 1 }]);
+    expect(found.left, what).toEqual([]);
+    expect(found.digest, what).not.toBe(whole.digest);
+    mend();
+  }
+  const strays: Array<[string, () => void]> = [
+    ["a", () => writeFileSync(join(pictures, "a"), "")],
+    ["zz", () => mkdirSync(join(pictures, "zz"))],
+    [`${shelf}/${name}.tmp`, () => writeFileSync(`${path}.tmp`, bytes)],
+    [`${shelf}/${name} copy`, () => writeFileSync(`${path} copy`, bytes)],
     [
-      "a picture past what a board takes",
-      () => truncateSync(path, DOC_PICTURES.MAX_BYTES + 1),
-      () => writeFileSync(path, bytes),
+      `${shelf}/${shelf}${"0".repeat(62)}`,
+      () => mkdirSync(join(pictures, shelf, `${shelf}${"0".repeat(62)}`)),
+    ],
+    [
+      `${elsewhere.slice(-2)}/${name}`,
+      () => {
+        mkdirSync(elsewhere, { recursive: true });
+        writeFileSync(join(elsewhere, name), bytes);
+      },
     ],
   ];
-  for (const [what, spoil, mend] of cases) {
-    spoil();
-    const error = await verifyPictures(pictures).then(
-      () => undefined,
-      (caught: Error) => caught,
-    );
-    expect(error, what).toBeInstanceOf(Error);
-    expect(error!.message, what).not.toContain(name);
-    expect(error!.message, what).not.toContain(home);
-    mend();
-    expect((await verifyPictures(pictures)).pictures, what).toBe(1);
-  }
-});
+  for (const [, put] of strays) put();
+  const found = await trial({ ...at, key });
+  expect(found).toMatchObject({ digest: whole.digest, unchecked: [] });
+  expect(found.left.map(({ path, why }) => `${path} ${why}`).sort()).toEqual(
+    strays.map(([stray]) => `boards/pictures/${stray} stray`).sort(),
+  );
+}, 120_000);
 
-it("carries a board's picture in a backup and into a private restore, and refuses one flipped byte", async () => {
-  const { home, profile, vault, root, pictures, keep } = await fixture();
+it("leaves out a link in a picture's place, which a move still refuses", async () => {
+  const at = await fixture();
+  const { home, pictures, keep, vault, profile } = at;
   const key = join(home, "user.key");
   await createRecoveryKey(key);
-  const bytes = picture(700_000);
+  const bytes = picture(1000);
   const path = await keep(bytes);
-  const good = join(home, "good.vfbackup");
-  await backup(profile, vault, good, key, {});
-  expect(readFileSync(good).includes(bytes.subarray(1000, 1100))).toBe(false);
-  const dest = join(home, "restored");
-  await readSnapshot(good, key, dest);
-  const restored = Vault.attach(join(dest, "profile"))!;
-  held.push(restored);
-  const { boards } = storageFor(restored);
-  expect(readFileSync(path.replace(pictures, boards.pictures)).equals(bytes)).toBe(true);
-  expect(readdirSync(boards.arriving)).toEqual([]);
-  expect(await verifyPictures(boards.pictures)).toEqual(await verifyPictures(pictures));
+  renameSync(path, join(home, "moved"));
+  symlinkSync(join(home, "moved"), path);
+  const { left, unchecked } = await backup(profile, vault, join(home, "link.vfbackup"), key, {});
+  expect(left.items).toEqual([{ path: path.replace(pictures, "boards/pictures"), why: "stray" }]);
+  expect(unchecked.total).toBe(0);
+  await expect(moveVerified(vault, profile, join(home, "elsewhere"), {})).rejects.toMatchObject({
+    reason: "foreign",
+  });
+});
 
-  const flipped = Buffer.from(bytes);
-  flipped[350_000] = flipped[350_000]! ^ 1;
-  writeFileSync(path, flipped);
-  await expect(backup(profile, vault, join(home, "bad.vfbackup"), key, {})).rejects.toThrow(
-    "damaged board pictures",
-  );
-  await expect(moveVerified(vault, profile, join(home, "moved"), {})).rejects.toThrow(
-    "damaged board pictures",
-  );
-  await expect(verifyOwners(profile, root, vault.catalog(), {})).rejects.toThrow();
-  expect(readdirSync(home)).not.toContain("bad.vfbackup");
-}, 120_000);
+it("refuses a file that is also one outside the vault, whatever its content", async () => {
+  const at = await fixture();
+  const { home, keep, vault, profile, pictures } = at;
+  const key = join(home, "user.key");
+  await createRecoveryKey(key);
+  const path = await keep(picture(1000));
+  const shelf = join(path, "..");
+  const out = join(home, "hard.vfbackup");
+  const secret = join(profile, "secret.key");
+  writeFileSync(secret, "PLANTED", { mode: 0o600 });
+  const taken = join(shelf, `${shelf.slice(-2)}${"0".repeat(62)}`);
+  linkSync(secret, taken);
+  await expect(backup(profile, vault, out, key, {})).rejects.toMatchObject({ reason: "linked" });
+  await expect(moveVerified(vault, profile, join(home, "elsewhere"), {})).rejects.toMatchObject({
+    reason: "linked",
+  });
+  rmSync(taken);
+  // a second name among the strays leads nowhere else, and neither does one that is a stray itself
+  mkdirSync(join(pictures, "mine"));
+  linkSync(path, join(pictures, "mine", "a copy"));
+  linkSync(secret, join(pictures, "a key"));
+  const { left } = await backup(profile, vault, out, key, {});
+  expect(left.items.map((item) => item.path)).toEqual([
+    "boards/pictures/a key",
+    "boards/pictures/mine",
+  ]);
+  expect(existsSync(out)).toBe(true);
+});
 
 it("is the same set to the vault after a move", async () => {
   const { home, profile, vault, root, keep } = await fixture();

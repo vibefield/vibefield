@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -8,7 +8,12 @@ import {
 } from "../src/main/fieldd-handle-coordinator";
 import type { DesktopResources } from "../src/main/resources";
 import { vaultRunner, vaultScope } from "../src/main/vault-desktop";
-import { VaultMaintenance, VaultRefusal, type VaultRunner } from "../src/main/vault-maintenance";
+import {
+  VaultMaintenance,
+  VaultRefusal,
+  type VaultRunner,
+  vaultRefusal,
+} from "../src/main/vault-maintenance";
 import {
   describeVaultPairing,
   pairingFile,
@@ -37,8 +42,15 @@ function rig() {
   };
   return { app: new VaultMaintenance(run), scope, run, dialogs };
 }
-const preview = { confirmation: token, requiredBytes: 4096, freeBytes: 16384, enoughSpace: true };
 const whole = { total: 0, items: [] };
+const preview = {
+  confirmation: token,
+  requiredBytes: 4096,
+  freeBytes: 16384,
+  enoughSpace: true,
+  left: whole,
+  unchecked: whole,
+};
 
 describe("vault maintenance", () => {
   it("hides the preview without an explicit, complete, colocated development tool set", async () => {
@@ -60,6 +72,7 @@ describe("vault maintenance", () => {
         FIELDD_BIN: file(
           "bin.cjs",
           'if(process.argv[3]==="nospace"){console.error("Vault operation failed [space]");process.exit(1);}' +
+            'if(process.argv[3]==="odd"){console.error("Vault operation failed [constructor]");process.exit(1);}' +
             'if(process.argv[3]==="other"){console.error("private details");process.exit(1);}' +
             "process.stdout.write(JSON.stringify({args:process.argv.slice(2), token:process.env.VF_VAULT_CONFIRMATION, secret:process.env.SECRET, profile:process.env.VF_VAULT_ACTIVE_PROFILE}))",
         ),
@@ -99,6 +112,10 @@ describe("vault maintenance", () => {
         profile: dir,
       });
       await expect(worker(["nospace"])).rejects.toMatchObject({ reason: "space" });
+      await expect(worker(["odd"])).rejects.toMatchObject({
+        reason: "verification",
+        says: undefined,
+      });
       await expect(worker(["other"], token)).rejects.toMatchObject({ reason: "operation" });
       await expect(worker(["other"])).rejects.toMatchObject({ reason: "verification" });
       file("bin.cjs", 'process.stdout.write("{}")');
@@ -132,9 +149,7 @@ describe("vault maintenance", () => {
   });
   it("creates the archive and separate key only after the second native confirmation", async () => {
     const { app, run, scope, dialogs } = rig();
-    run
-      .mockResolvedValueOnce({ ...preview, left: whole })
-      .mockResolvedValueOnce({ snapshot: "ok", left: whole });
+    run.mockResolvedValueOnce(preview).mockResolvedValueOnce({ ...preview, snapshot: "ok" });
     scope.resume.mockRejectedValueOnce(new Error("unavailable"));
     const result = await app.request({ action: "backup" }, scope);
     const plan = run.mock.calls[1]![0];
@@ -152,14 +167,13 @@ describe("vault maintenance", () => {
     expect(detail).toContain(
       "Not in it\nSign-ins, saved keys, plugins you installed and permissions you gave. Your theme and the Godview look. Folders that can be rebuilt, such as node_modules.",
     );
-    expect(detail).not.toContain("Left out");
+    expect(detail).not.toMatch(/Left out|Carried/);
     expect(dialogs.notice.mock.calls[0]?.[1]).not.toContain("Left out");
     expect(run.mock.calls[2]).toEqual([["backup", ...plan.slice(1)], token]);
     expect(result).toEqual({ state: "finished", action: "backup", restarted: false });
   });
   it("names what a backup left out in the native windows, and never to the window that asked", async () => {
     const { app, run, scope, dialogs } = rig();
-    const one = { total: 1, items: [{ path: "agents/extensions/work.json: site", why: "server" }] };
     run
       .mockResolvedValueOnce({
         ...preview,
@@ -174,8 +188,23 @@ describe("vault maintenance", () => {
             { path: "sparks/robin/sixth", why: "link" },
           ],
         },
+        unchecked: {
+          total: 10,
+          items: [
+            { what: "board-list", count: 1 },
+            { what: "board", name: "Studio\ndesk", count: 1 },
+            { what: "picture", count: 3 },
+            { what: "conversation", name: "Vela", count: 2 },
+            { what: "plugin-data", name: "example.clock", count: 1 },
+            { what: "flow-run", count: 2 },
+          ],
+        },
       })
-      .mockResolvedValueOnce({ snapshot: "ok", left: one });
+      .mockResolvedValueOnce({
+        snapshot: "ok",
+        left: { total: 1, items: [{ path: "boards/pictures/notes.txt", why: "stray" }] },
+        unchecked: { total: 1, items: [{ what: "spark", count: 1 }] },
+      });
     const result = await app.request({ action: "backup" }, scope);
     const detail: string = dialogs.confirm.mock.calls[1]?.[1];
     const part = detail.split("\n\n").find((text) => text.startsWith("Left out"))!;
@@ -188,39 +217,63 @@ describe("vault maintenance", () => {
       "sparks/robin/\uFFFDgpj.exe · not a file",
       "and 59 more",
     ]);
+    const carried = detail.split("\n\n").find((text) => text.startsWith("Carried"))!;
+    expect(carried.split("\n")).toEqual([
+      "Carried as they are, because VibeField couldn’t check them: 10 items",
+      "a list of your boards",
+      "Studio\uFFFDdesk · a board",
+      "3 pictures",
+      "Vela · 2 conversations",
+      "example.clock · what it saved",
+      "and 2 more",
+    ]);
     // what the archive holds, when the folders changed while the question was open
     expect(dialogs.notice.mock.calls[0]?.[1]).toContain(
-      "Left out of this backup: 1 item\nagents/extensions/work.json: site · may hold a key",
+      "Left out of this backup: 1 item\nboards/pictures/notes.txt · not VibeField’s\n\nCarried as it is, because VibeField couldn’t check it: 1 item\na spark",
     );
     expect(result).toEqual({ state: "finished", action: "backup", restarted: true });
   });
   it.each([
-    undefined,
-    { total: 1 },
-    { total: 1, items: [{ path: 7, why: "link" }] },
-    { total: 1, items: [{ path: "x", why: "constructor" }] },
-  ])("asks nothing when the worker does not say what it left out %#", async (left) => {
-    const { app, run, scope, dialogs } = rig();
-    run.mockResolvedValueOnce({ ...preview, ...(left ? { left } : {}) });
-    expect(await app.request({ action: "backup" }, scope)).toEqual({
-      state: "failed",
-      reason: "verification",
-    });
-    expect(dialogs.confirm).toHaveBeenCalledOnce();
-    expect(run).toHaveBeenCalledTimes(2);
-  });
+    { left: undefined },
+    { left: { total: 1 } },
+    { left: { total: 1, items: [null] } },
+    { left: { total: 1, items: [{ path: 7, why: "link" }] } },
+    { left: { total: 1, items: [{ path: "x", why: "constructor" }] } },
+    { unchecked: undefined },
+    { unchecked: { total: 1, items: [{ what: "constructor", count: 1 }] } },
+    { unchecked: { total: 1, items: [{ what: "board", name: 7, count: 1 }] } },
+    { unchecked: { total: 1, items: [{ what: "board", name: "x" }] } },
+  ])(
+    "asks nothing when the worker does not say what it left out or could not check %#",
+    async (said) => {
+      const { app, run, scope, dialogs } = rig();
+      run.mockResolvedValueOnce({ ...preview, ...said });
+      expect(await app.request({ action: "backup" }, scope)).toEqual({
+        state: "failed",
+        reason: "verification",
+      });
+      expect(dialogs.confirm).toHaveBeenCalledOnce();
+      expect(run).toHaveBeenCalledTimes(2);
+    },
+  );
   it("restores privately without pausing or binding a profile, refusing a non-private answer", async () => {
     const { app, run, scope, dialogs } = rig();
     const left = { total: 1, items: [{ path: "sparks/robin/data", why: "link" }] };
     run
-      .mockResolvedValueOnce({ ...preview, createdAt: Date.now(), bytes: 512, left })
+      .mockResolvedValueOnce({
+        ...preview,
+        createdAt: Date.now(),
+        bytes: 512,
+        left,
+        unchecked: { total: 1, items: [{ what: "board", name: "Studio desk", count: 1 }] },
+      })
       .mockResolvedValueOnce({ restored: true });
     expect(await app.request({ action: "restore" }, scope)).toEqual({
       state: "failed",
       reason: "operation",
     });
     expect(dialogs.confirm.mock.calls[0]?.[1]).toContain(
-      "Left out of this backup: 1 item\nsparks/robin/data · a link",
+      "Left out of this backup: 1 item\nsparks/robin/data · a link\n\nCarried as it is, because VibeField couldn’t check it: 1 item\nStudio desk · a board",
     );
     expect(scope.pause).not.toHaveBeenCalled();
     expect(scope.resume).not.toHaveBeenCalled();
@@ -256,6 +309,94 @@ describe("vault maintenance", () => {
     expect(scope.resume).toHaveBeenCalledOnce();
     expect(run).toHaveBeenCalledTimes(2);
     expect(dialogs.confirm).toHaveBeenCalledOnce();
+  });
+  it("says before a move what it could not check", async () => {
+    const { app, run, scope, dialogs } = rig();
+    const unchecked = { total: 2, items: [{ what: "flow-run", count: 2 }] };
+    run.mockResolvedValueOnce({ ...preview, unchecked }).mockResolvedValueOnce({ moved: true });
+    expect(await app.request({ action: "move" }, scope)).toMatchObject({ state: "finished" });
+    expect(dialogs.confirm.mock.calls[1]?.[1]).toContain(
+      "Carried as they are, because VibeField couldn’t check them: 2 items\n2 flow runs",
+    );
+  });
+  it.each([
+    ["clearing", "Spark history is still being cleared."],
+    ["folders", "A folder of the vault’s own is missing."],
+    ["linked", "A file in the vault is also a file somewhere else"],
+    ["foreign", "The vault holds something that can’t be moved"],
+    ["unreadable", "The drive didn’t give VibeField one of the vault’s files."],
+    ["history", "VibeField couldn’t check your History, so it stopped."],
+    ["records", "VibeField couldn’t check what your apps saved, so it stopped."],
+    ["publications", "VibeField couldn’t check your published apps and pages, so it stopped."],
+    ["verification", "VibeField couldn’t check your storage, so it stopped."],
+  ])(
+    "says why in this window, and to the one that asked no more than before (%s)",
+    async (word, says) => {
+      const { app, run, scope, dialogs } = rig();
+      run.mockRejectedValueOnce(
+        vaultRefusal("Vault operation failed [" + word + "]\n", "verification"),
+      );
+      expect(await app.request({ action: "backup" }, scope)).toEqual({
+        state: "failed",
+        reason: "verification",
+      });
+      const said: string = dialogs.notice.mock.calls[0]?.[1];
+      expect(said.startsWith(says)).toBe(true);
+      expect(said).not.toContain("recovery key");
+    },
+  );
+  it("has words of its own for everything the worker can say", async () => {
+    const source = (name: string) =>
+      readFileSync(join(import.meta.dirname, "../../fieldd/src/vault", name), "utf8");
+    const words = (name: string, from: string, to: string) => {
+      const [, after = ""] = source(name).split(from);
+      const found = after.split(to)[0]!.matchAll(/^ +(?:\| )?"([a-z-]+)"/gm);
+      return [...found].map(([, word]) => word!);
+    };
+    const causes = words("refusal.ts", "export type Cause =", ";");
+    expect(causes).toHaveLength(8);
+    for (const word of causes)
+      expect(vaultRefusal("Vault operation failed [" + word + "]", "operation").says).toBeDefined();
+    const whys = words("carried.ts", "const LEFT_WHY = [", "]");
+    const things = words("holdings.ts", "const THINGS = [", "]");
+    expect([whys.length, things.length]).toEqual([9, 9]);
+    for (const [i, why] of whys.entries()) {
+      const { app, run, scope } = rig();
+      const left = { total: 1, items: [{ path: "x", why }] };
+      const unchecked = { total: 1, items: [{ what: things[i], count: 1 }] };
+      run.mockResolvedValueOnce({ ...preview, left, unchecked, enoughSpace: false });
+      expect(await app.request({ action: "backup" }, scope)).toMatchObject({ reason: "space" });
+    }
+  });
+  it("says first that the services are not back, whatever stopped the work", async () => {
+    const { app, run, scope, dialogs } = rig();
+    run.mockRejectedValueOnce(vaultRefusal("Vault operation failed [history]", "verification"));
+    scope.resume.mockResolvedValueOnce(false);
+    expect(await app.request({ action: "backup" }, scope)).toEqual({
+      state: "failed",
+      reason: "restart",
+    });
+    expect(dialogs.notice.mock.calls[0]?.[1]).toContain("The service did not reconnect.");
+  });
+  it("says what to do with both places when a move stops half way, and of a backup that it changed nothing", async () => {
+    const half = rig();
+    half.run
+      .mockResolvedValueOnce(preview)
+      .mockRejectedValueOnce(vaultRefusal("Vault operation failed [history]", "operation"));
+    await half.app.request({ action: "move" }, half.scope);
+    expect(half.dialogs.notice.mock.calls[0]?.[1]).toMatch(
+      /^VibeField couldn’t check your History, so it stopped\.\n\n.*Keep both locations intact/,
+    );
+    const lost = rig();
+    lost.run.mockResolvedValueOnce(preview).mockRejectedValueOnce(vaultRefusal("", "operation"));
+    await lost.app.request({ action: "backup" }, lost.scope);
+    expect(lost.dialogs.notice.mock.calls[0]?.[1]).toContain("Your vault hasn’t changed.");
+  });
+  it("speaks of the backup and its key when a backup can't be read", async () => {
+    const { app, run, scope, dialogs } = rig();
+    run.mockRejectedValueOnce(vaultRefusal("", "verification"));
+    await app.request({ action: "restore" }, scope);
+    expect(dialogs.notice.mock.calls[0]?.[1]).toMatch(/^VibeField couldn’t check this backup\./);
   });
   it("never schedules a second job, accepts cancellation and checks the window after consent", async () => {
     const { app, run, scope, dialogs } = rig();

@@ -64,12 +64,12 @@ export async function walk(root: string, list?: Entry[]) {
       await directory(path);
       proof.update(JSON.stringify(["dir", name]));
       const children = (await readdir(path)).sort();
+      // The manager assigns a new instance to the staged marker, so it comes last. Everything before it, what a person
+      // left beside it included, must still match before any owner rebinding.
+      if (!depth) children.sort((a, b) => Number(a === "vault.json") - Number(b === "vault.json"));
       for (const child of children) {
         if (!depth && isWriterFile(child)) continue;
-        // The manager assigns a new instance to the staged marker. The sorted
-        // prefix through datasets must still match before any owner rebinding.
         if (!depth && child === "vault.json") payloadDigest = proof.copy().digest("hex");
-        if (!depth && child !== "datasets" && child !== "vault.json") throw changed();
         await visit(
           join(path, child),
           name ? `${name}/${child}` : child,

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { lstat, readdir } from "node:fs/promises";
+import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { LAYOUT } from "@vibefield/contracts";
@@ -8,14 +8,15 @@ import { windowsRecordExposed } from "../windows-record-acl";
 import { authorityName, bindingName, requiredName } from "./authority";
 import { readSnapshot } from "./backup";
 import { RESTORED_INTO } from "./carried";
+import { chunks } from "./holdings";
 import { RESTORED_KEYS } from "./homes";
 import { assertNoDaemons, assertStartAllowed } from "./maintenance";
-import { directory, fingerprint, optionalJson } from "./migration-io";
+import { directory, entries, fingerprint, optionalJson } from "./migration-io";
 import { type Companions, registryPath, verifyOwners } from "./owners";
 import { assertRootPermissions } from "./privacy";
 import { parseVaultRegistry } from "./publication-limits";
 import { RecoveryEvidence } from "./recovery-evidence";
-import { chunks, type Snapshot } from "./snapshot";
+import type { Snapshot } from "./snapshot";
 import { Vault } from "./storage";
 
 type PrivateCopy = { archive: string; key: string; dest: string };
@@ -67,9 +68,8 @@ async function controls(dest: string, profile: string, m: Snapshot, written: Wri
       );
   }
   async function visit(path: string, name: string) {
-    await directory(path);
     if (!folders.delete(name)) throw invalid();
-    for (const base of await readdir(path)) {
+    for (const base of await entries(path)) {
       const file = join(path, base);
       const entry = `${name}/${base.normalize("NFC")}`;
       const info = await lstat(file, { bigint: true });
@@ -110,7 +110,7 @@ async function inspect(vault: Vault, profile: string, tools: Companions) {
   );
   vault.check();
   evidence.content = proof.history?.contentDigest ?? null;
-  return { catalog, digest: proof.digest, evidence };
+  return { catalog, digest: proof.digest, unchecked: proof.unchecked, evidence };
 }
 
 async function openRecovery(input: PrivateCopy, tools: Companions) {
@@ -226,6 +226,7 @@ export async function reviewRecovery(
     await recovered.check();
     return {
       ...recovered.report,
+      unchecked: recovered.unchecked,
       sourceState:
         comparison && "matches" in comparison
           ? comparison.matches

@@ -9,6 +9,7 @@ import {
   VaultRefusal,
   type VaultRunner,
   type VaultScope,
+  vaultRefusal,
 } from "./vault-maintenance";
 
 import { vaultStage } from "./vault-pairing";
@@ -57,31 +58,20 @@ export function vaultRunner(
           ...(args[0] === "capabilities" ? { timeout: 15000 } : {}),
         },
         (error, stdout, stderr) => {
-          // Neither argv nor an error (which can contain the full argv) crosses IPC.
-          if (error) {
-            const codes = [
-              "confirmation",
-              "space",
-              "destination",
-              "verification",
-              "operation",
-            ] as const;
-            const code = codes.find(
-              (value) => stderr.trim() === "Vault operation failed [" + value + "]",
-            );
-            reject(new VaultRefusal(code ?? (confirmation ? "operation" : "verification")));
-            return;
-          }
+          let answer: Record<string, unknown> | undefined;
           try {
             const report: unknown = JSON.parse(stdout);
-            if (typeof report === "object" && report !== null && !Array.isArray(report)) {
-              resolve(report as Record<string, unknown>);
-              return;
-            }
+            if (typeof report === "object" && report !== null && !Array.isArray(report))
+              answer = report as Record<string, unknown>;
           } catch {
             /* malformed output cannot authorize a write */
           }
-          reject(new VaultRefusal(confirmation ? "operation" : "verification"));
+          if (!error && answer) {
+            resolve(answer);
+            return;
+          }
+          // Neither argv nor an error (which can contain the full argv) crosses IPC.
+          reject(vaultRefusal(stderr, confirmation ? "operation" : "verification"));
         },
       );
     });

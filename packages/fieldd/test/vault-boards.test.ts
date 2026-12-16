@@ -28,10 +28,12 @@ import { Vault } from "../src/vault/storage";
 import { verifyBoards } from "../src/vault/verify-boards";
 import { Renderer, replay } from "./loro-renderer";
 import { nativeEndpoint } from "./native-harness";
+import { said, trial } from "./vault-trial";
 
 // Boards in a real vault (2026-12-16): what the document service writes there survives a move and a backup with a
-// private restore, under one digest; a byte of it that changed refuses the backup; and a vault that is unplugged under
-// a running service refuses everything and gains no folder on the startup disk.
+// private restore, under one digest; a board that is damaged is carried as it is and named, and what is not the
+// service's is left out; and a vault that is unplugged under a running service refuses everything and gains no folder
+// on the startup disk.
 
 const homes: string[] = [];
 const held: Vault[] = [];
@@ -171,10 +173,12 @@ it("carries boards, their edits and their library through a move and a backup wi
   await readBack(storageFor(recovered).boards, written);
 }, 120_000);
 
-it("refuses a backup of a board that is not what was saved, and accepts it again once it is", async () => {
+it("carries a board that is not what was saved as it is, names it, and never stops for it", async () => {
   const { home, profile, key, vault, boards } = await fixture();
   const { ids } = await writeBoards(boards);
-  const out = join(home, "backup.vfbackup");
+  const data = join(boards.docs, "..");
+  const whole = await trial({ home, profile, key, vault });
+  expect(whole).toMatchObject({ unchecked: [], left: [] });
   const at = (docId: string) => {
     const dir = join(boards.docs, docId);
     const current = JSON.parse(readFileSync(join(dir, "current.json"), "utf8")) as {
@@ -193,59 +197,101 @@ it("refuses a backup of a board that is not what was saved, and accepts it again
     writeFileSync(path, bytes);
   };
   const cut = (path: string) => () => truncateSync(path, readFileSync(path).length - 7);
+  const gone = (path: string) => () => rmSync(path);
   const library = join(boards.library, `${LIBRARY}.loro`);
-  const damages: Array<[path: string, damage: () => void]> = [
-    ...[at(ids.edited).checkpoint, at(ids.edited).edit, at(ids.compacted).checkpoint].map(
-      (path): [string, () => void] => [path, flip(path)],
-    ),
+  const [edited, compacted, opaque, deleted] = [
+    { what: "board", name: "Studio desk", count: 1 },
+    { what: "board", name: "Long history", count: 1 },
+    { what: "board", name: "A newer engine's", count: 1 },
+    { what: "deleted-board", name: "Deleted", count: 1 },
+  ];
+  const lists = { what: "board-list", count: 1 };
+  const damages: Array<[path: string, damage: (path: string) => () => void, says: object]> = [
+    [at(ids.edited).checkpoint, flip, edited],
+    [at(ids.edited).edit, flip, edited],
+    [at(ids.compacted).checkpoint, flip, compacted],
     // no checksum of Loro's speaks for this one: only the digest its save wrote
-    [at(ids.opaque).checkpoint, flip(at(ids.opaque).checkpoint)],
-    [at(ids.edited).edit, () => rmSync(at(ids.edited).edit)],
-    [at(ids.edited).checkpoint, cut(at(ids.edited).checkpoint)],
-    [at(ids.edited).pointer, cut(at(ids.edited).pointer)],
+    [at(ids.opaque).checkpoint, flip, opaque],
+    [at(ids.deleted).checkpoint, flip, deleted],
+    [at(ids.edited).edit, gone, edited],
+    [at(ids.edited).checkpoint, cut, edited],
+    [at(ids.edited).checkpoint, (path) => () => writeFileSync(path, randomBytes(400_000)), edited],
+    [at(ids.edited).pointer, cut, edited],
     // whole files, and an edit among them whose base is nowhere in the board
     [
       at(ids.edited).pointer,
-      () => {
-        const current = JSON.parse(readFileSync(at(ids.edited).pointer, "utf8"));
+      (path) => () => {
+        const current = JSON.parse(readFileSync(path, "utf8"));
         const updates = current.updates.slice(1);
-        writeFileSync(at(ids.edited).pointer, JSON.stringify({ ...current, updates }));
+        writeFileSync(path, JSON.stringify({ ...current, updates }));
       },
+      edited,
     ],
     // the list says this board was saved, and nothing of it is there
-    [at(ids.edited).pointer, () => rmSync(at(ids.edited).pointer)],
-    [boards.catalog, cut(boards.catalog)],
-    [library, cut(library)],
-    [library, flip(library)],
+    [at(ids.edited).pointer, gone, edited],
+    [boards.catalog, cut, lists],
+    [library, cut, lists],
+    [library, flip, lists],
   ];
-  for (const [path, damage] of damages) {
-    const whole = readFileSync(path);
-    damage();
-    await expect(backup(profile, vault, out, key, {}), path).rejects.toThrow(
-      /could not be verified|could not be read/,
-    );
-    writeFileSync(path, whole);
+  for (const [path, damage, says] of damages) {
+    const bytes = readFileSync(path);
+    damage(path)();
+    const spoilt = existsSync(path) ? readFileSync(path) : null;
+    const found = await trial({ home, profile, key, vault }, (copy) => {
+      const there = path.replace(data, join(storageFor(copy.vault).boards.docs, ".."));
+      expect(existsSync(there) ? readFileSync(there) : null, path).toEqual(spoilt);
+    });
+    expect(found.unchecked, path).toEqual([says]);
+    expect(found.left, path).toEqual([]);
+    expect(found.digest, path).not.toBe(whole.digest);
+    writeFileSync(path, bytes);
   }
-  for (const path of [
-    join(boards.docs, "notes.txt"),
-    join(boards.docs, ids.edited, "snapshot.ice1"),
-    join(boards.docs, ids.edited, "revisions", "notes.txt"),
-    join(boards.library, "notes.loro"),
-  ]) {
-    writeFileSync(path, "x");
-    await expect(backup(profile, vault, out, key, {}), path).rejects.toThrow(/Unrecognized/);
-    rmSync(path);
+  expect((await trial({ home, profile, key, vault })).digest).toBe(whole.digest);
+  // a list that does not read can name no board
+  for (const path of [boards.catalog, at(ids.edited).edit]) flip(path)();
+  expect((await said(verifyBoards(data))).unchecked).toEqual([
+    { what: "board-list" },
+    { what: "board", name: undefined },
+  ]);
+}, 240_000);
+
+it("leaves out what is not the boards' own, and says so", async () => {
+  const { home, profile, key, vault, boards } = await fixture();
+  const { ids } = await writeBoards(boards);
+  const whole = await trial({ home, profile, key, vault });
+  const strays = [
+    "docs/notes.txt",
+    "docs/notes copy/inner.txt",
+    `docs/${ids.edited} copy/current.json`,
+    `docs/${ids.edited}/snapshot.ice1`,
+    `docs/${ids.edited}/revisions/notes.txt`,
+    "library/notes.loro",
+    "catalog copy.json",
+  ];
+  const data = join(boards.docs, "..");
+  for (const path of strays) {
+    mkdirSync(join(data, path, ".."), { recursive: true });
+    writeFileSync(join(data, path), "x");
   }
-  expect(existsSync(out)).toBe(false);
-  await backup(profile, vault, out, key, {});
-  expect(existsSync(out)).toBe(true);
+  const found = await trial({ home, profile, key, vault });
+  expect(found).toMatchObject({ digest: whole.digest, unchecked: [] });
+  expect(found.left.map(({ path, why }) => `${path} ${why}`).sort()).toEqual(
+    strays.map((path) => `boards/${path.replace(/ copy\/.*/, " copy")} stray`).sort(),
+  );
+  // a move copies them with the rest
+  await moveVerified(vault, profile, join(home, "larger-drive"), {});
+  const moved = attach(profile);
+  expect(readFileSync(join(moved.boards.docs, "notes copy", "inner.txt"), "utf8")).toBe("x");
+  expect((await verifyOwners(profile, moved.vault.root, moved.vault.catalog(), {})).digest).toBe(
+    whole.digest,
+  );
 }, 120_000);
 
 it("accepts what a killed process leaves, and none of it is content", async () => {
   const { boards } = await fixture();
   const { ids } = await writeBoards(boards);
   const data = join(boards.docs, "..");
-  const before = await verifyBoards(data);
+  const before = await said(verifyBoards(data));
   const dir = join(boards.docs, ids.edited);
   const revision = `${crypto.randomUUID()}.ice1`;
   const left = [
@@ -258,13 +304,13 @@ it("accepts what a killed process leaves, and none of it is content", async () =
     join(boards.library, `${LIBRARY}.loro.torn-17`),
   ];
   for (const path of left) writeFileSync(path, "x");
-  expect(await verifyBoards(data)).toEqual(before);
+  expect(await said(verifyBoards(data))).toEqual(before);
   // between a library write's two renames the newest copy is the last good one
   renameSync(
     join(boards.library, `${LIBRARY}.loro`),
     join(boards.library, `${LIBRARY}.loro.last-good`),
   );
-  expect(await verifyBoards(data)).toEqual(before);
+  expect(await said(verifyBoards(data))).toEqual(before);
   // a lost list loses no board: the next start lists them again
   rmSync(boards.catalog);
   expect(await verifyBoards(data)).toMatchObject({ boards: 4, unlisted: 4 });

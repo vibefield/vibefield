@@ -38,9 +38,10 @@ import { RESTORED_KEYS } from "../src/vault/homes";
 import { sha256 } from "../src/vault/migration-io";
 import { verifyOwners } from "../src/vault/owners";
 import { reviewRecovery } from "../src/vault/recovery-review";
-import { createRecoveryKey, recoveryKey, seal, unseal } from "../src/vault/seal";
+import { createRecoveryKey, recoveryKey, unseal } from "../src/vault/seal";
 import { type Snapshot, snapshot, validateSnapshot } from "../src/vault/snapshot";
 import type { Vault } from "../src/vault/storage";
+import { forge } from "./vault-trial";
 
 // What a backup carries from the profile (2026-12-16): the settings, terminal settings, agent profiles, MCP servers,
 // skills, spark folders and flow scripts. Two promises are held here: no credential, key or grant is in an archive or
@@ -96,7 +97,6 @@ async function fixture() {
     dest: join(home, "recovered"),
   };
 }
-type Fixture = Awaited<ReturnType<typeof fixture>>;
 
 const text = (value: unknown) => (typeof value === "string" ? value : JSON.stringify(value));
 function put(profile: string, name: string, body: unknown, mode = 0o600) {
@@ -309,6 +309,8 @@ function person(profile: string) {
     "sparks/robin/site/tool/.venv/bin/python",
     "sparks/robin/site/tool/__pycache__/a.pyc",
     "sparks/robin/.DS_Store",
+    "sparks/robin/Thumbs.db",
+    "sparks/robin/desktop.ini",
     ...RESTORED_KEYS.map((parts) => parts.join("/")),
     LAYOUT.INDEX_MARKS_KEY_FILE.join("/"),
   ])
@@ -944,43 +946,6 @@ it("counts what it left out, and names the first of it", async () => {
   expect(manifest.left.items).toHaveLength(50);
   expect(manifest.left.items.every(({ path }) => path.startsWith("sparks/robin/"))).toBe(true);
 });
-
-/** An archive of somebody else's making, sealed with the key. */
-async function forge(
-  { profile, vault, key, out }: Fixture,
-  change: (files: Map<string, Buffer>) => void,
-) {
-  const owners = await verifyOwners(profile, vault.root, vault.catalog(), {});
-  const { manifest, encode } = await snapshot(profile, vault, owners);
-  const files = new Map<string, Buffer>();
-  const all: Uint8Array[] = [];
-  for await (const bytes of encode()) all.push(bytes);
-  let offset = 4 + Buffer.concat(all).readUInt32BE();
-  for (const e of manifest.entries) {
-    if (e.kind !== "file") continue;
-    files.set(e.name, Buffer.concat(all).subarray(offset, offset + e.size));
-    offset += e.size;
-  }
-  change(files);
-  const entries = manifest.entries.map((e) =>
-    e.kind === "file"
-      ? { ...e, size: files.get(e.name)!.length, digest: sha256(files.get(e.name)!) }
-      : e,
-  );
-  const bytes = entries.reduce((sum, e) => sum + (e.kind === "file" ? e.size : 0), 0);
-  const body = Buffer.from(JSON.stringify({ ...manifest, entries, bytes }));
-  const header = Buffer.alloc(4);
-  header.writeUInt32BE(body.length);
-  await seal(
-    out,
-    await recoveryKey(key),
-    (async function* () {
-      yield header;
-      yield body;
-      for (const e of entries) if (e.kind === "file") yield files.get(e.name)!;
-    })(),
-  );
-}
 
 it("writes no grant, account or held key from an archive somebody else built with the key", async () => {
   const input = await fixture();

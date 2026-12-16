@@ -1,5 +1,6 @@
 import {
   appendFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -26,11 +27,13 @@ import { SparkKeptStore } from "../src/tool-plane/spark-kept";
 import { SparkService, SparkStore } from "../src/tool-plane/sparks";
 import { attachStorage, initializeStorage, storageFor } from "../src/vault/adapters";
 import { backup, readSnapshot } from "../src/vault/backup";
+import { DAMAGED_LINES } from "../src/vault/holdings";
 import { moveVerified, verifyOwners } from "../src/vault/owners";
 import { createRecoveryKey } from "../src/vault/seal";
 import { Vault } from "../src/vault/storage";
 import { verifySparks } from "../src/vault/verify-sparks";
 import { exposeFile } from "./native-fs";
+import { bytesIn, said, trial } from "./vault-trial";
 
 // The sparks on a storage vault (2026-12-16): what a drive that goes away, a profile with no key and a fieldd killed
 // half way leave, and what a move and a private restore carry. The vault and the stores are the real ones throughout.
@@ -135,16 +138,6 @@ async function world() {
 }
 type World = Awaited<ReturnType<typeof world>>;
 
-/** Every file under `dir` with its bytes. */
-const bytesOf = (dir: string): Record<string, string> =>
-  Object.fromEntries(
-    readdirSync(dir, { recursive: true, withFileTypes: true })
-      .filter((entry) => entry.isFile())
-      .map((entry) => join(entry.parentPath, entry.name))
-      .sort()
-      .map((path) => [path.slice(dir.length), readFileSync(path, "latin1")]),
-  );
-
 /** What a call threw, as a door would answer it; what it answered otherwise. */
 function answerOf(call: () => unknown): unknown {
   try {
@@ -242,20 +235,20 @@ describe("a vault whose drive went away", () => {
     writeFileSync(`${path}.4242.tmp`, readFileSync(path).subarray(0, 30), { mode: 0o600 });
     writeFileSync(`${w.vela("kept.json")}.4242.tmp`, "{", { mode: 0o600 });
     // the verifier knows them for what they are, before any store swept them
-    const before = await verifySparks(w.profile, join(w.home.records, ".."));
+    const before = await said(verifySparks(w.profile, join(w.home.records, "..")));
     const next = stores(w.profile, w.home);
     expect(next.records.get(VELA)?.name).toBe("Vela");
     expect(next.kept.restore()).toBe(1);
     expect(existsSync(`${path}.4242.tmp`)).toBe(false);
     expect(existsSync(`${w.vela("kept.json")}.4242.tmp`)).toBe(false);
-    expect(await verifySparks(w.profile, join(w.home.records, ".."))).toEqual(before);
+    expect(await said(verifySparks(w.profile, join(w.home.records, "..")))).toEqual(before);
   });
 });
 
 describe("a profile with no key for what its vault holds", () => {
   it("refuses every store, makes no key, and renames and writes nothing; the key back, everything is served", async () => {
     const w = await world();
-    const before = bytesOf(w.root);
+    const before = bytesIn(w.root);
     for (const key of KEYS) renameSync(join(w.profile, ...key), join(w.base, key.at(-1)!));
     const next = stores(w.profile, w.home);
     expect(answerOf(() => next.records.list())).toEqual(NO_SPARKS);
@@ -273,7 +266,7 @@ describe("a profile with no key for what its vault holds", () => {
     ).toBeUndefined();
     expect(() => next.transcripts.secret()).toThrow();
     for (const key of KEYS) expect(existsSync(join(w.profile, ...key))).toBe(false);
-    expect(bytesOf(w.root)).toEqual(before);
+    expect(bytesIn(w.root)).toEqual(before);
 
     for (const key of KEYS) renameSync(join(w.base, key.at(-1)!), join(w.profile, ...key));
     const again = stores(w.profile, w.home);
@@ -297,7 +290,7 @@ describe("a profile with no key for what its vault holds", () => {
 });
 
 describe("the owner check of the sparks", () => {
-  const check = (w: World) => verifySparks(w.profile, join(w.home.records, ".."));
+  const check = (w: World) => said(verifySparks(w.profile, join(w.home.records, "..")));
 
   it("counts what it read, and says the same for the same words whatever signed them", async () => {
     const w = await world();
@@ -308,8 +301,11 @@ describe("the owner check of the sparks", () => {
     expect((await check(w)).digest).not.toBe(first.digest);
   });
 
-  it("refuses a forged record, a forged line, a record or a line under another's name, a missing key and a file it does not know", async () => {
+  it("carries what it can't check as it is, names it, and signs none of it", async () => {
     const w = await world();
+    const key = join(w.base, "recovery.key");
+    await createRecoveryKey(key);
+    const data = join(w.home.records, "..");
     const lines = () => readFileSync(w.vela(`${RUN}.jsonl`), "utf8").split("\n");
     const record = () => JSON.parse(readFileSync(w.records.path(VELA), "utf8"));
     const path = {
@@ -318,116 +314,234 @@ describe("the owner check of the sparks", () => {
       kept: w.vela("kept.json"),
     };
     const keyOf = (parts: readonly string[]) => join(w.profile, ...parts);
-    const damaged = "damaged, unsigned";
-    const unknown = "Unrecognized file";
-    const cases: Record<string, readonly [says: string, damage: () => void]> = {
-      "a record's words changed": [
-        damaged,
-        () => writeFileSync(path.record, JSON.stringify({ ...record(), name: "Not Vela" })),
-      ],
-      "a record with no signature": [
-        damaged,
-        () => writeFileSync(path.record, JSON.stringify({ ...record(), signature: undefined })),
-      ],
-      "a record cut short": [damaged, () => truncateSync(path.record, 100)],
-      "a record under another spark's name": [
-        damaged,
-        () => writeFileSync(w.records.path(GONE), readFileSync(path.record)),
-      ],
-      "a line's words changed": [
-        damaged,
-        () => writeFileSync(path.run, lines().join("\n").replace("On it.", "Done. ")),
-      ],
-      "a line another key signed": [
-        damaged,
-        () => {
+    const inRecords = { "records/sp-vela00000000.json": true };
+    const inRun = (lines: true | number[]) => ({ [`files/${VELA}/${RUN}.jsonl`]: lines });
+    const [a, velas] = [{ what: "spark" }, { what: "conversation", name: "Vela" }];
+    const signedLine = (line: Record<string, unknown>, run: string, signer: RecordSigner) =>
+      `${JSON.stringify({ ...line, mac: signer.sign({ spark: GONE, run, line }) })}\n`;
+    const everyLine = { what: "conversation" };
+    const unkeyed = {
+      records: LAYOUT.SPARKS_KEY_FILE.join("/"),
+      files: LAYOUT.SPARK_FILES_KEY_FILE.join("/"),
+    };
+    const noRecords = { "records/sp-lyra00000000.json": true, ...inRecords };
+    const noFiles = {
+      "files/sp-gone00000000/run-gone.jsonl": true,
+      [`files/${VELA}/kept.json`]: true,
+      ...inRun(true),
+    };
+    const cases: Record<
+      string,
+      { damage: () => void; unchecked: object[]; marks: object; unkeyed?: string[] }
+    > = {
+      "a record's words changed": {
+        damage: () => writeFileSync(path.record, JSON.stringify({ ...record(), name: "Not Vela" })),
+        // what is hers goes by no name, for what says it did not check out
+        unchecked: [a],
+        marks: inRecords,
+      },
+      "a record with no signature": {
+        damage: () =>
+          writeFileSync(path.record, JSON.stringify({ ...record(), signature: undefined })),
+        unchecked: [a],
+        marks: inRecords,
+      },
+      "a record cut short": {
+        damage: () => truncateSync(path.record, 100),
+        unchecked: [a],
+        marks: inRecords,
+      },
+      "a record under another spark's name": {
+        damage: () => writeFileSync(w.records.path(GONE), readFileSync(path.record)),
+        unchecked: [a],
+        marks: { "records/sp-gone00000000.json": true },
+      },
+      "a folder that is not the profile's": {
+        damage: () => w.records.write({ ...spark(w.profile, VELA, "Vela"), folder: "/sparks/a/b" }),
+        unchecked: [a],
+        marks: inRecords,
+      },
+      "a line's words changed": {
+        damage: () => writeFileSync(path.run, lines().join("\n").replace("On it.", "Done. ")),
+        unchecked: [velas],
+        marks: inRun([3]),
+      },
+      "JSON that is no line": {
+        damage: () => appendFileSync(path.run, '\n{"kind":"you"}\n7\n'),
+        unchecked: [velas],
+        marks: inRun([7, 8]),
+      },
+      "a line too deep to sign": {
+        damage: () =>
+          appendFileSync(
+            path.run,
+            `\n${lines()[0]!.slice(0, -1)},"x":${"[".repeat(50_000)}${"]".repeat(50_000)}}\n`,
+          ),
+        unchecked: [velas],
+        marks: inRun([7]),
+      },
+      "a line another key signed": {
+        damage: () => {
           const line = { v: 1, seq: 1, at: AT, kind: "turn", edge: "end" };
           const signer = new RecordSigner({ keyPath: "", key: Buffer.alloc(32, 7) });
-          const mac = signer.sign({ spark: GONE, run: "run-x", line });
-          const at = join(w.home.files, GONE, "run-x.jsonl");
-          writeFileSync(at, `${JSON.stringify({ ...line, mac })}\n`);
+          writeFileSync(join(w.home.files, GONE, "run-x.jsonl"), signedLine(line, "run-x", signer));
         },
-      ],
-      "a line from another run": [
-        damaged,
-        () => writeFileSync(w.vela("run-copied.jsonl"), `${lines()[0]}\n`),
-      ],
-      "JSON that is no line": [damaged, () => appendFileSync(path.run, '\n{"kind":"you"}\n')],
-      "a kept record in another spark's folder": [
-        damaged,
-        () => writeFileSync(join(w.home.files, GONE, "kept.json"), readFileSync(path.kept)),
-      ],
-      "a kept record's words changed": [
-        damaged,
-        () => writeFileSync(path.kept, readFileSync(path.kept, "utf8").replace(RUN, "run-other1")),
-      ],
-      "an unknown file beside the records": [
-        unknown,
-        () => writeFileSync(join(w.home.records, "notes"), ""),
-      ],
-      "an unknown file in a spark's folder": [
-        unknown,
-        () => writeFileSync(w.vela("notes.txt"), ""),
-      ],
-      "a folder no spark has": [unknown, () => mkdirSync(join(w.home.files, "notes"))],
-      "a name only like a set-aside one": [
-        unknown,
-        () => writeFileSync(w.vela(`${RUN}.jsonl.copied-1764000000000`), ""),
-      ],
-      "a temp file nobody writes": [unknown, () => writeFileSync(w.vela(`${RUN}.jsonl.1.tmp`), "")],
-      "no key for the records": ["no key", () => rmSync(keyOf(LAYOUT.SPARKS_KEY_FILE))],
-      "no key for the lines": ["no key", () => rmSync(keyOf(LAYOUT.SPARK_FILES_KEY_FILE))],
-      "a key file that holds none": [
-        "cannot be used",
-        () => writeFileSync(keyOf(LAYOUT.SPARKS_KEY_FILE), "not a key"),
-      ],
-      "a key other users can read": [
-        "cannot be used",
-        () => void exposeFile(keyOf(LAYOUT.SPARKS_KEY_FILE)),
-      ],
-      "a clear not finished": [
-        "still being cleared",
-        () => mkdirSync(join(w.home.cleared, "1764000000000")),
-      ],
+        unchecked: [everyLine],
+        marks: { "files/sp-gone00000000/run-x.jsonl": [1] },
+      },
+      "a line from another run": {
+        damage: () => writeFileSync(w.vela("run-copied.jsonl"), `${lines()[0]}\n`),
+        unchecked: [velas],
+        marks: { [`files/${VELA}/run-copied.jsonl`]: [1] },
+      },
+      "a kept record in another spark's folder": {
+        damage: () => writeFileSync(join(w.home.files, GONE, "kept.json"), readFileSync(path.kept)),
+        unchecked: [{ what: "spark-agents" }],
+        marks: { "files/sp-gone00000000/kept.json": true },
+      },
+      "a kept record's words changed": {
+        damage: () =>
+          writeFileSync(path.kept, readFileSync(path.kept, "utf8").replace(RUN, "run-other1")),
+        unchecked: [{ what: "spark-agents", name: "Vela" }],
+        marks: { [`files/${VELA}/kept.json`]: true },
+      },
+      "no key for the records": {
+        damage: () => rmSync(keyOf(LAYOUT.SPARKS_KEY_FILE)),
+        unchecked: [a, a],
+        marks: noRecords,
+        unkeyed: [unkeyed.records],
+      },
+      "a key file that holds none": {
+        damage: () => writeFileSync(keyOf(LAYOUT.SPARKS_KEY_FILE), "not a key"),
+        unchecked: [a, a],
+        marks: noRecords,
+        unkeyed: [unkeyed.records],
+      },
+      "a key other users can read": {
+        damage: () => void exposeFile(keyOf(LAYOUT.SPARKS_KEY_FILE)),
+        unchecked: [a, a],
+        marks: noRecords,
+        unkeyed: [unkeyed.records],
+      },
+      "no key for the lines": {
+        damage: () => rmSync(keyOf(LAYOUT.SPARK_FILES_KEY_FILE)),
+        unchecked: [everyLine, { what: "spark-agents", name: "Vela" }, velas],
+        marks: noFiles,
+        unkeyed: [unkeyed.files],
+      },
     };
     const digest = (await check(w)).digest;
-    for (const [name, [says, damage]] of Object.entries(cases)) {
-      const files = {
-        data: bytesOf(join(w.home.records, "..")),
-        keys: bytesOf(join(w.profile, "fieldd")),
-      };
-      damage();
-      const error = await check(w).then(
-        () => undefined,
-        (thrown: Error) => thrown,
-      );
-      expect(error?.message, name).toContain(says);
-      // nothing of a person's in the words
-      expect(error?.message, name).not.toMatch(/Vela|sp-|run-|\/|\\/);
+    for (const [name, each] of Object.entries(cases)) {
+      const files = { data: bytesIn(data), keys: bytesIn(join(w.profile, "fieldd")) };
+      each.damage();
+      const spoilt = bytesIn(data);
+      const found = await check(w);
+      const unnamed = found.unchecked.map(({ what, name }) => ({ what, ...(name && { name }) }));
+      expect(unnamed, name).toEqual(each.unchecked);
+      expect(found.damage, name).toEqual(each.marks);
+      expect(found.unkeyed, name).toEqual(each.unkeyed ?? []);
+      expect(found.left, name).toEqual([]);
+      expect(found.digest, name).not.toBe(digest);
+      await trial({ home: w.base, profile: w.profile, key, vault: w.vault }, (copy) => {
+        const { sparks } = storageFor(copy.vault);
+        const there = bytesIn(join(sparks.records, ".."));
+        // signed with nothing new: a damaged file byte for byte, and so each damaged line of one
+        for (const [at, lines] of Object.entries(each.marks) as [string, true | number[]][]) {
+          const [was, is] = [spoilt[at]!, there[at]!];
+          if (lines === true) expect(is, name).toBe(was);
+          else
+            for (const line of lines)
+              expect(is.split("\n")[line - 1], name).toBe(was.split("\n")[line - 1]);
+        }
+        for (const parts of KEYS)
+          expect(existsSync(join(copy.profile, ...parts)), name).toBe(
+            !each.unkeyed?.includes(parts.join("/")),
+          );
+      });
       // the tree as it was
       for (const [dir, held] of [
-        [join(w.home.records, ".."), files.data],
+        [data, files.data],
         [join(w.profile, "fieldd"), files.keys],
       ] as const) {
-        for (const at of Object.keys(bytesOf(dir))) rmSync(join(dir, at));
+        for (const at of Object.keys(bytesIn(dir))) rmSync(join(dir, at));
         for (const [at, bytes] of Object.entries(held))
           writeFileSync(join(dir, at), Buffer.from(bytes, "latin1"), { mode: 0o600 });
       }
-      rmSync(join(w.home.files, "notes"), { recursive: true, force: true });
-      rmSync(join(w.home.cleared, "1764000000000"), { recursive: true, force: true });
       expect((await check(w)).digest, `${name}, undone`).toBe(digest);
     }
+  }, 240_000);
+
+  it("leaves out what no store of the sparks' writes, a folder one of them set aside included", async () => {
+    const w = await world();
+    const { digest } = await check(w);
+    writeFileSync(join(w.home.records, "notes"), "x");
+    writeFileSync(join(w.home.records, `${VELA} copy.json`), readFileSync(w.records.path(VELA)));
+    writeFileSync(w.vela("notes.txt"), "x");
+    writeFileSync(w.vela(`${RUN} copy.jsonl`), readFileSync(w.vela(`${RUN}.jsonl`)));
+    // a name only like a set-aside one, and a temp file nobody writes
+    writeFileSync(w.vela(`${RUN}.jsonl.copied-1764000000000`), "");
+    writeFileSync(w.vela(`${RUN}.jsonl.1.tmp`), "");
+    mkdirSync(join(w.home.files, "notes"));
+    // no clear's, though it is where one puts its lines
+    writeFileSync(join(w.home.cleared, "notes"), "x");
+    // a folder where a run's file goes, which the store sets aside like one
+    mkdirSync(w.vela("run-2.jsonl"));
+    expect(w.transcripts.read(VELA, "run-2")).not.toHaveProperty("lines");
+    const aside = readdirSync(join(w.home.files, VELA)).find((name) => name.startsWith("run-2"))!;
+    expect(aside).toMatch(/\.unreadable-\d+$/);
+    const key = join(w.base, "recovery.key");
+    await createRecoveryKey(key);
+    const found = await check(w);
+    expect(found).toMatchObject({ digest, unchecked: [] });
+    const left = [
+      "files/notes",
+      `files/${VELA}/${RUN} copy.jsonl`,
+      `files/${VELA}/${RUN}.jsonl.1.tmp`,
+      `files/${VELA}/${RUN}.jsonl.copied-1764000000000`,
+      `files/${VELA}/notes.txt`,
+      `files/${VELA}/${aside}`,
+      "records/notes",
+      `records/${VELA} copy.json`,
+    ];
+    expect(found.left.map(({ path }) => path).sort()).toEqual(left.sort());
+    const tried = await trial({ home: w.base, profile: w.profile, key, vault: w.vault });
+    expect(tried.left.map(({ path }) => path).sort()).toEqual(
+      left.map((path) => `sparks/${path}`).sort(),
+    );
+  }, 60_000);
+
+  it("refuses while a clear is not finished, and when a folder of the vault's is gone", async () => {
+    const w = await world();
+    const { digest } = await check(w);
+    mkdirSync(join(w.home.cleared, "1764000000000"));
+    await expect(check(w)).rejects.toMatchObject({ reason: "clearing" });
+    rmSync(join(w.home.cleared, "1764000000000"), { recursive: true });
+    renameSync(w.home.files, `${w.home.files}.away`);
+    await expect(check(w)).rejects.toMatchObject({ reason: "folders" });
+    renameSync(`${w.home.files}.away`, w.home.files);
+    expect((await check(w)).digest).toBe(digest);
   });
 
-  it("refuses a spark whose folder is not directly inside a `sparks` folder", async () => {
+  it("names the damaged lines up to a bound, and past it takes the whole conversation for damage", async () => {
     const w = await world();
-    for (const folder of ["/", "/sparks", "/elsewhere/vela", "/sparks/a/b", "/sparks/../vela"]) {
-      w.records.write({ ...spark(w.profile, VELA, "Vela"), folder });
-      await expect(check(w), folder).rejects.toThrow("sparks folder");
-    }
-    w.records.write(spark(w.profile, VELA, "Vela"));
-    expect((await check(w)).sparks).toBe(2);
-  });
+    const line = '{"kind":"you"}\n';
+    const add = (run: string, count: number) =>
+      writeFileSync(w.vela(`${run}.jsonl`), line.repeat(count), { mode: 0o600 });
+    add("run-a", DAMAGED_LINES - 1);
+    add("run-b", 2);
+    add("run-c", 1);
+    const { damage } = await check(w);
+    expect(damage[`files/${VELA}/run-a.jsonl`]).toHaveLength(DAMAGED_LINES - 1);
+    expect(damage[`files/${VELA}/run-b.jsonl`]).toBe(true);
+    expect(damage[`files/${VELA}/run-c.jsonl`]).toEqual([1]);
+    // and a piece too long to be a line is never held: the file is no conversation
+    writeFileSync(w.vela("run-d.jsonl"), "");
+    truncateSync(w.vela("run-d.jsonl"), 70 * 1024 * 1024);
+    expect((await check(w)).damage[`files/${VELA}/run-d.jsonl`]).toBe(true);
+    const key = join(w.base, "recovery.key");
+    await createRecoveryKey(key);
+    await trial({ home: w.base, profile: w.profile, key, vault: w.vault });
+  }, 60_000);
 });
 
 describe("a vault with sparks, moved and restored", () => {
@@ -495,7 +609,7 @@ describe("a vault with sparks, moved and restored", () => {
     ]);
     // the files set aside came as they were, and reading set aside nothing else
     const asides = (dir: string) =>
-      Object.entries(bytesOf(dir)).filter(([name]) => /-\d+$/.test(name));
+      Object.entries(bytesIn(dir)).filter(([name]) => /-\d+$/.test(name));
     expect(asides(join(home.records, ".."))).toEqual(asides(join(w.home.records, "..")));
     expect(asides(join(home.records, ".."))).toHaveLength(2);
     expect(readdirSync(join(home.files, VELA)).filter((name) => name.endsWith(".rekey"))).toEqual(
@@ -507,28 +621,46 @@ describe("a vault with sparks, moved and restored", () => {
     expect(held.transcripts.read(VELA, RUN)).toMatchObject({ dropped: 2, lines: { length: 5 } });
   }, 60_000);
 
-  it("is never backed up with a forgery in it, or with no key to check it by", async () => {
+  it("a forged line and a forged record are no more genuine after a backup and a restore", async () => {
     const w = await world();
     const key = join(w.base, "recovery.key");
     await createRecoveryKey(key);
-    const attempt = () => backup(w.profile, w.vault, join(w.base, "out.vfbackup"), key, {});
-    const run = readFileSync(w.vela(`${RUN}.jsonl`));
-    writeFileSync(
-      w.vela(`${RUN}.jsonl`),
-      run.toString("latin1").replace("On it.", "Done. "),
-      "latin1",
-    );
-    await expect(attempt()).rejects.toThrow("damaged, unsigned");
-    writeFileSync(w.vela(`${RUN}.jsonl`), run);
+    const run = readFileSync(w.vela(`${RUN}.jsonl`), "latin1");
+    writeFileSync(w.vela(`${RUN}.jsonl`), run.replace("On it.", "Done. "), "latin1");
     const record = readFileSync(w.records.path(LYRA), "utf8");
     writeFileSync(w.records.path(LYRA), record.replace('"Lyra"', '"Lyre"'));
-    await expect(attempt()).rejects.toThrow("damaged, unsigned");
-    writeFileSync(w.records.path(LYRA), record);
-    renameSync(join(w.profile, ...LAYOUT.SPARKS_KEY_FILE), join(w.base, "aside"));
-    await expect(attempt()).rejects.toThrow("no key");
-    renameSync(join(w.base, "aside"), join(w.profile, ...LAYOUT.SPARKS_KEY_FILE));
-    expect(existsSync(join(w.base, "out.vfbackup"))).toBe(false);
-    await attempt();
+    const found = await trial({ home: w.base, profile: w.profile, key, vault: w.vault }, (copy) => {
+      const { records, transcripts } = stores(copy.profile, storageFor(copy.vault).sparks);
+      // her other lines are served, the forged one is dropped beside the torn one, as before
+      expect(w.transcripts.read(VELA, RUN)).toMatchObject({ dropped: 2, lines: { length: 3 } });
+      expect(transcripts.read(VELA, RUN)).toMatchObject({ dropped: 2, lines: { length: 3 } });
+      expect(records.list().map(({ name }) => name)).toEqual(["Vela"]);
+      expect(readdirSync(join(records.path(LYRA), "..")).join()).toContain(`${LYRA}.json.forged-`);
+    });
+    expect(found.unchecked).toEqual([
+      { what: "spark", count: 1 },
+      { what: "conversation", name: "Vela", count: 1 },
+    ]);
+  }, 60_000);
+
+  it("with no key to check them by, they are carried and stay refused: the key back, they are served", async () => {
+    const w = await world();
+    const key = join(w.base, "recovery.key");
+    await createRecoveryKey(key);
+    const aside = (parts: readonly string[]) => join(w.base, parts.at(-1)!);
+    for (const parts of KEYS) renameSync(join(w.profile, ...parts), aside(parts));
+    await trial({ home: w.base, profile: w.profile, key, vault: w.vault }, (copy) => {
+      const home = storageFor(copy.vault).sparks;
+      const before = bytesIn(join(home.records, ".."));
+      const lost = stores(copy.profile, home);
+      expect(answerOf(() => lost.records.list())).toEqual(NO_SPARKS);
+      expect(answerOf(() => lost.transcripts.runs(VELA))).toEqual(NO_WORDS);
+      expect(bytesIn(join(home.records, ".."))).toEqual(before);
+      for (const parts of KEYS) cpSync(aside(parts), join(copy.profile, ...parts));
+      const found = stores(copy.profile, home);
+      expect(found.records.list().map(({ name }) => name)).toEqual(["Lyra", "Vela"]);
+      expect(found.transcripts.runs(VELA).runs).toHaveLength(1);
+    });
   }, 60_000);
 
   it("a conversation's time is its first line's own, whatever the file's are", async () => {

@@ -489,21 +489,11 @@ if (role === "vault") {
   void import("./vault/offline")
     .then(({ runVault }) => runVault(process.argv.slice(3), true))
     .then((result) => process.stdout.write(JSON.stringify(result) + "\n"))
-    .catch((error: unknown) => {
-      // Only fixed categories cross the boundary. Never echo argv, a path
+    .catch(async (error: unknown) => {
+      // Only a fixed word crosses the boundary. Never echo argv, a path
       // or a companion's diagnostic into a desktop error.
-      const message = error instanceof Error ? error.message : "";
-      const reason = /insufficient|enospc|not enough space/i.test(message)
-        ? "space"
-        : /preview changed|recovery inputs changed/i.test(message)
-          ? "confirmation"
-          : /destination|already exists|outside both|new recovery key path|separate recovery files/i.test(
-                message,
-              )
-            ? "destination"
-            : /^(plan-|verify)/.test(process.argv[3] ?? "")
-              ? "verification"
-              : "operation";
+      const { reasonOf } = await import("./vault/refusal");
+      const reason = reasonOf(error, process.argv[3]);
       process.stderr.write("Vault operation failed [" + reason + "]\n");
       process.exitCode = 1;
     });
