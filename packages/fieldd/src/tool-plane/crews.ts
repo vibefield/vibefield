@@ -29,6 +29,10 @@ import { createNoopLogger, type Logger } from "@vibefield/logging";
 // - The crews are this service's alone, so it holds each spark's as last read or written; every write re-reads the
 //   record (the store's update), so another slice's section survives. A write the disk refuses is logged and the
 //   crews stay as the disk has them: the card then finds a live member by its board row (`origin.crew`).
+// - A start, a follow and an end are written as they happen. A label first named is not (2026-12-16): agents started
+//   together name theirs in the same seconds, and each write is two flushes of the disk on fieldd's one thread. It is
+//   held and told at once, and goes to the disk with the spark's next write, or with the first row of its crews
+//   LABEL_HELD_MS later. A fieldd killed before that hears it again from the member's next row.
 // - No puppeteer and no rosetta (wall R29): daemon.ts hears the runs and tells this service.
 
 /** The kept store's part the crews read and write (spark-kept.ts answers). */
@@ -112,6 +116,9 @@ export function crewActText(members: readonly SparkCrewMember[]): string {
  * kept crews many times over, and the oldest goes first (a crew it forgot writes its line again at its next change). */
 const SAID_HELD = 4 * SPARK_CREWS_KEPT;
 
+/** How long a label may be held before a row of its spark's crews takes it to the disk. */
+const LABEL_HELD_MS = 1_000;
+
 /** The newest SPARK_CREWS_KEPT crews, oldest first. */
 const newest = (crews: readonly SparkCrew[]): SparkCrew[] =>
   crews.length > SPARK_CREWS_KEPT ? crews.slice(-SPARK_CREWS_KEPT) : [...crews];
@@ -130,6 +137,10 @@ const withMembers = (
   members: SparkCrewMember[],
 ): SparkCrew[] => crews.map((crew) => (crew.id === id ? { ...crew, members } : crew));
 
+/** What a change makes of a spark's crews: written now; `label`, a member's model or effort first named, held for a
+ * later write; or nothing. */
+type Change = SparkCrew[] | { readonly label: SparkCrew[] } | undefined;
+
 export class SparkCrews {
   readonly #store: CrewsStore;
   readonly #logger: Logger;
@@ -145,7 +156,9 @@ export class SparkCrews {
   readonly #members = new Map<string, SparkId>();
   /** the conversation each member's run continued, as its rows said this lifetime */
   readonly #conversations = new Map<string, string>();
-  /** each spark's crews, as last read or written */
+  /** the sparks whose crews hold a label the disk does not have, and since when (ms) */
+  readonly #held = new Map<SparkId, number>();
+  /** each spark's crews, as last read or written, with the labels held since */
   readonly #crews = new Map<SparkId, readonly SparkCrew[]>();
   readonly #listeners = new Set<(spark: SparkId) => void>();
   readonly #act: SparkCrewsOptions["act"];
@@ -214,7 +227,12 @@ export class SparkCrews {
    * change for the crews' door, whose `waiting` is read live. */
   seen(row: CrewRow): void {
     if (row.conversation !== undefined) this.#conversations.set(row.runtimeRunId, row.conversation);
-    const at = this.#now().toISOString();
+    const now = this.#now();
+    const at = now.toISOString();
+    if (now.getTime() - (this.#held.get(row.spark) ?? Number.POSITIVE_INFINITY) >= LABEL_HELD_MS) {
+      this.#held.set(row.spark, now.getTime()); // a disk that refuses it is asked again after as long, not at each row
+      this.#keep(row.spark, (crews) => [...crews]);
+    }
     const kept = this.#keep(row.spark, (crews) => {
       const crew = crews.find((c) => c.id === row.crew);
       if (crew === undefined) {
@@ -227,11 +245,8 @@ export class SparkCrews {
       if (known !== undefined) {
         const facts = this.#facts(known, row);
         if (facts.model === known.model && facts.effort === known.effort) return undefined;
-        return withMembers(
-          crews,
-          crew.id,
-          crew.members.map((m) => (m === known ? { ...m, ...facts } : m)),
-        );
+        const members = crew.members.map((m) => (m === known ? { ...m, ...facts } : m));
+        return { label: withMembers(crews, crew.id, members) };
       }
       const resumed =
         row.conversation === undefined
@@ -290,7 +305,7 @@ export class SparkCrews {
       return;
     }
     for (const record of records) {
-      this.#remember(record.spark, record.crews ?? []);
+      if (!this.#held.has(record.spark)) this.#remember(record.spark, record.crews ?? []);
       this.#keep(record.spark, (crews) => this.#end(crews, (run) => !holds(run), at));
     }
   }
@@ -364,15 +379,21 @@ export class SparkCrews {
   }
 
   /** Change the spark's crews: written through the kept record, which the store re-reads first so every other
-   * section survives. A change that answers undefined writes nothing. A store that cannot be read or written is logged
-   * and never throws into the run's hooks: the card then finds the live members by their rows. Answers whether a
-   * change was kept (and told). */
-  #keep(spark: SparkId, change: (crews: readonly SparkCrew[]) => SparkCrew[] | undefined): boolean {
+   * section survives. A change that answers undefined writes nothing, and a label is held. A store that cannot be read
+   * or written is logged and never throws into the run's hooks: the card then finds the live members by their rows.
+   * Answers whether a change was kept (and told). */
+  #keep(spark: SparkId, change: (crews: readonly SparkCrew[]) => Change): boolean {
     try {
       const next = change(this.#read(spark));
       if (next === undefined) return false;
-      const kept = this.#store.update(spark, (record) => ({ ...record, crews: next }));
-      this.#remember(spark, kept.crews ?? []);
+      if ("label" in next) {
+        this.#remember(spark, next.label);
+        this.#held.set(spark, this.#held.get(spark) ?? this.#now().getTime());
+      } else {
+        const kept = this.#store.update(spark, (record) => ({ ...record, crews: next }));
+        this.#remember(spark, kept.crews ?? []);
+        this.#held.delete(spark);
+      }
     } catch (err) {
       this.#logger.warn(
         "fieldd.crews.keep_failed",

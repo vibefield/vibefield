@@ -178,6 +178,44 @@ describe("the kept record keeps each crew (SPE-Q6′ (b), SPE-Q14 (a))", () => {
     expect(h.disk(VELA)[0]?.members[0]).toMatchObject({ model: "Opus 5.5", effort: "high" });
   });
 
+  it("K2b · a label costs no write of its own: it goes with the crew's next start or end, or a second later with a row; a crew's eight agents are 17 writes, not 24", () => {
+    let writes = 0;
+    let full = false;
+    const h = harness((kept) => ({
+      get: (spark) => kept.get(spark),
+      list: () => kept.list(),
+      update: (spark, fn) => {
+        writes += 1;
+        if (full) throw new Error("ENOSPC");
+        return kept.update(spark, fn);
+      },
+    }));
+    const labels = () => h.disk(VELA)[0]?.members.map((m) => m.model);
+    const crew = h.crews.join(VELA, "run-vela");
+    const runs = Array.from({ length: 8 }, (_, n) => `run-${n}`);
+    const named = { crew, model: "Opus 5.5", effort: "high" };
+    for (const run of runs) {
+      h.crews.started(VELA, of(crew), claude(run));
+      h.crews.seen(row({ runtimeRunId: run, ...named }));
+      // held, and served to the card and said in the conversation at once
+      expect(h.crews.frame(VELA, () => undefined).crews[0]?.members.at(-1)?.model).toBe("Opus 5.5");
+    }
+    expect(writes).toBe(8);
+    expect(labels()).toEqual([...Array.from({ length: 7 }, () => "Opus 5.5"), undefined]);
+    expect(h.acts.at(-1)).toEqual(["run-vela", crew, "Started 8 agents · Opus 5.5 · high"]);
+    // a disk that refuses it is asked again a second later, and holds nothing else back
+    full = true;
+    h.crews.seen(row({ runtimeRunId: "run-0", ...named }));
+    full = false;
+    expect(labels()?.at(-1)).toBeUndefined();
+    h.crews.seen(row({ runtimeRunId: "run-0", ...named }));
+    expect(labels()?.at(-1)).toBe("Opus 5.5");
+    h.crews.seen(row({ runtimeRunId: "run-0", ...named }));
+    expect(writes).toBe(10);
+    for (const run of runs) h.crews.ended(run);
+    expect(writes).toBe(18);
+  });
+
   it("K3 · an end keeps the member, Ended at its time and named as fieldd names the run; a restart reads the count", () => {
     const h = harness();
     const crew = h.crews.join(VELA, "run-vela");
@@ -430,6 +468,7 @@ describe("the crew's act line (SP-1e2's renderer half; SPE-Q39 (a), SR-Q1 (a); i
     const crew = h.crews.join(VELA, "run-vela");
     h.crews.started(VELA, of(crew), claude("run-21"));
     h.crews.seen(row({ runtimeRunId: "run-21", crew, ...opus }));
+    h.crews.seen(row({ runtimeRunId: "run-21", crew, ...opus })); // a second later: the label is on the disk
     const before = h.acts.length;
     const restarted = h.open();
     restarted.seen(row({ runtimeRunId: "run-21", crew, ...opus })); // nothing changed
