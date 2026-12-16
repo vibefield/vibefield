@@ -40,7 +40,8 @@ export const PHONE_FLAG = "--phone";
  * plugin: `plugins/simulator/vibefield.plugin.json`, `src/law.ts`, `src/face.ts`). */
 export const PHONE = {
   type: "vibefield.simulator",
-  category: "devices",
+  /** the pack whose filter shows it on the pegboard, by its words: its plugin's title (MK-S1; it hung on "devices") */
+  pack: "iOS Simulator",
   label: "iOS Simulator",
   /** its size on the desk, world units */
   size: { w: 188.71, h: 393.7 },
@@ -2494,7 +2495,7 @@ export async function phoneRows(d: PhoneRowsDriver): Promise<string[]> {
         h,
         {
           type: PHONE.type,
-          category: PHONE.category,
+          pack: PHONE.pack,
           half: { w: PHONE.size.w / 2, h: PHONE.size.h / 2 },
           label: PHONE.label,
           beside: [],

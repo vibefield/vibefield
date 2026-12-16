@@ -7,10 +7,10 @@
 import { describe, expect, it } from "vitest";
 import { judgeLanded, judgeTake, TAKE, type TakeSeen } from "../src/testing/smoke-desk-rig";
 
-/** DK-18's probe, by day: the note taken off the Paper category and dropped where nothing picks. */
+/** DK-18's probe, by day: the note taken off the board under Essential and dropped where nothing picks. */
 const NOTE: TakeSeen = {
   type: "desk.note",
-  category: "paper",
+  pack: "Essential",
   counts: { before: 1, after: 2, undone: 1 },
   selected: { count: 1, under: true },
   picked: "desk.note",

@@ -4,8 +4,9 @@
 // witness them: the fixture board is the first board's seed (SEED, CLOCK, PAD_REOPEN), the hold is the tools in hand (HAND_*),
 // the stills are QUARTER, THUMB, the theme's and `pnpm still`'s goldens. Two acts had no row: a pointer TAKE off the pegboard
 // (KEYS lays one by ⏎, the tray's own lay), and EACH kind placed by a person's act (the seed lays the six, nobody's hand).
-// They are one row family here, TAKE — every kind the board hangs, category by category, taken off it by the pointer:
-//   TAKE    — by day, the board raised by the line's create, the category chosen by its segment; a press on the specimen
+// They are one row family here, TAKE — every kind the board hangs, pack by pack, taken off it by the pointer:
+//   TAKE    — by day, the board raised by the line's create, the pack chosen by its filter (MK-S1, 2026-12-16: the filters
+//             are packs, chosen by the words on them; they were ICE's categories); a press on the specimen
 //             where the last frame drew it (what a press grabs, `pegboard().specimens[].object`), a drag up off the board to a
 //             point of the desk where nothing picks (the bare mat, or a surface that takes no press — the whiteboard's), a
 //             release there: ONE object more of that type, selected, its box under the release (the
@@ -24,6 +25,13 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { loadavg } from "node:os";
 import { join } from "node:path";
 import type { BrowserWindow } from "electron";
+import {
+  BOARD_PACKS,
+  FILTERS_READ,
+  type FilterSeen,
+  filterChosen,
+  filterSelector,
+} from "./smoke-pegboard";
 
 /** The row's numbers. */
 export const TAKE = {
@@ -49,7 +57,8 @@ export const TAKE = {
 /** One take as the row saw it. */
 export interface TakeSeen {
   readonly type: string;
-  readonly category: string;
+  /** the pack whose filter showed it, by its words */
+  readonly pack: string;
   /** the census of the type before the take, after the release, after ⌘Z */
   readonly counts: { readonly before: number; readonly after: number; readonly undone: number };
   /** the selection once it landed: how many, and whether its box holds the release */
@@ -139,8 +148,8 @@ interface Rect {
 interface BoardNow {
   readonly open: boolean;
   readonly p: number;
-  readonly category: string;
-  readonly categories: readonly { readonly id: string; readonly label: string }[];
+  /** the board's filters, as a person reads them (the chosen one pressed) */
+  readonly filters: readonly FilterSeen[];
   readonly specimens: readonly { readonly type: string; readonly object: Rect }[];
   /** the desk container's place in the window (the door's rects are the desk's own CSS px) */
   readonly desk: { readonly left: number; readonly top: number };
@@ -152,8 +161,7 @@ const READ_BOARD = `(() => {
   return b === null ? null : {
     open: b.anchor.open,
     p: b.anchor.drawer?.p ?? 0,
-    category: b.anchor.category,
-    categories: b.anchor.categories.map((c) => ({ id: c.id, label: c.label })),
+    filters: ${FILTERS_READ},
     specimens: b.specimens.map((s) => ({ type: s.type, object: s.object })),
     desk: { left: el?.left ?? 0, top: el?.top ?? 0 },
   };
@@ -292,18 +300,17 @@ export async function deskRigRows(d: DeskRigDriver): Promise<string[]> {
     win.webContents.sendInputEvent({ type: "keyUp", keyCode, modifiers });
     await sleep(80);
   };
-  const raise = async (category: string): Promise<BoardNow> => {
+  const raise = async (pack: string): Promise<BoardNow> => {
     if (!(await board()).open) {
       await pressSelector(".vf-line-create");
       await until("the board out", 5_000, "globalThis.__vfDesk.pegboard()?.anchor.open === true");
     }
-    if ((await board()).category !== category) {
-      await pressSelector(`.vf-pegboard-track button[data-id="${category}"]`);
-      await until(
-        `the board on ${category}`,
-        5_000,
-        `globalThis.__vfDesk.pegboard()?.anchor.category === ${JSON.stringify(category)}`,
-      );
+    const now = await board();
+    if (!now.filters.some((f) => f.pressed && f.label === pack)) {
+      const filter = filterSelector(now.filters, pack);
+      if (filter === null) throw new Error(`the board offers no ${pack}`);
+      await pressSelector(filter);
+      await until(`the board on ${pack}`, 5_000, filterChosen(pack));
     }
     await until(
       "the board's slide done",
@@ -325,14 +332,16 @@ export async function deskRigRows(d: DeskRigDriver): Promise<string[]> {
     writeFileSync(join(d.shotDir, name), image.toPNG());
   };
 
-  /** One pass: every kind the board hangs, category by category, taken off it — each judged, each undone. */
+  /** One pass: every kind the board hangs, pack by pack, taken off it — each judged, each undone. */
   const pass = async (): Promise<TakeSeen[]> => {
     const seen: TakeSeen[] = [];
     const taken = new Set<string>();
-    const categories = (await raise((await board()).category)).categories;
-    for (const category of categories) {
+    const packs = (await raise(BOARD_PACKS.all)).filters
+      .map((f) => f.label)
+      .filter((label) => label !== BOARD_PACKS.all);
+    for (const pack of packs) {
       for (;;) {
-        const now = await raise(category.id);
+        const now = await raise(pack);
         const specimen = now.specimens.find((s) => !taken.has(s.type));
         if (specimen === undefined) break;
         taken.add(specimen.type);
@@ -361,7 +370,7 @@ export async function deskRigRows(d: DeskRigDriver): Promise<string[]> {
         if (!(await js<boolean>(KEEP_BEFORE(rect, sampleEdge))))
           throw new Error("the capture door answered nothing before the take");
         const before = (await census())[specimen.type] ?? 0;
-        const at = await raise(category.id);
+        const at = await raise(pack);
         const hung = at.specimens.find((s) => s.type === specimen.type);
         if (hung === undefined) throw new Error(`${specimen.type} left the board`);
         const from = {
@@ -449,7 +458,7 @@ export async function deskRigRows(d: DeskRigDriver): Promise<string[]> {
         await key("Escape");
         seen.push({
           type: specimen.type,
-          category: category.id,
+          pack,
           counts: { before, after, undone },
           selected,
           picked,

@@ -176,7 +176,7 @@ describe("PT-S3 — the stage's word: the env", () => {
   it("names the flag and the rows: L1 two; L2 twenty — the seventeen MUST from SIM-STAGED to SIM-NO-UDID (last), an OBSERVATION and two NICE; L3 one", () => {
     expect(PHONE_FLAG).toBe("--phone");
     expect(PHONE.type).toBe("vibefield.simulator");
-    expect(PHONE.category).toBe("devices");
+    expect(PHONE.pack).toBe("iOS Simulator");
     expect(PHONE.size).toEqual({ w: 188.71, h: 393.7 });
     expect(PHONE_ROWS.none.map((r) => r.name)).toEqual(["SIM-NONE", "SIM-NO-UDID"]);
     const l2 = PHONE_ROWS.devices;

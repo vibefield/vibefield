@@ -5,7 +5,8 @@
 //   LAID    — by day, at actual size (⌘0) on CLEAR GROUND — the view panned until the drop lies 600 units clear of every
 //             object on the board (their rects and the camera off the door — a calendar's paper answers no pick), so the pane lies
 //             alone and its face is its own (its glass shows the MAT under it, never another object) — the board raised by
-//             the line's create, the PORTALS chip chosen once the board's slide is done, the Browser specimen taken off it by
+//             the line's create, the Browser pack's filter chosen once the board's slide is done (MK-S1; it was the PORTALS
+//             chip), the Browser specimen taken off it by
 //             the pointer and dropped there: ONE pane more, the one selection, its kind neither refused nor struck, the
 //             board folded, the pane over no other object;
 //   FACE    — the pane brought to the middle (a Space-drag on the bare mat), at actual size, then its PAGE captured
@@ -30,6 +31,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { BrowserWindow } from "electron";
 import { choosePaneDevice } from "./browser-pane-chrome";
+import { FILTERS_READ, type FilterSeen, filterChosen, filterSelector } from "./smoke-pegboard";
 
 /** The flag beside `--smoke-canvas` that runs these rows alone after the boot's (the author's loop). */
 export const PANE_FLAG = "--browser-pane";
@@ -37,7 +39,8 @@ export const PANE_FLAG = "--browser-pane";
 /** The pane's facts as the product holds them — the plugin's law's numbers, said again here (plugins/browser-pane/src/devices.ts). */
 export const PANE = {
   type: "vibefield.browser-pane",
-  category: "portals",
+  /** the pack whose filter shows it on the pegboard, by its words: its plugin's title (MK-S1; it hung on "portals") */
+  pack: "Browser",
   /** world units per millimetre (the note's scale: 200 = 3″) */
   mm: 200 / 76.2,
   /** the clear border round the page and the engraved head, mm */
@@ -335,7 +338,6 @@ const READ_BOARD = `(() => {
   const el = document.querySelector("[data-desk]")?.getBoundingClientRect();
   return b === null ? null : {
     open: b.anchor.open,
-    category: b.anchor.category,
     specimens: b.specimens.map((s) => ({ type: s.type, object: s.object })),
     desk: { left: el?.left ?? 0, top: el?.top ?? 0 },
   };
@@ -647,28 +649,29 @@ export async function layPane(
 ): Promise<LaidAt & { readonly laid: PaneSeen["laid"]; readonly pane: number | undefined }> {
   const at = await layObject(
     h,
-    { type: PANE.type, category: PANE.category, half: PANE_HALF, label: "Browser" },
+    { type: PANE.type, pack: PANE.pack, half: PANE_HALF, label: "Browser" },
     before,
     onPane,
   );
   return { laid: at.laid, pane: at.object, view: at.view, deskOff: at.deskOff };
 }
 
-/** A kind as `layObject` takes it off the pegboard: its type, the chip it hangs under, half the size it is laid at (world
- * units), what the rows call it, and the types whose objects its clear ground may lie near (default: its own). */
+/** A kind as `layObject` takes it off the pegboard: its type, the pack whose filter shows it (its words), half the size it
+ * is laid at (world units), what the rows call it, and the types whose objects its clear ground may lie near (default: its
+ * own). */
 export interface LayKind {
   readonly type: string;
-  readonly category: string;
+  readonly pack: string;
   readonly half: { readonly w: number; readonly h: number };
   readonly label: string;
   readonly beside?: readonly string[];
 }
 
 /**
- * CLEAR GROUND then LAID for any kind on the pegboard (PT-S3: the phone on its `devices` chip, as the pane on `portals`):
- * the specimen of `kind.type` taken off its chip by the pointer and dropped alone on clear ground at actual size. `before`
- * is the census of that type; `onObject` hears the new object the moment it is found. `hung` is the types the chip hung at
- * the take.
+ * CLEAR GROUND then LAID for any kind on the pegboard (PT-S3: the phone under its pack, iOS Simulator, as the pane under
+ * Browser; MK-S1): the specimen of `kind.type` taken off the board by the pointer and dropped alone on clear ground at
+ * actual size. `before` is the census of that type; `onObject` hears the new object the moment it is found. `hung` is the
+ * types the board hung at the take.
  */
 export async function layObject(
   h: PaneHands,
@@ -735,11 +738,11 @@ export async function layObject(
   if (Math.hypot(off.dx, off.dy) > 60)
     throw new Error(`the view never reached the clear ground (${JSON.stringify(off)} to go)`);
 
-  // ── LAID: the specimen (the pane's: Browser) taken off its chip (PORTALS) by the pointer, dropped on the clear ground ──
+  // ── LAID: the specimen (the pane's: Browser) taken off the board under its pack by the pointer, dropped on clear ground ─
   const known = new Set((await rows()).map((r) => r.entity));
   await pressSelector(".vf-line-create");
   await until("the board out", 5_000, "globalThis.__vfDesk.pegboard()?.anchor.open === true");
-  // the chip pressed once the board's slide is done: `open` is said from the slide's start, its chips still under the view
+  // the filter pressed once the board's slide is done: `open` is said from the slide's start, its filters still under the view
   const slid = (): Promise<void> =>
     until(
       "the board's slide done",
@@ -748,21 +751,21 @@ export async function layObject(
     );
   await slid();
   await sleep(200);
-  await pressSelector(`.vf-pegboard-track button[data-id="${kind.category}"]`);
+  // its pack's filter, found by the words a person reads on it (MK-S1: the filters are packs)
+  const filters = await js<FilterSeen[]>(FILTERS_READ);
+  const filter = filterSelector(filters, kind.pack);
   try {
-    await until(
-      `the board on its ${kind.category}`,
-      5_000,
-      `globalThis.__vfDesk.pegboard()?.anchor.category === ${JSON.stringify(kind.category)}`,
-    );
+    if (filter === null) throw new Error(`the board offers no ${kind.pack}`);
+    await pressSelector(filter);
+    await until(`the board on ${kind.pack}`, 5_000, filterChosen(kind.pack));
   } catch (error) {
     const chips =
-      await js(`[...document.querySelectorAll(".vf-pegboard-track button[data-id]")].map((b) => {
+      await js(`[...document.querySelectorAll(".vf-pegboard-track > button")].map((b) => {
       const r = b.getBoundingClientRect();
-      return [b.getAttribute("data-id"), Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)];
+      return [b.textContent, Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)];
     })`);
     throw new Error(
-      `${error instanceof Error ? error.message : String(error)} (the chips: ${JSON.stringify(chips)}; the view ${JSON.stringify(await js("[innerWidth, innerHeight]"))})`,
+      `${error instanceof Error ? error.message : String(error)} (the filters: ${JSON.stringify(chips)}; the view ${JSON.stringify(await js("[innerWidth, innerHeight]"))})`,
     );
   }
   await slid();
@@ -773,7 +776,7 @@ export async function layObject(
   } | null>(READ_BOARD);
   const hung = board?.specimens.find((s) => s.type === kind.type);
   if (board === null || hung === undefined)
-    throw new Error(`the board hangs no ${kind.label} on its ${kind.category} chip`);
+    throw new Error(`the board hangs no ${kind.label} under ${kind.pack}`);
   await drag(
     {
       x: board.desk.left + (hung.object.x0 + hung.object.x1) / 2,
