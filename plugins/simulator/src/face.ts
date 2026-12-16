@@ -17,7 +17,7 @@ import type { Binding } from "./binding";
 import { PHONE, type PhoneLaw, phoneById } from "./law";
 import type { MarkName, PhoneLookValues } from "./layout";
 import type { PhoneModel } from "./model";
-import type { NoticeReadout, NoticeWords } from "./notice";
+import type { NoticeLine, NoticeMark, NoticeReadout } from "./notice";
 
 /** Each state's line (DESIGN.md §9, verbatim) — `device` the device's name; null: the state says nothing. */
 export const FACE_LINES: Readonly<Record<LiveSimulatorState, ((device: string) => string) | null>> =
@@ -184,9 +184,25 @@ const inkOf = (look: Pick<PhoneLookValues, "words">): string => {
 export function faceWords(
   plan: FacePlan,
   look: Pick<PhoneLookValues, "words">,
-): { readonly words: NoticeWords; readonly ink: string } | undefined {
+): { readonly words: NoticeLine; readonly ink: string } | undefined {
   if (plan.line === null) return undefined;
   return { words: { line: plan.line, act: plan.act?.label ?? null }, ink: inkOf(look) };
+}
+
+/**
+ * PK-4 (2026-12-16; MK-S6) — what an UNSET phone's screen shows (no device chosen for it, and it lives on this desktop): the
+ * Apple logo alone, the character the platform's system font holds for it (U+F8FF — so no picture of it is in the package),
+ * its ink 30 % of the screen's width, centred on the screen. No status bar, no words. A bound phone's faces, a covered phone
+ * and one whose home is not settled keep what they show.
+ */
+export const UNSET_MARK: NoticeMark = { mark: String.fromCodePoint(0xf8ff), share: 0.3 };
+
+/** What an unset phone's screen shows, in the look's words' ink (the record and a still's raster key it alike). */
+export function unsetWords(look: Pick<PhoneLookValues, "words">): {
+  readonly words: NoticeMark;
+  readonly ink: string;
+} {
+  return { words: UNSET_MARK, ink: inkOf(look) };
 }
 
 /**

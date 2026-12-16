@@ -3,6 +3,7 @@ import {
   DEFAULT_MODEL,
   FINISH_ID_MAX,
   MODEL_ID_MAX,
+  NEW_FINISH,
   PROP,
   SIMULATOR_BINDING_EXPORT,
   SIMULATOR_CATEGORY,
@@ -27,6 +28,8 @@ const STICKER_FRONT: Record<string, string> = Object.fromEntries(
 const STICKER_FINISH_DEFAULT = SIMULATOR_FINISHES[DEFAULT_PHONE.finishes[0] ?? ""]?.css;
 if (STICKER_FINISH_DEFAULT === undefined)
   throw new Error("the default phone's first finish is not in the finishes table");
+if (!DEFAULT_PHONE.finishes.includes(NEW_FINISH))
+  throw new Error(`a new phone's finish ${NEW_FINISH} is not one of the default model's own`);
 
 /** Round to the hundredth of a world unit — a size as a document holds it. */
 const hundredth = (v: number): number => Math.round(v * 100) / 100;
@@ -49,7 +52,7 @@ const HANG = 0.4;
  * its size — the default model's body — and NO angle: a phone is never turned; its interaction (selectable, carried by core's
  * drag on the desk's springs, never resized: a phone is its model's size); what it PROVIDES (it lies on the desk; it goes into
  * no mini mat yet — no chip); and its tray entry — a phone on a shelf under a NEW category, `devices`, its specimen drawn by
- * its own pass with the screen off (a specimen is bound to nothing). Its CAPABILITIES (PT-S2; item 569):
+ * its own pass with its desk state, bound to nothing: dark, the Apple logo in the middle (PK-4). Its CAPABILITIES (PT-S2; item 569):
  * `surface.attach` and `surface.simulator` — a bound device's own display, never another app's window: the desk's
  * `LIVE` service opens a Simulator only for an object whose plugin is granted both. The settings sheet reads compatible
  * models and installed runtimes from the host on demand.
@@ -96,11 +99,8 @@ export const simulatorManifest: PluginManifestV1 = {
         groups: {},
         props: {
           [PROP.model]: { kind: "string", default: DEFAULT_MODEL, maxLength: MODEL_ID_MAX },
-          [PROP.finish]: {
-            kind: "string",
-            default: DEFAULT_PHONE.finishes[0] ?? "",
-            maxLength: FINISH_ID_MAX,
-          },
+          // PK-4 (2026-12-16): a new phone is silver; one already on a desk keeps the finish its cell holds (ids.ts)
+          [PROP.finish]: { kind: "string", default: NEW_FINISH, maxLength: FINISH_ID_MAX },
           [PROP.binding]: {
             kind: "json",
             inner: {
@@ -110,7 +110,9 @@ export const simulatorManifest: PluginManifestV1 = {
             default: UNBOUND,
           },
         },
-        // on the pegboard (ICE design-017 §8): a phone on a shelf under the devices' own category, hung at its own aspect
+        // on the pegboard (ICE design-017 §8): a phone on a shelf under the devices' own category, hung at its own aspect,
+        // its specimen drawn with the kind's desk state (PK-4, 2026-12-16: its screen shows the logo the words' raster draws;
+        // it opens no face and asks for no device)
         tray: {
           category: SIMULATOR_CATEGORY,
           label: "iOS Simulator",
@@ -124,6 +126,7 @@ export const simulatorManifest: PluginManifestV1 = {
               [1, 0.5],
             ],
           },
+          local: true,
         },
         // OB-D16 (2026-11-25): the likeness Godview's pane wears while an agent holds one, in its own finish (its art ships in assets/)
         sticker: {

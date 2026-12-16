@@ -260,6 +260,7 @@ describe("the words on the screen — laid in its points, wrapped to three lines
       words: { line: "iPhone 17 Pro is off", act: "Boot" },
       ink: "rgb(230 232 234)",
     });
+    if (drawn === undefined) throw new Error("the words were not drawn");
     expect(drawn.lines).toBe(1);
     expect(canvas.width).toBe(Math.round(2 * drawn.block[2] * NOTICE_SCALE));
     expect(canvas.height).toBe(Math.round(2 * drawn.block[3] * NOTICE_SCALE));
@@ -274,5 +275,105 @@ describe("the words on the screen — laid in its points, wrapped to three lines
       ink: "rgb(230 232 234)",
     });
     expect(calls).not.toContain("roundRect");
+  });
+
+  it("draws an unset phone's MARK where the font holds its glyph: its ink the mark's share of the screen's width, its centre the screen's — and nothing where the font lacks it (PK-4)", () => {
+    const LOGO = String.fromCodePoint(0xf8ff);
+    const UNHELD = String.fromCodePoint(0x10fffd);
+    /** A context whose font sets the logo as an ink box 70 × 84 at 100 px, its origin 3 right of its left edge — or, when
+     * `holds` is false, as the box it draws for any character it lacks. */
+    const contextOf = (holds: boolean | "blank") => {
+      const at: { font: string; texts: [string, number, number, string][] } = {
+        font: "",
+        texts: [],
+      };
+      const px = () => Number(/([\d.]+)px/.exec(at.font)?.[1] ?? 0) / 100;
+      const missing = { left: -4, right: 96, ascent: 96, descent: 25 };
+      const ctx = {
+        setTransform: () => {},
+        fillRect: () => {},
+        beginPath: () => {},
+        roundRect: () => {},
+        stroke: () => {},
+        measureText: (s: string) => {
+          const box =
+            s === LOGO && holds === true
+              ? { left: 3, right: 67, ascent: 80, descent: 4 }
+              : s === LOGO && holds === "blank"
+                ? { left: 0, right: 0, ascent: 0, descent: 0 }
+                : missing;
+          const k = px();
+          return {
+            width: (box.right + box.left) * k,
+            actualBoundingBoxLeft: box.left * k,
+            actualBoundingBoxRight: box.right * k,
+            actualBoundingBoxAscent: box.ascent * k,
+            actualBoundingBoxDescent: box.descent * k,
+          };
+        },
+        fillText: (s: string, x: number, y: number) => at.texts.push([s, x, y, at.font]),
+        getImageData: () => ({ data: new Uint8ClampedArray(4) }),
+        globalCompositeOperation: "source-over",
+        strokeStyle: "",
+        fillStyle: "",
+        globalAlpha: 1,
+        lineWidth: 1,
+        textBaseline: "alphabetic",
+        textAlign: "left",
+        get font() {
+          return at.font;
+        },
+        set font(f: string) {
+          at.font = f;
+        },
+      } as unknown as WordsContext;
+      return { ctx, at };
+    };
+    const spec = {
+      points: PRO,
+      scale: NOTICE_SCALE,
+      words: { mark: LOGO, share: 0.3 },
+      ink: "rgb(230 232 234)",
+    };
+    const { ctx, at } = contextOf(true);
+    const canvas = { width: 1, height: 1 };
+    const drawn = drawWords(canvas, ctx, spec, "SFNS");
+    if (drawn === undefined) throw new Error("the mark was not drawn");
+    expect(drawn.lines).toBe(1);
+    // one glyph, the logo itself, in the family named — nothing else drawn
+    expect(at.texts.map((t) => t[0])).toEqual([LOGO]);
+    const [, x, y, font] = at.texts[0] ?? [];
+    expect(font).toMatch(/px SFNS$/);
+    // its size makes its ink 30 % of the screen's width (70 at 100 px)
+    const size = Number(/([\d.]+)px/.exec(font ?? "")?.[1]);
+    expect(0.7 * size).toBeCloseTo(PRO[0] * 0.3, 6);
+    const k = size / 100;
+    // its ink's centre on the screen's: left edge x − 3k, right x + 67k; top y − 80k, foot y + 4k
+    expect((x ?? 0) - 3 * k + (70 * k) / 2).toBeCloseTo(PRO[0] / 2, 6);
+    expect((y ?? 0) - 80 * k + (84 * k) / 2).toBeCloseTo(PRO[1] / 2, 6);
+    // its block: the ink with a margin round it, centred on the screen, on the screen, its canvas its texels
+    const [bx, by, bhx, bhy] = drawn.block;
+    expect([bx, by]).toEqual([PRO[0] / 2, PRO[1] / 2]);
+    expect(bhx).toBeGreaterThan((70 * k) / 2);
+    expect(bhy).toBeGreaterThan((84 * k) / 2);
+    expect(bhx).toBeLessThan(PRO[0] * 0.2);
+    expect([canvas.width, canvas.height]).toEqual([
+      Math.round(2 * bhx * NOTICE_SCALE),
+      Math.round(2 * bhy * NOTICE_SCALE),
+    ]);
+    // a font that lacks the glyph draws it as the box it draws for any character it lacks (U+10FFFD's): not drawn
+    const lacking = contextOf(false);
+    expect(drawWords({ width: 1, height: 1 }, lacking.ctx, spec)).toBeUndefined();
+    expect(lacking.at.texts).toEqual([]);
+    expect(lacking.ctx.measureText(UNHELD).actualBoundingBoxRight).toBe(96);
+    // nor where it draws nothing at all
+    const blank = contextOf("blank");
+    expect(drawWords({ width: 1, height: 1 }, blank.ctx, spec)).toBeUndefined();
+    expect(blank.at.texts).toEqual([]);
+    // a mark's key: its own, naming the glyph by its code point (a key stays printable), its share and its ink
+    expect(noticeKey(spec)).toBe(
+      `mark|${PRO[0].toFixed(2)}x${PRO[1].toFixed(2)}|@3|U+F8FF|0.300|rgb(230 232 234)`,
+    );
+    expect(noticeKey({ ...spec, words: { mark: LOGO, share: 0.25 } })).not.toBe(noticeKey(spec));
   });
 });

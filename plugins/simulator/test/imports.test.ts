@@ -8,9 +8,11 @@
 // everywhere. Track OM, OM-2 (2026-11-25): its settings sheet draws its own DOM and wears the kit's `close`, `chevron` and
 // `check` (DESIGN.md §13), so it may name `/ui-dom`, the SDK's door for a plugin that draws its own DOM (item 570), too.
 // Its authoring-time trees (scripts/, test/, playground/) may add the build kit, the SDK's testing door, the runner
-// and Node's builtins — and ONE widening, held to the one file that needs it, as the pane's is:
-//  - `@napi-rs/canvas` in scripts/make-face-words.ts alone (authoring time, never shipped): the committed words a Node still
-//    draws are made with the product's own `drawWords` on a Node canvas (the orchestrator's R2 Q1, 2026-10-29).
+// and Node's builtins — and ONE widening, held to the two files that need it, as the pane's is:
+//  - `@napi-rs/canvas` in scripts/make-face-words.ts (authoring time, never shipped): the committed words a Node still
+//    draws are made with the product's own `drawWords` on a Node canvas (the orchestrator's R2 Q1, 2026-10-29);
+//  - and in playground/services.ts (PK-4, 2026-12-16; authoring time, never shipped): an unset phone's still is lent a raster
+//    that draws the Apple logo with that same `drawWords` in the Mac's system font, as the product draws it at run time.
 import {
   existsSync,
   mkdirSync,
@@ -37,9 +39,10 @@ const SHIPPED = new Set([
 /** What the authoring-time trees may add. */
 const AUTHORING =
   /^(vitest(\/config)?|node:[a-z/_]+|@vibefield\/plugin-build(\/wgsl)?|@vibefield\/plugin-sdk\/testing)$/;
-/** The one widening, to the one file that needs it (package-relative path → the specifier it may name). */
+/** The one widening, to the files that need it (package-relative path → the specifier it may name). */
 const WIDENED: Readonly<Record<string, string>> = {
   [join("scripts", "make-face-words.ts")]: "@napi-rs/canvas",
+  [join("playground", "services.ts")]: "@napi-rs/canvas",
 };
 
 function walk(dir: string): string[] {
@@ -192,16 +195,17 @@ describe("the phone reaches ICE through the SDK's doors alone (K-L1)", () => {
       expect(violation(f, spec, false), spec).toBeNull();
   });
 
-  it("the widening is the one file's: a Node canvas in what ships, in a test or in another script is refused", () => {
+  it("the widening is the two authoring files': a Node canvas in what ships, in a test or in another script is refused", () => {
     expect(violation(join(PKG, "scripts/make-face-words.ts"), "@napi-rs/canvas", true)).toBeNull();
+    expect(violation(join(PKG, "playground/services.ts"), "@napi-rs/canvas", true)).toBeNull();
     expect(violation(join(PKG, "src/notice-canvas.ts"), "@napi-rs/canvas", false)).not.toBeNull();
     expect(violation(join(PKG, "src/face-words.ts"), "@napi-rs/canvas", false)).not.toBeNull();
     expect(violation(join(PKG, "test/face-words.test.ts"), "@napi-rs/canvas", true)).not.toBeNull();
     expect(violation(join(PKG, "scripts/make-catalog.ts"), "@napi-rs/canvas", true)).not.toBeNull();
-    // and the maker names it: the widening is used, not left standing
-    expect(specifiersOf(readFileSync(join(PKG, "scripts/make-face-words.ts"), "utf8"))).toContain(
-      "@napi-rs/canvas",
-    );
+    expect(violation(join(PKG, "playground/states.ts"), "@napi-rs/canvas", true)).not.toBeNull();
+    // and each names it: the widening is used, not left standing
+    for (const f of Object.keys(WIDENED))
+      expect(specifiersOf(readFileSync(join(PKG, f), "utf8")), f).toContain("@napi-rs/canvas");
   });
 
   it("reads type-only, re-export, side-effect and dynamic specifiers alike", () => {
@@ -226,10 +230,44 @@ describe("the phone reaches ICE through the SDK's doors alone (K-L1)", () => {
     // OB-D16 (2026-11-25): a kind an agent can hold ships its sticker in its own bundle. The phone's is our drawing of
     // the phone in shapes, never a picture of Apple's: the sticker's own law refuses an <image> or any other file
     expect(imagesIn(PKG)).toEqual(["assets/sticker.svg"]);
-    expect(stickerArtProblems(readFileSync(join(PKG, "assets/sticker.svg"), "utf8"))).toEqual([]);
+    const sticker = readFileSync(join(PKG, "assets/sticker.svg"), "utf8");
+    expect(stickerArtProblems(sticker)).toEqual([]);
     expect(readFileSync(join(PKG, "src/fixture.ts"), "utf8")).not.toMatch(
       /ios-home|\.png|OffscreenCanvas|drawImage/,
     );
+    // PK-4 (2026-12-16; MK-S6): the Apple logo an unset phone shows is the system font's character, drawn at run time — so
+    // no file of the package holds it: not as the character, not as an outline or a text in the sticker, and no committed
+    // raster of the words is a mark's
+    const logo = String.fromCodePoint(0xf8ff);
+    const files = [
+      ...shipped,
+      ...authoring,
+      join(PKG, "assets/sticker.svg"),
+      join(PKG, "assets/agent.md"),
+    ];
+    for (const f of files)
+      expect(readFileSync(f, "utf8").includes(logo), relative(PKG, f)).toBe(false);
+    expect(readFileSync(join(PKG, "src/face-words.gen.ts"), "utf8")).not.toMatch(/key: "mark\|/);
+  });
+
+  it("…its sticker is the phone in its finish, its screen dark and EMPTY: no app, no wallpaper, no logo (PK-4)", () => {
+    const sticker = readFileSync(join(PKG, "assets/sticker.svg"), "utf8");
+    // the body in its finish and its front in its ink (the paint slots), drawn in rounded rects, and one straight-edged
+    // gloss across the glass — no group of icons, no text, no outline of anything
+    expect(sticker).toContain("var(--finish");
+    expect(sticker).toContain("var(--front");
+    const shapes = [...sticker.matchAll(/<([a-zA-Z]+)\b/g)].map((m) => m[1]);
+    expect(new Set(shapes)).toEqual(
+      new Set(["svg", "title", "style", "defs", "linearGradient", "stop", "rect", "path"]),
+    );
+    const paths = [...sticker.matchAll(/<path\b[^>]*\sd="([^"]*)"/g)].map((m) => m[1]);
+    expect(paths).toHaveLength(1);
+    expect(paths[0]).toMatch(/^M[-\d. ]+(L[-\d. ]+){3}Z$/);
+    // its colours: the edge's shade, the screen's dark, its island's darker, the gloss's light — nothing else
+    const colours = [...sticker.matchAll(/(?:fill|stop-color)="(#[0-9a-f]{6})"/gi)].map((m) =>
+      (m[1] ?? "").toLowerCase(),
+    );
+    expect(new Set(colours)).toEqual(new Set(["#000000", "#1f2023", "#050507", "#ffffff"]));
   });
 
   it("…reading the package's own trees, never a tool's output: the playground's stills and a try's are pictures OF the phone, not artwork it carries", () => {

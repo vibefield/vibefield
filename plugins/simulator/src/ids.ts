@@ -43,6 +43,14 @@ export type SimulatorProps = {
 /** What a phone is when nothing says otherwise: the newest Pro (PHONE.md's `DEFAULT_PHONE`). */
 export const DEFAULT_MODEL = "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro";
 
+/**
+ * PK-4 (2026-12-16) — the finish a NEW phone is made in: the default model's silver (it was its first finish, Cosmic Orange).
+ * The `finish` prop's default. ICE writes every prop of an object into the document when it makes one (its prefab's cell,
+ * defaults and all), so a phone already on someone's desk keeps the finish it was made in; and a finish not of its model is
+ * still drawn in that model's first (law.ts `finishOf`), so switching models falls back as before.
+ */
+export const NEW_FINISH = "silver-17p";
+
 /** A phone bound to nothing: the binding prop's default (ICE derives the same empty object from its shape). */
 export const UNBOUND = { deviceType: "", runtime: "" } as const;
 

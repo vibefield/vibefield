@@ -2,10 +2,16 @@
 // fonts), and lent by the phone's DOM half under `WORDS_RASTER` (object.ts). The raster is the words' LIGHT over black, opaque
 // sRGB rgba8, of their BLOCK alone (notice.ts `noticeBlock`), at three texels a point: the pass lays it as the phone's notice
 // texture and the shader adds its light over what the screen shows there (phone.wgsl `ph_face`).
+//
+// PK-4 (2026-12-16; MK-S6): an unset phone's MARK is drawn here too — the system font's own glyph, sized by the screen's width
+// and centred on it — and only where that font holds it: a glyph it lacks is not drawn (the screen stays dark), never the box
+// a font draws for a missing character.
 
 import {
+  isMark,
   isReadout,
   type NoticeBitmap,
+  type NoticeMark,
   type NoticeReadout,
   type NoticeSpec,
   noticeBlock,
@@ -15,6 +21,7 @@ import {
   type WordsRaster,
 } from "./notice";
 
+/** The font stack a face's words are set in: the platform's system UI font (a Node canvas names the file it registered). */
 const SANS = `-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif`;
 
 /** The Canvas 2D a face's words are drawn with — an OffscreenCanvas's (the product's), or a Node canvas's (a test's). */
@@ -99,11 +106,12 @@ function drawReadout(
   ctx: WordsContext,
   n: NoticeSpec,
   r: NoticeReadout,
+  family: string,
 ): Omit<NoticeBitmap, "bytes"> {
   const R = readoutLayout(n.points);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   const wordsAt = (px: number): void => {
-    ctx.font = `${READOUT.weight} ${px}px ${SANS}`;
+    ctx.font = `${READOUT.weight} ${px}px ${family}`;
     if ("letterSpacing" in ctx) ctx.letterSpacing = `${READOUT.tracking * px}px`;
   };
   const measure = (s: string): number => ctx.measureText(s).width;
@@ -121,7 +129,7 @@ function drawReadout(
   const lines = one ? 1 : 2;
   const space = one ? measure(`${name} `) : 0;
   const widths = one ? [measure(whole)] : [measure(name), measure(r.verb)];
-  ctx.font = `${READOUT.captionWeight} ${R.small}px ${SANS}`;
+  ctx.font = `${READOUT.captionWeight} ${R.small}px ${family}`;
   if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
   const caption = cutTo(measure, r.caption, R.width);
   const captionWidth = measure(caption);
@@ -172,7 +180,7 @@ function drawReadout(
   }
   ctx.globalAlpha = READOUT.captionAlpha;
   ctx.textAlign = "center";
-  ctx.font = `${READOUT.captionWeight} ${R.small}px ${SANS}`;
+  ctx.font = `${READOUT.captionWeight} ${R.small}px ${family}`;
   if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
   ctx.fillText(caption, R.cx, top + lines * lineHeight + R.small * READOUT.gap + R.small * 0.6);
   ctx.globalAlpha = 1;
@@ -181,18 +189,115 @@ function drawReadout(
   return { width, height, block, lines };
 }
 
-/** Draw a face's words into `canvas` (resized to their block's texels): their light over black. Answers its size, the block of the screen (points) it covers and its lines. */
+/** The size a mark's glyph is measured at, px (its ink scales with it). */
+const MARK_PROBE = 100;
+
+/** A character no font draws (the last of the private-use planes): the box a font gives what it does not hold. */
+const UNHELD = String.fromCodePoint(0x10fffd);
+
+/** The margin round a mark's ink in its block, of the ink's width (the raster's edge stays dark at every mip). */
+const MARK_MARGIN = 0.08;
+
+/** A glyph's ink as TextMetrics gives it: left and right of its origin, above and below its baseline. */
+interface Ink {
+  readonly left: number;
+  readonly right: number;
+  readonly ascent: number;
+  readonly descent: number;
+}
+
+const inkOf = (m: TextMetrics): Ink => ({
+  left: m.actualBoundingBoxLeft,
+  right: m.actualBoundingBoxRight,
+  ascent: m.actualBoundingBoxAscent,
+  descent: m.actualBoundingBoxDescent,
+});
+
+/** Does the font hold this glyph? Its ink has an area, and it is not the box the font draws for a character it lacks. */
+function holdsGlyph(glyph: Ink, unheld: Ink): boolean {
+  if (!(glyph.left + glyph.right > 0 && glyph.ascent + glyph.descent > 0)) return false;
+  return !(
+    glyph.left === unheld.left &&
+    glyph.right === unheld.right &&
+    glyph.ascent === unheld.ascent &&
+    glyph.descent === unheld.descent
+  );
+}
+
+/**
+ * PK-4 (2026-12-16; MK-S6) — an UNSET phone's mark drawn into `canvas` (resized to its block's texels), light over black: its
+ * one glyph in `family` at the size that makes its ink `share` of the screen's width, the ink's centre on the screen's. Its
+ * block is the ink and a margin round it. Undefined where the font does not hold the glyph: nothing is drawn.
+ */
+function drawMark(
+  canvas: WordsCanvas,
+  ctx: WordsContext,
+  n: NoticeSpec,
+  m: NoticeMark,
+  family: string,
+): Omit<NoticeBitmap, "bytes"> | undefined {
+  const [W, H] = n.points;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+  ctx.font = `${MARK_PROBE}px ${family}`;
+  const probe = inkOf(ctx.measureText(m.mark));
+  if (!holdsGlyph(probe, inkOf(ctx.measureText(UNHELD)))) return undefined;
+  // its size, in the screen's points, and its ink measured again there (its place is read at the size it is drawn)
+  const size = (MARK_PROBE * W * m.share) / (probe.left + probe.right);
+  const font = `${size}px ${family}`;
+  ctx.font = font;
+  const ink = inkOf(ctx.measureText(m.mark));
+  const w = ink.left + ink.right;
+  const h = ink.ascent + ink.descent;
+  const pad = w * MARK_MARGIN;
+  const block: readonly [number, number, number, number] = [
+    W / 2,
+    H / 2,
+    Math.min(W / 2, w / 2 + pad),
+    Math.min(H / 2, h / 2 + pad),
+  ];
+  const width = Math.max(1, Math.round(2 * block[2] * n.scale));
+  const height = Math.max(1, Math.round(2 * block[3] * n.scale));
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = "black";
+  ctx.fillRect(0, 0, width, height);
+  const sx = width / (2 * block[2]);
+  const sy = height / (2 * block[3]);
+  ctx.setTransform(sx, 0, 0, sy, -(block[0] - block[2]) * sx, -(block[1] - block[3]) * sy);
+  ctx.font = font;
+  if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+  ctx.fillStyle = n.ink;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  // the origin left of the ink's left edge by `left`, above its foot by `descent`: the ink's centre on the screen's
+  ctx.fillText(m.mark, W / 2 - w / 2 + ink.left, H / 2 + h / 2 - ink.descent);
+  return { width, height, block, lines: 1 };
+}
+
+/**
+ * Draw a face's words into `canvas` (resized to their block's texels): their light over black, set in `family` (the platform's
+ * system UI font unless a caller names its own). Answers its size, the block of the screen (points) it covers and its lines —
+ * or undefined: a mark whose glyph the font does not hold (nothing is drawn).
+ */
 export function drawWords(
   canvas: WordsCanvas,
   ctx: WordsContext,
   n: NoticeSpec,
-): Omit<NoticeBitmap, "bytes"> {
-  if (isReadout(n.words)) return drawReadout(canvas, ctx, n, n.words);
+  family: string = SANS,
+): Omit<NoticeBitmap, "bytes"> | undefined {
+  if (isMark(n.words)) return drawMark(canvas, ctx, n, n.words, family);
+  if (isReadout(n.words)) return drawReadout(canvas, ctx, n, n.words, family);
   const L = noticeLayout(n.points);
   // the lines as they will be set, measured in points BEFORE the canvas is sized (sizing it clears its state)
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   const measure = (s: string): number => ctx.measureText(s).width;
-  ctx.font = `600 ${L.unit}px ${SANS}`;
+  ctx.font = `600 ${L.unit}px ${family}`;
   const lines = wrapLines(measure, n.words.line, L.width, L.maxLines);
   let widest = 0;
   for (const text of lines) widest = Math.max(widest, Math.min(measure(text), L.width));
@@ -217,7 +322,7 @@ export function drawWords(
   ctx.strokeStyle = n.ink;
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
-  ctx.font = `600 ${L.unit}px ${SANS}`;
+  ctx.font = `600 ${L.unit}px ${family}`;
   lines.forEach((text, i) => {
     ctx.fillText(text, L.cx, L.first + i * L.lineHeight, L.width);
   });
@@ -229,7 +334,7 @@ export function drawWords(
     ctx.roundRect(cx - hx, cy - hy, 2 * hx, 2 * hy, hy);
     ctx.stroke();
     ctx.globalAlpha = 1;
-    ctx.font = `600 ${L.small}px ${SANS}`;
+    ctx.font = `600 ${L.small}px ${family}`;
     ctx.textBaseline = "middle";
     ctx.fillText(act, cx, cy + L.small * 0.04, 2 * hx - L.small);
   }
@@ -265,7 +370,9 @@ export function wordsRaster(): WordsRaster | undefined {
   return {
     notice(spec) {
       const drawn = drawWords(canvas, ctx, spec);
-      return { ...drawn, bytes: wordsBytes(ctx, drawn.width, drawn.height) };
+      return drawn === undefined
+        ? undefined
+        : { ...drawn, bytes: wordsBytes(ctx, drawn.width, drawn.height) };
     },
   };
 }

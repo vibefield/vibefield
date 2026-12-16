@@ -10,6 +10,7 @@ import {
   DEFAULT_MODEL,
   DEFAULT_PHONE,
   MM,
+  NEW_FINISH,
   PHONE_SIZE,
   PROP,
   SIMULATOR_BINDING_EXPORT,
@@ -76,8 +77,13 @@ describe("vibefield.simulator", () => {
     expect(Object.keys(row?.props ?? {})).not.toContain("angle");
     const m = row?.props[PROP.model];
     expect(m?.kind === "string" ? m.default : undefined).toBe(DEFAULT_MODEL);
+    // PK-4 (2026-12-16): a new phone is made silver — one of the default model's own finishes, though not its first (the
+    // finish a phone of another model, or one whose finish is not its model's, is drawn in: law.ts `finishOf`)
     const f = row?.props[PROP.finish];
-    expect(f?.kind === "string" ? f.default : undefined).toBe(DEFAULT_PHONE.finishes[0]);
+    expect(f?.kind === "string" ? f.default : undefined).toBe(NEW_FINISH);
+    expect(NEW_FINISH).toBe("silver-17p");
+    expect(DEFAULT_PHONE.finishes).toContain(NEW_FINISH);
+    expect(DEFAULT_PHONE.finishes[0]).toBe("cosmic-orange");
     const b = row?.props[PROP.binding];
     expect(b?.kind).toBe("json");
     expect(b?.kind === "json" ? b.default : undefined).toEqual(UNBOUND);
@@ -104,7 +110,7 @@ describe("vibefield.simulator", () => {
     });
   });
 
-  it("hangs on the pegboard on a SHELF under its own new category, `devices`, at its own aspect", () => {
+  it("hangs on the pegboard on a SHELF under its own new category, `devices`, at its own aspect, drawn with its desk state", () => {
     const tray = row?.tray;
     expect(tray?.category).toBe(SIMULATOR_CATEGORY);
     expect(tray?.category).toBe("devices");
@@ -112,9 +118,11 @@ describe("vibefield.simulator", () => {
     expect(tray?.label).toBe("iOS Simulator");
     expect(tray?.hang.accessory).toBe("shelf");
     expect((tray?.hang.w ?? 0) / PHONE_SIZE.w).toBeCloseTo((tray?.hang.h ?? 0) / PHONE_SIZE.h, 3);
-    // its specimen is drawn by its own pass with the screen off: bound to nothing, with no desk state
+    // its specimen is a new phone, bound to nothing, drawn by its own pass WITH its desk state (PK-4, 2026-12-16): the
+    // words' raster its DOM half lends draws the logo on its screen, as on a phone on the desk (test/kind.test.ts)
     expect(tray?.props).toBeUndefined();
-    expect(tray?.local).toBeUndefined();
+    expect(tray?.take).toBeUndefined();
+    expect(tray?.local).toBe(true);
   });
 
   it("asks for surface.attach and surface.simulator (item 569 — its own power, never another app's window): a bound device's own display, and no page", () => {

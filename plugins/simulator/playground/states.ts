@@ -21,11 +21,12 @@ const faces: Record<string, Partial<SimulatorProps>> = Object.fromEntries(
 
 const states: Record<string, Record<string, Partial<SimulatorProps>>> = {
   [SIMULATOR_TYPE]: {
-    // a new phone: the 17 Pro in its first finish, bound to nothing — its screen off
+    // a new phone: the 17 Pro in its silver, bound to nothing — its screen dark, the Apple logo in the middle (PK-4,
+    // 2026-12-16: lent the words' raster that draws it, playground/services.ts)
     default: {},
-    // the same in its silver: another finish of its model
-    silver: { finish: "silver-17p" },
-    // a home-button phone, unbound: its white front, its LCD off, its steel-less aluminium band
+    // a phone made before PK-4, which keeps the finish its cell holds: its model's first, Cosmic Orange
+    "cosmic-orange": { finish: "cosmic-orange" },
+    // a home-button phone, unbound: its white front, the logo on its LCD, its steel-less aluminium band
     "iphone-8": { model: "com.apple.CoreSimulator.SimDeviceType.iPhone-8", finish: "silver-8" },
     // the nine honest faces, each on the device the fixture's Mac answers it for
     ...faces,

@@ -7,15 +7,18 @@
 // screen shows each honest face (the stream; a still at 0.7 with its mark; a still at 0.16 under words; the panel off with
 // words), its act is a part in hand and runs on its release, and its tools say "View only" beside the device's name.
 import {
+  DESK_HOLD,
   defineObject,
   type Entity,
   type HeldToolStateContext,
   isObjectKind,
   type LiveSimulatorState,
   objectKindOf,
+  SIMULATOR_DEVICES,
 } from "@vibefield/plugin-sdk/desk";
 import { type KindReport, productPalette, runKindConformance } from "@vibefield/plugin-sdk/testing";
 import { describe, expect, it } from "vitest";
+import { stagedWords } from "../playground/fixture-mac";
 import states from "../playground/states";
 import {
   castPhone,
@@ -25,6 +28,9 @@ import {
   glassOf,
   heldPartAt,
   modelOf,
+  NOTICE_SCALE,
+  type NoticeSpec,
+  noticeKey,
   noticeLayout,
   PHONE,
   PHONE_SIZE,
@@ -39,6 +45,7 @@ import {
   simulator,
   simulatorKind,
   simulatorManifest,
+  UNSET_MARK,
   VIEW_ONLY,
 } from "../src";
 import { boundTo, ctxOf, fakeHost, fakeWords, TYPE } from "./fakes";
@@ -65,7 +72,7 @@ describe("the phone's kind, judged by the kind-conformance harness WITH the prod
     expect(r.plan.modes).toEqual(["idle", "selected", "held", "open"]);
     expect(r.plan.fixtures).toEqual([
       "default",
-      "silver",
+      "cosmic-orange",
       "iphone-8",
       "no-simulator",
       "no-permission",
@@ -165,19 +172,98 @@ describe("the phone's world half", () => {
     expect(held?.r ?? 0).toBeGreaterThan(0);
   });
 
-  it("an UNBOUND phone opens no face: its screen off, no mark, no words — a specimen's too, with no desk state at all", () => {
-    const t = fakeHost();
+  it("an UNSET phone opens no face and shows the Apple logo alone: the system font's character, 30 % of the screen's width, in the words' ink, by day and by night (PK-4)", () => {
+    const words = fakeWords();
+    const t = fakeHost({ words: words.raster });
     const local = createSimulatorLocal(t.host);
-    const ctx = ctxOf({}, { local });
-    const r = kind.record(kind.resolve(ctx), ctx);
-    expect(t.opened).toEqual([]);
-    expect(r.live).toBeUndefined();
+    for (const night of [false, true]) {
+      const ctx = ctxOf({}, { local, night });
+      const r = kind.record(kind.resolve(ctx), ctx);
+      expect(t.opened).toEqual([]);
+      expect(r.live).toBeUndefined();
+      expect(r.screen).toEqual(SCREEN_OFF);
+      expect(r.mark).toBe("none");
+      const asked = words.asked.at(-1);
+      // one character, U+F8FF — the platform's font holds the logo there; the package holds no picture of it
+      expect(asked?.words).toEqual({ mark: String.fromCodePoint(0xf8ff), share: 0.3 });
+      expect(asked?.words).toBe(UNSET_MARK);
+      expect(asked?.points).toEqual(shapeOf(DEFAULT_PHONE).points);
+      expect(asked?.scale).toBe(NOTICE_SCALE);
+      // the words' own ink: one light by day and by night
+      expect(asked?.ink).toBe("rgb(230 232 234)");
+      expect(r.notice?.key).toBe(noticeKey(asked as NoticeSpec));
+      expect(r.notice?.key).toMatch(/^mark\|.*\|U\+F8FF\|0\.300\|/);
+    }
+    // one raster: the same mark again is the one drawn, by day and by night alike — and the phone is remade once, when its
+    // words first landed, never again at each record
+    expect(words.asked).toHaveLength(1);
+    expect(t.n.remake).toEqual([1]);
+    // an iPhone 8 shows it on its LCD, set by its own screen's width (a phone of its own: a change of model would morph)
+    const eight = ctxOf(
+      { model: `${TYPE}iPhone-8`, finish: "silver-8" },
+      { local: createSimulatorLocal(fakeHost({ words: words.raster }).host) },
+    );
+    kind.record(kind.resolve(eight), eight);
+    expect(words.asked.at(-1)?.points).toEqual(shapeOf(modelOf(`${TYPE}iPhone-8`)).points);
+    // no raster lent (a Node still the playground lends none): no logo — nothing committed says it, never another's words
+    const bare = createSimulatorLocal(fakeHost().host);
+    const none = ctxOf({}, { local: bare });
+    expect(kind.record(kind.resolve(none), none).notice).toBeUndefined();
+    // no desk state at all: the panel off, nothing over it
+    const lone = ctxOf({});
+    const r = kind.record(kind.resolve(lone), lone);
     expect(r.screen).toEqual(SCREEN_OFF);
-    expect(r.mark).toBe("none");
     expect(r.notice).toBeUndefined();
-    // a specimen (no local): drawn the same — the panel off
-    const bare = ctxOf(boundTo(`${TYPE}iPhone-17-Pro`));
-    expect(kind.record(kind.resolve(bare), bare).screen).toEqual(SCREEN_OFF);
+  });
+
+  it("keeps the logo until a device is chosen: bound, it goes — the face's own words, or none while it starts (PK-4)", () => {
+    const words = fakeWords();
+    const t = fakeHost({ words: words.raster });
+    const local = createSimulatorLocal(t.host);
+    const unset = ctxOf({}, { local });
+    expect(kind.record(kind.resolve(unset), unset).notice?.key).toMatch(/^mark\|/);
+    const bound = ctxOf(boundTo(`${TYPE}iPhone-16-Pro`), { local });
+    const starting = kind.record(kind.resolve(bound), bound);
+    expect(t.opened).toHaveLength(1);
+    expect(starting.notice).toBeUndefined();
+    const face = t.faces.get("13918995204487956201-1");
+    face?.land();
+    face?.is(stagedWords("off"));
+    local.tick(16);
+    const off = kind.record(kind.resolve(bound), bound);
+    expect(off.notice?.key).toMatch(/^notice\|.*\|iPhone 16 Pro is off\|Boot\|/);
+    expect(words.asked.filter((a) => "mark" in a.words)).toHaveLength(1);
+  });
+
+  it("draws its SPECIMEN with its desk state (its tray entry says local): the logo, and no face opened, no device asked (PK-4)", () => {
+    const words = fakeWords();
+    const t = fakeHost({ words: words.raster });
+    const named: string[] = [];
+    const use = t.host.use;
+    const host = {
+      ...t.host,
+      use: <T>(key: { readonly name: string }): T | undefined => {
+        named.push(key.name);
+        return use?.(key as never) as T | undefined;
+      },
+    } as typeof t.host;
+    const local = createSimulatorLocal(host);
+    // a specimen is the pegboard's own entity: the document keys it not (the fake's keys name entity 1 alone)
+    const specimen = 1_073_741_825 as Entity;
+    expect(host.keyOf?.(specimen)).toBeUndefined();
+    const ctx = ctxOf({}, { local, entity: specimen });
+    const r = kind.record(kind.resolve(ctx), ctx);
+    expect(r.notice?.key).toMatch(/^mark\|/);
+    expect(r.screen).toEqual(SCREEN_OFF);
+    expect(r.live).toBeUndefined();
+    expect(t.opened).toEqual([]);
+    expect(local.faces()).toMatchObject({ opened: 0 });
+    expect(named).not.toContain(SIMULATOR_DEVICES.name);
+    expect(named).not.toContain(DESK_HOLD.name);
+    expect(local.where(specimen)).toEqual({ is: "here" });
+    // and let go with the specimen: its words with it
+    local.forget?.(specimen);
+    expect(local.lines(specimen)).toBeUndefined();
   });
 
   it("a BOUND phone opens its live face by its durable key, with its device's spec — its name from the catalog, the desk's scheme", () => {
@@ -200,6 +286,7 @@ describe("the phone's world half", () => {
     expect(r.live?.face).toBe(t.faces.get("13918995204487956201-1"));
     // starting, nothing in it: the panel off, nothing said
     expect(r.screen).toEqual(SCREEN_OFF);
+    expect(r.notice).toBeUndefined();
     // the binding in the product's cell form (ICE keeps a json prop as one string) reads alike
     const cell = ctxOf(
       {

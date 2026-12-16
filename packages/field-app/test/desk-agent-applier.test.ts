@@ -25,6 +25,7 @@ import {
 import { FielddRpcError } from "@vibefield/fieldd-client";
 import * as pane from "@vibefield/plugin-browser-pane";
 import * as phone from "@vibefield/plugin-simulator";
+import { LoroDoc, LoroMap } from "loro-crdt";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   type ApplierDeps,
@@ -574,6 +575,47 @@ describe("an iOS Simulator an agent places (item 581 overturned, 2026-11-24)", (
       unpublish();
       homes.dispose();
     }
+  });
+
+  // PK-4 (2026-12-16): a new phone is silver. ICE writes every prop of an object into the document when it makes one (the
+  // prefab's cell, its defaults with it), so the default could move: a phone already on someone's desk holds the finish it
+  // was made in, and a phone made now holds silver
+  it("makes a new phone silver, its finish written into the document at the make: one made before keeps its own (PK-4)", () => {
+    const { ce, placeWith } = phoneBoard();
+    const made = (props: Record<string, unknown>) => {
+      const answer = placeWith(props);
+      if (!answer.ok) throw new Error(`refused: ${answer.fact}`);
+      const key = (answer.value as { key: string }).key;
+      const e = ce.docs.current()?.store.resolve(key as never);
+      if (e === undefined) throw new Error("no phone");
+      const cell = ce.world.get(
+        e as Entity,
+        ce.catalog.widget(phone.SIMULATOR_TYPE)?.groups[0]?.component as never,
+      ) as { model: string; finish: string };
+      return { key, cell };
+    };
+    /** The phone's cell as the document stores it — what another desktop and every later build reads. */
+    const stored = (key: string): Record<string, unknown> => {
+      const doc = new LoroDoc();
+      doc.import(ce.docs.current()?.store.exportSnapshot() as Uint8Array);
+      const entity = doc.getMap("entities").get(key);
+      if (!(entity instanceof LoroMap)) throw new Error(`no object ${key}`);
+      const cell = entity.get(`comp:${phone.SIMULATOR_TYPE}:props`);
+      return (cell instanceof LoroMap ? cell.toJSON() : cell) as Record<string, unknown>;
+    };
+    // placed with nothing said of its finish: silver, and the document says so in the cell itself
+    const bare = made({});
+    expect(bare.cell.finish).toBe(phone.NEW_FINISH);
+    expect(stored(bare.key)).toMatchObject({ model: phone.DEFAULT_MODEL, finish: "silver-17p" });
+    // as simulator_open places one, its model alone: the cell holds the default too, and a model without that finish is
+    // drawn in its own first (law.ts `finishOf`)
+    const eight = made({ model: "com.apple.CoreSimulator.SimDeviceType.iPhone-8" });
+    expect(stored(eight.key)).toMatchObject({ finish: "silver-17p" });
+    expect(phone.finishOf(phone.modelOf(eight.cell.model), eight.cell.finish)).toBe("space-gray-8");
+    // a phone made before PK-4 holds the finish it was made in, in its cell: Cosmic Orange, read as Cosmic Orange
+    const before = made({ finish: "cosmic-orange" });
+    expect(stored(before.key)).toMatchObject({ finish: "cosmic-orange" });
+    expect(before.cell.finish).toBe("cosmic-orange");
   });
 
   // WO mend C (2026-11-30): the place's answer read the phone while it was still settling and said it had no binding

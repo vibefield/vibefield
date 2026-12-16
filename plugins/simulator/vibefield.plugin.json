@@ -59,7 +59,7 @@
             "kind": "json"
           },
           "finish": {
-            "default": "cosmic-orange",
+            "default": "silver-17p",
             "kind": "string",
             "maxLength": 64
           },
@@ -289,6 +289,7 @@
             "w": 75.48
           },
           "label": "iOS Simulator",
+          "local": true,
           "order": 0
         },
         "type": "vibefield.simulator"

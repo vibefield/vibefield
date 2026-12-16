@@ -12,7 +12,9 @@ import { iosLabel } from "./setup";
 // the notebook, the board and the pane open (the PT-S design §6 Q-2) — picked up into the hand at the reading size, its
 // stream requested at native size. The held phone routes touch, keyboard and Home to its own guest when device input is
 // available. An unconfigured phone opens its model and iOS picker on pickup, a sheet on its glass; in hand its tools are
-// Home, Simulator settings… and Finish (acts.ts; track OM, OM-2, 2026-11-25).
+// Home, Simulator settings… and Finish (acts.ts; track OM, OM-2, 2026-11-25). Until a model and an iOS version are chosen
+// its screen is dark with the Apple logo alone in the middle (PK-4, 2026-12-16; MK-S6), on the desk and on the pegboard
+// alike (its specimen is drawn with its desk state: it opens no face and asks for no device).
 // WHERE IT LIVES (track WO, WO-5, 2026-11-27; DESIGN.md §8 "An object that lives on another desktop"): on the desktop that
 // made it. There its binding is read from that desktop's store (home.ts), never the board. On every other desktop it is
 // drawn COVERED: its own body in its model and finish, which travel, its screen off and over it the readout naming that
@@ -40,6 +42,7 @@ import {
   facePlan,
   faceWords,
   NO_FACE,
+  unsetWords,
   VIEW_ONLY,
   waitingWords,
 } from "./face";
@@ -311,6 +314,7 @@ export function simulatorKind(
       const binding = bindingOf(props);
       const name = deviceName(binding, model);
       // a BOUND phone's screen is a LIVE face the host opens by the phone's durable key; an unbound one closes the one it had
+      // (PK-4, 2026-12-16: only one it had — a drop lets its words go, and an unset phone's words are its logo, laid once)
       let face: LiveFace | undefined;
       if (binding !== undefined)
         face = local?.face(
@@ -318,14 +322,15 @@ export function simulatorKind(
           simulatorSpec(binding, name, ctx.theme.name),
           nativeOf(binding, model),
         );
-      else local?.drop(ctx.entity);
+      else if (local?.screen(ctx.entity) !== undefined) local.drop(ctx.entity);
       const plan = face === undefined ? NO_FACE : planOf(local, ctx.entity, name, law, binding);
       local?.offer(ctx.entity, plan.act?.run);
       if (G.held) local?.laid(ctx.entity, G, ctx.rect.cx, ctx.rect.cy, ctx.view.zoom);
       const t = face?.texture();
       // the face's words, light over the screen (drawn by the lent raster; none lent — a Node still — the committed raster
-      // its key names, else no words)
-      const said = faceWords(plan, look);
+      // its key names, else no words). PK-4 (2026-12-16; MK-S6): an unset phone's are its mark, the Apple logo alone — none
+      // where no raster is lent, as no raster of it is committed
+      const said = binding === undefined ? unsetWords(look) : faceWords(plan, look);
       const notice =
         said === undefined
           ? undefined

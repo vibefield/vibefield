@@ -7,11 +7,15 @@
 //
 // The words are one light ink (DESIGN.md §5.1's "words on a face") added over the dark panel or a still dimmed to 0.16 under
 // them: they read by day and by night.
+//
+// PK-4 (2026-12-16; MK-S6): an unset phone's MARK rides the same raster — one glyph of the platform's own system font, set
+// by the screen's width and centred on it — so the phone carries no picture of it: the font draws it at run time.
 
 import { serviceKey } from "@vibefield/plugin-sdk/desk";
 
-/** A face's words as the raster draws them: its line and its act's word, or (WO-5) the covered phone's readout. */
-export type NoticeWords = NoticeLine | NoticeReadout;
+/** A face's words as the raster draws them: its line and its act's word, (WO-5) the covered phone's readout, or (PK-4) an
+ * unset phone's mark. */
+export type NoticeWords = NoticeLine | NoticeReadout | NoticeMark;
 
 /** An honest face's words: the line and the act's word (null: none offered). */
 export interface NoticeLine {
@@ -30,8 +34,25 @@ export interface NoticeReadout {
   readonly caption: string;
 }
 
+/**
+ * PK-4 (2026-12-16; MK-S6) — an UNSET phone's mark: ONE glyph of the platform's system font (`mark`, a single character),
+ * its ink as wide as `share` of the screen's, its ink's centre on the screen's centre. Nothing else: no line, no act.
+ */
+export interface NoticeMark {
+  readonly mark: string;
+  /** Its ink's width, of the screen's. */
+  readonly share: number;
+}
+
 /** Are these words a covered phone's readout? */
 export const isReadout = (words: NoticeWords): words is NoticeReadout => "caption" in words;
+
+/** Are these words an unset phone's mark? */
+export const isMark = (words: NoticeWords): words is NoticeMark => "mark" in words;
+
+/** A mark's glyph as its key names it: its code points (`U+F8FF`) — a key stays printable whatever the glyph. */
+const codePoints = (s: string): string =>
+  [...s].map((c) => `U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase()}`).join(" ");
 
 /**
  * THE READOUT'S FIGURE on a phone (DESIGN.md §8, sized to the object): its words 64 of the screen's points at 800 and
@@ -166,27 +187,37 @@ export interface NoticeSpec {
 }
 
 export const noticeKey = (n: NoticeSpec): string =>
-  isReadout(n.words)
-    ? // WO-5: a readout's own key (an honest face's keys, and the rasters committed under them, are as they were)
+  isMark(n.words)
+    ? // PK-4: a mark's own key (the honest faces' and the readout's keys are as they were)
       [
-        "readout",
+        "mark",
         n.points.map((v) => v.toFixed(2)).join("x"),
         `@${n.scale}`,
-        n.words.name,
-        n.words.verb,
-        n.words.caption,
+        codePoints(n.words.mark),
+        n.words.share.toFixed(3),
         n.ink,
       ].join("|")
-    : [
-        "notice",
-        n.points.map((v) => v.toFixed(2)).join("x"),
-        `@${n.scale}`,
-        n.words.line,
-        n.words.act ?? "",
-        n.ink,
-      ].join("|");
+    : isReadout(n.words)
+      ? // WO-5: a readout's own key (an honest face's keys, and the rasters committed under them, are as they were)
+        [
+          "readout",
+          n.points.map((v) => v.toFixed(2)).join("x"),
+          `@${n.scale}`,
+          n.words.name,
+          n.words.verb,
+          n.words.caption,
+          n.ink,
+        ].join("|")
+      : [
+          "notice",
+          n.points.map((v) => v.toFixed(2)).join("x"),
+          `@${n.scale}`,
+          n.words.line,
+          n.words.act ?? "",
+          n.ink,
+        ].join("|");
 
-/** A face's words as the raster drew them: opaque sRGB rgba8 rows from the top (the words' light over black), the block of the screen (points) they cover, and how many lines the line took. */
+/** A face's words as the raster drew them: opaque sRGB rgba8 rows from the top (the words' light over black), the block of the screen (points) they cover, and how many lines the line took (a mark: one). */
 export interface NoticeBitmap {
   readonly bytes: Uint8Array<ArrayBuffer>;
   readonly width: number;
@@ -197,13 +228,15 @@ export interface NoticeBitmap {
 
 /** The words' raster as a service the phone's DOM half lends (object.ts — notice-canvas.ts draws it with Canvas 2D). */
 export interface WordsRaster {
-  /** A face's words, drawn — undefined where the service cannot draw them (the face then carries no words). */
+  /** A face's words, drawn — undefined where the service cannot draw them (the face then carries no words; a mark whose glyph
+   * the platform's font does not hold, none: the screen stays dark, never a missing glyph's box). */
   notice(spec: NoticeSpec): NoticeBitmap | undefined;
 }
 
 /**
  * THE SERVICE'S KEY (ICE K8a): the plugin's DOM half lends it wherever the platform's Canvas 2D is (the product's renderer);
  * where none is lent (a Node still), a face draws the committed raster that says exactly its words (face-words.ts), and
- * words nothing committed says are not drawn — its dims and its marks still say it.
+ * words nothing committed says are not drawn — its dims and its marks still say it. An unset phone's mark is never committed
+ * (PK-4: a raster of it would be the logo as a picture in the bundle): with no raster lent, its screen stays dark.
  */
 export const WORDS_RASTER = serviceKey<WordsRaster>("vibefield.simulator.words");

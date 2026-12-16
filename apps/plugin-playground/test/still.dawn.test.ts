@@ -33,10 +33,11 @@
 //    draws the committed heads); and a PHONE-SIZE pane, drawn at a phone's cut, judged by its face's colour count and
 //    contrast, never a hash: its page the phone's own 66.59 mm display across, light with contrast by day and dark by night,
 //    its head frosted;
-//  - the iOS Simulator's phone (plugins/simulator — PT-S1, PORTALS' second kind): held to ITS golden over its twelve playground
-//    states — three unbound phones, and the nine honest faces, each a bound phone the plugin's FIXTURE answers (its
-//    playground/live.ts — the synthetic screen, no Apple artwork; its words the committed ones, as the pane's heads are) —
-//    blessed ONCE at the first gated run, never by hand; and a
+//  - the iOS Simulator's phone (plugins/simulator — PT-S1, PORTALS' second kind): held to ITS golden over its thirteen
+//    playground states — three unset phones (PK-4: dark, the Apple logo alone in the middle, drawn by the words' raster their
+//    playground/services.ts lends — the system font's character, never a committed picture), the nine honest faces, each a
+//    bound phone the plugin's FIXTURE answers (its playground/live.ts — the synthetic screen, no Apple artwork; its words the
+//    committed ones, as the pane's heads are), and a covered one — blessed ONCE at the first gated run, never by hand; and a
 //    phone MID-MORPH, pinned through the desk's asset door (an iPhone 8 a quarter of the way into an X, by day and by night),
 //    judged by its drawn height between the two models', never a hash — and at the halfway, where the morph's size track
 //    has landed (PHONE.md §13), drawn at the X's height while the picture is neither model's (the PT-S1 brief's R5 Q7 (b)).
@@ -1160,7 +1161,7 @@ describe("the browser pane — PORTALS' first kind (PT-1)", () => {
 describe("the iOS Simulator's phone — PORTALS' second kind (PT-S1)", () => {
   const STATES = [
     "default",
-    "silver",
+    "cosmic-orange",
     "iphone-8",
     "no-simulator",
     "no-permission",
@@ -1174,7 +1175,7 @@ describe("the iOS Simulator's phone — PORTALS' second kind (PT-S1)", () => {
     // WO-5 (2026-11-27): a phone on a desktop it does not live on, lent the desk's homes
     "covered",
   ];
-  const UNBOUND = ["default", "silver", "iphone-8"];
+  const UNBOUND = ["default", "cosmic-orange", "iphone-8"];
   let ran: Ran;
   beforeAll(async () => {
     ran = await still(SIMULATOR);
@@ -1189,23 +1190,105 @@ describe("the iOS Simulator's phone — PORTALS' second kind (PT-S1)", () => {
     for (const s of ran.stills) expect(s.detail).toContain("held to its golden");
   });
 
-  // "Its own" by device AND by words: a Node still lends no words' raster (the phone's DOM half draws words with an
-  // OffscreenCanvas, which Node lacks), so the phone draws the COMMITTED words (its src/face-words.gen.ts — the product's own
-  // `drawWords` on a Node canvas, as the pane's committed heads are; the PT-S1 brief's R2 Q1), and each face is staged on its
-  // own device (playground/fixture-mac.ts). The plugin's units hold the words (design.test.ts quotes DESIGN.md §9;
-  // face-words.test.ts holds every staged face's raster committed under the key the phone asks).
-  it("reads the faces lent where it is bound (the fixture's) and nothing where it is not, a covered phone the desk's homes alone (WO-5) — and every state is its own still", () => {
+  // "Its own" by device AND by words: a Node still lends a bound face no words' raster (the phone's DOM half draws words with
+  // an OffscreenCanvas, which Node lacks), so the phone draws the COMMITTED words (its src/face-words.gen.ts — the product's
+  // own `drawWords` on a Node canvas, as the pane's committed heads are; the PT-S1 brief's R2 Q1), and each face is staged on
+  // its own device (playground/fixture-mac.ts). The plugin's units hold the words (design.test.ts quotes DESIGN.md §9;
+  // face-words.test.ts holds every staged face's raster committed under the key the phone asks). PK-4 (2026-12-16): an UNSET
+  // phone is lent the words' raster itself (its playground/services.ts: that `drawWords` in the Mac's system font), which
+  // draws its Apple logo — never committed as a raster.
+  it("reads the faces lent where it is bound (the fixture's), the words' raster where it is unset (PK-4), a covered phone the desk's homes alone (WO-5) — and every state is its own still", () => {
     for (const s of ran.stills)
       expect(s.lent, `${s.state} · ${s.theme}`).toEqual(
         s.state === "covered"
           ? ["vibefield.desk.homes"]
           : UNBOUND.includes(s.state)
-            ? undefined
+            ? ["vibefield.simulator.words"]
             : ["live"],
       );
     for (const theme of ["day", "night"]) {
       const shas = ran.stills.filter((s) => s.theme === theme).map((s) => s.sha256);
       expect(new Set(shas).size, theme).toBe(STATES.length);
+    }
+  });
+
+  it("draws an UNSET phone dark with the Apple logo alone in the middle of its screen, by day and by night — and dark where no raster is lent (PK-4)", async () => {
+    const gpu: StillGpu = await stillGpu();
+    try {
+      const mod = (await import(/* @vite-ignore */ join(SIMULATOR, "src", "index.ts"))) as {
+        readonly simulator: ObjectBinding;
+        readonly simulatorManifest: {
+          readonly contributes?: { readonly objects?: readonly ObjectContribution[] };
+        };
+      };
+      const lend = (
+        (await import(/* @vite-ignore */ join(SIMULATOR, "playground", "services.ts"))) as {
+          readonly default: (state: string) => ReturnType<typeof service>[];
+        }
+      ).default;
+      const row = mod.simulatorManifest.contributes?.objects?.[0] as ObjectContribution;
+      const type: WidgetType = buildObjectType({ ...row, behaviors: [] }, mod.simulator);
+      const frame = stillFrame(row.size, kindOfBinding(mod.simulator)?.reach ?? 0);
+      const dpr = 2;
+      const draw = (theme: "light" | "dark", services: ReturnType<typeof service>[]) =>
+        createStill({
+          device: gpu.device,
+          format: "rgba8unorm",
+          size: frame.size,
+          dpr,
+          objects: [type],
+          theme,
+          palette: productPalette[theme],
+          services,
+          stage: ({ engine }) => {
+            engine.ops.spawnWidget(row.type, {
+              x: frame.at.x,
+              y: frame.at.y,
+              w: row.size.w,
+              h: row.size.h,
+              props: {},
+              undoable: false,
+            });
+          },
+        });
+      /** The lightest luma within `r` world units of a point `dy` world units below the phone's centre (the still's). */
+      const lightest = (
+        shot: { readonly width: number; readonly height: number; readonly rgba: Uint8Array },
+        dy: number,
+        r: number,
+      ) => {
+        const cx = shot.width / 2;
+        const cy = shot.height / 2 + dy * dpr;
+        let max = 0;
+        for (let y = Math.round(cy - r * dpr); y <= Math.round(cy + r * dpr); y++)
+          for (let x = Math.round(cx - r * dpr); x <= Math.round(cx + r * dpr); x++) {
+            const i = (y * shot.width + x) * 4;
+            const luma =
+              0.2126 * (shot.rgba[i] ?? 0) +
+              0.7152 * (shot.rgba[i + 1] ?? 0) +
+              0.0722 * (shot.rgba[i + 2] ?? 0);
+            max = Math.max(max, luma);
+          }
+        return max;
+      };
+      for (const theme of ["light", "dark"] as const) {
+        const shot = await draw(theme, lend("default"));
+        const unlent = await draw(theme, []);
+        try {
+          // the logo: light in the middle of the screen (its ink 30 % of the screen's width, the body of the apple there)
+          expect(lightest(shot, 0, 6), theme).toBeGreaterThan(180);
+          // and nothing else on it: the screen dark a quarter of its height above and below the middle
+          expect(lightest(shot, -row.size.h * 0.25, 10), theme).toBeLessThan(90);
+          expect(lightest(shot, row.size.h * 0.25, 10), theme).toBeLessThan(90);
+          // no raster lent: no logo, the screen dark there too — never a missing glyph's box
+          expect(lightest(unlent, 0, 6), theme).toBeLessThan(90);
+        } finally {
+          shot.dispose();
+          unlent.dispose();
+        }
+      }
+    } finally {
+      gpu.destroy();
     }
   });
 

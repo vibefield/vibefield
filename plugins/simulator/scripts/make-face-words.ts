@@ -15,6 +15,9 @@
 // WO-5 (2026-11-27): and the COVERED phone's words (the playground's `covered` state, a phone on a desktop it does not live
 // on: DESIGN.md §8 "An object that lives on another desktop"), "Mac mini runs this" over "iOS Simulator", on the default
 // model, by day and by night.
+//
+// Never an unset phone's mark (PK-4, 2026-12-16): a raster of it would be the Apple logo as a picture in the bundle. A still
+// is lent a raster that draws it (playground/services.ts).
 
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
@@ -28,7 +31,7 @@ import { COVERED_HOME } from "../playground/services";
 import { coveredWords, deviceName, facePlan, faceWords } from "../src/face";
 import { packWords } from "../src/face-words";
 import { DEFAULT_PHONE, phoneById, shapeOf } from "../src/law";
-import { NOTICE_SCALE, type NoticeSpec, noticeKey } from "../src/notice";
+import { NOTICE_SCALE, type NoticeMark, type NoticeSpec, noticeKey } from "../src/notice";
 import { drawWords, type WordsContext, wordsBytes } from "../src/notice-canvas";
 import { phoneLook } from "../src/theme";
 
@@ -36,8 +39,11 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..", "..");
 const OUT = join(HERE, "..", "src", "face-words.gen.ts");
 
+/** What the maker draws: a face's line or a covered phone's readout — never a mark. */
+type Said = NoticeSpec & { readonly words: Exclude<NoticeSpec["words"], NoticeMark> };
+
 /** The words each staged face says, as the phone asks its raster for them — by day and by night (one entry a key). */
-const specs = new Map<string, { readonly spec: NoticeSpec; readonly what: string }>();
+const specs = new Map<string, { readonly spec: Said; readonly what: string }>();
 for (const palette of [productPalette.light, productPalette.dark]) {
   const look = phoneLook(kindPalette(palette));
   for (const staged of FIXTURE_MAC) {
@@ -53,12 +59,12 @@ for (const palette of [productPalette.light, productPalette.dark]) {
     );
     const said = faceWords(plan, look);
     if (said === undefined) continue;
-    const spec: NoticeSpec = { points: shapeOf(model).points, scale: NOTICE_SCALE, ...said };
+    const spec: Said = { points: shapeOf(model).points, scale: NOTICE_SCALE, ...said };
     specs.set(noticeKey(spec), { spec, what: `${staged.is} on the ${model.name}` });
   }
   // WO-5: the covered phone (a new one, the default model), on a desktop it does not live on
   const covered = coveredWords(COVERED_HOME, look);
-  const spec: NoticeSpec = {
+  const spec: Said = {
     points: shapeOf(DEFAULT_PHONE).points,
     scale: NOTICE_SCALE,
     ...covered,
@@ -67,7 +73,7 @@ for (const palette of [productPalette.light, productPalette.dark]) {
 }
 
 /** What a row's comment says the words are. */
-const sayOf = (words: NoticeSpec["words"]): string =>
+const sayOf = (words: Said["words"]): string =>
   "line" in words
     ? `"${words.line}"${words.act === null ? "" : ` · ${words.act}`}`
     : `"${words.name} ${words.verb}" over "${words.caption}"`;
@@ -78,6 +84,7 @@ const rows: string[] = [];
 let total = 0;
 for (const [key, { spec, what }] of specs) {
   const drawn = drawWords(canvas, ctx, spec);
+  if (drawn === undefined) throw new Error(`${what}: the canvas drew nothing`);
   const runs = Buffer.from(packWords(wordsBytes(ctx, drawn.width, drawn.height))).toString(
     "base64",
   );
