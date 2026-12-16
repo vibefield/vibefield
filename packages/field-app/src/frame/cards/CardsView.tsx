@@ -23,22 +23,22 @@ import {
   HAND_REACH,
 } from "./cards-model";
 import type { DealFrom } from "./cards-store";
-import { cardName, HAND_WORDS, OUTCOME_WORDS, provenance } from "./cards-words";
+import { cardName, HAND_WORDS, OUTCOME_WORDS, provenance, reachName } from "./cards-words";
 import { HeldLayer } from "./inspect/HeldLayer";
 import type { HeldCard } from "./inspect/held-fit";
+import type { LivePicture } from "./inspect/pictures";
 import "./cards.css";
 
 /**
  * The fan (track HN; DESIGN.md §8 "The hand", Holding them; §6) — the hand drawn from props: each
  * card at its slot (`layoutCards` at rest, `layoutRaised` raised), lifted by the reach, turned by
  * the fan and straightened as it rises; the card the reach brings forward with its × and, above
- * it, where it came from; the raised hand's keyboard card; a deal flying in from its source's box
- * (or rising from the window's foot); a card leaving past the foot; and the card picked up, at
- * reading size over the window out of focus, turning toward the pointer in the lamp's light, with
- * the bar under the head. Controller-free
+ * it, its name and where it came from; the raised hand's keyboard card; a deal flying in from its source's box
+ * (or rising from the window's foot); a card leaving past the foot; and the card picked up, held
+ * up over the quiet window and told (`inspect/HeldLayer.tsx`). Controller-free
  * (docs/UI_SYSTEM.md): `Cards.tsx` feeds it from the store and the pointer, the catalog from
  * fixtures. What it keeps is presentation only: which deals have been let fly, whether the held
- * card has left its place yet, which of its sides is up and how it is turned (`use-held-turn`).
+ * card has left its place yet, and how it floats and turns (`use-held-turn`).
  *
  * For a reader (R-D 11): the fan is "Your hand"; raised, it is a list whose options are the cards,
  * each named by its name and where it came from, walked by `aria-activedescendant` (the controller
@@ -98,13 +98,18 @@ export interface CardsViewProps {
   readonly reducedMotion: boolean;
   /** the window: where the held card's middle is, and where the foot is */
   readonly win: CardWindow;
+  /** the card picked up: the face whose mark and callout are lit, the pointer asking for one, and
+   * the host's live pictures of a session (`inspect/pictures.tsx`) */
+  readonly lit?: string | null;
+  readonly onLight?: (face: string | null) => void;
+  readonly livePicture?: LivePicture;
   readonly onRemove?: (id: string) => void;
   readonly onPress?: (id: string, event: ReactPointerEvent<HTMLElement>) => void;
   readonly onLanded?: (id: string) => void;
   readonly onPutBack?: () => void;
   readonly onRemoveHeld?: () => void;
   /** the fan's root and the held card's layer, for the controller that moves the keyboard into
-   * them (the raised hand's list, the held card's Done) and keeps Tab inside the held card's bar */
+   * them (the raised hand's list, the held card's Done) and keeps Tab inside the held card's foot */
   readonly fanRef?: RefObject<HTMLDivElement | null>;
   readonly heldRef?: RefObject<HTMLDivElement | null>;
 }
@@ -152,30 +157,36 @@ const round = (n: number, places: number): number => {
 };
 
 interface Label {
+  /** the card's own name, cut to the label; null: the fan's own words alone */
+  readonly name: string | null;
   readonly text: string;
   readonly x: number;
   readonly y: number;
 }
 
 /** What the fan says above itself, and where: a lifted twin's "Already in your hand", the reached
- * card's provenance, the raised hand's keyboard card's, or the empty hand's words. PURE. */
+ * card's name and where it came from, the raised hand's keyboard card's, or the empty hand's
+ * words. PURE. */
 export function labelOf(props: CardsViewProps): Label | null {
   const { cards, layout, raised, focus, reached, nudged, now, keys, win } = props;
   const { lift } = props.reach ?? HAND_REACH;
-  const over = (index: number, rise: number, text: string): Label | null => {
+  const over = (index: number, rise: number, text: string, card?: Card): Label | null => {
     const slot = layout.slots[index];
-    return slot === undefined ? null : { text, x: slot.x + CARD_W / 2, y: slot.y - rise };
+    const name = card === undefined ? null : reachName(card);
+    return slot === undefined ? null : { name, text, x: slot.x + CARD_W / 2, y: slot.y - rise };
   };
   const twin = nudged === null ? -1 : cards.findIndex((card) => card.id === nudged);
   if (twin >= 0) return over(twin, NUDGE_RISE + LABEL_ABOVE, OUTCOME_WORDS.already);
   const card = cards[raised ? focus : reached];
   if (card !== undefined && !raised && reached >= 0) {
-    return over(reached, lift + LABEL_ABOVE, provenance(card, now, keys));
+    return over(reached, lift + LABEL_ABOVE, provenance(card, now, keys), card);
   }
-  if (card !== undefined && raised) return over(focus, LABEL_ABOVE, provenance(card, now, keys));
+  if (card !== undefined && raised) {
+    return over(focus, LABEL_ABOVE, provenance(card, now, keys), card);
+  }
   if (raised && cards.length === 0) {
     const x = (layout.left + layout.right) / 2;
-    return { text: HAND_WORDS.empty, x, y: win.height - CARD_PEEK - LABEL_ABOVE };
+    return { name: null, text: HAND_WORDS.empty, x, y: win.height - CARD_PEEK - LABEL_ABOVE };
   }
   return null;
 }
@@ -365,10 +376,11 @@ export function CardsView(props: CardsViewProps): ReactElement {
         })}
         {label !== null && (
           <div
-            key={label.text}
+            key={`${label.name} ${label.text}`}
             className="vf-cards-label"
             style={{ left: `${round(label.x, 1)}px`, top: `${round(label.y, 1)}px` }}
           >
+            {label.name !== null && <b>{label.name}</b>}
             {label.text}
           </div>
         )}
@@ -380,9 +392,10 @@ export function CardsView(props: CardsViewProps): ReactElement {
           slot={layout.slots[heldIndex]}
           lift={reach.lift}
           win={win}
-          now={now}
-          keys={keys}
           reducedMotion={reducedMotion}
+          lit={props.lit ?? null}
+          onLight={props.onLight}
+          livePicture={props.livePicture}
           onPutBack={props.onPutBack}
           onRemoveHeld={props.onRemoveHeld}
           layerRef={props.heldRef}

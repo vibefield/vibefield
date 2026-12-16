@@ -40,6 +40,7 @@ import { type CardStore, cardsStore, useCards } from "./cards-store";
 import { captureRefusal } from "./cards-words";
 import { isField } from "./caret";
 import type { HeldCard } from "./inspect/held-fit";
+import { nextLit } from "./inspect/inspect-layout";
 import { usePrintedStock } from "./press/use-printed-stock";
 
 /**
@@ -49,7 +50,7 @@ import { usePrintedStock } from "./press/use-printed-stock";
  * view's, so the hand comes with you when you switch views.
  *
  * - The reach: the pointer in the foot's band lifts the cards near it, the one under it whole,
- *   showing its × and where it came from; above the fan the card it is on holds the reach (its ×
+ *   showing its ×, its name and where it came from; above the fan the card it is on holds the reach (its ×
  *   must be reachable). While Chat shows, the band and the lift are Chat's (`reachIn`): the band
  *   begins at the panel's foot and a card rises only to it, so nothing stands over or under the
  *   composer (SP-1d, Q5). Nothing answers while a card is held, the hand raised, a drag carries,
@@ -58,7 +59,8 @@ import { usePrintedStock } from "./press/use-printed-stock";
  *   the carried layer (`card-drag.ts`) takes over. × removes the card reached, and so does ⌫
  *   while the pointer is on it (HN-D4).
  * - The keys belong to one scope at a time (the contract's rule): a card picked up is a modal —
- *   Esc puts it back, ⌫ removes it, Tab walks its bar, and nothing under the scrim hears a key;
+ *   Esc puts it back, ⌫ removes it, ↑ ↓ light its marks in turn, Tab walks its foot, and nothing
+ *   under the veil hears a key;
  *   ⇧⌘V raises the hand, whose ← → walk it, Return picks up, ⌫ removes, Esc lowers; at rest ⌫
  *   removes the card the pointer is on. A drag's keys are its own.
  * - The keyboard follows the hand: the raised hand's root takes it, a card picked up hands it to
@@ -202,6 +204,8 @@ export function Cards({
   const [pointer, setPointer] = useState<Pointer | null>(null);
   const [focus, setFocus] = useState(-1);
   const [returning, setReturning] = useState<HeldCard | null>(null);
+  /** the card picked up: the face whose mark and callout are lit, by the pointer or by ↑ ↓ */
+  const [lit, setLit] = useState<string | null>(null);
   const [nudge, setNudge] = useState<Nudge | null>(null);
   const [leaving, setLeaving] = useState<readonly LeavingCard[]>([]);
   const [carriedAway, setCarriedAway] = useState<readonly Card[]>([]);
@@ -251,6 +255,7 @@ export function Cards({
       if (slot !== undefined) gone.push({ card, slot, index });
     }
     setDrawn({ cards: state.cards, up: upId });
+    if (drawn.up !== upId) setLit(null);
     if (back !== returning) setReturning(back);
     if (gone.length > 0) setLeaving([...leaving, ...gone]);
     if (away.length > 0) setCarriedAway([...carriedAway, ...away]);
@@ -277,6 +282,7 @@ export function Cards({
     reached,
     at,
     held,
+    lit,
     lifts,
     surface,
     onSurfaceChange,
@@ -302,7 +308,7 @@ export function Cards({
     [store],
   );
 
-  /** Esc, Done or the scrim: the card goes back to its place — a 140ms lead, then 440ms home, as
+  /** Esc, Done or the quiet window: the card goes back to its place — a 140ms lead, then 440ms home, as
    * the render after this one draws it. */
   const putBack = useCallback(() => {
     if (store.snapshot().held === null) return;
@@ -447,9 +453,10 @@ export function Cards({
   // The hand's keys, on the window's capture phase — heard before a pane or the desk. ONE scope
   // owns each key, chosen once (the contract's rule):
   // - none while a drag carries a card: its keys are its own (Esc sends it home);
-  // - a card picked up is a modal: Esc puts it back, ⌫ removes it, Tab walks its bar (Remove,
-  //   Flip it, Done) and never out, and nothing under the scrim hears any other key — the bar's
-  //   own buttons do, and so do the product chords, the window's other capture listeners;
+  // - a card picked up is a modal: Esc puts it back, ⌫ removes it, ↑ ↓ light its marks in turn,
+  //   Tab walks its foot (Remove, Done) and never out, and nothing under the veil hears any other
+  //   key — the foot's own buttons do, and so do the product chords, the window's other capture
+  //   listeners;
   // - the raised hand takes ← → Return ⌫ Esc from wherever the keyboard is (it is the open
   //   surface);
   // - at rest ⌫ removes the card the pointer is ON — never one it is merely near — unless a
@@ -464,15 +471,15 @@ export function Cards({
       took.current = event.key;
       run();
     };
-    /** Tab in the held card's bar: Remove, Flip it, Done and round, never out under the scrim. */
-    const walkBar = (back: boolean): void => {
-      const buttons = heldEl.current?.querySelectorAll<HTMLElement>(".vf-cards-bar button");
-      const bar: HTMLElement[] = buttons === undefined ? [] : Array.from(buttons);
-      if (bar.length === 0) return;
-      let from = bar.findIndex((button) => button === document.activeElement);
-      // from outside the bar, Tab comes in at its first button and ⇧Tab at its last
+    /** Tab in the held card's foot: Remove, Done and round, never out under the veil. */
+    const walkFoot = (back: boolean): void => {
+      const buttons = heldEl.current?.querySelectorAll<HTMLElement>(".vf-card-inspect-foot button");
+      const foot: HTMLElement[] = buttons === undefined ? [] : Array.from(buttons);
+      if (foot.length === 0) return;
+      let from = foot.findIndex((button) => button === document.activeElement);
+      // from outside the foot, Tab comes in at its first button and ⇧Tab at its last
       if (from < 0) from = back ? 0 : -1;
-      bar[(from + (back ? -1 : 1) + bar.length) % bar.length]?.focus({ preventScroll: true });
+      foot[(from + (back ? -1 : 1) + foot.length) % foot.length]?.focus({ preventScroll: true });
     };
     const onKey = (event: KeyboardEvent): void => {
       if (event.repeat && event.key === took.current) {
@@ -489,7 +496,12 @@ export function Cards({
             act(event, removeHeld);
           } else if (event.key === "Tab") {
             claim(event);
-            walkBar(event.shiftKey);
+            walkFoot(event.shiftKey);
+          } else if ((event.key === "ArrowUp" || event.key === "ArrowDown") && !modified(event)) {
+            claim(event);
+            const faces = cur.held?.card.faces ?? [];
+            const at = faces.findIndex((face) => face.id === cur.lit);
+            setLit(faces[nextLit(faces.length, at, event.key)]?.id ?? null);
           } else if (!within(heldEl.current, event.target)) {
             event.stopPropagation();
           }
@@ -548,7 +560,7 @@ export function Cards({
     const ours = (el: Element): boolean => within(fanEl.current, el) || within(heldEl.current, el);
     const active = document.activeElement;
     let to: HTMLElement | null = null;
-    if (heldUp) to = heldEl.current?.querySelector<HTMLElement>(".vf-cards-bar-done") ?? null;
+    if (heldUp) to = heldEl.current?.querySelector<HTMLElement>(".vf-card-inspect-done") ?? null;
     else if (raised) to = fanEl.current;
     if (to !== null) {
       if (active instanceof HTMLElement && active !== document.body && !ours(active)) {
@@ -682,6 +694,8 @@ export function Cards({
         keys={keys}
         reducedMotion={reducedMotion}
         win={win}
+        lit={lit}
+        onLight={setLit}
         onRemove={remove}
         onPress={onPress}
         onLanded={landed}

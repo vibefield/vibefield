@@ -71,6 +71,17 @@ export function cardName(card: Card): string {
   return `${points.slice(0, NAME_POINTS).join("").trimEnd()}…`;
 }
 
+/** How long a card's name runs above the card reached for, where it came from standing beside it. */
+const REACH_POINTS = 28;
+
+/** A card's name as the label over it says it (CF, 2026-12-16: the card prints none): `cardName`, cut at 28 code points.
+ * PURE. */
+export function reachName(card: Card): string {
+  const points = Array.from(cardName(card));
+  if (points.length <= REACH_POINTS) return points.join("");
+  return `${points.slice(0, REACH_POINTS).join("").trimEnd()}…`;
+}
+
 /** Lines and size of some words, as a card's held bar counts them. */
 function lineFacts(text: string): readonly string[] {
   const lines = text.trimEnd() === "" ? 0 : text.trimEnd().split(/\r?\n/u).length;
@@ -210,8 +221,6 @@ export const OUTSIDE_WORDS = {
 export const HAND_WORDS = {
   raise: "Your hand  ⇧⌘V",
   remove: "Remove",
-  /** the held card's turn (DESIGN.md §8 "Picking one up"): to its back, and again to its face */
-  flip: "Flip it",
   done: "Done",
   empty: "Nothing in your hand yet",
   removeKey: "Remove  ⌫",

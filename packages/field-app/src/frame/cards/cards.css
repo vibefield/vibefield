@@ -115,7 +115,7 @@
     opacity 120ms ease;
 }
 
-/* where the reached card came from, above it: solid chrome in the status line's voice */
+/* what the reached card is called and where it came from, above it: solid chrome in the status line's voice */
 .vf-cards-label {
   position: absolute;
   z-index: 300;
@@ -136,6 +136,13 @@
   pointer-events: none;
   transform: translateX(-50%);
   animation: vf-cards-label-in 140ms ease both;
+}
+
+/* the card's name first: the card itself prints none */
+.vf-cards-label > b {
+  margin-right: 8px;
+  color: var(--vf-text-primary);
+  font-weight: 600;
 }
 
 @keyframes vf-cards-label-in {
@@ -169,11 +176,10 @@
   transition: none;
 }
 
-/* ── A CARD PICKED UP (HN-D5) ──────────────────────────────────────────────────────────────────
-   As the desk opens a notebook: the card at reading size in the middle, the window behind it out
-   of focus (blurred 14, dimmed 8%), and a bar under the head at the tools in hand's place (y 64)
-   saying what it is and where it came from, with Remove, Flip it and Done. Above the line and the
-   hand. */
+/* ── A CARD PICKED UP (HN-D5; CF-D5 (a), 2026-12-16) ───────────────────────────────────────────
+   Held up as a game holds up a thing you found: the card at reading size in the middle, afloat,
+   over the window blurred 14 and gone quiet under the bloom's veil. What is told about it stands
+   over it (`inspect/inspect.css`). Above the line and the hand. */
 .vf-cards-held {
   position: absolute;
   z-index: 64;
@@ -181,12 +187,12 @@
   pointer-events: none;
 }
 
-/* the window out of focus fades in and out in 240ms plain `ease` (§6), so on a put back it has
-   mostly gone before the card leaves after its 140ms lead */
+/* the window goes quiet, and comes back, in 240ms plain `ease` (§6), so on a put back it has
+   mostly come back before the card leaves after its 140ms lead */
 .vf-cards-scrim {
   position: absolute;
   inset: 0;
-  background: rgb(0 0 0 / 8%);
+  background: var(--vf-card-bloom-veil);
   backdrop-filter: blur(14px);
   opacity: 0;
   transition: opacity 240ms ease;
@@ -204,11 +210,17 @@
   left: 0;
   opacity: var(--vf-cards-o, 1);
   transform-origin: 50% 50%;
-  /* the turn is seen from 1000, in the card's own units (§8 Flip it) */
+  /* the turn is seen from 1000, in the card's own units (§8 "Picking one up") */
   perspective: 1000px;
   transition:
     transform 560ms var(--vf-ease-island),
     opacity 120ms ease;
+}
+
+/* told: the flight is over, and the card stands where it is put, its lines with it (its float is
+   the layer's, a frame at a time, on `translate`) */
+.vf-cards-held[data-phase="up"][data-told] .vf-cards-heldcard {
+  transition: opacity 120ms ease;
 }
 
 /* home: a 140ms lead for the window to come back into focus, then 440ms into its place */
@@ -223,14 +235,28 @@
   transition: transform 280ms cubic-bezier(0.4, 0, 1, 1);
 }
 
-/* The turn (DESIGN.md §8 "Picking one up"; §6 "The hand", the turn; item 596): up, the card turns
-   toward the pointer about its level and its upright, as a card turns in your fingers. The held
-   layer writes the two turns here a frame at a time, on a spring: never a transition. It is seen
-   from the held card's 1000, so the turn and Flip it are one card's. */
+/* The turn (DESIGN.md §8 "Picking one up"; §6 "The hand", the turn, and "The inspect"; item 596):
+   up, the card turns toward the pointer about its level and its upright, as a card turns in your
+   fingers, and a drag spins it as far round as you like. The held layer writes the two turns here a
+   frame at a time: never a transition. Each side is hidden from behind, so the back comes by as it
+   turns and is never reached otherwise. */
 .vf-cards-turn {
+  position: relative;
   transform: rotateY(calc(var(--vf-cards-turn-y, 0) * 1rad))
     rotateX(calc(var(--vf-cards-turn-x, 0) * 1rad));
   transform-style: preserve-3d;
+  cursor: grab;
+  touch-action: none;
+}
+
+.vf-cards-turn > .vf-card {
+  backface-visibility: hidden;
+}
+
+/* in the hand: the pointer is the card's until it is let go */
+.vf-cards-turn[data-grabbed],
+.vf-cards-turn[data-grabbed] > * {
+  cursor: grabbing;
 }
 
 /* The lamp (§5 "The lamp, live"): one small surface over the side that is up, under its cut edge,
@@ -254,23 +280,6 @@
   opacity: 0;
 }
 
-/* Flip it (DESIGN.md §8 "Picking one up"): the card picked up turns about its upright to its
-   printed back and again to its face, in 480ms on the island curve. Each side is hidden from
-   behind. */
-.vf-cards-flip {
-  position: relative;
-  transform-style: preserve-3d;
-  transition: transform 480ms var(--vf-ease-island);
-}
-
-.vf-cards-flip[data-side="back"] {
-  transform: rotateY(180deg);
-}
-
-.vf-cards-flip > .vf-card {
-  backface-visibility: hidden;
-}
-
 /* the back (§5 "the press", the back Pressed): its own side, wearing its own print and casting
    the card's own shadow at a held card's full lift (§5's recipe at l = 1). Flat, until it has
    printed and where WebGL2 is refused, it is its field and its rule alone; the mark is only ever
@@ -286,6 +295,7 @@
     2px 9px 17px rgb(0 0 0 / calc(0.12 * var(--vf-card-shade))),
     5px 27px 48px rgb(0 0 0 / calc(0.17 * var(--vf-card-shade)));
   filter: brightness(max(var(--vf-card-light-floor), var(--vf-card-dim) * var(--vf-cards-lamp, 1)));
+  cursor: inherit;
   transform: rotateY(180deg);
   backface-visibility: hidden;
   pointer-events: auto;
@@ -327,119 +337,12 @@
   transition-duration: 120ms;
 }
 
-/* M6: the card stands flat on its print; it never turns toward the pointer. */
+/* M6: the card stands flat on its print; it never turns, and is never taken in the hand */
 .vf-cards-held[data-motion="reduced"] .vf-cards-turn {
   transform: none;
+  cursor: default;
 }
 
-/* M6, Flip it: no turn; the sides cross-fade in 90ms. These stand after the turn's own rules: the
-   hand's tests read a rule at the first selector that ends with its name. */
-.vf-cards-held[data-motion="reduced"] .vf-cards-flip {
-  transform: none;
-  transition: none;
-}
-
-.vf-cards-held[data-motion="reduced"] .vf-cards-flip > * {
-  transition: opacity 90ms ease;
-}
-
-.vf-cards-held[data-motion="reduced"] .vf-card-back {
-  transform: none;
-  opacity: 0;
-}
-
-.vf-cards-held[data-motion="reduced"] .vf-cards-flip[data-side="back"] > .vf-card {
-  opacity: 0;
-}
-
-.vf-cards-held[data-motion="reduced"] .vf-cards-flip[data-side="back"] > .vf-card-back {
-  opacity: 1;
-}
-
-/* the bar under the head, on the line's glass (§5) */
-.vf-cards-bar {
-  position: absolute;
-  top: 64px;
-  left: 50%;
-  display: flex;
-  height: 40px;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 4px 4px 14px;
-  border-radius: 20px;
-  background: color-mix(in srgb, var(--vf-chrome-solid) 88%, transparent);
-  backdrop-filter: blur(24px);
-  box-shadow:
-    0 0 0 1px var(--vf-hairline),
-    var(--vf-shadow-island);
-  opacity: 0;
-  transform: translateX(-50%);
-  transition: opacity 200ms ease;
-}
-
-.dark .vf-cards-bar {
-  background: color-mix(in srgb, var(--vf-chrome-solid) 94%, transparent);
-  box-shadow:
-    0 0 0 1px var(--vf-hairline-strong),
-    var(--vf-shadow-island),
-    inset 0 1px 0 rgb(255 255 255 / 6%);
-}
-
-.vf-cards-bar[data-on] {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.vf-cards-bar-from {
-  margin-right: 6px;
-  color: var(--vf-text-secondary);
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-/* what it is and how big, in bold, before where it came from (round 5: said, not printed) */
-.vf-cards-bar-about {
-  margin-right: 4px;
-  color: var(--vf-text-primary);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.vf-cards-bar-rule {
-  width: 1px;
-  height: 18px;
-  margin: 0 4px;
-  background: var(--vf-hairline-strong);
-}
-
-.vf-cards-bar button {
-  height: 32px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 16px;
-  background: none;
-  color: var(--vf-text-primary);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.vf-cards-bar button:hover {
-  background: color-mix(in srgb, var(--vf-foreground) 8%, transparent);
-}
-
-.vf-cards-bar button:focus-visible {
-  outline: 2px solid var(--vf-select);
-  outline-offset: 2px;
-}
-
-.vf-cards-bar .vf-cards-bar-done,
-.vf-cards-bar .vf-cards-bar-done:hover {
-  padding: 0 15px;
-  background: var(--vf-foreground);
-  box-shadow: 0 4px 10px rgb(0 0 0 / 14%);
-  color: var(--vf-chrome-solid);
+.vf-cards-held[data-motion="reduced"] .vf-cards-turn > .vf-card {
+  cursor: inherit;
 }

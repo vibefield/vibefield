@@ -485,7 +485,7 @@ describe("a card picked up is a modal (R-B 1, R-D 11)", () => {
     }
   });
 
-  it("is a dialog named by its card: the keyboard moves to Done, Tab walks Remove, Flip it and Done and never out, a key on its own button goes no further, and Esc gives the keyboard back", () => {
+  it("is a dialog named by its card: the keyboard moves to Done, Tab walks Remove and Done and never out, a key on its own button goes no further, and Esc gives the keyboard back", () => {
     const store = handOf("a", "b", "c");
     const el = mount(<Owned store={store} host={fakeHost()} />);
     const under = paneHears();
@@ -494,18 +494,15 @@ describe("a card picked up is a modal (R-B 1, R-D 11)", () => {
     expect(layer?.getAttribute("role")).toBe("dialog");
     expect(layer?.getAttribute("aria-modal")).toBe("true");
     expect(layer?.getAttribute("aria-label")).toBe("Words of b.");
-    const bar = layer?.querySelectorAll<HTMLElement>(".vf-cards-bar button") ?? [];
-    const [remove, flip, done] = [...bar];
-    if (remove === undefined || flip === undefined || done === undefined) throw new Error("no bar");
+    const [remove, done] = [...(layer?.querySelectorAll<HTMLElement>("button") ?? [])];
+    if (remove === undefined || done === undefined) throw new Error("no foot");
     expect(document.activeElement).toBe(done);
     expect(press(done, { key: "Tab" }).defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(remove);
     press(remove, { key: "Tab" });
-    expect(document.activeElement).toBe(flip);
-    press(flip, { key: "Tab" });
     expect(document.activeElement).toBe(done);
     press(done, { key: "Tab", shiftKey: true });
-    expect(document.activeElement).toBe(flip);
+    expect(document.activeElement).toBe(remove);
     const desk = deskHears();
     try {
       press(remove, { key: "b" });
@@ -519,6 +516,52 @@ describe("a card picked up is a modal (R-B 1, R-D 11)", () => {
     expect(layer?.dataset.phase).toBe("home");
     expect(layer?.hasAttribute("role")).toBe(false);
     expect(document.activeElement).toBe(under.el);
+  });
+});
+
+describe("↑ and ↓ light a card's marks in turn (CF-D4 (a); DESIGN.md §8 'Picking one up')", () => {
+  /** A card that deals two ways, as a note does. */
+  const twoWays = (id: string): Card => {
+    const card = text(id);
+    const [only] = card.faces;
+    return {
+      ...card,
+      faces: [
+        { ...only, id: "live" },
+        { ...only, id: "words" },
+      ],
+    };
+  };
+  const litIn = (el: HTMLElement): string | undefined =>
+    el.querySelector<HTMLElement>("[data-callout][data-lit]")?.dataset.callout;
+
+  it("down from the highest, the last mark's, and round; nothing under the veil hears them, and the next card picked up starts dark", () => {
+    const store = new CardStore(() => NOW);
+    for (const id of ["a", "b"]) {
+      store.deal(twoWays(id));
+      store.landed(id);
+    }
+    const el = mount(<Owned store={store} host={fakeHost()} />);
+    const under = paneHears();
+    const desk = deskHears();
+    try {
+      clickUp(el, "a", 2, 0);
+      expect(litIn(el)).toBeUndefined();
+      const lit = ["ArrowDown", "ArrowDown", "ArrowDown", "ArrowUp"].map((key) => {
+        expect(press(under.el, { key }).defaultPrevented).toBe(true);
+        return litIn(el);
+      });
+      expect(lit).toEqual(["words", "live", "words", "live"]);
+      // a chord is not a walk
+      press(under.el, { key: "ArrowDown", metaKey: true });
+      expect(litIn(el)).toBe("live");
+      expect(under.keys).toEqual([]);
+      expect(desk.keys).toEqual([]);
+      press(under.el, { key: "Escape" });
+      expect(litIn(el)).toBeUndefined();
+    } finally {
+      desk.stop();
+    }
   });
 });
 
@@ -986,7 +1029,7 @@ describe("the twelve (HN-D8) and the mount", () => {
     const el = mount(<Owned store={store} host={fakeHost()} />);
     clickUp(el, "p", 3, 1);
     const layer = el.querySelector<HTMLElement>(".vf-cards-held");
-    const remove = layer?.querySelector<HTMLButtonElement>(".vf-cards-bar button");
+    const remove = layer?.querySelector<HTMLButtonElement>("button");
     expect(remove?.textContent).toBe("Remove");
     act(() => remove?.click());
     expect(ids(store)).toEqual(["a", "c"]);

@@ -1,0 +1,620 @@
+/* ── THE INSPECT (CF-D4 (a) and CF-D5 (a), 2026-12-16; DESIGN.md §8 "Picking one up", §6 "The inspect") ───────────────
+   What stands about a card picked up, over the quiet window: a pool of the lamp's light under it, a callout for each of
+   its marks down the left, the lines that join them, its maker's word on the right and Remove and Done at the foot. Its
+   inks are the bloom's, the same in both themes; a picture's are the thing's own, so a pane and a thread keep their
+   theme's. The card itself, its turn and its back are `cards.css`'s. Tokens only. */
+
+.vf-card-inspect {
+  position: absolute;
+  inset: 0;
+  color: var(--vf-card-bloom-ink);
+  pointer-events: none;
+}
+
+/* the pool: warm as the note's paper, soft, as wide as the light a lamp would throw round the card */
+.vf-card-inspect-pool {
+  position: absolute;
+  width: 760px;
+  height: 800px;
+  margin: -400px 0 0 -380px;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--vf-card-press-paper) 20%, transparent),
+    color-mix(in srgb, var(--vf-card-press-paper) 8%, transparent) 52%,
+    transparent
+  );
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 240ms ease;
+}
+
+.vf-cards-held[data-phase="up"] .vf-card-inspect-pool {
+  opacity: 1;
+}
+
+/* ── the lines ── */
+.vf-card-inspect-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* a part fades as its pair is lit or quieted; how far the marks' lines are seen at all follows the card, on no curve */
+.vf-card-inspect-lines :is(path, circle) {
+  transition: opacity 120ms ease;
+}
+
+/* the inspect's ink over the window, and over the card its stock's (`--vf-inspect-line`, LeaderLines.tsx) */
+.vf-card-inspect-line {
+  fill: none;
+  stroke: color-mix(in srgb, var(--vf-inspect-line, var(--vf-card-bloom-ink)) 46%, transparent);
+  stroke-linecap: round;
+  stroke-width: 1.25;
+}
+
+.vf-card-inspect-ring,
+.vf-card-inspect-side {
+  fill: transparent;
+  stroke: color-mix(in srgb, var(--vf-inspect-line, var(--vf-card-bloom-ink)) 70%, transparent);
+  stroke-width: 1.3;
+  vector-effect: non-scaling-stroke;
+}
+
+.vf-card-inspect-dot {
+  fill: color-mix(in srgb, var(--vf-inspect-line, var(--vf-card-bloom-ink)) 80%, transparent);
+}
+
+.vf-card-inspect-lines [data-lit] .vf-card-inspect-line {
+  stroke: var(--vf-inspect-line, var(--vf-card-bloom-ink));
+  stroke-width: 1.8;
+}
+
+.vf-card-inspect-lines [data-lit] .vf-card-inspect-ring {
+  fill: color-mix(in srgb, var(--vf-inspect-line, var(--vf-card-bloom-ink)) 14%, transparent);
+  stroke: var(--vf-inspect-line, var(--vf-card-bloom-ink));
+  stroke-width: 2.4;
+}
+
+.vf-card-inspect-lines [data-lit] .vf-card-inspect-dot {
+  fill: var(--vf-inspect-line, var(--vf-card-bloom-ink));
+}
+
+:is(.vf-card-inspect-callouts, .vf-card-inspect-names) > li > div {
+  transition: opacity 120ms ease;
+}
+
+/* pointing at one lights its pair and quiets the rest */
+.vf-card-inspect-lines [data-quiet] > :is(path, circle),
+:is(.vf-card-inspect-callouts, .vf-card-inspect-names) > [data-quiet] > div {
+  opacity: 0.42;
+}
+
+/* ── the callouts ── */
+.vf-card-inspect-callouts,
+.vf-card-inspect-names {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vf-card-inspect-callouts > li {
+  position: absolute;
+  pointer-events: none;
+}
+
+.vf-cards-held[data-told][data-phase="up"]
+  :is(.vf-card-inspect-callouts, .vf-card-inspect-names)
+  > li {
+  pointer-events: auto;
+}
+
+.vf-card-inspect-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: color-mix(in srgb, var(--vf-card-bloom-ink) 78%, transparent);
+  font: 700 11px / 17px var(--vf-font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.vf-card-inspect-name > svg {
+  flex: none;
+  color: var(--vf-card-bloom-ink);
+}
+
+.vf-card-inspect-says {
+  margin: 0;
+  padding-top: 7px;
+  color: color-mix(in srgb, var(--vf-card-bloom-ink) 60%, transparent);
+  font: 500 12px / 1.35 var(--vf-font-mono);
+  overflow-wrap: anywhere;
+}
+
+/* standing alone: the marks' names in a line under the card */
+.vf-card-inspect-names {
+  position: absolute;
+  display: flex;
+  gap: 18px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.vf-card-inspect-names .vf-card-inspect-name {
+  gap: 6px;
+  line-height: 14px;
+}
+
+/* ── its pictures: each cut to the height the stack leaves it (`--vf-inspect-picture`) ── */
+.vf-card-inspect-picture {
+  padding-top: 10px;
+}
+
+.vf-card-inspect-picture > * {
+  --inspect-cast: 0 10px 30px color-mix(in srgb, var(--vf-card-bloom-ground) 60%, transparent);
+  --inspect-rim: 0 0 0 1px color-mix(in srgb, var(--vf-card-bloom-ink) 10%, transparent);
+  position: relative;
+  box-sizing: border-box;
+  max-height: var(--vf-inspect-picture);
+  overflow: hidden;
+  border-radius: 12px;
+}
+
+/* an object's still, on the mat */
+.vf-card-inspect-mat {
+  height: min(138px, var(--vf-inspect-picture));
+  background: var(--vf-stock-mat);
+  box-shadow: var(--inspect-rim), var(--inspect-cast);
+}
+
+.vf-card-inspect-mat > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 0;
+}
+
+/* one whose shape a cut would lose: the whole of it, lying on the mat */
+.vf-card-inspect-mat[data-whole] > img {
+  box-sizing: border-box;
+  padding: 10px;
+  object-fit: contain;
+  object-position: 50% 50%;
+  filter: drop-shadow(1px 4px 5px color-mix(in srgb, var(--vf-card-bloom-ground) 45%, transparent));
+}
+
+.vf-card-inspect-live {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  height: 22px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px 0 8px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--vf-card-bloom-ground) 76%, transparent);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.vf-card-inspect-live > i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--vf-green);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--vf-green) 25%, transparent);
+}
+
+/* words, on a slip of the card's own stock: seven lines, and the last of them fading */
+.vf-card-inspect-slip {
+  --slip-most: min(156px, var(--vf-inspect-picture));
+  max-height: var(--slip-most);
+  padding: 12px 14px 13px;
+  background: var(--vf-inspect-paper);
+  box-shadow: var(--inspect-cast);
+  color: var(--vf-inspect-ink);
+}
+
+.vf-card-inspect-slip[data-hand] {
+  --slip-most: min(220px, var(--vf-inspect-picture));
+}
+
+.vf-card-inspect-slip > * {
+  mask:
+    linear-gradient(
+      var(--vf-card-bloom-ground) calc(var(--slip-most) - 54px),
+      transparent calc(var(--slip-most) - 14px)
+    )
+    top / 100% var(--slip-most) no-repeat;
+}
+
+.vf-card-inspect-slip > p {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  opacity: 0.88;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.vf-card-inspect-slip[data-mono] > p {
+  font: 500 11px / 1.5 var(--vf-font-mono);
+  white-space: pre;
+}
+
+/* a picture: its print, let go a little askew */
+.vf-card-inspect-print {
+  --print-tall: min(var(--vf-inspect-picture) - 28px, 146px, 224px / var(--vf-inspect-ratio));
+  width: max-content;
+  /* its corners swing out of its box by this much as it tilts */
+  margin: 2px 0 4px;
+  padding: 6px 6px 16px;
+  border-radius: 3px;
+  background: var(--vf-stock-photo);
+  box-shadow: var(--inspect-cast);
+  transform: rotate(-1.6deg);
+}
+
+.vf-card-inspect-print > img {
+  display: block;
+  width: calc(var(--print-tall) * var(--vf-inspect-ratio));
+  height: var(--print-tall);
+  border-radius: 1px;
+  background: var(--vf-card-photo);
+  object-fit: cover;
+}
+
+/* a file: its name over its first lines */
+.vf-card-inspect-file {
+  background: var(--vf-stock-photo);
+  box-shadow: var(--inspect-cast);
+  color: var(--vf-stock-photo-ink);
+}
+
+.vf-card-inspect-filename {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 12px;
+  font: 600 12.5px / 15px var(--vf-font-mono);
+}
+
+.vf-card-inspect-filename > svg {
+  flex: none;
+}
+
+.vf-card-inspect-filename > b {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vf-card-inspect-file > pre {
+  margin: 0;
+  padding: 8px 12px 12px;
+  overflow: hidden;
+  border-top: 1px solid color-mix(in srgb, var(--vf-stock-photo-ink) 10%, transparent);
+  color: color-mix(in srgb, var(--vf-stock-photo-ink) 80%, transparent);
+  font: 500 10px / 1.5 var(--vf-font-mono);
+  tab-size: 2;
+}
+
+/* an agent's or a terminal's pane, in its theme: the band, its facts, its screen at half its size */
+.vf-card-inspect-pane,
+.vf-card-inspect-thread {
+  background: var(--vf-chrome-solid);
+  box-shadow: var(--inspect-rim), var(--inspect-cast);
+  color: var(--vf-text-primary);
+}
+
+.vf-card-inspect-pane {
+  display: flex;
+  height: min(220px, var(--vf-inspect-picture));
+  flex-direction: column;
+}
+
+.vf-card-inspect-band {
+  display: flex;
+  height: 32px;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  padding: 0 11px;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.vf-card-inspect-band > :first-child {
+  flex: none;
+}
+
+.vf-card-inspect-band > b {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vf-card-inspect-band > b + span {
+  flex: none;
+  color: var(--vf-text-tertiary);
+  font-weight: 500;
+}
+
+.vf-card-inspect-facts {
+  display: flex;
+  height: 26px;
+  flex: none;
+  align-items: center;
+  gap: 11px;
+  padding: 0 11px;
+  border-top: 1px solid var(--vf-hairline);
+  color: var(--vf-text-secondary);
+  font: 500 11px / 1 var(--vf-font-mono);
+  white-space: nowrap;
+}
+
+.vf-card-inspect-state,
+.vf-card-inspect-context {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.vf-card-inspect-state > i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--vf-text-faint);
+}
+
+.vf-card-inspect-state[data-tone="working"] > i {
+  background: var(--vf-green);
+}
+
+.vf-card-inspect-state[data-tone="attention"] {
+  color: var(--vf-ink-attention);
+}
+
+.vf-card-inspect-state[data-tone="attention"] > i {
+  background: var(--vf-orange);
+}
+
+.vf-card-inspect-context {
+  margin-left: auto;
+}
+
+.vf-card-inspect-context > i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--vf-text-secondary) var(--vf-inspect-used),
+    color-mix(in srgb, var(--vf-foreground) 14%, transparent) 0
+  );
+  mask: radial-gradient(closest-side, transparent 58%, var(--vf-card-bloom-ground) 62%);
+}
+
+.vf-card-inspect-screen {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+  border-top: 1px solid var(--vf-hairline);
+  background: var(--vf-godview-light-terminal-bg);
+}
+
+.dark .vf-card-inspect-screen {
+  background: var(--vf-godview-dark-terminal-bg);
+}
+
+/* the watched pane draws what fits it: laid twice as large and seen at half, it is a picture of the pane */
+.vf-card-inspect-screen > [data-live-peek="watching"] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 200%;
+  height: 200%;
+  border-radius: 0;
+  box-shadow: none;
+  transform: scale(0.5);
+  transform-origin: 0 0;
+}
+
+.vf-card-inspect-screen > [data-live-peek] {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* a spark's thread, as Chat heads it */
+.vf-card-inspect-threadhead {
+  display: flex;
+  height: 46px;
+  align-items: center;
+  gap: 9px;
+  padding: 0 12px 0 9px;
+  border-bottom: 1px solid var(--vf-hairline);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.vf-card-inspect-threadhead > b {
+  font-weight: 600;
+}
+
+.vf-card-inspect-threadhead > b + span {
+  margin-left: auto;
+  color: var(--vf-text-tertiary);
+  font-size: 12px;
+}
+
+.vf-card-inspect-threadhead > [data-tone="attention"] {
+  color: var(--vf-ink-attention);
+}
+
+.vf-card-inspect-thread > p {
+  display: -webkit-box;
+  margin: 9px 12px 12px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  color: var(--vf-text-secondary);
+  font-size: 12px;
+  line-height: 1.42;
+  overflow-wrap: anywhere;
+}
+
+/* no picture to show: its words, in its place */
+.vf-card-inspect-none {
+  margin: auto;
+  padding: 18px 24px;
+  color: var(--vf-text-tertiary);
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.vf-card-inspect-picture > .vf-card-inspect-none {
+  background: color-mix(in srgb, var(--vf-card-bloom-ink) 7%, transparent);
+  color: color-mix(in srgb, var(--vf-card-bloom-ink) 66%, transparent);
+}
+
+/* ── its maker's word ── */
+.vf-card-inspect-word {
+  position: absolute;
+  margin: 0;
+  color: color-mix(in srgb, var(--vf-card-bloom-ink) 42%, transparent);
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  transform: translateY(-50%);
+  transition: opacity 120ms ease;
+}
+
+.vf-card-inspect-word[data-small] {
+  font-size: 24px;
+}
+
+.vf-card-inspect-word > b {
+  color: var(--vf-card-bloom-ink);
+  font-weight: inherit;
+}
+
+.vf-card-inspect-word[data-quiet] {
+  opacity: 0.42;
+}
+
+/* ── the foot ── */
+.vf-card-inspect-foot {
+  position: absolute;
+  bottom: 34px;
+  display: flex;
+  gap: 6px;
+  transform: translateX(-50%);
+}
+
+.vf-cards-held[data-phase="up"] .vf-card-inspect-foot {
+  pointer-events: auto;
+}
+
+.vf-card-inspect-foot > button {
+  height: 34px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 17px;
+  background: color-mix(in srgb, var(--vf-card-bloom-ink) 9%, transparent);
+  color: color-mix(in srgb, var(--vf-card-bloom-ink) 88%, transparent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.vf-card-inspect-foot > button:hover {
+  background: color-mix(in srgb, var(--vf-card-bloom-ink) 16%, transparent);
+}
+
+.vf-card-inspect-foot > button:focus-visible {
+  outline: 2px solid var(--vf-select);
+  outline-offset: 2px;
+}
+
+.vf-card-inspect-foot > .vf-card-inspect-done,
+.vf-card-inspect-foot > .vf-card-inspect-done:hover {
+  background: var(--vf-card-bloom-ink);
+  color: var(--vf-card-bloom-ground);
+}
+
+/* ── coming and going: nothing is told until the flight ends, and it goes before the card moves ── */
+.vf-cards-held:not([data-told])
+:is(
+  .vf-card-inspect-lines,
+  .vf-card-inspect-callouts > li,
+  .vf-card-inspect-names,
+  .vf-card-inspect-word,
+  .vf-card-inspect-foot
+) {
+  opacity: 0;
+}
+
+.vf-cards-held[data-told]
+  :is(
+    .vf-card-inspect-lines,
+    .vf-card-inspect-names,
+    .vf-card-inspect-word,
+    .vf-card-inspect-foot
+  ) {
+  animation: vf-card-inspect-fade 200ms ease both;
+}
+
+.vf-cards-held[data-told] .vf-card-inspect-callouts > li {
+  animation:
+    vf-card-inspect-fade 200ms ease calc(var(--vf-inspect-k) * 70ms) both,
+    vf-card-inspect-in 360ms var(--vf-ease-island) calc(var(--vf-inspect-k) * 70ms) both;
+}
+
+.vf-cards-held:not([data-phase="up"]) .vf-card-inspect {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+@keyframes vf-card-inspect-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes vf-card-inspect-in {
+  from {
+    transform: translateX(-10px);
+  }
+}
+
+/* M6: the callouts and the lines fade in together beside a card that stands flat */
+.vf-cards-held[data-motion="reduced"] .vf-card-inspect-pool {
+  transition-duration: 120ms;
+}
+
+.vf-cards-held[data-motion="reduced"][data-told]
+  :is(
+    .vf-card-inspect-lines,
+    .vf-card-inspect-callouts > li,
+    .vf-card-inspect-names,
+    .vf-card-inspect-word,
+    .vf-card-inspect-foot
+  ) {
+  animation: vf-card-inspect-fade 120ms ease both;
+}

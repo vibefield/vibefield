@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 /**
  * HN-1 — the fan (DESIGN.md §8 "The hand", Holding them; §6): the shipping CardsView from props —
- * each card at its slot, the reach's card up whole with its × and where it came from, the raised
- * hand's keyboard card and its list for a reader, a held or carried card's place kept, the deal
+ * each card at its slot, the reach's card up whole with its ×, its name and where it came from, the
+ * raised hand's keyboard card and its list for a reader, a held or carried card's place kept, the deal
  * from its source's box (or rising from the foot) on a forced reflow and its landing on the
  * flight's timer — waiting for a hidden window to show — a twin's lift and settle, a card leaving
- * past the foot, the card picked up as a dialog over the window out of focus with the bar under
- * the head, and the motion its stylesheet gives each of them (§6).
+ * past the foot, the card picked up as a dialog over the quiet window (what is told about it is
+ * `cards-inspect.test.tsx`'s), and the motion its stylesheet gives each of them (§6).
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -116,8 +116,15 @@ const liftOf = (slot: HTMLElement): HTMLElement =>
 const num = (el: HTMLElement, property: string): number =>
   Number.parseFloat(el.style.getPropertyValue(property));
 
+/** Where the held card stands: its left, its top and its scale. */
+const standsAt = (el: HTMLElement | null): number[] | undefined =>
+  el
+    ?.querySelector<HTMLElement>(".vf-cards-heldcard")
+    ?.style.transform.match(/[\d.]+/gu)
+    ?.map(Number);
+
 describe("the fan at rest and the reach (HN: Holding them)", () => {
-  it("stands each card at its slot, and brings the reached card up whole and straight, its × inside and where it came from above it", () => {
+  it("stands each card at its slot, and brings the reached card up whole and straight, its × inside, its name and where it came from above it", () => {
     const centre = (REST.slots[2]?.x ?? 0) + CARD_W / 2;
     const lifts = reachLift(REST.slots, centre);
     const el = mount(<CardsView {...props({ lifts, reached: 2 })} />);
@@ -134,12 +141,13 @@ describe("the fan at rest and the reach (HN: Holding them)", () => {
     // the nearest in front
     expect(Number(reached.style.zIndex)).toBeGreaterThan(Number(slotOf(el, "b").style.zIndex));
     expect(Number(reached.style.zIndex)).toBeGreaterThan(Number(slotOf(el, "d").style.zIndex));
-    // its × alone, and its provenance above it
+    // its × alone, and above it what it is called, which the card does not print, and its provenance
     expect(el.querySelectorAll(".vf-card-x")).toHaveLength(1);
     expect(reached.querySelector(".vf-card-x")).not.toBeNull();
     const label = el.querySelector<HTMLElement>(".vf-cards-label");
-    expect(label?.textContent).toBe(provenance(CARDS[2] as Card, NOW, "mac"));
-    expect(label?.textContent).toBe("Godview · claude·2 · 2m ago");
+    expect(label?.querySelector("b")?.textContent).toBe("Words of c.");
+    expect(label?.lastChild?.textContent).toBe(provenance(CARDS[2] as Card, NOW, "mac"));
+    expect(label?.lastChild?.textContent).toBe("Godview · claude·2 · 2m ago");
     expect(Number.parseFloat(label?.style.left ?? "")).toBeCloseTo(centre, 1);
     const above = (REST.slots[2]?.y ?? 0) - CARD_LIFT - 32;
     expect(Number.parseFloat(label?.style.top ?? "")).toBeCloseTo(above, 1);
@@ -203,7 +211,21 @@ describe("the fan at rest and the reach (HN: Holding them)", () => {
     );
   });
 
-  it("spells a paste's key as its keys say — Ctrl+V off the Mac — above the card reached, and on the bar under a card picked up", () => {
+  it("cuts a long name over a card at 28 characters, never inside one, where it came from standing whole beside it", () => {
+    const long = textCardOf(`${"🂡".repeat(27)} and the rest of it`, {
+      id: "v",
+      origin: { view: "godview", place: "claude·2", how: "copy" },
+      at: NOW - 120_000,
+    });
+    const cards = [...CARDS.slice(0, 4), long];
+    const lifts = reachLift(REST.slots, (REST.slots[4]?.x ?? 0) + CARD_W / 2);
+    const el = mount(<CardsView {...props({ cards, lifts, reached: 4 })} />);
+    const label = el.querySelector(".vf-cards-label");
+    expect(label?.querySelector("b")?.textContent).toBe(`${"🂡".repeat(27)}…`);
+    expect(label?.lastChild?.textContent).toBe("Godview · claude·2 · 2m ago");
+  });
+
+  it("spells a paste's key as its keys say — Ctrl+V off the Mac — above the card reached", () => {
     const pasted = textCardOf("From Notes.", {
       id: "v",
       origin: { view: "outside", how: "paste" },
@@ -212,16 +234,11 @@ describe("the fan at rest and the reach (HN: Holding them)", () => {
     const cards = [...CARDS.slice(0, 4), pasted];
     const lifts = reachLift(REST.slots, (REST.slots[4]?.x ?? 0) + CARD_W / 2);
     const el = mount(<CardsView {...props({ cards, lifts, reached: 4, keys: "other" })} />);
-    expect(el.querySelector(".vf-cards-label")?.textContent).toBe("Ctrl+V · just now");
-    act(() => root?.unmount());
-    root = null;
-    const held = { card: pasted, phase: "up" as const };
-    const up = mount(<CardsView {...props({ cards, held, keys: "other" })} />);
-    expect(up.querySelector(".vf-cards-bar-from")?.textContent).toBe("Ctrl+V · just now");
+    expect(el.querySelector(".vf-cards-label")?.lastChild?.textContent).toBe("Ctrl+V · just now");
     expect(provenance(pasted, NOW, "mac"), "the same card on the Mac").toBe("⌘V · just now");
   });
 
-  it("raises every card the full lift and straight (⇧⌘V), the keyboard's card ringed and saying where it came from", () => {
+  it("raises every card the full lift and straight (⇧⌘V), the keyboard's card ringed and saying its name and where it came from", () => {
     const layout = layoutRaised(CARDS.length, WIN, CARDS_LINE_RIGHT);
     const el = mount(<CardsView {...props({ layout, raised: true, focus: 3 })} />);
     expect(el.querySelector(".vf-cards")?.hasAttribute("data-raised")).toBe(true);
@@ -234,9 +251,9 @@ describe("the fan at rest and the reach (HN: Holding them)", () => {
       expect(num(lift, "--vf-cards-lp")).toBe(1);
     }
     expect(el.querySelector(".vf-card-x")).toBeNull();
-    expect(el.querySelector(".vf-cards-label")?.textContent).toBe(
-      provenance(CARDS[3] as Card, NOW, "mac"),
-    );
+    const label = el.querySelector(".vf-cards-label");
+    expect(label?.querySelector("b")?.textContent).toBe("Words of d.");
+    expect(label?.lastChild?.textContent).toBe(provenance(CARDS[3] as Card, NOW, "mac"));
   });
 
   it("rings the keyboard's card with the frame's focus ring, 2px at offset 2, and never the window-wide root (R-D 10)", () => {
@@ -255,10 +272,6 @@ describe("the fan at rest and the reach (HN: Holding them)", () => {
     const lift = rule('.vf-cards[data-motion="reduced"] .vf-cards-lift');
     expect(lift).toContain("transition: opacity 120ms ease-out;");
     expect(lift).not.toContain("transform");
-  });
-
-  it("breaks a text card's words anywhere, so a copied path never runs off the card's edge", () => {
-    expect(rule(".vf-card-words")).toContain("overflow-wrap: anywhere;");
   });
 
   it("steps out of the pegboard's way at once and keeps the gloss still under reduced motion (M6)", () => {
@@ -473,7 +486,7 @@ describe("whenVisible — a flight waits for a window it can be seen in (the 202
 });
 
 describe("a card picked up (HN-D5)", () => {
-  it("holds it at reading size in the middle over the window out of focus, its place kept, the bar under the head saying what it is and where it came from", () => {
+  it("holds it at reading size in the middle over the quiet window, its place kept, with Remove and Done at the foot", () => {
     const onPutBack = vi.fn();
     const onRemoveHeld = vi.fn();
     const held = { card: CARDS[1] as Card, phase: "up" as const };
@@ -483,26 +496,13 @@ describe("a card picked up (HN-D5)", () => {
     expect(layer?.dataset.phase).toBe("up");
     const centre = heldCentre(WIN);
     expect(centre).toEqual({ x: 530, y: 314, s: 2.4 });
+    expect(standsAt(layer)).toEqual([530, 314, 2.4]);
     const box = layer?.querySelector<HTMLElement>(".vf-cards-heldcard");
-    expect(box?.style.transform).toBe("translate(530px, 314px) scale(2.4)");
     expect(box?.querySelector(".vf-card")?.hasAttribute("data-held")).toBe(true);
-    const bar = layer?.querySelector<HTMLElement>(".vf-cards-bar");
-    expect(bar?.hasAttribute("data-on")).toBe(true);
-    expect(bar?.hasAttribute("inert")).toBe(false);
-    expect(bar?.querySelector(".vf-cards-bar-from")?.textContent).toBe(
-      provenance(CARDS[1] as Card, NOW, "mac"),
-    );
-    // what it is and how big, in bold, before where it came from (round 5: said, not printed)
-    const about = bar?.querySelector(".vf-cards-bar-about");
-    expect(about?.tagName).toBe("B");
-    expect(about?.textContent).toBe((CARDS[1] as Card).about);
-    expect(about?.nextElementSibling?.className).toBe("vf-cards-bar-from");
-    const [remove, flip, done] = [...(bar?.querySelectorAll("button") ?? [])];
-    expect([remove?.textContent, flip?.textContent, done?.textContent]).toEqual([
-      "Remove",
-      "Flip it",
-      "Done",
-    ]);
+    // Flip it left with the bar: a spin shows the back
+    const foot = [...(layer?.querySelectorAll("button") ?? [])];
+    expect(foot.map((button) => button.textContent)).toEqual(["Remove", "Done"]);
+    const [remove, done] = foot;
     act(() => remove?.click());
     expect(onRemoveHeld).toHaveBeenCalledTimes(1);
     act(() => done?.click());
@@ -518,10 +518,8 @@ describe("a card picked up (HN-D5)", () => {
     expect(layer?.getAttribute("role")).toBe("dialog");
     expect(layer?.getAttribute("aria-modal")).toBe("true");
     expect(layer?.getAttribute("aria-label")).toBe("Words of b.");
-    const bar = layer?.querySelectorAll<HTMLElement>(".vf-cards-bar button") ?? [];
-    const [remove, flip, done] = [...bar];
-    // the keys said, never printed (FR-5); Flip it has none (its other way is a double-click)
-    expect(flip?.hasAttribute("aria-keyshortcuts")).toBe(false);
+    const [remove, done] = [...(layer?.querySelectorAll<HTMLElement>("button") ?? [])];
+    // the keys said, never printed (FR-5)
     expect(remove?.getAttribute("title")).toBe("Remove  ⌫");
     expect(remove?.getAttribute("aria-keyshortcuts")).toBe("Backspace");
     expect(done?.getAttribute("title")).toBe("Done  Esc");
@@ -543,7 +541,7 @@ describe("a card picked up (HN-D5)", () => {
     expect(heard).toEqual([]);
   });
 
-  it("fades the window out of focus in 240ms plain ease, 120ms under reduced motion (R-D 3)", () => {
+  it("quiets the window in 240ms plain ease, 120ms under reduced motion (R-D 3)", () => {
     expect(rule(".vf-cards-scrim")).toContain("transition: opacity 240ms ease;");
     expect(rule('.vf-cards-held[data-motion="reduced"] .vf-cards-scrim')).toContain(
       "transition-duration: 120ms;",
@@ -557,10 +555,8 @@ describe("a card picked up (HN-D5)", () => {
     const layer = el.querySelector<HTMLElement>(".vf-cards-held");
     expect(layer?.dataset.phase).toBe("home");
     expect(REST.slots[2]).toMatchObject({ x: 556, y: WIN.height - CARD_PEEK });
-    const box = layer?.querySelector<HTMLElement>(".vf-cards-heldcard");
-    expect(box?.style.transform).toBe("translate(556px, 712px) scale(1)");
-    expect(layer?.querySelector(".vf-cards-bar")?.hasAttribute("data-on")).toBe(false);
-    expect(layer?.querySelector(".vf-cards-bar")?.hasAttribute("inert")).toBe(true);
+    expect(standsAt(layer)).toEqual([556, 712, 1]);
+    expect(layer?.querySelector(".vf-card-inspect")?.hasAttribute("inert")).toBe(true);
     // on its way home it is no longer a dialog
     expect(layer?.hasAttribute("role")).toBe(false);
     expect(layer?.hasAttribute("aria-modal")).toBe(false);
@@ -568,8 +564,7 @@ describe("a card picked up (HN-D5)", () => {
     root = null;
     const gone = { card: card("gone"), phase: "gone" as const };
     const again = mount(<CardsView {...props({ held: gone })} />);
-    const shrunk = again.querySelector<HTMLElement>(".vf-cards-heldcard");
-    expect(shrunk?.style.transform).toBe("translate(530px, 314px) scale(0)");
+    expect(standsAt(again)).toEqual([530, 314, 0]);
   });
 
   it("fits the held card in a short window's reading fit, never under its own size", () => {
