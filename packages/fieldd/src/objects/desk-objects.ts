@@ -10,7 +10,7 @@ import type {
 import { IntentUndoValue, OBJECT_ROOM } from "@vibefield/contracts";
 import { RpcCallError } from "../native-link";
 import { DeskIntents, type DeskIntentsOptions, isNoAnswer } from "./intents";
-import { type DeskKind, deskKinds } from "./kinds";
+import type { DeskKind } from "./kinds";
 import { type AtWorkAgent, type AtWorkFacts, ObjectPresenceBoard } from "./presence";
 import { ObjectsRegistry } from "./registry";
 import type { ObjectsStore } from "./store";
@@ -69,8 +69,8 @@ export interface DeskObjectsOptions {
   /** Item 550 (2026-11-18) — the spark this fieldd started the run for, from its own memory of that spawn and never
    * from a record; undefined for a run it did not start so, or started before it restarted */
   startedByOf?(run: string): string | undefined;
-  /** the kinds table (OB-2); the one seam */
-  readonly kinds?: () => readonly DeskKind[];
+  /** the kinds table (OB-2); the one seam. Every kind is a plugin's (PK-6, 2026-12-16): fieldd hands the registry's */
+  readonly kinds: () => readonly DeskKind[];
   readonly intents?: DeskIntentsOptions;
   readonly now?: () => number;
   readonly releasedShownMs?: number;
@@ -139,7 +139,7 @@ export class DeskObjects {
   }
 
   kinds(): readonly DeskKind[] {
-    return (this.opts.kinds ?? deskKinds)();
+    return this.opts.kinds();
   }
 
   kind(id: string | undefined): DeskKind | undefined {

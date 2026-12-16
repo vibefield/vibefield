@@ -138,7 +138,7 @@ describe("the bundled plugin index (WP8a)", () => {
         "utf8",
       ),
     );
-  const pad = (index: ReturnType<typeof fixture>) => index.plugins["vibefield.comment-pad"];
+  const pack = (index: ReturnType<typeof fixture>) => index.plugins["vibefield.essential"];
 
   it("refuses another schemaVersion and a platform that is neither any nor <platform>-<arch>", () => {
     expect(BundledPluginIndex.safeParse({ ...fixture(), schemaVersion: 2 }).success).toBe(false);
@@ -157,23 +157,23 @@ describe("the bundled plugin index (WP8a)", () => {
       "dist\\x.js",
     ]) {
       const index = fixture();
-      pad(index).files[path] = `sha256:${"a".repeat(64)}`;
+      pack(index).files[path] = `sha256:${"a".repeat(64)}`;
       expect(BundledPluginIndex.safeParse(index).success, path).toBe(false);
     }
   });
 
   it("refuses an entry whose files leave out its manifest, or that is listed under another id", () => {
     const noManifest = fixture();
-    delete pad(noManifest).files["vibefield.plugin.json"];
+    delete pack(noManifest).files["vibefield.plugin.json"];
     expect(BundledPluginIndex.safeParse(noManifest).success).toBe(false);
     const misfiled = fixture();
-    misfiled.plugins["vibefield.other"] = pad(misfiled);
+    misfiled.plugins["vibefield.other"] = pack(misfiled);
     expect(BundledPluginIndex.safeParse(misfiled).success).toBe(false);
   });
 
   it("refuses a hash that is not a sha256 pin", () => {
     const index = fixture();
-    pad(index).artifactSha256 = "sha256:abc";
+    pack(index).artifactSha256 = "sha256:abc";
     expect(BundledPluginIndex.safeParse(index).success).toBe(false);
   });
 });

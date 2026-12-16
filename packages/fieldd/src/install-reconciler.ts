@@ -1,7 +1,9 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
   type InstallSetEntry,
+  isAlwaysInstalled,
   PLUGIN_LIMITS,
+  PLUGINS_NOW_IN_A_PACK,
   type PluginRecord,
   type StandingReason,
   standingDecision,
@@ -38,7 +40,14 @@ import type { InstallIdentity, InstallSetChange, SettingsDocService } from "./se
 //     generation it saw, enablement is enablement — because republishing a
 //     desktop's whole local truth is exactly how a stale grant came back (B1);
 //   - a failed install parks honestly (logged; §16.6 version-skew) and is
-//     retried on the next reconcile, never crash-looped.
+//     retried on the next reconcile, never crash-looped;
+//   - PK-6 (2026-12-16): an entry for a pack no one turns off, or for a plugin
+//     whose objects moved into a pack (`PLUGINS_NOW_IN_A_PACK`), is passed by,
+//     never applied and never rewritten: an older desktop on the account still
+//     reads its own;
+//   - MK-D9 (built 2026-12-16): each walk hands the registry the objects the
+//     install-set has off the pegboard, so a move made on another desktop
+//     reaches this one's snapshot as an enablement does.
 
 /** What a publication is for. Each act writes only what it decided (DS-5b). */
 export type PublishAction = "install" | "enable" | "disable" | "grants";
@@ -167,10 +176,12 @@ export class InstallSetReconciler {
   private async applyOnce(): Promise<void> {
     // never apply a document older than this device's own acts (see `publishing`)
     while (this.publishing.size > 0) await Promise.allSettled([...this.publishing]);
+    this.cfg.plugins.setOffPegboard(await this.cfg.settingsDoc.offPegboard());
     const desired = await this.cfg.settingsDoc.installSet();
     for (const id of [...this.parkedSaid.keys()])
       if (desired[id] === undefined) this.parkedSaid.delete(id);
     for (const entry of Object.values(desired)) {
+      if (passedBy(entry.pluginId)) continue;
       try {
         await this.applyEntry(entry);
         this.parkedSaid.delete(entry.pluginId);
@@ -199,6 +210,7 @@ export class InstallSetReconciler {
     // MK-2d (2026-11-11; E10's R3, VF-PM 10:34:14Z): the removal half. A registry plugin this desktop holds that the
     // doc reads as removed (removed on any desktop) is removed here as the uninstall door removes it, data kept.
     for (const pluginId of await this.cfg.settingsDoc.removedPlugins()) {
+      if (passedBy(pluginId)) continue;
       try {
         await this.applyRemoval(pluginId);
       } catch (e) {
@@ -831,6 +843,11 @@ export class InstallSetReconciler {
     }
   }
 }
+
+/** PK-6 (2026-12-16): an install-set entry no walk applies: the pack always installed, whatever another desktop wrote of
+ * it, and a plugin whose objects now come in a pack (the comment pad's), about which no choice means anything now. */
+const passedBy = (pluginId: string): boolean =>
+  isAlwaysInstalled(pluginId) || Object.hasOwn(PLUGINS_NOW_IN_A_PACK, pluginId);
 
 /** MK-2c (2026-11-11): the index `generatedAt` a community refusal names, or undefined for any other error. */
 function communityRefusalAt(error: unknown): number | undefined {

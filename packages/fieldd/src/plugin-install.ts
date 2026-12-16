@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   CONTRACTS_VERSION,
+  isAlwaysInstalled,
   PLUGIN_LIMITS,
   type PluginsInstallParams,
   type PluginsUpdatesCheckResult,
@@ -536,6 +537,14 @@ export class RegistryInstallService {
       );
     if (params.id === undefined)
       throw new RpcCallError("PRECONDITION_FAILED", "expected { id, version? }", false);
+    // PK-6 (2026-12-16): the Essential pack comes with VibeField, never from a plugin list (the registry refuses one
+    // there too); refused before anything is read
+    if (isAlwaysInstalled(params.id))
+      throw new RpcCallError(
+        "PRECONDITION_FAILED",
+        `${params.id} comes with VibeField; it is never installed from a plugin list`,
+        false,
+      );
     const { index, signed } = await this.verifiedIndex();
     const indexRef = signed.indexRef;
     // MK-O3 (O3-B): the list passed the installer's verify, parse and floor; it is held before anything of the

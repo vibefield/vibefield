@@ -1,9 +1,9 @@
 {
   "candidate": "3f9c2a7d1b4e6f8091a2b3c4d5e6f708",
   "record": {
-    "id": "vibefield.comment-pad",
+    "id": "acme.burndown",
     "version": "0.1.0",
-    "title": "Comment pad",
+    "title": "Burndown",
     "source": "registry",
     "manifestHash": "sha256:9f2b1c8d3e4a5f60718293a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4",
     "installRevision": "9f2b1c8d3e4a",
@@ -16,9 +16,9 @@
       "objects": [
         {
           "binding": {
-            "kind": "commentPad"
+            "kind": "burndown"
           },
-          "description": "A pad of comments on the desk — write a line, it stays",
+          "description": "A burndown chart on the desk — the work left, day by day",
           "groups": {
             "ink": ["text"]
           },
@@ -35,25 +35,24 @@
               "maxLength": 20000
             }
           },
-          "provides": ["vibefield.comment-pad", "desk.object", "desk.containable"],
+          "provides": ["acme.burndown", "desk.object", "desk.containable"],
           "schemaVersion": 1,
           "size": {
             "h": 280,
             "w": 220
           },
-          "title": "Comment pad",
+          "title": "Burndown",
           "tray": {
-            "category": "comments",
             "hang": {
               "accessory": "hook",
               "h": 140,
               "pegs": [[0, -0.5]],
               "w": 110
             },
-            "label": "Comment pad",
+            "label": "Burndown",
             "order": 0
           },
-          "type": "vibefield.comment-pad"
+          "type": "acme.burndown"
         }
       ],
       "commands": [],
@@ -65,8 +64,8 @@
       "indexRef": "index@1762819200000",
       "artifactSha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
       "publisher": "https://github.com/acme/burndown",
-      "rung": "R1",
-      "publisherName": "VibeField"
+      "rung": "R2",
+      "publisherName": "Acme"
     }
   }
 }

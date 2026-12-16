@@ -2,8 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   AGENT_PLACEABLE_LIVE,
-  type DeskKind as BuiltInKind,
-  DESK_KINDS,
+  isAlwaysInstalled,
   LIVE_PAGE_SCOPES,
   OBJECT_LIMITS,
   type ObjectAgentHalf,
@@ -15,9 +14,10 @@ import {
   whereMade,
 } from "@vibefield/contracts";
 
-// OB-3b — the one seam the desk room reads a kind through (OB-L2: one declaration per kind): the built-ins' durable
-// halves in `contracts/src/desk-kinds.ts`, and each enabled plugin's kinds with their manifest's `agent` block. A kind
-// with no agent half can still be placed and named; it gives an agent no tools.
+// OB-3b — the one seam the desk room reads a kind through (OB-L2: one declaration per kind): each enabled plugin's kinds
+// with their manifest's `agent` block. A kind with no agent half can still be placed and named; it gives an agent no
+// tools. PK-6 (2026-12-16): the built-ins' table is gone. The note, the image, the whiteboard and the mini mat are the
+// Essential pack's rows beside its comment pad, read as any plugin's are, and the pack is read first.
 
 export interface DeskKindTool {
   readonly name: string;
@@ -37,7 +37,7 @@ export interface DeskKind {
   readonly concurrency: ObjectConcurrency;
   readonly tools: readonly DeskKindTool[];
   readonly guide?: string;
-  /** whose words the guide is, for a plugin's kind (MT-L6) */
+  /** whose words the guide is, for a plugin's kind (MT-L6); never said of the Essential pack's, which are VibeField's */
   readonly guideFrom?: string | undefined;
   readonly version: number;
   /** item 581 (2026-11-19): its plugin asks a live surface's powers (`LIVE_PAGE_SCOPES`), so only the user adds one.
@@ -50,7 +50,8 @@ export interface DeskKind {
   /** Only the enabled bundled Simulator with both current grants may use native control. */
   readonly simulatorControl?: true;
   /** WO-1 (2026-11-27): where its objects live, as contracts' `whereMade` reads its manifest row: a where-made kind
-   * carries all three, a kind that lives everywhere none (every built-in). Read here; no verb acts on it until WO-4. */
+   * carries all three, a kind that lives everywhere none (the Essential pack's five). Read here; no verb acts on it
+   * until WO-4. */
   readonly lives?: "where-made";
   /** what a desktop the object does not live on draws in its place (WO-1) */
   readonly elsewhere?: ObjectElsewhere;
@@ -64,19 +65,6 @@ export const cutBytes = (text: string, max: number): string =>
     .subarray(0, Math.max(0, max))
     .toString("utf8")
     .replace(/\uFFFD+$/, "");
-
-const builtIn = (kind: BuiltInKind): DeskKind => ({
-  kind: kind.type,
-  title: kind.title,
-  summary: kind.agent.summary,
-  placeable: kind.placeable,
-  concurrency: kind.agent.concurrency,
-  tools: kind.agent.tools,
-  ...(kind.agent.guide !== undefined ? { guide: kind.agent.guide } : {}),
-  version: kind.version,
-});
-
-const BUILT_INS: readonly DeskKind[] = DESK_KINDS.map(builtIn);
 
 const readGuide = (root: string | undefined, guide: string | undefined): string | undefined => {
   if (root === undefined || guide === undefined) return undefined;
@@ -123,8 +111,13 @@ const fromPlugin = (
   return {
     kind: object.type,
     title: object.title,
-    // Only pages requires an object created by main. Simulator keeps its canvas_place path.
-    placeable: object.agent !== undefined && object.agent.room !== "pages" && !livePages,
+    // Only pages requires an object created by main. Simulator keeps its canvas_place path. PK-6: a row may say no
+    // itself (an image is made from a person's picture, never by an agent).
+    placeable:
+      object.agent !== undefined &&
+      object.agent.placeable !== false &&
+      object.agent.room !== "pages" &&
+      !livePages,
     ...(object.type === SIMULATOR_OBJECT &&
     object.agent?.room === "simulator" &&
     plugin.source === "bundled" &&
@@ -139,29 +132,36 @@ const fromPlugin = (
     concurrency: object.agent?.concurrency ?? "many",
     tools: object.agent?.tools ?? [],
     ...(object.agent !== undefined ? { summary: object.agent.summary } : {}),
-    ...(guide !== undefined ? { guide, guideFrom: plugin.title } : {}),
-    version: object.schemaVersion,
+    // PK-6: the guideIs line tells an agent a guide is a plugin's words, never the user's. The Essential pack's guides
+    // are VibeField's own, as the built-ins' were: no plugin list may hold the pack (the registry refuses one), so only
+    // the product's own folder speaks under its id. Asked by `isAlwaysInstalled`, the one name the host knows it by,
+    // never by `source`: the bundled browser and iOS Simulator are packs like any other, and their guides stay marked.
+    ...(guide !== undefined
+      ? { guide, ...(isAlwaysInstalled(plugin.id) ? {} : { guideFrom: plugin.title }) }
+      : {}),
+    // the manual's own version where the row names one, else the object's schema (PK-6: the note's manual was 2)
+    version: object.agent?.manual ?? object.schemaVersion,
     ...(object.agent?.room !== undefined ? { room: object.agent.room } : {}),
     ...(livePages ? { livePages: true as const } : {}),
     ...(whereMade(object) ?? {}),
   };
 };
 
-/** Each enabled plugin's object kinds, read once per registry change: fieldd holds the list and hands it to `deskKinds`. */
-export const pluginDeskKinds = (
+/** Every kind an agent can place or be handed: each enabled plugin's object kinds, read once per registry change (fieldd
+ * holds the list). The one seam: nothing else reads a kind's declaration. The order agents read them in (PK-6): the
+ * Essential pack's first, in its manifest's order, then every other plugin's in the registry's order, each in its own
+ * manifest's. */
+export const deskKinds = (
   records: readonly PluginRecord[],
   rootPath: (id: string) => string | undefined,
 ): readonly DeskKind[] =>
-  records.flatMap((record) =>
+  [
+    ...records.filter((record) => isAlwaysInstalled(record.id)),
+    ...records.filter((record) => !isAlwaysInstalled(record.id)),
+  ].flatMap((record) =>
     record.enabled
       ? record.contributions.objects.map((object) =>
           fromPlugin(object, rootPath(record.id), record, showsLive(record, object.type)),
         )
       : [],
   );
-
-/** Every kind an agent can place or be handed. The one seam: nothing else reads a kind's declaration. */
-export const deskKinds = (plugins: readonly DeskKind[] = []): readonly DeskKind[] => [
-  ...BUILT_INS,
-  ...plugins,
-];

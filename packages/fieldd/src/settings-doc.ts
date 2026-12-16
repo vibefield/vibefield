@@ -12,6 +12,7 @@ import {
   LAYOUT,
   MADE_APP_LIMITS,
   type PhoneEvidence,
+  PLUGIN_LIMITS,
   RefusedDevice,
   SETTINGS_DOC_SECTIONS,
   Sha256Hex,
@@ -144,6 +145,13 @@ import { SystemDocFile } from "./system-doc-file";
 // keeps its place in the deck's rounds. Two desktops that deal one thing at once
 // each write its key, and the merge keeps ONE value on every desktop (one
 // register per key, Loro's order). Outside the undo stack, as the kept apps are.
+//
+// MK-D9 (built 2026-12-16) — OFF THE PEGBOARD: `installSet.offPegboard`, an
+// object's type → `true` while a person has it off the pegboard, deleted when it
+// hangs again. Part of the install-set: written under its origin (outside undo,
+// law 2), announced as its section, so its readers are the install-set's (the
+// reconciler's walk hands the list to the registry's snapshot). One register per
+// object, merged in Loro's order.
 
 export interface SettingsDocConfig {
   dataDir: string;
@@ -866,6 +874,33 @@ export class SettingsDocService extends EventEmitter {
     this.doc.commit({ origin: `${ORIGIN_INSTALL_SET}${by}` });
     await this.persistNow();
     this.emit("changed", { section: "installSet" });
+  }
+
+  /** MK-D9 (built 2026-12-16) — the object types off the pegboard, sorted. Tolerant: a key no object type could be, or a
+   * value other than `true`, is passed by. */
+  async offPegboard(): Promise<string[]> {
+    await this.ready();
+    const section = this.doc.getMap(S.INSTALL_SET_OFF_PEGBOARD);
+    return section
+      .keys()
+      .filter((type) => type.length <= PLUGIN_LIMITS.ID_MAX * 2 && section.get(type) === true)
+      .sort();
+  }
+
+  /** MK-D9 (built 2026-12-16) — one object off the pegboard (`on` false) or on it again, on every desktop of the
+   * account: one register written or deleted, under the install-set's origin. A write that moves nothing commits
+   * nothing. Answers the list as it now reads. */
+  async setOnPegboard(type: string, on: boolean, by: string): Promise<string[]> {
+    await this.ready();
+    const section = this.doc.getMap(S.INSTALL_SET_OFF_PEGBOARD);
+    const off = section.get(type) === true;
+    if (on !== off) return await this.offPegboard();
+    if (on) section.delete(type);
+    else section.set(type, true);
+    this.doc.commit({ origin: `${ORIGIN_INSTALL_SET}${by}` });
+    await this.persistNow();
+    this.emit("changed", { section: "installSet" });
+    return await this.offPegboard();
   }
 
   /** MK-2d (R3's read): the plugins this doc reads as removed — at least one removal key, and no identity

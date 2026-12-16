@@ -8,7 +8,7 @@ import {
   SIMULATOR_OBJECT,
 } from "@vibefield/contracts";
 import { afterEach, describe, expect, it } from "vitest";
-import { pluginDeskKinds } from "../src/objects/kinds";
+import { deskKinds } from "../src/objects/kinds";
 import type { SimulatorDeps } from "../src/tool-plane/rooms/simulator/verbs";
 import { cleanupWorlds, NOTE, ordinaryWindow } from "./desk-fixtures";
 import { liveToolHarness as harness, STILLS_DIR } from "./tool-plane-live-fixtures";
@@ -59,7 +59,7 @@ describe("Simulator tools through the plane", () => {
     } = {},
   ) {
     const requests: ShellSimulatorControlParams[] = [];
-    const [phone] = pluginDeskKinds(
+    const [phone] = deskKinds(
       [
         {
           id: manifest.id,

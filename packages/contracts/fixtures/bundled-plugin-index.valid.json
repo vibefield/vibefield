@@ -15,8 +15,8 @@
         "vibefield.plugin.json": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
       }
     },
-    "vibefield.comment-pad": {
-      "id": "vibefield.comment-pad",
+    "vibefield.essential": {
+      "id": "vibefield.essential",
       "version": "0.1.0",
       "manifestHash": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
       "artifactSha256": "sha256:7777777777777777777777777777777777777777777777777777777777777777",

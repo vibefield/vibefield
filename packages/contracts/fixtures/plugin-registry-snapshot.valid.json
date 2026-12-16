@@ -2,10 +2,10 @@
   "generation": 3,
   "plugins": [
     {
-      "id": "vibefield.comment-pad",
+      "id": "vibefield.essential",
       "version": "0.1.0",
-      "title": "Comment pad",
-      "description": "A pad of comments lying on the desk — tap it and write in the desk's hand; its lines are the document's, undoable, shared with every peer",
+      "title": "Essential pack",
+      "description": "What every desk has: images, notes, comment pads, whiteboards and mini mats.",
       "source": "bundled",
       "manifestHash": "sha256:9f2b1c8d3e4a5f60718293a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4",
       "installRevision": "9f2b1c8d3e4a",
@@ -16,6 +16,16 @@
       "grantedCapabilities": [],
       "contributions": {
         "objects": [
+          {
+            "binding": { "kind": "note" },
+            "description": "A sticky note. Tap it and write.",
+            "groups": {},
+            "props": {},
+            "schemaVersion": 1,
+            "size": { "h": 200, "w": 200 },
+            "title": "Note",
+            "type": "desk.note"
+          },
           {
             "binding": { "kind": "commentPad" },
             "description": "A pad of comments on the desk — write a line, it stays",
@@ -34,7 +44,6 @@
             "size": { "h": 280, "w": 220 },
             "title": "Comment pad",
             "tray": {
-              "category": "comments",
               "hang": { "accessory": "hook", "h": 140, "pegs": [[0, -0.5]], "w": 110 },
               "label": "Comment pad",
               "order": 0
@@ -44,6 +53,13 @@
         ],
         "commands": [],
         "surfaces": []
+      },
+      "picture": {
+        "columns": 1,
+        "places": [
+          { "h": 69, "object": "desk.note", "w": 69, "x": 40, "y": 57.5 },
+          { "h": 96.5, "object": "vibefield.comment-pad", "w": 76, "x": 170, "y": 44 }
+        ]
       },
       "renderer": "inactive",
       "service": "none"
@@ -77,5 +93,6 @@
         "message": "vibefield.plugin.json is not valid JSON"
       }
     }
-  ]
+  ],
+  "offPegboard": ["desk.board", "desk.minimat"]
 }

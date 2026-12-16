@@ -15,7 +15,12 @@ import {
   registryListedAs,
   Sha256Pin,
 } from "../src/plugin-distribution";
-import { PluginRecord, PluginRegistrySnapshot, PluginsInstallResult } from "../src/plugin-registry";
+import {
+  PluginRecord,
+  PluginRegistrySnapshot,
+  PluginsInstallResult,
+  PluginsPegboardSetParams,
+} from "../src/plugin-registry";
 import {
   PLUGIN_POWER_GROUPS,
   PLUGIN_POWER_WORDS,
@@ -209,7 +214,7 @@ describe("the catalog door (MK-D5)", () => {
 describe("the install answer", () => {
   it("is the installed plugin's record, flat, or its id alone", () => {
     const record = PluginsInstallResult.parse(fixture("plugins-install-result.record.json"));
-    expect(record.id).toBe("vibefield.comment-pad");
+    expect(record.id).toBe("acme.burndown");
     expect("source" in record && record.source).toBe("registry");
     // only PluginRecord's defaults fill these, so the record branch is the one that parsed it
     expect(record).toMatchObject({ deniedCapabilities: [], grantGeneration: 0 });
@@ -324,26 +329,68 @@ describe("a row carries its manifest's own description, as its title (BD-7)", ()
   type Snapshot = { plugins: Array<Record<string, unknown>> };
   const valid = (): Snapshot => clone(fixture("plugin-registry-snapshot.valid.json")) as Snapshot;
 
-  it("the comment pad's row says its manifest's words; a row whose manifest has none carries none", () => {
-    const [pad, broken] = PluginRegistrySnapshot.parse(valid()).plugins;
-    expect(pad?.description).toBe(
-      "A pad of comments lying on the desk — tap it and write in the desk's hand; its lines are the document's, undoable, shared with every peer",
+  it("the Essential pack's row says its manifest's words; a row whose manifest has none carries none", () => {
+    const [pack, broken] = PluginRegistrySnapshot.parse(valid()).plugins;
+    expect(pack?.description).toBe(
+      "What every desk has: images, notes, comment pads, whiteboards and mini mats.",
     );
     expect(broken?.description).toBeUndefined();
   });
 
   it("a description this build cannot read is absent, and the row still parses — never a refused row", () => {
-    const pad = valid().plugins[0];
+    const pack = valid().plugins[0];
     for (const description of [42, "x".repeat(PLUGIN_LIMITS.TEXT_MAX + 1)]) {
-      const parsed = PluginRecord.safeParse({ ...pad, description });
+      const parsed = PluginRecord.safeParse({ ...pack, description });
       expect(parsed.success).toBe(true);
       expect(parsed.success && parsed.data.description).toBeUndefined();
-      expect(parsed.success && parsed.data.title).toBe("Comment pad");
+      expect(parsed.success && parsed.data.title).toBe("Essential pack");
     }
   });
 
   it("an older daemon's row, with no description, parses as before", () => {
     const { description: _description, ...older } = valid().plugins[0]!;
     expect(PluginRecord.parse(older).description).toBeUndefined();
+  });
+});
+
+// MK-S2 and MK-D9 (built 2026-12-16): a pack's record carries its picture, and the snapshot the objects off the pegboard
+describe("the pack's picture and the pegboard's choices, as the window reads them", () => {
+  type Snapshot = { plugins: Array<Record<string, unknown>>; offPegboard?: unknown };
+  const valid = (): Snapshot => clone(fixture("plugin-registry-snapshot.valid.json")) as Snapshot;
+
+  it("reads the pack's picture off its record, and the objects off the pegboard off the snapshot", () => {
+    const snapshot = PluginRegistrySnapshot.parse(valid());
+    expect(snapshot.plugins[0]?.picture?.places?.map((place) => place.object)).toEqual([
+      "desk.note",
+      "vibefield.comment-pad",
+    ]);
+    expect(snapshot.offPegboard).toEqual(["desk.board", "desk.minimat"]);
+  });
+
+  it("reads an older fieldd's snapshot, with neither, as none of either", () => {
+    const { offPegboard: _off, ...older } = valid();
+    const { picture: _picture, ...row } = older.plugins[0] ?? {};
+    const parsed = PluginRegistrySnapshot.parse({ ...older, plugins: [row] });
+    expect(parsed.offPegboard).toBeUndefined();
+    expect(parsed.plugins[0]?.picture).toBeUndefined();
+  });
+
+  it("drops a picture this build cannot read and keeps the row", () => {
+    const row = { ...valid().plugins[0], picture: { columns: 4 } };
+    const parsed = PluginRecord.safeParse(row);
+    expect(parsed.success).toBe(true);
+    expect(parsed.success && parsed.data.picture).toBeUndefined();
+  });
+
+  it("asks plugins.pegboard.set for one object and whether it hangs", () => {
+    expect(PluginsPegboardSetParams.safeParse({ object: "desk.note", on: false }).success).toBe(
+      true,
+    );
+    expect(PluginsPegboardSetParams.safeParse({ object: "", on: true }).success).toBe(false);
+    expect(PluginsPegboardSetParams.safeParse({ object: "desk.note" }).success).toBe(false);
+    expect(METHODS.find((m) => m.method === "plugins.pegboard.set")).toMatchObject({
+      scope: "plugins.manage",
+      locality: "local",
+    });
   });
 });

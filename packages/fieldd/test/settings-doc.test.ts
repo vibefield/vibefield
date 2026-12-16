@@ -655,3 +655,74 @@ describe("MA-3h — the kept apps in the settings doc", () => {
     }
   });
 });
+
+// MK-D9 (built 2026-12-16) — the objects a person took off the pegboard: one register per object in the install-set's
+// own section, outside undo, announced as the install-set, and merged from another desktop as the set is.
+describe("MK-D9 — off the pegboard, in the settings doc", () => {
+  it("takes an object off and hangs it again: written once, deleted when it hangs, kept across a reload, sorted", async () => {
+    const dataDir = tempDataDir();
+    const a = make(dataDir);
+    const sections: string[] = [];
+    a.on("changed", (event: { section: string }) => sections.push(event.section));
+    expect(await a.offPegboard()).toEqual([]);
+    expect(await a.setOnPegboard("desk.note", false, "pegboard")).toEqual(["desk.note"]);
+    expect(await a.setOnPegboard("desk.board", false, "pegboard")).toEqual([
+      "desk.board",
+      "desk.note",
+    ]);
+    expect(sections).toEqual(["installSet", "installSet"]);
+    // a move that moves nothing commits nothing and says nothing
+    expect(await a.setOnPegboard("desk.note", false, "pegboard")).toEqual([
+      "desk.board",
+      "desk.note",
+    ]);
+    expect(await a.setOnPegboard("desk.photo", true, "pegboard")).toEqual([
+      "desk.board",
+      "desk.note",
+    ]);
+    expect(sections).toHaveLength(2);
+    await a.dispose();
+
+    const b = make(dataDir);
+    expect(await b.offPegboard(), "it reloads in a fresh instance").toEqual([
+      "desk.board",
+      "desk.note",
+    ]);
+    expect(await b.setOnPegboard("desk.note", true, "pegboard")).toEqual(["desk.board"]);
+    const section = b.hostDoc().getMap(SETTINGS_DOC_SECTIONS.INSTALL_SET_OFF_PEGBOARD);
+    expect(section.keys(), "hung again, the register is gone, not false").toEqual(["desk.board"]);
+  });
+
+  it("undo never hangs an object again: a move is outside the undo stack, as the install-set is", async () => {
+    const svc = make(tempDataDir());
+    await svc.setAppValue("theme", "dark", "pane");
+    await svc.setOnPegboard("desk.minimat", false, "pegboard");
+    expect(await svc.undo()).toEqual({ applied: true });
+    expect(await svc.appValues(), "the app value is undone").toEqual({});
+    expect(await svc.offPegboard(), "the move stands").toEqual(["desk.minimat"]);
+  });
+
+  it("reads past a register it cannot take: a value other than true, or a key no object type could be", async () => {
+    const svc = make(tempDataDir());
+    await svc.ready();
+    const section = svc.hostDoc().getMap(SETTINGS_DOC_SECTIONS.INSTALL_SET_OFF_PEGBOARD);
+    section.set("desk.note", true);
+    section.set("desk.board", "yes");
+    section.set("x".repeat(1_000), true);
+    svc.hostDoc().commit();
+    expect(await svc.offPegboard()).toEqual(["desk.note"]);
+  });
+
+  it("another desktop's move arrives by the merge, announced as the install-set", async () => {
+    const a = make(tempDataDir());
+    const b = make(tempDataDir());
+    await a.setOnPegboard("vibefield.comment-pad", false, "pegboard");
+    await b.ready();
+    const sections: string[] = [];
+    b.on("changed", (event: { section: string }) => sections.push(event.section));
+    b.hostDoc().import(a.hostDoc().export({ mode: "update" }));
+    b.hostOwner().merged?.();
+    expect(sections).toContain("installSet");
+    expect(await b.offPegboard()).toEqual(["vibefield.comment-pad"]);
+  });
+});

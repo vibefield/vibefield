@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { type PluginRecord, PluginStickersResult, STICKER_LIMITS } from "@vibefield/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { createPluginStickerShelf, pluginStickers } from "../src/objects/stickers";
+import { essentialPack } from "./essential-pack";
 
 const ART =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 32"><rect width="44" height="32"/></svg>';
@@ -132,5 +133,24 @@ describe("plugins.stickers", () => {
     changed?.();
     expect(shelf.read().stickers).toEqual([]);
     expect(reads).toBe(2);
+  });
+});
+
+// PK-6 (2026-12-16): the note, the image, the whiteboard and the mini mat wear the stickers their pack ships, served as
+// any plugin's are; the window keeps none of its own
+describe("plugins.stickers, the Essential pack's", () => {
+  it("serves all five from the pack's own folder, none refused", async () => {
+    const pack = await essentialPack();
+    const { rows, refused } = pluginStickers([pack.record], () => pack.root);
+    expect(refused).toEqual([]);
+    expect(rows.map((row) => row.kind)).toEqual([
+      "desk.photo",
+      "desk.note",
+      "vibefield.comment-pad",
+      "desk.board",
+      "desk.minimat",
+    ]);
+    for (const row of rows) expect(row.plugin).toBe(pack.record.id);
+    expect(PluginStickersResult.safeParse({ stickers: rows }).success).toBe(true);
   });
 });

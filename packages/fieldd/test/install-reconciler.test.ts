@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   DOC_SYNC_RECORD,
+  ESSENTIAL_PACK,
   type GrantDecision,
   type InstallSetEntry,
   LAYOUT,
@@ -258,11 +259,17 @@ class MemoryRegistry {
   record: PluginRecord;
   /** MK-2d: the record's code was removed here (the fake uninstall's effect) */
   #gone = false;
+  /** MK-D9: the objects off the pegboard, as the walk last handed them */
+  offPegboard: readonly string[] = [];
 
-  constructor(revoked: readonly string[] = [], source: PluginRecord["source"] = "bundled") {
+  constructor(
+    revoked: readonly string[] = [],
+    source: PluginRecord["source"] = "bundled",
+    id: string = PA32_ID,
+  ) {
     for (const capability of revoked) this.#decisions[capability] = false;
     this.record = this.#recompute({
-      id: PA32_ID,
+      id,
       version: "1.0.0",
       title: "PA-32 fixture",
       source,
@@ -289,7 +296,11 @@ class MemoryRegistry {
   }
 
   get(id: string): PluginRecord | undefined {
-    return id === PA32_ID && !this.#gone ? this.record : undefined;
+    return id === this.record.id && !this.#gone ? this.record : undefined;
+  }
+
+  setOffPegboard(types: readonly string[]): void {
+    this.offPegboard = [...types];
   }
 
   /** MK-O3 (O3-C): this desktop holds nothing for community plugins being off. */
@@ -369,6 +380,8 @@ async function desktop(
     legacy?: LoroDoc;
     revoked?: readonly string[];
     source?: PluginRecord["source"];
+    /** the one plugin this desktop holds (the fixture's, unless a row names another) */
+    id?: string;
     calls?: RemovalCalls;
     /** test-only: the installer's first step, awaited before it refuses as it always has (the grant race's row) */
     install?: (id: string) => Promise<void>;
@@ -397,7 +410,7 @@ async function desktop(
   });
   cleanup.push(() => docs.dispose());
   docs.registerSystemDoc(SETTINGS_ID, "Settings", settings.hostDoc(), settings.hostOwner());
-  const registry = new MemoryRegistry(opts.revoked, opts.source);
+  const registry = new MemoryRegistry(opts.revoked, opts.source, opts.id);
   const audit: AuditRow[] = [];
   const calls = opts.calls;
   const reconciler = new InstallSetReconciler({
@@ -818,6 +831,68 @@ describe("a parked entry is said once per list, not at every walk (item 333)", (
       (l) => l.event === "fieldd.install_reconciler.entry_parked" && l.attrs?.pluginId === ABSENT,
     );
     expect(said.length).toBe(1);
+  });
+});
+
+// PK-6 (2026-12-16): the Essential pack is always installed, and the comment pad's own plugin is no more (its object is
+// the pack's). What another desktop wrote of either is passed by: never applied, never said, never rewritten.
+describe("the packs: what the install-set says of the Essential pack and the comment pad's old plugin is passed by", () => {
+  it("another desktop's off for the Essential pack turns nothing off here, and stays as it was written", async () => {
+    const calls = removalCalls();
+    const d = await desktop("essential", { id: ESSENTIAL_PACK, calls });
+    await d.settings.setInstallSetEntry(
+      { pluginId: ESSENTIAL_PACK, source: "bundled", enabled: false, grants: [] },
+      "another-desktop",
+    );
+    await settle(d);
+    expect(d.registry.record.enabled).toBe(true);
+    expect(d.audit).toEqual([]);
+    expect(calls.teardown).toEqual([]);
+    expect((await d.settings.installSet())[ESSENTIAL_PACK]?.enabled).toBe(false);
+  });
+
+  it("an entry for the comment pad's old plugin installs nothing, parks nothing, says nothing, and stays as it was written", async () => {
+    const PAD = "vibefield.comment-pad";
+    const calls = removalCalls();
+    const asked: string[] = [];
+    const d = await desktop("pad", {
+      calls,
+      install: async (id) => {
+        asked.push(id);
+      },
+    });
+    // an older desktop's entry, as the plugin list would have published it, and its removal on a third
+    await d.settings.setInstallSetEntry(
+      { pluginId: PAD, source: "registry", version: "0.2.0", enabled: false, grants: [] },
+      "another-desktop",
+    );
+    await settle(d);
+    expect(asked).toEqual([]);
+    expect(calls.logs.filter((l) => l.attrs?.pluginId === PAD)).toEqual([]);
+    expect((await d.settings.installSet())[PAD]).toMatchObject({
+      source: "registry",
+      enabled: false,
+    });
+    await d.settings.removeInstallSetEntry(PAD, "another-desktop");
+    await settle(d);
+    expect([calls.teardown, calls.uninstall, calls.retire]).toEqual([[], [], []]);
+    expect(d.audit).toEqual([]);
+  });
+});
+
+// MK-D9 (built 2026-12-16): the objects off the pegboard reach the registry as an enablement does, by the walk
+describe("off the pegboard, across desktops (MK-D9)", () => {
+  it("a move on one desktop reaches the other's registry by the merge; hung again, it leaves", async () => {
+    const a = await desktop("A");
+    const b = await desktop("B");
+    await a.settings.setOnPegboard("desk.note", false, "pegboard");
+    await settle(a);
+    expect(a.registry.offPegboard).toEqual(["desk.note"]);
+    await deliver(a, b);
+    expect(b.registry.offPegboard).toEqual(["desk.note"]);
+    await b.settings.setOnPegboard("desk.note", true, "pegboard");
+    await deliver(b, a);
+    expect(a.registry.offPegboard).toEqual([]);
   });
 });
 

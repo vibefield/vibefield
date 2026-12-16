@@ -5,8 +5,6 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   agentHalfProblems,
-  DESK_KINDS,
-  deskKind,
   INK_TOOL_NAMES,
   INK_TOOLS,
   OBJECT_LIMITS,
@@ -128,42 +126,6 @@ describe("the manifest's agent block", () => {
     expect(messages(withPaneAgent({ room: "pages", tools: [], faces }))).toEqual([
       "a kind whose tools are the pages room's rows offers no text face: no handler fills it",
     ]);
-  });
-});
-
-describe("the built-in kinds' durable halves", () => {
-  it("declares the four the desk offers, each held to the manifest's own law", () => {
-    expect(DESK_KINDS.map((kind) => [kind.type, kind.title])).toEqual([
-      ["desk.note", "Note"],
-      ["desk.photo", "Print"],
-      ["desk.board", "Whiteboard"],
-      ["desk.minimat", "Mini mat"],
-    ]);
-    for (const kind of DESK_KINDS) {
-      expect(agentHalfProblems(kind.agent)).toEqual([]);
-      expect(new TextEncoder().encode(kind.agent.guide ?? "").byteLength).toBeLessThanOrEqual(
-        OBJECT_LIMITS.GUIDE_BYTES,
-      );
-    }
-  });
-
-  it("gives the note its words and the mat its name, and a print no way to be made by an agent", () => {
-    expect(deskKind("desk.note")?.agent.tools.map((tool) => [tool.name, tool.readOnly])).toEqual([
-      ["read_text", true],
-      ["write_text", false],
-      // IK: the three every written kind shares
-      ["read_writing", true],
-      ["edit_text", false],
-      ["mark_text", false],
-    ]);
-    // CF (2026-12-16): a note deals Live and its words, and no Picture: a kind deals the faces it declares
-    expect(deskKind("desk.note")?.agent.faces.map((face) => face.label)).toEqual([
-      "Live",
-      "Its words",
-    ]);
-    expect(deskKind("desk.minimat")?.agent.tools.map((tool) => tool.name)).toEqual(["rename"]);
-    expect(deskKind("desk.photo")?.placeable).toBe(false);
-    expect(deskKind("no.such.kind")).toBeUndefined();
   });
 });
 

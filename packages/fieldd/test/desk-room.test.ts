@@ -9,7 +9,7 @@ import {
   TOOL_SCHEMAS,
 } from "@vibefield/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type DeskKind, pluginDeskKinds } from "../src/objects/kinds";
+import { type DeskKind, deskKinds } from "../src/objects/kinds";
 import { createDeskVerbs, type DeskVerbs } from "../src/tool-plane/rooms/desk/verbs";
 import {
   type Answer,
@@ -259,7 +259,7 @@ describe("a kind whose tools are a room's rows (R-2)", () => {
       grantedCapabilities: manifest.capabilities,
       contributions: manifest.contributes,
     };
-    const pane = pluginDeskKinds([record as unknown as PluginRecord], () => undefined);
+    const pane = deskKinds([record as unknown as PluginRecord], () => undefined);
     expect(pane).toEqual([
       expect.objectContaining({ kind: "vibefield.browser-pane", room: "pages", placeable: false }),
     ]);
@@ -582,7 +582,7 @@ describe("an iOS Simulator an agent places shows a device of its own, never the 
       grantedCapabilities: manifest.capabilities,
       contributions: manifest.contributes,
     };
-    const phone = pluginDeskKinds([record as unknown as PluginRecord], () => undefined);
+    const phone = deskKinds([record as unknown as PluginRecord], () => undefined);
     expect(phone).toEqual([expect.objectContaining({ kind: PHONE.kind, placeable: true })]);
     const h = world({ kinds: [NOTE, PAGE, ...phone] });
     const { verbs, win } = room(h);

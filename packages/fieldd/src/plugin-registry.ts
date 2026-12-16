@@ -7,8 +7,10 @@ import {
   type BundledPluginEntry,
   CONTRACTS_VERSION,
   computeEffectiveGrants,
+  isAlwaysInstalled,
   isWellFormedPluginId,
   LAYOUT,
+  type PackPicture,
   PLUGIN_LIMITS,
   type PluginErrorSummary,
   type PluginManifestV1,
@@ -243,6 +245,16 @@ function heldOff(row: PluginRecord): PluginRecord | null {
   };
 }
 
+/** MK-S2 (built 2026-12-16): a manifest's picture as a record carries it, its declared fields alone. */
+function pictureOf(picture: PackPicture): PackPicture {
+  return {
+    columns: picture.columns,
+    ...(picture.places !== undefined
+      ? { places: picture.places.map(({ object, x, y, w, h }) => ({ object, x, y, w, h })) }
+      : {}),
+  };
+}
+
 export class PluginRegistryService extends EventEmitter {
   private generation = 0;
   private rows = new Map<string, PluginRecord>();
@@ -269,6 +281,9 @@ export class PluginRegistryService extends EventEmitter {
   private serviceDecls = new Map<string, PluginManifestV1["contributes"]>();
   private pendingReloadDecls = new Map<string, PluginManifestV1["contributes"]>();
   private problems: PluginRegistryProblem[] = [];
+  /** MK-D9 (built 2026-12-16): the object types taken off the pegboard, as the account's install-set holds them, sorted.
+   * None until the settings document is read (`setOffPegboard`, the reconciler's walk). */
+  private offPegboard: readonly string[] = [];
   private records: InstallRecordsFile | null = null;
   private readonly recordsPath: string;
   /** Item 457: the records file's ONE writer, the system documents' (`system-doc-file.ts`, DS-5c): one write at a
@@ -454,6 +469,18 @@ export class PluginRegistryService extends EventEmitter {
           problems.push({
             root: dir,
             error: summary("PLUGIN_INVALID", "manifest has no well-formed plugin id"),
+          });
+          continue;
+        }
+        // PK-6 (2026-12-16): the Essential pack comes with VibeField. Only a bundled or a development root holds it, so
+        // its words are the product's own and nothing from a plugin list stands in its place
+        if (source === "registry" && isAlwaysInstalled(row.id)) {
+          problems.push({
+            root: dir,
+            error: summary(
+              "PLUGIN_INVALID",
+              `${row.id} comes with VibeField; a plugin list may not hold it`,
+            ),
           });
           continue;
         }
@@ -823,7 +850,8 @@ export class PluginRegistryService extends EventEmitter {
     // object kinds is compatible like any other (DK-0f's `objects-need-desk`
     // clause is flipped off; the row lists its kinds as before).
     const compatible = contractsOk && platformOk;
-    const wantEnabled = records.plugins[m.id]?.enabled ?? true;
+    // PK-6 (2026-12-16): a pack no one turns off is on whatever the records say (an older build may have written off)
+    const wantEnabled = isAlwaysInstalled(m.id) || (records.plugins[m.id]?.enabled ?? true);
     const registered = compatible;
     const enabled = registered && wantEnabled;
     // P6 — §15.2: effective = requested ∩ eligibility ∩ persisted decisions.
@@ -886,6 +914,8 @@ export class PluginRegistryService extends EventEmitter {
             }
           : {}),
       },
+      // MK-S2 (built 2026-12-16): the pack's picture, its declared fields alone, as `contributions` carries what it may
+      ...(m.picture !== undefined ? { picture: pictureOf(m.picture) } : {}),
       renderer: (m.entries?.renderer !== undefined ? "inactive" : "none") as "inactive" | "none",
       service: (m.entries?.service !== undefined ? "inactive" : "none") as "inactive" | "none",
     };
@@ -914,7 +944,17 @@ export class PluginRegistryService extends EventEmitter {
         })
         .sort((a, b) => a.id.localeCompare(b.id)),
       problems: [...this.problems].sort((a, b) => a.root.localeCompare(b.root)),
+      offPegboard: [...this.offPegboard],
     };
+  }
+
+  /** MK-D9 (built 2026-12-16), DAEMON-INTERNAL: the objects the account's install-set has off the pegboard, as the
+   * settings document reads now. A move publishes a snapshot; the same list publishes nothing. */
+  setOffPegboard(types: readonly string[]): void {
+    const next = [...new Set(types)].sort();
+    if (JSON.stringify(next) === JSON.stringify(this.offPegboard)) return;
+    this.offPegboard = next;
+    this.publish();
   }
 
   /** DAEMON-INTERNAL: the plugin dir path (service-entry resolution). */
@@ -1061,6 +1101,13 @@ export class PluginRegistryService extends EventEmitter {
   private async setEnabled(id: string, enabled: boolean): Promise<PluginRecord> {
     const row = this.rows.get(id);
     if (row === undefined) throw new RpcCallError("NOT_FOUND", `no such plugin: ${id}`, false);
+    // PK-6 (2026-12-16): a first desk is made from it, so nothing turns it off
+    if (!enabled && isAlwaysInstalled(id))
+      throw new RpcCallError(
+        "PRECONDITION_FAILED",
+        `${row.title} is always installed: it cannot be turned off`,
+        false,
+      );
     const records = await this.loadRecords();
     records.plugins[id] = { ...(records.plugins[id] ?? {}), enabled };
     await this.saveRecords(records);
@@ -1259,10 +1306,8 @@ export class PluginRegistryService extends EventEmitter {
   /** Generation bump + one coalesced `changed`. Normally semantic-move-only;
    * explicit reload forces an observation because code bytes are out-of-row. */
   private publish(force = false): void {
-    const probe = JSON.stringify({
-      plugins: this.snapshot().plugins,
-      problems: this.snapshot().problems,
-    });
+    const { plugins, problems, offPegboard } = this.snapshot();
+    const probe = JSON.stringify({ plugins, problems, offPegboard });
     if (!force && probe === this.lastSnapshotJson) return;
     this.lastSnapshotJson = probe;
     this.generation += 1;

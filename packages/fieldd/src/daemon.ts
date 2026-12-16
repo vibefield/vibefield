@@ -138,6 +138,7 @@ import {
   type IndexStatus,
   IndexTimelineParams,
   isAgentResumeRun,
+  isAlwaysInstalled,
   KvDeleteParams,
   KvGetParams,
   KvListParams,
@@ -176,6 +177,7 @@ import {
   type PluginsInstallPrepareResult,
   PluginsOpenRendererSessionParams,
   type PluginsOpenRendererSessionResult,
+  PluginsPegboardSetParams,
   PluginsReloadParams,
   PluginsResolveModuleParams,
   PluginsUninstallParams,
@@ -417,7 +419,7 @@ import {
 } from "./native-supervisor";
 import { DeskObjects } from "./objects/desk-objects";
 import { boardKnownIn, registerObjectDoors } from "./objects/doors";
-import { type DeskKind, deskKinds, pluginDeskKinds } from "./objects/kinds";
+import { type DeskKind, deskKinds } from "./objects/kinds";
 import { SparkStarts } from "./objects/spark-starts";
 import { createPluginStickerShelf } from "./objects/stickers";
 import { ObjectsStore } from "./objects/store";
@@ -4550,8 +4552,8 @@ export async function bootstrap(
       bornFor: (runtimeRunId) => agents.bornFor(runtimeRunId),
       sparkName: (id) => sparks.get(id)?.name,
       kinds: () => {
-        pluginKinds ??= pluginDeskKinds(plugins.snapshot().plugins, (id) => plugins.rootPath(id));
-        return deskKinds(pluginKinds);
+        pluginKinds ??= deskKinds(plugins.snapshot().plugins, (id) => plugins.rootPath(id));
+        return pluginKinds;
       },
     });
     deskObjects.boot();
@@ -7905,6 +7907,30 @@ export async function bootstrap(
     api.register("plugins.pictures", async () => await pluginModules.pictures());
     // OB-D16 — the stickers, as text: no path rides the answer, so it goes with the registry snapshot's principals
     api.register("plugins.stickers", async () => pluginStickerShelf.read());
+    // MK-D9 (built 2026-12-16) — an object taken off the pegboard, or hung again, on every desktop of the account: the
+    // install-set's section, written outside undo and audited as a person's act. It changes no plugin and no object on a
+    // desk. An object no discovered pack declares is refused; the answer is the snapshot that says the move.
+    api.register("plugins.pegboard.set", async (ctx, params) => {
+      const parsed = PluginsPegboardSetParams.safeParse(params);
+      if (!parsed.success)
+        throw new RpcCallError("PRECONDITION_FAILED", "expected { object, on }", false);
+      const { object, on } = parsed.data;
+      if (!plugins.list().some((row) => row.contributions.objects.some((o) => o.type === object)))
+        throw new RpcCallError("NOT_FOUND", `no plugin declares the object ${object}`, false);
+      return await audit.required(
+        ctx,
+        {
+          action: "plugin.pegboard.set",
+          target: { kind: "install-set", id: object },
+          attrs: { on },
+        },
+        async () => {
+          plugins.setOffPegboard(await settingsDoc.setOnPegboard(object, on, "pegboard"));
+          return plugins.snapshot();
+        },
+        (snapshot) => ({ attrs: { on, offPegboard: snapshot.offPegboard?.length ?? 0 } }),
+      );
+    });
     // …and its privileged twin. `plugins.serve` is a scope the renderer never
     // holds, and the shell-main gate is on top of it: this is the one method
     // that returns a path, so scope is necessary and not sufficient (§11.2's
@@ -8568,6 +8594,13 @@ export async function bootstrap(
           },
         },
         async () => {
+          // PK-6 (2026-12-16): a first desk is made from it, so nothing removes it; refused before anything is torn down
+          if (isAlwaysInstalled(parsed.data.id))
+            throw new RpcCallError(
+              "PRECONDITION_FAILED",
+              `${before?.title ?? parsed.data.id} is always installed: it cannot be removed`,
+              false,
+            );
           // Item 333 (2026-11-19): nothing of it is here, but the install set still names it from the plugin list (an
           // entry parked here): the person's Remove… takes it off every desktop, and nothing here is torn down
           if (

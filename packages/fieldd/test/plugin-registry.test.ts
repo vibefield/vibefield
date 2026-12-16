@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  ESSENTIAL_PACK,
   LAYOUT,
   OBJECTS_NEED_DESK,
   PLUGIN_LIMITS,
@@ -19,6 +20,7 @@ import {
 } from "@vibefield/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { RpcCallError } from "../src/native-link";
+import { PluginArtifactStore } from "../src/plugin-artifact-store";
 import { type PluginRegistryConfig, PluginRegistryService } from "../src/plugin-registry";
 
 let cleanup: Array<() => void> = [];
@@ -445,22 +447,39 @@ describe("PluginRegistryService — reload discovery", () => {
 });
 
 describe("PluginRegistryService — real repo canary", () => {
-  it("discovers the shipped comment pad as a valid, enabled row", async () => {
+  it("discovers the shipped Essential pack as a valid, enabled row, the comment pad among its objects", async () => {
     const svc = newService({ bundled: [REPO_PLUGINS], devLinked: [] });
     await svc.refresh();
 
     const ids = svc.list().map((p) => p.id);
-    expect(ids).toContain("vibefield.comment-pad");
-    // DK-8: the note and field-tools retired with their plugins (ICE's `desk.note` and `desk.minimat`, and the
-    // comment pad, are what they were)
+    expect(ids).toContain(ESSENTIAL_PACK);
+    // DK-8: the note and field-tools retired with their plugins; PK-6 (2026-12-16): the comment pad's own plugin went
+    // into the pack, its object's type unchanged
     expect(ids).not.toContain("vibefield.note");
     expect(ids).not.toContain("vibefield.field-tools");
+    expect(ids).not.toContain("vibefield.comment-pad");
     expect(svc.list().length).toBeGreaterThanOrEqual(2); // the repo grows — never an exact count
 
-    // VibeField's own object kind (DK-8): an `objects` row, compatible on the desk build
-    const pad = svc.get("vibefield.comment-pad");
-    expect(pad?.state).toBe("enabled");
-    expect(pad?.compatible).toBe(true);
+    const pack = svc.get(ESSENTIAL_PACK);
+    expect(pack?.state).toBe("enabled");
+    expect(pack?.compatible).toBe(true);
+    expect(pack?.contributions.objects.map((o) => o.type)).toEqual([
+      "desk.photo",
+      "desk.note",
+      "vibefield.comment-pad",
+      "desk.board",
+      "desk.minimat",
+    ]);
+  });
+
+  it("MK-S2: carries the pack's picture as its manifest declares it", async () => {
+    const svc = newService({ bundled: [REPO_PLUGINS], devLinked: [] });
+    await svc.refresh();
+    const manifest = JSON.parse(
+      readFileSync(join(REPO_PLUGINS, "essential", "vibefield.plugin.json"), "utf8"),
+    ) as { picture: unknown };
+    expect(svc.get(ESSENTIAL_PACK)?.picture).toEqual(manifest.picture);
+    expect(PluginRegistrySnapshot.safeParse(svc.snapshot()).success).toBe(true);
   });
 
   it("BD-7: a row carries its manifest's own description, as its title — the Browser's, which the board's search reads", async () => {
@@ -520,6 +539,95 @@ describe("PluginRegistryService — real repo canary", () => {
     const row = invalid.get("vibefield.fixture.baddesc");
     expect(row?.state).toBe("invalid");
     expect(row).not.toHaveProperty("description");
+  });
+});
+
+// PK-6 (2026-12-16) — the Essential pack is always installed: on whatever the records say, refused a switch off, and held
+// by a bundled or a development root alone. The comment pad's own plugin is no more: its records are passed by, unwritten.
+describe("PK-6 — the pack no one turns off", () => {
+  const PAD = "vibefield.comment-pad";
+  const recordsFile = (dataDir: string): string => join(dataDir, ...LAYOUT.PLUGIN_RECORDS_FILE);
+  const recordsOnDisk = (dataDir: string): { plugins: Record<string, unknown> } =>
+    JSON.parse(readFileSync(recordsFile(dataDir), "utf8")) as { plugins: Record<string, unknown> };
+
+  it("reads the pack on though the records say off, refuses to turn it off, and passes the pad's old records by unwritten", async () => {
+    const dataDir = makeDataDir();
+    const padRecords = {
+      enabled: false,
+      grants: { "storage.self": false },
+      unpublished: { enabled: false, removed: true },
+    };
+    mkdirSync(dirname(recordsFile(dataDir)), { recursive: true });
+    writeFileSync(
+      recordsFile(dataDir),
+      JSON.stringify({
+        version: 1,
+        plugins: { [ESSENTIAL_PACK]: { enabled: false }, [PAD]: padRecords },
+      }),
+    );
+    const svc = newService({ bundled: [REPO_PLUGINS], devLinked: [] }, dataDir);
+    await svc.refresh();
+    expect(svc.get(ESSENTIAL_PACK)).toMatchObject({ enabled: true, state: "enabled" });
+    expect(svc.get(PAD)).toBeUndefined();
+
+    const refused = await rejection(svc.disable(ESSENTIAL_PACK));
+    expect(refused).toBeInstanceOf(RpcCallError);
+    expect((refused as RpcCallError).kind).toBe("PRECONDITION_FAILED");
+    expect((refused as RpcCallError).message).toBe(
+      "Essential pack is always installed: it cannot be turned off",
+    );
+    expect(svc.get(ESSENTIAL_PACK)?.enabled).toBe(true);
+
+    // another plugin's switch writes the records file; the pad's entry rides it as it was
+    await svc.disable("vibefield.browser-pane");
+    expect(recordsOnDisk(dataDir).plugins[PAD]).toEqual(padRecords);
+  });
+
+  it("refuses a copy from the plugin list: a problem, never a row", async () => {
+    const installed = makeDataDir();
+    const store = new PluginArtifactStore(installed);
+    const artifact = await store.stage({
+      pluginId: ESSENTIAL_PACK,
+      artifactSha256: `sha256:${"e".repeat(64)}`,
+      prepare: async (root) => {
+        writeFileSync(
+          join(root, "vibefield.plugin.json"),
+          readFileSync(join(REPO_PLUGINS, "essential", "vibefield.plugin.json")),
+        );
+      },
+    });
+    await store.commit(artifact, null, 1);
+    const svc = newService({ bundled: [], devLinked: [], installed: [installed] });
+    await svc.refresh();
+    expect(svc.get(ESSENTIAL_PACK)).toBeUndefined();
+    expect(svc.snapshot().problems).toEqual([
+      {
+        root: ESSENTIAL_PACK,
+        error: {
+          kind: "PLUGIN_INVALID",
+          message: `${ESSENTIAL_PACK} comes with VibeField; a plugin list may not hold it`,
+        },
+      },
+    ]);
+  });
+});
+
+// MK-D9 (built 2026-12-16) — the objects off the pegboard, as the settings document reads them, in the snapshot
+describe("MK-D9 — the snapshot's objects off the pegboard", () => {
+  it("says none until it is told, then the list sorted once each, published once per move", async () => {
+    const svc = newService({ bundled: [scenario("ok")], devLinked: [] });
+    await svc.refresh();
+    expect(svc.snapshot().offPegboard).toEqual([]);
+    const published: Array<readonly string[] | undefined> = [];
+    svc.on("changed", (snapshot: { offPegboard?: readonly string[] }) =>
+      published.push(snapshot.offPegboard),
+    );
+    svc.setOffPegboard(["desk.note", "desk.board", "desk.note"]);
+    expect(svc.snapshot().offPegboard).toEqual(["desk.board", "desk.note"]);
+    svc.setOffPegboard(["desk.board", "desk.note"]);
+    svc.setOffPegboard([]);
+    expect(published).toEqual([["desk.board", "desk.note"], []]);
+    expect(PluginRegistrySnapshot.safeParse(svc.snapshot()).success).toBe(true);
   });
 });
 
