@@ -24,24 +24,16 @@ import {
 } from "react";
 import { isField } from "../../../frame/cards/caret";
 import { type FrameSurface, foldSurface } from "../../../frame/frame-surface";
-import { requestView } from "../../../frame/view-state";
 import { viewKeysOf } from "../../../frame/views";
 import { getHost } from "../../../host";
-import {
-  getPluginRegistrySnapshot,
-  usePluginRegistrySnapshot,
-} from "../../../plugin-host/plugin-registry-store";
+import { usePluginRegistrySnapshot } from "../../../plugin-host/plugin-registry-store";
 import { isSearchChord } from "../../product-chords";
 import { currentDesk, type MountedDesk } from "../desk-door";
 import {
   boardDoor,
-  boardReveal,
-  dropBoardReveal,
   hungOf,
-  requestBoardFocus,
   subscribeBoard,
   subscribeBoardFocusRequest,
-  subscribeBoardReveal,
   takeBoardFocusRequest,
 } from "./board-door";
 import { boardPort } from "./board-port";
@@ -64,8 +56,6 @@ import {
   packTitlesOf,
   placeBand,
   placeEmpty,
-  revealPlan,
-  revealStep,
   rowStep,
 } from "./pegboard-model";
 import { foundWords, nothingWords } from "./pegboard-words";
@@ -84,9 +74,9 @@ import { foundWords, nothingWords } from "./pegboard-words";
 //    on), in the packs' order, each by its record's name, chosen by a click or ← → Home End — and More in Plugins… at its
 //    right end, all three carved into the wood. The pack chosen is this host's own: never ICE's category, whose words the
 //    engine's own objects keep.
-//  - WHAT THE BOARD HOLDS (MK-S1): ONE `tray.only`, decided in one place (`boardHold`) from three reasons — a search's
-//    matches, which win; the chosen pack's objects; a set shown after an install, which holds by choosing its pack — and
-//    None (All). A filter pressed ends a search and a showing; the board folding ends all three.
+//  - WHAT THE BOARD HOLDS (MK-S1): ONE `tray.only`, decided in one place (`boardHold`) from two reasons — a search's
+//    matches, which win, and the chosen pack's objects — and none (All). A filter pressed ends a search; the board
+//    folding ends both.
 //  - SWITCHED OFF THE PEGBOARD (MK-D9; MK-S1, 2026-12-16): the objects a person took off the board in Plugins (the
 //    snapshot's `offPegboard`) hang nowhere — the desk told as it mounts and at each snapshot (`tray.hide`, ICE I54),
 //    from an effect, never inside its frame — and no filter offers them, no search finds them. The board is the hide's
@@ -115,10 +105,6 @@ import { foundWords, nothingWords } from "./pegboard-words";
 //    its fit; else under the pointer the name of the specimen it is over (the port's `hovered`, ICE I64), 4 right of
 //    the pointer and 24 under it — the pointer read from the window's own pointer events, never from ICE's canvas.
 //    None while the board slides, while an object is in hand or under a cover.
-//  - A SET SHOWN AFTER AN INSTALL (MK-D8's fallback B, MK-E14; MK-4d): the popup's act asks it (`showOnBoard`); over
-//    a covered view Canvas first, then the board raised holding the keyboard, on the set's first pack in the
-//    board's order with its first object focused, asked again on each publish until the board hangs the set. A view
-//    that covers the desk once the showing stood on Canvas is the person's move: the showing goes, Canvas not asked.
 
 /** A set's key: its types in any order, so a set asked again in another order asks ICE nothing. */
 const setKey = (types: readonly string[]): string => [...types].sort().join("\n");
@@ -171,12 +157,6 @@ const subscribeCounted = (fn: () => void): (() => void) =>
     boardStats.publishes += 1;
     fn();
   });
-
-/** The person chose on the board themselves (a filter, a key): a showing still standing goes (MK-4d). */
-function movedOn(): void {
-  const want = boardReveal();
-  if (want !== null) dropBoardReveal(want.id);
-}
 
 /** What the board hangs nowhere on `desk`: the kinds it was mounted without and what a person switched off the
  * pegboard (`offBoard`). */
@@ -242,7 +222,7 @@ export function Pegboard({
 }: {
   surface: FrameSurface | null;
   onSurfaceChange: (next: FrameSurface | null) => void;
-  /** A view covers the desk (every view but Canvas): a showing asks for Canvas first (MK-E14). */
+  /** A view covers the desk (every view but Canvas): no name chip stands under it. */
   covered: boolean;
   /**
    * More in Plugins… pressed (MK-D1): the frame opens the Plugins popup. It is handed the board's chosen pack (MK-S1:
@@ -286,8 +266,6 @@ export function Pegboard({
   const focusedThisOpen = useRef(false);
   /** A first focus asked of ICE from a publish, not yet run (one at a time — never a write inside the frame). */
   const firstAsked = useRef(false);
-  /** A showing's lay asked of ICE from a publish, not yet run (one at a time, as the first focus is; MK-4d). */
-  const revealAsked = useRef(false);
   /** Where the focus was before the board took it, to give it back when the board folds. */
   const returnFocus = useRef<HTMLElement | null>(null);
   /** The specimens the board hangs now — the listbox's options (re-set only when the list itself changes). */
@@ -310,8 +288,6 @@ export function Pegboard({
   /** The pack chosen (MK-S1: this host's own; "" All), and the chosen one the board offers — All when it offers it no
    * more. */
   const [chosen, setChosen] = useState("");
-  const chosenRef = useRef(chosen);
-  chosenRef.current = chosen;
   const pack = packs.find((p) => p.id === chosen);
   const choice = pack?.id ?? "";
 
@@ -412,44 +388,6 @@ export function Pegboard({
     boardStats.placements += 1;
   }, [placeChip]);
 
-  // MK-4d — a showing's LAY, once the board is out and hangs the set: the set's first pack in the board's order chosen
-  // (MK-S1: the board holds it, `boardHold`), then its first object there focused, the board holding the keyboard (so ⏎
-  // lays it). WRITES, so asked a microtask after the frame that called for them, one at a time; a pack chosen is held,
-  // and laid by the next frame, whose publish asks again for the focus, and ICE focuses nothing until the board is laid
-  // (I37), so each publish asks until it lands
-  const askLay = useCallback((): void => {
-    const want = boardReveal();
-    const desk = currentDesk();
-    const anchor = boardDoor()?.anchor() ?? null;
-    if (want === null || desk === null || anchor === null) return;
-    if (!anchor.open || anchor.drawer === null || revealAsked.current) return;
-    const snapshot = getPluginRegistrySnapshot();
-    const off = offOf(desk, snapshot?.offPegboard);
-    const hangs = hungOf(desk.engine);
-    const plan = revealPlan(want.types, boardPacks(hangs, off, packTitlesOf(snapshot)), hangs, off);
-    if (plan === null) return;
-    revealAsked.current = true;
-    queueMicrotask(() => {
-      revealAsked.current = false;
-      const door = boardDoor();
-      if (door === null || boardReveal()?.id !== want.id || !door.isOpen()) return;
-      if (chosenRef.current !== plan.pack) {
-        setChosen(plan.pack);
-        return;
-      }
-      const board = boardRef.current;
-      if (board !== null && document.activeElement !== board) {
-        focusedThisOpen.current = true;
-        board.focus({ preventScroll: true });
-      }
-      ringOn.current = true;
-      const to = door.focus(plan.type);
-      if (to !== plan.type) return;
-      dropBoardReveal(want.id);
-      setFocused(to);
-    });
-  }, []);
-
   // BD-3 — a search's best, focused and ringed once the board hangs it: ICE lays a held set from the step after it is
   // asked, and focuses only what its lay hangs. A WRITE, and a publish runs inside the desk's frame, so asked a
   // microtask after the call, one at a time, on each publish until it lands
@@ -517,8 +455,7 @@ export function Pegboard({
     // ICE holds no focus — B raised the board before its first lay was laid (the focus comes as the drawer starts to
     // rise, and ICE's focus finds nothing hung yet), or ICE let it go with a held set — the first it hangs (DK-13's
     // reading). A WRITE — and this runs inside the desk's frame (the tray's publish is its reflector's), so it is asked a
-    // microtask after it, one at a time, until ICE's anchor says a focus. A showing lands its own object (MK-4d), so
-    // while one stands the first is not asked.
+    // microtask after it, one at a time, until ICE's anchor says a focus.
     if (
       anchor?.drawer != null &&
       document.activeElement === boardRef.current &&
@@ -529,18 +466,16 @@ export function Pegboard({
         focusedThisOpen.current = true;
         ringOn.current = true;
       }
-      if ((took || id === null) && !firstAsked.current && boardReveal() === null) {
+      if ((took || id === null) && !firstAsked.current) {
         firstAsked.current = true;
         queueMicrotask(() => {
           firstAsked.current = false;
-          if (document.activeElement === boardRef.current && boardReveal() === null)
-            boardDoor()?.focus("first");
+          if (document.activeElement === boardRef.current) boardDoor()?.focus("first");
         });
       }
     }
-    askLay();
     placeRing();
-  }, [placeRing, askLay, askBest, placeEmptyWords]);
+  }, [placeRing, askBest, placeEmptyWords]);
 
   useLayoutEffect(() => {
     place();
@@ -578,54 +513,6 @@ export function Pegboard({
       if (!door.isOpen() && !door.open()) onSurfaceChange(foldSurface(surface, "objects"));
     } else if (door.isOpen()) door.close();
   }, [surface, onSurfaceChange, state.ready]);
-
-  // ── MK-4d: a set shown on the board after an install (MK-D8's fallback B; MK-E14) ─────────────────────────────
-  // The popup's act hands the set here (`showOnBoard`), and `revealStep` says what the frame does next: over a covered
-  // view Canvas first; on Canvas the board raised holding the keyboard (the frame's one value, so the popup folds as it
-  // rises); once out, its lay on the desk's publish (`askLay`, above). It goes once the person moves on (a view
-  // covering the desk once it stood on Canvas is theirs too), and an install's remount (a new desk) raises the board
-  // again on the set.
-  const reveal = useSyncExternalStore(subscribeBoardReveal, boardReveal, () => null);
-  /** The showing the facts below are of, whether it asked for Canvas, whether it has stood on Canvas, and the desk it
-   * last saw the board out on. */
-  const revealFor = useRef<number | null>(null);
-  const revealAskedCanvas = useRef(false);
-  const revealOnCanvas = useRef(false);
-  const revealShownOn = useRef<string | null>(null);
-  useEffect(() => {
-    if (reveal === null) return;
-    if (revealFor.current !== reveal.id) {
-      revealFor.current = reveal.id;
-      revealAskedCanvas.current = false;
-      revealOnCanvas.current = false;
-      revealShownOn.current = null;
-    }
-    // read before the desk is: a showing on Canvas while no desk is mounted (a remount's gap) stood there too
-    if (!covered) revealOnCanvas.current = true;
-    if (!state.ready) return;
-    const door = boardDoor();
-    if (door === null) return;
-    const step = revealStep({
-      covered,
-      askedCanvas: revealAskedCanvas.current,
-      onCanvas: revealOnCanvas.current,
-      surface,
-      open: state.open,
-      held: door.anchor().held,
-      desk: state.desk,
-      shownOn: revealShownOn.current,
-    });
-    if (step === "canvas") {
-      revealAskedCanvas.current = true;
-      void requestView("canvas");
-    } else if (step === "raise") {
-      requestBoardFocus();
-      onSurfaceChange("objects");
-    } else if (step === "out") {
-      revealShownOn.current = state.desk;
-      askLay();
-    } else if (step === "drop") dropBoardReveal(reveal.id);
-  }, [reveal, covered, surface, state.ready, state.open, state.desk, onSurfaceChange, askLay]);
 
   // ── the focus: taken when the board was asked for from the keyboard; given back when it folds ──────────────────
   const takeFocus = useCallback((): void => {
@@ -734,7 +621,6 @@ export function Pegboard({
   const takeField = useCallback((letter: string): void => {
     const field = fieldRef.current;
     if (field === null) return;
-    movedOn();
     const active = document.activeElement;
     if (active !== field) {
       if (
@@ -887,7 +773,6 @@ export function Pegboard({
       const type = next === null ? undefined : specimens[next]?.type;
       to = type === undefined ? door.focus("first") : door.focus(type);
     } else return false;
-    movedOn();
     // the person walks: a search's best is theirs to leave
     bestWanted.current = null;
     ringOn.current = true;
@@ -934,11 +819,8 @@ export function Pegboard({
     const door = boardDoor();
     if (door !== null && !focusedThisOpen.current) {
       focusedThisOpen.current = true;
-      // a showing lands its own object (MK-4d): the board's first is not asked while one stands
-      if (boardReveal() === null) {
-        const to = door.focus("first");
-        setFocused(to === "" ? null : to);
-      }
+      const to = door.focus("first");
+      setFocused(to === "" ? null : to);
     }
     placeRing();
   };
@@ -953,8 +835,7 @@ export function Pegboard({
       options={options}
       category={searching ? null : choice}
       onCategory={(id) => {
-        // a filter pressed ends a showing and a search, and chooses its pack (`boardHold` holds it)
-        movedOn();
+        // a filter pressed ends a search, and chooses its pack (`boardHold` holds it)
         if (searching) endSearch();
         setChosen(id);
       }}
@@ -962,10 +843,7 @@ export function Pegboard({
       query={query}
       fieldInUse={fieldInUse}
       fieldRef={fieldRef}
-      onQuery={(next) => {
-        movedOn();
-        setQuery(next);
-      }}
+      onQuery={setQuery}
       onFieldKeyDown={onFieldKeyDown}
       onFieldFocus={() => {
         setFieldFocused(true);

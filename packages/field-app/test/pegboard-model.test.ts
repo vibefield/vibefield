@@ -6,9 +6,8 @@
  * board's header band stands (BD-2: the board's clear header, its ends 28 in from the board's, fading over the slide's
  * last 40 %), and where the specimens hang (reading order; the row above and below for ↑ ↓). Since DK-17b (ICE I37) the
  * walk ← →, the focus itself and the scroll that shows it are ICE's (`tray.focus`), tested in ICE's tray-focus suite.
- * MK-4d: where a set shown after an install lands and what a showing does next (MK-D8's fallback B, MK-E14). BD-4: where
- * an empty search's words stand, and the rects the board keeps clear of holes under them. BD-5: where the name chip
- * stands.
+ * BD-4: where an empty search's words stand, and the rects the board keeps clear of holes under them. BD-5: where the
+ * name chip stands.
  */
 import { specimenFit } from "@vibecook/ice/kernel";
 import { ESSENTIAL_PACK, type PluginRegistrySnapshot } from "@vibefield/contracts";
@@ -31,9 +30,6 @@ import {
   packTitlesOf,
   placeBand,
   placeEmpty,
-  type RevealFacts,
-  revealPlan,
-  revealStep,
   rowStep,
 } from "../src/field/desk/pegboard/pegboard-model";
 
@@ -294,95 +290,5 @@ describe("the name chip (BD-5; BD-D4 (d))", () => {
     expect(chipUnderFit({ x0: 100, y0: 500, x1: 220, y1: 580 })).toEqual({ x: 160, y: 590 });
     expect(chipUnderPointer({ x: 300, y: 600 })).toEqual({ x: 304, y: 624 });
     expect([PEGBOARD.chipUnder, PEGBOARD.chipRight, PEGBOARD.chipBelow]).toEqual([10, 4, 24]);
-  });
-});
-
-describe("a set shown after an install (MK-4d; MK-D8's fallback B)", () => {
-  it("chooses the set's first pack in the board's order, and there focuses the set's first object", () => {
-    // the set names the Browser first, the whiteboard second: the board's order puts the Essential pack first
-    expect(revealPlan(["vibefield.browser-pane", "desk.board"], PACKS, HUNG, new Set())).toEqual({
-      pack: ESSENTIAL_PACK,
-      type: "desk.board",
-    });
-    // within a pack, the set's own order
-    expect(revealPlan(["desk.minimat", "desk.note"], PACKS, HUNG, new Set())).toEqual({
-      pack: ESSENTIAL_PACK,
-      type: "desk.minimat",
-    });
-    expect(revealPlan(["acme.clock"], PACKS, HUNG, new Set())).toEqual({
-      pack: "acme.clockwork",
-      type: "acme.clock",
-    });
-  });
-
-  it("leaves out what the board hangs nowhere, and waits while none of the set hangs", () => {
-    const off = offBoard(new Set(["desk.note"]), ["desk.board", "desk.minimat"]);
-    const packs = boardPacks(HUNG, off, TITLES);
-    expect(
-      revealPlan(["desk.note", "desk.board", "vibefield.browser-pane"], packs, HUNG, off),
-    ).toEqual({ pack: "vibefield.browser-pane", type: "vibefield.browser-pane" });
-    expect(revealPlan(["desk.note", "desk.board"], packs, HUNG, off)).toBeNull();
-    // a kind a remount is still to bring
-    expect(revealPlan(["acme.kanban.board"], PACKS, HUNG, new Set())).toBeNull();
-    expect(revealPlan([], PACKS, HUNG, new Set())).toBeNull();
-  });
-
-  it("shows under All a set whose pack the board does not offer — no name yet, or none — its first that hangs focused", () => {
-    const hung = [...HUNG, { type: "acme.loose", category: "" }];
-    expect(revealPlan(["acme.gone", "acme.loose"], PACKS, hung, new Set())).toEqual({
-      pack: "",
-      type: "acme.loose",
-    });
-    // no record names the clocks' pack: no filter offers it, so its object shows under All
-    const unnamed = boardPacks(HUNG, new Set(), new Map([[ESSENTIAL_PACK, "Essential pack"]]));
-    expect(revealPlan(["acme.clock"], unnamed, HUNG, new Set())).toEqual({
-      pack: "",
-      type: "acme.clock",
-    });
-  });
-});
-
-describe("what a showing does next (MK-4d; MK-E14)", () => {
-  const asked: RevealFacts = {
-    covered: false,
-    askedCanvas: false,
-    onCanvas: false,
-    surface: "plugins",
-    open: false,
-    held: false,
-    desk: "1.0",
-    shownOn: null,
-  };
-
-  it("asks for Canvas first over a covered view and waits there — dropped if the popup folds while the view stays covered", () => {
-    expect(revealStep({ ...asked, covered: true })).toBe("canvas");
-    expect(revealStep({ ...asked, covered: true, askedCanvas: true })).toBe("wait");
-    expect(revealStep({ ...asked, covered: true, askedCanvas: true, surface: null })).toBe("drop");
-  });
-
-  it("is dropped by a cover that comes once it stood on Canvas — the person's own move, Canvas never asked back", () => {
-    // ⌘2 while the board rises, or while it waits for an install's remount
-    expect(revealStep({ ...asked, covered: true, onCanvas: true })).toBe("drop");
-    expect(
-      revealStep({ ...asked, covered: true, onCanvas: true, surface: "objects", shownOn: "1.0" }),
-    ).toBe("drop");
-    // after a Canvas it asked for, the same
-    expect(revealStep({ ...asked, covered: true, askedCanvas: true, onCanvas: true })).toBe("drop");
-  });
-
-  it("raises the board on Canvas over the popup, unless an object is in hand, and lays it once it is out", () => {
-    expect(revealStep(asked)).toBe("raise");
-    // Canvas reached: the popup folded with the change of view
-    expect(revealStep({ ...asked, askedCanvas: true, surface: null })).toBe("raise");
-    expect(revealStep({ ...asked, held: true })).toBe("drop");
-    expect(revealStep({ ...asked, surface: "objects", open: true })).toBe("out");
-  });
-
-  it("is dropped when the board folds on the desk it was out on, and raised again on the desk a remount brings", () => {
-    expect(revealStep({ ...asked, surface: null, shownOn: "1.0" })).toBe("drop");
-    expect(revealStep({ ...asked, surface: "palette", shownOn: "1.0" })).toBe("drop");
-    expect(revealStep({ ...asked, surface: null, shownOn: "1.0", desk: "1.1" })).toBe("raise");
-    // …unless the person opened another surface meanwhile
-    expect(revealStep({ ...asked, surface: "palette", shownOn: "1.0", desk: "1.1" })).toBe("drop");
   });
 });

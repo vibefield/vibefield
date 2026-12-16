@@ -6898,8 +6898,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   100 above the window's (a held object's reserve), riding the drawer's slide, stepping aside in hand and over a board
   that hung nothing, and growing to 1.03 under the pointer; and B toggled the board.
 
-  **After an install** (MK-D8, ruled A by James 2026-11-11; VF-PM's MK-E2 of the same day builds the
-  plugin market page's fallback B): the popup's **Show them on the pegboard** folds the popup and
+  **After an install** — *retired 2026-12-16 (MK-S2): the popup's **Put one on the desk** took its place, and no door
+  shows a set on the board. What follows is its history.* (MK-D8, ruled A by James 2026-11-11; VF-PM's MK-E2 of the
+  same day builds the plugin market page's fallback B): the popup's **Show them on the pegboard** folds the popup and
   raises the board on **the set's first category in the board's order** (the lay's,
   `tray.categories()`), with **the set's first object there focused** by its id
   (`handle.tray.focus(type)`) and ringed, the board holding the keyboard, so ⏎ lays it. Over a
@@ -11296,7 +11297,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
         Remove…, at 12/400 in the attention ink (§2.5), says it couldn't, never the error's own text, until it is
         pressed again or the page is left. **Away**, Remove… takes no press.
     - **The acts** (MK-D13): **Install**, then **Installed** (a name survives its flow, §9); **Update** while one
-      waits; **Show them on the pegboard** once a set with objects is installed (below); and **Remove…**, which asks
+      waits; **Show them on the pegboard** once a set with objects is installed (below; *retired 2026-12-16, MK-S2*);
+      and **Remove…**, which asks
       — the two-step destructive confirm of §8 "The destructive uninstall affordance", naming the objects on your
       desks that will wear the missing face until it is installed again, its data kept unless you choose the red act
       that removes it too (PA-21). Remove… stands on every installed plugin but a Built in one, as the page draws it
@@ -11579,7 +11581,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
         - *Changed 2026-11-27 (BP-D21 A):* **Settings › General's "Browsing data" card goes.** Its clear is these rows,
           and its honest state moves with it (§8 "The pegboard": the comment pad and the browser pane, corrected
           there). *Ruled, to be built (BP-S6).*
-  - **After install: Show them on the pegboard** (MK-D8 ruled A, B ships; MK-E2). As it ships, the act folds the popup
+  - **After install: Show them on the pegboard** (MK-D8 ruled A, B ships; MK-E2). *Retired 2026-12-16 (MK-S2): the act
+    is **Put one on the desk**, and no door shows a set on the board.* As it ships, the act folds the popup
     and the board rises on the set's first category with its first object in the keyboard's focus — the pegboard's
     own category and focus doors (§8 "The pegboard"), and nothing of ICE's insides; over a covered view the frame
     goes to Canvas first, where the board is (MK-E14, VF-PM 2026-11-11; §8 "The pegboard" says the same). Your
@@ -16292,7 +16295,8 @@ plugins a new VibeField would leave incompatible); and "consent" is never on scr
   *Added 2026-11-12 (James's MK-O2 pick, 2026-11-11 22:33:48Z: "A2: after the download, from the real files"):* the
   card stands after the download, so the objects, tools and powers it names are the downloaded plugin's own.
   **Cancel** throws the download away and says nothing; the act says **Install** again.
-- **Installing, and after** (MK-D8, MK-D13; MK-E2). The act says **Install** and, once true, **Installed** (a name
+- **Installing, and after** (MK-D8, MK-D13; MK-E2). *Show them on the pegboard retired 2026-12-16 (MK-S2): the band's
+  act is **Put one on the desk** ("In packs", above).* The act says **Install** and, once true, **Installed** (a name
   survives its flow); between them "Downloading · 42%" and "Installing ‹n› objects…". Then **Show them on the
   pegboard** ("Show on the pegboard" for a set of one), over where its objects hang, "Clock, Calendar and Timer hang
   under Things; Ruler under Tools.", and "mini and studio install it when they're next on." The board opens on the
@@ -16790,9 +16794,9 @@ plugins a new VibeField would leave incompatible); and "consent" is never on scr
   Check for Updates… wears one, answering in a box), by MK-D1 and MK-E7 ("words as the page drew them"), and
   **Install**, which asks on the install card, by MK-D13 beside **Remove…**. *Known deviation from the rule, kept by
   James (2026-11-11 06:48:31Z, at MK's lean: "keep them as ruled").* **Remove…** and **Remove it and its data…** ask;
-  **Update…** and **Update all…** ask only while an update removes an object. **Show them on the pegboard**,
-  **Update**, **Update all**, **Check again**, **Show installed**, **Try again** and the cards' own **Install**,
-  **Remove** and **Turn on community plugins** complete as pressed and wear none.
+  **Update…** and **Update all…** ask only while an update removes an object. **Show them on the pegboard** (retired
+  2026-12-16, MK-S2), **Update**, **Update all**, **Check again**, **Show installed**, **Try again** and the cards' own
+  **Install**, **Remove** and **Turn on community plugins** complete as pressed and wear none.
   *Amended 2026-12-05 (track BD, BD-D5 and BD-D9 (a), the words as the ruled page drew them):* carved on the
   pegboard, More in Plugins and **Search Plugins for “‹words›”** each end in a chevron, which stands for the "…" the
   rule gives them; More in Plugins… keeps the "…" as its name wherever this file names the door.

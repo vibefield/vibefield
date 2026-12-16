@@ -8,9 +8,9 @@ import { BOARD_WORDS } from "./pegboard-words";
 // centred, More in Plugins… at its right end, carved into the wood), and where the specimens hang (the listbox's
 // options, and the row above or below for ↑ ↓). The keyboard's focus, its ← → walk, its scroll into view and its ring
 // are ICE's since desk.6 (I37 — `handle.tray.focus`, `anchor().focused`; DK-17b). No DOM, no engine: the controller
-// hands it the desk's facts (the tray's anchor, the specimens core laid) and writes what it answers. MK-4d: what a
-// showing of a set after an install does next (MK-D8's fallback B, MK-E14). BD-4: where an empty search's words stand
-// on the face, and the rects the board keeps them clear of holes by. BD-5: where the name chip stands.
+// hands it the desk's facts (the tray's anchor, the specimens core laid) and writes what it answers. BD-4: where an
+// empty search's words stand on the face, and the rects the board keeps them clear of holes by. BD-5: where the name
+// chip stands.
 // MK-S1 (2026-12-16): THE FILTERS ARE PACKS — the packs of what the board hangs (`packOfHung`), named by their records,
 // in the packs' order; never ICE's categories, which the engine's own objects keep in the engine's words. The pack chosen
 // is this host's own, shown by the door a search holds its matches by (`tray.only`): WHAT THE BOARD HOLDS is decided in
@@ -51,7 +51,7 @@ export interface HungType {
 /**
  * What the board hangs nowhere: the kinds the desk was mounted WITHOUT (P3c — a plugin off, its kind not drawn) and the
  * objects a person switched off the pegboard (MK-D9; the snapshot's `offPegboard`, which the desk is told as
- * `tray.hide`). One set, so a filter, a search and a showing pass both by alike.
+ * `tray.hide`). One set, so a filter and a search pass both by alike.
  */
 export function offBoard(
   off: ReadonlySet<string>,
@@ -121,9 +121,8 @@ export function filterOptions(packs: readonly BoardPack[]): FilterOption[] {
 
 /**
  * WHAT THE BOARD HOLDS (`tray.only`), decided in one place (MK-S1): a search's matches win — an empty list too, which
- * holds the face empty (BD-4) — else the chosen pack's objects, else none (null): every object, All. A set shown after an
- * install holds through the pack it chooses (`revealPlan`); a filter pressed ends a search and a showing, and the board
- * folding ends all three.
+ * holds the face empty (BD-4) — else the chosen pack's objects, else none (null): every object, All. A filter pressed
+ * ends a search, and the board folding ends both.
  */
 export function boardHold(
   matches: readonly string[] | null,
@@ -232,80 +231,6 @@ export function chipUnderFit(fit: ScreenRect): ChipPlace {
 /** The chip under the pointer (BD-5): its top edge's centre 4 right of the pointer and 24 under it. */
 export function chipUnderPointer(at: { readonly x: number; readonly y: number }): ChipPlace {
   return { x: at.x + PEGBOARD.chipRight, y: at.y + PEGBOARD.chipBelow };
-}
-
-/** Where a showing of a set lands (MK-D8's fallback B): the pack the board chooses (`""` All), and the object focused there. */
-export interface RevealPlan {
-  readonly pack: string;
-  readonly type: string;
-}
-
-/**
- * MK-D8's fallback B (§8 "The pegboard", "After an install"): the set's first pack in the BOARD's order — of the packs
- * the filters offer (`packs`, `boardPacks`) the first any of the set's objects belongs to — and there the set's first
- * object, in the set's own order: a pack is what an install brings, so the set is shown alone. A set none of whose objects
- * belongs to an offered pack (its pack has no name yet) shows under All, its first that hangs focused. Null while none of
- * the set hangs yet — a kind the desk was mounted without, or one switched off the pegboard (`off`), or one an install
- * brings by a remount still to come — so the board waits.
- */
-export function revealPlan(
-  set: readonly string[],
-  packs: readonly BoardPack[],
-  hung: readonly HungType[],
-  off: ReadonlySet<string>,
-): RevealPlan | null {
-  const hangs = set.filter((type) => !off.has(type) && hung.some((h) => h.type === type));
-  const first = hangs[0];
-  if (first === undefined) return null;
-  for (const pack of packs) {
-    const type = hangs.find((t) => pack.types.includes(t));
-    if (type !== undefined) return { pack: pack.id, type };
-  }
-  return { pack: "", type: first };
-}
-
-/** What a showing asks next of the frame: Canvas first, the board raised, the board out (its lay follows on the
- * desk's publish), nothing yet, or nothing ever (the person moved on). */
-export type RevealStep = "canvas" | "raise" | "out" | "wait" | "drop";
-
-/** The facts a showing's next step is read from. */
-export interface RevealFacts {
-  /** A view covers the desk (every view but Canvas). */
-  readonly covered: boolean;
-  /** Canvas was asked for this showing. */
-  readonly askedCanvas: boolean;
-  /** The showing has stood on Canvas (no view covering the desk) since it was asked. */
-  readonly onCanvas: boolean;
-  /** The frame's open surface, as its owner holds it (`null`: none). */
-  readonly surface: string | null;
-  /** The board is out (the tray's `open`). */
-  readonly open: boolean;
-  /** An object is in hand: the desk refuses the board (R14). */
-  readonly held: boolean;
-  /** The desk mounted now, and the one this showing last saw the board out on (`null`: none yet). */
-  readonly desk: string;
-  readonly shownOn: string | null;
-}
-
-/**
- * A showing's next step (MK-4d; MK-D8's fallback B, MK-E14). Over a covered view it asks for Canvas once, where the
- * board is, and waits; if the popup folds there while the view stays covered (the person closed it, or the frame did
- * not move) it is dropped, so no board rises on a later visit to Canvas. A cover that comes once the showing stood on
- * Canvas is the person's own move (⌘2, ⌘3): it is dropped, and Canvas is never asked back. On Canvas it raises the
- * board, unless the desk refuses it (in hand). Once out, the lay follows on the desk's publish. A board folded on the
- * desk it was out on (Esc, a click on the dimmed desk, a lay, another surface) drops it; a new desk (the remount an
- * install brings) raises it again, unless the person opened another surface meanwhile.
- */
-export function revealStep(f: RevealFacts): RevealStep {
-  if (f.covered) {
-    if (f.onCanvas) return "drop";
-    if (!f.askedCanvas) return "canvas";
-    return f.surface === null ? "drop" : "wait";
-  }
-  if (f.open) return "out";
-  if (f.shownOn === f.desk || f.held) return "drop";
-  if (f.shownOn !== null && f.surface !== null && f.surface !== "objects") return "drop";
-  return "raise";
 }
 
 /** A rect on screen, CSS px. */

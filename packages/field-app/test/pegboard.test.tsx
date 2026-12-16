@@ -29,10 +29,7 @@
  *     and its offer on the face, placed from the anchor, the rects they stand on handed to the board; the offer, ⏎ and
  *     More in Plugins carrying the words to Discover;
  *   THE NAME CHIP (BD-5; BD-D4 (d)) — the focused object's name under the ring, or the hovered specimen's (the port's,
- *     a fixture's here) under the pointer the window heard; none while the board slides, in hand or under a cover;
- *   A SET SHOWN AFTER AN INSTALL (MK-4d; MK-D8's fallback B, MK-E14) — Canvas first over a covered view, the board
- *     raised on the set's first category in the board's order with its first object focused, across an install's
- *     remount.
+ *     a fixture's here) under the pointer the window heard; none while the board slides, in hand or under a cover.
  */
 import {
   Camera,
@@ -81,11 +78,8 @@ import {
 } from "../src/field/desk/desk-door";
 import { packGroup } from "../src/field/desk/pack-groups";
 import {
-  boardReveal,
   hungOf,
   requestBoardFocus,
-  resetBoardRevealForTest,
-  showOnBoard,
   takeBoardFocusRequest,
   useBoardFacts,
   useBoardLineDoor,
@@ -140,7 +134,7 @@ let host: HTMLDivElement;
 let root: Root;
 let surfaceNow: FrameSurface | null;
 let setSurfaceNow: (next: FrameSurface | null) => void;
-/** Whether a view covers the desk, as ChromeLayer hands it (MK-E14). */
+/** Whether a view covers the desk, as ChromeLayer hands it: the name chip stands under none. */
 let setCoveredNow: (next: boolean) => void;
 /** Where More in Plugins… (and an empty search's offer) asked the frame to open the popup, press by press (MK-4d;
  * MK-S1: the chosen pack, or a search's words). */
@@ -408,7 +402,6 @@ beforeEach(async () => {
   // the window's host, as mountFieldApp wires it before anything runs: the board's ⌘F reads its platform (BD-3)
   setHost({ platform: "darwin" } as unknown as FieldHost);
   resetBoardStatsForTest();
-  resetBoardRevealForTest();
   mores = [];
   // the window's records of the packs the desk draws, as the feed hands them (MK-S1)
   setPluginRegistrySnapshot(packSnapshot(PACKS));
@@ -1329,17 +1322,6 @@ describe("the search (BD-3; BD-D6, BD-D7, BD-D8 (a))", () => {
     expect(trayFocus(ce.world)).toBe("desk.note");
   });
 
-  it("drops a showing still standing when the person types (MK-4d: their move) — a showing and a search never stand together", async () => {
-    // the showing raised the board; its lay has not landed yet
-    act(() => showOnBoard(["desk.note"]));
-    expect(trayOpen(ce.world)).toBe(true);
-    expect(boardReveal()).not.toBeNull();
-    typeInField("w");
-    expect(boardReveal()).toBeNull();
-    await settle();
-    expect(trayFocus(ce.world)).toBe("desk.board");
-  });
-
   it("hands More in Plugins the search's words while one stands — never a pack (BD-D9)", async () => {
     openBoard();
     typeInField("no");
@@ -1561,241 +1543,5 @@ describe("the name chip (BD-5; BD-D4 (d))", () => {
     moveTo(300, 600);
     expect(hungName(0)).not.toBe("Whiteboard");
     expect(chip().textContent).toBe(hungName(0));
-  });
-});
-
-describe("a set shown after an install (MK-4d; MK-D8's fallback B, MK-E14)", () => {
-  /** The board's first pack and its last, in the board's order (`boardPacks`), each with an object of it: its types,
-   * sorted as the board's held set reads them back (`tray.only`). */
-  const ends = () => {
-    const packs = packsNow();
-    const first = packs[0];
-    const last = packs[packs.length - 1];
-    const one = (pack: typeof first) => {
-      const type = pack?.types[0];
-      if (pack === undefined || type === undefined) throw new Error("a pack that hangs nothing");
-      return { pack: pack.id, word: pack.word, held: [...pack.types].sort(), type };
-    };
-    if (first?.id === last?.id) throw new Error("one pack");
-    return { first: one(first), last: one(last) };
-  };
-  /** The frames and microtasks a showing takes to land: the board out, its pack chosen and held, its object focused. */
-  const land = async (): Promise<void> => {
-    door.publish({ p: 1 });
-    await act(async () => {
-      await Promise.resolve();
-    });
-    door.publish();
-    await act(async () => {
-      await Promise.resolve();
-    });
-    door.publish();
-    await act(async () => {
-      await Promise.resolve();
-    });
-    door.publish();
-  };
-  const pressed = (): string | null =>
-    host.querySelector('.vf-pegboard-track > button[aria-pressed="true"]')?.textContent ?? null;
-
-  it("raises the board over the popup on the set's first pack in the board's order — chosen, held alone — its first object there focused, the board holding the keyboard", async () => {
-    const { first, last } = ends();
-    act(() => setSurfaceNow("plugins"));
-    // the set's own order names the last pack's object first: the board's order chooses the pack
-    act(() => showOnBoard([last.type, first.type]));
-    expect(surfaceNow).toBe("objects");
-    expect(trayOpen(ce.world)).toBe(true);
-    await land();
-    expect(trayOnly(ce.world)).toEqual(first.held);
-    expect(pressed()).toBe(first.word);
-    expect(trayFocus(ce.world)).toBe(first.type);
-    expect(document.activeElement).toBe(board());
-    expect(focusedType()).toBe(first.type);
-    expect(ringRect()).not.toBeNull();
-    expect(boardReveal()).toBeNull();
-    // ⏎ lays it, as the board's own keys do
-    const before = deskCensus(ce)[first.type] ?? 0;
-    key("Enter");
-    act(() => step());
-    expect(deskCensus(ce)[first.type]).toBe(before + 1);
-  });
-
-  it("goes to Canvas first over a covered view (MK-E14), and raises the board once the frame is there", async () => {
-    const asked: string[] = [];
-    setHost({
-      view: {
-        set: (view: string) => {
-          asked.push(view);
-          return Promise.resolve({ view });
-        },
-        onState: () => () => undefined,
-      },
-    } as unknown as FieldHost);
-    const { last } = ends();
-    act(() => {
-      setCoveredNow(true);
-      setSurfaceNow("plugins");
-    });
-    act(() => showOnBoard([last.type]));
-    expect(asked).toEqual(["canvas"]);
-    expect(trayOpen(ce.world)).toBe(false);
-    expect(surfaceNow).toBe("plugins");
-    // the frame is on Canvas: the board rises there, on the set
-    act(() => setCoveredNow(false));
-    expect(surfaceNow).toBe("objects");
-    await land();
-    expect(trayOnly(ce.world)).toEqual(last.held);
-    expect(trayFocus(ce.world)).toBe(last.type);
-    expect(asked).toEqual(["canvas"]);
-  });
-
-  it("raises nothing on a later visit to Canvas once the popup folded over a cover that never moved", () => {
-    setHost({
-      view: { set: () => Promise.resolve(), onState: () => () => undefined },
-    } as unknown as FieldHost);
-    const { last } = ends();
-    act(() => {
-      setCoveredNow(true);
-      setSurfaceNow("plugins");
-    });
-    act(() => showOnBoard([last.type]));
-    act(() => setSurfaceNow(null));
-    expect(boardReveal()).toBeNull();
-    act(() => setCoveredNow(false));
-    expect(trayOpen(ce.world)).toBe(false);
-    expect(surfaceNow).toBeNull();
-  });
-
-  /** A host whose view door records each view asked of it: Canvas is the only one a showing may ask. */
-  const recordingHost = (): string[] => {
-    const asked: string[] = [];
-    setHost({
-      view: {
-        set: (view: string) => {
-          asked.push(view);
-          return Promise.resolve({ view });
-        },
-        onState: () => () => undefined,
-      },
-    } as unknown as FieldHost);
-    return asked;
-  };
-
-  it("goes, asking for no Canvas, when a view covers the desk while the board rises — before its first frame", async () => {
-    const asked = recordingHost();
-    const { last } = ends();
-    act(() => setSurfaceNow("plugins"));
-    act(() => showOnBoard([last.type]));
-    expect(surfaceNow).toBe("objects");
-    // ⌘2 before the desk drew a frame of the rise: the person's own move, never taken back to Canvas
-    act(() => setCoveredNow(true));
-    expect(asked).toEqual([]);
-    expect(boardReveal()).toBeNull();
-    // the lay it had asked for finds no showing: the set's pack is never chosen
-    await land();
-    expect(trayOnly(ce.world)).toBeNull();
-    expect(asked).toEqual([]);
-  });
-
-  it("goes, asking for no Canvas, when a view covers the desk while the board waits for an install's remount", async () => {
-    const asked = recordingHost();
-    const pane = "vibefield.browser-pane";
-    act(() => root.unmount());
-    unpublish();
-    ce.dispose();
-    await mountDesk(new Set([pane]));
-    root = createRoot(host);
-    act(() => root.render(createElement(Harness)));
-    act(() => setSurfaceNow("plugins"));
-    act(() => showOnBoard([pane]));
-    await land();
-    // out, and waiting: the desk draws no pane yet
-    expect(trayOpen(ce.world)).toBe(true);
-    expect(boardReveal()).not.toBeNull();
-    // ⌘3: the person went to another view
-    act(() => setCoveredNow(true));
-    expect(asked).toEqual([]);
-    expect(boardReveal()).toBeNull();
-    // the install's remount then raises nothing, and asks for nothing
-    const old = ce;
-    await act(async () => {
-      await mountDesk(new Set(), 1);
-    });
-    old.dispose();
-    expect(trayOpen(ce.world)).toBe(false);
-    expect(asked).toEqual([]);
-  });
-
-  it("is dropped when the board folds before it lands, and asks nothing while an object is in hand (R14)", () => {
-    const { last } = ends();
-    act(() => setSurfaceNow("plugins"));
-    act(() => showOnBoard([last.type]));
-    door.publish({ p: 1 });
-    key("Escape", document.body);
-    door.publish();
-    expect(boardReveal()).toBeNull();
-    expect(surfaceNow).toBeNull();
-    // in hand the desk refuses the board: nothing rises, and nothing waits to
-    const anchor = door.anchor.bind(door);
-    door.anchor = () => ({ ...anchor(), held: true });
-    door.refuse = true;
-    act(() => setSurfaceNow("plugins"));
-    act(() => showOnBoard([last.type]));
-    expect(boardReveal()).toBeNull();
-    expect(trayOpen(ce.world)).toBe(false);
-    expect(surfaceNow).toBe("plugins");
-  });
-
-  it("goes when the person chooses on the board before it lands — a filter, or a key", async () => {
-    const { first, last } = ends();
-    act(() => setSurfaceNow("plugins"));
-    act(() => showOnBoard([last.type]));
-    door.publish({ p: 1 });
-    const filter = q<HTMLButtonElement>(`.vf-pegboard-track > button[data-id="${first.pack}"]`);
-    act(() => filter.click());
-    expect(boardReveal()).toBeNull();
-    // the lay it had asked for finds no showing: the person's pack stands
-    await act(async () => {
-      await Promise.resolve();
-    });
-    door.publish();
-    expect(trayOnly(ce.world)).toEqual(first.held);
-    expect(pressed()).toBe(first.word);
-    // a key on the board, the same
-    act(() => showOnBoard([last.type]));
-    act(() => board().focus());
-    key("ArrowRight");
-    expect(boardReveal()).toBeNull();
-  });
-
-  it("waits while the desk draws none of the set, and raises the board again on the desk an install's remount brings", async () => {
-    const pane = "vibefield.browser-pane";
-    act(() => root.unmount());
-    unpublish();
-    ce.dispose();
-    await mountDesk(new Set([pane]));
-    root = createRoot(host);
-    act(() => root.render(createElement(Harness)));
-    act(() => setSurfaceNow("plugins"));
-    act(() => showOnBoard([pane]));
-    // raised at once, the popup folding as it rises; the desk draws no pane, so nothing is laid or focused for it
-    expect(surfaceNow).toBe("objects");
-    await land();
-    expect(trayFocus(ce.world)).toBe("");
-    expect(boardReveal()).not.toBeNull();
-    // the install's remount: a new desk that draws the pane. The board on it is shut, so Objects folds, and the
-    // showing raises the board again there
-    const old = ce;
-    await act(async () => {
-      await mountDesk(new Set(), 1);
-    });
-    old.dispose();
-    expect(surfaceNow).toBe("objects");
-    expect(trayOpen(ce.world)).toBe(true);
-    await land();
-    expect(trayOnly(ce.world)).toEqual([pane]);
-    expect(pressed()).toBe("Browser");
-    expect(trayFocus(ce.world)).toBe(pane);
-    expect(boardReveal()).toBeNull();
   });
 });
