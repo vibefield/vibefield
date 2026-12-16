@@ -164,6 +164,12 @@ field above answered a pointer VibeField drew itself (`cursor/`: a DOM halo over
 the OS cursor, became a dot over a widget's controls and fed this field its poles — the `reach`
 above). It retires with the field (DK-16): on the desk your pointer is the OS cursor and the
 desk's own open hand, and other people's are §8's peers on the mat.
+*Added 2026-12-16 (MK-S2; §8 "Plugins — the frame's second popup", "In packs"):* the words on a pack's mat, which is a
+picture of the mat the desk's engine drew. `--vf-mat-name`, a name: white at 92 %, by night `#ecf3f4` at 86 %.
+`--vf-mat-said`, what is said beside it: white at 78 %, by night `#deeaec` at 66 %. `--vf-mat-shade`, the 1px shade under
+both: black at 35 %. `--vf-mat-pill` and `--vf-mat-pill-ink`, the pill that says what a pack needs: white under `#1c1c1e`,
+one value in both themes, for it stands on a picture. On the mat as lit, a name reads
+**6.9:1** by day and **7.1:1** by night, and what is said beside it 5.5:1 and 4.6:1.
 
 **The cutting mat (2026-09-07).** The third ground is a material, not a token: its sage and
 cream are the same in both themes and the theme changes the light that falls on it. The
@@ -4246,7 +4252,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     closing the window or quitting empties the hand; nothing of it is written anywhere.
   - **Where cards go** (HN-D4, HN-D6, HN-D7, HN-L5): drag a card out of the hand and every place that
     takes it answers under the pointer — its 1.5px `--vf-select` ring (a selection, §2.3) and, over
-    the card, what letting go will do: "Paste into claude·2", "Place as a note", "Place as a print";
+    the card, what letting go will do: "Paste into claude·2", "Place as a note", "Place as an image";
     a place that cannot take it says why in the same voice, never red — "The desk can't hold a file
     yet". Let go and a **copy** plays in: the card shrinks into the place, then springs back to its
     own (HN-D4: a card is never spent; × or ⌫ removes it), and the line's note says what happened,
@@ -4256,7 +4262,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     line"); a file pastes its path and a picture its file's path, the road Finder's drop takes; a
     picture with no file says it can't be pasted yet, and so does a file with no path ("A file with
     no path can't be pasted yet"), and a snapshot whose still main no longer keeps
-    says "Not pasted — that snapshot is no longer kept". **The desk** (Canvas) takes text as a note and a picture as a print, where you let go
+    says "Not pasted — that snapshot is no longer kept". **The desk** (Canvas) takes text as a note and a picture as an image, where you let go
     (HN-D7); a file or an agent says the desk can't hold it yet. **Chat's composer** takes a card as a
     chip (§8 "Chat's composer"): "Add to your message to Vela", then "Added to your message to
     Vela". *(SP-1d, 2026-10-31: Chat's thread pane takes no card yet; it joins the places that take one
@@ -6640,6 +6646,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   across the edges. Their lighting and texture stay the same. ICE draws the strips after the objects
   using the existing mat pipeline, with disjoint regions to avoid extra mat shading or doubled fades.
 
+  *Amended 2026-12-16 (MK-S3's word, James 2026-12-15: "rename print to image"):* **a print is called an image**
+  everywhere a person or an agent reads it: the object's name, the hand's "Place as an image" and "Placed as an image", and
+  an agent's words for it. Its type stays `desk.photo`, so a board reads as it did. "Print" below is the same object.
   **Prints (2026-11-02):** an image-backed canvas object, placed by image paste or a picture card dropped
   onto the desk. It is absent from the pegboard; existing and new prints display edge to edge without a white frame.
   *Added 2026-11-19 (item 577; James, 2026-11-19):* **a print opens**, as the whiteboard does: a double-click,
@@ -6669,6 +6678,23 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   per profile and for all (BP-D19 A), and its honest state (BP-1c) moves with it (§8 "Plugins — the frame's second
   popup", "Its settings", the Browser's rows). This said that the card's Clear browsing data stands only where a pane
   is. *Ruled, to be built (BP-S6): until then the card stands as it is.*
+- **A screen with nothing on it yet** (MK-S5 A and MK-S6 A, ruled by James 2026-12-16 on the page *Plugin packs*; "the
+  simulator should simply show an apple logo in the middle and thats all"). A pane or a phone nobody has set up is **dark,
+  with one lit mark in the middle**, and nothing else: no wallpaper, no icons, no sample page, no words. It is one picture
+  in three places: on the pegboard, in Plugins, and what lands on your desk. It is the same by day and by night, for it is
+  a screen that is off, whatever its page's scheme is.
+  - **The browser pane** wears the kit's `globe` (§13), drawn at 1.0 of its 24 grid, its circle's diameter the smaller of
+    17 % of the page's height and 26 % of its width. It stands while the pane has no address, and goes with the first one.
+    Its head is clear glass at rest, with nothing etched, and an empty capsule taking words in hand.
+  - **The iPhone** wears Apple's logo at 30 % of its screen's width, until a model and an iOS version are chosen; then the
+    simulator's own start screen takes over, which is the same logo. It is the character the Mac's system font holds
+    (U+F8FF), drawn as it is shown, so no file of Apple's art is in the app. *James ruled that it ships* (MK-S6 A, over the
+    lean: Apple's guidelines for third parties want its written permission for the logo in a product, read 2026-12-15).
+  - **A new iPhone is silver** (`silver-17p`). One already on a desk keeps its colour.
+  - **The glass's highlight** is a short curve of light at the pane's corner: the lamp's reflection in the polished edge at
+    a shininess of 300. It was 1500, so sharp that it shrank to a white speck.
+  - Their stickers (§2.8) are drawn the same way, the phone's with nothing on its screen: a sticker is a file, and no file
+    holds the logo.
 - **The pegboard — Objects, behind the line** (Chrome on the Mat §3.4–§3.5; MC-D7 ⊕ Objects, B,
   ruled through One Frame's lock; MC-D3 ruled 2026-10-01: segmented; One Frame §7; ICE I21, I37, I54, I64, I66;
   R14, R19, R21; DK-13; *rewritten 2026-12-05, track BD: BD-D2…D9 picked 2026-12-05 on the page The Pegboard,
@@ -6769,6 +6795,14 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     board's is All or one Discover does not offer — and **while a search stands, already searching its words**
     (BD-D9). The board folds as the popup opens (one surface at a time, below). Keyboard focus keeps the select
     ring. *Its words are §9 "The plugins' words".*
+  *Amended 2026-12-16 (MK-S1, MK-S7):* **the filters are your packs.** After **All** stands each pack that hangs
+  something here, by its name, Essential pack first as **Essential**, the rest in the order of their names. A pack is
+  the one group an object has: no plugin says a category any more, and the board's old ones (Paper, Surfaces, Portals,
+  Devices, Things) are gone. `tray.category` is set by the app to the object's pack as it builds the type, and the
+  filter's word is the pack's name, for ICE would capitalise an id. A search scores **4** for a word of its pack's name
+  where it did for its category's. **More in Plugins…** opens the popup with the first object of the board's chosen pack
+  picked, or while a search stands, searching its words. **An object switched off the pegboard** in Plugins (MK-D9)
+  hangs nowhere, is found by no search here and counts for no filter (`tray.hide`).
   - **The search field** (BD-D6 (a)): at rest the kit's `search` glyph at 14 and **Search** at 600 12.5 px, 7 apart,
     carved and filled whole at the band's left end. **In use** — while it holds the caret or words — **a slot is
     routed into the wood under it**: 248 × 32 from 12 left of the band's left end, corners 16, its floor
@@ -8239,7 +8273,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   because offline detection can lag by minutes (F-C6-22) and the row must never
   imply promptness. A doc a peer syncs that this device does not hold reads
   "a peer's doc · not held here" — a fact, not an alarm.
-- **The plugin source badge** (P7; spec §20.5 / §5.3; *amended 2026-11-11, MK-D13 and MK-E11; it
+- **The plugin source badge** (*amended 2026-12-16, MK-S2:* in Plugins a maker is named only where it isn't VibeField, on
+  the pack's page under **Made by**: no pill stands on a mat or in the band, and "Built in" is said nowhere there. The pill
+  below stands where a list still mixes sources.) (P7; spec §20.5 / §5.3; *amended 2026-11-11, MK-D13 and MK-E11; it
   said the registry publisher is the reviewer, which TD-11's `reviewedBy` keeps apart*): every
   plugin row and page in Plugins… (§8 "Plugins — the frame's second popup") labels its source as a
   FACT in the muted text ramp (`labelCls`), never a warning — no hue (§2.5: color is for honest
@@ -10642,6 +10678,71 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   only") owes its dated amendment at its source (MK-0d), and an object's code is never called isolated (PA §20.1
   v0.4). Today nothing in fieldd refuses a listed plugin's objects and no community gate exists (item 321): MK-2
   builds the gate in fieldd, never in the window (VF-PM 2026-11-11 06:43:50Z).
+  - **In packs** (MK-S1…MK-S7; James's words of 2026-12-15 and his picks of 2026-12-16, every one A, on the page *Plugin
+    packs*, 1QpDcqNp6ciodarE33C2A5, db `decisions`; source `draft/plugin-market/round3-packs/`). *This block is the popup
+    from 2026-12-16 on. Where it and a line below it disagree, it wins: **Discover · Installed · Updates**, the shelf, its
+    tiles and its categories, the rows, the foot and the hot tile's act are what it replaces. What the others still own:
+    where the popup stands, its materials and its field, reading the list, the install card and the update card, the
+    community tile and its ask, a page's settings, the powers' words, and the window coming back fresh.*
+    - **A pack is what you install and remove**, whole (James: "a pack is a unit of install in the market"). One pack is one
+      plugin: one manifest, one version, and every object it adds. **Essential pack** holds **Image**, **Note**, **Comment
+      pad**, **Whiteboard** and **Mini mat**; **Mind map**, **Browser** and **iOS Simulator** are packs of their own.
+      Essential pack is **always installed**, for a first desk is made from it: it has no Remove, and nothing turns it off.
+    - **One page** (MK-S7 A): the packs you have, then the ones you could add. The field's end holds its close alone.
+      **Each pack is a mat** (MK-S2) with its objects lying on it, and a mat says what it needs, or nothing. The body scrolls
+      under the field, padded 2 16 12, in a grid of three columns of 302, 11 apart, its rows 10 apart; a narrower popup has
+      two, then one, a mat keeping its picture's shape. **A pack of one object** takes one column: a mat 302 × 184, and the
+      whole mat is the object's, one press. **A pack of several** takes the columns its manifest asks (`picture.columns`):
+      Essential pack all three, 928 × 230, each of its objects a press of its own.
+    - **A mat** wears corners 16. Its name stands 12 from its top and 16 from its left at 15/600 in `--vf-mat-name`;
+      **Always installed** follows Essential pack's, 10 after it, at 12.5/400 in `--vf-mat-said`. On a mat of several, each
+      object's name stands centred under it, 6 below, at 12/600 in `--vf-mat-name`. Words on a mat wear a 1px shade under
+      them (`--vf-mat-shade`), so they hold on the vinyl's weave by day and by night.
+    - **What a mat needs** is a pill at its top right, 8 in: 28 tall, corners 14, padded 0 13, at 12.5/600, white with the
+      app's ink in both themes (`--vf-mat-pill`, `--vf-mat-pill-ink`), for it stands on a picture. **Install** on a pack you
+      don't have, **Update** on one with a new version, its step while it runs. A pack that is fine says nothing. A pack that
+      isn't working, or is held, says so in the band (below), in the rows' own words, and its mat's name takes
+      `--vf-ink-attention`'s dot, 6 wide, before it.
+    - **The ring.** One thing is picked at a time: an object on Essential pack's mat (a 2px ring in `--vf-select`, 5 outside
+      it, corners 8), or a pack's whole mat (2.5px round it). Under the pointer the ring is white at 34%. Keyboard focus
+      wears the select ring with a 2px gap.
+    - **The order.** Essential pack; then the packs you have, by name; then the ones you could add, VibeField's by name and,
+      while community plugins are on, the community's by name; then the community tile. It is settled as the popup opens and
+      holds while it stands, so a mat never moves under your hand: one you install or remove stays where it was until the
+      next opening.
+    - **The band** stands under the body over a hairline, 138 tall, padded 14 24 10: what is picked, and what you can do with
+      it. Left, its name at 21/600, one line about it at 15/22, and under it, 10 down, the `agents` glyph at 16 with one line
+      of what your agents can do, at 13.5/20 in secondary ink. Right, in a column of 268: **the act**, 38 tall, the primary
+      button, with ↵ printed on it; **On the pegboard** with its switch, 34 tall; and **Details**, 28 tall, a chevron at its
+      end. An object that hangs on no hook (Image, Comment pad) says how one comes to your desk in place of the act and the
+      switch, on the ready fill, corners 14. Essential pack's objects have no Details.
+    - **The act** is **Put one on the desk**: the popup folds and one lies in the middle of the desk you see, picked, as one
+      taken off the pegboard does, and one undo takes it back. On a pack you don't have it is **Install**; on one with a new
+      version it stays Put one on the desk, for the mat's pill holds Update.
+    - **On the pegboard** (MK-D9, its ICE door here since 0.25.0): off, the object hangs no more, and the ones on your desks
+      stay as they are. It syncs to your other desktops with the install set and takes no undo (MK-E4).
+    - **Details** turns the body and the band to the pack's page (MK-D2's "a plugin's page opens in place"), **All packs** at
+      its top going back. Left, its picture, 560 × 264, corners 14, then its settings (§ "Its settings"); right, 320 wide, its
+      name, its line, the act and the pegboard's switch, **What it can do** with a switch for each power, what it needs or
+      what is wrong, **Made by** for one VibeField doesn't make, and **Remove this pack…** at the foot in `--vf-red`.
+    - **Remove** asks once, in place: what goes and what stays (§9), then **Cancel**, which has the focus, and **Remove**. A
+      pack that came with VibeField keeps its files, so installing it again downloads nothing: underneath it is turned off
+      and on (PA-31), and the words never say so. One from the plugin list is uninstalled, as below.
+    - **Search** dims what doesn't match: typed words hold against an object's name and lines and its pack's name; a thing
+      that doesn't match stands under its mat's own colour at 72%. ↵ acts on the first match. Nothing is hidden, so nothing
+      moves.
+    - **Keys.** ↑ ↓ ← → pick the nearest thing that way, across mats, while the field holds no words or the caret is at its
+      end; ↵ is the act; Tab walks the field, the mats' pills, the band and the close. Esc clears the words, then leaves a
+      question, then a page, then closes.
+    - **The pictures** are the packs' own, drawn by the desk's engine from their shipping code when the pack is built, by day
+      and by night, and carried in it (`assets/picture/`): the app's theme picks which. So a pack you don't have shows itself,
+      and opening Plugins asks nothing of the GPU. They reach the window through main's plugin scheme (MK-E9), never over
+      JSON-RPC (EL2). A pack that carries none (a plugin being written) shows its objects' names on the ready fill, with the
+      `plugin` glyph.
+    - **The list's line** stands after the last mat once a plugin list is read: what it holds and when, with **Check again**
+      (§9 "Reading the list"). With no list configured, which is every build today, nothing stands there.
+    - **In a development run** a plugin with nothing to lay (a service, a conformance set) has a mat with the `plugin` glyph;
+      its band says its line, Details and nothing to put on a desk.
   - **Its doors** (MK-D1): **Plugins…** in the Me menu, directly above Settings… (§8 "The Me menu"); in the palette,
     **Plugins…** and **Check plugins for updates**, which opens it on Updates (MK-E7; §8 "The head", the palette); and
     **More in Plugins…**, a glass pill at the pegboard's foot, which opens Discover on the board's category (§8
@@ -15481,6 +15582,7 @@ is §8 "The pegboard"). ‹object› is a specimen's label as the board carves i
   “‹words›”**, its button's own name, which opens Discover searching them.
 - **The filters** say **All**, then each ‹category›, with no counts; to assistive tech the group is "Objects". **More in
   Plugins…** is §9 "The plugins' words".
+  *Amended 2026-12-16 (MK-S1):* a ‹category› is a pack: **All** · **Essential** · then each pack's name.
 - **The name chip** says ‹object›, the name the board carves under it, and nothing more.
 - **Never on screen:** a score, a type id, "specimen" or "tray"; the match's rules stay in this file and the code.
 
@@ -16039,6 +16141,35 @@ those VibeField publishes and community plugins alike, a community plugin's only
 (MK's J1, ruled by James 2026-11-11 06:43:00Z), so the words below for a listed or community set stand as written. An
 agent's plugins are the agent's, on its page in Settings → Agent Profiles under **Extensions**, installed by its own
 command (AR-D35; VibeField knows no vendor, AR-L1): Plugins never lists them, and Extensions never lists VibeField's.
+**In packs** (MK-S1…MK-S7, 2026-12-16; §8 "Plugins — the frame's second popup", "In packs"). *Where these words and a
+bullet below say one thing two ways, these win.* The group a person installs is a **pack**, ‹pack› by its plugin's title:
+**Essential pack**, **Mind map**, **Browser**, **iOS Simulator**. "Plugin" names the popup and the thing an author writes; a
+mat, a band and a question say the pack's name, or "this pack".
+- **The field** says "Search packs and objects…". To assistive tech the popup is "Plugins", its body "Packs", a mat by its
+  pack's name, with ", not installed" after one you don't have.
+- **On a mat**: "Always installed" · **Install** · **Update** · "Installing…" · "Updating…".
+- **The band's act**: **Put one on the desk** · **Install** · "Installing…". Its switch is **On the pegboard**, its door
+  **Details**. An object that hangs nowhere says how one comes (its manifest's `arrives`).
+- **What each object says of itself** is its manifest's `description`, and what your agents can do its agent half's `says`.
+  One sentence each, to a person:
+  - **Image**: "Any picture, laid down like a photo." · "Drop or paste a picture on the desk." · "Your agents can see the
+    picture."
+  - **Note**: "A sticky note. Tap it and write." · "Your agents can read it, write on it, mark its words and lay new ones."
+  - **Comment pad**: "Your comments on something, one to a line." · "Select anything on the desk and press Comment." · "Your
+    agents can read your comments and add their own."
+  - **Whiteboard**: "Draw on it in four colours, and wipe it clean." · "Your agents can see what you drew and lay an empty
+    one. They can't draw on it yet."
+  - **Mini mat**: "A smaller desk with a name, to keep notes and pads together." · "Your agents can lay one and name it.
+    What's inside stays yours."
+  - **Browser**: "A live web page at any screen size. Each profile keeps its own sign-ins." · "Your agents can open pages of
+    their own and work them. They never touch yours."
+  - **iOS Simulator**: "An iPhone from Xcode that you tap and type into. Pick the model and iOS version." · "Your agents can
+    open a phone of their own, tap, swipe, type and take screenshots."
+- **A pack's page**: **All packs** goes back; its sections are **What it can do** (its powers' words, below; with none,
+  "Nothing outside your desk. It asks for no permissions."), its settings, **Made by**, and **Remove this pack…**.
+- **Removing** asks "Remove ‹pack›? It goes from all your desktops. The ones on your desks stay, and draw as missing until
+  you install it again." · **Cancel** · **Remove**. One desktop alone: "It goes from this Mac." ("this PC" off the Mac).
+- **Nothing matches** what you typed: "Nothing matches “‹words›”."
 **The install card** is this canon's name for the card every install asks first with (MK-D7). It is never "the consent
 card", which names History's card (§8 "History") and trust-and-distribution's TD-8 card (the app update's, naming the
 plugins a new VibeField would leave incompatible); and "consent" is never on screen (AO-L8).

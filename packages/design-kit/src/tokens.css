@@ -43,6 +43,13 @@
     );
   --vf-mat-lattice-size: 100px 100px, 100px 100px, 25px 25px, 25px 25px;
   --vf-mat-ink: rgb(255 255 255 / 60%);
+  /* §2.1 the words on a pack's mat (MK-S2): its name, what is said beside it, the shade under both, and the pill that
+     says what the pack needs — the pill one value in both themes, for it stands on a picture */
+  --vf-mat-name: rgb(255 255 255 / 92%);
+  --vf-mat-said: rgb(255 255 255 / 78%);
+  --vf-mat-shade: rgb(0 0 0 / 35%);
+  --vf-mat-pill: #ffffff;
+  --vf-mat-pill-ink: #1c1c1e;
   /* §2.1 the field (track FG): the first face's ground — the website's splash, before its first frame and under its
      still — and the words that stand on it. One value in both themes: the field is the dark in both. */
   --vf-field-ground: #04050f;
@@ -652,6 +659,8 @@
   /* §2.1 the mat by night: the Moon's dapples, and its lines as the Moon lights them */
   --vf-mat-ground: #344548;
   --vf-mat-line: #7c7e76;
+  --vf-mat-name: rgb(236 243 244 / 86%);
+  --vf-mat-said: rgb(222 234 236 / 66%);
 
   /* §2.2 Surfaces */
   --vf-fill: #2c2c2e;
