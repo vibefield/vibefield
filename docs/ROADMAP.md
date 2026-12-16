@@ -107,8 +107,9 @@
   **CS (Card Stock and the Card Button, since 11-14)**,
   QW1 (the Godview swarm's fix wave 1), PT-S (PORTALS' phone, resumed 10-29), **CO (the compose plane: sparks and the
   tool plane, re-entered 10-28)**, **EY (the pages room: AGENT'S EYES' browser half, the tool plane's MT-3; EY-0
-  landed 2026-11-18)**, **MK (the plugin market, ruled 11-11 and 11-12; landed on James's word but for MK-7: MK-1 in
-  M303 on 11-14, the rest in M308 on 11-15, and its follow-ups in M309, M314, M315, M317, M323, M324 and M326)**,
+  landed 2026-11-18)**, **MK (the plugin market, ruled 11-11 and 11-12; landed on James's word: MK-1 in
+  M303 on 11-14, the rest in M308 on 11-15, and its follow-ups in M309, M314, M315, M317, M323, M324 and M326; plugins
+  in packs, ruled 12-15 and 12-16, with MK-7, in M6XX)**,
   **HR (one road for agent history, ruled 11-26; landed 2026-11-30 as one train with rosetta 0.1.12 and
   puppeteer 0.4.17, M587…M601)**, **AT (the Apps Track: publish, share and an app's data; apps as icons and pages as
   cards on one shelf, on the Mac and the phone; the app's own window; Install as App; ruled 12-03, built 12-04,
@@ -1726,12 +1727,17 @@ Browse), the plan `lanes/mk/PLAN.md`, and MK-2's custody note with its addenda (
     second fix's row GREEN, 5 of 5, "Tests 13 passed (13)" each (`row-ucfix2.sh`, `ec5f48610c180e74`); and `pnpm verify`
     whole at the stack's top (exit 0, 2026-11-15 00:25:00Z to 00:48:11Z, its log `e7eda9ecd3dcd99f`), on James's
     19:42:10Z word.
-- Today, with all of MK but MK-7: no packaged build configures a plugin list (nothing sets fieldd's `registryUrl`,
+- **Plugins come in packs** (M6XX, 12-16; James's words of 12-15 and his picks of 12-16, MK-S1…MK-S7, DECISIONS; DESIGN.md
+  §8 "In packs"). A pack is what a person installs: one plugin, one folder, one version. `plugins/essential` holds the
+  image (the print, renamed), the note, the comment pad, the whiteboard and the mini mat, a folder for each; the Browser,
+  the iOS Simulator and the Mind map are packs of their own. Plugins is one page, a mat for each; the pegboard's filters
+  are the packs; a new pane is dark with one globe and a new iPhone with Apple's logo.
+- Today: no packaged build configures a plugin list (nothing sets fieldd's `registryUrl`,
   `daemon.ts:716`; MK-6's development seam, `FIELDD_PLUGIN_REGISTRY_URL` and `_KEY`, is refused by a packaged fieldd at
-  boot), so Discover says "Nothing to discover yet" in every packaged build until the registry rung (TD §9 TD-4); item
-  279's S2 keeps fieldd's installed-plugins folder unread; since N18 (M396), a listed or Sideloaded plugin's switch
-  and settings are in Plugins…, and Settings → Plugins lists, reads and sends nothing; the packaged app bundles the
-  comment pad alone (FL-2, M267).
+  boot), so Plugins shows the packs that come with VibeField and nothing of a list until the registry rung (TD §9 TD-4);
+  item 279's S2 keeps fieldd's installed-plugins folder unread; since N18 (M396), a listed or Sideloaded plugin's
+  switches and settings are in Plugins…, and Settings → Plugins lists, reads and sends nothing; the packaged app bundles
+  the Essential pack, the Browser and the iOS Simulator, and a run from a checkout the Mind map too.
 - The slices, in order:
   - **MK-0** the docs: DESIGN.md first, then DECISIONS' MK row, this block and UI_SYSTEM's catalog line.
   - **MK-0b** the later rulings' fold (J1 and calls 2–7): DESIGN.md §8 and §9; DECISIONS' PA, TD, insides and MK
@@ -1754,8 +1760,9 @@ Browse), the plan `lanes/mk/PLAN.md`, and MK-2's custody note with its addenda (
   - **MK-5** Settings → Plugins leaves: each plugin's settings to its page, the runtime detail to a Plugins section in
     Settings → Diagnostics, with item 282-6's plugin half (E12).
   - **MK-6** the gates: the popup over a staged registry, the pegboard's rungs, the Mac's landing rows.
-  - **MK-7** after ICE's door (petition I54), an EL8: D8's token (ruled), and D9's per-object pegboard switches (A,
-    the goal James kept, 06:48:31Z).
+  - **MK-7** landed with the packs (M6XX): D9's per-object switch is **On the pegboard** (`plugins.pegboard.set`, in the
+    account's install set; the board hides the types, ICE's I54). D8's token is not built: after an install the act is
+    Put one on the desk, and nothing shows a set on the board any more (MK-S2).
   - No MK-3: the registry's CI that writes `listing` is the registry rung's (TD §9 TD-4).
 - Landed after the stack, 11-15 and 11-16:
   - M309 (one test file; LANDED "MK — the update card's rows wait for the settings doc to hold each act").
@@ -1783,9 +1790,7 @@ Browse), the plan `lanes/mk/PLAN.md`, and MK-2's custody note with its addenda (
   draft (VF-PM 2026-11-14 04:33Z: the land carries those marks honestly, and no picks round comes first), the call
   still his and the two leans held until he says (§5, MK's entry), and VF-PM's plain line for C40 and C41
   (2026-11-14 06:56Z): "a community plugin you installed on one desktop installs on your others when community
-  plugins are on there, without the statement on each"; MK-7 after ICE's door (petition I54,
-  drafted, which James files after the v0.9.0 tag by his own hand, on VF-PM's draft-queue word; his ruling of
-  06:48:31Z stands), then its EL8; James's commit-draft of MK-0d (`lanes/mk/draft-0d/`, with additions for O2–O6
+  plugins are on there, without the statement on each"; James's commit-draft of MK-0d (`lanes/mk/draft-0d/`, with additions for O2–O6
   and O21–O36 still to write); MK-5b, Try again for a plugin whose runtime failed (VF-PM 04:33Z, at mk5's lean),
   landed 11-18 (M394); three rows of the inventory (`lanes/mk/mk-inventory/INVENTORY.md`, read against the stack on
   2026-11-14) that no slice built: N18, landed 11-18 (M396: a listed or Sideloaded plugin's controls are in
@@ -2989,8 +2994,8 @@ Petition status lives in `draft/petitions/README.md`. Still open or owed there:
   two red in both and equal (the oracle's golden and the desk clock's still), and four that differ by the petitions'
   own rows, which pass (`dawn`, `rig:world`, `rig:sticky`, `rig:tray`); for I61 and I62 (11-25) it read 22 green in
   both and five red in both and equal. A `gate:landing` on the goldens' Mac is owed upstream (its rigs, which need a
-  console; the last recorded green there is 0.16.0's); the plugin market's use of the set and the hidden types is
-  MK's next slice.
+  console; the last recorded green there is 0.16.0's); the plugin market uses the set and the hidden types since
+  M6XX.
 
 ## 8 Tracks
 
@@ -3032,7 +3037,7 @@ Petition status lives in `draft/petitions/README.md`. Still open or owed there:
 | PLUG — shipped core | COMPLETE: P0–P7, P8b–d (P8c via WP8), PRC-4/5; later publishing/validation work is separate | `specs/plugin-architecture.md`, `thinking-p8-loadable-artifact.md` | existing product gates; no blanket 24-hour prerequisite |
 | PRC-6 — plugin runtime validation | OPEN; diagnostics in draft [PR #7](https://github.com/vibefield/vibefield/pull/7); Linux CI passed, full verification and calibration pending | `thinking-prc6c2-physical-soak.md` §9–10 | full verify → guarded 32-cycle current-desk calibration + listener control; historical failures stay open; literal 24h only for that claim |
 | PLUG — publishing | PARKED: KIT/P8e | `thinking-p8-loadable-artifact.md`, `specs/trust-and-distribution.md` | publishing scope; TD registry + R2 process host |
-| MK — the plugin market | LANDED but for MK-7, on James's word (11-14 03:06:11Z, 19:42:10Z): ruled 11-11 and 11-12 (MK-D1…MK-D13 A, the leans; VF-PM's E1–E9 and E11–E14; James's J1 06:43:00Z, calls 2–7 at MK's leans 06:48:31Z, MK-O1…MK-O36, four PM-board picks and his click of 11-14 08:19:36Z); MK-1 in M303 on 11-14 (37 commits and the E10 fix), the rest in M308 on 11-15 (44 commits, `a9d339bb9`…`8df41b5b7`); its follow-ups in M309, M314 (items 437, 439), M315 (MK-H1: items 431, 432, 436), M317 (items 440, 441), M323 (item 466), M324 (items 449, 457, 442, 452) and M326 (item 451), 11-15 and 11-16; M387 (item 435's probe H, N24), M394 (MK-5b), M395 (item 433), M396 (N18) and M413 (item 494), 11-18 | DESIGN.md §8 "Plugins — the frame's second popup" and §9 "The plugins' words"; the page *A Place for Plugins* (`Xy5CTh2MMuxNsb7icwjiQk`; sources `draft/plugin-market/round1/`); `specs/trust-and-distribution.md`; `lanes/mk/PLAN.md`; `lanes/mk/mk2/` (custody) | `gate:landing` at James's unlock; James's eye with the drafts' page, the call still his and the two leans held until he says (§5); the items VF-PM numbers at the packet (§2's MK block); MK-7 after ICE's door (I54) |
+| MK — the plugin market | LANDED, on James's word (11-14 03:06:11Z, 19:42:10Z): ruled 11-11 and 11-12 (MK-D1…MK-D13 A, the leans; VF-PM's E1–E9 and E11–E14; James's J1 06:43:00Z, calls 2–7 at MK's leans 06:48:31Z, MK-O1…MK-O36, four PM-board picks and his click of 11-14 08:19:36Z); MK-1 in M303 on 11-14 (37 commits and the E10 fix), the rest in M308 on 11-15 (44 commits, `a9d339bb9`…`8df41b5b7`); its follow-ups in M309, M314 (items 437, 439), M315 (MK-H1: items 431, 432, 436), M317 (items 440, 441), M323 (item 466), M324 (items 449, 457, 442, 452) and M326 (item 451), 11-15 and 11-16; M387 (item 435's probe H, N24), M394 (MK-5b), M395 (item 433), M396 (N18) and M413 (item 494), 11-18; plugins in packs, with MK-7 (M6XX), 12-16 | DESIGN.md §8 "Plugins — the frame's second popup" and §9 "The plugins' words"; the page *Plugin packs* (`1QpDcqNp6ciodarE33C2A5`); the page *A Place for Plugins* (`Xy5CTh2MMuxNsb7icwjiQk`; sources `draft/plugin-market/round1/`); `specs/trust-and-distribution.md`; `lanes/mk/PLAN.md`; `lanes/mk/mk2/` (custody) | `gate:landing` at James's unlock; James's eye with the drafts' page, the call still his and the two leans held until he says (§5); the items VF-PM numbers at the packet (§2's MK block) |
 | IOS — companion | ACTIVE; IOS-8f landed 10-30 (`user.me`: the corner wears its home desktop's face and name); item 130 landed 10-31 (a sign-out clears History's cache, AP-D4); IOS-10a landed 11-01 (the phone's Settings, `a9a62c20a`); IOS-11 landed 11-02 (the phone's splash, James's PR #10, M104 `f2854bf2f`); WI-1 landed 11-02 (the way in, M108 `8cfe4a59d`; the WI row); item 161 landed 11-02 (a set that never comes up backs off and stops waiting at the dial); WI-3 landed 11-04 (the lock, M116 `ae2d44c00`; the WI row); IOS-12a landed 11-05 (the phone's Chat, its cross-plane changes: `sparks.use`, the spark and needs-you doors through the home, `compose.sparks.say`, the remote row's `spark`; M125 `4fcb471af`; §2's IOS-12 block); IOS-12b landed 11-05 (the phone's Chat, the tab and the list: the bar's third tab, each spark as the Mac reads it, its face, each desktop's last word or never heard; M127 `8255a10b3`); IOS-13a landed 11-06 (Settings for App Review: Privacy Policy and Support on About and the welcome, the bundled acknowledgements read with their texts, the non-affiliation line, the device named as its platform names it; M165 `7a7f22623`); IOS-12e landed 11-06 (the phone's Chat, the star in Metal: the engine's own live face, held to its rows and stills; Chat's list draws it; M186 `09378c9ec`); IOS-12c's M-c2 landed 11-06 (the phone's Chat, the thread: a spark's conversation drawn as the Mac's at touch pitch, read through the home and answered by your words, its draft held while its desktop is away; M191 `eda440d58`); IOS-12d's M-d landed 11-07 (the phone's Chat, what waits on you: Needs you heading Chat, the Mac's card at a thread's foot, an answer through the home; M209 `ef9457363`); IOS-12f's M-f1 landed 11-07 (the phone's Chat, New spark: the Mac's sheet at touch pitch, its sky the engine's hatch in Metal, the face flown to its row; M218 `27c75681f`); IOS-12f's M-f2 landed 11-09 (the phone's Chat, @ at touch pitch, a chip in the sentence, the handle in the card; M266 `d9fe8e6c2`); item 241's 241a landed 11-07 (a pill that is off draws §7's Off, the quiet look with its words in t4; M219 `fba72f50d`), and its 241b 11-08 (the Mac's kit pill draws §7's Off; M225 `493ad96b0`); item 257 landed 11-08 (the kit's tests build on vf-m2's Xcode 26.3 and pass under Xcode 27.3's test runner, all but item 167's; the EL8's row 6 paid there; M233 `b3a5930b2`); item 259 landed 11-08 (About lists the parts others made, and VibeField's own rosetta row rides the iOS record undrawn; M236 `83cf67316`); RB-1 landed 11-12 (the build for App Review without TestFlight's own rows: Notifications, dotted Not yet, in TestFlight and development builds only; two archives per release, the store taking the clean one; M288 `05bfd0944`); item 167 landed 11-14 (the terminal's keyboard row stands its window up without a scene, so FieldTerminalTests is whole in a package run: the red since 11-04 was the test's own; M299 `df6fc8ad7`) | `thinking-ios-app.md`, `thinking-ios-swarm.md`, `thinking-ios-account.md`, `thinking-ios-history.md`, `apps/ios/TESTFLIGHT.md`; the page *Chat in a Pocket* (M6kri6s5; sources `draft/ios-pocket/chat/`), DECISIONS PC | 12f is whole (M-f2 landed 11-09, M-f1 and 12d's M-d 11-07, and 12c's M-c1 and M-c2 and 12e 11-06); items 248 and 251 (item 242, the phone's faint words, sorted, landed 11-17, M344); the rebuild; TestFlight build 4 |
 | WI — the way in | ACTIVE; WI-4 and WI-1 (with WI-2) landed 11-02 (M108 `8cfe4a59d`, run 108): the two states, the way in on the splash's field; item 163 landed 11-02 (Settings' unreachable signed-out head and empty list retired); WI-3 landed 11-04 (the lock: Face ID over a curtain above everything, the way in's last step, Settings › Lock; M116 `ae2d44c00`, run 116); WI-1's owed witness landed 11-04 (M120 `576172d99`, run 120); the mark keeps its place (`WayInView.markFades` shut) until James's word on its fade; P1 and P1b landed 11-12 (M285 `a71a52777`, run 313: "Couldn’t connect.", the notes' ink, the fitted glass); the Desktop slice, item 406, landed 11-14 (M305); items 423, 429 and 430 landed 11-15 (M313); the gate (WI-L2 as amended, WI-G1…G10) and W2e landed 11-17 with ios/rb2 (item 504, M339); WI-5 landed 11-22 on local main (M523: No desktops yet and Waiting for approval end with Use another account) | the page *The Way In* (VZPzwk7VZZ3iYwbB5bmDQd since 11-13; sources `draft/ios-pocket/way-in/`); DESIGN.md §8 "The phone's way in", §9 "The way in" and "The lock"; DECISIONS WI | the lock's four hand rows (James; LANDED "WI-3 — the lock"); the kit's rows for item 504; the phone's "This phone was removed." screen; the first archive from main, the first run of item 367's two checks (its E2…E5 landed 11-17 and 11-18: M342, M397, M399) |
 | UA — users and accounts | COMPLETE except witnesses | `specs/users-and-accounts.md`, `thinking-ua-phone-account.md` | the phone's second-account witness |
