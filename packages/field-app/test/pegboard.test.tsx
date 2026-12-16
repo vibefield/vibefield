@@ -7,7 +7,7 @@
  *   ONE SURFACE AT A TIME — the board out is the frame's "objects"; another surface shuts it; the desk shutting it folds
  *     "objects"; "objects" asked of the owner opens it, and a refusal (in hand) folds the ask;
  *   THE HEADER BAND (BD-2) — placed imperatively per publish over the board's clear header, never a render per frame:
- *     THE FILTERS — All, then the categories in the lay's order (P3c: none whose every kind's plugin is off); a click
+ *     THE FILTERS — All, then the packs in the lay's order (P3c: none whose every kind's plugin is off); a click
  *     chooses (`tray.category`) — between the search field and More in Plugins…;
  *   THE KEYS — a keyboard open takes the focus: the first specimen ringed where the board draws it, → ↓ move, ⏎ lays it at
  *     the view's centre (one undo step, selected; the board folds), Esc closes (before the desk's keymap), the pointer
@@ -15,7 +15,11 @@
  *     door here keeps `tray.focus` / `anchor().focused` / `tray.lay` over core's real ops (`focusTray`, `trayFocus`,
  *     `ops.layFromTray`), the scroll into view core's lay's own;
  *   MORE IN PLUGINS… (MK-4d, MK-D1; BD-D5 (a)) — at the band's right end, after the filters in Tab's order; a press
- *     hands the frame the board's category;
+ *     hands the frame the board's chosen pack (MK-S1: `{ pack }`), or a search's words (`{ words }`);
+ *   THE PACKS (MK-S1, 2026-12-16) — over the window's records of the packs this suite's desk draws (`pack-records.ts`),
+ *     the Browser's group written as the host writes a pack's: each filter by its pack's name, never ICE's label; what
+ *     a person switched off the pegboard (`offPegboard`) hidden from the board (`tray.hide`), offered by no filter and
+ *     found by no search, as the desk mounts and at each snapshot;
  *   THE SEARCH (BD-3; BD-D6…D8 (a)) — the field's words laid as the board's set through its port (today's, over this
  *     door's core `only`), the best focused and ringed once it hangs; a letter anywhere but a field and ⌘F bring the
  *     caret to the field; the field's arrows walk the board and its ⏎ lays; Esc clears, then folds; a filter pressed
@@ -63,6 +67,7 @@ import {
 import type { DeskTrayDoor, TrayAnchor } from "@vibecook/ice/desk";
 import { DRAWER } from "@vibecook/ice/desk";
 import { screenToWorld } from "@vibecook/ice/kernel";
+import type { PluginManifestV1 } from "@vibefield/contracts";
 import { act, createElement, type ReactElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -73,6 +78,7 @@ import {
   type MountedDesk,
   publishDesk,
 } from "../src/field/desk/desk-door";
+import { packGroup } from "../src/field/desk/pack-groups";
 import {
   boardReveal,
   requestBoardFocus,
@@ -85,7 +91,7 @@ import {
 } from "../src/field/desk/pegboard/board-door";
 import { fixturePort, setBoardPortForTest } from "../src/field/desk/pegboard/board-port";
 import { readBoardStats, resetBoardStatsForTest } from "../src/field/desk/pegboard/board-stats";
-import { Pegboard } from "../src/field/desk/pegboard/Pegboard";
+import { type BoardPluginsAt, Pegboard } from "../src/field/desk/pegboard/Pegboard";
 import {
   BOARD_LISTBOX_ID,
   moreOf,
@@ -95,11 +101,21 @@ import {
 import {
   boardSpecimens,
   emptyClearRects,
+  groupNames,
+  packTitlesOf,
   placeBand,
 } from "../src/field/desk/pegboard/pegboard-model";
-import { buildRegistry, createFieldEngine, seedField } from "../src/field-engine";
+import {
+  buildRegistry,
+  createFieldEngine,
+  loadDevBundledPlugins,
+  seedField,
+} from "../src/field-engine";
 import type { FrameSurface } from "../src/frame/frame-surface";
 import { type FieldHost, setHost } from "../src/host";
+import { setPluginRegistrySnapshot } from "../src/plugin-host/plugin-registry-store";
+import type { BundledRendererPlugin } from "../src/plugin-host/staged-loader";
+import { packManifest, packSnapshot } from "./pack-records";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -125,10 +141,9 @@ let surfaceNow: FrameSurface | null;
 let setSurfaceNow: (next: FrameSurface | null) => void;
 /** Whether a view covers the desk, as ChromeLayer hands it (MK-E14). */
 let setCoveredNow: (next: boolean) => void;
-/** The categories More in Plugins… handed the frame, press by press (MK-4d)… */
-let mores: string[];
-/** …and the words each press carried (BD-4: a search's; "" none). */
-let moreWords: string[];
+/** Where More in Plugins… (and an empty search's offer) asked the frame to open the popup, press by press (MK-4d;
+ * MK-S1: the chosen pack, or a search's words). */
+let mores: BoardPluginsAt[];
 let clock = 0;
 let p = 1;
 /** A stand-in for ICE's keymap on the window's bubble phase: what reached it un-taken (its gate 1). */
@@ -271,9 +286,8 @@ function Harness(): ReactElement {
     onSurfaceChange: setSurface,
     covered,
     // the frame's door, as ChromeLayer's `openPlugins` is: the popup is the frame's one open surface
-    onMorePlugins: (category: string, words = "") => {
-      mores.push(category);
-      moreWords.push(words);
+    onMorePlugins: (at: BoardPluginsAt) => {
+      mores.push(at);
       setSurface("plugins");
     },
   });
@@ -344,8 +358,34 @@ function ringRect(): { x0: number; y0: number; x1: number; y1: number } | null {
   };
 }
 
+/** The packs this suite's desk draws: the Essential pack (ICE's own objects, and the comment pad, which hangs on no
+ * hook) and the Browser, a pack of one. */
+const PACKS = [packManifest("essential"), packManifest("browser-pane")];
+/** The Browser's object, its pack's id, and the group the host writes on it (MK-S1). */
+const PANE = "vibefield.browser-pane";
+const BROWSER = packGroup({ id: PANE, title: "Browser" });
+
+/** The dev set with every object's group its pack's, as the host writes it when it builds the type (`packGroup`). */
+async function bundledInPacks(): Promise<BundledRendererPlugin[]> {
+  return (await loadDevBundledPlugins()).map((bundled) => {
+    const manifest = bundled.manifest;
+    const objects = manifest.contributes?.objects?.map((o) =>
+      o.tray === undefined ? o : { ...o, tray: { ...o.tray, category: packGroup(manifest) } },
+    );
+    if (objects === undefined) return bundled;
+    const contributes = { ...manifest.contributes, objects };
+    return { ...bundled, manifest: { ...manifest, contributes } as PluginManifestV1 };
+  });
+}
+
+/** The name the board gives a group: its pack's word, or ICE's label for a group no pack wrote. */
+const named = (c: { readonly id: string; readonly label: string }): string | undefined =>
+  groupNames(c.id, c.label, packTitlesOf(packSnapshot(PACKS)))?.word;
+
 async function mountDesk(off: ReadonlySet<string> = new Set(), mount = 0): Promise<void> {
-  ce = createFieldEngine(buildRegistry());
+  ce = createFieldEngine(
+    buildRegistry({ generation: -1, staged: [], bundled: await bundledInPacks() }),
+  );
   await seedField(ce, ce.docs.create(), createDeskBlobStore());
   ce.world.setResource(Viewport, { w: VIEW.width, h: VIEW.height, dpr: 1 });
   ensureTray(ce.world);
@@ -371,7 +411,8 @@ beforeEach(async () => {
   resetBoardStatsForTest();
   resetBoardRevealForTest();
   mores = [];
-  moreWords = [];
+  // the window's records of the packs the desk draws, as the feed hands them (MK-S1)
+  setPluginRegistrySnapshot(packSnapshot(PACKS));
   keymapHeard = [];
   clock = 0;
   p = 1;
@@ -435,42 +476,57 @@ describe("one surface at a time (§10)", () => {
   });
 });
 
-describe("the filters (R19, P3c)", () => {
-  it("are All, then the board's categories in the lay's order by their labels — no counts", () => {
+describe("the filters (R19, P3c; MK-S1: the filters are your packs)", () => {
+  it("are All, then the board's packs in the lay's order, each by its pack's name — never ICE's label, no counts", () => {
     openBoard();
     const categories = trayCategories(ce.world);
     expect(categories.length).toBeGreaterThan(1);
-    expect(filters()).toEqual(["All", ...categories.map((c) => c.label)]);
-    expect(filters().some((label) => /\d/u.test(label))).toBe(false);
+    expect(filters()).toEqual(["All", ...categories.map(named)]);
+    // the Browser's group is its pack's: named by its record, never by ICE's capitalised group
+    expect(categories.some((c) => c.id === BROWSER)).toBe(true);
+    expect(filters()).toContain("Browser");
+    expect(filters()).not.toContain(
+      categories.find((c) => c.id === BROWSER)?.label ?? "a label ICE gave",
+    );
+    expect(
+      filters().some((label) => /\d/u.test(label) || label.includes(String.fromCharCode(0))),
+    ).toBe(false);
     expect(q('.vf-pegboard-track > button[aria-pressed="true"]').textContent).toBe("All");
   });
 
-  it("choose the board's category by a click, the thumb's choice following the tray's", () => {
+  it("offer no pack no record names yet — its objects hang under All", () => {
+    act(() => setPluginRegistrySnapshot(packSnapshot([])));
     openBoard();
-    const second = trayCategories(ce.world)[1];
-    if (second === undefined) throw new Error("one category");
-    act(() => q<HTMLButtonElement>(`.vf-pegboard-track > button[data-id="${second.id}"]`).click());
-    expect(trayCategory(ce.world)).toBe(second.id);
-    door.publish();
-    expect(q('.vf-pegboard-track > button[aria-pressed="true"]').textContent).toBe(second.label);
+    expect(filters()).not.toContain("Browser");
+    expect(filters()[0]).toBe("All");
+    // its records read: the Browser offered again
+    act(() => setPluginRegistrySnapshot(packSnapshot(PACKS)));
+    expect(filters()).toContain("Browser");
   });
 
-  it("offer no category whose every kind's plugin is off (P3c), and the board shows All when its category goes", async () => {
-    // the portals category is the browser pane's plugin's alone
+  it("choose the board's pack by a click, the thumb's choice following the tray's", () => {
+    openBoard();
+    act(() => q<HTMLButtonElement>(`.vf-pegboard-track > button[data-id="${BROWSER}"]`).click());
+    expect(trayCategory(ce.world)).toBe(BROWSER);
+    door.publish();
+    expect(q('.vf-pegboard-track > button[aria-pressed="true"]').textContent).toBe("Browser");
+  });
+
+  it("offer no pack whose every object's plugin is off (P3c), and the board shows All when its pack goes", async () => {
+    // the Browser's pack is its object alone
     act(() => root.unmount());
     unpublish();
     ce.dispose();
-    await mountDesk(new Set(["vibefield.browser-pane"]));
+    await mountDesk(new Set([PANE]));
     root = createRoot(host);
     act(() => root.render(createElement(Harness)));
-    const pane = trayCategories(ce.world).find((c) => c.id === "portals");
-    expect(pane).toBeDefined();
+    expect(trayCategories(ce.world).some((c) => c.id === BROWSER)).toBe(true);
     act(() => {
-      setTrayCategory(ce.world, "portals");
+      setTrayCategory(ce.world, BROWSER);
       openTray(ce.world);
     });
     door.publish();
-    expect(filters()).not.toContain("Portals");
+    expect(filters()).not.toContain("Browser");
     expect(filters()[0]).toBe("All");
     expect(trayCategory(ce.world)).toBe("");
   });
@@ -490,6 +546,119 @@ describe("the filters (R19, P3c)", () => {
     expect(readBoardStats().renders).toBe(renders);
     const stats = readBoardStats();
     expect(stats.placements).toBeLessThanOrEqual(2 * stats.publishes);
+  });
+});
+
+describe("an object switched off the pegboard (MK-D9; MK-S1) — it hangs nowhere", () => {
+  const field = (): HTMLInputElement => q<HTMLInputElement>(".vf-pegboard-field-input");
+  const typeInField = (text: string): void => {
+    const input = field();
+    act(() => {
+      input.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  /** The person's switches as the feed hands them: a snapshot of the same records, these objects off the pegboard. */
+  const switchOff = (types: readonly string[]): void =>
+    act(() => setPluginRegistrySnapshot(packSnapshot(PACKS, { offPegboard: types })));
+  /** The lists the controller told the desk to hide, call by call (a read asks with none). */
+  const told = (spy: { mock: { calls: unknown[][] } }): unknown[] =>
+    spy.mock.calls.flatMap(([types]) => (types === undefined ? [] : [types]));
+
+  it("is hidden from the board as the snapshot says it — told once, outside the desk's frame — and offered by no filter", () => {
+    openBoard();
+    const hides = vi.spyOn(door, "hide");
+    switchOff([PANE]);
+    expect(trayHidden(ce.world)).toEqual([PANE]);
+    door.publish();
+    expect(trayHung(ce.world)).not.toContain(PANE);
+    expect(filters()).not.toContain("Browser");
+    // a publish, the slide's frames, a snapshot that says the same: nothing told again
+    door.publish({ p: 0.9 });
+    door.publish({ p: 1 });
+    switchOff([PANE]);
+    expect(told(hides)).toEqual([[PANE]]);
+    // switched back on: it hangs, and its filter stands again
+    switchOff([]);
+    expect(trayHidden(ce.world)).toEqual([]);
+    door.publish();
+    expect(trayHung(ce.world)).toContain(PANE);
+    expect(filters()).toContain("Browser");
+    expect(told(hides)).toEqual([[PANE], []]);
+  });
+
+  it("takes the board's choice back to All when the chosen pack's every object goes", () => {
+    openBoard();
+    act(() => q<HTMLButtonElement>(`.vf-pegboard-track > button[data-id="${BROWSER}"]`).click());
+    door.publish();
+    expect(trayCategory(ce.world)).toBe(BROWSER);
+    switchOff([PANE]);
+    door.publish();
+    expect(trayCategory(ce.world)).toBe("");
+    expect(q('.vf-pegboard-track > button[aria-pressed="true"]').textContent).toBe("All");
+  });
+
+  it("is told to each new desk, which starts with none — and stacks with a plugin that is off", async () => {
+    switchOff(["desk.note"]);
+    expect(trayHidden(ce.world)).toEqual(["desk.note"]);
+    // the remount a plugin switched off brings: a new world, the Browser's kind not drawn
+    act(() => root.unmount());
+    unpublish();
+    ce.dispose();
+    await mountDesk(new Set([PANE]), 1);
+    expect(trayHidden(ce.world)).toEqual([]);
+    root = createRoot(host);
+    act(() => root.render(createElement(Harness)));
+    // the person's switch told to the new desk; the plugin's off set is the mount's, never told as hidden
+    expect(trayHidden(ce.world)).toEqual(["desk.note"]);
+    openBoard();
+    expect(trayHung(ce.world)).not.toContain("desk.note");
+    expect(filters()).not.toContain("Browser");
+    expect(trayHung(ce.world).length).toBeGreaterThan(0);
+  });
+
+  it("is found by no search — the board's empty search stands, and finds it again once it is back", async () => {
+    switchOff(["desk.note"]);
+    openBoard();
+    typeInField("no");
+    door.publish();
+    expect(q(".vf-pegboard-said").textContent).toBe("Nothing on your board matches “no”.");
+    expect(trayOnly(ce.world)).toEqual([]);
+    switchOff([]);
+    door.publish();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    door.publish();
+    expect(q(".vf-pegboard-said").textContent).toBe("1 object matches");
+    expect(trayOnly(ce.world)).toEqual(["desk.note"]);
+    expect(trayFocus(ce.world)).toBe("desk.note");
+  });
+
+  it("keeps the keyboard's focus on the board when the focused object goes — on the first that still hangs", async () => {
+    act(() => {
+      requestBoardFocus();
+      door.toggle();
+    });
+    door.publish({ p: 1 });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    door.publish();
+    const first = trayFocus(ce.world);
+    expect(first).toBe(trayHung(ce.world)[0]);
+    expect(document.activeElement).toBe(board());
+    switchOff([first]);
+    door.publish();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    door.publish();
+    expect(trayHung(ce.world)).not.toContain(first);
+    expect(trayFocus(ce.world)).toBe(trayHung(ce.world)[0]);
+    expect(focusedType()).toBe(trayHung(ce.world)[0]);
+    expect(ringRect()).not.toBeNull();
   });
 });
 
@@ -529,14 +698,14 @@ describe("inserting by keyboard (R14) — on ICE's own doors (I37)", () => {
     // ICE's focus — the board's first — and the listbox says it
     expect(trayFocus(ce.world)).toBe(specimens[0]);
     expect(focusedType()).toBe(specimens[0]);
-    // ringed 2 out from where the board draws its object (the focus ring's offset)
+    // ringed 2 out from where the board draws its object (the focus ring's offset), to the CSSOM's grain
     const at = drawnNow().find((d) => d.type === specimens[0]);
-    expect(ringRect()).toEqual({
-      x0: (at?.rect.x0 ?? 0) - 2,
-      y0: (at?.rect.y0 ?? 0) - 2,
-      x1: (at?.rect.x1 ?? 0) + 2,
-      y1: (at?.rect.y1 ?? 0) + 2,
-    });
+    const ring = ringRect();
+    expect(ring).not.toBeNull();
+    expect(ring?.x0).toBeCloseTo((at?.rect.x0 ?? 0) - 2, 5);
+    expect(ring?.y0).toBeCloseTo((at?.rect.y0 ?? 0) - 2, 5);
+    expect(ring?.x1).toBeCloseTo((at?.rect.x1 ?? 0) + 2, 5);
+    expect(ring?.y1).toBeCloseTo((at?.rect.y1 ?? 0) + 2, 5);
     expectRingOnFocus();
   });
 
@@ -791,7 +960,7 @@ describe("past the band's width (R19)", () => {
           open: true,
           options: [
             { id: "", label: "All" },
-            { id: "paper", label: "Paper" },
+            { id: BROWSER, label: "Browser" },
           ],
           category: "",
           onCategory: () => undefined,
@@ -844,21 +1013,18 @@ describe("More in Plugins… (MK-4d; MK-D1; BD-D5 (a))", () => {
     door.anchor = anchor;
   });
 
-  it("hands the frame the board's category — All as the empty id — and the board folds as the popup opens", () => {
+  it("hands the frame the board's chosen pack by its id — none on All — and the board folds as the popup opens", () => {
     openBoard();
     act(() => more().click());
-    expect(mores).toEqual([""]);
-    expect(moreWords).toEqual([""]);
+    expect(mores).toEqual([{}]);
     expect(surfaceNow).toBe("plugins");
     expect(trayOpen(ce.world)).toBe(false);
-    // a category chosen: Discover's categories are the pegboard's own (MK-D2)
+    // a pack chosen: the popup opens on it (MK-S1), its id read back from the board's group
     openBoard();
-    const second = trayCategories(ce.world)[1];
-    if (second === undefined) throw new Error("one category");
-    act(() => q<HTMLButtonElement>(`.vf-pegboard-track > button[data-id="${second.id}"]`).click());
+    act(() => q<HTMLButtonElement>(`.vf-pegboard-track > button[data-id="${BROWSER}"]`).click());
     door.publish();
     act(() => more().click());
-    expect(mores).toEqual(["", second.id]);
+    expect(mores).toEqual([{}, { pack: PANE }]);
   });
 });
 
@@ -913,12 +1079,13 @@ describe("the search (BD-3; BD-D6, BD-D7, BD-D8 (a))", () => {
     expect(field().getAttribute("aria-activedescendant")).toBe(specimenOptionId("desk.note"));
     expect(ringRect()).not.toBeNull();
     expect(said()).toBe("1 object matches");
-    // more words: the set follows them, best first, ties in the lay's order
-    typeInField("s");
+    // other words: the set follows them, best first, ties in the lay's order — "desk" inside the mini mat's row and the
+    // Browser's pack's description, a pack of one (MK-S1), one point each
+    typeInField("desk");
     await settle();
-    expect(trayOnly(ce.world)).toEqual(["desk.board", "desk.minimat"]);
-    expect(trayHung(ce.world)).toEqual(["desk.minimat", "desk.board"]);
-    expect(trayFocus(ce.world)).toBe("desk.minimat");
+    expect(trayOnly(ce.world)).toEqual(["desk.minimat", PANE]);
+    expect([...trayHung(ce.world)].sort()).toEqual(["desk.minimat", PANE]);
+    expect(trayFocus(ce.world)).toBe(trayHung(ce.world)[0]);
     expect(said()).toBe("2 objects match");
   });
 
@@ -991,19 +1158,21 @@ describe("the search (BD-3; BD-D6, BD-D7, BD-D8 (a))", () => {
 
   it("walks the board from the field — the arrows ICE's — and ⏎ lays the focused one: the best, until you walk", async () => {
     openBoard();
-    typeInField("s");
+    // the note by its name, the mini mat by its row's "notes": the best focused
+    typeInField("note");
     await settle();
+    expect(trayFocus(ce.world)).toBe("desk.note");
+    const toward = trayHung(ce.world).indexOf("desk.note") === 0 ? "ArrowRight" : "ArrowLeft";
+    const walked = key(toward, field());
+    expect(walked.defaultPrevented).toBe(true);
     expect(trayFocus(ce.world)).toBe("desk.minimat");
-    const right = key("ArrowRight", field());
-    expect(right.defaultPrevented).toBe(true);
-    expect(trayFocus(ce.world)).toBe("desk.board");
     expect(document.activeElement).toBe(field());
     const lays = vi.spyOn(door, "lay");
-    const before = deskCensus(ce)["desk.board"] ?? 0;
+    const before = deskCensus(ce)["desk.minimat"] ?? 0;
     expect(key("Enter", field()).defaultPrevented).toBe(true);
     expect(lays).toHaveBeenCalledWith();
     act(() => step());
-    expect(deskCensus(ce)["desk.board"]).toBe(before + 1);
+    expect(deskCensus(ce)["desk.minimat"]).toBe(before + 1);
     expect(trayOpen(ce.world)).toBe(false);
     door.publish();
     expect(surfaceNow).toBeNull();
@@ -1015,7 +1184,8 @@ describe("the search (BD-3; BD-D6, BD-D7, BD-D8 (a))", () => {
     act(() => {
       focusTray(ce.world, "first");
     });
-    expect(trayFocus(ce.world)).toBe("desk.note");
+    expect(trayFocus(ce.world)).toBe(trayHung(ce.world)[0]);
+    expect(trayFocus(ce.world)).not.toBe("desk.board");
     typeInField("w");
     const lays = vi.spyOn(door, "lay");
     key("Enter", field());
@@ -1040,16 +1210,16 @@ describe("the search (BD-3; BD-D6, BD-D7, BD-D8 (a))", () => {
     expect(keymapHeard).toEqual([]);
   });
 
-  it("ends when a filter is pressed — its set let go before the category is asked, so the category stands", async () => {
+  it("ends when a filter is pressed — its set let go before the pack is asked, so the pack stands", async () => {
     openBoard();
     typeInField("no");
     await settle();
-    act(() => q<HTMLButtonElement>('.vf-pegboard-track > button[data-id="surfaces"]').click());
+    act(() => q<HTMLButtonElement>(`.vf-pegboard-track > button[data-id="${BROWSER}"]`).click());
     expect(field().value).toBe("");
     expect(trayOnly(ce.world)).toBeNull();
     door.publish();
-    expect(trayCategory(ce.world)).toBe("surfaces");
-    expect(q('.vf-pegboard-track > button[aria-pressed="true"]').textContent).toBe("Surfaces");
+    expect(trayCategory(ce.world)).toBe(BROWSER);
+    expect(q('.vf-pegboard-track > button[aria-pressed="true"]').textContent).toBe("Browser");
   });
 
   it("ends when the board folds: the field empty and the set let go, the board on All when it rises again", async () => {
@@ -1083,10 +1253,11 @@ describe("the search (BD-3; BD-D6, BD-D7, BD-D8 (a))", () => {
     typeInField("no");
     typeInField("");
     expect(port.held).toEqual([[], ["desk.note"], null]);
-    // the same set again (its order moved, or a lay that changed nothing it finds) asks nothing more
+    // the same set again (its order moved, or a lay that changed nothing it finds) asks nothing more: the note by its
+    // name, the mini mat by its row's "notes", for either
     typeInField("note");
     typeInField("not");
-    expect(port.held).toEqual([[], ["desk.note"], null, ["desk.note"]]);
+    expect(port.held).toEqual([[], ["desk.note"], null, ["desk.note", "desk.minimat"]]);
     // the best's focus, asked a microtask after
     await act(async () => {
       await Promise.resolve();
@@ -1105,13 +1276,12 @@ describe("the search (BD-3; BD-D6, BD-D7, BD-D8 (a))", () => {
     expect(trayFocus(ce.world)).toBe("desk.board");
   });
 
-  it("hands More in Plugins the search's words while one stands — on All, its category the search's (BD-D9)", async () => {
+  it("hands More in Plugins the search's words while one stands — never a pack (BD-D9)", async () => {
     openBoard();
     typeInField("no");
     await settle();
     act(() => q<HTMLButtonElement>(".vf-pegboard-more").click());
-    expect(mores).toEqual([""]);
-    expect(moreWords).toEqual(["no"]);
+    expect(mores).toEqual([{ words: "no" }]);
     expect(surfaceNow).toBe("plugins");
     expect(trayOpen(ce.world)).toBe(false);
   });
@@ -1123,8 +1293,7 @@ describe("the search (BD-3; BD-D6, BD-D7, BD-D8 (a))", () => {
     // the held empty set lays nothing, so the words stand on the bare face
     expect(host.querySelector(".vf-pegboard-empty")).not.toBeNull();
     expect(key("Enter", field()).defaultPrevented).toBe(true);
-    expect(mores).toEqual([""]);
-    expect(moreWords).toEqual(["synth"]);
+    expect(mores).toEqual([{ words: "synth" }]);
     expect(surfaceNow).toBe("plugins");
   });
 });
@@ -1220,8 +1389,7 @@ describe("an empty search (BD-4; BD-D9 (a)) — the board standing empty (ICE I6
     openBoard();
     typeInField("synth");
     act(() => q<HTMLButtonElement>(".vf-pegboard-offer").click());
-    expect(mores).toEqual([""]);
-    expect(moreWords).toEqual(["synth"]);
+    expect(mores).toEqual([{ words: "synth" }]);
     expect(surfaceNow).toBe("plugins");
     expect(trayOpen(ce.world)).toBe(false);
     // folded, the search ended: the board hands no rect any more
@@ -1229,7 +1397,7 @@ describe("an empty search (BD-4; BD-D9 (a)) — the board standing empty (ICE I6
     openBoard();
     typeInField("synth");
     key("Enter", field());
-    expect(moreWords).toEqual(["synth", "synth"]);
+    expect(mores).toEqual([{ words: "synth" }, { words: "synth" }]);
   });
 });
 
@@ -1249,13 +1417,16 @@ describe("the name chip (BD-5; BD-D4 (d))", () => {
       window.dispatchEvent(new MouseEvent("pointermove", { clientX: x, clientY: y }));
     });
   };
+  /** The name the board carves under the specimen the lay hangs at `index` (its packs' order). */
+  const hungName = (index: number): string | undefined =>
+    ce.catalog.widget(trayHung(ce.world)[index] ?? "")?.tray?.label;
   afterEach(() => setBoardPortForTest(null));
 
   it("says the focused object's name under the keyboard's ring, its top centred 10 under the object's fit", () => {
     raise();
     const fit = door.anchor().focused?.rect;
     if (fit === null || fit === undefined) throw new Error("nothing focused");
-    expect(chip().textContent).toBe("Note");
+    expect(chip().textContent).toBe(hungName(0));
     expect(shown()).toBe(true);
     expect(chip().style.transform).toBe(
       `translate(${(fit.x0 + fit.x1) / 2}px, ${fit.y1 + 10}px) translateX(-50%)`,
@@ -1263,7 +1434,7 @@ describe("the name chip (BD-5; BD-D4 (d))", () => {
     // the walk moves it with the ring, its name with it
     key("ArrowRight");
     door.publish();
-    expect(chip().textContent).toBe("Browser");
+    expect(chip().textContent).toBe(hungName(1));
     expect(chip().getAttribute("aria-hidden")).toBe("true");
   });
 
@@ -1324,7 +1495,8 @@ describe("the name chip (BD-5; BD-D4 (d))", () => {
     raise();
     port.hover = { id: "desk.board", rect: null };
     moveTo(300, 600);
-    expect(chip().textContent).toBe("Note");
+    expect(hungName(0)).not.toBe("Whiteboard");
+    expect(chip().textContent).toBe(hungName(0));
   });
 });
 

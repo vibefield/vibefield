@@ -11,25 +11,30 @@
 
 import { DRAWER } from "@vibecook/ice/desk";
 import { hangError, layTray, type TrayItem } from "@vibecook/ice/kernel";
+import { essentialManifest } from "@vibefield/plugin-essential";
 import { simulatorManifest } from "@vibefield/plugin-simulator";
 import { describe, expect, it } from "vitest";
 import { FIELD_DESK_OBJECTS } from "../src/field/desk/desk-objects";
+import { packGroup } from "../src/field/desk/pack-groups";
 import { boardSpecimens, type LaidSpecimen } from "../src/field/desk/pegboard/pegboard-model";
 
 // The hook is the launch's own, read from what this app mounts: the file goes red if the lineup ever drops it.
 const NOTE = FIELD_DESK_OBJECTS.find((object) => object.tray?.label === "Note");
 const OBJECTS = [
-  NOTE === undefined ? undefined : { type: NOTE.type, tray: NOTE.tray, size: NOTE.defaultSize },
-  simulatorManifest.contributes?.objects?.[0],
+  NOTE === undefined
+    ? undefined
+    : { type: NOTE.type, tray: NOTE.tray, size: NOTE.defaultSize, pack: essentialManifest },
+  { ...simulatorManifest.contributes?.objects?.[0], pack: simulatorManifest },
 ];
 
+// each in its pack's group, as the host writes it (MK-S1): the Note the Essential pack's, the phone its own
 const ITEMS: TrayItem[] = OBJECTS.flatMap((o) =>
-  o?.tray === undefined
+  o?.tray === undefined || o.type === undefined
     ? []
     : [
         {
           type: o.type,
-          category: o.tray.category ?? "",
+          category: packGroup(o.pack),
           hang: o.tray.hang,
           ...(o.tray.order === undefined ? {} : { order: o.tray.order }),
         },

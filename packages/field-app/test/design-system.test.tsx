@@ -297,17 +297,18 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
     const lineCaption = plate("hx")?.parentElement?.nextElementSibling?.textContent ?? "";
     expect(lineCaption).toContain("History's New terminal in the project the room shows");
     expect(lineCaption).not.toContain("History's Resume");
-    // DK-13 — the pegboard: a plate per state over a fixture tray, the shipping band placed by the product's model
+    // DK-13 — the pegboard: a plate per state over a fixture tray, the shipping band placed by the product's model;
+    // MK-S1 — it hangs packs, its filters their names
     const boardPlates = [...(container?.querySelectorAll<HTMLElement>(".vf-ds-board-plate") ?? [])];
     expect(boardPlates.map((p) => p.dataset.state)).toEqual([
       "Out — All",
-      "A category chosen — Surfaces",
+      "A pack chosen — Browser",
       "Past the band's room — the far end fading",
       "Rising — 80 % of the slide",
       "A specimen in the keyboard's focus",
-      "A word typed — no",
+      "A word typed — ess",
       "An empty search — synth",
-      "By night — Paper chosen",
+      "By night — Essential chosen",
     ]);
     const boardPlate = (state: string): HTMLElement | undefined =>
       boardPlates.find((p) => p.dataset.state === state);
@@ -322,29 +323,35 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
     );
     expect(
       [...(out?.querySelectorAll(".vf-pegboard-track > button") ?? [])].map((b) => b.textContent),
-    ).toEqual(["All", "Comments", "Paper", "Surfaces", "Things"]);
+    ).toEqual(["All", "Essential", "Browser", "iOS Simulator"]);
     expect(
-      boardPlate("A category chosen — Surfaces")?.querySelector(
-        '.vf-pegboard-track > button[aria-pressed="true"]',
-      )?.textContent,
-    ).toBe("Surfaces");
+      [...(out?.querySelectorAll('.vf-pegboard-board [role="option"]') ?? [])].map(
+        (o) => o.textContent,
+      ),
+    ).toEqual(["Note", "Whiteboard", "Mini mat", "Browser", "iOS Simulator"]);
+    const browser = boardPlate("A pack chosen — Browser");
+    expect(
+      browser?.querySelector('.vf-pegboard-track > button[aria-pressed="true"]')?.textContent,
+    ).toBe("Browser");
+    expect(browser?.querySelectorAll(".vf-ds-board-specimen")).toHaveLength(1);
     const focusPlate = boardPlate("A specimen in the keyboard's focus");
     expect(focusPlate?.querySelector(".vf-pegboard-ring[data-shown]")).not.toBeNull();
     // BD-5 — the focused object's name on its chip under the ring
     expect(focusPlate?.querySelector(".vf-pegboard-chip[data-shown]")?.textContent).toBe("Note");
-    // BD-3 — a word typed: the field in use, no filter chosen, only what it finds laid, the best ringed and named
-    const typed = boardPlate("A word typed — no");
-    expect(typed?.querySelector<HTMLInputElement>(".vf-pegboard-field-input")?.value).toBe("no");
+    // BD-3 — a word typed: the field in use, no filter chosen, only what it finds laid, the best ringed and named; the
+    // pack's name finds its objects (MK-S1)
+    const typed = boardPlate("A word typed — ess");
+    expect(typed?.querySelector<HTMLInputElement>(".vf-pegboard-field-input")?.value).toBe("ess");
     expect(typed?.querySelector(".vf-pegboard-field")?.getAttribute("data-in-use")).toBe("true");
     expect(typed?.querySelector('.vf-pegboard-track > button[aria-pressed="true"]')).toBeNull();
     expect(
       [...(typed?.querySelectorAll('.vf-pegboard-board [role="option"]') ?? [])].map(
         (o) => o.textContent,
       ),
-    ).toEqual(["Note", "Notebook"]);
-    expect(typed?.querySelectorAll(".vf-ds-board-specimen")).toHaveLength(2);
+    ).toEqual(["Note", "Whiteboard", "Mini mat"]);
+    expect(typed?.querySelectorAll(".vf-ds-board-specimen")).toHaveLength(3);
     expect(typed?.querySelector(".vf-pegboard-chip[data-shown]")?.textContent).toBe("Note");
-    expect(typed?.querySelector(".vf-pegboard-said")?.textContent).toBe("2 objects match");
+    expect(typed?.querySelector(".vf-pegboard-said")?.textContent).toBe("3 objects match");
     // BD-4 — an empty search: the board stands empty, its sentence and its offer on the face
     const empty = boardPlate("An empty search — synth");
     expect(empty?.querySelectorAll(".vf-ds-board-specimen")).toHaveLength(0);
@@ -355,11 +362,11 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
       "Search Plugins for “synth”",
     );
     // by night, whatever the page's theme: the plate wears the night's tokens
-    const night = boardPlate("By night — Paper chosen");
+    const night = boardPlate("By night — Essential chosen");
     expect(night?.classList.contains("dark")).toBe(true);
     expect(
       night?.querySelector('.vf-pegboard-track > button[aria-pressed="true"]')?.textContent,
-    ).toBe("Paper");
+    ).toBe("Essential");
     expect(
       Number(
         boardPlate("Rising — 80 % of the slide")?.querySelector<HTMLElement>(".vf-pegboard-band")

@@ -143,11 +143,13 @@ const SPECIMENS = (drawer: BoardFixture["drawer"]): StandIn[] =>
     HUNG.map((h) => h.type),
   );
 
-/** What the product's match reads of a stand-in: its name and its pack's, no descriptions. */
+/** What the product's match reads of a stand-in: its name and its pack's, no descriptions; its order the fixture's
+ * lay's, so a tie falls as the board hangs them. */
 const itemOf = (s: StandIn): BoardItem => ({
   type: s.type,
   hang: { w: s.x1 - s.x0, h: s.y1 - s.y0, pegs: [[0, 0]], accessory: "hook" },
   category: s.category,
+  order: HUNG.findIndex((h) => h.type === s.type),
   label: s.label,
   pack: groupNames(s.category, s.category, TITLES)?.name ?? "",
   about: [],
