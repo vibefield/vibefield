@@ -173,15 +173,18 @@ describe("vibefield.browser-pane", () => {
       summary:
         "A web page on the desk. Work it with the browser tools; you can work only the pages you opened with them, not the user's.",
       concurrency: "many",
-      faces: [
-        { type: "ref", label: "Live" },
-        { type: "image", label: "Picture" },
-      ],
+      // CF (2026-12-16): a page's card deals Live alone
+      faces: [{ type: "ref", label: "Live" }],
       tools: [],
       room: "pages",
     });
     // many runs may hold a page at once: the person's hand, not a lease, keeps it
     expect(row?.agent?.concurrency).not.toBe("one");
+  });
+
+  it("CF: its card is printed on low-iron, the tint of its default glass", () => {
+    expect(row?.card).toEqual({ stock: "low-iron" });
+    expect(PANE_FINISHES[0]).toBe("low-iron");
   });
 
   // WO-5 (2026-11-27; DESIGN.md §8 "An object that lives on another desktop", WO-D1 A and WO-D2 A)

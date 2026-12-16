@@ -26,6 +26,9 @@
         "binding": {
           "kind": "simulator"
         },
+        "card": {
+          "stock": "cosmic"
+        },
         "description": "Double-click to choose an iPhone and an iOS version, then use it on your desk.",
         "elsewhere": "own",
         "groups": {},

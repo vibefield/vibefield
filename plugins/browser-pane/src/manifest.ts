@@ -120,18 +120,18 @@ export const browserPaneManifest: PluginManifestV1 = {
         },
         // OB-D16 (2026-11-25): the likeness Godview's pane wears while an agent holds one (its art ships in assets/)
         sticker: { art: "./assets/sticker.svg", radius: 6, name: "url" },
+        // CF (2026-12-16; DESIGN.md §5 "The stock book"): its card is printed on low-iron, the tint of the pane's own glass
+        card: { stock: "low-iron" },
         binding: { kind: "browserPane" },
         // EY-2 (2g, 2026-11-19): the pane's agent half. Its tools are the pages room's rows, so it declares none of
         // its own and names the room: an agent is handed a page as any object, and opens its own with browser_open,
-        // never canvas_place. Its faces need no handler: the object itself, and its picture (the capture door's)
+        // never canvas_place. Its one face needs no handler: the object itself. CF (2026-12-16): a page's card deals
+        // Live alone; its picture is the card's preview, never a face of its own
         agent: {
           summary:
             "A web page on the desk. Work it with the browser tools; you can work only the pages you opened with them, not the user's.",
           concurrency: "many",
-          faces: [
-            { type: "ref", label: "Live" },
-            { type: "image", label: "Picture" },
-          ],
+          faces: [{ type: "ref", label: "Live" }],
           tools: [],
           room: "pages",
         },

@@ -115,6 +115,9 @@ export const commentPadManifest: PluginManifestV1 = {
             },
           ],
         },
+        // CF (2026-12-16; DESIGN.md §5 "The stock book"): its card is printed on ivory, the book's stock nearest its own
+        // paper (the desk's notebook ivory, theme.ts), so its card is the colour of the pad
+        card: { stock: "ivory" },
         binding: { kind: "commentPad" },
       },
     ],

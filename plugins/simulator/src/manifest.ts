@@ -144,6 +144,8 @@ export const simulatorManifest: PluginManifestV1 = {
             },
           ],
         },
+        // CF (2026-12-16; DESIGN.md §5 "The stock book"): its card is printed on cosmic, the 17 Pro's Cosmic Orange
+        card: { stock: "cosmic" },
         binding: { kind: SIMULATOR_BINDING_EXPORT },
         // The plugin supplies the summary. Native input and capture use the simulator room.
         agent: {

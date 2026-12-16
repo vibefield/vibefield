@@ -342,6 +342,9 @@
         "binding": {
           "kind": "commentPad"
         },
+        "card": {
+          "stock": "ivory"
+        },
         "description": "A pad of comments: tap it and write — each line a comment, kept with the board, undone a session at a time",
         "groups": {
           "ink": [

@@ -157,6 +157,11 @@ describe("vibefield.simulator", () => {
     if (!bad.ok) expect(bad.issues.join(" · ")).toMatch(/travels/);
   });
 
+  it("CF: its card is printed on cosmic, and it deals Live alone", () => {
+    expect(row?.card).toEqual({ stock: "cosmic" });
+    expect(row?.agent?.faces).toEqual([{ type: "ref", id: "live", label: "Live" }]);
+  });
+
   it("keeps the committed manifest byte-identical to its validated canonical emission", () => {
     const result = validatePluginManifest(simulatorManifest);
     if (!result.ok) throw new Error(result.issues.join(" · "));

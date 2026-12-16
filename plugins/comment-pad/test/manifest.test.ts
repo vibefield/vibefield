@@ -7,6 +7,7 @@ import { CONTAINABLE, DESK_OBJECT, isObjectKind, PENS } from "@vibefield/plugin-
 import { activateWithMockHost } from "@vibefield/plugin-sdk/testing";
 import { describe, expect, it } from "vitest";
 import {
+  COMMENT_PAD_PALETTE,
   COMMENT_PAD_TYPE,
   commentPadManifest,
   commentPadRenderer,
@@ -67,6 +68,13 @@ describe("vibefield.comment-pad", () => {
     const accent = row?.props.accent;
     expect(accent?.kind === "enum" ? accent.options : undefined).toEqual([...PAD_ACCENTS]);
     expect(PAD_ACCENTS).toHaveLength(8);
+  });
+
+  it("CF: its card is printed on ivory, the book's stock nearest its own paper, and deals Live and its words", () => {
+    // DESIGN.md §5 "The stock book": ivory is #f3ebdc, the notebooks' paper, the pad's own (theme.ts)
+    expect(row?.card).toEqual({ stock: "ivory" });
+    expect(COMMENT_PAD_PALETTE.paper.css).toBe("#f3ebdc");
+    expect(row?.agent?.faces.map((face) => face.type)).toEqual(["ref", "text"]);
   });
 
   it("activates as any plugin does, binding no command, surface or behavior — its kind is its export", async () => {

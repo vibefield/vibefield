@@ -15,10 +15,6 @@
             {
               "label": "Live",
               "type": "ref"
-            },
-            {
-              "label": "Picture",
-              "type": "image"
             }
           ],
           "room": "pages",
@@ -27,6 +23,9 @@
         },
         "binding": {
           "kind": "browserPane"
+        },
+        "card": {
+          "stock": "low-iron"
         },
         "description": "A pane of glass cut to its page: resize it and its page re-lays out; switch its device and it is re-cut to that screen's size",
         "elsewhere": "own",
