@@ -706,15 +706,15 @@
       "bytes": 401756,
       "installedBytes": 405504
     },
-    "plugins/comment-pad": {
-      "name": "@vibefield/plugin-comment-pad",
+    "plugins/essential": {
+      "name": "@vibefield/plugin-essential",
       "files": {
         "dist/renderer.js": {
           "count": 1,
-          "bytes": [58008]
+          "bytes": [60518]
         }
       },
-      "bytes": 58008,
+      "bytes": 60518,
       "installedBytes": 61440
     },
     "plugins/mind-map": {
@@ -742,7 +742,7 @@
   },
   "totals": {
     "files": 179,
-    "bytes": 65982484,
+    "bytes": 65984994,
     "installedBytes": 66371584
   }
 }

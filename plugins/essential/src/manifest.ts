@@ -1,6 +1,5 @@
-import type { PluginManifestV1 } from "@vibefield/contracts";
+import { ESSENTIAL_PACK, type PluginManifestV1 } from "@vibefield/contracts";
 import { commentPadRow } from "./comment-pad/row";
-import { ESSENTIAL_PACK } from "./ids";
 import { imageRow } from "./image/row";
 import { miniMatRow } from "./mini-mat/row";
 import { noteRow } from "./note/row";

@@ -64,6 +64,31 @@ function violation(file: string, spec: string, authoring: boolean): string | nul
   return `"${spec}" is not the SDK's door (${[...SHIPPED].join(", ")})`;
 }
 
+/** The value specifiers of a module: what it imports or re-exports for more than its types. */
+function valueSpecifiersOf(source: string): string[] {
+  const typeOnly = /(?:^|[\s;{}])(?:import|export)\s+type\s[^;]*?\sfrom\s*['"]([^'"]+)['"]/g;
+  const values = specifiersOf(source);
+  for (const m of source.matchAll(typeOnly)) values.splice(values.indexOf(m[1] as string), 1);
+  return values;
+}
+
+/** Every module the renderer bundle reaches from `src/renderer.ts`, by its relative imports. */
+function rendererGraph(): string[] {
+  const seen = new Set<string>();
+  const visit = (file: string): void => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    for (const spec of valueSpecifiersOf(readFileSync(file, "utf8"))) {
+      if (!spec.startsWith(".") || spec.endsWith(".wgsl")) continue;
+      const base = resolve(dirname(file), spec);
+      const next = [`${base}.ts`, join(base, "index.ts")].find((f) => existsSync(f));
+      if (next !== undefined) visit(next);
+    }
+  };
+  visit(join(PKG, "src", "renderer.ts"));
+  return [...seen];
+}
+
 const shipped = walk(join(PKG, "src"));
 const authoring = [
   ...walk(join(PKG, "test")),
@@ -128,6 +153,17 @@ describe("the Essential pack reaches ICE through the SDK's /desk door alone (K-L
       "./pad.wgsl",
     ])
       expect(violation(f, spec, false), spec).toBeNull();
+  });
+
+  it("bundles no contracts: the renderer's graph names them by type alone, so the pack's bundle carries its objects and no more", () => {
+    const graph = rendererGraph();
+    expect(graph.map((f) => relative(PKG, f))).toContain("src/note/agent.ts");
+    const bad = graph.flatMap((f) =>
+      valueSpecifiersOf(readFileSync(f, "utf8"))
+        .filter((spec) => spec === "@vibefield/contracts")
+        .map(() => relative(PKG, f)),
+    );
+    expect(bad).toEqual([]);
   });
 
   it("holds at an object's folder's depth: its own pack's modules, never a climb out of it", () => {
