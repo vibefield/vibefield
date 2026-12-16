@@ -73509,3 +73509,20 @@ back 2. yes 3. yes"**.
 - **Owed.** The landing gates' verdicts. James's word on how much "take it back" meant (ROADMAP §9 item 16). The
   petition rows in the design corpus (I63-d's release once it is out; I65, built and never filed) are not written: the
   lane does not commit `draft/`.
+
+## GP-12 — the catalog walk takes a still of the frame its read made (M630)
+
+- **What was wrong.** `capturePage` copies the frame a window last showed, and a scroll or a pane's swap stands in the
+  document a frame or more before it stands in that frame. The walk held each capture to the document's position on its
+  either side, which reads the same both times, so a still could show the frame before. At the landing gates of
+  2026-12-10 that reddened `smoke:first-run` once by night (M629's note), and the same tip was green minutes later.
+- **What it does now.** The walk keeps a mark of its own, a 16 px corner of the window that turns to the next of three
+  tones at each capture. A still is taken only once a capture of that corner reads the new tone, so its frame was made
+  after everything the walk had read. A window that shows no such frame within 5 s fails in its own words.
+- **Files.** `packages/electron-shell/src/testing/smoke-catalog.ts` and its test. No product code.
+- **Proof.** The whole `pnpm verify` at the re-based commit, over `af2aa4842`: exit 0, 2026-12-16T00:51:38Z. A first run
+  of it was red at lint alone, over a checkout of rosetta under a folder name the lint does not leave out; nothing in
+  this tree moved between the two. On a window, the mended walk ran green once, on 2026-12-10 over `de6b15aeb`: 118
+  stills, 58 faces by day and 58 by night, the longest wait 55 ms.
+- **Owed.** `smoke:first-run` on a window at the landed tip, and the rest of the landing gates over the storage vaults'
+  commits (none is recorded here).

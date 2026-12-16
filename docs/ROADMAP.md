@@ -2826,14 +2826,10 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
   on the line's glass have been seen in a window by no person (the lab's offscreen captures by day and by night, and
   these smokes' own reads, are their looks so far); the Peek's circle is held by its rows alone — LANDED M629 and its
   note of 2026-12-10.
-- `smoke:first-run`'s catalog walk can take a capture one scroll behind. It centres a face or the Text ramp by an
-  instant scroll, waits (`CATALOG.swapMs`, the face's settle, `CATALOG.settleMs`), captures, and holds the capture to
-  the document's position before and after it. Seen 2026-12-10 at `778510eb2`, twice in one night walk: the ramp's
-  still showed a Setup Assistant frame and A3's showed A2's face, so in both the position had moved and the pixels
-  had not; sixteen ramp lines and one word were red from them. Not in that walk by day, nor in its re-run
-  minutes later. Not placed between this Mac's state, the catalog's weight (track BD's plates joined it at M627, and
-  no gates had run since) and chance. The mend is the walk's: a wait for the frame the scroll made, or a read-back
-  that the capture is of the box asked for (each chip's ground is known) — LANDED M629's note of 2026-12-10.
+- `smoke:first-run`'s catalog walk took a capture one scroll behind, twice in one night walk on 2026-12-10 at `778510eb2`
+  (sixteen ramp lines and one word red from them; green minutes later). MENDED at M630: a still waits for a frame made
+  after the walk's own read. The mended walk has run green on a window once, on 2026-12-10 over `de6b15aeb`; it has not
+  run on a window since it was re-based over the storage vaults — LANDED M630.
 - ICE, outside I64: under WebKit the notebook's and the calendar's layer passes set viewports outside their targets (the
   device refuses the pass and the desk degrades), and the paper and photo kinds' vertex shaders fail to compile;
   Electron hits neither, a WKWebView would — LANDED M627.
