@@ -785,7 +785,7 @@ export function registerScreenshotStillKept(
   );
 }
 
-/** Item 578 — a print's picture saved where the person chooses (DESIGN.md §8 "The bar grown": Download…): the
+/** Item 578 — an image's picture saved where the person chooses (DESIGN.md §8 "The bar grown": Download…): the
  * picture's bytes are the invoke's one argument. Policy in picture-save-door.ts; this is the ipcMain wiring only. The
  * registered-sender gate is `registry.owns`, as at every door here; the panel and the write are the caller's. A
  * refusal's log line carries its reason, the bytes' count and a failure's cause, never a path. */
@@ -798,7 +798,7 @@ export function registerPictureSave(
     ...options,
     owns: (sender) => registry.owns(sender),
     onRefused: (sender, reason, detail) => {
-      logger?.warn("desktop.ipc.picture_save_refused", "A print's picture was not saved", {
+      logger?.warn("desktop.ipc.picture_save_refused", "An image's picture was not saved", {
         webContentsId: sender.id,
         reason,
         ...detail,

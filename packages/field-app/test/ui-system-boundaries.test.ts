@@ -2135,7 +2135,7 @@ describe("UI system ownership boundaries", () => {
       // WO-5 (2026-11-27): that ink in the covered pane's committed readout's key (make-head-still.ts)
       ["browser-pane/src/head-still.gen.ts", 1],
       // the pad's paper, its sheet and its pens; the desk's highlighters and the pencil's wash its words take (IK, 2026-11-25)
-      ["comment-pad/src/theme.ts", 17],
+      ["essential/src/comment-pad/theme.ts", 17],
       // the map's paper and the desk's pencil of the marks drawn on it (WW-1, 2026-12-06); its inks are the host's pens
       ["mind-map/src/theme.ts", 2],
       // the phone's finishes, every colour a number of §5.1 "The phone's materials" (its own design.test.ts)

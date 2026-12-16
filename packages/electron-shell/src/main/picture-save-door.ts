@@ -12,7 +12,7 @@ import {
 import type { AuditAppendV1 } from "@vibefield/contracts/diagnostics";
 
 // Item 578 (2026-11-19) — A PRINT'S PICTURE SAVED WHERE THE PERSON CHOOSES (DESIGN.md §8 "The bar grown": Download…).
-// A print's bytes live in the window's own store, and a page may not write the person's disk, so the save is main's:
+// An image's bytes live in the window's own store, and a page may not write the person's disk, so the save is main's:
 // the page hands over the picture's bytes and NOTHING else, and main alone names the file and, through its own save
 // panel, the place.
 //

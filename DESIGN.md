@@ -9381,8 +9381,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
       06:56Z). A plugin kind declares `sticker` beside its agent half and ships its art, an SVG, in its own bundle
       under `assets/`; `vibefield-plugin check` refuses a kind with an agent half and none (`sticker-missing`).
       fieldd serves each enabled plugin's art that is sound (`plugins.stickers`), and the window draws it only as an
-      image, its declared slots painted from the object's props (the phone's finish, the pad's accent). A built-in
-      kind's art lives with its window half (`agent-kinds/stickers`). A kind whose art is not served wears its paper
+      image, its declared slots painted from the object's props (the phone's finish, the pad's accent). Since 2026-12-16
+      (MK-S1) that is every kind's: the engine's own objects' art is the Essential pack's. A kind whose art is not served wears its paper
       alone.
   - **What a session made, in the pane's other corner** (*added 2026-12-03, track AP, A6; AP-D7 (a), ruled on the
     page Apps and Pages: "the tool stickers' paper, tilt and pile, mirrored to the left corner"*). The apps and the

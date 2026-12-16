@@ -2693,7 +2693,7 @@ async function main(
   );
   registerHandKept(registry, (path) => handPictures.kept(path));
   app.once("will-quit", () => handPictures.disposeSync());
-  // Item 578: a print's picture is saved here, where the person chooses (DESIGN.md §8 "The bar grown": Download…).
+  // Item 578: an image's picture is saved here, where the person chooses (DESIGN.md §8 "The bar grown": Download…).
   // The page hands over the bytes alone. Main makes the name, and its own save panel over the asking window names
   // the place: it opens at the folder the door last saved to in this run, else Downloads. A name the panel showed is
   // written as chosen (the panel asked before replacing it); one the door had to finish with its extension is
@@ -2721,7 +2721,7 @@ async function main(
       onAuditFailed: (error) =>
         pictureLogger.warn(
           "desktop.picture_save.audit_unavailable",
-          "A print's picture was saved or refused, and its audit record could not be appended",
+          "An image's picture was saved or refused, and its audit record could not be appended",
           { error: error instanceof Error ? error.message : String(error) },
         ),
     },
