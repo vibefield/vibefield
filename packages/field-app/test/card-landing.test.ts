@@ -79,7 +79,8 @@ const ADDRESS: LinkFace = {
 const SESSION: SessionFace = {
   id: "session",
   type: "session",
-  label: "Session",
+  label: "Live",
+  who: "agent",
   handle: "claude·2",
 };
 
@@ -248,7 +249,7 @@ describe("bloomOf and dragLabelOf (the drop's model)", () => {
   });
 
   it("names a session card the way a place names it", () => {
-    const agent = sessionCardOf({ handle: "claude·2" }, BASE);
+    const agent = sessionCardOf({ who: "agent", handle: "claude·2" }, BASE);
     expect(bloomOf(agent, DESK).hub).toBeNull();
     expect(bloomOf(agent, AGENT).onlyFit).toBe("session");
   });

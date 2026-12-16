@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ObjectCard } from "./card-stocks";
 import { SemverString } from "./envelope";
 import { BROWSER_PANE_TYPE } from "./live-surfaces";
 import { ChipType, OBJECT_LIMITS, ObjectConcurrency, ObjectReadInput } from "./objects";
@@ -1040,6 +1041,8 @@ export const ObjectContribution = z
     agent: ObjectAgentHalf.optional(),
     /** OB-D16 — its likeness, cut to its shape, worn by a Godview pane whose agent holds it (`stickers.ts`) */
     sticker: ObjectSticker.optional(),
+    /** CF, 2026-12-16 — its card in the hand: the stock it is printed on, from the book; absent: the house paper */
+    card: ObjectCard.optional(),
     /** WO-1, 2026-11-27 — where its objects run. `everywhere` (absent means it, as for every kind before it): each
      * desktop that shows the board mounts the kind's face from the board's document. `where-made`: the host runs an
      * object only on the desktop that made it, and every other desktop draws what `elsewhere` says in its place and

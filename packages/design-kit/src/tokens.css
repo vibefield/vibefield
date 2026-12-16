@@ -310,6 +310,50 @@
   --vf-mark-mint: #00f59b;
   --vf-mark-cobalt: #083cff;
 
+  /* §5 "The stock book" (CF, 2026-12-16): what a card is printed on, its maker's paper, and the one ink everything on it
+     is set in, the same by day and by night. The names are contracts' `CARD_STOCKS`, and the two the window makes: an
+     agent's pearl under its film and a plain terminal's black. A spark's night has no row: its palette deals it. */
+  --vf-stock-house: var(--vf-card-press-paper);
+  --vf-stock-house-ink: #1c1611;
+  --vf-stock-note: var(--vf-note-surface);
+  --vf-stock-note-ink: #264a9a;
+  --vf-stock-kraft: #ceb48a;
+  --vf-stock-kraft-ink: #2a2014;
+  --vf-stock-photo: #fbfaf6;
+  --vf-stock-photo-ink: #1c1611;
+  --vf-stock-mat: #3d5a30;
+  --vf-stock-mat-ink: #f3f1df;
+  --vf-stock-low-iron: #c9e4dd;
+  --vf-stock-low-iron-ink: #12322b;
+  --vf-stock-cosmic: #d9662b;
+  --vf-stock-cosmic-ink: #ffffff;
+  --vf-stock-ivory: #f3ebdc;
+  --vf-stock-ivory-ink: #1f2f5c;
+  --vf-stock-sage: #b7c4a5;
+  --vf-stock-sage-ink: #1f2a14;
+  --vf-stock-clay: #c98b6b;
+  --vf-stock-clay-ink: #1c0c06;
+  --vf-stock-rose: #e6b8b8;
+  --vf-stock-rose-ink: #3a1218;
+  --vf-stock-lilac: #c9c0e0;
+  --vf-stock-lilac-ink: #241a3f;
+  --vf-stock-sky: #bcd3e6;
+  --vf-stock-sky-ink: #11293d;
+  --vf-stock-ochre: #c99a3e;
+  --vf-stock-ochre-ink: #1a1103;
+  --vf-stock-dial: #25334e;
+  --vf-stock-dial-ink: #eef2f8;
+  --vf-stock-petrol: #1f3a40;
+  --vf-stock-petrol-ink: #eaf3f1;
+  --vf-stock-oxblood: #5e2b2b;
+  --vf-stock-oxblood-ink: #f8ebe4;
+  --vf-stock-graphite: #1c1c1e;
+  --vf-stock-graphite-ink: #f5f5f7;
+  --vf-stock-holo: #ebebef;
+  --vf-stock-holo-ink: #1c1611;
+  --vf-stock-black: #111113;
+  --vf-stock-black-ink: #f2f2f4;
+
   /* §8 the card's bloom: always on the quiet dark veil, so one value for both themes */
   --vf-card-bloom-veil: rgb(10 10 10 / 80%);
   --vf-card-bloom-ground: #0a0a0a;

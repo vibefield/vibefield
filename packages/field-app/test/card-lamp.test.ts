@@ -84,7 +84,13 @@ function bench(webgl2 = true, token: (name: string) => string = tokenOf) {
   return { canvas, deps, made, asked, paint };
 }
 
-const FRONT = { side: "front", density: 4.8, night: false, photo: false } as const;
+const FRONT = {
+  side: "front",
+  density: 4.8,
+  night: false,
+  photo: false,
+  stock: { name: "house" },
+} as const;
 
 describe("the lamp lights one small surface over the side that is up (DESIGN.md §5 'The lamp, live')", () => {
   it("at the held print's own size: a card at the window's density times its 2.4", () => {
@@ -188,7 +194,7 @@ describe("the lamp lights one small surface over the side that is up (DESIGN.md 
 
   it("lights the back from the back's own prints, painted once at the lamp's size", () => {
     const { canvas, deps, made, paint } = bench();
-    lightLamp(canvas, { side: "back", density: 4.8, night: false, photo: false }, deps);
+    lightLamp(canvas, { ...FRONT, side: "back", density: 4.8 }, deps);
     expect(paint).toHaveBeenCalledOnce();
     expect(paint.mock.calls[0]?.[0]).toBe(4.8);
     expect(uniform(made[0], "uSide")).toEqual([1]);

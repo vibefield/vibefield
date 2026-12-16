@@ -1,0 +1,481 @@
+/* ── THE CARD (DESIGN.md §5 "The hand's cards are paper", §8 "A card"; *Card Stock* round 5, item 405) ─────────────
+   One card for every type: the printed stock, and on it one face of three things and one line of words — its type's
+   glyph, then its name; the window, what it holds, seen; its faces, as their types' glyphs along its foot — every line
+   10 inside the card's sides, in the card's own 120 × 168 units (a card picked up is the same face at 2.4×). The
+   realism is in the stock — a grain, a cut edge, a catch of light, a card's thickness, a shadow that grows as it
+   rises — never in the printing. The agent's card keeps its own dark face, in ems of the face's 9.5px, until its
+   window (FACE-b). Whoever places a card sets its lift (0…1), turn and scale on its own wrapper — `--vf-cards-lp`,
+   `--vf-cards-r`, `--vf-cards-s` — and the card inherits them. */
+.vf-card {
+  --card-stock: var(--vf-card-stock);
+  --card-edge: var(--vf-card-edge);
+  --card-ink: var(--vf-card-stock-ink);
+  --card-ink-2: var(--vf-card-stock-ink-2);
+  --card-ink-3: var(--vf-card-stock-ink-3);
+  --card-cut: var(--vf-card-cut);
+  --card-lit: 0.6;
+  --card-foot: 0.035;
+  --card-gloss: 0.09;
+  --card-grain: 0.05;
+  --card-catch: 0.9;
+  /* its shadow: its own edge first (a card is a third of a millimetre thick), then a shadow cast
+     down and a little right, tight where it touches and soft as it rises, deeper by night */
+  --card-lp: var(--vf-cards-lp, 0);
+  --card-near-x: calc(0.5px + var(--card-lp) * 1.5px);
+  --card-near-y: calc(2px + var(--card-lp) * 7px);
+  --card-near-blur: calc(5px + var(--card-lp) * 12px);
+  --card-near: rgb(0 0 0 / calc((0.07 + var(--card-lp) * 0.05) * var(--vf-card-shade)));
+  --card-far-x: calc(1px + var(--card-lp) * 4px);
+  --card-far-y: calc(7px + var(--card-lp) * 20px);
+  --card-far-blur: calc(18px + var(--card-lp) * 30px);
+  --card-far: rgb(0 0 0 / calc((0.08 + var(--card-lp) * 0.09) * var(--vf-card-shade)));
+  position: relative;
+  /* poker size and proportion: cards-model's CARD_W × CARD_H */
+  width: 120px;
+  height: 168px;
+  border-radius: 6px;
+  box-shadow:
+    0 0.7px 0 0.15px var(--card-edge),
+    0 0.6px 1.4px rgb(0 0 0 / calc(0.15 * var(--vf-card-shade))),
+    var(--card-near-x) var(--card-near-y) var(--card-near-blur) var(--card-near),
+    var(--card-far-x) var(--card-far-y) var(--card-far-blur) var(--card-far);
+  /* the night's dim, times how brightly the lamp lights a card picked up as it turns (§5 "The lamp, live": 1
+     everywhere else, and for a card held flat), and never under the floor that keeps its words read turned from the
+     lamp (item 613) */
+  filter: brightness(max(var(--vf-card-light-floor), var(--vf-card-dim) * var(--vf-cards-lamp, 1)));
+  cursor: grab;
+  pointer-events: auto;
+  transform: rotate(var(--vf-cards-r, 0deg)) scale(var(--vf-cards-s, 1));
+  transform-origin: var(--vf-cards-ox, 50%) var(--vf-cards-oy, 125%);
+  transition:
+    transform 240ms var(--vf-ease-island),
+    box-shadow 220ms ease;
+  user-select: none;
+}
+
+/* the stock: the paper, lit from the top left and a shade darker at its foot, under its grain */
+.vf-card-stock {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  background:
+    linear-gradient(
+      170deg,
+      rgb(255 255 255 / var(--card-lit)) 0%,
+      transparent 36%,
+      transparent 64%,
+      rgb(0 0 0 / var(--card-foot)) 100%
+    ),
+    var(--card-stock);
+}
+
+.vf-card-stock::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: var(--vf-card-grain);
+  background-size: 150px 150px;
+  mix-blend-mode: multiply;
+  opacity: var(--card-grain);
+}
+
+/* printed (§5 "the press"): once the press has printed, the stock wears its print (the paper, its weave and the lamp's
+   light) in place of the flat paper and its grain, and a card picked up wears the print made at its size. The agent's
+   dark card keeps its own stock until its window (FACE-b). */
+:root[data-vf-card-print="ready"] .vf-card:not([data-kind="agent"]) .vf-card-stock {
+  background: var(--vf-card-print-front) center / 100% 100% no-repeat;
+}
+
+:root[data-vf-card-print="ready"] .vf-card[data-held]:not([data-kind="agent"]) .vf-card-stock {
+  background-image: var(--vf-card-print-front-held, var(--vf-card-print-front));
+}
+
+:root[data-vf-card-print="ready"] .vf-card:not([data-kind="agent"]) .vf-card-stock::after {
+  display: none;
+}
+
+.vf-card-face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  color: var(--card-ink);
+  font-size: 9.5px;
+  line-height: 1.42;
+}
+
+/* the gloss: a catch of light across the stock, travelling a little as the card turns */
+.vf-card-gloss {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    118deg,
+    transparent 36%,
+    rgb(255 255 255 / var(--card-gloss)) 48%,
+    transparent 60%
+  );
+  background-position: calc(50% - var(--vf-cards-rd, 0) * 8%) 0;
+  background-size: 300% 100%;
+  mix-blend-mode: screen;
+  pointer-events: none;
+  transition:
+    background-position 300ms var(--vf-ease-island),
+    opacity 240ms ease;
+}
+
+/* the cut edge and the catch of light along its top, over everything printed */
+.vf-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 0.5px var(--card-cut),
+    inset 0 1px 0 rgb(255 255 255 / var(--card-catch)),
+    inset 0 -0.5px 0 rgb(0 0 0 / 5%);
+  pointer-events: none;
+}
+
+/* its type: the glyph at 10.4, centred on 16.9, with its ink on the column (its box 3/24 of its size left of it) */
+.vf-card-type {
+  position: absolute;
+  top: 11.7px;
+  left: 8.7px;
+  color: var(--vf-card-type-ink);
+}
+
+/* its name: 700 at 11.5 on baseline 21 from x 21.4, tracked −0.22, set down in quarter steps to 10 before it is ever
+   cut (card-fit.ts). Its box is trimmed to its capitals and its baseline, so its foot IS the baseline; the clip lets a
+   descender and an accent past the box, and holds a name the face could not measure. */
+.vf-card-name {
+  position: absolute;
+  bottom: 147px;
+  left: 21.4px;
+  max-width: 88.6px;
+  overflow: clip;
+  overflow-clip-margin: 3px;
+  color: var(--card-ink);
+  font-family: var(--vf-font-sans);
+  font-size: var(--card-name, 11.5px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.22px;
+  text-box: trim-both cap alphabetic;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* the window, 29–139 (100 × 110, corner 3.5): what the card holds, seen, with nothing said about it */
+.vf-card-window {
+  position: absolute;
+  top: 29px;
+  left: 10px;
+  width: 100px;
+  height: 110px;
+  overflow: hidden;
+  border-radius: 3.5px;
+  background: var(--vf-card-plate);
+}
+
+/* its hairline, over what it holds */
+.vf-card-window::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 0.35px var(--vf-card-frame);
+  pointer-events: none;
+}
+
+/* its faces: each its type's glyph at 7.4 on 152.6, 10 apart from the column; the first, what it is, the darker.
+   Until the card's bloom (OB-1b) a card has one face, so the foot shows its one glyph. */
+.vf-card-faces {
+  position: absolute;
+  top: 148.9px;
+  left: 9.075px;
+  display: flex;
+  gap: 2.6px;
+  color: var(--vf-card-face-ink-2);
+}
+
+.vf-card-faces > :first-child {
+  color: var(--vf-card-face-ink);
+}
+
+/* TEXT — what follows its name, at the largest of three sizes at which it all fits (card-fit.ts) */
+.vf-card-words {
+  display: -webkit-box;
+  margin: 0;
+  padding: 5px 6px 0;
+  overflow: hidden;
+  /* a path or a URL copied as words breaks anywhere, never cut at the edge */
+  overflow-wrap: anywhere;
+  color: color-mix(in srgb, var(--card-ink) 84%, transparent);
+  font-family: var(--vf-font-sans);
+  font-size: var(--card-words, 7.4px);
+  line-height: var(--card-pitch, 10px);
+  letter-spacing: -0.05px;
+  text-wrap: pretty;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--card-lines, 10);
+}
+
+/* TERMINAL — what it printed, in mono at 5.9, 11 apart: a prompt's command in bold, a pass in the pass ink, the one
+   colour a terminal card prints */
+.vf-card-out {
+  padding: 6px 6px 0;
+  color: color-mix(in srgb, var(--card-ink) 74%, transparent);
+  font-family: var(--vf-font-mono);
+  font-size: 5.9px;
+  line-height: 11px;
+  white-space: pre;
+}
+
+.vf-card-out > div {
+  min-height: 11px;
+  overflow: hidden;
+}
+
+.vf-card-out b {
+  color: color-mix(in srgb, var(--card-ink) 90%, transparent);
+  font-weight: 600;
+}
+
+.vf-card-out .vf-card-pass {
+  color: var(--vf-card-pass);
+}
+
+/* §2.4's floors on the stock, by night and turned from the lamp (§5; item 616): a mark, the prompt's `$`, at 55% of
+   the ink; words, the summary line, at 74% */
+.vf-card-prompt {
+  color: color-mix(in srgb, var(--card-ink) 55%, transparent);
+}
+
+.vf-card-out [data-quiet] {
+  color: color-mix(in srgb, var(--card-ink) 74%, transparent);
+}
+
+/* FILE — its first lines as a page, in mono at 4.3, 5.8 apart, no line numbers, the comment quieter than the code,
+   fading out over its last 30 */
+.vf-card-lines {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 5px 6px 0;
+  overflow: hidden;
+  color: color-mix(in srgb, var(--card-ink) 78%, transparent);
+  font-family: var(--vf-font-mono);
+  font-size: 4.3px;
+  line-height: 5.8px;
+  white-space: pre;
+  mask-image: linear-gradient(rgb(0 0 0) calc(100% - 30px), transparent);
+}
+
+.vf-card-lines > div {
+  min-height: 5.8px;
+}
+
+.vf-card-lines [data-quiet] {
+  color: color-mix(in srgb, var(--card-ink) 36%, transparent);
+}
+
+/* a file still on its way in from another app: that letting go shows it, in words that are read (74%; item 616) */
+.vf-card-wait {
+  display: grid;
+  height: 100%;
+  margin: 0;
+  place-items: center;
+  color: color-mix(in srgb, var(--card-ink) 74%, transparent);
+  font-size: 7.4px;
+}
+
+/* IMAGE (and a ref, until its own window) — the picture, filling the window about its middle, over its ground */
+.vf-card-window:is([data-window="image"], [data-window="ref"]) {
+  background: var(--vf-card-photo);
+}
+
+.vf-card-window img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+/* a picture still on its way in from another app: a faint ground of the card's ink (the page's) */
+.vf-card-window[data-waiting] {
+  background: color-mix(in srgb, var(--card-ink) 6%, transparent);
+}
+
+/* AGENT — the one dark card, the session card's stock, until its window (FACE-b): its handle, its project, its mark,
+   its state, in one column 1em inside its sides */
+.vf-card-body {
+  position: absolute;
+  top: 2.72em;
+  right: 1em;
+  bottom: 2.5em;
+  left: 1em;
+  overflow: hidden;
+}
+
+.vf-card[data-kind="agent"] {
+  --card-stock: var(--vf-card-dark-stock);
+  --card-edge: var(--vf-card-dark-edge);
+  --card-ink: var(--vf-card-dark-ink);
+  --card-ink-2: var(--vf-card-dark-ink-2);
+  --card-ink-3: var(--vf-card-dark-ink-3);
+  --card-cut: var(--vf-card-dark-cut);
+  --card-lit: 0.06;
+  --card-foot: 0.12;
+  --card-gloss: 0.07;
+  --card-grain: 0.16;
+  --card-catch: 0.13;
+}
+
+.vf-card[data-kind="agent"] .vf-card-stock::after {
+  mix-blend-mode: overlay;
+}
+
+.vf-card[data-kind="agent"] .vf-card-body {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  text-align: center;
+}
+
+.vf-card-handle {
+  font-size: 1.2em;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.vf-card-project {
+  display: flex;
+  align-items: center;
+  gap: 0.42em;
+  margin-top: 0.3em;
+  color: var(--card-ink-3);
+  font-size: 0.82em;
+  white-space: nowrap;
+}
+
+/* the project's dot, in its dealt ink (§2.9), before its name */
+.vf-card-project i {
+  flex: none;
+  width: 0.6em;
+  height: 0.6em;
+  border-radius: 50%;
+  background: var(--card-project);
+}
+
+/* the mark in the dark stock's own white, a step under its handle's ink (the page's 84%) */
+.vf-card-mark {
+  width: 4em;
+  height: 4em;
+  margin-top: 1.15em;
+  color: rgb(255 255 255 / 84%);
+}
+
+.vf-card-mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.vf-card-state {
+  position: absolute;
+  bottom: 0.9em;
+  left: 1em;
+  display: flex;
+  align-items: center;
+  gap: 0.42em;
+  color: var(--card-ink-2);
+  font-size: 0.82em;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.vf-card-state i {
+  width: 0.62em;
+  height: 0.62em;
+  border-radius: 50%;
+  background: var(--card-ink-3);
+}
+
+.vf-card-state[data-tone="working"] i {
+  background: var(--vf-green);
+}
+
+.vf-card-state[data-tone="attention"] i {
+  background: var(--vf-orange);
+}
+
+/* held (§8 "Picking one up"): the same face at 2.4× — the layer scales it, and nothing is set finer */
+.vf-card[data-held] {
+  cursor: default;
+}
+
+/* the chip of a card reached for (CS-D7 B): 30 round on its top right corner, half off the card, 44 to hit, red under the
+   pointer. Its outer half is still the card, so the reach holds while the pointer is on it. */
+.vf-card-x {
+  position: absolute;
+  z-index: 3;
+  top: -15px;
+  right: -15px;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--vf-card-dark-stock);
+  box-shadow: var(--vf-card-chip-shadow);
+  color: var(--vf-state-on-solid);
+  cursor: pointer;
+  animation: vf-card-x-in 280ms var(--vf-ease-pop) both;
+  transition:
+    background-color 120ms ease,
+    transform 180ms var(--vf-ease-lift);
+}
+
+/* 44 to hit */
+.vf-card-x::before {
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  content: "";
+}
+
+.vf-card-x:hover {
+  background: var(--vf-red);
+  transform: scale(1.12);
+}
+
+@keyframes vf-card-x-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vf-card-x {
+    animation-name: vf-card-x-fade;
+    animation-duration: 90ms;
+    transition: background-color 120ms ease;
+  }
+
+  .vf-card-x:hover {
+    transform: none;
+  }
+}
+
+@keyframes vf-card-x-fade {
+  from {
+    opacity: 0;
+  }
+}

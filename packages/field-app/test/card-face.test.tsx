@@ -75,7 +75,7 @@ const FILE = fileCardOf(
   },
   base("file"),
 );
-const SESSION = { handle: "claude·2", project: "vibe-field", state: "working" } as const;
+const SESSION = { who: "agent", handle: "claude·2", project: "vibe-field" } as const;
 const AGENT = sessionCardOf(SESSION, base("agent"));
 const TERM = termCardOf("$ pnpm test\n ✓ a.test.ts (3)\n      Tests  3 passed (3)\n", base("term"));
 const MSG = messageCardOf({ speaker: "Vela", time: "14:09", words: "Hold the push." }, base("msg"));
@@ -315,9 +315,7 @@ describe('round 5\'s face: three things and one line of words (DESIGN.md §8 "A 
     const working = without.querySelector<HTMLElement>(".vf-card-state");
     expect(working?.dataset.tone).toBe("working");
     expect(working?.textContent).toBe("Working");
-    const waiting = mount(
-      <CardFace card={sessionCardOf({ ...SESSION, state: "waiting" }, base("agent"))} />,
-    );
+    const waiting = mount(<CardFace card={sessionCardOf({ ...SESSION }, base("agent"))} />);
     expect(waiting.querySelector<HTMLElement>(".vf-card-state")?.dataset.tone).toBe("attention");
     expect(waiting.querySelector(".vf-card-state")?.textContent).toBe("Waiting for you");
     const dark = rule('.vf-card[data-kind="agent"]');
@@ -329,9 +327,7 @@ describe('round 5\'s face: three things and one line of words (DESIGN.md §8 "A 
   });
 
   it("prints the project's dot in its dealt ink before the project's name, high enough to show at rest (R-D 6)", () => {
-    const inked = mount(
-      <CardFace card={sessionCardOf({ ...SESSION, projectInk: 3 }, base("agent"))} />,
-    );
+    const inked = mount(<CardFace card={sessionCardOf({ ...SESSION }, base("agent"))} />);
     const project = inked.querySelector(".vf-card-project");
     expect(project?.textContent).toBe("vibe-field");
     const dot = project?.firstElementChild as HTMLElement | null | undefined;

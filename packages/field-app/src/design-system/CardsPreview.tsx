@@ -2,7 +2,7 @@ import { AGENT_MARK_PROVIDERS } from "@vibefield/puppeteer-view-sdk/toolkit";
 import type { CSSProperties, ReactElement } from "react";
 import { type CopiedObject, copyName } from "../field/desk/copy/copy-face";
 import { CardFace } from "../frame/cards/CardFace";
-import { CardsView, type HeldCard } from "../frame/cards/CardsView";
+import { CardsView } from "../frame/cards/CardsView";
 import { CarriedCardView } from "../frame/cards/CarriedCardLayer";
 import type { CardBox, CarriedCard } from "../frame/cards/card-drag";
 import {
@@ -12,6 +12,7 @@ import {
   type CardOrigin,
   type CardWindow,
   CHAT_REACH,
+  type Face,
   fileCardOf,
   HAND_REACH,
   layoutCards,
@@ -23,6 +24,7 @@ import {
   sessionCardOf,
   termCardOf,
   textCardOf,
+  wordsShowOf,
 } from "../frame/cards/cards-model";
 import {
   COPY_PLACES,
@@ -30,6 +32,7 @@ import {
   TARGET_WORDS,
   WAITING_WORDS,
 } from "../frame/cards/cards-words";
+import type { HeldCard } from "../frame/cards/inspect/held-fit";
 import { usePrintedStockFor } from "../frame/cards/press/use-printed-stock";
 
 // The hand's fixture ADAPTER (track HN; docs/UI_SYSTEM.md): the shipping fan —
@@ -84,11 +87,13 @@ const FILE = fileCardOf(
 
 const AGENT = sessionCardOf(
   {
+    who: "agent",
     handle: "claude·2",
     ...(MARKED === undefined ? {} : { agent: MARKED }),
+    title: "Redraw the hand's cards",
     project: "vibe-field",
-    projectInk: 3,
-    state: "working",
+    model: "opus 5.5",
+    effort: "high",
   },
   { id: "fx-agent", origin: origin("godview", "swarm"), at: minutesAgo(5) },
 );
@@ -119,8 +124,150 @@ const PICT = pictureCardOf(
   { id: "fx-pict", origin: { view: "canvas", how: "snapshot" }, at: NOW - 20_000 },
 );
 
-/** One card of each kind, oldest first, as a hand holds them. */
-export const CARD_FIXTURES: readonly Card[] = [TEXT, FILE, AGENT, TERM, MSG, PICT];
+/** A desk object's still, drawn as `fixtureStill` draws: its own shape, edge to edge, as the capture door cuts it. */
+function objectStill(width: number, height: number, body: string): string {
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${width}' height='${height}'>${body}</svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+/** A Live face of one object, over its still. */
+function liveOf(kindName: string, title: string, src: string, width: number, height: number): Face {
+  return {
+    id: "live",
+    type: "ref",
+    label: "Live",
+    ref: "vf:obj/fixture0",
+    kindName,
+    title,
+    still: { src, width, height },
+  };
+}
+
+const NOTE_WORDS = "ask the framer about the big print before friday";
+const NOTE: Card = {
+  id: "fx-note",
+  at: minutesAgo(2),
+  origin: { view: "canvas", how: "copy" },
+  title: NOTE_WORDS,
+  about: "Note",
+  object: {
+    kind: "desk.note",
+    title: "Note",
+    stock: "note",
+    preview: { as: "hand", words: NOTE_WORDS },
+    tools: 5,
+  },
+  faces: [
+    liveOf(
+      "Note",
+      NOTE_WORDS,
+      objectStill(200, 200, "<rect width='200' height='200' fill='rgb(246,231,169)'/>"),
+      400,
+      400,
+    ),
+    {
+      id: "words",
+      type: "text",
+      label: "Its words",
+      format: "plain",
+      text: NOTE_WORDS,
+      show: wordsShowOf(NOTE_WORDS),
+    },
+  ],
+};
+
+const BROWSER: Card = {
+  id: "fx-browser",
+  at: minutesAgo(3),
+  origin: { view: "canvas", how: "copy" },
+  title: "Release notes",
+  about: "Browser",
+  object: {
+    kind: "vibefield.browser-pane",
+    title: "Browser",
+    stock: "low-iron",
+    preview: { as: "still", corner: 0.02 },
+    tools: 29,
+  },
+  faces: [
+    liveOf(
+      "Browser",
+      "Release notes",
+      objectStill(
+        960,
+        640,
+        "<rect width='960' height='640' rx='19' fill='rgb(255,255,255)'/><rect width='960' height='56' rx='19' fill='rgb(241,242,244)'/><rect x='210' y='16' width='540' height='26' rx='13' fill='rgb(255,255,255)'/><rect y='56' width='960' height='230' fill='rgb(52,84,120)'/><text x='40' y='180' font-family='ui-sans-serif' font-size='64' font-weight='700' fill='rgb(255,255,255)'>Release notes</text><rect x='40' y='330' width='560' height='22' rx='6' fill='rgb(42,45,51)'/><rect x='40' y='380' width='860' height='14' rx='6' fill='rgb(201,204,210)'/><rect x='40' y='412' width='800' height='14' rx='6' fill='rgb(201,204,210)'/><rect x='40' y='444' width='840' height='14' rx='6' fill='rgb(201,204,210)'/>",
+      ),
+      960,
+      640,
+    ),
+  ],
+};
+
+const PHONE: Card = {
+  id: "fx-phone",
+  at: minutesAgo(6),
+  origin: { view: "canvas", how: "copy" },
+  title: "iPhone 17 Pro",
+  about: "iOS Simulator",
+  object: {
+    kind: "vibefield.ios-simulator",
+    title: "iOS Simulator",
+    stock: "cosmic",
+    preview: { as: "still", corner: 0.075 },
+  },
+  faces: [
+    liveOf(
+      "iOS Simulator",
+      "iPhone 17 Pro",
+      objectStill(
+        440,
+        920,
+        "<rect width='440' height='920' rx='69' fill='rgb(27,27,29)'/><rect x='16' y='16' width='408' height='888' rx='54' fill='rgb(70,104,190)'/><rect x='150' y='36' width='140' height='38' rx='19' fill='rgb(10,10,12)'/>",
+      ),
+      440,
+      920,
+    ),
+  ],
+};
+
+const SHELL = sessionCardOf(
+  {
+    who: "terminal",
+    terminal: "fx-shell",
+    folder: "vibe-field",
+    desktop: "MacBook Pro",
+    shell: "zsh",
+  },
+  { id: "fx-shell", origin: origin("godview", "vibe-field"), at: minutesAgo(7) },
+);
+
+const VELA = sessionCardOf(
+  { who: "spark", spark: "fx-vela", name: "Vela", seed: 29, run: "fx-run-vela" },
+  { id: "fx-vela", origin: origin("assistant", "Vela"), at: minutesAgo(9) },
+);
+
+const LYRA = sessionCardOf(
+  { who: "spark", spark: "fx-lyra", name: "Lyra", seed: 7 },
+  { id: "fx-lyra", origin: origin("assistant", "Lyra"), at: minutesAgo(12) },
+);
+
+/** One card of every maker, oldest first, as a hand holds them. */
+export const CARD_FIXTURES: readonly Card[] = [
+  TEXT,
+  FILE,
+  NOTE,
+  AGENT,
+  SHELL,
+  VELA,
+  LYRA,
+  BROWSER,
+  PHONE,
+  PICT,
+];
+
+/** What words can be besides prose: a terminal's copy, and a message. */
+export const WORDS_FIXTURES: readonly Card[] = [TERM, MSG];
 
 /** Two objects on the desk as the desk's Copy reads them (`copySelection`'s `CopiedObject`). */
 function copied(type: string, title: string): CopiedObject {

@@ -15,7 +15,7 @@ import { type FrameSurface, foldSurface } from "../frame-surface";
 import { sayOnLine } from "../line-door";
 import { useActiveView } from "../view-state";
 import { viewKeysOf } from "../views";
-import { CardsView, type HeldCard, type LeavingCard } from "./CardsView";
+import { CardsView, type LeavingCard } from "./CardsView";
 import { CarriedCardLayer } from "./CarriedCardLayer";
 import { type CardBox, getCarriedCard, startCardDrag, useCarriedCard } from "./card-drag";
 import {
@@ -39,6 +39,7 @@ import { dealCapture } from "./cards-sources";
 import { type CardStore, cardsStore, useCards } from "./cards-store";
 import { captureRefusal } from "./cards-words";
 import { isField } from "./caret";
+import type { HeldCard } from "./inspect/held-fit";
 import { usePrintedStock } from "./press/use-printed-stock";
 
 /**

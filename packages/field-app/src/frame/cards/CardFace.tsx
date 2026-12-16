@@ -1,5 +1,4 @@
 import { FieldGlyph } from "@vibefield/design-kit/glyphs";
-import { projectInk } from "@vibefield/design-kit/project-ink";
 import { AgentIcon } from "@vibefield/puppeteer-view-sdk/react";
 import { agentMark } from "@vibefield/puppeteer-view-sdk/toolkit";
 import {
@@ -10,10 +9,17 @@ import {
   useState,
 } from "react";
 import { headOf, nameOnFace, wordsOnFace } from "./card-fit";
-import { type Card, cardType, type FileFace, type SessionFace, type TextShow } from "./cards-model";
-import { AGENT_STATE_WORDS, cardName, HAND_WORDS, WAITING_WORDS } from "./cards-words";
+import {
+  type Card,
+  cardType,
+  type FileFace,
+  type SessionFace,
+  sessionName,
+  type TextShow,
+} from "./cards-model";
+import { cardName, HAND_WORDS, WAITING_WORDS } from "./cards-words";
 import { TYPE_GLYPH } from "./type-glyphs";
-import "./cards.css";
+import "./card.css";
 
 /**
  * One card of the hand (DESIGN.md §5 "The hand's cards are paper", §8 "A card"; *Card Stock* round 5, ruled with
@@ -55,6 +61,8 @@ export interface CardFaceProps {
   /** Picked up, where its lamp stands (§5 "The lamp, live"): over its face and under its cut edge. The held layer
    * lights the lamp in it and draws it as the card turns. */
   readonly lamp?: RefObject<HTMLElement | null> | undefined;
+  /** Picked up on a lit ground (`isLitGround`), where its live ground stands: in its stock, under its face. */
+  readonly ground?: RefObject<HTMLElement | null> | undefined;
   readonly onRemove?: () => void;
 }
 
@@ -63,6 +71,7 @@ export function CardFace({
   held = false,
   reached = false,
   lamp,
+  ground,
   onRemove,
 }: CardFaceProps): ReactElement {
   const first = card.faces[0];
@@ -74,9 +83,11 @@ export function CardFace({
       {...(held ? { "data-held": "" } : {})}
       {...(card.waiting === true ? { "data-waiting": "" } : {})}
     >
-      <i className="vf-card-stock" aria-hidden="true" />
+      <i className="vf-card-stock" aria-hidden="true">
+        {ground !== undefined && <i ref={ground} className="vf-card-ground" />}
+      </i>
       <div className="vf-card-face">
-        {first.type === "session" ? <AgentFace face={first} /> : <PrintedFace card={card} />}
+        {first.type === "session" ? <SessionPreview face={first} /> : <PrintedFace card={card} />}
       </div>
       <i className="vf-card-gloss" aria-hidden="true" />
       {lamp !== undefined && <i ref={lamp} className="vf-card-lamp" aria-hidden="true" />}
@@ -350,37 +361,14 @@ function CardMark({ agent }: { readonly agent: string | undefined }): ReactEleme
   return <FieldGlyph name="agents" size={38} />;
 }
 
-/** AGENT — the one dark card, until its window (FACE-b): its handle, its project behind the project's dot (high on
- * the card, so it shows at rest), its mark, and its state at its foot. */
-function AgentFace({ face }: { readonly face: SessionFace }): ReactElement {
+/** A live session: its mark where its maker's stands, and its name. */
+function SessionPreview({ face }: { readonly face: SessionFace }): ReactElement {
   return (
-    <>
-      <div className="vf-card-body">
-        <div className="vf-card-handle">{face.handle}</div>
-        {face.project !== undefined && (
-          <div className="vf-card-project">
-            {face.projectInk !== undefined && (
-              <i
-                aria-hidden="true"
-                style={{ "--card-project": projectInk(face.projectInk) } as CSSProperties}
-              />
-            )}
-            {face.project}
-          </div>
-        )}
-        <div className="vf-card-mark">
-          <CardMark agent={face.agent} />
-        </div>
+    <div className="vf-card-body">
+      <div className="vf-card-mark">
+        <CardMark agent={face.who === "agent" ? face.agent : undefined} />
       </div>
-      {face.state !== undefined && (
-        <div
-          className="vf-card-state"
-          data-tone={face.state === "waiting" ? "attention" : face.state}
-        >
-          <i aria-hidden="true" />
-          {AGENT_STATE_WORDS[face.state]}
-        </div>
-      )}
-    </>
+      <div className="vf-card-handle">{sessionName(face)}</div>
+    </div>
   );
 }

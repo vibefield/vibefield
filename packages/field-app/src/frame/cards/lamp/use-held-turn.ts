@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { CardStock } from "../card-maker";
 import { usePrintLight } from "../press/print-light";
 import { type Lamp, type LampSpec, lightLamp } from "./lamp";
 import {
@@ -57,6 +58,8 @@ export interface HeldTurnProps {
   readonly printed: boolean;
   /** the front's window holds a picture */
   readonly photo: boolean;
+  /** what its front is printed on */
+  readonly stock: CardStock;
   /** device px a design unit, for the lamps' surfaces: the held print's own */
   readonly density: number;
   /** a still's pose: the catalog stands a card at a turn; the product never sets it */
@@ -115,7 +118,7 @@ function lampIn(host: HTMLElement, spec: LampSpec): { lamp: Lamp | null; away: (
 }
 
 export function useHeldTurn(props: HeldTurnProps): HeldTurn {
-  const { up, back, reducedMotion, layer, middle, printed, photo, density, pose } = props;
+  const { up, back, reducedMotion, layer, middle, printed, photo, stock, density, pose } = props;
   const light = usePrintLight();
   const turnRef = useRef<HTMLDivElement | null>(null);
   const flipRef = useRef<HTMLDivElement | null>(null);
@@ -223,7 +226,13 @@ export function useHeldTurn(props: HeldTurnProps): HeldTurn {
     if (!wanted) return;
     const host = frontLampRef.current;
     if (host === null) return;
-    const { lamp, away } = lampIn(host, { side: "front", density, night: light.night, photo });
+    const { lamp, away } = lampIn(host, {
+      side: "front",
+      density,
+      night: light.night,
+      photo,
+      stock,
+    });
     lamps.current.front = lamp;
     setLit(lamp !== null);
     paint(spring.current.at, now.current.back ? Math.PI : 0);
@@ -232,7 +241,8 @@ export function useHeldTurn(props: HeldTurnProps): HeldTurn {
       lamps.current.front = null;
       setLit(false);
     };
-  }, [wanted, density, light.night, photo, paint]);
+    // a stock is one object a card, made once by the layer that holds it
+  }, [wanted, density, light.night, photo, stock, paint]);
 
   useEffect(() => {
     if (!wanted || !turned) return;
@@ -243,6 +253,7 @@ export function useHeldTurn(props: HeldTurnProps): HeldTurn {
       density,
       night: light.night,
       photo: false,
+      stock,
     });
     lamps.current.back = lamp;
     paint(spring.current.at, now.current.back ? Math.PI : 0);
@@ -251,7 +262,7 @@ export function useHeldTurn(props: HeldTurnProps): HeldTurn {
       away();
       lamps.current.back = null;
     };
-  }, [wanted, turned, density, light.night, paint, wake]);
+  }, [wanted, turned, density, light.night, stock, paint, wake]);
 
   const onPointerMove = useCallback(
     (event: ReactPointerEvent<HTMLElement>): void => {

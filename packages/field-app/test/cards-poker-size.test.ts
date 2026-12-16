@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { HELD_SCALE } from "../src/frame/cards/CardsView";
 import {
   CARD_H,
   CARD_LIFT,
@@ -14,6 +13,7 @@ import {
   layoutCards,
   reachLift,
 } from "../src/frame/cards/cards-model";
+import { HELD_SCALE } from "../src/frame/cards/inspect/held-fit";
 
 // CS-D8 A, ruled by James 2026-11-09 (DESIGN.md §8 "The hand"): the card is poker's 120 × 168, a fifth wider than HN's,
 // and the fan's numbers are the same law read at that size — the pitch 0.635 of the width, the lift the height less the

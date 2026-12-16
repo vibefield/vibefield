@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CardsView, type CardsViewProps, heldCentre } from "../src/frame/cards/CardsView";
+import { CardsView, type CardsViewProps } from "../src/frame/cards/CardsView";
 import {
   CARD_H,
   CARD_W,
@@ -20,6 +20,7 @@ import {
   layoutCards,
   textCardOf,
 } from "../src/frame/cards/cards-model";
+import { heldCentre } from "../src/frame/cards/inspect/held-fit";
 import { lampOn, normalOf } from "../src/frame/cards/lamp/turn";
 import { TURN_PROPS } from "../src/frame/cards/lamp/use-held-turn";
 

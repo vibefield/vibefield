@@ -62,7 +62,14 @@ export const LANDING_WORDS = {
   noAgent: "Nothing in this pane can work on it",
   noDeskObjects: (agent: string) => `${agent} can't work on desk objects yet`,
   deskNoFile: "The desk can't hold a file yet",
-  deskNoSession: "The desk can't hold an agent yet",
+  /** a live session on the desk, by what it is */
+  deskNoSession: {
+    agent: "The desk can't hold an agent yet",
+    terminal: "The desk can't hold a terminal yet",
+    spark: "The desk can't hold a spark yet",
+  },
+  /** a terminal's card on an agent or a spark, until an agent has tools for a terminal */
+  noTerminalTools: "An agent can't work in a terminal yet",
   /** a link on a desk that holds no browser pane */
   deskNoPage: "The desk can't open a page yet",
   open: "Open",
@@ -108,7 +115,7 @@ function asWords(face: Face): string | null {
     case "link":
       return "the address";
     case "session":
-      return "the session";
+      return `the live ${face.who === "agent" ? "session" : face.who}`;
     case "ref":
       return `the ${liveNoun(face)}`;
   }
@@ -132,6 +139,16 @@ export function landing(face: Face, to: Destination): Landing {
       noun: `the ${liveNoun(face)}`,
     };
   }
+  if (face.type === "session") {
+    // handed over by its name, which an agent's own History tools read; a shell has nobody to hand it to
+    if (to.at === "shell-pane") return { lands: false, reason: LANDING_WORDS.noAgent };
+    if (face.who === "terminal") return { lands: false, reason: LANDING_WORDS.noTerminalTools };
+    return {
+      lands: true,
+      verb: to.at === "chat" ? LANDING_WORDS.add : LANDING_WORDS.hand,
+      noun: `the live ${face.who === "agent" ? "session" : face.who}`,
+    };
+  }
   const noun = asWords(face);
   if (noun === null) return { lands: false, reason: missingReason(face) };
   return { lands: true, verb: to.at === "chat" ? LANDING_WORDS.add : LANDING_WORDS.paste, noun };
@@ -153,7 +170,7 @@ function ontoDesk(face: Face, to: Extract<Destination, { at: "desk" }>): Landing
         ? { lands: true, verb: LANDING_WORDS.open, noun: LANDING_WORDS.aPane }
         : { lands: false, reason: LANDING_WORDS.deskNoPage };
     case "session":
-      return { lands: false, reason: LANDING_WORDS.deskNoSession };
+      return { lands: false, reason: LANDING_WORDS.deskNoSession[face.who] };
     case "ref":
       return { lands: true, verb: LANDING_WORDS.goTo, noun: LANDING_WORDS.it };
   }

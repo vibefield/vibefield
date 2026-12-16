@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { CardStockName } from "./card-stocks";
 import { INK_TOOLS } from "./ink-tools";
 import { type ObjectConcurrency, ObjectHome } from "./objects";
 import type { ObjectAgentFace, ObjectAgentTool } from "./plugins";
@@ -29,6 +30,8 @@ export interface DeskKind {
   readonly placeable: boolean;
   /** the prop `canvas_place`'s `title` is kept in; absent: the kind has nowhere to keep one, and a title is refused */
   readonly titleProp?: string;
+  /** CF, 2026-12-16 — the stock its card is printed on (DESIGN.md §5 "The stock book") */
+  readonly card: { readonly stock: CardStockName };
   readonly agent: DeskKindAgent;
 }
 
@@ -102,10 +105,11 @@ export const DESK_KINDS: readonly DeskKind[] = [
     title: "Note",
     version: 2,
     placeable: true,
+    card: { stock: "note" },
     agent: {
       summary: "A paper note: a few lines written by hand.",
       concurrency: "many",
-      faces: [LIVE, { type: "text", id: "words", label: "Its words", format: "plain" }, PICTURE],
+      faces: [LIVE, { type: "text", id: "words", label: "Its words", format: "plain" }],
       guide:
         "A note holds a few lines written by hand, and its words can be marked: written in another pen, highlighted, struck through or underlined. `object_open` shows what it says now; `read_text` gives you all of it as plain text, and `read_writing` gives it with its marks. To change some words, `edit_text` them by quoting them exactly; to mark words, `mark_text` them the same way. `write_text` replaces the whole note and its marks, so read it first and write back everything you want to keep. Keep it short: a note is a small square of paper.",
       tools: [...NOTE_TOOLS],
@@ -116,6 +120,7 @@ export const DESK_KINDS: readonly DeskKind[] = [
     title: "Print",
     version: 1,
     placeable: false,
+    card: { stock: "photo" },
     agent: {
       summary: "A printed picture lying on the desk.",
       concurrency: "many",
@@ -130,6 +135,7 @@ export const DESK_KINDS: readonly DeskKind[] = [
     title: "Whiteboard",
     version: 1,
     placeable: true,
+    card: { stock: "photo" },
     agent: {
       summary: "A whiteboard the user draws on.",
       concurrency: "many",
@@ -145,6 +151,7 @@ export const DESK_KINDS: readonly DeskKind[] = [
     version: 1,
     placeable: true,
     titleProp: "name",
+    card: { stock: "mat" },
     agent: {
       summary: "A small mat with a desk of its own inside, for keeping objects together.",
       concurrency: "many",

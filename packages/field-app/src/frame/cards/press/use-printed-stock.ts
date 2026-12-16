@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTheme } from "../../../theme";
-import { HELD_SCALE } from "../CardsView";
+import { HELD_SCALE } from "../inspect/held-fit";
 import { type PrintSpec, printStock } from "./press";
 import { CARD_DESIGN } from "./press-numbers";
 import { markCardLight, markCardPrint } from "./print-light";

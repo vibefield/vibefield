@@ -16,7 +16,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CardsView,
   type CardsViewProps,
-  heldCentre,
   LEAVE_PAST,
   NUDGE_RISE,
 } from "../src/frame/cards/CardsView";
@@ -38,6 +37,7 @@ import {
   textCardOf,
 } from "../src/frame/cards/cards-model";
 import { HAND_WORDS, OUTCOME_WORDS, provenance } from "../src/frame/cards/cards-words";
+import { heldCentre } from "../src/frame/cards/inspect/held-fit";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

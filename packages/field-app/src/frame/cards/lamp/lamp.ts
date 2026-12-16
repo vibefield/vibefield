@@ -1,4 +1,5 @@
 import { WINDOW } from "../card-fit";
+import type { CardStock } from "../card-maker";
 import { type BackPrints, paintBack } from "../press/back-print";
 import { bindQuad, bindTexture, deskPaper, linkProgram, setLight } from "../press/gl-kit";
 import { type PressColours, pressColours, rootToken } from "../press/press-colours";
@@ -22,6 +23,8 @@ export interface LampSpec {
   readonly night: boolean;
   /** the front's window holds a picture: smooth and glossy, with none of the stock under it */
   readonly photo: boolean;
+  /** what the front is printed on; a lit ground (`isLitGround`) is drawn whole, under the face, on the same calls */
+  readonly stock: CardStock;
 }
 
 export interface Lamp {

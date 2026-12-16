@@ -1,4 +1,5 @@
 import {
+  type CardStockName,
   type ChipType,
   type FrameView,
   type ObjectRef,
@@ -114,20 +115,54 @@ export interface LinkFace extends FaceBase {
   readonly title: string;
 }
 
-export interface SessionFace extends FaceBase {
-  readonly type: "session";
+/** An agent's session, as its pane in Godview names it when the card is made. What it IS, never what it is doing: a card
+ * is stateless (CF, 2026-12-16; DESIGN.md §8 "A card"), so its state, its context and its clock have no place here. */
+export interface AgentSession {
+  readonly who: "agent";
   /** the handle the swarm and History name it by ("claude·2") */
   readonly handle: string;
   readonly run?: string;
+  /** the floor session its pane shows: what a live picture of it watches */
+  readonly terminal?: string;
   /** the catalog's agent id — presentation only (its mark) */
   readonly agent?: string;
+  /** the session's own title; absent, its card is called by its handle */
+  readonly title?: string;
   readonly project?: string;
-  /** the project's dealt ink (DESIGN.md §2.9): its dot, printed before the project's name */
-  readonly projectInk?: number;
-  readonly state?: "working" | "waiting" | "idle" | "ended";
-  /** about four lines of its last reply; absent, the window is an empty pane with the live dot */
-  readonly lastWords?: string;
+  readonly model?: string;
+  readonly effort?: string;
 }
+
+/** A plain terminal: a pane whose session runs no agent. */
+export interface TerminalSession {
+  readonly who: "terminal";
+  /** the floor session its pane shows */
+  readonly terminal: string;
+  /** its folder's name, what its pane's badge calls it */
+  readonly folder: string;
+  /** the desktop it runs on ("MacBook Pro") */
+  readonly desktop?: string;
+  /** the program it runs ("zsh") */
+  readonly shell?: string;
+}
+
+/** A spark, from its chat. */
+export interface SparkSession {
+  readonly who: "spark";
+  readonly spark: string;
+  readonly name: string;
+  /** what its face and its card are dealt from (DESIGN.md §2.10 S-1) */
+  readonly seed: number;
+  /** its own session's run; absent before it has started */
+  readonly run?: string;
+}
+
+/** A card of a live session: an agent's, a plain terminal's or a spark's, each dealt one way, Live. */
+export type SessionFace = FaceBase & { readonly type: "session" } & (
+    | AgentSession
+    | TerminalSession
+    | SparkSession
+  );
 
 export interface RefFace extends FaceBase {
   readonly type: "ref";
@@ -143,6 +178,26 @@ export interface RefFace extends FaceBase {
 
 export type Face = TextFace | ImageFace | FileFace | LinkFace | SessionFace | RefFace;
 
+/** What a card of something on the desk is made of (CF, 2026-12-16; DESIGN.md §8 "A card"): the kind that made it, the
+ * stock its kind names, and how its preview is drawn. */
+export interface CardObject {
+  /** ICE's type string, or "desk" for several objects at once */
+  readonly kind: string;
+  /** what it is called on the inspect's right: "Note", "Browser", "Objects" */
+  readonly title: string;
+  readonly stock: CardStockName;
+  readonly preview: CardPreview;
+  /** how many tools its kind gives an agent, for the inspect's line */
+  readonly tools?: number;
+}
+
+/** How a desk object's preview is drawn on its stock. */
+export type CardPreview =
+  /** its words, in the desk's hand and the stock's ink (the note) */
+  | { readonly as: "hand"; readonly words: string }
+  /** its still, cut to its shape and lying on the stock; `corner`, its corner over its long side */
+  | { readonly as: "still"; readonly corner: number };
+
 export interface Card {
   readonly id: string;
   /** epoch ms, when the card was dealt */
@@ -154,6 +209,8 @@ export interface Card {
   readonly title: string;
   /** the held bar's bold half: "Mind map" · "TypeScript · 343 lines · 13 KB" · "PNG · 1440 × 900 · 412 KB" */
   readonly about: string;
+  /** the desk object it was made from; absent: a card of words, a file, a picture or a session */
+  readonly object?: CardObject;
   /** every face, in the kind's order, never empty (OB-D2). A card's type is the first's. */
   readonly faces: readonly [Face, ...Face[]];
 }
@@ -313,17 +370,41 @@ export function fileCardOf(file: Omit<FileFace, "id" | "type" | "label">, base: 
   };
 }
 
-/** An agent's card: its session. PURE. */
+/** A live session's card, an agent's, a plain terminal's or a spark's: one face, Live (CF, 2026-12-16). PURE. */
 export function sessionCardOf(
-  session: Omit<SessionFace, "id" | "type" | "label">,
+  session: AgentSession | TerminalSession | SparkSession,
   base: CardStub,
 ): Card {
   return {
     ...base,
-    title: session.handle,
-    about: ABOUT_WORDS.session,
-    faces: [{ id: "session", type: "session", label: "Session", ...session }],
+    title: sessionName(session),
+    about: ABOUT_WORDS.session[session.who],
+    faces: [{ id: "live", type: "session", label: "Live", ...session }],
   };
+}
+
+/** What a session is called: an agent's title, else its handle; a terminal's folder; a spark's name. PURE. */
+export function sessionName(session: AgentSession | TerminalSession | SparkSession): string {
+  switch (session.who) {
+    case "agent":
+      return session.title ?? session.handle;
+    case "terminal":
+      return session.folder;
+    case "spark":
+      return session.name;
+  }
+}
+
+/** Two cards of one live session: the same run or the same floor session, whatever either was called when its card was
+ * made. An agent known by its handle alone is the same handle's. PURE. */
+function sameSession(a: SessionFace, b: SessionFace): boolean {
+  if (a.who === "spark" || b.who === "spark")
+    return a.who === "spark" && b.who === "spark" && a.spark === b.spark;
+  if (a.who !== b.who) return false;
+  if (a.who === "agent" && b.who === "agent" && a.run !== undefined && b.run !== undefined)
+    return a.run === b.run;
+  if (a.terminal !== undefined && b.terminal !== undefined) return a.terminal === b.terminal;
+  return a.who === "agent" && b.who === "agent" && a.handle === b.handle;
 }
 
 /** HN-D10: is what is being brought in already the newest card? It is asked of the newest card's
@@ -350,7 +431,7 @@ export function sameAs(card: Card | undefined, incoming: Card): boolean {
     const words = held.text.trim();
     return held.show.as === brought.show.as && words !== "" && words === brought.text.trim();
   }
-  if (held.type === "session" && brought.type === "session") return held.handle === brought.handle;
+  if (held.type === "session" && brought.type === "session") return sameSession(held, brought);
   if (held.type === "link" && brought.type === "link") return held.url === brought.url;
   return held.type === "ref" && brought.type === "ref" && held.ref === brought.ref;
 }

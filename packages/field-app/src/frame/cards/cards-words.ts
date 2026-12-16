@@ -7,7 +7,7 @@ import {
 import { sizeWords } from "../../format/bytes";
 import { relativeTime } from "../../format/relative-time";
 import type { ViewKeys } from "../views";
-import type { Card, CardOrigin, FileFace, ImageFace, SessionFace } from "./cards-model";
+import type { Card, CardOrigin, FileFace, ImageFace } from "./cards-model";
 
 /**
  * Every word the hand says (DESIGN.md §8 "The hand", §9's voice): the line of
@@ -96,7 +96,7 @@ export const ABOUT_WORDS = {
     return [kind || "Picture", size, weight].filter((part) => part !== null).join(" · ");
   },
   file: (face: Pick<FileFace, "name" | "facts">) => face.facts ?? extension(face.name) ?? "File",
-  session: "Agent session",
+  session: { agent: "Agent session", terminal: "Terminal", spark: "Spark" },
 } as const;
 
 /** A place's own sentence in its halves, verb and noun (§8 sets them apart on a bud): the carried card's label joins them. */
@@ -227,14 +227,6 @@ export const HAND_WORDS = {
   /** the product chord's row (Settings → Terminal → Keyboard says it) */
   chord: "Your hand",
 } as const;
-
-/** An agent's card says its state at its foot (the swarm's states, in the card's words). */
-export const AGENT_STATE_WORDS: Readonly<Record<NonNullable<SessionFace["state"]>, string>> = {
-  working: "Working",
-  waiting: "Waiting for you",
-  idle: "Idle",
-  ended: "Ended",
-};
 
 /** A snapshot that did not come back, said on the line's note: the line's own words for it. */
 export const CAPTURE_WORDS = {

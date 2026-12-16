@@ -142,7 +142,10 @@ const FILE = fileCardOf(
   { name: "routes.ts", folder: "src/files", path: "/Users/me/vibe-field/src/files/routes.ts" },
   { id: "card-file-1", origin: ORIGIN, at: 0 },
 );
-const AGENT = sessionCardOf({ handle: "claude·2" }, { id: "card-agent-1", origin: ORIGIN, at: 0 });
+const AGENT = sessionCardOf(
+  { who: "agent", handle: "claude·2" },
+  { id: "card-agent-1", origin: ORIGIN, at: 0 },
+);
 const MESSAGE = messageCardOf(
   { speaker: "claude", time: "13:58", words: "The routes moved into the files worker." },
   { id: "card-msg-1", origin: ORIGIN, at: 0 },
@@ -865,7 +868,7 @@ describe("Godview's panes take a card (HN-4, HN-L5)", () => {
     expect(paneTextOf(ran)).toBe("pnpm test\n✓ 12 passed");
     // …for every kind, in the one place: whatever a card gives, it gives without a final break
     const hung = sessionCardOf(
-      { handle: "claude·2\r\n" },
+      { who: "agent", handle: "claude·2\r\n" },
       { id: "card-agent-2", origin: ORIGIN, at: 0 },
     );
     expect(paneTextOf(hung)).toBe("claude·2");
