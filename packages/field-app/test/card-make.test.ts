@@ -1,9 +1,11 @@
 /**
  * CF-6 — MAKE A CARD OF A LIVE SESSION (DESIGN.md §8 "Make a card, in Godview and in Chat"; `cards-sources.ts`
  * `dealSession`): the one deal a Godview pane and Chat's head share. A session's card is dealt from the thing's own box;
- * a second press, wherever that session's card stands in the hand, lifts it and deals nothing.
+ * a second press, wherever that session's card stands in the hand, lifts it and deals nothing, and the card lifted learns
+ * what is known of the session now (a spark's run once it has started, an agent's new title) and forgets nothing.
  */
 import { describe, expect, it } from "vitest";
+import { paneTextOf } from "../src/frame/cards/card-text";
 import type { AgentSession, SparkSession, TerminalSession } from "../src/frame/cards/cards-model";
 import { textCardOf } from "../src/frame/cards/cards-model";
 import { dealCard, dealSession } from "../src/frame/cards/cards-sources";
@@ -81,6 +83,39 @@ describe("dealSession — Make a card of a live session (CF, 2026-12-16)", () =>
     ]);
     expect(store.snapshot().nudged?.id).toBe(first);
     expect(store.snapshot().arriving.size).toBe(3);
+    // …and it learned its new name, in its own place, everything else it knew kept
+    const [renamed] = store.snapshot().cards;
+    expect(renamed).toMatchObject({ id: first, at: 1_000, origin: GODVIEW, title: "Renamed" });
+    expect(renamed?.faces[0]).toEqual({
+      id: "live",
+      type: "session",
+      label: "Live",
+      ...AGENT,
+      title: "Renamed",
+    });
+  });
+
+  it("a spark's card made before it started learns its run at the next press, and hands that session over by name", () => {
+    const store = new CardStore(() => 1_000);
+    const { run: _started, ...unstarted } = VELA;
+    expect(dealSession(unstarted, CHAT, null, store)).toBe("dealt");
+    const [before] = store.snapshot().cards;
+    expect(paneTextOf(before as NonNullable<typeof before>)).toBe("the spark Vela");
+    dealCard(textCardOf("Ship it.", { id: "t1", origin: CHAT, at: 0 }), null, store);
+    // started since: the same spark, held, and now it names its session
+    expect(dealSession(VELA, CHAT, null, store)).toBe("held");
+    const [after, words] = store.snapshot().cards;
+    expect(after?.id).toBe(before?.id);
+    expect(words?.id).toBe("t1");
+    expect(after?.faces[0]).toMatchObject({ who: "spark", spark: "sp-vela", run: "run-v" });
+    expect(paneTextOf(after as NonNullable<typeof after>)).toBe("the spark Vela (session run-v)");
+    // a press that knows less forgets nothing: the run stays
+    expect(dealSession(unstarted, CHAT, null, store)).toBe("held");
+    expect(store.snapshot().cards[0]?.faces[0]).toMatchObject({ run: "run-v" });
+    // and a press that knows nothing new changes nothing: the same card, the same object
+    const still = store.snapshot().cards[0];
+    dealSession(VELA, CHAT, null, store);
+    expect(store.snapshot().cards[0]).toBe(still);
   });
 
   it("knows each of the three by what it is: an agent by its run, a terminal by its floor session, a spark by itself", () => {

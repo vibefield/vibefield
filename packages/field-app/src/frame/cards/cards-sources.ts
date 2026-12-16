@@ -4,9 +4,11 @@ import {
   type Card,
   type CardOrigin,
   pictureCardOf,
+  type SessionFace,
   type SparkSession,
   sameAs,
   sessionCardOf,
+  sessionName,
   type TerminalSession,
 } from "./cards-model";
 import { type CardStore, cardsStore, type DealFrom } from "./cards-store";
@@ -99,8 +101,9 @@ export type SessionDeal = "dealt" | "held";
  * the session's card, dealt from the thing's own box — the pane's, the head's star — or, when the hand already holds a
  * card of that session wherever it stands in the fan, that card lifted with "Already in your hand" and nothing dealt
  * (HN-D10's twin, asked of every card: a session's card is the same session's whatever it was called when it was made).
- * Nothing goes on the system clipboard: a session is not a copy. The hand is the frame's, so this deals under a cover
- * too.
+ * The card lifted learns what is known now first (`knownNow`): a spark's run once it has started, an agent's new
+ * title. Nothing goes on the system clipboard: a session is not a copy. The hand is the frame's, so this deals under a
+ * cover too.
  */
 export function dealSession(
   session: AgentSession | TerminalSession | SparkSession,
@@ -111,9 +114,37 @@ export function dealSession(
   const card = sessionCardOf(session, { id: store.nextId("session"), origin, at: store.now() });
   const held = store.snapshot().cards.find((each) => sameAs(each, card));
   if (held !== undefined) {
+    const known = knownNow(held, card.faces[0]);
+    if (known !== held) store.replace(held.id, known);
     store.nudge(held.id);
     return "held";
   }
   store.deal(card, from);
   return "dealt";
+}
+
+/** A session's card held in the hand, brought up to a face made of it now: the held face with the new one's facts over
+ * it, never losing a fact the new one lacks, and the card called by them. The same card — its id, when and where it was
+ * made, its place in the fan; itself when nothing moved. PURE. */
+export function knownNow(held: Card, now: Card["faces"][number]): Card {
+  const at = held.faces.findIndex((face) => face.type === "session");
+  const was = held.faces[at];
+  if (was?.type !== "session" || now.type !== "session") return held;
+  const face = { ...was, ...now } as SessionFace;
+  if (sameFacts(face, was)) return held;
+  const [first, ...rest] = held.faces;
+  const faces: Card["faces"] = [
+    at === 0 ? face : first,
+    ...rest.map((each, index) => (index + 1 === at ? face : each)),
+  ];
+  return { ...held, title: sessionName(face), faces };
+}
+
+/** The same facts, field for field (a face's fields are words and numbers). PURE. */
+function sameFacts(a: object, b: object): boolean {
+  const facts = Object.entries(a);
+  const other = b as Readonly<Record<string, unknown>>;
+  return (
+    facts.length === Object.keys(b).length && facts.every(([key, value]) => other[key] === value)
+  );
 }
