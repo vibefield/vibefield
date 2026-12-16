@@ -473,7 +473,7 @@ describe("createBootstrapHandler (once per generation)", () => {
   it("opens the window again though the fieldd its board was saved to is gone too", async () => {
     const daemon = fakeDaemon({ failFirstRevoke: true });
     const onRevokeError = vi.fn();
-    let saved = () => undefined as void;
+    let saved: () => void = () => {};
     const handler = createBootstrapHandler({
       owns: () => true,
       ensure: daemon.ensure,
