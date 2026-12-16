@@ -10,7 +10,7 @@ import {
 } from "@vibefield/contracts";
 import { JOURNAL_SUFFIX, journalMacInput, RUNS_DIR, readJournal } from "../flows/journal";
 import { RUN_RECORDS_DIR } from "../flows/records";
-import { type RecordSigner, recordExposed } from "../signed-record";
+import type { RecordSigner } from "../signed-record";
 import { type Damage, type Holdings, holdings } from "./holdings";
 import { sha256 } from "./migration-io";
 import { newProfileSigner, profileSigner, rewrite } from "./profile-key";
@@ -124,7 +124,8 @@ export async function verifyFlows(profile: string, data: string) {
     } catch {
       // damaged
     }
-    if (said && !there.some(({ path }) => recordExposed(path))) {
+    // its signatures decide, and not who else may read a file: a copy of it is private again, and would be another thing
+    if (said) {
       for (const row of said) hash.update(row).update("\n");
       continue;
     }

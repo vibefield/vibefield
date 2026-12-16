@@ -297,6 +297,7 @@ it("accepts what a killed process leaves, and none of it is content", async () =
   const left = [
     `${boards.catalog}.tmp-0123456789ab`,
     `${boards.catalog}.corrupt-17`,
+    `${boards.catalog}.corrupt-18.tmp-0123456789ab`,
     join(dir, "current.json.tmp-0123456789ab"),
     join(dir, "revisions", revision),
     join(dir, "revisions", `${revision}.tmp-0123456789ab`),
@@ -305,6 +306,7 @@ it("accepts what a killed process leaves, and none of it is content", async () =
   ];
   for (const path of left) writeFileSync(path, "x");
   expect(await said(verifyBoards(data))).toEqual(before);
+  expect((await verifyBoards(data)).held.left).toEqual([]); // and none of it is called somebody else's
   // between a library write's two renames the newest copy is the last good one
   renameSync(
     join(boards.library, `${LIBRARY}.loro`),

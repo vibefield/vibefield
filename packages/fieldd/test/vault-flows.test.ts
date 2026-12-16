@@ -133,6 +133,9 @@ it("runs and plugin data survive a move and a backup with a private restore, and
     ["kept", 3],
     ["unbegun", 0],
   ]);
+  // a person's other programs may read it now; its copy is private again, and is still the same run
+  exposeFile(join(first.storage.flows.records, `${DONE}.json`));
+  expect(await first.digest()).toBe(before);
 
   await moveVerified(first.vault, profile, join(home, "larger-drive"), {});
   const moved = attach(profile);
@@ -206,7 +209,6 @@ it("carries a run it can't check as it is, never signs it, and stops for none", 
       writeFileSync(record, readFileSync(record, "utf8").slice(0, 40)),
     "a record anchored to another journal": () => signedRecord({ head: "0".repeat(64) }),
     "a newer version's record": () => signedRecord({ format: FLOW_RECORD_FORMAT + 1 }),
-    "a journal open to others": () => exposeFile(journal),
     "a record of another run": () => {
       cpSync(record, join(storage.flows.records, "fr-copied0001.json"));
     },

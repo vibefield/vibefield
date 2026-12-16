@@ -78,7 +78,7 @@ const PICTURES: Shape = {
  * archive holds no other, so a name taken off this list stops every earlier backup that holds it from being restored. */
 const STORES: Record<Owner, Shape> = {
   boards: {
-    file: (name) => meant(name) === BOARD_CATALOG || isDamagedCopy(name, BOARD_CATALOG),
+    file: (name) => meant(name) === BOARD_CATALOG || isDamagedCopy(meant(name), BOARD_CATALOG),
     folder: only({
       docs: {
         folder: each((name) => DocRegistryEntry.shape.docId.safeParse(name).success, {
