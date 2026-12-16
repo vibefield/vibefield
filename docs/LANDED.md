@@ -73847,7 +73847,7 @@ and opus agents to work in parallel to get it done solid", on the page *The Card
 
 ## MK-S — plugins come in packs: Plugins is a mat for each pack, and the code a folder for each (M640)
 
-**62 commits and this entry's, PK-0…PK-10, 2026-12-16 (UTC).** James, 2026-12-15: "image, note, commant pad, whiteboard,
+**63 commits and this entry's, PK-0…PK-10, 2026-12-16 (UTC).** James, 2026-12-15: "image, note, commant pad, whiteboard,
 mini mat should be in a group called essential pack. and mind map is its own pack, browser is its own pack, simulator is
 its own pack, a pack is a unit of install in the market"; 2026-12-16, after his picks MK-S5, MK-S6 and MK-S7, every one A,
 on the page *Plugin packs*: "good, now implement it, fan out agents to work in parallel, the packs are not just design wise,

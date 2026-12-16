@@ -498,10 +498,18 @@ describe("PluginRegistryService — real repo canary", () => {
   it("CF: each shipped kind's card rides its row as its manifest names it, and a stock the book does not offer is refused", async () => {
     const svc = newService({ bundled: [REPO_PLUGINS], devLinked: [] });
     await svc.refresh();
-    const stockOf = (id: string) => svc.get(id)?.contributions.objects[0]?.card?.stock;
-    expect(stockOf("vibefield.browser-pane")).toBe("low-iron");
-    expect(stockOf("vibefield.simulator")).toBe("cosmic");
-    expect(stockOf("vibefield.comment-pad")).toBe("ivory");
+    const stocksOf = (id: string) =>
+      svc.get(id)?.contributions.objects.map((object) => [object.type, object.card?.stock]);
+    expect(stocksOf("vibefield.browser-pane")).toEqual([["vibefield.browser-pane", "low-iron"]]);
+    expect(stocksOf("vibefield.simulator")).toEqual([["vibefield.simulator", "cosmic"]]);
+    // MK-S1: the Essential pack's five, the engine's own on VibeField's own makers' stocks
+    expect(stocksOf(ESSENTIAL_PACK)).toEqual([
+      ["desk.photo", "photo"],
+      ["desk.note", "note"],
+      ["vibefield.comment-pad", "ivory"],
+      ["desk.board", "photo"],
+      ["desk.minimat", "mat"],
+    ]);
     expect(PluginRegistrySnapshot.safeParse(svc.snapshot()).success).toBe(true);
     // fieldd's parse is the contract's: a kind on a stock the book does not offer is an invalid row that names the ones it does
     const root = mkdtempSync(join(tmpdir(), "plugreg-card-"));
