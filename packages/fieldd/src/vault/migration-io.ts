@@ -20,12 +20,29 @@ export async function directory(path: string) {
   return stat;
 }
 
-/** A missing subtree is empty. A broken symlink, unreadable tree or a redirected
+/** What a file browser leaves in a folder it shows (2026-12-16). In a folder that holds an owner's own files it is
+ * nothing: never listed, carried or named. */
+const LITTER = new Set([".DS_Store", "Thumbs.db", "desktop.ini"]);
+
+/** An owner's own files in a folder. A missing subtree is empty. A broken symlink, unreadable tree or a redirected
  * parent is never silently classified as missing. */
 export async function entries(path: string) {
+  return (await listing(path))
+    .filter((entry) => !(entry.isFile() && LITTER.has(entry.name)))
+    .map((entry) => entry.name)
+    .sort();
+}
+
+/** Every name, for a folder whose content is the person's: an app they published can hold a `Thumbs.db` as a file of
+ * its own, and a copy that left it out would not be that app. */
+export async function names(path: string) {
+  return (await listing(path)).map((entry) => entry.name).sort();
+}
+
+async function listing(path: string) {
   if (!(await exists(path))) return [];
   await directory(path);
-  return (await readdir(path)).sort();
+  return readdir(path, { withFileTypes: true });
 }
 
 export function fingerprint(stat: BigIntStats) {

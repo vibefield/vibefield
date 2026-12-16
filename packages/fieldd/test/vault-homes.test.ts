@@ -249,6 +249,22 @@ it("asks every owner before a vault is moved or backed up", async () => {
   const catalog = vault.catalog();
   const before = await verifyOwners(profile, root, catalog, {});
   expect((await verifyOwners(profile, root, catalog, {})).digest).toBe(before.digest);
+  // what a file browser leaves behind is nothing of anybody's
+  for (const folder of [
+    join(storage.boards.docs, ".."),
+    storage.boards.docs,
+    storage.boards.library,
+    storage.boards.pictures,
+    storage.sparks.records,
+    storage.sparks.files,
+    storage.sparks.cleared,
+    storage.flows.runs,
+    storage.flows.records,
+    join(storage.plugins.of("example.clock"), ".."),
+  ])
+    for (const name of [".DS_Store", "Thumbs.db", "desktop.ini"])
+      writeFileSync(join(folder, name), "litter");
+  expect((await verifyOwners(profile, root, catalog, {})).digest).toBe(before.digest);
   for (const path of [
     join(storage.boards.docs, "unknown"),
     join(storage.boards.pictures, "unknown"),

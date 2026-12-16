@@ -11,7 +11,7 @@ import {
   readPublishManifest,
   VIBEFIELD_APP_MANIFEST_FILE,
 } from "@vibefield/contracts";
-import { entries, readSafe } from "./migration-io";
+import { names as everyName, readSafe } from "./migration-io";
 
 const damaged = () => new Error("Unverified retained publication");
 // Independently reproduce the v1 digest over the bytes that callers will serve.
@@ -27,7 +27,7 @@ export async function verifyLegacyRelease(
   let manifest: unknown;
   async function walk(dir: string, prefix: string, depth: number) {
     if (depth > APP_PUBLISH.DEPTH) throw damaged();
-    const names = await entries(dir);
+    const names = await everyName(dir);
     const portable = new Set<string>();
     for (const name of names) {
       const relative = prefix + name;

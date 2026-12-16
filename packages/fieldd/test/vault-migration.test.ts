@@ -137,6 +137,8 @@ async function seedApp({ profile, root }: ReturnType<typeof fixture>) {
     );
     const { id } = await publish.publish({ folder, caller });
     writeFileSync(join(folder, "index.html"), "<main>two</main>");
+    // a file of the published app like any other, though elsewhere it is a file browser's litter
+    writeFileSync(join(folder, "Thumbs.db"), "two's");
     await publish.publish({ id, folder, caller });
     return { id, versions: publish.versions(id).versions, folder: publish.served(id)!.folder };
   } finally {

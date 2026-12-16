@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, mkdir, open } from "node:fs/promises";
 import { join } from "node:path";
-import { directory, entries, fingerprint } from "./migration-io";
+import { directory, fingerprint, names } from "./migration-io";
 
 export interface MigrationSource {
   source: string;
@@ -107,7 +107,7 @@ export async function scanMigration(
         await mkdir(dest, { mode: 0o700 });
         await dir(dest, target.device);
       }
-      for (const name of await entries(path))
+      for (const name of await names(path))
         await visit(join(path, name), join(dest, name), depth + 1, sockets);
       if (target) await flush(dest);
       required += blockSize;
