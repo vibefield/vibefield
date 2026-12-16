@@ -503,6 +503,11 @@ export class NativeLink extends EventEmitter {
     if (this.connected) return this.pairedPid;
     return this.witness?.pid;
   }
+  /** The pid the floor this link LAST paired with stated, the link up or down; undefined before the first hello, and
+   * for a floor that stated none. Never a target: what `NativeSupervisor.floorExited` asks the kernel about. */
+  get lastFloorPid(): number | undefined {
+    return this.pairedPid;
+  }
 
   constructor(private readonly opts: NativeLinkOptions) {
     super();

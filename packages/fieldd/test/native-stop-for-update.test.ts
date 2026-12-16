@@ -12,6 +12,8 @@ import { type FloorOfRecord, NativeSupervisor } from "../src/native-supervisor";
  * will not go. */
 class FakeLink extends EventEmitter {
   connected = true;
+  /** the pid the floor it paired with stated; a closed link keeps it */
+  lastFloorPid: number | undefined;
   readonly asked: string[] = [];
   readonly params: unknown[] = [];
   floorGoes = true;
@@ -160,5 +162,54 @@ describe("NativeSupervisor.stopFloor (WP12 L2b)", () => {
     link.failPrepare = true;
     await expect(sup.stopFloor({ reason: "update" }, FAST)).resolves.toBe("closed");
     expect(link.asked).toEqual(["native.lifecycle.prepareRestart", "native.lifecycle.shutdown"]);
+  });
+});
+
+// What a stop that has nobody left to ask goes by (daemon.ts, the vault's routes): the link is down AND the pid the
+// paired floor stated is no process. Anything less is a floor that may still run.
+describe("NativeSupervisor.floorExited", () => {
+  /** A floor of pid 4242 the link paired with, by the kernel's word a process until `exit`. */
+  function paired(witness = true) {
+    const link = new FakeLink();
+    link.lastFloorPid = 4242;
+    const procs = new Set([4242]);
+    const sup = new NativeSupervisor({
+      link: link as unknown as NativeLink,
+      probeAlive: () => Promise.resolve(false),
+      ...(witness ? { pidAlive: (pid: number) => procs.has(pid) } : {}),
+    });
+    return { link, sup, exit: () => procs.delete(4242) };
+  }
+
+  it("waits out a floor whose socket closed before its process ended", async () => {
+    const { link, sup, exit } = paired();
+    await expect(sup.stopFloor({ reason: "quit" }, FAST)).resolves.toBe("closed");
+    expect(link.connected).toBe(false);
+    setTimeout(exit, 30);
+    await expect(sup.floorExited()).resolves.toBe(true);
+  });
+
+  it("a link that is down proves nothing: the pid is still a process when the bound passes", async () => {
+    const { link, sup } = paired();
+    link.close();
+    await expect(sup.floorExited(40)).resolves.toBe(false);
+  });
+
+  it("a link that is up has a floor behind it, whatever the pid reads", async () => {
+    const { sup, exit } = paired();
+    exit();
+    await expect(sup.floorExited(40)).resolves.toBe(false);
+  });
+
+  it("with no pid stated, or no witness to ask, it is not known to have exited", async () => {
+    const unstated = paired();
+    unstated.exit();
+    unstated.link.close();
+    unstated.link.lastFloorPid = undefined;
+    await expect(unstated.sup.floorExited(40)).resolves.toBe(false);
+    const unwitnessed = paired(false);
+    unwitnessed.exit();
+    unwitnessed.link.close();
+    await expect(unwitnessed.sup.floorExited(40)).resolves.toBe(false);
   });
 });

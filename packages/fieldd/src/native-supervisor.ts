@@ -196,7 +196,10 @@ const LOOP_DELAY_RESOLUTION_MS = 10;
  * before going on to the next floor. */
 const KILL_SETTLE_MS = 2_000;
 
-/** How often the drain ladder asks whether the floor's pid is still a process. */
+/** How long `floorExited` watches a floor whose link is down: its socket closes before its process ends. */
+const EXIT_SETTLE_MS = 2_000;
+
+/** How often an exit wait asks whether the floor's pid is still a process. */
 const EXIT_POLL_MS = 100;
 
 /** What a census nothing can take answers: unknown, which counts as holding
@@ -674,6 +677,22 @@ export class NativeSupervisor extends EventEmitter {
       );
     }
     return how;
+  }
+
+  /** Has the floor this fieldd was paired with EXITED? Answered on the kernel's word, never on a request that failed
+   * (2026-12-16): the link is down, and the pid that floor stated in its own hello (WG-D6) is no process. Neither half
+   * is enough alone. A link that is up has a floor behind it. A link that is down proves no exit: a redial drops a live
+   * floor's socket, and a floor that stops closes its connections as its runtime is torn down, before its process ends.
+   * So the pid is watched, for at most `EXIT_SETTLE_MS`. A floor that stated no pid, a composition with no pid witness
+   * and a pid the system gave to another process all answer false.
+   *
+   * It speaks of the floor the link last paired with, the only one this fieldd can have placed anything on. One
+   * respawned since a crash and not paired yet is another floor, whose mesh node starts with no serve. */
+  async floorExited(withinMs = EXIT_SETTLE_MS): Promise<boolean> {
+    const { link, pidAlive } = this.opts;
+    const pid = link.lastFloorPid;
+    if (link.connected || pid === undefined || pidAlive === undefined) return false;
+    return await this.exitedWithin(pid, withinMs);
   }
 
   stop(): void {

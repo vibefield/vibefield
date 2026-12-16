@@ -11762,6 +11762,26 @@ export async function bootstrap(
         },
       );
     }
+    // The vault's routes come off the floor, or the floor has exited (2026-12-16). A consented quit, an update and the
+    // idle stop end the floor before this stop runs, and a crash ends it unasked: it then answers nothing, and a floor
+    // that is gone serves nothing. This used to fail the stop, so the vault's writer record stood (bin.ts clears it only
+    // after a stop that finished) and every later start was refused until the computer restarted. `suspendVaultRoutes`
+    // revokes here first (no lease accepted, no vault route desired), whatever the floor answers. The evidence is the
+    // floor's exit (`NativeSupervisor.floorExited`), never the failed request: a floor still running, one that lingers
+    // past its stop included, fails the step as before. A mesh sidecar that a crashed floor left behind cannot be asked
+    // either, and answers no new request on these routes: each wants a proof from the authority the step has closed
+    // (vault/route-lease.ts).
+    const withdrawVaultRoutes = async (): Promise<void> => {
+      try {
+        await mesh.suspendVaultRoutes();
+      } catch (error) {
+        if (!(await supervisor.floorExited())) throw error;
+        logger.info(
+          "fieldd.vault.routes_ended",
+          "The floor that served the vault's routes has exited; there is nothing to withdraw",
+        );
+      }
+    };
     let stopPromise: Promise<void> | null = null;
     const stop = (): Promise<void> => {
       stopPromise ??= (async () => {
@@ -11783,7 +11803,7 @@ export async function bootstrap(
                 vaultRoutes.close();
                 await Promise.all([
                   appData.door.close(),
-                  native.superseded ? Promise.resolve() : mesh.suspendVaultRoutes(),
+                  native.superseded ? Promise.resolve() : withdrawVaultRoutes(),
                 ]);
               },
             ],

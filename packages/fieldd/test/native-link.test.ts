@@ -821,8 +821,10 @@ describe("NativeLink — the ladder's witnesses and its redial (WG-D6, WG-E4)", 
     mock.killClients();
     await sleep(50);
     expect(link.floorPid, "no paired connection, no floor to name").toBeUndefined();
+    expect(link.lastFloorPid, "the floor it was paired with").toBe(25_821);
     await waitFor(() => link.connected);
     expect(link.floorPid).toBeUndefined();
+    expect(link.lastFloorPid, "the last one paired stated none").toBeUndefined();
   });
 
   it("a tick is the floor's news, never a reply: emitted with its numbers, settling nothing", async () => {
