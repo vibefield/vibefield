@@ -338,7 +338,7 @@ describe("the walk captures a still document (item 264)", () => {
     );
     // the walk's theme loop (judgeCatalog's stands earlier in the file)
     const loop = source.slice(source.lastIndexOf('for (const theme of ["day", "night"] as const)'));
-    const wait = loop.indexOf("await untilStill(theme)");
+    const wait = loop.indexOf("await untilStill(");
     expect(wait).toBeGreaterThan(-1);
     expect(wait).toBeLessThan(loop.indexOf('page<boolean>("showRamp()")'));
     // two captures in the walk, the mark's corner and the still's (2026-12-10), and the still's is the bracketed one:
@@ -353,6 +353,8 @@ describe("the walk captures a still document (item 264)", () => {
     );
     expect(CATALOG_PAGE).toContain("scrollTop: () =>");
     expect((CATALOG as unknown as Record<string, unknown>)["stillMs"]).toBe(1000);
+    // the first wait, on a page still mounting, is the longer one (the gates of 2026-12-16)
+    expect((CATALOG as unknown as Record<string, unknown>)["loadStillMs"]).toBe(3000);
     expect((CATALOG as unknown as Record<string, unknown>)["stillPollMs"]).toBe(100);
     // the verdict record says every re-walk, empty on a clean run, never dropped
     expect(source).toContain('facts["recaptured"] = recaptured;');
@@ -523,29 +525,44 @@ describe("the walk over a page held here, no Electron (item 264)", () => {
   const stopped = (problems: readonly string[]): string[] =>
     problems.filter((problem) => problem.startsWith("the walk stopped"));
 
-  it("captures nothing before the document has rested a whole second, over row 3c's measured load", async () => {
+  it("captures nothing before the document has rested its first wait's three seconds, over row 3c's measured load", async () => {
     // the walk ready 2,100 ms into the load: after Godview's Peek has moved the document (its last event at 2,074)
     // and before History's Peek does (called at 2,523), the window row 1's welcome still implies. Row 3c's own walk
     // was ready at about 2,507 (its first centring at 2,657).
     const { facts, met, problems, said } = await walkOver(row3cAt, { readyAt: 2100 });
     expect(met[0]?.top).toBe(77013.5);
-    expect(met[0]?.at).toBeGreaterThanOrEqual(2639 + 1000);
+    expect(met[0]?.at).toBeGreaterThanOrEqual(2639 + 3000);
     expect(facts["recaptured"]).toEqual([]);
     expect(movedLines(problems)).toEqual([]);
     // the margin line, one per theme: how long the wait took, how long the document had rested when it ended, where,
     // and how often it moved meanwhile (by day History's Peek, once; by night nothing)
     expect(said.filter((line) => line.startsWith("CATALOG_STILL "))).toEqual([
-      'CATALOG_STILL day {"waitedMs":1400,"restedMs":1000,"top":77013.5,"moves":1}',
+      'CATALOG_STILL day {"waitedMs":3400,"restedMs":3000,"top":77013.5,"moves":1}',
       'CATALOG_STILL night {"waitedMs":1000,"restedMs":1000,"top":77013.5,"moves":0}',
     ]);
   });
 
+  it("does not take a page stopped in the middle of its load for a still one", async () => {
+    // the gates of 2026-12-16: the document stood at 56637 for 1,422 ms, the page too busy to answer for the last 400
+    // of them, and then went on to 117759.5; the walk had begun at 1,422 and cut its ramp off the window's top
+    const load = (at: number): number => (at < 1500 ? 56637 : at < 2300 ? 98000 : 117759.5);
+    const { facts, met, problems, said } = await walkOver(load);
+    expect(met.map((capture) => capture.top)).toEqual([117759.5, 117759.5, 117759.5, 117759.5]);
+    expect(met[0]?.at).toBeGreaterThanOrEqual(2300 + 3000);
+    expect(facts["recaptured"]).toEqual([]);
+    expect(movedLines(problems)).toEqual([]);
+    expect(said).toContain(
+      'CATALOG_STILL day {"waitedMs":5200,"restedMs":3000,"top":117759.5,"moves":2}',
+    );
+  });
+
   it("walks the face a measured mover lands in again, once the document rests, never twice, over row 3c's load", async () => {
-    // the walk ready 400 ms into the load: its wait passes on the rest at 0 (reading (a)), and Godview's Peek moves the
-    // document inside the day face's bracket, 0 → 56149.5 (fd's F3). The face is walked again once the document has
+    // the load held back two seconds (the first wait's own two more, 2026-12-16), the walk ready 400 ms into it: its
+    // wait passes on the rest at 0 (reading (a)), and Godview's Peek moves the document inside the day face's bracket,
+    // 0 → 56149.5 (fd's F3). The face is walked again once the document has
     // rested a whole second (fd's F2); without that wait, its second capture comes in the rest between the two Peeks,
     // at 65825.5.
-    const { facts, met, problems } = await walkOver(row3cAt, { readyAt: 400 });
+    const { facts, met, problems } = await walkOver((at) => row3cAt(at - 2000), { readyAt: 400 });
     expect(facts["recaptured"]).toEqual(["day 01 welcome"]);
     expect(movedLines(problems)).toEqual([]);
     expect(met.map((capture) => capture.top)).toEqual([0, 56149.5, 77013.5, 77013.5, 77013.5]);
@@ -623,7 +640,7 @@ describe("the walk over a page held here, no Electron (item 264)", () => {
     const { met, problems } = await walkOver((at) => (Math.floor(at / 100) % 2 === 0 ? 0 : 24.5));
     expect(met).toEqual([]);
     expect(problems.at(-1)).toMatch(
-      /^the walk stopped: by day the catalog's document never stood still for 1000ms within 30000ms \(its last positions: [0-9., ]+\)$/u,
+      /^the walk stopped: by day the catalog's document never stood still for 3000ms within 30000ms \(its last positions: [0-9., ]+\)$/u,
     );
   });
 });

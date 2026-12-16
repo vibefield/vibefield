@@ -19,11 +19,12 @@
 //
 // A still document (item 264): the catalog animates every scroll (`html { scroll-behavior: smooth }`), and three of its
 // views keep themselves in view as they mount, so each theme's first capture waits until the document has rested a
-// whole `CATALOG.stillMs`, and every capture is bracketed by the document's position: from a face's settled read (its
-// settle inside the bracket) or from just before the ramp's capture, to just after it. A face (or the ramp) the
-// document moved during is walked again once, after the document rests again, and named in the facts' `recaptured`;
-// a second move is red. Every capture that failed is kept in the facts' `captureFailures`, and one that failed on a
-// still document stops the walk. Each theme's wait says what it read, its margin line (`CATALOG_STILL`).
+// whole `CATALOG.stillMs` (the walk's very first, on a page still mounting, `CATALOG.loadStillMs`), and every capture
+// is bracketed by the document's position: from a face's settled read (its settle inside the bracket) or from just
+// before the ramp's capture, to just after it. A face (or the ramp) the document moved during is walked again once,
+// after the document rests again, and named in the facts' `recaptured`; a second move is red. Every capture that
+// failed is kept in the facts' `captureFailures`, and one that failed on a still document stops the walk. Each theme's
+// wait says what it read, its margin line (`CATALOG_STILL`).
 //
 // A still of the frame its read made (the gates of 2026-12-10): `capturePage` copies the frame the window last showed,
 // and a scroll or a pane's swap stands in the document a frame or more before it stands in that frame. The document's
@@ -68,6 +69,9 @@ export const CATALOG = {
   settleMs: 150,
   /** the document at rest this long before each theme's first capture (item 264) */
   stillMs: 1_000,
+  /** the same before the walk's very first capture: a page busy mounting its views answers nothing and moves nothing for
+   * a second or more and then goes on (the gates of 2026-12-16: 1,422 ms at rest less than half way down its load) */
+  loadStillMs: 3_000,
   /** the document's position read this often while the walk waits for it to rest */
   stillPollMs: 100,
   /** the walk's own mark (2026-12-10): a corner of the window, in its CSS px, that no still may hold */
@@ -634,18 +638,19 @@ export async function catalogRows(
     const after = await page<number>("scrollTop()");
     return { image, before, after, failure };
   };
-  // the document at rest a whole `CATALOG.stillMs` before a theme's first capture (item 264); a document never at rest
+  // the document at rest a whole `quietMs` before a theme's first capture (item 264); a document never at rest
   // within `CATALOG.readyMs` stops the walk, its last positions said. What it read is the walk's margin line: how long
   // it waited, how long the document had rested when it ended, where, and how often it moved meanwhile
   const untilStill = async (
     theme: CatalogTheme,
+    quietMs: number,
   ): Promise<{ waitedMs: number; restedMs: number; top: number | null; moves: number }> => {
     const start = Date.now();
     const seen: ScrollReading[] = [];
     for (;;) {
       const reading = { at: Date.now() - start, top: await page<number>("scrollTop()") };
       seen.push(reading);
-      const since = stillSince(seen, CATALOG.stillMs);
+      const since = stillSince(seen, quietMs);
       if (since !== null) {
         const moves = seen.filter((r, i) => i > 0 && r.top !== seen[i - 1]?.top).length;
         return { waitedMs: reading.at, restedMs: reading.at - since, top: reading.top, moves };
@@ -653,7 +658,7 @@ export async function catalogRows(
       if (Date.now() - start > CATALOG.readyMs) {
         const last = seen.slice(-5).map((reading) => String(reading.top));
         throw new Error(
-          `by ${theme} the catalog's document never stood still for ${CATALOG.stillMs}ms within ${CATALOG.readyMs}ms (its last positions: ${last.join(", ")})`,
+          `by ${theme} the catalog's document never stood still for ${quietMs}ms within ${CATALOG.readyMs}ms (its last positions: ${last.join(", ")})`,
         );
       }
       await sleep(CATALOG.stillPollMs);
@@ -684,7 +689,7 @@ export async function catalogRows(
     if (first.shot === null || held(first.shot.before, first.shot.after))
       return { ...first, moved: null };
     recaptured.push(at);
-    await untilStill(theme);
+    await untilStill(theme, CATALOG.stillMs);
     const again = await take();
     const moved =
       again.shot === null ? null : movedDuring(at, again.shot.before, again.shot.after, 2);
@@ -792,7 +797,10 @@ export async function catalogRows(
       );
       await sleep(CATALOG.settleMs);
       d.say(`CATALOG_THEME ${theme}`);
-      const still = await untilStill(theme);
+      const still = await untilStill(
+        theme,
+        theme === "day" ? CATALOG.loadStillMs : CATALOG.stillMs,
+      );
       d.say(`CATALOG_STILL ${theme} ${JSON.stringify(still)}`);
 
       // DESIGN.md §2.4's ramp, in pixels
