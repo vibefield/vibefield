@@ -1,22 +1,34 @@
+import { type CanvasEngine, hungTypes } from "@vibecook/ice";
 import type { DeskTrayDoor, TrayAnchor } from "@vibecook/ice/desk";
 import { useMemo, useSyncExternalStore } from "react";
+import {
+  getPluginRegistrySnapshot,
+  subscribePluginRegistry,
+} from "../../../plugin-host/plugin-registry-store";
 import { currentDesk, type MountedDesk, subscribeDesk } from "../desk-door";
+import { boardPacks, type HungType, offBoard, packTitlesOf } from "./pegboard-model";
 
 // THE PEGBOARD'S DOOR, followed across mounts (DK-13; DESIGN.md §8 "The pegboard — Objects, behind the line", "The
 // doors"): ICE gives the chrome data, never pixels — `handle.tray` opens, closes and toggles the drawer (`open()`
-// answering false while an object is in hand), chooses its category, and publishes its anchor (`TrayAnchor`: the
-// drawer as the last frame drew it — its slide, its clear header band — the hand, the categories) after each frame
-// that moved it, never at rest. The chrome lives outside the stage, so it reads the tray of the desk MOUNTED NOW: a
+// answering false while an object is in hand), holds a set of types (`only`: a search's, a pack's) and hides others
+// (`hide`), and publishes its anchor (`TrayAnchor`: the drawer as the last frame drew it — its slide, its clear header
+// band — the hand, the focus) after each frame that moved it, never at rest. The chrome lives outside the stage, so it reads the tray of the desk MOUNTED NOW: a
 // Reload, a kinds remount or a new document generation makes a new handle, and every reader follows it here, once.
 // MK-4d: the Plugins popup's door to the board is here too — a showing of a set after an install (`showOnBoard`), which
 // the pegboard's controller lands across that remount.
-// MK-4d's names (James's MK-O10 pick A): the popup reads the board's names here too
-// (`useBoardNames`) — each category the board hangs and the board's own name for it — by which
-// What it adds and Installed's line say where a set hangs.
+// MK-4d's names (MK-O10 pick A): the popup reads the board's names here too (`useBoardNames`) — since
+// MK-S1 (2026-12-16) each pack the board offers and its filter's word — by which What it adds and
+// Installed's line say where a set hangs.
 
 /** The mounted desk's tray door — absent on a handle without one (a test's double), and with no desk. */
 export const trayOf = (desk: MountedDesk | null): DeskTrayDoor | null =>
   (desk?.handle as { tray?: DeskTrayDoor } | undefined)?.tray ?? null;
+
+/** The types `engine`'s board hangs with their tray entries' categories (core's `hungTypes` — the catalog's entries),
+ * the string each one's pack is read back from (`packOfHung`). */
+export function hungOf(engine: CanvasEngine): HungType[] {
+  return hungTypes(engine.world).map((w) => ({ type: w.type, category: w.tray?.category ?? "" }));
+}
 
 /** The tray door of the desk mounted now, or null. */
 export function boardDoor(): DeskTrayDoor | null {
@@ -29,7 +41,7 @@ export function boardAnchor(): TrayAnchor | null {
 }
 
 /**
- * Told after each frame that moved the mounted desk's tray anchor (the slide frame by frame, the hand, the category),
+ * Told after each frame that moved the mounted desk's tray anchor (the slide frame by frame, the hand, the focus),
  * and once whenever the mounted desk changes (a remount's new anchor, or none). Returns the unsubscribe.
  */
 export function subscribeBoard(fn: () => void): () => void {
@@ -114,7 +126,7 @@ const announceReveal = (): void => {
  * SHOW THEM ON THE PEGBOARD (MK-D8, ruled A by James 2026-11-11; its fallback B, VF-PM's MK-E2): the Plugins popup's
  * act hands the set's object types here, in the set's own order. The pegboard's controller does the rest: over a
  * covered view it asks for Canvas first (MK-E14), raises the board holding the keyboard, and shows the set's first
- * category in the board's order with the set's first object there focused, asking again on each publish until the
+ * pack in the board's order with the set's first object there focused, asking again on each publish until the
  * board hangs the set (an install brings its kinds by a remount, DK-9; ICE's focus answers nothing until the board is
  * laid, I37). It stands until it lands or the person moves on, and a newer one replaces it. A set with no object asks
  * nothing (the popup offers such a set no act).
@@ -183,25 +195,37 @@ export function useBoardLineDoor(): BoardLineDoor | null {
   };
 }
 
-// ── the board's names, for the popup (MK-4d's names; James's MK-O10 pick A) ────────────────
-/** The names as one string: each category's id and the board's name for it, in the board's order —
- * never its count, so a count that moves says nothing new. */
+// ── the board's names, for the popup (MK-4d's names; MK-O10 pick A; packs since MK-S1) ─────────
+/** The names as one string: each pack the board offers and its word, in the board's order. */
 const namesKey = (): string => {
-  const door = boardDoor();
-  if (door === null) return NO_DESK;
-  return JSON.stringify(door.anchor().categories.map((c) => [c.id, c.label]));
+  const desk = currentDesk();
+  if (desk === null || trayOf(desk) === null) return NO_DESK;
+  const snapshot = getPluginRegistrySnapshot();
+  const packs = boardPacks(
+    hungOf(desk.engine),
+    offBoard(desk.off ?? new Set(), snapshot?.offPegboard),
+    packTitlesOf(snapshot),
+  );
+  return JSON.stringify(packs.map((pack) => [pack.id, pack.word]));
+};
+const subscribeNames = (fn: () => void): (() => void) => {
+  const offBoardFacts = subscribeBoard(fn);
+  const offRecords = subscribePluginRegistry(fn);
+  return () => {
+    offBoardFacts();
+    offRecords();
+  };
 };
 
 /**
- * THE PEGBOARD'S NAMES: each category the board of the desk mounted now hangs — its id, never
- * shown — and the board's own name for it, the one its filters say, in the board's order, as the
- * desk last published them (`anchor().categories`). The Plugins popup says where a set hangs by
- * them: under each object in What it adds, and on Installed's line. Null with no desk, or a handle
- * with no board (the catalog, a harness, a remount's gap). One snapshot per change of what they
- * SAY: the slide's frames, a count or the category chosen re-render nothing.
+ * THE PEGBOARD'S NAMES: each pack the board of the desk mounted now offers — its id — and the word
+ * its filter says, in the board's order (`boardPacks`: the packs of what hangs, named by the
+ * window's records). The Plugins popup says where a set hangs by them. Null with no desk, or a
+ * handle with no board (the catalog, a harness, a remount's gap). One snapshot per change of what
+ * they SAY: the slide's frames and the pack chosen re-render nothing.
  */
 export function useBoardNames(): ReadonlyMap<string, string> | null {
-  const key = useSyncExternalStore(subscribeBoard, namesKey, () => NO_DESK);
+  const key = useSyncExternalStore(subscribeNames, namesKey, () => NO_DESK);
   return useMemo(
     () => (key === NO_DESK ? null : new Map(JSON.parse(key) as [string, string][])),
     [key],

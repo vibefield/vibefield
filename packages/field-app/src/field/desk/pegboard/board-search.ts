@@ -1,7 +1,7 @@
-import type { TrayCategory } from "@vibecook/ice";
 import { type TrayHang, type TrayItem, trayOrder } from "@vibecook/ice/kernel";
 import type { PluginRegistrySnapshot } from "@vibefield/contracts";
-import { groupNames } from "./pegboard-model";
+import { packOfHung } from "../pack-groups";
+import { packTitle } from "./pegboard-model";
 
 // THE PEGBOARD'S SEARCH, ITS MATCH (track BD, BD-3, 2026-12-05; BD-D7 (a); DESIGN.md §8 "The pegboard", "A search") —
 // pure: the words of each object the board hangs, and the objects a query finds, best first. Every word typed must
@@ -11,7 +11,7 @@ import { groupNames } from "./pegboard-model";
 // are one row now. THE TABLE: a word scores
 //   6  the object's name starts with it
 //   5  a word of the name starts with it
-//   4  a word of its pack's name starts with it ("Essential pack"; a stand-in's group, ICE's label)
+//   4  a word of its pack's name starts with it ("Essential pack")
 //   2  from three letters on, it stands inside a word of the name
 //   1  from three letters on, it stands inside a word of the descriptions the manifest gives of it.
 // ICE's own objects are the Essential pack's, whose rows describe them, so they are found by those words too.
@@ -51,7 +51,7 @@ export function wordsOf(text: string): string[] {
 export interface BoardItem extends TrayItem {
   /** Its name on the board (`tray.label`). */
   readonly label: string;
-  /** Its pack's name, whole ("Essential pack"); "" under All alone, or for a pack no record names yet. */
+  /** Its pack's name, whole ("Essential pack"); "" for a type that names no pack, or a pack no record names yet. */
   readonly pack: string;
   /** The descriptions its manifest gives of it; none for an object no record describes. */
   readonly about: readonly string[];
@@ -153,31 +153,25 @@ export interface HungEntry {
 /**
  * The items a search reads (§8 "A search"): every type the board hangs (core's `hungTypes`) but one it hangs nowhere
  * (`off`: a kind the desk was mounted without, P3c; an object switched off the pegboard, MK-D9), each with its pack's
- * name (`groupNames`: its record's title by its group, a stand-in's group as ICE labels it) and its descriptions.
+ * whole name (`packOfHung`, named by `titles`) and its descriptions.
  */
 export function boardItemsOf(
   hung: readonly HungEntry[],
-  categories: readonly TrayCategory[],
   off: ReadonlySet<string>,
   about: ReadonlyMap<string, readonly string[]>,
   titles: ReadonlyMap<string, string>,
 ): BoardItem[] {
-  const labels = new Map(categories.map((c) => [c.id, c.label]));
   return hung
     .filter((h) => !off.has(h.type))
     .map((h) => {
-      const category = h.tray.category ?? "";
-      const pack =
-        category === ""
-          ? ""
-          : (groupNames(category, labels.get(category) ?? category, titles)?.name ?? "");
+      const pack = packOfHung(h.type, h.tray.category);
       return {
         type: h.type,
         hang: h.tray.hang,
-        category,
+        category: h.tray.category ?? "",
         ...(h.tray.order === undefined ? {} : { order: h.tray.order }),
         label: h.tray.label,
-        pack,
+        pack: pack === undefined ? "" : (packTitle(pack, titles) ?? ""),
         about: about.get(h.type) ?? [],
       };
     });

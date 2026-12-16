@@ -1,14 +1,15 @@
-import type { TrayCategory } from "@vibecook/ice";
 import { ESSENTIAL_PACK } from "@vibefield/contracts";
 import { type ReactElement, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { packGroup } from "../field/desk/pack-groups";
+import { packGroup, packOfHung } from "../field/desk/pack-groups";
 import { type BoardItem, searchBoard, searchWords } from "../field/desk/pegboard/board-search";
 import { PegboardView } from "../field/desk/pegboard/PegboardView";
 import {
+  boardHold,
+  boardPacks,
   chipUnderFit,
   type DrawnDrawer,
   filterOptions,
-  groupNames,
+  packTitle,
   placeBand,
   placeEmpty,
   type ScreenRect,
@@ -17,16 +18,17 @@ import { foundWords, nothingWords } from "../field/desk/pegboard/pegboard-words"
 
 // THE PEGBOARD'S CHROME IN THE CATALOG (DK-13; DESIGN.md §8 "The pegboard — Objects, behind the line"; UI_SYSTEM's
 // catalog fidelity): the shipping view (`PegboardView`) over a fixture TRAY — the drawer where the desk would draw it,
-// its clear header band, the categories the lay would offer — placed by the product's own model (`placeBand`,
+// its clear header band, the packs it would offer — placed by the product's own model (`placeBand`, `boardPacks`,
 // `filterOptions`). The board itself is the desk's, drawn on the GPU behind the line; here a plain stand-in in the
 // wood's colour (`--vf-board-wood`) shows where it lies, edge to edge (BD-D3 (a)), as the selection bar's plates stand
 // an object in for the desk's (DK-11). BD-2 (2026-12-05): the band carved into it — the field at rest, the filters with
 // their brass bar, More in Plugins… at its right end. BD-6: the search over the fixture's objects by the product's own
 // match (`searchBoard`), its matches laid together, the best ringed with its name chip (`chipUnderFit`); an empty
 // search's words on the face (`placeEmpty`), the fixture's board standing empty as I64's does; and a plate by night.
-// MK-S1 (2026-12-16): the board hangs PACKS — the Essential pack's Note, Whiteboard and Mini mat (its image and comment
-// pad hang on no hook), the Browser and the iOS Simulator, each a pack of its own — its groups written as the host
-// writes them (`packGroup`) and named by the fixture's records, as the window's are.
+// MK-S1 (2026-12-16): the board hangs PACKS — the Essential pack's Note, Mini mat and Whiteboard (the engine's own, their
+// entries in the engine's words; its image and comment pad hang on no hook), the Browser and the iOS Simulator, each a
+// pack of its own, their entries written as the host writes them (`packGroup`) — named by the fixture's records, as the
+// window's are; a pack chosen shows its objects alone.
 
 /** The packs the fixture board hangs, as the window's records name them. */
 const PACKS = {
@@ -37,19 +39,6 @@ const PACKS = {
 const TITLES: ReadonlyMap<string, string> = new Map(
   Object.values(PACKS).map((pack) => [pack.id, pack.title]),
 );
-const GROUP = {
-  essential: packGroup(PACKS.essential),
-  browser: packGroup(PACKS.browser),
-  simulator: packGroup(PACKS.simulator),
-} as const;
-
-/** The groups the board's lay offers, in its order (the packs' order), as ICE answers them: its label, never shown
- * for a pack's group, is its id. */
-const CATEGORIES: readonly TrayCategory[] = [
-  { id: GROUP.essential, label: GROUP.essential, count: 3 },
-  { id: GROUP.browser, label: GROUP.browser, count: 1 },
-  { id: GROUP.simulator, label: GROUP.simulator, count: 1 },
-];
 
 export const PEGBOARD_STATES = [
   "Out — All",
@@ -67,7 +56,7 @@ export type PegboardState = (typeof PEGBOARD_STATES)[number];
  * Plugins… side by side in its band. */
 const PLATE = { width: 840, height: 300 } as const;
 
-/** A stand-in specimen: where the board would draw it (screen rect in the plate), its name and its group. */
+/** A stand-in specimen: where the board would draw it (screen rect in the plate), its name and its entry's category. */
 type StandIn = ScreenRect & {
   readonly type: string;
   readonly label: string;
@@ -77,6 +66,7 @@ type StandIn = ScreenRect & {
 interface BoardFixture {
   readonly width: number;
   readonly drawer: DrawnDrawer & { readonly h: number };
+  /** the pack chosen ("" All) */
   readonly category: string;
   /** stand-in specimens on the board (screen rects in the plate) */
   readonly specimens: readonly StandIn[];
@@ -95,15 +85,16 @@ const drawerAt = (p: number, width: number = PLATE.width): BoardFixture["drawer"
   return { x: 0, y, w: width, h, p, header: { y, h: 48 } };
 };
 
-/** The objects the fixture board hangs: their names, groups and sizes (about half their hangs), in the lay's order. */
+/** The objects the fixture board hangs: their names, their entries' categories and sizes (about half their hangs), in
+ * the lay's order (the engine's words, "paper" and "surfaces", sort between the Essential pack's mark and the rest's). */
 const HUNG = [
-  { type: "desk.note", label: "Note", category: GROUP.essential, w: 60, h: 60, dy: 0 },
-  { type: "desk.board", label: "Whiteboard", category: GROUP.essential, w: 120, h: 80, dy: 0 },
-  { type: "desk.minimat", label: "Mini mat", category: GROUP.essential, w: 106, h: 80, dy: 4 },
+  { type: "desk.note", label: "Note", category: "paper", w: 60, h: 60, dy: 0 },
+  { type: "desk.minimat", label: "Mini mat", category: "surfaces", w: 106, h: 80, dy: 4 },
+  { type: "desk.board", label: "Whiteboard", category: "surfaces", w: 120, h: 80, dy: 0 },
   {
     type: "vibefield.browser-pane",
     label: "Browser",
-    category: GROUP.browser,
+    category: packGroup(PACKS.browser),
     w: 104,
     h: 69,
     dy: 8,
@@ -111,7 +102,7 @@ const HUNG = [
   {
     type: "vibefield.simulator",
     label: "iOS Simulator",
-    category: GROUP.simulator,
+    category: packGroup(PACKS.simulator),
     w: 38,
     h: 78,
     dy: 2,
@@ -143,6 +134,13 @@ const SPECIMENS = (drawer: BoardFixture["drawer"]): StandIn[] =>
     HUNG.map((h) => h.type),
   );
 
+/** The packs the fixture board offers, by the product's own reading of what hangs. */
+const BOARD_PACKS = boardPacks(
+  HUNG.map((h) => ({ type: h.type, category: h.category })),
+  new Set(),
+  TITLES,
+);
+
 /** What the product's match reads of a stand-in: its name and its pack's, no descriptions; its order the fixture's
  * lay's, so a tie falls as the board hangs them. */
 const itemOf = (s: StandIn): BoardItem => ({
@@ -151,7 +149,7 @@ const itemOf = (s: StandIn): BoardItem => ({
   category: s.category,
   order: HUNG.findIndex((h) => h.type === s.type),
   label: s.label,
-  pack: groupNames(s.category, s.category, TITLES)?.name ?? "",
+  pack: packTitle(packOfHung(s.type, s.category) ?? "", TITLES) ?? "",
   about: [],
 });
 
@@ -171,8 +169,8 @@ const FIXTURES: Record<PegboardState, () => BoardFixture> = {
     return {
       width: PLATE.width,
       drawer,
-      category: GROUP.browser,
-      specimens: layOut(drawer, ["vibefield.browser-pane"]),
+      category: PACKS.browser.id,
+      specimens: SPECIMENS(drawer),
       focused: null,
     };
   },
@@ -227,8 +225,8 @@ const FIXTURES: Record<PegboardState, () => BoardFixture> = {
     return {
       width: PLATE.width,
       drawer,
-      category: GROUP.essential,
-      specimens: layOut(drawer, ["desk.note", "desk.board", "desk.minimat"]),
+      category: ESSENTIAL_PACK,
+      specimens: SPECIMENS(drawer),
       focused: null,
       night: true,
     };
@@ -236,10 +234,11 @@ const FIXTURES: Record<PegboardState, () => BoardFixture> = {
 };
 
 /**
- * The board's stand-in and the shipping chrome over it, placed from a fixture drawer. Words in its field search the
- * fixture's objects by the product's own match: the matches laid together, the best ringed with its name under the ring,
- * no filter chosen; words that find nothing leave the board standing empty, its sentence and offer on the face; a
- * filter pressed ends the search, as the board's own does.
+ * The board's stand-in and the shipping chrome over it, placed from a fixture drawer. What it lays is what the board
+ * would hold (`boardHold`): a pack chosen lays its objects alone; words in its field search the fixture's objects by the
+ * product's own match: the matches laid together, the best ringed with its name under the ring, no filter chosen; words
+ * that find nothing leave the board standing empty, its sentence and offer on the face; a filter pressed ends the
+ * search, as the board's own does.
  */
 export function BoardStandIn({
   drawer,
@@ -264,12 +263,17 @@ export function BoardStandIn({
     () => (searching ? searchBoard(query, specimens.map(itemOf)) : []),
     [searching, query, specimens],
   );
-  const shown = searching
-    ? layOut(
-        drawer,
-        matches.map((m) => m.type),
-      )
-    : specimens;
+  const held = boardHold(
+    searching ? matches.map((m) => m.type) : null,
+    BOARD_PACKS.find((pack) => pack.id === category),
+  );
+  const shown =
+    held === null
+      ? specimens
+      : layOut(
+          drawer,
+          held.filter((type) => specimens.some((s) => s.type === type)),
+        );
   const best = searching ? (matches[0]?.type ?? null) : focused;
   const ring = shown.find((s) => s.type === best) ?? null;
   const nothing = searching && matches.length === 0;
@@ -290,7 +294,7 @@ export function BoardStandIn({
       ))}
       <PegboardView
         open
-        options={filterOptions(CATEGORIES, TITLES)}
+        options={filterOptions(BOARD_PACKS)}
         category={searching ? null : category}
         onCategory={(id) => {
           setQuery("");

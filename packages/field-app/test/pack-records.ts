@@ -43,7 +43,8 @@ export function packSnapshot(
       "utf8",
     ),
   ) as { plugins: Record<string, unknown>[] };
-  const { description: _theirs, ...row } = fixture.plugins[0] ?? {};
+  // the row's own words and picture go: each record says its manifest's
+  const { description: _description, picture: _picture, ...row } = fixture.plugins[0] ?? {};
   return PluginRegistrySnapshot.parse({
     generation: 1,
     problems: [],

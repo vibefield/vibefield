@@ -328,7 +328,7 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
       [...(out?.querySelectorAll('.vf-pegboard-board [role="option"]') ?? [])].map(
         (o) => o.textContent,
       ),
-    ).toEqual(["Note", "Whiteboard", "Mini mat", "Browser", "iOS Simulator"]);
+    ).toEqual(["Note", "Mini mat", "Whiteboard", "Browser", "iOS Simulator"]);
     const browser = boardPlate("A pack chosen — Browser");
     expect(
       browser?.querySelector('.vf-pegboard-track > button[aria-pressed="true"]')?.textContent,
@@ -348,7 +348,7 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
       [...(typed?.querySelectorAll('.vf-pegboard-board [role="option"]') ?? [])].map(
         (o) => o.textContent,
       ),
-    ).toEqual(["Note", "Whiteboard", "Mini mat"]);
+    ).toEqual(["Note", "Mini mat", "Whiteboard"]);
     expect(typed?.querySelectorAll(".vf-ds-board-specimen")).toHaveLength(3);
     expect(typed?.querySelector(".vf-pegboard-chip[data-shown]")?.textContent).toBe("Note");
     expect(typed?.querySelector(".vf-pegboard-said")?.textContent).toBe("3 objects match");
@@ -367,6 +367,8 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
     expect(
       night?.querySelector('.vf-pegboard-track > button[aria-pressed="true"]')?.textContent,
     ).toBe("Essential");
+    // a pack chosen lays its objects alone, as the board holds them
+    expect(night?.querySelectorAll(".vf-ds-board-specimen")).toHaveLength(3);
     expect(
       Number(
         boardPlate("Rising — 80 % of the slide")?.querySelector<HTMLElement>(".vf-pegboard-band")

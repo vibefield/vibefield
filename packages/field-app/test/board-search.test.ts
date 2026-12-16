@@ -27,7 +27,6 @@ import { packManifest, packSnapshot } from "./pack-records";
 
 const HANG = { w: 80, h: 80, pegs: [[0, 0]] as const, accessory: "hook" as const };
 
-const ESSENTIAL = packGroup({ id: ESSENTIAL_PACK, title: "Essential pack" });
 const CLOCKS = packGroup({ id: "acme.clockwork", title: "Clockwork pack" });
 
 /** An object the board hangs, as a search reads it. */
@@ -47,18 +46,19 @@ const item = (
   ...(more.order === undefined ? {} : { order: more.order }),
 });
 
-/** The Essential pack's three that hang, by its rows' words, and a maker's pack of two, as a board hangs them. */
+/** The Essential pack's three that hang (the engine's, their entries in the engine's words), by its rows' words, and a
+ * maker's pack of two, as a board hangs them. */
 const ITEMS: readonly BoardItem[] = [
-  item("desk.note", "Note", ESSENTIAL, "Essential pack", {
-    order: 1,
+  item("desk.note", "Note", "paper", "Essential pack", {
+    order: 0,
     about: ["A sticky note. Tap it and write."],
   }),
-  item("desk.board", "Whiteboard", ESSENTIAL, "Essential pack", {
-    order: 4,
+  item("desk.board", "Whiteboard", "surfaces", "Essential pack", {
+    order: 1,
     about: ["Draw on it in four colours, and wipe it clean."],
   }),
-  item("desk.minimat", "Mini mat", ESSENTIAL, "Essential pack", {
-    order: 5,
+  item("desk.minimat", "Mini mat", "surfaces", "Essential pack", {
+    order: 0,
     about: ["A smaller desk with a name, to keep notes and pads together."],
   }),
   item("clock.face", "Desk clock", CLOCKS, "Clockwork pack", {
@@ -110,8 +110,8 @@ describe("the match (BD-D7 (a), as MK-S1 amends it)", () => {
     // every Essential object, in the lay's (category, order, type) order
     expect(found("ess")).toEqual([
       ["desk.note", MATCH.pack],
-      ["desk.board", MATCH.pack],
       ["desk.minimat", MATCH.pack],
+      ["desk.board", MATCH.pack],
     ]);
     expect(found("clockw")).toEqual([
       ["clock.face", MATCH.pack],
@@ -136,8 +136,8 @@ describe("the match (BD-D7 (a), as MK-S1 amends it)", () => {
     expect(found("e")).toEqual([
       ["clock.timer", MATCH.start],
       ["desk.note", MATCH.pack],
-      ["desk.board", MATCH.pack],
       ["desk.minimat", MATCH.pack],
+      ["desk.board", MATCH.pack],
     ]);
   });
 
@@ -185,35 +185,31 @@ describe("what a search reads of the board (BD-3; MK-S1)", () => {
     expect(objectAboutOf(null).size).toBe(0);
   });
 
-  it("reads every type the board hangs but those it hangs nowhere, each with its pack's whole name — a stand-in's group as ICE labels it", () => {
+  it("reads every type the board hangs but those it hangs nowhere, each with its pack's whole name — the engine's own the Essential pack's", () => {
     const sketch = packGroup({ id: "acme.sketchbook", title: "Sketchbook" });
     const unread = packGroup({ id: "acme.unread", title: "Unread" });
     const hung = [
-      { type: "desk.note", tray: { label: "Note", hang: HANG, category: "paper", order: 1 } },
+      { type: "desk.note", tray: { label: "Note", hang: HANG, category: "paper", order: 0 } },
       { type: "clock.face", tray: { label: "Desk clock", hang: HANG, category: CLOCKS } },
       { type: "sketch.pad", tray: { label: "Pad", hang: HANG, category: sketch, order: 3 } },
       { type: "acme.ghost", tray: { label: "Ghost", hang: HANG, category: unread } },
+      { type: "acme.stand-in", tray: { label: "Stand-in", hang: HANG, category: "portals" } },
       { type: "acme.loose", tray: { label: "Loose", hang: HANG } },
-    ];
-    const categories = [
-      { id: "paper", label: "Paper", count: 1 },
-      { id: CLOCKS, label: "Never shown", count: 1 },
     ];
     const items = boardItemsOf(
       hung,
-      categories,
       new Set(["sketch.pad"]),
       objectAboutOf(SNAPSHOT),
-      packTitlesOf(SNAPSHOT),
+      new Map([...packTitlesOf(SNAPSHOT), [ESSENTIAL_PACK, "Essential pack"]]),
     );
     expect(items).toEqual([
       {
         type: "desk.note",
         hang: HANG,
         category: "paper",
-        order: 1,
+        order: 0,
         label: "Note",
-        pack: "Paper",
+        pack: "Essential pack",
         about: [],
       },
       {
@@ -224,8 +220,16 @@ describe("what a search reads of the board (BD-3; MK-S1)", () => {
         pack: "Clockwork pack",
         about: ["A round clock"],
       },
-      // a pack no record names yet: no name to find it by
+      // a pack no record names yet, a type that names no pack, one with no category: no pack's name to find it by
       { type: "acme.ghost", hang: HANG, category: unread, label: "Ghost", pack: "", about: [] },
+      {
+        type: "acme.stand-in",
+        hang: HANG,
+        category: "portals",
+        label: "Stand-in",
+        pack: "",
+        about: [],
+      },
       { type: "acme.loose", hang: HANG, category: "", label: "Loose", pack: "", about: [] },
     ]);
   });
@@ -242,17 +246,21 @@ describe("the packs as they ship, read off their records (MK-S1)", () => {
       return tray === undefined ? [] : [{ type: o.type, tray: { ...tray, category } }];
     });
   };
-  /** The engine's own entries for the Essential pack's three that hang (their rows declare none: the engine's half). */
+  /** The engine's own entries for the Essential pack's three that hang (their rows declare none: the engine's half), in
+   * the engine's words. */
   const ENGINE: HungEntry[] = [
-    ["desk.note", "Note"],
-    ["desk.board", "Whiteboard"],
-    ["desk.minimat", "Mini mat"],
-  ].map(([type = "", label = ""], order) => ({
-    type,
-    tray: { label, hang: HANG, order, category: packGroup(essential) },
-  }));
+    { type: "desk.note", tray: { label: "Note", hang: HANG, category: "paper", order: 0 } },
+    {
+      type: "desk.minimat",
+      tray: { label: "Mini mat", hang: HANG, category: "surfaces", order: 0 },
+    },
+    {
+      type: "desk.board",
+      tray: { label: "Whiteboard", hang: HANG, category: "surfaces", order: 1 },
+    },
+  ];
   const itemsOf = (snapshot: PluginRegistrySnapshot, hung: readonly HungEntry[]): BoardItem[] =>
-    boardItemsOf(hung, [], new Set(), objectAboutOf(snapshot), packTitlesOf(snapshot));
+    boardItemsOf(hung, new Set(), objectAboutOf(snapshot), packTitlesOf(snapshot));
 
   it("finds ICE's own objects by their rows' words, never by the Essential pack's own, which names all five", () => {
     const items = itemsOf(packSnapshot([essential]), ENGINE);
@@ -270,8 +278,8 @@ describe("the packs as they ship, read off their records (MK-S1)", () => {
     // its name finds every one of them, in the lay's order
     expect(searchBoard("essential", items).map((m) => m.type)).toEqual([
       "desk.note",
-      "desk.board",
       "desk.minimat",
+      "desk.board",
     ]);
   });
 

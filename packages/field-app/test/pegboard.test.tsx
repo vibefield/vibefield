@@ -17,9 +17,10 @@
  *   MORE IN PLUGINS… (MK-4d, MK-D1; BD-D5 (a)) — at the band's right end, after the filters in Tab's order; a press
  *     hands the frame the board's chosen pack (MK-S1: `{ pack }`), or a search's words (`{ words }`);
  *   THE PACKS (MK-S1, 2026-12-16) — over the window's records of the packs this suite's desk draws (`pack-records.ts`),
- *     the Browser's group written as the host writes a pack's: each filter by its pack's name, never ICE's label; what
- *     a person switched off the pegboard (`offPegboard`) hidden from the board (`tray.hide`), offered by no filter and
- *     found by no search, as the desk mounts and at each snapshot;
+ *     the Browser's entry written as the host writes a pack's, the engine's own the Essential pack's: each filter by its
+ *     pack's name; a pack chosen held as the board's set (`tray.only`), which a search's matches win over; what a person
+ *     switched off the pegboard (`offPegboard`) hidden from the board (`tray.hide`), offered by no filter and found by no
+ *     search, as the desk mounts and at each snapshot;
  *   THE SEARCH (BD-3; BD-D6…D8 (a)) — the field's words laid as the board's set through its port (today's, over this
  *     door's core `only`), the best focused and ringed once it hangs; a letter anywhere but a field and ⌘F bring the
  *     caret to the field; the field's arrows walk the board and its ⏎ lays; Esc clears, then folds; a filter pressed
@@ -40,7 +41,6 @@ import {
   type Entity,
   ensureTray,
   focusTray,
-  hungTypes,
   openTray,
   Position,
   PrefabId,
@@ -67,7 +67,7 @@ import {
 import type { DeskTrayDoor, TrayAnchor } from "@vibecook/ice/desk";
 import { DRAWER } from "@vibecook/ice/desk";
 import { screenToWorld } from "@vibecook/ice/kernel";
-import type { PluginManifestV1 } from "@vibefield/contracts";
+import { ESSENTIAL_PACK, type PluginManifestV1 } from "@vibefield/contracts";
 import { act, createElement, type ReactElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -81,6 +81,7 @@ import {
 import { packGroup } from "../src/field/desk/pack-groups";
 import {
   boardReveal,
+  hungOf,
   requestBoardFocus,
   resetBoardRevealForTest,
   showOnBoard,
@@ -99,9 +100,9 @@ import {
   specimenOptionId,
 } from "../src/field/desk/pegboard/PegboardView";
 import {
+  boardPacks,
   boardSpecimens,
   emptyClearRects,
-  groupNames,
   packTitlesOf,
   placeBand,
 } from "../src/field/desk/pegboard/pegboard-model";
@@ -361,9 +362,8 @@ function ringRect(): { x0: number; y0: number; x1: number; y1: number } | null {
 /** The packs this suite's desk draws: the Essential pack (ICE's own objects, and the comment pad, which hangs on no
  * hook) and the Browser, a pack of one. */
 const PACKS = [packManifest("essential"), packManifest("browser-pane")];
-/** The Browser's object, its pack's id, and the group the host writes on it (MK-S1). */
+/** The Browser's object, its pack's id (MK-S1: one plugin, one object). */
 const PANE = "vibefield.browser-pane";
-const BROWSER = packGroup({ id: PANE, title: "Browser" });
 
 /** The dev set with every object's group its pack's, as the host writes it when it builds the type (`packGroup`). */
 async function bundledInPacks(): Promise<BundledRendererPlugin[]> {
@@ -378,9 +378,8 @@ async function bundledInPacks(): Promise<BundledRendererPlugin[]> {
   });
 }
 
-/** The name the board gives a group: its pack's word, or ICE's label for a group no pack wrote. */
-const named = (c: { readonly id: string; readonly label: string }): string | undefined =>
-  groupNames(c.id, c.label, packTitlesOf(packSnapshot(PACKS)))?.word;
+/** The packs the board offers now, by the product's own reading of what hangs (`boardPacks`). */
+const packsNow = () => boardPacks(hungOf(ce), new Set(), packTitlesOf(packSnapshot(PACKS)));
 
 async function mountDesk(off: ReadonlySet<string> = new Set(), mount = 0): Promise<void> {
   ce = createFieldEngine(
@@ -477,42 +476,67 @@ describe("one surface at a time (§10)", () => {
 });
 
 describe("the filters (R19, P3c; MK-S1: the filters are your packs)", () => {
-  it("are All, then the board's packs in the lay's order, each by its pack's name — never ICE's label, no counts", () => {
+  /** The filter pressed now, by its word. */
+  const pressed = (): string | null =>
+    host.querySelector('.vf-pegboard-track > button[aria-pressed="true"]')?.textContent ?? null;
+
+  it("are All, then the packs of what the board hangs, in the packs' order, each by its pack's name — no counts", () => {
     openBoard();
-    const categories = trayCategories(ce.world);
-    expect(categories.length).toBeGreaterThan(1);
-    expect(filters()).toEqual(["All", ...categories.map(named)]);
-    // the Browser's group is its pack's: named by its record, never by ICE's capitalised group
-    expect(categories.some((c) => c.id === BROWSER)).toBe(true);
-    expect(filters()).toContain("Browser");
-    expect(filters()).not.toContain(
-      categories.find((c) => c.id === BROWSER)?.label ?? "a label ICE gave",
-    );
-    expect(
-      filters().some((label) => /\d/u.test(label) || label.includes(String.fromCharCode(0))),
-    ).toBe(false);
-    expect(q('.vf-pegboard-track > button[aria-pressed="true"]').textContent).toBe("All");
+    // the engine's own (Note, Mini mat, Whiteboard) are the Essential pack's, whatever their entries' words
+    expect(filters()).toEqual(["All", "Essential", "Browser"]);
+    expect(packsNow().map((p) => p.types)).toEqual([
+      ["desk.note", "desk.minimat", "desk.board"],
+      [PANE],
+    ]);
+    expect(pressed()).toBe("All");
   });
 
   it("offer no pack no record names yet — its objects hang under All", () => {
     act(() => setPluginRegistrySnapshot(packSnapshot([])));
     openBoard();
-    expect(filters()).not.toContain("Browser");
-    expect(filters()[0]).toBe("All");
+    expect(filters()).toEqual(["All", "Essential"]);
     // its records read: the Browser offered again
     act(() => setPluginRegistrySnapshot(packSnapshot(PACKS)));
-    expect(filters()).toContain("Browser");
+    expect(filters()).toEqual(["All", "Essential", "Browser"]);
   });
 
-  it("choose the board's pack by a click, the thumb's choice following the tray's", () => {
+  it("choose a pack by a click: the board holds its objects alone (`tray.only`), never ICE's category — and All holds none", () => {
     openBoard();
-    act(() => q<HTMLButtonElement>(`.vf-pegboard-track > button[data-id="${BROWSER}"]`).click());
-    expect(trayCategory(ce.world)).toBe(BROWSER);
+    act(() => q<HTMLButtonElement>(`.vf-pegboard-track > button[data-id="${PANE}"]`).click());
+    expect(trayOnly(ce.world)).toEqual([PANE]);
     door.publish();
-    expect(q('.vf-pegboard-track > button[aria-pressed="true"]').textContent).toBe("Browser");
+    expect(trayHung(ce.world)).toEqual([PANE]);
+    expect(trayCategory(ce.world)).toBe("");
+    expect(pressed()).toBe("Browser");
+    act(() =>
+      q<HTMLButtonElement>(`.vf-pegboard-track > button[data-id="${ESSENTIAL_PACK}"]`).click(),
+    );
+    expect(trayOnly(ce.world)).toEqual(["desk.board", "desk.minimat", "desk.note"]);
+    door.publish();
+    expect(trayHung(ce.world)).toEqual(["desk.note", "desk.minimat", "desk.board"]);
+    expect(pressed()).toBe("Essential");
+    act(() => q<HTMLButtonElement>('.vf-pegboard-track > button[data-id=""]').click());
+    expect(trayOnly(ce.world)).toBeNull();
+    door.publish();
+    expect(trayHung(ce.world)).toHaveLength(4);
   });
 
-  it("offer no pack whose every object's plugin is off (P3c), and the board shows All when its pack goes", async () => {
+  it("choose by ← → Home End as the kit's control does, the pack held as each is chosen", () => {
+    openBoard();
+    const all = q<HTMLButtonElement>('.vf-pegboard-track > button[data-id=""]');
+    act(() => all.focus());
+    key("ArrowRight", all);
+    expect(pressed()).toBe("Essential");
+    expect(trayOnly(ce.world)).toEqual(["desk.board", "desk.minimat", "desk.note"]);
+    key("End", document.activeElement ?? all);
+    expect(pressed()).toBe("Browser");
+    expect(trayOnly(ce.world)).toEqual([PANE]);
+    key("Home", document.activeElement ?? all);
+    expect(pressed()).toBe("All");
+    expect(trayOnly(ce.world)).toBeNull();
+  });
+
+  it("offer no pack whose every object's plugin is off (P3c)", async () => {
     // the Browser's pack is its object alone
     act(() => root.unmount());
     unpublish();
@@ -520,15 +544,20 @@ describe("the filters (R19, P3c; MK-S1: the filters are your packs)", () => {
     await mountDesk(new Set([PANE]));
     root = createRoot(host);
     act(() => root.render(createElement(Harness)));
-    expect(trayCategories(ce.world).some((c) => c.id === BROWSER)).toBe(true);
-    act(() => {
-      setTrayCategory(ce.world, BROWSER);
-      openTray(ce.world);
-    });
+    openBoard();
+    expect(filters()).toEqual(["All", "Essential"]);
+  });
+
+  it("end the pack chosen when the board folds: it rises on All", () => {
+    openBoard();
+    act(() => q<HTMLButtonElement>(`.vf-pegboard-track > button[data-id="${PANE}"]`).click());
+    expect(trayOnly(ce.world)).toEqual([PANE]);
+    act(() => door.close());
     door.publish();
-    expect(filters()).not.toContain("Browser");
-    expect(filters()[0]).toBe("All");
-    expect(trayCategory(ce.world)).toBe("");
+    expect(trayOnly(ce.world)).toBeNull();
+    openBoard();
+    expect(pressed()).toBe("All");
+    expect(trayOnly(ce.world)).toBeNull();
   });
 
   it("stand in the header band, following the drawer every frame of its slide — placed, never rendered, per frame", () => {
@@ -588,14 +617,18 @@ describe("an object switched off the pegboard (MK-D9; MK-S1) — it hangs nowher
     expect(told(hides)).toEqual([[PANE], []]);
   });
 
-  it("takes the board's choice back to All when the chosen pack's every object goes", () => {
+  it("takes the board's choice back to All when the chosen pack's every object goes — and holds what is left of one", () => {
     openBoard();
-    act(() => q<HTMLButtonElement>(`.vf-pegboard-track > button[data-id="${BROWSER}"]`).click());
-    door.publish();
-    expect(trayCategory(ce.world)).toBe(BROWSER);
+    act(() =>
+      q<HTMLButtonElement>(`.vf-pegboard-track > button[data-id="${ESSENTIAL_PACK}"]`).click(),
+    );
+    switchOff(["desk.note"]);
+    expect(trayOnly(ce.world)).toEqual(["desk.board", "desk.minimat"]);
+    act(() => q<HTMLButtonElement>(`.vf-pegboard-track > button[data-id="${PANE}"]`).click());
+    expect(trayOnly(ce.world)).toEqual([PANE]);
     switchOff([PANE]);
     door.publish();
-    expect(trayCategory(ce.world)).toBe("");
+    expect(trayOnly(ce.world)).toBeNull();
     expect(q('.vf-pegboard-track > button[aria-pressed="true"]').textContent).toBe("All");
   });
 
@@ -960,7 +993,7 @@ describe("past the band's width (R19)", () => {
           open: true,
           options: [
             { id: "", label: "All" },
-            { id: BROWSER, label: "Browser" },
+            { id: PANE, label: "Browser" },
           ],
           category: "",
           onCategory: () => undefined,
@@ -1021,7 +1054,7 @@ describe("More in Plugins… (MK-4d; MK-D1; BD-D5 (a))", () => {
     expect(trayOpen(ce.world)).toBe(false);
     // a pack chosen: the popup opens on it (MK-S1), its id read back from the board's group
     openBoard();
-    act(() => q<HTMLButtonElement>(`.vf-pegboard-track > button[data-id="${BROWSER}"]`).click());
+    act(() => q<HTMLButtonElement>(`.vf-pegboard-track > button[data-id="${PANE}"]`).click());
     door.publish();
     act(() => more().click());
     expect(mores).toEqual([{}, { pack: PANE }]);
@@ -1069,8 +1102,7 @@ describe("the search (BD-3; BD-D6, BD-D7, BD-D8 (a))", () => {
     await settle();
     expect(trayOnly(ce.world)).toEqual(["desk.note"]);
     expect(trayHung(ce.world)).toEqual(["desk.note"]);
-    // the board reads All while a set stands (ICE I54), and no filter is chosen: no word pressed, no bar
-    expect(trayCategory(ce.world)).toBe("");
+    // no filter is chosen while a search stands: no word pressed, no bar
     expect(host.querySelector('.vf-pegboard-track > button[aria-pressed="true"]')).toBeNull();
     expect(host.querySelector(".vf-pegboard-track .vf-ui-segmented-thumb[data-thumb]")).toBeNull();
     // the best, ICE's focus — the listbox and the combobox say it, and the ring stands over it
@@ -1210,15 +1242,28 @@ describe("the search (BD-3; BD-D6, BD-D7, BD-D8 (a))", () => {
     expect(keymapHeard).toEqual([]);
   });
 
-  it("ends when a filter is pressed — its set let go before the pack is asked, so the pack stands", async () => {
+  it("ends when a filter is pressed — the board holding that pack's objects", async () => {
     openBoard();
     typeInField("no");
     await settle();
-    act(() => q<HTMLButtonElement>(`.vf-pegboard-track > button[data-id="${BROWSER}"]`).click());
+    act(() => q<HTMLButtonElement>(`.vf-pegboard-track > button[data-id="${PANE}"]`).click());
     expect(field().value).toBe("");
-    expect(trayOnly(ce.world)).toBeNull();
+    expect(trayOnly(ce.world)).toEqual([PANE]);
     door.publish();
-    expect(trayCategory(ce.world)).toBe(BROWSER);
+    expect(q('.vf-pegboard-track > button[aria-pressed="true"]').textContent).toBe("Browser");
+  });
+
+  it("wins over the pack chosen while it stands — across every pack — and gives the board back to it once its words go", async () => {
+    openBoard();
+    act(() => q<HTMLButtonElement>(`.vf-pegboard-track > button[data-id="${PANE}"]`).click());
+    expect(trayOnly(ce.world)).toEqual([PANE]);
+    typeInField("no");
+    await settle();
+    expect(trayOnly(ce.world)).toEqual(["desk.note"]);
+    expect(trayFocus(ce.world)).toBe("desk.note");
+    expect(host.querySelector('.vf-pegboard-track > button[aria-pressed="true"]')).toBeNull();
+    key("Escape", field());
+    expect(trayOnly(ce.world)).toEqual([PANE]);
     expect(q('.vf-pegboard-track > button[aria-pressed="true"]').textContent).toBe("Browser");
   });
 
@@ -1501,41 +1546,49 @@ describe("the name chip (BD-5; BD-D4 (d))", () => {
 });
 
 describe("a set shown after an install (MK-4d; MK-D8's fallback B, MK-E14)", () => {
-  /** A type hanging under the board's first category and one under its last, in the board's order. */
+  /** The board's first pack and its last, in the board's order (`boardPacks`), each with an object of it: its types,
+   * sorted as the board's held set reads them back (`tray.only`). */
   const ends = () => {
-    const categories = trayCategories(ce.world);
-    const under = (id: string): string => {
-      const type = hungTypes(ce.world).find((h) => h.tray?.category === id)?.type;
-      if (type === undefined) throw new Error(`nothing hangs under ${id}`);
-      return type;
+    const packs = packsNow();
+    const first = packs[0];
+    const last = packs[packs.length - 1];
+    const one = (pack: typeof first) => {
+      const type = pack?.types[0];
+      if (pack === undefined || type === undefined) throw new Error("a pack that hangs nothing");
+      return { pack: pack.id, word: pack.word, held: [...pack.types].sort(), type };
     };
-    const first = categories[0];
-    const last = categories[categories.length - 1];
-    if (first === undefined || last === undefined || first.id === last.id)
-      throw new Error("one category");
-    return {
-      first: { category: first.id, type: under(first.id) },
-      last: { category: last.id, type: under(last.id) },
-    };
+    if (first?.id === last?.id) throw new Error("one pack");
+    return { first: one(first), last: one(last) };
   };
-  /** The frames and microtasks a showing takes to land: the board out, its category laid, its object focused. */
+  /** The frames and microtasks a showing takes to land: the board out, its pack chosen and held, its object focused. */
   const land = async (): Promise<void> => {
     door.publish({ p: 1 });
-    await Promise.resolve();
+    await act(async () => {
+      await Promise.resolve();
+    });
     door.publish();
-    await Promise.resolve();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    door.publish();
+    await act(async () => {
+      await Promise.resolve();
+    });
     door.publish();
   };
+  const pressed = (): string | null =>
+    host.querySelector('.vf-pegboard-track > button[aria-pressed="true"]')?.textContent ?? null;
 
-  it("raises the board over the popup on the set's first category in the board's order, its first object there focused, the board holding the keyboard", async () => {
+  it("raises the board over the popup on the set's first pack in the board's order — chosen, held alone — its first object there focused, the board holding the keyboard", async () => {
     const { first, last } = ends();
     act(() => setSurfaceNow("plugins"));
-    // the set's own order names the last category's object first: the board's order chooses the category
+    // the set's own order names the last pack's object first: the board's order chooses the pack
     act(() => showOnBoard([last.type, first.type]));
     expect(surfaceNow).toBe("objects");
     expect(trayOpen(ce.world)).toBe(true);
     await land();
-    expect(trayCategory(ce.world)).toBe(first.category);
+    expect(trayOnly(ce.world)).toEqual(first.held);
+    expect(pressed()).toBe(first.word);
     expect(trayFocus(ce.world)).toBe(first.type);
     expect(document.activeElement).toBe(board());
     expect(focusedType()).toBe(first.type);
@@ -1572,7 +1625,7 @@ describe("a set shown after an install (MK-4d; MK-D8's fallback B, MK-E14)", () 
     act(() => setCoveredNow(false));
     expect(surfaceNow).toBe("objects");
     await land();
-    expect(trayCategory(ce.world)).toBe(last.category);
+    expect(trayOnly(ce.world)).toEqual(last.held);
     expect(trayFocus(ce.world)).toBe(last.type);
     expect(asked).toEqual(["canvas"]);
   });
@@ -1612,8 +1665,6 @@ describe("a set shown after an install (MK-4d; MK-D8's fallback B, MK-E14)", () 
   it("goes, asking for no Canvas, when a view covers the desk while the board rises — before its first frame", async () => {
     const asked = recordingHost();
     const { last } = ends();
-    const before = trayCategory(ce.world);
-    expect(before).not.toBe(last.category);
     act(() => setSurfaceNow("plugins"));
     act(() => showOnBoard([last.type]));
     expect(surfaceNow).toBe("objects");
@@ -1621,9 +1672,9 @@ describe("a set shown after an install (MK-4d; MK-D8's fallback B, MK-E14)", () 
     act(() => setCoveredNow(true));
     expect(asked).toEqual([]);
     expect(boardReveal()).toBeNull();
-    // the lay it had asked for finds no showing: the set's category is never laid
+    // the lay it had asked for finds no showing: the set's pack is never chosen
     await land();
-    expect(trayCategory(ce.world)).toBe(before);
+    expect(trayOnly(ce.world)).toBeNull();
     expect(asked).toEqual([]);
   });
 
@@ -1681,13 +1732,16 @@ describe("a set shown after an install (MK-4d; MK-D8's fallback B, MK-E14)", () 
     act(() => setSurfaceNow("plugins"));
     act(() => showOnBoard([last.type]));
     door.publish({ p: 1 });
-    const filter = q<HTMLButtonElement>(`.vf-pegboard-track > button[data-id="${first.category}"]`);
+    const filter = q<HTMLButtonElement>(`.vf-pegboard-track > button[data-id="${first.pack}"]`);
     act(() => filter.click());
     expect(boardReveal()).toBeNull();
-    // the lay it had asked for finds no showing: the person's category stands
-    await Promise.resolve();
+    // the lay it had asked for finds no showing: the person's pack stands
+    await act(async () => {
+      await Promise.resolve();
+    });
     door.publish();
-    expect(trayCategory(ce.world)).toBe(first.category);
+    expect(trayOnly(ce.world)).toEqual(first.held);
+    expect(pressed()).toBe(first.word);
     // a key on the board, the same
     act(() => showOnBoard([last.type]));
     act(() => board().focus());
@@ -1720,16 +1774,15 @@ describe("a set shown after an install (MK-4d; MK-D8's fallback B, MK-E14)", () 
     expect(surfaceNow).toBe("objects");
     expect(trayOpen(ce.world)).toBe(true);
     await land();
-    const category = hungTypes(ce.world).find((h) => h.type === pane)?.tray?.category;
-    expect(category).toBeDefined();
-    expect(trayCategory(ce.world)).toBe(category);
+    expect(trayOnly(ce.world)).toEqual([pane]);
+    expect(pressed()).toBe("Browser");
     expect(trayFocus(ce.world)).toBe(pane);
     expect(boardReveal()).toBeNull();
   });
 });
 
-describe("the board's names, for the popup (MK-4d's names; James's MK-O10 pick A)", () => {
-  it("names each category the board hangs by the board's own name, in its order, and renders only when they change", async () => {
+describe("the board's names, for the popup (MK-4d's names; MK-O10 pick A; packs since MK-S1)", () => {
+  it("names each pack the board offers by its filter's word, in its order, and renders only when they change", async () => {
     const seen: (ReadonlyMap<string, string> | null)[] = [];
     function Names(): null {
       seen.push(useBoardNames());
@@ -1739,28 +1792,34 @@ describe("the board's names, for the popup (MK-4d's names; James's MK-O10 pick A
     const probe = createRoot(document.createElement("div"));
     act(() => probe.render(createElement(Names)));
     try {
-      const categories = trayCategories(ce.world);
-      expect(categories.length).toBeGreaterThan(1);
-      expect(said()).toEqual(categories.map((c) => [c.id, c.label]));
-      // the board out, its slide frame by frame, another category chosen: the same names, no render
+      expect(said()).toEqual([
+        [ESSENTIAL_PACK, "Essential"],
+        [PANE, "Browser"],
+      ]);
+      // the board out, its slide frame by frame, a pack chosen: the same names, no render
       const renders = seen.length;
       openBoard();
       door.publish({ p: 0.5 });
       door.publish({ p: 1 });
-      const second = categories[1];
-      if (second === undefined) throw new Error("one category");
-      act(() => setTrayCategory(ce.world, second.id));
+      act(() => q<HTMLButtonElement>(`.vf-pegboard-track > button[data-id="${PANE}"]`).click());
       door.publish();
       expect(seen.length).toBe(renders);
+      // a pack switched off the pegboard whole: no name for it
+      act(() => setPluginRegistrySnapshot(packSnapshot(PACKS, { offPegboard: [PANE] })));
+      expect(said()).toEqual([[ESSENTIAL_PACK, "Essential"]]);
       // the desk gone: no names; the next desk mounted: its board's
       act(() => unpublish());
       expect(seen.at(-1)).toBeNull();
+      act(() => setPluginRegistrySnapshot(packSnapshot(PACKS)));
       const old = ce;
       await act(async () => {
         await mountDesk(new Set(), 1);
       });
       old.dispose();
-      expect(said()).toEqual(trayCategories(ce.world).map((c) => [c.id, c.label]));
+      expect(said()).toEqual([
+        [ESSENTIAL_PACK, "Essential"],
+        [PANE, "Browser"],
+      ]);
     } finally {
       act(() => probe.unmount());
     }

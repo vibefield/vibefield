@@ -1,7 +1,8 @@
 /**
  * DK-13 — THE PEGBOARD'S MODEL (field/desk/pegboard/pegboard-model.ts; DESIGN.md §8 "The pegboard — Objects, behind the
- * line"; R14, R19, P3c): what the filters offer (All, then the packs whose objects hang — MK-S1, 2026-12-16: by their
- * records' names, none of a plugin off or switched off the pegboard — no counts), where the
+ * line"; R14, R19, P3c): what the filters offer (All, then the packs of what hangs — MK-S1, 2026-12-16: by their
+ * records' names, in the packs' order, none of a plugin off or switched off the pegboard — no counts), what the board
+ * holds (`boardHold`: a search's matches, else the chosen pack's objects, else All), where the
  * board's header band stands (BD-2: the board's clear header, its ends 28 in from the board's, fading over the slide's
  * last 40 %), and where the specimens hang (reading order; the row above and below for ↑ ↓). Since DK-17b (ICE I37) the
  * walk ← →, the focus itself and the scroll that shows it are ICE's (`tray.focus`), tested in ICE's tray-focus suite.
@@ -16,16 +17,17 @@ import { packGroup } from "../src/field/desk/pack-groups";
 import {
   type BoardSpecimen,
   bandOpacity,
+  boardHold,
+  boardPacks,
   boardSpecimens,
   chipUnderFit,
   chipUnderPointer,
   emptyClearRects,
   filterOptions,
-  groupNames,
   type LaidSpecimen,
   offBoard,
-  offeredCategories,
   PEGBOARD,
+  packTitle,
   packTitlesOf,
   placeBand,
   placeEmpty,
@@ -35,88 +37,90 @@ import {
   rowStep,
 } from "../src/field/desk/pegboard/pegboard-model";
 
-/** Three packs as the host writes their groups (MK-S1): the Essential pack, the Browser, and a maker's clocks. */
-const ESSENTIAL = packGroup({ id: ESSENTIAL_PACK, title: "Essential pack" });
+/** Two packs as the host writes their objects' entries (MK-S1): the Browser, and a maker's clocks. */
 const BROWSER = packGroup({ id: "vibefield.browser-pane", title: "Browser" });
 const CLOCKS = packGroup({ id: "acme.clockwork", title: "Clockwork pack" });
-/** The window's records of them: each pack's name. */
+/** The window's records: each pack's name. */
 const TITLES = new Map([
   [ESSENTIAL_PACK, "Essential pack"],
   ["vibefield.browser-pane", "Browser"],
   ["acme.clockwork", "Clockwork pack"],
 ]);
-/** The groups the lay offers, in its order (the packs'), as ICE answers them: a label that capitalises the id. */
-const CATEGORIES = [ESSENTIAL, BROWSER, CLOCKS].map((id) => ({
-  id,
-  label: id.charAt(0).toUpperCase() + id.slice(1),
-  count: 1,
-}));
+/** What a board hangs, in the lay's order: the engine's own in the engine's words, then the packs the host wrote. */
 const HUNG = [
-  { type: "desk.note", category: ESSENTIAL },
-  { type: "desk.board", category: ESSENTIAL },
-  { type: "desk.minimat", category: ESSENTIAL },
+  { type: "desk.note", category: "paper" },
+  { type: "desk.minimat", category: "surfaces" },
+  { type: "desk.board", category: "surfaces" },
   { type: "vibefield.browser-pane", category: BROWSER },
   { type: "acme.clock", category: CLOCKS },
 ];
-/** The board's filters without All: the groups a showing may land on. */
-const OFFERED = filterOptions(CATEGORIES, TITLES).slice(1);
+const PACKS = boardPacks(HUNG, new Set(), TITLES);
 
 describe("the filters (R19, P3c; MK-S1: the filters are your packs)", () => {
-  it("offers every pack the board hangs something of while every plugin is on", () => {
-    expect(offeredCategories(CATEGORIES, HUNG, new Set()).map((c) => c.id)).toEqual([
-      ESSENTIAL,
-      BROWSER,
-      CLOCKS,
+  it("are the packs of what the board hangs — the engine's own the Essential pack's — in the packs' order, by their records' names", () => {
+    expect(PACKS).toEqual([
+      {
+        id: ESSENTIAL_PACK,
+        title: "Essential pack",
+        word: "Essential",
+        types: ["desk.note", "desk.minimat", "desk.board"],
+      },
+      {
+        id: "vibefield.browser-pane",
+        title: "Browser",
+        word: "Browser",
+        types: ["vibefield.browser-pane"],
+      },
+      { id: "acme.clockwork", title: "Clockwork pack", word: "Clockwork", types: ["acme.clock"] },
     ]);
+    // the packs' order, whatever order the hung types come in
+    expect(boardPacks([...HUNG].reverse(), new Set(), TITLES).map((p) => p.id)).toEqual([
+      ESSENTIAL_PACK,
+      "vibefield.browser-pane",
+      "acme.clockwork",
+    ]);
+  });
+
+  it("puts All first, then each pack by its word — no counts", () => {
+    expect(filterOptions(PACKS)).toEqual([
+      { id: "", label: "All" },
+      { id: ESSENTIAL_PACK, label: "Essential" },
+      { id: "vibefield.browser-pane", label: "Browser" },
+      { id: "acme.clockwork", label: "Clockwork" },
+    ]);
+    expect(filterOptions([])).toEqual([{ id: "", label: "All" }]);
   });
 
   it("does not offer a pack whose every object hangs nowhere — its plugin off, or each switched off the pegboard", () => {
     // the clock's plugin off (the mount's off set), the Browser switched off the pegboard (MK-D9), one note too
     const off = offBoard(new Set(["acme.clock"]), ["vibefield.browser-pane", "desk.note"]);
     expect([...off].sort()).toEqual(["acme.clock", "desk.note", "vibefield.browser-pane"]);
-    expect(offeredCategories(CATEGORIES, HUNG, off).map((c) => c.id)).toEqual([ESSENTIAL]);
+    expect(boardPacks(HUNG, off, TITLES)).toEqual([
+      {
+        id: ESSENTIAL_PACK,
+        title: "Essential pack",
+        word: "Essential",
+        types: ["desk.minimat", "desk.board"],
+      },
+    ]);
     // nothing switched off: the mount's own set, as it was
     const mounted = new Set(["acme.clock"]);
     expect(offBoard(mounted, undefined)).toBe(mounted);
     expect(offBoard(mounted, [])).toBe(mounted);
   });
 
-  it("puts All first, then the packs in the lay's order, each by its record's name without its closing “pack” — no counts, never ICE's label", () => {
-    expect(filterOptions(CATEGORIES, TITLES)).toEqual([
+  it("names the Essential pack “Essential” with no record to read, and offers no pack no record names yet, nor a type that names none", () => {
+    const hung = [...HUNG, { type: "acme.stand-in", category: "portals" }];
+    expect(filterOptions(boardPacks(hung, new Set(), new Map()))).toEqual([
       { id: "", label: "All" },
-      { id: ESSENTIAL, label: "Essential" },
-      { id: BROWSER, label: "Browser" },
-      { id: CLOCKS, label: "Clockwork" },
+      { id: ESSENTIAL_PACK, label: "Essential" },
     ]);
-    expect(filterOptions([], TITLES)).toEqual([{ id: "", label: "All" }]);
-  });
-
-  it("names the Essential pack “Essential” with no record to read, and offers no pack no record names yet", () => {
-    expect(filterOptions(CATEGORIES, new Map())).toEqual([
-      { id: "", label: "All" },
-      { id: ESSENTIAL, label: "Essential" },
-    ]);
-  });
-
-  it("names a group this host did not write as ICE labels it, so a stand-in's still stands", () => {
-    const standIns = [{ id: "paper", label: "Paper", count: 2 }, ...CATEGORIES];
-    expect(filterOptions(standIns, TITLES).map((o) => o.label)).toEqual([
-      "All",
-      "Paper",
-      "Essential",
-      "Browser",
-      "Clockwork",
-    ]);
-  });
-
-  it("reads a group's names: its pack's whole name for a search, its word for its filter", () => {
-    expect(groupNames(ESSENTIAL, "ignored", TITLES)).toEqual({
-      name: "Essential pack",
-      word: "Essential",
-    });
-    expect(groupNames(BROWSER, "ignored", TITLES)).toEqual({ name: "Browser", word: "Browser" });
-    expect(groupNames(CLOCKS, "ignored", new Map())).toBeNull();
-    expect(groupNames("paper", "Paper", TITLES)).toEqual({ name: "Paper", word: "Paper" });
+    expect(boardPacks(hung, new Set(), TITLES).flatMap((p) => p.types)).not.toContain(
+      "acme.stand-in",
+    );
+    expect(packTitle(ESSENTIAL_PACK, new Map())).toBe("Essential");
+    expect(packTitle("acme.clockwork", new Map())).toBeUndefined();
+    expect(packTitle("acme.clockwork", TITLES)).toBe("Clockwork pack");
   });
 
   it("reads each pack's name off the window's records, by its id — none with no snapshot", () => {
@@ -142,6 +146,21 @@ describe("the filters (R19, P3c; MK-S1: the filters are your packs)", () => {
     expect(bandOpacity(0.7)).toBeCloseTo(0.15625, 6);
     expect(bandOpacity(1)).toBe(1);
     expect(bandOpacity(1.2)).toBe(1);
+  });
+});
+
+describe("what the board holds (MK-S1: one `tray.only`)", () => {
+  const browser = PACKS[1];
+  it("holds a search's matches whatever pack is chosen — an empty list too, which holds the face empty", () => {
+    expect(boardHold(["desk.note"], browser)).toEqual(["desk.note"]);
+    expect(boardHold([], browser)).toEqual([]);
+    expect(boardHold(["desk.note"], undefined)).toEqual(["desk.note"]);
+  });
+
+  it("holds the chosen pack's objects with no search, and nothing on All — every object", () => {
+    expect(boardHold(null, browser)).toEqual(["vibefield.browser-pane"]);
+    expect(boardHold(null, PACKS[0])).toEqual(["desk.note", "desk.minimat", "desk.board"]);
+    expect(boardHold(null, undefined)).toBeNull();
   });
 });
 
@@ -279,46 +298,45 @@ describe("the name chip (BD-5; BD-D4 (d))", () => {
 });
 
 describe("a set shown after an install (MK-4d; MK-D8's fallback B)", () => {
-  it("lands on the set's first pack in the board's order, and there on the set's first object", () => {
+  it("chooses the set's first pack in the board's order, and there focuses the set's first object", () => {
     // the set names the Browser first, the whiteboard second: the board's order puts the Essential pack first
-    expect(revealPlan(["vibefield.browser-pane", "desk.board"], OFFERED, HUNG, new Set())).toEqual({
-      category: ESSENTIAL,
+    expect(revealPlan(["vibefield.browser-pane", "desk.board"], PACKS, HUNG, new Set())).toEqual({
+      pack: ESSENTIAL_PACK,
       type: "desk.board",
     });
     // within a pack, the set's own order
-    expect(revealPlan(["desk.minimat", "desk.note"], OFFERED, HUNG, new Set())).toEqual({
-      category: ESSENTIAL,
+    expect(revealPlan(["desk.minimat", "desk.note"], PACKS, HUNG, new Set())).toEqual({
+      pack: ESSENTIAL_PACK,
       type: "desk.minimat",
     });
-    expect(revealPlan(["acme.clock"], OFFERED, HUNG, new Set())).toEqual({
-      category: CLOCKS,
+    expect(revealPlan(["acme.clock"], PACKS, HUNG, new Set())).toEqual({
+      pack: "acme.clockwork",
       type: "acme.clock",
     });
   });
 
   it("leaves out what the board hangs nowhere, and waits while none of the set hangs", () => {
     const off = offBoard(new Set(["desk.note"]), ["desk.board", "desk.minimat"]);
+    const packs = boardPacks(HUNG, off, TITLES);
     expect(
-      revealPlan(["desk.note", "desk.board", "vibefield.browser-pane"], OFFERED, HUNG, off),
-    ).toEqual({ category: BROWSER, type: "vibefield.browser-pane" });
-    expect(revealPlan(["desk.note", "desk.board"], OFFERED, HUNG, off)).toBeNull();
+      revealPlan(["desk.note", "desk.board", "vibefield.browser-pane"], packs, HUNG, off),
+    ).toEqual({ pack: "vibefield.browser-pane", type: "vibefield.browser-pane" });
+    expect(revealPlan(["desk.note", "desk.board"], packs, HUNG, off)).toBeNull();
     // a kind a remount is still to bring
-    expect(revealPlan(["acme.kanban.board"], OFFERED, HUNG, new Set())).toBeNull();
-    expect(revealPlan([], OFFERED, HUNG, new Set())).toBeNull();
+    expect(revealPlan(["acme.kanban.board"], PACKS, HUNG, new Set())).toBeNull();
+    expect(revealPlan([], PACKS, HUNG, new Set())).toBeNull();
   });
 
-  it("shows a set that hangs under no offered group under All, its first that hangs focused — a pack with no name yet among them", () => {
+  it("shows under All a set whose pack the board does not offer — no name yet, or none — its first that hangs focused", () => {
     const hung = [...HUNG, { type: "acme.loose", category: "" }];
-    expect(revealPlan(["acme.gone", "acme.loose"], OFFERED, hung, new Set())).toEqual({
-      category: "",
+    expect(revealPlan(["acme.gone", "acme.loose"], PACKS, hung, new Set())).toEqual({
+      pack: "",
       type: "acme.loose",
     });
     // no record names the clocks' pack: no filter offers it, so its object shows under All
-    const unnamed = filterOptions(CATEGORIES, new Map([[ESSENTIAL_PACK, "Essential pack"]])).slice(
-      1,
-    );
+    const unnamed = boardPacks(HUNG, new Set(), new Map([[ESSENTIAL_PACK, "Essential pack"]]));
     expect(revealPlan(["acme.clock"], unnamed, HUNG, new Set())).toEqual({
-      category: "",
+      pack: "",
       type: "acme.clock",
     });
   });

@@ -33,11 +33,11 @@ import {
 } from "../../../plugin-host/plugin-registry-store";
 import { isSearchChord } from "../../product-chords";
 import { currentDesk, type MountedDesk } from "../desk-door";
-import { packOfGroup } from "../pack-groups";
 import {
   boardDoor,
   boardReveal,
   dropBoardReveal,
+  hungOf,
   requestBoardFocus,
   subscribeBoard,
   subscribeBoardFocusRequest,
@@ -50,6 +50,8 @@ import { boardStats } from "./board-stats";
 import { bandStyle, chipStyle, emptyStyle, PegboardView, ringStyle } from "./PegboardView";
 import {
   type BoardSpecimen,
+  boardHold,
+  boardPacks,
   boardSpecimens,
   type ChipPlace,
   chipUnderFit,
@@ -57,10 +59,8 @@ import {
   type DrawnDrawer,
   emptyClearRects,
   filterOptions,
-  type HungType,
   type LaidSpecimen,
   offBoard,
-  offeredCategories,
   packTitlesOf,
   placeBand,
   placeEmpty,
@@ -80,13 +80,17 @@ import { foundWords, nothingWords } from "./pegboard-words";
 //    folds it.
 //  - THE HEADER BAND (BD-2, 2026-12-05), placed imperatively each time the tray publishes — following the drawer every
 //    frame of its slide, fading in over its last 40 % — never a render per frame: the search field at its left end,
-//    THE FILTERS centred — All, then the PACKS the board hangs something of (MK-S1, 2026-12-16: each type's group is
-//    its pack, written by the host; P3c: a plugin on), in the lay's order, each by its record's name, chosen by a click
-//    or ← → Home End (`tray.category(id)`) — and More in Plugins… at its right end, all three carved into the wood.
+//    THE FILTERS centred — All, then the PACKS of what the board hangs (MK-S1, 2026-12-16: `boardPacks`; P3c: a plugin
+//    on), in the packs' order, each by its record's name, chosen by a click or ← → Home End — and More in Plugins… at its
+//    right end, all three carved into the wood. The pack chosen is this host's own: never ICE's category, whose words the
+//    engine's own objects keep.
+//  - WHAT THE BOARD HOLDS (MK-S1): ONE `tray.only`, decided in one place (`boardHold`) from three reasons — a search's
+//    matches, which win; the chosen pack's objects; a set shown after an install, which holds by choosing its pack — and
+//    None (All). A filter pressed ends a search and a showing; the board folding ends all three.
 //  - SWITCHED OFF THE PEGBOARD (MK-D9; MK-S1, 2026-12-16): the objects a person took off the board in Plugins (the
 //    snapshot's `offPegboard`) hang nowhere — the desk told as it mounts and at each snapshot (`tray.hide`, ICE I54),
 //    from an effect, never inside its frame — and no filter offers them, no search finds them. The board is the hide's
-//    one caller; a plugin that is off (the mount's off set) and a search's held set are their own doors, and stack.
+//    one caller; a plugin that is off (the mount's off set) and the held set are their own doors, and stack.
 //  - INSERTING BY KEYBOARD (R14), on ICE's own doors since desk.6 (I37; DK-17b retired DK-13's re-derived focus, take
 //    and scroll): the board a stop of Tab after the filters, its first specimen focused as it takes the keyboard
 //    (`tray.focus("first")`); ← → ICE's walk in the lay's order (`focus("prev" | "next")`), ↑ ↓ the specimen nearest in
@@ -130,12 +134,6 @@ const isEditable = (target: EventTarget | null): boolean =>
 interface BoardState {
   readonly ready: boolean;
   readonly open: boolean;
-  readonly category: string;
-  readonly categories: readonly {
-    readonly id: string;
-    readonly label: string;
-    readonly count: number;
-  }[];
   /** The mounted desk (a remount brings a new off set, a new door). */
   readonly desk: string;
 }
@@ -143,8 +141,6 @@ interface BoardState {
 const NO_BOARD: BoardState = {
   ready: false,
   open: false,
-  category: "",
-  categories: [],
   desk: "",
 };
 let lastKey = "";
@@ -161,8 +157,6 @@ function boardState(): BoardState {
   const next: BoardState = {
     ready: true,
     open: a.open,
-    category: a.category,
-    categories: a.categories.map((c) => ({ id: c.id, label: c.label, count: c.count })),
     desk: `${desk.generation}.${desk.mount}`,
   };
   const key = JSON.stringify(next);
@@ -184,11 +178,6 @@ function movedOn(): void {
   if (want !== null) dropBoardReveal(want.id);
 }
 
-/** The types the board hangs with their categories (core's `hungTypes` — the engine catalog's tray entries). */
-function hungOf(engine: CanvasEngine): HungType[] {
-  return hungTypes(engine.world).map((w) => ({ type: w.type, category: w.tray?.category ?? "" }));
-}
-
 /** What the board hangs nowhere on `desk`: the kinds it was mounted without and what a person switched off the
  * pegboard (`offBoard`). */
 const offOf = (
@@ -203,7 +192,7 @@ export interface BoardPluginsAt {
   readonly words?: string;
 }
 
-/** The specimens core laid on the board now (the category's), less the kinds the desk was mounted without. */
+/** The specimens core laid on the board now (the held set's), less the kinds the desk was mounted without. */
 function laidOf(engine: CanvasEngine, off: ReadonlySet<string>): LaidSpecimen[] {
   const world = engine.world;
   const tray = trayEntity(world);
@@ -309,34 +298,34 @@ export function Pegboard({
   const titles = useMemo(() => packTitlesOf(snapshot), [snapshot]);
   const offPegboard = snapshot?.offPegboard;
 
-  // P3c, MK-S1 — All, then the packs the board hangs something of that it does not hang nowhere (a plugin off, an
-  // object switched off the pegboard), in the lay's order, by their names
-  const options = useMemo(() => {
+  // P3c, MK-S1 — the packs of what the board hangs but what it hangs nowhere (a plugin off, an object switched off the
+  // pegboard), in the packs' order, by their names; the filters All, then them
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the desk mounted (`state.desk`) is what this reads
+  const packs = useMemo(() => {
     const desk = currentDesk();
-    if (!state.ready || desk === null) return filterOptions([], titles);
-    return filterOptions(
-      offeredCategories(state.categories, hungOf(desk.engine), offOf(desk, offPegboard)),
-      titles,
-    );
-  }, [state, titles, offPegboard]);
-  const category = options.some((o) => o.id === state.category) ? state.category : "";
+    if (!state.ready || desk === null) return [];
+    return boardPacks(hungOf(desk.engine), offOf(desk, offPegboard), titles);
+  }, [state.ready, state.desk, titles, offPegboard]);
+  const options = useMemo(() => filterOptions(packs), [packs]);
+  /** The pack chosen (MK-S1: this host's own; "" All), and the chosen one the board offers — All when it offers it no
+   * more. */
+  const [chosen, setChosen] = useState("");
+  const chosenRef = useRef(chosen);
+  chosenRef.current = chosen;
+  const pack = packs.find((p) => p.id === chosen);
+  const choice = pack?.id ?? "";
 
   // BD-3 — what a search reads of each object the board hangs (its name, its pack's name, the descriptions the window's
   // plugin records give of it), and what the field's words find: best first, then the lay's order
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the desk mounted (`state.desk`) is what this reads
   const items = useMemo(() => {
     const desk = currentDesk();
     if (!state.ready || desk === null) return [];
     const hung = hungTypes(desk.engine.world).flatMap((w) =>
       w.tray === undefined ? [] : [{ type: w.type, tray: w.tray }],
     );
-    return boardItemsOf(
-      hung,
-      state.categories,
-      offOf(desk, offPegboard),
-      objectAboutOf(snapshot),
-      titles,
-    );
-  }, [state, snapshot, titles, offPegboard]);
+    return boardItemsOf(hung, offOf(desk, offPegboard), objectAboutOf(snapshot), titles);
+  }, [state.ready, state.desk, snapshot, titles, offPegboard]);
   const matches = useMemo(() => searchBoard(query, items), [query, items]);
   /** The words a search stands on (trimmed, as typed), "" while the field holds none. */
   const words = searchWords(query);
@@ -347,12 +336,11 @@ export function Pegboard({
    * only when it does (a lay that moves the board's facts finds the same matches again). */
   const matchKey = searching ? matches.map((m) => m.type).join("\n") : null;
 
-  // a group whose every object went off the board (its plugin off, each switched off the pegboard) is no longer
+  // a pack whose every object went off the board (its plugin off, each switched off the pegboard) is no longer
   // offered: the board shows All
   useEffect(() => {
-    if (state.category !== "" && !options.some((o) => o.id === state.category))
-      boardDoor()?.category("");
-  }, [state.category, options]);
+    if (chosen !== "" && pack === undefined) setChosen("");
+  }, [chosen, pack]);
 
   // MK-D9, MK-S1 — what a person switched off the pegboard hangs nowhere: the desk is told as it mounts and at each
   // snapshot (`tray.hide`), from an effect, never inside its frame, and only when its list differs (a new world starts
@@ -424,11 +412,11 @@ export function Pegboard({
     boardStats.placements += 1;
   }, [placeChip]);
 
-  // MK-4d — a showing's LAY, once the board is out and hangs the set: the set's first category in the board's order,
-  // then its first object there focused, the board holding the keyboard (so ⏎ lays it). WRITES, so asked a microtask
-  // after the frame that called for them, one at a time; a category changed is laid by the next frame, whose publish
-  // asks again for the focus, and ICE focuses nothing until the board is laid (I37), so each publish asks until it
-  // lands
+  // MK-4d — a showing's LAY, once the board is out and hangs the set: the set's first pack in the board's order chosen
+  // (MK-S1: the board holds it, `boardHold`), then its first object there focused, the board holding the keyboard (so ⏎
+  // lays it). WRITES, so asked a microtask after the frame that called for them, one at a time; a pack chosen is held,
+  // and laid by the next frame, whose publish asks again for the focus, and ICE focuses nothing until the board is laid
+  // (I37), so each publish asks until it lands
   const askLay = useCallback((): void => {
     const want = boardReveal();
     const desk = currentDesk();
@@ -438,20 +426,15 @@ export function Pegboard({
     const snapshot = getPluginRegistrySnapshot();
     const off = offOf(desk, snapshot?.offPegboard);
     const hangs = hungOf(desk.engine);
-    // the groups the filters offer (MK-S1: a pack with no name yet is none), so a showing lands on one the board shows
-    const offered = filterOptions(
-      offeredCategories(anchor.categories, hangs, off),
-      packTitlesOf(snapshot),
-    ).filter((option) => option.id !== "");
-    const plan = revealPlan(want.types, offered, hangs, off);
+    const plan = revealPlan(want.types, boardPacks(hangs, off, packTitlesOf(snapshot)), hangs, off);
     if (plan === null) return;
     revealAsked.current = true;
     queueMicrotask(() => {
       revealAsked.current = false;
       const door = boardDoor();
       if (door === null || boardReveal()?.id !== want.id || !door.isOpen()) return;
-      if (door.category() !== plan.category) {
-        door.category(plan.category);
+      if (chosenRef.current !== plan.pack) {
+        setChosen(plan.pack);
         return;
       }
       const board = boardRef.current;
@@ -517,7 +500,7 @@ export function Pegboard({
     }
     // an empty search's words on the face, and the rects the board keeps clear under them
     placeEmptyWords(drawer);
-    // the list the board hangs (a lay: the board out, a category, a remount, a resize) — re-set only when it changes,
+    // the list the board hangs (a lay: the board out, a held set, a remount, a resize) — re-set only when it changes,
     // and kept while no drawer is drawn (shut, its specimens still hang)
     if (anchor?.drawer !== null && anchor?.drawer !== undefined) {
       const next = drawnSpecimens().map((s) => ({ type: s.type, label: s.label }));
@@ -532,7 +515,7 @@ export function Pegboard({
     // the board holds the keyboard. Taken with no focus event this open (B raised it while the window was not the key
     // window, so the event waits; DK-13's path) it is this open's first stop: ringed, on ICE's first specimen. And while
     // ICE holds no focus — B raised the board before its first lay was laid (the focus comes as the drawer starts to
-    // rise, and ICE's focus finds nothing hung yet), or ICE let it go with a category — the first it hangs (DK-13's
+    // rise, and ICE's focus finds nothing hung yet), or ICE let it go with a held set — the first it hangs (DK-13's
     // reading). A WRITE — and this runs inside the desk's frame (the tray's publish is its reflector's), so it is asked a
     // microtask after it, one at a time, until ICE's anchor says a focus. A showing lands its own object (MK-4d), so
     // while one stands the first is not asked.
@@ -660,37 +643,47 @@ export function Pegboard({
     takeFocus();
     return subscribeBoardFocusRequest(takeFocus);
   }, [takeFocus]);
-  // ── the search (BD-3): its matches laid as the board's held set, its best focused once the board hangs it ──────
-  /** Ask the board to hold `types` (a search's matches), or every object again (null) — once per set. */
+  // ── WHAT THE BOARD HOLDS (MK-S1): one `tray.only` — a search's matches, else the chosen pack's objects, else every
+  // object (`boardHold`) — asked through the board's port once per set; the search's best focused once the board hangs it
+  /** Ask the board to hold `types`, or every object again (null) — once per set. */
   const holdSet = useCallback((types: readonly string[] | null): void => {
     const key = types === null ? null : setKey(types);
     if (key === laidSet.current) return;
     laidSet.current = key;
     boardPort()?.only(types);
   }, []);
-  /** The search ends: no words, no set, no best wanted (a filter pressed, the board folded). */
+  /** The search ends: no words, no best wanted (a filter pressed, the board folded); what the board holds follows. */
   const endSearch = useCallback((): void => {
     setQuery("");
     bestWanted.current = null;
-    holdSet(null);
-  }, [holdSet]);
-  // a remount brings a new world, which holds no set: the next search asks again
+  }, []);
+  // a remount brings a new world, which holds no set: the hold is asked again
   // biome-ignore lint/correctness/useExhaustiveDependencies: the desk mounted is what this runs on
   useEffect(() => {
     laidSet.current = null;
   }, [state.desk]);
-  // the matches as they change: the board asked to hold them, their best wanted — at once when the board already
-  // hangs it (the same set, its order moved), else on the publish after the set is laid
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a remount (`state.desk`) holds the set again
+  /** The matches, best first, while a search stands (an empty list for an empty search), or null. */
+  const matchTypes = useMemo(
+    () => (matchKey === null ? null : matchKey === "" ? [] : matchKey.split("\n")),
+    [matchKey],
+  );
+  const held = boardHold(matchTypes, pack);
+  const heldKey = held === null ? null : setKey(held);
+  // the board out holds what `boardHold` decides; shut, nothing (the board folding ends all three reasons)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `heldKey` is `held`, and a remount (`state.desk`) holds again
+  useEffect(() => {
+    holdSet(state.open ? held : null);
+  }, [state.open, state.desk, heldKey, holdSet]);
+  // the matches as they change: their best wanted — at once when the board already hangs it (the same set, its order
+  // moved), else on the publish after the set is laid
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a remount (`state.desk`) lays the set again
   useEffect(() => {
     if (!state.open) return;
-    const types = matchKey === null ? null : matchKey === "" ? [] : matchKey.split("\n");
-    holdSet(types);
-    bestWanted.current = types?.[0] ?? null;
+    bestWanted.current = matchTypes?.[0] ?? null;
     if (bestWanted.current === null) return;
     ringOn.current = true;
     askBest();
-  }, [state.open, state.desk, matchKey, holdSet, askBest]);
+  }, [state.open, state.desk, matchTypes, askBest]);
   // a letter typed into the field from outside it: the caret at the end of the words React wrote
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the words change
   useLayoutEffect(() => {
@@ -703,8 +696,9 @@ export function Pegboard({
 
   useEffect(() => {
     if (state.open) return;
-    // folding ends a search (BD-D8)
+    // folding ends a search (BD-D8) and the pack chosen: the board rises on All
     endSearch();
+    setChosen("");
     // the board folded: the chrome over it lets go of the focus — back where it was, or to the desk's window
     const active = document.activeElement;
     if (active instanceof HTMLElement && active.closest(".vf-pegboard") !== null) {
@@ -830,16 +824,15 @@ export function Pegboard({
     placeChip();
   }, [covered, placeChip]);
 
-  // ── MK-4d: More in Plugins… (MK-D1) — the board's chosen pack to the frame (MK-S1: its id, read back from its group),
+  // ── MK-4d: More in Plugins… (MK-D1) — the board's chosen pack to the frame (MK-S1: its id),
   // whose popup folds the board; while a search stands, its words (BD-D9) ──────────────────────────────────────────
   const onMore = useCallback(() => {
     if (searching) {
       onMorePlugins({ words });
       return;
     }
-    const pack = packOfGroup(category);
-    onMorePlugins(pack === undefined ? {} : { pack });
-  }, [onMorePlugins, searching, category, words]);
+    onMorePlugins(choice === "" ? {} : { pack: choice });
+  }, [onMorePlugins, searching, choice, words]);
   // ── BD-4: an empty search's offer — Plugins, searching its words ─────────────────────────────────────────────────
   const onOffer = useCallback(() => onMorePlugins({ words }), [onMorePlugins, words]);
   /** An empty search's words show on the face, which the held empty set leaves bare (ICE I64), on a mounted desk. */
@@ -958,12 +951,12 @@ export function Pegboard({
     <PegboardView
       open={state.open}
       options={options}
-      category={searching ? null : category}
+      category={searching ? null : choice}
       onCategory={(id) => {
+        // a filter pressed ends a showing and a search, and chooses its pack (`boardHold` holds it)
         movedOn();
-        // a filter pressed ends a search — its set first: while one stands, ICE writes a category asked back to All
-        if (searching || laidSet.current !== null) endSearch();
-        boardDoor()?.category(id);
+        if (searching) endSearch();
+        setChosen(id);
       }}
       bandRef={bandRef}
       query={query}
