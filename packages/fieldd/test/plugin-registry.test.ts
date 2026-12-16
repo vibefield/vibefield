@@ -476,6 +476,33 @@ describe("PluginRegistryService — real repo canary", () => {
     expect(PluginRegistrySnapshot.safeParse(svc.snapshot()).success).toBe(true);
   });
 
+  it("CF: each shipped kind's card rides its row as its manifest names it, and a stock the book does not offer is refused", async () => {
+    const svc = newService({ bundled: [REPO_PLUGINS], devLinked: [] });
+    await svc.refresh();
+    const stockOf = (id: string) => svc.get(id)?.contributions.objects[0]?.card?.stock;
+    expect(stockOf("vibefield.browser-pane")).toBe("low-iron");
+    expect(stockOf("vibefield.simulator")).toBe("cosmic");
+    expect(stockOf("vibefield.comment-pad")).toBe("ivory");
+    expect(PluginRegistrySnapshot.safeParse(svc.snapshot()).success).toBe(true);
+    // fieldd's parse is the contract's: a kind on a stock the book does not offer is an invalid row that names the ones it does
+    const root = mkdtempSync(join(tmpdir(), "plugreg-card-"));
+    cleanup.push(() => rmSync(root, { recursive: true, force: true }));
+    const manifest = validManifest("vibefield.fixture.neon");
+    const [row] = (manifest["contributes"] as { objects: Record<string, unknown>[] }).objects;
+    writePluginDir(root, "neon", {
+      ...manifest,
+      contributes: { objects: [{ ...row, card: { stock: "neon" } }] },
+    });
+    const refused = newService({ bundled: [root], devLinked: [] });
+    await refused.refresh();
+    const neon = refused.get("vibefield.fixture.neon");
+    expect(neon?.state).toBe("invalid");
+    expect(neon?.contributions.objects).toEqual([]);
+    expect(neon?.lastError?.message).toContain(
+      '"neon" is not a stock the book offers a kind: one of low-iron',
+    );
+  });
+
   it("BD-7: a manifest with no description gives a row with none, and an invalid one's row carries none", async () => {
     const valid = newService({ bundled: [scenario("ok")], devLinked: [] });
     await valid.refresh();
