@@ -72125,6 +72125,8 @@ The test Mac's kit at the tip (`kit-push176-tip`): 3,407 rows, 3,404 passed, 3 s
   the linked login. The project folder can be deleted and the app still opens (tested, `publish.test.ts`). A rebuild
   published again under the manifest's id (`vibefield.app.json`) adds version 2; the same bytes add nothing; up to 20
   versions are kept. An agent can never share: no tool, argument or input key reaches Share (tested).
+  *Corrected 2026-12-16 (M631):* "copies it once into `artifacts/published/`" holds for a profile with no vault. In a
+  vault the files worker stores each distinct file once and a version is an index over them.
 - **What is real:** a published app IS a live artifact (`ArtifactService.publishKept`: its port for life, its login gate,
   its catalog row and preview are the Hub's), so its row on `artifact.subscribe` carries `published {version, versions,
   by}`; a version is named by a blake3 digest over its files; dot-named entries are skipped and counted (`skipped`); a
@@ -72166,6 +72168,9 @@ shape — the whole tree's lint had two errors, both here" (with M607's contract
   arm admits folder routes only. The boot does not wait on the share pass. `cameThroughPublicDoor` is contracts' one
   answer to whether a call came through the public door, which the data door reads since PB-3's wiring (M609). A floor
   whose sidecar predates protocol 15 answers `public-unsupported`, and every share there says `not-supported`.
+  *Corrected 2026-12-16 (M631):* in a vault a share no longer simply stands until Stop. A link comes back after a
+  restart only when the last stop was clean; otherwise it answers `inactive-link` and the person shares again, with a
+  new key. The floor's route also carries a lease fieldd confirms at every request.
 - **Ran:** fieldd's share, publish-doors, index-apps-mesh, mesh-client, artifact-service, native-rearm and stream-doors
   files (153 tests, `pb1-vt-pb2-1`); field-native's `mgmt_server public_door` and the mesh's lib tests; the doors page
   held to the registry by `doors-page.test.ts`; clippy; `pnpm gen:check`.
@@ -72208,6 +72213,9 @@ declares data carries the app door's private route — a row sent through it is 
   is nobody), which page asks (the app's own `Origin`, `Sec-Fetch-Site: same-origin`, a JSON body for a write), rules,
   bounds, one live stream read from a `fetch` body, `vf.js` served by fieldd at the app's address, the floor's
   `appApi` route on a `dir` serve, one fieldd log line per write and per refusal.
+  *Corrected 2026-12-16 (M631):* the route's secret is per boot AND per publication: a new version, a rollback, a
+  changed audience, a relink or a removal retires it and closes its open streams. In a vault an app's document is in
+  the account's own dataset and a row is saved before any reader sees it.
 - **Not built:** the public route (`/s/<key>/.vibefield/v1`): `PublicServeRoute` stays a folder, so a publicly shared
   app reaches no data (PB-D6 (a)). A page (an `index.apps.*` row) carries no route: a page keeps no data (the lead's
   ruling 1).
@@ -73526,3 +73534,69 @@ back 2. yes 3. yes"**.
   stills, 58 faces by day and 58 by night, the longest wait 55 ms.
 - **Owed.** `smoke:first-run` on a window at the landed tip, and the rest of the landing gates over the storage vaults'
   commits (none is recorded here).
+
+## Storage vaults — each user's History, app records and publications in one vault, releases over an object store (M631)
+
+**`560c182859` … `af2aa48427` · 59 commits, 2026-12-14 and 12-15, on main before M630 (merges left out, and five
+commits of other work on the same line: the Windows desktop, One Frame and the iOS Simulator tools, which have no
+entry of their own).** James's own line, built and landed outside the Apps Track's lane. This entry is written
+2026-12-16 by that lane, from the commits, `docs/storage-vaults.md`, `docs/storage-vaults-desktop.md`,
+`docs/storage-vaults-review.md` and the code of publish, share, app data and serving at `af2aa48427`. **The lane ran
+none of it.** The evidence below is the review document's. GitHub's verdict at that tip, read 2026-12-16: verify,
+vault-storage and audit passed at the first attempt (runs 49554755696, 49554755640 and 49554755749), and the nightly
+was built from that tip (release 49569891181).
+
+- **What a person gets:** each local user's History, app records and published apps and pages live in one vault on a
+  drive they choose; identity, settings, consent, the publish registry and share approvals stay in the profile. The
+  packaged desktop makes the vault at an account's first start (`vaults/<user-id>`, or under `VF_VAULT_PARENT`),
+  copies and verifies what was there and leaves the originals in place. Settings → Storage says what grew and offers
+  Move vault, Back up and Restore privately. With the drive away that user pauses at startup; no replacement is ever
+  made. **One way:** an older build opened on a migrated profile writes a second history.
+- **An app or page is kept in an object store now** (`workspace/host/publication-objects.ts`, Mille 0.3.7's Drive
+  inside the vault's `publications` dataset; local, no S3 server). Each distinct file is stored once across versions
+  and things; text of 4 KiB or more is stored as Brotli 5 when that saves at least 10% and disk blocks. A version is a
+  folder of hard links into the store (`.vf-objects/`) and one index (`.vf-index.json`) whose SHA-256 the registry
+  pins as `staticIndexSha256`. Version numbers, the version digest, addresses and the 20 kept are as in M607. A
+  rollback verifies every byte of the version first and takes back its own policy.
+- **Two layouts stand side by side.** A user who had publications when the vault was made keeps copied folders (no
+  converter is built); one who had none gets the object store. A profile with no vault publishes as before.
+- **Serving (truffle 0.8.0, protocol 17):** the sidecar serves from the index, sends stored Brotli to a browser that
+  takes it, and asks fieldd over loopback at every request whether that route still stands; no answer is 503. A
+  missing drive, a relink or a changed registry withdraws the routes. fieldd removes the last boot's listeners and
+  declares each again once its version on show is verified.
+- **Share:** the link's approval is signed in the profile (`vault/public-grants.ts`). After a crash, a failed shutdown
+  write or an interrupted Stop the link stays shut and says `inactive-link`; Share again makes a new one. A Stop
+  blocks the link at once and says `stop-pending` until it is confirmed. The Mac's app window has both; the phone's
+  are AP-9 (M632).
+- **App data:** a vault holds one dataset per account. Local and peer edits take one queue, are saved, and only then
+  shown or sent. `add`, `update` and `remove` take `{ requestId }` (the `Idempotency-Key` header), so a retry after a
+  lost answer is not a second write; the receipt stays in the document.
+- **Names:** in a vault a folder is refused when a path cannot live on every system (reserved names and characters,
+  two spellings of one path).
+- **Pins moved with it:** truffle 0.8.0 on every plane, mille 0.3.7, rosetta 0.1.14, ghosttea 0.16.4 (ROADMAP §7).
+- **The evidence, as the review document gives it** (builds before the automatic preparation, disposable profiles):
+  the fieldd, owner, recovery and route suites, 23 files, 357 passed on macOS and on Windows and 350 on Linux; a
+  private three-node mesh with a real Go proxy; the daemon across four boots and a missing drive on macOS and Windows;
+  an APFS image detached under a running daemon. `.github/workflows/vault-storage.yml` runs the portable suite on the
+  three systems.
+- **Not proven, in its own words:** a physical drive pulled during a write, power loss, a whole profile rolled back, a
+  signed install upgraded, a public link on a real tailnet. A restored copy cannot be activated.
+- **Found by this reading, not mended** (ROADMAP §6): nothing in the app frees the store's bytes after an unpublish or
+  a dropped version; every start reads each version on show whole.
+
+## AP-9 — the phone shares again after a link went inactive, and retries a Stop its Mac could not confirm (M632)
+
+**`8776e4faf`, `11fea8259` · 2 commits, 2026-12-16 (UTC), by subject:** "AP-9: DESIGN.md first — a link that is
+inactive and a Stop that waits have words, on the Mac and the phone" · "AP-9: the phone shares again after a link went
+inactive, and retries a Stop its Mac could not confirm". Found while the lane read M631; James, asked whether to start
+on the phone fix and the records: "go ahead".
+
+- **What was wrong:** since M631 the phone's share card showed the Mac's sentence "Choose Share again to create a new
+  link" with no button under it, and after a Stop the Mac refused it said "Can't reach ‹desktop›".
+- **What a person sees:** "This link is inactive" with **Share again**; "Stop sharing needs confirmation" with **Retry
+  stop sharing**: the Mac's own words and acts. A press the Mac refuses is followed by one read of the share, as the
+  Mac's window does, so the card shows where the share stands.
+- **DESIGN.md §9 "Share's words"** gains both reasons, which the Mac had shipped without an entry there.
+- **Ran:** FieldHomeTests 971 and FieldProductTests 449 passed on this Mac's iPhone simulator, four rows new
+  (`ios9-test-1`). **Not seen** on a phone or against a live share.
+- **Left:** a share that answers `failed` still has no button on the phone (the Mac offers Share).
