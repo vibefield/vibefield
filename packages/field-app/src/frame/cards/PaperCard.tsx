@@ -1,7 +1,7 @@
 import { FieldGlyph } from "@vibefield/design-kit/glyphs";
-import { loadSparklings, type Sparklings } from "@vibefield/design-kit/spark-face";
-import { type CSSProperties, type ReactElement, useEffect, useState } from "react";
+import type { CSSProperties, ReactElement } from "react";
 import type { CardStock } from "./card-maker";
+import { useNightHues } from "./face/night-hues";
 import "./paper-card.css";
 
 /**
@@ -27,7 +27,7 @@ export interface PaperCardProps {
 }
 
 export function PaperCard({ stock, size = "full" }: PaperCardProps): ReactElement {
-  const hues = useNightHues(stock.name === "night" ? stock.seed : undefined);
+  const hues = useNightHues(stock);
   return (
     <span
       className="vf-paper-card"
@@ -43,7 +43,10 @@ export function PaperCard({ stock, size = "full" }: PaperCardProps): ReactElemen
 
 /** A named stock's paper and ink by its tokens, and a night's two hues once the engine has dealt them; the film's stocks
  * are the stylesheet's own. PURE. */
-function paperOf(stock: CardStock, hues: NightHues | null): CSSProperties | undefined {
+function paperOf(
+  stock: CardStock,
+  hues: readonly [string, string] | null,
+): CSSProperties | undefined {
   switch (stock.name) {
     case "holo":
     case "black":
@@ -58,34 +61,4 @@ function paperOf(stock: CardStock, hues: NightHues | null): CSSProperties | unde
         "--vf-paper-card-ink": `var(--vf-stock-${stock.name}-ink)`,
       } as CSSProperties;
   }
-}
-
-/** A palette's backdrop, top then bottom: the two deep hues a spark's night is dealt in. */
-type NightHues = readonly [string, string];
-
-/** The kit's engine once a paper card has loaded it: every night after the first is dealt as it is drawn. */
-let loaded: Sparklings | null = null;
-
-/** A spark's two deep hues, from its seed through the kit's engine (DESIGN.md §2.10); null until the engine has loaded,
- * for a seed whose palette it does not hold, and where it cannot load: the paper card stays its flat night. */
-function useNightHues(seed: number | undefined): NightHues | null {
-  const [engine, setEngine] = useState<Sparklings | null>(() => loaded);
-  useEffect(() => {
-    if (seed === undefined || engine !== null) return;
-    let live = true;
-    loadSparklings().then(
-      (answered) => {
-        loaded = answered;
-        if (live) setEngine(answered);
-      },
-      // the engine did not load: the night stays flat, as it stands before it loads
-      () => undefined,
-    );
-    return () => {
-      live = false;
-    };
-  }, [seed, engine]);
-  if (seed === undefined || engine === null) return null;
-  const [top, bottom] = engine.PALETTES[engine.agentDNA(seed).palette]?.deep ?? [];
-  return top === undefined || bottom === undefined ? null : [top, bottom];
 }

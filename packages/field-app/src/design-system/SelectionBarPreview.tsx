@@ -19,6 +19,7 @@ import {
 } from "../field/desk/bar/SelectionBarView";
 import { deskLook } from "../field/desk/desk-layer";
 import type { ObjectWords } from "../field/desk/desk-object-words";
+import { selectionStock } from "../field/desk/kind-stock";
 
 // The selection bar's fixture ADAPTER (DK-11; docs/UI_SYSTEM.md): the shipping bar — `SelectionBarView` — over
 // fixture selections, its cells and its grown menu's rows read by the PRODUCT's own model (`barCells`,
@@ -394,6 +395,7 @@ export function SelectionBarPlate({ state }: { state: BarState }): ReactElement 
         cells={cells}
         groups={groups}
         eyebrow={eyebrow}
+        stock={selectionStock(plate.facts.count, plate.facts.words[0]?.type)}
         shown
         stepAside={false}
         open={open}

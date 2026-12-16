@@ -2,7 +2,6 @@ import { keepTerminalFocus, type PaneFrameAgent } from "@vibefield/puppeteer-vie
 import { type ReactElement, type ReactPortal, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { CardStock } from "../../frame/cards/card-maker";
-import type { AgentSession, TerminalSession } from "../../frame/cards/cards-model";
 import { dealSession } from "../../frame/cards/cards-sources";
 import { MAKE_WORDS } from "../../frame/cards/cards-words";
 import { PaperCard } from "../../frame/cards/PaperCard";
@@ -44,34 +43,31 @@ export function PaneMakeCardView({ stock, onMake }: PaneMakeCardViewProps): Reac
 }
 
 export interface PaneMakeCardProps {
-  /** ghosttea's pane element: its band's verbs, and the box the card leaves from */
+  /** ghosttea's pane element: where its band's verbs are */
   readonly pane: HTMLElement;
   /** the pane's session is an agent's: its card is the agent's */
   readonly agent: boolean;
-  /** the session the card names, read at the press */
-  readonly sessionAt: () => AgentSession | TerminalSession;
+  readonly onMake: () => void;
 }
 
-/** The controller: portalled into the band's verbs once the frame has drawn them, and found again whenever the frame is
+/** Portalled into the band's verbs once the frame has drawn them, and found again whenever the frame is
  * drawn again (a frame tried again after a fault is a new row). */
-export function PaneMakeCard({ pane, agent, sessionAt }: PaneMakeCardProps): ReactPortal | null {
+export function PaneMakeCard({ pane, agent, onMake }: PaneMakeCardProps): ReactPortal | null {
   const [verbs, setVerbs] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
     const row = pane.querySelector<HTMLElement>(VERBS);
     setVerbs((held) => (held === row ? held : row));
   });
-  if (verbs === null) return null;
-  const make = (): void => {
-    const session = sessionAt();
-    const box = pane.getBoundingClientRect();
-    dealSession(session, paneCardOrigin(session), {
-      left: box.left,
-      top: box.top,
-      width: box.width,
-      height: box.height,
-    });
-  };
-  return createPortal(<PaneMakeCardView stock={paneCardStock(agent)} onMake={make} />, verbs);
+  return verbs === null
+    ? null
+    : createPortal(<PaneMakeCardView stock={paneCardStock(agent)} onMake={onMake} />, verbs);
+}
+
+/** Deal the card of the session a pane shows, from the pane's own box. */
+export function dealPaneCard(pane: HTMLElement, facts: PaneCardFacts): void {
+  const session = paneCardSession(facts);
+  const { left, top, width, height } = pane.getBoundingClientRect();
+  dealSession(session, paneCardOrigin(session), { left, top, width, height });
 }
 
 export interface PaneCardProps {
@@ -85,10 +81,10 @@ export interface PaneCardProps {
   readonly more: () => Pick<PaneCardFacts, "executable" | "desktop">;
 }
 
-/** The deck's: a pane's Make a card, its agent's run from the deck's facts and the rest from the deck at the press. */
+/** The deck's: a press deals the pane's card, its agent's run from the deck's facts and the rest from the deck then. */
 export function PaneCard({ pane, session, agent, fallbackCwd, more }: PaneCardProps): ReactElement {
   const { runs } = useDeckAgentFacts();
-  const sessionAt = (): AgentSession | TerminalSession =>
-    paneCardSession({ session, agent, fallbackCwd, run: runs.get(session.id), ...more() });
-  return <PaneMakeCard pane={pane} agent={agent !== undefined} sessionAt={sessionAt} />;
+  const make = (): void =>
+    dealPaneCard(pane, { session, agent, fallbackCwd, run: runs.get(session.id), ...more() });
+  return <PaneMakeCard pane={pane} agent={agent !== undefined} onMake={make} />;
 }

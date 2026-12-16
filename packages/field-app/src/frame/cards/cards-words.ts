@@ -171,7 +171,6 @@ export const OUTCOME_WORDS = {
 export const WAITING_WORDS = {
   text: "Text from another app",
   image: "An image",
-  file: "A file",
   files: (n: number) => `${n} files`,
   letGo: "Let go to see it",
 } as const;

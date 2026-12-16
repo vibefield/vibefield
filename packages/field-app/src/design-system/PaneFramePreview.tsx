@@ -15,6 +15,7 @@ import {
   paneFrameClocks,
   ranBySession,
 } from "../godview/monitor/pane-frame-facts";
+import { PaneMakeCard } from "../godview/pane-card/PaneMakeCard";
 
 /**
  * THE PANE FRAME, as the deck ships it (GT-6, record §07).
@@ -312,17 +313,22 @@ function FramedPane({
           onZoom={() => undefined}
         />
       ) : pane === null ? null : (
-        <PaneFrame
-          pane={pane}
-          session={specimen.session}
-          {...(agent ? { agent } : {})}
-          {...(clock ? { clock } : {})}
-          {...(specimen.remote !== undefined ? { remote: specimen.remote } : {})}
-          {...(specimen.color !== undefined ? { color: specimen.color } : {})}
-          zoomed={specimen.zoomed === true}
-          nowMs={NOW}
-          verbs={VERBS}
-        />
+        <>
+          <PaneFrame
+            pane={pane}
+            session={specimen.session}
+            {...(agent ? { agent } : {})}
+            {...(clock ? { clock } : {})}
+            {...(specimen.remote !== undefined ? { remote: specimen.remote } : {})}
+            {...(specimen.color !== undefined ? { color: specimen.color } : {})}
+            zoomed={specimen.zoomed === true}
+            nowMs={NOW}
+            verbs={VERBS}
+          />
+          {/* CF (2026-12-16) — Make a card among the band's verbs, in the stock of the pane's card; the page has no hand to
+              deal into, so its press does nothing */}
+          <PaneMakeCard pane={pane} agent={agent !== undefined} onMake={() => undefined} />
+        </>
       )}
     </div>
   );

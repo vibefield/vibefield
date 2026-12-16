@@ -1486,13 +1486,14 @@ card in the hand (§8 "The hand") is an object you hold, so it is drawn as the d
 (`#f4efe5`: it is `var(--vf-card-press-paper)`, so the paper has one source; `#fbfaf7` until round 5's face),
 under a fine grain (`--vf-card-grain`, multiplied at 5%), a catch of light down its face (a 170°
 gradient, white 60% to nothing by 36%, and a 3.5% darker foot) and along its top (an inset 1px white
-line at 90%), its cut edge (an inset 0.5px `--vf-card-cut`) and its thickness under it — a 0.7px lip
-of `--vf-card-edge` (`#d6d0c3`) before any shadow; the cut is `rgb(58 46 22 / 15%)`. Its inks are its own, never the theme's: `--vf-card-stock-ink`,
-`--vf-card-stock-ink-2`, `--vf-card-stock-ink-3` (the press's ink `#1c1611`, then `rgb(28 22 17)` at 64 / 42%), and
+line at 90%), its cut edge (an inset 0.5px) and its thickness under it — a 0.7px lip
+before any shadow, each mixed from the card's own stock and ink, so a dark card has a dark lip and a light cut (CF,
+2026-12-16); the back keeps the house's, `--vf-card-edge` (`#d6d0c3`). Its inks are its own, never the theme's (the stock book, below), and
 `--vf-card-photo` (`#cfd3cf`) lies under a picture until it draws
 (`--vf-card-ink`, §2.2's white, stays Settings → Terminal's).
 *Withdrawn 2026-12-16 (CF):* round 5's face took its own tokens with it: `--vf-card-type-ink`, `--vf-card-face-ink`,
-`--vf-card-face-ink-2`, `--vf-card-frame`, `--vf-card-plate` and `--vf-card-pass`. Item 616's measurements of them
+`--vf-card-face-ink-2`, `--vf-card-frame`, `--vf-card-plate`, `--vf-card-cut`, `--vf-card-pass` and the stock's three
+inks (the book's `--vf-stock-house-ink` is the first). Item 616's measurements of them
 (2026-11-20) are in this file's history; its rule stands, on every stock ("The floors", below).
 
 **The stock book** (track CF, *The Card, Redrawn*, every mark picked by 2026-12-16; CF-D1, CF-D3, CF-D6, CF-D7): a
@@ -3763,8 +3764,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   field under it (§8 "The hand"), so let go there it plays straight in as a chip (below).
   **The chip** (D1, ruled 12 Sep): a token in the sentence, 24 tall, corners 7, 12.5/500, its glyph
   13, padded 0 8 0 6, ringed 1px; it never splits a word, Backspace takes it as one character and ×
-  on hover removes it. A picture's chip is on the select blue at 14%; a card's chip wears its
-  type's glyph (§13 "The six types"), its head's own — a picture's `type-image`.
+  on hover removes it. A picture's chip is on the select blue at 14%; a card's chip wears the
+  glyph of the face it carries (§13 "The six types"): a picture's `type-image`, a live object's `type-ref`, a live
+  session's `session` (CF, 2026-12-16).
   - **@'s rows in Chat** (CH-D5 A, "Agents to start, and sessions running"; EW-D4: @ offers only its scope). There are
     two groups, read bottom-up, nearest first. Each lists only what the spark's own tools reach.
     - *Amended 2026-11-01 (TU-1; Q3, and its rule ruled (a′) by VF-PM):* this said "but for the one residual below",

@@ -1,12 +1,6 @@
 import { type CanvasEngine, type Entity, PrefabId, selectedEntities } from "@vibecook/ice";
 import type { DeskLayerHandle } from "@vibecook/ice/desk";
-import {
-  deskKind,
-  isServedTool,
-  type ObjectRef,
-  PLAIN_CARD_STOCK,
-  TOOLS,
-} from "@vibefield/contracts";
+import { deskKind, isServedTool, type ObjectRef, TOOLS } from "@vibefield/contracts";
 import {
   blobUrlsOf,
   type Card,
@@ -29,6 +23,7 @@ import { type AtWorkDeskReads, deskReadsOf } from "../at-work/at-work-desk";
 import { heldNow, type MountedDesk, plainWords } from "../desk-door";
 import { encodePng, type PngEncoder } from "../desk-stills";
 import { propsHere } from "../homes/home-props";
+import { kindStock } from "../kind-stock";
 import {
   type CopiedAgent,
   type CopiedObject,
@@ -132,7 +127,7 @@ export function kindCardOf(type: string): KindCard {
   const plugin = typeDefinition(type);
   const own = builtIn?.agent.tools.length ?? plugin?.agent?.tools.length;
   return {
-    stock: builtIn?.card.stock ?? plugin?.card?.stock ?? PLAIN_CARD_STOCK,
+    stock: kindStock(type),
     ...(own === undefined ? {} : { tools: own + roomRows(type) }),
   };
 }

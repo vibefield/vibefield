@@ -19,7 +19,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cardsStore } from "../src/frame/cards/cards-store";
 import { linePanesOf } from "../src/godview/line-panes";
-import { PaneMakeCard } from "../src/godview/pane-card/PaneMakeCard";
+import { dealPaneCard, PaneMakeCard } from "../src/godview/pane-card/PaneMakeCard";
 import { paneCardSession, programName } from "../src/godview/pane-card/pane-card";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -97,8 +97,8 @@ function mountPane(agent: PaneFrameAgent | undefined, exited = false): HTMLEleme
         <PaneMakeCard
           pane={pane}
           agent={agent !== undefined}
-          sessionAt={() =>
-            paneCardSession({
+          onMake={() =>
+            dealPaneCard(pane, {
               session,
               agent,
               ...(agent === undefined ? {} : { run: "run-1" }),
