@@ -7901,6 +7901,8 @@ export async function bootstrap(
     // filesystem path, so it rides the same principals as the registry snapshot
     // the renderer already holds.
     api.register("plugins.modules", async () => await pluginModules.modules());
+    // MK-S2 (2026-12-16) — the packs' pictures: a URL per file, no path and no byte, so it rides the same principals
+    api.register("plugins.pictures", async () => await pluginModules.pictures());
     // OB-D16 — the stickers, as text: no path rides the answer, so it goes with the registry snapshot's principals
     api.register("plugins.stickers", async () => pluginStickerShelf.read());
     // …and its privileged twin. `plugins.serve` is a scope the renderer never

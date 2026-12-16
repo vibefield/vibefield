@@ -20,6 +20,13 @@ import { protocol } from "electron";
 // The parse is pure and the refusal classes are named, following the app
 // scheme's precedent: the reason is evidence, while every refusal looks
 // identical (404) to whoever asked.
+//
+// MK-S2 (2026-12-16): the same tokens carry a pack's PICTURE — its mat and its
+// page, by day and by night — which Plugins shows as an image. fieldd fixes a
+// token's content type when it mints it; this file serves the three types it
+// knows by name (`CONTENT_TYPES`) and refuses any other, so a picture's token is
+// served as `image/webp` and nothing a URL says can make it, or a module's
+// token, anything else.
 
 export const PLUGIN_SCHEME = PLUGIN_MODULE_SCHEME;
 
@@ -107,8 +114,16 @@ export function resolvePluginUrl(requestUrl: string): PluginUrlResolution {
  * `PluginModuleResolution`, narrowed to what serving needs). */
 export interface AuthorizedModule {
   readonly path: string;
-  readonly contentType: "text/javascript" | "text/css";
+  readonly contentType: "text/javascript" | "text/css" | "image/webp";
 }
+
+/** The response's type for each content type fieldd names: a module, its
+ * stylesheet, and (MK-S2) a pack's picture. Nothing else is ever served. */
+const CONTENT_TYPES: Readonly<Record<AuthorizedModule["contentType"], string>> = {
+  "text/javascript": "text/javascript; charset=utf-8",
+  "text/css": "text/css; charset=utf-8",
+  "image/webp": "image/webp",
+};
 
 export interface PluginProtocolOptions {
   /**
@@ -167,7 +182,13 @@ export async function servePluginRequest(
   } catch {
     authorized = undefined;
   }
-  if (authorized === undefined) {
+  // A type this file does not know is refused like a token nobody authorized:
+  // serving it as one it does know would be the widening the table forbids.
+  const contentType =
+    authorized !== undefined && Object.hasOwn(CONTENT_TYPES, authorized.contentType)
+      ? CONTENT_TYPES[authorized.contentType]
+      : undefined;
+  if (authorized === undefined || contentType === undefined) {
     options.onRefusal?.("unauthorized", requestUrl);
     return refusalResponse();
   }
@@ -183,13 +204,7 @@ export async function servePluginRequest(
   }
   return new Response((options.openStream ?? defaultStream)(authorized.path), {
     status: 200,
-    headers: {
-      ...SECURITY_HEADERS,
-      "Content-Type":
-        authorized.contentType === "text/css"
-          ? "text/css; charset=utf-8"
-          : "text/javascript; charset=utf-8",
-    },
+    headers: { ...SECURITY_HEADERS, "Content-Type": contentType },
   });
 }
 

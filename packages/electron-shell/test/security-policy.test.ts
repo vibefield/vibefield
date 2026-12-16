@@ -122,7 +122,10 @@ describe("buildCsp", () => {
     // screenshot, served by main from its own list.
     // AR-8c: blob: — the History room's images, read with a grant into object
     // URLs this document makes (an <img src> carries no credential).
-    expect(csp).toContain("img-src 'self' data: blob: https://*.ts.net:* vibefield-still:");
+    // MK-S2 (2026-12-16): and the plugin scheme — a pack's picture, which Plugins shows as an <img>.
+    expect(csp).toContain(
+      "img-src 'self' data: blob: https://*.ts.net:* vibefield-still: vibefield-plugin:;",
+    );
     expect(csp).not.toContain("frame-src");
     expect(csp).not.toContain("connect-src https://");
   });
@@ -147,6 +150,17 @@ describe("buildCsp", () => {
   );
 
   it.each(NON_DEV)(
+    "%s admits the plugin scheme where plugin bytes land — modules, their stylesheets, a pack's picture — and nowhere else (MK-S2)",
+    (mode) => {
+      const directives = (buildCsp(mode) as string).split(";").map((d) => d.trim());
+      const admitting = directives
+        .filter((d) => d.split(" ").includes("vibefield-plugin:"))
+        .map((d) => d.split(" ")[0]);
+      expect(admitting).toEqual(["script-src", "style-src", "img-src"]);
+    },
+  );
+
+  it.each(NON_DEV)(
     "%s plays a video from the app, from its own object URLs and from a loopback listener on any port, and from nothing else (HR-V5)",
     (mode) => {
       const directives = (buildCsp(mode) as string).split(";").map((d) => d.trim());
@@ -165,7 +179,7 @@ describe("buildCsp", () => {
       const before =
         `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' vibefield-plugin:; ` +
         `style-src 'self' 'unsafe-inline' vibefield-plugin:; ` +
-        `img-src 'self' data: blob: https://*.ts.net:* vibefield-still:; ` +
+        `img-src 'self' data: blob: https://*.ts.net:* vibefield-still: vibefield-plugin:; ` +
         `${mode === "production" ? "" : "worker-src 'self' blob:; "}` +
         `connect-src ws://127.0.0.1:* http://127.0.0.1:*; base-uri 'none'; object-src 'none'`;
       const without = (buildCsp(mode) as string)

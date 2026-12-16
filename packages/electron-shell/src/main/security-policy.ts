@@ -90,13 +90,18 @@ export function buildCsp(mode: ShellMode, importMapHashes: readonly string[] = [
   // listener that it could not already reach without one. Scripts, styles, frames and connections
   // gain nothing.
   const media = "media-src 'self' blob: http://127.0.0.1:*; ";
+  // MK-S2 (2026-12-16): and the plugin scheme on `img-src` — a pack's picture,
+  // which Plugins shows as an <img>, is served by the same tokens as its module
+  // (fieldd mints a picture's as `image/webp`, and main serves each token as the
+  // type it was minted for). An image runs nothing; the scheme gains no other
+  // directive: no frame, no media, no connection, no worker.
   return (
     `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' ${pluginModules}${hashes}; ` +
     `style-src 'self' 'unsafe-inline' ${pluginModules}; ` +
     // AR-8c: `blob:` — an image in the History room is READ through a session's
     // client with its grant (an `<img src>` cannot carry a credential) into an
     // object URL this document made itself (AR-D40 (a), `history/asset-source.ts`).
-    `img-src 'self' data: blob: https://*.ts.net:* ${SCREENSHOT_STILL_SCHEME}:; ${media}${workers}connect-src ${connect}; base-uri 'none'; object-src 'none'`
+    `img-src 'self' data: blob: https://*.ts.net:* ${SCREENSHOT_STILL_SCHEME}: ${pluginModules}; ${media}${workers}connect-src ${connect}; base-uri 'none'; object-src 'none'`
   );
 }
 

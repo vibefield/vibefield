@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import {
+  PACK_PICTURE_BYTES,
   PLUGIN_MODULE_SCHEME,
   type PluginManifestV1,
   type PluginRecord,
@@ -517,5 +518,188 @@ describe("PluginModuleAuthority retained-old recovery episodes (PRC-5e)", () => 
     expect(await rig.authority.resolve(token)).toBeDefined();
     recovery.dispose();
     expect(await rig.authority.resolve(token)).toBeUndefined();
+  });
+});
+
+// MK-S2 (2026-12-16) — a pack's PICTURE (`plugins.pictures`): a token per file, minted and resolved as a module's is, served
+// as `image/webp` alone, for every valid pack ON OR OFF (a picture runs nothing), each file contained by its plugin's root and
+// at most `PACK_PICTURE_BYTES` — both re-proven at every authorization — and dying with its plugin.
+describe("PluginModuleAuthority — a pack's picture (MK-S2)", () => {
+  const ALL = ["mat-day.webp", "mat-night.webp", "page-day.webp", "page-night.webp"] as const;
+  const tokenOf = (url: string): string => url.slice(`${PLUGIN_MODULE_SCHEME}://`.length);
+
+  /** A pack's picture files (any bytes: the authority reads no image). */
+  function writePicture(pdir: string, files: readonly string[] = ALL, bytes = 64): void {
+    mkdirSync(join(pdir, "assets", "picture"), { recursive: true });
+    for (const f of files)
+      writeFileSync(join(pdir, "assets", "picture", f), Buffer.alloc(bytes, 1));
+  }
+
+  async function pack(
+    files: readonly string[] = ALL,
+    bytes = 64,
+    roots: "bundled" | "devLinked" = "bundled",
+  ): Promise<{
+    authority: PluginModuleAuthority;
+    registry: PluginRegistryService;
+    id: string;
+    pdir: string;
+  }> {
+    const root = mkdtempSync(join(tmpdir(), "plugmod-picture-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "plugmod-picture-data-"));
+    cleanup.push(() => rmSync(root, { recursive: true, force: true }));
+    cleanup.push(() => rmSync(dataDir, { recursive: true, force: true }));
+    const id = "vibefield.fixture.pack";
+    const pdir = writePlugin(root, "pack", manifest(id));
+    writePicture(pdir, files, bytes);
+    const registry = new PluginRegistryService({
+      dataDir,
+      roots: {
+        bundled: roots === "bundled" ? [root] : [],
+        devLinked: roots === "devLinked" ? [root] : [],
+        installed: [],
+      },
+    });
+    cleanup.push(() => registry.dispose());
+    await registry.refresh();
+    return { authority: new PluginModuleAuthority({ plugins: registry }), registry, id, pdir };
+  }
+
+  it("serves each file as image/webp, by a URL that is a token and nothing else", async () => {
+    const { authority, id, pdir } = await pack();
+    const { pictures } = await authority.pictures();
+    expect(pictures).toHaveLength(1);
+    const row = pictures[0];
+    expect(row?.pluginId).toBe(id);
+    const urls = [row?.mat.day, row?.mat.night, row?.page?.day, row?.page?.night] as string[];
+    expect(urls.every((u) => /^vibefield-plugin:\/\/[0-9a-f]{32}$/.test(u))).toBe(true);
+    expect(new Set(urls).size).toBe(4);
+    expect(JSON.stringify(pictures)).not.toContain(tmpdir());
+    const resolved = await Promise.all(urls.map((u) => authority.resolve(tokenOf(u))));
+    expect(resolved.map((r) => r?.contentType)).toEqual(Array(4).fill("image/webp"));
+    expect(resolved.map((r) => r?.path)).toEqual(
+      ALL.map((f) => join(pdir, "assets", "picture", f)),
+    );
+    // a module's token stays a module's
+    const { modules } = await authority.modules();
+    expect((await authority.resolve(tokenOf(modules[0]?.moduleUrl ?? "")))?.contentType).toBe(
+      "text/javascript",
+    );
+  });
+
+  it("serves an OFF pack's picture, its URLs carried, while its module's URL dies", async () => {
+    const { authority, registry, id } = await pack();
+    const before = (await authority.pictures()).pictures[0];
+    const moduleToken = tokenOf((await authority.modules()).modules[0]?.moduleUrl ?? "");
+    await registry.disable(id);
+    const after = await authority.pictures();
+    expect(after.pictures).toEqual([before]);
+    expect(await authority.resolve(tokenOf(before?.mat.day ?? ""))).toBeDefined();
+    expect(await authority.resolve(moduleToken)).toBeUndefined();
+  });
+
+  it("carries a theme's pair whole or not at all: half a mat is no picture, half a page no page", async () => {
+    const halfMat = await pack(["mat-day.webp", "page-day.webp", "page-night.webp"]);
+    expect((await halfMat.authority.pictures()).pictures).toEqual([]);
+    const halfPage = await pack(["mat-day.webp", "mat-night.webp", "page-night.webp"]);
+    const [row] = (await halfPage.authority.pictures()).pictures;
+    expect(row?.mat.day).toBeDefined();
+    expect(row?.page).toBeUndefined();
+  });
+
+  it("serves no file over PACK_PICTURE_BYTES — at the mint, and after it", async () => {
+    const big = await pack(ALL, PACK_PICTURE_BYTES + 1);
+    expect((await big.authority.pictures()).pictures).toEqual([]);
+
+    const { authority, pdir } = await pack();
+    const [row] = (await authority.pictures()).pictures;
+    const token = tokenOf(row?.mat.night ?? "");
+    expect(await authority.resolve(token)).toBeDefined();
+    // the same token; only the bytes underneath grew
+    writeFileSync(
+      join(pdir, "assets", "picture", "mat-night.webp"),
+      Buffer.alloc(PACK_PICTURE_BYTES + 1),
+    );
+    expect(await authority.resolve(token)).toBeUndefined();
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "serves no picture that is a link out of the plugin's root (EL7) — at the mint, and after it",
+    async () => {
+      const secretDir = mkdtempSync(join(tmpdir(), "plugmod-picture-secret-"));
+      cleanup.push(() => rmSync(secretDir, { recursive: true, force: true }));
+      const secret = join(secretDir, "id_ed25519");
+      writeFileSync(secret, "PRIVATE KEY\n");
+
+      const linked = await pack(["mat-day.webp", "page-day.webp", "page-night.webp"]);
+      symlinkSync(secret, join(linked.pdir, "assets", "picture", "mat-night.webp"));
+      expect((await linked.authority.pictures()).pictures).toEqual([]);
+
+      const { authority, pdir } = await pack();
+      const [row] = (await authority.pictures()).pictures;
+      const token = tokenOf(row?.mat.day ?? "");
+      const path = join(pdir, "assets", "picture", "mat-day.webp");
+      rmSync(path);
+      symlinkSync(secret, path);
+      expect(await authority.resolve(token)).toBeUndefined();
+    },
+  );
+
+  it("a picture's token dies with its plugin", async () => {
+    const { authority, registry, pdir } = await pack();
+    const [row] = (await authority.pictures()).pictures;
+    const token = tokenOf(row?.mat.day ?? "");
+    expect(await authority.resolve(token)).toBeDefined();
+    const away = mkdtempSync(join(tmpdir(), "plugmod-picture-away-"));
+    cleanup.push(() => rmSync(away, { recursive: true, force: true }));
+    renameSync(pdir, join(away, basename(pdir)));
+    await registry.refresh();
+    expect((await authority.pictures()).pictures).toEqual([]);
+    expect(await authority.resolve(token)).toBeUndefined();
+  });
+
+  it("re-mints on an explicit development reload, so a redrawn picture is a fresh URL", async () => {
+    const { authority, registry, id } = await pack(ALL, 64, "devLinked");
+    const before = (await authority.pictures()).pictures[0];
+    registry.applyReload(id, await registry.validateReload(id));
+    const after = (await authority.pictures()).pictures[0];
+    expect(after?.mat.day).toBeDefined();
+    expect(after?.mat.day).not.toBe(before?.mat.day);
+    expect(await authority.resolve(tokenOf(before?.mat.day ?? ""))).toBeUndefined();
+    expect(await authority.resolve(tokenOf(after?.mat.day ?? ""))).toBeDefined();
+  });
+
+  it("serves no INVALID pack's picture, though its files are there", async () => {
+    const root = mkdtempSync(join(tmpdir(), "plugmod-picture-invalid-"));
+    cleanup.push(() => rmSync(root, { recursive: true, force: true }));
+    const pdir = writePlugin(root, "invalid", manifest("vibefield.fixture.invalid"));
+    writePicture(pdir);
+    const record = registryRecord(
+      "vibefield.fixture.invalid",
+      "d".repeat(64),
+      `sha256:${"e".repeat(64)}`,
+      {
+        state: "invalid",
+        enabled: false,
+      },
+    );
+    const authority = new PluginModuleAuthority({
+      plugins: {
+        get: (pluginId) => (pluginId === record.id ? record : undefined),
+        snapshot: () => ({ generation: 1, plugins: [record], problems: [] }) as never,
+        rootPath: (pluginId) => (pluginId === record.id ? pdir : undefined),
+      },
+    });
+    expect((await authority.pictures()).pictures).toEqual([]);
+    // the same pack, valid and off: its picture is served
+    const off = { ...record, state: "disabled" as const };
+    const served = new PluginModuleAuthority({
+      plugins: {
+        get: (pluginId) => (pluginId === off.id ? off : undefined),
+        snapshot: () => ({ generation: 1, plugins: [off], problems: [] }) as never,
+        rootPath: (pluginId) => (pluginId === off.id ? pdir : undefined),
+      },
+    });
+    expect((await served.pictures()).pictures).toHaveLength(1);
   });
 });

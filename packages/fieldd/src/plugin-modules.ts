@@ -23,28 +23,40 @@ import { randomBytes } from "node:crypto";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
+  PACK_PICTURE_BYTES,
+  PACK_PICTURE_DIR,
+  PACK_PICTURE_FILES,
+  type PackPictureUrls,
   PLUGIN_LIMITS,
   PLUGIN_MODULE_SCHEME,
   type PluginModuleResolution,
   type PluginModulesResult,
   type PluginModuleUrls,
+  type PluginPicturesResult,
   type PluginRecord,
   type PluginUpdateArtifact,
 } from "@vibefield/contracts";
 import type { PluginRegistryCandidate, PluginRegistryService } from "./plugin-registry";
 
-/** The two artifacts a staged renderer plugin can serve, and the only content
- * types this authority will ever name. A plugin cannot add a third by declaring
- * one — the manifest names its module; the stylesheet is derived from it. */
+/** The two artifacts a staged renderer plugin can serve. A plugin cannot add a
+ * third by declaring one — the manifest names its module; the stylesheet is
+ * derived from it. MK-S2 (2026-12-16) adds a pack's PICTURE, whose files are
+ * fixed by name (`assets/picture/{mat,page}-{day,night}.webp`): the content
+ * types below are the only ones this authority will ever name, and a grant's is
+ * fixed when it is minted — a URL is a token and nothing else, so no path, query
+ * or suffix can ask a module's token for an image or a picture's for a module. */
 const STYLE_SUFFIX = ".css";
 
 interface Grant {
   readonly pluginId: string;
   readonly path: string;
-  readonly contentType: "text/javascript" | "text/css";
+  readonly contentType: "text/javascript" | "text/css" | "image/webp";
   /** The plugin root this grant is contained by, kept so containment can be
    * re-proven at AUTHORIZATION time rather than only at mint time. */
   readonly root: string;
+  /** A picture's ceiling (`PACK_PICTURE_BYTES`), re-proven with containment at
+   * authorization: a file swapped for a larger one after minting is refused. */
+  readonly maxBytes?: number;
 }
 
 export interface PluginModuleAuthorityDeps {
@@ -107,6 +119,10 @@ export class PluginModuleAuthority {
   private liveGrants = new Map<string, Grant>();
   private liveUrls: PluginModuleUrls[] = [];
   private liveServingRevisions = new Map<string, number>();
+  /** MK-S2 — the packs' pictures, and what each row's tokens were minted for
+   * (`pictureIdentity`): carried while that holds, minted fresh otherwise. */
+  private livePictures: PackPictureUrls[] = [];
+  private livePictureIdentities = new Map<string, string>();
   private readonly candidateGrants = new Map<string, CandidateGrant>();
   private readonly candidateEpisodes = new Map<string, CandidateEpisode>();
   private readonly candidatePluginOwners = new Map<string, string>();
@@ -128,6 +144,18 @@ export class PluginModuleAuthority {
   async modules(): Promise<PluginModulesResult> {
     const generation = await this.ensureLiveGrants();
     return { generation, modules: this.liveUrls };
+  }
+
+  /** MK-S2 (2026-12-16) — the packs' pictures (`plugins.pictures`): a URL on
+   * the plugin scheme for each file a VALID pack carries, ON OR OFF. A module's
+   * URL exists only while its plugin is enabled, because a module RUNS; a
+   * picture runs nothing — it is an image the window shows, the scheme serves it
+   * as `image/webp` alone and the page's policy admits the scheme as an image's
+   * source alone — so an off pack, or one not installed yet, still shows itself
+   * in Plugins. Rebuilt with the modules, from the same observation. */
+  async pictures(): Promise<PluginPicturesResult> {
+    const generation = await this.ensureLiveGrants();
+    return { generation, pictures: this.livePictures };
   }
 
   /** The privileged resolution (`plugins.resolveModule`, shell-main only).
@@ -152,7 +180,7 @@ export class PluginModuleAuthority {
     // root would be main discovering plugins (§8.4). So it is checked on the
     // authorizing side, freshly, at the moment the answer is given: a link
     // planted after minting is refused on the very next request.
-    if (!(await isContainedFile(grant.path, grant.root))) return undefined;
+    if (!(await isContainedFile(grant.path, grant.root, grant.maxBytes))) return undefined;
     return {
       pluginId: grant.pluginId,
       path: grant.path,
@@ -356,13 +384,81 @@ export class PluginModuleAuthority {
       }
     }
 
+    // MK-S2 — every valid pack's picture, enabled or not (`pictures` says why).
+    const previousPictures = new Map(this.livePictures.map((row) => [row.pluginId, row]));
+    const pictures: PackPictureUrls[] = [];
+    const pictureIdentities = new Map<string, string>();
+    for (const record of snapshot.plugins) {
+      if (record.state === "invalid") continue;
+      const root = this.deps.plugins.rootPath(record.id);
+      if (root === undefined) continue;
+      const files = await pictureFilesOf(root);
+      if (files === undefined) continue;
+      const identity = pictureIdentity(
+        record,
+        root,
+        this.deps.plugins.rendererServingRevision?.(record.id) ?? 0,
+        files,
+      );
+      const previous = previousPictures.get(record.id);
+      const row =
+        (previous !== undefined && this.livePictureIdentities.get(record.id) === identity
+          ? this.carryPictureUrls(previous, grants)
+          : undefined) ?? this.mintPictureUrls(record.id, root, files, grants);
+      pictures.push(row);
+      pictureIdentities.set(record.id, identity);
+    }
+
     // A refresh during filesystem inspection invalidates the whole private
     // build. Never publish tokens paired with a generation they did not scan.
     if (this.deps.plugins.snapshot().generation !== generation) return;
     this.liveGrants = grants;
     this.liveUrls = urls;
     this.liveServingRevisions = servingRevisions;
+    this.livePictures = pictures;
+    this.livePictureIdentities = pictureIdentities;
     this.mintedFor = generation;
+  }
+
+  /** MK-S2 — a pack's picture row carried into a rebuild: its tokens, each
+   * still naming its grant, or undefined (minted fresh) if one does not. */
+  private carryPictureUrls(
+    previous: PackPictureUrls,
+    grants: Map<string, Grant>,
+  ): PackPictureUrls | undefined {
+    const tokens = pictureUrlsOf(previous).map(urlToken);
+    const carried = tokens.map((token) => this.liveGrants.get(token));
+    if (carried.some((grant) => grant === undefined)) return undefined;
+    for (const [i, token] of tokens.entries()) grants.set(token, carried[i] as Grant);
+    return previous;
+  }
+
+  /** MK-S2 — a token per picture file, each served as `image/webp` and held to
+   * the picture's ceiling at every authorization. */
+  private mintPictureUrls(
+    pluginId: string,
+    root: string,
+    files: PictureFiles,
+    grants: Map<string, Grant>,
+  ): PackPictureUrls {
+    const mint = (path: string): string => {
+      const token = this.uniqueToken(grants);
+      grants.set(token, {
+        pluginId,
+        path,
+        contentType: "image/webp",
+        root,
+        maxBytes: PACK_PICTURE_BYTES,
+      });
+      return moduleUrl(token);
+    };
+    return {
+      pluginId,
+      mat: { day: mint(files.mat.day), night: mint(files.mat.night) },
+      ...(files.page === undefined
+        ? {}
+        : { page: { day: mint(files.page.day), night: mint(files.page.night) } }),
+    };
   }
 
   /**
@@ -570,6 +666,60 @@ function urlToken(url: string): string {
   return url.slice(`${PLUGIN_MODULE_SCHEME}://`.length);
 }
 
+/** MK-S2 — a pack's picture files that are there, by the names a pack carries
+ * them under. A picture is shown by theme, so a pair is carried whole or not at
+ * all: no mat pair, no picture; a page with one theme's file, no page. */
+interface PictureFiles {
+  readonly mat: { readonly day: string; readonly night: string };
+  readonly page?: { readonly day: string; readonly night: string };
+}
+
+async function pictureFilesOf(root: string): Promise<PictureFiles | undefined> {
+  const pair = async (
+    names: (typeof PACK_PICTURE_FILES)["mat" | "page"],
+  ): Promise<{ readonly day: string; readonly night: string } | undefined> => {
+    const day = resolve(join(root, PACK_PICTURE_DIR, names.day));
+    const night = resolve(join(root, PACK_PICTURE_DIR, names.night));
+    const ok = await Promise.all(
+      [day, night].map(
+        async (path) =>
+          isStrictlyWithin(path, root) && (await isContainedFile(path, root, PACK_PICTURE_BYTES)),
+      ),
+    );
+    return ok.every(Boolean) ? { day, night } : undefined;
+  };
+  const mat = await pair(PACK_PICTURE_FILES.mat);
+  if (mat === undefined) return undefined;
+  const page = await pair(PACK_PICTURE_FILES.page);
+  return { mat, ...(page === undefined ? {} : { page }) };
+}
+
+/** What a pack's picture tokens are minted for: its artifact, its root, its
+ * explicit reload epoch (a redrawn picture in a development run is a fresh URL,
+ * never a cached image) and which files it carries. Enablement is not in it. */
+function pictureIdentity(
+  record: PluginModuleUrlsIdentity,
+  root: string,
+  servingRevision: number,
+  files: PictureFiles,
+): string {
+  return JSON.stringify([
+    record.manifestHash,
+    record.installRevision,
+    root,
+    servingRevision,
+    files,
+  ]);
+}
+
+function pictureUrlsOf(row: PackPictureUrls): string[] {
+  return [
+    row.mat.day,
+    row.mat.night,
+    ...(row.page === undefined ? [] : [row.page.day, row.page.night]),
+  ];
+}
+
 function isStrictlyWithin(path: string, root: string): boolean {
   const rel = relative(resolve(root), resolve(path));
   return rel !== "" && rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
@@ -583,15 +733,17 @@ async function isFile(path: string): Promise<boolean> {
   }
 }
 
-/** A regular file whose REAL path is still strictly beneath the plugin root.
- * `realpath` is what makes this a symlink check rather than a string compare —
- * the whole point is that `dist/renderer.js` may be a link planted by a
- * same-uid process (EL7) after the token was minted. */
-async function isContainedFile(path: string, root: string): Promise<boolean> {
+/** A regular file whose REAL path is still strictly beneath the plugin root,
+ * and, given a ceiling, no larger than it. `realpath` is what makes this a
+ * symlink check rather than a string compare — the whole point is that
+ * `dist/renderer.js` may be a link planted by a same-uid process (EL7) after the
+ * token was minted. */
+async function isContainedFile(path: string, root: string, maxBytes?: number): Promise<boolean> {
   try {
     const [realFile, realRoot] = await Promise.all([realpath(path), realpath(root)]);
     if (!realFile.startsWith(`${realRoot}${sep}`)) return false;
-    return (await stat(realFile)).isFile();
+    const file = await stat(realFile);
+    return file.isFile() && (maxBytes === undefined || file.size <= maxBytes);
   } catch {
     return false;
   }

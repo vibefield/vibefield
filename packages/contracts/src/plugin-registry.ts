@@ -334,7 +334,9 @@ export const PluginModuleResolution = z
     /** Absolute path to the authorized file. The ONE place a path crosses this
      * wire, to the ONE principal allowed to hold it. */
     path: z.string().min(1),
-    contentType: z.enum(["text/javascript", "text/css"]),
+    /** A module, its stylesheet, or (MK-S2, 2026-12-16) a pack's picture file:
+     * fixed when the token is minted, never asked for by the URL. */
+    contentType: z.enum(["text/javascript", "text/css", "image/webp"]),
     /** Registry observation current when fieldd answered; diagnostic only, not
      * the token's lifetime or a cache key in Electron main. */
     generation: z.number().int().nonnegative(),

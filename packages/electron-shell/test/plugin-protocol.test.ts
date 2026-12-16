@@ -145,6 +145,31 @@ describe("servePluginRequest", () => {
     expect(response.headers.get("Content-Type")).toBe("text/css; charset=utf-8");
   });
 
+  it("serves a pack's picture as image/webp, the type fieldd minted its token for (MK-S2)", async () => {
+    const path = fixtureFile("mat-day.webp", "RIFF");
+    const response = await servePluginRequest(url(TOKEN), {
+      authorize: async () => ({ path, contentType: "image/webp" }),
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("image/webp");
+    expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(response.headers.get("Cross-Origin-Resource-Policy")).toBe("same-origin");
+  });
+
+  it("refuses a type it does not know, never serving it as one it does (MK-S2)", async () => {
+    const path = fixtureFile("page.html", "<script>1</script>");
+    const refusals: string[] = [];
+    for (const contentType of ["text/html", "image/svg+xml", "toString"]) {
+      const response = await servePluginRequest(url(TOKEN), {
+        authorize: async () => ({ path, contentType }) as unknown as AuthorizedModule,
+        onRefusal: (reason) => refusals.push(reason),
+      });
+      expect(response.status).toBe(404);
+      expect(response.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
+    }
+    expect(refusals).toEqual(["unauthorized", "unauthorized", "unauthorized"]);
+  });
+
   it("serves whatever the authority named, including a symlink — containment is NOT main's job", async () => {
     // This documents the boundary rather than a wish: main cannot contain a
     // path, because containing one needs the plugin root and main knowing a
