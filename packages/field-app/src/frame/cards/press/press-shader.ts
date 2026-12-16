@@ -2,19 +2,12 @@ import { LIGHT_GLSL, LIGHT_UNIFORMS } from "./light-glsl";
 
 /**
  * THE PRESS'S SHADER (DESIGN.md §5 "the press"): the round's card shader (Card Stock round 5's gl.js), held flat and
- * head on, since a print is the card at rest. It decodes the desk's paper for its mottle and tooth, weaves the linen, lights
+ * head on, since a print is the card at rest. It prints every stock of the book and the one back; the made stocks, whose light
+ * moves, are `lamp/ground-shader.ts`'s. It decodes the desk's paper for its mottle and tooth, weaves the linen, lights
  * it by the mat's lamp and the room's light under a satin varnish, darkens its cut edge, and for the back debosses the
- * pressed mark and prints its lights. One full quad; `vUV` runs from the print's top left. Its light is `light-glsl.ts`'s,
+ * pressed mark and prints its lights. Its light is `light-glsl.ts`'s,
  * the one a held card's lamp draws with as the card turns (§5 "The lamp, live").
  */
-
-export const PRESS_VS = `#version 300 es
-in vec2 aPos;
-out vec2 vUV;
-void main() {
-  vUV = vec2(aPos.x * 0.5 + 0.5, 0.5 - aPos.y * 0.5);
-  gl_Position = vec4(aPos, 0.0, 1.0);
-}`;
 
 export const PRESS_FS = `#version 300 es
 precision highp float;

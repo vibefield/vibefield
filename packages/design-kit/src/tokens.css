@@ -335,6 +335,11 @@
   --vf-stock-holo-ink: #1c1611;
   --vf-stock-black: #111113;
   --vf-stock-black-ink: #f2f2f4;
+  /* what the press prints the made ones with (§5 "The film", "The night"): the pearl under an agent's film, a cool white
+     (0.93, 0.932, 0.948), a hair lighter than the flat pearl above since the film takes a little of it; and the deep
+     every spark's sky falls toward */
+  --vf-stock-holo-pearl: #edeef2;
+  --vf-stock-night: #090817;
   /* …and the night's one ink: its sky is dealt by its spark's palette, its ink is not (CF, 2026-12-16) */
   --vf-stock-night-ink: #ffffff;
 

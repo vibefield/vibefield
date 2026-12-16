@@ -6,7 +6,7 @@ import {
   atWorkShaderColours,
 } from "../src/field/desk/at-work/at-work-shader";
 import { BACK_MARK } from "../src/frame/cards/press/back-mark";
-import { colourOf, pressColours } from "../src/frame/cards/press/press-colours";
+import { colourOf, paperOf, pressColours } from "../src/frame/cards/press/press-colours";
 import { PRESS_TOKENS } from "../src/frame/cards/press/press-numbers";
 
 // A TOKEN'S COLOUR AS THE ROOT SPELLS IT (GP-6f, 2026-12-04). The press and the desk's at-work marks read their
@@ -91,6 +91,15 @@ describe("the cards' press, read off a built app's root", () => {
 
   it("names every light the back's mark reads", () => {
     for (const [token] of BACK_MARK.lights) expect(BUILT[token], token).toBeDefined();
+  });
+
+  it("reads a stock's paper by its name, and no paper where the token is gone, clear or no colour", () => {
+    const read = (value: string) =>
+      paperOf((name) => (name === "--vf-stock-kraft" ? value : ""), {
+        name: "kraft",
+      });
+    expect(read(" #ceb48a ")).toEqual([206, 180, 138]);
+    for (const value of ["", "kraft", "rgb(206 180 138 / 50%)"]) expect(read(value)).toBeNull();
   });
 
   it("has its colours: the band as the stylesheet spells it, alpha and all", () => {

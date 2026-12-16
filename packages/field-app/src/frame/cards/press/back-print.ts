@@ -11,7 +11,7 @@ import { CARD_DESIGN, PRESS } from "./press-numbers";
  */
 
 export type PressSurface = OffscreenCanvas | HTMLCanvasElement;
-type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 export interface BackPrints {
   readonly color: PressSurface;
@@ -39,7 +39,8 @@ export function sdCard(x: number, y: number, inset: number, r: number): number {
   return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
 }
 
-function surface(width: number, height: number): PressSurface {
+/** A surface to paint a print on, off the page. */
+export function surface(width: number, height: number): PressSurface {
   if (typeof OffscreenCanvas !== "undefined") return new OffscreenCanvas(width, height);
   const c = document.createElement("canvas");
   c.width = width;
@@ -47,9 +48,10 @@ function surface(width: number, height: number): PressSurface {
   return c;
 }
 
-const context = (s: PressSurface): Ctx2D => {
+/** Its 2D context; it throws where there is none. */
+export const context = (s: PressSurface): Ctx2D => {
   const ctx = (s as { getContext(id: "2d"): Ctx2D | null }).getContext("2d");
-  if (ctx === null) throw new Error("the press has no 2D canvas for the back's prints");
+  if (ctx === null) throw new Error("the press has no 2D canvas for its prints");
   return ctx;
 };
 

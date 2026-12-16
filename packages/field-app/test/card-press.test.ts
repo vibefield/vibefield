@@ -1,105 +1,75 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PAPER_TEX, paperTexture, TOOTH_SCALE } from "@vibecook/ice/desk/kit";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { CARD_STOCKS } from "@vibefield/contracts";
+import { describe, expect, it, vi } from "vitest";
+import type { CardStock } from "../src/frame/cards/card-maker";
+import { MIDDLE } from "../src/frame/cards/face/middle";
+import { GROUND_FS } from "../src/frame/cards/lamp/ground-shader";
 import { BACK_MARK, markLength } from "../src/frame/cards/press/back-mark";
 import {
-  PRESS,
-  PRESS_TOKENS,
+  createPress,
   type PressDeps,
+  type PrintSpec,
   pressKey,
-  printStock,
-  resetPressForTest,
 } from "../src/frame/cards/press/press";
+import { FILM, GROUND_TOKENS, PRESS, PRESS_TOKENS } from "../src/frame/cards/press/press-numbers";
 import { PRESS_FS } from "../src/frame/cards/press/press-shader";
+import {
+  block,
+  countOf,
+  type FakeGl,
+  fakeGl,
+  PERIWINKLE,
+  shadersOf,
+  tokenOf,
+  uniforms,
+  unitOf,
+  uploadsOf,
+} from "./card-press-bench";
 
-// THE PRESS (CS-D5 A, CS-D6 C; DESIGN.md §5 "The stock is printed, once — the press"): every card wears one printed stock,
-// so it is printed once per size, density and light, by one WebGL2 context that is then let go. The GPU itself is not
-// here; a recording stand-in for WebGL2 holds what the press asks of it. Its colours are tokens (§5 "Its colours are
-// tokens"; item 403), read from the root when it prints: here a reader over tokens.css stands in for the root.
+// THE PRESS (CS-D5 A, CS-D6 C; DESIGN.md §5 "The stock is printed, once — the press", "The stock book"): a stock's front,
+// or the one back, printed on a WebGL2 context that is let go once there is nothing left to print. Its colours are tokens
+// (§5 "Its colours are tokens"; item 403), read from the root when it prints.
 
-afterEach(() => resetPressForTest());
-
-const TOKENS = readFileSync(join(process.cwd(), "../design-kit/src/tokens.css"), "utf8");
-
-/** One theme's block of tokens.css, as written. */
-function block(theme: ":root" | ".dark"): string {
-  const start = TOKENS.indexOf(`\n${theme} {`);
-  return start < 0 ? "" : TOKENS.slice(start, TOKENS.indexOf("\n}", start));
-}
-
-/** A token as the root holds it by day: its value in tokens.css's `:root`, a `var()` followed to its own. */
-function tokenOf(name: string): string {
-  const value = new RegExp(`\\s${name}:\\s*([^;]+);`).exec(block(":root"))?.[1]?.trim() ?? "";
-  const alias = /^var\((--[\w-]+)\)$/.exec(value)?.[1];
-  return alias === undefined ? value : tokenOf(alias);
-}
-
-/** A WebGL2 stand-in: every call is a no-op that is counted; shaders compile and programs link. */
-function fakeGl() {
-  const calls: string[] = [];
-  /** every call and its arguments, in order */
-  const log: Array<readonly [string, unknown[]]> = [];
-  /** every texImage2D's arguments, in order */
-  const uploads: unknown[][] = [];
-  const lose = vi.fn();
-  const gl = new Proxy(
-    {},
-    {
-      get(_target, name: string) {
-        if (name === "getShaderParameter" || name === "getProgramParameter") return () => true;
-        if (name === "getExtension")
-          return (ext: string) => (ext === "WEBGL_lose_context" ? { loseContext: lose } : null);
-        if (/^[A-Z_0-9]+$/.test(name)) return 0;
-        return (...args: unknown[]) => {
-          calls.push(name);
-          log.push([name, args]);
-          if (name === "texImage2D") uploads.push(args);
-          return name.startsWith("create") || name.startsWith("get") ? { name, args } : undefined;
-        };
-      },
-    },
-  );
-  return { gl, calls, lose, uploads, log };
-}
-
-/** A uniform's value as the press set it: the `uniform*` call at `name`'s location (the stand-in's location is the
- * `getUniformLocation` call itself, its arguments the program and the name). */
-function uniform(made: ReturnType<typeof fakeGl> | undefined, name: string): unknown {
-  const set = made?.log.find(
-    ([call, args]) =>
-      call.startsWith("uniform") && (args[0] as { args?: unknown[] } | null)?.args?.[1] === name,
-  );
-  return set?.[1][1];
-}
-
-function deps(webgl2: boolean) {
-  const made: Array<ReturnType<typeof fakeGl>> = [];
-  const urls: string[] = [];
-  const d: PressDeps = {
+/** A press on stand-ins: the contexts it made, and what it was asked to make them at. */
+function bench(over: Partial<PressDeps> = {}) {
+  const made: FakeGl[] = [];
+  const sizes: Array<[number, number]> = [];
+  let urls = 0;
+  const deps: PressDeps = {
     canvas: (width, height) => ({
       width,
       height,
-      getContext: (kind: string) => {
-        if (kind !== "webgl2" || !webgl2) return null;
-        const f = fakeGl();
-        made.push(f);
-        return f.gl as unknown as WebGL2RenderingContext;
+      getContext: () => {
+        const fake = fakeGl();
+        made.push(fake);
+        return fake.gl;
       },
-      convertToBlob: async () => new Blob([new Uint8Array(4)], { type: "image/png" }),
+      convertToBlob() {
+        sizes.push([this.width, this.height]);
+        return Promise.resolve(new Blob([new Uint8Array(4)]));
+      },
     }),
     paintBack: () => ({ color: {}, mask: {}, height: {} }) as never,
-    url: () => {
-      const u = `blob:press/${urls.length + 1}`;
-      urls.push(u);
-      return u;
+    paintNight: () => ({ color: {}, shine: {} }) as never,
+    url: async () => {
+      urls += 1;
+      return `blob:press/${urls}`;
     },
     token: tokenOf,
+    palette: async () => PERIWINKLE,
+    idle: async () => undefined,
+    ...over,
   };
-  return { d, made, urls };
+  return { press: createPress(deps), made, sizes };
 }
 
-/** What the press prints with when the root holds tokens.css's own values. */
+const HOUSE: PrintSpec = { of: { name: "house" }, density: 2, night: false };
+const BACK: PrintSpec = { ...HOUSE, of: "back" };
+const of = (stock: CardStock): PrintSpec => ({ ...HOUSE, of: stock });
+
+/** What the press prints the back with when the root holds tokens.css's own values. */
 const TOKENS_COLOURS = {
   paper: [244, 239, 229],
   field: [45, 72, 36],
@@ -111,8 +81,6 @@ const TOKENS_COLOURS = {
     ["--vf-mark-cobalt", "#083cff"],
   ]),
 };
-
-const FRONT = { side: "front", width: 120, height: 168, density: 2, night: false } as const;
 
 describe("the press's numbers are the round's (DESIGN.md §5)", () => {
   it("prints the front's weave, varnish and light", () => {
@@ -134,139 +102,214 @@ describe("the press's numbers are the round's (DESIGN.md §5)", () => {
     ]);
   });
 
-  it("holds the round's colours in the tokens, the same by day and by night (§5 'Its colours are tokens', item 403)", () => {
-    expect(PRESS_TOKENS).toEqual({
-      paper: "--vf-card-press-paper",
-      field: "--vf-card-back",
-      rule: "--vf-card-back-rule",
-      deboss: "--vf-card-press-deboss",
-    });
+  it("lays the film as 'The film' says: its bands, how bright at rest, how strongly laid, and where", () => {
+    expect(FILM.bands).toEqual([0.0145, 0.009]);
+    expect(FILM.holo).toEqual({ rest: 0.3, laid: 0.62 });
+    expect(FILM.black).toEqual({ rest: 0.34, laid: 0.9 });
+    expect(FILM.drift).toBe(0.13);
+    expect(FILM.edge.width).toBe(2.4);
+    expect(FILM.glitter.grid).toBe(1.6);
+    expect(1 / FILM.glitter.share).toBeCloseTo(30, -1);
+  });
+
+  it("lays it on the kit's own cursor, the `terminal` glyph's last stroke, where the face draws the window", () => {
+    const glyphs = readFileSync(join(process.cwd(), "../design-kit/src/glyphs/data.ts"), "utf8");
+    const terminal = /\n {2}terminal: (\{"kind".*)/.exec(glyphs)?.[1] ?? "";
+    const [, x, y, across] = /M(\d+) (\d+)h([\d.]+)"/.exec(terminal)?.map(Number) ?? [];
+    const at = (gx: number, gy: number): number[] => [
+      MIDDLE.x + ((gx - 12) / 24) * MIDDLE.terminal,
+      MIDDLE.mark + ((gy - 12) / 24) * MIDDLE.terminal,
+    ];
+    expect([...FILM.cursor.from]).toEqual(at(x ?? 0, y ?? 0));
+    expect([...FILM.cursor.to]).toEqual(at((x ?? 0) + (across ?? 0), y ?? 0));
+  });
+
+  it("holds its colours in the tokens, the same by day and by night (§5 'Its colours are tokens', item 403)", () => {
     expect(Object.values(PRESS_TOKENS).map(tokenOf)).toEqual([
       "#f4efe5",
       "#2d4824",
       "#eee4c8",
       "rgb(20 36 14 / 16%)",
     ]);
-    expect(BACK_MARK.lights.map(([name]) => tokenOf(name))).toEqual([
-      "#ff0054",
-      "#00f59b",
-      "#083cff",
+    expect(Object.values(GROUND_TOKENS).map(tokenOf)).toEqual([
+      "#edeef2",
+      "#111113",
+      "#f2f2f4",
+      "#090817",
+      "#ffffff",
     ]);
-    const night = block(".dark");
-    for (const name of [...Object.values(PRESS_TOKENS), ...BACK_MARK.lights.map(([n]) => n)])
-      expect(night).not.toContain(`${name}:`);
+    const lights = BACK_MARK.lights.map(([name]) => name);
+    expect(lights.map(tokenOf)).toEqual(["#ff0054", "#00f59b", "#083cff"]);
+    for (const name of [
+      ...Object.values(PRESS_TOKENS),
+      ...Object.values(GROUND_TOKENS),
+      ...lights,
+      ...CARD_STOCKS.map((stock) => `--vf-stock-${stock}`),
+    ])
+      expect(block(".dark")).not.toContain(`${name}:`);
   });
 });
 
-describe("the press", () => {
-  it("keys a print by its side, size, density and light", () => {
-    expect(pressKey(FRONT)).toBe("front:120x168@2:day");
-    expect(pressKey({ ...FRONT, side: "back", night: true, density: 1 })).toBe(
-      "back:120x168@1:night",
+describe("one print a stock", () => {
+  it("keys a print by what it is of, its size and its light; two sparks never share one", () => {
+    expect(pressKey(HOUSE)).toBe("house@2:day");
+    expect(pressKey({ ...BACK, night: true, density: 1 })).toBe("back@1:night");
+    expect(pressKey(of({ name: "night", seed: 29 }))).not.toBe(
+      pressKey(of({ name: "night", seed: 7 })),
     );
   });
 
-  it("answers null where WebGL2 is refused, so the card keeps its flat stock", async () => {
-    const { d } = deps(false);
-    expect(await printStock(FRONT, d)).toBeNull();
+  it("every stock in the book, on its own paper", async () => {
+    for (const name of CARD_STOCKS) {
+      const { press, made } = bench();
+      expect(await press.print(of({ name })), name).toBe("blob:press/1");
+      expect(uniforms(made[0]).get("uPaperC"), name).toEqual([unitOf(`--vf-stock-${name}`)]);
+      expect(shadersOf(made[0])).toEqual([PRESS_FS]);
+    }
   });
 
-  it("prints at the card's size times the density", async () => {
-    const { d } = deps(true);
-    const sizes: Array<[number, number]> = [];
-    const canvas = d.canvas;
-    const watched: PressDeps = {
-      ...d,
-      canvas: (w, h) => {
-        sizes.push([w, h]);
-        return canvas(w, h);
-      },
-    };
-    await printStock({ ...FRONT, density: 2 }, watched);
-    expect(sizes).toEqual([[240, 336]]);
+  it("a picture's paper smooth and glossy, every other woven and satin", async () => {
+    const photo = bench();
+    await photo.press.print(of({ name: "photo" }));
+    expect(uniforms(photo.made[0]).get("uTip")).toEqual([0]);
+    expect(uniforms(photo.made[0]).get("uShin")).toEqual([PRESS.glossy.shininess]);
+    const kraft = bench();
+    await kraft.press.print(of({ name: "kraft" }));
+    expect(uniforms(kraft.made[0]).get("uTip")).toEqual([PRESS.linen.tip]);
+    expect(uniforms(kraft.made[0]).get("uKs")).toEqual([PRESS.varnish.strength]);
   });
 
-  it("prints a key once, draws once, and lets its context go", async () => {
-    const { d, made, urls } = deps(true);
-    const first = await printStock(FRONT, d);
-    const again = await printStock(FRONT, d);
-    expect(first).toBe("blob:press/1");
-    expect(again).toBe(first);
-    expect(made).toHaveLength(1);
-    expect(made[0]?.calls.filter((c) => c === "drawArrays")).toHaveLength(1);
-    expect(made[0]?.lose).toHaveBeenCalledOnce();
-    expect(urls).toHaveLength(1);
+  it("the film and the night by the lit grounds' own shader, the night from its seed and its palette", async () => {
+    const paintNight = vi.fn(() => ({ color: {}, shine: {} }) as never);
+    const palette = vi.fn(async () => PERIWINKLE);
+    for (const stock of [
+      { name: "holo" },
+      { name: "black" },
+      { name: "night", seed: 29 },
+    ] as const) {
+      const { press, made } = bench({ paintNight, palette });
+      expect(await press.print(of(stock))).toBe("blob:press/1");
+      expect(shadersOf(made[0]), stock.name).toEqual([GROUND_FS]);
+      expect(countOf(made[0], "drawArrays")).toBe(1);
+    }
+    expect(palette).toHaveBeenCalledExactlyOnceWith(29);
+    expect(paintNight).toHaveBeenCalledOnce();
+    expect(paintNight.mock.calls[0]?.slice(0, 2)).toEqual([2, 29]);
   });
 
-  it("prints the back from its own prints, and another light as another print", async () => {
-    const { d, made } = deps(true);
-    const paint = vi.fn(d.paintBack);
-    await printStock({ ...FRONT, side: "back" }, { ...d, paintBack: paint });
-    await printStock({ ...FRONT, night: true }, d);
-    expect(paint).toHaveBeenCalledOnce();
-    expect(made).toHaveLength(2);
+  it("the back from its own prints, in the tokens' colours (item 403)", async () => {
+    const paintBack = vi.fn(() => ({ color: {}, mask: {}, height: {} }) as never);
+    const { press, made } = bench({ paintBack });
+    await press.print(BACK);
+    expect(paintBack).toHaveBeenCalledExactlyOnceWith(2, TOKENS_COLOURS);
+    expect(uniforms(made[0]).get("uSide")).toEqual([1]);
+    expect(uniforms(made[0]).get("uPaperC")).toEqual([unitOf("--vf-card-press-paper")]);
   });
 
-  it("prints with the tokens' colours: the front's paper, and the back's field, rule, band and lights (item 403)", async () => {
-    const { d, made } = deps(true);
-    const paint = vi.fn(d.paintBack);
-    await printStock({ ...FRONT, side: "back" }, { ...d, paintBack: paint });
-    expect(uniform(made[0], "uPaperC")).toEqual([244 / 255, 239 / 255, 229 / 255]);
-    expect(paint).toHaveBeenCalledOnce();
-    expect(paint.mock.calls[0]?.[1]).toEqual(TOKENS_COLOURS);
-  });
-
-  it("prints with what the root's tokens hold when it prints, never colours of its own (item 403)", async () => {
-    const { d, made } = deps(true);
-    const paint = vi.fn(d.paintBack);
-    const restyled: Record<string, string> = {
-      "--vf-card-press-paper": "#ffffff",
-      "--vf-card-back": "rgb(10 20 30)",
-      "--vf-card-back-rule": "#abc",
-      "--vf-card-press-deboss": "rgb(1 2 3 / 50%)",
-      "--vf-mark-rose": "#010203",
-    };
-    const token = (name: string): string => restyled[name] ?? tokenOf(name);
-    await printStock({ ...FRONT, side: "back" }, { ...d, paintBack: paint, token });
-    expect(uniform(made[0], "uPaperC")).toEqual([1, 1, 1]);
-    expect(paint.mock.calls[0]?.[1]).toEqual({
-      paper: [255, 255, 255],
-      field: [10, 20, 30],
-      rule: [170, 187, 204],
-      deboss: "rgb(1 2 3 / 50%)",
-      lights: new Map([
-        ["--vf-mark-rose", "#010203"],
-        ["--vf-mark-mint", "#00f59b"],
-        ["--vf-mark-cobalt", "#083cff"],
-      ]),
+  it("with what the root's tokens hold when it prints, never colours of its own (item 403)", async () => {
+    const { press, made } = bench({
+      token: (name) => (name === "--vf-stock-kraft" ? "rgb(255 0 51)" : tokenOf(name)),
     });
-  });
-
-  it("prints nothing where a token cannot be read: no context is made, and no answer kept (item 403)", async () => {
-    const { d, made, urls } = deps(true);
-    const missing: PressDeps = {
-      ...d,
-      token: (name) => (name === "--vf-card-back" ? "" : tokenOf(name)),
-    };
-    const garbled: PressDeps = {
-      ...d,
-      token: (name) => (name === "--vf-card-press-deboss" ? "a little darker" : tokenOf(name)),
-    };
-    expect(await printStock(FRONT, missing)).toBeNull();
-    expect(await printStock(FRONT, garbled)).toBeNull();
-    expect(made).toHaveLength(0);
-    // once the sheet holds them, the same key prints
-    expect(await printStock(FRONT, d)).toBe("blob:press/1");
-    expect(urls).toHaveLength(1);
+    await press.print(of({ name: "kraft" }));
+    expect(uniforms(made[0]).get("uPaperC")).toEqual([[1, 0, 0.2]]);
   });
 });
 
-describe("what the cards wear", () => {
-  it("the print once it is ready, and the flat stock until then", () => {
-    const css = readFileSync(join(process.cwd(), "src/frame/cards/cards.css"), "utf8");
-    expect(css).toContain(':root[data-vf-card-print="ready"]');
-    expect(css).toContain("var(--vf-card-print-front)");
-    expect(css).toContain("var(--vf-card-print-front-held, var(--vf-card-print-front))");
+describe("one context at a time, and none left", () => {
+  it("prints all that is asked at once on one context, each at its size, then lets it go", async () => {
+    const { press, made, sizes } = bench();
+    const all = [
+      press.print(HOUSE),
+      press.print({ ...HOUSE, density: 4.8 }),
+      press.print(of({ name: "holo" })),
+      press.print(of({ name: "kraft" })),
+    ];
+    expect(new Set(await Promise.all(all)).size).toBe(4);
+    expect(made).toHaveLength(1);
+    expect(countOf(made[0], "drawArrays")).toBe(4);
+    expect(sizes.map(String).sort()).toEqual(["240,336", "240,336", "240,336", "576,806"]);
+    // a program is linked once, however many it prints
+    expect(shadersOf(made[0])).toHaveLength(2);
+    await vi.waitFor(() => expect(made[0]?.lose).toHaveBeenCalledOnce());
+    // asked again later, it opens another, and lets that go too
+    await press.print(HOUSE);
+    expect(made).toHaveLength(2);
+    await vi.waitFor(() => expect(made[1]?.lose).toHaveBeenCalledOnce());
+  });
+
+  it("starts only once the window is idle, and prints the last asked first", async () => {
+    let rest = (): void => undefined;
+    const idle = (): Promise<void> => new Promise((resolve) => (rest = resolve));
+    const { press, made } = bench({ idle });
+    const done: string[] = [];
+    const asked = (["house", "kraft", "note"] as const).map((name) =>
+      press.print(of({ name })).then(() => done.push(name)),
+    );
+    await Promise.resolve();
+    expect(made).toHaveLength(0);
+    rest();
+    await Promise.all(asked);
+    expect(done).toEqual(["note", "kraft", "house"]);
+  });
+
+  it("answers null where WebGL2 is refused, so the card keeps its flat stock", async () => {
+    const { press } = bench({ canvas: () => null });
+    expect(await press.print(HOUSE)).toBeNull();
+  });
+
+  it("answers null where a token or a palette is not there, and makes no context for it", async () => {
+    const missing = (gone: string) =>
+      bench({ token: (name) => (name === gone ? "" : tokenOf(name)) });
+    for (const [gone, spec] of [
+      ["--vf-stock-house", HOUSE],
+      ["--vf-card-back", BACK],
+      ["--vf-stock-holo-pearl", of({ name: "holo" })],
+      ["--vf-stock-black-ink", of({ name: "black" })],
+      ["--vf-stock-night", of({ name: "night", seed: 29 })],
+    ] as const) {
+      const { press, made } = missing(gone);
+      expect(await press.print(spec), gone).toBeNull();
+      expect(made, gone).toHaveLength(0);
+    }
+    const unloaded = bench({ palette: async () => null });
+    expect(await unloaded.press.print(of({ name: "night", seed: 29 }))).toBeNull();
+    expect(unloaded.made).toHaveLength(0);
+  });
+
+  it("answers null for a print whose context was lost under it, and opens another for the next", async () => {
+    const made: FakeGl[] = [];
+    const { press } = bench({
+      canvas: (width, height) => {
+        const fake = fakeGl();
+        made.push(fake);
+        return {
+          width,
+          height,
+          getContext: () => fake.gl,
+          convertToBlob: async () => {
+            if (made.length === 1) fake.loseNow();
+            return new Blob();
+          },
+        };
+      },
+    });
+    const next = press.print(HOUSE);
+    const lost = press.print(of({ name: "kraft" }));
+    expect(await lost).toBeNull();
+    expect(await next).toBe("blob:press/1");
+    expect(made).toHaveLength(2);
+  });
+
+  it("goes on past a print that fails, and answers null for it", async () => {
+    const { press } = bench({
+      paintNight: () => {
+        throw new Error("no 2D canvas");
+      },
+    });
+    const night = press.print(of({ name: "night", seed: 29 }));
+    const house = press.print(HOUSE);
+    expect(await night).toBeNull();
+    expect(await house).not.toBeNull();
   });
 });
 
@@ -287,13 +330,13 @@ describe("what the press prints from", () => {
   });
 
   it("the paper is the desk's own page: ICE's, uploaded byte for byte, decoded at ICE's scale", async () => {
-    const { d, made } = deps(true);
-    await printStock(FRONT, d);
+    const { press, made } = bench();
+    await press.print(HOUSE);
     // the 9-argument upload is a byte array's; the paper is the one PAPER_TEX square (the empty slots are 1 × 1)
-    const paper = made[0]?.uploads.filter((args) => args.length === 9 && args[3] === PAPER_TEX);
+    const paper = uploadsOf(made[0]).filter((args) => args.length === 9 && args[3] === PAPER_TEX);
     expect(paper).toHaveLength(1);
-    expect(paper?.[0]?.[4]).toBe(PAPER_TEX);
-    expect(paper?.[0]?.[8]).toEqual(paperTexture());
+    expect(paper[0]?.[4]).toBe(PAPER_TEX);
+    expect(paper[0]?.[8]).toEqual(paperTexture());
     expect(PRESS_FS).toContain(`(2.0 * ${TOOTH_SCALE.toFixed(1)} / 9.6)`);
   });
 });

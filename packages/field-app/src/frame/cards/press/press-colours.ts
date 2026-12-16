@@ -1,3 +1,4 @@
+import type { CardStock } from "../card-maker";
 import { BACK_MARK } from "./back-mark";
 import { PRESS_TOKENS } from "./press-numbers";
 
@@ -12,7 +13,7 @@ import { PRESS_TOKENS } from "./press-numbers";
 export type Rgb = readonly [number, number, number];
 
 export interface PressColours {
-  /** the front's paper, and the back's margin */
+  /** the back's margin */
   readonly paper: Rgb;
   /** the back's field */
   readonly field: Rgb;
@@ -46,19 +47,26 @@ export function colourOf(value: string): { readonly rgb: Rgb; readonly alpha: nu
   return alpha >= 0 && alpha <= 1 ? { rgb, alpha } : null;
 }
 
-/** The press's colours, each read through `token`, or null when any is missing or not a colour. PURE but for `token`. */
+/** A token's opaque colour, read through `token`, or null where it is missing, clear or no colour. PURE but for
+ * `token`. */
+export function inkOf(token: (name: string) => string, name: string): Rgb | null {
+  const colour = colourOf(token(name).trim());
+  return colour === null || colour.alpha !== 1 ? null : colour.rgb;
+}
+
+/** A stock's flat paper (§5 "The stock book"), or null where its token cannot be read. PURE but for `token`. */
+export const paperOf = (token: (name: string) => string, stock: CardStock): Rgb | null =>
+  inkOf(token, `--vf-stock-${stock.name}`);
+
+/** The back's colours, each read through `token`, or null when any is missing or not a colour. PURE but for `token`. */
 export function pressColours(token: (name: string) => string): PressColours | null {
-  const opaque = (name: string): Rgb | null => {
-    const colour = colourOf(token(name).trim());
-    return colour === null || colour.alpha !== 1 ? null : colour.rgb;
-  };
   const spelled = (name: string): string | null => {
     const value = token(name).trim();
     return colourOf(value) === null ? null : value;
   };
-  const paper = opaque(PRESS_TOKENS.paper);
-  const field = opaque(PRESS_TOKENS.field);
-  const rule = opaque(PRESS_TOKENS.rule);
+  const paper = inkOf(token, PRESS_TOKENS.paper);
+  const field = inkOf(token, PRESS_TOKENS.field);
+  const rule = inkOf(token, PRESS_TOKENS.rule);
   const deboss = spelled(PRESS_TOKENS.deboss);
   if (paper === null || field === null || rule === null || deboss === null) return null;
   const lights = new Map<string, string>();

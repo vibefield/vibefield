@@ -11,7 +11,7 @@ import { PRESS } from "./press-numbers";
  */
 
 /** A number as GLSL spells a float. */
-const glsl = (n: number): string => (Number.isInteger(n) ? n.toFixed(1) : String(n));
+export const glsl = (n: number): string => (Number.isInteger(n) ? n.toFixed(1) : String(n));
 
 /** What the light reads: the desk's paper, the lamp and the room, the weave and the varnish. */
 export const LIGHT_UNIFORMS = `uniform sampler2D uPaper;
