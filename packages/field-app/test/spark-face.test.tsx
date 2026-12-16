@@ -8,6 +8,7 @@ import {
   flatStar,
   loadSparklings,
   SPARK_NEEDS_YOU,
+  SPARK_REST,
   SPARK_STATUSES,
   SparkFace,
   type SparkFaceProps,
@@ -206,6 +207,15 @@ describe("the vendored engine (DESIGN.md §2.10)", () => {
     const worn = new Set<string>(SPARK_STATUSES.map((status) => status.id));
     expect(worn.has("coding")).toBe(false);
     expect(worn.has("debugging")).toBe(false);
+  });
+
+  it("knows the rest a picture of the spark itself wears, which is no status and wears nothing (CF, 2026-12-16)", () => {
+    const { EMOTIONS } = engines as unknown as {
+      EMOTIONS: ReadonlyArray<{ readonly id: string; readonly r: Record<string, unknown> }>;
+    };
+    // a slow float, and no prop, accessory, badge or ring
+    expect(EMOTIONS.find(({ id }) => id === SPARK_REST)?.r).toEqual({ motion: "float" });
+    expect(SPARK_STATUSES.some(({ id }) => (id as string) === SPARK_REST)).toBe(false);
   });
 });
 

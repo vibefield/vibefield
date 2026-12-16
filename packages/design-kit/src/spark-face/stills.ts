@@ -1,5 +1,5 @@
 import type { SparkRgb } from "./engine";
-import type { SparkStatus } from "./statuses";
+import type { SparkMood } from "./statuses";
 
 // A still (DESIGN.md §2.10): a face that is not moving, drawn once and kept as a picture. Since GP-5b (2026-12-03) the
 // window's faces' worker draws it with WebGPU and makes the picture off the main thread (./gpu/stage-core.ts), and
@@ -8,7 +8,7 @@ import type { SparkStatus } from "./statuses";
 
 export interface StillFace {
   readonly seed: number;
-  readonly status: SparkStatus;
+  readonly status: SparkMood;
   readonly size: number;
   readonly framed: boolean;
   /** the ground behind the face, for its cut ring */

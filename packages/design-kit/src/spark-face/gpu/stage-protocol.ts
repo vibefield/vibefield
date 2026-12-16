@@ -1,5 +1,5 @@
 import type { SparkRgb } from "../engine";
-import type { SparkStatus } from "../statuses";
+import type { SparkMood } from "../statuses";
 import type { StillFace } from "../stills";
 
 // GP-5b (2026-12-03) — WHAT THE PAGE AND THE FACES' WORKER SAY TO EACH OTHER (DESIGN.md §2.10). One worker a window
@@ -25,7 +25,7 @@ import type { StillFace } from "../stills";
 /** A live face as the worker draws it: the face's box in CSS px and the ground behind it. */
 export interface StageFace {
   readonly seed: number;
-  readonly status: SparkStatus;
+  readonly status: SparkMood;
   readonly size: number;
   readonly framed: boolean;
   readonly cut: SparkRgb;
@@ -46,7 +46,7 @@ export type StageToWorker =
       readonly face: StageFace;
       readonly ratio: number;
     }
-  | { readonly type: "feel"; readonly id: number; readonly status: SparkStatus }
+  | { readonly type: "feel"; readonly id: number; readonly status: SparkMood }
   | { readonly type: "ground"; readonly id: number; readonly cut: SparkRgb }
   | { readonly type: "size"; readonly id: number; readonly size: number; readonly ratio: number }
   | { readonly type: "show"; readonly id: number }

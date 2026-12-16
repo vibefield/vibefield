@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import type { SparkRgb } from "../engine";
-import type { SparkStatus } from "../statuses";
+import type { SparkMood } from "../statuses";
 import { type StillFace, stillKey } from "../stills";
 import {
   readFromWorker,
@@ -39,7 +39,7 @@ export interface SparkStageState {
 /** A live face, mounted. Every word after `leave`, or after its device was lost, is nothing. */
 export interface LiveFaceHandle {
   /** a new status: the face moves to it by the engine's springs */
-  feel(status: SparkStatus): void;
+  feel(status: SparkMood): void;
   /** the ground behind a framed face, as its own render just read it */
   ground(cut: SparkRgb): void;
   /** its box, CSS px */

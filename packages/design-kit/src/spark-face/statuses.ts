@@ -26,6 +26,16 @@ export const SPARK_STATUSES = [
 
 export type SparkStatus = (typeof SPARK_STATUSES)[number]["id"];
 
+/**
+ * A spark at rest, whatever it is doing (CF, 2026-12-16; DESIGN.md §2.10, S-2): the engine's own rest, its eyes resting
+ * and its body in a slow float, with no prop, ring or badge. It is no status of a spark's, so it has no word: a picture
+ * of the spark itself wears it, as its card in the hand does.
+ */
+export const SPARK_REST = "calm";
+
+/** What a face can wear: a spark's status, or its rest. */
+export type SparkMood = SparkStatus | typeof SPARK_REST;
+
 const WORDS: ReadonlyMap<SparkStatus, string> = new Map(
   SPARK_STATUSES.map(({ id, word }) => [id, word]),
 );

@@ -14,7 +14,7 @@ import {
 import { loadSparklings, type Sparklings, type SparkRgb } from "./engine";
 import { type LiveFaceHandle, useSparkStageClient } from "./gpu/stage-client";
 import { flatStarFigure } from "./picture";
-import type { SparkStatus } from "./statuses";
+import type { SparkMood } from "./statuses";
 import { FREE_FACE_ROOM } from "./stills";
 import { surfaceBehind, useThemeTurns } from "./surface";
 import "./spark-face.css";
@@ -48,9 +48,9 @@ export function SparkFaceRenderer({
 
 let loaded: Sparklings | undefined;
 
-/** The page's engine for the flat star, loaded only once a face is flat: null while it loads, "failed" when it
- * cannot. */
-function useSparklings(wanted: boolean): Sparklings | "failed" | null {
+/** The page's engine, loaded only once it is wanted: a flat star's, or a spark's own colours where no face draws them
+ * (its card's night). Null while it loads, "failed" when it cannot. */
+export function useSparklings(wanted: boolean): Sparklings | "failed" | null {
   const [engines, setEngines] = useState<Sparklings | "failed" | null>(() => loaded ?? null);
   useEffect(() => {
     if (!wanted || engines !== null) return;
@@ -86,7 +86,8 @@ const groundBehind = (box: HTMLElement | null): SparkRgb =>
 export interface SparkFaceProps {
   /** its seed (`SparkFace.seed` on the spark's record) */
   seed: number;
-  status: SparkStatus;
+  /** its status, or its rest (`SPARK_REST`) */
+  status: SparkMood;
   /** its box in px (DESIGN.md §2.10's table of surfaces) */
   size: number;
   /** on its disc — the default — or free */

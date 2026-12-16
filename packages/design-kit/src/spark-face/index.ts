@@ -49,11 +49,14 @@ export {
   type SparkFaceProps,
   SparkFaceRenderer,
   type SparkFaceRendering,
+  useSparklings,
 } from "./SparkFace";
 export { SparkStage, type SparkStageProps } from "./stage";
 export {
   SPARK_NEEDS_YOU,
+  SPARK_REST,
   SPARK_STATUSES,
+  type SparkMood,
   type SparkStatus,
   sparkStatusWord,
 } from "./statuses";
