@@ -428,7 +428,7 @@ describe("a lamp is its card's own (DESIGN.md §5: no canvas stands over the win
 
   it("on the film and the night its light is the ground's, drawn under the face and never over it", () => {
     const agent = sessionCardOf(
-      { who: "agent", handle: "claude·2" },
+      { who: "agent", handle: "claude·2", run: "run-1" },
       { id: "b", origin: { view: "godview", how: "copy" }, at: NOW },
     );
     printed(() => {

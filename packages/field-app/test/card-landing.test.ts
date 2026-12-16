@@ -82,6 +82,7 @@ const SESSION: SessionFace = {
   label: "Live",
   who: "agent",
   handle: "claude·2",
+  run: "run-1",
 };
 
 const AGENT: Destination = {
@@ -247,7 +248,7 @@ describe("bloomOf and dragLabelOf (the drop's model)", () => {
   });
 
   it("names a session card the way a place names it", () => {
-    const agent = sessionCardOf({ who: "agent", handle: "claude·2" }, BASE);
+    const agent = sessionCardOf({ who: "agent", handle: "claude·2", run: "run-1" }, BASE);
     expect(bloomOf(agent, DESK).hub).toBeNull();
     expect(bloomOf(agent, AGENT).onlyFit).toBe("live");
   });

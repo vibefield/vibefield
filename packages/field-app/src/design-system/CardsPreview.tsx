@@ -94,6 +94,7 @@ const AGENT = sessionCardOf(
   {
     who: "agent",
     handle: "claude·2",
+    run: "run-fx-agent",
     ...(MARKED === undefined ? {} : { agent: MARKED }),
     title: "Redraw the hand's cards",
     project: "vibe-field",

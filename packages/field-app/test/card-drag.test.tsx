@@ -143,7 +143,7 @@ const FILE = fileCardOf(
   { id: "card-file-1", origin: ORIGIN, at: 0 },
 );
 const AGENT = sessionCardOf(
-  { who: "agent", handle: "claude·2" },
+  { who: "agent", handle: "claude·2", run: "run-a" },
   { id: "card-agent-1", origin: ORIGIN, at: 0 },
 );
 const MESSAGE = messageCardOf(
@@ -868,13 +868,14 @@ describe("Godview's panes take a card (HN-4, HN-L5)", () => {
     expect(paneTextOf(ran)).toBe("pnpm test\n✓ 12 passed");
     // …for every kind, in the one place: whatever a card gives, it gives without a final break
     const hung = sessionCardOf(
-      { who: "agent", handle: "claude·2\r\n" },
-      { id: "card-agent-2", origin: ORIGIN, at: 0 },
+      { who: "spark", spark: "sp-1", name: "Vela\r\n", seed: 7 },
+      { id: "card-spark-0", origin: ORIGIN, at: 0 },
     );
-    expect(paneTextOf(hung)).toBe("claude·2");
+    expect(paneTextOf(hung)).toBe("the spark Vela");
     expect(paneTextOf(FILE)).toBe("/Users/me/vibe-field/src/files/routes.ts");
     expect(paneTextOf(SNAPSHOT)).toBe("/tmp/vibefield-screenshot-1.png");
-    expect(paneTextOf(AGENT)).toBe("claude·2");
+    // an agent's card always names its run: what the card says it hands over is that live session
+    expect(paneTextOf(AGENT)).toBe("claude·2 (session run-a)");
     const noFile = pictureCardOf(NO_FILE, SNAPSHOT_STUB);
     expect(paneTextOf(noFile)).toBeNull();
     expect(shellPath("/Users/me/My Files/a.png")).toBe("'/Users/me/My Files/a.png'");

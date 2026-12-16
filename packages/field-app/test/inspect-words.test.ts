@@ -111,7 +111,7 @@ describe("a mark that can land nowhere yet", () => {
 
 describe("a card keeps no state, and neither do its words", () => {
   it("says the same line whatever the session is called or does: nothing but what its card holds", () => {
-    const idle = sessionCardOf({ who: "agent", handle: "codex·1" }, BASE);
+    const idle = sessionCardOf({ who: "agent", handle: "codex·1", run: "run-1" }, BASE);
     expect(said(idle).line).toBe("codex·1 · its pane in Godview");
     for (const card of CARD_FIXTURES)
       for (const face of card.faces)

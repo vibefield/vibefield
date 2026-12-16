@@ -458,6 +458,7 @@ describe("a card of a live session says what it is, never what it is doing", () 
   const AGENT: AgentSession = {
     who: "agent",
     handle: "claude·2",
+    run: "run-1",
     title: "Redraw the hand's cards",
     project: "vibe-field",
     model: "Opus 5.5",
@@ -485,7 +486,10 @@ describe("a card of a live session says what it is, never what it is doing", () 
 
   it("an agent: its handle where it has no title, and no gap where it has no project", () => {
     const el = drawn(
-      sessionCardOf({ who: "agent", handle: "claude·2", model: "opus 5.5" }, base("bare")),
+      sessionCardOf(
+        { who: "agent", handle: "claude·2", run: "run-2", model: "opus 5.5" },
+        base("bare"),
+      ),
     );
     const at = lines(el);
     expect(at.map(([text]) => text)).toEqual(["claude·2", "opus 5.5"]);

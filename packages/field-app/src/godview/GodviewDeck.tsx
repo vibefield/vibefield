@@ -466,8 +466,11 @@ export function GodviewDeck({
    * knows a pane is a peer's, and it knows it exactly once — at the attach that
    * made it — so this is where locality is recorded rather than inferred later
    * from a path (GT-5c, the 2026-08-06 erratum). It is read by `paneMeta`, so a
-   * ref so recording an origin does not reinitialize the workspace. */
-  const remoteDevices = useRef(new Map<string, string>());
+   * ref so recording an origin does not reinitialize the workspace. The peer by
+   * its name, as the attach was given it, and by its id (CF, 2026-12-16: the
+   * model board's rows say their desktop by it, so a pane's Make a card finds the
+   * run it shows). */
+  const remoteDevices = useRef(new Map<string, { readonly id: string; readonly name: string }>());
   /** DS-4e — the roster as the deck last READ it, off the monitor's one
    * subscription (the door's devices port, teed): each desktop's name, for a
    * remote pane's honest state, and each row's standing, whose flip is the one
@@ -846,7 +849,7 @@ export function GodviewDeck({
       // off the URL's host would be archaeology, and archaeology is what the
       // erratum is about.
       const remoteDevice =
-        session.id === undefined ? undefined : remoteDevices.current.get(session.id);
+        session.id === undefined ? undefined : remoteDevices.current.get(session.id)?.name;
       // A pane the deck knows is LOCAL names this machine in its own cwd, which
       // is the only place the renderer can learn its own hostname — no contract
       // carries one. A replica's cwd must never reach this: it names the peer.
@@ -1511,7 +1514,7 @@ export function GodviewDeck({
       if (summary === null)
         return { state: "failed", reason: `${ownerName(request)} does not list that session` };
       adoptRemoteTerminalSession(request.deviceId, summary);
-      remoteDevices.current.set(summary.id, request.deviceName);
+      remoteDevices.current.set(summary.id, { id: request.deviceId, name: request.deviceName });
       const mounted = await placeSessionNow(summary.id, summary);
       if (mounted.state !== "mounted") return mounted;
       return { state: "attached", sessionId: summary.id, readWrite: summary.readWrite };
@@ -2082,7 +2085,8 @@ export function GodviewDeck({
   const Frame = useMemo(
     () =>
       function GodviewPaneFrame({ paneId: _paneId, session, ...props }: DeckFrameSlotProps) {
-        const remote = remoteDevices.current.get(session.id);
+        const peer = remoteDevices.current.get(session.id);
+        const remote = peer?.name;
         // DS-4e — a remote pane whose ticket did not come says why, by the
         // desktop's NAME: the roster's, else the one the attach was given when
         // that is a name (a row the roster had not named carries the id)
@@ -2119,6 +2123,7 @@ export function GodviewDeck({
               session={session}
               agent={agent}
               fallbackCwd={fallbackCwd}
+              device={peer?.id}
               more={() => ({
                 executable: workspaceRef.current?.panes.find(
                   (shown) => shown.session.id === session.id,

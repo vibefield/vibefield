@@ -46,7 +46,7 @@ export function linePanesOf(
  * own, else the folder the deck remembers for it. A card made on the pane is called by it too (CF, 2026-12-16). PURE. */
 export function linePaneName(
   session: { readonly cwd?: string | null | undefined },
-  agent: PaneFrameAgent | undefined,
+  agent: Pick<PaneFrameAgent, "project" | "cwd"> | undefined,
   rememberedCwd: string | undefined,
 ): string {
   return agent?.project ?? folderName(agent?.cwd ?? session.cwd ?? rememberedCwd, "terminal");

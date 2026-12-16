@@ -20,7 +20,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cardsStore } from "../src/frame/cards/cards-store";
 import { linePanesOf } from "../src/godview/line-panes";
 import { dealPaneCard, PaneMakeCard } from "../src/godview/pane-card/PaneMakeCard";
-import { paneCardSession, programName } from "../src/godview/pane-card/pane-card";
+import { localPaneAgent, paneCardSession, programName } from "../src/godview/pane-card/pane-card";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -100,8 +100,7 @@ function mountPane(agent: PaneFrameAgent | undefined, exited = false): HTMLEleme
           onMake={() =>
             dealPaneCard(pane, {
               session,
-              agent,
-              ...(agent === undefined ? {} : { run: "run-1" }),
+              agent: agent === undefined ? undefined : localPaneAgent(agent, "run-1"),
               executable: "/bin/zsh",
               desktop: "MacBook Pro",
             })
@@ -201,7 +200,7 @@ describe("Make a card stands among a pane's verbs (CF, 2026-12-16)", () => {
 describe("what a pane's card names (pane-card.ts)", () => {
   it("names an agent's session as the line names its pane, with what it is and nothing of what it is doing", () => {
     const session = { id: "pty-1", cwd: "/Users/me/rosetta" };
-    const made = paneCardSession({ session, agent: CLAUDE, run: "run-1" });
+    const made = paneCardSession({ session, agent: localPaneAgent(CLAUDE, "run-1") });
     expect(made).toEqual({
       who: "agent",
       handle: "vibe-field",
@@ -220,10 +219,12 @@ describe("what a pane's card names (pane-card.ts)", () => {
       undefined,
     );
     expect(made.who === "agent" ? made.handle : "").toBe(line?.name);
-    // another desktop's agent has no run here: its card is still made, named by its handle
-    const elsewhere = paneCardSession({ session, agent: { ...CLAUDE, title: "  " } });
-    expect(elsewhere).not.toHaveProperty("run");
-    expect(elsewhere).not.toHaveProperty("title");
+    // a blank title is no title: the card is called by its handle
+    const untitled = paneCardSession({
+      session,
+      agent: localPaneAgent({ ...CLAUDE, title: "  " }, "run-1"),
+    });
+    expect(untitled).not.toHaveProperty("title");
   });
 
   it("names a shell by its folder as the badge does, the desktop it runs on and its program", () => {

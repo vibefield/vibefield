@@ -37,15 +37,15 @@ function givenBy(face: Face): string | null {
   }
 }
 
-/** A session as words (§4.4): "Claude Code in vibe-field (session ‹run›)", the session chip's own pattern; only its
- * handle while it names no run. A spark by its name; a terminal gives nothing (its landing says why). PURE. */
+/** A session as words (§4.4): "Claude Code in vibe-field (session ‹run›)", the session chip's own pattern; an agent's
+ * card always names its run. A spark by its name, and its session once it has started; a terminal gives nothing (its
+ * landing says why). PURE. */
 function sessionWords(face: Extract<Face, { type: "session" }>): string | null {
   if (face.who === "terminal") return null;
   if (face.who === "spark")
     return face.run === undefined
       ? `the spark ${face.name}`
       : `the spark ${face.name} (session ${face.run})`;
-  if (face.run === undefined) return face.handle;
   const label =
     (face.agent === undefined ? undefined : catalogEntry(face.agent)?.label) ?? face.handle;
   return face.project === undefined

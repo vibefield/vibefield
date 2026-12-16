@@ -120,7 +120,8 @@ export interface AgentSession {
   readonly who: "agent";
   /** the handle the swarm and History name it by ("claude·2") */
   readonly handle: string;
-  readonly run?: string;
+  /** the run it is (CF, 2026-12-16): always known, so a card that hands over "the live session" names one */
+  readonly run: string;
   /** the floor session its pane shows: what a live picture of it watches */
   readonly terminal?: string;
   /** the catalog's agent id — presentation only (its mark) */
@@ -386,16 +387,12 @@ export function sessionName(session: AgentSession | TerminalSession | SparkSessi
   }
 }
 
-/** Two cards of one live session: the same run or the same floor session, whatever either was called when its card was
- * made. An agent known by its handle alone is the same handle's. PURE. */
+/** Two cards of one live session, whatever either was called when its card was made: an agent's by its run, a plain
+ * terminal's by its floor session, a spark's by itself. PURE. */
 function sameSession(a: SessionFace, b: SessionFace): boolean {
-  if (a.who === "spark" || b.who === "spark")
-    return a.who === "spark" && b.who === "spark" && a.spark === b.spark;
-  if (a.who !== b.who) return false;
-  if (a.who === "agent" && b.who === "agent" && a.run !== undefined && b.run !== undefined)
-    return a.run === b.run;
-  if (a.terminal !== undefined && b.terminal !== undefined) return a.terminal === b.terminal;
-  return a.who === "agent" && b.who === "agent" && a.handle === b.handle;
+  if (a.who === "agent" && b.who === "agent") return a.run === b.run;
+  if (a.who === "terminal" && b.who === "terminal") return a.terminal === b.terminal;
+  return a.who === "spark" && b.who === "spark" && a.spark === b.spark;
 }
 
 /** HN-D10: is what is being brought in already the newest card? It is asked of the newest card's
