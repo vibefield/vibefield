@@ -7,11 +7,12 @@ import {
   useRef,
   useState,
 } from "react";
-import { type CardStock, isLitGround } from "../card-maker";
+import type { CardStock } from "../card-maker";
 import type { HeldPose } from "../inspect/leaders";
 import { usePrintLight } from "../press/print-light";
 import { type Lamp, type LampSpec, lightLamp } from "./lamp";
 import {
+  cursorAt,
   dragSpin,
   floatAt,
   frameOf,
@@ -40,7 +41,7 @@ import {
  * 2026-11-19; CF, 2026-12-16). The held layer's own, presentation only: one loop of frames while the card is up and the
  * window is seen. Each frame walks the turn's spring and the spin, writes the card's float on its box and three numbers on
  * the turn's element (the turn about its level and its upright, and how brightly the lamp lights the side that is up),
- * has that side's lamp draw if the turn moved, and hands the card's pose on, so what follows the card (the inspect's
+ * has that side's lamp draw if the turn moved (or a plain terminal's cursor blinked), and hands the card's pose on, so what follows the card (the inspect's
  * lines) is laid in the same frame. React renders none of it. Put back, the frames run until the card stands straight;
  * under reduced motion (M6) there are none, and the card stands flat on its print.
  */
@@ -84,11 +85,10 @@ export interface HeldTurn {
   /** where each side's lamp stands: the layer makes the lamp's own surface inside it, and takes it away with the lamp */
   readonly frontLampRef: RefObject<HTMLElement | null>;
   readonly backLampRef: RefObject<HTMLElement | null>;
-  /** the lamps are wanted: over the face, or under it on a lit ground, while the card is held; the back's once it has
-   * come by */
+  /** the lamps are wanted: under the face, or over a picture, while the card is held; the back's once it has come by */
   readonly frontLamp: "over" | "under" | null;
   readonly backLamp: boolean;
-  /** a lamp is lit over the card: the stock's own still gloss steps aside */
+  /** a lamp is lit on the card: the stock's own still gloss steps aside */
   readonly lit: boolean;
   /** the layer's: the pointer over the window, and the drag it carries */
   readonly onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
@@ -150,7 +150,7 @@ interface Walk {
   /** the frame asked for, and when the last one ran (0: none since it last stood still) */
   frame: number;
   last: number;
-  /** the turn last written, so the lamp draws only when it moved */
+  /** the turn and the cursor last drawn, so the lamp draws only when one moved */
   wrote: string;
 }
 
@@ -174,7 +174,8 @@ export function useHeldTurn(props: HeldTurnProps): HeldTurn {
     wrote: "",
   });
   // what a frame reads, as it stands now
-  const latest = { up, layer, middle, scale, night: light.night, onPose };
+  const blinks = stock.name === "black";
+  const latest = { up, layer, middle, scale, night: light.night, blinks, onPose };
   const now = useRef(latest);
   now.current = latest;
 
@@ -193,7 +194,8 @@ export function useHeldTurn(props: HeldTurnProps): HeldTurn {
     if (el === null) return;
     const front = frameOf(turn);
     const frontUp = (front[8] ?? 1) >= 0;
-    const wrote = `${turn.x.toFixed(4)} ${turn.y.toFixed(4)}`;
+    const cursor = !s.blinks || !s.up || cursorAt(w.clock);
+    const wrote = `${turn.x.toFixed(4)} ${turn.y.toFixed(4)} ${cursor}`;
     if (wrote !== w.wrote || fresh) {
       w.wrote = wrote;
       const side = frontUp ? front : frameOf(turn, Math.PI);
@@ -202,6 +204,7 @@ export function useHeldTurn(props: HeldTurnProps): HeldTurn {
       el.style.setProperty(TURN_PROPS.y, turn.y.toFixed(4));
       el.style.setProperty(TURN_PROPS.lamp, lampOn(normal, s.night).toFixed(4));
       const lamp = frontUp ? lamps.current.front : lamps.current.back;
+      lamp?.cursor(cursor);
       // head on and flat, the print is that light already: the lamp draws nothing
       if (turn.x === 0 && turn.y === 0) lamp?.clear();
       else lamp?.draw(side);
@@ -302,7 +305,6 @@ export function useHeldTurn(props: HeldTurnProps): HeldTurn {
   }, []);
 
   // the lamps: the front's while the card is held, the back's once it has come by; each let go with the card
-  const under = isLitGround(stock);
   useEffect(() => {
     if (!wanted) return;
     const host = frontLampRef.current;
@@ -396,7 +398,7 @@ export function useHeldTurn(props: HeldTurnProps): HeldTurn {
     turnRef,
     frontLampRef,
     backLampRef,
-    frontLamp: wanted ? (under ? "under" : "over") : null,
+    frontLamp: wanted ? (photo ? "over" : "under") : null,
     backLamp: wanted && turned,
     lit,
     onPointerMove,

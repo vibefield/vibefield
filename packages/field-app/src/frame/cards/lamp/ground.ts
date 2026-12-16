@@ -18,6 +18,7 @@ import {
 import { inkOf, type Rgb } from "../press/press-colours";
 import { GROUND_TOKENS, type SurfaceSize } from "../press/press-numbers";
 import { GROUND, GROUND_FS } from "./ground-shader";
+import { glowOf } from "./paper-light";
 import { TURN } from "./turn";
 
 /**
@@ -95,12 +96,19 @@ export interface GroundSpec extends SurfaceSize {
 
 const NOTHING: Rgb = [0, 0, 0];
 
-/** The ground laid on `gl`: it answers what draws it, whole, for a side's frame (`frameOf`). */
+export interface Ground {
+  /** The ground whole, for a side's frame (`frameOf`). */
+  readonly draw: DrawTurned;
+  /** A plain terminal's cursor, on or off from the next draw. It is on until this says otherwise. */
+  readonly cursor: (on: boolean) => void;
+}
+
+/** The ground laid on `gl`. */
 export function layGround(
   gl: WebGL2RenderingContext,
   spec: GroundSpec,
   paint: typeof paintNight,
-): DrawTurned {
+): Ground {
   const { inks } = spec;
   const prog = quadProgram(gl, GROUND_FS);
   const u = setLight(gl, prog, {
@@ -117,11 +125,16 @@ export function layGround(
   gl.uniform1i(u("uSky"), 1);
   gl.uniform1i(u("uShine"), 2);
   gl.uniform1i(u("uGround"), GROUND[inks.ground]);
-  gl.uniform3fv(u("uInk"), unit(inks.ground === "black" ? inks.ink : NOTHING));
   const under = inks.ground === "night" ? underName(inks.inks) : NOTHING;
   gl.uniform3fv(u("uUnderName"), unit(under));
   gl.uniform1f(u("uEye"), TURN.eye);
   gl.uniform1f(u("uFloor"), spec.brightness.floor);
   gl.uniform1f(u("uDim"), spec.brightness.dim);
-  return turnedQuad(gl, u);
+  const { paper, ink } = inks.ground === "black" ? inks : { paper: NOTHING, ink: NOTHING };
+  gl.uniform3fv(u("uInk"), unit(ink));
+  gl.uniform3fv(u("uGlow"), unit(glowOf(paper, ink, spec.brightness, spec.night)));
+  const cursorAt = u("uCursor");
+  const cursor = (on: boolean): void => gl.uniform1f(cursorAt, on ? 1 : 0);
+  cursor(true);
+  return { draw: turnedQuad(gl, u), cursor };
 }

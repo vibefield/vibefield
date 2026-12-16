@@ -23,6 +23,12 @@ export const TURN = {
   eye: 1000,
 } as const;
 
+/** A plain terminal's cursor (DESIGN.md §8 "A card"): on for this long and off for as long, seconds. */
+const BLINK = 0.53;
+
+/** Whether the cursor of a card up for this many seconds is on. PURE. */
+export const cursorAt = (seconds: number): boolean => seconds % (BLINK * 2) < BLINK;
+
 /** A turn, radians: `x` about the card's level (positive, its top edge goes from you, so it faces up), `y` about its
  * upright (positive, its right edge goes from you, so it faces right). CSS's `rotateY(y) rotateX(x)`. */
 export interface Turn {
@@ -248,3 +254,6 @@ export function lampOn(normal: Vec3, night: boolean): number {
   const lit = ambient + ((1 - ambient) / Math.max(LAMP[2], low)) * facing;
   return lit <= 1 ? lit : 1 + (1 - Math.exp(-(lit - 1) * knee)) * over;
 }
+
+/** The most the lamp ever lights a flat card: one that faces it. PURE. */
+export const lampMost = (night: boolean): number => lampOn(LAMP, night);

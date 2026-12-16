@@ -1,26 +1,34 @@
 import { LIGHT_GLSL, LIGHT_UNIFORMS } from "../press/light-glsl";
 
 /**
- * THE LAMP'S SHADER (DESIGN.md §5 "The lamp, live"; item 596, 2026-11-19): what the lamp's light does to a card picked
- * up as it turns, drawn over the side that is up. It draws no card: the side under it is the press's print and the face
- * over it, and the card's own brightness already carries how brightly the lamp lights it flat (`lampOn`). What is left
- * is here, in the press's own light (`light-glsl.ts`):
+ * THE LAMP'S SHADER (DESIGN.md §5 "The lamp, live"; item 596, 2026-11-19; under the ink since CF, 2026-12-16): what the
+ * lamp's light does to a printed side as it turns. It draws no card: the side under it is the press's print, and the
+ * card's own brightness already carries how brightly the lamp lights it flat (`lampOn`). What is left is here, in the
+ * press's own light (`light-glsl.ts`):
  *
  * - **the shade**, its alpha: where the weave, the paper's tooth and the back's pressed mark now face further from the
  *   lamp than they did at rest, the print under them darkens by how much;
- * - **the light**, its colour, added: where they face nearer, the paper's own lift; the varnish's sheen as the lamp and
- *   the room's soft light cross the card; a picture's gloss in the window; and the back's three lights, which hold
- *   their colour in shadow.
+ * - **the light**, its colour: where they face nearer, the paper's own lift; and what comes back to the eye as the lamp
+ *   and the room's soft light cross the card.
  *
- * The card's brightness is never taken under the floor (§5 "How brightly"; item 613, 2026-11-20), so what is given
- * back here, the sheen and the back's three lights, is figured over the light the card is shown at: the flat light,
- * or `uFloor` where that is more (the floor over the night's dim, since the brightness is the lamp's light times the
- * dim). The shade and the lift are of the flat card, floor or none.
+ * What comes back does one of three things, by `uSide`. On **a front** (0) it lies under the face, and takes the paper
+ * toward `uGlow`, a lighter paper of its own colour that its ink still reads on, and its lift goes no further either;
+ * `uHeld` keeps the paper itself to that where the card's brightness alone would not (`paper-light.ts`). On **the back**
+ * (1) it is the varnish's sheen, added, and its three lights hold their colour in shadow. On **a picture** (2) it is the
+ * picture's own gloss, added over it.
+ *
+ * The card's brightness is never taken under the floor (§5 "How brightly"; item 613, 2026-11-20), so what comes back is
+ * figured over the light the card is shown at: the flat light, or `uFloor` where that is more (the floor over the night's
+ * dim, since the brightness is the lamp's light times the dim). The shade and the lift are of the flat card, floor or
+ * none.
  *
  * Head on and at rest it draws nothing: the print is that light already. One full quad over the side, premultiplied;
  * `vUV` runs from the side's top left; `uFrame` is where the side's right, its down and its normal point once the
  * card is turned (`frameOf`), and the eye stands `uEye` out from the card's middle, as the turn's perspective does.
  */
+
+/** What a lamp lights, by `uSide`. */
+export const LAMP_SIDE = { front: 0, back: 1, picture: 2 } as const;
 
 export const LAMP_FS = `#version 300 es
 precision highp float;
@@ -39,10 +47,9 @@ uniform float uEdgeW;
 uniform vec2 uHs;
 uniform mat3 uFrame;
 uniform float uEye;
-uniform vec4 uWindow;
-uniform float uWindowR;
-uniform float uPhoto;
 uniform float uFloor;
+uniform vec3 uGlow;
+uniform float uHeld;
 out vec4 outColor;
 
 ${LIGHT_GLSL}
@@ -52,12 +59,8 @@ void main() {
   float d = sdRound(p, uSize * 0.5, uRadius);
   float aa = max(fwidth(d), 1e-3);
   float cover = clamp(0.5 - d / aa, 0.0, 1.0);
-  bool back = uSide == 1;
-
-  // the face's window: a picture in it is smooth and glossy, and none of the stock shows under it
-  vec2 mid = uWindow.xy + uWindow.zw * 0.5 - uSize * 0.5;
-  float dw = sdRound(p - mid, uWindow.zw * 0.5, uWindowR);
-  float photo = back ? 0.0 : clamp(0.5 - dw / aa, 0.0, 1.0) * uPhoto;
+  bool back = uSide == ${LAMP_SIDE.back};
+  float photo = uSide == ${LAMP_SIDE.picture} ? 1.0 : 0.0;
 
   // what tips the surface: the linen and the paper's tooth, and on the back the pressed mark (its prints are read
   // every fragment, their derivatives out of any branch)
@@ -74,7 +77,7 @@ void main() {
   // at rest, as the press printed it: flat and head on
   vec3 restN = normalize(vec3(-g.x, -g.y, 1.0));
   float restDiff = lampDiffuse(restN);
-  vec3 restSpec = lampSpecular(restN, vec3(0.0, 0.0, 1.0), gloss, 0.0);
+  vec3 restSpec = lampSpecular(restN, vec3(0.0, 0.0, 1.0), gloss, 0.0) * (1.0 - photo);
 
   // now, turned: the side's own frame, seen from the turn's eye
   vec3 T = uFrame[0];
@@ -100,11 +103,20 @@ void main() {
   // the light that comes back, less what the print already holds of it; the cut edge takes its share, as printed
   float edge = 1.0 - smoothstep(0.0, uEdgeW, -d);
   float edgeK = mix(1.0, uEdgeShade, edge * 0.85);
-  vec3 spec = max(edgeK * (nowSpec / carried - restSpec * (1.0 - photo) * min(ratio, 1.0)), 0.0);
+  vec3 spec = max(edgeK * (nowSpec / carried - restSpec * min(ratio, 1.0)), 0.0);
 
   // the back's three lights hold their colour in shadow: what the shade and the brightness took from them, given back
   vec3 glow = bc * lit * (0.34 + 0.5 * uNight) * max(1.0 / carried - min(ratio, 1.0), 0.0);
 
+  vec3 light = spec + lift + glow;
+  float dark = shade;
+  if (uSide == ${LAMP_SIDE.front}) {
+    float comes = clamp(max(spec.r, max(spec.g, spec.b)), 0.0, 1.0);
+    vec3 most = max(uGlow - uPaperC * restDiff, 0.0) * uLamp;
+    light = mix(min(lift, most), uGlow * uLamp, comes) * uHeld;
+    dark = 1.0 - (1.0 - shade) * (1.0 - comes) * uHeld;
+  }
+
   float k = cover * facing;
-  outColor = vec4((spec + lift + glow) * k, shade * k);
+  outColor = vec4(light * k, dark * k);
 }`;

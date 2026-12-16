@@ -60,8 +60,8 @@ export function stockOf(card: Card): CardStock {
   }
 }
 
-/** A stock whose light moves with the turn: the film's bands and a night's shine. Held, it is drawn live under the face
- * (§5 "The lamp, live"); every other stock is its print, with the lamp over the face. */
+/** A stock whose light is its print: the film's bands and a night's shine. Held, the lamp draws it whole as it turns (§5
+ * "The lamp, live"); every other stock is its print, with the lamp's light on it. */
 export const isLitGround = (stock: CardStock): boolean =>
   stock.name === "holo" || stock.name === "black" || stock.name === "night";
 

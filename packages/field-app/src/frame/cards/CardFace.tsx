@@ -32,11 +32,11 @@ export interface CardFaceProps {
   readonly held?: boolean;
   /** The reach brought it forward: its chip shows on its top right corner. */
   readonly reached?: boolean;
-  /** Picked up, where its lamp stands (§5 "The lamp, live"): over its face and under its cut edge. The held layer
-   * lights the lamp in it and draws it as the card turns. */
-  readonly lamp?: RefObject<HTMLElement | null> | undefined;
-  /** Picked up on a lit ground (`isLitGround`), where its live ground stands: in its stock, under its face. */
+  /** Picked up, where its lamp stands (§5 "The lamp, live"): on its stock, under its face, so the light never lies on its
+   * ink. The held layer lights the lamp in it and draws it as the card turns. */
   readonly ground?: RefObject<HTMLElement | null> | undefined;
+  /** …and a picture's, whose gloss is its own: over the picture, cut to its outline. */
+  readonly lamp?: RefObject<HTMLElement | null> | undefined;
   readonly onRemove?: () => void;
 }
 
@@ -56,8 +56,8 @@ export function CardFace({
   card,
   held = false,
   reached = false,
-  lamp,
   ground,
+  lamp,
   onRemove,
 }: CardFaceProps): ReactElement {
   const stock = useMemo(() => stockOf(card), [card]);
@@ -83,10 +83,9 @@ export function CardFace({
       </i>
       <div className="vf-card-face" aria-hidden="true">
         <Marks marks={marksOf(card)} />
-        {previewOf(card, held)}
+        {previewOf(card, held, lamp)}
       </div>
       <i className="vf-card-gloss" aria-hidden="true" />
-      {lamp !== undefined && <i ref={lamp} className="vf-card-lamp" aria-hidden="true" />}
       {reached && (
         <button
           type="button"
@@ -113,7 +112,7 @@ export function CardFace({
 const HAND_SHEET = { width: 102, height: 134, size: (24 * 102) / 168 } as const;
 
 /** What the card holds, as its maker shows it. */
-function previewOf(card: Card, held: boolean): ReactElement {
+function previewOf(card: Card, held: boolean, lamp: CardFaceProps["lamp"]): ReactElement {
   if (card.waiting === true) return <p className="vf-card-wait">{waitingWords(card)}</p>;
   const { object } = card;
   if (object?.preview.as === "hand") {
@@ -132,7 +131,7 @@ function previewOf(card: Card, held: boolean): ReactElement {
       return sessionOf(face, held);
     case "image":
     case "ref":
-      return <Picture src={still?.src ?? ""} pips={card.faces.length} />;
+      return <Picture src={still?.src ?? ""} pips={card.faces.length} lamp={lamp} />;
     case "file":
       return <FileCard face={face} />;
     case "link":

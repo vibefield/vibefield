@@ -70,7 +70,7 @@ vec3 lampSpecular(vec3 N, vec3 V, float gloss, float photo) {
   float ks = uKs * (1.0 - photo);
   float sheen = ks * (pow(nh, uShin) * 1.2 + smoothstep(0.86, 0.995, dot(R, Lr)) * 0.9);
   float inkGloss = gloss * (pow(nh, 110.0) * 0.9 + smoothstep(0.93, 0.998, dot(R, Lr)) * 0.55);
-  float photoGloss = photo * (smoothstep(0.80, 0.99, dot(R, Lr)) * 0.5 + pow(nh, 90.0) * 0.6);
+  float photoGloss = photo * (smoothstep(0.80, 0.99, dot(R, Lr)) * 0.22 + pow(nh, 90.0) * 0.28);
   float fres = 0.04 + 0.96 * pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 5.0);
   return uLamp * (sheen + inkGloss + photoGloss) + vec3(0.9, 0.92, 0.95) * fres * ks * 0.35;
 }`;

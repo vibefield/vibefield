@@ -17,7 +17,7 @@ const WINDOW_PARTS = (() => {
 
 /** A PLAIN TERMINAL (DESIGN.md §8 "A card"): Godview's mark for a shell, its folder, the desktop it runs on and its
  * shell. The cursor is the press's where the card wears its print, laid in the film, so the face draws its own only
- * without one; held, it blinks either way (`card.css`). */
+ * without one. Held, it blinks either way: the press's in the ground, the face's own in `card.css`. */
 export function TerminalCard({ session }: { readonly session: TerminalSession }): ReactElement {
   const name = nameOnCard(session.folder);
   const { frame, prompt, cursor } = WINDOW_PARTS;

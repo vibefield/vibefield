@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { CardStock } from "../src/frame/cards/card-maker";
 import { GROUND_FS } from "../src/frame/cards/lamp/ground-shader";
 import { type LampCanvas, type LampDeps, lightLamp } from "../src/frame/cards/lamp/lamp";
-import { LAMP_FS } from "../src/frame/cards/lamp/lamp-shader";
+import { LAMP_FS, LAMP_SIDE } from "../src/frame/cards/lamp/lamp-shader";
+import { glowOf } from "../src/frame/cards/lamp/paper-light";
 import { frameOf, lampOn, NO_TURN, normalOf, TURN } from "../src/frame/cards/lamp/turn";
 import { LIGHT_GLSL } from "../src/frame/cards/press/light-glsl";
 import { createPress, type PressDeps } from "../src/frame/cards/press/press";
@@ -113,16 +114,15 @@ describe("the lamp lights one small surface over the side that is up (DESIGN.md 
     expect(uniform(none.made[0], "uFloor")).toEqual([0]);
   });
 
-  it("seen from the turn's own eye, knowing where a picture lies and whether there is one", () => {
+  it("seen from the turn's own eye, knowing a picture from a paper: a picture's is its own gloss", () => {
     const { canvas, deps, made } = bench();
-    lightLamp(canvas, { ...FRONT, photo: true }, deps);
+    lightLamp(canvas, { ...FRONT, stock: { name: "photo" }, photo: true }, deps);
     expect(uniform(made[0], "uEye")).toEqual([TURN.eye]);
-    expect(uniform(made[0], "uWindow")).toEqual([6.5, 6.5, 107, 155]);
-    expect(uniform(made[0], "uWindowR")).toEqual([3]);
-    expect(uniform(made[0], "uPhoto")).toEqual([1]);
+    expect(uniform(made[0], "uSide")).toEqual([LAMP_SIDE.picture]);
+    // the print and the whiteboard lie on a picture's paper, and are no picture: the paper is lit, under them
     const plain = bench();
-    lightLamp(plain.canvas, FRONT, plain.deps);
-    expect(uniform(plain.made[0], "uPhoto")).toEqual([0]);
+    lightLamp(plain.canvas, { ...FRONT, stock: { name: "photo" } }, plain.deps);
+    expect(uniform(plain.made[0], "uSide")).toEqual([LAMP_SIDE.front]);
   });
 
   it("draws the whole picture once for each turn it is handed, and nothing between", () => {
@@ -172,8 +172,43 @@ describe("the lamp lights one small surface over the side that is up (DESIGN.md 
   });
 });
 
-describe("over a paper, the light is figured on that paper (§5 'The stock book')", () => {
-  it("its lift on its own colour, and a picture's paper smooth under its gloss", () => {
+describe("on a paper, the light is figured on that paper (§5 'The stock book')", () => {
+  const unit = (colour: readonly number[]): number[] => colour.map((channel) => channel / 255);
+
+  it("takes the paper toward its own lighter paper where the light comes back, never toward white", () => {
+    for (const name of ["kraft", "cosmic", "dial"] as const) {
+      const { canvas, deps, made } = bench();
+      lightLamp(canvas, { ...FRONT, stock: { name } }, deps);
+      const [paper, ink] = [`--vf-stock-${name}`, `--vf-stock-${name}-ink`].map(
+        (token) => colourOf(tokenOf(token))?.rgb,
+      );
+      if (paper === undefined || ink === undefined) throw new Error(`no stock ${name}`);
+      const glow = glowOf(paper, ink, { dim: 1, floor: 0.72 }, false);
+      expect(uniform(made[0], "uGlow"), name).toEqual([unit(glow)]);
+    }
+    // in place of the paper, and held with it: what the print under it keeps is what neither covers
+    expect(LAMP_FS).toContain("light = mix(min(lift, most), uGlow * uLamp, comes) * uHeld;");
+    expect(LAMP_FS).toContain("dark = 1.0 - (1.0 - shade) * (1.0 - comes) * uHeld;");
+  });
+
+  it("holds the paper, turn by turn, to what its ink reads on, and holds nothing where it reads by itself", () => {
+    const { canvas, deps, made } = bench();
+    const lamp = lightLamp(canvas, { ...FRONT, stock: { name: "cosmic" } }, deps);
+    const heldAt = (turn: { x: number; y: number }): number => {
+      lamp?.draw(frameOf(turn));
+      return (uniform(made[0], "uHeld") as [number])[0];
+    };
+    expect(heldAt({ x: 0, y: 0 })).toBe(1);
+    expect(heldAt({ x: 0.3, y: 0.42 })).toBeLessThan(1);
+    expect(heldAt({ x: 0.3, y: 0.42 })).toBeGreaterThan(0.85);
+    const kraft = bench();
+    lightLamp(kraft.canvas, { ...FRONT, stock: { name: "kraft" } }, kraft.deps)?.draw(
+      frameOf({ x: 0.3, y: 0.42 }),
+    );
+    expect(uniform(kraft.made[0], "uHeld")).toEqual([1]);
+  });
+
+  it("lifts in its own colour, and a picture's paper is smooth under its gloss", () => {
     const { canvas, deps, made } = bench();
     lightLamp(canvas, { ...FRONT, stock: { name: "kraft" } }, deps);
     expect(uniform(made[0], "uPaperC")).toEqual([unitOf("--vf-stock-kraft")]);
@@ -247,6 +282,21 @@ describe("a lit ground is drawn whole, by the code that printed it (CF)", () => 
     expect(uniform(made[0], "uFrame")?.[1]).toEqual([...frameOf(NO_TURN)]);
     expect(countOf(made[0], "clear")).toBe(0);
     expect(countOf(made[0], "drawArrays")).toBe(2);
+  });
+
+  it("blinks a plain terminal's cursor in the ground itself: on until it is told, and as it is told from the next draw", () => {
+    const { canvas, deps, made } = bench();
+    const lamp = lightLamp(canvas, { ...FRONT, stock: { name: "black" } }, deps);
+    expect(uniform(made[0], "uCursor")).toEqual([1]);
+    lamp?.cursor(false);
+    expect(uniform(made[0], "uCursor")).toEqual([0]);
+    expect(countOf(made[0], "drawArrays")).toBe(0);
+    // both the stroke of ink and the film over it
+    expect(GROUND_FS.match(/uCursor \* stroke\(/gu)).toHaveLength(2);
+    // a card with no cursor hears it and does nothing
+    const note = bench();
+    lightLamp(note.canvas, { ...FRONT, stock: { name: "note" } }, note.deps)?.cursor(false);
+    expect(uniform(note.made[0], "uCursor")).toBeUndefined();
   });
 
   it("knows the whole of the card's own brightness: what it gives back is figured over what the card is shown at", () => {
@@ -344,8 +394,10 @@ describe("the lamp's light is the press's (DESIGN.md §5: one piece of shader co
     expect(LIGHT_GLSL).toContain(`* ${PRESS.diffuse.knee})) * ${PRESS.diffuse.over};`);
   });
 
-  it("draws nothing of the card: its picture is light added and shade, premultiplied", () => {
-    expect(LAMP_FS).toContain("outColor = vec4((spec + lift + glow) * k, shade * k);");
+  it("draws nothing of the card: over the back and a picture its light is added, and its shade is all it covers", () => {
+    expect(LAMP_FS).toContain("vec3 light = spec + lift + glow;");
+    expect(LAMP_FS).toContain("float dark = shade;");
+    expect(LAMP_FS).toContain("outColor = vec4(light * k, dark * k);");
   });
 
   it("draws nothing head on and flat: there the light now is the light the print holds and the brightness carries", () => {

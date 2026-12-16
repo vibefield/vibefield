@@ -58,6 +58,10 @@ export function inkOf(token: (name: string) => string, name: string): Rgb | null
 export const paperOf = (token: (name: string) => string, stock: CardStock): Rgb | null =>
   inkOf(token, `--vf-stock-${stock.name}`);
 
+/** The one ink everything on a stock is set in, or null where its token cannot be read. PURE but for `token`. */
+export const stockInkOf = (token: (name: string) => string, stock: CardStock): Rgb | null =>
+  inkOf(token, `--vf-stock-${stock.name}-ink`);
+
 /** The back's colours, each read through `token`, or null when any is missing or not a colour. PURE but for `token`. */
 export function pressColours(token: (name: string) => string): PressColours | null {
   const spelled = (name: string): string | null => {

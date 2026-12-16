@@ -6,6 +6,7 @@ import vm from "node:vm";
 import { CARD_STOCKS } from "@vibefield/contracts";
 import type { Sparklings } from "@vibefield/design-kit/spark-face";
 import { describe, expect, it } from "vitest";
+import { glowOf, heldTo, INK_AT, PAPER_LIGHT } from "../src/frame/cards/lamp/paper-light";
 import { lampOn, normalOf, TURN } from "../src/frame/cards/lamp/turn";
 import { PRESS } from "../src/frame/cards/press/press-numbers";
 
@@ -14,8 +15,9 @@ import { PRESS } from "../src/frame/cards/press/press-numbers";
 // light is the night's dim times the lamp's light on it, which CSS's `brightness()` multiplies into the ground and the
 // ink alike. Turned from the lamp that product alone takes the words under 4.5:1, so the stylesheet never takes it under
 // `--vf-card-light-floor`. These rows are the witness, by arithmetic over the tokens and the stylesheet's own strengths,
-// since no still can stand a card at every turn. What they do not hold: the light the lamp ADDS over the ink turned
-// toward it (the varnish's sheen, the film's), which is measured on a plate of its own; and the press's print, which
+// since no still can stand a card at every turn. The last of them hold the light the lamp brings back as well: it lies on
+// the paper, under the ink, and takes the paper no further than the ink reads on (`paper-light.ts`). What they do not
+// hold: the film's light and a night's, which have their own rows (`card-lamp.test.ts`); and the press's print, which
 // stands a hair from its flat paper.
 
 const CARD_CSS = readFileSync(join(process.cwd(), "src/frame/cards/card.css"), "utf8");
@@ -324,5 +326,99 @@ describe("a card's marks hold 3:1 on every stock (§2.4)", () => {
     expect(mark?.[1]).toBe("92");
     for (const name of ["holo", "black"])
       for (const ratio of read(stock(name), 0.92)) expect(ratio, name).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("turned to the lamp, the ink still reads (§5 'The lamp, live'; item 619, closed by CF, 2026-12-16)", () => {
+  /** Every way a card can face: the turn's reach, and a spin as far round as it goes, tipped as far as a drag tips it. */
+  const FACING: ReadonlyArray<{ readonly x: number; readonly y: number }> = [
+    ...REACH,
+    ...Array.from({ length: 41 * 61 }, (_, at) => ({
+      x: Math.floor(at / 61) / 20 - 1,
+      y: (Math.PI / 2) * ((at % 61) / 30 - 1),
+    })),
+  ];
+  const SHOWN = [false, true].flatMap((night) =>
+    FACING.map((turn) => ({ night, shown: Math.max(FLOOR, lampAlone(turn, night)) })),
+  );
+  /** The stocks whose paper takes the lamp: the book's, and a plain terminal's black. */
+  const PAPERS = STOCKS.filter(({ name }) => name !== "holo");
+
+  /** The grounds a card shows at one light: its paper, and its paper where some or all of the light comes back, each held
+   * as the lamp holds it. */
+  const groundsAt = ({ paper, ink }: Stock, night: boolean, shown: number): readonly Rgb[] => {
+    const dim = night ? DIM.night : DIM.day;
+    const glow = glowOf(paper, ink, { dim, floor: FLOOR / dim }, night);
+    const held = heldTo(paper, ink, shown, dim);
+    return [0, 0.25, 0.5, 0.75, 1].map((comes) => over(over(glow, comes, paper), held, BLACK));
+  };
+
+  /** The least an ink at this strength reads at on the stock, on any ground it shows, at any turn, in either light. */
+  function worst(on: Stock, reading: (ground: Rgb, shown: number) => number): number {
+    let low = Number.POSITIVE_INFINITY;
+    for (const { night, shown } of SHOWN)
+      for (const ground of groundsAt(on, night, shown)) low = Math.min(low, reading(ground, shown));
+    return low;
+  }
+  const inkAt =
+    (on: Stock, strength: number) =>
+    (ground: Rgb, shown: number): number =>
+      contrast(ground, over(on.ink, strength, ground), shown);
+
+  it("knows the strengths the stylesheet sets the ink at", () => {
+    expect(INK_AT).toEqual({
+      disc: strengthOf(".vf-card-pip:first-child", "background"),
+      ring: strengthOf(".vf-card-pip", "background"),
+      glyph: strengthOf(".vf-card-pip"),
+      quiet: QUIET,
+    });
+  });
+
+  it("a card's first mark holds 3:1 on every stock, at every turn", () => {
+    for (const on of PAPERS)
+      expect(worst(on, inkAt(on, INK_AT.disc)), on.name).toBeGreaterThanOrEqual(3);
+  });
+
+  it("the rest of its marks with it, but on cosmic, where they do not hold it flat", () => {
+    const glyph =
+      (on: Stock) =>
+      (ground: Rgb, shown: number): number => {
+        const ring = over(on.ink, INK_AT.ring, ground);
+        return contrast(ring, over(on.ink, INK_AT.glyph, ring), shown);
+      };
+    for (const on of PAPERS.filter(({ name }) => name !== "cosmic"))
+      expect(worst(on, glyph(on)), on.name).toBeGreaterThanOrEqual(3);
+    const cosmic = stock("cosmic");
+    expect(glyph(cosmic)(cosmic.paper, 1)).toBeLessThan(3);
+  });
+
+  it("every word a paper carries holds 3:1 at its worst turn, a note's lightest letters too", () => {
+    const printed = [
+      ...WORDS,
+      { what: "a file's extension", strength: QUIET, on: ["kraft"] },
+      { what: "a note's letters", strength: 0.8, on: ["note"] },
+    ];
+    for (const { what, strength, on } of printed)
+      for (const name of on.filter((one) => one !== "holo"))
+        expect(
+          worst(stock(name), inkAt(stock(name), strength)),
+          `${what} on ${name}`,
+        ).toBeGreaterThanOrEqual(3);
+  });
+
+  it("keeps every paper its own colour: never more than half way to white", () => {
+    expect(PAPER_LIGHT.tint).toBe(0.5);
+    for (const { name, paper, ink } of PAPERS) {
+      const glow = glowOf(paper, ink, { dim: 1, floor: FLOOR }, false);
+      for (const channel of [0, 1, 2] as const) {
+        expect(glow[channel], name).toBeGreaterThanOrEqual(paper[channel]);
+        expect(255 - glow[channel], name).toBeGreaterThanOrEqual((255 - paper[channel]) / 2 - 1e-9);
+      }
+    }
+  });
+
+  it("holds nothing back held flat, by day or by night: the print stands as it was printed", () => {
+    for (const { name, paper, ink } of PAPERS)
+      for (const dim of [DIM.day, DIM.night]) expect(heldTo(paper, ink, dim, dim), name).toBe(1);
   });
 });

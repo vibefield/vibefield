@@ -19,6 +19,7 @@ import {
   CARDS_LINE_RIGHT,
   type Card,
   layoutCards,
+  pictureCardOf,
   sessionCardOf,
   textCardOf,
 } from "../src/frame/cards/cards-model";
@@ -395,20 +396,33 @@ describe("a lamp is its card's own (DESIGN.md §5: no canvas stands over the win
     }
   };
 
-  it("stands inside the side it lights: over the face at once, over the back the first time it comes by", () => {
+  it("stands inside the side it lights: on the stock at once, under the face; over the back the first time it comes by", () => {
     printed(() => {
       const el = mount(<CardsView {...props({ held: UP })} />);
-      expect(el.querySelectorAll(".vf-card-lamp")).toHaveLength(1);
-      expect(el.querySelector(".vf-cards-turn > .vf-card > .vf-card-lamp")).not.toBeNull();
+      expect(el.querySelectorAll(".vf-card-ground")).toHaveLength(1);
+      expect(el.querySelector(".vf-cards-turn .vf-card-stock > .vf-card-ground")).not.toBeNull();
+      expect(el.querySelector(".vf-card-lamp")).toBeNull();
       drag(el, 240);
       pass(100);
       expect(el.querySelector(".vf-cards-turn > .vf-card-back > .vf-card-lamp")).not.toBeNull();
       // it stays, for the next time round
       pass(6000);
-      expect(el.querySelectorAll(".vf-card-lamp")).toHaveLength(2);
+      expect(el.querySelectorAll(".vf-card-lamp, .vf-card-ground")).toHaveLength(2);
       // and no surface of the lamp's anywhere but inside a place
       for (const canvas of el.querySelectorAll("canvas"))
-        expect(canvas.closest(".vf-card-lamp")).not.toBeNull();
+        expect(canvas.closest(".vf-card-lamp, .vf-card-ground")).not.toBeNull();
+    });
+  });
+
+  it("lies over a picture alone, whose gloss is its own, and on no other front", () => {
+    const picture = pictureCardOf(
+      { title: "Snapshot", src: "data:image/png;base64,", width: 200, height: 120 },
+      { id: "p", origin: { view: "canvas", how: "snapshot" }, at: NOW },
+    );
+    printed(() => {
+      const el = mount(<CardsView {...props({ held: { card: picture, phase: "up" } })} />);
+      expect(el.querySelector(".vf-cards-turn .vf-card-picture > .vf-card-lamp")).not.toBeNull();
+      expect(el.querySelector(".vf-card-ground")).toBeNull();
     });
   });
 
@@ -420,14 +434,14 @@ describe("a lamp is its card's own (DESIGN.md §5: no canvas stands over the win
     printed(() => {
       const el = mount(<CardsView {...props({ held: { card: agent, phase: "up" } })} />);
       expect(el.querySelector(".vf-cards-turn .vf-card-stock > .vf-card-ground")).not.toBeNull();
-      expect(el.querySelector(".vf-cards-turn > .vf-card > .vf-card-lamp")).toBeNull();
+      expect(el.querySelector(".vf-cards-turn > .vf-card .vf-card-lamp")).toBeNull();
     });
   });
 
   it("lights none where WebGL2 is refused: the card keeps its print and its still gloss", () => {
     printed(() => {
       const el = mount(<CardsView {...props({ held: UP })} />);
-      const place = el.querySelector(".vf-cards-turn > .vf-card > .vf-card-lamp");
+      const place = el.querySelector(".vf-cards-turn .vf-card-stock > .vf-card-ground");
       expect(place).not.toBeNull();
       expect(place?.querySelector("canvas")).toBeNull();
       expect(turnOf(el).hasAttribute("data-lit")).toBe(false);
@@ -436,10 +450,10 @@ describe("a lamp is its card's own (DESIGN.md §5: no canvas stands over the win
 
   it("is not wanted until the stock has printed, nor under reduced motion", () => {
     const el = mount(<CardsView {...props({ held: UP })} />);
-    expect(el.querySelector(".vf-card-lamp")).toBeNull();
+    expect(el.querySelector(".vf-card-lamp, .vf-card-ground")).toBeNull();
     printed(() => {
       act(() => root?.render(<CardsView {...props({ held: UP, reducedMotion: true })} />));
-      expect(el.querySelector(".vf-card-lamp")).toBeNull();
+      expect(el.querySelector(".vf-card-lamp, .vf-card-ground")).toBeNull();
     });
   });
 });
@@ -467,7 +481,7 @@ describe("the turn and the lamp in the hand's stylesheet (DESIGN.md §8; §5 'Th
     expect(rule(".vf-card-back")).toContain(lit);
   });
 
-  it("stands the lamp over the side, cut to the card's corners, and never under the pointer", () => {
+  it("cuts the lamp to what it lies over, and keeps it from the pointer", () => {
     const lamp = rule(".vf-card-lamp");
     expect(lamp).toContain("inset: 0;");
     expect(lamp).toContain("border-radius: inherit;");

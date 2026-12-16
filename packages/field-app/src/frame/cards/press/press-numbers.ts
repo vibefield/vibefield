@@ -81,7 +81,7 @@ export const FILM = {
 /**
  * WHAT A LIT GROUND LEAVES ITS WORDS (DESIGN.md §5 "The floors"): its light moves as the card turns and the words over it
  * do not, so it is held to what their ink reads on at §2.4's 4.5:1, at every turn and in either light. A plain terminal's
- * black needs no hold: its sheen never takes it that far.
+ * black is held as a paper is (`lamp/paper-light.ts`).
  */
 export const WORDS = {
   /** how dark an agent's pearl may be shown, as a grey of 0 to 1: at its head, where its ink is at 92% and more, and from

@@ -3,7 +3,7 @@ import { type CardStock, isLitGround, stockKey } from "../card-maker";
 import { brightnessOf, groundInks, layGround } from "../lamp/ground";
 import { frameOf, NO_TURN } from "../lamp/turn";
 import { type BackPrints, paintBack } from "./back-print";
-import { drawQuad, quadProgram, setLight, setSide } from "./gl-kit";
+import { drawQuad, quadProgram, setBack, setLight } from "./gl-kit";
 import { paintNight } from "./night-print";
 import { type PressColours, paperOf, pressColours, rootToken } from "./press-colours";
 import { sizeAt } from "./press-numbers";
@@ -108,7 +108,7 @@ function groundOf(stock: CardStock, { spec, palette }: Job, deps: PressDeps): Dr
   if (inks === null) return null;
   const brightness = brightnessOf(deps.token);
   const ground = { inks, night, density, ...sizeAt(density), brightness };
-  return (gl) => layGround(gl, ground, deps.paintNight)(frameOf(NO_TURN));
+  return (gl) => layGround(gl, ground, deps.paintNight).draw(frameOf(NO_TURN));
 }
 
 /** What draws a paper's front, or the back; null where a colour of it is not there. */
@@ -120,7 +120,8 @@ function paperOrBack({ of, density, night }: PrintSpec, deps: PressDeps): Draw |
   const glossy = of !== "back" && of.name === "photo";
   return (gl) => {
     const u = setLight(gl, quadProgram(gl, PRESS_FS), { night, paper, glossy, ...size });
-    setSide(gl, u, back === null ? null : deps.paintBack(density, back), size);
+    setBack(gl, u, back === null ? null : deps.paintBack(density, back), size);
+    gl.uniform1i(u("uSide"), back === null ? 0 : 1);
     drawQuad(gl);
   };
 }

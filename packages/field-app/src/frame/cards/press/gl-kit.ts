@@ -183,9 +183,9 @@ export function setLight(
 /** A colour as a shader takes it, 0 to 1 a channel. */
 export const unit = (colour: Rgb): number[] => colour.map((channel) => channel / 255);
 
-/** The side of a paper card: its front, plain; or its back, whose three prints (its colour, its mask and its height) stand
- * in units 1, 2 and 3. */
-export function setSide(
+/** The back's three prints (its colour, its mask and its height) in units 1, 2 and 3; a front has none, and each is then
+ * one clear pixel. */
+export function setBack(
   gl: WebGL2RenderingContext,
   u: UniformOf,
   back: BackPrints | null,
@@ -197,6 +197,5 @@ export function setSide(
   gl.uniform1i(u("uBackC"), 1);
   gl.uniform1i(u("uBackM"), 2);
   gl.uniform1i(u("uBackH"), 3);
-  gl.uniform1i(u("uSide"), back === null ? 0 : 1);
   gl.uniform2f(u("uHs"), 1.6 / Math.max(1, width), 1.6 / Math.max(1, height));
 }

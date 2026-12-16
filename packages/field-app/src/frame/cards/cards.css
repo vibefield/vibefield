@@ -259,7 +259,7 @@
   cursor: grabbing;
 }
 
-/* The lamp (§5 "The lamp, live"): one small surface over the side that is up, under its cut edge,
+/* The lamp (§5 "The lamp, live") where it lies over what it lights, the back and a picture: one small surface,
    on which the held layer draws what the lamp's light does as the card turns, added to the print
    under it. Head on it holds nothing. The stock's own still gloss steps aside while it is lit. */
 .vf-card-lamp {

@@ -112,8 +112,8 @@
   display: none;
 }
 
-/* a card picked up on the film or the night: its ground, drawn live over its print and under its face (§5 "The lamp,
-   live") */
+/* a card picked up: the lamp's light on its stock, over its print and under its face, so it never lies on the ink; on the
+   film and the night, the ground itself (§5 "The lamp, live") */
 .vf-card-ground,
 .vf-card-ground > canvas {
   position: absolute;
@@ -306,6 +306,14 @@
     0.6px 2px 5px rgb(0 0 0 / 26%);
 }
 
+/* held, a picture's gloss over it: as large as the card, where the card is, and cut to the picture */
+.vf-card-picture > .vf-card-lamp {
+  right: auto;
+  bottom: auto;
+  width: 120px;
+  height: 168px;
+}
+
 :is(.vf-card-picture, .vf-card-still) > img {
   display: block;
   width: 100%;
@@ -369,20 +377,14 @@
   font-size: 7px;
 }
 
-/* A PLAIN TERMINAL's cursor. Printed, it is the press's, in the film, and the face draws none. Held, it blinks, 530ms on
-   and 530ms off: its own goes out; the film's is covered with the stock. */
+/* A PLAIN TERMINAL's cursor. Printed, it is the press's, in the film, the face draws none, and held it blinks in the
+   ground itself (`lamp/use-held-turn.ts`). Flat, it is the face's own, and held it blinks here: 530ms on, 530ms off. */
 .vf-card[data-printed] .vf-card-cursor {
-  stroke: var(--card-stock);
-  stroke-width: 3;
-  opacity: 0;
+  display: none;
 }
 
 .vf-card[data-held] .vf-card-cursor {
   animation: vf-card-blink 1060ms steps(1, end) infinite;
-}
-
-.vf-card[data-held][data-printed] .vf-card-cursor {
-  animation-delay: -530ms;
 }
 
 @keyframes vf-card-blink {

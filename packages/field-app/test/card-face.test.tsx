@@ -301,19 +301,24 @@ describe('its stock (DESIGN.md §5 "The stock book", "the press")', () => {
     );
   });
 
-  it("stands a live ground in its stock and a lamp over its face, each where it is handed", () => {
-    const [lamp, ground] = [{ current: null }, { current: null }] as Array<{
-      current: HTMLElement | null;
-    }>;
-    const el = mount(<CardFace card={TEXT} held lamp={lamp} ground={ground} />);
-    expect(ground?.current?.closest(".vf-card-stock")).not.toBeNull();
-    const face = el.querySelector(".vf-card-face");
+  it("stands its lamp on its stock, under its face, so no light lies on its ink; and a picture's gloss on the picture", () => {
+    const ground: { current: HTMLElement | null } = { current: null };
+    const el = mount(<CardFace card={TEXT} held ground={ground} />);
+    expect(ground.current?.closest(".vf-card-stock")).not.toBeNull();
     expect(
-      face === null || lamp?.current === null || lamp?.current === undefined
-        ? 0
-        : face.compareDocumentPosition(lamp.current) & Node.DOCUMENT_POSITION_FOLLOWING,
+      (el.querySelector(".vf-card-face") as Element).compareDocumentPosition(
+        ground.current as Element,
+      ) & Node.DOCUMENT_POSITION_PRECEDING,
     ).not.toBe(0);
     expect(drawn(TEXT).querySelector(".vf-card-lamp, .vf-card-ground")).toBeNull();
+    // the picture is cut to its outline, and the gloss with it: as large as the card, where the card is
+    const lamp: { current: HTMLElement | null } = { current: null };
+    const picture = pictureCardOf({ title: "Snapshot", ...STILL }, base("pict"));
+    mount(<CardFace card={picture} held lamp={lamp} />);
+    expect(lamp.current?.parentElement?.className).toBe("vf-card-picture");
+    expect(lamp.current?.style.left).toBe("-6.5px");
+    expect(lamp.current?.style.top).toBe("-6.5px");
+    expect(rule(".vf-card-picture > .vf-card-lamp")).toMatch(/width: 120px;\s*height: 168px;/u);
   });
 });
 
@@ -517,9 +522,8 @@ describe("a card of a live session says what it is, never what it is doing", () 
     expect(mark?.querySelector(".vf-card-cursor")?.getAttribute("d")).toBe("M12 15h4.5");
   });
 
-  it("a plain terminal: its cursor is the press's where it is printed, and blinks only when held, and never reduced", () => {
-    expect(rule(".vf-card[data-printed] .vf-card-cursor")).toContain("opacity: 0;");
-    expect(rule(".vf-card[data-printed] .vf-card-cursor")).toContain("stroke: var(--card-stock);");
+  it("a plain terminal: its cursor is the press's where it is printed; flat it is its own, and blinks only when held, and never reduced", () => {
+    expect(rule(".vf-card[data-printed] .vf-card-cursor")).toContain("display: none;");
     expect(rule(".vf-card[data-held] .vf-card-cursor")).toContain(
       "animation: vf-card-blink 1060ms steps(1, end) infinite;",
     );

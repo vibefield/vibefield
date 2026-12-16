@@ -1,4 +1,4 @@
-import { type ReactElement, useMemo, useState } from "react";
+import { type ReactElement, type RefObject, useMemo, useState } from "react";
 import { WINDOW } from "../card-fit";
 import { pictureOutline } from "./picture-shape";
 
@@ -11,19 +11,24 @@ export function CardImage({ src }: { readonly src: string }): ReactElement | nul
 }
 
 /** A PICTURE (DESIGN.md §8 "A card"): to 6.5 from every side, cut away round its marks. Until it draws, and in place of
- * one that cannot, its own ground. */
+ * one that cannot, its own ground. Held, its gloss lies over it (`lamp`), cut to the same outline. */
 export function Picture({
   src,
   pips,
+  lamp,
 }: {
   readonly src: string;
   readonly pips: number;
+  readonly lamp?: RefObject<HTMLElement | null> | undefined;
 }): ReactElement {
   const clipPath = useMemo(() => `path("${pictureOutline(pips)}")`, [pips]);
   const { left, top, width, height } = WINDOW;
   return (
     <div className="vf-card-picture" style={{ left, top, width, height, clipPath }}>
       <CardImage src={src} />
+      {lamp !== undefined && (
+        <i ref={lamp} className="vf-card-lamp" style={{ left: -left, top: -top }} />
+      )}
     </div>
   );
 }

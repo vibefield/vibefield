@@ -36,6 +36,8 @@ uniform vec2 uSize;
 uniform float uRadius;
 uniform vec3 uPaperC;
 uniform vec3 uInk;
+uniform vec3 uGlow;
+uniform float uCursor;
 uniform vec3 uUnderName;
 uniform float uNight;
 uniform float uEdgeShade;
@@ -108,9 +110,11 @@ void main() {
   } else if (${is("black")}) {
     vec2 from = ${pair(cursor.from)};
     vec2 to = ${pair(cursor.to)};
-    albedo = mix(albedo, uInk, stroke(cu, from, to, ${glsl(cursor.ink)}, aa));
+    // its cursor, while it is on
+    albedo = mix(albedo, uInk, uCursor * stroke(cu, from, to, ${glsl(cursor.ink)}, aa));
     float inside = sdRound(p, uSize * 0.5 - ${glsl(FILM.edge.width)}, ${glsl(FILM.edge.corner)});
-    film = max(clamp(0.5 + inside / aa, 0.0, 1.0), stroke(cu, from, to, ${glsl(cursor.film)}, aa));
+    film = uCursor * stroke(cu, from, to, ${glsl(cursor.film)}, aa);
+    film = max(clamp(0.5 + inside / aa, 0.0, 1.0), film);
     atRest = ${glsl(black.rest)};
     laid = ${glsl(black.laid)};
     pulp = 0.5;
@@ -157,6 +161,15 @@ void main() {
   float glint = step(${glsl(1 - glitter.share)}, hash12(cell)) * pow(max(dot(N, normalize(facet)), 0.0), 40.0);
   float over = film * laid;
   col = mix(col, col * 0.62 + sheet * 0.78 / carried, over) + uLamp * glint * film * 1.4 / carried;
+
+  if (${is("black")}) {
+    // what the varnish gives back beyond the little it gives held flat takes the black toward a lighter black, as a
+    // paper's lamp does, in place of the sheen: never to grey
+    vec3 restN = normalize(vec3(-g.x, -g.y, 1.0));
+    vec3 rest = lampSpecular(restN, normalize(vec3(-p, uEye)), 0.0, 0.0);
+    vec3 more = max(varnish - rest - 1e-4, 0.0) * (1.0 - film) / carried;
+    col = mix(col - more, uGlow * uLamp, clamp(max(more.r, max(more.g, more.b)), 0.0, 1.0));
+  }
 
   // the cut edge: a hair darker, and on a dark ground a hair lighter
   float edge = 1.0 - smoothstep(0.0, uEdgeW, -d);

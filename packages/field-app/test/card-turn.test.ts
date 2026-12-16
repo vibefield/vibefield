@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  cursorAt,
   dragSpin,
   FLOAT,
   floatAt,
   frameOf,
   holdSpin,
   homeSpin,
+  lampMost,
   lampOn,
   letGoSpin,
   NO_SPIN,
@@ -110,6 +112,19 @@ describe("the spring it turns on", () => {
     const bound = stepTurn(TURN_STILL, TO, 1 / 30);
     expect(late).toEqual(bound);
     expect(stepTurn(TURN_STILL, TO, 0)).toBe(TURN_STILL);
+  });
+});
+
+describe("a plain terminal's cursor (DESIGN.md §8 'A card')", () => {
+  it("is on as the card comes up, 530 ms on and 530 off", () => {
+    expect([0, 0.52, 0.54, 1.05, 1.07, 2.13].map(cursorAt)).toEqual([
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+    ]);
   });
 });
 
@@ -283,6 +298,7 @@ describe("how brightly the lamp lights a card turned so (DESIGN.md §5 'The lamp
     const length = Math.hypot(...PRESS.lamp);
     const atTheLamp = PRESS.lamp.map((value) => value / length) as [number, number, number];
     // no side faces the lamp more squarely than this, and there the light has bent over: 1.183 by day, 1.226 by night
+    expect(lampMost(false)).toBe(lampOn(atTheLamp, false));
     const byDay = lampOn(atTheLamp, false);
     const byNight = lampOn(atTheLamp, true);
     expect(byDay).toBeCloseTo(1.183, 3);
