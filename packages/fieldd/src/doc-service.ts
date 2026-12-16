@@ -356,6 +356,11 @@ const pointerColumns = (current: CurrentRevision) => ({
   baseEpoch: current.baseEpoch,
 });
 
+/** A canvas another desktop compacted and whose content is not here yet (its epoch is the library's word). It opens here
+ * once its base arrives: what was drawn on an empty board in its place would stand on no base, and a compacted one takes
+ * no such edit, so the two copies could never meet. */
+const awaitsBase = (row: DocRegistryEntry): boolean => row.baseEpoch > 0 && row.sizeBytes === 0;
+
 type Rows = Map<string, DocRegistryEntry>;
 /** One row as it will be, over the row as it is when the change lands. */
 const changeRow =
@@ -633,10 +638,16 @@ export class DocumentService {
     return entry;
   }
 
-  /** This device's canvases — a tombstoned one is gone from every list, and
-   * (DS-5c, DS-D7) so is a copy held here of a `local` canvas that lives on
-   * another desktop: it is listed in `elsewhere()` instead. */
+  /** The canvases a window may open here: this device's, less the ones whose
+   * content has still to arrive (`awaitsBase`), which `elsewhere()` lists. */
   list(): DocRegistryEntry[] {
+    return this.synced().filter((entry) => !awaitsBase(entry));
+  }
+
+  /** This device's canvases, as sync asks for them — a tombstoned one is gone
+   * from every list, and (DS-5c, DS-D7) so is a copy held here of a `local`
+   * canvas that lives on another desktop: it is listed in `elsewhere()`. */
+  synced(): DocRegistryEntry[] {
     return [...this.registry.values()].filter(
       (entry) =>
         entry.deletedAt === undefined &&
@@ -648,7 +659,8 @@ export class DocumentService {
   /** DS-5 (DS-D7) — canvases the library lists that this device does not hold:
    * a `local` canvas living on another desktop. Listed, never openable here.
    * DS-5c: and the ones it holds only a COPY of — adopted while they synced,
-   * kept home since by another desktop. */
+   * kept home since by another desktop. 2026-12-16: and the ones whose content
+   * has still to arrive (`awaitsBase`). */
   elsewhere(): DocElsewhere[] {
     if (this.library === null) return [];
     const out: DocElsewhere[] = [];
@@ -658,6 +670,8 @@ export class DocumentService {
       if (held !== undefined) {
         const home = held.deletedAt === undefined ? this.livesElsewhere(entry.docId) : null;
         if (home !== null) out.push({ docId: entry.docId, name: entry.name, homes: [home] });
+        else if (held.deletedAt === undefined && awaitsBase(held))
+          out.push({ docId: entry.docId, name: entry.name, homes: this.homesOf(entry.docId) });
         continue;
       }
       out.push({
@@ -1071,6 +1085,7 @@ export class DocumentService {
     }
     const home = this.livesElsewhere(docId);
     if (home !== null) throw heldElsewhere(docId, home);
+    if (awaitsBase(listed)) throw heldElsewhere(docId, this.homesOf(docId)[0]);
     if (this.writers.has(docId))
       throw new RpcCallError("PRECONDITION_FAILED", "another writer holds the doc lane", false, {
         docId,

@@ -24,7 +24,8 @@ import { createNoopLogger, type Logger } from "@vibefield/logging";
 import type { VersionVector } from "loro-crdt";
 import { contentIdOf } from "./board-revision";
 import type { DocCommit, DocumentService } from "./doc-service";
-import { covers, decodeVersion } from "./loro-host";
+import { liftIce1 } from "./ice1-envelope";
+import { covers, decodeVersion, mergeVersions, provenVersion } from "./loro-host";
 import { DEFAULT_SEND_MAX_BUFFERED_BYTES as SEND_WATERMARK_BYTES } from "./mesh-lane";
 
 // DocSyncService (C6-3g) — the thing that makes an edit on one device appear on
@@ -450,7 +451,7 @@ export class DocSyncService {
     const peers = (await this.#peers()).filter((peer) => peer.online);
     if (peers.length === 0) return;
     const ids = docIds ?? [
-      ...this.#docs.list().map((entry) => entry.docId),
+      ...this.#docs.synced().map((entry) => entry.docId),
       ...this.#docs.systemDocIds(),
     ];
     for (const docId of ids) {
@@ -506,7 +507,7 @@ export class DocSyncService {
    * forbids. The pill says "local" from the registry instead; that is the
    * honest sentence, and it does not come from the sync stream. */
   statuses(): DocSyncStatus[] {
-    const names = new Map(this.#docs.list().map((entry) => [entry.docId, entry.name]));
+    const names = new Map(this.#docs.synced().map((entry) => [entry.docId, entry.name]));
     const out: DocSyncStatus[] = [];
     for (const [docId, facts] of this.#facts) {
       if (this.#isLocal(docId)) continue;
@@ -570,7 +571,7 @@ export class DocSyncService {
     const present = new Set(peers.map((peer) => peer.id));
     for (const row of this.#liveness?.list() ?? []) present.add(row.id);
     const docs = new Set([
-      ...this.#docs.list().map((entry) => entry.docId),
+      ...this.#docs.synced().map((entry) => entry.docId),
       ...this.#docs.systemDocIds(),
     ]);
     for (const key of this.#versionPeers.keys()) {
@@ -1359,6 +1360,17 @@ export class DocSyncService {
       });
     } catch (error) {
       this.#logger.error("fieldd.doc_sync.apply_failed", "Applying a peer's record failed", error);
+      if (!this.#current(docId, peer)) return;
+      // A drive that refused it (2026-12-16) is no answer taken: what the record brings is awaited, as a lost answer is, so
+      // the document does not read in step and the beat asks the peer again. Opaque bytes name no version; their content
+      // id stands, and the next greeting brings them.
+      const brings = versionBrought(decoded);
+      if (brings === null) facts.expected.add(incoming);
+      else {
+        const awaited = facts.awaiting.get(peer);
+        facts.awaiting.set(peer, awaited === undefined ? brings : mergeVersions(awaited, brings));
+      }
+      this.#touch(facts);
     }
   }
 
@@ -1868,6 +1880,13 @@ export class DocSyncService {
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
   }
+}
+
+/** The version a peer's content brings, or null for bytes in opaque custody. */
+function versionBrought(record: { kind: number; payload: Uint8Array }): VersionVector | null {
+  if (record.kind !== DOC_SYNC_RECORD.SNAPSHOT) return provenVersion(record.payload);
+  const lifted = liftIce1(record.payload);
+  return lifted.ok ? provenVersion(lifted.payload) : null;
 }
 
 /** The (doc, peer) pair key the version-speaker set uses. */

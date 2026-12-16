@@ -397,6 +397,40 @@ describe("DS-5d — compaction across desktops", () => {
     }
   });
 
+  it("E, new and empty while A is away, waits for a compacted canvas instead of opening an empty one in its place (2026-12-16)", async () => {
+    // Measured: whatever is drawn on an empty canvas at either epoch is below the compacted root, so it could never be
+    // merged. At the library's epoch the two copies are cut off for good; at epoch 0 A's base would replace it.
+    const world = new World();
+    const A = await world.add("A");
+    const docId = await shared(world, A);
+    expect(await A.device.docs.compact(docId)).toMatchObject({ compacted: true, baseEpoch: 1 });
+    const plain = await A.device.docs.create("never compacted");
+    world.leave("A");
+    const E = await world.add("E");
+    // the account's list is here before any content: as at the first start on an empty vault
+    E.library.doc.import(A.library.doc.export({ mode: "snapshot" }));
+    E.library.hostOwner().merged?.();
+    const docs = E.device.docs;
+    await until(() => docs.elsewhere().length === 1, "the canvas to be listed as elsewhere");
+    expect(docs.elsewhere()).toEqual([{ docId, name: "board", homes: [] }]);
+    expect(docs.list().map((row) => row.docId)).toEqual([plain.docId]);
+    expect(() => docs.open(docId)).toThrowError(
+      expect.objectContaining({
+        kind: "UNAVAILABLE",
+        details: { service: "docs", state: "held-elsewhere" },
+      }),
+    );
+    expect(docs.open(plain.docId).hasDoc).toBe(false);
+
+    await world.back("A");
+    await until(() => docs.list().some((row) => row.docId === docId), "its content to arrive");
+    expect(docs.elsewhere()).toEqual([]);
+    expect(docs.open(docId).hasDoc).toBe(true);
+    await windowEdit(E, docId, 55n, "e", "drawn on the base");
+    const final = await converged(world, docId, ["A", "E"], "both to hold one canvas");
+    expect(final).toMatchObject({ seed: "A", two: "2", e: "drawn on the base" });
+  });
+
   it("an unmarked cross-epoch checkpoint is still never merged into content (the DS-5c fence)", async () => {
     // S4's answer says it is one; nothing else crosses the boundary.
     const world = new World();

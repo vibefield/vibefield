@@ -125,7 +125,9 @@ export type DocHoldersSlice = z.infer<typeof DocHoldersSlice>;
  * canvas living on another desktop (DS-D7): listed, not openable here.
  * DS-5c: or holds only a copy of — a canvas it adopted while it synced, kept
  * home since by another desktop; `doc.open` answers it `UNAVAILABLE
- * {service: "docs", state: "held-elsewhere", device}` either way. */
+ * {service: "docs", state: "held-elsewhere", device}` either way.
+ * 2026-12-16: or a canvas another desktop compacted, until its base arrives
+ * here: an empty one opened in its place could never be merged with it. */
 export const DocElsewhere = z
   .object({
     docId: z.string().uuid(),

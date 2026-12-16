@@ -9,7 +9,7 @@
 //   · a record too large for a frame crosses as CHUNKs on a lane of its own.
 // What it does not prove is the wire (field-native's quic_lane_transport.rs).
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DOC_SYNC_RECORD } from "@vibefield/contracts";
@@ -221,6 +221,43 @@ describe("DS-5c — a lost answer is asked for again; a record past the send wat
       "B's standing to settle in step",
     );
   });
+
+  // a folder's mode bars no writer on win32
+  it.skipIf(process.platform === "win32")(
+    "an edit the drive refused is asked for again: the canvas does not read in step until it landed (2026-12-16)",
+    async () => {
+      const { a, b, docId, mesh } = await pair({ beatMs: 20, answerTimeoutMs: 80 });
+      const wa = new Renderer(1n);
+      wa.edit("base", "A");
+      await put(a.docs, docId, "checkpoint", wa.checkpoint());
+      await until(async () => (await boardOf(b, docId)).base === "A", "B to bootstrap");
+      const settled = () => b.sync.statuses().every((s) => s.state === "in-step");
+      await until(settled, "B's standing to settle");
+
+      const revisions = join(dirs[1] as string, "docs", docId, "revisions");
+      chmodSync(revisions, 0o500);
+      try {
+        await put(a.docs, docId, "update", wa.edit("more", "while B's drive was full"));
+        await until(() => b.docs.health().state === "failed", "B's drive to refuse it");
+        await until(() => !settled(), "B to say it lacks something");
+        expect(b.sync.statuses()).toMatchObject([{ state: "pending", pendingRecords: 1 }]);
+        // asked for again while it is still refused, and refused again
+        const asked = mesh.carried.filter((r) => r.from === "A").length;
+        await until(
+          () => mesh.carried.filter((r) => r.from === "A").length > asked,
+          "A to be asked again",
+        );
+      } finally {
+        chmodSync(revisions, 0o700);
+      }
+      // A says nothing new: what B lacks comes because B asks
+      await until(
+        async () => sameBoard(await boardOf(b, docId), wa.board()),
+        "B to hold the refused edit",
+      );
+      await until(settled, "B's standing to settle in step");
+    },
+  );
 
   it("a ~5 MiB checkpoint crosses as CHUNKs and the update behind it is not refused by a full socket", async () => {
     // The review: records to 8 MiB went whole and unpaced, so the record behind
