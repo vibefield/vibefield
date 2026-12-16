@@ -73623,3 +73623,25 @@ on the phone fix and the records: "go ahead".
   times of three (at `a69ebee27`). In those three the field was up before the welcome each time, so GP-14's wait has
   met a late field in its tests alone.
 - **Owed.** The rest of the landing gates over the storage vaults' commits, as M630 says.
+
+## SF-D1 — a spark's star stands whole on its own disc (M635)
+
+**`414c10112`, `a4f5038a0`, `b067c8c61` · 3 commits, 2026-12-16 (UTC), by subject:** "SF-D1: DESIGN.md first — a framed spark's disc
+is its star's own, and it is ground, never a mask" · "SF-D1: a spark's star stands whole on its own disc, on the Mac and
+the phone" · "SF-D1: a still is shown at its own width — the app's reset had squashed a picture wider than its box".
+James: "currently seems sometimes the avatar is getting clipped out by the circle, investigate this and help
+me design better"; then the page Room for the star, his pick A, and "good, picked, now implement".
+
+- **What was wrong, three causes:** one disc of 1.26 star radii for every seed, while dealt stars reach 1.12 to 1.48;
+  the shader cut the star to its disc; a framed still's picture ended at its box, so its ring showed as four corners and
+  its badge lost two sides (item 197). At 40 px a pixel or more went from 29% of the stills, by 400 dealt faces.
+- **What a person sees:** every star fills its disc alike, and a hop, a wave or the nightcap passes over its edge whole.
+- **As built:** `sparkDisc` and `sparkStillPose` (the kit's `engine.ts`; `SparkDisc` and `SparkStills` on the phone), and
+  one order changed in the kit's two shaders. The vendored engine is not edited, and needs no new revision.
+- **The goldens** are dealt again: the stills on an M4 with Electron 45.6.0. The three free stills are pixel for pixel
+  what they were, the hatch's 19 frames byte for byte.
+- **Ran:** the whole `pnpm verify` at `b067c8c61`, exit 0, on an M1 Max. The parity check, the phone's shader on the M4 and the kit's tests as the commit says.
+- **Found by looking, not by a test:** the app's reset held a still to its box's width, so every free still had been
+  drawn two thirds as wide as it is tall since GP-5b (the desk's at-work star at rest). Mended with it.
+- **Not seen:** a live face on a phone; the landing smokes were not run in the lane.
+- **Host-bound, as before:** SparkStarStillTests' pixel row is red on an M1 Max and held on an M4.
