@@ -5925,7 +5925,11 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
       arms into today's question, which gains one row and one sentence. In order:
       "Delete Work?"
       "Its folder, ~/Library/Application Support/VibeField/…/Work, is deleted, with the sign-ins for Claude Code and Codex. Sessions running under Work stop first. Your subscriptions themselves aren’t touched."
-      (the folder in mono); then the ticked row, "Also clear Work's sessions from History", its detail under it,
+      (the folder in mono; *amended 2026-12-17:* a profile that holds skills says they go, after the sign-ins:
+      "Its skills go with it: changelog-writer and sql-review.", one as "Its skill sql-review goes with it.", the first
+      three by name and the rest as "2 more"; and where an agent reads one of them in every profile,
+      "OpenCode loses changelog-writer in every profile." Read when the question opens, as the history is, and unsaid when
+      it cannot be read); then the ticked row, "Also clear Work's sessions from History", its detail under it,
       "88 sessions · 420 MB. Unticked, they stay in History, which then holds their only copy."
       and then "The sparks that worked under Work keep their conversations."
       One danger button, as today: **Delete Work** · **Cancel**. The box starts ticked: the history goes with the

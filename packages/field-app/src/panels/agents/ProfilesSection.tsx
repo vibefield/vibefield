@@ -5,6 +5,7 @@ import {
   type AgentProfileSet,
   type AgentProviderSummary,
   AgentProvidersResult,
+  AgentsExtensionsListResult,
   AgentsInstallsResult,
   AgentsProfileSetsDeleteResult,
   type AgentsProfileSetsListResult,
@@ -56,7 +57,9 @@ import {
   plural,
   profileHistoryOf,
   profilePage,
+  type SkillsGoing,
   signInNote,
+  skillsGoing,
 } from "./profiles-model";
 import { SignInTerminal } from "./SignInTerminal";
 import { signInEndNotice, useProfileSignIn } from "./use-profile-sign-in";
@@ -673,6 +676,27 @@ export function ProfilesSection({
       );
   };
 
+  // The skills that go with the profile (DESIGN.md §8, the same passage), read as the question opens: the profile's
+  // kept read answers, and one that cannot leaves the question without the sentence
+  const [deleteSkills, setDeleteSkills] = useState<{
+    readonly set: string;
+    readonly going: SkillsGoing;
+  } | null>(null);
+  const readDeleteSkills = (): void => {
+    if (set === undefined) return;
+    const asked = set.id;
+    setDeleteSkills(null);
+    client
+      .request("agents.extensions.list", { set: asked })
+      .then((answer) => skillsGoing(AgentsExtensionsListResult.parse(answer)))
+      .then(
+        (going) => {
+          if (mounted.current) setDeleteSkills({ set: asked, going });
+        },
+        () => undefined,
+      );
+  };
+
   /** The delete, with what its box chose (absent where no box stood: today's delete, which keeps). Ticked, the one
    * refusal the box adds, `splitting`, is said in its own sentence; every other refusal is today's. */
   const remove = async (history?: "clear" | "keep"): Promise<void> => {
@@ -991,7 +1015,11 @@ export function ProfilesSection({
         onReveal={() => void reveal()}
         onDelete={(history) => void remove(history)}
         deleteHistory={deleteHistory?.set === page.set.id ? deleteHistory.held : null}
-        onDeleteArmed={readDeleteHistory}
+        deleteSkills={deleteSkills?.set === page.set.id ? deleteSkills.going : null}
+        onDeleteArmed={() => {
+          readDeleteHistory();
+          readDeleteSkills();
+        }}
         onNewProfile={
           // AO-5 — This Mac explains itself while it is the only profile
           page.set.kind === "native" && context.sets.every((other) => other.kind === "native")

@@ -44,6 +44,8 @@ import { linkDirectory } from "./native-fs";
 // real folders — Claude and Grok a skills folder of their own per profile,
 // Codex only the shared `~/.agents/skills` with a switch per profile — so
 // every cell below is what a folder holds after the steps, never a stub's say.
+// A world made with `everyProfile` adds OpenCode, whose one skills folder every
+// profile reads and which has no switch for one skill.
 
 const NOW = "2026-09-27T12:00:00.000Z";
 
@@ -95,15 +97,22 @@ async function skillsIn(
   return items;
 }
 
-async function world() {
+async function world(options: { everyProfile?: true; injectedRoot?: true } = {}) {
   dir = await realpath(await mkdtemp(join(tmpdir(), "fieldd-extension-skills-")));
   const home = join(dir, "home");
+  // a user's folder is `users/<id>` under VibeField's root; an injected one has no `users` above it
+  const userRoot = options.injectedRoot ? join(dir, "injected") : join(dir, "users", "1");
   const shared = join(home, ".agents", "skills");
   await mkdir(shared, { recursive: true });
-  const sets: Record<string, { label: string; providers: string[] }> = {
-    work: { label: "Work", providers: ["claude", "codex", "grok"] },
-    personal: { label: "Personal", providers: ["codex"] },
-  };
+  const sets: Record<string, { label: string; providers: string[] }> = options.everyProfile
+    ? {
+        work: { label: "Work", providers: ["claude", "codex", "opencode"] },
+        personal: { label: "Personal", providers: ["claude", "opencode"] },
+      }
+    : {
+        work: { label: "Work", providers: ["claude", "codex", "grok"] },
+        personal: { label: "Personal", providers: ["codex"] },
+      };
   const profiles: AgentProfile[] = Object.entries(sets).flatMap(([set, { providers }]) =>
     providers.map((provider) => ({
       id: `${set}-${provider}`,
@@ -205,7 +214,35 @@ async function world() {
     },
   };
   const grok = folderAgent("grok", "Grok");
-  const services = [folderAgent("claude", "Claude"), codex, grok];
+  /** OpenCode: one skills folder of its own, the same for every profile. */
+  const everyProfile = join(home, ".config", "opencode", "skills");
+  const opencode: ExtensionService = {
+    provider: {
+      id: "opencode",
+      label: "OpenCode",
+      support: { skills: { store: "shared", changes: "folder", read: true } },
+    },
+    inventory: async (profile) =>
+      inventory("opencode", profile, await skillsIn(everyProfile, () => ({ shared: true }))),
+    plan: (_profile, item, act, options) =>
+      item.kind === "skill" && (act === "add" || act === "remove")
+        ? extensionSkillFolderPlan({
+            label: "OpenCode",
+            folder: everyProfile,
+            item,
+            act,
+            ...(options?.keepIn !== undefined ? { keepIn: options.keepIn } : {}),
+            reaches: ["every-profile"],
+            home,
+          })
+        : extensionActUnavailable(
+            { kind: item.kind, id: item.id },
+            act,
+            "no-command",
+            "OpenCode has no switch",
+          ),
+  };
+  const services = [folderAgent("claude", "Claude"), codex, grok, opencode];
   const providers = new Map(
     services.map((service) => [service.provider.id, { provider: service.provider, service }]),
   );
@@ -270,7 +307,7 @@ async function world() {
   const entries = new Map<string, string>();
   const store = new AgentExtensionStore({
     dir: join(dir, "extensions"),
-    skillsDir: join(dir, "skills"),
+    skillsDir: join(userRoot, "agents", "skills"),
     home,
     secrets: {
       get: async (_service, account) => entries.get(account) ?? null,
@@ -297,12 +334,16 @@ async function world() {
     dir,
     home,
     shared,
+    everyProfile,
     extensions,
     store,
     off,
     command,
     skills,
-    library: join(dir, "skills", "work"),
+    library: join(userRoot, "agents", "skills", "work"),
+    /** A profile's skills folder: this user's, or another user's of the same computer. */
+    libraryOf: (set: string, user?: string) =>
+      join(user === undefined ? userRoot : join(dir!, "users", user), "agents", "skills", set),
     // Exercise the installed runtime's file steps and its real read-back.
     removeWith(steps: ExtensionFileStep[]) {
       const target = { kind: "skill", id: "release-notes" } as const;
@@ -644,5 +685,192 @@ describe("AgentExtensionService, skills kept once (AR-S4d2)", () => {
     });
     const third = AgentsExtensionsListResult.parse(await t.extensions.list("work"));
     expect(third.changes).toBeUndefined();
+  });
+});
+
+describe("a skill every profile reads outlives any one profile (2026-12-17)", () => {
+  const steps = (folder: string) => readFile(join(folder, "SKILL.md"), "utf8");
+
+  it("leaves a skill in a folder every profile reads where it is, and links other agents to it there", async () => {
+    const t = await world({ everyProfile: true });
+    const opencode = join(t.everyProfile, "release-notes");
+    const claude = join(t.skills("work", "claude"), "release-notes");
+    await writeSkill(opencode);
+    const lens = AgentsExtensionsListResult.parse(await t.extensions.list("work"));
+    expect(row(lens, "release-notes")).toMatchObject({
+      folder: join("~", ".config", "opencode", "skills", "release-notes"),
+      offers: { claude: { act: { act: "add", reaches: [] } } },
+    });
+    // it is every profile's, so it is no one agent's to move
+    expect(row(lens, "release-notes")?.owner).toBeUndefined();
+
+    const given = await t.extensions.act({
+      set: "work",
+      provider: "claude",
+      kind: "skill",
+      id: "release-notes",
+      act: "add",
+    });
+    expect(given.receipt).toMatchObject({ status: "changed" });
+    expect((await lstat(opencode)).isDirectory()).toBe(true);
+    expect(await readlink(claude)).toBe(opencode);
+
+    // the profile goes, and the skill every profile reads stays
+    await t.store.forgetProfile("work");
+    expect(await steps(opencode)).toContain("The steps.");
+  });
+
+  it("offers no taking away of a folder every profile reads: it would become one profile's", async () => {
+    const t = await world({ everyProfile: true });
+    const opencode = join(t.everyProfile, "release-notes");
+    await writeSkill(opencode);
+    const lens = AgentsExtensionsListResult.parse(await t.extensions.list("work"));
+    expect(row(lens, "release-notes")?.cells.opencode?.[0]).toMatchObject({ shared: true });
+    expect(row(lens, "release-notes")?.cells.opencode?.[0]?.acts).toBeUndefined();
+    await expect(
+      t.extensions.act({
+        set: "work",
+        provider: "opencode",
+        kind: "skill",
+        id: "release-notes",
+        act: "remove",
+      }),
+    ).rejects.toMatchObject({ kind: "PRECONDITION_FAILED" });
+    expect((await lstat(opencode)).isDirectory()).toBe(true);
+
+    // a link there still goes, and the folder it points at stays
+    await writeSkill(join(t.library, "changelog"));
+    linkDirectory(join(t.library, "changelog"), join(t.everyProfile, "changelog"));
+    await t.extensions.list("work", true);
+    const unlinked = await t.extensions.act({
+      set: "work",
+      provider: "opencode",
+      kind: "skill",
+      id: "changelog",
+      act: "remove",
+    });
+    expect(unlinked.receipt).toMatchObject({ status: "changed" });
+    expect(await steps(join(t.library, "changelog"))).toContain("The steps.");
+  });
+
+  it.each([
+    ["under users/<id>", {}],
+    ["under an injected root", { injectedRoot: true as const }],
+  ])(
+    "gives a profile its own copy of a skill another profile keeps, so deleting that one takes nothing from it (%s)",
+    async (_shape, root) => {
+      const t = await world({ everyProfile: true, ...root });
+      const works = join(t.library, "release-notes");
+      const personals = join(t.libraryOf("personal"), "release-notes");
+      const claude = join(t.skills("personal", "claude"), "release-notes");
+      await writeSkill(works);
+      await mkdir(t.everyProfile, { recursive: true });
+      linkDirectory(works, join(t.everyProfile, "release-notes"));
+
+      // Personal sees it only through OpenCode's folder
+      const lens = AgentsExtensionsListResult.parse(await t.extensions.list("personal"));
+      expect(row(lens, "release-notes")?.offers?.claude?.act).toMatchObject({ act: "add" });
+      const given = await t.extensions.act({
+        set: "personal",
+        provider: "claude",
+        kind: "skill",
+        id: "release-notes",
+        act: "add",
+      });
+      expect(given.receipt).toMatchObject({ status: "changed" });
+      expect((await lstat(personals)).isDirectory()).toBe(true);
+      expect(await readlink(claude)).toBe(personals);
+      expect(given.run.output).toContain(`copy ${works} → ${personals}`);
+
+      await t.store.forgetProfile("work");
+      expect(await steps(claude)).toContain("The steps.");
+    },
+  );
+
+  it("copies one that another user of this Mac keeps, and links to one the person keeps somewhere of their own", async () => {
+    const t = await world({ everyProfile: true });
+    await mkdir(t.everyProfile, { recursive: true });
+    const theirs = join(t.libraryOf("home", "2"), "release-notes");
+    await writeSkill(theirs);
+    linkDirectory(theirs, join(t.everyProfile, "release-notes"));
+    const mine = join(t.home, "my-skills", "house-style");
+    await writeSkill(mine);
+    linkDirectory(mine, join(t.everyProfile, "house-style"));
+    for (const id of ["release-notes", "house-style"]) {
+      const given = await t.extensions.act({
+        set: "work",
+        provider: "claude",
+        kind: "skill",
+        id,
+        act: "add",
+      });
+      expect(given.receipt).toMatchObject({ status: "changed" });
+    }
+    const claude = (name: string) => readlink(join(t.skills("work", "claude"), name));
+    expect(await claude("release-notes")).toBe(join(t.library, "release-notes"));
+    expect((await lstat(join(t.library, "release-notes"))).isDirectory()).toBe(true);
+    // the person's own library is one copy still: an edit there reaches every agent
+    expect(await claude("house-style")).toBe(mine);
+  });
+
+  it("says why a copy of another profile's skill was refused, and gives the agent nothing", async () => {
+    const t = await world({ everyProfile: true });
+    const works = join(t.library, "release-notes");
+    await writeSkill(works);
+    await mkdir(t.everyProfile, { recursive: true });
+    linkDirectory(works, join(t.everyProfile, "release-notes"));
+    await t.extensions.list("personal");
+    // it came between the read and the click
+    await writeSkill(join(t.libraryOf("personal"), "release-notes"));
+    const given = await t.extensions.act({
+      set: "personal",
+      provider: "claude",
+      kind: "skill",
+      id: "release-notes",
+      act: "add",
+    });
+    expect(given.receipt).toMatchObject({
+      status: "failed",
+      message:
+        "release-notes could not be copied to this profile's folder: this Agent Profile already keeps a skill named release-notes",
+    });
+    await expect(
+      lstat(join(t.skills("personal", "claude"), "release-notes")),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("moves one to Codex's shared folder with a link where it was, and no profile's folder between them", async () => {
+    const t = await world({ everyProfile: true });
+    const opencode = join(t.everyProfile, "release-notes");
+    await writeSkill(opencode);
+    const given = await t.extensions.act({
+      set: "work",
+      provider: "codex",
+      kind: "skill",
+      id: "release-notes",
+      act: "add",
+    });
+    expect(given.receipt).toMatchObject({ status: "changed" });
+    expect((await lstat(join(t.shared, "release-notes"))).isDirectory()).toBe(true);
+    expect(await readlink(opencode)).toBe(join(t.shared, "release-notes"));
+    await t.store.forgetProfile("work");
+    expect(await steps(opencode)).toContain("The steps.");
+  });
+
+  it("links an agent to a copy Codex took to the shared folder, never through the profile's own link to it", async () => {
+    const t = await world();
+    const shared = join(t.shared, "release-notes");
+    await writeSkill(shared);
+    await mkdir(t.library, { recursive: true });
+    linkDirectory(shared, join(t.library, "release-notes"));
+    const given = await t.extensions.act({
+      set: "work",
+      provider: "grok",
+      kind: "skill",
+      id: "release-notes",
+      act: "add",
+    });
+    expect(given.receipt).toMatchObject({ status: "changed" });
+    expect(await readlink(join(t.skills("work", "grok"), "release-notes"))).toBe(shared);
   });
 });

@@ -1930,7 +1930,6 @@ function skillConfirm(
   where: string,
   context: ExtensionConfirmContext,
 ): ExtensionActConfirm | null {
-  const profile = where.replace(/^(in|on) /u, "");
   if (act.act === "add" && act.moves !== undefined && act.reaches.includes("shared-folder")) {
     // pass 24 (lb4): Codex reads a person's skills only from the one folder every profile shares
     const folder = parentFolder(act.moves);
@@ -1944,7 +1943,7 @@ function skillConfirm(
       question: `Move ${act.name} into the shared folder for ${act.label}?`,
       what: [
         `${act.label} reads your skills only from ${folder}, one folder every profile shares.`,
-        `VibeField moves ${act.name} there and leaves a link in ${profile}’s skills folder, so every agent here that has it keeps it.`,
+        `VibeField moves ${act.name} there and leaves a link where it was, so every agent here that has it keeps it.`,
         `${act.label}’s own switch turns it on here and off in your other profiles.`,
         loads.length > 0
           ? `Other agents read that folder too and have no switch for one skill, so they load it: ${loads.join("; ")}.`

@@ -1664,7 +1664,7 @@ describe("skills kept once (AR-S4d2)", () => {
       ],
     });
     expect(confirm?.what).toBe(
-      "Codex reads your skills only from ~/.agents/skills, one folder every profile shares. VibeField moves changelog-writer there and leaves a link in Work’s skills folder, so every agent here that has it keeps it. Codex’s own switch turns it on here and off in your other profiles. Other agents read that folder too and have no switch for one skill, so they load it: Grok and OpenCode here; Kimi in Personal.",
+      "Codex reads your skills only from ~/.agents/skills, one folder every profile shares. VibeField moves changelog-writer there and leaves a link where it was, so every agent here that has it keeps it. Codex’s own switch turns it on here and off in your other profiles. Other agents read that folder too and have no switch for one skill, so they load it: Grok and OpenCode here; Kimi in Personal.",
     );
     // OpenCode reads one skills folder for every profile
     expect(actConfirm(actOf("opencode")!, "in Work")).toMatchObject({

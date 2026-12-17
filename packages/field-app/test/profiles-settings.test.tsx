@@ -12,14 +12,15 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type {
-  AgentAccountUsageBatch,
-  AgentAccountUsageEntry,
-  AgentInstall,
-  AgentPersona,
-  AgentProfileSet,
-  AgentProviderSummary,
-  AgentsProfileSetsListResult,
+import {
+  type AgentAccountUsageBatch,
+  type AgentAccountUsageEntry,
+  type AgentInstall,
+  type AgentPersona,
+  type AgentProfileSet,
+  type AgentProviderSummary,
+  AgentsExtensionsListResult,
+  type AgentsProfileSetsListResult,
 } from "@vibefield/contracts";
 import type { FielddClient } from "@vibefield/fieldd-client";
 import { FielddProvider } from "@vibefield/fieldd-client/react";
@@ -40,6 +41,7 @@ import {
   resetWords,
   signedInUnder,
   signInLines,
+  skillsGoing,
   usageFigurePlace,
   usageLines,
   usageWindowLabel,
@@ -65,6 +67,17 @@ const hhmm = (at: Date): string =>
   at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 // read well before any login a test starts: an identity read AFTER a login began means it ended
 const READ = "2026-09-01T09:00:00.000Z";
+
+/** Work's servers and skills, as fieldd answers them. */
+const EXTENSIONS: unknown = JSON.parse(
+  readFileSync(
+    join(
+      dirname(fileURLToPath(import.meta.url)),
+      "../../contracts/fixtures/agents-extensions.valid.json",
+    ),
+    "utf8",
+  ),
+);
 
 const PROVIDERS: AgentProviderSummary[] = [
   { id: "claude", label: "Claude Code", available: true, resumable: true, personas: [] },
@@ -248,6 +261,58 @@ describe("the profiles model", () => {
       blocked: true,
       description: "Work is the default for new sessions. Make another profile the default first.",
     });
+  });
+
+  it("names the skills that go with it, and the agent that loses one in every profile (2026-12-17)", () => {
+    const lens = AgentsExtensionsListResult.parse(EXTENSIONS);
+    const row = (name: string) => lens.skills.find((candidate) => candidate.name === name)!;
+    // Work keeps one, Claude has another to itself, and its own version of a third: all in what is deleted
+    const going = skillsGoing(lens);
+    expect(going).toEqual({
+      names: ["changelog-writer", "release-notes", "sql-review"],
+      everyProfile: [],
+    });
+    // without Claude's version, release-notes is the one in ~/.agents/skills alone, and stays
+    const { claude: _claudes, ...others } = row("release-notes").cells;
+    expect(
+      skillsGoing({ ...lens, skills: [{ ...row("release-notes"), cells: others }] }).names,
+    ).toEqual([]);
+    const page = profilePage(WORK, context);
+    const said = (skills: Parameters<typeof deleteWords>[1]) => deleteWords(page, skills).what;
+    expect(said(going)).toContain(
+      "with the sign-ins for Claude Code. Its skills go with it: changelog-writer, release-notes and sql-review. Sessions running under Work stop first.",
+    );
+    // OpenCode's one folder holds a link to Work's copy: every profile's OpenCode reads it there
+    const kept = row("changelog-writer");
+    const linked = {
+      ...lens,
+      skills: [
+        {
+          ...kept,
+          cells: {
+            ...kept.cells,
+            opencode: [
+              {
+                id: "changelog-writer",
+                origin: "own" as const,
+                enabled: true,
+                shared: true as const,
+                place: "~/.config/opencode/skills/changelog-writer",
+                linkTarget: `${lens.library}/changelog-writer`,
+              },
+            ],
+          },
+        },
+      ],
+    };
+    expect(said(skillsGoing(linked))).toContain(
+      " Its skill changelog-writer goes with it. OpenCode loses changelog-writer in every profile. Sessions",
+    );
+    expect(said({ names: ["a", "b", "c", "d", "e"], everyProfile: [] })).toContain(
+      "Its skills go with it: a, b, c and 2 more.",
+    );
+    // none, or none read: the question is as it was
+    expect(said({ names: [], everyProfile: [] })).toBe(deleteWords(page).what);
   });
 
   it("draws C1: the window's time as the track, now where the time is, orange when ahead of pace", () => {
@@ -1223,6 +1288,7 @@ describe("a profile's page", () => {
     const f = fake(
       doors({
         "agents.profileSets.delete": () => ({ deleted: true, stopped: 0 }),
+        "agents.extensions.list": () => EXTENSIONS,
       }),
     );
     const section = await mountSection(f.client, {
@@ -1250,8 +1316,9 @@ describe("a profile's page", () => {
     await click(button("Delete…"));
     expect(text()).toContain("Delete Work?");
     expect(text()).toContain(
-      "Its folder, ~/…/profiles/work, is deleted, with the sign-ins for Claude Code.",
+      "Its folder, ~/…/profiles/work, is deleted, with the sign-ins for Claude Code. Its skills go with it: changelog-writer, release-notes and sql-review.",
     );
+    expect(f.calls("agents.extensions.list")).toEqual([{ set: "work" }]);
     await click(button("Cancel"));
     expect(text()).not.toContain("Delete Work?");
     await click(button("Delete…"));

@@ -10,6 +10,7 @@ import type {
   AgentProviderSummary,
   AgentSignInRoute,
   AgentSignInService,
+  AgentsExtensionsListResult,
   AgentsProfileSetsListResult,
   IndexBulksResult,
 } from "@vibefield/contracts";
@@ -566,8 +567,65 @@ export function defaultSwitchWords(isDefault: boolean): string {
     : "Spawns and the Godview launcher start here";
 }
 
+/** The skills that go with a deleted profile (2026-12-17): the ones its skills folder keeps and the ones still in an
+ * agent's own folder there. A copy in a folder every profile reads stays, so it is not one of them. */
+export interface SkillsGoing {
+  readonly names: readonly string[];
+  /** The agents that read one of them in every profile, through a link in the one folder they have. */
+  readonly everyProfile: ReadonlyArray<{
+    readonly label: string;
+    readonly names: readonly string[];
+  }>;
+}
+
+export function skillsGoing(lens: AgentsExtensionsListResult): SkillsGoing {
+  const going = lens.skills.filter(
+    (row) =>
+      (row.kept === true && row.shared !== true) ||
+      Object.values(row.cells)
+        .flat()
+        .some(
+          (holding) =>
+            holding.origin === "own" && holding.shared !== true && holding.linkTarget === undefined,
+        ),
+  );
+  const everyProfile = lens.agents.flatMap(({ provider, label }) => {
+    // its one folder holds a link to the copy this profile keeps
+    const names = going
+      .filter(
+        (row) =>
+          row.kept === true &&
+          row.cells[provider]?.some(
+            (holding) => holding.shared === true && holding.linkTarget === row.folder,
+          ),
+      )
+      .map((row) => row.name);
+    return names.length > 0 ? [{ label, names }] : [];
+  });
+  return { names: going.map((row) => row.name), everyProfile };
+}
+
+/** The first three by name, the rest as a count. */
+const someWords = (names: readonly string[]): string =>
+  listWords(names.length > 3 ? [...names.slice(0, 3), `${names.length - 3} more`] : names);
+
+function skillsGoingWords({ names, everyProfile }: SkillsGoing): string {
+  if (names.length === 0) return "";
+  return [
+    names.length === 1
+      ? ` Its skill ${names[0]} goes with it.`
+      : ` Its skills go with it: ${someWords(names)}.`,
+    ...everyProfile.map(
+      (agent) => ` ${agent.label} loses ${someWords(agent.names)} in every profile.`,
+    ),
+  ].join("");
+}
+
 /** Why a profile can or cannot be deleted, and what deleting it takes. */
-export function deleteWords(page: ProfilePageModel): {
+export function deleteWords(
+  page: ProfilePageModel,
+  skills: SkillsGoing | null = null,
+): {
   blocked: boolean;
   description: string;
   question: string;
@@ -586,7 +644,7 @@ export function deleteWords(page: ProfilePageModel): {
     question: `Delete ${name}?`,
     what: `${set.folder !== undefined ? `Its folder, ${set.folder},` : "Its folder"} is deleted${
       names.length > 0 ? `, with the sign-ins for ${listWords(names)}` : ""
-    }. Sessions running under ${name} stop first. Your subscriptions themselves aren’t touched.`,
+    }.${skills === null ? "" : skillsGoingWords(skills)} Sessions running under ${name} stop first. Your subscriptions themselves aren’t touched.`,
   };
 }
 

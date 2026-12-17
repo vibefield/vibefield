@@ -284,8 +284,10 @@ export const AgentExtensionRow = z
     /** Per agent that holds none of it: its own add, or why it cannot take it. */
     offers: z.record(AgentProviderId, AgentExtensionOffer).optional(),
     /** AR-S4d2 — a skill's one copy, home-abbreviated: in the profile's skills
-     * folder (`kept`), in the folder every profile shares (`shared`), or still
-     * one agent's own folder (`owner`). Two copies under one name give none. */
+     * folder (`kept`), in the folder every profile shares (`shared`), still one
+     * agent's own folder (`owner`), or where it is, with none of these: a
+     * folder of one agent's that every profile reads, or one the person keeps.
+     * Two copies under one name give none. */
     folder: z.string().optional(),
     /** The skill's copy is in `~/.agents/skills`, which every profile, Codex,
      * and the agents that read it share. */

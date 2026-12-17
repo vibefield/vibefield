@@ -38,6 +38,7 @@ import {
   type ProfileAgentRow,
   type ProfileHistoryHeld,
   type ProfilePageModel,
+  type SkillsGoing,
   signInLines,
   signOutWords,
   USAGE_NOW_FLARE,
@@ -1154,6 +1155,8 @@ export interface ProfilePageViewProps {
   /** HR-V4 (HR-D26) — what History holds of this profile, read when the delete arms: absent or null, nothing to
    * ask about (none held, or History could not answer), and the question is today's */
   deleteHistory?: ProfileHistoryHeld | null | undefined;
+  /** The skills that go with it, read when the delete arms: absent or null, not read, and the question says nothing */
+  deleteSkills?: SkillsGoing | null | undefined;
   /** told when the delete's question opens, so the host reads what History holds */
   onDeleteArmed?: (() => void) | undefined;
   /** a plan card's act: sign its account's agent in again, or a borrower in with its own login */
@@ -1183,6 +1186,7 @@ export function ProfilePageView({
   onReveal,
   onDelete,
   deleteHistory = null,
+  deleteSkills = null,
   onDeleteArmed,
   onPlanAct,
   onNewProfile,
@@ -1230,7 +1234,7 @@ export function ProfilePageView({
     />
   );
   const empty = emptyProfileWords(set);
-  const removal = deleteWords(page);
+  const removal = deleteWords(page, deleteSkills);
   return (
     <div className="vf-agents vf-agents-page vf-profiles-page" data-profile={set.id}>
       <header className="vf-agents-hero vf-profiles-hero">

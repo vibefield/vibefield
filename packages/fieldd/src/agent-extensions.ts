@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { realpath } from "node:fs/promises";
-import { isAbsolute, join, relative, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import type { SessionExitedEvent } from "@vibecook/ghosttea-client";
 import {
   AGENT_OPERATION_OUTPUT_BYTES,
@@ -42,6 +42,7 @@ import {
   type AgentsExtensionsTerminalParams,
   type AgentsExtensionsTerminalResult,
   ENV_PREFIXES,
+  LAYOUT,
   type TerminalCreateOpenResult,
 } from "@vibefield/contracts";
 import { createNoopLogger, type Logger } from "@vibefield/logging";
@@ -130,6 +131,13 @@ import type { GrantPrincipal } from "./terminal-grants";
 // there (a link stays in the profile's folder) and turns it off with Codex's
 // own switch in the other profiles. Copies are told apart by their real path,
 // so a link to a link is still the one copy.
+//
+// The profile's folder is deleted with the profile, so no other profile ever
+// depends on it (2026-12-17). A skill in a folder every profile reads
+// (OpenCode's one skills folder) is no one profile's: it stays there, other
+// agents link to it there, and it is never taken away into a profile's folder.
+// A skill another profile keeps, seen here through such a folder, is copied
+// into this profile's own before an agent here is given it.
 //
 // O1: every read is compared with the last one VibeField saw of the profile
 // (agent-extension-store.ts keeps it), and a difference no act of VibeField's
@@ -267,12 +275,16 @@ export interface SkillCopy {
   shared?: true;
   /** Still this agent's own folder: the first other agent moves it to the profile's folder. */
   owner?: string;
+  /** In another profile's skills folder, which goes with that profile: copied to `from` first. */
+  elsewhere?: true;
 }
 
 /** The facts a read gathers about skill folders beside the agents' own reads. */
 export interface SkillFolders {
   /** The profile's skills folder, absolute. */
   library: string;
+  /** The folder this user's profiles keep theirs in, `library`'s parent, its real path. */
+  libraries: string;
   /** What it keeps. */
   kept: readonly KeptSkill[];
   /** Every skill folder a read names, to its real path. */
@@ -281,12 +293,19 @@ export interface SkillFolders {
   shared: string;
 }
 
+/** Whether a profile of another user of this computer keeps a skill there: `users/<id>/agents/skills/<profile>/<name>`. */
+function keptByAnotherUser(folder: string): boolean {
+  const [users, , ...skills] = folder.split(sep).slice(-6, -2);
+  return users === LAYOUT.USERS_DIR[0] && skills.join(sep) === join(...LAYOUT.AGENT_SKILLS_DIR);
+}
+
 /**
  * Each skill's one copy, by name: the profile's kept one wins; else the one
  * real folder every holding of the profile's own agrees on — in the shared
  * folder, an agent's own (which moves to the profile's folder when another
- * agent takes it), or elsewhere; two of them give none, since which is meant
- * is the person's to say.
+ * agent takes it, unless every profile reads it there), another profile's
+ * (copied into this one's), or elsewhere; two of them give none, since which
+ * is meant is the person's to say.
  */
 export function skillCopies(
   agents: ReadonlyArray<{ provider: string; result: ExtensionInventory | ExtensionFailure }>,
@@ -309,7 +328,8 @@ export function skillCopies(
     const folder = real(kept.folder);
     copies.set(kept.name, {
       folder,
-      from: kept.folder,
+      // an entry that is a link only points at the copy: an agent is linked to the copy itself
+      from: kept.linkTarget === undefined ? kept.folder : folder,
       kept: true,
       ...(within(folders.shared, folder) ? { shared: true as const } : {}),
     });
@@ -323,12 +343,22 @@ export function skillCopies(
       copies.set(name, { folder, from: folder, shared: true });
       continue;
     }
-    // the one holding that is the folder itself, not a link to it
-    const owner = holdings.find((holding) => holding.item.linkTarget === undefined);
-    if (owner === undefined) copies.set(name, { folder, from: folder });
-    else if (EXTENSION_SKILL_FOLDER_NAME.test(name)) {
-      copies.set(name, { folder, from: join(folders.library, name), owner: owner.provider });
+    const keepable = EXTENSION_SKILL_FOLDER_NAME.test(name);
+    const from = join(folders.library, name);
+    // another profile's folder, which goes when that profile does: this user's, or another user's
+    const anothers =
+      !within(real(folders.library), folder) &&
+      (within(folders.libraries, folder) || keptByAnotherUser(folder));
+    if (anothers) {
+      if (keepable) copies.set(name, { folder, from, elsewhere: true });
+      continue;
     }
+    // the holdings that are the folder itself, not a link to it: none, or one every profile reads, and it stays
+    const owners = holdings.filter((holding) => holding.item.linkTarget === undefined);
+    const [owner] = owners;
+    if (owner === undefined || owners.some((holding) => holding.item.shared)) {
+      copies.set(name, { folder, from: folder });
+    } else if (keepable) copies.set(name, { folder, from, owner: owner.provider });
   }
   return copies;
 }
@@ -419,6 +449,10 @@ function actsOf(
     if (plan.target.kind !== item.kind || plan.target.id !== item.id) continue;
     if ((plan.act === "enable" && item.enabled) || (plan.act === "disable" && !item.enabled))
       continue;
+    const moves = movesOf(plan, home);
+    // a folder every profile reads never becomes one profile's, which is deleted with that profile
+    if (item.kind === "skill" && item.shared && plan.act === "remove" && moves.moves !== undefined)
+      continue;
     // a sign-in to a server the agent does not load, or is signed in to, changes nothing; a
     // sign-out is offered only where the agent says it is signed in, so the read can say it went
     if (plan.act === "sign-in" && (!item.enabled || signedIn)) continue;
@@ -428,7 +462,7 @@ function actsOf(
       runs: plan.display,
       reaches: [...plan.reaches],
       ...(plan.runs.kind === "terminal" ? { terminal: true as const } : {}),
-      ...movesOf(plan, home),
+      ...moves,
     });
   }
   return acts;
@@ -2436,9 +2470,10 @@ export class AgentExtensionService {
   /**
    * One agent given a skill, inside a run: its copy moved to the profile's
    * folder first when it is still another agent's own (and linked back there),
-   * then the agent's link. An agent that reads a person's skills only from a
-   * folder every profile shares (Codex) takes the copy there (`shares`), and
-   * its own switch then turns it off in the other profiles.
+   * or copied there when another profile keeps it, then the agent's link. An
+   * agent that reads a person's skills only from a folder every profile shares
+   * (Codex) takes the copy there (`shares`), and its own switch then turns it
+   * off in the other profiles.
    */
   private async giveSkill(
     setId: string,
@@ -2494,6 +2529,23 @@ export class AgentExtensionService {
           message: `${row.name} is in this profile's folder now, but ${owner.label} lost it: ${back.message}`,
         };
       }
+    }
+    if (copy.elsewhere === true) {
+      const { home } = this.opts;
+      try {
+        const store = this.requireStore(setId);
+        const source = await store.inspectSkill(setId, copy.folder);
+        await store.keepSkill(setId, { ...source, name: row.name });
+      } catch (error) {
+        // a refusal's words are for the person; a file error's name paths
+        const why = error instanceof RpcCallError ? error.message : "its folder could not be read";
+        return {
+          status: "failed",
+          message: `${row.name} could not be copied to this profile's folder: ${why}`,
+          finishedAt: this.now().toISOString(),
+        };
+      }
+      say(`copy ${abbreviateHome(copy.folder, home)} → ${abbreviateHome(copy.from, home)}`);
     }
     const given = await this.touching(setId, column.provider, "skill", row.name, () =>
       act(
@@ -3098,7 +3150,14 @@ export class AgentExtensionService {
       );
     }
     const shared = join(this.opts.home, ".agents", "skills");
-    const paths = new Set<string>([shared, ...kept.map((skill) => skill.folder)]);
+    const library = store.libraryOf(setId);
+    const libraries = dirname(library);
+    const paths = new Set<string>([
+      shared,
+      library,
+      libraries,
+      ...kept.map((skill) => skill.folder),
+    ]);
     for (const read of reads) {
       if (isFailure(read.result)) continue;
       for (const item of read.result.items) {
@@ -3112,7 +3171,8 @@ export class AgentExtensionService {
       }),
     );
     return {
-      library: store.libraryOf(setId),
+      library,
+      libraries: canonical.get(libraries) ?? libraries,
       kept,
       canonical,
       shared: canonical.get(shared) ?? shared,
