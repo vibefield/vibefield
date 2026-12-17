@@ -74061,3 +74061,48 @@ all ruled, now implement".
 - **Not run.** `smoke:phone`, whose Finish is taken from the bar now; `smoke:profile`, `smoke:pages`. Nobody has pressed these menus in the app
   by hand.
 - **Left:** the list that opens from a pane's badge (`PaneProfileMenu`) keeps its own look.
+
+## CF — a card goes with its thing, and the mind map draws its own (M645)
+
+**9 commits and this entry's, CF-9 and CF-10, 2026-12-17 (UTC).** James, trying the cards of M639: "in many cases a card can
+become stale, for example, a browser card, if i deleted that browser pane, the card is actually stale, same for terminal and
+agent, when that terminal and agent are closed, the card is stale, and for terminal, if i start a agent session in it, the
+terminal card should be stale, and now it should make agent card instead ... first there should be reliable way to track these
+refs, and once they are invalid, the card should be gone"; and "yes" to building the mind map's card (CF-D8 (c)).
+
+- **What was wrong.** A card kept its ref for good and nothing asked whether the thing was there. A deleted browser pane's card
+  could be handed to an agent, VibeField said it was handed over, and the agent found nothing.
+- **A card goes with its thing** (DESIGN.md §8 "The hand"). A card made from the desk leaves the hand when its object is
+  deleted, any one of them for a card of several; an agent's when its run ends; a terminal's when it closes or an agent starts
+  in it; a spark's when the list no longer holds it. A pane closed over a session that runs on takes no card. Copied words, a
+  snapshot, a picture and a file point at nothing and stay.
+- **How it is known** (`field-app/src/frame/cards/things/`). One question, "is it still there", with three answers, *there*,
+  *gone* and *can't tell*, and only *gone* takes a card: a desktop asleep, a board not open or a list that can't be read takes
+  none, and so does a source that has never held the thing. Every card is asked again whenever a source moves, so a change
+  missed is caught by the next; and once more as a card is let go and as its bloom is answered.
+- **What is asked.** The open board's own document, after the world has synced what the commit took; the window's feed, for this
+  desktop's agents and the sparks; fieldd's board of every desktop, for a terminal and another desktop's agent, only while the
+  hand holds such a card, at one frame a second. That board is read as its remote cut: the model board is the connection's
+  screen, and one held for a card would have gone on marking as seen what Godview last showed, after Godview closed.
+- **A pane whose session has ended makes no card.** A chip already in a message stays when its thing goes, faint and dashed, its
+  tooltip saying why; one that gives a copy is untouched.
+- **What it gives up, agreed to by James:** a note's card goes with the note, its words with it (they stay on the system
+  clipboard until the next copy); an undo brings the object back and not the card.
+- **The mind map draws its own card** (CF-D8 (c); DESIGN.md §8 "A card"): the map as a small tree on its own ivory, each branch
+  in its colour and its hue blooming toward it, keepers ringed in red; picked up, the pen writes it again once, in 2.6 s. A map
+  too big to read loses its deepest ideas first, then its last branches. Its words are deeper and its bloom paler than the
+  picture James picked, where a branch's words read 2.2 to 2.8:1 at the worst; they hold 4.5:1 now.
+- **A new door in the plugin kit:** `ObjectBinding.card(api, hand)`, optional. A kind answers with lines of words and strokes in
+  the card's units and the host writes them; what it answers is bounded and read once, and whatever can't be drawn leaves the
+  card its still. Held by `card-drawing.test.ts`, by the docs' anchors test and by wall R10, which the mind map keeps to.
+- **Every held card is sharper turned:** its face is laid out at the size it is held, so small words no longer blur in
+  perspective.
+- **Ran in the app, at these nine commits on `9fb80a070`:** `smoke:canvas` whole, exit 0, on James's Mac. Its copy rows have a
+  new one, GONE: a note copied and then deleted, its card gone from the hand by itself and the other three still there.
+- **Ran before the last re-base,** on `379793a85`: field-app's whole suite (7,631), `pnpm still` (41 of 41), the plugin kit's and
+  the mind map's suites. The whole `pnpm verify` and `pnpm still` are run at this entry's own commit; the land line says what
+  they came to.
+- **Not tested.** Two real desktops (another desktop's agent and terminal were met in tests, on fieldd's own board). A real
+  agent started in a real terminal whose card is held, by hand. The mind map's card in the running app, by eye.
+- **Known.** An object deleted from another desktop while its board is not open here keeps its card until it is used: a board
+  opened again is a document of its own, which never held it.
