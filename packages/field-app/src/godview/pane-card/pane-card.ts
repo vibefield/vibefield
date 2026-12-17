@@ -9,12 +9,14 @@ import { type HeldModelRow, monitorRowOf } from "../monitor/model-board";
 // this desktop's from the deck's facts, another desktop's from the window's model board (its row whose terminal is the
 // pane's session, on that desktop). The card is named as the line names the pane. Any other pane deals its terminal's,
 // from the session: its folder by the badge's own rule, the desktop it runs on and its program's name. A card says what
-// a session is and never what it is doing: no status, no context share, no running time. An ended pane and another
-// desktop's deal theirs too. PURE.
+// a session is and never what it is doing: no status, no context share, no running time. Another desktop's pane deals its
+// card too; an ended one deals none (2026-12-17: a card goes with its thing). PURE.
 
 /** The agent a pane shows, as its card names it: its run, always, and what it is. */
 export interface PaneCardAgent {
   readonly run: string;
+  /** its run stands; ended, the pane makes no card (CF, 2026-12-17) */
+  readonly alive: boolean;
   /** the catalog's agent id (its mark) */
   readonly providerId?: string | undefined;
   readonly title?: string | undefined;
@@ -37,12 +39,15 @@ export interface PaneCardFacts {
   readonly executable?: string | undefined;
   /** the desktop it runs on, by its name */
   readonly desktop?: string | undefined;
+  /** another desktop's, by its id; absent: this one's */
+  readonly device?: string | undefined;
 }
 
 /** This desktop's agent in a pane: the deck's facts of it, and the run they are of. PURE. */
 export function localPaneAgent(agent: PaneFrameAgent, run: string): PaneCardAgent {
   return {
     run,
+    alive: agent.alive,
     providerId: agent.providerId,
     title: agent.title,
     project: agent.project,
@@ -66,6 +71,7 @@ export function remotePaneAgent(
     if (board.terminal?.runtimeSessionId !== sessionId) continue;
     return {
       run: board.runtimeRunId,
+      alive: wire.alive,
       providerId: wire.provider?.id,
       title: wire.title,
       // a folder's name, never a path (EL7 B1); empty for none
@@ -99,6 +105,7 @@ const said = (word: string | undefined): string | undefined => {
 /** The session a pane's card names: the agent's it runs, else its terminal's. PURE. */
 export function paneCardSession(facts: PaneCardFacts): AgentSession | TerminalSession {
   const { session, agent } = facts;
+  const where = facts.device === undefined ? {} : { device: facts.device };
   if (agent !== undefined) {
     const providerId = said(agent.providerId);
     const title = said(agent.title);
@@ -110,6 +117,7 @@ export function paneCardSession(facts: PaneCardFacts): AgentSession | TerminalSe
       handle: linePaneName(session, agent, facts.fallbackCwd),
       run: agent.run,
       terminal: session.id,
+      ...where,
       ...(providerId === undefined ? {} : { agent: providerId }),
       ...(title === undefined ? {} : { title }),
       ...(project === undefined ? {} : { project }),
@@ -127,6 +135,7 @@ export function paneCardSession(facts: PaneCardFacts): AgentSession | TerminalSe
       facts.fallbackCwd,
     ),
     ...(facts.desktop === undefined || facts.desktop === "" ? {} : { desktop: facts.desktop }),
+    ...where,
     ...(shell === undefined ? {} : { shell }),
   };
 }

@@ -68,7 +68,7 @@ afterEach(() => {
 
 /** A pane as ghosttea lays one out, its terminal's input focused, with the shipping frame and Make a card in it, as the
  * deck's frame slot mounts them. */
-function mountPane(agent: PaneFrameAgent | undefined, exited = false): HTMLElement {
+function mountPane(agent: PaneFrameAgent | undefined): HTMLElement {
   const host = document.createElement("div");
   host.className = "vf-deck-framed";
   document.body.append(host);
@@ -82,7 +82,7 @@ function mountPane(agent: PaneFrameAgent | undefined, exited = false): HTMLEleme
   input.focus();
   const root = createRoot(host.appendChild(document.createElement("div")));
   mounted.push({ root, host });
-  const session = { id: "pty-1", exited, cwd: "/Users/me/rosetta" };
+  const session = { id: "pty-1", exited: false, cwd: "/Users/me/rosetta" };
   act(() =>
     root.render(
       <>
@@ -141,15 +141,11 @@ describe("Make a card stands among a pane's verbs (CF, 2026-12-16)", () => {
     expect(css).toMatch(/\.vf-pane-card \{[^}]*order: -1;[^}]*pointer-events: auto;/su);
   });
 
-  it("wears a plain terminal's black on a shell's pane, and stays on an ended pane and a narrow one", () => {
+  it("wears a plain terminal's black on a shell's pane, and stays on a narrow one", () => {
     const shell = mountPane(undefined);
     expect(button(shell).querySelector<HTMLElement>(".vf-paper-card")?.dataset.stock).toBe("black");
-    const ended = mountPane({ ...CLAUDE, alive: false, status: "idle" }, true);
-    // an ended agent's pane shows resume, and Make a card beside it
-    expect(ended.querySelector(".vf-pane-verb.is-resume")).not.toBeNull();
-    expect(button(ended).parentElement?.classList.contains("vf-pane-verbs")).toBe(true);
-    act(() => ended.setAttribute(PANE_NARROW_ATTRIBUTE, ""));
-    expect(button(ended).parentElement?.classList.contains("vf-pane-verbs")).toBe(true);
+    act(() => shell.setAttribute(PANE_NARROW_ATTRIBUTE, ""));
+    expect(button(shell).parentElement?.classList.contains("vf-pane-verbs")).toBe(true);
   });
 
   it("keeps the terminal's keyboard and does not choose the pane: the press's pointer-down is the verbs' own", () => {

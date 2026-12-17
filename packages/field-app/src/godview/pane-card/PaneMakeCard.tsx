@@ -87,8 +87,8 @@ export function dealPaneCard(pane: HTMLElement, facts: PaneCardFacts): void {
 
 export interface PaneCardProps {
   readonly pane: HTMLElement;
-  /** the session the pane shows, as the frame is handed it */
-  readonly session: PaneCardFacts["session"];
+  /** the session the pane shows, as the frame is handed it; one that has ended makes no card (CF, 2026-12-17) */
+  readonly session: PaneCardFacts["session"] & { readonly exited: boolean };
   /** the deck's facts of the agent it runs, as the frame is handed them: this desktop's runs alone */
   readonly agent: PaneFrameAgent | undefined;
   readonly fallbackCwd: string | undefined;
@@ -109,7 +109,7 @@ export function PaneCard({
   fallbackCwd,
   device,
   more,
-}: PaneCardProps): ReactElement {
+}: PaneCardProps): ReactElement | null {
   const { runs } = useDeckAgentFacts();
   const feed = useMonitorFeed();
   const run = runs.get(session.id);
@@ -122,8 +122,8 @@ export function PaneCard({
           : remotePaneAgent(feed.heldRows(), device, session.id),
     [agent, run, device, feed, session.id],
   );
-  // a remote pane hears the board's rows and its desktops move; the button reads only whether the pane shows an agent,
-  // so it draws again only when that does
+  // a remote pane hears the board's rows and its desktops move; the button reads only what the pane shows, so it draws
+  // again only when that does
   const listen = useCallback(
     (moved: () => void): (() => void) => {
       if (device === undefined || feed === null) return () => undefined;
@@ -136,8 +136,14 @@ export function PaneCard({
     },
     [device, feed],
   );
-  const showsAgent = useSyncExternalStore(listen, () => agentShown() !== undefined);
+  const shows = useSyncExternalStore(listen, () => {
+    const shown = agentShown();
+    if (shown === undefined) return session.exited ? "ended" : "terminal";
+    return shown.alive && !session.exited ? "agent" : "ended";
+  });
   const make = (): void =>
-    dealPaneCard(pane, { session, agent: agentShown(), fallbackCwd, ...more() });
-  return <PaneMakeCard pane={pane} agent={showsAgent} onMake={make} />;
+    dealPaneCard(pane, { session, agent: agentShown(), fallbackCwd, device, ...more() });
+  // ended, there is nothing for a card to point at
+  if (shows === "ended") return null;
+  return <PaneMakeCard pane={pane} agent={shows === "agent"} onMake={make} />;
 }

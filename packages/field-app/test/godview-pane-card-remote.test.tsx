@@ -76,7 +76,11 @@ afterEach(() => {
 });
 
 /** A pane showing `sessionId` from another desktop, with the shipping frame and the deck's Make a card in it. */
-async function mountRemotePane(sessionId: string, device: string = PEER): Promise<HTMLElement> {
+async function mountRemotePane(
+  sessionId: string,
+  device: string = PEER,
+  exited = false,
+): Promise<HTMLElement> {
   if (board === null) throw new Error("no board");
   const host = document.createElement("div");
   host.className = "vf-deck-framed";
@@ -87,7 +91,7 @@ async function mountRemotePane(sessionId: string, device: string = PEER): Promis
   host.append(pane);
   const root = createRoot(host.appendChild(document.createElement("div")));
   mounted.push({ root, host });
-  const session = { id: sessionId, exited: false, cwd: "/Users/me/vibe-field" };
+  const session = { id: sessionId, exited, cwd: "/Users/me/vibe-field" };
   await act(async () =>
     root.render(
       <GodviewAgentsProvider door={doorOf(board as ScriptedModelBoard)}>
@@ -168,6 +172,37 @@ describe("another desktop's agent pane deals the agent's card, with the run it s
       { who: "terminal", terminal: "pty-elsewhere", folder: "vibe-field", desktop: "Studio" },
       { who: "terminal", terminal: "run-p-pty", folder: "vibe-field", desktop: "Studio" },
     ]);
+  });
+});
+
+describe("a pane whose session has ended makes no card (CF, 2026-12-17)", () => {
+  it("has none once another desktop's run has ended, and none over a terminal that has closed", async () => {
+    const run = managedSummary({ runtimeRunId: "run-p" });
+    const pane = await mountRemotePane("run-p-pty");
+    act(() => board?.peer({ device: PEER, rows: [run] }));
+    await settle();
+    expect(paper(pane)).toBe("holo");
+    act(() =>
+      board?.peer({
+        device: PEER,
+        rows: [managedSummary({ runtimeRunId: "run-p", alive: false })],
+      }),
+    );
+    await settle();
+    expect(pane.querySelector(".vf-pane-card")).toBeNull();
+    expect(
+      (await mountRemotePane("pty-closed", PEER, true)).querySelector(".vf-pane-card"),
+    ).toBeNull();
+  });
+
+  it("names the desktop it is on, so the card can be told of when that session goes", async () => {
+    const pane = await mountRemotePane("pty-far");
+    press(pane);
+    expect(cardsStore.snapshot().cards[0]?.faces[0]).toMatchObject({
+      who: "terminal",
+      terminal: "pty-far",
+      device: PEER,
+    });
   });
 });
 
