@@ -2889,7 +2889,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     not mounted or gone says so in New agent's words while the window stays; **Chat — New spark**
     (`sparkle`, ⌘N; SP-1c): the New spark sheet (§8), which the create's glyph says while open, as
     Objects does. Resume and Jump to are
-    the chosen session's acts — its row, ④'s head and the palette (§8 "History"). Between views the
+    the chosen session's acts — its row, the conversation's foot (④'s head until HB-D3 (a), 2026-12-17) and the
+    palette (§8 "History"). Between views the
     glyph cross-fades in place, 200ms `ease` (One Frame §12); the tooltip says the act and its key
     ("Objects  B", "New terminal  ⌘T", "New terminal in vibe-field  ⌘T"), open it says "Close  Esc".
     *Was 32 round, 6 clear of the track, until HN-2. History's create was Resume (AR-8c), and Jump
@@ -9451,10 +9452,11 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
       button named for what it is, its words in the capsule as it is pointed at (**Release notes · page ↗**).
       Pressing a sticker opens it, as the shelf opens it (a page by its open, a page held elsewhere by its link);
       Esc, a press outside the pile, or pressing the fanned pile's foot again folds it.
-    - **History's conversation** wears the same pile in ④'s head, among the session's acts, since the room offers
-      its host no slot at the conversation's foot (a slot there is a petition to rosetta-room's host inputs, R12):
-      the pile is the act's face and pressing it opens its rows, **Made in this session**, one per thing — its
-      sticker, its title and what it is — and a row opens it.
+    - **History's conversation** wears the same pile on the left of its foot, as a pane wears it: folded, fanned, a
+      sticker opening one (§8 "History", the conversation's foot; HB-D1 (a), 2026-12-17).
+      *Until then (A6, 2026-12-03) it stood in ④'s head among the session's acts, since the room offered its host no
+      slot at the conversation's foot: the pile was the act's face, and pressing it opened its rows, **Made in this
+      session**. rosetta-room 0.1.15 offers the slot (R12, `sessionFoot`; RO-42).*
   - **A run a Stop has not stopped** (track ST, ST-D4 (a); ruled by James on the board: the place
     at `ds-d4-place`, Accept, 2026-10-31 06:16:32Z, and the look at `ds-d4-look`, "Accept all
     three", 06:29:00Z, as VF-PM proposed them at 06:16Z and in the convention read of 06:26Z).
@@ -10260,14 +10262,31 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
       mid-word; the whole path is its title); and at its end **Resume** (the `resume` glyph and the
       word) or, while it runs here, **Jump to** (`jump`) — or, quiet in the reason's place, why
       neither, in the empty pane launcher's own words: "folder is gone", "not installed", "not
-      offered here", "can’t resume" — and "its volume is not connected". ④'s head carries the same act as a pill, or the same reason after the range. Pressed,
+      offered here", "can’t resume" — and "its volume is not connected". The conversation's foot carries the same
+      act, or the same reason, in its middle (below; ④'s head carried it as a pill until HB-D3 (a), 2026-12-17). Pressed,
       each does what Resume and Jump to do (above; the line's create until HN-7), and the note on the
       line says what came of it.
       *Amended 2026-12-01 (track SG, SG-D2 (a)):* both are the session act (§13). In the row, a capsule 22 tall in
       the row's own height, its glyph 15 and its word 11/500, no ground and the secondary ink at rest, the fill and the
-      primary ink under the pointer; on ④'s head, Chat's capsule, 28 tall with the glyph at 16 and the word at
-      12.5/500. Until then the room drew both at its own sizes: every glyph 12, the row's word 10 in the tertiary ink
+      primary ink under the pointer; on ④'s head (the conversation's foot since 2026-12-17), Chat's capsule, 28 tall
+      with the glyph at 16 and the word at 12.5/500. Until then the room drew both at its own sizes: every glyph 12, the row's word 10 in the tertiary ink
       and 20 tall, the head's pill 24 tall with its word at 10.5.
+    - **The conversation's foot** (track HB; HB-D1…HB-D4 (a), ruled 2026-12-17 on the page *History's bottom row*).
+      ④ wears at its foot the row its session's Godview pane wears, on the transcript's measure, through
+      rosetta-room's R12 host input (`sessionFoot`, 0.1.15). **On the left**, what the session made: the pane's pile
+      (§8 "What a session made, in the pane's other corner"). **In the middle**, the way back into it (HB-D2 (a)):
+      **Godview**, Godview's `session` glyph wearing the hop badge (§13; JC-D1 (c), JC-D2 (a)), while it runs here;
+      **Resume** once it has ended; and when neither, quiet in its place, the row's own reason ("folder is gone",
+      "not installed", …). Both acts are the session act (§13), on the floating controls' glass, painted. **On the
+      right**, the objects its run holds: the pane's stickers (§8 "At work, in the pane"), from the window's at-work
+      feed. Once the session does not run here, the right stands empty (HB-D4 (a)).
+      The row is **42** tall and floats over the conversation's last lines (HB-D1 (a)). The transcript keeps 42 more
+      at its end (74 with the room's 32), and Latest and Previous message stand 42 higher. The piles stand 14 up on
+      the measure's edges and the act 12 up in its middle; under 320 of measure the row widens about its middle,
+      never nearer than 12 to the column's sides. Under it lies the room's fade, the top fade turned over. On a
+      cover it is paint in the glass's colour, never a frost over the desk (DK-15): whole under the row's 34, then
+      the squares of eighths (77, 56, 39, 25, 14, 6 %) a stop every 8, down to nothing at 92. A child thread's foot
+      is its root's; the reader stands none. ④'s head holds no act of VibeField's (HB-D3 (a)).
     - **New agent** is ②'s head's one primary — the `start` glyph on the room's primary fill — and
       opens the room's rows: **Starts in** names the folder ③ shows (its mark, its path, its
       branch, "1 agent is already working there"; or, dimmed, why it cannot start there: another
@@ -17286,9 +17305,20 @@ live row in History, a link in running text: `terminal`'s window with its wall o
 the arrow going in, since a box with an arrow leaving it is already `outward`; its Hardware record is
 the page's T4. Since 2026-10-08 (P3) it is also History's create while the chosen session runs here
 (§8, the line; §8 "History"), cross-fading with `resume` in the create's one place — until HN-7, since
-which it is the chosen session's act, cross-fading with `resume` in its row's place and on ④'s head.
+which it is the chosen session's act, cross-fading with `resume` in its row's place (and on ④'s head until
+2026-12-17, when the conversation's foot took the act and drew Godview's `session` wearing the hop badge instead,
+HB-D2 (a)).
 Since TH-2 (2026-11-05) it is also Chat's head's act while the spark is awake, **Jump to**, cross-fading with
 `resume` (**Wake**) in the head's one place (§8 "Chat's thread", the head's act).
+**The hop badge** (JC-D1 (c), picked 2026-12-04 on the page *Jump and Card*; built 2026-12-17, track HB) is a place's
+own glyph worn as the jump to it: a variation of a drawing beside its turns and its flip (`badge="hop"` on `FieldGlyph`
+and `glyphSvg`). The glyph is drawn at 0.78 in the box's lower left, lowered 4.2, its stroke 2 / 0.78 so it still
+draws the set's one 2-unit stroke. On its shoulder sits a solid disc, r 5.5 at 18.3, 6, with an arrow knocked out of
+it: the outline of a 1.7 stroke `M15.4 6h5.8M18.7 3.5 21.2 6l-2.5 2.5` with round caps and joins. The disc and the
+arrow are ONE evenodd path, so no mask draws it. The glyph opens where the disc sits, as `session`'s window opens
+where its dot sits, and its air to the disc is the window's air to its dot (2.3). Drawn whole, the disc lay over the
+window's corner, and a host's translucent ink printed double there. `session`'s window ends its top at 12.5. It is
+drawn today on History's conversation's foot (Godview).
 **The session family** (track SG; SG-D1 A and SG-D2 (a), ruled by James 2026-12-01 on the page *The Session Mark*;
 SG-D3 (a), the two names kept). The terminal and the agents at work in it are one of the product's pillars, and one
 window now says them on both apps. **`session`** is the pillar's own mark: `terminal`'s window and its prompt, the
@@ -17310,7 +17340,8 @@ own, an arrow coming back round, beside the set's `reset`. It should take the ho
 released and pinned as an EL8 event.
 **The session act** (SG-D2 (a)) is how a button that starts, resumes or goes to a session is drawn, wherever it
 stands. It is Chat's capsule: 28 tall, corners 14, padded 0 12, 12.5/500, its glyph at **16**, then 6, then its word.
-Chat's head (Jump to, Wake), the crew card's foot (Open in Godview) and History's ④ head (the room's pill) draw it.
+Chat's head (Jump to, Wake), the crew card's foot (Open in Godview) and History's conversation's foot (Godview,
+Resume) draw it; ④'s head drew it as the room's pill until HB-D3 (a), 2026-12-17.
 In a list's row it is the same capsule at **22**, its glyph at **15**, padded 0 8, 5 between, the word 11/500, quiet
 until the pointer comes: no ground and the secondary ink at rest, the fill and the primary ink under the pointer
 (History's session rows, in the row's own height). ②'s New agent, the room's icon button, draws `start` at 16; the
