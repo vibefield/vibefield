@@ -74015,3 +74015,46 @@ all at (a): "all ruled, now implement".
   walk History, among them, and `smoke:canvas` whole. `smoke:first-run` is red as on main there (M638). `smoke:chat-night` is red on the
   hand-off (3,163 pixels moved, over a bar of 1,186) as on main on 2026-12-16; it was green at M642's land, so it comes and goes.
 - **Not run:** no rung reads the foot itself, and nobody has pressed it in the app; `pnpm still`; `smoke:profile`, `smoke:pages`.
+
+## OM — one menu for every object: settings stand on the bar, More is a small menu, and the bar never swells; ICE 0.28.0 (M641)
+
+**OM-D4…OM-D9 · 8 commits and this entry's, 2026-12-17 (UTC), by subject from "EL8: ICE 0.28.0" to "fieldd's slow-keychain rows".**
+James, 2026-12-16: "onboard to all of our plugins and desk canvas objects, go through all their object menu design, there are many
+inconsistancy and poor designs, we will now address them all"; of the first second-level menu, "dont like the OM-D6 second level
+menu design, do better design, propose better options"; and, with all six picked A on the page *One menu for every object*, "good,
+all ruled, now implement".
+
+- **What a person sees.** Every object's bar reads the same way: Make a card, then what is the object's own with Open first, then
+  Duplicate and More, then Delete. A setting stands on the bar, drawn, and one press takes it: a note's and a comment pad's pen, a
+  mini mat's vinyl, a browser's device, a phone's finish, a clock's dial, a map's shape, colour and leaves. Pointed at, the object
+  wears it (a browser shows the size it would be cut to), and is itself again when the pointer leaves; nothing is written until the
+  press. What is on or off is lit while it is on and keeps its name: Mute, a clock's seconds hand, a map's ring.
+- **More** holds only what the bar does not show: Comment, Bring to front, Send to back, Tape it down, and the settings a track
+  leaves out. It, and a list of names such as the browser profiles, is a small menu hung from its button. The bar no longer grows
+  into a panel as wide as itself.
+- **The tape is drawn as tape.** It was a padlock, which stays the phone's Lock. Taped, Lift the tape stands where Duplicate stood.
+- **The mistakes mended with it:** a name with two ellipses; two rules side by side on an image in hand; Comment offered on a
+  comment pad; the Mac's keys printed on Windows; a long profile name pushing the bar off its side; Undo, Redo and Wipe that looked
+  ready with nothing to do; the browser's own speaker and person beside the set's; Create on a profile's button, where it said Use.
+- **How a kind says it:** its acts' choices carry a drawing or a colour, and what each would make of the object; the bar reads only
+  that (`bar/bar-choice.ts`: an act's first group, up to four that can be drawn, is a track). ICE 0.28.0, petitions I67 and I68.
+- **As built.** The setting tried on is drawing alone (`handle.tryOn`): no write, no undo step, nothing a peer sees.
+- **Retired:** the grown bar and its eyebrow, the words bar's row of choices and its Back, Make a card's row in More.
+- **With it:** the EL8 to ICE 0.28.0 (published 2026-12-17T20:41:46Z), whose release-age row drops after 2026-12-18T20:41:46Z.
+  It answers track BP's petition BP-1 (a choice's own confirm word). The whiteboard's Tip and Wipe, on keys alone before, stand in
+  the hand's row.
+- **A test of fieldd's mended on the way,** in a commit of its own: the first whole run, at this track's code over M643's four commits,
+  was red on one row of 6,769, `secret-store-child.test.ts`'s slow keychain, which had come and gone before (M642). The file alone was
+  red 1 time in 5. Its limit is 2 s now, not 300 ms, its assertions as they were: 20 of 20.
+- **Proof.** The whole `pnpm verify` again, at this entry's own commit; its log is named in the lane's land line. Before it, at the
+  menus' same code, `pnpm still`, 41 of 41 on an M1 Max: no golden moved, the packs' pictures held, and the at-work marks' two stills, which have
+  no golden, gave the sums they gave on 0.27.0. ICE's own landing gate held I67 and I68 in a real browser (`rig:interact` 153,
+  `rig:open` 171).
+  The bar's plates and the mind map's bar were looked at in the catalog, by day and by night.
+- **The smokes' first run,** 17 of them on a test Mac on 2026-12-17, at this track's code. `smoke:canvas`'s bar rows, TRY, HAND's tools and
+  the copy rows read as they should, but for one: ONE wanted the clock's seconds switch lit, and the first board lays the clock without
+  its seconds hand. The menu was right and the row wrong. It wants it unlit now, and a new row, LIT, presses the switch on and off.
+- **Not run.** The rows that take a pane's or a phone's setting go by one new road (`testing/bar-settings.ts`) and stand behind flags of
+  their own (the pane's, the device's and the first load's) and in `smoke:phone`: none was in that run. Nobody has pressed these menus
+  in the app by hand.
+- **Left:** the list that opens from a pane's badge (`PaneProfileMenu`) keeps its own look.
