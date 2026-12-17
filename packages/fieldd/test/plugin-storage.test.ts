@@ -19,6 +19,7 @@ import { PluginKvStore } from "../src/plugin-storage";
 import { type PluginDataHome, profileHomes } from "../src/store-homes";
 import { attachStorage, initializeStorage } from "../src/vault/adapters";
 import type { Vault } from "../src/vault/storage";
+import { unplug } from "./vault-trial";
 
 // What a plugin saves (spec §16.3) is the person's (2026-12-16): it is kept in a home that can be a drive, so a failed
 // read is never an empty store, a save that answers is on the disk, and nothing is served that the disk does not hold.
@@ -55,7 +56,15 @@ async function vault() {
   const attached = attachStorage(dir)!;
   vaults.push(attached.vault);
   const home = attached.storage.plugins;
-  return { root, profile: dir, home, file: join(home.of(ID), "kv.json"), folder: home.of(ID) };
+  const { vault } = attached;
+  return {
+    root,
+    profile: dir,
+    vault,
+    home,
+    file: join(home.of(ID), "kv.json"),
+    folder: home.of(ID),
+  };
 }
 const put = (folder: string, name: string, text: string) => {
   mkdirSync(folder, { recursive: true });
@@ -266,11 +275,11 @@ describe.each([
 
 describe("plugin data on a drive that goes away", () => {
   it("reads and writes are refused, nothing is made where the drive was, and what was saved is there again", async () => {
-    const { root, profile: dir, home, folder } = await vault();
+    const { root, profile: dir, vault: held, home, folder } = await vault();
     const store = new PluginKvStore(home);
     await store.set(ID, "a", 1);
     const unread = new PluginKvStore(home);
-    renameSync(join(root, "drive"), join(root, "unplugged"));
+    unplug(held, join(root, "drive"), join(root, "unplugged"));
     for (const act of [
       () => store.get(ID, "a"), // held in memory, and still not served
       () => unread.get(ID, "a"), // "no such file", and still not an empty store

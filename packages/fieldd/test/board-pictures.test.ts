@@ -31,6 +31,7 @@ import { BoardPicturesDoor, type BoardPicturesDoorOptions } from "../src/board-p
 import { type BoardsHome, profileHomes } from "../src/store-homes";
 import { attachStorage, initializeStorage } from "../src/vault/adapters";
 import { verifyPictures } from "../src/vault/verify-pictures";
+import { unplug } from "./vault-trial";
 
 // The pictures boards hold (2026-12-16): kept whole or not at all, wherever the boards live, and handed to this
 // desktop's own windows alone.
@@ -72,7 +73,7 @@ async function inVault() {
       }
     };
     cleanup.push(close);
-    return { home: attachment.storage.boards, close };
+    return { vault: attachment.vault, home: attachment.storage.boards, close };
   };
   return { at, root, attach, ...attach() };
 }
@@ -284,11 +285,11 @@ describe("a drive that goes away", () => {
   });
 
   it("is never an absent picture, takes no new one, and its path is not built again", async () => {
-    const { at, root, home, attach, close } = await inVault();
+    const { at, root, vault, home, attach, close } = await inVault();
     const store = new BoardPictures(home);
     const kept = picture();
     await keep(store, kept);
-    renameSync(root, join(at, "unplugged"));
+    unplug(vault, root, join(at, "unplugged"));
     expect(await refusal(store.read(nameOf(kept)))).toBe("unavailable");
     expect(await refusal(store.read("0".repeat(64)))).toBe("unavailable");
     expect(await refusal(keep(store, picture()))).toBe("unavailable");
@@ -301,24 +302,29 @@ describe("a drive that goes away", () => {
     expect((await bytesOf(next, nameOf(kept)))?.equals(kept)).toBe(true);
   });
 
-  it("under a picture that has arrived: it is refused, and the next start finds no part of it", async () => {
-    const { at, root, home, attach, close } = await inVault();
-    const store = new BoardPictures(home);
-    const bytes = picture();
-    async function* pulled(): AsyncGenerator<Uint8Array> {
-      yield bytes;
-      renameSync(root, join(at, "unplugged"));
-    }
-    expect(await refusal(store.keep(nameOf(bytes), bytes.length, pulled()))).toBe("unavailable");
-    expect(existsSync(root)).toBe(false);
-    close();
-    renameSync(join(at, "unplugged"), root);
-    const back = attach().home;
-    const next = new BoardPictures(back);
-    await next.sweep();
-    expect(readdirSync(back.arriving)).toEqual([]);
-    expect(await next.read(nameOf(bytes))).toBeNull();
-  });
+  // Windows renames no folder that has a file open in it, and a picture on its way is one. The row above that counts the
+  // asks takes the drive away at the same moments on every platform.
+  it.skipIf(process.platform === "win32")(
+    "under a picture that has arrived: it is refused, and the next start finds no part of it",
+    async () => {
+      const { at, root, home, attach, close } = await inVault();
+      const store = new BoardPictures(home);
+      const bytes = picture();
+      async function* pulled(): AsyncGenerator<Uint8Array> {
+        yield bytes;
+        renameSync(root, join(at, "unplugged"));
+      }
+      expect(await refusal(store.keep(nameOf(bytes), bytes.length, pulled()))).toBe("unavailable");
+      expect(existsSync(root)).toBe(false);
+      close();
+      renameSync(join(at, "unplugged"), root);
+      const back = attach().home;
+      const next = new BoardPictures(back);
+      await next.sweep();
+      expect(readdirSync(back.arriving)).toEqual([]);
+      expect(await next.read(nameOf(bytes))).toBeNull();
+    },
+  );
 });
 
 // ── The door ────────────────────────────────────────────────────────────────

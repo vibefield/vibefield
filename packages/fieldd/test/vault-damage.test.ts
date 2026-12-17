@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { LAYOUT, type SparkId } from "@vibefield/contracts";
 import { afterEach, expect, it, vi } from "vitest";
 import { BoardPictures } from "../src/board-pictures";
@@ -33,7 +33,7 @@ import { type Snapshot, snapshot, validateSnapshot } from "../src/vault/snapshot
 import { Vault } from "../src/vault/storage";
 import { beganRun, RUN_START } from "./flows-run-records";
 import { Renderer } from "./loro-renderer";
-import { forge, trial } from "./vault-trial";
+import { forge, slashed, trial } from "./vault-trial";
 
 // One of everything in one vault, written by the real stores (2026-12-16): what a failing drive, a careless hand and a
 // file manager leave in it never stops a backup or a move of the rest, and an archive somebody else built with the key
@@ -170,11 +170,11 @@ it("backs up, moves, restores and reviews a vault with a bit gone in every store
     .filter((entry) => entry.isDirectory())
     .map((entry) => join(entry.parentPath, entry.name));
   for (const folder of [root, ...folders]) {
-    const [, id = ""] = folder.slice(root.length + 1).split("/");
+    const [, id = ""] = slashed(relative(root, folder)).split("/");
     const kind = vault.catalog().datasets.find((d) => d.id === id)?.kind;
     if (id && !["boards", "sparks", "flows", "plugins"].includes(kind ?? "")) continue;
     // a clear's own folder holds nothing but what it moved
-    if (folder.endsWith("/work/cleared")) continue;
+    if (folder.endsWith(join("work", "cleared"))) continue;
     writeFileSync(join(folder, "notes copy.txt"), "a person's");
     for (const litter of [".DS_Store", "Thumbs.db", "desktop.ini"])
       writeFileSync(join(folder, litter), "a file manager's");
@@ -199,7 +199,7 @@ it("backs up, moves, restores and reviews a vault with a bit gone in every store
       "boards/docs",
       "boards/library",
       "boards",
-      w.files.picture.slice(0, -65).replace(/.*pictures/, "boards/pictures"),
+      slashed(w.files.picture.slice(0, -65)).replace(/.*pictures/, "boards/pictures"),
       "boards/pictures",
       "sparks/files",
       `sparks/files/${VELA}`,

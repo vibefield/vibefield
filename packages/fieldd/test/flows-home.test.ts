@@ -21,6 +21,7 @@ import { attachStorage, initializeStorage } from "../src/vault/adapters";
 import { inside, type Vault } from "../src/vault/storage";
 import { beganRun, RUN_START } from "./flows-run-records";
 import { exposeFile } from "./native-fs";
+import { unplug } from "./vault-trial";
 
 // The flow runs' journals and records in the storage vault (2026-12-16), through the one store that keeps them: a
 // drive that went away is never an empty store, a lost key never makes every run a forgery, a refused write is followed
@@ -69,10 +70,11 @@ async function drive() {
     return attached.storage.flows;
   };
   const home = attach();
+  const vault = vaults.at(-1)!;
   const keyPath = join(profile, ...LAYOUT.FLOWS_KEY_FILE);
   const open = (over: FlowRunsHome = home, opts: Partial<FlowRecordsOptions> = {}) =>
     new FlowRecords({ dir: join(profile, ...LAYOUT.FLOWS_DIR), home: over, keyPath, ...opts });
-  return { root, profile, disk, home, attach, keyPath, open };
+  return { root, profile, disk, vault, home, attach, keyPath, open };
 }
 /** A run with a call, its answer and a log line, its record written after the answer. */
 function ran(records: FlowRecords) {
@@ -140,10 +142,10 @@ it("keeps the runs on the drive, and what was approved, with the key, in the pro
 
 describe("a drive that goes away", () => {
   it("is refused at every ask and every write, and is never an empty store", async () => {
-    const { root, profile, disk, attach, open } = await drive();
+    const { root, profile, disk, vault, attach, open } = await drive();
     const records = open();
     ran(records);
-    renameSync(disk, join(root, "unplugged"));
+    unplug(vault, disk, join(root, "unplugged"));
     expect(refusedAll(records)).toEqual(ALL_REFUSED);
     // a store opened while it is gone, with nothing of the run in memory
     expect(refusedAll(open())).toEqual(ALL_REFUSED);

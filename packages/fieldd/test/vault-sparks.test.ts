@@ -33,7 +33,7 @@ import { createRecoveryKey } from "../src/vault/seal";
 import { Vault } from "../src/vault/storage";
 import { verifySparks } from "../src/vault/verify-sparks";
 import { exposeFile } from "./native-fs";
-import { bytesIn, said, trial } from "./vault-trial";
+import { bytesIn, said, trial, unplug } from "./vault-trial";
 
 // The sparks on a storage vault (2026-12-16): what a drive that goes away, a profile with no key and a fieldd killed
 // half way leave, and what a move and a private restore carry. The vault and the stores are the real ones throughout.
@@ -155,15 +155,10 @@ const refusal = (service: string, message: string) => ({
 const NO_SPARKS = refusal("compose", UNREADABLE_WORDS.sparks);
 const NO_WORDS = refusal("spark-transcripts", UNREADABLE_WORDS.transcripts);
 
-/** The drive is unplugged. */
-function unplug({ root, base }: World) {
-  renameSync(root, join(base, "unplugged"));
-}
-
 describe("a vault whose drive went away", () => {
   it("refuses every read and write of the stores, in their words, and makes nothing where it was", async () => {
     const w = await world();
-    unplug(w);
+    unplug(w.vault, w.root, join(w.base, "unplugged"));
     expect(answerOf(() => w.records.list())).toEqual(NO_SPARKS);
     expect(answerOf(() => w.records.get(VELA))).toEqual(NO_SPARKS);
     expect(answerOf(() => w.records.named("Vela"))).toEqual(NO_SPARKS);
@@ -216,7 +211,7 @@ describe("a vault whose drive went away", () => {
       });
     };
     expect(service.list()).toHaveLength(2);
-    unplug(w);
+    unplug(w.vault, w.root, join(w.base, "unplugged"));
     const hatch = { name: "Nova", face: { seed: 1 }, agent: "claude", profiles: ["native"] };
     expect(
       await refused(service.hatch({ ...hatch, thinksUnder: "native" } as never, principal)),

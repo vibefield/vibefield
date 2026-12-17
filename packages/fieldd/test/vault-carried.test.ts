@@ -1128,7 +1128,8 @@ it("takes the last good settings when the newest did not survive, and names a fi
   });
 });
 
-it("counts what it left out, and names the first of it", async () => {
+// Windows keeps no file under a name with a colon: it takes what follows for a stream of the file before it.
+it.runIf(posix)("counts what it left out, and names the first of it", async () => {
   const { profile, vault } = await fixture();
   for (let i = 100; i < 170; i++) put(profile, `sparks/robin/a:${i}`, "x");
   put(profile, `sparks/robin/${"n".repeat(200)}/${"n".repeat(200)}/${"n".repeat(200)}:`, "x");

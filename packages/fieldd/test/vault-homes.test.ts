@@ -23,6 +23,7 @@ import * as metadata from "../src/vault/metadata";
 import { verifyOwners } from "../src/vault/owners";
 import { inside, Vault } from "../src/vault/storage";
 import { EARLIER_ACCOUNT, earlierVault } from "./vault-entry-world";
+import { unplug } from "./vault-trial";
 
 // Boards, sparks, flow runs and plugin data live in the vault (2026-12-16). What every one of those stores relies on:
 // its folders are there before it runs, a drive that went away is never taken for an empty store, and no path of an
@@ -206,9 +207,9 @@ it("refuses a half-made dataset that holds anything, and changes nothing", async
 it("never builds an unplugged vault's path again, and says the drive is gone", async () => {
   const { home, profile, root } = fixture();
   await initializeStorage(profile, root);
-  const { storage } = attach(profile);
+  const { vault, storage } = attach(profile);
   const board = join(storage.boards.docs, "board");
-  renameSync(root, join(home, "unplugged"));
+  unplug(vault, root, join(home, "unplugged"));
   expect(() => storage.boards.mkdir(board)).toThrow();
   expect(() => storage.sparks.check()).toThrow();
   expect(existsSync(root)).toBe(false);

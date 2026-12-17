@@ -1,5 +1,5 @@
-import { lstatSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { lstatSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { join, relative, sep } from "node:path";
 import { expect } from "vitest";
 import { backup, readSnapshot } from "../src/vault/backup";
 import type { Holdings } from "../src/vault/holdings";
@@ -19,14 +19,28 @@ export async function said<T extends { held: Holdings }>(check: Promise<T>) {
   return { ...report, left, unchecked, unkeyed, damage: Object.fromEntries(held.damage) };
 }
 
-/** Every file under `dir` with its bytes. */
+/** A path as an archive names it: with `/` on every platform. */
+export const slashed = (path: string) => path.split(sep).join("/");
+
+/** The drive with the vault at `root` is pulled out, and is found at `to` from then on. Windows renames no folder that
+ * has a file open in it, and an attached vault holds its writer file open (vault-native.test.ts). So there the
+ * attachment ends first: the stores meet a vault that answers nothing, and a path with nothing at it, as they do
+ * everywhere. That an open vault notices a loss by itself is shown there by the row that removes an owner's folder
+ * (vault-homes.test.ts). */
+export function unplug(vault: Vault, root: string, to: string) {
+  if (process.platform === "win32") vault.close();
+  renameSync(root, to);
+}
+
+/** Every file under `dir` with its bytes, but a vault's writer file: it is empty, and Windows reads no file that another
+ * holds locked. */
 export const bytesIn = (dir: string): Record<string, string> =>
   Object.fromEntries(
     readdirSync(dir, { recursive: true, withFileTypes: true })
-      .filter((entry) => entry.isFile())
+      .filter((entry) => entry.isFile() && entry.name !== ".vault-writer")
       .map((entry) => join(entry.parentPath, entry.name))
       .sort()
-      .map((path) => [path.slice(dir.length + 1), readFileSync(path, "latin1")]),
+      .map((path) => [slashed(relative(dir, path)), readFileSync(path, "latin1")]),
   );
 
 /** A move planned, then a backup, its check, a private restore and its review, all of one vault. Every step says the

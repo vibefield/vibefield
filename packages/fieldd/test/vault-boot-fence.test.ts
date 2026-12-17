@@ -225,6 +225,8 @@ describe("a vault bound before boards and sparks lived in one opens again (2026-
         expect(child.exitCode, `${start} start: ${stderr()}`).toBeNull();
         child.kill("SIGTERM");
         await ended;
+        // Windows ends a process at once for any signal, so this one never stopped and the vault is still its own
+        if (process.platform === "win32") return;
         expect(child.exitCode, stderr()).toBe(0);
       }
       const vault = Vault.attach(w.profile);

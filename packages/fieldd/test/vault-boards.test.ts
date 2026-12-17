@@ -28,7 +28,7 @@ import { Vault } from "../src/vault/storage";
 import { verifyBoards } from "../src/vault/verify-boards";
 import { Renderer, replay } from "./loro-renderer";
 import { nativeEndpoint } from "./native-harness";
-import { said, trial } from "./vault-trial";
+import { said, trial, unplug } from "./vault-trial";
 
 // Boards in a real vault (2026-12-16): what the document service writes there survives a move and a backup with a
 // private restore, under one digest; a board that is damaged is carried as it is and named, and what is not the
@@ -327,7 +327,7 @@ it("refuses everything once the vault is unplugged, builds nothing at its path, 
   await docs.attachLibrary(library);
   const listed = docs.list();
   const { revisionId } = (await docs.readDocMeta(ids.edited))!;
-  renameSync(root, join(home, "unplugged"));
+  unplug(vault, root, join(home, "unplugged"));
   const gone = { kind: "UNAVAILABLE", details: { service: "docs", state: "storage" } };
   const window = new Renderer(5n);
   const edit = window.edit("window", "lost");
@@ -392,6 +392,13 @@ it("a running fieldd keeps boards in its vault alone, and stops when the vault i
       () => "second",
       () => "first",
     );
+    if (process.platform === "win32") {
+      // the running service holds the vault's writer file open, and Windows renames no folder with such a file in it
+      await saving;
+      await second.daemon.stop();
+      second.vault.close();
+      return;
+    }
     renameSync(root, join(home, "unplugged"));
     const kept = await saving; // either, as long as what was said is what is there
     // the other owners' steps are theirs to answer for; none of the boards' is among what failed

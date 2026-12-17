@@ -38,6 +38,8 @@ interface Step {
 /** Called before each step that touches the disk: it may look, wait, or throw what the disk would. */
 const disk = vi.hoisted(() => ({
   before: null as null | ((step: { op: string; path: string }) => unknown),
+  /** Called once a rename has landed on this path: what it throws is the rename's own answer. */
+  landed: null as null | ((path: string) => unknown),
 }));
 
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -61,7 +63,8 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   };
   const rename = async (...args: Parameters<typeof actual.rename>) => {
     await say("rename", args[1]);
-    return actual.rename(...args);
+    await actual.rename(...args);
+    await disk.landed?.(String(args[1]));
   };
   const rm = async (...args: Parameters<typeof actual.rm>) => {
     await say("rm", args[0]);
@@ -75,6 +78,7 @@ let made: string[] = [];
 let services: DocumentService[] = [];
 afterEach(async () => {
   disk.before = null;
+  disk.landed = null;
   for (const docs of services) await docs.dispose();
   services = [];
   for (const dir of made) rmSync(dir, { recursive: true, force: true });
@@ -130,6 +134,26 @@ const rows = (home: BoardsHome): DocRegistryEntry[] =>
   JSON.parse(readFileSync(home.catalog, "utf8"));
 const refused = { kind: "UNAVAILABLE", details: { service: "docs", state: "storage" } };
 const fault = (code: string) => Object.assign(new Error(`${code}: the disk said no`), { code });
+/** The ways a file is there and its save is refused all the same, once: the flush of its folder fails, or the rename itself
+ * says no after it landed, as one to a drive on the network can. Windows flushes no folder, so it has the second alone. */
+const LANDS_REFUSED: Record<string, (path: string) => void> = {
+  ...(process.platform !== "win32" && {
+    "the flush after it": (path) => {
+      disk.before = (step) => {
+        if (step.op !== "sync" || step.path !== dirname(path)) return;
+        disk.before = null;
+        throw fault("EIO");
+      };
+    },
+  }),
+  "the rename's own answer": (path) => {
+    disk.landed = (at) => {
+      if (at !== path) return;
+      disk.landed = null;
+      throw fault("EIO");
+    };
+  },
+};
 
 /** Nothing in these folders is damaged, and nothing there is not the boards' own. */
 async function sound(data: string) {
@@ -368,26 +392,26 @@ describe("a save the disk refused", () => {
     }
   }, 60_000);
 
-  it("follows whichever revision is there when the pointer landed and the flush after it did not", async () => {
-    const home = drive();
-    const docs = open(home);
-    const { docId, window } = await boardWithPeerEdit(docs);
-    window.edit("window", "second");
-    const board = join(home.docs, docId);
-    disk.before = ({ op, path }) => {
-      if (op === "sync" && path === board) throw fault("EIO");
-    };
-    await expect(save(docs, docId, window.checkpoint())).rejects.toMatchObject(refused);
-    disk.before = null;
-    // refused, and there: nothing it names was removed, and an edit after it lands on it
-    const landed = await docs.readDoc(docId);
-    expect(docs.list()[0]?.updatedAt).toBe(
-      JSON.parse(readFileSync(join(board, "current.json"), "utf8")).committedAt,
-    );
-    expect(landed?.updates).toHaveLength(1); // the peer's, carried over
-    await append(docs, docId, window.edit("window", "third"));
-    expect((await replay(docs, docId)).board()).toEqual({ window: "third", peer: "theirs" });
-  });
+  it.each(Object.keys(LANDS_REFUSED))(
+    "follows whichever revision is there when the pointer landed and %s failed",
+    async (how) => {
+      const home = drive();
+      const docs = open(home);
+      const { docId, window } = await boardWithPeerEdit(docs);
+      window.edit("window", "second");
+      const board = join(home.docs, docId);
+      LANDS_REFUSED[how]?.(join(board, "current.json"));
+      await expect(save(docs, docId, window.checkpoint())).rejects.toMatchObject(refused);
+      // refused, and there: nothing it names was removed, and an edit after it lands on it
+      const landed = await docs.readDoc(docId);
+      expect(docs.list()[0]?.updatedAt).toBe(
+        JSON.parse(readFileSync(join(board, "current.json"), "utf8")).committedAt,
+      );
+      expect(landed?.updates).toHaveLength(1); // the peer's, carried over
+      await append(docs, docId, window.edit("window", "third"));
+      expect((await replay(docs, docId)).board()).toEqual({ window: "third", peer: "theirs" });
+    },
+  );
 
   it("keeps a compacted board readable when the same save, said again, meets a full drive", async () => {
     const home = drive();
@@ -592,33 +616,29 @@ describe("the list of boards", () => {
     expect(docs.list()).toEqual(rows(home));
   });
 
-  it("does not delete at the next start what the person was told could not be deleted", async () => {
-    for (const end of ["stop", "kill"]) {
-      const home = drive();
-      const docs = open(home);
-      const { docId } = await boardWithPeerEdit(docs);
-      // the list's rename lands and the flush after it does not
-      let failed = false;
-      disk.before = ({ op, path }) => {
-        if (op !== "sync" || path !== home.data || failed) return;
-        failed = true;
-        throw fault("EIO");
-      };
-      await expect(docs.delete(docId)).rejects.toMatchObject(refused);
-      expect(docs.list().map((row) => row.docId)).toEqual([docId]);
-      if (end === "stop") await docs.dispose();
-      else await vi.waitFor(() => expect(rows(home)[0]).not.toHaveProperty("deletedAt"));
-      disk.before = null;
-      const data = folder("vf-board-kill-");
-      cpSync(home.data, data, { recursive: true });
-      expect(
-        open(drive(data))
-          .list()
-          .map((row) => row.docId),
-        end,
-      ).toEqual([docId]);
-    }
-  });
+  it.each(Object.keys(LANDS_REFUSED))(
+    "does not delete at the next start what the person was told could not be deleted: the list landed, %s failed",
+    async (how) => {
+      for (const end of ["stop", "kill"]) {
+        const home = drive();
+        const docs = open(home);
+        const { docId } = await boardWithPeerEdit(docs);
+        LANDS_REFUSED[how]?.(home.catalog);
+        await expect(docs.delete(docId)).rejects.toMatchObject(refused);
+        expect(docs.list().map((row) => row.docId)).toEqual([docId]);
+        if (end === "stop") await docs.dispose();
+        else await vi.waitFor(() => expect(rows(home)[0]).not.toHaveProperty("deletedAt"));
+        const data = folder("vf-board-kill-");
+        cpSync(home.data, data, { recursive: true });
+        expect(
+          open(drive(data))
+            .list()
+            .map((row) => row.docId),
+          end,
+        ).toEqual([docId]);
+      }
+    },
+  );
 
   it("does not forget a board the pointer knows because a refused change was joined to its save", async () => {
     const home = drive();
@@ -1012,6 +1032,9 @@ describe("the library's file in a vault", () => {
     };
     await library.rename(A, "Third", "test");
     disk.before = null;
+    // and once it is told done: Windows has no step after the last rename, so none of the copies above could show it
+    copies.push(folder("vf-board-kill-"));
+    cpSync(home.data, copies.at(-1)!, { recursive: true });
     const names: Array<string | undefined> = [];
     for (const data of copies) {
       await sound(data);

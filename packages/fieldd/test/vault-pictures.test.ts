@@ -24,7 +24,7 @@ import { moveVerified, verifyOwners } from "../src/vault/owners";
 import { createRecoveryKey } from "../src/vault/seal";
 import { Vault } from "../src/vault/storage";
 import { verifyPictures } from "../src/vault/verify-pictures";
-import { said, trial } from "./vault-trial";
+import { said, slashed, trial } from "./vault-trial";
 
 // The pictures boards hold, when the vault is asked about (2026-12-16): one that is not the content its name says is
 // carried as it is and counted, and what no board's picture is called is left out and named.
@@ -163,7 +163,8 @@ it("leaves out a link in a picture's place, which a move still refuses", async (
   renameSync(path, join(home, "moved"));
   symlinkSync(join(home, "moved"), path);
   const { left, unchecked } = await backup(profile, vault, join(home, "link.vfbackup"), key, {});
-  expect(left.items).toEqual([{ path: path.replace(pictures, "boards/pictures"), why: "stray" }]);
+  const name = slashed(path.replace(pictures, "boards/pictures"));
+  expect(left.items).toEqual([{ path: name, why: "stray" }]);
   expect(unchecked.total).toBe(0);
   await expect(moveVerified(vault, profile, join(home, "elsewhere"), {})).rejects.toMatchObject({
     reason: "foreign",
