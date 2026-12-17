@@ -73989,3 +73989,7 @@ through. Each has its own whole `pnpm verify`: M644's exit 0 at its own tip, M64
 - `smoke:first-run` is red as on main there (M638): the field's glass 4.57 and 1.38 off the browser's, the catalog's contrast.
 - **Not run:** `smoke:profile`, which has changed rows and needs a packaged app; `pnpm still`; `smoke:pages` (no engine there);
   Reconnect by hand.
+- **On Windows** CI's vault rows were red at `379793a85`, 19 of 591: each asked Windows for something only macOS and Linux do (a
+  folder renamed while a file in it is open, a folder flushed), and none found a fault of the product. Mended in the tests alone
+  at `e1d47edc9`, green there on Windows, macOS and Linux. One whole `pnpm verify` there was red in fieldd's suite, its row's name
+  lost; the suite alone and the next whole verify were green.

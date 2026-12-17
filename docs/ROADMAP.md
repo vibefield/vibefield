@@ -2816,6 +2816,9 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
 - When a crash leaves a grant of the vault unsettled, History and app records take no writes until `reconcile-capacity` is run
   by hand, and nothing in the app says so (`recoveryRequired` has no reader) — LANDED M642.
 - A picture on a board is not carried between a person's desktops — LANDED M642.
+- fieldd's `secret-store-child.test.ts` ("keeps a profile's server values whole when the keychain does not answer") was red once
+  on a loaded Mac on 2026-12-16: its slow keychain allows 300 ms for four programs to start, by reading. One fieldd row was red in
+  a whole verify on 2026-12-17, its name lost; whether it was this one is not known — LANDED M642.
 - The phone's share card has no button for a share that answers `failed`; the Mac's offers Share — LANDED M632.
 - `agent-session.test.ts` with eight other fieldd files printed nothing for 20 minutes under a load of 226 and was
   ended; it passed alone after, so whether anything of the track played a part is not known — LANDED M607.
