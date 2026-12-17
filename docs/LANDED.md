@@ -73932,3 +73932,60 @@ then "i dont want the white edges".
 - **Proof.** The whole `pnpm verify` at this entry's own commit; its log is named in the lane's land line.
 - **Not run.** No smoke, and the app was not opened with it: the landing smokes are the next merged run's. The two rows that
   read the frame's recede (the Peek's, the New spark sheet's) run over History and Chat, where it stands as it was.
+
+## The person's own work lives in their vault (M642)
+
+**`vault/next` on `3b9f77817` · 37 commits, 2026-12-16 (UTC).** James, 2026-12-16, on the page *What VibeField keeps*, all 91 rows
+as written: "all agreed, now implement … dont worry about backward compatibility, we dont have real users yet".
+
+- **In the vault now**, as four more datasets: boards with their edits, pointer, pictures, list and library; the sparks'
+  records, crews and conversations; flow runs; what plugins save. A vault made before gains the four empty at its next
+  start. Nothing made before is copied in: old files stay in the profile, unread and not removed.
+- **In every backup now**, from the profile: app and plugin settings, terminal settings, agent profiles, MCP servers,
+  skills, spark folders and flow scripts. What describes or refuses travels; a sign-in, a key, a saved value or a
+  permission that was given does not. The desktop window names what it left out.
+- **A drive that goes away is never taken for an empty one.** A store asks whether its home is the one it opened before it
+  believes that something is missing, and on both sides of a write. Pictures are fieldd's, over a loopback door of their own.
+- **A board whose save was refused says so and is saved when it can be.** Reconnect starts the field service and reloads
+  nothing. A window saves its board, with the words still being written, before it is opened again.
+- **Damage and strays stop neither a backup nor a move.** A damaged file goes as it is, named, and a restore never signs it;
+  a name VibeField does not write is left out and named. Signing keys never travel; a restore makes new ones.
+- **Reviewed twice.** Five readers over the joined branch found 43 problems, one over the joined mends 7 more; all mended but
+  the ones under "Left".
+- **Ran**, at the tip `0d66cedab`: every stage of `pnpm verify`, each alone (the lane's log), 24,059 TypeScript
+  rows passed and none failed, the Rust suites, the walls, the lint and the generated files. `census:assert` was red once for
+  two files a smoke run had left in fieldd's `dist`, and green with them out of the way. One commit earlier, under load,
+  `secret-store-child.test.ts` was red once: its slow keychain allows 300 ms for four programs to start (5 of 5 alone, and
+  green in the whole run; nothing here touches it). The vault's own suite, 577 rows. With the real field-native, rosettad,
+  files worker and sidecar, `vault:smoke-daemon` found the boards, pictures, sparks and plugin data again after a move, a lost
+  vault and a restore; `vault-portable-smoke` is green.
+- **Not tested:** the app by hand. smoke:canvas's and smoke:plugin-restart's changed rows first ran in the combined run below;
+  smoke:profile's have never run. Reconnect was proved in halves, the window's and fieldd's, never as one sequence: it wants a hand. Nor Windows, Linux,
+  a drive pulled out while it writes, or a power cut.
+- **What a person sees after it:** boards and sparks made before this do not appear. Their files stay where they were. James,
+  2026-12-17, asked whether to copy them in first: "those boards and sparks are safe to clear, they are all testing stuff".
+- **A backup made before this cannot be restored by it.** The archive's manifest is version 2 and version 1 is refused, at verify
+  and at restore. Make a new backup after the update.
+- **It is one way.** A vault this has opened holds four datasets an earlier build does not know. By reading, not run: an earlier
+  build still opens such a vault, and refuses to back it up or to move it.
+- **Left** (ROADMAP §6): nothing starts a flow yet, and its writes must leave fieldd's one thread first; a switch of user,
+  and the reload fieldd asks for, do not save first; a board another desktop compacted stays hidden until its content comes;
+  an unsettled grant makes History and app records read-only and nothing says so; pictures are not carried between desktops.
+  A crash or a power cut while rosettad or the files worker runs still locks the vault until a restart and
+  `recover-writer`: whether it may recover by itself is James's to say. A `.DS_Store` written into the old copy after a move
+  makes `plan-retire` refuse.
+
+**The combined run of M644 and M642**, one set of landing smokes for the two, on a test Mac on 2026-12-17, its screen unlocked all
+through. Each has its own whole `pnpm verify`: M644's exit 0 at its own tip, M642's stages each alone at `0d66cedab`.
+
+- Both on main at `f357095f4`, M642's 37 commits unchanged by the re-base (range-diff, all equal). There the walls, the types, the
+  lint, and field-app's and electron-shell's own suites ran, green; the whole verify was not run again.
+- 17 smokes there: 15 green. `smoke:canvas` is whole green, MORE, HN-3, DROP and DOWN-GONE among its rows, and so are the new rows
+  that read a print's picture back from fieldd, in it and in `smoke:plugin-restart`. `smoke:chat-night` is green, which was red on
+  main there on 2026-12-16 with the screen locked.
+- **`smoke:studio` is green**, twice: the run owed over M634…M640 is paid.
+- `smoke:market` was red on REMOVE, the smoke's own race: it read "Remove ‹pack›?" before the roster had answered, when the
+  question still says "all your desktops". The row waits for the answer since `d8815c060`, and was green there twice.
+- `smoke:first-run` is red as on main there (M638): the field's glass 4.57 and 1.38 off the browser's, the catalog's contrast.
+- **Not run:** `smoke:profile`, which has changed rows and needs a packaged app; `pnpm still`; `smoke:pages` (no engine there);
+  Reconnect by hand.
