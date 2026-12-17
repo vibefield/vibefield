@@ -74054,7 +74054,10 @@ all ruled, now implement".
 - **The smokes' first run,** 17 of them on a test Mac on 2026-12-17, at this track's code. `smoke:canvas`'s bar rows, TRY, HAND's tools and
   the copy rows read as they should, but for one: ONE wanted the clock's seconds switch lit, and the first board lays the clock without
   its seconds hand. The menu was right and the row wrong. It wants it unlit now, and a new row, LIT, presses the switch on and off.
-- **Not run.** The rows that take a pane's or a phone's setting go by one new road (`testing/bar-settings.ts`) and stand behind flags of
-  their own (the pane's, the device's and the first load's) and in `smoke:phone`: none was in that run. Nobody has pressed these menus
-  in the app by hand.
+  The other reds of the 17 were not the menus': `smoke:first-run` and `smoke:chat-night` as on main, `smoke:studio` on a locked screen.
+- **The second run,** `smoke:canvas` alone at `9bbbfe58a`: whole green, LIT among its rows. The rows that take a pane's setting from the bar
+  go by one new road (`testing/bar-settings.ts`); the pane's, the device's and the first load's are in `smoke:canvas` itself and were
+  clean in both runs.
+- **Not run.** `smoke:phone`, whose Finish is taken from the bar now; `smoke:profile`, `smoke:pages`. Nobody has pressed these menus in the app
+  by hand.
 - **Left:** the list that opens from a pane's badge (`PaneProfileMenu`) keeps its own look.
