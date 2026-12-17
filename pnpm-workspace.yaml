@@ -282,7 +282,17 @@ overrides:
   # `tray.board: "teak"` and `tray.plank`. The teak (track BD, BD-9, BD-10) is its first use, in the commits on this
   # one. Published from 4493d479 (the lock's sha, the release commit; tag v0.27.0 is on the merge 642c741c). strata
   # 0.13.0 and loro ^1.13.8 are unchanged.
-  "@vibecook/ice": 0.27.0
+  # EL8 2026-12-17: 0.27.0 → 0.28.0 (petitions I67, what a bar shows of an act, and I68, an object tried on). I67: a
+  # choice carries its own drawing, the word on the button that takes it and what it would make of the object
+  # (`ActChoice.glyph`, `.verb`, `.tries`), and its swatch may be a gradient of a few stops; a kind names its choices'
+  # colours off its look (`choiceSwatches`); a held tool says it is on (`pressed`) or has nothing to undo (`history`); the
+  # note's pen, the mini mat's vinyl and the whiteboard's tip and wipe are acts. I68: `handle.tryOn(entities, props)`
+  # draws objects as if their props read `props`, nothing written. The object menus (track OM, OM-D4…OM-D9) are the
+  # first use of both, in the commits on this one. One entry under 0.28.0's `### Changed`: the whiteboard's tools in hand
+  # stand in the order markers, eraser, tip, wipe, undo, redo, and the mini mat's act is labelled "Vinyl" and draws by
+  # the name `vinyl`. Published from 73d65100 (the lock's sha, the release commit; tag v0.28.0 is on the merge a97d1ffa).
+  # strata 0.13.0 and loro ^1.13.8 are unchanged.
+  "@vibecook/ice": 0.28.0
   # NF-0 (native-floor spec NF-D1): Ghosttea graduated to registry releases at
   # 0.6.0 (2026-07-29, one version across crates/npm/SwiftPM) — same EL8 posture
   # as ice above. fieldd consumes ghosttea-client since NF-3. NF-7 (2026-08-01)
@@ -690,6 +700,9 @@ minimumReleaseAgeExclude:
   - '@vibecook/truffle-sidecar-linux-x64@0.8.0'
   - '@vibecook/truffle-sidecar-win32-x64@0.8.0'
   - '@vibecook/strata-ecs@0.13.0'
+  # EL8 2026-12-17: reviewed ICE 0.28.0 (published 2026-12-17T20:41:46Z, inside the release-age window, which ends
+  # 2026-12-18T20:41:46Z; a one-row commit drops this row then).
+  - '@vibecook/ice@0.28.0'
   # Ghosttea 0.16.4 at f552ea4f aligns the Swift Truffle pin with desktop 0.8.0.
   - '@vibecook/ghosttea-client@0.16.4'
   - '@vibecook/ghosttea-protocol@0.16.4'

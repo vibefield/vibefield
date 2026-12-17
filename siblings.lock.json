@@ -110,12 +110,12 @@
     "ice": {
       "path": "../infinite-canvas-engine",
       "repository": "https://github.com/vibefield/infinite-canvas-engine.git",
-      "sha": "4493d4791fec3d0980cd4fc0d32f762b5ebab3b5",
+      "sha": "73d651009569a2e36593de2c6ae062d99675a01b",
       "packages": {
         "@vibecook/ice": "packages/ice"
       },
       "release": {
-        "npm": "0.27.0"
+        "npm": "0.28.0"
       },
       "pnpm": {
         "build": ["--filter", "@vibecook/ice", "build"]
