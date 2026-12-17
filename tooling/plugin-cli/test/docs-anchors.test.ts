@@ -62,6 +62,7 @@ describe("generated docs quote the shipped object code", () => {
       [`${EXAMPLE_PLUGIN_DIR}/src/shaders.ts`, "program"],
       [`${EXAMPLE_PLUGIN_DIR}/src/local.ts`, "due"],
       ["packages/plugin-sdk/src/desk.ts", "object-binding"],
+      ["packages/plugin-sdk/src/desk.ts", "card-drawing"],
     ] as const) {
       const quoted = quotedRegion(file, region);
       expect(quoted.split("\n").length, `${file} ${region}`).toBeGreaterThan(5);

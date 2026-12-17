@@ -508,6 +508,9 @@ export interface ObjectBinding<G = unknown, R = unknown, L = unknown> {
   readonly menu?: readonly MenuActionDef[];
   /** What an agent can do with it: the handlers of the manifest's `agent` block (§5.3). Absent: agents can place it, no more. */
   readonly agent?: AgentHalf;
+  /** What its card in the hand shows: its own drawing (`CardDrawing`), from its props, laid in the desk's hand. Absent,
+   * null or nothing the host can draw: its still, cut to its shape. */
+  readonly card?: (api: AgentReadApi, hand: HandMetrics) => CardDrawing | null;
 }
 ```
 
@@ -644,7 +647,7 @@ Make a card (the selection bar's, or ⌘C on the desk) deals the object into the
 card printed on its kind's STOCK, a paper from VibeField's stock book, so its colour says
 what made it. On the stock lies the object's still, cut to its own shape as the desk draws
 it (the silhouette the desk's marks go round, its kind's `frame`), casting a shadow of its
-own. Its marks along the top are the faces the kind declares (`agent.faces`) and no
+own; or what its kind draws there itself (`card`, below). Its marks along the top are the faces the kind declares (`agent.faces`) and no
 others; a kind with no agent half is dealt as its picture alone, and where the desk cannot
 name the object there is no `ref`, so its picture stands in its place. A kind names its
 stock (`contributes.objects[].card`); one that names none is printed on the house paper.
@@ -653,6 +656,56 @@ stock (`contributes.objects[].card`); one that names none is printed on the hous
 | field | what it is |
 | --- | --- |
 | `stock` | one of the stocks the book offers: `low-iron`, `cosmic`, `ivory`, `sage`, `clay`, `rose`, `lilac`, `sky`, `ochre`, `dial`, `petrol`, `oxblood`, `graphite`. VibeField's own makers' stocks (words, the note, a file, a picture, the mat) and the three it makes (an agent's film, a terminal's black, a spark's night) are not offered |
+
+**A kind may draw its card itself**: the binding's `card(api, hand)` reads the object's props
+as an agent's handler does and answers a `CardDrawing`, lines of words in the desk's hand and
+strokes of the pen, in the card's own units. `hand` is the face's metrics, so a line is as
+wide as it will be drawn. The host writes it on the kind's stock, and writes it once more
+when the card is picked up; a kind never gets a canvas. It is asked once, as the card is
+made, and what it answers is data: a mark the host cannot read is left out, so much writing
+and no more is kept, and with nothing left (or a throw, or null) the card is the still. Words
+that are read hold 4.5:1 on the stock and on their own bloom. The mind map
+(`plugins/mind-map/src/card.ts`) is the worked example. From the SDK's source:
+
+```ts
+/** One thing the pen writes on a kind's card, in the card's units: 120 across and 168 down, from its top left corner. */
+export type CardMark =
+  /** One line of words in the desk's hand: `x` is their middle, `y` their baseline, `size` the hand's. Their ink runs along
+   * them from the first of its colours to the last. */
+  | {
+      readonly as: "words";
+      readonly text: string;
+      readonly x: number;
+      readonly y: number;
+      readonly size: number;
+      readonly ink: readonly RGB[];
+    }
+  /** One stroke of the pen, `width` wide, through its points in their order. */
+  | {
+      readonly as: "stroke";
+      readonly points: readonly (readonly [x: number, y: number])[];
+      readonly width: number;
+      readonly ink: RGB;
+    };
+
+/**
+ * A kind's own drawing on its card in the hand (2026-12-16). The host writes `marks` in their order on the kind's stock
+ * (`contributes.objects[].card`), and once more, stroke by stroke, when the card is picked up. The card's marks take its
+ * top 26, and the fan shows its top 68, so what names the object stands between the two.
+ */
+export interface CardDrawing {
+  readonly marks: readonly CardMark[];
+  readonly bloom?: CardBloom;
+}
+
+/** The object's own colours, blooming on its paper round (`x`, `y`) under the writing: each strongest in its direction
+ * (`angle`: degrees, clockwise from the right), and the paper clear at their middle. */
+export interface CardBloom {
+  readonly x: number;
+  readonly y: number;
+  readonly hues: readonly { readonly angle: number; readonly colour: RGB }[];
+}
+```
 
 ## The worked example — ICE's desk clock as a plugin
 

@@ -40,11 +40,12 @@
 // runs on the host's one ICE — one loro, one strata, one catalog.
 
 import type { Entity, MenuActionDef } from "@vibecook/ice";
-import type { DriverFactory, ObjectDef, ObjectHost, ObjectKind } from "@vibecook/ice/desk";
+import type { DriverFactory, ObjectDef, ObjectHost, ObjectKind, RGB } from "@vibecook/ice/desk";
 import {
   encodeMarks,
   findQuote,
   freshSeed,
+  type HandMetrics,
   HIGHLIGHTERS,
   type HighlighterName,
   type InkChange,
@@ -1136,6 +1137,46 @@ export function withInkTools(half: AgentHalf, opts: InkToolsOptions = {}): Agent
   };
 }
 
+// docs:begin card-drawing
+/** One thing the pen writes on a kind's card, in the card's units: 120 across and 168 down, from its top left corner. */
+export type CardMark =
+  /** One line of words in the desk's hand: `x` is their middle, `y` their baseline, `size` the hand's. Their ink runs along
+   * them from the first of its colours to the last. */
+  | {
+      readonly as: "words";
+      readonly text: string;
+      readonly x: number;
+      readonly y: number;
+      readonly size: number;
+      readonly ink: readonly RGB[];
+    }
+  /** One stroke of the pen, `width` wide, through its points in their order. */
+  | {
+      readonly as: "stroke";
+      readonly points: readonly (readonly [x: number, y: number])[];
+      readonly width: number;
+      readonly ink: RGB;
+    };
+
+/**
+ * A kind's own drawing on its card in the hand (2026-12-16). The host writes `marks` in their order on the kind's stock
+ * (`contributes.objects[].card`), and once more, stroke by stroke, when the card is picked up. The card's marks take its
+ * top 26, and the fan shows its top 68, so what names the object stands between the two.
+ */
+export interface CardDrawing {
+  readonly marks: readonly CardMark[];
+  readonly bloom?: CardBloom;
+}
+
+/** The object's own colours, blooming on its paper round (`x`, `y`) under the writing: each strongest in its direction
+ * (`angle`: degrees, clockwise from the right), and the paper clear at their middle. */
+export interface CardBloom {
+  readonly x: number;
+  readonly y: number;
+  readonly hues: readonly { readonly angle: number; readonly colour: RGB }[];
+}
+// docs:end card-drawing
+
 // docs:begin object-binding
 /**
  * An OBJECT's code half (spec §12.8; DK-0f's contract): the value of the renderer module's NAMED
@@ -1162,6 +1203,9 @@ export interface ObjectBinding<G = unknown, R = unknown, L = unknown> {
   readonly menu?: readonly MenuActionDef[];
   /** What an agent can do with it: the handlers of the manifest's `agent` block (§5.3). Absent: agents can place it, no more. */
   readonly agent?: AgentHalf;
+  /** What its card in the hand shows: its own drawing (`CardDrawing`), from its props, laid in the desk's hand. Absent,
+   * null or nothing the host can draw: its still, cut to its shape. */
+  readonly card?: (api: AgentReadApi, hand: HandMetrics) => CardDrawing | null;
 }
 // docs:end object-binding
 
