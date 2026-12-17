@@ -75,7 +75,9 @@ in the split.
 - **Plugin system:** `plugin-sdk` (the R10 door; its `ui.ts` and `ui-dom.ts` are the only design-kit re-exports
   plugins may touch) · `plugin-runtime` · the authoring kit `tooling/plugin-build`,
   `tooling/plugin-cli` (`pnpm plugin`) and `tooling/create-plugin`; product plugins live at the
-  repo root. `tooling/dev-runner` is the `pnpm dev` supervisor; `apps/*` are packaging roots.
+  repo root. Each is a PACK, what a person installs whole: one plugin, one folder, one version. The Essential pack
+  (`plugins/essential`) has a folder for each of its objects, and its README says how to add one.
+  `tooling/dev-runner` is the `pnpm dev` supervisor; `apps/*` are packaging roots.
   > **Errata (2026-11-21):** this said `ui.ts` is the only design-kit re-export plugins may touch. Item 570
   > (2026-11-19, `57fb97dbc`) opened a second door, `ui-dom.ts`: the kit's glyphs and control classes for a plugin
   > that draws its own DOM and has no React, curated as `ui.ts` is.
@@ -363,7 +365,7 @@ open, and comes from npm again.
   outside tokens; the named easings; the shadow recipes).
 - Every daemon seam ships contract fixtures parsed on both sides (EL9); kill-matrix
   integration tests live in `packages/fieldd/test`. New plugins get at least a
-  manifest/registry test (`plugins/comment-pad/test` is the template). Plugins live at the
+  manifest/registry test (`plugins/browser-pane/test/manifest.test.ts` is the template). Plugins live at the
   repo root (`plugins/*`, dev/reference packs in `examples/plugins/*`) — walls rule
   R10 (ENFORCED since PLUG-P3 — the SDK is the door) keeps them SDK-only.
 - Env vars: see `.env.example`. Nothing auto-loads `.env` — export in the launching shell.
