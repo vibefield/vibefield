@@ -59,10 +59,14 @@ const engine = {
   engine: { addSystems: () => () => undefined },
 } as unknown as CanvasEngine;
 
-const feed = (h: ReturnType<typeof fakeHandle>, light?: DeskLightValues | null) =>
+const feed = (
+  h: ReturnType<typeof fakeHandle>,
+  light?: DeskLightValues | null,
+  opts?: { readonly underSheet?: boolean },
+) =>
   light === undefined
     ? feedDesk(h as unknown as DeskLayerHandle, engine)
-    : feedDesk(h as unknown as DeskLayerHandle, engine, light);
+    : feedDesk(h as unknown as DeskLayerHandle, engine, light, opts);
 
 beforeEach(() => {
   asked.length = 0;
@@ -128,6 +132,34 @@ describe("the desk's feed wears the person's light (583)", () => {
     const f = feed(h, REST);
     h.arrive();
     f.setLight({ ...REST, wind: 0 });
+    expect(h.setAmbient).toHaveBeenLastCalledWith("still", DESK_WIND_IDLE_MS);
+  });
+
+  it("rests the wind while a sheet is open over the desk, and gives it its window back (DESIGN.md §6 M5, 2026-12-16)", () => {
+    const h = fakeHandle();
+    const f = feed(h, REST);
+    h.arrive();
+    f.setUnderSheet(true);
+    expect(h.setAmbient).toHaveBeenLastCalledWith("idle", 0);
+    // a light changed under the sheet (Settings → Canvas) keeps the wind at rest; the same word again says nothing
+    f.setLight({ ...REST, softness: 2 });
+    f.setUnderSheet(true);
+    expect(h.setAmbient).toHaveBeenCalledTimes(2);
+    f.setUnderSheet(false);
+    expect(h.setAmbient).toHaveBeenLastCalledWith("idle", DESK_WIND_IDLE_MS);
+    // the mat is the light's alone: a sheet configures none of it and loads no plate
+    expect(h.configureMat).toHaveBeenCalledTimes(2);
+    expect(asked).toHaveLength(1);
+  });
+
+  it("a desk that mounts under an open sheet starts with its wind at rest; Still stays still", () => {
+    const h = fakeHandle();
+    const f = feed(h, REST, { underSheet: true });
+    h.arrive();
+    expect(h.setAmbient).toHaveBeenCalledTimes(1);
+    expect(h.setAmbient).toHaveBeenCalledWith("idle", 0);
+    f.setLight({ ...REST, wind: 0 });
+    f.setUnderSheet(false);
     expect(h.setAmbient).toHaveBeenLastCalledWith("still", DESK_WIND_IDLE_MS);
   });
 

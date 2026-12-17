@@ -386,8 +386,8 @@ export async function peekGeometryRung(win: BrowserWindow): Promise<Record<strin
   if (!open.fieldFocused) throw new Error("⌘F opened the Peek without the caret in its field");
   if (open.wrapInert !== true) throw new Error("the field stayed in reach under the Peek");
   // GV-D8 × DK-15: NO transform reaches the desk's own box or the field's
-  // wrapper — the scene's own transform rests at scale(1) (the sheets' recede,
-  // base.css): identity, never a recede, and the box is drawn at its layout
+  // wrapper — the scene's own transform rests at scale(1) (no sheet scales it
+  // since 2026-12-16, base.css): identity, never a recede, and the box is drawn at its layout
   // size, nothing above it scaling it…
   if (
     scaleOf(open.sceneTransform) !== 1 ||

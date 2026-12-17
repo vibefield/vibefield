@@ -19,6 +19,7 @@
  * The real `<Desk>` with no GPU at all is `smoke:canvas --disable-gpu`'s (the card, nothing crashed).
  */
 import type { DeskLayerOptions, DeskLayerStatus } from "@vibecook/ice/desk";
+import { deskLightValues } from "@vibefield/contracts";
 import { act, createElement, type ReactElement, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -37,6 +38,7 @@ interface FakeHandle {
   presented: number | undefined;
   readonly listeners: Set<(s: DeskLayerStatus) => void>;
   readonly setTheme: ReturnType<typeof vi.fn>;
+  readonly setAmbient: ReturnType<typeof vi.fn>;
   disposed: boolean;
   move(next: DeskLayerStatus): void;
 }
@@ -52,6 +54,7 @@ function fakeHandle(opts: DeskLayerOptions): FakeHandle & Record<string, unknown
     presented: undefined as number | undefined,
     listeners: new Set<(s: DeskLayerStatus) => void>(),
     setTheme: vi.fn(),
+    setAmbient: vi.fn(),
     disposed: false,
     move(next: DeskLayerStatus) {
       h.state = next;
@@ -78,7 +81,6 @@ function fakeHandle(opts: DeskLayerOptions): FakeHandle & Record<string, unknown
     submits: () => undefined,
     setGlyphs: vi.fn(),
     setPlate: vi.fn(),
-    setAmbient: vi.fn(),
     configureMat: vi.fn(),
     gpuMemory: () => undefined,
     pick: () => null,
@@ -146,7 +148,8 @@ const { getStatusNotice, resetStatusLineForTest, STATUS_STAND_MS, statusLineSaid
 );
 const { resetAppThemeForTest, setAppTheme } = await import("../src/theme");
 const { BEFORE_THE_DESK, DEGRADED_SENTENCE } = await import("../src/field/desk/desk-words");
-const { deskLook } = await import("../src/field/desk/desk-layer");
+const { DESK_WIND_IDLE_MS, deskLook } = await import("../src/field/desk/desk-layer");
+const { holdDeskLight } = await import("../src/field/desk/desk-light-live");
 const { DEVICE_RETRY_MS, HEAL_DELAYS_MS, REFUSE_DEVICE, REFUSE_FIRST_DEVICE } = await import(
   "../src/field/desk/desk-gpu"
 );
@@ -689,6 +692,27 @@ describe("the Canvas stage mounts the desk", () => {
     expect(layers).toHaveLength(2);
     await presented(current());
     expect(statusLineSaid().filter((n) => n.id.startsWith("missing:"))).toEqual(once);
+  });
+
+  it("rests the desk's wind while a sheet is open over it, on the SAME layer — a sheet never remounts the desk (DESIGN.md §6 M5, 2026-12-16)", async () => {
+    const ce = createFieldEngine(buildRegistry());
+    const draw = (underSheet: boolean) =>
+      act(async () =>
+        root.render(createElement(CanvasStage, { ce, generation: 7, refused: null, underSheet })),
+      );
+    // the wind is told its policy once the light is known: the person's rows at their rest
+    await act(async () => holdDeskLight(deskLightValues(undefined)));
+    await draw(false);
+    const desk = current();
+    await act(async () => desk.move({ state: "ready" }));
+    expect(desk.setAmbient).toHaveBeenLastCalledWith("idle", DESK_WIND_IDLE_MS);
+    await draw(true);
+    expect(desk.setAmbient).toHaveBeenLastCalledWith("idle", 0);
+    await draw(false);
+    expect(desk.setAmbient).toHaveBeenLastCalledWith("idle", DESK_WIND_IDLE_MS);
+    expect(current()).toBe(desk);
+    expect(desk.disposed).toBe(false);
+    await act(async () => holdDeskLight(null));
   });
 
   it("installs window.__vfDesk for its mount and takes it away with it", async () => {

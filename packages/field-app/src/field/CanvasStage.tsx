@@ -117,6 +117,8 @@ export interface CanvasStageProps {
   registry?: PluginRegistry<WidgetType>;
   /** PT-5b — the document this stage shows: a page's last still is kept under it, on this device (none: no stills). */
   docId?: string;
+  /** A sheet or a popup is open over the desk: its wind rests (DESIGN.md §6 M5, 2026-12-16). */
+  underSheet?: boolean;
 }
 
 const NO_KINDS_CHANGE = (): (() => void) => () => undefined;
@@ -129,6 +131,7 @@ export function CanvasStage({
   kinds,
   registry,
   docId,
+  underSheet = false,
 }: CanvasStageProps): ReactElement {
   // (a stage is one document's — keyed by its generation: a ref, so the mount's service is not made again by it)
   const docIdRef = useRef(docId);
@@ -145,6 +148,9 @@ export function CanvasStage({
   const lightRef = useRef(light);
   lightRef.current = light;
   const feedRef = useRef<DeskFeed | null>(null);
+  // A ref for the mount and the feed, as the light's is: a sheet opening never remounts the desk.
+  const underSheetRef = useRef(underSheet);
+  underSheetRef.current = underSheet;
   const handleRef = useRef<DeskLayerHandle | null>(null);
   /** The types the mounted layer was made WITHOUT (DK-9's off set, as read at its mount — DK-11's words). */
   const mountedOffRef = useRef<ReadonlySet<string>>(new Set());
@@ -401,6 +407,12 @@ export function CanvasStage({
     if (light !== null) feedRef.current?.setLight(light);
   }, [light]);
 
+  // THE WIND UNDER A SHEET (2026-12-16; DESIGN.md §6 M5): a desk behind an open sheet eases to still, so it draws
+  // nothing there until something on it changes.
+  useEffect(() => {
+    feedRef.current?.setUnderSheet(underSheet);
+  }, [underSheet]);
+
   // THE THEME BRIDGE (ruling 2; r4 §4): every change of the owner's answer re-dresses the live desk
   // — and only a change: the layer was MADE in the theme it wears (`wornRef`).
   useEffect(() => {
@@ -450,7 +462,7 @@ export function CanvasStage({
     deskRef.current = desk;
     const unpublish = publishDesk(desk);
     // the light, its plant's plate and the rulers' atlas, the moment the mat is here
-    const feed = feedDesk(handle, ce, lightRef.current);
+    const feed = feedDesk(handle, ce, lightRef.current, { underSheet: underSheetRef.current });
     feedRef.current = feed;
     const undoDoor = installDeskDoor(desk, feed.platesSet);
     const haptics = peekHost()?.haptics;

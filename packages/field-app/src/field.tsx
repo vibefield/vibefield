@@ -348,12 +348,10 @@ export function FieldView({
   // package circle and the recede below alike, so the three never part over
   // the frame between a change of view and the line's fold of the owner.
   const shelf = useShownShelf(surface, view);
-  // The pill's sheet recedes the field on Canvas alone (DESIGN.md §8 "The
-  // head"): under a cover the package circle grows it over the cover, and
-  // nothing transforms the desk's own box there (DK-15). Plugins over Canvas
-  // recedes it too, the frame's box with it as one (MK-D2; §6 "Plugins", drawn
-  // at MK-4d): one point and one duration, the desk's (styles/base.css).
-  // DV-4: the Devices map (§8 "The Devices map — the frame's third popup") recedes it the same way
+  // A SHEET OVER CANVAS (DESIGN.md §6 M5, as amended 2026-12-16): the pill's
+  // sheet, Settings, Plugins and the Devices map dim the desk and never scale
+  // it, for a smaller desk shows the window's ground as a pale edge. What the
+  // desk is told is that a sheet is open: its wind rests (`underSheet` below).
   const pluginsOverCanvas = (surface === "plugins" || surface === "devices") && !covered;
   const sheetOpen = (shelf !== null && !covered) || chrome.showSettings || pluginsOverCanvas;
 
@@ -392,7 +390,7 @@ export function FieldView({
   // `.field-recede` below — and the desk's own box never does (DK-15). The New
   // spark sheet (SP-1c; §8 "The New spark sheet") is the same kind of modal,
   // and so is Plugins (MK-4a; §8 "Plugins — the frame's second popup"), the
-  // one that opens over Canvas, where the desk recedes too (`sheetOpen`, above).
+  // one that opens over Canvas, where nothing recedes (M5, `sheetOpen` above).
   // DV-4: and the Devices map, the frame's third popup (§8), is the same kind of modal.
   const modal =
     surface === "search" ||
@@ -413,13 +411,10 @@ export function FieldView({
       {onPresentationContextChange !== undefined && (
         <PresentationContextReporter ce={ce} dark={dark} report={onPresentationContextChange} />
       )}
-      {/* The recede (reference design): the canvas eases to 0.98 while a
-          sheet is up (the explorer, Settings — never the pegboard, DK-13),
-          and under Plugins over Canvas (MK-D2; reduced motion: it stays).
-          Only the wrapper transforms, so the transient scale never skews
-          engine picks. Under a cover the wrapper does NOT recede (DK-15): the
-          desk's still does, so nothing transforms the desk's own box while a
-          cover stands (ICE I39 — a desk resized under a transform measured it).
+      {/* The desk's own box: no sheet, popup or cover scales it (DESIGN.md §6
+          M5, as amended 2026-12-16; DK-15) — under a cover the desk's still
+          recedes in its place (ICE I39: a desk resized under a transform
+          measured it). `data-sheet-open` says a sheet is open over it.
           KEYED by doc generation: a switch remounts the whole canvas stack
           (engine + the desk's layer and its device) — see the session.
           DK-9 (the plan's Phase 3 input (1)): the stage WAITS for the board —
@@ -430,7 +425,6 @@ export function FieldView({
         key={generation}
         className="field-scene"
         data-sheet-open={sheetOpen ? "true" : "false"}
-        data-popup-recede={pluginsOverCanvas ? "true" : "false"}
         data-covered={covered ? "true" : "false"}
         // Under a cover the field is out of reach: nothing in it may hold the
         // keyboard (a note being typed in when ⌘2 was pressed lets go of it).
@@ -444,6 +438,7 @@ export function FieldView({
             refused={refused ? BEFORE_THE_DESK : null}
             {...(kinds === undefined ? {} : { kinds })}
             registry={registry}
+            underSheet={sheetOpen && !covered}
             {...(docState.pending === null ? {} : { docId: docState.pending.docId })}
           />
         )}
@@ -452,11 +447,13 @@ export function FieldView({
           the Peek"): what you see over the desk — its still under a cover and
           the frame's chrome, the cover with it — in ONE full-window box that
           recedes to 0.98 about the window's 50% 46% while the Peek or the New
-          spark sheet stands (`data-peek-recede`, frame/peek.css). The desk's own box stays outside
+          spark sheet stands (`data-peek-recede`, frame/peek.css), and Plugins
+          or the Devices map over a cover; over Canvas it keeps its size, as
+          the desk does (M5). The desk's own box stays outside
           it, so no transform reaches the desk under a cover. At rest the box
           carries no transform (no stacking context) and takes no pointer; its
           children keep theirs (styles/base.css). */}
-      <div className="field-recede" data-peek-recede={modal ? "true" : "false"}>
+      <div className="field-recede" data-peek-recede={modal && covered ? "true" : "false"}>
         {/* THE STILL UNDER THE COVERS (DK-15; DESIGN.md §8): over the desk and
             under every piece of chrome; outside the keyed scene, so a remount
             under a standing cover keeps it. */}

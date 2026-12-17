@@ -11,6 +11,9 @@ import { deskLightLook, deskLightRefusal } from "./desk-light";
 // - THE LIGHT (item 583; DESIGN.md §2.1, §8 "Settings → Canvas"): the person's rows as the mat's gobo and the wind's
 //   policy, and the chosen plant's plate into slot `c` — one plate, from its own lazy module (no `fetch`, ruling 8).
 //   The desk follows the rows live (`setLight`): a plant changed loads its plate, anything else is config alone.
+// - THE WIND UNDER A SHEET (2026-12-16; DESIGN.md §6 M5): while a sheet or a popup is open over the desk its ambient
+//   has no window after the last touch (`idleMs` 0), so it eases to still by ICE's own 2 s and the desk draws nothing
+//   behind the sheet. Closed, the wind has `DESK_WIND_IDLE_MS` again.
 // - the rulers' glyph atlas, re-rendered by a tick gated on the viewport's ratio moving (another display, the
 //   browser's zoom) so nothing runs while it stands.
 // The submit instrument is asked for at the same moment, so `submits()` counts from the mat's arrival. One feed per
@@ -21,6 +24,8 @@ export interface DeskFeed {
   platesSet(): boolean;
   /** The light the desk wears now (Settings → Canvas, a row in hand included). */
   setLight(light: DeskLightValues): void;
+  /** A sheet or a popup opened over the desk, or closed. */
+  setUnderSheet(open: boolean): void;
   dispose(): void;
 }
 
@@ -30,12 +35,13 @@ let refusalSaid = false;
 /**
  * `light` is what the desk wears from its first fed frame: the person's rows, or `null` while they are not known yet
  * (the desk then stands in open light, with no plant, until `setLight`: never one plant and then another). Absent,
- * every row is at its rest (the catalog's specimen).
+ * every row is at its rest (the catalog's specimen). `underSheet`: a sheet is open over the desk as it mounts.
  */
 export function feedDesk(
   handle: DeskLayerHandle,
   engine: CanvasEngine,
   light: DeskLightValues | null = deskLightValues(undefined),
+  opts: { readonly underSheet?: boolean } = {},
 ): DeskFeed {
   const log = getRendererLogger().child({ component: "canvas.desk" });
   let ended = false;
@@ -43,6 +49,9 @@ export function feedDesk(
   let worn = light;
   /** The look last handed to the mat, by its text: a light that says the same again configures nothing. */
   let configured = "";
+  let underSheet = opts.underSheet === true;
+  /** The wind's policy last handed to the desk, by its text. */
+  let blowing = "";
   /** The plant whose plate is on the mat (`none`: no plate is owed), and the one on its way. */
   let onMat: DeskLightValues["plant"] | null = null;
   let loading: DeskLightValues["plant"] | null = null;
@@ -73,7 +82,12 @@ export function feedDesk(
     if (text !== configured) {
       configured = text;
       handle.configureMat({ gobo: look.gobo });
-      handle.setAmbient(look.ambient, DESK_WIND_IDLE_MS);
+    }
+    const idleMs = underSheet ? 0 : DESK_WIND_IDLE_MS;
+    const wind = `${look.ambient}|${idleMs}`;
+    if (wind !== blowing) {
+      blowing = wind;
+      handle.setAmbient(look.ambient, idleMs);
     }
     const plant = worn.plant;
     if (plant === "none") {
@@ -129,6 +143,11 @@ export function feedDesk(
     platesSet: () => worn !== null && onMat === worn.plant,
     setLight(next) {
       worn = next;
+      dress();
+    },
+    setUnderSheet(open) {
+      if (open === underSheet) return;
+      underSheet = open;
       dress();
     },
     dispose() {

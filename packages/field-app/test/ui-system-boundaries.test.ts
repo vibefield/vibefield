@@ -1065,8 +1065,7 @@ describe("UI system ownership boundaries", () => {
     // 13:03:43Z: the table grows only by MK-4b's own lines). A new line anywhere is a red that makes someone read
     // it. The pegboard's More in Plugins… (MK-4d) adds none: it reaches the popup through ChromeLayer's
     // `openPlugins`, by its `openPluginsFromBoard` (item 433, with the board's category). The field's
-    // second line is the desk's recede under the popup over Canvas (MK-4d, the MK inventory's A1:
-    // `pluginsOverCanvas`).
+    // second line says the popup is open over Canvas (`pluginsOverCanvas`: the desk's wind rests, M5).
     const PINNED: Readonly<Record<string, number>> = {
       "account/MeMenu.tsx": 1,
       "field.tsx": 2,
@@ -1113,7 +1112,7 @@ describe("UI system ownership boundaries", () => {
       ].join("\n"),
     );
     expect(field).toContain(
-      '<div className="field-recede" data-peek-recede={modal ? "true" : "false"}>',
+      '<div className="field-recede" data-peek-recede={modal && covered ? "true" : "false"}>',
     );
     expect(field).toContain("inert={modal}");
     // What recedes is what you see — the still and the chrome, the cover with
@@ -1155,39 +1154,31 @@ describe("UI system ownership boundaries", () => {
     expect(peek).toContain("container === undefined ? document.body : container");
   });
 
-  it("recedes the desk with the frame under Plugins over Canvas, as one: one point, one duration (MK-D2; MK-4d)", () => {
-    // DESIGN.md §6 "Plugins", drawn at MK-4d (the MK inventory's A1, ruled at its lean): over Canvas the desk's box
-    // recedes as the pill's sheet and Settings recede it, and the frame's box takes the desk's point and duration
-    // while no cover stands. Under a cover nothing transforms the desk's box (DK-15); reduced motion recedes neither.
+  it("never shrinks the canvas under a sheet or a popup: the desk and the frame keep their size, and the wind rests (DESIGN.md §6 M5, 2026-12-16)", () => {
+    // The desk is printed edge to edge, so any scale on its box shows the window's ground as a pale edge. Until
+    // 2026-12-16 the pill's sheet, Settings, Plugins (MK-4d) and the Devices map (DV-4) eased it to 0.98.
     const field = source("field.tsx");
-    // DV-4: the Devices map opens over Canvas the same way, so it recedes the desk as Plugins does
     expect(field).toContain(
       'const pluginsOverCanvas = (surface === "plugins" || surface === "devices") && !covered;',
     );
     expect(field).toContain(
       "const sheetOpen = (shelf !== null && !covered) || chrome.showSettings || pluginsOverCanvas;",
     );
-    expect(field).toContain('data-popup-recede={pluginsOverCanvas ? "true" : "false"}');
-    const base = source("styles/base.css");
-    const rule = (head: string): string => {
-      const at = base.indexOf(`${head} {`);
-      if (at < 0) return "";
-      return base.slice(at).split("}")[0] ?? "";
-    };
-    expect(rule('.field-scene[data-sheet-open="true"]')).toContain("transform: scale(0.98);");
-    // one duration: the frame's box moves on the scene's own transform transition, the island curve's 600ms
-    const scene = rule(".field-scene");
-    const frame = rule('.field-scene[data-covered="false"] ~ .field-recede');
-    expect(scene).toContain("transform 600ms var(--vf-ease-island)");
-    expect(frame).toContain("transition: transform 600ms var(--vf-ease-island);");
-    // one point: the scene sets none, so it recedes about its centre, the window's; the frame's box takes the same
-    expect(scene).not.toContain("transform-origin");
-    expect(frame).toContain("transform-origin: 50% 50%;");
-    expect(frame).not.toMatch(/transform:/u);
-    // reduced motion: the desk keeps still under the popup, as the Peek's own rule keeps the frame's box
-    expect(base).toMatch(
-      /@media \(prefers-reduced-motion: reduce\) \{\s*\.field-scene\[data-popup-recede="true"\] \{\s*transform: none;/u,
-    );
+    expect(field).toContain("underSheet={sheetOpen && !covered}");
+    expect(field).not.toContain("data-popup-recede");
+    // the scales the scene may wear: its rest, and the loading's, under the full-window veil
+    const base = source("styles/base.css").replace(/\/\*[\s\S]*?\*\//gu, "");
+    const scales = [...base.matchAll(/([^{}]*)\{([^{}]*)\}/gu)]
+      .filter(([, head = ""]) => head.includes(".field-scene"))
+      .flatMap(([, head = "", body = ""]) =>
+        [...body.matchAll(/transform: ([^;]+);/gu)].map(([, value]) => [head.trim(), value]),
+      );
+    expect(scales).toEqual([
+      [".field-scene", "scale(1)"],
+      ['.field-scene[data-sheet-open="false"][data-doc-loading="true"]', "scale(0.992)"],
+    ]);
+    // nothing hands the frame's box another recede than the Peek's own, which a cover alone allows (above)
+    expect(base).not.toMatch(/\.field-recede \{[^}]*transform/u);
     expect(source("frame/peek.css")).toMatch(
       /@media \(prefers-reduced-motion: reduce\) \{\s*\[data-peek-recede="true"\] \{\s*transform: none;/u,
     );
@@ -2517,9 +2508,9 @@ describe("UI system ownership boundaries", () => {
     expect(chrome.indexOf("<Pegboard")).toBeGreaterThan(chrome.indexOf("<SelectionBar"));
     // the selection bar hides while the board is out; the selection persists under it
     expect(chrome).toMatch(/hidden=\{covered \|\| boardOut \|\| docsOpen \|\| showSettings\}/u);
-    // the stage neither recedes nor dims for Objects: only the pill's sheet on Canvas — the
+    // the stage neither rests nor dims for Objects: only the pill's sheet on Canvas — the
     // owner's one reading of the shelf it shows, the head's and the circle's (HN-8) — Settings
-    // and, since MK-4d, Plugins over Canvas recede it
+    // and, since MK-4d, Plugins over Canvas are a sheet open over it
     expect(field).toContain("const shelf = useShownShelf(surface, view);");
     expect(field).toContain(
       "const sheetOpen = (shelf !== null && !covered) || chrome.showSettings || pluginsOverCanvas;",

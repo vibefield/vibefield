@@ -1420,7 +1420,7 @@ exception again.
 | Line (MC-D2, ruled 2026-10-01) | `--vf-chrome-solid` at 88% (94% by night) + a 24px blur, ringed by the hairline (`--vf-hairline-strong` by night), the island shadow, and by night a 6% top light (`inset 0 1px 0` white/6) | the line (§8), and Chat's composer without the blur, on the panel's solid ground (§8 "Chat's composer") *(corrected 2026-10-31, SP-1d: this said "the composer line", which stopped being a composer at HN-2)*; the views track at its left end on the same pane of glass — the track's own pill folded into it 2026-10-03 (FR-2); the head's name pill and zoom readout, the frame's floating controls at the top (FR-3, 2026-10-03); on the desk, the selection bar and the tools in hand (§8; MC-D2, R20); Godview's profiles column, WITH its 24 blur, over the stage and in Godview's own mode (§2.7 "The app's chrome in Godview's mode"; §8 "Godview's profiles column"; *added 2026-11-06, UM-D21*) |
 | Sheet | surface `/90` + `backdrop-blur-3xl` | the pill's sheet — its Fields shelf (the fields explorer) and its Artifacts shelf — grown from the head's pill (FR-3) or, under a cover, the package circle (HN-8, §8 "The head"); the open tray left at DK-13 |
 | Overlay chip | surface `/90–95` + `backdrop-blur-xl` | no wearer today: the put-back affordance and the HUD's toasts retired (DK-13, DK-17); the peers' chips wear the line's glass and the status line solid chrome (§8) |
-| Backdrop dim | `black/10` light · `black/40` dark | behind open sheets; canvas recedes to `scale(0.98)` |
+| Backdrop dim | `black/10` light · `black/40` dark | behind open sheets; the canvas keeps its size under it (M5 as amended 2026-12-16: until then it receded to `scale(0.98)`) |
 | Night glass (track ES, 2026-11-08; the ES page's anatomy, under ES-D1 A) | white at 7% (`--vf-night-glass`; 12% under the pointer, `--vf-night-glass-hover`) over a 16 blur (`--vf-night-glass-blur`), ringed inset by white at 14% (`--vf-night-glass-ring`); the same in both themes, for it stands on the night (§2.4) | the starters on the hatch's night (§8 "Chat's list", empty; the phone's empty page after ES-5). Behind the night's words a hush, the night at 58% (`--vf-night-hush`), so no star crosses a word |
 | Search scrim (GV-D8; K7, 2026-10-08) | `black/16` light · `black/46` dark, over a backdrop blur of 18 and `saturate(0.9)` | behind the Peek (§8 "Search"): the window blurred and dimmed, the view and the frame receding to `scale(0.98)` under it. Darker than the backdrop dim so it reads as dimmed (One Frame §23); the backdrop dim stays the sheets' until James rules otherwise (docket PK1). *Since TS-D22 A (2026-10-29):* the phone wears its dim alone, with no blur, under a door that stands over a live field, between the field and the bar (§9). *Retired 2026-11-02 (WI-1, §9's amendment of that day):* no page stands over the field, so the phone wears no scrim, and its Swift copy (`ChromePalette.searchScrim`) and that copy's check went with it. *Returned 2026-11-06 (SE-D3 A, ruled by James on the page The Bands Meter):* the phone's search is a glass sheet over the live field (§8 "The phone's search"), so the phone wears the dim again, alone with no blur, at these two values, fading in 240ms; a tap on it closes search. Its Swift copy comes back as `ChromePalette.searchScrim`, held to `--vf-search-scrim` by its check (SE-2) |
 | Setup Assistant (as built since UA-3w; written down 2026-10-29, track FG; on the field, built at FG-3a as the browser's layers, and since FG-3b drawn by the field's own pass over the live field) | `--vf-wizard-surface` (white 75% by day, `rgb(28 28 30)` 55% by night) over a blur of `--vf-wizard-blur` (32px) and a saturation of `--vf-wizard-saturate` (1.12), the island radius (32). On the field (FG): a 1px edge, `--vf-wizard-edge` (white 60% by day, 12% by night) with a top light, `--vf-wizard-edge-light` (white 75%, 8%); the field's shadow, `--vf-shadow-wizard-field` (`0 40px 120px` and `0 12px 32px` in the field's ground at 55% and 28%); and a grain at `--vf-wizard-grain` (3%), so the blur never bands. Its logo (FG-4b): `--vf-wizard-logo-filter`, `invert(1) hue-rotate(180deg)` by day and `none` by night, so the mark is white on smoke and inverted on milk with its colours kept. Its words (FG-O2's judge, and its fix after row 32 at run59b, 2026-10-31): the ramp stops at the glass's own t2, `--vf-wizard-text` (`rgb(28 28 30)` 80% by day, the ramp's t2 by night), t2, t3 and t4 re-projected to it there (`--vf-text-secondary`, `--vf-text-tertiary`, `--vf-text-faint`); a state word takes its glass ink (§2.5), `--vf-ink-healthy` and `--vf-ink-attention` re-projected to `--vf-wizard-ink-healthy` (`#104C1F` by day) and `--vf-wizard-ink-attention` (`#683400` by day), the inks themselves by night; and a quiet button's words stand at t1 on its fill; its panes' words go with its own, so every word on it reads at 4.5:1 (§8) | the Setup Assistant's glass (§8): on the field its frost lets the tunnel's rings through softly (FG-D15 C; by day through a 75% milk since FG-O2's judge, 2026-10-31, at a little over half the strength 55% let through). Over the live field the field draws this recipe itself, in its own frame and from these tokens (FG-D24); over the field's still the backdrop filter draws it |
@@ -1429,8 +1429,8 @@ exception again.
 *Added 2026-11-11 (MK-D2):* **the Plugins popup** (§8 "Plugins — the frame's second popup") wears
 two of the rows above and no new material — the *Search popup* shadow, ringed by the strong
 hairline, and the *Search scrim* under it — as the Peek does, so the frame's two popups read as one
-family. Where it opens over Canvas the scrim blurs and dims the live desk, and the desk recedes with
-the frame, as MK-D2 rules (§6 "Plugins").
+family. Where it opens over Canvas the scrim blurs and dims the live desk, which keeps its size, as the
+frame does (§6 "Plugins", as amended 2026-12-16; until then both receded, MK-D2).
 
 **The lesson layer** (track SH; SH-D12 (a), SH-D13 (a), SH-D21; *added 2026-11-19*; §8 "Tutorials", §10). A tutorial
 step dims everything but one thing and draws on the glass above it. It wears no glass tier and no blur.
@@ -2090,9 +2090,15 @@ than a pixel. It stops when the row's state changes, and stands still under redu
 - **M4 — Depart ≠ vanish.** Things put themselves back (glide home, spring pop) or shrink
   along their travel; only cancelled ghosts fade. A swarm body leaving the field departs as
   **The departure** below these laws says (Q12).
-- **M5 — The stage recedes.** When a sheet opens, the canvas eases to `scale(0.98)` — focus is
-  physical — and the world keeps stepping behind it, so undo and collab land visibly behind a
-  partial overlay. *Rewritten 2026-10-07 (DK-17 — the policy as built):* two gates, no third. **A
+- **M5 — The stage recedes, and the canvas never shrinks.** *Amended 2026-12-16:* when a sheet or a popup opens over
+  Canvas the desk keeps its size and its place, edge to edge. Until then its box eased to `scale(0.98)`: that shrank the
+  desk's PICTURE, its rulers with it, and the window's own ground showed as a pale edge on all four sides. The sheet's
+  dim alone sets the desk back. And **the wind rests under it**: while a sheet is open the desk's ambient has no window
+  (`DeskFeed.setUnderSheet`), so it eases to still within 2 s of the last touch and the desk draws nothing behind the
+  sheet until something on it changes; closed, the wind has its 8 s again. The world keeps stepping behind it, so undo
+  and collab land visibly behind a partial overlay. What still recedes is the picture under a cover and the covered
+  window under the Peek (below). A step back drawn by the desk's own camera, its rulers staying on the window's edges,
+  is ICE's to offer and is not built. *Rewritten 2026-10-07 (DK-17 — the policy as built):* two gates, no third. **A
   sheet takes none**: the desk keeps its own idle — zero frames and zero submits while nothing moves
   (ICE design-015 §2) — its ambient wind blowing for 8 s after the last touch and easing out over
   2 s (`deskLayer({ ambient, ambientIdleMs })`: `idle`, ICE's default, for `DESK_WIND_IDLE_MS`); the stage hold the sheets and the loading veil took
@@ -2292,7 +2298,9 @@ sheets (`sheetOpen` in `field.tsx`, while the open surface is `plugins` and no c
 while no cover stands the frame's box takes the desk's point and duration in place of the Peek's
 50% 46% and 420ms, so neither leads the other. Under a cover nothing of this moves: the Peek's
 recede above stands exactly, and no transform reaches the desk's box (DK-15). Reduced motion (M6):
-neither recedes. Under the scrim the desk is out of reach (the field is
+neither recedes. *Amended 2026-12-16 (M5):* over Canvas neither recedes at any motion setting: the desk and the
+frame keep their size under the scrim, so no pale edge shows at the window's sides, and what this paragraph says above
+of their recede over Canvas is history. Under a cover the Peek's recede stands. Under the scrim the desk is out of reach (the field is
 inert) and nothing freezes: no cover stands, so M5's freeze is not taken, and the desk keeps its own
 idle, as under a sheet. Inside the popup a tab or a plugin's page changes in place, and Install
 grows into the install card (M1); their timings are drawn at MK-4 and written here first. Reduced
@@ -4436,8 +4444,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   shelves. Opening either sheet folds the other (one surface, below). **On Canvas the circle's sheet reaches past
   the window's middle** (x 640 at the default 1180) where the pill stands: the sheet stands above the pill, and its
   dim rises over the desk's chrome, the pill and the zoom readout, as it rises over a cover (61, under the frame's
-  62), so the pill shows dimmed past the sheet's edge and takes no press while the sheet is out; the field recedes
-  under it as under the pill's sheet. Where the entries below say the package sits in the pill, that the circle
+  62), so the pill shows dimmed past the sheet's edge and takes no press while the sheet is out; the field keeps its
+  size under it, as under the pill's sheet (§6 M5, as amended 2026-12-16). Where the entries below say the package sits in the pill, that the circle
   stands only under a cover, or that the pill's sheet turns to Artifacts, this stands in their place.
   - **The name pill** — the line's glass (§5), corners 20, padded 0 6 0 16: the field's name at
     13/500 in primary ink, then **the chevron** — a 28 round button, `chevron` 12 turned down in
@@ -4480,8 +4488,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     FROM the pill (M1): one element, 600ms on the island curve, still at `top-2`, to **544 × 420** —
     `min(56%, 34rem)` wide, as before, and 420 tall, never ending nearer the line than 8 on a
     window too short for it — corners 22 22 40 40, the sheet tier (§5) ringed by the strong hairline
-    with the top sheet's shadow; the backdrop dim behind it and, on Canvas, the field's recede, as
-    before (no stage hold since DK-17 — M5: the desk keeps its own idle). **It stands above the
+    with the top sheet's shadow; the backdrop dim behind it (no stage hold since DK-17, and since
+    2026-12-16 no recede on Canvas: M5, the desk keeps its size and its wind rests). **It stands above the
     cover** — with the frame at 62 and, while the covered sheet shows, its dim over the cover and
     under the frame (§10) — so a covered view can open it (the package circle, below). It holds
     **two shelves, Fields and Artifacts**: the chevron opens it on Fields, the package on Artifacts,
