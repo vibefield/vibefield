@@ -21,7 +21,7 @@ const SERVICE = "vibefield.plugin.probe";
 
 // The stub records each call: its arguments one per line, its environment, its stdin, and the call's first argument
 // on a line of its "calls" file. It answers a read with a fixed word. A word in its folder's "mode" file changes that:
-// "slow" takes 3 s over a read (past a row's 300 ms limit), "absent" answers a read with the tool's not-found exit
+// "slow" takes 3 s over a read (past a row's 2 s limit), "absent" answers a read with the tool's not-found exit
 // (44), and "refuse" fails every call (51).
 const STUB = `#!/bin/sh
 here=$(/usr/bin/dirname "$0")
@@ -61,10 +61,11 @@ async function stubbed(mode?: "slow" | "absent" | "refuse") {
   if (mode !== undefined) await writeFile(join(root, "mode"), mode);
   // the store is pointed at this stub, in this row's own folder, and at nothing else
   expect(dirname(executable)).toBe(root);
-  // a slow stub meets a 300 ms limit (`timeoutMs`, which the store reads from the green on); every other row keeps
-  // the store's own
+  // a slow stub meets a 2 s limit (`timeoutMs`, which the store reads from the green on); every other row keeps the
+  // store's own. (2026-12-17: it was 300 ms, and the stub starts four programs before it records its call, so on a loaded
+  // machine the limit could end it unrecorded. At 2 s it has long recorded it, and is a second and more short of answering.)
   const options: StoreOptions = { executable, platform: "darwin" };
-  if (mode === "slow") options.timeoutMs = 300;
+  if (mode === "slow") options.timeoutMs = 2_000;
   const store = createDarwinSecretStore(options);
   const read = (name: "args" | "env" | "stdin" | "calls") => readFile(join(root, name), "utf8");
   return { store, read, root };
