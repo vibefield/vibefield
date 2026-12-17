@@ -34,16 +34,23 @@ function lettersOf(text: string): readonly string[] | null {
 /** One letter as the pen leaves it: ICE's glyph, its character whole. */
 export type InkLetter = Pick<HandGlyph, "ch" | "index" | "x" | "y" | "rot" | "scale" | "press">;
 
-export function handInk(
-  words: string,
-  box: { readonly width: number; readonly height: number; readonly size: number },
+interface HandBox {
+  readonly width: number;
+  readonly height: number;
+  readonly size: number;
+}
+
+/** ICE's layout of a text in a box, each letter its character whole. */
+function laidHand(
+  text: string,
+  { width, height, size }: HandBox,
   metrics: HandMetrics,
-): readonly InkLetter[] {
-  const law = { ...HAND, size: box.size, pad: 0 };
-  const sheet = { w: box.width, h: box.height };
-  const text = headOf(words.replace(/\r\n?/gu, "\n").replace(/\t/gu, " ").trim(), WRITTEN);
+  seed?: number,
+): HandLayout {
+  const law = { ...HAND, size, pad: 0 };
+  const sheet = { w: width, h: height };
   const letters = lettersOf(text);
-  if (letters === null) return within(layoutText(text, sheet, law, metrics), box.height);
+  if (letters === null) return layoutText(text, sheet, law, metrics, seed);
   const whole = new Map<string, string>();
   const units = letters.map((letter, at) => {
     if (letter.length === 1) return letter;
@@ -52,15 +59,38 @@ export function handInk(
     return unit;
   });
   const said = (unit: string): string => whole.get(unit) ?? unit;
-  const laid = layoutText(units.join(""), sheet, law, {
+  const readBack = {
     ...metrics,
-    advance: (unit) => metrics.advance(said(unit)),
-    kern: (a, b) => metrics.kern?.(said(a), said(b)) ?? 0,
-  });
-  return within(laid, box.height).map((letter) => ({ ...letter, ch: said(letter.ch) }));
+    advance: (unit: string) => metrics.advance(said(unit)),
+    kern: (a: string, b: string) => metrics.kern?.(said(a), said(b)) ?? 0,
+  };
+  const laid = layoutText(units.join(""), sheet, law, readBack, seed);
+  return { ...laid, glyphs: laid.glyphs.map((glyph) => ({ ...glyph, ch: said(glyph.ch) })) };
 }
 
-/** The letters of the lines whose baseline stands inside the height. */
-function within(laid: HandLayout, height: number): readonly InkLetter[] {
-  return laid.glyphs.filter((glyph) => (laid.lines[glyph.line]?.y ?? 0) <= height);
+/** A note's words in a box: the letters of the lines whose baseline stands inside its height. */
+export function handInk(words: string, box: HandBox, metrics: HandMetrics): readonly InkLetter[] {
+  const text = headOf(words.replace(/\r\n?/gu, "\n").replace(/\t/gu, " ").trim(), WRITTEN);
+  const laid = laidHand(text, box, metrics);
+  return laid.glyphs.filter((glyph) => (laid.lines[glyph.line]?.y ?? 0) <= box.height);
+}
+
+/** Wider than any one line a card writes. */
+const ENDLESS = 1e6;
+
+/** One line of words, in a hand of its own (`seed`), its baseline at 0 and its middle at 0; and how wide it is. */
+export function handLine(
+  words: string,
+  size: number,
+  metrics: HandMetrics,
+  seed: number,
+): { readonly letters: readonly InkLetter[]; readonly width: number } {
+  const laid = laidHand(words, { width: ENDLESS, height: ENDLESS, size }, metrics, seed);
+  const { y = 0, width = 0 } = laid.lines[0] ?? {};
+  const letters = laid.glyphs.map((glyph) => ({
+    ...glyph,
+    x: glyph.x - width / 2,
+    y: glyph.y - y,
+  }));
+  return { letters, width };
 }

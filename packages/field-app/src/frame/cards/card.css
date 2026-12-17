@@ -234,6 +234,57 @@
   line-height: 0;
 }
 
+/* AN OBJECT THAT DRAWS ITS OWN CARD (`face/Drawing.tsx`): its kind's marks over the whole card, in the card's units. Held,
+   the pen writes them once, each at its own moment: a letter comes as the hand's do, a stroke is drawn along itself. */
+.vf-card-drawing {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.vf-card-drawing[data-writing] text {
+  animation: vf-card-letter var(--pen-for) linear var(--pen-at) backwards;
+}
+
+.vf-card-drawing[data-writing] path {
+  animation: vf-card-stroke var(--pen-for) linear var(--pen-at) backwards;
+}
+
+@keyframes vf-card-letter {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes vf-card-stroke {
+  from {
+    stroke-dasharray: 1 2;
+    stroke-dashoffset: 1.01;
+  }
+
+  to {
+    stroke-dasharray: 1 2;
+    stroke-dashoffset: 0;
+  }
+}
+
+/* …and its colours, on its paper and under all of it: clear at their middle, strongest about the words, paling to the
+   card's edges */
+.vf-card-drawn-bloom {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  mask-image: radial-gradient(
+    circle at var(--bloom-x) var(--bloom-y),
+    transparent 11px,
+    rgb(0 0 0 / 85%) 34px,
+    rgb(0 0 0 / 70%) 62px,
+    rgb(0 0 0 / 28%) 98px,
+    rgb(0 0 0 / 12%) 120px
+  );
+}
+
 /* A FILE: its name in the middle, on 97, over its first lines, mono at 4.9 on 6.7. The lines are its look, not its
    words: they stand at 44% and a comment at 26%, under §2.4's floor (§8 says so), give way to the bare paper round the
    name, and are gone at the foot. */

@@ -7,7 +7,13 @@ import {
   PLAIN_CARD_STOCK,
   utf8ByteLength,
 } from "@vibefield/contracts";
-import { type AgentHalf, agentReadApi } from "@vibefield/plugin-sdk/desk";
+import {
+  type AgentHalf,
+  agentReadApi,
+  type CardDrawing,
+  type HandMetrics,
+  type ObjectBinding,
+} from "@vibefield/plugin-sdk/desk";
 import {
   type CardObject,
   type Face,
@@ -15,6 +21,7 @@ import {
   type RefFace,
   wordsShowOf,
 } from "../../../frame/cards/cards-model";
+import { readDrawing } from "../../../frame/cards/face/card-drawing";
 import type { ObjectWords } from "../desk-object-words";
 
 // THE DESK'S COPY — WHAT A SELECTION IS CALLED, AND THE WORDS IT KEEPS (HN-D3; DESIGN.md §8 "Make a card", "The
@@ -54,6 +61,8 @@ export interface CopiedObject {
 export interface KindCard {
   readonly stock: CardStockName;
   readonly tools?: number;
+  /** the kind draws its own card; absent: its still lies on it */
+  readonly draw?: NonNullable<ObjectBinding["card"]>;
 }
 
 /** A writing's first `n` characters — its runs of white space one space, cut with "…" when there is more; null when
@@ -232,12 +241,33 @@ const SEVERAL: CardObject = {
   preview: { as: "still", corner: 0 },
 };
 
+/** What an object's kind draws on its card, from its props as they are at the press and in the desk's hand, as the host
+ * read it; null where the kind draws none, throws, or gives nothing a card can show, and for a missing face, which the
+ * kind did not draw on the desk either: its still is its card then. */
+export function drawingOf(
+  object: CopiedObject,
+  props: Readonly<Record<string, unknown>> | null,
+  hand: HandMetrics | undefined,
+): CardDrawing | null {
+  const draw = object.card?.draw;
+  if (draw === undefined || object.words.state !== null) return null;
+  if (props === null || hand === undefined) return null;
+  try {
+    return readDrawing(draw(agentReadApi(props), hand));
+  } catch {
+    return null;
+  }
+}
+
 /** What a desk object's card is made of (CF, 2026-12-16; DESIGN.md §8 "A card", its desk object): the kind, its name, the
- * stock its kind names (the house paper when it names none) and its preview — a lone note's words in its hand, anything
- * else its still cut to its own shape as the desk drew it, an empty note's too. Several lie on the mat's stock, their
- * still whole.
+ * stock its kind names (the house paper when it names none) and its preview — a lone note's words in its hand, its kind's
+ * own drawing where it gives one (`drawingOf`), anything else its still cut to its own shape as the desk drew it, an empty
+ * note's too. Several lie on the mat's stock, their still whole.
  * PURE. */
-export function cardObjectOf(objects: readonly CopiedObject[]): CardObject {
+export function cardObjectOf(
+  objects: readonly CopiedObject[],
+  drawing: CardDrawing | null = null,
+): CardObject {
   const [one, ...others] = objects;
   if (one === undefined || others.length > 0) return SEVERAL;
   const words = noteWords(objects);
@@ -246,7 +276,12 @@ export function cardObjectOf(objects: readonly CopiedObject[]): CardObject {
     kind: one.type,
     title: one.words.title,
     stock: one.card?.stock ?? PLAIN_CARD_STOCK,
-    preview: words === null ? { as: "still", corner: one.corner ?? 0 } : { as: "hand", words },
+    preview:
+      words !== null
+        ? { as: "hand", words }
+        : drawing !== null
+          ? { as: "drawn", drawing }
+          : { as: "still", corner: one.corner ?? 0 },
     ...(tools === undefined ? {} : { tools }),
   };
 }

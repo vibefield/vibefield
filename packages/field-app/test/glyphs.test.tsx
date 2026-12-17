@@ -429,7 +429,8 @@ describe("the glyph set", () => {
     // CF (2026-12-16; DESIGN.md §8 "A card", "Picking one up"): a note's words in the desk's hand are writing, a letter
     // each in its place; the inspect's lines from a mark to its picture are geometry laid each frame; and a plain
     // terminal's card draws the kit's own `terminal` strokes in their three parts, so its cursor can blink alone, which
-    // FieldGlyph's one path cannot — one view, one <svg> each.
+    // FieldGlyph's one path cannot — one view, one <svg> each. CF-D8 (2026-12-16): what a kind draws on its own card, words
+    // in the desk's hand and strokes of the pen, is writing too, one <svg>.
     const allow = new Map<string, number>([
       // TS-D4 (DESIGN.md §13): Tailscale's logomark, a vendor mark kept exact
       ["account/tailscale-mark.tsx", 1],
@@ -438,6 +439,7 @@ describe("the glyph set", () => {
       ["field/desk/peers/PeersView.tsx", 1],
       ["frame/HistoryImportSign.tsx", 2],
       ["devices/DevicesView.tsx", 2],
+      ["frame/cards/face/Drawing.tsx", 1],
       ["frame/cards/face/HandWords.tsx", 1],
       ["frame/cards/face/TerminalCard.tsx", 1],
       ["frame/cards/inspect/LeaderLines.tsx", 1],

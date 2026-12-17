@@ -1,6 +1,7 @@
 import { type CanvasEngine, type Entity, PrefabId, selectedEntities } from "@vibecook/ice";
 import type { DeskLayerHandle } from "@vibecook/ice/desk";
 import { isServedTool, type ObjectRef, TOOLS } from "@vibefield/contracts";
+import { type CardDrawing, isEngineBinding } from "@vibefield/plugin-sdk/desk";
 import {
   blobUrlsOf,
   type Card,
@@ -14,6 +15,7 @@ import {
 import { type CardStore, cardsStore, type DealFrom } from "../../../frame/cards/cards-store";
 import { COPY_DOOR_WORDS, COPY_WORDS } from "../../../frame/cards/cards-words";
 import { type CopyDeps, type CopyHost, copyToHand } from "../../../frame/cards/copy-door";
+import { handMetrics } from "../../../frame/cards/face/hand-face";
 import { type RefAsk, refFor } from "../../../frame/cards/hand-over";
 import { sayOnLine } from "../../../frame/line-door";
 import { typeDefinition } from "../../../plugin-host/build-widget";
@@ -30,6 +32,7 @@ import {
   cardObjectOf,
   copiedWords,
   copyName,
+  drawingOf,
   type KindCard,
   kindFacesOf,
   noteWords,
@@ -41,9 +44,9 @@ import { beginCopyRecord, type CopyFrom, noteCopy, type ViewBox } from "./copy-r
 // or the object in hand — is dealt into the hand as ONE card, flying from the objects' own box, through the one copy
 // door (`copyToHand`, HN-5): a lone NOTE is a TEXT card of its writing; anything else a PICTURE card titled by its name
 // (copy-face.ts). Each is dealt as the faces its kind declares, printed on its kind's stock with its own preview (CF,
-// 2026-12-16: `Card.object`). The still is taken through the desk's capture door of the OBJECTS — drawn WITHOUT the
-// selection's marks (`capture({ rect, marks: false })`, ICE I40, desk.6). The selection is never touched: no clear, no
-// restore, no blink a peer could see (DK-17b):
+// 2026-12-16: `Card.object`), which its kind may draw itself. The still is taken through the desk's capture door of the
+// OBJECTS — drawn WITHOUT the selection's marks (`capture({ rect, marks: false })`, ICE I40, desk.6). The selection is
+// never touched: no clear, no restore, no blink a peer could see (DK-17b):
 //   ON THE DESK — the rect is the anchor's box WITHOUT the brackets' outset (6 for one object, the union's 10 for
 //   several), taken of the last presented frame at once;
 //   IN HAND — the object STAYS in hand (addendum (50)): the card flies from where the desk DRAWS it (the held pose
@@ -121,12 +124,15 @@ const roomRows = (type: string): number =>
   TOOLS.filter((row) => row.object === type && isServedTool(row.name)).length;
 
 /** How a kind's card is printed (CF, 2026-12-16; DESIGN.md §8 "A card"): its stock as its pack's row names it, the house
- * paper when it names none; and the tools its agent half gives, absent with none. */
+ * paper when it names none; the tools its agent half gives, absent with none; and what draws it, where its kind does. */
 export function kindCardOf(type: string): KindCard {
-  const own = typeDefinition(type)?.agent?.tools.length;
+  const { agent, binding } = typeDefinition(type) ?? {};
+  const own = agent?.tools.length;
+  const draw = binding === undefined || isEngineBinding(binding) ? undefined : binding.card;
   return {
     stock: kindStock(type),
     ...(own === undefined ? {} : { tools: own + roomRows(type) }),
+    ...(typeof draw === "function" ? { draw } : {}),
   };
 }
 
@@ -232,6 +238,8 @@ export interface CopySeams {
   readonly host?: CopyHost | null;
   /** fieldd's name for an object (left out: `objects.ref`, through the window's door). */
   readonly refFor?: (ask: RefAsk) => Promise<ObjectRef | null>;
+  /** The desk's hand, once its face has landed (left out: the page's own). */
+  readonly hand?: typeof handMetrics;
 }
 
 /**
@@ -313,9 +321,14 @@ export function copySelection(desk: MountedDesk, from: CopyFrom, seams: CopySeam
     object.key === undefined ? object.props : propsNow(engine, object);
   /** The card with every face its kind offers and what it is made of (CF, 2026-12-16). A still none of its faces shows (a
    * note's words alone, with no Live) is let go at once. */
-  const madeOf = (card: Card, faces: readonly Face[], still: string | null): Card => {
+  const madeOf = (
+    card: Card,
+    faces: readonly Face[],
+    still: string | null,
+    drawing: CardDrawing | null = null,
+  ): Card => {
     const [first, ...rest] = faces;
-    const object = cardObjectOf(objects);
+    const object = cardObjectOf(objects, drawing);
     const made: Card =
       first === undefined
         ? { ...card, object }
@@ -406,9 +419,12 @@ export function copySelection(desk: MountedDesk, from: CopyFrom, seams: CopySeam
     return true;
   }
 
-  // anything else: its picture, taken behind the press
+  // anything else: its picture, taken behind the press, and what its kind draws of it, in the desk's hand
+  const [one, ...others] = objects;
+  const alone = others.length === 0 ? one : undefined;
+  const written = alone?.card?.draw === undefined ? undefined : (seams.hand ?? handMetrics)();
   void (async () => {
-    const [picture, names] = await Promise.all([taken, refs]);
+    const [picture, names, hand] = await Promise.all([taken, refs, written]);
     if (picture === null) {
       noteCopy(record.seq, { refused });
       sayOnLine(refused);
@@ -424,6 +440,7 @@ export function copySelection(desk: MountedDesk, from: CopyFrom, seams: CopySeam
       ),
       kindFacesOf({ objects, picture: pictureFaceOf(fields), refs: names, title, readNow }),
       fields.src,
+      alone === undefined ? null : drawingOf(alone, readNow(alone), hand),
     );
     // its PNG on the system clipboard first, the words the objects keep beside it in the one write, then the card
     const copied = await copyToHand(

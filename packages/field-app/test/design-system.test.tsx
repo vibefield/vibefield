@@ -658,10 +658,11 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
       "inspect",
       "inspect",
       "inspect",
+      "inspect",
     ]);
     const cardPlate = (state: string): HTMLElement | undefined =>
       cardPlates.find((p) => p.dataset.state === state);
-    expect(cardPlate("rest")?.querySelectorAll(".vf-cards .vf-card")).toHaveLength(10);
+    expect(cardPlate("rest")?.querySelectorAll(".vf-cards .vf-card")).toHaveLength(11);
     expect(cardPlate("rest")?.querySelector(".vf-card-x")).toBeNull();
     const reached = cardPlate("reached");
     expect(reached?.querySelectorAll(".vf-card-x")).toHaveLength(1);
@@ -683,7 +684,7 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
     const raisedFan = cardPlate("raised")?.querySelector(".vf-cards");
     expect(raisedFan?.getAttribute("role")).toBe("listbox");
     expect(raisedFan?.querySelector("[data-focus]")?.getAttribute("data-slot")).toBe("fx-agent");
-    // …and five cards picked up, each a dialog with a callout a mark, what it is on its right, and no bar (CF,
+    // …and six cards picked up, each a dialog with a callout a mark, what it is on its right, and no bar (CF,
     // 2026-12-16; §8 "Picking one up")
     const inspected = cardPlates.filter((p) => p.dataset.state === "inspect");
     expect(inspected.map((p) => p.dataset.inspect)).toEqual([
@@ -692,6 +693,7 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
       "fx-shell",
       "fx-vela",
       "fx-browser",
+      "fx-map",
     ]);
     for (const plate of inspected) {
       const layer = plate.querySelector<HTMLElement>(".vf-cards-held");
@@ -703,7 +705,7 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
       ]);
     }
     expect(inspected.map((p) => p.querySelectorAll(".vf-card-inspect-name").length)).toEqual([
-      2, 1, 1, 1, 1,
+      2, 1, 1, 1, 1, 3,
     ]);
     expect(document.activeElement?.closest(".vf-ds-cards-plate")).toBeFalsy();
     const carriedPlate = cardPlate("carried");
@@ -733,7 +735,7 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
     const faceRows = [...(container?.querySelectorAll(".vf-ds-card-faces") ?? [])];
     const stocksOf = (row: Element): string =>
       [...row.querySelectorAll<HTMLElement>(".vf-card")].map((c) => c.dataset.stock).join(" ");
-    const everyMaker = "house kraft note holo black night night low-iron cosmic photo";
+    const everyMaker = "house kraft note holo black night night low-iron ivory cosmic photo";
     expect(faceRows.map(stocksOf)).toEqual([
       everyMaker,
       everyMaker,

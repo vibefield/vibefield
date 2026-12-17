@@ -4,6 +4,7 @@ import { type CardStock, makerOf, marksOf, stockOf } from "./card-maker";
 import type { Card, SessionFace } from "./cards-model";
 import { cardName, HAND_WORDS, WAITING_WORDS } from "./cards-words";
 import { AgentCard } from "./face/AgentCard";
+import { Bloom, Drawing } from "./face/Drawing";
 import { FileCard } from "./face/FileCard";
 import { HandWords } from "./face/HandWords";
 import { Marks } from "./face/Marks";
@@ -63,6 +64,7 @@ export function CardFace({
   const stock = useMemo(() => stockOf(card), [card]);
   const print = useCardPrint({ stock, held });
   const hues = useNightHues(stock);
+  const bloom = card.object?.preview.as === "drawn" ? card.object.preview.drawing.bloom : undefined;
   return (
     <div
       className="vf-card"
@@ -81,6 +83,7 @@ export function CardFace({
       >
         {ground !== undefined && <i ref={ground} className="vf-card-ground" />}
       </i>
+      {bloom !== undefined && <Bloom bloom={bloom} />}
       <div className="vf-card-face" aria-hidden="true">
         <Marks marks={marksOf(card)} />
         {previewOf(card, held, lamp)}
@@ -122,6 +125,8 @@ function previewOf(card: Card, held: boolean, lamp: CardFaceProps["lamp"]): Reac
       </div>
     );
   }
+  if (object?.preview.as === "drawn")
+    return <Drawing drawing={object.preview.drawing} held={held} />;
   const still = stillOf(card);
   if (still !== null && object?.preview.as === "still")
     return <ObjectStill still={still} corner={object.preview.corner} />;

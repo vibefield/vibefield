@@ -7,10 +7,15 @@
  */
 import { OBJECT_LIMITS, type ObjectRef } from "@vibefield/contracts";
 import { essentialManifest } from "@vibefield/plugin-essential";
-import type { AgentHalf } from "@vibefield/plugin-sdk/desk";
+import type { AgentHalf, CardDrawing, HandMetrics } from "@vibefield/plugin-sdk/desk";
 import { describe, expect, it } from "vitest";
 import { agentHalfOf } from "../src/field/desk/agent/agent-half";
-import { type CopiedObject, cardObjectOf, kindFacesOf } from "../src/field/desk/copy/copy-face";
+import {
+  type CopiedObject,
+  cardObjectOf,
+  drawingOf,
+  kindFacesOf,
+} from "../src/field/desk/copy/copy-face";
 import type { FileFace, ImageFace, RefFace, TextFace } from "../src/frame/cards/cards-model";
 import { pictureFaceOf } from "../src/frame/cards/cards-model";
 import { typeDefinition } from "../src/plugin-host/build-widget";
@@ -259,6 +264,52 @@ describe("cardObjectOf: what a desk object's card is made of (CF, 2026-12-16)", 
       stock: "house",
       preview: { as: "still", corner: 0 },
     });
+  });
+
+  const HAND: HandMetrics = { ascent: 0.96, descent: 0.3, advance: () => 0.4 };
+  const DRAWING: CardDrawing = {
+    marks: [{ as: "words", text: "plan", x: 60, y: 50, size: 9, ink: [[0, 0, 0]] }],
+  };
+  type Draw = NonNullable<NonNullable<CopiedObject["card"]>["draw"]>;
+  const drawnBy = (draw: Draw): CopiedObject => ({ ...PAD, card: { stock: "ivory", draw } });
+
+  it("shows what its kind draws of it, from its props and in the desk's hand, in place of its still", () => {
+    const asked: unknown[] = [];
+    const object = drawnBy((api, hand) => {
+      asked.push(api.props(), hand);
+      return DRAWING;
+    });
+    const drawing = drawingOf(object, { text: "as it is now" }, HAND);
+    expect(asked).toEqual([{ text: "as it is now" }, HAND]);
+    expect(cardObjectOf([object], drawing).preview).toEqual({ as: "drawn", drawing: DRAWING });
+    // a note with words is its words, and several are no one's drawing
+    expect(cardObjectOf([NOTE], DRAWING).preview).toMatchObject({ as: "hand" });
+    expect(cardObjectOf([object, PAD], DRAWING).preview).toEqual({ as: "still", corner: 0 });
+  });
+
+  it("is its still where its kind throws, gives nothing the host can read, or cannot be asked", () => {
+    const nothing: readonly Draw[] = [
+      () => {
+        throw new Error("no");
+      },
+      () => null,
+      () => ({ marks: [] }),
+      () => "<svg/>" as never,
+      () =>
+        ({
+          get marks() {
+            throw new Error("no");
+          },
+        }) as never,
+    ];
+    for (const draw of nothing) expect(drawingOf(drawnBy(draw), {}, HAND)).toBeNull();
+    const draws = drawnBy(() => DRAWING);
+    expect(drawingOf(draws, null, HAND)).toBeNull();
+    expect(drawingOf(draws, {}, undefined)).toBeNull();
+    expect(drawingOf(PAD, {}, HAND)).toBeNull();
+    const off = { ...draws, words: { ...draws.words, state: "plugin off" as const } };
+    expect(drawingOf(off, {}, HAND)).toBeNull();
+    expect(cardObjectOf([draws], null).preview).toEqual({ as: "still", corner: 0.02 });
   });
 
   it("lays several on the mat's stock, their still whole, whatever they are", () => {

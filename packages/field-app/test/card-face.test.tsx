@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SparkFaceProps } from "@vibefield/design-kit/spark-face";
+import type { CardDrawing } from "@vibefield/plugin-sdk/desk";
 import { AGENT_MARK_PROVIDERS } from "@vibefield/puppeteer-view-sdk/toolkit";
 import { act, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -451,6 +452,87 @@ describe("a card of something on the desk", () => {
     const hand = el.querySelector(".vf-hand-words");
     expect(hand?.getAttribute("font-family")).toBe("Caveat");
     expect((hand as SVGElement | null)?.style.color).toBe("var(--card-ink)");
+  });
+});
+
+describe("a card its object's kind draws (CF-D8 (c))", () => {
+  const MAP: CardObject["preview"] = {
+    as: "drawn",
+    drawing: {
+      marks: [
+        {
+          as: "words",
+          text: "big print",
+          x: 60,
+          y: 55,
+          size: 10,
+          ink: [
+            [0, 0, 1],
+            [1, 0, 0],
+          ],
+        },
+        {
+          as: "stroke",
+          points: [
+            [70, 50],
+            [80, 40],
+          ],
+          width: 0.5,
+          ink: [0, 1, 0],
+        },
+      ],
+      bloom: { x: 60, y: 52, hues: [{ angle: 0, colour: [1, 0.5, 0] }] },
+    },
+  };
+  const landed = () => {
+    vi.stubGlobal("FontFace", class {});
+    stand.hand = { landed: true, heard: new Set() };
+  };
+  const hand = (el: HTMLElement) => el.querySelector<SVGElement>(".vf-card-drawing");
+
+  it("is its marks in the card's units, each letter in its ink, in place of the still", () => {
+    landed();
+    const el = drawn(objectCard({ preview: MAP }));
+    expect(el.querySelector(".vf-card-still")).toBeNull();
+    expect(hand(el)?.getAttribute("viewBox")).toBe("0 0 120 168");
+    expect(printed(el)).toBe("bigprint");
+    const letters = [...(hand(el)?.querySelectorAll<SVGElement>("text") ?? [])];
+    expect(letters[0]?.style.color).toMatch(/^rgb\(\d{1,2} 0 2\d\d\)$/u);
+    expect(letters.at(-1)?.style.color).toMatch(/^rgb\(2\d\d 0 \d{1,2}\)$/u);
+    expect(letters[0]?.closest("g")?.getAttribute("transform")).toBe("translate(60 55)");
+    expect(hand(el)?.querySelector("path")?.getAttribute("d")).toBe("M70 50L80 40");
+  });
+
+  it("blooms on its paper, under its marks and its writing, and only where its kind says so", () => {
+    const el = drawn(objectCard({ preview: MAP }));
+    const bloom = el.querySelector<HTMLElement>(".vf-card-drawn-bloom");
+    expect(bloom?.previousElementSibling?.className).toBe("vf-card-stock");
+    expect(bloom?.nextElementSibling?.className).toBe("vf-card-face");
+    expect(bloom?.style.getPropertyValue("--bloom-x")).toBe("60px");
+    const { bloom: _none, ...plain } = (MAP as { drawing: CardDrawing }).drawing;
+    const still = drawn(objectCard({ preview: { as: "drawn", drawing: plain } }));
+    expect(still.querySelector(".vf-card-drawn-bloom")).toBeNull();
+    expect(drawn(objectCard({})).querySelector(".vf-card-drawn-bloom")).toBeNull();
+  });
+
+  it("is written again only when held, by the stylesheet alone, and never under reduced motion", () => {
+    landed();
+    const writing = (el: HTMLElement) => hand(el)?.hasAttribute("data-writing");
+    expect(writing(drawn(objectCard({ preview: MAP })))).toBe(false);
+    const held = drawn(objectCard({ preview: MAP }), { held: true });
+    expect(writing(held)).toBe(true);
+    const text = hand(held)?.querySelector("text");
+    expect(text?.style.getPropertyValue("--pen-at")).toBe("0.000s");
+    for (const part of ["text", "path"])
+      expect(rule(`.vf-card-drawing[data-writing] ${part}`)).toMatch(
+        /animation: vf-card-\w+ var\(--pen-for\) linear var\(--pen-at\) backwards;/u,
+      );
+    // at rest nothing in the stylesheet moves it
+    expect(CARD_CSS.match(/\.vf-card-drawing[^{]*\{[^}]*animation/gu)).toHaveLength(2);
+    stand.reduced = true;
+    const stood = drawn(objectCard({ preview: MAP }), { held: true });
+    expect(writing(stood)).toBe(false);
+    expect(printed(stood)).toBe("bigprint");
   });
 });
 

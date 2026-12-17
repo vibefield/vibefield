@@ -1,13 +1,13 @@
-import { PEN_FACES } from "@vibecook/ice/desk/kit";
-import { memo, type ReactElement, useMemo, useSyncExternalStore } from "react";
-import { deskText } from "../../../field/desk/desk-assets";
-import { BLEED, handInk } from "./hand-ink";
+import type { CSSProperties } from "react";
+import { memo, type ReactElement, useMemo } from "react";
+import { HAND_FACE, useHandMetrics } from "./hand-face";
+import { BLEED, handInk, type InkLetter } from "./hand-ink";
 
 /**
  * WORDS IN THE DESK'S HAND (CF, 2026-12-16; DESIGN.md §8 "A card", a note): the note's own writing, Caveat as the desk
  * writes it, for a note's card and for its words on the inspect's slip. The letters are the page's own text, each in its
- * place, so they are type at any scale. The face is the desk's, loaded by the desk's own raster the first time anyone
- * asks; until it has landed this is blank, as a note on the desk is, and never another face.
+ * place, so they are type at any scale. Until the desk's face has landed this is blank, as a note on the desk is, and never
+ * another face (`hand-face.ts`).
  */
 export interface HandWordsProps {
   readonly words: string;
@@ -20,18 +20,40 @@ export interface HandWordsProps {
   readonly ink: string;
 }
 
-/** The face a note is written in (ICE's `DEFAULT_FACE`). */
-const FACE = "caveat";
-const { family, weight } = PEN_FACES[FACE] ?? { family: "Caveat", weight: 500 };
-/** A DOM with no font loader (a test's) has no hand, and asks for none. */
-const canWrite = (): boolean => typeof FontFace === "function";
-
-const heard = (changed: () => void): (() => void) =>
-  deskText().onVersion?.(changed) ?? (() => undefined);
-/** The face's metrics, or undefined until it has landed; the first reading asks for it. */
-const landed = () => (canWrite() ? deskText().metrics(FACE) : undefined);
+/** What every picture of the hand is set in: the face, and the pen's spread round each letter in the letter's own ink. */
+export const HAND_SVG = {
+  overflow: "visible",
+  fill: "currentColor",
+  stroke: "currentColor",
+  strokeLinejoin: "round",
+  paintOrder: "stroke",
+  fontFamily: HAND_FACE.family,
+  fontWeight: HAND_FACE.weight,
+} as const;
 
 const hundredth = (value: number): number => Math.round(value * 100) / 100;
+/** The pen's spread round a letter written at `size`. */
+export const spreadAt = (size: number): number => hundredth(size * BLEED.width);
+
+/** One letter where the pen leaves it. */
+export function HandLetter({
+  letter,
+  style,
+}: {
+  readonly letter: InkLetter;
+  readonly style?: CSSProperties;
+}): ReactElement {
+  return (
+    <text
+      transform={`translate(${hundredth(letter.x)} ${hundredth(letter.y)}) rotate(${hundredth((letter.rot * 180) / Math.PI)}) scale(${hundredth(letter.scale)})`}
+      fillOpacity={hundredth(letter.press)}
+      strokeOpacity={hundredth(letter.press * BLEED.press)}
+      style={style}
+    >
+      {letter.ch}
+    </text>
+  );
+}
 
 export const HandWords = memo(function HandWords({
   words,
@@ -40,38 +62,25 @@ export const HandWords = memo(function HandWords({
   size,
   ink,
 }: HandWordsProps): ReactElement {
-  const metrics = useSyncExternalStore(heard, landed);
+  const metrics = useHandMetrics();
   const letters = useMemo(
     () => (metrics === undefined ? [] : handInk(words, { width, height, size }, metrics)),
     [metrics, words, width, height, size],
   );
   return (
     <svg
+      {...HAND_SVG}
       className="vf-hand-words"
-      width={width}
-      height={height}
-      overflow="visible"
       aria-hidden="true"
       focusable="false"
+      width={width}
+      height={height}
       style={{ color: ink }}
-      fill="currentColor"
-      stroke="currentColor"
-      strokeWidth={hundredth(size * BLEED.width)}
-      strokeLinejoin="round"
-      paintOrder="stroke"
-      fontFamily={family}
+      strokeWidth={spreadAt(size)}
       fontSize={size}
-      fontWeight={weight}
     >
       {letters.map((letter) => (
-        <text
-          key={letter.index}
-          transform={`translate(${hundredth(letter.x)} ${hundredth(letter.y)}) rotate(${hundredth((letter.rot * 180) / Math.PI)}) scale(${hundredth(letter.scale)})`}
-          fillOpacity={hundredth(letter.press)}
-          strokeOpacity={hundredth(letter.press * BLEED.press)}
-        >
-          {letter.ch}
-        </text>
+        <HandLetter key={letter.index} letter={letter} />
       ))}
     </svg>
   );

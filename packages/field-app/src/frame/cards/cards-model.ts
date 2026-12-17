@@ -5,6 +5,7 @@ import {
   type ObjectRef,
   SCREENSHOT_LIMITS,
 } from "@vibefield/contracts";
+import type { CardDrawing } from "@vibefield/plugin-sdk/desk";
 import { COVER_RESERVE_PX } from "../frame-geometry";
 
 /**
@@ -196,7 +197,9 @@ export type CardPreview =
   /** its words, in the desk's hand and the stock's ink (the note) */
   | { readonly as: "hand"; readonly words: string }
   /** its still, cut to its shape and lying on the stock; `corner`, its corner over its long side */
-  | { readonly as: "still"; readonly corner: number };
+  | { readonly as: "still"; readonly corner: number }
+  /** its kind's own drawing, written on the stock in the desk's hand (the mind map) */
+  | { readonly as: "drawn"; readonly drawing: CardDrawing };
 
 export interface Card {
   readonly id: string;

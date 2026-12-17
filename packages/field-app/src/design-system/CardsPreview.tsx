@@ -10,6 +10,7 @@ import {
   CARDS_LINE_RIGHT,
   type Card,
   type CardOrigin,
+  type CardPreview,
   type CardWindow,
   CHAT_REACH,
   type Face,
@@ -154,6 +155,13 @@ function pictOf(src: string, width: number, height: number): Face {
   return { id: "image", type: "image", label: "Picture", src, width, height };
 }
 
+/** A map's sheet: its paper, and its ideas as they lie on it. */
+const MAP_STILL = objectStill(
+  600,
+  400,
+  "<rect width='600' height='400' fill='rgb(243,235,220)'/><path d='M370 200C400 200 400 130 430 130M370 200C400 200 400 270 430 270M230 200C200 200 200 230 170 230' fill='none' stroke='rgb(20,80,100)' stroke-width='3'/><g font-family='cursive' fill='rgb(20,60,90)'><text x='240' y='210' font-size='26'>spring show</text><text x='438' y='136' font-size='20'>prints</text><text x='438' y='276' font-size='20'>space</text><text x='110' y='236' font-size='20'>sound</text></g>",
+);
+
 const NOTE_WORDS = "ask the framer about the big print before friday";
 const NOTE: Card = {
   id: "fx-note",
@@ -182,6 +190,93 @@ const NOTE: Card = {
       format: "plain",
       text: NOTE_WORDS,
       show: wordsShowOf(NOTE_WORDS),
+    },
+  ],
+};
+
+type Drawing = Extract<CardPreview, { as: "drawn" }>["drawing"];
+type Mark = Drawing["marks"][number];
+type RGB = readonly [number, number, number];
+
+/** What a mind map's kind draws of one, by hand: the catalog reads no pack, so it stands in for the plugin's answer. */
+const MAP_DRAWING: Drawing = (() => {
+  const teal: RGB = [0, 0.27, 0.24];
+  const olive: RGB = [0.27, 0.24, 0];
+  const plum: RGB = [0.36, 0.06, 0.33];
+  const words = (text: string, x: number, y: number, size: number, ...ink: RGB[]): Mark => ({
+    as: "words",
+    text,
+    x,
+    y,
+    size,
+    ink,
+  });
+  /** The pen's curve from the centre to an idea. */
+  const curve = (from: number, to: number, down: number, ink: RGB): Mark => ({
+    as: "stroke",
+    points: Array.from({ length: 13 }, (_, at) => {
+      const t = at / 12;
+      return [from + (to - from) * t, 52 + down * t * t * (3 - 2 * t)] as const;
+    }),
+    width: 0.5,
+    ink,
+  });
+  const ring: Mark = {
+    as: "stroke",
+    points: Array.from({ length: 33 }, (_, at) => {
+      const turn = -2 + (at / 32) * 6.9;
+      return [98 + Math.cos(turn) * 11.5, 51.6 + Math.sin(turn) * 3.2] as const;
+    }),
+    width: 0.36,
+    ink: [0.75, 0.22, 0.17],
+  };
+  return {
+    marks: [
+      words("spring show", 57, 55, 10, teal, olive, plum),
+      curve(78, 88, -10, teal),
+      words("prints", 96, 44, 6, teal),
+      words("framer by fri", 98, 53, 4, teal),
+      ring,
+      curve(78, 88, 14, olive),
+      words("space", 96, 68, 6, olive),
+      curve(36, 28, 8, plum),
+      words("sound", 20, 62, 6, plum),
+    ],
+    bloom: {
+      x: 57,
+      y: 52,
+      hues: [
+        { angle: -15, colour: [0.56, 0.95, 0.91] },
+        { angle: 20, colour: [0.93, 0.89, 0.6] },
+        { angle: 165, colour: [1, 0.81, 0.97] },
+      ],
+    },
+  };
+})();
+
+const MAP_OUTLINE = "- spring show\n  - prints\n    - **framer by fri**\n  - space\n  - sound";
+const MAP: Card = {
+  id: "fx-map",
+  at: minutesAgo(2),
+  origin: { view: "canvas", how: "copy" },
+  title: "Mind map",
+  object: {
+    kind: "vibefield.mind-map",
+    title: "Mind map",
+    stock: "ivory",
+    preview: { as: "drawn", drawing: MAP_DRAWING },
+    tools: 6,
+  },
+  faces: [
+    liveOf("Mind map", "Mind map", MAP_STILL, 600, 400),
+    pictOf(MAP_STILL, 600, 400),
+    {
+      id: "outline",
+      type: "text",
+      label: "Outline",
+      format: "markdown",
+      text: MAP_OUTLINE,
+      show: wordsShowOf(MAP_OUTLINE),
     },
   ],
 };
@@ -269,6 +364,7 @@ export const CARD_FIXTURES: readonly Card[] = [
   VELA,
   LYRA,
   BROWSER,
+  MAP,
   PHONE,
   PICT,
 ];
@@ -454,7 +550,14 @@ export function CardsPlate({ state }: { state: CardsState }): ReactElement {
 }
 
 /** The cards the page picks up, one a plate: what each of their marks gives is told beside them (§8 "Picking one up"). */
-export const INSPECTED = ["fx-note", "fx-agent", "fx-shell", "fx-vela", "fx-browser"] as const;
+export const INSPECTED = [
+  "fx-note",
+  "fx-agent",
+  "fx-shell",
+  "fx-vela",
+  "fx-browser",
+  "fx-map",
+] as const;
 
 /** What a host reads live for a session's picture: here a pane's facts and a spark's last words that never were. */
 const FIXTURE_LIVE: LivePicture = (face) =>
