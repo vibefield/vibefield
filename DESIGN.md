@@ -1516,7 +1516,7 @@ night (the night is the lamp's and `--vf-card-dim`'s).
 | `mat` | `#3d5a30` | `#f3f1df` | the mini mat; several things from the desk |
 | `low-iron` | `#c9e4dd` | `#12322b` | offered; the browser |
 | `cosmic` | `#d9662b` | `#ffffff` | offered; the iOS Simulator |
-| `ivory` | `#f3ebdc` (the notebooks') | `#1f2f5c` (the ball pen) | offered |
+| `ivory` | `#f3ebdc` (the notebooks') | `#1f2f5c` (the ball pen) | offered; the comment pad, the mind map |
 | `sage` | `#b7c4a5` | `#1f2a14` | offered |
 | `clay` | `#c98b6b` | `#1c0c06` | offered |
 | `rose` | `#e6b8b8` | `#3a1218` | offered |
@@ -4160,6 +4160,20 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     - **A desk object**: its still, cut to its shape as the desk drew it (its silhouette's own corner), lying on its kind's
       stock with a shadow of its own, as large as 106 × 126 takes it, in the middle under the marks. Several at once lie on the mat's
       stock, their still whole.
+    - **An object that draws its own card** (the mind map; CF-D8 (c), 2026-12-16): its kind gives its marks in the card's
+      units, lines of words in the desk's hand and strokes of the pen, and the host writes them on the kind's stock. A kind may
+      bloom its own colours on the paper under them, each toward its own side and blending into the next: clear at their middle
+      (to 11 from it), strongest about the words (85% at 34), paling toward the card's edges (70% at 62, 28% at 98, 12% at 120).
+      **The mind map's** is the map as a small tree, on `ivory`, its own paper, inside 8–112 across and 30–160 down. Its
+      centre's words stand high, their foot never past 66, so the fan shows them, its ideas to its right and its left, each on
+      a curve in its branch's colour, their leaves in a list under them, its keepers ringed in the red pen; and each branch's
+      hue blooms toward it, so every map's card is its own. An em is 4.6 at the most and no word is under 3.6: a map too big
+      for that is cut, its deepest ideas first and then its last branches. What is folded away is left out, and nothing is
+      counted. A map of one ink is written in its pen and has no bloom. Its colours are deeper than on the desk, so every word
+      holds 4.5:1 on the bloom by day, by night and at the light floor, and its curves and rings 3:1.
+      Held, the pen writes it again, once, in **2.6 s**, quick at first and then settling: a curve just before the idea it
+      reaches, a ring just after its words. Under reduced motion it stands written. What a kind gives that cannot be drawn is
+      left out, and where nothing is left the card is its still.
     - **A picture** (a snapshot, a picture brought in): the picture to 6.5 from every side, corners 3, cut away round its
       mark's corner, glossy.
     - **A file**: its name and extension in the middle, centred on 97, at 14 (set down to 9 to fit), the name 700 and the
