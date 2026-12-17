@@ -28,6 +28,8 @@
 //             played through the hand's lab door (`__vfCards.deal`, `playAt` — the place a drop finds at a point, as
 //             the drag finds it; page calls only, no pointer of the system's), the note under the point after, said
 //             "Placed as a note" on the line, then let go of (a play leaves it selected);
+//   GONE    — a card goes with its thing (2026-12-17): the note just placed copied with ⌘C, then deleted with ⌫: its card
+//             leaves the hand by itself, and every other card stays;
 //   EMPTIED — the hand emptied through its lab door (`__vfCards.clear()`, field-app frame/cards/cards-lab.ts): the rows
 //             after these predate any chrome at the window's foot, and a pointer in the reach band lifts a card.
 // These rows hold the act; the hand's own DOM is smoke:godview's (⇧⌘V raising it over a focused pane, `chordHand`, and
@@ -765,6 +767,44 @@ export async function deskCopyRows(d: CopyRowsDriver): Promise<string[]> {
   problems.push(...judgeCounters(counters0, counters1).map((p) => `COUNTERS: ${p}`));
   say(`SMOKE_CANVAS_COPY_COUNTERS ${JSON.stringify({ before: counters0, after: counters1 })}`);
 
+  /** GONE: the note at `at` copied, then deleted, `left` notes standing after: its card alone leaves the hand. */
+  const goneWithItsNote = async (at: GroundSeen, left: number): Promise<string[]> => {
+    await deselect();
+    await press(at);
+    await sleep(300);
+    await letWritingGo();
+    const held = await countNow();
+    if (held !== 1) return [`the note was not selected where it lies (${held} selected)`];
+    const seq = await seqNow();
+    await copyKey();
+    const record = await dealt("the note's card dealt", seq);
+    if (record.card === null) return [`no card was dealt (${record.refused ?? "no reason said"})`];
+    const hand = `[...document.querySelectorAll(".vf-cards .vf-card")].map((el) => el.dataset.card)`;
+    await until(
+      "the note's card in the hand",
+      5_000,
+      `${hand}.includes(${JSON.stringify(record.card.id)})`,
+    );
+    const before = await js<string[]>(hand);
+    await key("Backspace");
+    await until(
+      "the note deleted",
+      5_000,
+      `globalThis.__vfDesk.objects("desk.note").length === ${left}`,
+    );
+    await until(
+      "its card gone from the hand",
+      5_000,
+      `!${hand}.includes(${JSON.stringify(record.card.id)})`,
+    );
+    const after = await js<string[]>(hand);
+    say(`SMOKE_CANVAS_CARD_GONE ${JSON.stringify({ card: record.card.id, before, after })}`);
+    const others = before.filter((id) => id !== record.card?.id);
+    return others.length > 0 && JSON.stringify(after) === JSON.stringify(others)
+      ? []
+      : [`the hand held ${JSON.stringify(after)} after, not ${JSON.stringify(others)}`];
+  };
+
   // ── DROP: a card let go on the desk's clear ground, placed there as a note (HN-D7, LC-17) ───────────────────────
   {
     const row = (p: string): string => `DROP: ${p}`;
@@ -817,7 +857,7 @@ export async function deskCopyRows(d: CopyRowsDriver): Promise<string[]> {
           problems.push(
             row(`the note is not where the card was let go (${JSON.stringify(under)})`),
           );
-        }
+        } else problems.push(...(await goneWithItsNote(ground, before)).map((p) => `GONE: ${p}`));
       }
       say(`SMOKE_CANVAS_CARD_DROP ${JSON.stringify({ at: ground, play })}`);
       await deselect();
