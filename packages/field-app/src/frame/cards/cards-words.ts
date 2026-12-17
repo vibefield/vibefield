@@ -168,6 +168,15 @@ export const OUTCOME_WORDS = {
   notTakenBack: (name: string, title: string) => `Couldn't take “${title}” back from ${name}.`,
 } as const;
 
+/** Why a card in use left the hand by itself: its thing has gone (CF, 2026-12-17). A desk object's is
+ * `OUTCOME_WORDS.objectGone`. */
+export const THING_GONE_WORDS = {
+  agent: "That agent has ended",
+  terminal: "That terminal has closed",
+  agentInTerminal: "An agent is running in that terminal now",
+  spark: "That spark is no longer here",
+} as const;
+
 /** A drag from another app is a card before the system says what it holds
  * (HN-D2): its face says only its kind until it is let go. */
 export const WAITING_WORDS = {

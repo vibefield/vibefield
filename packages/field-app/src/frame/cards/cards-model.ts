@@ -125,6 +125,8 @@ export interface AgentSession {
   readonly run: string;
   /** the floor session its pane shows: what a live picture of it watches */
   readonly terminal?: string;
+  /** another desktop's, by its id (CF, 2026-12-17); absent: this one's */
+  readonly device?: string;
   /** the catalog's agent id — presentation only (its mark) */
   readonly agent?: string;
   /** the session's own title; absent, its card is called by its handle */
@@ -143,6 +145,8 @@ export interface TerminalSession {
   readonly folder: string;
   /** the desktop it runs on ("MacBook Pro") */
   readonly desktop?: string;
+  /** another desktop's, by its id (CF, 2026-12-17); absent: this one's */
+  readonly device?: string;
   /** the program it runs ("zsh") */
   readonly shell?: string;
 }
@@ -212,6 +216,9 @@ export interface Card {
   readonly title: string;
   /** the desk object it was made from; absent: a card of words, a file, a picture or a session */
   readonly object?: CardObject;
+  /** where on a board what it was made from lies, each by its durable key: what it is a handle to, and goes with (CF,
+   * 2026-12-17; `things/card-things.ts`); absent on a board that has no keys */
+  readonly from?: { readonly docId: string; readonly keys: readonly [string, ...string[]] };
   /** every face, in the kind's order, never empty (OB-D2). A card's type is the first's. */
   readonly faces: readonly [Face, ...Face[]];
 }

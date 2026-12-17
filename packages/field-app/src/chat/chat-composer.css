@@ -131,6 +131,15 @@
   color: var(--vf-select);
 }
 
+/* what it points at has gone (CF, 2026-12-17): faint and dashed, as a face that can't land is */
+.vf-chat-chip[data-gone] {
+  color: var(--vf-text-tertiary);
+  background: none;
+  box-shadow: none;
+  outline: 1px dashed var(--vf-hairline-strong);
+  outline-offset: -1px;
+}
+
 /* an agent's or a session's mark at 15: the agent's mark draws at its text's size (1em), so the box's font size is its
    size, never the chip's 12.5 */
 .vf-chat-chip-mark {

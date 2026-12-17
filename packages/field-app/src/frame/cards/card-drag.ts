@@ -10,6 +10,7 @@ import { type CardAnswer, type CardPlayed, type CardTarget, cardTargets } from "
 import type { Card } from "./cards-model";
 import { TARGET_WORDS } from "./cards-words";
 import { isDropField } from "./caret";
+import { cardThings } from "./things/card-things";
 
 /**
  * THE ONE DRAG MACHINE (track HN, HN-4; DESIGN.md §8 "The hand", where cards go). A card
@@ -26,6 +27,8 @@ import { isDropField } from "./caret";
  * but over a field no place answers for it says nothing and ducks, since that field takes the drop
  * (HN-L3) and shows its own caret; and a place that refuses what it held once it played leaves it
  * the hand's too (HN-L5: never lost).
+ * A card whose thing goes while it is carried fades where it is, and one let go is asked of first (CF, 2026-12-17;
+ * `things/`): nothing is handed over that has just gone.
  * A hand drag holds its pointer for the carry — captured on the hand, the cursor grabbing (§7) —
  * so nothing under the card hears a move or an up it never saw pressed. Otherwise there is no DOM
  * here: the layer draws the card, and the clock is the tests' to fake.
@@ -531,6 +534,9 @@ export function moveCardDrag(x: number, y: number): void {
   if (live !== null) moveTo(live, x, y);
 }
 
+/** Is this still the drag under way, its card in the air? */
+const carrying = (drag: LiveDrag): boolean => live === drag && drag.phase === "carry";
+
 /** Let go at this window point. A place that took the card plays a copy in, its outcome said
  * once on the line, and the card springs back; a refusal, or nothing under it, sends it straight
  * home. A card from another app (B2) is `filled` here — the drop says what it holds, so the filled
@@ -542,6 +548,9 @@ export async function endCardDrag(x: number, y: number, filled?: Card): Promise<
   const drag = live;
   if (drag === null || drag.phase !== "carry") return "none";
   if (filled !== undefined) drag.card = filled;
+  // what it is a handle to may have gone since the last word of it: then it has left the hand, and fades where it is
+  cardThings.settle();
+  if (!carrying(drag)) return "home";
   moveTo(drag, x, y);
   const { target, answer } = drag;
   if (target === null || answer === null || !answer.ok) {
@@ -630,6 +639,9 @@ function bloomFor(
     let shown: { close(): void } | null = null;
     let settled = false;
     const settle = (face: string | null, fromBloom: boolean): void => {
+      if (settled) return;
+      // …and as a face is chosen: gone, the card takes its bloom down with it
+      if (face !== null) cardThings.settle();
       if (settled) return;
       settled = true;
       offView();

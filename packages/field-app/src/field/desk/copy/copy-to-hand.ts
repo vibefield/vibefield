@@ -38,6 +38,7 @@ import {
   noteWords,
 } from "./copy-face";
 import { beginCopyRecord, type CopyFrom, noteCopy, type ViewBox } from "./copy-record";
+import { seenOnTheDesk } from "./desk-things";
 
 // THE DESK'S COPY — THE ACT (HN-D3, HN-D2; DESIGN.md §8 "Make a card"; R15, DK-D26; plan addendum (50); ICE I23,
 // I40). Pressed on the bar, in the bar grown into its menu, on the tools in hand, or by ⌘C over the desk, the selection —
@@ -307,6 +308,13 @@ export function copySelection(desk: MountedDesk, from: CopyFrom, seams: CopySeam
   // THE OBJECTS' NAMES, asked at the press beside the picture: fieldd unreachable, the card deals with no Live, honestly
   const docId = desk.docId;
   const ask = seams.refFor ?? refFor;
+  // where the card's objects lie, which it goes with (CF, 2026-12-17)
+  const [key, ...keys] = objects.flatMap((o) => (o.key === undefined ? [] : [o.key]));
+  const lies: Card["from"] =
+    docId === undefined || key === undefined || keys.length + 1 < objects.length
+      ? undefined
+      : { docId, keys: [key, ...keys] };
+  if (lies !== undefined) seenOnTheDesk(desk, lies.keys);
   const named = objects.flatMap((o) =>
     o.agent === undefined || o.key === undefined || docId === undefined
       ? []
@@ -329,14 +337,12 @@ export function copySelection(desk: MountedDesk, from: CopyFrom, seams: CopySeam
   ): Card => {
     const [first, ...rest] = faces;
     const object = cardObjectOf(objects, drawing);
-    const made: Card =
-      first === undefined
-        ? { ...card, object }
-        : {
-            ...card,
-            object,
-            faces: [first, ...rest],
-          };
+    const made: Card = {
+      ...card,
+      object,
+      ...(lies === undefined ? {} : { from: lies }),
+      ...(first === undefined ? {} : { faces: [first, ...rest] }),
+    };
     if (still !== null && !blobUrlsOf(made).includes(still)) URL.revokeObjectURL(still);
     return made;
   };

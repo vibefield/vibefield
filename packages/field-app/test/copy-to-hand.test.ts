@@ -35,11 +35,14 @@ import {
   kindCardOf,
   propsNow,
 } from "../src/field/desk/copy/copy-to-hand";
-import { deskObjects, type MountedDesk } from "../src/field/desk/desk-door";
+import { deskThings } from "../src/field/desk/copy/desk-things";
+import { deskObjects, type MountedDesk, publishDesk } from "../src/field/desk/desk-door";
 import type { ObjectWords } from "../src/field/desk/desk-object-words";
 import { buildRegistry, createFieldEngine, seedField } from "../src/field-engine";
 import { blobUrlsOf } from "../src/frame/cards/cards-model";
 import { CardStore } from "../src/frame/cards/cards-store";
+import { CardThings } from "../src/frame/cards/things/card-things";
+import { followHand } from "../src/frame/cards/things/hand-follows";
 import { hearLineSays } from "../src/frame/line-door";
 import { bothKinds } from "./desk-kinds-bundled";
 
@@ -319,6 +322,30 @@ describe("THE DESK'S COPY — the act (copy-to-hand.ts)", () => {
       refused: null,
     });
     expect(ce.ops.setSelection).not.toHaveBeenCalled();
+  });
+
+  it("goes with what it was made from: the note and the pad deleted, the card of both leaves the hand (CF, 2026-12-17)", async () => {
+    write(noteE, WRITING);
+    const board = { ...desk, docId: "board-1" };
+    const things = new CardThings();
+    const undo = [publishDesk(board), things.install([deskThings]), followHand(store, things)];
+    ce.ops.setSelection([noteE, padE]);
+    expect(copySelection(board, "bar", seams())).toBe(true);
+    await flush();
+    const key = (e: Entity) => ce.docs.current()?.store.keyOf(e);
+    expect(store.snapshot().cards.map((card) => card.from)).toEqual([
+      { docId: "board-1", keys: [key(noteE), key(padE)] },
+    ]);
+    // a note's own card beside it, and the pad alone deleted: the card of both goes, the note's stays
+    ce.ops.setSelection([noteE]);
+    expect(copySelection(board, "bar", seams())).toBe(true);
+    await flush();
+    expect(store.snapshot().cards).toHaveLength(2);
+    ce.ops.setSelection([padE]);
+    ce.ops.deleteSelection();
+    await flush();
+    expect(store.snapshot().cards.map((card) => card.title)).toEqual(["Ship the desk by Friday."]);
+    for (const off of undo) off();
   });
 
   it("names the object at Make a card: Live first, its still the capture, its words after, and the kind's word on the held bar", async () => {

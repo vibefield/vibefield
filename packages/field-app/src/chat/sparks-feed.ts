@@ -700,6 +700,16 @@ export function boardRowNow(runtimeRunId: string): AgentFieldRow | null {
   return rows.find((row) => row.runtimeRunId === runtimeRunId) ?? null;
 }
 
+/** The field board's rows as the window reads them now (`useBoardRows`, outside React). */
+export function boardRowsNow(): BoardRows {
+  return state.rows;
+}
+
+/** Hear every reading the feed publishes, outside React. The answer stops it. */
+export function followSparksFeed(heard: () => void): () => void {
+  return subscribe(heard);
+}
+
 /** `spark`'s entry as the feed reads it now, or null while the list does not hold it. */
 export function sparkEntryNow(spark: SparkId): SparkEntry | null {
   return state.reading.state === "ready"

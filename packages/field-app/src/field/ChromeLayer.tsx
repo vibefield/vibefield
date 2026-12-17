@@ -19,6 +19,7 @@ import { useSyncQuestion } from "../account/sync-question";
 import { isSwitchCovering, useSwitchState } from "../boot/switch";
 import { ChatView } from "../chat/ChatView";
 import { crewsDoorOver } from "../chat/crews-port";
+import { feedThings } from "../chat/feed-things";
 import { useFirstJob } from "../chat/first-job";
 import { NewSparkSheet } from "../chat/NewSparkSheet";
 import { newSparkPortOver } from "../chat/new-spark";
@@ -31,6 +32,8 @@ import type { DocManager, DocManagerState } from "../doc-manager";
 import type { LineActs } from "../frame/Composer";
 import { Cards } from "../frame/cards/Cards";
 import { installObjectsDoor } from "../frame/cards/hand-over";
+import { cardThings } from "../frame/cards/things/card-things";
+import { followHand } from "../frame/cards/things/hand-follows";
 import { fieldServiceTeller } from "../frame/field-service-notice";
 import { type FrameSurface, foldSurface, type SheetShelf } from "../frame/frame-surface";
 import { Head } from "../frame/Head";
@@ -52,6 +55,7 @@ import { viewKeysOf } from "../frame/views";
 import { runZoom } from "../frame/zoom";
 import { GodviewOverlay } from "../godview";
 import { openHistoryLiveFeed } from "../godview/monitor/live-feed";
+import { handBoardOver, sessionThings } from "../godview/monitor/session-things";
 import { HistoryView } from "../history/HistoryView";
 import { prefetchHistoryRoomWhenIdle } from "../history/room-chunk";
 import { getHost } from "../host";
@@ -62,6 +66,7 @@ import { SettingsPanelMount } from "../panels";
 import { onHistorySettingsAsked } from "../panels/history-settings-focus";
 import { deskAgentDoorOver, followDeskAgent } from "./desk/agent/applier";
 import { SelectionBar } from "./desk/bar/SelectionBar";
+import { deskThings } from "./desk/copy/desk-things";
 import { followDeskHomes } from "./desk/homes/follow-homes";
 import { homeDoorOver } from "./desk/homes/home-door";
 import { followRoster } from "./desk/homes/home-roster";
@@ -182,6 +187,12 @@ export function ChromeLayer({
   useEffect(() => followRoster(fieldd), [fieldd]);
   // The hand's doors to the desk's objects (OB-L1): the grant, a card's ref, and finding an object again
   useEffect(() => installObjectsDoor(fieldd), [fieldd]);
+  // What the hand's cards are handles to, and whether it is there still (CF, 2026-12-17): a card goes with its thing
+  useEffect(
+    () => cardThings.install([deskThings, feedThings(), sessionThings(handBoardOver(fieldd))]),
+    [fieldd],
+  );
+  useEffect(() => followHand(), []);
   // Chat's create (SP-1c): the New spark sheet asks fieldd through the same client — and so do @'s rows in Chat's
   // composer (SP-1d), whose list is one of the frame's open surfaces (`at`), so Chat is handed the one owner's value.
   const newSparkPort = useMemo(() => newSparkPortOver(fieldd), [fieldd]);

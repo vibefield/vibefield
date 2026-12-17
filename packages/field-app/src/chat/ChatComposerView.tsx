@@ -16,6 +16,8 @@ import {
 } from "react";
 import { faceOf } from "../frame/cards/card-landing";
 import { makerOf } from "../frame/cards/card-maker";
+import { isLiveFace } from "../frame/cards/things/card-things";
+import { useCardGone } from "../frame/cards/things/use-card-gone";
 import { TYPE_GLYPH } from "../frame/cards/type-glyphs";
 import { menuRowId } from "./agent-chip-menu";
 import { AT_WORDS, type AtAgentRow, type AtList, type AtRow, type AtSessionRow } from "./at-rows";
@@ -121,13 +123,19 @@ function chipData(chip: DraftChip): Record<string, string> {
  * Its × is a glyph, shown on hover. An agent's chip opens its menu again when it is pressed. */
 export function ChatChipView({ chip }: { chip: DraftChip }): ReactElement {
   const label = chipLabel(chip);
+  // a chip that gives the thing itself stays as you wrote it when that thing goes, faint, and says why (CF, 2026-12-17); one
+  // that gives a copy gives it still
+  const gone = useCardGone(
+    chip.kind === "card" && isLiveFace(chip.card, chip.face) ? chip.card : null,
+  );
   return (
     <span
       className="vf-chat-chip"
       {...chipData(chip)}
+      {...(gone === null ? {} : { "data-gone": "" })}
       data-chip-id={chip.id}
       contentEditable={false}
-      title={label}
+      title={gone === null ? label : `${label}: ${gone}`}
     >
       <ChipMark chip={chip} />
       <span className="vf-chat-chip-label">{label}</span>
