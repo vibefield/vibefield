@@ -310,6 +310,9 @@
         "binding": {
           "kind": "mindMap"
         },
+        "card": {
+          "stock": "ivory"
+        },
         "description": "Ideas on one sheet of paper that never runs out of room.",
         "groups": {
           "words": [

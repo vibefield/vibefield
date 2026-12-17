@@ -94,7 +94,7 @@ export function layoutTree(
     // a fold's count is written a little smaller than the idea it stands under would write its own
     return idea(id).count !== undefined ? k * 0.9 : k;
   };
-  const mOf = (id: number): Measured => measure(idea(id), metrics, sizeOf(id), cache);
+  const mOf = (id: number): Measured => measure(idea(id), metrics, sizeOf(id), cache, opts.wrap);
   const each = opts.lists === "each";
   const C = TREE.col * EM;
   const CX = TREE.cx * EM;
@@ -175,8 +175,8 @@ export function layoutTree(
   };
 
   /**
-   * Ideas in a column BEYOND the idea `id` (s: 1 to the right, −1 left), the column's middle level with it, each at the
-   * end of its curve: the curves leave the word `lb` together, run `stem` past `outer`, and part over the lane `lane`
+   * Ideas in a column BEYOND the idea `id` (s: 1 to the right, −1 left), which stands `stand` of the way down it (half way
+   * unless it says), each at the end of its curve: the curves leave the word `lb` together, run `stem` past `outer`, and part over the lane `lane`
    * says (longer for a taller column, so its curves sweep).
    */
   const beyond = (
@@ -187,14 +187,18 @@ export function layoutTree(
     kids: readonly number[],
     s: number,
     lv: number,
-    run: { readonly stem: number; readonly lane: (tall: number) => number },
+    run: {
+      readonly stem: number;
+      readonly lane: (tall: number) => number;
+      readonly stand?: number | undefined;
+    },
   ): void => {
     if (kids.length === 0) return;
     const subs = kids.map((k) => fan(k, s, lv + 1));
     const at = column(subs, s, gapAt(TREE.gap, lv + 1));
     const top = (at[0] as [number, number])[1];
     const foot = (at[at.length - 1] as [number, number])[1];
-    const mid = (top + foot) / 2;
+    const mid = top + (foot - top) * (run.stand ?? 0.5);
     const lane = run.lane(foot - top);
     const stem = outer + s * run.stem * EM;
     const line = stem + s * lane;
@@ -258,6 +262,7 @@ export function layoutTree(
   const ring = {
     stem: 0.5,
     lane: (tall: number): number => Math.min(30 * EM, Math.max(4 * EM, 0.2 * tall)),
+    stand: opts.stand,
   };
   beyond(out, root, out.label, out.label.x1, ideas.slice(0, right), 1, 0, ring);
   beyond(out, root, out.label, out.label.x0, ideas.slice(right), -1, 0, ring);

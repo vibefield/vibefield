@@ -5,6 +5,8 @@ import { join } from "node:path";
 import vm from "node:vm";
 import { CARD_STOCKS } from "@vibefield/contracts";
 import type { Sparklings } from "@vibefield/design-kit/spark-face";
+import * as mindMap from "@vibefield/plugin-mind-map";
+import { productPalette } from "@vibefield/plugin-sdk/testing";
 import { describe, expect, it } from "vitest";
 import { glowOf, heldTo, INK_AT, PAPER_LIGHT } from "../src/frame/cards/lamp/paper-light";
 import { lampOn, normalOf, TURN } from "../src/frame/cards/lamp/turn";
@@ -429,5 +431,82 @@ describe("turned to the lamp, the ink still reads (§5 'The lamp, live'; item 61
   it("holds nothing back held flat, by day or by night: the print stands as it was printed", () => {
     for (const { name, paper, ink } of PAPERS)
       for (const dim of [DIM.day, DIM.night]) expect(heldTo(paper, ink, dim, dim), name).toBe(1);
+  });
+
+  describe("a mind map's card, written in its own colours on its own bloom (CF-D8 (c))", () => {
+    const { keepMapLook, mapLook, mapCard, encodeMap, fromOutline } = mindMap;
+    keepMapLook(mapLook(productPalette.light as mindMap.MindMapPalette));
+    const ivory = stock("ivory");
+    const hand = { ascent: 0.96, descent: 0.3, advance: () => 0.38 };
+    /** The most of a hue the stylesheet lays on the paper. */
+    const PEAK =
+      Math.max(
+        ...[...rule(".vf-card-drawn-bloom").matchAll(/rgb\(0 0 0 \/ (\d+)%\)/gu)].map((m) =>
+          Number(m[1]),
+        ),
+      ) / 100;
+    /** A letter at the mean of the hand's press, as a note's is read above. */
+    const PRESS = 0.885;
+    const rgb = (ink: readonly [number, number, number]): Rgb => [
+      ink[0] * 255,
+      ink[1] * 255,
+      ink[2] * 255,
+    ];
+    /** A map of `n` branches, each with a leaf and one of them a keeper, as its kind draws it. */
+    const mapOf = (n: number, props: Record<string, unknown> = {}) => {
+      const branches = Array.from(
+        { length: n },
+        (_, at) => `  idea ${at}${at === 0 ? "*" : ""}\n    leaf`,
+      );
+      const map = encodeMap(fromOutline(["plan", ...branches].join("\n"), 7));
+      const card = mapCard({ props: () => ({ map, seed: 7, ...props }) }, hand);
+      if (card === null) throw new Error("no card");
+      const distinct = (inks: readonly (readonly [number, number, number])[]) => [
+        ...new Map(inks.map((ink) => [ink.join(), rgb(ink)])).values(),
+      ];
+      return {
+        words: distinct(card.marks.flatMap((mark) => (mark.as === "words" ? mark.ink : []))),
+        strokes: distinct(card.marks.flatMap((mark) => (mark.as === "stroke" ? [mark.ink] : []))),
+        hues: distinct((card.bloom?.hues ?? []).map(({ colour }) => colour)),
+      };
+    };
+    const PENS = ["felt", "ball", "fountain", "red"].map((pen) => mapOf(3, { colour: "ink", pen }));
+    const MAPS = [...[0, 1, 2, 3, 5, 7, 12, 24].map((n) => mapOf(n)), ...PENS];
+    /** The grounds a map's card shows over one ground of its paper: bare, and under the most of each of its hues. */
+    const bloomed = (ground: Rgb, hues: readonly Rgb[]): readonly Rgb[] => [
+      ground,
+      ...hues.map((hue) => over(hue, PEAK, ground)),
+    ];
+
+    it("every word holds 4.5:1 wherever it lies, by day, by night and at the light floor; its curves and rings 3:1", () => {
+      expect(PEAK).toBe(0.85);
+      for (const { words, strokes, hues } of MAPS)
+        for (const ground of bloomed(ivory.paper, hues))
+          for (const m of LIGHTS) {
+            for (const ink of words)
+              expect(contrast(ground, over(ink, PRESS, ground), m)).toBeGreaterThanOrEqual(4.5);
+            for (const ink of strokes) expect(contrast(ground, ink, m)).toBeGreaterThanOrEqual(3);
+          }
+    });
+
+    it("and at the lamp's worst turn every one of them, and its marks on the bloom, hold 3:1", () => {
+      for (const { words, strokes, hues } of MAPS.slice(4, 6)) {
+        const least = worst(ivory, (ground, shown) =>
+          Math.min(
+            ...bloomed(ground, hues).flatMap((on) => [
+              ...words.map((ink) => contrast(on, over(ink, PRESS, on), shown)),
+              ...strokes.map((ink) => contrast(on, ink, shown)),
+              inkAt(ivory, INK_AT.disc)(on, shown),
+              contrast(
+                over(ivory.ink, INK_AT.ring, on),
+                over(ivory.ink, INK_AT.glyph, over(ivory.ink, INK_AT.ring, on)),
+                shown,
+              ),
+            ]),
+          ),
+        );
+        expect(least).toBeGreaterThanOrEqual(3);
+      }
+    });
   });
 });

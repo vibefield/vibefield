@@ -50,6 +50,10 @@ the host compiles it exactly as it compiles the desk's own kinds.
   own), `edit_idea`, `mark_ideas`, `move_ideas` and `remove_ideas` each write the map once, a change the person can
   undo.
 
+- **Its card in the hand is the map.** Made into a card it is written on its own paper as a small tree, its centre high
+  where the fan shows it, each branch's colour blooming toward where it grows; picked up, the pen writes it again. A map too
+  big to be read whole loses its deepest ideas first, then its last branches. A web's card is the same tree.
+
 ## The loop
 
 ```sh
@@ -79,6 +83,7 @@ pnpm --filter @vibefield/field-app exec vitest run test/mind-map-plugin.test.ts 
 | `src/hand.ts` | the document (a change, one transaction), the desk's field, the hand a map is opened in |
 | `src/kind.ts` · `src/pass.ts` · `src/record.ts` · `src/*.wgsl` | the kind, its pass, its GPU records and its shader |
 | `src/acts.ts` · `src/agent.ts` | the tools and the three options of the bar in hand; what an agent can do |
+| `src/card.ts` | what its card in the hand shows: the map cut to what reads, laid narrow, in the card's units |
 | `src/cells.ts` | where each prop lives in the document: the cell the hand writes |
 
 ## What is not built, and what is not checked

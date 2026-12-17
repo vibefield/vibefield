@@ -49,18 +49,24 @@ export interface LayoutCache {
 }
 export const layoutCache = (): LayoutCache => ({ measured: new Map() });
 
-/** An idea's words laid at `k` × the hand's size (found again while its ink is the same object, in the same face). */
-export function measure(idea: Idea, face: FaceFor, k: number, cache?: LayoutCache): Measured {
+/** An idea's words laid at `k` × the hand's size, wrapped at `k` × `wrap` (found again while its ink is the same object, in the same face). */
+export function measure(
+  idea: Idea,
+  face: FaceFor,
+  k: number,
+  cache?: LayoutCache,
+  wrap: number = WRAP,
+): Measured {
   const { metrics, road } =
     typeof face === "function" ? face(idea) : { metrics: face, road: "pen" as const };
-  const key = `${idea.id}|${k}`;
+  const key = `${idea.id}|${k}|${wrap}`;
   const had = cache?.measured.get(key);
   if (had !== undefined && had.ink === idea.ink && had.metrics === metrics && had.road === road)
     return had;
   const law = k === 1 ? MAP_HAND : { ...MAP_HAND, size: EM * k };
   const L = layoutText(
     idea.ink.text,
-    { w: WRAP * k, h: 1e7 },
+    { w: wrap * k, h: 1e7 },
     law,
     metrics,
     idea.seed,
@@ -123,4 +129,8 @@ export interface LayoutOptions {
   readonly lists: "list" | "each";
   /** A web's joins (WW-D2): a line across the gap, a short tick in it, or nothing. */
   readonly joins?: "line" | "tick" | "none";
+  /** An idea longer than this wraps, in sheet units at the hand's own size (absent, the map's own `WRAP`). */
+  readonly wrap?: number;
+  /** How far down a tree's two columns its centre stands: 0 level with the first idea of each, 1 with the last (absent, half way). */
+  readonly stand?: number;
 }

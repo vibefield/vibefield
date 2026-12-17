@@ -47,7 +47,8 @@ const refuse = (words: string): never => {
   throw new AgentToolRefusal(words);
 };
 
-const mapOf = (api: AgentReadApi): MindMap => {
+/** The map an object's props hold. */
+export const mapOf = (api: AgentReadApi): MindMap => {
   const props = api.props();
   const cell = props["map"];
   const seed = props["seed"];

@@ -67,6 +67,14 @@ export const treeRank = (level: number): number =>
 export const COUNT_SIZE = 0.8;
 
 // ---------------------------------------------------------------------------------------------------- the colours
+/** How light and how strong a map's colours are, L and C of each. */
+export interface Tones {
+  /** An idea's words by depth (1, 2, …; deeper ones as the last). */
+  readonly word: readonly (readonly [l: number, c: number])[];
+  /** A leaf's. */
+  readonly leaf: readonly [l: number, c: number];
+  readonly centre: readonly [l: number, c: number];
+}
 /** A colour a branch (WW-D9 a), in OKLCH so every hue is as light as every other. */
 export const HUE = {
   /** The first branch's hue, degrees (a teal); the next go down the wheel. */
@@ -83,6 +91,45 @@ export const HUE = {
   /** A leaf's: a darker, quieter shade of its hue. */
   leaf: [0.4, 0.07],
   centre: [0.5, 0.17],
+} as const;
+
+// ------------------------------------------------------------------------------------------- its card in the hand
+/** A map written on its card (card.ts). em of the hand, and the card's units (120 across, 168 down) where it says so. */
+export const CARD = {
+  /** Where the map may be written, card units: under the card's marks, clear of its sides and of its foot. */
+  room: { x0: 8, y0: 30, x1: 112, y1: 160 },
+  /** The centre's words stand with their middle here, and never with their foot past `foot`: what a fan of cards shows ends at 68. */
+  centre: 52,
+  foot: 66,
+  /** An em at most, and the least a word is ever written at, card units: a map too big to be read whole is cut. */
+  em: 4.6,
+  least: 3.6,
+  /** An idea wraps at this, em of its own size, or at the map's longest word up to the second: a word is not broken while a
+   * card can hold it. */
+  wrap: [5, 7],
+  /** The centre stands this far down its columns: a card is tall, not wide. */
+  stand: 0.25,
+  /** The most ideas a card is tried with, and the most branches. */
+  ideas: 72,
+  branches: 24,
+  /** The most letters of the centre's words and of an idea's: three lines, and two. */
+  words: { centre: 36, idea: 25 },
+  /** The thinnest stroke, card units. */
+  stroke: 0.36,
+  /** Deeper than the desk's, so every word reads 4.5:1 on the bloom however the card is lit (DESIGN.md §2.4, §5 "The floors"). */
+  tones: {
+    word: [
+      [0.34, 0.17],
+      [0.34, 0.15],
+    ],
+    leaf: [0.335, 0.07],
+    centre: [0.34, 0.17],
+  },
+  /** A branch's curve, and its hue as it blooms on the paper (L, C). */
+  line: [0.46, 0.17],
+  bloom: [0.9, 0.11],
+  /** In a map of one ink, how much of its pen's light is kept: the red pen's words read too. */
+  pen: 0.68,
 } as const;
 
 // ------------------------------------------------------------------------------------------------------ the sheet

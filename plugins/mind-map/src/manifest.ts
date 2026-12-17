@@ -78,6 +78,9 @@ export const manifest: PluginManifestV1 = {
           props: { map: SPECIMEN_CELL },
           local: true,
         },
+        // CF (2026-12-16; DESIGN.md §5 "The stock book"): its card is printed on ivory, its own paper (theme.ts), and the map is
+        // written on it (card.ts)
+        card: { stock: "ivory" },
         agent: {
           summary:
             "A mind map: ideas written on one sheet, each under another, round one centre. Read it as an outline; each idea has an id.",

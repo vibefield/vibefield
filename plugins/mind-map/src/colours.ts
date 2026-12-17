@@ -4,7 +4,7 @@
 // is an ochre, readable on the paper. The centre's letters run through the branches' hues.
 
 import type { RGB } from "@vibefield/plugin-sdk/desk";
-import { HUE } from "./law";
+import { HUE, type Tones } from "./law";
 import { ideaOf, type MindMap } from "./model";
 
 /** OKLCH to sRGB (0..1), its chroma lowered until sRGB has the colour. */
@@ -28,8 +28,9 @@ export function fromOklch(L: number, chroma: number, deg: number): RGB {
   }
 }
 
-/** A map's colours: each idea's words and the stroke that reaches it, and the centre's four stops, left to right. */
+/** A map's colours: each idea's hue (degrees), its words and the stroke that reaches it, and the centre's four stops, left to right. */
 export interface BranchColours {
+  readonly hue: Map<number, number>;
   readonly word: Map<number, RGB>;
   readonly line: Map<number, RGB>;
   readonly centre: readonly [RGB, RGB, RGB, RGB];
@@ -37,23 +38,26 @@ export interface BranchColours {
 
 const pair = (p: readonly number[]): readonly [number, number] => [p[0] as number, p[1] as number];
 
-/** The colours of a map's branches (the whole map's: a folded idea's ideas keep theirs). */
-export function branchColours(map: MindMap): BranchColours {
+/** The colours of a map's branches (the whole map's: a folded idea's ideas keep theirs), as light and as strong as `tones`
+ * says: the desk's, or the card's. */
+export function branchColours(map: MindMap, tones: Tones = HUE): BranchColours {
+  const hue = new Map<number, number>();
   const word = new Map<number, RGB>();
   const line = new Map<number, RGB>();
   const root = map.root;
-  const [cl, cc] = pair(HUE.centre);
+  const [cl, cc] = pair(tones.centre);
   const plain = fromOklch(cl, cc, HUE.start);
   if (root === 0 || !map.ideas.has(root))
-    return { word, line, centre: [plain, plain, plain, plain] };
+    return { hue, word, line, centre: [plain, plain, plain, plain] };
   const ring = ideaOf(map, root).kids;
   const step = 360 / Math.max(1, ring.length);
   const hues: number[] = [];
   const give = (id: number, lo: number, hi: number, depth: number): void => {
     const h = (lo + hi) / 2;
     const ks = ideaOf(map, id).kids;
-    const [bl, bc] = pair(HUE.word[Math.min(3, depth - 1)] as readonly number[]);
-    const [ll, lc] = pair(HUE.leaf);
+    const [bl, bc] = pair(tones.word[Math.min(tones.word.length, depth) - 1] as readonly number[]);
+    const [ll, lc] = pair(tones.leaf);
+    hue.set(id, h);
     word.set(id, ks.length === 0 && depth > 1 ? fromOklch(ll, lc, h) : fromOklch(bl, bc, h));
     line.set(id, fromOklch(bl, bc, h));
     if (depth === 1) hues.push(h);
@@ -70,5 +74,5 @@ export function branchColours(map: MindMap): BranchColours {
   const h0 = hues[0] ?? HUE.start;
   const h1 = hues[hues.length - 1] ?? h0;
   const stop = (t: number): RGB => fromOklch(cl, cc, h0 + (h1 - h0) * t);
-  return { word, line, centre: [stop(0), stop(1 / 3), stop(2 / 3), stop(1)] };
+  return { hue, word, line, centre: [stop(0), stop(1 / 3), stop(2 / 3), stop(1)] };
 }

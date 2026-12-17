@@ -3,6 +3,7 @@
 // the export the manifest names — never from anything else exported here.
 export * from "./acts";
 export * from "./agent";
+export * from "./card";
 export * from "./cells";
 export * from "./colours";
 export * from "./contour";

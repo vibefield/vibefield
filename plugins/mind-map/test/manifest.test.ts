@@ -93,6 +93,11 @@ describe("vibefield.mind-map", () => {
     }
   });
 
+  it("its card is printed on ivory, its own paper, and drawn by the kind (CF)", () => {
+    expect(row?.card).toEqual({ stock: "ivory" });
+    expect(typeof rendererModule.mindMap.card).toBe("function");
+  });
+
   it("every map's sheet is one size, the whiteboard's shape, and no hand resizes it", () => {
     expect(row?.size).toEqual({ ...MAP_SIZE });
     expect(MAP_SIZE.w / MAP_SIZE.h).toBe(3 / 2);

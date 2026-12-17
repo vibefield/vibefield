@@ -23,6 +23,7 @@ import {
   driversOf,
   HAND_FACES,
   handFacesOf,
+  handMetricsOf,
   hostOf,
   type KindDriverHost,
   type KindHost,
@@ -39,7 +40,10 @@ import { attachPointerAdapter } from "@vibecook/ice/dom";
 import * as plugin from "@vibefield/plugin-mind-map";
 import { productPalette } from "@vibefield/plugin-sdk/testing";
 import { describe, expect, it } from "vitest";
+import { copySelection } from "../src/field/desk/copy/copy-to-hand";
+import type { MountedDesk } from "../src/field/desk/desk-door";
 import { buildRegistry, createFieldEngine } from "../src/field-engine";
+import { CardStore } from "../src/frame/cards/cards-store";
 import { objectBindingsFrom } from "../src/plugin-host/build-widget";
 
 const { MIND_MAP_PART, MIND_MAP_TYPE, MAP_SIZE, manifest } = plugin;
@@ -551,6 +555,47 @@ describe("a map worked through the desk's one editor", () => {
       t.step();
       expect(t.says()).not.toContain("gone");
       expect(t.props()["map"]).toBe(before);
+    } finally {
+      t.dispose();
+    }
+  });
+});
+
+describe("a map made into a card (CF-D8 (c), 2026-12-16)", () => {
+  it("is dealt drawn by its kind, on its own paper, from the map as the board holds it", async () => {
+    const t = mapDesk();
+    const store = new CardStore(() => 5_000);
+    // a desk asks each kind for its look as it mounts: the host's pens reach the card by it
+    plugin.keepMapLook(plugin.mapLook(productPalette.light as plugin.MindMapPalette));
+    try {
+      t.ce.ops.setSelection([t.e]);
+      const box = { x0: 100, y0: 60, x1: 700, y1: 460 };
+      const anchor = { box, count: 1, view: { width: 1180, height: 780 } };
+      const desk = {
+        engine: t.ce,
+        handle: {
+          selection: { anchor: () => anchor, subscribe: () => () => undefined },
+          capture: async () => ({ width: 600, height: 400, close: () => undefined }),
+        },
+        generation: 1,
+        mount: 0,
+        theme: "light",
+      } as unknown as MountedDesk;
+      const began = copySelection(desk, "bar", {
+        store,
+        encode: async () => new Uint8Array(new ArrayBuffer(8)),
+        host: { clipboard: { writeImage: async () => undefined } } as never,
+        hand: async () => handMetricsOf(atlas as never),
+      });
+      expect(began).toBe(true);
+      await expect.poll(() => store.snapshot().cards.length).toBe(1);
+      const object = store.snapshot().cards[0]?.object;
+      expect(object).toMatchObject({ kind: MIND_MAP_TYPE, stock: "ivory", tools: 6 });
+      if (object?.preview.as !== "drawn") throw new Error("the card is not drawn");
+      const { marks, bloom } = object.preview.drawing;
+      const said = marks.flatMap((mark) => (mark.as === "words" ? [mark.text] : []));
+      expect(said).toEqual(["plan", "first", "read", "ask", "second", "build", "test"]);
+      expect(bloom?.hues).toHaveLength(2);
     } finally {
       t.dispose();
     }

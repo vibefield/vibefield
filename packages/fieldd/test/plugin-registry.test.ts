@@ -502,6 +502,7 @@ describe("PluginRegistryService — real repo canary", () => {
       svc.get(id)?.contributions.objects.map((object) => [object.type, object.card?.stock]);
     expect(stocksOf("vibefield.browser-pane")).toEqual([["vibefield.browser-pane", "low-iron"]]);
     expect(stocksOf("vibefield.simulator")).toEqual([["vibefield.simulator", "cosmic"]]);
+    expect(stocksOf("vibefield.mind-map")).toEqual([["vibefield.mind-map", "ivory"]]);
     // MK-S1: the Essential pack's five, the engine's own on VibeField's own makers' stocks
     expect(stocksOf(ESSENTIAL_PACK)).toEqual([
       ["desk.photo", "photo"],

@@ -83,6 +83,33 @@ export function putTick(
   );
 }
 
+/** A keeper's ring: its middle, its two radii, its half width, its tilt and where the pen sets off (radians). */
+export interface Ring {
+  readonly c: Pt;
+  readonly rx: number;
+  readonly ry: number;
+  readonly hw: number;
+  readonly tilt: number;
+  readonly from: number;
+}
+
+/** The ring round the words `m` of the idea `id`, centred at `c`. */
+export function ringOf(id: number, m: Measured, c: Pt): Ring {
+  const r = hashOf(id, 11);
+  const k = m.k;
+  // the words' own height: from a little under the first line's top to the last line's foot
+  const y0 = c[1] - m.h / 2 + 0.02 * EM * k;
+  const y1 = c[1] + m.h / 2 - 0.04 * EM * k;
+  return {
+    c: [c[0], (y0 + y1) / 2],
+    rx: m.w / 2 + RING.padX * EM * k,
+    ry: (y1 - y0) / 2 + RING.padY * EM * k,
+    hw: RING.hw * EM * Math.min(1.6, Math.max(1, k * 0.8)),
+    tilt: (r[0] - 0.5) * 0.14,
+    from: -2.35 + (r[1] - 0.5) * 0.8,
+  };
+}
+
 /** A ring's part round an idea's words `m` centred at `c`. */
 export function putRing(
   out: Float32Array,
@@ -93,24 +120,13 @@ export function putRing(
   ink: StrokeInk,
   at: StrokeMoment,
 ): void {
-  const r = hashOf(id, 11);
-  const k = m.k;
-  // the words' own height: from a little under the first line's top to the last line's foot
-  const y0 = c[1] - m.h / 2 + 0.02 * EM * k;
-  const y1 = c[1] + m.h / 2 - 0.04 * EM * k;
-  const rx = m.w / 2 + RING.padX * EM * k;
-  const ry = (y1 - y0) / 2 + RING.padY * EM * k;
+  const ring = ringOf(id, m, c);
   putPart(
     out,
     i,
     PART.ring,
-    [c[0], (y0 + y1) / 2, rx, ry],
-    [
-      RING.hw * EM * Math.min(1.6, Math.max(1, k * 0.8)),
-      (r[0] - 0.5) * 0.14,
-      -2.35 + (r[1] - 0.5) * 0.8,
-      RING.press,
-    ],
+    [ring.c[0], ring.c[1], ring.rx, ring.ry],
+    [ring.hw, ring.tilt, ring.from, RING.press],
     inkOf(ink),
     [],
     at.start,
@@ -118,11 +134,35 @@ export function putRing(
   );
 }
 
+/** How many points a ring's line is drawn through where no shader draws it. */
+const RING_POINTS = 40;
+
+/** A ring as the line the pen draws, from where it sets off round past where it began: sheet.wgsl's `map_ring`. */
+export function ringLine({ c, rx, ry, tilt, from }: Ring): Pt[] {
+  const total = Math.PI * 2 + 0.6;
+  const cs = Math.cos(tilt);
+  const sn = Math.sin(tilt);
+  return Array.from({ length: RING_POINTS + 1 }, (_, i): Pt => {
+    const w = i / RING_POINTS;
+    const th = w * total;
+    const s = 1 + 0.045 * Math.sin(1.6 * th + 3 * from) + 0.085 * w;
+    const x = Math.cos(from + th) * s * rx;
+    const y = Math.sin(from + th) * s * ry;
+    return [c[0] + cs * x - sn * y, c[1] + sn * x + cs * y];
+  });
+}
+
 /** A curve's own end: no piece of it lies past there, and the piece is whole. */
 const WHOLE_END = 1_000;
 
 /** A piece of a curve no longer than this, so its quad stays close about it. */
 const PIECE_MOST = 2.5 * EM;
+
+/** A curve's half width where it leaves its idea and where it reaches the next, sheet units. */
+export function curveEnds(c: Curve): readonly [number, number] {
+  const at = (level: number): number => TREE.hw[Math.min(TREE.hw.length - 1, level)] as number;
+  return [at(c.level) * EM, at(c.level + 1) * EM * 0.85];
+}
 
 /** How many parts a curve takes. */
 export function curvePieces(c: Curve): number {
@@ -158,8 +198,7 @@ export function putCurve(
     lens.push((lens[k - 1] as number) + Math.hypot(b[0] - a[0], b[1] - a[1]));
   }
   const total = Math.max(lens[lens.length - 1] as number, 1e-3);
-  const w0 = (TREE.hw[Math.min(TREE.hw.length - 1, c.level)] as number) * EM;
-  const w1 = (TREE.hw[Math.min(TREE.hw.length - 1, c.level + 1)] as number) * EM * 0.85;
+  const [w0, w1] = curveEnds(c);
   const hw = (u: number): number => w0 + (w1 - w0) * u;
   const col = inkOf(ink);
   /** The way the curve runs into each of its points, radians; at a joint, the middle of the two. */
