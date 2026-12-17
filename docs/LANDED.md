@@ -73907,3 +73907,28 @@ through. The whole `pnpm verify` is M640's, exit 0 at `35420615b`.
   it, and the whole verify did not.
 - `smoke:chat-night` and `smoke:first-run` are red as on main there (M638). `smoke:studio` is **owed** on an unlocked screen.
 - `pnpm still` is M640's own, on an M1 Max. `smoke:pages` was not run (no engine there).
+
+## M5 — no sheet shrinks the canvas, and the desk's wind rests under one (M644)
+
+**2 commits, 2026-12-16 (UTC), this entry's among them:** "M5: no sheet shrinks the canvas, and the desk's wind rests under
+one". James, of the desk while a menu is open: "i don't like this current design, and it also feels tanking the performance",
+then "i dont want the white edges".
+
+- **What was wrong.** Fields, Artifacts, Settings, Plugins and Devices over Canvas scaled the desk's box to 0.98. That shrank
+  the desk's finished picture, its rulers with it, so the window's own ground showed as a pale edge on all four sides. And
+  the desk kept redrawing behind the sheet for the wind's 8 s and its 2 s of easing after the last touch.
+- **What a person sees.** The desk keeps its size and its place, edge to edge, and the sheet's dim alone sets it back. It is
+  still about 2 s after the last touch. Under a cover (Godview, Chat, History) nothing changes: the still and the Peek recede.
+- **As built.** `.field-scene[data-sheet-open]`'s scale, the frame's own over Canvas and `data-popup-recede` go.
+  `DeskFeed.setUnderSheet` gives the wind no window while a sheet is open (`setAmbient(mode, 0)`, a door ICE had already); a
+  sheet opening never remounts the desk. DESIGN.md §5, §6 M5 and "Plugins", and §8 are amended, dated.
+- **Measured on the lab desk,** in a hidden window on an M1 Max, at ICE 0.25.0, before the re-base onto 0.27.0; the old and
+  the new look were set by hand there, and it is not the app. The window's edge under the dim read 210 of 255 before and
+  56 to 62 after, the mat's own. Behind a sheet after a touch the desk drew 1,164 frames before and about 205 after. The
+  redrawing was the cost: the shrink and the blur over a quiet desk took the GPU to 36%, the desk redrawing alone to 77%.
+- **What it costs.** With Settings open the leaves move for 2 s after a touch, not 10, so the Wind row has less to show.
+- **Not in it.** The blur behind Settings, Plugins and Devices stays. A step back drawn by the desk's own camera, its rulers
+  staying on the window's edges, is ICE's to offer; a camera's frame costs what any frame of the desk does (76% there).
+- **Proof.** The whole `pnpm verify` at this entry's own commit; its log is named in the lane's land line.
+- **Not run.** No smoke, and the app was not opened with it: the landing smokes are the next merged run's. The two rows that
+  read the frame's recede (the Peek's, the New spark sheet's) run over History and Chat, where it stands as it was.
