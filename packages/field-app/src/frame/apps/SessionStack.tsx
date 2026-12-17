@@ -30,7 +30,8 @@ import "./session-stack.css";
 // (a)): the pile of stickers on a pane's bottom-left corner, the tool stickers' mirror. At rest three stand, or the
 // first two and a count; pointing at it says what it holds; pressing it fans every sticker out, each a button that
 // opens what it is; Esc, a press outside, or its fold button folds it. `SessionStackView` is controller-free (the
-// catalog mounts it over fixtures); `SessionStack` reads the session's things over the window's client.
+// catalog mounts it over fixtures; History's foot stands it on the left, HB-D1 (a), 2026-12-17); `SessionStack` reads
+// the session's things over the window's client.
 
 /** One sticker's paper and picture, at its place on the pile (never interactive: its button is the caller's). */
 function StackSticker({
@@ -63,12 +64,8 @@ function StackSticker({
   );
 }
 
-/** The pile at rest, as a face: three stickers, or the first two and a count. History's act wears it. */
-export function SessionStackFace({
-  things,
-}: {
-  readonly things: readonly StackThing[];
-}): ReactElement {
+/** The pile at rest, as a face: three stickers, or the first two and a count. */
+function SessionStackFace({ things }: { readonly things: readonly StackThing[] }): ReactElement {
   const { shown, more } = stackShown(things);
   return (
     <span className="vf-session-stack__pile" aria-hidden="true">

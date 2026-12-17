@@ -10,6 +10,8 @@
  *   · R3 the sections: Live now, Pinned, the rest, Temporary and Hidden
  *     folded at the foot; a project's Live now and Temporary's older fold;
  *   · R4 a row's act — Resume, Jump to, or the reason — and its host key;
+ *   · R12 ④'s foot (HB-D1…HB-D4 (a)): Godview with the run's objects while it
+ *     runs here, Resume, or the row's reason, and what the chosen one made;
  *   · R5 New agent's rows and its spawn args; PJ-6 — its pages: the project's
  *     recipe, each agent under each Agent Profile, Another model…'s picker
  *     (reading, a failure in words, the age) and a model's controls;
@@ -63,6 +65,7 @@ import {
   resumeTarget,
   spawnParamsOf,
 } from "../src/history/acts";
+import { HISTORY_FOOT_PX, HistoryFoot, type HistoryFootProps } from "../src/history/HistoryFoot";
 import {
   type HistoryHostActs,
   historyHostInputs,
@@ -441,9 +444,70 @@ describe("R4 and ④: a session's act or its reason, and its host key", () => {
     expect(text(gone?.reason)).toBe("folder is gone");
     // the id slot: this desktop's mark and the folder's path, the whole path its title
     expect(done?.idTitle).toBe("/Users/me/Projects/vibe-field/src");
-    // ④'s head: the same act for a child thread, through its root
-    expect(inputs.sessionActs?.(roomRow("child", "s-live"))?.acts?.[0]?.key).toBe("jump");
-    expect(text(inputs.sessionActs?.(roomRow("s-gone"))?.reason)).toBe("folder is gone");
+    // HB-D3 (a), 2026-12-17: ④'s head holds none of it; its foot does (the next case)
+    expect(inputs.sessionActs).toBeUndefined();
+  });
+
+  it("④'s foot (R12; HB-D1…HB-D4 (a)): Godview while it runs here with its run's objects, else Resume, else the row's reason — a thread's through its root", () => {
+    const acts = spyActs();
+    const inputs = historyHostInputs(MODEL, NO_HOST_STATE, acts);
+    const footOf = (row: SessionRow): HistoryFootProps | null => {
+      const foot = inputs.sessionFoot?.(row);
+      if (foot === null || foot === undefined) return null;
+      expect(foot.height).toBe(HISTORY_FOOT_PX);
+      if (!isValidElement<HistoryFootProps>(foot.content))
+        throw new Error("the foot is no element");
+      expect(foot.content.type).toBe(HistoryFoot);
+      return foot.content.props;
+    };
+    // a child thread of the live session: its root's act and its root's run, whose objects stand on the right
+    const live = footOf(roomRow("child", "s-live"));
+    expect(live?.act?.kind).toBe("jump");
+    expect(live?.run).toBe("run-live");
+    if (live?.act?.kind !== "jump") throw new Error("unreachable");
+    live.act.onPress();
+    expect(acts.jump).toHaveBeenCalledWith({
+      sessionId: "s-live",
+      nativeSessionId: "n-s-live",
+      folder: "/Users/me/Projects/vibe-field",
+      hostKey: hostKeyOf(STUDIO, "s-live"),
+    });
+    // ended: Resume, and no run, so nothing stands on the right (HB-D4 (a))
+    const done = footOf(roomRow("s-done"));
+    expect(done?.act?.kind).toBe("resume");
+    expect(done?.run).toBeUndefined();
+    if (done?.act?.kind !== "resume") throw new Error("unreachable");
+    done.act.onPress();
+    expect(acts.resume).toHaveBeenCalledTimes(1);
+    // neither: the row's own reason, quiet, in the act's place
+    expect(footOf(roomRow("s-gone"))?.act).toEqual({ kind: "reason", reason: "folder is gone" });
+    expect(footOf(roomRow("s-pi"))?.act).toEqual({ kind: "reason", reason: "not installed" });
+    // nothing made was handed over: no pile
+    expect(done?.made).toBeNull();
+    // a session the model does not hold, with nothing made: no foot at all
+    expect(inputs.sessionFoot?.(roomRow("s-unknown"))).toBeNull();
+  });
+
+  it("④'s foot carries what the chosen session made, never another's", () => {
+    const things = [
+      { key: "page:a", kind: "page", title: "Release notes", initial: "R", opens: true, at: 1 },
+    ] as const;
+    const made = { sessionId: "s-done", things, open: vi.fn() };
+    const inputs = historyHostInputs(MODEL, NO_HOST_STATE, spyActs(), made);
+    const mine = inputs.sessionFoot?.(roomRow("s-done"))?.content;
+    if (!isValidElement<HistoryFootProps>(mine)) throw new Error("the foot is no element");
+    expect(mine.props.made).toBe(made);
+    const theirs = inputs.sessionFoot?.(roomRow("s-live"))?.content;
+    if (!isValidElement<HistoryFootProps>(theirs)) throw new Error("the foot is no element");
+    expect(theirs.props.made).toBeNull();
+    // what it made alone stands a foot for a session the model does not hold
+    const unknown = historyHostInputs(MODEL, NO_HOST_STATE, spyActs(), {
+      ...made,
+      sessionId: "s-unknown",
+    });
+    const stray = unknown.sessionFoot?.(roomRow("s-unknown"))?.content;
+    if (!isValidElement<HistoryFootProps>(stray)) throw new Error("the foot is no element");
+    expect(stray.props.act).toBeNull();
   });
 
   it("the host key names the desktop", () => {

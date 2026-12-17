@@ -7,7 +7,7 @@
  *   1. the reading (`session-stack.ts`): what stands at rest, the order, the words, the sessions it asks by
  *   2. the view: the pile folded and fanned, its words, a press that opens, Esc and a press outside that fold
  *   3. the controller over a fake client: one ask by `sessionIds`, one shared ping for every pile on a window, an open
- *   4. History's head act (`madeAct`) and Godview's mount
+ *   4. History's foot (HB-D1 (a), `HistoryFoot.tsx`) and Godview's mount
  *   5. its stylesheet: the page's numbers, in tokens
  *
  * fieldd's `sessionIds` narrowing is index-apps-mesh.test's; the contract's bound is the contracts' registry test.
@@ -22,7 +22,6 @@ import {
   type IndexApp,
   type IndexAppsSource,
 } from "@vibefield/contracts";
-import type { SessionRow } from "@vibefield/rosetta-protocol";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -43,7 +42,7 @@ import {
   stackTilt,
 } from "../src/frame/apps/session-stack";
 import type { ShelfApp } from "../src/frame/apps/shelf";
-import { madeAct } from "../src/history/host-inputs";
+import { HistoryFoot } from "../src/history/HistoryFoot";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -521,30 +520,39 @@ describe("<SessionStack> — a session's things over the window's client", () =>
   });
 });
 
-// ── 4. History's head act, Godview's mount ──────────────────────────────────────────────────────
+// ── 4. History's foot, Godview's mount ──────────────────────────────────────────────────────────
 
-describe("where the pile stands: History's head and Godview's pane", () => {
-  const row = { id: "ses-root", root_session_id: "ses-root" } as unknown as SessionRow;
-
-  it("is ④'s head act for the chosen session: the pile its face, its rows the things, a row opening one", () => {
+describe("where the pile stands: History's foot and Godview's pane", () => {
+  it("stands on the left of ④'s foot for the chosen session: the pane's pile, fanned there, a sticker opening one (HB-D1 (a))", () => {
     const open = vi.fn();
     const things = [thing(1), thing(2, { kind: "app" }), thing(3, { opens: false })];
-    const made = { sessionId: "ses-root", things, open };
-    const stack = madeAct(made, row);
-    expect(stack?.label).toBe("Made in this session: 2 pages · 1 app");
-    const items = stack?.menu?.groups[0]?.items ?? [];
-    expect(items.map((item) => [item.label, item.aside])).toEqual([
-      ["Thing 1", "Page"],
-      ["Thing 2", "App"],
-      ["Thing 3", "Page"],
-    ]);
-    expect(items[2]?.disabled).toBe(true);
-    items[1]?.onSelect?.();
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() =>
+      root?.render(<HistoryFoot act={null} made={{ things, open }} run={undefined} door={null} />),
+    );
+    const foot = container.querySelector(".vf-history-foot");
+    const pile = foot?.querySelector<HTMLButtonElement>(".vf-session-stack__open");
+    expect(pile?.getAttribute("aria-label")).toBe(stackPileName(things));
+    act(() => pile?.click());
+    const stickers = [
+      ...(foot?.querySelectorAll<HTMLButtonElement>(".vf-session-stack__thing") ?? []),
+    ];
+    expect(stickers).toHaveLength(3);
+    act(() => stickers[1]?.click());
     expect(open).toHaveBeenCalledWith(things[1]);
-    // another session's, or a session that made nothing: no act
-    expect(madeAct(made, { ...row, id: "ses-other" } as SessionRow)).toBeUndefined();
-    expect(madeAct({ ...made, things: [] }, row)).toBeUndefined();
-    expect(madeAct(null, row)).toBeUndefined();
+    // one that does not open is said so, and opens nothing
+    expect(stickers[2]?.getAttribute("aria-disabled")).toBe("true");
+    act(() => stickers[2]?.click());
+    expect(open).toHaveBeenCalledTimes(1);
+    // nothing made: no pile
+    act(() =>
+      root?.render(
+        <HistoryFoot act={null} made={{ things: [], open }} run={undefined} door={null} />,
+      ),
+    );
+    expect(container.querySelector(".vf-session-stack")).toBeNull();
   });
 
   it("is mounted in every Godview pane's frame beside the tool stickers, and reads its sessions through index.sessions", () => {

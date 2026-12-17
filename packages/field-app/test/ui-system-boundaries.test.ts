@@ -694,7 +694,7 @@ describe("UI system ownership boundaries", () => {
     expect(source("history/HistoryOpening.tsx")).not.toContain("history-room-glass.css");
   });
 
-  it("holds History's session acts to the session act's law: a row's capsule 22 with its glyph 15, ④'s pill and ②'s New agent at 16 (SG-D2 (a))", () => {
+  it("holds History's session acts to the session act's law: a row's capsule 22 with its glyph 15, ②'s New agent at 16 (SG-D2 (a))", () => {
     // DESIGN.md §13 "The session act" (SG-D2 (a), ruled 2026-12-01) and §8 "History", a session row, as amended. The
     // room sizes its act slot itself (every glyph 12, a row's word 10 in the tertiary ink), so the host's sheet over
     // the room sizes it, in the glass's scope and the room's chunk. vitest loads no CSS: the rules' text is held here,
@@ -711,14 +711,8 @@ describe("UI system ownership boundaries", () => {
     expect(row).toContain("color: var(--vf-text-secondary);");
     expect(row).toContain("font-size: 11px;");
     expect(blockOf(`${scope} .ah-hostact[data-place="row"] svg`)).toContain("width: 15px;");
-    const pill = blockOf(`${scope} .ah-hostact[data-place="pill"]`);
-    expect(pill).toContain("height: 28px;");
-    expect(pill).toContain("padding: 0 12px;");
-    expect(pill).toContain("font-size: 12.5px;");
-    expect(blockOf(`${scope} .ah-hostact[data-place="pill"] svg`)).toContain("width: 16px;");
-    expect(blockOf(`${scope} .ah-hostact[data-place="pill"] .vf-history-act`)).toContain(
-      "gap: 6px;",
-    );
+    // HB-D3 (a), 2026-12-17: ④'s head holds no act of VibeField's (its foot does, history-foot.css), so no pill is sized
+    expect(rules).not.toContain('[data-place="pill"]');
     expect(blockOf(`${scope} .ah-iconbtn.ah-hostact[data-act="new-agent"] svg`)).toContain(
       "width: 16px;",
     );
@@ -774,14 +768,19 @@ describe("UI system ownership boundaries", () => {
       )?.[1] ?? "";
 
     // Its colour: the cover's tint at the strength the view's own ground wears (FC-D16), over the
-    // mat's ground. The two sheets retype one figure, so this row holds them equal.
+    // mat's ground. The two sheets retype one figure, so this row holds them equal. Since HB-D1 (a)
+    // (2026-12-17) it is said once on the room's frame in this view, where the conversation's foot's
+    // fade reads it too.
     const view = source("history/history-room-view.css");
     const ground = /^\.vf-history \{([^}]*)\}/mu.exec(view)?.[1] ?? "";
     const cover = /var\(--vf-chrome-solid\) (\d+)%, transparent\)/u.exec(ground)?.[1];
     expect(cover).toBe("72");
-    expect(block).toContain(
+    const frame =
+      /\.vf-history \.ah-frame\[data-ah-surface="host"\] \{([^}]*)\}/u.exec(rules)?.[1] ?? "";
+    expect(frame.trim()).toBe(
       `--vf-history-fade-glass: color-mix(in srgb, var(--vf-chrome-solid) ${cover}%, var(--vf-mat-ground));`,
     );
+    expect(block).toContain("var(--vf-history-fade-glass)");
     // And that colour is the glass DESIGN.md states under History (§8 "The covers over the
     // desk", the rim): by day measured, (201, 209, 198), each channel within one; by night, since
     // item 583's ground (2026-11-20), the (35, 39, 42) the tokens compute, not yet measured.
@@ -808,6 +807,34 @@ describe("UI system ownership boundaries", () => {
     expect(block).toMatch(/(?<!-webkit-)mask-image: none;/u);
     // And the cover's raw colour is never the fade's ground again.
     expect(block).not.toContain("background: var(--vf-chrome-solid);");
+  });
+
+  it("paints the conversation's foot's fade on glass in the glass's own colour: whole under the row's 34, the squares of 8 down to 0 at 92 (HB-D1 (a))", () => {
+    // DESIGN.md §8 "History", the conversation's foot (HB-D1 (a), ruled 2026-12-17). The room stands its host's
+    // foot over a fade of its own, frost on a host's surface (rosetta-room's R12); under a cover it is paint, as the
+    // top fade is (DK-15): the glass's colour whole under the row (the act's 28 at 12 up, the piles' stickers at 14),
+    // then the squares of 8 down to nothing, a stop every 8px. vitest loads no CSS: the rule's text is held here, and
+    // its look is for a person's eye.
+    const rules = source("history/history-room-glass.css").replace(/\/\*[\s\S]*?\*\//gu, "");
+    const block =
+      /\.vf-history \.ah-frame\[data-ah-surface="host"\] \.ah-sessionfoot__fade \{([^}]*)\}/u.exec(
+        rules,
+      )?.[1] ?? "";
+    expect(block).toContain("height: 92px;");
+    expect(block).toContain("backdrop-filter: none;");
+    expect(block).toContain("-webkit-backdrop-filter: none;");
+    expect(block).toContain("-webkit-mask-image: none;");
+    expect(block).toMatch(/(?<!-webkit-)mask-image: none;/u);
+    expect(block).toMatch(
+      /to top,\s*var\(--vf-history-fade-glass\) 0px,\s*var\(--vf-history-fade-glass\) 34px,/u,
+    );
+    const stop =
+      /color-mix\(in srgb, var\(--vf-history-fade-glass\) (\d+)%, transparent\) (\d+)px,/gu;
+    const stops = [...block.matchAll(stop)].map((at) => [Number(at[1]), Number(at[2])]);
+    expect(stops).toEqual(
+      [7, 6, 5, 4, 3, 2].map((step) => [Math.round((step * step * 100) / 64), 34 + (8 - step) * 8]),
+    );
+    expect(block).toMatch(/,\s*transparent 92px\s*\);/u);
   });
 
   it("keeps History's fixture an ADAPTER — the package's fixture ports, never the room's markup (AR-8c)", () => {

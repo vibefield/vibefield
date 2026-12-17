@@ -466,7 +466,7 @@ export function HistoryView({ active }: { active: boolean }): ReactElement {
     }),
     [deps, fieldd, noteRun, showSuggestions, failed, launch, offersConnect],
   );
-  // A6 (AP-D7 (a)) — what the chosen session made, as a pile in ④'s head
+  // A6 (AP-D7 (a)) — what the chosen session made, as a pile at ④'s foot (HB-D1 (a), 2026-12-17)
   const madeIds = useMemo(
     () => (selection === null ? [] : stackSessionIds([selection.sessionId])),
     [selection],
@@ -485,9 +485,10 @@ export function HistoryView({ active }: { active: boolean }): ReactElement {
           },
     [selection, madeRead, madePublished, fieldd],
   );
+  // HB-D4 (a) — the foot's stickers wear their kinds' art, through the window's own client, as a pane's do
   const inputs = useMemo(
-    () => historyHostInputs(model, hostState, acts, made),
-    [model, hostState, acts, made],
+    () => historyHostInputs(model, hostState, acts, made, fieldd),
+    [model, hostState, acts, made, fieldd],
   );
 
   /* ── where the room opens ────────────────────────────────────────────── */

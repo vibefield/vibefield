@@ -1,0 +1,86 @@
+/* THE CONVERSATION'S FOOT (track HB, HB-D1…HB-D4 (a), ruled 2026-12-17; DESIGN.md §8 "History", the conversation's
+   foot; `HistoryFoot.tsx`). The room stands it in a box 42 tall at ④'s foot, on the transcript's measure, over its
+   fade (rosetta-room's R12; `history-room-glass.css` paints the fade). The two piles keep their own sheets
+   (session-stack.css, pane-stickers.css); only their corner moves here, onto the measure's edges, 14 up from the
+   column's foot. The session act stands in the middle, 12 up. Tokens only: no colour is named here. */
+
+.vf-history-foot {
+  /* the pane's piles take their words' ink and ground from Godview's terminal; on History's glass, the frame's own */
+  --vf-godview-terminal-ink: var(--vf-text-primary);
+  --vf-godview-terminal-bg: var(--vf-chrome-solid);
+  --vf-godview-pane-ground: var(--vf-chrome-solid);
+  position: relative;
+  height: 100%;
+  /* the measure's edges; where the measure is under 320 (④ at 340 beside ③ leaves 220), the row widens about the
+     middle to 320, never nearer than 12 to the column's sides (100cqw: the column, the room's layer being its
+     measure's container) */
+  margin-inline: max(calc(12px - (100cqw - 100%) / 2), min(0px, calc((100% - 320px) / 2)));
+}
+
+.vf-history-foot .vf-session-stack {
+  left: 0;
+  bottom: 14px;
+}
+
+.vf-history-foot .vf-pane-stickers {
+  right: 0;
+  bottom: 14px;
+}
+
+/* their words in History's own capsule, solid and in the frame's sans, never the terminal's mono */
+.vf-history-foot .vf-session-stack__chip,
+.vf-history-foot .vf-pane-sticker-chip {
+  bottom: calc(100% + 6px);
+  background: var(--vf-chrome-solid);
+  box-shadow:
+    0 0 0 0.5px var(--vf-hairline-strong),
+    0 4px 12px var(--vf-sticker-shadow);
+  color: var(--vf-text-primary);
+  font: 500 11px / 18px var(--vf-font-sans);
+}
+
+/* the middle: the session act (§13 "The session act": Chat's capsule, 28 tall, padded 0 12, its glyph 16, then 6,
+   the word 12.5/500) on the glass the room's floating controls wear, painted, never a frost over the desk (DK-15);
+   or the reason, quiet, in its place */
+.vf-history-foot__act {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  display: flex;
+  transform: translateX(-50%);
+  pointer-events: auto;
+}
+
+.vf-history-foot .vf-ui-button.vf-history-foot__go {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border-radius: 14px;
+  background: var(--vf-chrome-surface);
+  box-shadow:
+    0 0 0 1px var(--vf-hairline-strong),
+    var(--vf-shadow-island);
+  color: var(--vf-text-primary);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.vf-history-foot .vf-ui-button.vf-history-foot__go:hover {
+  background: var(--vf-chrome-solid);
+}
+
+.vf-history-foot__go .vf-glyph {
+  flex: none;
+}
+
+.vf-history-foot__reason {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  color: var(--vf-text-tertiary);
+  font: 500 12px / 1 var(--vf-font-sans);
+  white-space: nowrap;
+}

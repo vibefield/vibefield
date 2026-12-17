@@ -15,22 +15,23 @@ import type {
   RoomFolder,
   RoomFolderGroup,
   RoomFolders,
-  RoomHeadActs,
   RoomHostInputs,
   RoomMenuGroup,
   RoomMenuItem,
   RoomProjectRow,
   RoomRename,
   RoomSection,
+  RoomSessionFoot,
   RoomSessionRow,
 } from "@vibefield/rosetta-room";
 import { type ReactElement, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { GHOST_ROW_ACT, GHOST_ROW_LABEL } from "../account/link";
-import { SessionStackFace } from "../frame/apps/SessionStack";
-import { STACK_WORDS, type StackThing, stackCount } from "../frame/apps/session-stack";
+import type { StackThing } from "../frame/apps/session-stack";
 import { FOLDER_GONE } from "../godview/launcher-doors";
 import { OS_LABEL, OsMark } from "../godview/os-marks";
+import type { StickerDoorClient } from "../godview/pane-stickers/sticker-art";
 import { hostKeyOf, type NewAgentAsk, type SessionTarget } from "./acts";
+import { HISTORY_FOOT_PX, HistoryFoot, type HistoryFootAct } from "./HistoryFoot";
 import {
   deviceOf,
   elsewhereCounts,
@@ -77,14 +78,17 @@ import {
 //      than 14 days behind "Show older";
 //   R4 a session's mark and folder in the id slot, Resume or Jump to — or the
 //      reason — at its end (PJ-D9), and a device-qualified host key;
-//   R5 New agent (H6) in ②'s head, the suggestions in its card, Resume or
-//      Jump to in ④'s; PJ-6 — its ways to start are `launch.ts`'s pages;
+//   R5 New agent (H6) in ②'s head, the suggestions in its card; PJ-6 — its
+//      ways to start are `launch.ts`'s pages;
 //   R6 ③'s head as every folder by desktop — one on another desktop says
 //      "Files stay on Studio" (PJ-D22) and is never opened here;
 //   R7 a desktop chip over the list, an agent chip over a project;
 //   H4 (ROOM API v3, James's slots) each project act where it acts: a `···`
 //      in ②'s head holding pin and hide, the same `···` at ①'s row end,
-//      "Not part of this project" on ③'s folder row, rename on ②'s name.
+//      "Not part of this project" on ③'s folder row, rename on ②'s name;
+//   R12 (HB-D1…HB-D4 (a), 2026-12-17) ④'s foot, the session's row as its
+//      Godview pane wears it: what it made, Godview or Resume (or why
+//      neither), what it holds (`HistoryFoot.tsx`); ④'s head keeps none.
 
 /* ── the state the controller keeps, and its acts ──────────────────────── */
 
@@ -107,44 +111,12 @@ export interface HistoryHostState {
 }
 
 /** A6 (2026-12-03; DESIGN.md §8 "What a session made, in the pane's other corner"; AP-D7 (a)) — what the chosen
- * session made, for ④'s head: its things, newest first, and how one opens. */
+ * session made: its things, newest first, and how one opens. HB-D1 (a), 2026-12-17: they stand at ④'s foot. */
 export interface HistoryMade {
   /** the session it is of: rosetta's, the room's `SessionRow.id` */
   readonly sessionId: string;
   readonly things: readonly StackThing[];
   readonly open: (thing: StackThing) => void;
-}
-
-/** ④'s head act for what a session made: the pile as its face, its rows the things, a row opening one. The room
- * offers no slot at the conversation's foot, so the pile stands in its head (a foot slot is a petition, R12). */
-export function madeAct(
-  made: HistoryMade | null | undefined,
-  row: SessionRow,
-): RoomAct | undefined {
-  if (made === null || made === undefined || made.sessionId !== row.id) return undefined;
-  if (made.things.length === 0) return undefined;
-  const count = stackCount(made.things);
-  return {
-    key: "made-here",
-    label: `${STACK_WORDS.title}: ${count}`,
-    content: <SessionStackFace things={made.things} />,
-    menu: {
-      label: STACK_WORDS.title,
-      groups: [
-        {
-          key: "made",
-          title: `${STACK_WORDS.title} · ${count}`,
-          items: made.things.map((thing) => ({
-            key: thing.key,
-            mark: <SessionStackFace things={[thing]} />,
-            label: thing.title,
-            aside: thing.kind === "page" ? STACK_WORDS.page : STACK_WORDS.app,
-            ...(thing.opens ? { onSelect: () => made.open(thing) } : { disabled: true }),
-          })),
-        },
-      ],
-    },
-  };
 }
 
 export const NO_HOST_STATE: HistoryHostState = {
@@ -228,7 +200,8 @@ export function DeviceMark({ device }: { device: HostDevice }): ReactElement {
 
 /** A session act's glyph (`start`, `resume`, `jump`): 16, never under 15 (SG-D2 (a), 2026-12-01; DESIGN.md §13 "The
  * session act"). The room's slot sizes a glyph by its place, and VibeField's sheet over the room
- * (`history-room-acts.css`) holds a session act to that law there: 15 in a row, 16 on ④'s head and ②'s New agent. */
+ * (`history-room-acts.css`) holds a session act to that law there: 15 in a row, 16 on ②'s New agent. ④'s foot draws
+ * its own act at 16 (`HistoryFoot.tsx`, HB-D2 (a)). */
 const SESSION_ACT_GLYPH = 16;
 
 /** An act's content: its glyph, then its word. */
@@ -298,15 +271,31 @@ function targetOf(model: HistoryHostModel, session: IndexSession): SessionTarget
   };
 }
 
-/** A session's act — Jump to while it runs here (P3), else Resume — or the
- * reason it has none (PJ-D9), for its row (R4) and ④'s head (R5). */
+/** Where a session stands for its act: running here (P3), resumable, or
+ * neither, with the reason (PJ-D9). Its row (R4) and ④'s foot (R12) read it. */
+type SessionStanding =
+  | { readonly kind: "jump" }
+  | { readonly kind: "resume" }
+  | { readonly kind: "reason"; readonly reason: string };
+
+function standingOf(model: HistoryHostModel, session: IndexSession): SessionStanding {
+  if (isLive(model, session)) return { kind: "jump" };
+  const waits = resumeWaits(model, session);
+  return waits === null ? { kind: "resume" } : { kind: "reason", reason: waits };
+}
+
+/** A session row's act (R4) — Jump to while it runs here, else Resume — or
+ * the reason it has none. */
 function sessionAct(
   model: HistoryHostModel,
   session: IndexSession,
   acts: HistoryHostActs,
 ): { act?: RoomAct; reason?: ReactNode } {
   const target = targetOf(model, session);
-  if (isLive(model, session))
+  const standing = standingOf(model, session);
+  if (standing.kind === "reason")
+    return { reason: <span className="vf-history-reason">{standing.reason}</span> };
+  if (standing.kind === "jump")
     return {
       act: {
         key: "jump",
@@ -315,8 +304,6 @@ function sessionAct(
         onPress: () => acts.jump(target),
       },
     };
-  const waits = resumeWaits(model, session);
-  if (waits !== null) return { reason: <span className="vf-history-reason">{waits}</span> };
   return {
     act: {
       key: "resume",
@@ -325,6 +312,20 @@ function sessionAct(
       onPress: () => acts.resume(target),
     },
   };
+}
+
+/** ④'s foot's middle (HB-D2 (a)): Godview while the session runs here, else
+ * Resume, else the reason, the row's own words. */
+function footAct(
+  model: HistoryHostModel,
+  session: IndexSession,
+  acts: HistoryHostActs,
+): HistoryFootAct {
+  const target = targetOf(model, session);
+  const standing = standingOf(model, session);
+  if (standing.kind === "jump") return { kind: "jump", onPress: () => acts.jump(target) };
+  if (standing.kind === "resume") return { kind: "resume", onPress: () => acts.resume(target) };
+  return standing;
 }
 
 /* ── R6: ③'s folders ───────────────────────────────────────────────────── */
@@ -941,6 +942,8 @@ export function historyHostInputs(
   state: HistoryHostState,
   acts: HistoryHostActs,
   made: HistoryMade | null = null,
+  /** the door the foot's stickers' art comes through (the window's fieldd client); null: none */
+  door: StickerDoorClient | null = null,
 ): RoomHostInputs {
   const project = (key: string) => model.projects.get(key);
   return {
@@ -1025,16 +1028,28 @@ export function historyHostInputs(
         <SuggestionsCard project={found} suggestions={suggestions} model={model} acts={acts} />
       );
     },
-    sessionActs: (row): RoomHeadActs | null => {
-      // A6: what the session made stands after its own act
-      const stack = madeAct(made, row);
+    sessionFoot: (row): RoomSessionFoot | null => {
+      // HB-D1 (a): the session ④ shows, its root's for a thread, wears its
+      // foot; what it made, the chosen session's (A6); what it holds, its run's
+      // here (HB-D4 (a): nothing while it does not run here)
       const session = model.sessions.get(row.root_session_id) ?? model.sessions.get(row.id);
-      if (session === undefined) return stack === undefined ? null : { acts: [stack] };
-      const { act, reason } = sessionAct(model, session, acts);
-      const all = [...(act !== undefined ? [act] : []), ...(stack !== undefined ? [stack] : [])];
+      const things =
+        made !== null && made.sessionId === row.id && made.things.length > 0 ? made : null;
+      if (session === undefined && things === null) return null;
+      const run =
+        session !== undefined && isLive(model, session)
+          ? model.live.get(session.nativeSessionId)?.runtimeRunId
+          : undefined;
       return {
-        ...(all.length > 0 ? { acts: all } : {}),
-        ...(reason !== undefined ? { reason } : {}),
+        height: HISTORY_FOOT_PX,
+        content: (
+          <HistoryFoot
+            act={session === undefined ? null : footAct(model, session, acts)}
+            made={things}
+            run={run}
+            door={door}
+          />
+        ),
       };
     },
     folders: (key) => {

@@ -35,11 +35,11 @@ import { getPresence, publishPresence } from "../src/field/desk/agent/presence-s
 import type { MountedDesk } from "../src/field/desk/desk-door";
 import { lookAtObject, showOnDesk } from "../src/field/desk/look-at-object";
 import { buildRegistry, createFieldEngine } from "../src/field-engine";
+import { stickerFace } from "../src/godview/pane-stickers/PaneToolStickers";
 import {
   type PaneStickerFace,
   PaneToolStickersView,
-  stickerFace,
-} from "../src/godview/pane-stickers/PaneToolStickers";
+} from "../src/godview/pane-stickers/PaneToolStickersView";
 import {
   paneStickerItems,
   shownStickers,

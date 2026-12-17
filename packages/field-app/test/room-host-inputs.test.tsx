@@ -553,6 +553,52 @@ describe("R5 — the heads: ②'s acts and card, ④'s acts or reason", () => {
   });
 });
 
+describe("R12 — ④'s foot: the host's row on the measure at the conversation's foot (RO-42)", () => {
+  it("given, the room stands the host's foot for the session it shows, at its height, and a press reaches the host", async () => {
+    const pressed: string[] = [];
+    const { el, handle } = await room({
+      sessionFoot: (session) =>
+        session.id === "s0"
+          ? {
+              height: 42,
+              content: (
+                <button
+                  type="button"
+                  data-foot={session.id}
+                  onClick={() => pressed.push(session.id)}
+                >
+                  Godview
+                </button>
+              ),
+            }
+          : null,
+    });
+    act(() => handle.current?.openAt({ sessionId: "s0" }));
+    const foot = await until(
+      () => el.querySelector<HTMLButtonElement>(".ah-sessionfoot [data-foot]"),
+      "④'s foot",
+    );
+    expect(foot.getAttribute("data-foot")).toBe("s0");
+    expect(foot.closest(".ah-sessionfoot__measure")).not.toBeNull();
+    const column = foot.closest<HTMLElement>(".ah-col--measure");
+    expect(column?.hasAttribute("data-foot")).toBe(true);
+    expect(column?.style.getPropertyValue("--ah-session-foot")).toBe("42px");
+    act(() => foot.click());
+    expect(pressed).toEqual(["s0"]);
+    // a session the host gives none stands none
+    act(() => handle.current?.openAt({ sessionId: "s1" }));
+    await until(() => el.querySelector(".ah-sessionfoot") === null, "no foot for s1");
+    expect(el.querySelector(".ah-col--measure[data-foot]")).toBeNull();
+  });
+
+  it("absent, the conversation has no foot", async () => {
+    const { el, handle } = await room();
+    act(() => handle.current?.openAt({ sessionId: "s0" }));
+    await until(() => head(el, 4)?.querySelector(".ah-headacts .ah-iconbtn"), "④'s activity act");
+    expect(el.querySelector(".ah-sessionfoot, .ah-col--measure[data-foot]")).toBeNull();
+  });
+});
+
 /** A desktop host whose worktree engine records the roots it is asked to open. */
 function desktop(): { host: HostPort; opened: string[] } {
   const opened: string[] = [];

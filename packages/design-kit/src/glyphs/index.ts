@@ -11,5 +11,5 @@ export {
   type HardwareGlyph,
   type InstrumentGlyph,
 } from "./data";
-export { FieldGlyph, type FieldGlyphProps, type GlyphTurn } from "./FieldGlyph";
-export { type GlyphSvgOptions, glyphSvg } from "./svg";
+export { FieldGlyph, type FieldGlyphProps, type GlyphBadge, type GlyphTurn } from "./FieldGlyph";
+export { type GlyphSvgOptions, glyphSvg, HOP_BADGE } from "./svg";

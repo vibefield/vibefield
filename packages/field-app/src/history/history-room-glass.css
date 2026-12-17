@@ -28,8 +28,11 @@
      on its own ground), and its rise over the first 24px of scroll, so nothing lies over the
      session's start at rest.
    `ui-system-boundaries.test.ts` holds the stops, the height, and the 72% to the view's. */
-.vf-history .ah-frame[data-ah-surface="host"] .tr-frost::before {
+.vf-history .ah-frame[data-ah-surface="host"] {
   --vf-history-fade-glass: color-mix(in srgb, var(--vf-chrome-solid) 72%, var(--vf-mat-ground));
+}
+
+.vf-history .ah-frame[data-ah-surface="host"] .tr-frost::before {
   height: 96px;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -46,6 +49,32 @@
     color-mix(in srgb, var(--vf-history-fade-glass) 4%, transparent) 72px,
     color-mix(in srgb, var(--vf-history-fade-glass) 1%, transparent) 84px,
     transparent 96px
+  );
+}
+
+/* THE CONVERSATION'S FOOT (track HB, HB-D1 (a), ruled 2026-12-17; DESIGN.md §8 "History", the conversation's foot).
+   The room's fade under the foot it stands for its host (rosetta-room's R12, `.ah-sessionfoot__fade`) is frost on a
+   host's surface; here it is the top fade's paint turned over, in the same colour: whole under the foot's row, the
+   act's 28 and the piles' stickers (34 up from the column's foot), then the squares of 8 down to nothing at 92, so no
+   line reads through the row and none ends in an edge. The room's mask is cleared, so these stops are the whole
+   feather; and no backdrop filter, as the top fade has none. */
+.vf-history .ah-frame[data-ah-surface="host"] .ah-sessionfoot__fade {
+  height: 92px;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  -webkit-mask-image: none;
+  mask-image: none;
+  background: linear-gradient(
+    to top,
+    var(--vf-history-fade-glass) 0px,
+    var(--vf-history-fade-glass) 34px,
+    color-mix(in srgb, var(--vf-history-fade-glass) 77%, transparent) 42px,
+    color-mix(in srgb, var(--vf-history-fade-glass) 56%, transparent) 50px,
+    color-mix(in srgb, var(--vf-history-fade-glass) 39%, transparent) 58px,
+    color-mix(in srgb, var(--vf-history-fade-glass) 25%, transparent) 66px,
+    color-mix(in srgb, var(--vf-history-fade-glass) 14%, transparent) 74px,
+    color-mix(in srgb, var(--vf-history-fade-glass) 6%, transparent) 82px,
+    transparent 92px
   );
 }
 

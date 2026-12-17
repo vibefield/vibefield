@@ -10,6 +10,7 @@ import {
   GLYPH_NAMES,
   GLYPHS,
   glyphSvg,
+  HOP_BADGE,
 } from "@vibefield/design-kit/glyphs";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -107,6 +108,55 @@ describe("the glyph set", () => {
     expect(resume.strokes[0]?.[1].d?.startsWith(window)).toBe(true);
     expect(session.fills).toEqual([["circle", { cx: "18", cy: "18", r: "3.25" }]]);
     expect(GLYPH_META.session).toMatchObject({ label: "Session", group: "objects" });
+  });
+
+  // JC-D1 (c), picked 2026-12-04 (§13, the hop badge): a place's glyph worn as the jump to it. History's foot wears it on
+  // Godview's `session` (HB-D2 (a), 2026-12-17).
+  it("wears the hop badge: the place's glyph at 0.78 still at one 2-unit stroke, and a disc with its arrow knocked out as one evenodd path, no mask", async () => {
+    expect(HOP_BADGE.transform).toBe("translate(0 4.2) scale(0.78)");
+    expect(HOP_BADGE.stroke * 0.78).toBeCloseTo(2, 3);
+    const svg = glyphSvg("session", { badge: "hop" });
+    expect(svg).toContain('<g transform="translate(0 4.2) scale(0.78)">');
+    expect(svg).toContain('stroke-width="2.564"');
+    expect(svg).toContain(`<path fill="currentColor" fill-rule="evenodd" d="${HOP_BADGE.d}"/>`);
+    expect(svg).not.toMatch(/<(?:mask|filter|linearGradient|radialGradient|image|clipPath)/);
+    expect(svg).not.toMatch(COLOUR_LITERAL);
+    // the badge's one path: the disc (r 5.5 at 18.3, 6, inside the box), then the arrow's outline, every corner of which
+    // stands inside the disc with the stroke's half-width to spare, so evenodd knocks it out whole
+    const [disc, arrow] = HOP_BADGE.d.split("Z").filter((part) => part.length > 0);
+    expect(disc).toBe("M12.8 6a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0-11 0");
+    const corners = [...(arrow ?? "").matchAll(/(\d+\.?\d*) (\d+\.?\d*)(?=[A-Z]|$)/gu)].map(
+      (at) => [Number(at[1]), Number(at[2])] as const,
+    );
+    expect(corners.length).toBeGreaterThanOrEqual(8);
+    for (const [x, y] of corners) expect(Math.hypot(x - 18.3, y - 6) + 0.85).toBeLessThan(5.5);
+    // the place's glyph opens where the disc sits, as its window opens where its dot sits: a host's ink may be
+    // translucent (the text inks are), so no mark lies over another. `session`'s window ends its top at 12.5, and the
+    // disc, drawn at the set's own scale, keeps from that end the air the whole glyph's window keeps from its dot.
+    const opened = HOP_BADGE.bodies.session.strokes[0][1].d;
+    expect(opened).toBe("M11.5 19H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3h6.5M7 9.5l3 2.5-3 2.5");
+    expect(svg).toContain(`d="${opened}"`);
+    const whole = GLYPHS.session;
+    if (whole.kind !== "instrument") throw new Error("session is Instrument");
+    const wholeWindow = whole.strokes[0]?.[1].d;
+    expect(svg).not.toContain(`d="${wholeWindow}"`);
+    // the air between a stroke's end and a solid mark: the distance less the mark's radius and the stroke's half
+    const air = (x: number, y: number, cx: number, cy: number, r: number) =>
+      Math.hypot(x - cx, y - cy) - r - 1;
+    const windowToDot = Math.min(air(11.5, 19, 18, 18, 3.25), air(21, 11.5, 18, 18, 3.25));
+    const topToDisc = air(12.5 * 0.78, 5 * 0.78 + 4.2, 18.3, 6, 5.5);
+    expect(Math.abs(topToDisc - windowToDot)).toBeLessThan(0.1);
+    // with no badge, the glyph as it always was
+    expect(glyphSvg("session")).not.toContain("evenodd");
+    expect(glyphSvg("session")).toContain(`d="${wholeWindow}"`);
+    expect(glyphSvg("session")).toContain('stroke-width="2"');
+    // and the component draws the same geometry
+    const drawn = await draw({ name: "session", size: 16, badge: "hop" });
+    expect(drawn.getAttribute("data-badge")).toBe("hop");
+    const body = drawn.querySelector('g[transform="translate(0 4.2) scale(0.78)"]');
+    expect(body?.querySelector("g[stroke]")?.getAttribute("stroke-width")).toBe("2.564");
+    expect(drawn.querySelector('path[fill-rule="evenodd"]')?.getAttribute("d")).toBe(HOP_BADGE.d);
+    expect(drawn.querySelector("mask, filter, clipPath")).toBeNull();
   });
 
   it("draws Instrument at one 2-unit stroke and Hardware as one evenodd path", () => {

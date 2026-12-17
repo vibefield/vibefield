@@ -1,12 +1,13 @@
 /* THE SESSION ACT IN ROSETTA'S ROOM (track SG; SG-D2 (a), ruled by James 2026-12-01 on the page *The Session Mark*;
    DESIGN.md §13 "The session act", §8 "History", a session row). A button that starts, resumes or goes to a session is
    one capsule wherever it stands, its glyph never under 15. The room sizes its act slot itself (rosetta-room 0.1.12's
-   host-inputs.css: every glyph 12, a row's act 20 tall with its word at 10 in the tertiary ink, ④'s pill 24 with its
-   word at 10.5), so the host sizes it here, scoped to this view's room as the glass's sheet is, in the room's chunk
-   after its sheet (only `HistoryRoomView` imports it). The selectors are the room's: the act's place, and ②'s New agent
-   by its key (`host-inputs.tsx`). The grounds stay the room's, which are the kit's button's own; only the session act's
-   sizes, and a row's ink at rest, are said here. The act's content is VibeField's own span (`.vf-history-act`), so the
-   gap between its glyph and its word is that span's. */
+   host-inputs.css: every glyph 12, a row's act 20 tall with its word at 10 in the tertiary ink), so the host sizes it
+   here, scoped to this view's room as the glass's sheet is, in the room's chunk after its sheet (only `HistoryRoomView`
+   imports it). The selectors are the room's: the act's place, and ②'s New agent by its key (`host-inputs.tsx`). The
+   grounds stay the room's, which are the kit's button's own; only the session act's sizes, and a row's ink at rest, are
+   said here. The act's content is VibeField's own span (`.vf-history-act`), so the gap between its glyph and its word
+   is that span's. *HB-D3 (a), 2026-12-17:* ④'s head holds no act of VibeField's since its foot holds the session's
+   (`history-foot.css`), so the head's pill is no longer sized here. */
 
 /* A session row's act (Resume, Jump to): the capsule at 22, its glyph 15, its word 11/500, quiet until the pointer
    comes. Its -4 margins keep the row's own height, as the room's -3 kept it at 20. */
@@ -30,22 +31,6 @@
 
 .vf-history .ah-frame[data-ah-surface="host"] .ah-hostact[data-place="row"] .vf-history-act {
   gap: 5px;
-}
-
-/* ④'s head: Chat's capsule, 28 tall, padded 0 12, the word 12.5/500, its glyph 16, then 6. */
-.vf-history .ah-frame[data-ah-surface="host"] .ah-hostact[data-place="pill"] {
-  height: 28px;
-  padding: 0 12px;
-  font-size: 12.5px;
-}
-
-.vf-history .ah-frame[data-ah-surface="host"] .ah-hostact[data-place="pill"] svg {
-  width: 16px;
-  height: 16px;
-}
-
-.vf-history .ah-frame[data-ah-surface="host"] .ah-hostact[data-place="pill"] .vf-history-act {
-  gap: 6px;
 }
 
 /* ②'s New agent, the room's icon button and its one primary: `start` at 16 in its 26. */
