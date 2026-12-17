@@ -242,6 +242,8 @@
    turns and is never reached otherwise. */
 .vf-cards-turn {
   position: relative;
+  width: 120px;
+  height: 168px;
   transform: rotateY(calc(var(--vf-cards-turn-y, 0) * 1rad))
     rotateX(calc(var(--vf-cards-turn-x, 0) * 1rad));
   transform-style: preserve-3d;
@@ -249,8 +251,13 @@
   touch-action: none;
 }
 
+/* Its face is laid out as large as it is held and drawn down to the card's units: a card turned in perspective is painted
+   at the size it is laid out at, so at the card's own 120 its small words came up blurred as soon as it turned. */
 .vf-cards-turn > .vf-card {
   backface-visibility: hidden;
+  transform: scale(calc(1 / var(--vf-cards-held-scale)));
+  transform-origin: 0 0;
+  zoom: var(--vf-cards-held-scale);
 }
 
 /* in the hand: the pointer is the card's until it is let go */

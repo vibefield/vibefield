@@ -15,6 +15,7 @@ import { CARD_FIXTURES } from "../src/design-system/CardsPreview";
 import { CardsView, type CardsViewProps } from "../src/frame/cards/CardsView";
 import { CARDS_LINE_RIGHT, type Card, layoutCards } from "../src/frame/cards/cards-model";
 import { pipAt } from "../src/frame/cards/face/mark-row";
+import { HELD_SCALE } from "../src/frame/cards/inspect/held-fit";
 import { markWords } from "../src/frame/cards/inspect/inspect-words";
 import { seenAt } from "../src/frame/cards/inspect/leaders";
 import { handLines, shownWhole } from "../src/frame/cards/inspect/pictures";
@@ -144,6 +145,17 @@ describe("a card picked up, over the quiet window", () => {
     expect(pool?.style.left).toBe("590px");
     expect(pool?.style.top).toBe("398px");
     expect(pool?.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("lays its face out as large as it is held and draws it down, so a turned card's small words are painted whole", () => {
+    const turn = mount().querySelector<HTMLElement>(".vf-cards-turn");
+    expect(turn?.style.getPropertyValue("--vf-cards-held-scale")).toBe(String(HELD_SCALE));
+    const face = rule(".vf-cards-turn > .vf-card");
+    expect(face).toContain("zoom: var(--vf-cards-held-scale);");
+    expect(face).toContain("transform: scale(calc(1 / var(--vf-cards-held-scale)));");
+    expect(face).toContain("transform-origin: 0 0;");
+    // the turn is still about the middle of a card in its own units
+    expect(rule(".vf-cards-turn")).toMatch(/width: 120px;\s*height: 168px;/u);
   });
 
   it("goes back for a press on the quiet window, and for none on the card, a callout or the maker's word", () => {

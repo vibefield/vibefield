@@ -30,6 +30,9 @@ import "./inspect.css";
 const RISE_MS = 560;
 const TOLD_AT = 0.82;
 
+/** How large the held face is laid out (cards.css, the turn). */
+const LAID_OUT = { "--vf-cards-held-scale": HELD_SCALE } as CSSProperties;
+
 export interface HeldLayerProps {
   readonly held: HeldCard;
   /** its place in the fan (undefined once it has left the hand) */
@@ -227,6 +230,7 @@ export function HeldLayer({
         <div
           ref={turn.turnRef}
           className="vf-cards-turn"
+          style={LAID_OUT}
           {...(turn.lit ? { "data-lit": "" } : {})}
           onPointerDown={turn.onGrab}
         >
