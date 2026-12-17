@@ -1053,6 +1053,10 @@ export async function marketRunRows(
       );
       await pressIn(POPUP, [PACKS_WORDS.remove], "REMOVE");
       await until("Remove's question", 5_000, saysIn(`Remove ${installed.title}?`));
+      // the question says "all your desktops" until the roster answers (`removeQuestion`): asked for, then judged as it is
+      await until("the question naming one desktop", 5_000, saysIn("It goes from this ")).catch(
+        () => undefined,
+      );
       const asked = await read("REMOVE question");
       problems.push(...judgeRemoveAsk(installed.title, asked.all).map((p) => `REMOVE: ${p}`));
       await hands.shoot("mk-6-market-remove.png");
