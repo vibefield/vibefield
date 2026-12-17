@@ -3882,6 +3882,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
       what tells two sessions apart;
     - a card chip as a pane takes the card (§8 "The hand"): its words, a file's path, a picture's file's path, or an
       agent card's handle. A chip that carries more than one line stands on lines of its own, with its line breaks kept;
+    - a chip that gives the thing itself, live, stays when that thing goes (2026-12-17; §8 "The hand", a card goes with its
+      thing), for the sentence is yours: faint, its ring dashed, its tooltip saying why. It still sends its words. A chip that
+      gives a copy, a note's words or a picture, is untouched;
     - never a trailing line break.
     With it go its chips, as spans of those words (start and length), each inside them, so your bubble draws a chip
     as a chip from the record and never from words that look like one (TH-Q25 (a); §8 "Chat's thread").
@@ -4278,7 +4281,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     the card, what letting go will do: "Paste into claude·2", "Place as a note", "Place as an image";
     a place that cannot take it says why in the same voice, never red — "The desk can't hold a file
     yet". Let go and a **copy** plays in: the card shrinks into the place, then springs back to its
-    own (HN-D4: a card is never spent; × or ⌫ removes it), and the line's note says what happened,
+    own (HN-D4: a card is never spent; × or ⌫ removes it, or its thing going, below), and the line's note says what happened,
     once ("Pasted into claude·2", "Placed as a note"). **A Godview pane** takes the card's text
     pasted at its prompt — bracketed when its program asked, Return never pressed for you (a trailing
     line break is never given), the paste's size refusal included (the note's own sentence, §8 "The
@@ -4299,6 +4302,21 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     note, the line says "claude·2 still has “Q3 plan”." while the agent still holds it, or
     "Couldn't take “Q3 plan” back from claude·2." when VibeField cannot tell, and the note stands to
     be read. Where it can, VibeField asks twice before it says either.
+  - **A card goes with its thing** (2026-12-17). A card made from something that lives is a handle to it, and leaves the
+    hand when that thing goes: an object deleted from its board, an agent whose run has ended, a terminal that has closed
+    or that an agent has started in, a spark no longer in the list. A card of several objects goes when any one of them
+    does. A card that is a copy (copied words, a snapshot, a picture or a file) points at nothing and never goes by itself.
+    It goes whole: a deleted note's card goes with its words, which stay on the system clipboard until the next copy, and an
+    undo that brings the object back brings no card.
+    **What is asked is whether the thing is still there, and there are three answers: there, gone, can't tell.** Only
+    *gone* takes a card: a desktop asleep, a board not open, a list that can't be read take none. It is asked of what
+    keeps the thing, again for every card in the hand whenever that changes, so a change missed leaves no card behind; and
+    once more as a card is let go, so nothing is handed over that has just gone. The card follows the thing and not its
+    window: a pane closed over a session that runs on takes no card.
+    **It leaves past the foot** as a removed card does (§6); picked up, it shrinks where it stands; carried, it fades where
+    it is. The line says why only when the card was in use: "That object is no longer on the desk", "That agent has
+    ended", "That terminal has closed", "An agent is running in that terminal now", "That spark is no longer here". A
+    terminal's card is never turned into its agent's: what you hold is never swapped for what you did not pick up.
   - **Picking one up — the inspect** (HN-D5; CF-D4 (a) and CF-D5 (a), 2026-12-16): a click picks a card up as a game holds
     up a thing you found. It flies to the window's middle and grows to reading size, **2.4×** (288 × 403), in 560ms on the
     island curve, while the window behind it blurs 14 and goes quiet under the bloom's veil (`--vf-card-bloom-veil`), with a
@@ -7069,9 +7087,11 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   2026-12-04): the same act in its other two places, wearing the paper card (§13) in the stock of the card it makes.
   **On a pane**, in its band: the paper card alone, bare, at 0.82 of its size, before the band's verbs and shown as they
   are, under the pointer or with the pane's keyboard; "Make a card". On a pane whose session is an agent's it deals the
-  agent's card; on a plain shell's, the terminal's. A pane that has ended, or that shows another desktop's session, deals its card
+  agent's card; on a plain shell's, the terminal's. A pane that shows another desktop's session deals its card
   all the same: the card names the session, wherever it runs (another desktop's agent is its row on the window's model board;
-  with no row there, the pane deals its terminal's card). **In Chat's head**, after Jump to or Wake: the paper card and
+  with no row there, the pane deals its terminal's card). A pane whose session has ended offers none (2026-12-17): its card
+  would have nothing to point at (§8 "The hand", a card goes with its thing). *Corrected 2026-12-17:* this said an ended
+  pane dealt its card too. **In Chat's head**, after Jump to or Wake: the paper card and
   "Make a card", as that row's acts stand; it deals the spark's card, from before the spark has started too.
   **The card leaves from the thing**, the pane's own box or the head's star, and arcs to the hand's right end as every
   deal does (§6). **A second press lifts the card already held** and says "Already in your hand" (HN-D10's twin), and
