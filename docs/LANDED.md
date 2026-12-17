@@ -73993,3 +73993,25 @@ through. Each has its own whole `pnpm verify`: M644's exit 0 at its own tip, M64
   folder renamed while a file in it is open, a folder flushed), and none found a fault of the product. Mended in the tests alone
   at `e1d47edc9`, green there on Windows, macOS and Linux. One whole `pnpm verify` there was red in fieldd's suite, its row's name
   lost; the suite alone and the next whole verify were green.
+
+## HB — History's bottom row: the conversation wears its session's foot (M643)
+
+**`hb/land` on `3d74cc9ef` · 4 commits and this entry's, 2026-12-17 (UTC).** James, on the page *History's bottom row*, HB-D1…HB-D4
+all at (a): "all ruled, now implement".
+
+- **What a person sees.** At the foot of a conversation in History stands the row its Godview pane wears: what the session made on
+  the left; in the middle the way back into it, Godview while it runs here, Resume once it has ended, or why neither; on the right
+  the objects it holds, while it runs here. The last lines run under it and fade. The conversation's head keeps no act.
+- **As built.** rosetta's room offers a host the foot (R12, `sessionFoot`, RO-42, rosetta 0.1.15); `HistoryFoot.tsx` draws the pane's
+  own two piles there and the act between them. The part that reads the desk for the session's objects is a chunk of its own,
+  loaded only while the session runs here, so History's room still loads no desk (1.54 MB at its open, 1.53 before). The hop
+  badge (JC-D1 (c)) is drawn in the kit: Godview's glyph, opened where the badge sits.
+- **EL8 to rosetta 0.1.15**, two commits: npm and rosettad, then the kit's Swift row, so the three planes name `6dc921dc2`. No Rust or
+  Swift source moved. Rosetta's own Atlas check at that tip has one error, 0.1.14's: `crates/admission` is in no layer.
+- **Found on the way:** read in place, the desk made History's room load 8.0 MB; `census:assert` was red on it and the split above
+  mends it.
+- **Proof.** The whole `pnpm verify`, exit 0 at `9fb80a070`. The kit's build and four of its suites (History, Settings, Home, Product).
+- **The landing smokes** at `9fb80a070`, on a test Mac, its screen unlocked: 15 of 17 green, `smoke:godview` and its no-record form, which
+  walk History, among them, and `smoke:canvas` whole. `smoke:first-run` is red as on main there (M638). `smoke:chat-night` is red on the
+  hand-off (3,163 pixels moved, over a bar of 1,186) as on main on 2026-12-16; it was green at M642's land, so it comes and goes.
+- **Not run:** no rung reads the foot itself, and nobody has pressed it in the app; `pnpm still`; `smoke:profile`, `smoke:pages`.
