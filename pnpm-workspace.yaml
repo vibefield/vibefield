@@ -437,8 +437,12 @@ overrides:
   # rebuilds each store itself). Protocol 30 does not move, and nothing of the Swift client moves; the kit's
   # `rosettaRelease` is 0.1.13 since its own EL8 the same day, so the three planes name one revision.
   # Rosetta 0.1.14 (3e9677292) keeps both npm packages, the Swift client and rosettad on one release.
-  "@vibefield/rosetta-protocol": 0.1.14
-  "@vibefield/rosetta-room": 0.1.14
+  # EL8 2026-12-17: 0.1.15 (tags v0.1.15 and npm-v0.1.15 at 6dc921dc2, rosetta PR #80): a host's foot under the
+  # conversation, the room's R12 host input `sessionFoot` (RO-42), which History's conversation stands its
+  # session's row on (track HB). Protocol 30 and schema 31 do not move, and no Rust or Swift source changes;
+  # the kit's `rosettaRelease` moves to 0.1.15 in its own EL8 the same day, so the three planes name one revision.
+  "@vibefield/rosetta-protocol": 0.1.15
+  "@vibefield/rosetta-room": 0.1.15
   # puppeteer — EXACT registry pins since 2026-10-26 (RD-5's exit for its npm
   # plane; packages ask for "*"). 0.2.3 was published from the tag v0.2.3
   # (ee785ec1, the commit npm's SLSA provenance names for every package) under
@@ -663,9 +667,11 @@ catalog:
 verifyDepsBeforeRun: prompt
 minimumReleaseAgeStrict: true
 minimumReleaseAgeExclude:
-  # rosetta 0.1.14 (3e9677292) reviewed for the vault release.
-  - '@vibefield/rosetta-protocol@0.1.14'
-  - '@vibefield/rosetta-room@0.1.14'
+  # EL8 2026-12-17: reviewed rosetta 0.1.15 (6dc921dc2; protocol published 2026-12-17T19:48:12Z and room 19:51:29Z,
+  # inside the release-age window, which ends 2026-12-18T19:51:30Z; a one-row commit drops these rows then).
+  # 0.1.14's rows are dropped by this event.
+  - '@vibefield/rosetta-protocol@0.1.15'
+  - '@vibefield/rosetta-room@0.1.15'
   # mille 0.3.7 (2f1ab7b73) reviewed for the vault release.
   - '@vibecook/mille@0.3.7'
   - '@vibecook/mille-darwin-arm64@0.3.7'

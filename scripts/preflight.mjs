@@ -265,16 +265,18 @@ const PIN_EXPECTATIONS = [
   // rosettad built from the same revision. The kit's row below moved in its own EL8 the same day (0.1.13 changes no
   // Swift path; the three name one revision).
   // Rosetta 0.1.14 (3e9677292) keeps both npm packages, Swift and the managed daemon on one release.
+  // 0.1.15 since 2026-12-17 (v0.1.15 = 6dc921dc, rosetta PR #80: a host's foot under the conversation, RO-42), its
+  // rosettad built from the same revision; the kit's row below moves in its own EL8 the same day.
   {
     file: "pnpm-workspace.yaml",
-    re: /"@vibefield\/rosetta-protocol":\s*0\.1\.14\s*$/m,
-    label: '"@vibefield/rosetta-protocol": 0.1.14',
+    re: /"@vibefield\/rosetta-protocol":\s*0\.1\.15\s*$/m,
+    label: '"@vibefield/rosetta-protocol": 0.1.15',
     package: "@vibefield/rosetta-protocol",
   },
   {
     file: "pnpm-workspace.yaml",
-    re: /"@vibefield\/rosetta-room":\s*0\.1\.14\s*$/m,
-    label: '"@vibefield/rosetta-room": 0.1.14',
+    re: /"@vibefield\/rosetta-room":\s*0\.1\.15\s*$/m,
+    label: '"@vibefield/rosetta-room": 0.1.15',
     package: "@vibefield/rosetta-room",
   },
   // The kit pins release.swift independently (DECISIONS RD). The dev overlay renders it nil.
