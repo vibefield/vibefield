@@ -74106,3 +74106,15 @@ refs, and once they are invalid, the card should be gone"; and "yes" to building
   agent started in a real terminal whose card is held, by hand. The mind map's card in the running app, by eye.
 - **Known.** An object deleted from another desktop while its board is not open here keeps its card until it is used: a board
   opened again is a document of its own, which never held it.
+
+**The combined run of M641 and M645**, on a test Mac on 2026-12-17 and 18, its screen locked. Each has its own whole `pnpm verify`:
+M641's exit 0 at `9bbbfe58a` there and on an M1 Max, M645's exit 0 at `5ddf28b00`.
+
+- The two on main at `501d7d6a9`, M645's ten commits unchanged by the move (range-diff: the code all equal; this ledger's end keeps both
+  entries). One more whole `pnpm verify` there: exit 0.
+- `smoke:canvas` there: every row of the two as it should read. LIT turns the clock's seconds switch on and off; GONE deletes a copied
+  note and its card leaves the hand, the three others staying in their order. Red on DOWN-GONE alone, which comes and goes on a locked
+  screen and was whole green at `9bbbfe58a` an hour before (ROADMAP §6).
+- M641's seventeen at `4c3cbfb00`: its entry says them. The other sixteen were not run again at this tip.
+- **Not run:** `smoke:phone`, `smoke:profile`, `smoke:pages`, `pnpm still` at this tip (41 of 41 at each lane's own). Nobody has pressed the
+  menus, made a map's card, or watched a card leave, in the running app.
