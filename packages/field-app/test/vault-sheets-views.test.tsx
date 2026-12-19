@@ -1,5 +1,8 @@
 // @vitest-environment happy-dom
 
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -491,6 +494,19 @@ describe("Export your data", () => {
 });
 
 describe("the sheet's frame", () => {
+  it("the copy bar grows on the island curve, the named easing for a size that travels, and at once under reduced motion", () => {
+    const css = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "../src/panels/vault-sheets/vault-sheets.css"),
+      "utf8",
+    );
+    const rules = [...css.matchAll(/\.vf-vault-sheet__bar > i \{([^}]*)\}/gu)].map(
+      (match) => match[1] ?? "",
+    );
+    expect(rules).toHaveLength(2);
+    expect(rules[0]).toMatch(/transition: inline-size 240ms var\(--vf-ease-island\);/u);
+    expect(rules[1]).toMatch(/transition: none;/u);
+  });
+
   it("keeps Esc and Tab from the window's own listeners while it stands, and gives them back after", async () => {
     const heard = vi.fn();
     window.addEventListener("keydown", heard);

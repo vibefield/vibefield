@@ -397,7 +397,8 @@ button.vf-vault-sheet__drive:focus-visible {
   block-size: 100%;
   border-radius: 3px;
   background: var(--vf-foreground);
-  transition: inline-size 240ms ease;
+  /* a size that changes travels: the island curve's 240 ms glide (§6), as the loading veil's bar grows */
+  transition: inline-size 240ms var(--vf-ease-island);
 }
 
 .vf-vault-sheet__bytes {
