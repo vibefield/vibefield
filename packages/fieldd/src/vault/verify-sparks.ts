@@ -26,8 +26,8 @@ import { Refusal } from "./refusal";
 // - a file a store set aside (`<file>.<why>-<ms>`): nobody's record, kept for a person to look at. It goes as it is and
 //   is never signed, which would make a forgery genuine;
 // - the temp file of a write that did not finish (`<file>.<pid>.tmp`): nothing, and the store sweeps it at its next open.
-// The digest is over what the sparks say: a record's folder by its own name alone, since a private restore gives it
-// another place, and never a signature or a file's time. Damage is in it by its bytes.
+// The digest is over what the sparks say: a record's folder by its own name alone, since an import gives it another
+// place, and never a signature or a file's time. Damage is in it by its bytes.
 
 /** One signed record. A conversation has no bound and is streamed. */
 const RECORD_LIMIT = 16 * 1024 * 1024;
@@ -51,8 +51,8 @@ function verified(bytes: Buffer, signer: RecordSigner | undefined) {
   return body;
 }
 
-/** The last segment of a spark's folder. It is always directly inside the profile's `sparks` folder (the hatch), and the
- * restore puts it there again, so a record that points anywhere else is not one of ours. */
+/** The last segment of a spark's folder. It is always directly inside the profile's `sparks` folder (the hatch), and an
+ * import puts it there again, so a record that points anywhere else is not one of ours. */
 function slugOf({ folder }: Record<string, unknown>): string {
   if (
     typeof folder !== "string" ||
@@ -156,7 +156,7 @@ const setAsideIn = (held: Holdings, folder: string) =>
 
 /** Every spark's record, crews and conversations, each checked against the key the profile holds. */
 export async function verifySparks(profile: string, data: string) {
-  // the dataset's `work`, beside `data`: a clear that began (a folder named by its time) owns lines no backup may carry
+  // the dataset's `work`, beside `data`: a clear that began (a folder named by its time) owns lines no export may carry
   // and no move may leave behind
   const cleared = await entries(join(dirname(data), "work", "cleared"));
   if (cleared.some((name) => /^\d+(?:-\d+)?$/.test(name)))
@@ -277,12 +277,12 @@ async function* signedAgain(
   }
 }
 
-/** Only for a fresh private restoration: new keys, one for the records and one for the kept records with the lines, and
- * everything that verified when the archive was made signed again with them. What the archive names as damage is left as
- * it is. A key the first profile lacked is not made either (`unkeyed`): under a new one its store would take every
- * record for a forgery and set it aside, where now it refuses and changes nothing. A spark's folder becomes the restored
- * profile's. The archive's own digest is compared next. */
-export async function rekeyRestoredSparks(
+/** Only for an import, on a root nothing else has opened: the importing profile's keys, one for the records and one for
+ * the kept records with the lines (the ones it has, else new ones of its own), and everything that verified when the
+ * export was made signed again with them. What the export names as damage is left as it is. Nothing is signed under a
+ * key the exporting profile lacked either (`unkeyed`): what it could not vouch for is not made genuine here. A spark's
+ * folder becomes the importing profile's. The export's own digest is compared next. */
+export async function signSparksAgain(
   profile: string,
   data: string,
   damage: Damage,

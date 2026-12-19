@@ -23,7 +23,6 @@ type Anchor = {
   version: 1;
   id: string;
   profileId: string;
-  recovery?: string;
   current: Pin;
   principals?: Record<string, string>;
   grants?: Record<string, OwnerGrants>;
@@ -70,7 +69,6 @@ function anchorFor(b: Binding): Anchor {
     version: 1,
     id: b.id,
     profileId: b.profileId,
-    ...(b.recovery ? { recovery: b.recovery } : {}),
     current: pin(b),
   };
 }
@@ -90,7 +88,7 @@ function writeKey(path: string, key: Buffer, upgrade?: Upgrade, install?: Intent
   syncParent(path);
 }
 
-/** This key never travels with the storage volume or the transfer archive.
+/** This key never travels with the storage volume or an export.
  * Signed local pins authorize the complete binding, including the expected
  * header and dataset identities. They cannot detect rollback of an entire
  * trusted local profile or protect against a process that can read the key. */
@@ -200,8 +198,7 @@ export class Authority {
     const legacy =
       prior?.version === 1 &&
       prior.id === b.id &&
-      prior.recovery === b.recovery &&
-      Object.keys(prior).every((k) => ["version", "id", "recovery"].includes(k));
+      Object.keys(prior).every((k) => ["version", "id"].includes(k));
     if (!legacy && (!retry || JSON.stringify(prior) !== JSON.stringify(signed)))
       throw new Error("Invalid legacy profile identity");
     return {
@@ -233,7 +230,6 @@ export class Authority {
       a.version !== 1 ||
       a.id !== b.id ||
       a.profileId !== b.profileId ||
-      a.recovery !== b.recovery ||
       !(matches(a.current, pin(b)) || matches(a.pending, pin(b))) ||
       JSON.stringify(read(file)) !== JSON.stringify(b)
     )
@@ -288,10 +284,10 @@ export class Authority {
     return this.anchor.creating;
   }
   /** Local owner grants stay on this profile through moves. Never include
-   * them in a transferable catalog or copy them into a private restore. */
+   * them in a transferable catalog or an export. */
   principal(dataset: string, subject: string, enroll = false) {
     this.check();
-    if (this.anchor.recovery || !subject) return false;
+    if (!subject) return false;
     const identity = createHmac("sha256", this.key)
       .update(JSON.stringify(["vf-owner-v1", dataset, subject]))
       .digest("hex");
@@ -317,7 +313,6 @@ export class Authority {
   }
   grantsFor(dataset: string) {
     this.check();
-    if (this.anchor.recovery) throw new Error("Private recovery cannot issue grants");
     const record = this.anchor.grants?.[dataset];
     return record
       ? { ...record, hashes: [...record.hashes] }
@@ -330,7 +325,6 @@ export class Authority {
   checkpointGrants(dataset: string, expected: number, armed: boolean, hashes: readonly string[]) {
     this.check();
     if (
-      this.anchor.recovery ||
       this.grantRevision(dataset) !== expected ||
       !Number.isSafeInteger(expected + 1) ||
       hashes.length > 4096 ||

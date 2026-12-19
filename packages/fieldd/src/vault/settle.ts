@@ -1,7 +1,7 @@
 import { lstat, readdir, rmdir, unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { Authority, moveSigner } from "./authority";
-import { exists } from "./migration-io";
+import { exists, syncDirectory } from "./migration-io";
 import { discard, type Made } from "./move";
 import { isWriterFile } from "./move-evidence";
 import {
@@ -13,7 +13,6 @@ import {
   type Staged,
 } from "./move-journal";
 import { nativeVolume } from "./native";
-import { syncDirectory } from "./seal";
 import { type Binding, lockInactive } from "./storage";
 
 // WHAT A MOVE THAT WAS KILLED LEFT, SETTLED AT THE NEXT START (2026-12-19). A run that stops by itself takes back what

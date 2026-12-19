@@ -20,11 +20,11 @@ import { newProfileSigner, profileSigner, rewrite } from "./profile-key";
 // set aside and make a key (flows/records.ts says what they are). The two are one thing: a run whose record or journal
 // does not check out, or is not there, is damage whole, and so is every run when the profile has no key for them.
 //
-// WHAT A RUN CANNOT SHOW AFTER A RESTORE. The key never travels, so a restore makes a new one and signs each run again.
-// The script a run ran does not travel either: the approved bytes belong to the approvals, which stay in the profile
-// they were given in, and a restore asks for each again. So a restored run lists, and its calls, answers, log and end
-// read back whole, but its script can't be shown, and one that was still going when the backup was made can't go on:
-// the version it would run is not there, and it ends `lost`.
+// WHAT A RUN CANNOT SHOW AFTER AN IMPORT. The key never travels, so an import signs each run again with the importing
+// profile's. The script a run ran does not travel either: the approved bytes belong to the approvals, which stay in the
+// profile they were given in, and the importing profile asks for each again. So an imported run lists, and its calls,
+// answers, log and end read back whole, but its script can't be shown, and one that was still going when the export was
+// made can't go on: the version it would run is not there, and it ends `lost`.
 
 const RECORD_SUFFIX = ".json";
 /** Well past a record with every step it may hold: 256 open and 64 ended. */
@@ -100,7 +100,7 @@ function saidBy(
 }
 
 /** Every flow run's journal and record, each checked against the key the profile holds. The digest is over what a run
- * says, never over a MAC: a restore's new key must not change it. A damaged run is in it by its bytes. */
+ * says, never over a MAC: an import's other key must not change it. A damaged run is in it by its bytes. */
 export async function verifyFlows(profile: string, data: string) {
   const held = await holdings("flows", data);
   const runs = runsOf(held);
@@ -140,11 +140,11 @@ export async function verifyFlows(profile: string, data: string) {
   return { runs: kept, digest: kept ? hash.digest("hex") : sha256(""), held };
 }
 
-/** Only for a fresh private restoration, on files the archive's own digest vouched for: a new key, and every run that
+/** Only for an import, on files the export's own digests vouched for: the importing profile's key, and every run that
  * checked out signed again with it. Each journal's chain first, then its record's anchors into that chain, then the
- * record's signature. What the archive names as damage, and a file set aside, is left as it is; a key the first profile
- * lacked is not made (verify-sparks.ts says why). The owner digest must still match the source's. */
-export async function rekeyRestoredFlows(
+ * record's signature. What the export names as damage, and a file set aside, is left as it is; nothing is signed under
+ * a key the exporting profile lacked (verify-sparks.ts says why). The owner digest must still match the export's. */
+export async function signFlowsAgain(
   profile: string,
   data: string,
   damage: Damage,

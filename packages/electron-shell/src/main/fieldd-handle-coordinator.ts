@@ -337,7 +337,7 @@ export class FielddHandleCoordinator {
     try {
       handle = await this.upstreamEnsure(upstreamAsk(options));
     } catch (error) {
-      // A missing disk, maintenance or a private restore cannot heal by
+      // A missing disk or maintenance cannot heal by
       // crashing through the restart budget. Pause this user only. Explicit
       // retries still pass custody, binding validation and the writer fence.
       if (error instanceof SupervisorError && this.current === null) {

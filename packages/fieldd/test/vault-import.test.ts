@@ -299,15 +299,7 @@ it("imports the folder as this profile's vault: every owner checks out, records 
   // the catalog is the export's, under the vault id this profile had
   expect(vault.catalog().datasets).toEqual(manifest.catalog.datasets);
   // what the owners say of it, without this computer's History answers, is what the export said
-  const owners = await verifyOwners(
-    at.profile,
-    vault.root,
-    vault.catalog(),
-    {},
-    null,
-    undefined,
-    false,
-  );
+  const owners = await verifyOwners(at.profile, vault.root, vault.catalog(), {}, null, false);
   expect(owners.unchecked).toEqual({ total: 0, items: [] });
   const storage = storageFor(vault);
   // each store reads its own, under this profile's keys
@@ -398,15 +390,7 @@ it("never writes over a setup file that is there, and names the ones it kept", a
   expect(existsSync(join(at.profile, ...LAYOUT.SETTINGS_DOC))).toBe(true);
   // a profile whose account cannot be read changes no document: the owners say of the vault what the export said
   const vault = attach(at.profile);
-  const owners = await verifyOwners(
-    at.profile,
-    vault.root,
-    vault.catalog(),
-    {},
-    null,
-    undefined,
-    false,
-  );
+  const owners = await verifyOwners(at.profile, vault.root, vault.catalog(), {}, null, false);
   expect(owners.digest).toBe(manifest.owners.digest);
 }, 120000);
 

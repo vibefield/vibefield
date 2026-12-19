@@ -14,7 +14,6 @@ import { PLUGIN_LIMITS } from "@vibefield/contracts";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { PluginKvStore } from "../src/plugin-storage";
 import { initializeStorage, storageFor } from "../src/vault/adapters";
-import { createRecoveryKey } from "../src/vault/seal";
 import { Vault } from "../src/vault/storage";
 import { verifyPlugins } from "../src/vault/verify-plugins";
 import { said, trial } from "./vault-trial";
@@ -89,9 +88,7 @@ it.each<[string, string]>([
 ])("carries %s as it is, and says whose it is", async (_name, text) => {
   await store.set("example.other", "a", 1);
   put("example.clock", text);
-  const key = join(root, "user.key");
-  await createRecoveryKey(key);
-  const found = await trial({ home: root, profile: join(root, "user"), key, vault }, (copy) => {
+  const found = await trial({ home: root, profile: join(root, "user"), vault }, (copy) => {
     const there = join(storageFor(copy.vault).plugins.of("example.clock"), "kv.json");
     expect(readFileSync(there, "utf8")).toBe(text);
   });

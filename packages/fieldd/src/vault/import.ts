@@ -19,15 +19,24 @@ import { appDataDocId } from "../app-data-store";
 import { systemDocId } from "../library-doc";
 import { storageFor } from "./adapters";
 import { Authority, importSigner } from "./authority";
-import { cleanCopy, copied, type Left, RESTORED_INTO } from "./carried";
+import { cleanCopy, copied, type Left, PROFILE_FOLDERS } from "./carried";
 import { volumeName } from "./drives";
 import { accountOf, type Exported, MANIFEST, validateExport } from "./export";
 import { chunks, libraryOf } from "./holdings";
-import { makeOwnerFolders, OWNER_FOLDERS, RESTORED_KEYS } from "./homes";
-import { marksDigest, rekeyRestoredMarks } from "./marks";
-import { persist, read } from "./metadata";
+import { makeOwnerFolders, OWNER_FOLDERS, SIGNING_KEYS } from "./homes";
+import { marksDigest, signMarksAgain } from "./marks";
+import { persist } from "./metadata";
 import { verifyAppData } from "./migration-app-data";
-import { directory, exists, fingerprint, optionalJson, readSafe, sha256 } from "./migration-io";
+import {
+  directory,
+  exists,
+  fingerprint,
+  optionalJson,
+  readSafe,
+  sha256,
+  syncDirectory,
+  writeChunk,
+} from "./migration-io";
 import { discard, type Made } from "./move";
 import { moveEvidence } from "./move-evidence";
 import {
@@ -45,11 +54,10 @@ import { quietly, said } from "./progress";
 import { parseVaultRegistry } from "./publication-limits";
 import { Refusal, refusedByDrive } from "./refusal";
 import { retirement } from "./retirement";
-import { syncDirectory, writeChunk } from "./seal";
 import { damageIn, maxManifest } from "./snapshot";
 import { assertUnmanagedDestination, inside, lockInactive, Vault } from "./storage";
-import { rekeyRestoredFlows } from "./verify-flows";
-import { rekeyRestoredSparks } from "./verify-sparks";
+import { signFlowsAgain } from "./verify-flows";
+import { signSparksAgain } from "./verify-sparks";
 
 // AN IMPORT MAKES A NEW VAULT FROM AN EXPORT'S FOLDER, AND MAKES IT THIS PROFILE'S (2026-12-19). It never binds the
 // folder itself: the folder is read, and stays as it is.
@@ -401,7 +409,7 @@ async function removeStaging(dir: string) {
   await rmdir(dir);
 }
 
-const KEYS = [...RESTORED_KEYS, LAYOUT.INDEX_MARKS_KEY_FILE];
+const KEYS = [...SIGNING_KEYS, LAYOUT.INDEX_MARKS_KEY_FILE];
 const isKey = (name: string) => KEYS.some((parts) => parts.join("/") === name);
 /** The records that are the vault's own: they take the place of the ones the replaced, empty vault had. */
 const isRecord = (name: string) =>
@@ -527,7 +535,7 @@ export async function importFolder(
       await writeFile(join(staging, "names.json"), list, { flag: "wx", mode: 0o600, flush: true });
       record.names = sha256(list);
       save(profile, record);
-      for (const name of RESTORED_INTO) await mkdir(within(staging, name), { mode: 0o700 });
+      for (const name of PROFILE_FOLDERS) await mkdir(within(staging, name), { mode: 0o700 });
 
       try {
         await makePrivateRoot(destination);
@@ -652,23 +660,15 @@ export async function importFolder(
             mode: 0o600,
           });
       }
-      await rekeyRestoredMarks(staged);
+      await signMarksAgain(staged);
       for (const { kind, id } of m.catalog.datasets) {
         const { data } = areas(id);
         if (kind === "sparks")
-          await rekeyRestoredSparks(staged, data, damageIn(m, id), unkeyed, profile);
-        if (kind === "flows") await rekeyRestoredFlows(staged, data, damageIn(m, id), unkeyed);
+          await signSparksAgain(staged, data, damageIn(m, id), unkeyed, profile);
+        if (kind === "flows") await signFlowsAgain(staged, data, damageIn(m, id), unkeyed);
       }
       const catalog: Catalog = { ...m.catalog, id: source.id };
-      const copy = await verifyOwners(
-        staged,
-        destination,
-        catalog,
-        tools,
-        m.owners.history,
-        undefined,
-        false,
-      );
+      const copy = await verifyOwners(staged, destination, catalog, tools, m.owners.history, false);
       if (copy.digest !== m.owners.digest) throw failed();
       check();
 
@@ -694,15 +694,7 @@ export async function importFolder(
         }
       }
       const final: Catalog = { ...m.catalog, id: source.id };
-      const renamedCopy = await verifyOwners(
-        staged,
-        destination,
-        final,
-        tools,
-        null,
-        undefined,
-        false,
-      );
+      const renamedCopy = await verifyOwners(staged, destination, final, tools, null, false);
       if (JSON.stringify(renamedCopy.unchecked) !== JSON.stringify(copy.unchecked)) throw failed();
       if (subject) {
         const account = await accountOf(profile);

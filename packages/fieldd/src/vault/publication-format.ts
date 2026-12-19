@@ -83,7 +83,7 @@ export async function assertPublicationLink(object: string, view: string, size: 
 
 // The UI's tolerant parser can discard fields and rows. In a managed vault the
 // registry also controls which objects survive. Refuse ambiguous identities or
-// grants before starting the service, importing a backup or collecting objects.
+// grants before starting the service, importing an export or collecting objects.
 export function managedPublicationRecords(registry: PublishedAppsRegistry, indexed: boolean) {
   const ids = new Set<string>();
   const apps = registry.apps.map((row) => {

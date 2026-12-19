@@ -30,10 +30,8 @@ async function checkTools(tools: Companions) {
 
 /** The supervisor may call again while a verified daemon is running. Read
  * its profile evidence without acquiring a writer or replacing a binding.
- * The daemon still owns attachment, including offline and private refusal. */
+ * The daemon still owns attachment, including its refusal while the drive is away. */
 async function existing(profile: string) {
-  if (await exists(join(profile, "storage-recovery.v1.json")))
-    throw new Error("A private restore cannot be activated");
   const key = join(profile, authorityName);
   if (await exists(key)) {
     // Only the verified installer may remove its own interrupted guard.

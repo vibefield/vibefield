@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { nativeAlive, nativeMgmtEndpoint } from "../boot-env";
 import { closedSockets } from "./closed-sockets";
 import { assertNoDaemons, provisioningMarker } from "./maintenance";
-import { controlStamp, read, syncParent } from "./metadata";
+import { controlStamp, syncParent } from "./metadata";
 import { scanMigration } from "./migration-copy";
 import { directory, entries, readSafe, sha256 } from "./migration-io";
 import { moveEvidence } from "./move-evidence";
@@ -94,12 +94,7 @@ export async function resumeVerified(
   commit: () => void,
 ) {
   const marker = join(profile, provisioningMarker);
-  if (
-    b.bindingRevision !== 1 ||
-    b.recovery !== undefined ||
-    present(join(profile, "storage-recovery.v1.json"))
-  )
-    throw changed();
+  if (b.bindingRevision !== 1) throw changed();
   const stale = await owner(marker);
   function check() {
     assertNoDaemons(profile);

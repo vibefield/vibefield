@@ -1,19 +1,9 @@
 import { runVault } from "./offline";
 import { Refusal } from "./refusal";
 
-// Recovery can fail inside a JSON parser or a filesystem call. Either
-// diagnostic can contain private data or the location of a recovery key.
-// A refusal of our own is one fixed word, which can be said.
-const privateCommands = new Set([
-  "prepare",
-  "recovery-key",
-  "plan-backup",
-  "backup",
-  "verify",
-  "restore",
-  "review-recovery",
-  "review-peer-recovery",
-]);
+// What reads a person's own files can fail inside a JSON parser or a filesystem call, and either diagnostic can hold
+// what was read or where it is. A refusal of our own is one fixed word, which can be said.
+const privateCommands = new Set(["prepare", "export", "import-check", "import"]);
 const args = process.argv.slice(2);
 runVault(args)
   .then((value) => process.stdout.write(`${JSON.stringify(value, null, 2)}\n`))

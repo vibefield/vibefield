@@ -155,17 +155,15 @@ try {
     ).toString(),
     html,
   );
-  const key = join(root, "recovery [备份].key");
-  const archive = join(root, "snapshot.vfbackup");
-  const recovered = join(root, "recovered");
-  const snapshot = maintenance("plan-backup", "backup", profile, archive, key);
-  assert.equal(cli("verify", archive, key).snapshot, snapshot.snapshot);
-  assert.equal(maintenance("verify", "restore", archive, key, recovered).private, true);
-  assert.equal(
-    cli("review-recovery", archive, key, recovered, profile).sourceState,
-    "matches-local-content",
-  );
-  const recoveredFolder = join(recovered, "vault", relative(moved, folder));
+  // The published version leaves in an export's plain folder and is served again from the vault an import makes.
+  const exported = join(root, "export [备份]");
+  const other = join(root, "other");
+  const imported = join(root, "imported");
+  assert.equal(cli("export", profile, exported).exported, true);
+  await mkdir(other);
+  cli("init", other, join(root, "empty"));
+  assert.equal(cli("import", other, exported, imported).imported, true);
+  const recoveredFolder = join(imported, relative(moved, folder));
   assert.deepEqual(await readFile(join(recoveredFolder, ".vf-index.json")), index);
   const plan = cli("plan-gc", profile, addon);
   assert.deepEqual(plan.audit, { registryPresent: true, registered: 1, unregistered: [] });

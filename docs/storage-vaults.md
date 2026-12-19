@@ -1,6 +1,6 @@
 # Local storage vaults
 
-The [desktop](storage-vaults-desktop.md) prepares a vault automatically before starting each local account. Existing data is copied and verified before switching. The originals remain in place. Use Settings to inspect growth, move the vault or make an encrypted backup. Recovery produces a private copy and stops before activation. **Keep older builds away from migrated profiles.** They may write to the previous location.
+The [desktop](storage-vaults-desktop.md) prepares a vault automatically before starting each local account. Existing data is copied and verified before switching. The originals remain in place. Use Settings to inspect growth. The desktop moves the vault, exports what it holds as a plain folder, and imports such a folder as a person's vault. *Corrected 2026-12-19: this said Settings makes an encrypted backup, and that recovery produces a private copy and stops before activation. The sealed archive, its key and the private copy are deleted from this build. Nothing here writes one or reads one an earlier build made. See [Export as a folder](#export-as-a-folder) and [Import an export](#import-an-export).* **Keep older builds away from migrated profiles.** They may write to the previous location.
 
 Read the [implementation review and release criteria](storage-vaults-review.md) for the failure cases, test coverage and remaining work.
 
@@ -12,7 +12,7 @@ The vault holds what a person makes and VibeField alone writes: boards with thei
 | --- | --- | --- |
 | Storage manager | One binding, exclusive writer, layout verification, reservations, inventory and offline relocation | [storage.ts](../packages/fieldd/src/vault/storage.ts), [move.ts](../packages/fieldd/src/vault/move.ts) |
 | Maintenance | Check legacy owners, stage and verify copies, bind, retain, preview and retire | [migration.ts](../packages/fieldd/src/vault/migration.ts), [owners.ts](../packages/fieldd/src/vault/owners.ts), [retirement.ts](../packages/fieldd/src/vault/retirement.ts) |
-| Recovery | Authenticate an encrypted snapshot and reconstruct a private copy | [backup.ts](../packages/fieldd/src/vault/backup.ts), [snapshot.ts](../packages/fieldd/src/vault/snapshot.ts), [seal.ts](../packages/fieldd/src/vault/seal.ts) |
+| Export and import | Write what a vault holds, and what the person set up, as a plain folder with one manifest. Make a new vault from such a folder | [export.ts](../packages/fieldd/src/vault/export.ts), [import.ts](../packages/fieldd/src/vault/import.ts), [snapshot.ts](../packages/fieldd/src/vault/snapshot.ts) |
 | Storage settings | Local measurements and cleanup previews | [storage-usage.ts](../packages/fieldd/src/storage-usage.ts), [StorageSettings.tsx](../packages/field-app/src/panels/StorageSettings.tsx) |
 | Owner adapters | Bind a (kind, subject) pair to an opaque dataset and validate its required directories. `homes.ts` is the one list of a vault's local kinds | [adapters.ts](../packages/fieldd/src/vault/adapters.ts), [homes.ts](../packages/fieldd/src/vault/homes.ts) |
 | Store homes | Where each of the person's own stores lives, and the four rules a store keeps because its drive can vanish | [store-homes.ts](../packages/fieldd/src/store-homes.ts) |
@@ -21,7 +21,7 @@ The vault holds what a person makes and VibeField alone writes: boards with thei
 | Sparks | Signed records, crews and conversations | [sparks.ts](../packages/fieldd/src/tool-plane/sparks.ts), [spark-transcripts.ts](../packages/fieldd/src/spark-transcripts.ts) |
 | Flow runs | One journal and one signed record per run. No part of the product starts a flow yet | [records.ts](../packages/fieldd/src/flows/records.ts) |
 | Plugin data | What a plugin saves, one file per plugin | [plugin-storage.ts](../packages/fieldd/src/plugin-storage.ts) |
-| Carried from the profile | What a backup copies from outside the vault, and what it leaves out | [carried.ts](../packages/fieldd/src/vault/carried.ts) |
+| Carried from the profile | What an export copies from outside the vault, and what it leaves out | [carried.ts](../packages/fieldd/src/vault/carried.ts) |
 | History | Rosetta database family, approved scratch, captures, store inventory and clear controls | [rosettad-supervisor.ts](../packages/fieldd/src/rosettad-supervisor.ts), [HistorySettings.tsx](../packages/field-app/src/panels/HistorySettings.tsx) |
 | App records | Local per-account Loro snapshots, durable local writes, host registration | [app-data-store.ts](../packages/fieldd/src/app-data-store.ts) |
 | Publication | Stable app and page versions, verified object ingestion and view lifetimes | [publish-service.ts](../packages/fieldd/src/publish-service.ts), [publication-objects.ts](../packages/fieldd/src/workspace/host/publication-objects.ts) |
@@ -41,13 +41,13 @@ Open **Settings → Workspace → Storage**. The local desktop can request `stor
 
 The [desktop coordinator](../packages/electron-shell/src/main/vault-maintenance.ts) owns the file pickers and native consent. The [worker](../packages/fieldd/src/vault/offline.ts) runs in a separate process before daemon startup. A renderer chooses a supported operation by name. The worker accepts only the fixed commands and argument counts for that operation. It emits fixed error categories on failure.
 
-First placement preserves the legacy sources. A move retains the previous vault. Backup creates a new key only after review and refuses both an existing key and an existing archive. Store that key separately. A private restore uses a new destination outside the active profile, including when the original drive is disconnected.
+First placement preserves the legacy sources. A move retains the previous vault. An export writes a new folder and refuses a name that is taken. An import makes a new vault at a place that is free and replaces only a vault that holds nothing. *Corrected 2026-12-19: this said a backup creates a new key after review and that a private restore uses a new destination outside the active profile, also when the original drive is disconnected. Both operations are deleted. With the original drive away there is no import in this build: an import attaches the vault it replaces.*
 
 The [review check](../packages/fieldd/src/vault/review.ts) binds the operation to source evidence, destination path and parent identity. A changed attachment, selected file or source state requires another preview. Usable space is checked again. The 15-minute window applies when submitting the decision. A long second verification pass may finish later. The token detects changes between processes. The native dialog and supervisor establish consent and the service stop. Previews do not confer general file access.
 
 ### Storage contract
 
-The profile holds the binding in `storage-vault.v1.json`, an authenticated revision and digest in `storage-vault.required.json`, and an owner-only local key in `storage-vault.authority.json`. Preserve all three. The binding pins the expected volume, vault instance, directory identities and catalog. The corresponding `vault.json` identifies the physical copy. A move preserves the logical vault and dataset IDs and creates a new instance. A private restore creates its own local authority. The archive omits the source key and device-specific binding.
+The profile holds the binding in `storage-vault.v1.json`, an authenticated revision and digest in `storage-vault.required.json`, and an owner-only local key in `storage-vault.authority.json`. Preserve all three. The binding pins the expected volume, vault instance, directory identities and catalog. The corresponding `vault.json` identifies the physical copy. A move preserves the logical vault and dataset IDs and creates a new instance. An import keeps the profile's own authority and the vault's id, takes the dataset IDs of the export, and creates a new instance. An export holds no key and no binding. *Corrected 2026-12-19: this said a private restore creates its own local authority and that the archive omits the source key and binding. Both are deleted.*
 
 A first attachment of an older v1 vault verifies its original marker, catalog and directories before adding these fields. The upgrade writes a private record that authorizes only the original and upgraded catalogs. A later catalog change pins both digests before renaming the binding. The rename selects the authorized state to keep after a crash. These checks detect an altered binding and a stale individual file. Restoring an entire old profile and vault can also restore their trust evidence. Keep a separate backup and avoid downgrading a bound profile.
 
@@ -118,7 +118,7 @@ node vault.cjs plan-publisher "$PROFILE"
 node vault.cjs confirm-publisher "$PROFILE" "$CONFIRMATION"
 ```
 
-The confirmation covers the current link, registry, dataset identities and owner evidence. It cannot replace a previously pinned principal. The profile-local grant does not travel with a backup. On an account transition, fieldd invalidates issued route leases, withdraws the data door and closes its streams before mounting the next account. Republishing, switching versions, changing the audience and removing a data-enabled publication retire its private credential. Selecting the old version does not bring its old credential back.
+The confirmation covers the current link, registry, dataset identities and owner evidence. It cannot replace a previously pinned principal. The profile-local grant does not travel with an export. On an account transition, fieldd invalidates issued route leases, withdraws the data door and closes its streams before mounting the next account. Republishing, switching versions, changing the audience and removing a data-enabled publication retire its private credential. Selecting the old version does not bring its old credential back.
 
 An index establishes which bytes to serve. A separate [route authority](../packages/fieldd/src/vault/route-lease.ts) decides whether a managed table can still serve them. On startup fieldd removes earlier managed listeners before declaring verified versions. Managed add and update requests use a `vaultV1` envelope that lacks the required top-level arguments of an older native companion. The floor checks that Truffle preserves the lease on every sibling route. Protocol 17 is required. Unbound legacy routes keep their existing request shape.
 
@@ -153,24 +153,24 @@ Use the repository's Node and pnpm versions. Put temporary files, Cargo targets 
 3. Build `field-native` and `vf-record-acl` with `cargo build --locked -p field-native -p vf-record-acl`. Stage the platform addon as `vf_record_acl.node` and use the Mille native binding installed for that platform. Keep developer overlays out of the release build.
 4. In `packages/fieldd` run `pnpm build` to assemble the worker, daemon and runtime assets. The `pnpm vault` wrapper stages Loro WASM, builds the CLI and runs it. To package the CLI separately after the daemon build, run `pnpm exec esbuild src/vault/cli.ts --bundle --platform=node --format=cjs --outfile=dist/vault.cjs`. On **every platform** copy the bundles, `vf_record_acl.node` and `loro_wasm_bg.wasm` to a private development directory named by `OUT` and place the rebuilt platform addon beside `files-host.cjs` **after** the build stages its normal dependency. Set `MILLE` to that absolute addon path.
 
-### Volume ownership and backup media
+### Volume ownership and export media
 
 On macOS, check **Get Info → Sharing & Permissions** on an external drive before storing private data. With [Ignore ownership on this volume](https://support.apple.com/en-bn/guide/mac-help/mchlp1204/mac) selected, another local account can be treated as the owner even when a directory shows mode `0700`. For isolation between local accounts, choose a volume that enforces ownership. The app does not change a disk’s ownership settings.
 
-Use a local NTFS directory for the vault, private recovery destination and recovery key. Both fixed and removable drives are supported by the creation check. Use a private account directory for the small profile. A drive letter alone does not establish that the expected volume is mounted.
+Use a local NTFS directory for the vault. Both fixed and removable drives are supported by the creation check. Use a private account directory for the small profile. A drive letter alone does not establish that the expected volume is mounted.
 
 | Location | Supported use in this build |
 | --- | --- |
-| Local NTFS on Windows | New or moved vaults, including indexed publications, private restore and owner-only key creation |
-| exFAT on Windows | Transport of an encrypted `.vfbackup` archive. Keep the key on separate private storage. Allow room for two copies of the archive during backup. |
+| Local NTFS on Windows | New, moved and imported vaults, including indexed publications |
+| exFAT on Windows | An export's folder. A vault's root is refused there. *Corrected 2026-12-19: this row said exFAT carries an encrypted `.vfbackup` archive with its key kept apart. The archive is deleted.* |
 | Network drives, junctions, other reparse points and alternate streams | Rejected for new private Windows storage |
 | macOS and Linux | Private local directories with file identity, hard links, supported permissions and atomic renames. Check the actual filesystem before migration. |
 
 The [Windows helper](../packages/record-acl-native/src/private.rs) compares the requested SID with the process token. It reads numeric identities from the owner and access entries in the [security descriptor](../packages/record-acl-native/src/acl.rs) so that a [Windows account abbreviation](https://learn.microsoft.com/en-us/windows/win32/secauthz/sid-strings) cannot substitute for a different principal. It holds parent directories without delete sharing during creation, rejects reparse points and checks the volume through an open handle. It creates a new directory or empty file with an explicit owner and a protected DACL containing one full-control grant to that user. This avoids both an elevated token's default Administrators owner and the window in which someone could open a file before inherited permissions are removed. Directory grants propagate to children. The key must have one link. The [caller](../packages/fieldd/src/vault/privacy.ts) verifies the descriptor and the file identity before writing any secret. Attachment rechecks the vault root's grant before creating a writer lock. Existing shared paths are refused and left untouched.
 
-A private directory cannot protect against every process running as the user or an administrator with privileges to take ownership. Copying a key to another account can change its owner or ACL. The destination must meet the same checks. A verified backup does not by itself prove that a replacement machine can use its key. Test recovery on that machine before retiring the original.
+A private directory cannot protect against every process running as the user or an administrator with privileges to take ownership. An export's folder is exactly as private as the place it is written to: whoever can read the folder reads everything in it. An export that was written does not by itself prove that a replacement machine can import it. Import it on that machine before retiring the original.
 
-Windows exFAT may report `EISDIR` for a hard-link attempt against a regular file. The archive path then uses an exclusive copy, flushes a writable handle and verifies the final authenticated snapshot. This fallback only handles backup transport. Indexed releases require real links to retain garbage-collection protection.
+An export's folder needs no hard link: a file that has two names in the vault is written once, its other names are kept in the manifest, and the import makes them again. Indexed releases require real links to retain garbage-collection protection, so a vault's root needs a filesystem that has them. *Corrected 2026-12-19: this described the archive's fallback from a hard link to an exclusive copy on exFAT. That path is deleted with the archive.*
 
 On Windows, keep `vf_record_acl.node` beside the bundled CLI and daemon. Use `field-native.exe`, `truffle-sidecar.exe`, `rosettad.exe` and the matching Mille addon. After running the builds above, these PowerShell commands exercise a disposable profile from `packages/fieldd`. Set `$env:OUT` to the absolute directory containing the staged files.
 
@@ -187,7 +187,7 @@ node scripts/vault-smoke.mjs $bundle $mille (Join-Path $bundle 'truffle-sidecar.
 pnpm run vault:smoke-daemon $bundle $mille
 ```
 
-To exercise real exFAT, set `VF_VAULT_EXFAT_PARENT` to an existing writable test directory on that volume. The opt-in test uses a random subdirectory, verifies that private creation fails, tests encrypted transport and removes only its own fixtures. Keep the test profile and temp directory on NTFS.
+To exercise real exFAT, set `VF_VAULT_EXFAT_PARENT` to an existing writable test directory on that volume. The opt-in test uses a random subdirectory, verifies that private creation fails, writes an export there, imports it and removes only its own fixtures. The row was rewritten on 2026-12-19 for an export and has not been run on a real exFAT volume since. Keep the test profile and temp directory on NTFS.
 
 ## Offline operations
 
@@ -231,7 +231,7 @@ The old payloads stay in the profile. Legacy migration takes space on the destin
 
 ### Reconnect or recover an interrupted operation
 
-A refused attachment pauses the affected user at startup. The shell distinguishes an offline vault, possible active writer, maintenance and private recovery. Reconnect through the boot screen or tray after the original drive and permissions are back. Other profiles have independent startup state. No substitute data directory is created. A window that stayed open offers the same in its status line: **Reconnect** there starts the service and reloads nothing, and once fieldd is back the window saves its open board before it is opened again, however long that takes. Full profile settings and route revocation while offline remain release work.
+A refused attachment pauses the affected user at startup. The shell distinguishes an offline vault, a possible active writer, maintenance and a build that cannot open the vault. *Corrected 2026-12-19: this listed private recovery as a state of its own. That state (`vault-private`, exit 83) is deleted with the private copy.* Reconnect through the boot screen or tray after the original drive and permissions are back. Other profiles have independent startup state. No substitute data directory is created. A window that stayed open offers the same in its status line: **Reconnect** there starts the service and reloads nothing, and once fieldd is back the window saves its open board before it is opened again, however long that takes. Full profile settings and route revocation while offline remain release work.
 
 Stop VibeField and its companions before using offline tools. Never remove lock, key or required-marker files to try to start the app. Select only the command matching the recorded condition.
 
@@ -277,12 +277,12 @@ node vault.cjs export "$PROFILE" "$NEW_FOLDER"
 <the folder>/
   vibefield-export.json               the manifest, written last
   vault/datasets/<dataset>/data/…     each dataset's durable files
-  profile/…                           the setup, as a backup carries it
+  profile/…                           what the person set up (carried.ts)
 ```
 
 The vault is held while it is copied, and the services of that person are stopped. The run checks every owner, hashes every file, writes each file and flushes it, reads every file back against its digest, checks the owners again, and only then writes the manifest by one rename. A folder without `vibefield-export.json` is no export. A stop, or any failure, removes what the run wrote: the folder it created, while it is still that folder, and in it only names it wrote, beside the system's own litter (`.DS_Store`, `._name`). A name it did not write, and the folder stays as it is.
 
-**What an export does not hold.** Nothing that makes a vault one computer's: the vault's id and marker, the binding, the writer's files and the caches (`derived`, `work`). No key, sign-in or grant, by the same rules as a backup. And none of the computer's History answers: `index/enrollment.json` stays behind, History's proof is taken without it, and a manifest that lists it is refused. What the person cleared from History (`index/marks.jsonl`) travels.
+**What an export does not hold.** Nothing that makes a vault one computer's: the vault's id and marker, the binding, the writer's files and the caches (`derived`, `work`). No key, sign-in or grant ([carried.ts](../packages/fieldd/src/vault/carried.ts) lists what is carried from the profile and what never is). And none of the computer's History answers: `index/enrollment.json` stays behind, History's proof is taken without it, and a manifest that lists it is refused. What the person cleared from History (`index/marks.jsonl`) travels.
 
 **What it gives up, having no key.** Secrecy: whoever has the folder reads it, a key typed into a skill or a spark's folder included. And proof of who made it: a folder that somebody changed, with its manifest changed to match, is taken as the person's own. The manifest's digests find a file that was cut short or lost on the way. They do not find an edit.
 
@@ -315,58 +315,15 @@ node vault.cjs import "$PROFILE" "$FOLDER" "$NEW_ROOT"
 
 Not run for this section: an import from a real exFAT drive, a drive pulled during one, a full drive. History with real sessions: the rebind without an enrollment was never asked of the real `rosettad`. Published apps: their hard links are made again by the import's code, and no test holds a published app, because the indexed store needs the mille addon. A start of the real daemon, History's program and the files worker on an imported vault. The kill tests end the run at each receipt write inside one process, never by ending a process.
 
-### Back up and verify
+### The sealed archive and the private copy
 
-Choose a new archive path and a private recovery key file, both outside the profile and vault. Keep the key separate from the backup in a secure location and preserve it across a computer change. **Losing the key makes recovery impossible.** Reuse the key for future archives if desired. Never pass the actual key material on the command line.
+*Corrected 2026-12-19: two sections stood here, "Back up and verify" and "Restore privately". They described the commands `recovery-key`, `backup`, `verify`, `restore`, `review-recovery` and `review-peer-recovery`, the age-encrypted `.vfbackup` archive with its separate key file, and the private copy whose profile carried `storage-recovery.v1.json` and on which fieldd refused to start (`vault-private`, exit 83). All of it is deleted from this build: the commands, the archive's format and its reader, the key file, the receipt and the paused state. An archive an earlier build made cannot be opened by this one, and no build converts one. A private copy an earlier build restored does not open in this build either: its vault's marker names the archive it came from, which this build reads as a vault that is not the one bound, and the start pauses.*
 
-```sh
-node vault.cjs recovery-key "$KEYFILE"
-node vault.cjs backup "$PROFILE" "$ARCHIVE" "$KEYFILE"
-node vault.cjs verify "$ARCHIVE" "$KEYFILE"
-```
-
-The desktop budgets for a temporary file and a second encrypted copy on media without hard links. It makes this conservative estimate for all destinations. On a volume that supports hard links, only one archive payload is written. The final name and key are rechecked after publication. A backup that fails removes the new key it made, since no archive opens with it. A process killed after key creation can leave one. Preserve the files until you verify the outcome.
-
-The CLI verifies the closed owners, constructs a bounded manifest, streams the encrypted payload to a new temporary file, reads it back and rechecks the owners before publishing without overwriting another backup. A transport disk without hard links may need space for an additional verified copy. When a file of the profile changes while the archive is being written, such as a log in a spark's folder, the archive is begun again without it and the report names it. After four tries with yet another changed file it stops and names that file. An interrupted operation can leave a partial file. Always verify the final archive on the destination medium.
-
-An archive's manifest is version 2 since 2026-12-16 (M642). **A build with it refuses an archive an earlier build made**, at verify and at restore, so make a new backup after the update.
-
-The v1 envelope uses [age v1](https://age-encryption.org/v1) via [age-encryption](https://github.com/FiloSottile/typage) with an X25519 recipient. A separate random 256-bit key authenticates the format header and ciphertext with HMAC-SHA-256 before decryption. The recovery file holds both secrets. Verification checks the envelope, structure and every file digest without extraction. It cannot establish account ownership, identify a replayed older backup or predict whether a new machine's owner adapters will accept the data. The active vault and extracted files still require local disk protection.
-
-The archive includes durable dataset `data`, internal links, enrollment, validated History marks and the private publication registry with share keys removed. It also carries a copy of what the person set up in the profile: app and plugin settings, terminal settings, agent profiles, MCP servers, skills, spark folders and flow scripts. [The one authority on those](../packages/fieldd/src/vault/carried.ts) carries what describes or refuses and omits what allows, so no sign-in, saved value, signing key, plugin permission or known phone travels. Claude Code's answers of "always allow" in a folder (`.claude/settings.local.json`) stay behind; the project's own `.claude/settings.json` goes with its folder. A server whose command or address may hold a key is left out. A `.env` or another secret a person or an agent wrote into a skill or a spark folder does travel, inside the encrypted archive. Titles, links, source metadata and user content can themselves be sensitive. It excludes login credentials, daemon state, active sharing intents, the original History signing key, browser sessions, generated captures and scratch. Restored marks, spark records, crews, conversations and flow runs are signed again with new local keys. History, app records and publications refuse a backup when they hold an unsupported owner, an ambiguous name, an unsafe path, a cross-dataset link or a special file. The person's own work does not, because a failing drive is when a backup is needed most ([holdings.ts](../packages/fieldd/src/vault/holdings.ts)). In the boards, pictures, sparks, flow runs and plugin data, a name VibeField does not write is left out and named, and a file whose content does not check out is carried as it is, named, and never signed again by a restore. The manifest marks those files, or the lines of a conversation, and the signing keys the profile lacked. A file the drive will not give is left out and named too. What still stops a backup says so in [one fixed word](../packages/fieldd/src/vault/refusal.ts): an unfinished clear of spark history, a missing folder of the vault's own, a hard link that leads out of it. In the folders carried from the profile links, special files and names another system cannot hold are left out, counted and named in the report, with folders that can be rebuilt (`node_modules`, `.venv`, `__pycache__` and any folder tagged as a cache). Those folders together are bounded at 50,000 entries. The theme, the Godview look and window positions are outside the profile and are not in a backup. Bounds are 4,096 datasets, 200,000 entries, a 32 MiB manifest and 8 TiB of unique payload bytes.
-
-### Restore privately
-
-```sh
-node vault.cjs restore "$ARCHIVE" "$KEYFILE" "$FRESH_DEST"
-node vault.cjs status "$FRESH_DEST/profile"
-node vault.cjs review-recovery "$ARCHIVE" "$KEYFILE" "$FRESH_DEST"
-# Optional comparison when the original stopped profile is available
-node vault.cjs review-recovery "$ARCHIVE" "$KEYFILE" "$FRESH_DEST" "$PROFILE"
-
-# Alternatively, restore a second snapshot independently at another fresh path.
-node vault.cjs restore "$REFERENCE_ARCHIVE" "$REFERENCE_KEY" "$REFERENCE_DEST"
-node vault.cjs review-peer-recovery "$ARCHIVE" "$KEYFILE" "$FRESH_DEST" \
-  "$REFERENCE_ARCHIVE" "$REFERENCE_KEY" "$REFERENCE_DEST"
-```
-
-Use a new private destination on the same OS family. The original machine is unnecessary. The CLI reconstructs `profile` and `vault`, restores internal hard links and read-only flags, creates empty derived/work directories, rebinds Rosetta receipts and verifies the resulting owners. Only a file in a skill, a spark folder or a flow script's folder that its owner could run stays a program, for its new owner alone. Nothing else in the archive can become one. The verified private copy has redundant recovery markers. The daemon refuses to start it, including after an interrupted restore. Do not remove markers to activate it. Account authorization, newer deletion reconciliation, source mapping, consent and explicit re-publication remain separate steps before activation can ship.
-
-`review-recovery` authenticates the archive again and checks the private receipt, exact catalog, snapshot ID, private registry and owner digests after reopening. An unrelated profile is refused. `diverged` means the current local durable content or catalog differs. `matches-local-content` covers only local evidence. Neither result proves the absence of a later deletion on another computer. It also names what could not be checked, as its own check of the copy finds it. The command always reports `activationAllowed: false`.
-
-For a second backup of the same vault, leave `VF_RECOVERY_ACCOUNT` unset. Both archives, keys and private copies must verify independently, with different snapshot IDs. The second snapshot is a reference. Its date cannot establish which device is current. For another vault, set `VF_RECOVERY_ACCOUNT` to `login:<exact linked identity>` for that single comparison and clear it afterwards. Only that account's app data is comparable. History and publications return `null` because another machine's consent and local selections have independent meaning.
-
-Read `comparison.kind` for the reference type. `sourceState` only describes a stopped local source. The report contains counts and snapshot metadata. The CLI suppresses raw parser and filesystem errors for private operations because they can disclose file contents and key paths.
-
-- **Apps.** Document totals include account indexes. A byte match and an equal Loro frontier with different bytes are distinct results. Full histories are imported in memory in both directions. The report counts visible rows that a merge would remove or reintroduce on either side, with separate totals for each direction. An absent row can also be a new write on the other machine.
-- **History.** Compare enrolled and retired stores, Rosetta reports and verified mark chains. A tombstone count is incremental only if the reference extends a verified common prefix. A missing or divergent chain cannot establish newer clears.
-- **Publications.** Review absent or conflicting versions, selected release changes and missing or changed links. A backup carries no public grant.
-
-No comparison writes a merged document, enables ingestion, republishes content or establishes complete deletion history. Resolve differences with the owner and keep the recovery private.
+To carry what a person made to another computer, [export it as a folder](#export-as-a-folder) and [import that folder](#import-an-export) there. What the plain folder gives up against the sealed archive is said in those two sections: secrecy, and proof of who made it.
 
 ### Development launch
 
-For an isolated, non-recovery profile, point `FIELDD_USER_ROOT` and `FIELDD_USER_ID` at the test user, `FIELDD_NATIVE_BIN` and `FIELDD_ROSETTAD_BIN` at the rebuilt companions, and `FIELD_NATIVE_SIDECAR_PATH` at the matching Truffle executable. Use an isolated home, `FIELDD_ROSETTAD_HOME` and log directory. Stop fieldd and its native companion before maintenance.
+For an isolated profile, point `FIELDD_USER_ROOT` and `FIELDD_USER_ID` at the test user, `FIELDD_NATIVE_BIN` and `FIELDD_ROSETTAD_BIN` at the rebuilt companions, and `FIELD_NATIVE_SIDECAR_PATH` at the matching Truffle executable. Use an isolated home, `FIELDD_ROSETTAD_HOME` and log directory. Stop fieldd and its native companion before maintenance.
 
 ### Reproduce the integration checks
 
@@ -392,22 +349,22 @@ pnpm run vault:smoke-daemon "$OUT" "$MILLE" --detach-test-image
 
 The [mesh test](../packages/fieldd/test/vault-route-lease.test.ts) drives a Go test binary over pipes. It uses three ephemeral WireGuard nodes and a private test controller. It checks an authorized compressed fetch and conditional GET, a second caller claiming the first caller's login, idle stream cancellation, stale lease refusal and reconnect fencing. Use the matching test binary with the platform's executable suffix. No personal tailnet or public endpoint is needed.
 
-The publication smoke test uses temporary data. It starts the actual bundled worker, publishes twice, moves the vault, checks collection before and after registering the release, creates and verifies an encrypted backup, restores into a fresh private directory and issues loopback HTTPS requests against that restored release through the Go fixture. Its final negative test replaces a hard link with an equal copy. A safe collector must refuse that layout. The test intentionally prints collection refusals before the success report. This fixture does not exercise an authenticated live mesh or an installed Electron build.
+The publication smoke test uses temporary data. It starts the actual bundled worker, publishes twice, moves the vault, checks collection before and after registering the release, exports the vault as a folder, imports that folder into a second profile and issues loopback HTTPS requests against the imported release through the Go fixture. Its final negative test replaces a hard link with an equal copy. A safe collector must refuse that layout. The test intentionally prints collection refusals before the success report. This fixture does not exercise an authenticated live mesh or an installed Electron build.
 
-The daemon smoke test bundles the shell client and boots isolated, mesh-disabled companions before and after moving. It uses the fixture’s authenticated shutdown RPC so the Windows daemon can finish stopping its History writer and release the vault lock. It refuses a competing writer, waits for a new History child, simulates a missing vault at startup, hides the test header while running, verifies automatic shutdown, reconciles abandoned capacity and reconnects the original volume. It saves a board with an edit, a picture and a plugin's data through the doors a window uses, and finds all of it after the move, after the lost vault and in the private restore. It also checks that private recovery remains offline. It leaves the selected development binaries unchanged.
+The daemon smoke test bundles the shell client and boots isolated, mesh-disabled companions before and after moving. It uses the fixture’s authenticated shutdown RPC so the Windows daemon can finish stopping its History writer and release the vault lock. It refuses a competing writer, waits for a new History child, simulates a missing vault at startup, hides the test header while running, verifies automatic shutdown, reconciles abandoned capacity and reconnects the original volume. It saves a board with an edit, a picture and a plugin's data through the doors a window uses, and finds all of it after the move, after the lost vault, and by its files in the vault an import makes from an export. It leaves the selected development binaries unchanged. *Corrected 2026-12-19: both smoke tests ended in an encrypted backup and a private restore. Their tails were rewritten for an export and its import and have not been run since: the import there is the first to meet a real History program and a real indexed store.*
 
 On macOS, `--detach-test-image` creates a 768 MiB sparse APFS image under the temporary directory. The fixture checks the exact image file identity, unique mount path and volume size before forcibly detaching that test image with the daemon running. It refuses a missing drive, checks a second volume containing copied data at the same path, then reattaches the original and checks recovery. It accepts no disk or image argument. Hardware removal and controller failure still need separate qualification.
 
 From `packages/electron-shell`, run `node scripts/vault-cache-smoke.mjs` with the repository’s Electron installation. The hidden window uses a disposable home and two private sessions against a loopback server. It checks the selected HTTP cache shrinks, a second cache stays intact, both synthetic cookies survive and local storage survives a reload. The direct fixture exercises the cache owner. Window focus and sender authorization are covered separately in IPC tests.
 
-The [portable workflow](../.github/workflows/vault-storage.yml) runs the bundled CLI through a move and private restore, then runs the fixture suite on macOS, Linux and Windows. Run `pnpm exec vitest run --config vitest.vault.config.ts` under `packages/fieldd` for the equivalent local suite. Native integration tests also require the opt-in binaries and, for the full History recovery test, `VF_MIGRATION_HISTORY_FIXTURE` pointing at an isolated closed index with enrollment and split stores.
+The [portable workflow](../.github/workflows/vault-storage.yml) runs the bundled CLI through a move, an export and its import (rewritten 2026-12-19, not run since), then runs the fixture suite on macOS, Linux and Windows. Run `pnpm exec vitest run --config vitest.vault.config.ts` under `packages/fieldd` for the equivalent local suite. Native integration tests also require the opt-in binaries and, for the full History recovery test, `VF_MIGRATION_HISTORY_FIXTURE` pointing at an isolated closed index with enrollment and split stores.
 
 ## Remaining release gates
 
 1. **Desktop and lifecycle.** Qualify the installed dialogs, add resumable progress and implement owner-approved cleanup of retained legacy copies. Verify the complete installed shell and the end-to-end cleanup UI on isolated profiles.
 2. **Device safety.** Qualify volume identity, native no-follow handles, reader and writer lifetimes, physical disconnect, crash recovery and resumable moves. Exercise real low-space, power-loss and drive-swap failures on APFS, ext4 and NTFS. Repeat on physically removable media. The Windows creation checks and simulated missing-volume startup do not cover unplugging an active writer or power loss.
 3. **Compatibility.** Verify published dependency versions, artifact checksums and the signed release manifest. Test installation, compatible upgrades and downgrade refusal on each supported OS.
-4. **Recovery activation.** Require owner approval, reconcile remote deletions and consent, and test on a replacement machine. Complete an independent review of the recovery format, key handling and destructive cleanup paths before inviting real data.
+4. **Import on another computer.** Test an export and its import on a replacement machine with the real programs: History with real sessions, an indexed published app, a real removable drive. Complete an independent review of the destructive cleanup paths before inviting real data. *Corrected 2026-12-19: this gate was "Recovery activation" and asked for a review of the recovery format and its key handling. Both are deleted. A plain folder has no key to handle.*
 5. **Owner contracts.** Qualify concurrent multi-peer retries, long-lived receipt growth, account transitions over a live mesh, native reader retirement and capacity across independent workers. Qualify public network withdrawal and offline controls when the drive is already missing at boot.
 
 Not carried between a person's desktops: pictures on boards. Another desktop shows bare paper for a picture it does not hold.

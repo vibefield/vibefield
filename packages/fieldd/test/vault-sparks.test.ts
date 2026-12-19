@@ -26,17 +26,16 @@ import type { GrantPrincipal } from "../src/terminal-grants";
 import { SparkKeptStore } from "../src/tool-plane/spark-kept";
 import { SparkService, SparkStore } from "../src/tool-plane/sparks";
 import { attachStorage, initializeStorage, storageFor } from "../src/vault/adapters";
-import { backup, readSnapshot } from "../src/vault/backup";
+import { exportFolder } from "../src/vault/export";
 import { DAMAGED_LINES } from "../src/vault/holdings";
 import { moveVerified, verifyOwners } from "../src/vault/owners";
-import { createRecoveryKey } from "../src/vault/seal";
 import { Vault } from "../src/vault/storage";
 import { verifySparks } from "../src/vault/verify-sparks";
 import { exposeFile } from "./native-fs";
-import { bytesIn, said, trial, unplug } from "./vault-trial";
+import { bringIn, bytesIn, said, trial, unplug } from "./vault-trial";
 
 // The sparks on a storage vault (2026-12-16): what a drive that goes away, a profile with no key and a fieldd killed
-// half way leave, and what a move and a private restore carry. The vault and the stores are the real ones throughout.
+// half way leave, and what a move and an import carry. The vault and the stores are the real ones throughout.
 
 const VELA = "sp-vela00000000" as SparkId;
 const LYRA = "sp-lyra00000000" as SparkId;
@@ -86,7 +85,7 @@ function stores(profile: string, home: SparksHome) {
   };
 }
 
-/** `vault` is given for a private restore, which no fieldd attaches before its owner reviewed it. */
+/** `vault`: one that is attached already. */
 function attach(profile: string, vault?: Vault) {
   const attachment = vault
     ? { vault, storage: storageFor(vault) }
@@ -298,8 +297,6 @@ describe("the owner check of the sparks", () => {
 
   it("carries what it can't check as it is, names it, and signs none of it", async () => {
     const w = await world();
-    const key = join(w.base, "recovery.key");
-    await createRecoveryKey(key);
     const data = join(w.home.records, "..");
     const lines = () => readFileSync(w.vela(`${RUN}.jsonl`), "utf8").split("\n");
     const record = () => JSON.parse(readFileSync(w.records.path(VELA), "utf8"));
@@ -437,7 +434,7 @@ describe("the owner check of the sparks", () => {
       expect(found.unkeyed, name).toEqual(each.unkeyed ?? []);
       expect(found.left, name).toEqual([]);
       expect(found.digest, name).not.toBe(digest);
-      await trial({ home: w.base, profile: w.profile, key, vault: w.vault }, (copy) => {
+      await trial({ home: w.base, profile: w.profile, vault: w.vault }, (copy) => {
         const { sparks } = storageFor(copy.vault);
         const there = bytesIn(join(sparks.records, ".."));
         // signed with nothing new: a damaged file byte for byte, and so each damaged line of one
@@ -484,8 +481,6 @@ describe("the owner check of the sparks", () => {
     expect(w.transcripts.read(VELA, "run-2")).not.toHaveProperty("lines");
     const aside = readdirSync(join(w.home.files, VELA)).find((name) => name.startsWith("run-2"))!;
     expect(aside).toMatch(/\.unreadable-\d+$/);
-    const key = join(w.base, "recovery.key");
-    await createRecoveryKey(key);
     const found = await check(w);
     expect(found).toMatchObject({ digest, unchecked: [] });
     const left = [
@@ -499,7 +494,7 @@ describe("the owner check of the sparks", () => {
       `records/${VELA} copy.json`,
     ];
     expect(found.left.map(({ path }) => path).sort()).toEqual(left.sort());
-    const tried = await trial({ home: w.base, profile: w.profile, key, vault: w.vault });
+    const tried = await trial({ home: w.base, profile: w.profile, vault: w.vault });
     expect(tried.left.map(({ path }) => path).sort()).toEqual(
       left.map((path) => `sparks/${path}`).sort(),
     );
@@ -533,9 +528,7 @@ describe("the owner check of the sparks", () => {
     writeFileSync(w.vela("run-d.jsonl"), "");
     truncateSync(w.vela("run-d.jsonl"), 70 * 1024 * 1024);
     expect((await check(w)).damage[`files/${VELA}/run-d.jsonl`]).toBe(true);
-    const key = join(w.base, "recovery.key");
-    await createRecoveryKey(key);
-    await trial({ home: w.base, profile: w.profile, key, vault: w.vault });
+    await trial({ home: w.base, profile: w.profile, vault: w.vault });
   }, 60_000);
 });
 
@@ -564,16 +557,14 @@ describe("a vault with sparks, moved and restored", () => {
     ).toBe(digest);
   }, 60_000);
 
-  it("carries them through a backup and a private restore, signed by the new profile's own keys and served by the real stores", async () => {
+  it("carries them through an export and its import, signed by the importing profile's own keys and served by the real stores", async () => {
     const w = await world();
     const before = served(w);
-    const out = join(w.base, "sparks.vfbackup");
-    const key = join(w.base, "recovery.key");
+    const out = join(w.base, "sparks-export");
     const dest = join(w.base, "recovered");
-    await createRecoveryKey(key);
-    await backup(w.profile, w.vault, out, key, {});
+    await exportFolder(w.profile, w.vault, out, {});
     w.vault.close();
-    await readSnapshot(out, key, dest);
+    await bringIn(out, dest);
 
     const profile = join(dest, "profile");
     const held = attach(profile, Vault.attach(profile) as Vault);
@@ -618,13 +609,11 @@ describe("a vault with sparks, moved and restored", () => {
 
   it("a forged line and a forged record are no more genuine after a backup and a restore", async () => {
     const w = await world();
-    const key = join(w.base, "recovery.key");
-    await createRecoveryKey(key);
     const run = readFileSync(w.vela(`${RUN}.jsonl`), "latin1");
     writeFileSync(w.vela(`${RUN}.jsonl`), run.replace("On it.", "Done. "), "latin1");
     const record = readFileSync(w.records.path(LYRA), "utf8");
     writeFileSync(w.records.path(LYRA), record.replace('"Lyra"', '"Lyre"'));
-    const found = await trial({ home: w.base, profile: w.profile, key, vault: w.vault }, (copy) => {
+    const found = await trial({ home: w.base, profile: w.profile, vault: w.vault }, (copy) => {
       const { records, transcripts } = stores(copy.profile, storageFor(copy.vault).sparks);
       // her other lines are served, the forged one is dropped beside the torn one, as before
       expect(w.transcripts.read(VELA, RUN)).toMatchObject({ dropped: 2, lines: { length: 3 } });
@@ -640,11 +629,9 @@ describe("a vault with sparks, moved and restored", () => {
 
   it("with no key to check them by, they are carried and stay refused: the key back, they are served", async () => {
     const w = await world();
-    const key = join(w.base, "recovery.key");
-    await createRecoveryKey(key);
     const aside = (parts: readonly string[]) => join(w.base, parts.at(-1)!);
     for (const parts of KEYS) renameSync(join(w.profile, ...parts), aside(parts));
-    await trial({ home: w.base, profile: w.profile, key, vault: w.vault }, (copy) => {
+    await trial({ home: w.base, profile: w.profile, vault: w.vault }, (copy) => {
       const home = storageFor(copy.vault).sparks;
       const before = bytesIn(join(home.records, ".."));
       const lost = stores(copy.profile, home);

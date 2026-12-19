@@ -387,10 +387,6 @@ it("requires the actual registered profile and a complete installation, never fa
   } finally {
     vi.unstubAllEnvs();
   }
-  writeFileSync(join(f.profile, "storage-recovery.v1.json"), "{}");
-  await expect(prepareDesktopVault(f.profile, f.destination, {})).rejects.toThrow(
-    "private restore",
-  );
   expect(existsSync(f.destination)).toBe(false);
 });
 

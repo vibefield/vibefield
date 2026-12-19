@@ -1,6 +1,6 @@
 import { execFile, execFileSync } from "node:child_process";
 import type { BigIntStats } from "node:fs";
-import { type FileHandle, lstat, mkdir, open, readdir, realpath } from "node:fs/promises";
+import { lstat, mkdir, readdir, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
 import { promisify } from "node:util";
 import { assertPrivateWindowsAcl, createPrivateWindowsPath } from "../windows-record-acl";
@@ -107,39 +107,4 @@ export async function makePrivateRoot(path: string): Promise<void> {
   await validate(path, parent, created);
   if ((await readdir(path)).length) throw new Error("Private directory is not empty");
   sameObject(created, await canonical(path, true));
-}
-
-/** On Windows the native helper creates the file exclusively before returning.
- * Reopen without truncation, then match the handle to the protected path. */
-export async function createPrivateKey(path: string): Promise<FileHandle> {
-  const parent = await checkParent(path);
-  if (windows) createPrivateWindowsPath(path, "createKey");
-  const handle = await open(path, windows ? "r+" : "wx", 0o600);
-  try {
-    sameObject(parent, await checkParent(path));
-    await checkEmptyKey(path, handle);
-    return handle;
-  } catch (error) {
-    await handle.close();
-    throw error;
-  }
-}
-
-export async function checkEmptyKey(path: string, handle: FileHandle): Promise<void> {
-  const parent = await checkParent(path);
-  const created = await canonical(path, false);
-  const opened = await handle.stat(statOptions);
-  sameObject(opened, created);
-  if (created.size !== 0n || opened.size !== 0n || opened.nlink !== 1n)
-    throw new Error("Expected a new empty private key");
-  const after = await validate(path, parent, created);
-  const current = await handle.stat(statOptions);
-  sameObject(after, current);
-  if (current.size !== 0n || current.nlink !== 1n || current.ctimeNs !== after.ctimeNs)
-    throw new Error("Private key changed during creation");
-}
-
-export async function assertPrivateKey(path: string) {
-  const parent = await checkParent(path);
-  return validate(path, parent, await canonical(path, false));
 }

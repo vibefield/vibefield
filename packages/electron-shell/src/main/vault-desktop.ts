@@ -134,14 +134,6 @@ export function vaultDialogs(owner: BrowserWindow, dialog: Dialog, shell: Shell)
       });
       return choice.canceled ? null : (choice.filePaths[0] ?? null);
     },
-    async file(title, extension) {
-      const choice = await dialog.showOpenDialog(owner, {
-        title,
-        properties: ["openFile"],
-        filters: [{ name: title, extensions: [extension] }],
-      });
-      return choice.canceled ? null : (choice.filePaths[0] ?? null);
-    },
     async confirm(message, detail, button, decline = "Cancel") {
       const result = await dialog.showMessageBox(owner, {
         type: "question",

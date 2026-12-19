@@ -2,7 +2,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
-  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -82,9 +81,8 @@ try {
   const folder = join(home, "fresh");
   const root = join(folder, "vault");
   const moved = join(home, "moved");
-  const archive = join(home, "vault.vfbackup");
-  const key = join(home, "vault.key");
-  const dest = join(home, "restored");
+  const exported = join(home, "export");
+  const imported = join(home, "imported");
   mkdirSync(profile);
   mkdirSync(folder);
   call(undefined, true, "init", profile, root);
@@ -97,29 +95,33 @@ try {
   call(review("plan-migration", profile, root), false, "migrate", profile, root);
   const move = review("plan-move", profile, moved);
   call(move, true, "move", profile, moved + ".other");
-  assert.equal(call(move, false, "move", profile, moved).previousRetained, root);
-  call(undefined, true, "plan-backup", profile, archive, join(moved, "key"));
-  const preview = review("plan-backup", profile, archive, key);
-  call(preview, true, "backup", profile, archive, key + ".other");
-  call(move, true, "backup", profile, archive, key);
-  assert.ok(!existsSync(key) && !existsSync(key + ".other") && !existsSync(archive));
-  const { snapshot } = call(preview, false, "backup", profile, archive, key);
-  assert.ok(snapshot && existsSync(key));
-  call(preview, true, "backup", profile, archive, key);
-  call(undefined, true, "verify", archive, key, join(profile, "private"));
-  const verified = review("verify", archive, key, dest);
-  assert.ok(!existsSync(dest));
-  call(verified, true, "restore", archive, key, dest + ".other");
-  renameSync(archive, archive + ".original");
-  copyFileSync(archive + ".original", archive);
-  call(verified, true, "restore", archive, key, dest);
-  assert.ok(!existsSync(dest) && !existsSync(dest + ".other"));
-  const result = call(review("verify", archive, key, dest), false, "restore", archive, key, dest);
-  assert.equal(result.private, true);
-  assert.equal(result.snapshot, snapshot);
-  assert.ok(existsSync(join(dest, "profile", "storage-recovery.v1.json")));
+  const { previousRetained, operation } = call(move, false, "move", profile, moved);
+  assert.equal(previousRetained, root);
+  // the old copy goes by the confirmation of its own preview, and by no other
+  assert.equal(call(undefined, false, "old-copies", profile).copies[0].operation, operation);
+  const retire = call(undefined, false, "plan-retire", profile, operation);
+  assert.match(retire.confirmation, /^[a-f0-9]{76}$/u);
+  call(undefined, true, "retire", profile, operation);
+  call(move, true, "retire", profile, operation);
+  assert.ok(existsSync(root));
+  assert.equal(call(retire.confirmation, false, "retire", profile, operation).removed, true);
+  assert.ok(!existsSync(root));
+  // an export is one run and asks for no confirmation; a name that is taken is refused
+  const made = call(undefined, false, "export", profile, exported);
+  assert.equal(made.exported, true);
+  assert.ok(existsSync(join(exported, "vibefield-export.json")));
+  call(undefined, true, "export", profile, exported);
+  // an import reads the folder first, then replaces only a vault that holds nothing, at a place that is free
+  assert.equal(call(undefined, false, "import-check", profile, exported).bytes, made.bytes);
+  call(undefined, true, "import-check", profile, join(home, "nothing here"));
+  call(undefined, true, "import", profile, exported, moved);
+  const result = call(undefined, false, "import", profile, exported, imported);
+  assert.equal(result.imported, true);
+  assert.equal(result.oldCopy, false);
+  assert.ok(existsSync(join(imported, "vault.json")) && !existsSync(moved));
+  assert.ok(existsSync(join(exported, "vibefield-export.json")));
   console.log(
-    "Verified desktop migration, move, backup, private restore and stale preview refusal.",
+    "Verified desktop migration, move, old-copy removal, export, import and stale preview refusal.",
   );
 } finally {
   rmSync(home, { recursive: true, force: true, maxRetries: 5 });

@@ -1,7 +1,7 @@
 // Bundled by vault-desktop-smoke.mjs alone. Every picker is confined to
 // an empty private scratch home. No daemon is required for offline work.
 import assert from "node:assert/strict";
-import { mkdirSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { createNoopLogger } from "@vibefield/logging";
 import { ensureUsersRoot } from "@vibefield/users";
@@ -83,10 +83,9 @@ async function run() {
     return path;
   }
   const profile = make("profile");
-  const archive = make("archive");
-  const key = make("key");
-  const recovered = make("recovery");
-  const folder = [make("first"), make("second"), archive, key, recovered];
+  const exports = make("exports");
+  // What main's folder picker gives, in the order the operations ask for it.
+  const folder = [make("first"), make("second"), exports];
   let held = false;
   let confirmations = 0;
   const scope = {
@@ -103,41 +102,60 @@ async function run() {
     },
     dialogs: {
       directory: async () => folder.shift(),
-      file: async (_, suffix) => {
-        const parent = suffix === "vfbackup" ? archive : key;
-        const files = readdirSync(parent).filter((name) => name.endsWith("." + suffix));
-        assert.equal(files.length, 1);
-        return join(parent, files[0]);
-      },
       confirm: async () => {
         confirmations++;
         return true;
       },
       notice: async () => {},
+      reveal: () => {},
     },
   };
   assert(updateCompatible(() => [profile]));
-  for (const action of ["place", "move", "backup", "restore"]) {
-    if (action === "move") {
-      // A move is asked for by the ref of a folder chosen in main's own picker, and asks no native question.
-      const chosen = await maintenance.request({ action: "choose-folder" }, scope);
-      assert.equal(chosen.state, "drives");
-      const result = await maintenance.request({ action, drive: chosen.drives[0].ref }, scope);
-      assert.equal(result.state, "finished");
-      assert.equal(result.restarted, true);
-      assert.equal(result.moved.oldCopy.connected, true);
-      assert.deepEqual(await maintenance.request({ action: "status" }, scope), result);
-      assert.deepEqual(await maintenance.request({ action: "dismiss" }, scope), { state: "idle" });
-    } else {
-      const result = await maintenance.request({ action }, scope);
-      assert.deepEqual(result, { state: "finished", action, restarted: true });
-    }
+  const settled = () => {
     assert(!held && requiresVault(profile));
     assert(!updateCompatible(() => [profile]));
-  }
-  assert.equal(confirmations, 5);
+  };
+  // A first placement is main's own wizard: its folder picker and its two questions.
+  assert.deepEqual(await maintenance.request({ action: "place" }, scope), {
+    state: "finished",
+    action: "place",
+    restarted: true,
+  });
+  settled();
+  // A move, an export and an import are asked for by the ref of a folder chosen in main's own picker. Their end is
+  // kept for the window that asks again, until it is dismissed.
+  const pick = async () => {
+    const chosen = await maintenance.request({ action: "choose-folder" }, scope);
+    assert.equal(chosen.state, "drives");
+    return chosen.drives[0].ref;
+  };
+  const ended = async (result) => {
+    assert.equal(result.state, "finished");
+    assert.equal(result.restarted, true);
+    assert.deepEqual(await maintenance.request({ action: "status" }, scope), result);
+    assert.deepEqual(await maintenance.request({ action: "dismiss" }, scope), { state: "idle" });
+    settled();
+  };
+  const moved = await maintenance.request({ action: "move", drive: await pick() }, scope);
+  await ended(moved);
+  assert.equal(moved.moved.oldCopy.connected, true);
+  const exported = await maintenance.request({ action: "export", drive: await pick() }, scope);
+  await ended(exported);
+  const made = join(exports, exported.exported.name);
+  assert(existsSync(join(made, "vibefield-export.json")));
+  // The vault holds nothing yet, so the export's folder can become it: main asks its one native question first.
+  folder.push(made, make("third"));
+  const chosen = await maintenance.request({ action: "choose-import" }, scope);
+  assert.equal(chosen.state, "chosen");
+  assert.equal(chosen.summary.name, exported.exported.name);
+  const imported = await maintenance.request(
+    { action: "import", source: chosen.summary.source, drive: await pick() },
+    scope,
+  );
+  await ended(imported);
+  assert(existsSync(join(root, "third", "VibeField Vault", "vault.json")));
+  assert.equal(confirmations, 3);
   assert.equal(folder.length, 0);
-  assert.equal(readdirSync(recovered).length, 1);
   // This invalid pin must stop the launch before even the first probe.
   process.env[pairingPin] = "invalid";
   const supervisor = buildSupervisor({

@@ -94,8 +94,4 @@ export function assertStartAllowed(profile: string) {
     throw Object.assign(new Error("Storage migration is active or requires recovery"), {
       code: "VAULT_MAINTENANCE",
     });
-  if (!absent(join(profile, "storage-recovery.v1.json")))
-    throw Object.assign(new Error("Restored data is private and awaits owner review"), {
-      code: "VAULT_PRIVATE",
-    });
 }

@@ -64,10 +64,8 @@ async function offline(profile: string, token?: string) {
     "storage-vault.v1.json",
     "storage-vault.required.json",
     "storage-vault.authority.json",
-    "storage-recovery.v1.json",
   ])
-    if (await exists(join(profile, name)))
-      throw new Error("This profile is already managed or awaiting recovery");
+    if (await exists(join(profile, name))) throw new Error("This profile is already managed");
   if (
     (await exists(join(profile, ...LAYOUT.PRODUCT_JSON))) ||
     (await entries(join(profile, ...LAYOUT.INDEX_DAEMONS_DIR))).length

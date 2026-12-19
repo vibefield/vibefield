@@ -299,20 +299,12 @@ export const RendererReplaceResult = z.object({ replacing: z.literal(true) }).pa
 export type RendererReplaceResult = z.infer<typeof RendererReplaceResult>;
 
 /** What a person asks of their vault from the window (2026-12-19): moving it to another drive, exporting it as a plain
- * folder, importing such a folder as their vault, and removing a moved vault's old copy. `place`, `backup` and `restore`
- * each start one native wizard of main's. The window names an operation, and a drive, a folder or a copy by a ref main
+ * folder, importing such a folder as their vault, and removing a moved vault's old copy. `place` starts one native
+ * wizard of main's. The window names an operation, and a drive, a folder or a copy by a ref main
  * minted for it. It never supplies or learns a path, a confirmation or a child's words. What it does learn, so that a
  * sheet can say it: the names of drives and folders, sizes and counts, and the names of the person's own files that
  * were left out. */
-export const VaultAction = z.enum([
-  "place",
-  "move",
-  "backup",
-  "restore",
-  "export",
-  "import",
-  "remove-old-copy",
-]);
+export const VaultAction = z.enum(["place", "move", "export", "import", "remove-old-copy"]);
 export type VaultAction = z.infer<typeof VaultAction>;
 
 const vaultCount = z.number().int().safe().nonnegative();
@@ -491,8 +483,6 @@ export const VaultRequest = z.discriminatedUnion("action", [
   /** Show the folder the last export made, in the system's file manager. */
   z.object({ action: z.literal("reveal") }).strict(),
   z.object({ action: z.literal("place") }).strict(),
-  z.object({ action: z.literal("backup") }).strict(),
-  z.object({ action: z.literal("restore") }).strict(),
   z.object({ action: z.literal("move"), drive: VaultDriveRef }).strict(),
   z.object({ action: z.literal("export"), drive: VaultDriveRef }).strict(),
   z.object({ action: z.literal("import"), source: VaultSourceRef, drive: VaultDriveRef }).strict(),
@@ -1045,7 +1035,6 @@ export const FielddVaultState = z.enum([
   "vault-offline",
   "vault-busy",
   "vault-maintenance",
-  "vault-private",
   "vault-incompatible",
 ]);
 export type FielddVaultState = z.infer<typeof FielddVaultState>;
@@ -1053,7 +1042,6 @@ export const FIELDD_VAULT_EXIT = Object.freeze({
   "vault-offline": 80,
   "vault-busy": 81,
   "vault-maintenance": 82,
-  "vault-private": 83,
   "vault-incompatible": 84,
 } satisfies Record<FielddVaultState, number>);
 

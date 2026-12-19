@@ -34,13 +34,13 @@ import { Refusal, refusedByDrive } from "./refusal";
 
 // WHAT IS IN AN OWNER'S FOLDERS (2026-12-16), for the five that hold the person's own work: the boards, their pictures,
 // the sparks, the flow runs and what plugins saved. A vault is a folder a person can open, on a drive that can fail, and
-// the day it fails is the day a backup is needed most. So neither of these ends a backup or a move:
+// the day it fails is the day a copy of it is needed most. So neither of these ends an export or a move:
 //
 //  - A STRAY: what no store of ours writes there. Somebody's file, a link, a folder where a file goes. It is in no
-//    digest. A backup leaves it out and names it; a move copies it with the rest.
+//    digest. An export leaves it out and names it; a move copies it with the rest.
 //  - DAMAGE: a file a store writes whose content does not check out. It goes as it is: its bytes are in the owner's
-//    digest and in the archive, and the report says VibeField couldn't check it. A restore has no key to ask again, so
-//    the archive keeps which files of a signed store these are, or which lines of one (`damage`), and the restore never
+//    digest and in the export, and the report says VibeField couldn't check it. An import has no key to ask again, so
+//    the export keeps which files of a signed store these are, or which lines of one (`damage`), and the import never
 //    signs them: what was not genuine before is not after.
 //
 // A file the drive will not give is taken for one that is not there, and is named with the strays. What does end the
@@ -75,7 +75,7 @@ const PICTURES: Shape = {
       : undefined,
 };
 /** Every name each store writes, what a write a kill cut short leaves and what it sets aside for a person included. An
- * archive holds no other, so a name taken off this list stops every earlier backup that holds it from being restored. */
+ * export holds no other, so a name taken off this list stops every earlier export that holds it from being imported. */
 const STORES: Record<Owner, Shape> = {
   boards: {
     file: (name) => meant(name) === BOARD_CATALOG || isDamagedCopy(meant(name), BOARD_CATALOG),
@@ -120,7 +120,7 @@ const STORES: Record<Owner, Shape> = {
 };
 const isOwner = (kind: string): kind is Owner => Object.hasOwn(STORES, kind);
 
-/** Whether an archive may hold this path from a dataset of this kind. The older owners answer for their own names. */
+/** Whether an export may hold this path from a dataset of this kind. The older owners answer for their own names. */
 export function storedName(dataset: string, path: readonly string[], kind: string): boolean {
   if (!isOwner(dataset)) return true;
   let at: Shape | undefined = STORES[dataset];
@@ -133,7 +133,7 @@ export function storedName(dataset: string, path: readonly string[], kind: strin
 
 // --- what could not be checked --------------------------------------------------
 
-/** Which files of a signed store a restore must not sign, by their paths in its folders: whole, or these lines of it,
+/** Which files of a signed store an import must not sign, by their paths in its folders: whole, or these lines of it,
  * counted from 1. */
 export type Damage = ReadonlyMap<string, true | readonly number[]>;
 /** The lines named one by one in one vault. Past it a file's are not, and the whole of it is one damaged thing. */
@@ -242,8 +242,8 @@ export interface HeldFile extends Stamped {
   read: boolean;
 }
 
-/** One owner's folders as they were listed once. Its check reads them through this, and a backup writes the same
- * listing, so an archive never holds a file the check did not see. Every path is the owner's own, `a/b/c`. */
+/** One owner's folders as they were listed once. Its check reads them through this, and an export writes the same
+ * listing, so it never holds a file the check did not see. Every path is the owner's own, `a/b/c`. */
 export class Holdings {
   /** Each before what is in it. */
   readonly folders: string[] = [];
@@ -388,7 +388,7 @@ export async function holdings(owner: Owner, root: string): Promise<Holdings> {
 }
 
 /** Every name of each file here is in these folders, or it is the same file as one outside: a key of the profile's could
- * go into an archive as a damaged record. Names among the strays count, though they are left out. */
+ * go into an export as a damaged record. Names among the strays count, though they are left out. */
 async function unlinked(held: Holdings, strays: readonly string[]) {
   const linked = [...held.files.values()].filter(({ info }) => info.nlink > 1n);
   if (!linked.length) return;

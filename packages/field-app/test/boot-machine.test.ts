@@ -259,9 +259,7 @@ describe("boot machine (ESR slice 4 — splash-gated boot)", () => {
   it("shows an actionable vault refusal on a late desktop snapshot and resumes after a tray reconnect", async () => {
     let publish!: (state: DesktopShellState) => void;
     const stop = vi.fn();
-    const vaultMaintenance = vi.fn();
     const h = harness({
-      vaultMaintenance,
       onDesktopState: (handler) => {
         publish = handler;
         return stop;
@@ -278,7 +276,6 @@ describe("boot machine (ESR slice 4 — splash-gated boot)", () => {
     expect(h.machine.view().unavailable).toMatchObject({
       retryable: true,
       retryLabel: "Reconnect",
-      privateRestore: vaultMaintenance,
     });
     expect(h.machine.view().unavailable?.reason).toContain("original drive");
     expect(h.machine.view().unavailable?.reason).not.toContain("private volume path");
@@ -290,10 +287,10 @@ describe("boot machine (ESR slice 4 — splash-gated boot)", () => {
     expect(stop).toHaveBeenCalledOnce();
   });
 
-  it("does not offer a reconnect for a private restore in the replayed shell snapshot", async () => {
+  it("does not offer a reconnect for a build that cannot open the vault in the replayed shell snapshot", async () => {
     const h = harness({
       onDesktopState: (handler) => {
-        handler({ tray, fieldd: { service: "fieldd", state: "vault-private" } });
+        handler({ tray, fieldd: { service: "fieldd", state: "vault-incompatible" } });
         return () => {};
       },
     });

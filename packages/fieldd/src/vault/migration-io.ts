@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { type BigIntStats, constants } from "node:fs";
-import { lstat, open, readdir, realpath } from "node:fs/promises";
+import { type FileHandle, lstat, open, readdir, realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 export async function exists(path: string) {
@@ -86,3 +86,24 @@ export async function optionalJson(root: string, names: readonly string[]) {
 }
 
 export const sha256 = (input: Buffer | string) => createHash("sha256").update(input).digest("hex");
+
+/** A folder's own entry made durable, where the system has a way to ask. */
+export async function syncDirectory(path: string) {
+  if (process.platform === "win32") return;
+  const dir = await open(path, "r");
+  try {
+    await dir.sync();
+  } finally {
+    await dir.close();
+  }
+}
+
+/** All of `bytes` written, however many writes the system makes of it. */
+export async function writeChunk(file: FileHandle, bytes: Uint8Array) {
+  let offset = 0;
+  while (offset < bytes.length) {
+    const { bytesWritten } = await file.write(bytes, offset, bytes.length - offset);
+    if (!bytesWritten) throw new Error("Short write");
+    offset += bytesWritten;
+  }
+}

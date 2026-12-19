@@ -4,14 +4,13 @@ import { type FielddSupervisor, SupervisorError } from "@vibefield/fieldd-superv
 import type { VaultRunner } from "./vault-maintenance";
 import type { VaultStage } from "./vault-pairing";
 
-// A damaged, private or partly installed vault must never appear unbound
+// A damaged or partly installed vault must never appear unbound
 // just because one local control file is unavailable. Deliberately inspect
 // the profile only. No removable drive, payload or user secret is opened.
 const evidence = [
   "storage-vault.required.json",
   "storage-vault.v1.json",
   "storage-vault.authority.json",
-  "storage-recovery.v1.json",
   "storage-migration.v1.lock",
 ];
 
@@ -66,8 +65,6 @@ export function guardVaultSupervisor(
       if (stage.pin !== null && requiresVault(profile)) return;
       throw refused();
     }
-    if (lstatSync(join(profile, "storage-recovery.v1.json"), { throwIfNoEntry: false }))
-      throw new SupervisorError("vault-private", "This recovery is private");
     const machine = dirname(dirname(profile));
     const parent = setup.parent ?? join(machine, "vaults");
     if (!isAbsolute(parent)) throw new SupervisorError("vault-offline", "Invalid storage location");

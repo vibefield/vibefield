@@ -7,7 +7,7 @@ import type { DatasetPaths, Vault } from "./storage";
 
 /** Every dataset a vault holds once per profile, in the order they are made. An account's app records are the one other
  * kind (`app-data`, one dataset per account). Adding a kind here asks for its folders below, its verifier (owners.ts)
- * and, when its records are signed, its re-signing at a restore (backup.ts). */
+ * and, when its records are signed, its signing again at an import (import.ts). */
 export const LOCAL_KINDS = [
   "history",
   "publications",
@@ -18,7 +18,7 @@ export const LOCAL_KINDS = [
 ] as const;
 type LocalKind = (typeof LOCAL_KINDS)[number];
 
-/** The folders each owner finds already made: in `data`, what a backup carries, and in `work`, what it never does. */
+/** The folders each owner finds already made: in `data`, what an export carries, and in `work`, what it never does. */
 export const OWNER_FOLDERS = {
   boards: { data: ["docs", "library", "pictures"], work: ["arriving"] },
   sparks: { data: ["records", "files"], work: ["cleared"] },
@@ -32,13 +32,13 @@ const owned = (kind: string): kind is OwnedKind => Object.hasOwn(OWNER_FOLDERS, 
 /** The boards' list, a file beside their folders in `data`. */
 export const BOARD_CATALOG = "catalog.json";
 
-/** The folder of what one plugin saved. An archive takes no name that Windows keeps for a device (snapshot.ts), and a
+/** The folder of what one plugin saved. An export takes no name that Windows keeps for a device (snapshot.ts), and a
  * plugin's id may start with one: `aux.mixer` gets `_aux.mixer`, which no id can be. */
 export const pluginFolder = (pluginId: string) =>
   /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/.test(pluginId) ? `_${pluginId}` : pluginId;
 
-/** The keys that sign what is in a vault stay in the profile. A private restore makes new ones and signs again. */
-export const RESTORED_KEYS = [
+/** The keys that sign what is in a vault stay in the profile. An import signs again with the importing profile's. */
+export const SIGNING_KEYS = [
   LAYOUT.SPARKS_KEY_FILE,
   LAYOUT.SPARK_FILES_KEY_FILE,
   LAYOUT.FLOWS_KEY_FILE,
@@ -54,8 +54,8 @@ function folder(path: string) {
   }
 }
 
-/** One level below a dataset's own areas, so the parent is always there. `only`: the area to make (a restore takes
- * `data`'s folders from the archive). */
+/** One level below a dataset's own areas, so the parent is always there. `only`: the area to make (an import takes
+ * `data`'s folders from the export). */
 export function makeOwnerFolders(
   kind: string,
   paths: Pick<DatasetPaths, "data" | "work">,

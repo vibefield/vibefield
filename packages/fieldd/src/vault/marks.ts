@@ -58,9 +58,9 @@ export async function marksDigest(
   return hash.digest("hex");
 }
 
-/** Only for a fresh private restoration after the authenticated stream ends.
- * Its owner digest must still match the source's verified chain. */
-export async function rekeyRestoredMarks(profile: string) {
+/** Only for an import: the chain of what the person cleared from History, signed again with the importing profile's
+ * key. Its owner digest must still match the export's verified chain. */
+export async function signMarksAgain(profile: string) {
   const rows = await lines(profile);
   if (!rows) return;
   const signer = await newProfileSigner(profile, LAYOUT.INDEX_MARKS_KEY_FILE);

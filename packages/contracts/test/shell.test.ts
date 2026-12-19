@@ -896,7 +896,6 @@ describe("tray shell commands and app preferences", () => {
       "vault-offline",
       "vault-busy",
       "vault-maintenance",
-      "vault-private",
       "vault-incompatible",
     ]);
     for (const state of FielddLinkState.options.filter((k) => k.startsWith("vault-"))) {

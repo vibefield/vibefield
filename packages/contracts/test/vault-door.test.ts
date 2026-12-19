@@ -57,6 +57,8 @@ describe("the vault's door", () => {
       { action: "remove-old-copy", copy: "9d2f1c4e-0000-4000-8000-000000000000" },
       { action: "status", profile: "/Users/a" },
       { action: "retire" },
+      { action: "backup" },
+      { action: "restore" },
     ])
       expect(VaultRequest.safeParse(request).success).toBe(false);
   });
@@ -189,15 +191,7 @@ describe("the vault's door", () => {
   });
 
   it("has these words and no others", () => {
-    expect(VaultAction.options).toEqual([
-      "place",
-      "move",
-      "backup",
-      "restore",
-      "export",
-      "import",
-      "remove-old-copy",
-    ]);
+    expect(VaultAction.options).toEqual(["place", "move", "export", "import", "remove-old-copy"]);
     expect(VaultFailReason.options).toEqual([
       "sessions",
       "confirmation",

@@ -151,8 +151,6 @@ function serviceStatus(snapshot: TraySnapshot): string {
       return "Vault offline";
     case "vault-incompatible":
       return "Vault requires a compatible build";
-    case "vault-private":
-      return "Restored vault awaiting review";
     case "vault-maintenance":
       return "Vault maintenance pending";
     case "vault-busy":

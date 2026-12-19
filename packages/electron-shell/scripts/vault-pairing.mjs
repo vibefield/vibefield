@@ -28,7 +28,7 @@ async function run([action, path, pin, ...extra]) {
     const exe = process.platform === "win32" ? ".exe" : "";
     await contains(join(dir, "bin.cjs"), [
       "--vault",
-      "plan-backup",
+      "import-check",
       "@vf-capacity/2",
       "sqlite_source_id",
     ]);

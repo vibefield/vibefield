@@ -1,9 +1,8 @@
 import { Stopped } from "./progress";
 
-// WHY A BACKUP, A MOVE, AN EXPORT, AN IMPORT, A RESTORE OR THE REMOVAL OF AN OLD COPY STOPPED (2026-12-16), as fixed
-// words. They are all that crosses from this worker to the desktop as a reason, whose window has one sentence for each
-// (electron-shell's vault-maintenance.ts): a message can hold a path or a companion's own words, and "check the drive
-// and the recovery key" was said of every cause.
+// WHY A MOVE, AN EXPORT, AN IMPORT OR THE REMOVAL OF AN OLD COPY STOPPED (2026-12-16), as fixed words. They are all
+// that crosses from this worker to the desktop as a reason, and the window has one sentence for each: a message can
+// hold a path or a companion's own words, and one sentence used to be said of every cause.
 
 export type Cause =
   /** A clear of spark history has moved conversations aside and not removed them yet. */
@@ -16,7 +15,7 @@ export type Cause =
   | "foreign"
   /** The drive would not give a file of the vault's. */
   | "unreadable"
-  /** A file of the profile's (`file`) changed at every try while it was being written into the archive. */
+  /** A file of the profile's (`file`) changed at every try while it was being copied. */
   | "writing"
   /** What an older owner's own check refused: History, the apps' records, what is published. */
   | "history"
@@ -44,7 +43,7 @@ export class Refusal extends Error {
   constructor(
     readonly reason: Cause,
     message: string,
-    /** By its name in the profile. The person reads it beside the sentence, as they do what a backup left out. */
+    /** By its name in the profile. The person reads it beside the sentence, as they do what an export left out. */
     readonly file?: string,
   ) {
     super(message);
@@ -58,19 +57,11 @@ export function reasonOf(error: unknown, action = ""): string {
   if (error instanceof Stopped) return "stopped";
   if (/insufficient|enospc|not enough space/i.test(message)) return "space";
   if (error instanceof Refusal) return error.reason;
-  // Nothing was written yet, or only an archive: start over. A move that stopped half way says more than that.
-  if (
-    /(?:preview|recovery inputs) changed/i.test(message) ||
-    (/^(plan-|verify|backup$)/.test(action) && /\bchanged\b/i.test(message))
-  )
+  // Nothing was written yet: start over. A move that stopped half way says more than that.
+  if (/preview changed/i.test(message) || (/^plan-/.test(action) && /\bchanged\b/i.test(message)))
     return "confirmation";
-  if (
-    /destination|already exists|outside both|new recovery key path|separate recovery files/i.test(
-      message,
-    )
-  )
-    return "destination";
-  return /^(plan-|verify)/.test(action) ? "verification" : "operation";
+  if (/destination|already exists|outside both/i.test(message)) return "destination";
+  return /^(plan-|import-check)/.test(action) ? "verification" : "operation";
 }
 
 /** A file or a folder this drive will not give, while others answer: a bad sector, or permissions somebody changed.

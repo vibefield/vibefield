@@ -17,15 +17,16 @@ try {
   const profile = join(home, "profile");
   const location = join(home, "vault [备份]");
   const moved = join(home, "moved");
-  const archive = join(home, "test.vfbackup");
-  const key = join(home, "recovery [备份].key");
-  const restored = join(home, "restored");
+  const folder = join(home, "export [备份]");
+  // the person who imports it: a profile of their own, whose vault holds nothing
+  const other = join(home, "other");
+  const imported = join(home, "imported");
   mkdirSync(profile);
   assert.equal(run("inventory", profile).totals.files, 0);
   assert.equal(run("init", profile, location).created, true);
   assert.equal(run("move", profile, moved).previousRetained, location);
   assert.equal(run("status", profile).root, moved);
-  // What a backup carries from the profile, through the bundle: each copy needs a library the CLI brings along.
+  // What an export carries from the profile, through the bundle: each copy needs a library the CLI brings along.
   const keep = (name, body) => {
     mkdirSync(dirname(join(profile, name)), { recursive: true });
     writeFileSync(join(profile, name), typeof body === "string" ? body : JSON.stringify(body));
@@ -51,15 +52,20 @@ try {
   });
   keep("sparks/robin/CLAUDE.md", "# Robin\n");
   keep("sparks/robin/备忘.md", "notes");
-  run("recovery-key", key);
-  const snapshot = run("backup", profile, archive, key).snapshot;
-  assert.ok(snapshot);
-  assert.equal(run("verify", archive, key).snapshot, snapshot);
-  const recovered = run("restore", archive, key, restored);
-  assert.equal(recovered.private, true);
-  assert.equal(recovered.snapshot, snapshot);
-  assert.equal(run("status", join(restored, "profile")).root, join(restored, "vault"));
-  const user = (name) => readFileSync(join(restored, "profile", name));
+  const made = run("export", profile, folder);
+  assert.equal(made.exported, true);
+  assert.equal(made.counts.sparkFolders, 1);
+  const manifest = JSON.parse(readFileSync(join(folder, "vibefield-export.json"), "utf8"));
+  assert.equal(manifest.format, "vibefield-export");
+  assert.equal(readFileSync(join(folder, "profile/sparks/robin/备忘.md"), "utf8"), "notes");
+  mkdirSync(other);
+  assert.equal(run("init", other, join(home, "empty")).created, true);
+  assert.equal(run("import-check", other, folder).bytes, made.bytes);
+  const brought = run("import", other, folder, imported);
+  assert.equal(brought.imported, true);
+  assert.equal(brought.oldCopy, false);
+  assert.equal(run("status", other).root, imported);
+  const user = (name) => readFileSync(join(other, name));
   const copy = new LoroDoc();
   copy.import(user("fieldd/settings/doc.loro"));
   assert.deepEqual(copy.toJSON(), { "settings.app": { "desktop.sounds": false } });
@@ -70,20 +76,11 @@ try {
   assert.deepEqual(servers.servers.notes.definition, definition);
   assert.deepEqual(servers.values, []);
   assert.equal(user("sparks/robin/备忘.md").toString(), "notes");
-  const reviewed = run("review-recovery", archive, key, restored, profile);
-  assert.equal(reviewed.sourceState, "matches-local-content");
-  assert.equal(reviewed.activationAllowed, false);
-  const second = join(home, "reference.vfbackup");
-  const reference = join(home, "reference");
-  run("backup", profile, second, key);
-  run("restore", second, key, reference);
-  const peer = run("review-peer-recovery", archive, key, restored, second, key, reference);
-  assert.equal(peer.comparison.kind, "same-vault-backup");
-  assert.equal(peer.activationAllowed, false);
-  const missing = join(home, "private-key-must-not-leak.key");
-  for (const args of [
-    ["review-recovery", archive, missing, restored],
-    ["review-peer-recovery", archive, key, restored, second, missing, reference],
+  // A command that reads a person's own files fails in one fixed sentence, with at most one fixed word after it, and
+  // says nothing of what it read or where.
+  for (const [args, reason] of [
+    [["import-check", other, join(home, "no-export-here")], "\nReason: not-an-export"],
+    [["import", other, folder, imported], ""],
   ]) {
     assert.throws(
       () => execFileSync(process.execPath, [cli, ...args], { stdio: "pipe", timeout: 60000 }),
@@ -91,7 +88,7 @@ try {
         error.status === 1 &&
         !error.stdout.length &&
         error.stderr.toString().trim() ===
-          "Private vault operation failed. Check the inputs and storage access.",
+          "Private vault operation failed. Check the inputs and storage access." + reason,
     );
   }
   mkdirSync(join(profile, "fieldd"), { recursive: true });
@@ -117,7 +114,7 @@ try {
   );
   login("first@example.com");
   refuses(run("plan-publisher", profile).confirmation);
-  console.log("Vault CLI verified move, encrypted backup and private restore.");
+  console.log("Vault CLI verified move, export and import.");
 } finally {
   rmSync(home, { recursive: true, force: true, maxRetries: 5 });
 }

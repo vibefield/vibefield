@@ -23,20 +23,19 @@ import { PluginKvStore } from "../src/plugin-storage";
 import { SparkTranscripts } from "../src/spark-transcripts";
 import { SparkStore } from "../src/tool-plane/sparks";
 import { initializeStorage, storageFor } from "../src/vault/adapters";
-import { backup, readSnapshot } from "../src/vault/backup";
+import { exportFolder } from "../src/vault/export";
 import { DAMAGED_LINES } from "../src/vault/holdings";
 import { moveVerified, verifyOwners } from "../src/vault/owners";
 import { Refusal, reasonOf } from "../src/vault/refusal";
 import { retirement } from "../src/vault/retirement";
-import { createRecoveryKey } from "../src/vault/seal";
-import { type Snapshot, snapshot, validateSnapshot } from "../src/vault/snapshot";
+import { type Content, snapshot, validateContent } from "../src/vault/snapshot";
 import { Vault } from "../src/vault/storage";
 import { beganRun, RUN_START } from "./flows-run-records";
 import { Renderer } from "./loro-renderer";
-import { forge, slashed, trial } from "./vault-trial";
+import { bringIn, forge, slashed, trial } from "./vault-trial";
 
 // One of everything in one vault, written by the real stores (2026-12-16): what a failing drive, a careless hand and a
-// file manager leave in it never stops a backup or a move of the rest, and an archive somebody else built with the key
+// file manager leave in it never stops an export or a move of the rest, and an export somebody else made
 // gains nothing by what it says of damage.
 
 /** Opening this path fails with this code, when a row says so. */
@@ -74,8 +73,6 @@ async function world() {
   const root = join(home, "vault");
   mkdirSync(profile);
   await initializeStorage(profile, root);
-  const key = join(home, "user.key");
-  await createRecoveryKey(key);
   const vault = Vault.attach(profile)!;
   held.push(vault);
   const { boards, sparks, flows, plugins } = storageFor(vault);
@@ -148,7 +145,7 @@ async function world() {
     journal: join(flows.runs, `${FLOW}.jsonl`),
     plugin: join(plugins.of("example.clock"), "kv.json"),
   };
-  return { home, profile, root, key, vault, boards, sparks, docId, files };
+  return { home, profile, root, vault, boards, sparks, docId, files };
 }
 type World = Awaited<ReturnType<typeof world>>;
 const digestOf = async ({ profile, vault }: World) =>
@@ -159,7 +156,7 @@ function flip(path: string) {
   writeFileSync(path, bytes);
 }
 
-it("backs up, moves, restores and reviews a vault with a bit gone in every store and strays in every folder", async () => {
+it("exports, moves and imports a vault with a bit gone in every store and strays in every folder", async () => {
   const w = await world();
   const { home, profile, vault, root } = w;
   const whole = await trial(w);
@@ -231,7 +228,7 @@ it.runIf(posix)(
   "treats a file the drive will not give as one that is not there, and names it",
   async () => {
     const w = await world();
-    const { home, profile, vault, key, files, boards } = w;
+    const { home, profile, vault, files, boards } = w;
     const leftover = join(boards.docs, "..", "catalog.json.corrupt-17");
     writeFileSync(leftover, "kept for a person");
     const shut = join(boards.docs, "0f0e0d0c-7c1a-4f0e-9d0b-2b8f5a1c3d4e");
@@ -241,17 +238,11 @@ it.runIf(posix)(
     chmodSync(shut, 0);
     try {
       const before = await digestOf(w);
-      const { left, unchecked } = await backup(
-        profile,
-        vault,
-        join(home, "some.vfbackup"),
-        key,
-        {},
-      );
+      const { left, unchecked } = await exportFolder(profile, vault, join(home, "some"), {});
       expect(left.items.map(({ why }) => why)).toEqual(Array(8).fill("unreadable"));
       // what can't be told without it: the board that names it. The run has its record still, and no line
       expect(unchecked.items.map(({ what }) => what)).toEqual(["board"]);
-      await readSnapshot(join(home, "some.vfbackup"), key, dest);
+      await bringIn(join(home, "some"), dest);
       const copy = Vault.attach(join(dest, "profile"))!;
       held.push(copy);
       expect(
@@ -275,16 +266,16 @@ it.runIf(posix)(
 
 it.runIf(posix)("takes a folder whose files it can't reach for one with none", async () => {
   const w = await world();
-  const { home, profile, vault, key, sparks } = w;
+  const { home, profile, vault, sparks } = w;
   const folder = join(sparks.files, VELA);
-  const out = join(home, "some.vfbackup");
+  const out = join(home, "some");
   chmodSync(folder, 0o400);
   try {
     const before = await digestOf(w);
-    const { left, unchecked } = await backup(profile, vault, out, key, {});
+    const { left, unchecked } = await exportFolder(profile, vault, out, {});
     expect(left.items).toEqual([{ path: `sparks/files/${VELA}/${RUN}.jsonl`, why: "unreadable" }]);
     expect(unchecked.total).toBe(0);
-    await readSnapshot(out, key, join(home, "restored"));
+    await bringIn(out, join(home, "restored"));
     const copy = Vault.attach(join(home, "restored", "profile"))!;
     held.push(copy);
     const after = await verifyOwners(
@@ -321,29 +312,29 @@ it("takes a bad sector for a missing file, and a process short of files for neit
   expect((await owners()).digest).toBe(whole.digest);
 });
 
-/** The archive's mark on one file of the sparks' or the flows'. */
-const marked = (m: Snapshot, name: string) =>
+/** The export's mark on one file of the sparks' or the flows'. */
+const marked = (m: Content, name: string) =>
   m.entries.find((e) => e.kind === "file" && e.name.endsWith(name)) as Extract<
-    Snapshot["entries"][number],
+    Content["entries"][number],
     { kind: "file" }
   >;
 
-it("gains nothing for an archive of somebody else's making by what it says of damage", async () => {
+it("gains nothing for an export of somebody else's making by what it says of damage", async () => {
   const w = await world();
   const { home, files } = w;
   appendFileSync(files.run, '{"kind":"you","text":"forged"}\n');
   const whole = await trial(w);
   expect(whole.unchecked).toEqual([{ what: "conversation", name: "Vela", count: 1 }]);
   let n = 0;
-  const attempt = async (tell: (m: Snapshot) => void) => {
-    const out = join(home, `forged-${n}.vfbackup`);
+  const attempt = async (tell: (m: Content) => void) => {
+    const out = join(home, `forged-${n}-export`);
     const dest = join(home, `forged-${n++}`);
     await forge({ ...w, out }, () => {}, tell);
-    await readSnapshot(out, w.key, dest);
+    await bringIn(out, dest);
     return dest;
   };
   await attempt(() => {});
-  const lies: Record<string, (m: Snapshot) => void> = {
+  const lies: Record<string, (m: Content) => void> = {
     "a forged line said to be whole": (m) => {
       delete marked(m, `${RUN}.jsonl`).damaged;
     },
@@ -361,9 +352,9 @@ it("gains nothing for an archive of somebody else's making by what it says of da
     },
   };
   for (const [lie, tell] of Object.entries(lies))
-    await expect(attempt(tell), lie).rejects.toThrow("owner verification");
-  // what a restore says is what its own check found
-  const out = join(home, "told.vfbackup");
+    await expect(attempt(tell), lie).rejects.toMatchObject({ reason: "unreadable" });
+  // what an import says is what its own check found
+  const out = join(home, "told-export");
   await forge(
     { ...w, out },
     () => {},
@@ -371,7 +362,7 @@ it("gains nothing for an archive of somebody else's making by what it says of da
       m.owners.unchecked = { total: 1, items: [{ what: "board", name: "Anything", count: 1 }] };
     },
   );
-  expect(await readSnapshot(out, w.key, join(home, "told"))).toMatchObject({
+  expect(await bringIn(out, join(home, "told"))).toMatchObject({
     unchecked: { total: 1, items: whole.unchecked },
   });
 }, 120_000);
@@ -381,10 +372,10 @@ it("takes a list of damage that is one, and no other", async () => {
   const { profile, vault } = w;
   const owners = await verifyOwners(profile, vault.root, vault.catalog(), {});
   const { manifest } = await snapshot(profile, vault, owners);
-  const validate = (tell: (m: Snapshot) => void) => () => {
+  const validate = (tell: (m: Content) => void) => () => {
     const m = structuredClone(manifest);
     tell(m);
-    validateSnapshot(m);
+    validateContent(m);
   };
   const run = (damaged: unknown) =>
     validate((m) => {
@@ -408,7 +399,7 @@ it("takes a list of damage that is one, and no other", async () => {
     Array.from({ length: DAMAGED_LINES + 1 }, (_, i) => i + 1),
   ])
     expect(run(damaged), JSON.stringify(damaged)?.slice(0, 40)).toThrow("Invalid");
-  const say: Record<string, (m: Snapshot) => void> = {
+  const say: Record<string, (m: Content) => void> = {
     "a board's file marked": (m) => {
       marked(m, "current.json").damaged = true;
     },
@@ -468,7 +459,7 @@ it("takes a list of damage that is one, and no other", async () => {
 
 it("has one fixed word for each refusal, and never a message", async () => {
   const w = await world();
-  const { profile, vault, root, home, key, boards, sparks } = w;
+  const { profile, vault, root, home, boards, sparks } = w;
   const reasonFor = async (act: Promise<unknown>, action: string) =>
     reasonOf(
       await act.then(
@@ -477,8 +468,8 @@ it("has one fixed word for each refusal, and never a message", async () => {
       ),
       action,
     );
-  const out = join(home, "refused.vfbackup");
-  const attempt = () => reasonFor(backup(profile, vault, out, key, {}), "backup");
+  const out = join(home, "refused");
+  const attempt = () => reasonFor(exportFolder(profile, vault, out, {}), "export");
   mkdirSync(join(sparks.cleared, "1764000000000"));
   expect(await attempt()).toBe("clearing");
   rmSync(join(sparks.cleared, "1764000000000"), { recursive: true });
@@ -495,24 +486,25 @@ it("has one fixed word for each refusal, and never a message", async () => {
   rmSync(join(data("history"), "rosetta.db"));
   writeFileSync(join(profile, ...LAYOUT.INDEX_MARKS_FILE.slice(0, -1), "..", "x"), "x");
   expect(await attempt()).not.toBe("history");
-  rmSync(out, { force: true });
+  rmSync(out, { recursive: true, force: true });
   if (posix) {
     symlinkSync(home, join(root, "datasets", "a link"));
     const move = moveVerified(vault, profile, join(home, "larger"), {});
     expect(await reasonFor(move, "plan-move")).toBe("foreign");
   }
   for (const [message, action, word] of [
-    ["Insufficient available space for recovery operation", "backup", "space"],
+    ["Insufficient available space for the export", "export", "space"],
     ["ENOSPC: no space left on device", "move", "space"],
     ["Storage or preview changed. Review the operation again.", "move", "confirmation"],
-    ["Snapshot input changed", "backup", "confirmation"],
+    ["Snapshot input changed", "export", "operation"],
     ["Source changed during move", "move", "operation"],
     ["Source changed during move", "plan-move", "confirmation"],
-    ["A backup already exists at that path", "backup", "destination"],
-    ["/Users/me/private: no", "verify", "verification"],
-    ["/Users/me/private: no", "restore", "operation"],
+    ["Choose a destination outside both profile and vault", "export", "destination"],
+    ["/Users/me/private: no", "import-check", "verification"],
+    ["/Users/me/private: no", "import", "operation"],
   ] as const)
     expect(reasonOf(new Error(message), action), message).toBe(word);
-  expect(reasonOf(new Refusal("writing", "x", "sparks/vela/dev.log"), "backup")).toBe("writing");
-  expect(reasonOf(undefined, "backup")).toBe("operation");
+  expect(reasonOf(new Refusal("taken", "x"), "export")).toBe("taken");
+  expect(reasonOf(new Refusal("writing", "x", "sparks/vela/dev.log"), "export")).toBe("writing");
+  expect(reasonOf(undefined, "export")).toBe("operation");
 }, 60_000);

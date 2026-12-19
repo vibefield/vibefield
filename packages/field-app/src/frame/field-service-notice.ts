@@ -35,8 +35,7 @@ export function fieldServiceNotice(
     case "vault-offline":
     case "vault-busy":
     case "vault-maintenance":
-    case "vault-incompatible":
-    case "vault-private": {
+    case "vault-incompatible": {
       const { text, action } = vaultPause[fieldd.state];
       const id = `field-service:${fieldd.state}`;
       return action && retry

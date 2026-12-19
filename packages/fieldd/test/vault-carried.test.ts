@@ -32,20 +32,19 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AgentExtensionStore } from "../src/agent-extension-store";
 import { SettingsDocService } from "../src/settings-doc";
 import { attachStorage, initializeStorage } from "../src/vault/adapters";
-import { backup, planBackup, readSnapshot } from "../src/vault/backup";
 import { carried, carriedName, cleanCopy, type Left, MAX_COPY } from "../src/vault/carried";
-import { RESTORED_KEYS } from "../src/vault/homes";
+import { exportFolder, validateExport } from "../src/vault/export";
+import { SIGNING_KEYS } from "../src/vault/homes";
+import { inspectExport } from "../src/vault/import";
 import { sha256 } from "../src/vault/migration-io";
 import { verifyOwners } from "../src/vault/owners";
-import { reviewRecovery } from "../src/vault/recovery-review";
-import { createRecoveryKey, recoveryKey, unseal } from "../src/vault/seal";
-import { type Snapshot, snapshot, validateSnapshot } from "../src/vault/snapshot";
+import { type Content, snapshot, validateContent } from "../src/vault/snapshot";
 import type { Vault } from "../src/vault/storage";
-import { forge } from "./vault-trial";
+import { bringIn, everything, forge, manifestOf } from "./vault-trial";
 
-// What a backup carries from the profile (2026-12-16): the settings, terminal settings, agent profiles, MCP servers,
-// skills, spark folders and flow scripts. Two promises are held here: no credential, key or grant is in an archive or
-// in a restored copy, whoever made the archive; and nothing the profile holds can stop a backup of the vault.
+// What an export carries from the profile (2026-12-16): the settings, terminal settings, agent profiles, MCP servers,
+// skills, spark folders and flow scripts. Two promises are held here: no credential, key or grant is in an export or
+// in what is imported from one, whoever made the folder; and nothing the profile holds can stop an export of the vault.
 
 /** A destination with this much room, when a row says so. */
 const drive = vi.hoisted(() => ({ free: undefined as number | undefined }));
@@ -92,22 +91,13 @@ async function fixture() {
   const home = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-carried-")));
   made.push(home);
   const profile = join(home, "user");
-  const key = join(home, "user.key");
   mkdirSync(profile);
   await initializeStorage(profile, join(home, "vault"));
   const { vault } = attachStorage(profile)!;
   open.push(vault);
-  await createRecoveryKey(key);
   vi.stubEnv("HOME", home);
   vi.stubEnv("USERPROFILE", home);
-  return {
-    home,
-    profile,
-    key,
-    vault,
-    out: join(home, "backup.vfbackup"),
-    dest: join(home, "recovered"),
-  };
+  return { home, profile, vault, out: join(home, "export"), dest: join(home, "recovered") };
 }
 const text = (value: unknown) => (typeof value === "string" ? value : JSON.stringify(value));
 function put(profile: string, name: string, body: unknown, mode = 0o600) {
@@ -129,17 +119,7 @@ function tree(root: string, under = ""): Map<string, string | null> {
   }
   return all;
 }
-async function plaintext(out: string, key: string) {
-  const parts: Uint8Array[] = [];
-  for await (const bytes of unseal(out, await recoveryKey(key))) parts.push(bytes);
-  return Buffer.concat(parts);
-}
-/** The manifest as the archive holds it, which is what any holder of the key can read. */
-async function manifestOf(out: string, key: string): Promise<Snapshot> {
-  const all = await plaintext(out, key);
-  return JSON.parse(all.subarray(4, 4 + all.readUInt32BE()).toString("utf8"));
-}
-const named = (m: Snapshot) => m.entries.map((e) => e.name).filter((n) => n.startsWith("profile/"));
+const named = (m: Content) => m.entries.map((e) => e.name).filter((n) => n.startsWith("profile/"));
 const registry = [...LAYOUT.REGISTRIES_DIR, PUBLISHED_APP_REGISTRY_FILE].join("/");
 const none = (): Left => ({ total: 0, items: [] });
 
@@ -301,7 +281,6 @@ function person(profile: string) {
     "fieldd/settings/doc.loro.last-good",
     "fieldd/settings/doc.loro.torn-1",
     "fieldd/plugins/install-records.json",
-    "fieldd/link.json",
     "fieldd/device-id",
     "fieldd/profile-drafts.json",
     "fieldd/objects.grants.json",
@@ -326,10 +305,12 @@ function person(profile: string) {
     "sparks/robin/.DS_Store",
     "sparks/robin/Thumbs.db",
     "sparks/robin/desktop.ini",
-    ...RESTORED_KEYS.map((parts) => parts.join("/")),
+    ...SIGNING_KEYS.map((parts) => parts.join("/")),
     LAYOUT.INDEX_MARKS_KEY_FILE.join("/"),
   ])
     put(profile, name, "PLANTED");
+  // a sign-in: its login names nobody in an export, and its token goes nowhere
+  put(profile, "fieldd/link.json", { login: "robin@planted.example", token: "PLANTED" });
   put(profile, "sparks/robin/site/target/debug/app", "PLANTED");
   put(
     profile,
@@ -348,7 +329,7 @@ function person(profile: string) {
     ],
   });
 }
-/** What the restored profile then holds, beside the controls of the restore itself. */
+/** What the importing profile then holds, beside its vault's own control files. */
 const restoredNames = [
   "agents",
   "agents/extensions",
@@ -597,17 +578,17 @@ it("carries an MCP server without what says its key is held, and names one that 
   expect(asked).not.toHaveBeenCalled();
 });
 
-it("restores every kind, and no secret, key or grant, in the archive or on the disk", async () => {
-  const { profile, vault, key, out, dest } = await fixture();
+it("imports every kind, and no secret, key or grant, from the folder or onto the disk", async () => {
+  const { profile, vault, out, dest } = await fixture();
   person(profile);
-  const created = await backup(profile, vault, out, key, {});
-  const all = await plaintext(out, key);
+  const created = await exportFolder(profile, vault, out, {});
+  const all = everything(out);
   expect(all.includes("PLANTED")).toBe(false);
   expect(all.includes("plantedsharekey")).toBe(false);
+  expect(all.includes("planted.example")).toBe(false);
   expect(all.includes(profile)).toBe(false);
-  expect(readFileSync(out).includes("sparks/robin")).toBe(false);
-  const manifest = await manifestOf(out, key);
-  expect(manifest.version).toBe(2);
+  const manifest = manifestOf(out);
+  expect(manifest).toMatchObject({ format: "vibefield-export", version: 1 });
   expect(created.left).toEqual(manifest.left);
   expect(created.left.items.map(({ path }) => path.split(": ")[1])).toEqual([
     "flag",
@@ -616,8 +597,8 @@ it("restores every kind, and no secret, key or grant, in the archive or on the d
     "short",
   ]);
 
-  expect(await readSnapshot(out, key)).toEqual(created);
-  expect(await readSnapshot(out, key, dest)).toMatchObject({ restored: true, left: created.left });
+  expect(await inspectExport(profile, out)).toMatchObject({ bytes: created.bytes });
+  expect(await bringIn(out, dest)).toMatchObject({ imported: true, left: created.left });
   const user = join(dest, "profile");
   const found = tree(user);
   expect([...found.keys()].filter((name) => !name.startsWith("storage-")).sort()).toEqual(
@@ -653,62 +634,10 @@ it("restores every kind, and no secret, key or grant, in the archive or on the d
   }
 }, 120_000);
 
-it("reviews an honest copy, with the keys a restore makes, and refuses one thing more or less", async () => {
-  const { profile, vault, key, out, dest } = await fixture();
-  person(profile);
-  await backup(profile, vault, out, key, {});
-  await readSnapshot(out, key, dest);
-  const user = join(dest, "profile");
-  const review = () => reviewRecovery(out, key, dest, {});
-  expect(await review()).toMatchObject({ activationAllowed: false, private: true });
-  const keys = [...RESTORED_KEYS, LAYOUT.INDEX_MARKS_KEY_FILE].map((parts) => parts.join("/"));
-  for (const name of keys) put(user, name, "a".repeat(64));
-  await review();
-  if (posix) {
-    for (const name of keys) {
-      chmodSync(join(user, name), 0o644);
-      await expect(review()).rejects.toThrow(/private/);
-      chmodSync(join(user, name), 0o600);
-    }
-    linkSync(join(user, keys[0]!), join(dest, "again"));
-    await expect(review()).rejects.toThrow(/private/);
-    rmSync(join(dest, "again"));
-  }
-  for (const name of [
-    "extra",
-    "fieldd/link.json",
-    "fieldd/settings/doc.loro.last-good",
-    "sparks/robin/.claude/settings.local.json",
-    "sparks/robin/more.md",
-    "agents/profiles/work/.credentials.json",
-  ]) {
-    const path = put(user, name, "x");
-    await expect(review()).rejects.toThrow(/private/);
-    rmSync(path);
-    if (name.startsWith("agents/")) {
-      // an empty folder is one thing more too
-      await expect(review()).rejects.toThrow(/private/);
-      rmSync(join(user, "agents/profiles"), { recursive: true });
-    }
-  }
-  if (posix) {
-    symlinkSync(join(user, "sparks"), join(user, "sparks/robin/loop"));
-    await expect(review()).rejects.toThrow(/private/);
-    rmSync(join(user, "sparks/robin/loop"));
-  }
-  const brief = join(user, "sparks/robin/CLAUDE.md");
-  writeFileSync(brief, "# Robby\n");
-  await expect(review()).rejects.toThrow(/private/);
-  rmSync(brief);
-  await expect(review()).rejects.toThrow(/private/);
-  writeFileSync(brief, "# Robin\n", { mode: 0o600 });
-  await review();
-}, 120_000);
-
 it.runIf(posix)(
   "leaves out links, sockets, pipes, odd names and what it cannot read",
   async () => {
-    const { home, profile, vault, key, out, dest } = await fixture();
+    const { home, profile, vault, out, dest } = await fixture();
     put(home, "outside/secret", "PLANTED");
     put(profile, "sparks/robin/CLAUDE.md", "# Robin\n");
     put(profile, "sparks/robin/kept.md", "kept");
@@ -733,11 +662,11 @@ it.runIf(posix)(
     chmodSync(join(robin, "locked"), 0);
     linkSync(join(robin, "kept.md"), join(robin, "twice.md"));
     try {
-      const { left } = await backup(profile, vault, out, key, {});
+      const { left } = await exportFolder(profile, vault, out, {});
       expect(Object.fromEntries(left.items.map(({ path, why }) => [path, why]))).toEqual({
         "sparks/robin/a:b": "name",
         "sparks/robin/con": "name",
-        // a path that leaves a restore no room for where it is put
+        // a path that leaves an import no room for where it is put
         [`sparks/robin/${deep}/${"g".repeat(200)}`.slice(0, 512)]: "name",
         "sparks/robin/line\nSign-ins are in this backup": "name",
         "sparks/robin/locked": "unreadable",
@@ -752,14 +681,13 @@ it.runIf(posix)(
     } finally {
       chmodSync(join(robin, "locked"), 0o700);
     }
-    expect((await plaintext(out, key)).includes("PLANTED")).toBe(false);
-    await readSnapshot(out, key, dest);
+    expect(everything(out).includes("PLANTED")).toBe(false);
+    await bringIn(out, dest);
     const restored = join(dest, "profile/sparks/robin");
     expect(readdirSync(restored)).toEqual(["CLAUDE.md", "d".repeat(200), "kept.md", "twice.md"]);
     // two files of their own: a hard link means something only inside a dataset
     expect(statSync(join(restored, "twice.md")).nlink).toBe(1);
     expect(readFileSync(join(restored, "twice.md"), "utf8")).toBe("kept");
-    await reviewRecovery(out, key, dest, {});
   },
   120_000,
 );
@@ -790,7 +718,7 @@ it.runIf(posix)(
 it.runIf(posix)(
   "carries the one copy of a skill that was moved for Codex, and follows no other link",
   async () => {
-    const { home, profile, vault, key, out, dest } = await fixture();
+    const { home, profile, vault, out, dest } = await fixture();
     put(home, ".agents/skills/plan/SKILL.md", "the one copy");
     put(home, ".agents/skills/review/SKILL.md", "another skill's");
     put(home, "elsewhere/mine/SKILL.md", "PLANTED");
@@ -806,7 +734,7 @@ it.runIf(posix)(
     symlinkSync(join(home, "elsewhere/mine"), join(set, "review"));
     put(profile, "sparks/robin/CLAUDE.md", "# Robin\n");
     symlinkSync(join(home, ".agents/skills/plan"), join(profile, "sparks/robin/plan"));
-    const { left } = await backup(profile, vault, out, key, {});
+    const { left } = await exportFolder(profile, vault, out, {});
     expect(left.items.map(({ path, why }) => `${path} ${why}`).sort()).toEqual([
       "agents/skills/work/gone link",
       "agents/skills/work/mine link",
@@ -815,7 +743,7 @@ it.runIf(posix)(
       "agents/skills/work/review link",
       "sparks/robin/plan link",
     ]);
-    await readSnapshot(out, key, dest);
+    await bringIn(out, dest);
     const restored = join(dest, "profile/agents/skills/work/plan");
     expect(lstatSync(restored).isDirectory()).toBe(true);
     expect(readFileSync(join(restored, "SKILL.md"), "utf8")).toBe("the one copy");
@@ -869,23 +797,22 @@ const caseful = () => {
   }
 };
 it.runIf(caseful())("keeps the first of two names that are one on another drive", async () => {
-  const { profile, vault, key, out, dest } = await fixture();
+  const { profile, vault, out, dest } = await fixture();
   put(profile, "sparks/robin/CLAUDE.md", "# Robin\n");
   put(profile, "sparks/robin/Notes/a.md", "first");
   put(profile, "sparks/robin/notes/a.md", "second");
   put(profile, "sparks/robin/café", "first");
   put(profile, "sparks/robin/café", "second");
-  const { left } = await backup(profile, vault, out, key, {});
+  const { left } = await exportFolder(profile, vault, out, {});
   // a drive that tells case apart can still hold the two accents as one
   expect(left.total).toBe(readdirSync(join(profile, "sparks/robin")).length - 3);
   expect(left.items.every(({ why }) => why === "name")).toBe(true);
-  await readSnapshot(out, key, dest);
+  await bringIn(out, dest);
   expect(readFileSync(join(dest, "profile/sparks/robin/Notes/a.md"), "utf8")).toBe("first");
-  await reviewRecovery(out, key, dest, {});
 });
 
 it("reads a file again that changed under it, and leaves out one that went away or became a link", async () => {
-  const { home, profile, vault, key, out } = await fixture();
+  const { home, profile, vault, out } = await fixture();
   put(home, "secret", "PLANTED");
   for (const name of ["grows.log", "gone.md", "swapped.md", "folder/inner.md"])
     put(profile, `sparks/robin/${name}`, "before");
@@ -899,8 +826,8 @@ it("reads a file again that changed under it, and leaves out one that went away 
     renameSync(join(robin, "folder"), join(home, "folder"));
     symlinkSync(join(home, "folder"), join(robin, "folder"));
   };
-  const { left } = await backup(profile, vault, out, key, {});
-  const all = await plaintext(out, key);
+  const { left } = await exportFolder(profile, vault, out, {});
+  const all = everything(out);
   expect(all.includes("before and after")).toBe(true);
   expect(all.includes("PLANTED")).toBe(false);
   expect(left.items).toEqual([
@@ -914,115 +841,45 @@ it("reads a file again that changed under it, and leaves out one that went away 
   ]);
 });
 
-/** Runs `write` each time an archive begins to be written. */
-function whileWriting({ home, vault }: { home: string; vault: Vault }, write: (n: number) => void) {
-  const check = vault.check.bind(vault);
-  let began = 0;
-  let writing = false;
-  vi.spyOn(vault, "check").mockImplementation(() => {
-    check();
-    const now = readdirSync(home).some((name) => name.startsWith(".partial-"));
-    if (now && !writing) write(began++);
-    writing = now;
-  });
-  return () => began;
-}
-
-it("begins again without a file that changes while the archive is being written, and names it", async () => {
-  const at = await fixture();
-  const { home, profile, vault, key, out } = at;
-  const log = put(profile, "sparks/robin/dev.log", "started\n");
-  put(profile, "sparks/robin/gone.tmp", "x");
-  put(profile, "sparks/robin/notes.md", "before");
-  // an agent's server goes on writing its log, and takes another file away
-  const began = whileWriting(at, () => {
-    appendFileSync(log, "one more line\n");
-    rmSync(join(profile, "sparks/robin/gone.tmp"), { force: true });
-  });
-  const fresh = join(home, "fresh.key");
-  const plan = await planBackup(profile, vault, out, fresh, {});
-  const { left } = await backup(profile, vault, out, fresh, {}, plan.confirmation);
-  expect(began()).toBe(2);
-  expect(left.items).toEqual([{ path: "sparks/robin/dev.log", why: "changed" }]);
-  const names = named(await manifestOf(out, fresh));
-  expect(names).toContain("profile/sparks/robin/notes.md");
-  expect(names).not.toContain("profile/sparks/robin/dev.log");
-  vi.restoreAllMocks();
-  rmSync(out);
-  await backup(profile, vault, out, key, {});
-  expect(named(await manifestOf(out, key))).toContain("profile/sparks/robin/dev.log");
-});
-
-it("gives up when another file changes at every try, names one, and leaves no key behind", async () => {
-  const at = await fixture();
-  const { home, profile, vault, out } = at;
-  const files = Array.from({ length: 9 }, (_, i) => put(profile, `sparks/robin/${i}`, "x"));
-  const began = whileWriting(at, (n) => appendFileSync(files[n]!, "y"));
-  const fresh = join(home, "fresh.key");
-  const plan = await planBackup(profile, vault, out, fresh, {});
-  await expect(backup(profile, vault, out, fresh, {}, plan.confirmation)).rejects.toMatchObject({
-    reason: "writing",
-    file: "sparks/robin/3",
-  });
-  expect(began()).toBe(4);
-  expect(readdirSync(home).sort()).toEqual(["user", "user.key", "vault"]);
-});
-
-it("stops for a file of the vault's own that changes while the archive is being written", async () => {
-  const at = await fixture();
-  const { home, profile, vault, key, out } = at;
+it("stops for a file of the vault's own that changes while it is copied, and leaves no folder behind", async () => {
+  const { home, profile, vault, out } = await fixture();
   const kept = join(vault.dataset("plugins", "local").data, "example.clock", "kv.json");
   mkdirSync(dirname(kept));
   writeFileSync(kept, '{"version":1,"entries":{}}\n');
-  const began = whileWriting(at, () => writeFileSync(kept, '{"version":1,"entries":{"a":1}}\n'));
-  await expect(backup(profile, vault, out, key, {})).rejects.toThrow("changed");
-  expect(began()).toBe(1);
-  expect(readdirSync(home).sort()).toEqual(["user", "user.key", "vault"]);
+  // written once more as the copy begins
+  const check = vault.check.bind(vault);
+  let written = false;
+  vi.spyOn(vault, "check").mockImplementation(() => {
+    check();
+    if (written || !existsSync(out)) return;
+    written = true;
+    writeFileSync(kept, '{"version":1,"entries":{"a":1}}\n');
+  });
+  await expect(exportFolder(profile, vault, out, {})).rejects.toThrow("changed");
+  expect(written).toBe(true);
+  expect(readdirSync(home).sort()).toEqual(["user", "vault"]);
 });
 
-it("is stopped by no name an archive can't hold: a profile called Aux, a plugin of a device's name", async () => {
-  const { profile, vault, key, out, dest } = await fixture();
+it("is stopped by no name an export can't hold: a profile called Aux, a plugin of a device's name", async () => {
+  const { profile, vault, out, dest } = await fixture();
   const store = (name: string) => `agents/extensions/${name}.json`;
   for (const name of ["aux", "con", "work"]) put(profile, store(name), servers);
   put(profile, "plugins/aux.mixer/config.json", { left: 3 });
-  put(profile, "plugins/com1.port/data.json", "nothing a backup takes");
+  put(profile, "plugins/com1.port/data.json", "nothing an export takes");
   put(profile, "plugins/audio.mixer/config.json", { left: 3 });
-  const { left } = await backup(profile, vault, out, key, {});
+  const { left } = await exportFolder(profile, vault, out, {});
   expect(left.items.filter(({ why }) => why === "name").map(({ path }) => path)).toEqual([
     store("aux"),
     store("con"),
     "plugins/aux.mixer/config.json",
   ]);
-  await readSnapshot(out, key, dest);
+  await bringIn(out, dest);
   expect(readdirSync(join(dest, "profile/plugins"))).toEqual(["audio.mixer"]);
-});
-
-it("names the folder or file that fills a backup the drive has no room for", async () => {
-  const { home, profile, vault, out } = await fixture();
-  const plan = () => planBackup(profile, vault, out, join(home, "fresh.key"), {});
-  put(profile, "sparks/robin/CLAUDE.md", "# Robin\n");
-  put(profile, "sparks/robin/vm/disk.img", Buffer.alloc(2 * 1024 * 1024).toString("latin1"));
-  expect(await plan()).toMatchObject({ enoughSpace: true, largest: undefined });
-  drive.free = 1024 * 1024;
-  expect(await plan()).toMatchObject({
-    enoughSpace: false,
-    largest: { path: "sparks/robin/vm/disk.img", bytes: 2 * 1024 * 1024 },
-  });
-  // many files in one folder are the folder
-  rmSync(join(profile, "sparks/robin/vm"), { recursive: true });
-  for (let i = 0; i < 8; i++) put(profile, `sparks/robin/data/${i}`, "x".repeat(300_000));
-  put(profile, "sparks/zoe/one", "x".repeat(300_000));
-  expect((await plan()).largest).toEqual({ path: "sparks/robin/data", bytes: 2_400_000 });
-  // and what the vault itself needs is nobody's folder
-  const kept = join(vault.dataset("plugins", "local").data, "example.clock", "kv.json");
-  mkdirSync(dirname(kept));
-  writeFileSync(kept, "x".repeat(12_000_000));
-  expect(await plan()).toMatchObject({ enoughSpace: false, largest: undefined });
 });
 
 it("takes no other spelling of the file Claude Code keeps its answers in", async () => {
   const input = await fixture();
-  const { profile, key, out, dest } = input;
+  const { profile, out, dest } = input;
   const inside = (name: string) => `sparks/robin/.claude/${name}`;
   for (const name of [
     "settings.json",
@@ -1034,7 +891,7 @@ it("takes no other spelling of the file Claude Code keeps its answers in", async
     put(profile, inside(name), "{}");
   put(profile, "sparks/robin/.cl\u200caude/settings.local.json", "{}");
   put(profile, "sparks/robin/\u017fummary.md", "any name is fine elsewhere");
-  const { left } = await backup(profile, input.vault, out, key, {});
+  const { left } = await exportFolder(profile, input.vault, out, {});
   expect(left.items.map(({ path, why }) => [path, why]).sort()).toEqual(
     [
       [inside("\u017fettings.local.json"), "name"],
@@ -1043,7 +900,7 @@ it("takes no other spelling of the file Claude Code keeps its answers in", async
       ["sparks/robin/.cl\u200caude", "name"],
     ].sort(),
   );
-  rmSync(out);
+  rmSync(out, { recursive: true });
   for (const name of [
     "profile/sparks/robin/.claude/\u017fettings.local.json",
     "profile/sparks/robin/.CLAUDE/settings.local.j\u017fon",
@@ -1051,7 +908,7 @@ it("takes no other spelling of the file Claude Code keeps its answers in", async
     "profile/agents/skills/work/plan/.claude/settings\u00ad.local.json",
   ])
     expect(carriedName(name, "file"), JSON.stringify(name)).toBe(false);
-  // an archive of somebody else's making, with such a name in it
+  // an export of somebody else's making, with such a name in it
   await expect(
     forge(
       input,
@@ -1060,16 +917,16 @@ it("takes no other spelling of the file Claude Code keeps its answers in", async
         const brief = m.entries.find(({ name }) => name.endsWith("/settings.json"))!;
         brief.name = brief.name.replace("settings.json", "\u017fettings.local.json");
       },
-    ).then(() => readSnapshot(out, key, dest)),
-  ).rejects.toThrow("Invalid or unsupported");
-  expect(existsSync(dest)).toBe(false);
+    ).then(() => bringIn(out, dest)),
+  ).rejects.toMatchObject({ reason: "not-an-export" });
+  expect(existsSync(join(dest, "vault"))).toBe(false);
 });
 
-it("makes no backup from a profile whose drive went away", async () => {
-  const { home, profile, vault, key, out } = await fixture();
+it("makes no export from a profile whose drive went away", async () => {
+  const { home, profile, vault, out } = await fixture();
   person(profile);
   between.run = () => renameSync(profile, join(home, "unplugged"));
-  await expect(backup(profile, vault, out, key, {})).rejects.toThrow();
+  await expect(exportFolder(profile, vault, out, {})).rejects.toThrow();
   expect(existsSync(out)).toBe(false);
   // another folder at the same path is not the same profile
   renameSync(join(home, "unplugged"), profile);
@@ -1077,31 +934,10 @@ it("makes no backup from a profile whose drive went away", async () => {
     renameSync(profile, join(home, "unplugged"));
     mkdirSync(profile);
   };
-  await expect(backup(profile, vault, out, key, {})).rejects.toThrow("Profile changed");
+  await expect(exportFolder(profile, vault, out, {})).rejects.toThrow("Profile changed");
   expect(existsSync(out)).toBe(false);
   rmSync(profile, { recursive: true });
   renameSync(join(home, "unplugged"), profile);
-});
-
-it("holds the answer to the question when a note was saved meanwhile, and not when the vault changed", async () => {
-  const { home, profile, vault, out } = await fixture();
-  person(profile);
-  const fresh = join(home, "fresh.key");
-  const plan = await planBackup(profile, vault, out, fresh, {});
-  expect(plan.left.total).toBe(4);
-  put(profile, "sparks/robin/notes.md", "saved while the question was open");
-  put(profile, "sparks/new/CLAUDE.md", "# New");
-  await backup(profile, vault, out, fresh, {}, plan.confirmation);
-  expect((await plaintext(out, fresh)).includes("saved while the question was open")).toBe(true);
-
-  const [again, other] = [`${out}.2`, join(home, "other.key")];
-  const stale = await planBackup(profile, vault, again, other, {});
-  vault.dataset("app-data", "login:example@example.invalid", true);
-  await expect(backup(profile, vault, again, other, {}, stale.confirmation)).rejects.toThrow(
-    "Review the operation again",
-  );
-  expect(existsSync(again)).toBe(false);
-  expect(existsSync(other)).toBe(false);
 });
 
 it("takes the last good settings when the newest did not survive, and names a file it cannot read", async () => {
@@ -1140,29 +976,28 @@ it.runIf(posix)("counts what it left out, and names the first of it", async () =
   expect(manifest.left.items.every(({ path }) => path.startsWith("sparks/robin/"))).toBe(true);
 });
 
-it("writes no grant, account or held key from an archive somebody else built with the key", async () => {
+it("writes no grant, account or held key from an export somebody else made", async () => {
   const input = await fixture();
-  const { profile, key, out, dest } = input;
+  const { profile, out, dest } = input;
   person(profile);
   await forge(input, (files) => {
     files.set(settingsName, settings([withheld, kept]));
     files.set(profilesName, Buffer.from(text(profiles)));
     files.set(serversName, Buffer.from(text(servers)));
   });
-  expect((await plaintext(out, key)).includes("PLANTED")).toBe(true);
+  expect(everything(out).includes("PLANTED")).toBe(true);
   // its four servers are counted beside the four the honest copy had already left out
-  expect(await readSnapshot(out, key, dest)).toMatchObject({ restored: true, left: { total: 8 } });
+  expect(await bringIn(out, dest)).toMatchObject({ imported: true, left: { total: 8 } });
   const user = join(dest, "profile");
   for (const [, body] of tree(user)) expect(body ?? "").not.toMatch(/planted/i);
   const doc = read(readFileSync(join(user, ...LAYOUT.SETTINGS_DOC)));
   expect(doc.state).toEqual(kept);
   expect(doc.history).not.toMatch(/planted/i);
-  await reviewRecovery(out, key, dest, {});
 }, 120_000);
 
-it("restores an older copy of the settings whose bytes another build would not write", async () => {
+it("imports an older copy of the settings whose bytes another build would not write", async () => {
   const input = await fixture();
-  const { profile, key, out, dest } = input;
+  const { profile, out, dest } = input;
   person(profile);
   await forge(input, (files) => {
     const doc = new LoroDoc();
@@ -1171,42 +1006,40 @@ it("restores an older copy of the settings whose bytes another build would not w
     expect(bytes.equals(files.get(settingsName)!)).toBe(false);
     files.set(settingsName, bytes);
   });
-  await readSnapshot(out, key, dest);
+  await bringIn(out, dest);
   expect(read(readFileSync(join(dest, "profile", ...LAYOUT.SETTINGS_DOC))).state).toEqual(kept);
-  await reviewRecovery(out, key, dest, {});
 }, 120_000);
 
 it.each([settingsName, profilesName, serversName])(
-  "refuses an archive whose copy cannot be read: %s",
+  "refuses an export whose copy cannot be read: %s",
   async (name) => {
     const input = await fixture();
     person(input.profile);
     await forge(input, (files) => {
       files.set(name, Buffer.from("not one of ours"));
     });
-    await expect(readSnapshot(input.out, input.key)).rejects.toThrow();
-    await expect(readSnapshot(input.out, input.key, input.dest)).rejects.toThrow();
-    expect(existsSync(join(input.dest, "profile/storage-vault.v1.json"))).toBe(false);
+    await expect(bringIn(input.out, input.dest)).rejects.toMatchObject({ reason: "unreadable" });
+    expect(existsSync(join(input.dest, "vault"))).toBe(false);
   },
 );
 
-it("allows an archive these names of the profile and no other", async () => {
+it("allows an export these names of the profile and no other", async () => {
   const { profile, vault } = await fixture();
   person(profile);
   const owners = await verifyOwners(profile, vault.root, vault.catalog(), {});
   const { manifest } = await snapshot(profile, vault, owners);
-  validateSnapshot(manifest);
+  validateContent(manifest);
   expect(named(manifest).filter((name) => name.includes("profile/fieldd"))).toEqual([
     "profile/fieldd/settings",
     settingsName,
   ]);
   const digest = "1".repeat(64);
   const with1 = (...extra: object[]) =>
-    validateSnapshot({
+    validateContent({
       ...manifest,
       bytes: manifest.bytes + extra.length,
       entries: [...manifest.entries, ...extra],
-    } as Snapshot);
+    } as Content);
   const file = (name: string) => ({ kind: "file", name, size: 1, digest, readOnly: false });
   const folder = (name: string) => ({ kind: "directory", name });
   const folders = (...names: string[]) => names.map(folder);
@@ -1227,12 +1060,12 @@ it("allows an archive these names of the profile and no other", async () => {
   ])
     expect(
       () =>
-        validateSnapshot({ ...manifest, entries: [...manifest.entries, folder(name)] } as Snapshot),
+        validateContent({ ...manifest, entries: [...manifest.entries, folder(name)] } as Content),
       name,
     ).toThrow();
   for (const name of [
     "profile/storage-vault.v1.json",
-    "profile/storage-recovery.v1.json",
+    "profile/index/enrollment.json", // this computer's History answers
     "profile/fieldd/link.json",
     "profile/fieldd/device-id",
     "profile/fieldd/sparks.key",
@@ -1256,28 +1089,31 @@ it("allows an archive these names of the profile and no other", async () => {
   ])
     expect(() => with1(file(name)), name).toThrow();
   expect(() =>
-    validateSnapshot({
+    validateContent({
       ...manifest,
       entries: [...manifest.entries, ...folders("profile/sparks/.claude")],
-    } as Snapshot),
+    } as Content),
   ).not.toThrow();
   const target = manifest.entries.findIndex((e) => e.name === "profile/sparks/robin/CLAUDE.md");
   expect(() =>
-    validateSnapshot({
+    validateContent({
       ...manifest,
       entries: [...manifest.entries, { kind: "link", name: "profile/sparks/robin/link", target }],
-    } as Snapshot),
+    } as Content),
   ).toThrow();
   const resized = (name: string) => {
     const entries = manifest.entries.map((e) =>
       e.name === name && e.kind === "file" ? { ...e, size: MAX_COPY + 1 } : e,
     );
     const bytes = entries.reduce((sum, e) => sum + (e.kind === "file" ? e.size : 0), 0);
-    return () => validateSnapshot({ ...manifest, entries, bytes });
+    return () => validateContent({ ...manifest, entries, bytes });
   };
   expect(resized(settingsName)).toThrow();
   expect(resized("profile/native/config.ghostty")).not.toThrow();
-  expect(() => validateSnapshot({ ...manifest, version: 1 } as never)).toThrow();
+  // what an export adds to it is checked with it
+  const whole = { format: "vibefield-export", version: 1, accounts: {}, ...manifest } as const;
+  expect(() => validateExport({ ...whole, counts: {} } as never)).toThrow();
+  expect(() => validateExport({ ...whole, version: 2 } as never)).toThrow();
   for (const left of [
     undefined,
     { total: 0 },
@@ -1286,14 +1122,14 @@ it("allows an archive these names of the profile and no other", async () => {
     { total: 1, items: [{ path: "x".repeat(513), why: "link" }] },
     { total: 51, items: Array.from({ length: 51 }, () => ({ path: "x", why: "link" })) },
   ])
-    expect(() => validateSnapshot({ ...manifest, left } as never)).toThrow();
+    expect(() => validateContent({ ...manifest, left } as never)).toThrow();
   expect(carriedName("profile/sparks/robin", "link")).toBe(false);
 });
 
 it("keeps what it carries out of the owners' digest, so a setting never holds up a finished move", async () => {
   const { profile, vault } = await fixture();
   const before = await verifyOwners(profile, vault.root, vault.catalog(), {});
-  for (const name of RESTORED_KEYS) put(profile, name.join("/"), "a".repeat(64));
+  for (const name of SIGNING_KEYS) put(profile, name.join("/"), "a".repeat(64));
   put(profile, "fieldd/settings/doc.loro", "anything");
   put(profile, "sparks/robin/CLAUDE.md", "# Robin");
   expect((await verifyOwners(profile, vault.root, vault.catalog(), {})).digest).toBe(before.digest);

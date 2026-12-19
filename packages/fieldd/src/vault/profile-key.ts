@@ -5,7 +5,7 @@ import { RecordSigner, recordExposed } from "../signed-record";
 import { exists, readSafe } from "./migration-io";
 import { refusedByDrive } from "./refusal";
 
-// A profile's signing keys, as a backup, a move and a restore meet them (2026-12-16). The stores make a key they lack
+// A profile's signing keys, as an export, a move and an import meet them (2026-12-16). The stores make a key they lack
 // and set a bad one aside; nothing here does, because a store is never opened for a check.
 
 const beside = { flag: "wx", mode: 0o600, flush: true } as const;
@@ -45,7 +45,7 @@ export async function newProfileSigner(
   return new RecordSigner({ key, keyPath });
 }
 
-/** A restored file written again, signed with that key. */
+/** An imported file written again, signed with that key. */
 export async function rewrite(path: string, body: string | AsyncIterable<Buffer>) {
   await writeFile(`${path}.rekey`, body, beside);
   await rename(`${path}.rekey`, path);

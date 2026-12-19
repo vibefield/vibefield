@@ -1,18 +1,17 @@
-import { isAbsolute, join, resolve } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { LAYOUT } from "@vibefield/contracts";
 import { nativeAlive, nativeMgmtEndpoint } from "../boot-env";
 import { setMilleNativePath } from "../workspace/host/native-path";
 import { openPublicationDrive } from "../workspace/host/publication-objects";
 import { initializeStorage, storageFor } from "./adapters";
 import { Authority } from "./authority";
-import { backup, planBackup, readSnapshot } from "./backup";
 import { drives } from "./drives";
 import { exportFolder } from "./export";
 import { importFolder, inspectExport } from "./import";
 import { legacyInventory } from "./legacy-inventory";
 import { assertNoDaemons, assertStartAllowed } from "./maintenance";
 import { migrateProfile, planMigration } from "./migration";
-import { directory, optionalJson } from "./migration-io";
+import { optionalJson } from "./migration-io";
 import { listMoves } from "./move-journal";
 import {
   type Companions,
@@ -25,11 +24,9 @@ import {
 import { ownVaultsFolder, prepareDesktopVault } from "./prepare";
 import { checkPublicationLinks } from "./publication-audit";
 import { parseVaultRegistry } from "./publication-limits";
-import { reviewRecovery } from "./recovery-review";
 import { oldCopies, retirement } from "./retirement";
 import { bindingIdentity, checkSubmission, review } from "./review";
-import { createRecoveryKey } from "./seal";
-import { inside, Vault } from "./storage";
+import { Vault } from "./storage";
 
 // The desktop worker has a deliberately smaller vocabulary than the offline
 // operator CLI. In particular it cannot override companion paths in argv.
@@ -46,21 +43,17 @@ const operations = new Map<string, readonly number[]>([
   ["export", [3]],
   ["import-check", [3]],
   ["import", [4]],
-  ["plan-backup", [4]],
-  ["backup", [4]],
-  ["verify", [4]],
-  ["restore", [4]],
 ]);
 
 /** What the desktop's worker does that changes nothing, beside every `plan-`: no confirmation is asked for it. Nor
  * for an export, which is one run with no preview before it: a confirmation finds what changed between two runs, and
  * an export writes a new folder and changes nothing that is there. An import is one run too, and replaces only a vault
  * that holds nothing, which it finds out itself. */
-const reads = new Set(["verify", "old-copies", "drives", "export", "import-check", "import"]);
+const reads = new Set(["old-copies", "drives", "export", "import-check", "import"]);
 const operationId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export async function runVault(args: string[], desktop = false) {
-  const [action, profile, destination, native, extra] = args;
+  const [action, profile, destination, native] = args;
   let confirmation: string | undefined;
   if (desktop) {
     if (action === "capabilities" && args.length === 1)
@@ -96,57 +89,6 @@ export async function runVault(args: string[], desktop = false) {
     throw new Error("An action and an absolute profile directory are required");
   if (action === "prepare" && destination && args.length === 3)
     return prepareDesktopVault(profile, destination, tools());
-  if (
-    action === "review-recovery" &&
-    destination &&
-    native &&
-    (args.length === 4 || args.length === 5)
-  )
-    return reviewRecovery(profile, destination, native, tools(), extra);
-  if (
-    action === "review-peer-recovery" &&
-    args.length === 7 &&
-    destination &&
-    native &&
-    extra &&
-    args[5] &&
-    args[6]
-  ) {
-    const account = process.env["VF_RECOVERY_ACCOUNT"];
-    delete process.env["VF_RECOVERY_ACCOUNT"];
-    return reviewRecovery(profile, destination, native, tools(), {
-      archive: extra,
-      key: args[5],
-      dest: args[6],
-      ...(account ? { account } : {}),
-    });
-  }
-  if (action === "recovery-key" && args.length === 2) return createRecoveryKey(profile);
-  if (desktop && (action === "verify" || action === "restore")) {
-    const active = process.env["VF_VAULT_ACTIVE_PROFILE"];
-    if (
-      !active ||
-      !isAbsolute(active) ||
-      resolve(active) !== active ||
-      !native ||
-      inside(active, native) ||
-      inside(native, active)
-    )
-      throw new Error("Choose a separate restore destination");
-    await directory(active);
-  }
-  if (desktop && action === "verify" && destination && native)
-    return readSnapshot(profile, destination, undefined, tools(), { destination: native });
-  if (action === "verify" && destination && args.length === 3)
-    return readSnapshot(profile, destination);
-  if (action === "restore" && destination && native && (args.length === 4 || args.length === 5))
-    return readSnapshot(
-      profile,
-      destination,
-      native,
-      tools(extra),
-      confirmation ? { destination: native, confirmation } : undefined,
-    );
   if ((action === "migrate" || action === "plan-migration") && destination) {
     const accounts = args.slice(3);
     const operation = action === "migrate" ? migrateProfile : planMigration;
@@ -264,10 +206,6 @@ export async function runVault(args: string[], desktop = false) {
         ? await planVerifiedMove(vault, profile, destination, tools())
         : await vault.planMove(destination);
     }
-    if (desktop && action === "plan-backup" && destination && native)
-      return await planBackup(profile, vault, destination, native, tools());
-    if (action === "backup" && destination && native && (args.length === 4 || args.length === 5))
-      return await backup(profile, vault, destination, native, tools(extra), confirmation);
     if (action === "export" && destination && args.length === 3)
       return await exportFolder(profile, vault, destination, tools());
     if (action === "import" && destination && native && args.length === 4) {
@@ -309,7 +247,7 @@ export async function runVault(args: string[], desktop = false) {
       }
     }
     throw new Error(
-      "Expected prepare, inventory, plan-migration, migrate, init, init-indexed, status, resume-install, recover-writer, reconcile-capacity, drives, plan-move, move, list-moves, resume-move, cancel-move, old-copies, plan-retire, retire, export, import-check, import, recovery-key, backup, verify, restore, review-recovery, review-peer-recovery, plan-gc or gc with the documented arguments",
+      "Expected prepare, inventory, plan-migration, migrate, init, init-indexed, status, resume-install, recover-writer, reconcile-capacity, drives, plan-move, move, list-moves, resume-move, cancel-move, old-copies, plan-retire, retire, export, import-check, import, plan-gc or gc with the documented arguments",
     );
   } finally {
     vault.close();

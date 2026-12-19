@@ -84,7 +84,7 @@ export interface BoardsHome extends StoreHome {
   readonly library: string;
   /** The boards' pictures, `<first two hex>/<sha256>`. */
   readonly pictures: string;
-  /** Pictures still arriving; on the same volume, emptied at each start, never in a backup. */
+  /** Pictures still arriving; on the same volume, emptied at each start, never in an export. */
   readonly arriving: string;
 }
 
@@ -93,7 +93,7 @@ export interface SparksHome extends StoreHome {
   readonly records: string;
   /** One folder per spark: its kept record (the crews) and its conversations. */
   readonly files: string;
-  /** Conversations a clear has taken out of `files` and not yet removed; never in a backup. */
+  /** Conversations a clear has taken out of `files` and not yet removed; never in an export. */
   readonly cleared: string;
 }
 

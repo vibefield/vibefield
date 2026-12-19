@@ -69,7 +69,7 @@ function writeStage() {
     writeFileSync(join(dir, name), name);
   writeFileSync(
     join(dir, "bin.cjs"),
-    "// --vault plan-backup @vf-capacity/2 sqlite_source_id\nthrow new Error('never launch while sealing')",
+    "// --vault import-check @vf-capacity/2 sqlite_source_id\nthrow new Error('never launch while sealing')",
   );
   writeFileSync(join(dir, "files-host.cjs"), "staticIndexSha256");
   writeFileSync(join(dir, "field-native" + exe), "vaultV1 vaultLease");
@@ -244,7 +244,6 @@ describe("desktop vault downgrade protection", () => {
     "storage-vault.required.json",
     "storage-vault.v1.json",
     "storage-vault.authority.json",
-    "storage-recovery.v1.json",
     "storage-migration.v1.lock",
   ])("blocks a missing reader before adoption or spawn on %s alone", async (name) => {
     const daemon = supervisor();

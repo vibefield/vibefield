@@ -54,17 +54,17 @@ beforeEach(() => {
 describe("Storage → Vault", () => {
   it("does not accept paths, identities or raw results across the bridge", async () => {
     const invoke = exposed().vaultMaintenance as (input: unknown) => Promise<unknown>;
-    await expect(invoke({ action: "backup", path: "/tmp" })).rejects.toThrow();
+    await expect(invoke({ action: "export", path: "/tmp" })).rejects.toThrow();
     await expect(invoke({ action: "place", userId: "other" })).rejects.toThrow();
     expect(stub.invoke).not.toHaveBeenCalled();
     stub.invoke.mockResolvedValueOnce({
       state: "finished",
-      action: "backup",
+      action: "place",
       restarted: true,
-      key: "hidden",
+      path: "hidden",
     });
-    await expect(invoke({ action: "backup" })).rejects.toThrow();
-    expect(stub.invoke.mock.calls).toEqual([[IPC_CHANNELS.vaultMaintenance, { action: "backup" }]]);
+    await expect(invoke({ action: "place" })).rejects.toThrow();
+    expect(stub.invoke.mock.calls).toEqual([[IPC_CHANNELS.vaultMaintenance, { action: "place" }]]);
   });
 
   it("binds each request to the primary frame and reserves actions for focused windows", async () => {

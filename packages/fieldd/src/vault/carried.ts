@@ -23,18 +23,18 @@ import { folded, portable } from "./holdings";
 import { directory, fingerprint, readSafe, sha256 } from "./migration-io";
 import { registryPath } from "./owners";
 
-// WHAT A BACKUP CARRIES FROM THE PROFILE (2026-12-16). The vault holds the person's own work; their settings, terminal
-// settings, agent profiles, MCP servers, skills, spark folders and flow scripts stay in the profile, and every backup
-// takes a copy of them. This file is the one authority on it: which names of the profile an archive may hold
+// WHAT AN EXPORT CARRIES FROM THE PROFILE (2026-12-16). The vault holds the person's own work; their settings, terminal
+// settings, agent profiles, MCP servers, skills, spark folders and flow scripts stay in the profile, and every export
+// takes a copy of them. This file is the one authority on it: which names of the profile an export may hold
 // (`profileName`), what of a file travels (`cleanCopy`), and how the profile is read (`carried`).
 //
 //  1. CARRY WHAT DESCRIBES OR REFUSES, OMIT WHAT ALLOWS. Never a credential, a key or a grant. Three files mix the two,
 //     so a copy of each is made that holds only what is kept: the settings document, the agent profiles, and each
-//     profile's MCP servers. A restore makes that copy again from what the archive holds and writes only that, so an
-//     archive made by somebody else with the key cannot bring a grant in.
-//  2. NOTHING IN THE PROFILE CAN FAIL A BACKUP. What cannot be carried is left out, counted and named (`Left`), and so is
-//     a file that changes while the archive is being written: the backup starts again without it (backup.ts). Only when
-//     another one has changed at each of a few tries does it stop, and name that file.
+//     profile's MCP servers. An import makes that copy again from what the folder holds and writes only that, so a
+//     folder made by somebody else cannot bring a grant in.
+//  2. NOTHING IN THE PROFILE CAN FAIL AN EXPORT. What cannot be carried is left out, counted and named (`Left`). A file
+//     that changes while it is copied is taken as it stands, and one that never holds still in a few tries is left out
+//     and named (export.ts).
 //  3. A link is never followed, with the one exception `sharedSkill` says.
 //  4. None of this is in an owner's digest (owners.ts): a move must not be undone, nor an old copy kept, because a
 //     setting changed.
@@ -61,7 +61,7 @@ const TREES = [
 export const inTrees = (name: string) => TREES.some((tree) => name.startsWith(`${tree.name}/`));
 
 /** Rebuilt by the tools that made them, at any depth, as a folder with a cache tag is (`rebuilt`), and what a file
- * manager leaves behind. Not named one by one: what a backup never holds is said once, in words. */
+ * manager leaves behind. Not named one by one: what an export never holds is said once, in words. */
 const REBUILT = new Set([
   "node_modules",
   ".venv",
@@ -70,7 +70,7 @@ const REBUILT = new Set([
   "Thumbs.db",
   "desktop.ini",
 ]);
-/** Claude Code's answers of "always allow" in one folder: a grant. An archive that holds one was not made here. (The
+/** Claude Code's answers of "always allow" in one folder: a grant. An export that holds one was not made here. (The
  * `settings.json` beside it is the project's own and goes with the folder.) */
 const GRANTS = /\/\.claude\/settings\.local\.json$/i;
 /** A drive may open that file by another spelling: macOS takes a long s for an s, and some pass over marks that do not
@@ -91,18 +91,20 @@ function disguised(name: string): boolean {
 
 const invalid = () => new Error("Unreadable profile settings");
 
-/** macOS takes a path of 1,023 bytes. A folder as deep as that here could be restored nowhere with a longer name of its
- * own, and one file that cannot be written fails the whole restore. */
+/** macOS takes a path of 1,023 bytes. A folder as deep as that here could be imported nowhere with a longer name of its
+ * own, and one file that cannot be written fails the whole import. */
 const LONGEST = 800;
 
-/** The profile, and the folders a restore makes in it before the first entry. */
-export const RESTORED_INTO = ["profile", "profile/registries", "profile/index", "profile/fieldd"];
-/** The three records the owners' digest covers (owners.ts): a change to one is a change of the vault. The published
- * registry is written without its share keys, what History may read as it stands, the session marks to be signed again. */
-export const RECORDS = [registryPath, LAYOUT.INDEX_ENROLLMENT_FILE, LAYOUT.INDEX_MARKS_FILE];
+/** The profile, and the folders an import makes in it before the first entry. */
+export const PROFILE_FOLDERS = ["profile", "profile/registries", "profile/index", "profile/fieldd"];
+/** The two records of the profile that go with the vault, and that the owners' digest covers (owners.ts): a change to
+ * one is a change of the vault. What is published is written without its share keys, and what the person cleared from
+ * History is signed again where it is imported. The digest of a move covers a third, which never travels: this
+ * computer's History answers (`index/enrollment.json`) are asked again wherever a vault is imported. */
+export const RECORDS = [registryPath, LAYOUT.INDEX_MARKS_FILE];
 const records = RECORDS.map(at);
-/** Whether an archive may hold this name from the profile. A name taken off this list, or off `carriedName`'s, stops
- * every earlier backup that holds it from being restored. */
+/** Whether an export may hold this name from the profile. A name taken off this list, or off `carriedName`'s, stops
+ * every earlier export that holds it from being imported. */
 export const profileName = (name: string, kind: string) =>
   records.includes(name) ? kind === "file" : carriedName(name, kind);
 
@@ -147,7 +149,7 @@ const LEFT_WHY = [
   "stray",
 ] as const;
 type LeftWhy = (typeof LEFT_WHY)[number];
-/** What a backup left out: how many, and the first of them by their names in the profile, or in the vault. */
+/** What an export left out: how many, and the first of them by their names in the profile, or in the vault. */
 export type Left = { total: number; items: { path: string; why: LeftWhy }[] };
 const NAMED = 50;
 const NAMED_CHARS = 512;
@@ -326,7 +328,7 @@ function settingsCopy(bytes: Buffer): Buffer {
 const json = (value: unknown) => Buffer.from(`${JSON.stringify(value, null, 2)}\n`);
 
 /** The profiles by name, with no account in them: sign-ins never travel, and an account's folder is an absolute path,
- * which would lead a copy restored on the same computer to the first profile's sign-ins. A profile with no folder is
+ * which would lead a vault imported on the same computer to the first profile's sign-ins. A profile with no folder is
  * given one at its next sign-in. Servers, skills and sparks name a profile by the id kept here. */
 const ProfileCopy = ProfileSetSchema.omit({ directory: true }).strip();
 function profilesCopy(bytes: Buffer): Buffer {
@@ -397,12 +399,12 @@ function serversCopy(bytes: Buffer, name: string, left: Left): Buffer {
   return json({ version: 1, servers, values: [], given: {} });
 }
 
-/** The most a copy may be, so that a restore can hold it whole. */
+/** The most a copy may be, so that an import can hold it whole. */
 export const MAX_COPY = 64 * 1024 * 1024;
 /** Whether this name is a copy made here, not the file as it stood. */
 export const copied = (name: string) =>
   name === SETTINGS || name === PROFILES || dirname(name) === SERVERS;
-/** What of this file a backup holds and a restore writes. Throws for a file it cannot read. */
+/** What of this file an export holds and an import writes. Throws for a file it cannot read. */
 export function cleanCopy(name: string, bytes: Buffer, left: Left): Buffer {
   if (name === SETTINGS) return settingsCopy(bytes);
   return name === PROFILES ? profilesCopy(bytes) : serversCopy(bytes, name, left);
@@ -415,8 +417,8 @@ type CarriedEntry =
   | { kind: "file"; name: string; body: Buffer }
   | ({ kind: "file"; name: string; path: string; stamp: string } & Permissions);
 type Permissions = { readOnly: boolean; executable?: true };
-/** What of a file's permissions travels: that nobody may write it, and that its owner may run it. A restored file is the
- * person's alone, so no more. */
+/** What of a file's permissions travels: that nobody may write it, and that its owner may run it. An imported file is
+ * the person's alone, so no more. */
 export const permissions = (name: string, mode: bigint): Permissions => ({
   readOnly: (mode & 0o222n) === 0n,
   ...(inTrees(name) && (mode & 0o100n) !== 0n ? { executable: true as const } : {}),
@@ -590,7 +592,7 @@ async function gatherAll(from: Folder, to: Part, room: Room) {
     if (!(await rebuilt(folder.path))) await gatherAll(folder, to, room);
 }
 
-/** The person's folders. When they are more than one archive takes, the files directly in each spark's folder come
+/** The person's folders. When they are more than one export takes, the files directly in each spark's folder come
  * first (its brief is one, and without it the spark cannot start), and the folders in them after, the largest left out
  * whole: half a folder is worth less than none, and a cloned project is where the many files are. */
 async function trees(profile: string, room: Room, left: Left): Promise<Part[]> {
@@ -628,7 +630,7 @@ async function trees(profile: string, room: Room, left: Left): Promise<Part[]> {
   return [...own.parts.filter((each) => held(each.name)), ...deep.parts];
 }
 
-/** Everything a backup takes from this profile that fits this room. Every folder comes before what is in it. */
+/** Everything an export takes from this profile that fits this room. Every folder comes before what is in it. */
 export async function carried(
   profile: string,
   room: Room,
@@ -667,7 +669,7 @@ export async function carried(
             return;
           }
           const body = cleanCopy(name, await readSafe(path(from), 4 * MAX_COPY), to.left);
-          // What a restore would not write as it stands is not worth keeping.
+          // What an import would not write as it stands is not worth keeping.
           if (body.length > MAX_COPY || !cleanCopy(name, body, nothingLeft()).equals(body))
             throw invalid();
           add(to, { kind: "file", name, body }, space);
@@ -693,7 +695,7 @@ export async function carried(
     left,
   );
 
-  const made = new Set(RESTORED_INTO);
+  const made = new Set(PROFILE_FOLDERS);
   const entries: CarriedEntry[] = [];
   function folder(name: string) {
     if (made.has(name)) return;

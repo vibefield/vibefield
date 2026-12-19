@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { link, lstat, mkdir, open, readdir, rmdir, statfs, unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { copyVerified } from "./migration-copy";
-import { directory, fingerprint, readSafe } from "./migration-io";
+import { directory, fingerprint, readSafe, syncDirectory } from "./migration-io";
 
 import { changed, isWriterFile, moveEvidence, payloadBytes, VaultLinks } from "./move-evidence";
 import {
@@ -20,7 +20,6 @@ import {
 import { nativeVolume } from "./native";
 import { assertRootPermissions, makePrivateRoot } from "./privacy";
 import { said } from "./progress";
-import { syncDirectory } from "./seal";
 import { assertUnmanagedDestination, type Binding, lockInactive } from "./storage";
 
 // WHAT A MOVE THAT DID NOT SWITCH LEAVES BEHIND: NOTHING (2026-12-19). A move makes one folder, and until it switches
@@ -185,7 +184,6 @@ export async function checkInactive(record: Verified, side: "source" | "destinat
     info.ino.toString() !== inode ||
     marker.id !== record.id ||
     marker.version !== 1 ||
-    marker.recovery !== undefined ||
     marker.instanceId !== instance ||
     marker.profileId !== record.profileId ||
     marker.volumeId !== volume ||

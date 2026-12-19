@@ -282,21 +282,19 @@ try {
   await boot("moved", work.save, true);
   await boot("moved", work.find);
 
-  const key = join(root, "user.key"),
-    out = join(root, "vault.vfbackup"),
-    fresh = join(root, "replacement");
-  cli("recovery-key", key);
-  const snapshot = cli("backup", profile, out, key);
-  assert.equal(cli("verify", out, key).snapshot, snapshot.snapshot);
-  assert.equal(cli("restore", out, key, fresh).private, true);
-  expectPaused(join(fresh, "profile"), "vault-private");
-  const restored = cli("status", join(fresh, "profile"));
-  assert.deepEqual(restored.datasets.map((x) => x.kind).sort(), kinds);
-  assert.deepEqual(work.files(restored), work.files(cli("status", profile)));
-  assert.equal(
-    cli("review-recovery", out, key, fresh, profile).sourceState,
-    "matches-local-content",
-  );
+  // What the real programs wrote leaves as a plain folder and comes back as another profile's vault. No program is
+  // started on the imported one: its work is read here, by the files that hold it.
+  const out = join(root, "export"),
+    other = join(root, "other"),
+    brought = join(root, "brought");
+  assert.equal(cli("export", profile, out).exported, true);
+  mkdirSync(other);
+  cli("init", other, join(root, "empty"));
+  assert.equal(cli("import", other, out, brought).imported, true);
+  const imported = cli("status", other);
+  assert.equal(imported.root, brought);
+  assert.deepEqual(imported.datasets.map((x) => x.kind).sort(), kinds);
+  assert.deepEqual(work.files(imported), work.files(cli("status", profile)));
   console.log(
     JSON.stringify({
       boots: 4,
@@ -306,9 +304,9 @@ try {
       concurrentWriterRefused: true,
       missingVolumeRefused: true,
       reconnected: true,
-      privateRecovery: true,
+      exportedAndImported: true,
       datasets: kinds.length,
-      workFoundAfterMoveLossAndRestore: true,
+      workFoundAfterMoveLossAndImport: true,
     }),
   );
 } finally {

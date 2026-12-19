@@ -13,7 +13,7 @@ const alphabet = "abcdefghijklmnopqrstuvwxyz234567";
 /** A registered link alone is never evidence of consent. Before exposing any
  * link, durably arm the profile so a crash or a full disk leaves renewal off.
  * Only a normal shutdown seals the remaining hashes for the next owner.
- * Neither a backup nor an old registry can restore a revoked credential. */
+ * Neither an export nor an old registry can bring back a revoked credential. */
 export class PublicGrants {
   private revision: number;
   private active = new Set<string>();

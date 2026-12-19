@@ -21,17 +21,16 @@ import { LibraryDocService, systemDocId } from "../src/library-doc";
 import type { BoardsHome } from "../src/store-homes";
 import { MockMgmtServer } from "../src/testing/mock-mgmt";
 import { attachStorage, initializeStorage, storageFor } from "../src/vault/adapters";
-import { backup, readSnapshot } from "../src/vault/backup";
+import { exportFolder } from "../src/vault/export";
 import { moveVerified, verifyOwners } from "../src/vault/owners";
-import { createRecoveryKey } from "../src/vault/seal";
 import { Vault } from "../src/vault/storage";
 import { verifyBoards } from "../src/vault/verify-boards";
 import { Renderer, replay } from "./loro-renderer";
 import { nativeEndpoint } from "./native-harness";
-import { said, trial, unplug } from "./vault-trial";
+import { bringIn, said, trial, unplug } from "./vault-trial";
 
-// Boards in a real vault (2026-12-16): what the document service writes there survives a move and a backup with a
-// private restore, under one digest; a board that is damaged is carried as it is and named, and what is not the
+// Boards in a real vault (2026-12-16): what the document service writes there survives a move and an export with its
+// import, under one digest; a board that is damaged is carried as it is and named, and what is not the
 // service's is left out; and a vault that is unplugged under a running service refuses everything and gains no folder
 // on the startup disk.
 
@@ -59,11 +58,9 @@ async function fixture() {
   homes.push(home);
   const profile = join(home, "user");
   const root = join(home, "vault");
-  const key = join(home, "user.key");
   mkdirSync(profile);
   await initializeStorage(profile, root);
-  await createRecoveryKey(key);
-  return { home, profile, root, key, ...attach(profile) };
+  return { home, profile, root, ...attach(profile) };
 }
 const LIBRARY = systemDocId("library", "local:me");
 function open(home: BoardsHome) {
@@ -138,8 +135,8 @@ async function readBack(home: BoardsHome, { ids, rows }: Awaited<ReturnType<type
   await library.dispose();
 }
 
-it("carries boards, their edits and their library through a move and a backup with a private restore", async () => {
-  const { home, profile, root, key, vault, boards } = await fixture();
+it("carries boards, their edits and their library through a move and an export with its import", async () => {
+  const { home, profile, root, vault, boards } = await fixture();
   const written = await writeBoards(boards);
   const before = await verifyOwners(profile, root, vault.catalog(), {});
   const report = await verifyBoards(join(boards.docs, ".."));
@@ -153,18 +150,17 @@ it("carries boards, their edits and their library through a move and a backup wi
     before.digest,
   );
 
-  const out = join(home, "backup.vfbackup");
-  await backup(profile, moved.vault, out, key, {});
-  expect(readFileSync(out).includes("Studio desk")).toBe(false);
+  const out = join(home, "export");
+  await exportFolder(profile, moved.vault, out, {});
   await readBack(moved.boards, written);
   moved.vault.close();
   renameSync(profile, `${profile}.offline`);
   renameSync(larger, `${larger}.offline`);
 
-  // the restore checks the archive's own digest before it says it is whole
+  // the import checks the export's own digest before it says it is whole
   const dest = join(home, "recovered");
-  expect(await readSnapshot(out, key, dest)).toMatchObject({ restored: true, private: true });
-  // restored data waits for its owner's review, so no daemon may attach it; the row reads it as the review does
+  expect(await bringIn(out, dest)).toMatchObject({ imported: true });
+  // the imported vault is the new person's own, and opens as any vault does
   const recovered = Vault.attach(join(dest, "profile"))!;
   held.push(recovered);
   expect(
@@ -174,10 +170,10 @@ it("carries boards, their edits and their library through a move and a backup wi
 }, 120_000);
 
 it("carries a board that is not what was saved as it is, names it, and never stops for it", async () => {
-  const { home, profile, key, vault, boards } = await fixture();
+  const { home, profile, vault, boards } = await fixture();
   const { ids } = await writeBoards(boards);
   const data = join(boards.docs, "..");
-  const whole = await trial({ home, profile, key, vault });
+  const whole = await trial({ home, profile, vault });
   expect(whole).toMatchObject({ unchecked: [], left: [] });
   const at = (docId: string) => {
     const dir = join(boards.docs, docId);
@@ -237,7 +233,7 @@ it("carries a board that is not what was saved as it is, names it, and never sto
     const bytes = readFileSync(path);
     damage(path)();
     const spoilt = existsSync(path) ? readFileSync(path) : null;
-    const found = await trial({ home, profile, key, vault }, (copy) => {
+    const found = await trial({ home, profile, vault }, (copy) => {
       const there = path.replace(data, join(storageFor(copy.vault).boards.docs, ".."));
       expect(existsSync(there) ? readFileSync(there) : null, path).toEqual(spoilt);
     });
@@ -246,7 +242,7 @@ it("carries a board that is not what was saved as it is, names it, and never sto
     expect(found.digest, path).not.toBe(whole.digest);
     writeFileSync(path, bytes);
   }
-  expect((await trial({ home, profile, key, vault })).digest).toBe(whole.digest);
+  expect((await trial({ home, profile, vault })).digest).toBe(whole.digest);
   // a list that does not read can name no board
   for (const path of [boards.catalog, at(ids.edited).edit]) flip(path)();
   expect((await said(verifyBoards(data))).unchecked).toEqual([
@@ -256,9 +252,9 @@ it("carries a board that is not what was saved as it is, names it, and never sto
 }, 240_000);
 
 it("leaves out what is not the boards' own, and says so", async () => {
-  const { home, profile, key, vault, boards } = await fixture();
+  const { home, profile, vault, boards } = await fixture();
   const { ids } = await writeBoards(boards);
-  const whole = await trial({ home, profile, key, vault });
+  const whole = await trial({ home, profile, vault });
   const strays = [
     "docs/notes.txt",
     "docs/notes copy/inner.txt",
@@ -273,7 +269,7 @@ it("leaves out what is not the boards' own, and says so", async () => {
     mkdirSync(join(data, path, ".."), { recursive: true });
     writeFileSync(join(data, path), "x");
   }
-  const found = await trial({ home, profile, key, vault });
+  const found = await trial({ home, profile, vault });
   expect(found).toMatchObject({ digest: whole.digest, unchecked: [] });
   expect(found.left.map(({ path, why }) => `${path} ${why}`).sort()).toEqual(
     strays.map((path) => `boards/${path.replace(/ copy\/.*/, " copy")} stray`).sort(),

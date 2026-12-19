@@ -14,7 +14,7 @@ import { BOARD_CATALOG } from "./homes";
 import { sha256 } from "./migration-io";
 
 // Every board, its edits, the list and the library, read as they lie: no store class is opened here, because each of
-// those repairs, sweeps and sets aside, and what a backup carries must be what was there.
+// those repairs, sweeps and sets aside, and what an export carries must be what was there.
 //
 // A board is damaged, and goes as it is, when a file its pointer names is missing or not byte for byte what was saved,
 // when it does not replay to a whole document, and when the list says it has content and it has none. So is a list or a

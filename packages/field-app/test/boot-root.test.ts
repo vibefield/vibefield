@@ -127,7 +127,7 @@ function workspaceWrapper(): HTMLElement | null {
 }
 
 describe("BootRoot reveal (the top-edge click contract)", () => {
-  it("offers a working reconnect on the offline splash, but no activation for a private restore", () => {
+  it("offers a working reconnect on the offline splash, and no button where trying again cannot help", () => {
     const { machine, set } = fakeMachine();
     const retry = vi.spyOn(machine, "retry");
     host = document.createElement("div");
@@ -153,7 +153,7 @@ describe("BootRoot reveal (the top-edge click contract)", () => {
       set({
         unavailable: {
           phase: "requesting-bootstrap",
-          reason: "This restored vault is private.",
+          reason: "This build can’t open your vault.",
           retryable: false,
         },
       }),

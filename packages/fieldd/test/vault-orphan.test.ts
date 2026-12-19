@@ -134,16 +134,12 @@ it("refuses live daemons, native sockets, competing handles and an inconsistent 
   expect(readFileSync(path)).toEqual(before);
 }, 120000);
 
-it("refuses a changed signed anchor, stale binding or private recovery marker", async () => {
+it("refuses a changed signed anchor and a stale binding", async () => {
   const { profile, boot, path, anchor } = await fixture();
   boot.mockReturnValue(after);
   metadata.persist(path, { ...anchor, writerBoot: after });
   await expect(Authority.recoverWriter(profile)).rejects.toThrow("identity differs");
   metadata.persist(path, anchor);
-  const marker = join(profile, "storage-recovery.v1.json");
-  writeFileSync(marker, "{}");
-  await expect(Authority.recoverWriter(profile)).rejects.toThrow("private");
-  unlinkSync(marker);
   const file = join(profile, bindingName);
   metadata.persist(file, { ...metadata.read(file), bindingRevision: 20 });
   await expect(Authority.recoverWriter(profile)).rejects.toThrow("identity differs");

@@ -112,11 +112,9 @@ async function main(): Promise<void> {
       const state =
         code === "VAULT_BUSY" || code === "VAULT_WRITER_UNCERTAIN"
           ? "vault-busy"
-          : code === "VAULT_PRIVATE"
-            ? "vault-private"
-            : code === "VAULT_MAINTENANCE"
-              ? "vault-maintenance"
-              : "vault-offline";
+          : code === "VAULT_MAINTENANCE"
+            ? "vault-maintenance"
+            : "vault-offline";
       process.stderr.write(`fieldd: startup paused (${state})\n`);
       process.exit(FIELDD_VAULT_EXIT[state]);
     }

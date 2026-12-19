@@ -12,7 +12,7 @@ import { openPublicationDrive } from "../workspace/host/publication-objects";
 import { type Holdings, uncheckedIn } from "./holdings";
 import { LOCAL_KINDS } from "./homes";
 import { marksDigest } from "./marks";
-import { type AppSnapshotObserver, verifyAppData } from "./migration-app-data";
+import { verifyAppData } from "./migration-app-data";
 import { inspect } from "./migration-history";
 import { directory, entries, exists, optionalJson, readSafe, sha256 } from "./migration-io";
 import { verifyReleases } from "./migration-publish";
@@ -35,13 +35,12 @@ export type Companions = { mille?: string; rosettad?: string };
 export type HistoryProof = { digest: string; contentDigest: string };
 export const registryPath = [...LAYOUT.REGISTRIES_DIR, PUBLISHED_APP_REGISTRY_FILE];
 /** The source retains its enrollment. Only the copied receipts can be rebound. `answers`: with this computer's History
- * answers (its enrollment) in the proof, as a move and a backup take it. An export takes it without: they stay behind. */
+ * answers (its enrollment) in the proof, as a move takes it. An export takes it without: they stay behind. */
 async function history(
   profile: string,
   data: string,
   bin: string | undefined,
   source: HistoryProof | undefined,
-  observe: RecoveryObserver | undefined,
   answers: boolean,
 ) {
   const enrollment = join(profile, ...LAYOUT.INDEX_ENROLLMENT_FILE);
@@ -56,7 +55,6 @@ async function history(
     (source && result.contentDigest !== source.contentDigest)
   )
     throw new Error("Incomplete or inconsistent History snapshot");
-  observe?.stores(result.stores);
   const counted = result.stores.map((store) => (store as { sessions?: unknown } | null)?.sessions);
   const sessions = counted.every((each): each is number => Number.isSafeInteger(each))
     ? counted.reduce((sum, each) => sum + each, 0)
@@ -113,16 +111,6 @@ export async function privateRegistry(profile: string) {
   return Buffer.from(JSON.stringify({ v: 1, apps: records, links: pages, shares: [] }));
 }
 
-/** Ephemeral facts for offline recovery only. Never include these in the
- * archive or trust them until the complete owner verification succeeds. */
-export type RecoveryObserver = {
-  application: (subject: string, data: string) => AppSnapshotObserver;
-  publication: (registry: Buffer | undefined) => void;
-  mark: (digest: string, tomb: boolean) => void;
-  stores: (rows: unknown[]) => void;
-  enrollment: (digest: string | null) => void;
-};
-
 /** The owners that refuse what they cannot vouch for, each by the word the person's window knows it by. */
 const STRICT: Partial<Record<string, Cause>> = {
   history: "history",
@@ -130,16 +118,16 @@ const STRICT: Partial<Record<string, Cause>> = {
   publications: "publications",
 };
 
-/** Every owner's content, checked, and one digest over it that a move and a private restore leave as it is. The person's
- * own work is carried with its damage (holdings.ts): `unchecked` is what they are told of it, and `held` each owner's
- * one listing, which a backup archives and no archive or report holds. */
+/** Every owner's content, checked, and one digest over it that a move leaves as it is, and an export and its import
+ * too until the import renames what was the exporting account's. The person's own work is carried with its damage
+ * (holdings.ts): `unchecked` is what they are told of it, and `held` each owner's one listing, which an export copies
+ * and no manifest or report holds. */
 export async function verifyOwners(
   profile: string,
   root: string,
   catalog: Catalog,
   tools: Companions,
   prior?: HistoryProof | null,
-  observe?: RecoveryObserver,
   /** False for an export: this computer's History answers are in neither proof nor digest, and stay behind. */
   answers = true,
 ) {
@@ -165,21 +153,14 @@ export async function verifyOwners(
     const data = join(root, "datasets", d.id, "data");
     switch (d.kind) {
       case "history": {
-        const found = await history(
-          profile,
-          data,
-          tools.rosettad,
-          prior ?? undefined,
-          observe,
-          answers,
-        );
+        const found = await history(profile, data, tools.rosettad, prior ?? undefined, answers);
         proof = found && { digest: found.digest, contentDigest: found.contentDigest };
         if (found) counts.sessions = found.sessions;
         reports.push({ id: d.id, kind: d.kind, content: proof?.contentDigest ?? null });
         break;
       }
       case "app-data": {
-        const records = await verifyAppData(data, undefined, observe?.application(d.subject, data));
+        const records = await verifyAppData(data);
         // every document but the one that lists them
         counts.appData += Math.max(0, records.documents - 1);
         reports.push({ id: d.id, kind: d.kind, ...records });
@@ -192,7 +173,6 @@ export async function verifyOwners(
           throw new Error("Unrecognized or missing publication storage");
         for (const dir of expected) await directory(join(data, dir));
         const registry = await privateRegistry(profile);
-        observe?.publication(registry);
         if (registry) {
           const { apps, links } = JSON.parse(registry.toString("utf8")) as {
             apps: { versions: unknown[] }[];
@@ -269,8 +249,7 @@ export async function verifyOwners(
     answers && (await exists(enrollment))
       ? sha256(await readSafe(enrollment, 16 * 1024 * 1024))
       : null;
-  observe?.enrollment(enrollmentDigest);
-  const marks = await marksDigest(profile, observe?.mark).catch(strictly("history"));
+  const marks = await marksDigest(profile).catch(strictly("history"));
   const lists = [...held.values()].flat();
   return {
     digest: sha256(JSON.stringify([reports, [enrollmentDigest, marks]])),

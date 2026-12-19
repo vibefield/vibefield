@@ -39,13 +39,12 @@ export type Binding = {
   volumeId: string;
   bindingRevision: number;
   version: 1;
-  recovery?: string;
   root: string;
   id: string;
   inode: string;
   datasets: Dataset[];
   indexed: boolean;
-  /** Local identities, regenerated at a move or recovery, never archived. */
+  /** Local identities, made again at a move or an import, never exported. */
   directories?: Record<string, string>;
 };
 type MoveProof = { digest: string; bytes: number; inode: string };
@@ -98,7 +97,6 @@ export function assertUnmanagedDestination(path: string) {
       present(bindingName) ||
       present(requiredName) ||
       present(authorityName) ||
-      present("storage-recovery.v1.json") ||
       (present(marker) && present("datasets"))
     )
       throw new Error("Choose a destination outside existing vaults and managed profiles");
@@ -167,7 +165,6 @@ function header(b: Binding) {
     instanceId: b.instanceId,
     profileId: b.profileId,
     volumeId: b.volumeId,
-    ...(b.recovery === undefined ? {} : { recovery: b.recovery }),
   };
 }
 function checkRoot(b: Binding) {
@@ -209,7 +206,6 @@ function upgradeLegacy(profile: string, b: Binding) {
     !old ||
     old.version !== 1 ||
     old.id !== b.id ||
-    old.recovery !== b.recovery ||
     [b.instanceId, b.profileId, b.volumeId, b.bindingRevision].some((v) => v !== undefined)
   )
     throw new Error("Missing vault authority");
@@ -220,7 +216,6 @@ function upgradeLegacy(profile: string, b: Binding) {
     !prior ||
     prior.id !== b.id ||
     prior.version !== 1 ||
-    prior.recovery !== b.recovery ||
     b.inode !== String(root.ino) ||
     verifyDirectory(join(b.root, "datasets")).dev !== root.dev
   )
@@ -235,7 +230,7 @@ function upgradeLegacy(profile: string, b: Binding) {
     };
     const upgrade = Authority.upgrade(profile, b, candidate);
     const next = upgrade.b;
-    const legacy = Object.keys(prior).every((k) => ["version", "id", "recovery"].includes(k));
+    const legacy = Object.keys(prior).every((k) => ["version", "id"].includes(k));
     if (!legacy && (!upgrade.retry || JSON.stringify(prior) !== JSON.stringify(header(next))))
       throw new Error("Unexpected legacy header");
     if (
@@ -423,9 +418,6 @@ export class Vault {
       throw error;
     }
   }
-  get recoverySnapshot() {
-    return this.binding.recovery;
-  }
   get instanceId() {
     return this.binding.instanceId;
   }
@@ -485,45 +477,7 @@ export class Vault {
     this.authority.external(this.epoch, false);
     this.external = false;
   }
-  /** Recovery is deliberately separate from activation. An authenticated
-   * snapshot never acquires the source computer's network authority. */
-  static installPrivate(
-    profile: string,
-    root: string,
-    catalog: Pick<Binding, "version" | "id" | "datasets" | "indexed">,
-  ) {
-    const receipt = read(join(profile, "storage-recovery.v1.json"));
-    if (receipt?.vault !== catalog.id || receipt?.phase !== "verified")
-      throw new Error("Incomplete private recovery");
-    const binding: Binding = {
-      ...catalog,
-      ...identity(root),
-      recovery: receipt.snapshot,
-      root,
-      inode: verifyDirectory(root).ino.toString(),
-      directories: captureDirectories(root, catalog.datasets),
-    };
-    const prior = read(join(root, marker));
-    if (prior.version !== 1 || prior.id !== binding.id || prior.recovery !== binding.recovery)
-      throw new Error("Wrong recovery header");
-    persist(join(root, marker), header(binding));
-    checkCatalog(binding);
-    Authority.install(profile, binding);
-  }
   static assertRunnable(profile: string) {
-    for (const file of [requiredName, bindingName]) {
-      let record: { recovery?: unknown } | null;
-      try {
-        record = read(join(profile, file));
-      } catch (e) {
-        if (absent(e)) continue;
-        throw e;
-      }
-      if (record?.recovery !== undefined)
-        throw Object.assign(new Error("Restored data is private and awaits owner review"), {
-          code: "VAULT_PRIVATE",
-        });
-    }
     if (requiresVault(profile) && !existsSync(join(profile, bindingName)))
       throw new Error("Required vault binding is missing");
   }

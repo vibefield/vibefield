@@ -2,13 +2,12 @@ import { lstat, readdir, rmdir, statfs, unlink } from "node:fs/promises";
 import { dirname } from "node:path";
 import { Authority, moveSigner } from "./authority";
 import { volumeName } from "./drives";
-import { directory, exists, sha256 } from "./migration-io";
+import { directory, exists, sha256, syncDirectory } from "./migration-io";
 import { checkInactive, sameProof } from "./move";
 import { changed, type Entry, payloadBytes, walk } from "./move-evidence";
 import { assertCurrent, checkpoint, readMove, type Verified } from "./move-journal";
 import { Stopped, said } from "./progress";
 import { Refusal } from "./refusal";
-import { syncDirectory } from "./seal";
 import { type Binding, checkCatalog, lockInactive } from "./storage";
 
 // THE OLD COPY OF A MOVED VAULT, AND WHEN IT MAY GO (2026-12-19). A move keeps the copy it moved from, and a person

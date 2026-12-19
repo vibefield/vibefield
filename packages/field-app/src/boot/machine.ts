@@ -54,7 +54,6 @@ export interface BootUnavailable {
   reason: string;
   retryable: boolean;
   retryLabel?: string;
-  privateRestore?: NonNullable<FieldHost["vaultMaintenance"]>;
 }
 
 /** Stable snapshot for useSyncExternalStore — replaced wholesale on change. */
@@ -280,7 +279,6 @@ export function createBootMachine(deps: BootMachineDeps): BootMachine {
         state === "vault-offline" ||
         state === "vault-busy" ||
         state === "vault-incompatible" ||
-        state === "vault-private" ||
         state === "vault-maintenance"
       ) {
         paused = true;
@@ -292,9 +290,6 @@ export function createBootMachine(deps: BootMachineDeps): BootMachine {
             reason: text,
             retryable: !!action,
             ...(action ? { retryLabel: action } : {}),
-            ...(state === "vault-offline" && deps.host.vaultMaintenance
-              ? { privateRestore: deps.host.vaultMaintenance }
-              : {}),
           },
         });
       } else if (paused && view.unavailable.retryable && fieldd === null) {

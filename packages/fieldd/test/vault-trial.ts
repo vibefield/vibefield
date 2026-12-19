@@ -1,13 +1,21 @@
-import { lstatSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join, relative, sep } from "node:path";
 import { expect } from "vitest";
-import { backup, readSnapshot } from "../src/vault/backup";
+import { initializeStorage } from "../src/vault/adapters";
+import { type Exported, exportFolder, MANIFEST } from "../src/vault/export";
 import type { Holdings } from "../src/vault/holdings";
+import { importFolder, inspectExport } from "../src/vault/import";
 import { sha256 } from "../src/vault/migration-io";
-import { planVerifiedMove, verifyOwners } from "../src/vault/owners";
-import { reviewRecovery } from "../src/vault/recovery-review";
-import { recoveryKey, seal } from "../src/vault/seal";
-import { type Snapshot, snapshot } from "../src/vault/snapshot";
+import { type Companions, planVerifiedMove, verifyOwners } from "../src/vault/owners";
 import { Vault } from "../src/vault/storage";
 
 // What a vault with damage and strays in it goes through (2026-12-16), for the rows of each owner.
@@ -43,25 +51,62 @@ export const bytesIn = (dir: string): Record<string, string> =>
       .map((path) => [slashed(relative(dir, path)), readFileSync(path, "latin1")]),
   );
 
-/** A move planned, then a backup, its check, a private restore and its review, all of one vault. Every step says the
- * same of what could not be checked, and the copy has the source's digest. Answers what was said, what was left out, and
- * the restored copy to look at. */
+/** The manifest an export's folder holds, which is what anybody who has the folder can read. */
+export const manifestOf = (folder: string): Exported =>
+  JSON.parse(readFileSync(join(folder, MANIFEST), "utf8"));
+
+/** Every byte an export's folder holds, names included: what anybody who has the folder can read. */
+export function everything(folder: string): Buffer {
+  const parts: Buffer[] = [];
+  for (const entry of readdirSync(folder, { recursive: true, withFileTypes: true })) {
+    const path = join(entry.parentPath, entry.name);
+    parts.push(Buffer.from(`${slashed(relative(folder, path))}\n`));
+    if (entry.isFile()) parts.push(readFileSync(path));
+  }
+  return Buffer.concat(parts);
+}
+
+/** The export in `folder` imported by a person who has just started: `dest/profile` is their profile, whose vault holds
+ * nothing, and `dest/vault` becomes their vault. A second call for the same `dest` is that person importing again,
+ * to a place of another name (`to`). */
+export async function bringIn(folder: string, dest: string, tools: Companions = {}, to = "vault") {
+  const profile = join(dest, "profile");
+  if (!existsSync(profile)) {
+    mkdirSync(profile, { recursive: true });
+    await initializeStorage(profile, join(dest, "empty"));
+  }
+  const vault = Vault.attach(profile);
+  if (!vault) throw new Error("no vault to import into");
+  try {
+    return await importFolder(profile, vault, folder, join(dest, to), tools);
+  } finally {
+    try {
+      vault.close();
+    } catch {
+      // its attachment ended with the import's commit
+    }
+  }
+}
+
+/** A move planned, then an export, a look at it and its import by a person who has just started, all of one vault.
+ * Every step says the same of what could not be checked, and the imported vault has the source's digest. Answers what
+ * was said, what was left out, and the imported vault to look at. */
 export async function trial(
-  at: { home: string; profile: string; key: string; vault: Vault },
+  at: { home: string; profile: string; vault: Vault },
   look: (copy: { profile: string; vault: Vault }) => unknown = () => {},
 ) {
-  const { home, profile, key, vault } = at;
-  const [out, dest] = [join(home, "trial.vfbackup"), join(home, "trial")];
+  const { home, profile, vault } = at;
+  const [out, dest] = [join(home, "trial-export"), join(home, "trial")];
   const before = await verifyOwners(profile, vault.root, vault.catalog(), {});
   const moved = await planVerifiedMove(vault, profile, join(home, "elsewhere"), {});
-  const made = await backup(profile, vault, out, key, {});
+  const made = await exportFolder(profile, vault, out, {});
   try {
-    const checked = await readSnapshot(out, key);
-    const restored = await readSnapshot(out, key, dest);
-    const reviewed = await reviewRecovery(out, key, dest, {});
-    for (const { unchecked } of [moved, made, checked, restored, reviewed])
+    const checked = await inspectExport(profile, out);
+    expect(checked.bytes).toBe(made.bytes);
+    const imported = await bringIn(out, dest);
+    for (const { unchecked } of [moved, made, imported])
       expect(unchecked).toEqual(before.unchecked);
-    for (const { left } of [checked, restored, reviewed]) expect(left).toEqual(made.left);
+    expect(imported.left).toEqual(made.left);
     const user = join(dest, "profile");
     const copy = Vault.attach(user)!;
     try {
@@ -74,49 +119,38 @@ export async function trial(
       copy.close();
     }
   } finally {
-    rmSync(out);
+    rmSync(out, { recursive: true });
     if (lstatSync(dest, { throwIfNoEntry: false })) rmSync(dest, { recursive: true });
   }
   return { unchecked: before.unchecked.items, left: made.left.items, digest: before.digest };
 }
 
-/** An archive of somebody else's making, sealed with the key: what is in its files, and what its manifest says. */
+/** An export of somebody else's making: what is in its files, and what its manifest says. `change` may alter a file's
+ * bytes, add one or take one away; every file's line in the manifest is then made to match, as somebody who wants the
+ * folder taken would make it. */
 export async function forge(
-  { profile, vault, key, out }: { profile: string; vault: Vault; key: string; out: string },
+  { profile, vault, out }: { profile: string; vault: Vault; out: string },
   change: (files: Map<string, Buffer>) => void,
-  tell: (manifest: Snapshot) => void = () => {},
+  tell: (manifest: Exported) => void = () => {},
 ) {
-  const owners = await verifyOwners(profile, vault.root, vault.catalog(), {});
-  const { manifest, encode } = await snapshot(profile, vault, owners);
-  const all: Uint8Array[] = [];
-  for await (const bytes of encode()) all.push(bytes);
-  const plain = Buffer.concat(all);
+  await exportFolder(profile, vault, out, {});
+  const manifest = manifestOf(out);
   const files = new Map<string, Buffer>();
-  let offset = 4 + plain.readUInt32BE();
-  for (const e of manifest.entries) {
-    if (e.kind !== "file") continue;
-    files.set(e.name, plain.subarray(offset, offset + e.size));
-    offset += e.size;
-  }
+  for (const e of manifest.entries)
+    if (e.kind === "file") files.set(e.name, readFileSync(join(out, e.name)));
+  const had = new Set(files.keys());
   change(files);
-  const held = [...files.values()];
+  for (const [name, bytes] of files) {
+    mkdirSync(dirname(join(out, name)), { recursive: true });
+    writeFileSync(join(out, name), bytes);
+  }
+  for (const name of had) if (!files.has(name)) rmSync(join(out, name));
   for (const e of manifest.entries)
     if (e.kind === "file") {
-      const bytes = files.get(e.name)!;
-      Object.assign(e, { size: bytes.length, digest: sha256(bytes) });
+      const bytes = files.get(e.name);
+      if (bytes) Object.assign(e, { size: bytes.length, digest: sha256(bytes) });
     }
-  manifest.bytes = held.reduce((sum, bytes) => sum + bytes.length, 0);
+  manifest.bytes = manifest.entries.reduce((sum, e) => sum + (e.kind === "file" ? e.size : 0), 0);
   tell(manifest);
-  const body = Buffer.from(JSON.stringify(manifest));
-  const header = Buffer.alloc(4);
-  header.writeUInt32BE(body.length);
-  await seal(
-    out,
-    await recoveryKey(key),
-    (async function* () {
-      yield header;
-      yield body;
-      yield* held;
-    })(),
-  );
+  writeFileSync(join(out, MANIFEST), `${JSON.stringify(manifest)}\n`);
 }

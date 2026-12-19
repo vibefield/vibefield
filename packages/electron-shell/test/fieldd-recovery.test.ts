@@ -460,7 +460,7 @@ describe("fieldd recovery under the house intensity (item 212, RV #29)", () => {
     const upstream = vi
       .fn<FielddSupervisor["ensure"]>()
       .mockResolvedValueOnce(first.handle)
-      .mockRejectedValue(new SupervisorError("vault-private", "private"));
+      .mockRejectedValue(new SupervisorError("vault-offline", "offline"));
     const coordinator = new FielddHandleCoordinator({
       upstreamEnsure: upstream,
       reprobeAfterMs: 25,
@@ -468,8 +468,8 @@ describe("fieldd recovery under the house intensity (item 212, RV #29)", () => {
     await coordinator.ensure();
     first.die();
     await vi.advanceTimersByTimeAsync(1_000);
-    expect(coordinator.recovery).toEqual({ kind: "vault-paused", state: "vault-private" });
-    await expect(coordinator.ensure()).rejects.toMatchObject({ kind: "vault-private" });
+    expect(coordinator.recovery).toEqual({ kind: "vault-paused", state: "vault-offline" });
+    await expect(coordinator.ensure()).rejects.toMatchObject({ kind: "vault-offline" });
     expect(upstream).toHaveBeenCalledTimes(2);
   });
 

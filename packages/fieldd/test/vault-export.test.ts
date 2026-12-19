@@ -127,15 +127,7 @@ const manifestOf = (folder: string): Exported =>
 
 it("writes the vault's files at their own names, the setup beside them, and one manifest that lists them", async () => {
   const { profile, destination, vault, picture } = await fixture();
-  const before = await verifyOwners(
-    profile,
-    vault.root,
-    vault.catalog(),
-    {},
-    null,
-    undefined,
-    false,
-  );
+  const before = await verifyOwners(profile, vault.root, vault.catalog(), {}, null, false);
   const told: Progress[] = [];
   const answer = await speaking(
     lines((progress) => told.push(progress)),
@@ -212,15 +204,7 @@ it("writes the vault's files at their own names, the setup beside them, and one 
     total: manifest.bytes,
   });
   vault.check();
-  const after = await verifyOwners(
-    profile,
-    vault.root,
-    vault.catalog(),
-    {},
-    null,
-    undefined,
-    false,
-  );
+  const after = await verifyOwners(profile, vault.root, vault.catalog(), {}, null, false);
   expect(after.digest).toBe(before.digest);
 }, 120000);
 

@@ -120,7 +120,6 @@ export async function withStoppedWriter(
   await directory(profile);
   assertStartAllowed(profile);
   assertNoDaemons(profile);
-  if (binding.recovery !== undefined) throw new Error("Private recovery requires owner review");
   checkCatalog(binding);
   const lock = join(binding.root, "LOCK");
   const stamp = controlStamp(lock);

@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import type { BigIntStats } from "node:fs";
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
@@ -11,10 +11,10 @@ import {
   leave,
   MAX_COPY,
   nothingLeft,
+  PROFILE_FOLDERS,
   permissions,
   profileName,
   RECORDS,
-  RESTORED_INTO,
   reason,
   validLeft,
 } from "./carried";
@@ -30,7 +30,7 @@ import {
   type Unchecked,
   validUnchecked,
 } from "./holdings";
-import { LOCAL_KINDS, RESTORED_KEYS } from "./homes";
+import { LOCAL_KINDS, SIGNING_KEYS } from "./homes";
 import { directory, exists, fingerprint, entries as list, names, sha256 } from "./migration-io";
 import { isWriterFile } from "./move-evidence";
 import { type Catalog, type HistoryProof, privateRegistry, type verifyOwners } from "./owners";
@@ -46,37 +46,31 @@ export type FileEntry = {
   readOnly: boolean;
   /** The owner may run it: of the profile's folders alone (carried.ts). */
   executable?: true;
-  /** Of a signed store: what did not check out when this was made, so a restore never signs it (holdings.ts). */
+  /** Of a signed store: what did not check out when this was made, so an import never signs it (holdings.ts). */
   damaged?: true | readonly number[];
 };
 export type Entry =
   | { kind: "directory"; name: string }
   | FileEntry
   | { kind: "link"; name: string; target: number };
-/** What a vault's content is, whatever carries it: the datasets, what their owners said of them, every name and its
- * bytes, and what was left out. */
-export type Content = Pick<
-  Snapshot,
-  "createdAt" | "platform" | "owners" | "bytes" | "entries" | "left"
-> & { catalog: Omit<Catalog, "id"> };
-export type Snapshot = {
-  version: 2;
-  purpose: "private-vault-recovery";
-  id: string;
+/** What a vault's content is, as an export's manifest lists it: the datasets, what their owners said of them, every
+ * name and its bytes, and what was left out. Nothing in it says which vault it was: an importing profile keeps its own
+ * vault's id. */
+export type Content = {
   createdAt: number;
   platform: NodeJS.Platform;
-  catalog: Catalog;
+  catalog: Omit<Catalog, "id">;
   owners: {
     digest: string;
     history: HistoryProof | null;
     /** What the person is told of the damage carried here. */
     unchecked: Unchecked;
-    /** The keys the profile had none of. A restore makes none for them (verify-sparks.ts). */
+    /** The keys the profile had none of. An import signs nothing under them (verify-sparks.ts). */
     unkeyed: string[];
   };
   bytes: number;
   entries: Entry[];
-  /** What the profile holds that this backup does not (carried.ts). */
+  /** What the profile holds that this export does not (carried.ts). */
   left: Left;
 };
 const limit = 200_000;
@@ -86,11 +80,11 @@ const maxBytes = 8 * 1024 ** 4;
 const spare = { entries: 16, bytes: 512 * 1024 };
 const hash = /^[0-9a-f]{64}$/;
 const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const bad = () => new Error("Invalid or unsupported vault recovery manifest");
+const bad = () => new Error("Invalid or unsupported vault export");
 
-/** Only a signed store's file is marked: all of it, or lines of a conversation, in their order. The marks keep a restore
+/** Only a signed store's file is marked: all of it, or lines of a conversation, in their order. The marks keep an import
  * from signing and do nothing else, so a list somebody made up gains them nothing: the owners' digest is compared after,
- * and what a restored copy says of its damage is what its own check found. */
+ * and what an imported vault says of its damage is what its own check found. */
 function validDamage(kind: string | undefined, path: string[], damaged: FileEntry["damaged"]) {
   if (damaged === undefined) return true;
   if (damaged === true) return kind === "sparks" || kind === "flows";
@@ -108,24 +102,8 @@ function validDamage(kind: string | undefined, path: string[], damaged: FileEntr
  * Only the names an owner's store writes (holdings.ts) and the profile's names
  * that carried.ts allows can be represented. A hard link can only reference a
  * preceding regular file in the very same dataset of an older owner's. */
-export function validateSnapshot(m: Snapshot) {
-  if (
-    m?.version !== 2 ||
-    m.purpose !== "private-vault-recovery" ||
-    !idPattern.test(m.id) ||
-    !idPattern.test(m.catalog?.id)
-  )
-    throw bad();
-  validateContent(m);
-}
-
-/** `records`: the three records of the profile this content may hold (carried.ts): an export takes no History
- * answers, so a folder that holds some was not made here. */
-export function validateContent(m: Content, records: readonly (readonly string[])[] = RECORDS) {
+export function validateContent(m: Content) {
   const c = m?.catalog;
-  const named = (parts: readonly string[]) => `profile/${parts.join("/")}`;
-  const kept = records.map(named);
-  const left = RECORDS.map(named).filter((name) => !kept.includes(name));
   if (
     !Number.isSafeInteger(m?.createdAt) ||
     m.createdAt <= 0 ||
@@ -138,7 +116,7 @@ export function validateContent(m: Content, records: readonly (readonly string[]
     !validUnchecked(m.owners.unchecked) ||
     !Array.isArray(m.owners.unkeyed) ||
     new Set(m.owners.unkeyed).size !== m.owners.unkeyed.length ||
-    !m.owners.unkeyed.every((key) => RESTORED_KEYS.some((parts) => parts.join("/") === key)) ||
+    !m.owners.unkeyed.every((key) => SIGNING_KEYS.some((parts) => parts.join("/") === key)) ||
     !Array.isArray(m.entries) ||
     m.entries.length > limit ||
     !validLeft(m.left)
@@ -149,7 +127,7 @@ export function validateContent(m: Content, records: readonly (readonly string[]
     (!hash.test(m.owners.history?.digest) || !hash.test(m.owners.history?.contentDigest))
   )
     throw bad();
-  const dirs = new Set(RESTORED_INTO),
+  const dirs = new Set(PROFILE_FOLDERS),
     keys = new Set<string>(),
     kinds = new Map<string, string>(),
     seen = new Set<string>();
@@ -181,8 +159,7 @@ export function validateContent(m: Content, records: readonly (readonly string[]
     const owner = area === "vault" ? kinds.get(id) : undefined;
     if (
       !dirs.has(parts.slice(0, -1).join("/")) ||
-      !(owner ? storedName(owner, path, e.kind) : profileName(e.name, e.kind)) ||
-      left.includes(e.name)
+      !(owner ? storedName(owner, path, e.kind) : profileName(e.name, e.kind))
     )
       throw bad();
     if (e.kind === "directory") dirs.add(e.name);
@@ -214,7 +191,7 @@ export function validateContent(m: Content, records: readonly (readonly string[]
   if (size !== m.bytes) throw bad();
 }
 
-/** What an archive marked as damage in one dataset, by its paths there. */
+/** What an export marked as damage in one dataset, by its paths there. */
 export function damageIn(m: Pick<Content, "entries">, dataset: string): Damage {
   const data = `vault/datasets/${dataset}/data/`;
   const damage = new Map<string, true | readonly number[]>();
@@ -224,21 +201,19 @@ export function damageIn(m: Pick<Content, "entries">, dataset: string): Damage {
   return damage;
 }
 
-/** `unsteady`: files of the profile's that changed while an archive was being written, left out of this one.
- * `travelling`: which of the profile's three records go (an export takes no History answers). */
+/** What an attached vault holds and what its profile carries, listed and hashed: every name an export writes, and
+ * where each file's bytes are read from. Nothing is written. */
 export async function snapshot(
   profile: string,
   vault: Vault,
   owners: Awaited<ReturnType<typeof verifyOwners>>,
-  unsteady: ReadonlySet<string> = new Set(),
-  travelling: readonly (readonly string[])[] = RECORDS,
 ) {
-  const catalog = vault.catalog();
+  const { id: _vault, ...catalog } = vault.catalog();
   const entries: Entry[] = [];
-  /** `carried`: one the archive can do without. */
+  /** `carried`: one of the profile's, which an export can do without. */
   const payloads: { name: string; input: Stamped | { body: Buffer }; carried: boolean }[] = [];
   const left = nothingLeft();
-  /** Named last: what is the person's own and is not in the backup comes before it. */
+  /** Named last: what is the person's own and is not in the export comes before it. */
   const strays: string[] = [];
   let bytes = 0;
   const dev = (await directory(vault.root)).dev;
@@ -295,7 +270,7 @@ export async function snapshot(
       if (why === "stray") strays.push(named(path));
       else leave(left, named(path), why);
   }
-  const [published, ...records] = travelling;
+  const [published, ...records] = RECORDS;
   const registry = await privateRegistry(profile);
   if (registry) await file(`profile/${published!.join("/")}`, { body: registry });
   for (const parts of records) {
@@ -376,7 +351,6 @@ export async function snapshot(
   for (const entry of kept) {
     if (entry.kind === "directory") entries.push(entry);
     else if ("body" in entry) await file(entry.name, { body: entry.body }, {}, true);
-    else if (unsteady.has(entry.name)) leave(left, entry.name, "changed");
     else {
       // The person, or a program an agent left running, can still write here.
       const { name, path, stamp, ...more } = entry;
@@ -397,10 +371,7 @@ export async function snapshot(
   // A profile on a drive that went away has been read as one with nothing in it.
   const now = await directory(profile);
   if (now.dev !== home.dev || now.ino !== home.ino) throw new Error("Profile changed");
-  const manifest: Snapshot = {
-    version: 2,
-    purpose: "private-vault-recovery",
-    id: randomUUID(),
+  const manifest: Content = {
     createdAt: Date.now(),
     platform: process.platform,
     catalog,
@@ -409,44 +380,6 @@ export async function snapshot(
     entries,
     left,
   };
-  validateContent(manifest, travelling);
-  validateSnapshot(manifest);
-  const body = Buffer.from(JSON.stringify(manifest));
-  if (body.length > maxManifest) throw bad();
-  /** What of the profile's changed while it was being written: all of it so far, when one did. */
-  const changed = new Set<string>();
-  async function* encode() {
-    const header = Buffer.alloc(4);
-    header.writeUInt32BE(body.length);
-    yield header;
-    yield body;
-    for (const { name, input, carried } of payloads) {
-      vault.check();
-      if ("body" in input) {
-        yield input.body;
-        continue;
-      }
-      try {
-        yield* chunks(input);
-      } catch (error) {
-        if (carried && (refusedByDrive(error) || !(await stands(input)))) {
-          changed.add(name);
-          for (const each of payloads)
-            if (each.carried && "path" in each.input && !(await stands(each.input)))
-              changed.add(each.name);
-        }
-        throw error;
-      }
-    }
-    vault.check();
-  }
-  return { manifest, encode, changed, payloads };
-}
-
-async function stands({ path, stamp }: Stamped) {
-  try {
-    return fingerprint(await lstat(path, { bigint: true })) === stamp;
-  } catch {
-    return false;
-  }
+  validateContent(manifest);
+  return { manifest, payloads };
 }

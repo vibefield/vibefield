@@ -447,6 +447,6 @@ it("expires stale or future submissions and allows slow verification after conse
   expect(() => checkSubmission(stale)).toThrow(/preview/);
   expect(() => checkSubmission("ffffffffffff" + fresh.slice(12))).toThrow(/preview/);
   expect(() => review("move", ["b"], fresh)).toThrow(/preview/);
-  expect(() => review("backup", ["a"], fresh)).toThrow(/preview/);
+  expect(() => review("retire", ["a"], fresh)).toThrow(/preview/);
   expect(review("move", ["a"], fresh)).toBe(fresh);
 });

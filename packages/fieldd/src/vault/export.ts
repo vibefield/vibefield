@@ -9,11 +9,18 @@ import { carriedCounts, leave } from "./carried";
 import { chunks, type Stamped } from "./holdings";
 import { desktopUser } from "./migration";
 import { indexedApps } from "./migration-app-data";
-import { directory, exists, fingerprint, optionalJson, sha256 } from "./migration-io";
-import { type Catalog, type Companions, type Counted, registryPath, verifyOwners } from "./owners";
+import {
+  directory,
+  exists,
+  fingerprint,
+  optionalJson,
+  sha256,
+  syncDirectory,
+  writeChunk,
+} from "./migration-io";
+import { type Catalog, type Companions, type Counted, verifyOwners } from "./owners";
 import { said } from "./progress";
 import { Refusal, refusedByDrive } from "./refusal";
-import { syncDirectory, writeChunk } from "./seal";
 import { type Content, maxManifest, snapshot, validateContent } from "./snapshot";
 import { assertUnmanagedDestination, inside, type Vault } from "./storage";
 
@@ -47,9 +54,6 @@ import { assertUnmanagedDestination, inside, type Vault } from "./storage";
 // are in the manifest alone, and the manifest says of each file whether nobody may write it and whether it may run.
 
 export const MANIFEST = "vibefield-export.json";
-/** The records of the profile an export takes: what is published, without its share keys, and what the person cleared
- * from History. Not History's answers. */
-export const EXPORTED = [registryPath, LAYOUT.INDEX_MARKS_FILE];
 
 /** The documents that are named from the account that exported, each by the role it has. An import gives them the
  * names the importing account's would have. No account is written here: the names are hashes of it. */
@@ -77,13 +81,13 @@ const hash = /^[0-9a-f]{64}$/;
 const bad = () => new Error("Invalid or unsupported vault export");
 const count = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0;
 
-/** Everything a manifest says is checked before a single file is read by it, as an archive's is (snapshot.ts). A
- * version above this one's is a newer VibeField's, and is said so. */
+/** Everything a manifest says is checked before a single file is read by it (snapshot.ts). A version above this one's
+ * is a newer VibeField's, and is said so. */
 export function validateExport(m: Exported) {
   if (m?.format !== "vibefield-export" || !Number.isSafeInteger(m.version) || m.version < 1)
     throw new Refusal("not-an-export", "Not a VibeField export");
   if (m.version !== 1) throw new Refusal("newer", "An export of a newer VibeField");
-  validateContent(m, EXPORTED);
+  validateContent(m);
   const files = new Set(m.entries.filter((e) => e.kind === "file").map((e) => e.name));
   const dataset = (kind: string, wanted?: string) =>
     m.catalog.datasets.find((d) => d.kind === kind && (wanted === undefined || d.id === wanted));
@@ -257,14 +261,8 @@ export async function exportFolder(
   try {
     telling.step("reading");
     const catalog = vault.catalog();
-    const owners = await verifyOwners(profile, vault.root, catalog, tools, null, undefined, false);
-    const { manifest: listed, payloads } = await snapshot(
-      profile,
-      vault,
-      owners,
-      new Set(),
-      EXPORTED,
-    );
+    const owners = await verifyOwners(profile, vault.root, catalog, tools, null, false);
+    const { manifest: listed, payloads } = await snapshot(profile, vault, owners);
     const { entries, left } = listed;
     const disk = await statfs(parent, { bigint: true });
     const room = Number(disk.bavail * disk.bsize);
@@ -357,7 +355,7 @@ export async function exportFolder(
       if ((await sha256Of(at(entry.name), entry.size)) !== entry.digest)
         throw new Refusal("unreadable", "The export did not read back as it was written");
     }
-    const again = await verifyOwners(profile, vault.root, catalog, tools, null, undefined, false);
+    const again = await verifyOwners(profile, vault.root, catalog, tools, null, false);
     if (again.digest !== owners.digest)
       throw new Error("Vault changed before the export completed");
     vault.check();
@@ -368,7 +366,7 @@ export async function exportFolder(
       const input = inputs.get(name)?.input;
       return input && "body" in input && present.has(name) ? input.body : undefined;
     };
-    const { id: _vault, ...datasets } = listed.catalog;
+    const datasets = listed.catalog;
     const manifest: Exported = {
       format: "vibefield-export",
       version: 1,

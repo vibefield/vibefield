@@ -35,7 +35,7 @@ async function registry(profile: string) {
   return { apps, digest: sha256(JSON.stringify(raw ?? null)) };
 }
 
-/** Verify the legacy representation. Restored data has a private registry, no
+/** Verify the legacy representation. An imported vault has a registry without share keys, and no
  * active intents or network grants. Indexed views use checkPublicationLinks. */
 export async function verifyReleases(profile: string, releases: string) {
   const { apps, digest } = await registry(profile);

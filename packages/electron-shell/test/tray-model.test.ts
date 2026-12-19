@@ -51,8 +51,8 @@ describe("buildTrayMenu", () => {
       expect(button.label).toBe("Reconnect Vault");
       button.click?.();
       expect(retryFieldService).toHaveBeenCalledOnce();
-      const restored = buildTrayMenu(snapshot({ link: "vault-private" }), a, platform);
-      expect(restored.some((item) => item.id === "retry-field-service")).toBe(false);
+      const unmatched = buildTrayMenu(snapshot({ link: "vault-incompatible" }), a, platform);
+      expect(unmatched.some((item) => item.id === "retry-field-service")).toBe(false);
     },
   );
   it("offers a screenshot when a helper exists, and releases the action while quitting", () => {

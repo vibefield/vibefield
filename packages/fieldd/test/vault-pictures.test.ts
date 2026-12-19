@@ -19,9 +19,8 @@ import { DOC_PICTURES } from "@vibefield/contracts";
 import { afterEach, expect, it } from "vitest";
 import { BoardPictures } from "../src/board-pictures";
 import { initializeStorage, storageFor } from "../src/vault/adapters";
-import { backup } from "../src/vault/backup";
+import { exportFolder } from "../src/vault/export";
 import { moveVerified, verifyOwners } from "../src/vault/owners";
-import { createRecoveryKey } from "../src/vault/seal";
 import { Vault } from "../src/vault/storage";
 import { verifyPictures } from "../src/vault/verify-pictures";
 import { said, slashed, trial } from "./vault-trial";
@@ -83,9 +82,7 @@ it("takes every picture kept, in any order, and tells two sets apart", async () 
 
 it("carries a picture that is not what its name says as it is, and leaves out what no picture is called", async () => {
   const at = await fixture();
-  const { pictures, keep, home } = at;
-  const key = join(home, "user.key");
-  await createRecoveryKey(key);
+  const { pictures, keep } = at;
   const bytes = picture(1000);
   const path = await keep(bytes);
   await keep(picture(50));
@@ -95,7 +92,7 @@ it("carries a picture that is not what its name says as it is, and leaves out wh
   flipped[500] = flipped[500]! ^ 1;
   const words = Buffer.from("plain words, and no picture at all");
   const elsewhere = join(pictures, name.startsWith("00") ? "01" : "00");
-  const whole = await trial({ ...at, key }, (copy) => {
+  const whole = await trial(at, (copy) => {
     const { boards } = storageFor(copy.vault);
     expect(readFileSync(path.replace(pictures, boards.pictures)).equals(bytes)).toBe(true);
     expect(readdirSync(boards.arriving)).toEqual([]);
@@ -119,7 +116,7 @@ it("carries a picture that is not what its name says as it is, and leaves out wh
   for (const [what, spoil, mend] of damage) {
     spoil();
     const spoilt = readFileSync(path);
-    const found = await trial({ ...at, key }, (copy) => {
+    const found = await trial(at, (copy) => {
       const there = path.replace(pictures, storageFor(copy.vault).boards.pictures);
       expect(readFileSync(there).equals(spoilt), what).toBe(true);
     });
@@ -146,7 +143,7 @@ it("carries a picture that is not what its name says as it is, and leaves out wh
     ],
   ];
   for (const [, put] of strays) put();
-  const found = await trial({ ...at, key });
+  const found = await trial(at);
   expect(found).toMatchObject({ digest: whole.digest, unchecked: [] });
   expect(found.left.map(({ path, why }) => `${path} ${why}`).sort()).toEqual(
     strays.map(([stray]) => `boards/pictures/${stray} stray`).sort(),
@@ -156,13 +153,11 @@ it("carries a picture that is not what its name says as it is, and leaves out wh
 it("leaves out a link in a picture's place, which a move still refuses", async () => {
   const at = await fixture();
   const { home, pictures, keep, vault, profile } = at;
-  const key = join(home, "user.key");
-  await createRecoveryKey(key);
   const bytes = picture(1000);
   const path = await keep(bytes);
   renameSync(path, join(home, "moved"));
   symlinkSync(join(home, "moved"), path);
-  const { left, unchecked } = await backup(profile, vault, join(home, "link.vfbackup"), key, {});
+  const { left, unchecked } = await exportFolder(profile, vault, join(home, "link-export"), {});
   const name = slashed(path.replace(pictures, "boards/pictures"));
   expect(left.items).toEqual([{ path: name, why: "stray" }]);
   expect(unchecked.total).toBe(0);
@@ -174,16 +169,14 @@ it("leaves out a link in a picture's place, which a move still refuses", async (
 it("refuses a file that is also one outside the vault, whatever its content", async () => {
   const at = await fixture();
   const { home, keep, vault, profile, pictures } = at;
-  const key = join(home, "user.key");
-  await createRecoveryKey(key);
   const path = await keep(picture(1000));
   const shelf = join(path, "..");
-  const out = join(home, "hard.vfbackup");
+  const out = join(home, "hard-export");
   const secret = join(profile, "secret.key");
   writeFileSync(secret, "PLANTED", { mode: 0o600 });
   const taken = join(shelf, `${shelf.slice(-2)}${"0".repeat(62)}`);
   linkSync(secret, taken);
-  await expect(backup(profile, vault, out, key, {})).rejects.toMatchObject({ reason: "linked" });
+  await expect(exportFolder(profile, vault, out, {})).rejects.toMatchObject({ reason: "linked" });
   await expect(moveVerified(vault, profile, join(home, "elsewhere"), {})).rejects.toMatchObject({
     reason: "linked",
   });
@@ -192,7 +185,7 @@ it("refuses a file that is also one outside the vault, whatever its content", as
   mkdirSync(join(pictures, "mine"));
   linkSync(path, join(pictures, "mine", "a copy"));
   linkSync(secret, join(pictures, "a key"));
-  const { left } = await backup(profile, vault, out, key, {});
+  const { left } = await exportFolder(profile, vault, out, {});
   expect(left.items.map((item) => item.path)).toEqual([
     "boards/pictures/a key",
     "boards/pictures/mine",

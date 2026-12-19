@@ -20,17 +20,16 @@ import { FlowRecords } from "../src/flows/records";
 import { PluginKvStore } from "../src/plugin-storage";
 import { RecordSigner } from "../src/signed-record";
 import { initializeStorage, storageFor } from "../src/vault/adapters";
-import { backup, readSnapshot } from "../src/vault/backup";
+import { exportFolder } from "../src/vault/export";
 import { moveVerified, verifyOwners } from "../src/vault/owners";
-import { createRecoveryKey } from "../src/vault/seal";
 import { Vault } from "../src/vault/storage";
 import { verifyFlows } from "../src/vault/verify-flows";
 import { beganRun, RUN_START } from "./flows-run-records";
 import { exposeFile } from "./native-fs";
-import { bytesIn, said, trial } from "./vault-trial";
+import { bringIn, bytesIn, said, trial } from "./vault-trial";
 
-// Flow runs in a vault that is moved, backed up and restored (2026-12-16): what is verified, what goes as it is because
-// it does not check out, and what a restore signs again. The runs are written and read back by the REAL store
+// Flow runs in a vault that is moved, exported and imported (2026-12-16): what is verified, what goes as it is because
+// it does not check out, and what an import signs again. The runs are written and read back by the REAL store
 // (FlowRecords); plugin data rides along, for the one digest covers every owner.
 
 const made: string[] = [];
@@ -45,12 +44,9 @@ async function fixture() {
   const profile = join(home, "user");
   mkdirSync(profile);
   await initializeStorage(profile, join(home, "vault"));
-  const key = join(home, "user.key");
-  await createRecoveryKey(key);
-  return { home, profile, key, out: join(home, "backup.vfbackup"), dest: join(home, "restored") };
+  return { home, profile, out: join(home, "export"), dest: join(home, "restored") };
 }
 function attach(profile: string) {
-  // (not attachStorage: fieldd does not run on restored data before its owner has reviewed it)
   const vault = Vault.attach(profile)!;
   held.push(vault);
   const storage = storageFor(vault);
@@ -116,8 +112,8 @@ function told(records: FlowRecords, run: string) {
   };
 }
 
-it("runs and plugin data survive a move and a backup with a private restore, and the restored runs verify under a new key", async () => {
-  const { home, profile, key, out, dest } = await fixture();
+it("runs and plugin data survive a move and an export with its import, and the imported runs verify under the importing profile's key", async () => {
+  const { home, profile, out, dest } = await fixture();
   const first = attach(profile);
   ran(first.records(), first.storage.flows);
   const aside = `${DONE}.json.forged-1765843200000`;
@@ -143,12 +139,12 @@ it("runs and plugin data survive a move and a backup with a private restore, and
   expect(await moved.digest()).toBe(before);
   expect([DONE, LIVE, NEVER].map((run) => told(moved.records(), run))).toEqual(runs);
 
-  await backup(profile, moved.vault, out, key, {});
-  // the computer and its drives are gone: the archive and its key are all there is
+  await exportFolder(profile, moved.vault, out, {});
+  // the computer and its drives are gone: the folder is all there is
   moved.vault.close();
   for (const dir of ["user", "vault", "larger-drive"])
     renameSync(join(home, dir), join(home, `${dir}.gone`));
-  await readSnapshot(out, key, dest);
+  await bringIn(out, dest);
   const user = join(dest, "profile");
   const restored = attach(user);
   expect(await restored.digest()).toBe(before);
@@ -179,7 +175,7 @@ it("runs and plugin data survive a move and a backup with a private restore, and
 }, 120_000);
 
 it("carries a run it can't check as it is, never signs it, and stops for none", async () => {
-  const { home, profile, key } = await fixture();
+  const { home, profile } = await fixture();
   const { vault, storage, records, data, digest } = attach(profile);
   ran(records(), storage.flows);
   const whole = await digest();
@@ -224,7 +220,7 @@ it("carries a run it can't check as it is, never signs it, and stops for none", 
   for (const [name, spoil] of Object.entries({ ...one, ...every })) {
     spoil();
     const spoilt = bytesIn(data);
-    const found = await trial({ home, profile, key, vault }, (copy) => {
+    const found = await trial({ home, profile, vault }, (copy) => {
       const restored = storageFor(copy.vault).flows;
       const there = bytesIn(join(restored.runs, ".."));
       expect(Object.keys(there), name).toEqual(Object.keys(spoilt));
@@ -256,7 +252,7 @@ it("carries a run it can't check as it is, never signs it, and stops for none", 
   writeFileSync(join(storage.flows.runs, "notes.txt"), "x");
   writeFileSync(join(storage.flows.runs, `${DONE} copy.jsonl`), "x");
   mkdirSync(join(data, "bytes"));
-  const found = await trial({ home, profile, key, vault });
+  const found = await trial({ home, profile, vault });
   expect(found).toMatchObject({ digest: whole, unchecked: [] });
   expect(found.left.map(({ path }) => path)).toEqual([
     "flows/bytes",
