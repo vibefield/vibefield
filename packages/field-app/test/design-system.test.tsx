@@ -1399,7 +1399,7 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
     await choose("field", "error");
     expect(frame("field").textContent).toContain("The profile service refused this write.");
 
-    // VS — the Storage step's every face, the shipping view over the page's drives and export
+    // VS — the Storage step's every face, the shipping view over its fixture drives and export
     expect(frame("storage").textContent).toContain("This Mac · 212 GB free");
     await choose("storage", "choosing");
     expect(frame("storage").textContent).toContain("Can't hold a vault");

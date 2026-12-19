@@ -54,7 +54,7 @@ function reachable(variant: SetupVariant): Set<Pane> {
 
 describe("the Setup Assistant's steps (FG-D22 A)", () => {
   it("walks each chapter in order.ts's order: You · Storage · Agents · Profiles · History · Devices · Setting up", () => {
-    // VS-D20 (a), 2026-12-19: where your data lives is settled right after your name, before anything goes in
+    // 2026-12-19: where your data lives is settled right after your name, before anything goes in
     const whole: WizardStep[] = [
       "you",
       "storage",

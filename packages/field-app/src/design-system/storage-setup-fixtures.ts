@@ -7,8 +7,8 @@ import type {
 import type { FieldVaultSetupHost } from "../host";
 
 // The Storage step's fixture (VS, 2026-12-19; DESIGN.md §8 "The Setup Assistant's Storage step"): the drives and the
-// exported vault the page Where your data lives draws, as main's doors would answer them. The catalog feeds the
-// shipping face from it, and the tests stand a fake door on it.
+// exported vault the step's design draws, as main's doors would answer them. The catalog feeds the shipping face from
+// it, and the tests stand a fake door on it.
 
 /** This Mac, 212 GB free, a little over half full. */
 export const FIXTURE_THIS_MAC: VaultDrive = {

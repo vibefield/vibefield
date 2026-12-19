@@ -58,7 +58,7 @@ function show(element: ReactElement): HTMLDivElement {
   return container;
 }
 
-describe("the Storage step's picture, poured in (VS-D16 (b))", () => {
+describe("the Storage step's picture, poured in", () => {
   it("names the six kinds in the key, in words a new person knows, and hides the drawing itself", () => {
     const at = show(<VaultPour drive="This Mac" />);
     const key = Array.from(at.querySelectorAll(".vf-pour-key li")).map((li) => li.textContent);

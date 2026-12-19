@@ -195,7 +195,7 @@
 }
 
 /* Import an existing vault: the folder, what is in it, and where it goes — the drive's bar, the room in use at 40%, and
-   the vault's share of it in the vault's one colour (§2.6, VS-D10 (a)). */
+   the vault's share of it in the vault's one colour (§2.6). */
 .vf-storage-import {
   display: flex;
   flex-direction: column;

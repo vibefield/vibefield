@@ -3,7 +3,7 @@ import { type CSSProperties, type ReactElement, useId, useState } from "react";
 import { STORAGE_WORDS } from "../storage-words";
 import "./vault-pour.css";
 
-// The Storage step's picture, poured in (track VS, VS-D16 (b), 2026-12-19; DESIGN.md §8 "The Setup Assistant's
+// The Storage step's picture, poured in (track VS, 2026-12-19; DESIGN.md §8 "The Setup Assistant's
 // Storage step", §5 "The Storage step's picture", §13 "A picture is never a glyph"). A box with its top open, in the
 // solid chrome, the drive's name on its plate; the light its mouth lets out rising as a cone; ten kinds of data on the
 // Devices step's discs, each fallen part of the way down its own line into the box; and a key that names the kinds.

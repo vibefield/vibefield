@@ -458,7 +458,7 @@ const STORAGE_STATES = [
 ] as const;
 type StorageState = (typeof STORAGE_STATES)[number];
 
-/** The step's parts in one state, from the page's drives and export (storage-setup-fixtures.ts). */
+/** The step's parts in one state, from its fixture drives and export (storage-setup-fixtures.ts). */
 function storageFixture(state: StorageState): { aside: StorageAside; parts: StoragePaneParts } {
   const low = state === "little room" || state === "too little room";
   const drives = low
@@ -487,7 +487,7 @@ function storageFixture(state: StorageState): { aside: StorageAside; parts: Stor
   };
 }
 
-/** Where your data lives (VS, 2026-12-19): the Storage step's shipping face, fed the page's drives by hand. */
+/** Where your data lives (VS, 2026-12-19): the Storage step's shipping face, fed its fixture drives by hand. */
 function StoragePreview(): ReactElement {
   const [state, setState] = useState<StorageState>("this mac");
   const { aside, parts } = storageFixture(state);

@@ -101,7 +101,7 @@
   --vf-wizard-grain: 0.03;
   /* §5 the Setup Assistant's logo (FG-4b): the field's mark, inverted on milk with its colours kept; none by night */
   --vf-wizard-logo-filter: invert(1) hue-rotate(180deg);
-  /* §5 the Storage step's picture (2026-12-19, VS-D16 (b)): the box in the solid chrome, its open top and the hole in
+  /* §5 the Storage step's picture (2026-12-19): the box in the solid chrome, its open top and the hole in
      it, the light from its mouth and the glow over it, and its shadow, the field's ground at 20% in both themes */
   --vf-pour-face: #ffffff;
   --vf-pour-face-foot: #eeeef2;
