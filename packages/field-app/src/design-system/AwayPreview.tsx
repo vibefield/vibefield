@@ -54,6 +54,7 @@ const CAUSES: Readonly<Record<string, PausedVault>> = {
       recovery: "unproven",
     },
   },
+  "Check didn’t finish": { service: "fieldd", state: "vault-offline", unchecked: true },
   "Can’t open it": { service: "fieldd", state: "vault-incompatible" },
 };
 const NAMES = Object.keys(CAUSES);

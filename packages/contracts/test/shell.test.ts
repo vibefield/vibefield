@@ -963,6 +963,10 @@ describe("tray shell commands and app preferences", () => {
     expect(paused({ ...known, bytes: 1.5 }).success).toBe(false);
     expect(paused({ ...known, present: undefined }).success).toBe(false);
     expect(paused({ ...known, recovery: "forced" }).success).toBe(false);
+    // a check of the vault that did not finish says so, and is never said as a "false"
+    const unchecked = { service: "fieldd", state: "vault-offline", unchecked: true };
+    expect(FielddLinkUnavailable.parse(unchecked)).toEqual(unchecked);
+    expect(FielddLinkUnavailable.safeParse({ ...unchecked, unchecked: false }).success).toBe(false);
     // each state has its own exit status, and no two share one
     const codes = Object.values(FIELDD_VAULT_EXIT);
     expect(new Set(codes).size).toBe(FielddVaultState.options.length);

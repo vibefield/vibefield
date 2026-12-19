@@ -9,6 +9,8 @@ export class VaultPaused extends SupervisorError {
     kind: FielddVaultState,
     message: string,
     readonly vault: VaultAway | undefined,
+    /** the desktop's own check of the vault did not finish: nothing is known of where the vault is */
+    readonly unchecked = false,
   ) {
     super(kind, message);
   }

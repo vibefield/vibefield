@@ -61,6 +61,16 @@ describe("the field service's link, projected (item 212, RV #29)", () => {
     },
   );
 
+  it("sends a check that did not finish as its own mark, as the contract's fixture reads", () => {
+    const view = projectFielddLink({
+      client: "failed",
+      recovery: { kind: "vault-paused", state: "vault-offline", unchecked: true },
+    });
+    expect(view.link).toBe("vault-offline");
+    expect(view.fieldd).toEqual(fixture("fieldd-link-unavailable.vault-offline.unchecked.json"));
+    expect(FielddLinkUnavailable.safeParse(view.fieldd).success).toBe(true);
+  });
+
   it("says the client's own word while recovery is at rest, and tells the window nothing", () => {
     const linkOf = (client: string | null) => projectFielddLink({ client, recovery: READY });
     expect(linkOf(null).link).toBe("starting");

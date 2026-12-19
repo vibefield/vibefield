@@ -1135,6 +1135,9 @@ export const FielddLinkUnavailable = UnavailableDetails.extend({
   of: z.number().int().positive().optional(),
   /** a vault state: what the desktop knows of the vault while it is paused; absent when it could not be read */
   vault: VaultAway.optional(),
+  /** `vault-offline`: the desktop's own check of the vault before a start did not finish, so nothing is known of
+   * where the vault is and nothing is said of a drive or a folder */
+  unchecked: z.literal(true).optional(),
 }).passthrough();
 export type FielddLinkUnavailable = z.infer<typeof FielddLinkUnavailable>;
 

@@ -63,6 +63,8 @@ export function takeUnplacedAtSettle(profile: string): unknown {
   return said;
 }
 
+const SETUP = "Storage must be available to complete vault setup";
+
 /** The pauses the person's window says something of the vault for. */
 const said: ReadonlySet<string> = new Set<FielddVaultState>([
   "vault-offline",
@@ -102,10 +104,15 @@ export function guardVaultSupervisor(
     try {
       const facts = await setup.run(["away", profile], undefined, profile);
       const recovery =
-        kind === "vault-unclean" &&
-        (writer === "restart" || writer === "running" || writer === "unproven")
-          ? writer
-          : undefined;
+        kind !== "vault-unclean"
+          ? undefined
+          : writer === "restart" || writer === "running" || writer === "unproven"
+            ? writer
+            : // The check could not read the vault when it ran, and the vault is there now: it could not tell, and
+              // checking again can.
+              writer === "drive"
+              ? "unproven"
+              : undefined;
       const parsed = VaultAway.strip().safeParse({
         drive: shownName(facts["drive"]),
         folder: shownName(facts["folder"]),
@@ -130,7 +137,7 @@ export function guardVaultSupervisor(
     }
     const machine = dirname(dirname(profile));
     const parent = setup.parent ?? join(machine, "vaults");
-    if (!isAbsolute(parent)) throw new SupervisorError("vault-offline", "Invalid storage location");
+    if (!isAbsolute(parent)) throw new VaultPaused("vault-offline", SETUP, undefined, true);
     const capabilities = await setup.run(["capabilities"]);
     if (
       capabilities["version"] !== 1 ||
@@ -155,6 +162,13 @@ export function guardVaultSupervisor(
     writer = outcome["writer"];
     ready = true;
   }
+  /** One preparation at a time, shared by whoever asks while it runs. */
+  const prepareOnce = () => {
+    preparing ??= prepare().finally(() => {
+      preparing = undefined;
+    });
+    return preparing;
+  };
   return {
     async ensure(options) {
       if (disposed) throw new SupervisorError("disposed", "supervisor disposed");
@@ -168,35 +182,42 @@ export function guardVaultSupervisor(
         }
         try {
           if (unsettled.has(profile)) ready = false;
-          if (!ready) {
-            preparing ??= prepare().finally(() => {
-              preparing = undefined;
-            });
-            await preparing;
-          } else if (!requiresVault(profile)) throw refused();
+          if (!ready) await prepareOnce();
+          else if (!requiresVault(profile)) throw refused();
         } catch (error) {
           if (error instanceof SupervisorError) throw error;
-          throw new SupervisorError(
-            "vault-offline",
-            "Storage must be available to complete vault setup",
-          );
+          // The desktop's own check did not finish. That says nothing of where the vault is, so it is never said as
+          // a vault that is not there.
+          throw new VaultPaused("vault-offline", SETUP, undefined, true);
         }
         if (disposed) throw new SupervisorError("disposed", "supervisor disposed");
         if (options?.signal?.aborted)
           throw new SupervisorError("aborted", "supervisor operation aborted");
       } else if (requested || requiresVault(profile)) throw refused();
-      try {
-        return await upstream.ensure(options);
-      } catch (error) {
-        if (stage && error instanceof SupervisorError && error.kind === "incompatible-build")
-          throw refused();
-        const paused =
-          error instanceof SupervisorError ? FielddVaultState.safeParse(error.kind) : undefined;
-        if (!paused?.success || !(error instanceof SupervisorError)) throw error;
-        // The next ask prepares again: a drive that came back, or a restart since, lets the worker open what this
-        // start could not.
-        ready = false;
-        throw new VaultPaused(paused.data, error.message, await away(paused.data));
+      for (let again = false; ; again = true) {
+        try {
+          return await upstream.ensure(options);
+        } catch (error) {
+          if (stage && error instanceof SupervisorError && error.kind === "incompatible-build")
+            throw refused();
+          const paused =
+            error instanceof SupervisorError ? FielddVaultState.safeParse(error.kind) : undefined;
+          if (!paused?.success || !(error instanceof SupervisorError)) throw error;
+          // The next ask prepares again: a drive that came back, or a restart since, lets the worker open what this
+          // start could not.
+          ready = false;
+          // The check after a restart ran while the vault could not be read, and this start then found the vault
+          // there and still marked in use: its drive came back in between. The same check runs once more, now that
+          // it can read the vault, and the start is tried once more behind it. Never a second time in one ask.
+          if (!again && paused.data === "vault-unclean" && writer === "drive") {
+            const checked = await prepareOnce().then(
+              () => true,
+              () => false,
+            );
+            if (checked && !disposed && !options?.signal?.aborted) continue;
+          }
+          throw new VaultPaused(paused.data, error.message, await away(paused.data));
+        }
       }
     },
     async dispose(options) {

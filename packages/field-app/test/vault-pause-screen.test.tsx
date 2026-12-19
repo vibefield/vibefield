@@ -126,6 +126,28 @@ describe("the vault's words while it is paused", () => {
     for (const screen of [here, unnamed, bare]) expect(screen?.headline).not.toContain("connected");
   });
 
+  it("says a check of its own that did not finish as that, and nothing of a drive or a folder", () => {
+    const unchecked = pauseScreen(fixture("vault-offline.unchecked"), NOW);
+    expect(unchecked).toEqual({
+      headline: "VibeField couldn’t check your vault",
+      body: "It checks your vault before it opens it, and that check didn’t finish, so your vault stays closed. Nothing in it was changed.",
+      hint: null,
+      last: null,
+      acts: [{ kind: "retry", label: "Check again", working: "Checking…" }],
+      others: true,
+    });
+    expect(JSON.stringify(unchecked)).not.toMatch(/folder|drive|connected|put it back/);
+    // whatever else main could say of the vault, the check's own failure is what stopped the start
+    const away = at(fixture("vault-offline.away"));
+    expect(pauseScreen({ ...away, unchecked: true }, NOW)?.headline).toBe(
+      "VibeField couldn’t check your vault",
+    );
+    expect(pauseLine(fixture("vault-offline.unchecked"))).toEqual({
+      text: "VibeField couldn’t check your vault, so it stays closed. Your field stays in this window and is saved when your vault opens again.",
+      action: "Check again",
+    });
+  });
+
   it("says a different drive, and never an unmeasured vault as a size", () => {
     const wrong = pauseScreen(at(fixture("vault-wrong-drive")), NOW);
     expect(wrong?.headline).toBe("This isn’t your vault’s drive");
@@ -172,7 +194,10 @@ describe("the vault's words while it is paused", () => {
     expect(found("unproven")?.body).toBe(
       "Your data is safe, but your vault is still marked as in use, and VibeField can’t tell by itself that nothing is using it, so it won’t open your vault.",
     );
-    expect(found("unproven")?.acts).toEqual([]);
+    // the same check may be tried again, which opens nothing it would not have opened
+    expect(found("unproven")?.acts).toEqual([
+      { kind: "retry", label: "Check again", working: "Checking…" },
+    ]);
     // a restart mends it, not a place: no way back is said
     for (const screen of [restart, found("running"), found("unproven")])
       expect(screen?.hint).toBeNull();
@@ -204,6 +229,7 @@ describe("the vault's words while it is paused", () => {
     const screens = [
       "vault-offline",
       "vault-offline.away",
+      "vault-offline.unchecked",
       "vault-wrong-drive",
       "vault-unclean",
       "vault-incompatible",

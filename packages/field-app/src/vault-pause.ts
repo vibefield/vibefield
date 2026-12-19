@@ -111,6 +111,17 @@ export function pauseScreen(pause: PausedVault, now: number): PauseScreen | null
   const last = measured(vault, now);
   switch (pause.state) {
     case "vault-offline": {
+      // The desktop's own check did not finish: nothing is known of where the vault is, so nothing is said of it.
+      if (pause.unchecked === true) {
+        return {
+          headline: "VibeField couldn’t check your vault",
+          body: "It checks your vault before it opens it, and that check didn’t finish, so your vault stays closed. Nothing in it was changed.",
+          hint: null,
+          last: null,
+          acts: [CHECK],
+          others: true,
+        };
+      }
       const lastLine = last === null ? null : `${last.size} when last checked, ${last.when}`;
       if (drive !== null && vault?.present === false) {
         return {
@@ -155,7 +166,8 @@ export function pauseScreen(pause: PausedVault, now: number): PauseScreen | null
           body: `${STILL_MARKED}, and VibeField can’t tell by itself that nothing is using it, so it won’t open your vault.`,
           hint: null,
           last: null,
-          acts: [],
+          // The same check once more: it loosens nothing, and what it could not tell a minute ago it may tell now.
+          acts: [CHECK],
           others: false,
         };
       }
@@ -192,6 +204,11 @@ export function pauseLine(pause: PausedVault): { text: string; action?: string }
     case "vault-offline": {
       const stays = "Your field stays in this window and is saved when";
       const wait = "Apps, links and History wait for it.";
+      if (pause.unchecked === true)
+        return {
+          text: `VibeField couldn’t check your vault, so it stays closed. ${stays} your vault opens again.`,
+          action: "Check again",
+        };
       return vault !== undefined && vault.drive !== null && !vault.present
         ? {
             text: `${vault.drive} was disconnected. ${stays} the drive is back. ${wait}`,

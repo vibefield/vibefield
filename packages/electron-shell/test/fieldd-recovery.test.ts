@@ -115,6 +115,21 @@ describe("fieldd main-process recovery", () => {
       { kind: "vault-paused", state: "vault-unclean" },
     ]);
   });
+  it("keeps the mark of a check that did not finish, and drops it with the next refusal", async () => {
+    const upstream = vi
+      .fn<FielddSupervisor["ensure"]>()
+      .mockRejectedValueOnce(new VaultPaused("vault-offline", "setup", undefined, true))
+      .mockRejectedValueOnce(new VaultPaused("vault-offline", "paused", undefined));
+    const coordinator = new FielddHandleCoordinator({ upstreamEnsure: upstream });
+    await expect(coordinator.ensure({ person: true })).rejects.toMatchObject({ unchecked: true });
+    expect(coordinator.recovery).toEqual({
+      kind: "vault-paused",
+      state: "vault-offline",
+      unchecked: true,
+    });
+    await expect(coordinator.ensure({ person: true })).rejects.toBeInstanceOf(VaultPaused);
+    expect(coordinator.recovery).toEqual({ kind: "vault-paused", state: "vault-offline" });
+  });
   it("treats only a changed daemon boot id as an authority transition", () => {
     const fence = new FielddDaemonBootFence();
     const first = handle("boot-1", []);

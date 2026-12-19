@@ -132,7 +132,11 @@ describe("desktop vault downgrade protection", () => {
         return { prepared: true };
       });
     const shell = guardVaultSupervisor(daemon, profile, stage, true, { run, parent: undefined });
-    await expect(shell.ensure()).rejects.toMatchObject({ kind: "vault-offline" });
+    // the desktop's own check did not finish: a pause that says so, and nothing of where the vault is
+    const unfinished = await shell.ensure().catch((error: unknown) => error);
+    expect(unfinished).toBeInstanceOf(VaultPaused);
+    expect(unfinished).toMatchObject({ kind: "vault-offline", unchecked: true, vault: undefined });
+    expect((unfinished as Error).message).not.toContain("private diagnostic");
     expect(daemon.ensure).not.toHaveBeenCalled();
     await Promise.all([shell.ensure(), shell.ensure()]);
     expect(run).toHaveBeenCalledTimes(4);
@@ -305,6 +309,74 @@ describe("desktop vault downgrade protection", () => {
     await expect(shell.ensure()).rejects.toBe(crash);
     await shell.dispose();
   });
+  it("checks once more, in the same ask, when the drive came back between the check and the start", async () => {
+    const profile = join(dir, "users", "17");
+    mkdirSync(profile, { recursive: true });
+    writeFileSync(join(profile, "storage-vault.v1.json"), "bound");
+    writeStage();
+    const { pin, content } = await describeVaultPairing(dir);
+    writeFileSync(join(dir, pairingFile), content);
+    const stage = pinnedStage(dir, pin);
+    const caps = { version: 1, maintenance: true, prepare: true, format: "vf-vault-prepare/1" };
+    const facts = { drive: "Studio SSD", folder: "V", present: true, bytes: null, checkedAt: null };
+    let writers: string[] = [];
+    const run = vi.fn(async (args: readonly string[]) => {
+      if (args[0] === "capabilities") return caps;
+      if (args[0] === "prepare") return { prepared: true, writer: writers.shift() ?? "clear" };
+      return facts;
+    });
+    const asked = (op: string) => run.mock.calls.filter(([args]) => args[0] === op).length;
+    const unclean = () => new SupervisorError("vault-unclean", "paused");
+    const make = () => {
+      const daemon = supervisor();
+      const shell = guardVaultSupervisor(daemon, profile, stage, true, { run, parent: undefined });
+      return { daemon, shell };
+    };
+
+    // the check ran with the drive away, the start then found the vault there and marked in use: the same check
+    // runs again now that it can read the vault, passes, and the vault opens in this ask
+    writers = ["drive", "recovered"];
+    const back = make();
+    back.daemon.ensure.mockRejectedValueOnce(unclean());
+    await back.shell.ensure();
+    expect(back.daemon.ensure).toHaveBeenCalledTimes(2);
+    expect(asked("prepare")).toBe(2);
+    expect(asked("away")).toBe(0);
+
+    // the second check says why it will not open it: that reason is the screen's, never "restart this Mac"
+    run.mockClear();
+    writers = ["drive", "running"];
+    const held = make();
+    held.daemon.ensure.mockRejectedValue(unclean());
+    const said = (await held.shell.ensure().catch((error: unknown) => error)) as VaultPaused;
+    expect(said.vault?.recovery).toBe("running");
+    expect(held.daemon.ensure).toHaveBeenCalledTimes(2);
+    expect(asked("prepare")).toBe(2);
+
+    // never a third try in one ask: a drive that came and went twice leaves a check that could not tell
+    run.mockClear();
+    writers = ["drive", "drive", "drive"];
+    const flapping = make();
+    flapping.daemon.ensure.mockRejectedValue(unclean());
+    const untold = (await flapping.shell.ensure().catch((error: unknown) => error)) as VaultPaused;
+    expect(untold.vault?.recovery).toBe("unproven");
+    expect(flapping.daemon.ensure).toHaveBeenCalledTimes(2);
+    expect(asked("prepare")).toBe(2);
+
+    // a check that did run to an answer is not run again, and a drive still away is still away
+    run.mockClear();
+    writers = ["restart"];
+    const same = make();
+    same.daemon.ensure.mockRejectedValue(unclean());
+    const restart = (await same.shell.ensure().catch((error: unknown) => error)) as VaultPaused;
+    expect(restart.vault?.recovery).toBe("restart");
+    expect(same.daemon.ensure).toHaveBeenCalledTimes(1);
+    writers = ["drive"];
+    const away = make();
+    away.daemon.ensure.mockRejectedValue(new SupervisorError("vault-offline", "paused"));
+    await expect(away.shell.ensure()).rejects.toMatchObject({ kind: "vault-offline" });
+    expect(away.daemon.ensure).toHaveBeenCalledTimes(1);
+  });
   it("never lets what the worker says of the vault fail or dress a pause", async () => {
     const profile = join(dir, "users", "17");
     mkdirSync(profile, { recursive: true });
@@ -317,7 +389,7 @@ describe("desktop vault downgrade protection", () => {
     let facts: (() => Record<string, unknown>) | null = null;
     const run = vi.fn(async (args: readonly string[]) => {
       if (args[0] === "capabilities") return caps;
-      if (args[0] === "prepare") return { prepared: true, writer: "drive" };
+      if (args[0] === "prepare") return { prepared: true, writer: "recovered" };
       if (facts === null) throw new Error("private diagnostic");
       return facts();
     });

@@ -43,6 +43,8 @@ export type FielddRecoveryState =
       readonly state: FielddVaultState;
       /** what the refusal carried of the vault, for the person's own window (`VaultAway`) */
       readonly vault?: VaultAway;
+      /** the desktop's own check of the vault did not finish (`FielddLinkUnavailable.unchecked`) */
+      readonly unchecked?: true;
     }
   | { readonly kind: "recovering"; readonly attempt: number; readonly of: number }
   | { readonly kind: "crash-loop"; readonly failures: number; readonly since: number }
@@ -352,10 +354,12 @@ export class FielddHandleCoordinator {
           this.lost = false;
           this.automaticAt = [];
           const vault = error instanceof VaultPaused ? error.vault : undefined;
+          const unchecked = error instanceof VaultPaused && error.unchecked;
           this.setState({
             kind: "vault-paused",
             state: state.data,
             ...(vault === undefined ? {} : { vault }),
+            ...(unchecked ? { unchecked: true as const } : {}),
           });
         }
       }

@@ -6705,7 +6705,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   stays in this window and is saved when your vault’s drive is back." with **Check again**. A vault that a sudden stop
   left marked in use cannot open again before this Mac restarts, so that notice has no act and says what a restart
   costs: "VibeField stopped suddenly, and your vault is still marked as in use. Restart this Mac, then open VibeField.
-  What you change in this window until then isn’t saved."
+  What you change in this window until then isn’t saved." A check of the vault that did not finish: "VibeField
+  couldn’t check your vault, so it stays closed. Your field stays in this window and is saved when your vault opens
+  again." with **Check again**.
   *Amended 2026-11-06 (item 212, RV #67; the words at the lean James ruled
   (rv-service-recovery, 11-06)):* the field service is said here too when it is **up and stops
   answering** (`desktopState.fieldd`, `unresponsive`). Main asks it how it is every five seconds,
@@ -17590,8 +17592,12 @@ where the vault is: never a path, and never a part of VibeField.
   connected isn’t the one your vault is on. VibeField won’t write to it.") · the way back · "Your vault: ‹drive›,
   ‹size›, last checked ‹when›" · **Check again**. VibeField never writes to that drive and never offers to set up
   there.
-- **The way back**, on those three screens, because a drive that was renamed or a folder that was moved reads the
-  same as one that is away: "If you renamed your vault’s drive or moved its folder, name the drive ‹drive› again or
+- **VibeField could not check the vault before opening it** (its own check did not finish; nothing is known of
+  where the vault is, so nothing is said of a drive or a folder). **"VibeField couldn’t check your vault"** · "It
+  checks your vault before it opens it, and that check didn’t finish, so your vault stays closed. Nothing in it was
+  changed." · **Check again** · the same line for other people.
+- **The way back**, on the first three screens above (the drive not connected; the folder not there; a different
+  drive), because a drive that was renamed or a folder that was moved reads the same as one that is away: "If you renamed your vault’s drive or moved its folder, name the drive ‹drive› again or
   put the folder ‹folder› back where it was, then choose Reconnect." (the screen’s own first act: "…then choose Check
   again." where the drive is connected or a different one stands in its place). The folder is named only by a name a
   person gave it: a folder whose name is digits alone is one VibeField numbered, and the sentence leaves it unnamed,
@@ -17607,8 +17613,9 @@ where the vault is: never a path, and never a part of VibeField.
   opens it. A check that does not pass keeps the screen and says why: "…still marked as in use, and VibeField couldn’t
   confirm that nothing from before is still using it. Restart this Mac, then open VibeField." with **Quit VibeField**
   (it never says that VibeField was running: the check only could not rule it out); or "…still
-  marked as in use, and VibeField can’t tell by itself that nothing is using it, so it won’t open your vault." with no
-  act. No act opens a vault whose check did not pass.
+  marked as in use, and VibeField can’t tell by itself that nothing is using it, so it won’t open your vault." with
+  **Check again**, which runs the same check once more and loosens nothing. No act opens a vault whose check did not
+  pass.
 - **This copy of VibeField cannot open the vault.** **"This VibeField can’t open your vault"** · "Part of it is
   missing or doesn’t match the rest, so it won’t open your vault. Update VibeField to carry on." · **Check for
   updates**, which answers under the row: "VibeField is up to date.", "Found a newer VibeField. Its progress, and
