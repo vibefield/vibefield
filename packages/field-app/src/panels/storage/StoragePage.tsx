@@ -31,11 +31,11 @@ export type CacheClear =
       readonly whole: boolean;
       /** what left the drives, or null where some of it could not be counted */
       readonly freed: number | null;
-      /** what stayed because it is in use, and what could not be cleared now: sentences of their own */
+      /** what VibeField still needs, which stayed, and what could not be cleared now: sentences of their own */
       readonly said: readonly string[];
       /** some of it was cleared: a clear that cleared nothing is never said cleared */
       readonly anything: boolean;
-      /** all of it was cleared: nothing stayed in use and nothing waits for later */
+      /** all of it was cleared: nothing stayed and nothing waits for later */
       readonly complete: boolean;
     };
 

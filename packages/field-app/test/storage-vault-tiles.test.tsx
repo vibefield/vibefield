@@ -16,6 +16,7 @@ import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  DROP_OLDER_TIMEOUT_MS,
   StorageHistoryTile,
   StorageSparksTile,
   useOlderVersions,
@@ -404,12 +405,70 @@ describe("Published apps and pages: the versions old enough, wired", () => {
     expect(text()).toContain("From 2 apps and pages.");
     await act(async () => button("Remove").click());
     expect(client.request.mock.calls).toEqual([
-      ["artifact.version.dropOlder", { artifactId: "01JF8Z3K7M2Q4R6T8V0W1X3Y5Z" }],
-      ["artifact.version.dropOlder", { artifactId: "01JF8Z3K7M2Q4R6T8V0W1X3Y60" }],
+      [
+        "artifact.version.dropOlder",
+        { artifactId: "01JF8Z3K7M2Q4R6T8V0W1X3Y5Z" },
+        { timeoutMs: DROP_OLDER_TIMEOUT_MS },
+      ],
+      [
+        "artifact.version.dropOlder",
+        { artifactId: "01JF8Z3K7M2Q4R6T8V0W1X3Y60" },
+        { timeoutMs: DROP_OLDER_TIMEOUT_MS },
+      ],
     ]);
     expect(remeasure).toHaveBeenCalledOnce();
     expect(container.querySelector('[role="alertdialog"]')).toBeNull();
     expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it("waits as long as a removal's collection takes, Removing… standing, and calls a time-out still running, never failed", async () => {
+    const client = fieldd({});
+    const answers: ((value: unknown) => void)[] = [];
+    client.request.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answers.push(resolve);
+        }),
+    );
+    const remeasure = vi.fn();
+    await render(
+      createElement(
+        FielddProvider,
+        { client },
+        createElement(Published, { detail: both, remeasure }),
+      ),
+    );
+    await act(async () => button("Remove…").click());
+    await act(async () => button("Remove").click());
+    // the call's bound covers the collection that frees the files (up to five minutes on a slow drive)
+    expect(client.request).toHaveBeenCalledWith(
+      "artifact.version.dropOlder",
+      { artifactId: "01JF8Z3K7M2Q4R6T8V0W1X3Y5Z" },
+      { timeoutMs: DROP_OLDER_TIMEOUT_MS },
+    );
+    expect(DROP_OLDER_TIMEOUT_MS).toBeGreaterThanOrEqual(5 * 60_000);
+    // the long answer: Removing… stands, nothing is measured yet
+    expect(button("Removing…").disabled).toBe(true);
+    expect(remeasure).not.toHaveBeenCalled();
+    await act(async () => answers[0]?.({ dropped: 12 }));
+    expect(button("Removing…").disabled).toBe(true);
+    await act(async () => answers[1]?.({ dropped: 3 }));
+    expect(remeasure).toHaveBeenCalledOnce();
+    expect(container.querySelector('[role="alertdialog"]')).toBeNull();
+
+    // past the bound the client says time-out: the removal is still running in fieldd, never failed
+    client.request.mockImplementation(async () => {
+      throw Object.assign(new Error("no answer in time"), {
+        kind: "UNAVAILABLE",
+        details: { service: "fieldd", state: "timeout", timeoutMs: DROP_OLDER_TIMEOUT_MS },
+      });
+    });
+    await act(async () => button("Remove…").click());
+    await act(async () => button("Remove").click());
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(container.querySelector('[data-row="older"] [role="status"]')?.textContent).toBe(
+      "Still removing the old versions of 2 apps. Look again in a moment.",
+    );
   });
 
   it("an app no longer published has nothing to remove; any other refusal says how many apps kept theirs", async () => {

@@ -457,7 +457,7 @@ export const TILE_WORDS: {
       name: "Previews",
       short: "Previews",
       lower: "previews",
-      line: "Pictures of your apps, pages and boards for lists and search. Made again as you open them.",
+      line: "Pictures of your apps, pages and boards. A clear removes the ones VibeField can draw again.",
       note: null,
     },
     captured: {

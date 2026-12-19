@@ -67,7 +67,8 @@ describe("clearCache", () => {
       anything: true,
     });
     expect(cacheClearWords(outcome)).toEqual([
-      "Some of it is in use and stayed: the graphics cache of browsers open now and pages from History.",
+      // most of what stays is kept on purpose, not in use: the sentence says VibeField still needs it, and names it
+      "VibeField still needs some of it, so it stayed: the graphics cache of browsers open now and pages from History.",
       "Couldn’t clear temporary files now.",
     ]);
   });
@@ -211,7 +212,7 @@ describe("the page's press", () => {
     await act(async () => button("Clear cache").click());
     await daemon.finishClear();
     expect(row()).toContain(
-      "Cleared just now: 10.1 GB back. Some of it is in use and stayed: temporary files. The cache fills again as you work.",
+      "Cleared just now: 10.1 GB back. VibeField still needs some of it, so it stayed: temporary files. The cache fills again as you work.",
     );
     // something stayed in use: the press stays beside the words
     expect(button("Clear cache")).toBeTruthy();

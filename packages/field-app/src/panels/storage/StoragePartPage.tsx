@@ -39,6 +39,8 @@ export interface OlderVersions {
   readonly running: boolean;
   /** a removal that did not go, in the page's words */
   readonly refused: string | null;
+  /** a removal still running in fieldd past the call's bound: never said failed */
+  readonly pending: string | null;
   readonly onAsk: () => void;
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
@@ -63,7 +65,7 @@ function OlderVersionsRow({ older }: { older: OlderVersions }): ReactElement {
           </UiButton>
         </div>
       )}
-      {older.apps > 0 && (older.asking || older.running) && (
+      {(older.running || (older.asking && older.apps > 0)) && (
         <SettingsAsk
           label={`Remove ${OLDER.toLowerCase()}`}
           lines={[
@@ -80,6 +82,11 @@ function OlderVersionsRow({ older }: { older: OlderVersions }): ReactElement {
       {older.refused !== null && (
         <p className="vf-storage-panel__refused" role="alert">
           {older.refused}
+        </p>
+      )}
+      {older.pending !== null && (
+        <p className="vf-storage-panel__line" role="status">
+          {older.pending}
         </p>
       )}
     </div>
@@ -267,9 +274,10 @@ export function StoragePartPageView({
           <p className="vf-storage-panel__line">{words.line}</p>
           {tile.key === "published" &&
             older !== null &&
-            (older.apps > 0 || older.running || older.refused !== null) && (
-              <OlderVersionsRow older={older} />
-            )}
+            (older.apps > 0 ||
+              older.running ||
+              older.refused !== null ||
+              older.pending !== null) && <OlderVersionsRow older={older} />}
           {slots[tile.key] !== undefined ? (
             <div className="vf-storage-panel__page">{slots[tile.key]}</div>
           ) : rows[tile.key] === undefined ? null : (

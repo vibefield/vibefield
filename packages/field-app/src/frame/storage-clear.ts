@@ -9,8 +9,8 @@ import type { FielddClient } from "@vibefield/fieldd-client";
 
 // CLEAR CACHE, ONE PRESS (DESIGN.md §8 "Settings → Storage" and "The status line", 2026-12-19): fieldd's services
 // clear the four kinds they own (`storage.cache.clear`) and main clears every browser profile's cache (its preview,
-// then its clear with the preview's nonce, from the same focused window); nothing in use goes, and what stayed is
-// said. Settings → Storage's press and the low drive's notice both clear through this one function. It names no path:
+// then its clear with the preview's nonce, from the same focused window); nothing VibeField still needs goes, and
+// what stayed is said. Settings → Storage's press and the low drive's notice both clear through this one function. It names no path:
 // each owner clears its own folders.
 
 /** The cache's tiles, as the contract's table names them; each asks for the one kind `STORAGE_CACHE_CLEARS` gives it,
@@ -26,11 +26,11 @@ const owns = (tile: CacheTile): tile is OwnedTile => STORAGE_CACHE_CLEARS[tile] 
 export interface CacheClearOutcome {
   /** what left the drives, or null where some of it could not be counted */
   readonly freed: number | null;
-  /** cleared but for what is in use, which stayed */
+  /** cleared but for what VibeField still needs (a browser open now, the pictures and folders kept on purpose) */
   readonly inUse: readonly CacheTile[];
   /** not cleared now: its drive is away, its owner is not running, or it did not answer */
   readonly notNow: readonly CacheTile[];
-  /** some tile was cleared, whole or but for what is in use: a clear that cleared nothing is never said cleared */
+  /** some tile was cleared, whole or but for what stayed: a clear that cleared nothing is never said cleared */
   readonly anything: boolean;
 }
 
@@ -120,11 +120,14 @@ function list(words: readonly string[]): string {
     : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
 }
 
-/** What a clear leaves to say beside what it freed: what stayed in use, and what could not be cleared now. */
+/** What a clear leaves to say beside what it freed: what VibeField still needs, which stayed, and what could not be
+ * cleared now. Most of what stays is kept on purpose, not in use (2026-12-19). */
 export function cacheClearWords(outcome: CacheClearOutcome): string[] {
   const said: string[] = [];
   if (outcome.inUse.length > 0)
-    said.push(`Some of it is in use and stayed: ${list(outcome.inUse.map((t) => IN_USE[t]))}.`);
+    said.push(
+      `VibeField still needs some of it, so it stayed: ${list(outcome.inUse.map((t) => IN_USE[t]))}.`,
+    );
   if (outcome.notNow.length > 0)
     said.push(`Couldn’t clear ${list(outcome.notNow.map((t) => NAMES[t]))} now.`);
   return said;

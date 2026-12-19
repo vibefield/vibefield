@@ -141,6 +141,7 @@ export function StorageSettingsPreview({
                 asking: askingOlder,
                 running: false,
                 refused: null,
+                pending: null,
                 onAsk: () => setAskingOlder(true),
                 onConfirm: () => setAskingOlder(false),
                 onCancel: () => setAskingOlder(false),

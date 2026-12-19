@@ -5899,7 +5899,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
      a drive is low it is the page's one filled button; then "Cleared just now: ‹freed› back. The cache fills again as
      you work." *Amended 2026-12-19:* a clear that cleared nothing is never said cleared and shows no check: its line
      is "Couldn't clear ‹what› now." in `--vf-ink-attention`, and the button stays. After a clear that left something
-     (in use, or not cleared now) the button stays beside its words. "Cleared just now" lasts until the next reading
+     (something VibeField still needs, or something not cleared now) the button stays beside its words. "Cleared just now" lasts until the next reading
      taken after the clear, which the page asks for itself; a reading already under way when the clear ends is not
      that reading, so the page waits for it and asks again. While a reading runs, Clear cache waits (it is off). A
      cache that could not be measured can still be cleared: its line is then "Nothing you made is touched: VibeField
@@ -5952,7 +5952,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     row says no size before (nothing counts one honestly), and the re-measure shows what changed. Apps whose versions
     could not go are counted: "Couldn't remove the old versions of ‹N› apps now." While the detail is read again the row
     keeps its count with Remove… off; with no list it draws no count and no row (the refusal alone stands), and its
-    question closes when nothing is left to remove (*added 2026-12-19*). **Boards** lists each board by its
+    question closes when nothing is left to remove (*added 2026-12-19*). A removal's answer waits for the collection
+    that frees its files (up to five minutes on a slow drive), so **Removing…** stands that long; a call past its
+    bound is still running, never failed: "Still removing the old versions of ‹N› apps. Look again in a moment." **Boards** lists each board by its
     own document's size, its picture count only where it is known, then one row, "Pictures on your boards", "‹N›
     pictures, each kept once however many boards show it", with their size together, then "Pictures no board shows".
     *Drawn as the design draws them, 2026-12-19:* **History** lists by agent, never by age: each agent's sessions "Run in VibeField" and those "Brought in from before VibeField", each Agent Profile ("Agent
@@ -5969,13 +5971,18 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     spark's conversations are not cleared alone.
   - The Cache's tiles: Browser cache, Previews, Pages from History, Temporary files, Logs and reports. **Clear cache**
     at the card's head clears all of them; the picked tile's own press ("Clear browser cache") clears it alone, and
-    the page is measured again after either. Nothing in use goes, and what stayed because it is in use is said. The
+    the page is measured again after either. Nothing VibeField still needs goes, and what stayed is said. The
     browser's cache goes for every browser profile; cookies, sign-ins and site data stay. After a clear the page says
-    what came back ("Cleared just now: 9.5 GB back."), what stayed in use ("Some of it is in use and stayed: temporary
-    files.") and what could not be cleared now ("Couldn't clear temporary files now."); a figure it could not count it
-    does not say. *Added 2026-12-19:* a page made from History clears with the copy of History it was made from, so
-    one tile holds both, and their lines say so: Pages from History, "Pages your agents made, and the copies taken from
-    History to show them."; Temporary files, "What History used while bringing sessions in."
+    what came back ("Cleared just now: 9.5 GB back."), what stayed, naming its tiles ("VibeField still needs some of
+    it, so it stayed: previews and temporary files."), and what could not be cleared now ("Couldn't clear temporary
+    files now."); a figure it could not count it does not say. *Corrected 2026-12-19:* that sentence said "Some of it
+    is in use and stayed", but most of what stays is kept on purpose, not in use: Previews keeps the pictures of
+    published apps and live pages and the page stills, Logs and reports the crash reporter's own folder, Temporary
+    files History's working folder. *Added 2026-12-19:* a page made from History clears with the copy of History it
+    was made from, so one tile holds both, and three lines say what their tiles hold: Pages from History, "Pages your
+    agents made, and the copies taken from History to show them."; Temporary files, "What History used while bringing
+    sessions in."; Previews, "Pictures of your apps, pages and boards. A clear removes the ones VibeField can draw
+    again." (it said every preview is "Made again as you open them", which is not so of those kept).
   Its greys and the words on a tile, beside the vault's colour (§2.6):
 
 | Token | Day | Night | Where |

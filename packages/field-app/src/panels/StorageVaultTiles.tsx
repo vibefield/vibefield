@@ -154,6 +154,16 @@ export function StorageSparksTile({
 
 const appsWords = (n: number): string => (n === 1 ? "1 app" : `${n.toLocaleString("en-US")} apps`);
 
+/** A removal's answer waits for the collection that frees its files, up to five minutes on a slow drive; the call's
+ * bound is twice that. Past it the removal is still running in fieldd, never failed (2026-12-19). */
+export const DROP_OLDER_TIMEOUT_MS = 10 * 60_000;
+
+/** The client's own verdict on a call past its bound. */
+const timedOut = (cause: unknown): boolean => {
+  const error = cause as { kind?: unknown; details?: { state?: unknown } } | null;
+  return error?.kind === "UNAVAILABLE" && error.details?.state === "timeout";
+};
+
 /** Published apps and pages' versions old enough to remove: how many apps keep one, from the vault's detail
  * (`oldVersions`), and their removal after the question, one `artifact.version.dropOlder` per app, one after another;
  * then Storage is measured again, so the change is read, never guessed before. An app no longer published (NOT_FOUND)
@@ -166,6 +176,7 @@ export function useOlderVersions(
   const [asking, setAsking] = useState(false);
   const [running, setRunning] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
+  const [pending, setPending] = useState<string | null>(null);
   const mounted = useRef(true);
   useEffect(
     () => () => {
@@ -195,18 +206,30 @@ export function useOlderVersions(
     }
     setRunning(true);
     setRefused(null);
+    setPending(null);
     let kept = 0;
+    let still = 0;
     for (const app of old) {
       try {
-        await client.request("artifact.version.dropOlder", { artifactId: app.artifactId });
+        await client.request(
+          "artifact.version.dropOlder",
+          { artifactId: app.artifactId },
+          { timeoutMs: DROP_OLDER_TIMEOUT_MS },
+        );
       } catch (cause) {
-        if ((cause as { kind?: unknown } | null)?.kind !== "NOT_FOUND") kept += 1;
+        if (timedOut(cause)) still += 1;
+        else if ((cause as { kind?: unknown } | null)?.kind !== "NOT_FOUND") kept += 1;
       }
     }
     if (!mounted.current) return;
     setRunning(false);
     setAsking(false);
     setRefused(kept === 0 ? null : `Couldn’t remove the old versions of ${appsWords(kept)} now.`);
+    setPending(
+      still === 0
+        ? null
+        : `Still removing the old versions of ${appsWords(still)}. Look again in a moment.`,
+    );
     remeasure();
   };
   return {
@@ -215,8 +238,10 @@ export function useOlderVersions(
     asking,
     running,
     refused,
+    pending,
     onAsk: () => {
       setRefused(null);
+      setPending(null);
       setAsking(true);
     },
     onConfirm: () => void remove(),

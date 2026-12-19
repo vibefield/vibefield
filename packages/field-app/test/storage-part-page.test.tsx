@@ -201,6 +201,7 @@ describe("the three pages", () => {
       asking: false,
       running: false,
       refused: null,
+      pending: null,
       onAsk: vi.fn(),
       onConfirm: vi.fn(),
       onCancel: vi.fn(),
@@ -301,6 +302,10 @@ describe("the three pages", () => {
       "Pages your agents made, and the copies taken from History to show them.",
     );
     expect(await line("temporary")).toBe("What History used while bringing sessions in.");
+    // a clear removes the previews VibeField can draw again, and keeps the rest on purpose
+    expect(await line("previews")).toBe(
+      "Pictures of your apps, pages and boards. A clear removes the ones VibeField can draw again.",
+    );
   });
 
   it("Cache: Clear cache at the head clears all; the picked tile's own press clears it alone", async () => {
