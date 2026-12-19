@@ -1351,7 +1351,7 @@ text belongs to Ghosttea's renderer, not CSS.
 | **Label** | 11–13px · medium | buttons, chips, badges, row names |
 | **Body** | 12–14px · regular · 1.45 line height | Chat's draft (14, §8; the line's until HN-2), notes, prose, settings; a spark's status word in Chat's rows and its thread's head (12, §8 "Chat's list") |
 | **Title** | 12–15px · semibold | row titles; in Chat (§8 "Chat's list"), a spark's name in its row (14), the list's head and the thread's head (15) |
-| **Data numeral** | 28–34px · **light** · `tabular-nums` · `leading-none` | the hero number — no desktop surface draws one today |
+| **Data numeral** | 28–34px · **light** · `tabular-nums` · `leading-none` | the hero number: Settings → Storage's total and each of its parts' totals (34, its unit beside it at 15 in tertiary ink, 6 apart on one baseline; §8) |
 | **Headline** (track ES, ES-D6 A, 2026-11-08) | 40px · **light** · 46 line height · −0.02em, in the night's t1 (§2.4) | the night's alone: Chat's empty panel, "Make your first spark" (§8 "Chat's list"); on the phone 30 light (§8 "The phone's Chat", ES-5) |
 | **Data small** | 12px · medium · `tabular-nums` | times, counts, sizes |
 | **Caption** | 9–10px · 40% opacity | sub-labels, the fields' time captions (10px, §8); *the clipboard's day captions and its notch's count (9px mono) left with the left tray at HN-1, recorded here at HN-8 (2026-10-30)* |
@@ -1366,6 +1366,9 @@ ramp's roles stand.
 Laws: every number that can change is `tabular-nums`. Weight makes hierarchy *down* (big =
 light, small = medium) — the iOS inversion; never bold a hero numeral. Sentence case
 everywhere except eyebrows.
+
+*Corrected 2026-12-19 (track VS):* the Data numeral's row said no desktop surface draws one. Settings → Storage
+draws it: "VibeField uses" over its total, and each part's page over that part's (§8 "Settings → Storage").
 
 *Amended 2026-11-19 (track SH; SH-D23 a, ruled by James on 2026-11-19, "all with lean"):* the tutorial's act is
 the one big type that is heavy. It is a marker's letters, ink drawn by hand (§5.1's ink), not the chrome's type, so
@@ -5857,15 +5860,74 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   continuing with nothing ticked (it was every switch turned off); and History no longer shows its pane in place of
   the room: before its past (§8 "History") its card stands on the glass, and once the room is open the offer is one
   row at its head (§8 "The moments", earlier sessions, offered once). The tile's line is unchanged.
-- **Settings → Storage** closes the Workspace group, after Terminal. The folder glyph marks local disk use.
-  The drive rows use History’s quiet bar with tabular figures. Space belongs to the drive as a whole, so
-  the profile and vault share one row when they use the same volume. Show what each keeps in its own
-  section, largest categories first. **Look again** takes a fresh measurement. Unknown figures stay
-  unavailable. Low space and incomplete measurements use the inline attention notice. **Review History**
-  and **Review Sparks** open the existing pages where each removal asks for confirmation.
-  **Check cache** measures downloaded browser content in this session. **Clear cache** uses History’s
-  inline question with an estimate and an explicit Cancel. Report the remaining cache size separately
-  from the change in free disk space. Cookies, sign-ins and site storage stay in place.
+- **Settings → Storage** closes the Workspace group, after Terminal. The folder glyph marks local disk use. Its line:
+  "How much room VibeField takes, and what it's for." *Rewritten 2026-12-19 (track VS; VS-D1, VS-D3 (b), VS-D9 (a),
+  VS-D10 (a), VS-D15 (a)):* the page answers in the order a person asks, and shows nothing before its question comes:
+  how much, what it is, what can be done; what exactly waits behind **Manage**. Never a flood: the detail is on a
+  part's own page.
+  1. **How much.** A card: "VibeField uses", with when it was checked ("Checked 2 min ago", tertiary) and **Look
+     again** at its right; under it the total in the data numeral (§3), the profile's measurement and the vault's
+     together, then one bar of all of it, 28 tall. One block per part, corners 4, 2 of the card between blocks, in the
+     rows' order: App preferences grey (`--vf-storage-prefs`), the vault in its colour (§2.6), the cache grey and
+     hatched (`--vf-storage-cache-hatch`, 1.5 px every 5 px at 135°, on `--vf-storage-cache-ground`), and after a move
+     the vault's old copy last, hatched in the vault's colour. The bar prints no words: a hover or a focus names a
+     block (its name, its size, its share and where it is), and a press goes to its row. While the vault's drive is
+     away its block is as last known, a dashed outline in `--vf-vault-stroke`, and "With your vault as last checked."
+     stands under the numeral. While a reading is under way "Measuring…" stands in the numeral's place over a still
+     bar. **When a drive is low** one line stands under the numeral, never a banner: a dot in `--vf-orange`, then
+     "‹drive› is almost full: ‹free› free." in `--vf-ink-attention` at 600 and "Below, the ways to free space, the
+     safest first." in secondary ink. After Clear cache it says "‹drive› has ‹free› free now." in `--vf-ink-healthy`.
+  2. **What is it.** A card of three rows, always in this order: **App preferences**, **Vault**, **Cache**. Each is
+     its name (14/600), its size at the right (14/500, tabular), its one line (12, tertiary), a 6-tall bar of its
+     share of the total in its part's fill, and **Manage**. The lines: "Your settings and sign-ins, and the files your
+     agents keep for themselves. It stays on this Mac." · "Your data in VibeField, in one folder: boards, sparks,
+     History, and the apps and pages your agents publish." and the drive it is on ("On Macintosh HD.") · "Previews,
+     browser cache, temporary files and logs. Safe to clear: VibeField makes again what it needs." A size not yet
+     counted says "Counting…"; a reading that missed some files says its size with "so far"; one that could not be
+     made says "Couldn't measure". None of them is ever shown as nothing. Away, the vault's size says "last known"
+     and its line "On ‹drive›, which isn't connected."; after a move it adds "+ ‹size› old copy".
+  3. **What can I do.** A card, "Free up space", "The safest first.", each row a glyph in a 32 tile, its name (13/600),
+     its line (12, tertiary, its figure first at 600 in primary ink) and its act at the end. **Clear cache**: "Frees
+     ‹cache›. Nothing you made is touched: VibeField makes again what it needs." — one press, nothing asked, and while
+     a drive is low it is the page's one filled button; then "Cleared just now: ‹freed› back. The cache fills again as
+     you work." **Move your vault to another drive**: "Frees ‹vault› on this Mac. Your vault is the largest part. On an
+     external drive, your data opens while that drive is connected." (on an external drive, **Move your vault**:
+     "Your vault is on ‹drive›, with ‹free› free. Move it to another drive, or back to this Mac."). Under a rule, **All
+     your data**, "Export it first if you might want it again.": **Export all your data**, "A copy of your vault's
+     folder, with your setup, about ‹size›, to keep or to open on another computer." Then **Remove your vault's old
+     copy** (after a move, in Move's place) and **Delete all data** (last, in danger ink) as their acts are built; a
+     row whose act is not built is not drawn, never drawn disabled.
+  **Manage** opens the part's own page inside Settings, the head's back button saying "Back to Storage". Its card is
+  the part's total in the numeral, a line of where it is, and its treemap: squarified, largest first, 2 between tiles,
+  corners 6, 228 tall (176 under 480 wide). A tile names itself (12/600) and its size (12, tabular) in
+  `--vf-storage-tile-ink` where both fit, its size alone where only that fits, nothing where neither does; on the
+  cache's hatch the words stand on a chip of its ground. Under the map every tile is a chip, largest first: the map's
+  legend, and the keyboard's and a screen reader's way in. The largest is picked when the page opens; a picked tile
+  is ringed 2 in the foreground and its chip filled. Under the card, the picked tile's panel: its name and size, its
+  line, what is in it largest first with a quiet bar, and what can be done about it.
+  - App preferences' tiles: Agents' own folders, Your setup ("Goes with an export"), Browser sign-ins and site data,
+    VibeField's own files. They are shown, not cleared here: the agents' folders are theirs, your setup is changed
+    where it lives, a browser profile's data is cleared in its own place, and VibeField needs its own files to start.
+  - The Vault's tiles: History (by agent and Agent Profile, with History's own Clear… and its question, §8 "Settings →
+    History"), Published apps and pages, Boards, App and plugin data (sizes only: an app's data is held on every one of
+    your Macs), Sparks (the conversations History keeps for each, cleared as Settings → Sparks clears them).
+    **Published apps and pages is the one place an app's or a page's space is printed** (VS-D3 (b)).
+  - The Cache's tiles: Browser cache, Previews, Pages from History, Temporary files, Logs and reports. **Clear cache**
+    at the card's head clears all of them; the picked tile's own press ("Clear browser cache") clears it alone, and
+    the page is measured again after either. Nothing in use goes, and what stayed because it is in use is said. The
+    browser's cache goes for every browser profile; cookies, sign-ins and site data stay.
+  Its greys and the words on a tile, beside the vault's colour (§2.6):
+
+| Token | Day | Night | Where |
+|---|---|---|---|
+| `--vf-storage-prefs` | `#DADADB` | `#454547` | App preferences' block, its row's bar, its page's tiles and chips |
+| `--vf-storage-cache-ground` | `#ECECEE` | `#2C2C2E` | the cache's ground under its hatch, and the chip a tile's words stand on there |
+| `--vf-storage-cache-hatch` | `rgb(28 28 30 / 34%)` | `rgb(245 245 247 / 34%)` | the cache's hatch: what can go |
+| `--vf-storage-tile-ink` | `#1C1C1E` | `#FFFFFF` | a tile's name and size on its fill |
+
+  *This replaced the page of drive rows ("x% used"), a section per side with its basis, the vault's wizard rows,
+  Check cache with its question, and Review History and Review Sparks; History and Sparks keep their own pages, and
+  the vault's page reaches them by its tiles.*
 - **Settings → History** (track AO, AO-D9 ruled 2026-10-27; AO-L5; *rewritten 2026-11-26, track HR: HR-D8, HR-D14,
   HR-D15, HR-D17, HR-D24 and HR-D25 ruled by James on the page One Road for History*): the place where each kind of
   history is listed, measured and cleared on its own, one page in the Workspace group after Agent Profiles. Its line:
@@ -6454,6 +6516,17 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   is as it was last saved, with what your other desktops did since, a delete included. Settings → System status adds
   "can't be saved from this window". A field deleted while it could not be saved leaves at once, and what it owed goes
   with it.
+  *Added 2026-12-19 (track VS; the earlier notice said "Your vault drive is low on space." with Review storage):* **a
+  drive running low** is said here, one notice for each low drive, in every window, while it is low: at or under the
+  smaller of 2 GiB and 5% free, read from `storage.capacity` every five minutes while the window shows. It names the
+  drive and what is left, at 600 in the line's own ink up to the colon: "**Macintosh HD is almost full**: 1.8 GB free.
+  Your boards still save; big imports wait until there's room." For the vault's own drive it says so: "**Studio SSD is
+  almost full**: 1.6 GB free. Your vault is on it: your boards still save; big imports wait until there's room." Where
+  that drive holds the cache, its first act is **Clear cache · ‹size›** (the size only when the last reading knows it,
+  else **Clear cache**), which clears it at once, as Settings → Storage's press does, and then says once what the drive
+  has free now; its act after that, or its only one, is **Open Storage**, where Free up space lists the rest, the
+  safest first. ✕ silences that drive's notice until it has room again. *Amended 2026-12-19:* **a notice may carry a
+  second act**, after its first, in the same ink; the low drive's is the one that does.
 - **The selection bar** (Chrome on the Mat §3.1; MC-D2 the line's glass, ruled 2026-10-01; MC-D1;
   One Frame §7; R1, R2, R3, R7–R10, R23, R25; DK-11): one element over `handle.selection`'s anchor,
   placed imperatively each time the anchor publishes — never a render per frame.
@@ -14521,6 +14594,12 @@ said as theirs. A count in 1024s names itself KiB or MiB (Diagnostics). Where a 
 limit, the size is rounded up and the limit down, so the two never read as equal. *Ruled
 2026-10-18 (James). Known deviation, owed: the desk readout's GPU memory says MB for a count in
 1024s (`panels/DeskReadout.tsx`).*
+*Amended 2026-12-19 (track VS):* past a thousand GB a size is said in TB, to a tenth ("1.2 TB"), and every unit is
+chosen after the rounding, so 999,600 bytes are "1 MB", never "1000 KB". A size of a disk that a person reads is
+always counted in thousands: Settings → Storage and its pages, the low drive's notice, and the vault's own wizard (it
+said GiB and TiB until this day). Memory is not a disk: the desk readout's and Vitals' memory figures keep their own
+counts. *Known deviation, owed: a Vitals capture's file size counts in 1024s and calls them KB and MB
+(`vitals/vitals-capture-words.ts`).*
 
 **A Stop's words** (track ST, ST-D4; ruled with §8's pane state, `ds-d4-place` 2026-10-31
 06:16:32Z and `ds-d4-look` 06:29:00Z; amended by James's 2026-11-02 Stop/Pause ruling).

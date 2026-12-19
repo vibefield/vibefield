@@ -50,3 +50,21 @@ describe("DESIGN.md §2.6 — the vault's one colour, projected by name", () => 
     }
   });
 });
+
+describe('DESIGN.md §8 "Settings → Storage" — its greys and a tile\'s ink, projected by name', () => {
+  it("says every storage token by day and by night, and tokens.css projects each", () => {
+    const storage = rows("--vf-storage-");
+    expect(storage.map(([name]) => name)).toEqual([
+      "--vf-storage-prefs",
+      "--vf-storage-cache-ground",
+      "--vf-storage-cache-hatch",
+      "--vf-storage-tile-ink",
+    ]);
+    const root = block(":root");
+    const dark = block(".dark");
+    for (const [name, day, night] of storage) {
+      expect(declared(root, name)?.toLowerCase(), name).toBe(day.toLowerCase());
+      expect(declared(dark, name)?.toLowerCase(), name).toBe(night.toLowerCase());
+    }
+  });
+});

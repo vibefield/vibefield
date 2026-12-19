@@ -192,6 +192,12 @@
   --vf-vault-stroke: #5b5ef0;
   --vf-vault-old-ground: #b9bbf9;
   --vf-vault-old-hatch: rgb(79 82 236 / 90%);
+  /* §8 "Settings → Storage" (2026-12-19): App preferences' grey, the cache's grey ground and its hatch, and the words
+     on a treemap's tile; night values in `.dark` */
+  --vf-storage-prefs: #dadadb;
+  --vf-storage-cache-ground: #ececee;
+  --vf-storage-cache-hatch: rgb(28 28 30 / 34%);
+  --vf-storage-tile-ink: #1c1c1e;
 
   /* §2.8 Identity — the face (UA-D17). A person gets no colour: these are the
      sticker's paper and the coin's pewter, neutral by construction. The edge
@@ -655,6 +661,11 @@
   --vf-vault-stroke: #9799fb;
   --vf-vault-old-ground: #4a4d96;
   --vf-vault-old-hatch: rgb(165 167 252 / 80%);
+  /* §8 Settings → Storage's greys by night */
+  --vf-storage-prefs: #454547;
+  --vf-storage-cache-ground: #2c2c2e;
+  --vf-storage-cache-hatch: rgb(245 245 247 / 34%);
+  --vf-storage-tile-ink: #ffffff;
   /* §2.9 a made app's fallback tile by night (MA-4a): the page's dark tile, the initial drawn on it in the ink */
   --vf-app-fallback-tile: #232326;
   /* §8 the app's window by night (IN-2): the window's ground and the card's and ⋯'s surfaces */
