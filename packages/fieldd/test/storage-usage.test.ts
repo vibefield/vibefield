@@ -478,6 +478,74 @@ it("tells the fast check what the cache held at the last complete reading, never
   expect((await storageCapacity(profile)()).cache).toBeNull();
 });
 
+it("a clear overtakes a walk already running: it is handed to nobody who asks after, and keeps nothing", async () => {
+  const { profile } = fixture();
+  mkdirSync(join(profile, "fieldd"));
+  filler(profile)("browser/profiles/one/Cache/data", 3);
+  const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
+  const none = { logical: 0, allocated: 0 };
+  const areas = { data: none, derived: { ...none, within: {} }, work: { ...none, within: {} } };
+  const held: (() => void)[] = [];
+  let hold = false;
+  let away = false;
+  let walks = 0;
+  const storage = {
+    root: "/Volumes/Studio SSD/VibeField/vault",
+    instanceId: "one-instance",
+    device: () => "ssd",
+    observeVolume: async () => ({ device: "ssd", inode: "1", total: 1_000_000_000, free: 1 }),
+    inventory: async () => {
+      const walk = ++walks;
+      if (hold) await new Promise<void>((resolve) => held.push(resolve));
+      if (away) throw new Error("Vault unavailable");
+      return {
+        space: {
+          total: 1_000_000_000,
+          free: 250_000_000,
+          low: false,
+          available: 1,
+          reserved: 0,
+          recoveryRequired: false,
+        },
+        // each walk finds more, so a kept reading says which walk it was
+        datasets: [{ kind: "history", id: "one", logical: walk, allocated: 4096 * walk, areas }],
+      };
+    },
+  };
+  const reports = storageReports(profile, storage);
+  await reports.usage();
+  expect((await reports.capacity()).cache?.measuredAt).toBe(1000);
+
+  // a walk begins and is still in the vault when a clear ends
+  hold = true;
+  clock.mockReturnValue(2000);
+  const overtaken = reports.usage();
+  await vi.waitFor(() => expect(held).toHaveLength(1));
+  await reports.cleared();
+  expect((await reports.capacity()).cache, "a clear forgets what the cache held").toBeNull();
+  // asked after the clear: a walk of its own, begun after it
+  clock.mockReturnValue(3000);
+  const asked = reports.usage();
+  expect(asked).not.toBe(overtaken);
+  expect(reports.usage(), "and shared by those who ask after the clear").toBe(asked);
+  await vi.waitFor(() => expect(held).toHaveLength(2));
+  // the overtaken walk ends first, and keeps nothing: neither what the cache held nor the vault's last reading
+  held[0]?.();
+  expect((await overtaken).vault?.bytes).toBe(4096 * 2);
+  expect((await reports.capacity()).cache, "its figure is from before the clear").toBeNull();
+  away = true;
+  held[1]?.();
+  const after = await asked;
+  expect(after.vault).toBeNull();
+  expect(
+    after.vaultLast,
+    "the last reading kept is the one before the overtaken walk",
+  ).toMatchObject({
+    measuredAt: 1000,
+    bytes: 4096,
+  });
+});
+
 it("reports a moved vault's old copy as a size and a drive's name, from the profile's own records", async () => {
   const { profile, root } = fixture();
   const source = join(root, "vault");

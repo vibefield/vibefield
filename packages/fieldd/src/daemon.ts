@@ -8806,7 +8806,7 @@ export async function bootstrap(
           left: [join(config.dataDir, ...LAYOUT.CRASH_DIR)],
         }),
       },
-      () => storageReport.forgetCache(),
+      () => storageReport.cleared(),
     );
     api.register("storage.cache.clear", async (ctx, params) => {
       requireDesktopCaller(ctx);

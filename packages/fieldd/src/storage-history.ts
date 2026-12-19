@@ -158,23 +158,36 @@ export function storageHistory(profile: string) {
         await unlink(temp).catch(() => undefined);
     }
   }
+  /** One change at a time, in the order asked: what a clear forgets is never written back by a reading that was
+   * being kept beside it. */
+  let turn: Promise<unknown> = Promise.resolve();
+  function inTurn<T>(change: () => Promise<T>): Promise<T> {
+    const run = turn.then(change);
+    turn = run.catch(() => undefined);
+    return run;
+  }
   return {
     /** Compares a reading with the oldest comparable one, keeps the day's first, and takes what the reading says
-     * was last known: `known` replaces only what it names. */
-    async observe(
+     * was last known: `known` replaces only what it names. `current` is asked when the reading's turn comes: a
+     * reading that is no longer current (a clear overtook its walk) is compared with nothing and keeps nothing. */
+    observe(
       time: number,
       profileScope: string,
       local: StorageMeasurement | null,
       vaultScope: string,
       vault: StorageMeasurement | null,
       known: Partial<StorageLast> = {},
+      current: () => boolean = () => true,
     ) {
-      const parent = await load();
-      const previous = saved ?? empty();
-      await keep(parent, previous, {
-        profile: observe(previous.profile, time, profileScope, local),
-        vault: observe(previous.vault, time, vaultScope, vault),
-        last: { ...previous.last, ...known },
+      return inTurn(async () => {
+        const parent = await load();
+        if (!current()) return;
+        const previous = saved ?? empty();
+        await keep(parent, previous, {
+          profile: observe(previous.profile, time, profileScope, local),
+          vault: observe(previous.vault, time, vaultScope, vault),
+          last: { ...previous.last, ...known },
+        });
       });
     },
     /** What was last known, read from the file once. Never a walk. */
@@ -183,10 +196,12 @@ export function storageHistory(profile: string) {
       return (saved ?? empty()).last;
     },
     /** After a clear, what the cache held is no longer known until the next complete reading. */
-    async forgetCache() {
-      const parent = await load();
-      const previous = saved ?? empty();
-      await keep(parent, previous, { ...previous, last: { ...previous.last, cache: null } });
+    forgetCache() {
+      return inTurn(async () => {
+        const parent = await load();
+        const previous = saved ?? empty();
+        await keep(parent, previous, { ...previous, last: { ...previous.last, cache: null } });
+      });
     },
   };
 }

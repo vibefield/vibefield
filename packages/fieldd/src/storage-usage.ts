@@ -102,6 +102,25 @@ async function driveNames(root: string, storage: { root?: string } | undefined, 
   return { profile, vault };
 }
 
+/** How many clears of the cache have ended. A reading notes it as it begins. One a clear overtook saw part of the
+ * drive before the clear and part after: it is handed to nobody who asks after that clear, and it keeps nothing. */
+export type Clears = { ended: number };
+
+/** One reading at a time, shared by those who ask while it runs, but never one that began before the last clear. */
+function shared<T>(clears: Clears, read: (began: number) => Promise<T>) {
+  let running: { began: number; reading: Promise<T> } | undefined;
+  return () => {
+    if (running?.began !== clears.ended) {
+      const began = clears.ended;
+      const reading: Promise<T> = read(began).finally(() => {
+        if (running?.reading === reading) running = undefined;
+      });
+      running = { began, reading };
+    }
+    return running.reading;
+  };
+}
+
 type Observation = Pick<Reading, "device" | "capacity"> | null;
 function volumeRows(profile: Observation, vault: Observation, bound: boolean, names: Names) {
   const volumes: StorageUsageResult["volumes"] = [];
@@ -128,8 +147,8 @@ export function storageCapacity(
   storage?: { observeVolume: () => ReturnType<typeof sampleVolume>; root?: string },
   history: StorageHistory = storageHistory(root),
   host: DriveHost = HOST,
+  clears: Clears = { ended: 0 },
 ) {
-  let running: Promise<StorageCapacityResult> | undefined;
   async function observe(probe: () => ReturnType<typeof sampleVolume>): Promise<Observation> {
     try {
       const { device, total, free } = await probe();
@@ -151,12 +170,7 @@ export function storageCapacity(
       cache: known.cache,
     });
   }
-  return () => {
-    running ??= read().finally(() => {
-      running = undefined;
-    });
-    return running;
-  };
+  return shared(clears, read);
 }
 
 function measure(
@@ -300,9 +314,9 @@ export function storageUsage(
   storage?: Storage,
   history: StorageHistory = storageHistory(root),
   host: DriveHost = HOST,
+  clears: Clears = { ended: 0 },
 ) {
-  let running: Promise<StorageUsageResult> | undefined;
-  async function read(): Promise<StorageUsageResult> {
+  async function read(began: number): Promise<StorageUsageResult> {
     const [profile, vault, names, retained] = await Promise.all([
       profileReading(root).catch(() => null),
       storage ? vaultReading(storage).catch(() => null) : null,
@@ -328,6 +342,7 @@ export function storageUsage(
         ...(reading ? { vault: { identity, reading } } : {}),
         ...(cache === undefined ? {} : { cache: { bytes: cache, measuredAt } }),
       },
+      () => clears.ended === began,
     );
     const kept = storage && !vault ? (await history.last()).vault : null;
     return StorageUsageResult.parse({
@@ -343,21 +358,21 @@ export function storageUsage(
       volumes: volumeRows(profile, vault, !!storage, names),
     });
   }
-  return () => {
-    running ??= read().finally(() => {
-      running = undefined;
-    });
-    return running;
-  };
+  return shared(clears, read);
 }
 
 /** The report's doors over one samples store, so the fast check says what the last complete reading found. */
-export function storageReports(root: string, storage?: Bound) {
+export function storageReports(root: string, storage?: Storage & Pick<Bound, "observeVolume">) {
   const history = storageHistory(root);
+  const clears: Clears = { ended: 0 };
   return {
-    capacity: storageCapacity(root, storage, history),
-    usage: storageUsage(root, storage, history),
-    /** After a clear: what the cache held is not known until the next complete reading. */
-    forgetCache: () => history.forgetCache(),
+    capacity: storageCapacity(root, storage, history, HOST, clears),
+    usage: storageUsage(root, storage, history, HOST, clears),
+    /** A clear of the cache has ended. What the cache held is not known until a reading that begins from here on
+     * ends: a walk already running is overtaken, and whoever asks next gets a walk of their own. */
+    cleared: () => {
+      clears.ended++;
+      return history.forgetCache();
+    },
   };
 }
