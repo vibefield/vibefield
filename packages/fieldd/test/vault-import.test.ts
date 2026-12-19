@@ -361,6 +361,34 @@ it("gives the exporting account's documents the names this account's would have,
   expect(vault.catalog().datasets).toHaveLength(manifest.catalog.datasets.length);
 }, 120000);
 
+it("makes the exporting account's app records dataset this account's while it holds nothing, so no second one is made beside it", async () => {
+  const home = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-import-")));
+  homes.push(home);
+  const old = join(home, "old");
+  mkdirSync(old);
+  await initializeStorage(old, join(home, "old-vault"));
+  linked(old, OLD);
+  const source = attach(old);
+  // what every start makes for its account, before anything is saved in it
+  source.dataset("app-data", OLD, true);
+  const own = source.catalog().datasets.find((d) => d.kind === "app-data")!;
+  expect(own.subject).toBe(sha256(`app-data\0${OLD}`));
+  const folder = join(home, "export");
+  await exportFolder(old, source, folder, {});
+  close(source);
+  const manifest: Exported = JSON.parse(readFileSync(join(folder, MANIFEST), "utf8"));
+  expect(manifest.accounts).toEqual({ appData: { dataset: own.id, apps: {} } });
+
+  const at = await fresh(home, NEW);
+  await importFolder(at.profile, at.vault, folder, at.destination, {});
+  const vault = attach(at.profile);
+  const records = () => vault.catalog().datasets.filter((d) => d.kind === "app-data");
+  expect(records()).toMatchObject([{ id: own.id, subject: sha256(`app-data\0${NEW}`) }]);
+  // the importing account's start asks for its own, finds this one, and makes none
+  vault.dataset("app-data", NEW, true);
+  expect(records()).toHaveLength(1);
+}, 120000);
+
 it("never writes over a setup file that is there, and names the ones it kept", async () => {
   const { home, folder, manifest } = await exported();
   const at = await fresh(home);
@@ -596,6 +624,14 @@ it("imports nothing from a folder that is damaged, forged or no export", async (
         forge(folder, (m) => {
           const name = `${dataOf(manifest, "plugins")}/example.clock/kv.json`;
           Object.assign(m.entries.find((each) => each.name === name)!, { executable: true });
+        }),
+    ],
+    [
+      "an app's records named without the document that lists them",
+      "not-an-export",
+      ({ folder }) =>
+        forge(folder, (m) => {
+          delete m.accounts.appData?.index;
         }),
     ],
     [

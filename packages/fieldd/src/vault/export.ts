@@ -60,8 +60,9 @@ export const MANIFEST = "vibefield-export.json";
 export type Accounts = {
   /** The boards' library: the id its file is named by. */
   library?: string;
-  /** The app records: their dataset, the document that lists the apps, and each app's document with its key's hash. */
-  appData?: { dataset: string; index: string; apps: Record<string, string> };
+  /** The app records: the account's own dataset, which it is while it holds nothing too, and where it holds any the
+   * document that lists the apps and each app's document with its key's hash. */
+  appData?: { dataset: string; index?: string; apps: Record<string, string> };
 };
 export type Counts = Counted & {
   settings: boolean;
@@ -109,12 +110,13 @@ export function validateExport(m: Exported) {
     if (
       Object.keys(other).length ||
       !dataset("app-data", records) ||
-      typeof index !== "string" ||
-      !id.test(index) ||
-      !files.has(at(index)) ||
+      (index !== undefined &&
+        (typeof index !== "string" || !id.test(index) || !files.has(at(index)))) ||
       !apps ||
       typeof apps !== "object" ||
       Array.isArray(apps) ||
+      // no app's document without the one that lists it
+      (index === undefined && Object.keys(apps).length > 0) ||
       Object.entries(apps).some(
         ([doc, key]) => !id.test(doc) || !files.has(at(doc)) || !hash.test(String(key)),
       ) ||
@@ -160,12 +162,15 @@ async function accountsOf(
     found.library = library;
   const subject = sha256(`app-data\0${account}`);
   const records = catalog.datasets.find((d) => d.kind === "app-data" && d.subject === subject);
-  const index = appDataDocId("index", account);
-  if (records && files.has(`vault/datasets/${records.id}/data/${index}.loro`)) {
-    const keys = await indexedApps(join(root, "datasets", records.id, "data"), index);
+  // The dataset is the account's before anything is saved in it: every start makes it. An import that left it under
+  // the exporting account's name would see the importing account make a second one beside it (2026-12-19).
+  if (records) {
+    const index = appDataDocId("index", account);
+    const listed = files.has(`vault/datasets/${records.id}/data/${index}.loro`);
+    const keys = listed ? await indexedApps(join(root, "datasets", records.id, "data"), index) : [];
     found.appData = {
       dataset: records.id,
-      index,
+      ...(listed ? { index } : {}),
       apps: Object.fromEntries(keys.map((key) => [appDataDocId("app", account, key), key])),
     };
   }

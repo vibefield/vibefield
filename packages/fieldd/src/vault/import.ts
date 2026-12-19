@@ -319,7 +319,8 @@ function renamed(m: Exported, account: string | undefined) {
     const { dataset, index, apps } = m.accounts.appData;
     const target = sha256(`app-data\0${account}`);
     if (!m.catalog.datasets.some((d) => d.subject === target)) {
-      const ids = new Map([[index, appDataDocId("index", account)]]);
+      const ids = new Map<string, string>();
+      if (index !== undefined) ids.set(index, appDataDocId("index", account));
       for (const [doc, key] of Object.entries(apps))
         ids.set(doc, appDataDocId("app", account, key));
       const dir = `vault/datasets/${dataset}/data/`;
