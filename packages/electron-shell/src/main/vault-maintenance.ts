@@ -748,9 +748,10 @@ export class VaultMaintenance {
       return { state: "failed", action, reason: "verification", cause: "away" } as const;
     return this.operate(action, scope, async ({ phase, stopped }) => {
       // The removal does not check the vault in use again (fieldd's vault/retirement.ts): the question says when it
-      // was checked, and never as if it were now (2026-12-19).
+      // was checked, and never as if it were now. An old copy is left by a move and by an import alike, so it names
+      // neither (2026-12-19).
       const vault = copy.vaultDrive ? `Your vault on ${copy.vaultDrive}` : "Your vault";
-      const inUse = `${vault} is the one in use. It was checked in full when it was moved.`;
+      const inUse = `${vault} is the one in use. It was checked in full before VibeField switched to it.`;
       const gone = copy.drive
         ? `The copy on ${copy.drive} can’t be brought back.`
         : "The old copy can’t be brought back.";

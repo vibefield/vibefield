@@ -1130,7 +1130,7 @@ describe("vault maintenance", () => {
       expect(dialogs.confirm.mock.calls).toEqual([
         [
           "Remove the old copy?",
-          "Your vault on Studio SSD is the one in use. It was checked in full when it was moved. The copy on Macintosh HD can’t be brought back.",
+          "Your vault on Studio SSD is the one in use. It was checked in full before VibeField switched to it. The copy on Macintosh HD can’t be brought back.",
           "Remove",
           "Keep it",
         ],
