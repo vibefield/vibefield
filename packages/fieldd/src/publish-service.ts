@@ -26,6 +26,11 @@
 // The order of a publish, so a crash leaves nothing a restart cannot finish: the check (a dry run, which also reads
 // the manifest), the copy into a staging folder renamed to its digest, the record written, then the serve re-pointed.
 // `start()` re-points every app whose serve is not on its version, and removes staging folders a crash left.
+//
+// A start in a vault with the shared store (2026-12-19). There a version is checked through the files worker before
+// it is served, and the worker starts only once boot has committed, after `start()`. So `start()` cannot put such a
+// serve up: it defers it, and `resume()`, which the daemon calls when the worker first answers, puts up every serve
+// that was deferred.
 
 import { createHash } from "node:crypto";
 import {
@@ -438,6 +443,8 @@ export class PublishService {
   #shares: ShareRecord[] = [];
   readonly publicGrants: PublicGrants | undefined;
   #chain: Promise<void> = Promise.resolve();
+  /** the apps whose serve `start()` could not put up: `resume()` tries each again */
+  readonly #deferred = new Set<string>();
   readonly #listeners = new Set<(artifactId: string) => void>();
 
   constructor(opts: PublishServiceOptions) {
@@ -483,16 +490,39 @@ export class PublishService {
         try {
           await this.#serve(app);
         } catch (error) {
-          this.#logger.warn(
-            "fieldd.publish.serve_deferred",
-            "A published app's serve is not up yet",
-            {
-              artifactId: app.artifactId,
-              error: error instanceof Error ? error.message : String(error),
-            },
-          );
+          this.#defer(app.artifactId, error);
         }
       }
+    });
+  }
+
+  /** Put up every serve `start()` deferred, in the queue (module header). Each is tried once here: one that comes up
+   * is said in the log and told to the listeners; one that does not stays deferred, with its reason. */
+  resume(): Promise<void> {
+    return this.#enqueue(async () => {
+      for (const artifactId of [...this.#deferred]) {
+        this.#deferred.delete(artifactId);
+        const app = this.#apps.get(artifactId);
+        if (app === undefined) continue;
+        try {
+          await this.#serve(app);
+        } catch (error) {
+          this.#defer(artifactId, error);
+          continue;
+        }
+        this.#logger.info("fieldd.publish.serve_resumed", "A published app's serve came back", {
+          artifactId,
+        });
+        this.#tell(artifactId);
+      }
+    });
+  }
+
+  #defer(artifactId: string, error: unknown): void {
+    this.#deferred.add(artifactId);
+    this.#logger.warn("fieldd.publish.serve_deferred", "A published app's serve is not up yet", {
+      artifactId,
+      error: error instanceof Error ? error.message : String(error),
     });
   }
 

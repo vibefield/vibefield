@@ -10448,15 +10448,17 @@ export async function bootstrap(
       logger,
     });
     publishRef = publish;
-    // What removals before this start left in the vault's shared store (a crash before their collection) is freed
-    // once, when the files worker first answers: it starts after boot has committed, and no start waits on it.
+    // A vault with the shared store, when the files worker first answers (it starts after boot has committed, and no
+    // start waits on it): the serves `publish.start()` had to defer are put up, each version checked through the
+    // worker, and then what removals before this start left in the store (a crash before their collection) is freed.
     if (config.storage?.publications.repository) {
-      const collectAtFirstReady = (health: FilesHostHealth): void => {
+      const atFirstReady = (health: FilesHostHealth): void => {
         if (health.phase !== "ready") return;
-        workspace.supervisor.off("transition", collectAtFirstReady);
+        workspace.supervisor.off("transition", atFirstReady);
+        void publish.resume();
         void publish.collect();
       };
-      workspace.supervisor.on("transition", collectAtFirstReady);
+      workspace.supervisor.on("transition", atFirstReady);
     }
     if (config.storage)
       mesh.setVaultPolicy(
