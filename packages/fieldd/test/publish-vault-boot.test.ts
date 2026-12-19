@@ -6,10 +6,12 @@
 //    (publish-vault-world.ts). A publish itself is an agent's tool call, which needs a run this harness has not.
 //  - THE FLOOR: the mock; no sidecar, node or browser is here. "Served" is the serve fieldd declared to it.
 
+import { once } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { SOCKETS } from "@vibefield/contracts";
+import { SOCKETS, StorageDetailResult } from "@vibefield/contracts";
 import { afterEach, describe, expect, it } from "vitest";
+import WebSocket from "ws";
 import { bootstrap } from "../src/index";
 import { MockMgmtServer } from "../src/testing/mock-mgmt";
 import { attachStorage } from "../src/vault/adapters";
@@ -19,7 +21,7 @@ import { filesHostLaunch } from "./files-host-bundle";
 import { TEST_LOGIN, writeLinkFixture } from "./link-fixture";
 import { nativeEndpoint } from "./native-harness";
 import { addon, desktop, page, person } from "./publish-vault-world";
-import { until } from "./ws-rpc";
+import { helloAs, until, WsRpc } from "./ws-rpc";
 
 let cleanup: Array<() => void | Promise<void>> = [];
 afterEach(async () => {
@@ -148,5 +150,18 @@ describe.skipIf(addon === null)("a vault with the shared store, at fieldd's star
     expect(row?.published).toMatchObject({ version: 2, versions: 1 });
     // and what the removal before this start left is freed, with nothing asked of anyone
     await until(() => stored() === 1, 20_000, "the removed version's file freed");
+    // Settings → Storage asks what each published app keeps at the vault's detail door, and the publishing service
+    // answers it: the one version left, its page's bytes, and none of it old.
+    const ws = new WebSocket(`ws://127.0.0.1:${daemon.controlPort}`);
+    cleanup.push(() => ws.close());
+    await once(ws, "open");
+    const window = new WsRpc(ws);
+    await helloAs(window, daemon.tokens.mint(["settings.manage"], "storage-test").token, "renderer");
+    const detail = StorageDetailResult.parse(await window.call("storage.detail", { part: "vault" }));
+    if (detail.part !== "vault") throw new Error("the vault's detail was asked");
+    expect(detail.apps).toEqual([
+      { artifactId: id, versions: 1, bytes: expect.any(Number), oldVersions: 0 },
+    ]);
+    expect(detail.apps?.[0]?.bytes).toBeGreaterThan(0);
   }, 120_000);
 });

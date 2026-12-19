@@ -8760,6 +8760,8 @@ export async function bootstrap(
           .list()
           .filter((board) => board.system !== true)
           .map((board) => board.docId),
+      // What each published app and page keeps is the publishing service's to say: null until it is up.
+      apps: async () => (await publishRef?.usage()) ?? null,
       // An app's saved data is listed for the apps this desktop publishes; a page keeps none.
       appData: async () => {
         const apps = publishRef?.list({ by: "person", profiles: [] });
