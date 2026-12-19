@@ -26,7 +26,11 @@ import { isWithin } from "../paths";
 import type { KeepVersionArgs, KeepVersionValue, PublishFolderProblem } from "../protocol";
 import { rootAbsoluteUrls } from "./absolute-urls";
 import { WorkerFailure } from "./engine";
-import { keepObjectRelease, openPublicationDrive } from "./publication-objects";
+import {
+  keepObjectRelease,
+  openPublicationDrive,
+  withPublicationDrive,
+} from "./publication-objects";
 
 // PB-1 (track PB; PB-D2 (a), ruled 2026-11-26: a built folder, kept as a version) — the files worker reads a built
 // folder an agent named and, when it can be published as it is, copies it ONCE into the app's folder under the
@@ -130,24 +134,24 @@ export async function keepVersion(args: KeepVersionArgs): Promise<KeepVersionVal
         (await realpath(args.source)) !== args.source
       )
         throw new Error("Invalid retained release");
-      const drive = await openPublicationDrive(
-        join(args.repository.root, "mille"),
-        args.repository.device,
-        "existing",
-      );
-      try {
-        const manifest = await verifyIndexedRelease(args.source, record, drive);
-        return answer(null, {
-          ok: true,
-          files: record.files,
-          bytes: record.bytes,
-          digest: record.digest,
-          staticIndexSha256: record.staticIndexSha256,
-          manifest,
-        });
-      } finally {
-        await drive.dispose();
-      }
+      const { root, device } = args.repository;
+      const source = args.source;
+      const manifest = await withPublicationDrive(async () => {
+        const drive = await openPublicationDrive(join(root, "mille"), device, "existing");
+        try {
+          return await verifyIndexedRelease(source, record, drive);
+        } finally {
+          await drive.dispose();
+        }
+      });
+      return answer(null, {
+        ok: true,
+        files: record.files,
+        bytes: record.bytes,
+        digest: record.digest,
+        staticIndexSha256: record.staticIndexSha256,
+        manifest,
+      });
     } catch {
       throw new WorkerFailure("invalid", "The retained release failed verification");
     }

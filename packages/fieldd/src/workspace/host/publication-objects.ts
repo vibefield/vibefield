@@ -37,6 +37,19 @@ export interface VerifiedDrive {
   dispose(): void | Promise<void>;
 }
 
+// The files worker answers its requests each in its own time (main.ts), and fieldd stops waiting for one after its
+// budget while the worker carries on with it. The store admits one open Drive at a time (a second is refused, EBUSY),
+// and nothing may be collected from it while a publish is between finding an object and linking it. So every opening
+// of the store in this process takes its turn here, and holds it until its Drive is disposed (2026-12-19).
+let turn: Promise<unknown> = Promise.resolve();
+
+/** Run `work` once every earlier opening of the publication store in this process has ended. */
+export function withPublicationDrive<T>(work: () => Promise<T>): Promise<T> {
+  const run = turn.then(work);
+  turn = run.catch(() => undefined);
+  return run;
+}
+
 export async function openPublicationDrive(
   root: string,
   device: string,
@@ -212,9 +225,16 @@ export interface ReleaseInput {
 /** Caller has checked the walk. Read each file through a bounded descriptor,
  * hold only one original at a time, and publish only a closed immutable view.
  * Hard links originate inside the verified store, never the mutable project. */
-export async function keepObjectRelease(
+export function keepObjectRelease(
   input: ReleaseInput,
   opener = openPublicationDrive,
+): Promise<Partial<KeepVersionValue>> {
+  return withPublicationDrive(() => keepRelease(input, opener));
+}
+
+async function keepRelease(
+  input: ReleaseInput,
+  opener: typeof openPublicationDrive,
 ): Promise<Partial<KeepVersionValue>> {
   const { args, source, appFolder } = input;
   if (!args.repository) throw new Error("Missing publication repository");
