@@ -631,13 +631,7 @@ export function SettingsPanel({
       />
     );
   } else if (activePage === "storage") {
-    pageContent = (
-      <StorageSettings
-        key={pageRequest}
-        onReviewHistory={() => selectPage("history")}
-        onReviewSparks={() => selectPage("sparks")}
-      />
-    );
+    pageContent = <StorageSettings key={pageRequest} />;
   } else if (activePage === "history") {
     // HR-V4 — its Sparks row's Sparks settings opens the sparks' own page
     pageContent = <HistorySettings onOpenSparks={() => selectPage("sparks")} />;

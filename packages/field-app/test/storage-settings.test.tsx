@@ -1,18 +1,38 @@
 // @vitest-environment happy-dom
 
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { StorageUsageResult } from "@vibefield/contracts";
 import type { FielddClient } from "@vibefield/fieldd-client";
 import { FielddProvider } from "@vibefield/fieldd-client/react";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { SplashStatus } from "../src/boot/splash-parts";
-import { STORAGE_SETTINGS_FIXTURE } from "../src/design-system/storage-settings-fixture";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setHost } from "../src/host";
 import { SettingsDialog } from "../src/panels/SettingsDialog";
-import { StorageSettings, StorageSettingsView } from "../src/panels/StorageSettings";
-import { StorageVault } from "../src/panels/StorageVault";
+import { StorageSettings } from "../src/panels/StorageSettings";
+import { type StoragePageActs, StoragePageView } from "../src/panels/storage/StoragePage";
+import { storageModelOf } from "../src/panels/storage/storage-model";
+
+// Settings → Storage (DESIGN.md §8 "Settings → Storage", 2026-12-19): the page in the order a person asks, in every
+// state the design draws — every day, space low, after a move, the vault's drive away, measuring — and the readings a
+// page must never show as nothing: partial, unmeasured, unavailable.
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const here = dirname(fileURLToPath(import.meta.url));
+const fixture = (name: string): StorageUsageResult =>
+  StorageUsageResult.parse(
+    JSON.parse(
+      readFileSync(join(here, "../../contracts/fixtures", `storage-usage.${name}.json`), "utf8"),
+    ),
+  );
+const EVERYDAY = fixture("valid");
+const AWAY = fixture("away");
+const MOVED = fixture("moved");
+const UNBOUND = fixture("unbound");
+const NOW = EVERYDAY.measuredAt + 2 * 60_000;
+
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
@@ -23,166 +43,294 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  setHost(null as never);
 });
 const render = (node: ReactElement) => act(async () => root.render(node));
-const review = { onReviewHistory: () => undefined, onReviewSparks: () => undefined };
-function button(label: string) {
-  const hit = Array.from(container.querySelectorAll("button")).find(
+const text = () => container.textContent ?? "";
+const part = (key: string) =>
+  container.querySelector(`[data-storage-part="${key}"]`)?.textContent ?? "";
+const row = (key: string) => container.querySelector(`[data-storage-act="${key}"]`);
+function button(label: string, scope: ParentNode = container) {
+  const hit = Array.from(scope.querySelectorAll("button")).find(
     (node) => node.textContent === label,
   );
   if (!hit) throw new Error(`Missing ${label}`);
   return hit;
 }
-
-it("shows pressure, category growth and navigates to the existing owner controls", async () => {
-  const { vault } = STORAGE_SETTINGS_FIXTURE;
-  if (!vault) throw new Error("the fixture has a vault");
-  const emptyFlows = { kind: "flows" as const, bytes: 4_096, partial: false, change: 0 };
-  const onReviewHistory = vi.fn(),
-    onReviewSparks = vi.fn(),
-    onRefresh = vi.fn();
-  await render(
-    createElement(StorageSettingsView, {
-      usage: StorageUsageResult.parse({
-        ...STORAGE_SETTINGS_FIXTURE,
-        vault: { ...vault, categories: [...vault.categories, emptyFlows] },
-      }),
-      looking: false,
-      onRefresh,
-      onReviewHistory,
-      onReviewSparks,
-    }),
-  );
-  expect(container.querySelectorAll("[data-storage-volume]")).toHaveLength(2);
-  expect(container.querySelectorAll('[data-tone="attention"]')).toHaveLength(1);
-  expect(container.textContent).toContain("750 MB free");
-  expect(container.textContent).toContain("52.0 GB");
-  expect(container.querySelector('[data-storage-category="history"]')?.textContent).toContain(
-    "2.0 GB more",
-  );
-  expect(container.textContent).toContain("Published apps and pages");
-  expect(container.textContent).toContain("Browser caches");
-  expect(container.textContent).not.toContain("Flow runs"); // nothing makes one yet
-  await act(async () => {
-    button("Review History").click();
-    button("Review Sparks").click();
-    button("Look again").click();
+const noop = () => undefined;
+function page(
+  usage: StorageUsageResult | null,
+  extra: Partial<StoragePageActs> & { looking?: boolean } = {},
+) {
+  const { looking = false, ...acts } = extra;
+  return createElement(StoragePageView, {
+    model: storageModelOf(usage, looking),
+    now: NOW,
+    looking,
+    onLookAgain: noop,
+    ...acts,
   });
-  for (const fn of [onReviewHistory, onReviewSparks, onRefresh]) expect(fn).toHaveBeenCalledOnce();
-  expect(container.textContent).not.toContain("Clear all");
+}
+
+describe("every day", () => {
+  it("leads with the total and one bar, then the three parts in their order, then what can be done", async () => {
+    await render(page(EVERYDAY, { onManage: noop, onMove: noop, onExport: noop }));
+    expect(container.querySelector(".vf-storage-numeral")?.textContent).toBe("74.1GB");
+    expect(text()).toContain("VibeField uses");
+    expect(text()).toContain("Checked 2 min ago");
+    const blocks = [...container.querySelectorAll("[data-storage-block]")];
+    expect(blocks.map((block) => block.getAttribute("data-tone"))).toEqual([
+      "prefs",
+      "vault",
+      "cache",
+    ]);
+    expect(blocks[1]?.getAttribute("aria-label")).toBe(
+      "Vault, 52.0 GB, 70% of the total. On Studio SSD.",
+    );
+    expect(
+      [...container.querySelectorAll("[data-storage-part]")].map((n) =>
+        n.getAttribute("data-storage-part"),
+      ),
+    ).toEqual(["prefs", "vault", "cache"]);
+    expect(part("prefs")).toContain("App preferences11.9 GB");
+    expect(part("prefs")).toContain(
+      "Your settings and sign-ins, and the files your agents keep for themselves. It stays on this Mac.",
+    );
+    expect(part("vault")).toContain("Vault52.0 GB");
+    expect(part("vault")).toContain("your agents publish. On Studio SSD.");
+    expect(part("cache")).toContain("Cache10.1 GB");
+    expect(text()).toContain("Free up spaceThe safest first.");
+    expect(row("move")?.textContent).toContain(
+      "Move your vaultYour vault is on Studio SSD, with 1.2 TB free. Move it to another drive, or back to this Mac.",
+    );
+    expect(text()).toContain("All your dataExport it first if you might want it again.");
+    expect(row("export")?.textContent).toContain(
+      "A copy of your vault’s folder, with your setup, about 52.8 GB, to keep or to open on another computer.",
+    );
+    // nothing is low, nothing was moved, and an act not given is not drawn
+    expect(container.querySelector(".vf-storage-low")).toBeNull();
+    expect(row("old")).toBeNull();
+    expect(row("delete")).toBeNull();
+    expect(row("cache")).toBeNull();
+  });
+
+  it("says a vault on this Mac's own drive frees space there, and the largest part as the largest", async () => {
+    const together = StorageUsageResult.parse({
+      ...EVERYDAY,
+      volumes: [{ ...EVERYDAY.volumes[0]!, holds: "both" }],
+    });
+    await render(page(together, { onMove: noop }));
+    expect(row("move")?.textContent).toContain(
+      "Move your vault to another driveFrees 52.0 GB on this Mac. Your vault is the largest part. On an external drive, your data opens while that drive is connected.",
+    );
+    expect(part("vault")).toContain("On Macintosh HD.");
+  });
+
+  it("a press on a block marks its row; every act calls its own", async () => {
+    const acts = { onManage: vi.fn(), onMove: vi.fn(), onExport: vi.fn(), onLookAgain: vi.fn() };
+    await render(page(EVERYDAY, acts));
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('[data-storage-block="cache"]')?.click(),
+    );
+    expect(
+      container.querySelector('[data-storage-part="cache"]')?.hasAttribute("data-marked"),
+    ).toBe(true);
+    await act(async () => {
+      button("Manage", container.querySelector('[data-storage-part="vault"]')!).click();
+      button("Move…").click();
+      button("Export…").click();
+      button("Look again").click();
+    });
+    expect(acts.onManage).toHaveBeenCalledExactlyOnceWith("vault");
+    for (const fn of [acts.onMove, acts.onExport, acts.onLookAgain])
+      expect(fn).toHaveBeenCalledOnce();
+  });
 });
 
-it("keeps partial, unavailable, unbound and offline states distinct", async () => {
-  const props = { ...review, onRefresh: () => undefined, looking: false };
-  await render(createElement(StorageSettingsView, { ...props, usage: null, looking: true }));
-  expect(button("Measuring…").disabled).toBe(true);
-  await render(createElement(StorageSettingsView, { ...props, usage: null }));
-  expect(container.textContent).toContain("Storage information is unavailable");
-  expect(container.textContent).not.toContain("0 bytes");
-  const usage: StorageUsageResult = {
-    measuredAt: 1000,
-    profile: { ...STORAGE_SETTINGS_FIXTURE.profile!, partial: true },
-    volumes: [{ holds: "profile", capacity: null, name: null }],
-  };
-  await render(createElement(StorageSettingsView, { ...props, usage }));
-  expect(container.textContent).toContain("Partial measurement");
-  expect(container.textContent).toContain("Space unavailable");
-  await render(
-    createElement(StorageSettingsView, {
-      ...props,
-      usage: { ...usage, profile: { ...usage.profile!, bytes: 0, categories: [] } },
-    }),
-  );
-  expect(container.textContent).toContain("Unknown");
-  expect(container.textContent).not.toContain("0 bytes");
-  expect(container.textContent).not.toContain("Vault");
-  await render(createElement(StorageSettingsView, { ...props, usage: { ...usage, vault: null } }));
-  expect(container.textContent).toContain("Vault");
-  expect(container.textContent).toContain("Couldn’t measure");
-  expect(container.textContent).not.toContain("0 bytes");
+describe("space is low", () => {
+  it("one amber line under the total names the drive and its room, and points down", async () => {
+    const low = StorageUsageResult.parse({
+      ...EVERYDAY,
+      volumes: [
+        { ...EVERYDAY.volumes[0]!, capacity: { total: 994e9, free: 1_800_000_000, low: true } },
+        EVERYDAY.volumes[1]!,
+      ],
+    });
+    await render(page(low, { onClearCache: noop }));
+    expect(container.querySelector(".vf-storage-low")?.textContent).toBe(
+      "Macintosh HD is almost full: 1.8 GB free. Below, the ways to free space, the safest first.",
+    );
+    expect(container.querySelectorAll(".vf-storage-low")).toHaveLength(1);
+    // Clear cache becomes the page's one filled button
+    expect(button("Clear cache").getAttribute("data-variant")).toBe("primary");
+    expect(row("cache")?.textContent).toContain(
+      "Frees 10.1 GB. Nothing you made is touched: VibeField makes again what it needs.",
+    );
+  });
 });
 
-it("reads once, refuses extra fields and retries an incompatible answer only on request", async () => {
-  const request = vi
-    .fn()
-    .mockResolvedValueOnce({ ...STORAGE_SETTINGS_FIXTURE, path: "private" })
-    .mockResolvedValue(STORAGE_SETTINGS_FIXTURE);
-  const client = { request } as unknown as FielddClient;
-  await render(createElement(FielddProvider, { client }, createElement(StorageSettings, review)));
-  expect(request).toHaveBeenCalledExactlyOnceWith("storage.usage", {}, { timeoutMs: 180000 });
-  expect(container.textContent).not.toContain("private");
-  expect(container.textContent).toContain("unavailable");
-  await act(async () => button("Look again").click());
-  expect(request).toHaveBeenCalledTimes(2);
-  expect(container.textContent).toContain("Last checked");
+describe("after a move", () => {
+  it("counts the old copy in the total, last in the bar, beside the vault's size", async () => {
+    await render(page(MOVED, { onMove: noop }));
+    expect(container.querySelector(".vf-storage-numeral")?.textContent).toBe("125.9GB");
+    expect(
+      [...container.querySelectorAll("[data-storage-block]")].map((block) =>
+        block.getAttribute("data-tone"),
+      ),
+    ).toEqual(["prefs", "vault", "cache", "old"]);
+    expect(part("vault")).toContain("52.0 GB+ 51.8 GB old copy");
+    // Remove the old copy is not built yet: its row is not drawn, Move stands
+    expect(row("old")).toBeNull();
+    expect(row("move")).not.toBeNull();
+  });
+
+  it("draws Remove your vault's old copy in Move's place once its act is given", async () => {
+    await render(page(MOVED, { onMove: noop, onRemoveOldCopy: noop }));
+    expect(row("move")).toBeNull();
+    expect(row("old")?.textContent).toContain(
+      "Remove your vault’s old copyFrees 51.8 GB on Macintosh HD. Your vault moved to Studio SSD; nothing uses this copy.",
+    );
+  });
 });
 
-it("offers only supported vault actions and refreshes after a verified switch", async () => {
-  const remeasure = vi.fn();
-  const host = vi.fn().mockResolvedValue({ state: "unavailable" });
-  await render(createElement(StorageVault, { host, managed: false, remeasure }));
-  expect(container.textContent).toBe("");
-  const preview = vi.fn().mockResolvedValue({ state: "idle" });
-  await render(
-    createElement(StorageVault, { key: "preview", host: preview, managed: false, remeasure }),
-  );
-  expect(button("Choose location…").disabled).toBe(false);
-  expect(container.textContent).toContain("Restore privately");
-  expect(container.textContent).not.toContain("Back up…");
-  preview.mockResolvedValueOnce({ state: "finished", action: "place", restarted: true });
-  await act(async () => button("Choose location…").click());
-  expect(preview).toHaveBeenCalledWith({ action: "place" });
-  expect(remeasure).toHaveBeenCalledOnce();
-  expect(container.textContent).toContain("Vault created");
-  await render(
-    createElement(StorageVault, { key: "preview", host: preview, managed: true, remeasure }),
-  );
-  expect(container.textContent).toContain("Local vault");
-  expect(container.textContent).toContain(
-    "Your vault holds your boards and their pictures, sparks, plugin data, History, app records, and published apps and pages.",
-  );
-  expect(container.textContent).toContain(
-    "One file with what your vault holds, and your settings, terminal settings, agent profiles, MCP servers, skills and spark folders. Not in it: sign-ins, saved keys, plugins you installed, your theme and the Godview look.",
-  );
-  expect(container.textContent).not.toContain("Developer preview");
-  expect(button("Move vault…").disabled).toBe(false);
-  expect(button("Back up…").disabled).toBe(false);
-  expect(container.textContent).not.toContain("Choose location…");
+describe("the vault's drive is not connected", () => {
+  it("says so once at the head, keeps the vault as last known, dashed, and counts this Mac's cache", async () => {
+    await render(page(AWAY, { onManage: noop, onMove: noop, onExport: noop }));
+    expect(container.querySelector(".vf-storage-away")?.textContent).toMatch(
+      /^Studio SSD isn’t connected\. Your vault is on it: your boards, sparks, History and apps open again when it’s back\. Its size here is as last checked, .+\.$/u,
+    );
+    expect(text()).toContain("This Mac checked");
+    expect(text()).toContain("With your vault as last checked.");
+    expect(container.querySelector('[data-storage-block="vault"]')?.getAttribute("data-tone")).toBe(
+      "last",
+    );
+    expect(part("vault")).toContain("52.0 GBlast known");
+    expect(part("vault")).toContain("On Studio SSD, which isn’t connected.");
+    expect(part("cache")).toContain("8.7 GB");
+    expect(part("cache")).not.toContain("at least");
+    expect(row("move")?.textContent).toContain(
+      "Your vault is on Studio SSD, which isn’t connected.",
+    );
+    expect(button("Move…").disabled).toBe(true);
+    expect(button("Export…").disabled).toBe(true);
+  });
+
+  it("with no last reading kept, says it couldn't measure the vault, never nothing", async () => {
+    await render(page(StorageUsageResult.parse({ ...AWAY, vaultLast: null })));
+    expect(part("vault")).toContain("Couldn’t measure");
+    expect(part("vault")).not.toMatch(/(?<![\d.])0 (?:bytes|KB|MB|GB)\b/u);
+    expect(container.querySelector('[data-storage-block="vault"]')).toBeNull();
+  });
 });
 
-it("shows ongoing native work after reopening and blocks another action", async () => {
-  const host = vi.fn().mockResolvedValue({ state: "running", phase: "writing", action: "move" });
-  await render(createElement(StorageVault, { host, managed: true, remeasure: vi.fn() }));
-  expect(container.textContent).toContain("Keep both drives connected");
-  expect(button("Move vault…").disabled).toBe(true);
-  expect(button("Restore privately…").disabled).toBe(true);
+describe("measuring, and readings never shown as nothing", () => {
+  it("measuring: the numeral says so over a still bar, every part is counting, Manage waits", async () => {
+    await render(page(null, { looking: true, onManage: noop }));
+    expect(container.querySelector(".vf-storage-numeral")?.textContent).toBe("Measuring…");
+    expect(container.querySelector('.vf-storage-bar__block[data-tone="still"]')).not.toBeNull();
+    for (const key of ["prefs", "vault", "cache"]) expect(part(key)).toContain("Counting…");
+    const manage = container.querySelectorAll<HTMLButtonElement>(".vf-storage-part__act button");
+    expect(manage).toHaveLength(3);
+    for (const press of manage) expect(press.disabled).toBe(true);
+    expect(container.querySelector(".vf-storage-whole__checked")?.textContent).toBe("Measuring…");
+  });
+
+  it("an unanswered reading says it is unavailable, and couldn't measure, never 0", async () => {
+    await render(page(null));
+    expect(text()).toContain("Storage information is unavailable");
+    expect(part("prefs")).toContain("Couldn’t measure");
+    expect(text()).not.toMatch(/(?<![\d.])0 (?:bytes|KB|MB|GB)\b/u);
+  });
+
+  it("a reading that missed some files says at least what it counted; one that counted nothing, couldn't measure", async () => {
+    const partial = StorageUsageResult.parse({
+      ...EVERYDAY,
+      profile: { ...EVERYDAY.profile!, partial: true },
+    });
+    await render(page(partial));
+    expect(part("prefs")).toContain("at least 11.9 GB");
+    expect(container.querySelector(".vf-storage-numeral")?.textContent).toBe("at least74.1GB");
+    const nothing = StorageUsageResult.parse({
+      ...EVERYDAY,
+      profile: { ...EVERYDAY.profile!, partial: true, bytes: 0, categories: [] },
+    });
+    await render(page(nothing));
+    expect(part("prefs")).toContain("Couldn’t measure");
+    expect(text()).not.toMatch(/(?<![\d.])0 (?:bytes|KB|MB|GB)\b/u);
+  });
+
+  it("a profile with no vault keeps every kind in its own part", async () => {
+    await render(page(UNBOUND, { onMove: noop }));
+    expect(part("vault")).toContain("Vault4.0 GB");
+    expect(part("vault")).not.toContain("On ");
+    expect(row("move")?.textContent).toContain("Frees 4.0 GB on this Mac.");
+    expect(row("export")).toBeNull();
+  });
 });
 
-it("offers private restore without waiting for the disconnected drive to start", async () => {
-  const host = vi
-    .fn()
-    .mockResolvedValueOnce({ state: "idle" })
-    .mockResolvedValue({ state: "cancelled" });
-  await render(
-    createElement(SplashStatus, {
-      ink: "field",
-      status: {
-        progress: null,
-        unavailable: {
-          reason: "offline",
-          retryable: true,
-          privateRestore: host,
-        },
-      },
-    }),
-  );
-  await act(async () => button("Restore privately…").click());
-  expect(host.mock.calls).toEqual([[{ action: "status" }], [{ action: "restore" }]]);
+describe("the controller", () => {
+  it("reads once, refuses extra fields, and reads again only when asked", async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce({ ...EVERYDAY, path: "private" })
+      .mockResolvedValue(EVERYDAY);
+    const client = { request } as unknown as FielddClient;
+    await render(createElement(FielddProvider, { client }, createElement(StorageSettings)));
+    expect(request).toHaveBeenCalledExactlyOnceWith("storage.usage", {}, { timeoutMs: 180000 });
+    expect(text()).not.toContain("private");
+    expect(text()).toContain("unavailable");
+    await act(async () => button("Look again").click());
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(text()).toContain("Checked");
+    expect(text()).not.toContain("unavailable");
+  });
+
+  it("opens the vault's wizards from Move… and Export…, follows one that ran and reads again after", async () => {
+    const request = vi.fn().mockResolvedValue(EVERYDAY);
+    const client = { request } as unknown as FielddClient;
+    // main answers a wizard's own call when it ends, and its status says the same from then on
+    let status: unknown = { state: "idle" };
+    const answers: Record<string, unknown> = {
+      move: { state: "finished", action: "move", restarted: true },
+      backup: { state: "cancelled" },
+    };
+    const vault = vi.fn(async ({ action }: { action: string }) => {
+      if (action !== "status") status = answers[action];
+      return status;
+    });
+    setHost({ vaultMaintenance: vault } as never);
+    await render(createElement(FielddProvider, { client }, createElement(StorageSettings)));
+    await act(async () => button("Move…").click());
+    expect(vault).toHaveBeenCalledWith({ action: "move" });
+    expect(text()).toContain("Vault moved. The previous copy remains on the original drive.");
+    expect(request).toHaveBeenCalledTimes(2);
+    await act(async () => button("Export…").click());
+    expect(vault).toHaveBeenCalledWith({ action: "backup" });
+    expect(text()).toContain("Cancelled before copying.");
+  });
+
+  it("draws no Move… or Export… where main runs no wizard", async () => {
+    const client = { request: vi.fn().mockResolvedValue(EVERYDAY) } as unknown as FielddClient;
+    setHost({ vaultMaintenance: vi.fn().mockResolvedValue({ state: "unavailable" }) } as never);
+    await render(createElement(FielddProvider, { client }, createElement(StorageSettings)));
+    expect(row("move")).toBeNull();
+    expect(row("export")).toBeNull();
+  });
+
+  it("shows a wizard still running after Settings opens again", async () => {
+    const client = { request: vi.fn().mockResolvedValue(EVERYDAY) } as unknown as FielddClient;
+    setHost({
+      vaultMaintenance: vi
+        .fn()
+        .mockResolvedValue({ state: "running", phase: "writing", action: "move" }),
+    } as never);
+    await render(createElement(FielddProvider, { client }, createElement(StorageSettings)));
+    expect(text()).toContain("Copying and verifying files. Keep both drives connected.");
+  });
 });
 
-it("selects Storage from the shipping settings rail", async () => {
+it("selects Storage from the shipping settings rail, with the page's own line", async () => {
   const onSelectPage = vi.fn();
-  const noop = () => undefined;
   await render(
     createElement(SettingsDialog, {
       activePage: "storage",
@@ -193,17 +341,13 @@ it("selects Storage from the shipping settings rail", async () => {
       historyBusy: false,
       undoAvailable: false,
       redoAvailable: false,
-      children: createElement(StorageSettingsView, {
-        ...review,
-        looking: false,
-        usage: STORAGE_SETTINGS_FIXTURE,
-        onRefresh: noop,
-      }),
+      children: page(EVERYDAY),
     }),
   );
   const nav = container.querySelector<HTMLButtonElement>('button[aria-label="Storage settings"]');
   expect(nav?.getAttribute("aria-current")).toBe("page");
   expect(container.querySelector("h1")?.textContent).toBe("Storage");
+  expect(text()).toContain("How much room VibeField takes, and what it’s for.");
   await act(async () => nav?.click());
   expect(onSelectPage).toHaveBeenCalledWith("storage");
 });

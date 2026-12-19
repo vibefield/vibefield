@@ -82,6 +82,8 @@ Keep the version, signature, target and test results with the release. Use dispo
 
 **Choose location** appears for an unbound profile. **Move vault** and **Back up** appear after a vault is attached. **Restore privately** can run without an active vault.
 
+*Corrected 2026-12-19:* the page was redrawn (DESIGN.md §8 "Settings → Storage"). Its rows are **Move…** under Free up space (**Move your vault**; for an unbound profile the same row chooses a location) and **Export…** under All your data, which runs the backup below. **Restore privately** is no longer on the page: it is on the offline startup screen.
+
 1. For placement or a move, choose the parent folder for a new `VibeField Vault` directory. Choose a local volume with room for the full copy and working space. A second directory on the original drive does not relieve disk pressure.
 2. A backup holds the vault and a copy of what you set up in the profile: settings, terminal settings, agent profiles, MCP servers, skills, spark folders and flow scripts. It names what it had to leave out, and what it carried as it is because VibeField couldn't check it. Sign-ins, saved keys, installed plugins and what you allowed them are never in it. Skills and spark folders go as they are, project settings such as `.claude/settings.json` included. For a backup, choose the folder for the encrypted `.vfbackup` archive and a separate, private folder for a new `.vfkey` recovery key. Keep both outside the profile and vault. Store the key independently from the archive. Losing the key prevents recovery.
 3. Close terminals and finish active agent runs. Confirm the pause for this user. Boards, sparks, History, app data and publishing are unavailable until it ends. The shell checks for activity again before stopping the pair. An unknown or changing session list blocks the operation.
@@ -90,7 +92,7 @@ Keep the version, signature, target and test results with the release. Use dispo
 
 ## Recover without the original drive
 
-Choose **Restore privately** from Storage or **Restore privately** on the offline startup screen. Select the archive, the matching key and a destination outside the active profile. The worker verifies the backup and estimates recovery space before asking for confirmation. It unpacks a new private copy in a timestamped folder. It does not activate the copy, sign in to accounts, publish content or replace the original binding. Reconnect the original drive to resume the existing workspace.
+Choose **Restore privately** from Storage or **Restore privately** on the offline startup screen. *Corrected 2026-12-19: Storage no longer offers it; the offline startup screen does.* Select the archive, the matching key and a destination outside the active profile. The worker verifies the backup and estimates recovery space before asking for confirmation. It unpacks a new private copy in a timestamped folder. It does not activate the copy, sign in to accounts, publish content or replace the original binding. Reconnect the original drive to resume the existing workspace.
 
 If a check fails, the window says which: an unfinished clear of spark history, a missing folder, a hard link, a file that kept changing, History, what your apps saved, or your published apps and pages. Verify the selected files, key and available space. If a copy or restart fails, preserve both locations and any partial output. Check the active binding and [offline recovery instructions](storage-vaults.md) before retrying. A failed restart can follow a successful switch.
 

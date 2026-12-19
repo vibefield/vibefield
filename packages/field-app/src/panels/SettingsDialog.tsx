@@ -139,7 +139,7 @@ const PAGES: readonly PageMeta[] = [
   {
     id: "storage",
     label: "Storage",
-    description: "What VibeField keeps on this computer and how much space is free.",
+    description: "How much room VibeField takes, and what it’s for.",
     icon: "folder",
   },
   {

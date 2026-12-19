@@ -2045,6 +2045,8 @@ describe("UI system ownership boundaries", () => {
       // HR-V4 — the question box Settings → History and Settings → Sparks share, and Settings → Sparks' own sheet
       "panels/settings-ask.css",
       "panels/sparks-settings.css",
+      // Settings → Storage and its parts' pages (DESIGN.md §8, 2026-12-19)
+      "panels/storage/storage-page.css",
       "panels/terminal/terminal-settings.css",
       "godview/deck-zoom.css",
       "godview/godview-head.css",

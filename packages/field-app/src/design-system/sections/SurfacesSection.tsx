@@ -34,9 +34,9 @@ import {
   type SettingsPage,
   type SettingsSubpage,
 } from "../../panels/SettingsDialog";
-import { StorageCacheView } from "../../panels/StorageCache";
-import { StorageSettingsView } from "../../panels/StorageSettings";
 import { buttonCls } from "../../panels/settings-ui";
+import { StoragePageView } from "../../panels/storage/StoragePage";
+import { storageModelOf } from "../../panels/storage/storage-model";
 import { UpdatesDevicesView } from "../../panels/UpdatesDevicesSection";
 import { UpdatesDoctorView, UpdatesSectionView } from "../../panels/UpdatesSection";
 import { updateWaits } from "../../panels/update-words";
@@ -161,24 +161,14 @@ export function SurfacesSection(): ReactElement {
                 onSubpage={setSettingsSubpage}
               />
             ) : settingsPage === "storage" ? (
-              <StorageSettingsView
-                usage={STORAGE_SETTINGS_FIXTURE}
-                cache={
-                  <StorageCacheView
-                    result={{
-                      state: "ready",
-                      nonce: "4f10dd4b-e0d4-43b3-830f-bcf9a644c8d8",
-                      profiles: 2,
-                      bytes: 50_000_000,
-                    }}
-                    pending={null}
-                    act={() => undefined}
-                  />
-                }
+              // Settings → Storage, the shipping page over a fixture reading (DESIGN.md §8)
+              <StoragePageView
+                model={storageModelOf(STORAGE_SETTINGS_FIXTURE, false)}
+                now={STORAGE_SETTINGS_FIXTURE.measuredAt + 2 * 60_000}
                 looking={false}
-                onRefresh={() => undefined}
-                onReviewHistory={() => setSettingsPage("history")}
-                onReviewSparks={() => setSettingsPage("sparks")}
+                onLookAgain={() => undefined}
+                onMove={() => undefined}
+                onExport={() => undefined}
               />
             ) : settingsPage === "history" ? (
               // HR-V4 — Settings → History, the shipping view over a fixture reading of `index.bulks` (SEAMS S16 item

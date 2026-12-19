@@ -5883,7 +5883,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
      agents keep for themselves. It stays on this Mac." · "Your data in VibeField, in one folder: boards, sparks,
      History, and the apps and pages your agents publish." and the drive it is on ("On Macintosh HD.") · "Previews,
      browser cache, temporary files and logs. Safe to clear: VibeField makes again what it needs." A size not yet
-     counted says "Counting…"; a reading that missed some files says its size with "so far"; one that could not be
+     counted says "Counting…"; a reading that missed some files says "at least ‹size›"; one that could not be
      made says "Couldn't measure". None of them is ever shown as nothing. Away, the vault's size says "last known"
      and its line "On ‹drive›, which isn't connected."; after a move it adds "+ ‹size› old copy".
   3. **What can I do.** A card, "Free up space", "The safest first.", each row a glyph in a 32 tile, its name (13/600),
