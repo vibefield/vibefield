@@ -1,6 +1,6 @@
 import { FieldGlyph } from "@vibefield/design-kit/glyphs";
 import { InlineNotice } from "@vibefield/design-kit/primitives";
-import { Fragment, type ReactElement, type ReactNode, useEffect, useRef } from "react";
+import { Fragment, type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./vault-sheets.css";
 
@@ -350,5 +350,36 @@ export function SaidLine({ said }: { said: Said }): ReactElement | null {
     <p className="vf-vault-sheet__stop" role="alert">
       {said}
     </p>
+  );
+}
+
+/** A note that lists: its lead, then its lines, the first shown and the rest behind Show. */
+export interface SheetList {
+  readonly lead: string;
+  readonly lines: readonly string[];
+}
+
+export function ListNote({ list }: { list: SheetList }): ReactElement {
+  const [shown, setShown] = useState(false);
+  const [first, ...rest] = list.lines;
+  return (
+    <SheetNote lead={list.lead}>
+      {first}
+      {shown
+        ? rest.map((line) => (
+            <span key={line} className="vf-vault-sheet__note-more">
+              {line}
+            </span>
+          ))
+        : null}
+      {rest.length === 0 || shown ? null : (
+        <>
+          {" "}
+          <button type="button" className="vf-vault-sheet__link" onClick={() => setShown(true)}>
+            Show
+          </button>
+        </>
+      )}
+    </SheetNote>
   );
 }

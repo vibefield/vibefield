@@ -6,11 +6,13 @@ import {
   CopyBar,
   CountList,
   DriveList,
+  ListNote,
   PhaseList,
   phasesAt,
   type Said,
   SaidLine,
   type SheetDrive,
+  type SheetList,
   SheetNote,
   type SheetPlace,
   StopLines,
@@ -55,7 +57,8 @@ export type MoveFace =
     }
   | {
       readonly step: "review";
-      readonly from: string;
+      /** the drive the vault is on, where main's list says */
+      readonly from: string | null;
       readonly to: string;
       /** what is copied; null where it isn't measured */
       readonly bytes: number | null;
@@ -69,10 +72,13 @@ export type MoveFace =
     }
   | {
       readonly step: "moving";
-      readonly from: string;
-      readonly to: string;
+      /** the drives by the names this window chose them by; null in a window that didn't */
+      readonly from: string | null;
+      readonly to: string | null;
       /** the operation's step, an index into its five */
       readonly phase: number;
+      /** what the bytes line says it is doing; null where the step counts nothing */
+      readonly lead: string | null;
       readonly done: number | null;
       readonly total: number | null;
       readonly secondsLeft: number | null;
@@ -82,11 +88,15 @@ export type MoveFace =
     }
   | {
       readonly step: "done";
-      readonly from: string;
-      readonly to: string;
-      readonly oldBytes: number | null;
+      /** the drive it is on now, by the name main gave */
+      readonly to: string | null;
+      /** the old copy the move left, where it left one */
+      readonly oldCopy: { readonly drive: string | null; readonly bytes: number } | null;
+      /** what went as it is unchecked */
+      readonly notes: readonly SheetList[];
       readonly removing: boolean;
       readonly said: Said;
+      /** Keep for now, or Done where no old copy was left */
       readonly onKeep: () => void;
       /** Remove old copy…, which asks main; absent where main offers no removal */
       readonly onRemove?: (() => void) | undefined;
@@ -140,7 +150,7 @@ export function MoveSheetView({ face, ...place }: { face: MoveFace } & SheetPlac
       );
     case "review": {
       const rows = [
-        { name: "From", value: face.from },
+        ...(face.from === null ? [] : [{ name: "From", value: face.from }]),
         { name: "To", value: `${face.to} · VibeField Vault` },
         ...(face.bytes === null ? [] : [{ name: "To copy", value: formatBytes(face.bytes) }]),
         ...(face.freeAfter === null
@@ -195,7 +205,11 @@ export function MoveSheetView({ face, ...place }: { face: MoveFace } & SheetPlac
         >
           <CopyBar
             share={bytes === null ? null : bytes.done / bytes.total}
-            words={bytes === null ? null : copyingWords(bytes.done, bytes.total, face.secondsLeft)}
+            words={
+              bytes === null || face.lead === null
+                ? null
+                : copyingWords(bytes.done, bytes.total, face.secondsLeft, face.lead)
+            }
           />
           <PhaseList phases={phasesAt(movingPhases(face.to), face.phase)} />
         </VaultSheetFrame>
@@ -210,19 +224,32 @@ export function MoveSheetView({ face, ...place }: { face: MoveFace } & SheetPlac
           at={3}
           onLeave={face.removing ? undefined : face.onKeep}
           acts={
-            <>
-              <UiButton disabled={face.removing} onClick={face.onKeep}>
-                Keep for now
+            face.oldCopy === null ? (
+              <UiButton variant="primary" onClick={face.onKeep}>
+                Done
               </UiButton>
-              {face.onRemove === undefined ? null : (
-                <UiButton variant="primary" running={face.removing} onClick={face.onRemove}>
-                  Remove old copy…
+            ) : (
+              <>
+                <UiButton disabled={face.removing} onClick={face.onKeep}>
+                  Keep for now
                 </UiButton>
-              )}
-            </>
+                {face.onRemove === undefined ? null : (
+                  <UiButton variant="primary" running={face.removing} onClick={face.onRemove}>
+                    Remove old copy…
+                  </UiButton>
+                )}
+              </>
+            )
           }
         >
-          <SheetNote lead={oldCopyLead(face.from, face.oldBytes)}>{OLD_COPY_REST}</SheetNote>
+          {face.oldCopy === null ? null : (
+            <SheetNote lead={oldCopyLead(face.oldCopy.drive, face.oldCopy.bytes)}>
+              {OLD_COPY_REST}
+            </SheetNote>
+          )}
+          {face.notes.map((list) => (
+            <ListNote key={list.lead} list={list} />
+          ))}
           <SaidLine said={face.said} />
         </VaultSheetFrame>
       );

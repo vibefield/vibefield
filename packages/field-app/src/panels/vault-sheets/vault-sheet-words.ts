@@ -15,8 +15,8 @@ export const IMPORT_TITLE = "Import your data";
 /** A count as the sheets print it: grouped in thousands. */
 export const count = (n: number): string => n.toLocaleString("en-US");
 
-/** "N thing" or "N things". */
-export const counted = (n: number, one: string, many: string): string =>
+/** "N thing" or "N things" (or the plural given). */
+export const counted = (n: number, one: string, many = `${one}s`): string =>
   `${count(n)} ${n === 1 ? one : many}`;
 
 /** "38.3 of 78.1 GB": the first size loses its unit where both share it. */
@@ -34,12 +34,12 @@ export function minutes(seconds: number): string {
 }
 
 /** The bytes while a copy runs: "Copying 38.3 of 78.1 GB · about 7 minutes left" (the time only where main gives
- * one). Import's says its bytes alone. */
+ * one). The lead names the step ("Reading", "Copying", "Checking"); Import's says its bytes alone. */
 export function copyingWords(
   done: number,
   total: number,
   secondsLeft: number | null,
-  lead: "Copying" | null = "Copying",
+  lead: string | null = "Copying",
 ): string {
   const bytes = partOf(done, total);
   const words = lead === null ? bytes : `${lead} ${bytes}`;
@@ -57,25 +57,26 @@ export const moveReviewTitle = (bytes: number, drive: string): string =>
   `Move ${formatBytes(bytes)} to ${drive}?`;
 export const MOVE_PAUSE_LEAD =
   "While it moves, your boards, sparks, apps, shared links and History pause.";
-export const movePauseRest = (from: string): string =>
-  `Your open board is saved before anything stops. Finish agent runs and close terminals first. Your old copy stays on ${from} until you remove it.`;
+export const movePauseRest = (from: string | null): string =>
+  `Your open board is saved before anything stops. Finish agent runs and close terminals first. Your old copy stays ${from === null ? "where it is" : `on ${from}`} until you remove it.`;
 export const MOVING_TITLE = "Moving your vault…";
 export const MOVING_LINE = "Keep both drives connected.";
-export const movingPhases = (to: string): readonly string[] => [
+export const movingPhases = (to: string | null): readonly string[] => [
   "Saving your board and pausing VibeField",
   "Copying",
   "Checking every file",
-  `Switching to ${to}`,
+  to === null ? "Switching to the new drive" : `Switching to ${to}`,
   "Starting again",
 ];
-export const moveCancelLine = (from: string): string =>
-  `You can cancel until it switches; nothing changes on ${from}.`;
-export const movedTitle = (to: string): string => `Your vault is on ${to}`;
+export const moveCancelLine = (from: string | null): string =>
+  from === null
+    ? "You can cancel until it switches."
+    : `You can cancel until it switches; nothing changes on ${from}.`;
+export const movedTitle = (to: string | null): string =>
+  to === null ? "Your vault has moved" : `Your vault is on ${to}`;
 export const MOVED_LINE = "Every file was checked, and VibeField is using it now.";
-export const oldCopyLead = (from: string, bytes: number | null): string =>
-  bytes === null
-    ? `The old copy is still on ${from}.`
-    : `The old copy is still on ${from}: ${formatBytes(bytes)}.`;
+export const oldCopyLead = (from: string | null, bytes: number): string =>
+  `The old copy is still on ${from ?? "the drive it was on"}: ${formatBytes(bytes)}.`;
 export const OLD_COPY_REST =
   "Remove it to get that space back. If you keep it, Storage offers to remove it under Free up space until you do.";
 
@@ -96,8 +97,10 @@ export const exportPauseLead = (seconds: number | null): string =>
     : `VibeField pauses while it’s copied and checked: about ${minutes(seconds)}.`;
 export const EXPORT_PAUSE_REST = "Your open board is saved first.";
 export const EXPORTING_TITLE = "Exporting…";
-export const exportingLine = (drive: string): string =>
-  `VibeField is paused until it’s copied and checked. Keep ${drive} connected.`;
+export const exportingLine = (drive: string | null): string =>
+  drive === null
+    ? "VibeField is paused until it’s copied and checked."
+    : `VibeField is paused until it’s copied and checked. Keep ${drive} connected.`;
 export const EXPORTING_PHASES: readonly string[] = [
   "Saving your board and pausing VibeField",
   "Copying your vault’s folder",
@@ -107,7 +110,6 @@ export const EXPORTING_PHASES: readonly string[] = [
 export const EXPORTED_TITLE = "Exported";
 export const EXPORTED_LINE = "Every file was checked. VibeField is running again.";
 export const EXPORTED_THERE_LEAD = "On the other computer,";
-export const leftOutLead = (n: number): string => `Left out: ${counted(n, "file", "files")}.`;
 
 // Import your data
 export const IMPORT_CHOOSE_LINE = "Choose the folder you exported on your other computer.";
@@ -117,10 +119,11 @@ export const IMPORT_EXTERNAL_LINE = "External · your data opens only while it�
 export const importNeeds = (free: number, bytes: number): string =>
   `${formatBytes(free)} free · it needs ${formatBytes(bytes)}`;
 export const IMPORTING_TITLE = "Importing…";
-export const keepConnected = (drive: string): string => `Keep ${drive} connected.`;
-export const importingPhases = (to: string): readonly string[] => [
+export const keepConnected = (drive: string | null): string | undefined =>
+  drive === null ? undefined : `Keep ${drive} connected.`;
+export const importingPhases = (to: string | null): readonly string[] => [
   "Reading the folder",
-  `Copying it to ${to}`,
+  to === null ? "Copying it" : `Copying it to ${to}`,
   "Checking every file",
   "Making it your vault",
 ];

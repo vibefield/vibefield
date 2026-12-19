@@ -165,11 +165,12 @@ describe("Move your vault", () => {
 
   it("Moving shows the bytes, the time left only from main, and Cancel until it switches", async () => {
     const onCancel = vi.fn();
-    const face: MoveFace = {
+    const face: Extract<MoveFace, { step: "moving" }> = {
       step: "moving",
       from: "Macintosh HD",
       to: "Studio SSD",
       phase: 1,
+      lead: "Copying",
       done: 38_300_000_000,
       total: 78_100_000_000,
       secondsLeft: 7 * 60,
@@ -212,11 +213,11 @@ describe("Move your vault", () => {
   });
 
   it("Done names the old copy, and offers Remove old copy… and Keep for now", async () => {
-    const face: MoveFace = {
+    const face: Extract<MoveFace, { step: "done" }> = {
       step: "done",
-      from: "Macintosh HD",
       to: "Studio SSD",
-      oldBytes: 78_100_000_000,
+      oldCopy: { drive: "Macintosh HD", bytes: 78_100_000_000 },
+      notes: [],
       removing: false,
       said: null,
       onKeep: vi.fn(),
@@ -320,6 +321,7 @@ describe("Export your data", () => {
       step: "exporting",
       drive: "Archive Disk",
       phase: 1,
+      lead: "Copying",
       done: 52_900_000_000,
       total: 80_200_000_000,
       secondsLeft: 7 * 60,
@@ -344,14 +346,19 @@ describe("Export your data", () => {
   });
 
   it("Done shows the folder, the way to bring it in, and names what was left out", async () => {
-    const face: ExportFace = {
+    const face: Extract<ExportFace, { step: "done" }> = {
       step: "done",
       folder: "VibeField Vault, 17 Dec",
       drive: "Archive Disk",
       bytes: 80_200_000_000,
-      leftOut: [
-        { what: "run.log in the spark folder “scraper”", why: "kept changing while it was copied" },
-        { what: "cache.db in the spark folder “scraper”", why: "couldn’t be read" },
+      notes: [
+        {
+          lead: "Left out: 2 files.",
+          lines: [
+            "run.log in the spark folder “scraper” kept changing while it was copied.",
+            "cache.db in the spark folder “scraper” couldn’t be read.",
+          ],
+        },
       ],
       onShow: vi.fn(),
       onDone: vi.fn(),
@@ -381,10 +388,11 @@ describe("Export your data", () => {
 describe("Import your data", () => {
   const folder = { name: "VibeField Vault, 17 Dec", drive: "Archive Disk", bytes: 80_200_000_000 };
 
-  it("Choose shows the folder main's picker read, with Change… and Open", async () => {
-    const face: ImportFace = {
+  it("Choose shows the folder main's picker read, with Change… and Open, and Choose… before one is", async () => {
+    const face: Extract<ImportFace, { step: "choose" }> = {
       step: "choose",
       folder,
+      choosing: false,
       said: null,
       onChange: vi.fn(),
       onCancel: vi.fn(),
@@ -399,8 +407,11 @@ describe("Import your data", () => {
     expect(labels(sheet)).toEqual(["Change…", "Cancel", "Open"]);
     await press(button(sheet, "Change…"));
     expect(face.onChange).toHaveBeenCalledOnce();
+    // nothing chosen yet: the primary opens main's picker
     sheet = await render(createElement(ImportSheetView, { face: { ...face, folder: null } }));
-    expect(button(sheet, "Open").disabled).toBe(true);
+    expect(labels(sheet)).toEqual(["Cancel", "Choose…"]);
+    await press(button(sheet, "Choose…"));
+    expect(face.onChange).toHaveBeenCalledTimes(2);
   });
 
   it("Check says what the folder holds and where it will be kept", async () => {
@@ -470,6 +481,7 @@ describe("Import your data", () => {
     const done: ImportFace = {
       step: "done",
       summary: "23 boards, 6 sparks, 1,240 sessions, 37 apps and pages, and your setup.",
+      notes: [],
       onDone: vi.fn(),
     };
     sheet = await render(createElement(ImportSheetView, { face: done }));

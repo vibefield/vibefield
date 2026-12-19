@@ -1,22 +1,24 @@
 import { UiButton } from "@vibefield/design-kit/primitives";
 import type { ReactElement } from "react";
-import { formatBytes } from "../../format/bytes";
 import {
   bytesOf,
   CopyBar,
   CountList,
   DriveList,
   FolderRow,
+  ListNote,
   PhaseList,
   phasesAt,
   type Said,
   SaidLine,
   type SheetDrive,
+  type SheetList,
   SheetNote,
   type SheetPlace,
   StopLines,
   VaultSheetFrame,
 } from "./VaultSheetFrame";
+import { folderLine } from "./vault-sheet-readings";
 import {
   copyingWords,
   IMPORT_CHECK_LINE,
@@ -38,15 +40,17 @@ import {
 /** The folder main's picker read: its own name, the drive it is on, and what the copy takes. */
 export interface SheetFolder {
   readonly name: string;
-  readonly drive: string;
+  readonly drive: string | null;
   readonly bytes: number;
 }
 
 export type ImportFace =
   | {
       readonly step: "choose";
-      /** null while main's picker is open */
+      /** the folder chosen; null before one is */
       readonly folder: SheetFolder | null;
+      /** main's picker is open */
+      readonly choosing: boolean;
       readonly said: Said;
       readonly onChange: () => void;
       readonly onCancel: () => void;
@@ -68,9 +72,10 @@ export type ImportFace =
     }
   | {
       readonly step: "importing";
-      /** the drive the folder is on, and the one it goes to */
-      readonly from: string;
-      readonly to: string;
+      /** the drive the folder is on, and the one it goes to, by the names this window chose them by; null in a window
+       * that didn't */
+      readonly from: string | null;
+      readonly to: string | null;
       readonly phase: number;
       readonly done: number | null;
       readonly total: number | null;
@@ -83,6 +88,8 @@ export type ImportFace =
       readonly step: "done";
       /** "23 boards, 6 sparks, 1,240 sessions, 37 apps and pages, and your setup." */
       readonly summary: string | null;
+      /** what it left out, went as it is unchecked, or found here already and kept */
+      readonly notes: readonly SheetList[];
       readonly onDone: () => void;
     }
   | {
@@ -92,9 +99,6 @@ export type ImportFace =
       readonly still: string | null;
       readonly onDone: () => void;
     };
-
-const folderLine = (folder: SheetFolder): string =>
-  `${folder.drive} · ${formatBytes(folder.bytes)}`;
 
 export function ImportSheetView({
   face,
@@ -113,17 +117,27 @@ export function ImportSheetView({
           acts={
             <>
               <UiButton onClick={face.onCancel}>Cancel</UiButton>
-              <UiButton variant="primary" disabled={face.folder === null} onClick={face.onOpen}>
-                Open
-              </UiButton>
+              {face.folder === null ? (
+                <UiButton variant="primary" running={face.choosing} onClick={face.onChange}>
+                  Choose…
+                </UiButton>
+              ) : (
+                <UiButton variant="primary" disabled={face.choosing} onClick={face.onOpen}>
+                  Open
+                </UiButton>
+              )}
             </>
           }
         >
           {face.folder === null ? null : (
             <FolderRow
               name={face.folder.name}
-              line={folderLine(face.folder)}
-              act={<UiButton onClick={face.onChange}>Change…</UiButton>}
+              line={folderLine(face.folder.drive, face.folder.bytes)}
+              act={
+                <UiButton running={face.choosing} onClick={face.onChange}>
+                  Change…
+                </UiButton>
+              }
             />
           )}
           <SaidLine said={face.said} />
@@ -208,6 +222,9 @@ export function ImportSheetView({
         >
           <PhaseList phases={IMPORT_OWED.map((text) => ({ text, state: "owed" as const }))} />
           <SheetNote>{IMPORT_STALE_NOTE}</SheetNote>
+          {face.notes.map((list) => (
+            <ListNote key={list.lead} list={list} />
+          ))}
         </VaultSheetFrame>
       );
     case "stopped":

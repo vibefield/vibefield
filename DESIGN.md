@@ -6019,75 +6019,104 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     at its start a line of its own (11.5, tertiary) or a link (12, the info ink), where the step has one.
   - **A drive** (Move's Choose, Export's Save it on, Import's Keep it on): a row padded 11 12, corners 14, on the
     solid chrome ringed by the strong hairline, 8 apart in its list: its name at 13/600 in primary ink, its line under
-    it at 11.5 in tertiary, its free room at its end at 12 in secondary, tabular, "—" where the drive gives none. The
-    picked one is ringed 2 in the selection blue. A drive that can't take what the sheet would put there stands at 62%
-    and says why under its line, at 11.5 in the attention ink, and can't be picked. The glyph set has no drive (§13),
-    so a drive row wears none.
+    it at 11.5 in tertiary, its free room at its end at 12 in secondary, tabular. The picked one is ringed 2 in the
+    selection blue; the sheet picks for the person the first that can take it (Export's first off this Mac, Import's
+    this Mac). A drive that can't take what the sheet would put there stands at 62% and says why under its line, at
+    11.5 in the attention ink, and can't be picked: "Same drive: moving here doesn't free any space" (Move, the vault's
+    own drive); "Can't hold a vault (‹format›). It can hold an export."; "Network drives can't hold a vault"; "Read
+    only: nothing can be saved on it"; "Not enough room". An export goes on any drive but a read-only one. The glyph
+    set has no drive (§13), so a drive row wears none.
   - **A count list** (Move's Review, Import's Check): its names at 12.5 in tertiary at the start, its values at 12.5 in
     primary at the end, tabular, 6 between rows. **A note** is the kit's inline notice, its lead words at 600 in
-    primary ink. **The folder** (Export's Done, Import's Choose): a row like a drive's, `folder` at 30 in secondary ink
-    first, the folder's name at 12/600 and "‹drive› · ‹size›" under it, and its act at its end.
-  - **While it copies:** a bar 6 tall, corners 3, on the fill, its copied share in the foreground, the share moving in
-    240 ms on plain `ease` (at once under reduced motion); under it at 12 in secondary, tabular, "Copying ‹done› of
-    ‹total›" (Import: "‹done› of ‹total›") and " · about ‹N› minutes left" only when main gives a time from the
-    running rate, never one the window made up. Then the steps of the operation, 6 apart at 12: done ones in secondary
-    after `check` at 14, the current one at 600 in primary, the rest in faint ink, the ones not done after a ring
-    (7 round, a 1.5 ring in its ink).
+    primary ink; a note that lists shows its first line and **Show** for the rest, and "and ‹N› more" where main
+    listed fewer than it counted. **The folder** (Export's Done, Import's Choose): a row like a drive's, `folder` at 30
+    in secondary ink first, the folder's name at 12/600 and "‹drive› · ‹size›" under it, and its act at its end.
+  - **While it copies:** a bar 6 tall, corners 3, on the fill, its share in the foreground, moving in 240 ms on plain
+    `ease` (at once under reduced motion); under it at 12 in secondary, tabular, what the step does and its bytes,
+    "Reading", "Copying" or "Checking ‹done› of ‹total›" (Import says its bytes alone, "‹done› of ‹total›"), and " ·
+    about ‹N› minutes left" only when main gives a time from the running rate. Then the operation's steps, 6 apart at
+    12: done ones in secondary after `check` at 14, the current one at 600 in primary, the rest in faint ink, the ones
+    not done after a ring (7 round, a 1.5 ring in its ink). **Cancel** stands while main says a cancel still leaves
+    everything as it was.
   - **A size is decimal** (§9): "78.1 GB", "1.2 TB". A time is said only from a rate main measured: before a copy
     from the last copy to that drive, during it from the running rate; where there is none the row or the clause is
-    not drawn.
+    not drawn. A drive is named by the name main gives; a window made again during a copy, which didn't choose it,
+    names none ("Switching to the new drive"; "You can cancel until it switches."; Export's line without "Keep ‹drive›
+    connected."). Where main can't do it now: "This isn't available right now."
   - **Move your vault.** *Choose:* "Move your vault" · "Pick a drive with room for all of it. VibeField copies, checks
-    every file, then switches." Main's drives, each with its line ("This Mac", "This Mac · your vault is here now",
-    "External · ‹format›", "Network drive") and, where it can't hold the vault, why: "Same drive: moving here doesn't
-    free any space"; "Can't hold a vault (‹format›). It can hold an export."; "Network drives can't hold a vault".
-    The foot: **Choose a folder…** (main's own picker), Cancel, **Continue**. *Review:* "Move ‹size› to ‹drive›?" ·
+    every file, then switches." Main's drives, each with its line ("This Mac", "External · ‹format›", "Network
+    drive"; the vault's own adds " · your vault is here now"). The foot: **Choose a folder…** (main's own picker; the
+    folder joins the list, picked, its name after its drive's line), Cancel, **Continue**. *Review:* "Move ‹size› to
+    ‹drive›?" (the size Settings → Storage measured; with none, "Move your vault to ‹drive›?" and no To copy) ·
     "Review before anything is copied." From, To ("‹drive› · VibeField Vault"), To copy, "‹drive› after" ("‹free›
-    free"), and About where a time is known; then the note: "**While it moves, your boards, sparks, apps, shared links
-    and History pause.** Your open board is saved before anything stops. Finish agent runs and close terminals first.
-    Your old copy stays on ‹drive› until you remove it." The foot: Back, **Pause and move**. *Moving:* "Moving your
-    vault…" · "Keep both drives connected."; the steps "Saving your board and pausing VibeField", "Copying",
-    "Checking every file", "Switching to ‹drive›", "Starting again"; at the foot's start "You can cancel until it
-    switches; nothing changes on ‹drive›." and **Cancel**, both gone once it switches. *Done:* "Your vault is on
-    ‹drive›" · "Every file was checked, and VibeField is using it now."; the note "**The old copy is still on ‹drive›:
-    ‹size›.** Remove it to get that space back. If you keep it, Storage offers to remove it under Free up space until
-    you do."; Keep for now, **Remove old copy…**. *Left out, 2026-12-19:* the page's Review also says "The cache
-    isn't copied: VibeField makes it again there." A move copies the vault's folder whole, its cache with it, so the
-    sheet does not say it.
+    free"), and About from the drive's measured rate; then the note: "**While it moves, your boards, sparks, apps,
+    shared links and History pause.** Your open board is saved before anything stops. Finish agent runs and close
+    terminals first. Your old copy stays on ‹drive› until you remove it." The foot: Back, **Pause and move**.
+    *Moving:* "Moving your vault…" · "Keep both drives connected."; the steps "Saving your board and pausing
+    VibeField", "Copying", "Checking every file", "Switching to ‹drive›", "Starting again"; at the foot's start "You
+    can cancel until it switches; nothing changes on ‹drive›." and **Cancel**, both gone once it switches. *Done:*
+    "Your vault is on ‹drive›" · "Every file was checked, and VibeField is using it now."; the note "**The old copy is
+    still on ‹drive›: ‹size›.** Remove it to get that space back. If you keep it, Storage offers to remove it under
+    Free up space until you do."; what went as it is, "**Carried as it is, because VibeField couldn't check it: 1
+    item.**" (or "Carried as they are … ‹N› items."), each "‹name› · a board" as main's words name the kind; Keep for
+    now, **Remove old copy…** (where its drive is connected; a move that left no old copy has **Done** alone). *Left
+    out, 2026-12-19:* the page's Review also says "The cache isn't copied: VibeField makes it again there." A move
+    copies the vault's folder whole, its cache with it, so the sheet does not say it.
   - **Export your data.** *Export:* "Export your data" · "A copy of your vault's folder, to open in VibeField on another
     computer."; a note "**In it:** your boards, sparks, History, apps and pages, what your apps save, and your setup.
-    About **‹size›**." over its second line at 12 in tertiary, "Not in it: the cache, sign-ins and saved keys, the
-    agents' own folders, and the plugins you installed. On the other computer you sign in and install them again.";
-    **Save it on** (12.5, secondary; 5.5em wide, 12 from what it names) and the picked drive in a 34-tall field,
-    corners 8, ringed by the strong hairline, "**‹drive›** · ‹free› free" and `chevron` turned down at its end, which
-    opens main's drives under it as rows; under it, from the field's start, at 11.5 in tertiary: "It's an ordinary
-    folder, not locked: anyone who has it can open it. Keep it somewhere you trust." Then the pause, said before
-    anything is pressed (VS-D11 (a)): "**VibeField pauses while it's copied and checked: about ‹N› minutes.** Your open
-    board is saved first." — the minutes only where a time is known, else "**VibeField pauses while it's copied and
-    checked.**" The foot: Cancel, **Export**. *Exporting:* "Exporting…" · "VibeField is paused until it's copied and
-    checked. Keep ‹drive› connected."; the steps "Saving your board and pausing VibeField", "Copying your vault's
-    folder", "Checking every file", "Starting VibeField again"; **Cancel**. *Done:* "Exported" · "Every file was
-    checked. VibeField is running again."; the folder ("VibeField Vault, ‹day›") with **Show in Finder**; the note
-    "**On the other computer,** open VibeField, choose **Import an existing vault**, and pick this folder."; where files
-    were left out, "**Left out: ‹N› file(s).**" and the first one's reason, with **Show** for the rest; **Done**.
+    About **‹size›**." (the vault and the setup as Settings → Storage measured them) over its second line at 12 in
+    tertiary, "Not in it: the cache, sign-ins and saved keys, the agents' own folders, and the plugins you installed.
+    On the other computer you sign in and install them again."; **Save it on** (12.5, secondary; 5.5em wide, 12 from
+    what it names) and the picked drive in a 34-tall field, corners 8, ringed by the strong hairline, "**‹drive›** ·
+    ‹free› free" and `chevron` turned down at its end, which opens main's drives under it as rows; under it, from the
+    field's start, at 11.5 in tertiary: "It's an ordinary folder, not locked: anyone who has it can open it. Keep it
+    somewhere you trust." Then the pause, said before anything is pressed (VS-D11 (a)): "**VibeField pauses while it's
+    copied and checked: about ‹N› minutes.** Your open board is saved first." — the minutes only from the drive's
+    measured rate, else "**VibeField pauses while it's copied and checked.**" The foot: Cancel, **Export**.
+    *Exporting:* "Exporting…" · "VibeField is paused until it's copied and checked. Keep ‹drive› connected."; the
+    steps "Saving your board and pausing VibeField", "Copying your vault's folder", "Checking every file", "Starting
+    VibeField again"; **Cancel**. *Done:* "Exported" · "Every file was checked. VibeField is running again."; the
+    folder, by the name main gave it ("VibeField Vault, 17 Dec"), with **Show in Finder** (main shows it); the note
+    "**On the other computer,** open VibeField, choose **Import an existing vault**, and pick this folder."; where
+    files were left out, "**Left out: ‹N› file(s).**" and each by its name and why: "kept changing while it was
+    copied", "is a link", "isn't a file", "is on another drive", "has a name not every computer can hold", "couldn't be
+    read", "holds too many files", "may hold a key", "isn't VibeField's"; what went unchecked, as Move's; **Done**.
   - **Import your data.** *Choose:* "Import your data" · "Choose the folder you exported on your other computer."; the
-    folder main's picker read, with **Change…**; Cancel, **Open**. *Check:* the folder's name · "Checked. Nothing on
-    this Mac has changed yet."; what it holds in its owner's words, a row for each count main read ("23, with 410
-    pictures"); "Keep it on" (11.5/600, secondary) over main's drives, an external one's line "External · your data
-    opens only while it's connected", the picked one's room "‹free› free · it needs ‹size›"; Back, **Import**.
-    *Importing:* "Importing…" · "Keep ‹drive› connected."; the steps "Reading the folder", "Copying it to ‹drive›",
-    "Checking every file", "Making it your vault"; **Cancel** until it is your vault. *Done:* "Your data is here" · its
-    counts in one line; what did not travel, each a step not done at 600 in primary: "Sign in to your agents: sign-ins
-    never travel", "Install your plugins: their settings and data came with you", "Share again the links you want: old
-    links stay off"; the note "A conversation whose folder or agent session isn't on this Mac is read only, and says
-    which is missing. The folder you imported from stays as it is."; **Done**.
+    sheet opens main's picker at once, and the folder it read stands with **Change…**; Cancel, **Open**. Before a
+    folder is chosen the primary is **Choose…**; a picker put back with nothing chosen closes the sheet; a folder main
+    refuses is said in a line ("This folder isn't one VibeField exported. Choose the folder you exported." · "Part of
+    this folder is missing or isn't what the folder says, so it can't be imported." · "A newer VibeField made this
+    export. Update VibeField, then try again." · "Another kind of computer made this export, so it can't be imported
+    here." · "Your vault already holds something, so an export can't be brought into it."). *Check:* the folder's name
+    · "Checked. Nothing on this Mac has changed yet."; what it holds in its owner's words: Boards ("23, with 410
+    pictures"), Sparks ("6, with 148 conversations"), History ("1,240 sessions", where main could count them), Apps and
+    pages ("37, with 61 versions"), App and plugin data ("12 apps, 4 plugins"), Your setup ("Settings, 3 agent
+    profiles, 9 skills, 6 spark folders"); "Keep it on" (11.5/600, secondary) over main's drives, an external one's
+    line "External · your data opens only while it's connected", the picked one's room "‹free› free · it needs
+    ‹size›"; Back, **Import**. *Importing:* "Importing…" · "Keep ‹drive› connected." (the folder's drive); the steps
+    "Reading the folder", "Copying it to ‹drive›", "Checking every file", "Making it your vault"; **Cancel** until it
+    is your vault. *Done:* "Your data is here" · its counts in one line ("23 boards, 6 sparks, 1,240 sessions, 37 apps
+    and pages, and your setup."); what did not travel, each a step not done at 600 in primary: "Sign in to your agents:
+    sign-ins never travel", "Install your plugins: their settings and data came with you", "Share again the links you
+    want: old links stay off"; the note "A conversation whose folder or agent session isn't on this Mac is read only,
+    and says which is missing. The folder you imported from stays as it is."; what it left out and what went
+    unchecked, as Export's, and "**Already on this Mac, so kept as it was: ‹N› file(s).**" with their names; **Done**.
   - **When one stops:** the sheet's first heading ("Move your vault", "Export your data", "Import your data") over its
-    steps as far as it went, and its body says in one line in the attention ink why, in the vault's fixed words (§9),
-    then what is still true where main says it ("Your vault is still on ‹drive›." · "Your vault hasn't changed." ·
-    "Nothing on this Mac has changed."); its way out is **Done**. A cancelled copy closes its sheet.
+    steps as far as it went, and its body says in one line in the attention ink why: the cause main names where it
+    names one, else its reason, in the words Settings → Storage and main's notices say them, and these for the new
+    causes: "A folder of that name is already on that drive. Move or rename it, then try again." · "A name in your
+    vault can't be kept on that drive. Choose another drive." · "That drive can't hold a vault. Choose another drive."
+    · the import's refusals above · "The old copy's drive isn't connected. Connect it, then try again." · "The old
+    copy changed after the move, so VibeField left it as it is." A file main names (a file that kept changing) follows
+    its sentence. Then what is still true, for every reason but an unverified end and a failed restart: "Your vault
+    hasn't moved." · "Your vault hasn't changed." · "Nothing on this Mac has changed." Its way out is **Done**. A
+    cancelled copy closes its sheet; main's word that it was is told to main as shown.
   - **The old copy** (after a move): Free up space's row, "Remove your vault's old copy" (§8 "Settings → Storage").
     Its press and Done's **Remove old copy…** ask main, and main asks its own native question in the page's words —
     "Remove the old copy?" "Your vault on ‹drive› is the one in use, checked in full. The copy on ‹drive› can't be
-    brought back." — so the window draws no second question; what main answers is said in the row's line.
+    brought back." — so the window draws no second question. The row's press removes the first old copy whose drive
+    is connected; what main answers, where it isn't done, is said in the row's line (the causes above), and Settings
+    → Storage measures again once it is.
 - **Settings → History** (track AO, AO-D9 ruled 2026-10-27; AO-L5; *rewritten 2026-11-26, track HR: HR-D8, HR-D14,
   HR-D15, HR-D17, HR-D24 and HR-D25 ruled by James on the page One Road for History*): the place where each kind of
   history is listed, measured and cleared on its own, one page in the Workspace group after Agent Profiles. Its line:

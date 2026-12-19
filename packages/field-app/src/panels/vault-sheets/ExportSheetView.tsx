@@ -7,16 +7,19 @@ import {
   CopyBar,
   DriveList,
   FolderRow,
+  ListNote,
   PhaseList,
   phasesAt,
   type Said,
   SaidLine,
   type SheetDrive,
+  type SheetList,
   SheetNote,
   type SheetPlace,
   StopLines,
   VaultSheetFrame,
 } from "./VaultSheetFrame";
+import { folderLine } from "./vault-sheet-readings";
 import {
   copyingWords,
   EXPORT_IN_IT,
@@ -35,17 +38,10 @@ import {
   EXPORTING_TITLE,
   exportingLine,
   exportPauseLead,
-  leftOutLead,
 } from "./vault-sheet-words";
 
 // Export your data, the view (track VS, 2026-12-19; DESIGN.md §8 "The vault's sheets"; VS-D11 (a): the pause is said
 // up front, with its length where one is known; VS-D13 (b): the folder is not locked, and the sheet says so).
-
-/** A file the export left out, in words main gave: what it is, and why. */
-export interface LeftOut {
-  readonly what: string;
-  readonly why: string;
-}
 
 export type ExportFace =
   | {
@@ -65,8 +61,11 @@ export type ExportFace =
     }
   | {
       readonly step: "exporting";
-      readonly drive: string;
+      /** the drive by the name this window chose it by; null in a window that didn't */
+      readonly drive: string | null;
       readonly phase: number;
+      /** what the bytes line says it is doing; null where the step counts nothing */
+      readonly lead: string | null;
       readonly done: number | null;
       readonly total: number | null;
       readonly secondsLeft: number | null;
@@ -76,9 +75,10 @@ export type ExportFace =
   | {
       readonly step: "done";
       readonly folder: string;
-      readonly drive: string;
+      readonly drive: string | null;
       readonly bytes: number | null;
-      readonly leftOut: readonly LeftOut[];
+      /** what it left out, and what went as it is unchecked */
+      readonly notes: readonly SheetList[];
       readonly onShow?: (() => void) | undefined;
       readonly onDone: () => void;
     }
@@ -141,33 +141,6 @@ function SaveOn({
       ) : null}
       <p className="vf-vault-sheet__save-note">{EXPORT_NOT_LOCKED}</p>
     </div>
-  );
-}
-
-function LeftOutNote({ leftOut }: { leftOut: readonly LeftOut[] }): ReactElement | null {
-  const [shown, setShown] = useState(false);
-  const first = leftOut[0];
-  if (first === undefined) return null;
-  const rest = leftOut.slice(1);
-  return (
-    <SheetNote lead={leftOutLead(leftOut.length)}>
-      {`${first.what} ${first.why}.`}
-      {shown
-        ? rest.map((entry) => (
-            <span key={`${entry.what} ${entry.why}`} className="vf-vault-sheet__note-more">
-              {`${entry.what} ${entry.why}.`}
-            </span>
-          ))
-        : null}
-      {rest.length === 0 || shown ? null : (
-        <>
-          {" "}
-          <button type="button" className="vf-vault-sheet__link" onClick={() => setShown(true)}>
-            Show
-          </button>
-        </>
-      )}
-    </SheetNote>
   );
 }
 
@@ -234,7 +207,11 @@ export function ExportSheetView({
         >
           <CopyBar
             share={bytes === null ? null : bytes.done / bytes.total}
-            words={bytes === null ? null : copyingWords(bytes.done, bytes.total, face.secondsLeft)}
+            words={
+              bytes === null || face.lead === null
+                ? null
+                : copyingWords(bytes.done, bytes.total, face.secondsLeft, face.lead)
+            }
           />
           <PhaseList phases={phasesAt(EXPORTING_PHASES, face.phase)} />
         </VaultSheetFrame>
@@ -256,7 +233,7 @@ export function ExportSheetView({
         >
           <FolderRow
             name={face.folder}
-            line={face.bytes === null ? face.drive : `${face.drive} · ${formatBytes(face.bytes)}`}
+            line={folderLine(face.drive, face.bytes)}
             act={
               face.onShow === undefined ? undefined : (
                 <UiButton onClick={face.onShow}>Show in Finder</UiButton>
@@ -266,7 +243,9 @@ export function ExportSheetView({
           <SheetNote lead={EXPORTED_THERE_LEAD}>
             open VibeField, choose <b>Import an existing vault</b>, and pick this folder.
           </SheetNote>
-          <LeftOutNote leftOut={face.leftOut} />
+          {face.notes.map((list) => (
+            <ListNote key={list.lead} list={list} />
+          ))}
         </VaultSheetFrame>
       );
     case "stopped":
