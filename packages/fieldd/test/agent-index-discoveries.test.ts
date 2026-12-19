@@ -10,8 +10,10 @@ import { testRecord } from "./index-record-fixture";
 
 // The roll call's counts (2026-12-19): `IndexService.discoveries` over rosetta's `GET /api/discoveries`. What is under
 // test is the projection of rosetta's two counts of 0.1.16, `conversations` and `held`: a count stays a count, "cannot
-// say" stays `null`, a daemon before the counts leaves them out, and nothing unreadable ever becomes a number. The
-// daemon is a scripted `fetchFn`, like the neighbouring suites.
+// say" stays `null`, a daemon before the counts leaves them out, and nothing unreadable ever becomes a number. Beside
+// the rows the door answers `vault.conversations`, from `IndexService.vaultConversations`: what History holds in all,
+// summed off rosetta's `GET /api/stores`, and `undefined` whenever that sum would not be the whole truth. The daemon
+// is a scripted `fetchFn`, like the neighbouring suites.
 
 const PROTOCOL = 30;
 const ORIGIN = "http://127.0.0.1:65000";
@@ -34,16 +36,30 @@ const row = (kind: string, counts: Record<string, unknown> = {}) => ({
   ...counts,
 });
 
+/** One store as rosetta lists it: live and read whole unless said otherwise. */
+const store = (name: string, sessions: number, over: Record<string, unknown> = {}) => ({
+  name,
+  state: "live",
+  named: true,
+  sources: [],
+  sessions,
+  bytes: null,
+  canonical_ready: true,
+  ...over,
+});
+
 /** What the scripted daemon answers each route with. */
 interface Script {
   discoveries: unknown[];
+  /** `GET /api/stores`' body, or the status it fails with */
+  stores: Record<string, unknown> | number;
 }
 
 const service = () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "vf-discoveries-")));
   dirs.push(dir);
   const logger = createNoopLogger();
-  const script: Script = { discoveries: [] };
+  const script: Script = { discoveries: [], stores: { format: 2, stores: [] } };
   const asked: string[] = [];
   const fetchFn: typeof fetch = async (input) => {
     const url = new URL(
@@ -54,11 +70,14 @@ const service = () => {
           : (input as Request).url,
     );
     asked.push(url.pathname);
-    if (url.pathname !== "/api/discoveries") throw new Error(`unexpected ask: ${url.pathname}`);
-    return new Response(JSON.stringify({ discoveries: script.discoveries }), {
-      status: 200,
-      headers: { "x-rosetta-protocol-version": String(PROTOCOL) },
-    });
+    const headers = { "x-rosetta-protocol-version": String(PROTOCOL) };
+    if (url.pathname === "/api/discoveries")
+      return new Response(JSON.stringify({ discoveries: script.discoveries }), { headers });
+    if (url.pathname === "/api/stores")
+      return typeof script.stores === "number"
+        ? new Response("", { status: script.stores, headers })
+        : new Response(JSON.stringify(script.stores), { headers });
+    throw new Error(`unexpected ask: ${url.pathname}`);
   };
   const health = { phase: "ready", detail: null, pid: 4242, protocolVersion: PROTOCOL };
   const supervisor = {
@@ -134,5 +153,85 @@ describe("index.discoveries — the roll call's counts", () => {
     const [only] = (await index.discoveries()).discoveries;
     expect(only?.conversations).toBe(7);
     expect(only).not.toHaveProperty("held");
+  });
+});
+
+describe("what History holds in all — the total `index.discoveries` answers beside its rows", () => {
+  it("sums the top-level sessions of every store History reads, the ones the record no longer names among them", async () => {
+    const { index, script, asked } = service();
+    script.stores = {
+      format: 2,
+      stores: [
+        store("ran-claude-code", 900),
+        store("out-claude-code", 312),
+        store("sparks", 0),
+        // a store the record does not name is still read: an imported one, before it is named again
+        store("profile-work", 196, { state: "retired", named: false }),
+        // one on its way out holds nothing History will keep
+        store("out-codex", 77, { state: "deleting" }),
+      ],
+      legacy: { state: "kept", bytes: 1 },
+      split: { state: "done", stores_done: 4, stores_total: 4 },
+    };
+    expect(await index.vaultConversations()).toBe(1408);
+    expect(asked).toEqual(["/api/stores"]);
+  });
+
+  it("the roll call's own read asks the stores nothing", async () => {
+    const { index, script, asked } = service();
+    script.discoveries = [row("claude-code", { conversations: 353, held: 312 })];
+    expect(await index.discoveries()).not.toHaveProperty("vault");
+    expect(asked).toEqual(["/api/discoveries"]);
+  });
+
+  it("zero is a count: stores that are read whole and hold nothing", async () => {
+    const { index, script } = service();
+    script.stores = { format: 2, stores: [store("ran-claude-code", 0), store("sparks", 0)] };
+    expect(await index.vaultConversations()).toBe(0);
+    // and a daemon with no store at all holds none
+    script.stores = { format: 2, stores: [], legacy: null, split: null };
+    expect(await index.vaultConversations()).toBe(0);
+  });
+
+  it("a daemon of one store answers by that store", async () => {
+    const { index, script } = service();
+    script.stores = { format: 1, stores: [store("_home", 42)], legacy: null, split: null };
+    expect(await index.vaultConversations()).toBe(42);
+  });
+
+  it.each([
+    ["an older index is still being split into stores", { split: { state: "running" } }],
+    ["the split is in a state this build does not know", { split: { state: "paused" } }],
+    ["the split's remnant still serves", { legacy: { state: "serving", bytes: 1 } }],
+  ])("cannot say while %s: those sessions are in no store's count", async (_name, over) => {
+    const { index, script } = service();
+    script.stores = { format: 2, stores: [store("ran-claude-code", 900)], ...over };
+    expect(await index.vaultConversations()).toBeUndefined();
+  });
+
+  it.each([
+    ["is starting", { state: "starting" }],
+    ["is being read", { state: "building", canonical_ready: false }],
+    ["is being rebuilt", { state: "rebuilding", canonical_ready: false }],
+    ["is live but not yet read whole", { canonical_ready: false }],
+    ["has failed", { state: "failed" }],
+    ["is in a state this build does not know", { state: "archived" }],
+  ])("cannot say while a store %s, and never answers a part of the sum", async (_name, over) => {
+    const { index, script } = service();
+    script.stores = {
+      format: 2,
+      stores: [store("ran-claude-code", 900), store("out-claude-code", 312, over)],
+    };
+    expect(await index.vaultConversations()).toBeUndefined();
+  });
+
+  it.each([
+    ["the stores cannot be read", 500],
+    ["the daemon has no such route", 404],
+    ["the stores' body cannot be read", { format: 2, stores: "none" }],
+  ])("cannot say, and never refuses, when %s", async (_name, stores) => {
+    const { index, script } = service();
+    script.stores = stores;
+    expect(await index.vaultConversations()).toBeUndefined();
   });
 });

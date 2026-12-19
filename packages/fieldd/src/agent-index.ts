@@ -1289,6 +1289,40 @@ export class IndexService implements StoreClientPort {
     };
   }
 
+  /** What History holds in all, for `index.discoveries`' answer (2026-12-19): the top-level sessions rosetta's stores
+   * own, summed off `GET /api/stores`. Every session is owned by one store, so none is counted twice. `undefined` is
+   * "cannot say", and the door then leaves the total out: while an older index is being split into stores or its
+   * remnant still serves (those sessions are in no store's count yet); while any store is still being read or
+   * rebuilt, has failed, or is in a state this build does not know (its count is not settled, or History cannot read
+   * it); and when the stores cannot be read. It never refuses: the roll call is answered without it. */
+  async vaultConversations(): Promise<number | undefined> {
+    let listed: StoresResponse;
+    try {
+      listed = await this.stores();
+    } catch (error) {
+      this.logger.debug(
+        "fieldd.index.vault_count_unread",
+        "The index did not say what its stores hold; the roll call is answered without the total",
+        { error: error instanceof Error ? error.message : String(error) },
+      );
+      return undefined;
+    }
+    const split = listed.split ?? null;
+    if (split !== null && split.state !== "done") return undefined;
+    const legacy = listed.legacy ?? null;
+    if (legacy !== null && legacy.state !== "kept") return undefined;
+    let conversations = 0;
+    for (const store of listed.stores) {
+      // a store on its way out holds nothing History will keep
+      if (store.state === "deleting") continue;
+      const settled =
+        (store.state === "live" || store.state === "retired") && store.canonical_ready;
+      if (!settled) return undefined;
+      conversations += store.sessions;
+    }
+    return conversations;
+  }
+
   /** Bring kinds in (HR-D8, S16 item 4; HR-V2, vfs-3b, 2026-11-28): ADDITIVE — each kind named gets its outside
    * bulk, and a kind already brought in stays whether named or not. AC-3 — over the agents the catalog shows and
    * offers history for: a kind no visible row maps, or one whose row claims no history, is refused typed

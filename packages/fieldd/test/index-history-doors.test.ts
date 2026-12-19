@@ -569,6 +569,8 @@ describe("the doors' gates (AR-8b)", () => {
     for (const route of [
       "/api/status",
       "/api/discoveries",
+      // what History holds in all, beside the roll call (2026-12-19)
+      "/api/stores",
       "/api/runtimes",
       "/api/sessions",
       "/api/search",

@@ -498,6 +498,45 @@ describe("the index doors (AR-1, HR-V2) — against the scripted rosettad", () =
     ]);
   });
 
+  it("index.discoveries says what History holds in all: the sessions of every store the daemon lists, and nothing while one is still being read", async () => {
+    const scripts = mkdtempSync(join(tmpdir(), "vf-vault-count-"));
+    cleanup.push(() => rmSync(scripts, { recursive: true, force: true }));
+    const stores = join(scripts, "stores.json");
+    // the scripted daemon lists a store the record does not name (read only, as an imported one is before it is
+    // named again), holding `sessions`
+    const holding = (sessions: number, over: Record<string, unknown> = {}) =>
+      writeFileSync(
+        stores,
+        JSON.stringify({
+          stores: {
+            "brought-over": {
+              sessions: Array.from({ length: sessions }, (_, i) => ({ session_id: `s${i}` })),
+              ...over,
+            },
+          },
+        }),
+      );
+    holding(3);
+    process.env["FAKE_ROSETTAD_STORES"] = stores;
+    cleanup.push(() => {
+      delete process.env["FAKE_ROSETTAD_STORES"];
+    });
+    const { dataDir, daemon } = await setup();
+    await ready(daemon);
+    await until(() => seeded(dataDir), 10_000);
+    const { win } = await shellAndWindow(daemon, ["index.read"], "vc1");
+    const vault = async () =>
+      IndexDiscoveriesResult.parse(await win.call("index.discoveries", {})).vault;
+    expect(await vault()).toEqual({ conversations: 3 });
+    holding(5);
+    expect(await vault()).toEqual({ conversations: 5 });
+    // while that store is being rebuilt its count is not the whole truth: no total, and the rows still answer
+    holding(5, { state: "rebuilding", canonical_ready: false });
+    const found = IndexDiscoveriesResult.parse(await win.call("index.discoveries", {}));
+    expect(found).not.toHaveProperty("vault");
+    expect(found.discoveries.map((d) => d.kind)).toEqual(["claude-code", "codex"]);
+  });
+
   it("index.enroll brings a kind in: its outside store is published and reloaded into the running daemon (the same pid), the act audited; it is additive, so the same kind again and an empty list change nothing", async () => {
     const { dataDir, daemon } = await setup();
     const { pid } = await ready(daemon);

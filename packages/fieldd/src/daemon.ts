@@ -3743,7 +3743,14 @@ export async function bootstrap(
         },
       };
     });
-    api.register("index.discoveries", () => index.discoveries());
+    api.register("index.discoveries", async () => {
+      // beside the roll call's rows, what History holds in all (2026-12-19), left out while the index cannot say
+      const [answer, conversations] = await Promise.all([
+        index.discoveries(),
+        index.vaultConversations(),
+      ]);
+      return conversations === undefined ? answer : { ...answer, vault: { conversations } };
+    });
     // AR-5e — the find sheet's two reads (thinking-ar-views-port.md §6.3).
     // Projections like the two above: no origin, no enrolled root's path. A
     // daemon that cannot answer a search says so in the answer's state rather
