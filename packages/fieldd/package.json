@@ -51,7 +51,6 @@
     "@vibefield/trust": "workspace:*",
     "@vibefield/users": "workspace:*",
     "acorn": "8.19.0",
-    "age-encryption": "0.3.1",
     "ajv": "^8.17.1",
     "loro-crdt": "^1.13.8",
     "ses": "2.3.0",
