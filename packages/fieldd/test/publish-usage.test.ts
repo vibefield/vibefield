@@ -1,12 +1,14 @@
-// What each app and page takes on disk, as the publish service answers Settings → Storage (`PublishService.usage`),
-// on a real vault of each shape (publish-vault-world.ts). `storage.detail`, which carries it to the window, is not
-// here.
+// What each app and page takes on disk, and how many of its versions are old, as the publish service answers
+// Settings → Storage (`PublishService.usage`), on a real vault of each shape (publish-vault-world.ts).
+// `storage.detail`, which carries it to the window, is not here.
 
 import { randomBytes } from "node:crypto";
 import { renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { APP_PUBLISH } from "@vibefield/contracts";
 import { describe, expect, it } from "vitest";
-import { addon, BUDGET, desktop, page, person } from "./publish-vault-world";
+import { oldVersionsOf } from "../src/publish-service";
+import { addon, BUDGET, desktop, page, person, type Shape } from "./publish-vault-world";
 
 /** A row on the real store: skipped where Mille ships no engine. */
 const real = describe.skipIf(addon === null);
@@ -132,3 +134,101 @@ describe(
       });
   },
 );
+
+const DAY = 24 * 60 * 60 * 1000;
+
+describe("which versions are old: one rule for the count and for the act", BUDGET, () => {
+  it("is over 30 days since it was published, and never the one on show or the newest", () => {
+    const now = 1_800_000_000_000;
+    const edge = now - APP_PUBLISH.OLD_VERSION_DAYS * DAY;
+    const record = (current: number, ages: readonly number[]) => ({
+      current,
+      versions: ages.map((publishedAt, index) => ({
+        version: index + 1,
+        digest: String(index + 1).repeat(64),
+        files: 1,
+        bytes: 1,
+        publishedAt,
+        by: "person" as const,
+      })),
+    });
+    const old = (current: number, ages: readonly number[]) =>
+      oldVersionsOf(record(current, ages), now).map((v) => v.version);
+    // to the millisecond: 30 days ago is not yet old, a millisecond more is
+    expect(old(4, [edge - 1, edge, edge + 1, now])).toEqual([1]);
+    // every version old: the one on show and the newest are what stays
+    expect(old(2, [0, 0, 0, 0])).toEqual([1, 3]);
+    expect(old(4, [0, 0, 0, 0])).toEqual([1, 2, 3]);
+    // one version is both on show and the newest; none is old where none is
+    expect(old(1, [0])).toEqual([]);
+    expect(old(2, [now, now])).toEqual([]);
+  });
+
+  /** Three apps on one clock: versions published on days 0, 10, 20 and 45; on days 0 and 40; and on day 45 alone.
+   * The first has its oldest version back on show. */
+  async function aged(shape: Shape) {
+    const d = await desktop(shape);
+    const clock = { day: 0 };
+    const w = d.boot({}, () => 1_800_000_000_000 + clock.day * DAY);
+    const publish = async (words: string, id?: string) =>
+      (
+        await w.publish.publish({
+          folder: d.folder({ "index.html": page(words) }),
+          ...(id !== undefined ? { id } : {}),
+          caller: person,
+        })
+      ).id;
+    const many = await publish("many 1");
+    const two = await publish("two 1");
+    for (const day of [10, 20]) {
+      clock.day = day;
+      await publish(`many ${day}`, many);
+    }
+    clock.day = 40;
+    await publish("two 2", two);
+    clock.day = 45;
+    await publish("many 45", many);
+    const fresh = await publish("fresh 1");
+    await w.publish.show(many, 1);
+    const rows = async () =>
+      new Map(((await w.publish.usage()) ?? []).map((row) => [row.artifactId, row]));
+    return { w, clock, many, two, fresh, rows };
+  }
+
+  for (const shape of ["shared-store", "no-vault"] as const)
+    it.skipIf(shape === "shared-store" && addon === null)(
+      `${shape}: each row counts what the act then removes, and counts none after it`,
+      async () => {
+        const { w, clock, many, two, fresh, rows } = await aged(shape);
+        // day 45, so old is before day 15: of days 0 (on show), 10, 20, 45 the second; of days 0, 40 the first
+        const early = await rows();
+        expect(early.get(many)).toMatchObject({ versions: 4, oldVersions: 1 });
+        expect(early.get(two)).toMatchObject({ versions: 2, oldVersions: 1 });
+        expect(early.get(fresh)).toMatchObject({ versions: 1, oldVersions: 0 });
+        clock.day = 60;
+        const before = await rows();
+        // day 60, so old is before day 30: now the two in the middle of the first app
+        expect(before.get(many)).toMatchObject({ versions: 4, oldVersions: 2 });
+        expect(before.get(two)).toMatchObject({ versions: 2, oldVersions: 1 });
+        expect(before.get(fresh)).toMatchObject({ versions: 1, oldVersions: 0 });
+        for (const [id, row] of before) {
+          expect(await w.publish.dropOlder(id), id).toEqual({ dropped: row.oldVersions });
+          const after = (await rows()).get(id);
+          expect(after, id).toMatchObject({
+            versions: row.versions - row.oldVersions,
+            oldVersions: 0,
+          });
+          // what went no longer takes room
+          if (row.oldVersions > 0) expect(after?.bytes, id).toBeLessThan(row.bytes);
+          else expect(after?.bytes, id).toBe(row.bytes);
+        }
+        expect(w.publish.versions(many).versions.map((v) => v.version)).toEqual([4, 1]);
+        // a year on every version is old, and the act still leaves the one on show and the newest
+        clock.day = 425;
+        for (const [id, row] of await rows()) {
+          expect(row.oldVersions, id).toBe(0);
+          expect(await w.publish.dropOlder(id), id).toEqual({ dropped: 0 });
+        }
+      },
+    );
+});

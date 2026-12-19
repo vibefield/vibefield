@@ -121,6 +121,20 @@ function shownOf(app: PublishedAppRecord): AppVersion {
   return shown;
 }
 
+/** The versions of an app or page that are old at `now` (2026-12-19): published more than
+ * APP_PUBLISH.OLD_VERSION_DAYS days before it, and neither the version on show nor the newest, which always stay.
+ * The one rule: `dropOlder` removes exactly these, and `usage` counts exactly these. */
+export function oldVersionsOf(
+  app: Pick<PublishedAppRecord, "current" | "versions">,
+  now: number,
+): AppVersion[] {
+  const before = now - APP_PUBLISH.OLD_VERSION_DAYS * 24 * 60 * 60 * 1000;
+  const newest = Math.max(...app.versions.map((v) => v.version));
+  return app.versions.filter(
+    (v) => v.version !== app.current && v.version !== newest && v.publishedAt < before,
+  );
+}
+
 /** PB-8b — the maker a row says: the version on show's, only while an agent published it. */
 function shownMaker(shown: { by: "agent" | "person"; provider?: string | undefined }): {
   provider?: string;
@@ -142,6 +156,8 @@ export interface PublishedUsage {
   versions: number;
   /** what those versions' files take on disk, a file several of them link counted once */
   bytes: number;
+  /** how many of them `dropOlder` would remove now (`oldVersionsOf`) */
+  oldVersions: number;
 }
 
 /** What an app's kept versions take on disk: every regular file under each version's folder, counted once however
@@ -970,11 +986,12 @@ export class PublishService {
   }
 
   /** For Settings → Storage (the one place that prints an app's or a page's space): what each app and page VibeField
-   * keeps takes on disk, one row each, from its versions' files as they stand (`keptBytes`). A file that versions of
-   * two apps link is counted in each, so the rows can add up to more than the vault's own total. A URL page keeps
-   * nothing and has no row. Null when it cannot be measured now (the vault's drive is away, a folder cannot be
-   * read): never a zero for a thing that was not measured. Read outside the publish queue: a version removed while
-   * it is measured counts for what was still there. */
+   * keeps takes on disk, one row each, from its versions' files as they stand (`keptBytes`), and how many of its
+   * versions are old now, by the rule `dropOlder` removes by (`oldVersionsOf`). A file that versions of two apps link
+   * is counted in each, so the rows can add up to more than the vault's own total. A URL page keeps nothing and has
+   * no row. Null when it cannot be measured now (the vault's drive is away, a folder cannot be read): never a zero
+   * for a thing that was not measured. Read outside the publish queue: a version removed while it is measured counts
+   * for what was still there. */
   async usage(): Promise<PublishedUsage[] | null> {
     try {
       this.#opts.storage?.check();
@@ -987,6 +1004,7 @@ export class PublishService {
             join(this.#root, app.artifactId),
             app.versions.map((version) => version.digest),
           ),
+          oldVersions: oldVersionsOf(app, this.#now()).length,
         });
       // the drive stood for the whole of it: what was added up is what is there
       this.#opts.storage?.check();
@@ -1053,20 +1071,16 @@ export class PublishService {
     });
   }
 
-  /** Settings → Storage's act (2026-12-19): remove every kept version of one app or page published more than
-   * APP_PUBLISH.OLD_VERSION_DAYS days ago, in one queued step. The version on show and the newest version always
-   * stay. The record loses them in one write, the version on show is checked once, their folders go, and one
-   * collection at the end frees what they left. Answers how many went. */
+  /** Settings → Storage's act (2026-12-19): remove every old version of one app or page (`oldVersionsOf`: published
+   * more than APP_PUBLISH.OLD_VERSION_DAYS days ago, never the one on show, never the newest), in one queued step.
+   * The record loses them in one write, the version on show is checked once, their folders go, and one collection
+   * at the end frees what they left. Answers how many went. */
   dropOlder(artifactId: string): Promise<{ dropped: number }> {
     return this.#enqueue(async () => {
       const app = this.#apps.get(artifactId);
       if (app === undefined) throw notFound(artifactId);
       this.#opts.storage?.check();
-      const before = this.#now() - APP_PUBLISH.OLD_VERSION_DAYS * 24 * 60 * 60 * 1000;
-      const newest = Math.max(...app.versions.map((v) => v.version));
-      const gone = app.versions.filter(
-        (v) => v.version !== app.current && v.version !== newest && v.publishedAt < before,
-      );
+      const gone = oldVersionsOf(app, this.#now());
       if (gone.length === 0) return { dropped: 0 };
       const next = PublishedAppRecord.parse({
         ...app,
