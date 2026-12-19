@@ -240,6 +240,7 @@ describe("Move your vault", () => {
       notes: [],
       removing: false,
       said: null,
+      restart: null,
       onKeep: vi.fn(),
       onRemove: vi.fn(),
     };
@@ -255,6 +256,49 @@ describe("Move your vault", () => {
     expect(face.onRemove).toHaveBeenCalledOnce();
     await press(button(sheet, "Keep for now"));
     expect(face.onKeep).toHaveBeenCalledOnce();
+  });
+
+  it("Done whose services didn't start again says what was done, says so in the attention ink, and offers Try again", async () => {
+    const retry = vi.fn();
+    const face: Extract<MoveFace, { step: "done" }> = {
+      step: "done",
+      to: "Studio SSD",
+      oldCopy: { drive: "Macintosh HD", bytes: 78_100_000_000 },
+      notes: [],
+      removing: false,
+      said: null,
+      restart: { retrying: false, onRetry: retry },
+      onKeep: vi.fn(),
+      onRemove: vi.fn(),
+    };
+    let sheet = await render(createElement(MoveSheetView, { face }));
+    expect(sheet.querySelector("h2")?.textContent).toBe("Your vault is on Studio SSD");
+    expect(sheet.querySelector(".vf-vault-sheet__line")?.textContent).toBe(
+      "Every file was checked.",
+    );
+    expect(sheet.textContent).not.toContain("using it now");
+    expect(sheet.querySelector('[role="alert"]')?.textContent).toBe(
+      "VibeField’s services didn’t start again. Couldn’t reconnect. Check the drives and retry the service.",
+    );
+    // the old copy's note and acts stay as they are
+    expect(sheet.textContent).toContain("The old copy is still on Macintosh HD: 78.1 GB.");
+    expect(labels(sheet)).toEqual(["Try again", "Keep for now", "Remove old copy…"]);
+    await press(button(sheet, "Try again"));
+    expect(retry).toHaveBeenCalledOnce();
+    // while main starts them, the act is off; with no way to ask, the words stand alone
+    sheet = await render(
+      createElement(MoveSheetView, {
+        face: { ...face, restart: { retrying: true, onRetry: retry } },
+      }),
+    );
+    expect(button(sheet, "Try again").disabled).toBe(true);
+    sheet = await render(
+      createElement(MoveSheetView, { face: { ...face, restart: { retrying: false } } }),
+    );
+    expect(labels(sheet)).toEqual(["Keep for now", "Remove old copy…"]);
+    expect(sheet.querySelector('[role="alert"]')?.textContent).toContain(
+      "VibeField’s services didn’t start again.",
+    );
   });
 
   it("a stop says why in one line and what is still true, and Done closes it", async () => {
@@ -380,6 +424,7 @@ describe("Export your data", () => {
           ],
         },
       ],
+      restart: null,
       onShow: vi.fn(),
       onDone: vi.fn(),
     };
@@ -402,6 +447,41 @@ describe("Export your data", () => {
     expect(face.step === "done" && face.onShow).toHaveBeenCalledOnce();
     await key("Escape");
     expect(face.onDone).toHaveBeenCalledOnce();
+  });
+
+  it("Done whose services didn't start again says what was done, says so in the attention ink, and offers Try again", async () => {
+    const retry = vi.fn();
+    const face: Extract<ExportFace, { step: "done" }> = {
+      step: "done",
+      folder: "VibeField Vault, 17 Dec",
+      drive: "Archive Disk",
+      bytes: 80_200_000_000,
+      notes: [],
+      restart: { retrying: false, onRetry: retry },
+      onShow: vi.fn(),
+      onDone: vi.fn(),
+    };
+    let sheet = await render(createElement(ExportSheetView, { face }));
+    expect(sheet.querySelector("h2")?.textContent).toBe("Exported");
+    expect(sheet.querySelector(".vf-vault-sheet__line")?.textContent).toBe(
+      "Every file was checked.",
+    );
+    expect(sheet.textContent).not.toContain("running again");
+    expect(sheet.querySelector('[role="alert"]')?.textContent).toBe(
+      "VibeField’s services didn’t start again. Couldn’t reconnect. Check the drives and retry the service.",
+    );
+    expect(sheet.querySelector(".vf-vault-sheet__folder")?.textContent).toContain(
+      "VibeField Vault, 17 Dec",
+    );
+    expect(labels(sheet)).toEqual(["Show in Finder", "Try again", "Done"]);
+    await press(button(sheet, "Try again"));
+    expect(retry).toHaveBeenCalledOnce();
+    sheet = await render(
+      createElement(ExportSheetView, {
+        face: { ...face, restart: { retrying: true, onRetry: retry } },
+      }),
+    );
+    expect(button(sheet, "Try again").disabled).toBe(true);
   });
 });
 

@@ -9,7 +9,7 @@ import type {
 } from "@vibefield/contracts";
 import { formatBytes } from "../../format/bytes";
 import type { SheetDrive, SheetList } from "./VaultSheetFrame";
-import { count, counted, freeWords } from "./vault-sheet-words";
+import { count, counted, freeWords, RESTART_SENTENCE } from "./vault-sheet-words";
 
 // The vault's sheets' readings (track VS, 2026-12-19; DESIGN.md §8 "The vault's sheets"): main's answers
 // (`VaultResult`, `VaultDrive`) as a sheet says them. A drive and a folder come by the name main gives; a reason, a
@@ -123,7 +123,7 @@ const REASONS: Record<VaultFailReason, string> = {
   verification:
     "VibeField couldn’t check your storage, so it stopped. Check that the drive is connected, then try again.",
   operation: "Couldn’t verify completion. Keep both locations intact until you check the vault.",
-  restart: "Couldn’t reconnect. Check the drives and retry the service.",
+  restart: RESTART_SENTENCE,
 };
 
 const CAUSES: Record<VaultCause, string> = {

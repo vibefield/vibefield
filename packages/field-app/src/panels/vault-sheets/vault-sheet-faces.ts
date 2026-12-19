@@ -1,7 +1,7 @@
 import type { VaultDrive, VaultResult } from "@vibefield/contracts";
 import type { ExportFace } from "./ExportSheetView";
 import type { MoveFace } from "./MoveSheetView";
-import type { SheetList } from "./VaultSheetFrame";
+import type { DoneRestart, SheetList } from "./VaultSheetFrame";
 import {
   failedWords,
   leftOutOf,
@@ -33,7 +33,19 @@ interface SheetModel {
   readonly said: string | null;
   /** main's last word on this sheet's operation: running, finished, failed */
   readonly main: VaultResult | null;
+  /** where main said the services didn't start again: this window's Try again brought them back */
+  readonly back: boolean;
+  /** this window's Try again is asking main to start them */
+  readonly retrying: boolean;
 }
+
+/** Done's restart, where main says VibeField's services didn't start again and this window hasn't brought them back. */
+const restartOf = (
+  restarted: boolean,
+  model: SheetModel,
+  retry: (() => void) | undefined,
+): DoneRestart | null =>
+  restarted || model.back ? null : { retrying: model.retrying, onRetry: retry };
 
 export interface MoveModel extends SheetModel {
   /** what the move copies: the vault's folder as Settings → Storage measured it */
@@ -56,6 +68,8 @@ export interface MoveActs {
   readonly cancel: () => void;
   readonly close: () => void;
   readonly remove: () => void;
+  /** asks main to start VibeField's services; absent where this window can't */
+  readonly retry?: (() => void) | undefined;
 }
 
 export function moveFaceOf(model: MoveModel, acts: MoveActs): MoveFace {
@@ -83,6 +97,7 @@ export function moveFaceOf(model: MoveModel, acts: MoveActs): MoveFace {
       notes: lists(uncheckedOf(moved.unchecked)),
       removing: model.removing,
       said: model.said,
+      restart: restartOf(main.restarted, model, acts.retry),
       onKeep: acts.close,
       onRemove: moved.oldCopy?.connected === true ? acts.remove : undefined,
     };
@@ -137,6 +152,8 @@ export interface ExportActs {
   readonly cancel: () => void;
   readonly close: () => void;
   readonly reveal: () => void;
+  /** asks main to start VibeField's services; absent where this window can't */
+  readonly retry?: (() => void) | undefined;
 }
 
 export function exportFaceOf(model: ExportModel, acts: ExportActs): ExportFace {
@@ -161,6 +178,7 @@ export function exportFaceOf(model: ExportModel, acts: ExportActs): ExportFace {
       drive: exported.drive,
       bytes: exported.bytes,
       notes: lists(leftOutOf(exported.left), uncheckedOf(exported.unchecked)),
+      restart: restartOf(main.restarted, model, acts.retry),
       onShow: acts.reveal,
       onDone: acts.close,
     };

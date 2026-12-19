@@ -171,6 +171,10 @@ const stopOf = (action: "move" | "export", why: StopWhy): VaultResult =>
   );
 const SESSIONS: StopWhy = { reason: "sessions" };
 
+/** A finished operation after which main says VibeField's services didn't start again. */
+const notRestarted = (result: VaultResult): VaultResult =>
+  result.state === "finished" ? { ...result, restarted: false } : result;
+
 /** A plate's acts: a still plate presses nothing. */
 const still = (): void => undefined;
 const MOVE_ACTS = {
@@ -182,10 +186,26 @@ const MOVE_ACTS = {
   cancel: still,
   close: still,
   remove: still,
+  retry: still,
 };
-const EXPORT_ACTS = { pick: still, start: still, cancel: still, close: still, reveal: still };
-export const MOVE_STATES = ["choose", "every-why", "review", "moving", "done", "stopped"] as const;
-export const EXPORT_STATES = ["export", "exporting", "done", "stopped"] as const;
+const EXPORT_ACTS = {
+  pick: still,
+  start: still,
+  cancel: still,
+  close: still,
+  reveal: still,
+  retry: still,
+};
+export const MOVE_STATES = [
+  "choose",
+  "every-why",
+  "review",
+  "moving",
+  "done",
+  "not-restarted",
+  "stopped",
+] as const;
+export const EXPORT_STATES = ["export", "exporting", "done", "not-restarted", "stopped"] as const;
 const MOVE_BASE: MoveModel = {
   drives: FIXTURE_DRIVES,
   picked: firstPick(FIXTURE_DRIVES, "move", FIXTURE_VAULT_BYTES),
@@ -197,6 +217,8 @@ const MOVE_BASE: MoveModel = {
   folders: true,
   said: null,
   main: null,
+  back: false,
+  retrying: false,
   from: "Macintosh HD",
   to: "Studio SSD",
 };
@@ -215,9 +237,11 @@ export function movePlateOf(
           ? { ...MOVE_BASE, main: FIXTURE_MOVING }
           : state === "done"
             ? { ...MOVE_BASE, main: FIXTURE_MOVED }
-            : state === "stopped"
-              ? { ...MOVE_BASE, main: stopOf("move", why) }
-              : MOVE_BASE;
+            : state === "not-restarted"
+              ? { ...MOVE_BASE, main: notRestarted(FIXTURE_MOVED) }
+              : state === "stopped"
+                ? { ...MOVE_BASE, main: stopOf("move", why) }
+                : MOVE_BASE;
   return moveFaceOf(model, MOVE_ACTS);
 }
 
@@ -229,6 +253,8 @@ const EXPORT_BASE: ExportModel = {
   cancelling: false,
   said: null,
   main: null,
+  back: false,
+  retrying: false,
   drive: "Archive Disk",
 };
 
@@ -241,8 +267,10 @@ export function exportPlateOf(
       ? FIXTURE_EXPORTING
       : state === "done"
         ? FIXTURE_EXPORTED
-        : state === "stopped"
-          ? stopOf("export", why)
-          : null;
+        : state === "not-restarted"
+          ? notRestarted(FIXTURE_EXPORTED)
+          : state === "stopped"
+            ? stopOf("export", why)
+            : null;
   return exportFaceOf({ ...EXPORT_BASE, main }, EXPORT_ACTS);
 }

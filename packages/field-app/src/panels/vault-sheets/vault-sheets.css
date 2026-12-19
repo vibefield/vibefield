@@ -132,6 +132,12 @@
   cursor: pointer;
 }
 
+/* a link that is off (Try again while main asks) stands at the sheet's 62%, as a drive that can't does */
+.vf-vault-sheet__link:disabled {
+  opacity: 0.62;
+  cursor: default;
+}
+
 .vf-vault-sheet__link:focus-visible {
   border-radius: 4px;
   outline: 2px solid var(--vf-select);

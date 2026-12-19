@@ -28,6 +28,7 @@ const STEP_LABEL: Record<string, string> = {
   review: "Review",
   moving: "Moving",
   done: "Done",
+  "not-restarted": "Done, not started again",
   stopped: "A stop",
   export: "Export",
   exporting: "Exporting",

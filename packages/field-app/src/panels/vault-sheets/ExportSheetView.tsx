@@ -5,11 +5,14 @@ import { formatBytes } from "../../format/bytes";
 import {
   bytesOf,
   CopyBar,
+  type DoneRestart,
   DriveList,
   FolderRow,
   ListNote,
+  NotRestartedLine,
   PhaseList,
   phasesAt,
+  retryAt,
   type Said,
   SaidLine,
   type SheetDrive,
@@ -21,6 +24,7 @@ import {
 } from "./VaultSheetFrame";
 import { folderLine } from "./vault-sheet-readings";
 import {
+  CHECKED_LINE,
   copyingWords,
   EXPORT_IN_IT,
   EXPORT_IN_IT_LEAD,
@@ -79,6 +83,8 @@ export type ExportFace =
       readonly bytes: number | null;
       /** what it left out, and what went as it is unchecked */
       readonly notes: readonly SheetList[];
+      /** where main says VibeField's services didn't start again; null where it is running again */
+      readonly restart: DoneRestart | null;
       readonly onShow?: (() => void) | undefined;
       readonly onDone: () => void;
     }
@@ -221,9 +227,10 @@ export function ExportSheetView({
         <VaultSheetFrame
           {...frame}
           heading={EXPORTED_TITLE}
-          line={EXPORTED_LINE}
+          line={face.restart === null ? EXPORTED_LINE : CHECKED_LINE}
           at={2}
           onLeave={face.onDone}
+          footStart={retryAt(face.restart)}
           acts={
             <UiButton variant="primary" onClick={face.onDone}>
               Done
@@ -245,6 +252,7 @@ export function ExportSheetView({
           {face.notes.map((list) => (
             <ListNote key={list.lead} list={list} />
           ))}
+          {face.restart === null ? null : <NotRestartedLine />}
         </VaultSheetFrame>
       );
     case "stopped":

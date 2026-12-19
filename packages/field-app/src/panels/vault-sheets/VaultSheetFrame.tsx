@@ -2,6 +2,7 @@ import { FieldGlyph } from "@vibefield/design-kit/glyphs";
 import { InlineNotice } from "@vibefield/design-kit/primitives";
 import { Fragment, type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { NOT_RESTARTED } from "./vault-sheet-words";
 import "./vault-sheets.css";
 
 // The vault's sheets' frame and parts (track VS, 2026-12-19; DESIGN.md §8 "The vault's sheets"): the sheet over its
@@ -341,6 +342,37 @@ export function StopLines({
       </p>
       {still === null ? null : <p className="vf-vault-sheet__still">{still}</p>}
     </>
+  );
+}
+
+/** Done, where main says VibeField's services didn't start again: Try again asks main to start them for the person
+ * (the status line's act); null where VibeField is running again. */
+export interface DoneRestart {
+  readonly retrying: boolean;
+  /** absent where this window can't ask */
+  readonly onRetry?: (() => void) | undefined;
+}
+
+/** That the services didn't start again, in the attention ink under Done's body. */
+export function NotRestartedLine(): ReactElement {
+  return (
+    <p className="vf-vault-sheet__stop" role="alert">
+      {NOT_RESTARTED}
+    </p>
+  );
+}
+
+/** Try again at Done's foot's start, off while main starts them; none where this window can't ask. */
+export function retryAt(restart: DoneRestart | null): ReactElement | undefined {
+  return restart?.onRetry === undefined ? undefined : (
+    <button
+      type="button"
+      className="vf-vault-sheet__link"
+      disabled={restart.retrying}
+      onClick={restart.onRetry}
+    >
+      Try again
+    </button>
   );
 }
 

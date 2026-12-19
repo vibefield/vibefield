@@ -5,10 +5,13 @@ import {
   bytesOf,
   CopyBar,
   CountList,
+  type DoneRestart,
   DriveList,
   ListNote,
+  NotRestartedLine,
   PhaseList,
   phasesAt,
+  retryAt,
   type Said,
   SaidLine,
   type SheetDrive,
@@ -19,6 +22,7 @@ import {
   VaultSheetFrame,
 } from "./VaultSheetFrame";
 import {
+  CHECKED_LINE,
   copyingWords,
   freeWords,
   MOVE_CHOOSE_LINE,
@@ -100,6 +104,8 @@ export type MoveFace =
       readonly notes: readonly SheetList[];
       readonly removing: boolean;
       readonly said: Said;
+      /** where main says VibeField's services didn't start again; null where it is running again */
+      readonly restart: DoneRestart | null;
       /** Keep for now, or Done where no old copy was left */
       readonly onKeep: () => void;
       /** Remove old copy…, which asks main; absent where main offers no removal */
@@ -231,9 +237,10 @@ export function MoveSheetView({ face, ...place }: { face: MoveFace } & SheetPlac
         <VaultSheetFrame
           {...frame}
           heading={movedTitle(face.to)}
-          line={MOVED_LINE}
+          line={face.restart === null ? MOVED_LINE : CHECKED_LINE}
           at={3}
           onLeave={face.removing ? undefined : face.onKeep}
+          footStart={retryAt(face.restart)}
           acts={
             face.oldCopy === null ? (
               <UiButton variant="primary" onClick={face.onKeep}>
@@ -261,6 +268,7 @@ export function MoveSheetView({ face, ...place }: { face: MoveFace } & SheetPlac
           {face.notes.map((list) => (
             <ListNote key={list.lead} list={list} />
           ))}
+          {face.restart === null ? null : <NotRestartedLine />}
           <SaidLine said={face.said} />
         </VaultSheetFrame>
       );

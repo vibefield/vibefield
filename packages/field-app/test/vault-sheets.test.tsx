@@ -11,6 +11,7 @@ import {
   FIXTURE_MOVED,
   FIXTURE_MOVING,
 } from "../src/design-system/vault-sheets-fixtures";
+import { setHost } from "../src/host";
 import {
   closeVaultSheet,
   openVaultSheet,
@@ -37,6 +38,7 @@ afterEach(async () => {
   await act(async () => closeVaultSheet());
   await act(async () => root.unmount());
   container.remove();
+  setHost(null as never);
   vi.useRealTimers();
 });
 
@@ -281,6 +283,77 @@ describe("a window made again", () => {
     await mount(other.door);
     expect(sheet()).toBeNull();
     expect(other.asked.map((request) => request.action)).toEqual(["status"]);
+  });
+});
+
+describe("Done, where VibeField's services didn't start again", () => {
+  const alert = (): string | null | undefined =>
+    sheet()?.querySelector('[role="alert"]')?.textContent;
+  const line = (): string | null | undefined =>
+    sheet()?.querySelector(".vf-vault-sheet__line")?.textContent;
+
+  it("a move: says what was done and that they didn't start, and Try again has main start them", async () => {
+    const replaceRenderer = vi.fn(async () => ({ replacing: true }));
+    setHost({ replaceRenderer } as never);
+    const { door } = scripted({
+      drives: { state: "drives", drives: [...FIXTURE_DRIVES] },
+      move: { ...FIXTURE_MOVED, restarted: false } as VaultResult,
+      dismiss: { state: "idle" },
+    });
+    await mount(door);
+    await act(async () => props.onMove?.());
+    await flush();
+    await press("Continue");
+    await press("Pause and move");
+    expect(heading()).toBe("Your vault is on Studio SSD");
+    expect(line()).toBe("Every file was checked.");
+    expect(sheet()?.textContent).not.toContain("using it now");
+    expect(alert()).toBe(
+      "VibeField’s services didn’t start again. Couldn’t reconnect. Check the drives and retry the service.",
+    );
+    await press("Try again");
+    expect(replaceRenderer).toHaveBeenCalledExactlyOnceWith("field-service");
+    // they started: Done says its own line, and the attention line goes
+    expect(line()).toBe("Every file was checked, and VibeField is using it now.");
+    expect(alert()).toBeUndefined();
+    expect(sheet()?.textContent).toContain("The old copy is still on Macintosh HD: 78.1 GB.");
+  });
+
+  it("an export a window made again finds: Try again that doesn't start them stands to be taken again", async () => {
+    let refuse: (reason: Error) => void = () => undefined;
+    const replaceRenderer = vi.fn(
+      () =>
+        new Promise((_resolve, reject) => {
+          refuse = reject;
+        }),
+    );
+    setHost({ replaceRenderer } as never);
+    const { door } = scripted({
+      status: { ...FIXTURE_EXPORTED, restarted: false } as VaultResult,
+      dismiss: { state: "idle" },
+    });
+    await mount(door);
+    expect(heading()).toBe("Exported");
+    expect(line()).toBe("Every file was checked.");
+    expect(sheet()?.textContent).not.toContain("running again");
+    await press("Try again");
+    const again = (): HTMLButtonElement | undefined =>
+      [...(sheet()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Try again");
+    expect(again()?.disabled).toBe(true);
+    await act(async () => refuse(new Error("not started")));
+    await flush();
+    expect(again()?.disabled).toBe(false);
+    expect(alert()).toContain("VibeField’s services didn’t start again.");
+    expect(line()).toBe("Every file was checked.");
+  });
+
+  it("with no way to ask main to start them, the words stand alone", async () => {
+    const { door } = scripted({ status: { ...FIXTURE_EXPORTED, restarted: false } as VaultResult });
+    await mount(door);
+    expect(alert()).toContain("VibeField’s services didn’t start again.");
+    expect(
+      [...(sheet()?.querySelectorAll("button") ?? [])].map((b) => b.textContent),
+    ).not.toContain("Try again");
   });
 });
 
