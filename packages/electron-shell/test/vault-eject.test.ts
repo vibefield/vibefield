@@ -37,6 +37,8 @@ interface PairSpec {
   readonly activity?: "idle" | "running" | "unknown";
   /** How many reads of the volume fail before one answers. */
   readonly failReads?: number;
+  /** Its resume is answered with this refusal, as when its VibeField does not start again. */
+  readonly closes?: "vault-busy" | "vault-offline" | "child-exit";
   readonly pause?: () => Promise<void>;
 }
 
@@ -88,6 +90,7 @@ function rig(options: {
       // coordinator is left on the absent drive's state.
       resume: vi.fn(async () => {
         log.push(`resume ${spec.userId}`);
+        if (spec.closes !== undefined) throw new SupervisorError(spec.closes, "It did not start");
         if (gone) throw new SupervisorError("vault-offline", "Storage is paused");
         up = true;
         return true;
@@ -322,6 +325,60 @@ describe("Eject of the vault's drive", () => {
       "The system didn’t let it go: another app may be using it. VibeField is open again.",
     );
     expect(r.held()).toEqual([SSD]);
+  });
+
+  it.each([
+    ["vault-busy", "your vault is still marked as in use"],
+    ["vault-offline", "your vault’s drive can’t be reached"],
+    ["child-exit", "it couldn’t start"],
+  ] as const)(
+    "after a pause that went no further, says what the resume answered (%s), never that VibeField is open again",
+    async (kind, why) => {
+      const r = rig({
+        pairs: [
+          {
+            userId: "u1",
+            name: "Ana",
+            attached: true,
+            volume: SSD,
+            closes: kind,
+            pause: async () => {
+              throw new VaultRefusal("pause");
+            },
+          },
+        ],
+      });
+      await expect(r.eject.eject()).resolves.toBe("refused");
+      expect(r.dialogs.notice).toHaveBeenCalledWith(
+        "Studio SSD wasn’t ejected",
+        `VibeField kept the drive, but it didn’t open again: ${why}.`,
+      );
+      expect(r.log.slice(-2)).toEqual(["reload", "say Studio SSD wasn’t ejected"]);
+    },
+  );
+
+  it("when the system won't let the drive go and VibeField did not start again, says so and why", async () => {
+    const r = rig({
+      pairs: [{ userId: "u1", name: "Ana", attached: true, volume: SSD, closes: "vault-busy" }],
+      ejects: false,
+    });
+    await expect(r.eject.eject()).resolves.toBe("failed");
+    expect(r.dialogs.notice).toHaveBeenCalledWith(
+      "Studio SSD couldn’t be ejected",
+      "The system didn’t let it go: another app may be using it. VibeField didn’t open again: your vault is still marked as in use.",
+    );
+  });
+
+  it("a drive nothing of VibeField holds says nothing of VibeField when the system won't let it go", async () => {
+    const r = rig({
+      pairs: [{ userId: "u1", name: "Ana", attached: true, volume: SSD, up: false }],
+      ejects: false,
+    });
+    await expect(r.eject.eject(SSD)).resolves.toBe("failed");
+    expect(r.dialogs.notice).toHaveBeenCalledWith(
+      "Studio SSD couldn’t be ejected",
+      "The system didn’t let it go: another app may be using it.",
+    );
   });
 
   it.each([

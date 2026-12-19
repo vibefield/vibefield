@@ -17577,9 +17577,14 @@ box titled **‹drive› wasn’t ejected** says why:
 - the pause not confirmed: "VibeField couldn’t pause cleanly, so it kept the drive and is open again. Try again in a
   moment."
 
+Each of these is said only once VibeField has answered that it is open again. When a person's VibeField did not start
+again after a pause that went no further, the box says that instead, and why, in place of the line above: "VibeField
+kept the drive, but it didn’t open again: ‹why›." The why is "your vault is still marked as in use" (it is still being
+let go), "your vault’s drive can’t be reached", or "it couldn’t start". The window says the rest.
+
 When the system does not let the drive go after VibeField has paused: **‹drive› couldn’t be ejected** · "The system
-didn’t let it go: another app may be using it.", and, once VibeField is back, "VibeField is open again." A drive that
-nothing of VibeField holds any more is ejected as asked, with no question.
+didn’t let it go: another app may be using it.", then "VibeField is open again." once it has answered so, or "VibeField
+didn’t open again: ‹why›." A drive that nothing of VibeField holds any more is ejected as asked, with no question.
 
 **The field service's words** (item 212, RV #29; added 2026-11-06. The first four rows below lived only in the shell's
 code until then; the words item 212 adds stand at the lean James ruled (rv-service-recovery, 11-06).) The status item's

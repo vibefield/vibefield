@@ -1,3 +1,4 @@
+import { SupervisorError } from "@vibefield/fieldd-supervisor";
 import type { App, BrowserWindow, Dialog, MessageBoxOptions } from "electron";
 import type { DriveSystem, MountedVolume } from "./drives";
 import type { FielddHandleCoordinator } from "./fieldd-handle-coordinator";
@@ -111,10 +112,25 @@ export const ejectWords = {
   unpaused:
     "VibeField couldn’t pause cleanly, so it kept the drive and is open again. Try again in a moment.",
   stuck: (drive: string | null) => `${drive ?? "The drive"} couldn’t be ejected`,
-  stuckDetail: (open: boolean) =>
+  /** A pause that went no further, after which a person's VibeField did not start again. */
+  closed: (why: string) => `VibeField kept the drive, but it didn’t open again: ${why}.`,
+  /** `paused`: VibeField had paused for it, and `why` says whether it is open again (null) or why not. */
+  stuckDetail: (paused: boolean, why: string | null) =>
     "The system didn’t let it go: another app may be using it." +
-    (open ? " VibeField is open again." : ""),
+    (!paused
+      ? ""
+      : why === null
+        ? " VibeField is open again."
+        : ` VibeField didn’t open again: ${why}.`),
 };
+
+/** Why a person's VibeField did not start again, from the refusal its own ask was answered with. */
+function whyClosed(refusal: unknown): string {
+  const kind = refusal instanceof SupervisorError ? refusal.kind : null;
+  if (kind === "vault-busy") return "your vault is still marked as in use";
+  if (kind === "vault-offline") return "your vault’s drive can’t be reached";
+  return "it couldn’t start";
+}
 
 interface Up {
   readonly pair: EjectPair;
@@ -313,7 +329,7 @@ export class VaultEject {
     if (here.length === 0) {
       // Nothing of VibeField holds it now: ejected as asked, with no question.
       if (await drives.eject(drive)) return told("ejected", { people: 0 });
-      await say(ejectWords.stuck(name), ejectWords.stuckDetail(false));
+      await say(ejectWords.stuck(name), ejectWords.stuckDetail(false, null));
       return told("failed", { people: 0 });
     }
     if (this.port.blocked()) {
@@ -359,10 +375,17 @@ export class VaultEject {
       }
     }
     const paused: Pick<VaultScope, "pause" | "resume">[] = [];
-    const resumeAll = async () => {
-      let open = true;
-      for (const scope of paused) open = (await scope.resume().catch(() => false)) && open;
-      return open;
+    /** Every pause taken is ended; null once each answered that it is open again, otherwise why the first did not. */
+    const resumeAll = async (): Promise<string | null> => {
+      let why: string | null = null;
+      for (const scope of paused) {
+        try {
+          if (!(await scope.resume())) why ??= whyClosed(null);
+        } catch (refusal) {
+          why ??= whyClosed(refusal);
+        }
+      }
+      return why;
     };
     try {
       for (const pair of here) {
@@ -371,28 +394,30 @@ export class VaultEject {
         await scope.pause();
       }
     } catch (error) {
-      await resumeAll();
+      const closed = await resumeAll();
       if (saved) this.port.reloadWindow();
       const sessions = error instanceof VaultRefusal && error.reason === "sessions";
       const who = here[paused.length - 1];
       await say(
         ejectWords.kept(name),
-        sessions && who !== undefined
-          ? ejectWords.running(who.attached ? null : who.name)
-          : ejectWords.unpaused,
+        closed !== null
+          ? ejectWords.closed(closed)
+          : sessions && who !== undefined
+            ? ejectWords.running(who.attached ? null : who.name)
+            : ejectWords.unpaused,
       );
-      return told("refused", { why: sessions ? "sessions" : "pause" });
+      return told("refused", { why: sessions ? "sessions" : "pause", open: closed === null });
     }
     // Let go: the hook stops refusing these vaults' drive before the system is asked.
     for (const each of this.up) if (onDevice(each.volume)) this.letGo.add(each.volume);
     this.hold();
     const ejected = await drives.eject(drive).catch(() => false);
     // Once the drive is gone each pause ends on the absent drive's own state; otherwise VibeField is back as it was.
-    const open = await resumeAll();
+    const closed = await resumeAll();
     if (saved) this.port.reloadWindow();
     if (ejected) return told("ejected", { people: here.length });
-    await say(ejectWords.stuck(name), ejectWords.stuckDetail(open));
-    return told("failed", { people: here.length });
+    await say(ejectWords.stuck(name), ejectWords.stuckDetail(true, closed));
+    return told("failed", { people: here.length, open: closed === null });
   }
 }
 
