@@ -438,6 +438,8 @@ it("the catalog's plates stand every state on the shipping views, a part's page 
   expect(said["drive away"]).toContain("Studio SSD isn’t connected.");
   expect(said.measuring).toContain("Measuring…");
   expect(said["app preferences"]).toContain("Claude Code");
-  expect(said.vault).toContain("This Mac");
+  // the vault's largest tile, History, as its tile draws it: by agent, the foot asking for a tick
+  expect(said.vault).toContain("Run in VibeField");
+  expect(said.vault).toContain("Tick what to clear");
   expect(said.cache).toContain("Clear cache, above, clears all five at once.");
 });

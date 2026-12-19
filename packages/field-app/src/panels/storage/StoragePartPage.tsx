@@ -19,12 +19,13 @@ import {
 // A PART'S OWN PAGE (DESIGN.md §8 "Settings → Storage", Manage, 2026-12-19): its total in the data numeral, a line of
 // where it is, its treemap with a chip per tile, and the picked tile's panel: its name and size, its line, what is in
 // it largest first with a quiet bar, and what can be done about it. The largest tile is picked when the page opens.
-// Controller-free: the dialog's head names the part and offers "Back to Storage"; a tile with a page of its own (History,
-// Sparks) is handed in whole, as `slots`.
+// Controller-free: the dialog's head names the part and offers "Back to Storage"; a tile that clears through a door of
+// its own (History, Sparks) is handed in drawn, as `slots`.
 
 const NUMBER_WORDS = ["no", "one", "two", "three", "four", "five"];
 
-function Rows({ rows }: { rows: TileRows }): ReactElement {
+/** A tile's rows, largest first, each with a quiet bar of its share of the largest. */
+export function StorageRows({ rows }: { rows: TileRows }): ReactElement {
   if (rows === "counting")
     return <p className="vf-storage-panel__quiet">{STORAGE_WORDS.counting}</p>;
   if (rows === "unmeasured")
@@ -65,7 +66,7 @@ export function StoragePartPageView({
   onPick: (key: string) => void;
   /** each tile's rows (`tileRowsOf`) */
   rows?: Readonly<Record<string, TileRows>>;
-  /** a tile's own page, drawn whole under its panel's head */
+  /** a tile drawn by its own controller under its panel's head, in place of its rows */
   slots?: Readonly<Record<string, ReactNode>>;
   clear?: CacheClear | null;
   /** the cache's: all of it, or one tile; absent, nothing on the page clears */
@@ -170,7 +171,7 @@ export function StoragePartPageView({
           {slots[tile.key] !== undefined ? (
             <div className="vf-storage-panel__page">{slots[tile.key]}</div>
           ) : rows[tile.key] === undefined ? null : (
-            <Rows rows={rows[tile.key]!} />
+            <StorageRows rows={rows[tile.key]!} />
           )}
           {words.note !== null && <p className="vf-storage-panel__note">{words.note}</p>}
           {part === "cache" && onClearCache !== undefined && (

@@ -161,3 +161,29 @@ export function tileRowsOf(
   }
   return {};
 }
+
+/** The Sparks tile's rows: each spark's own space in the vault, largest first, named as `compose.sparks.list` names it
+ * and counted by the conversations History keeps for it (`compose.sparks.history`); null: the detail is still being
+ * asked. A spark the list no longer names reads as the kind's own word. */
+export function sparkRowsOf(
+  detail: StorageDetailResult | "unmeasured" | null,
+  sparks: ReadonlyMap<string, { readonly name: string; readonly conversations: number | null }>,
+): TileRows {
+  if (detail === null) return "counting";
+  if (detail === "unmeasured" || detail.part !== "vault" || detail.sparks === null)
+    return "unmeasured";
+  return largestFirst(
+    detail.sparks.map((row) => {
+      const spark = sparks.get(row.sparkId);
+      return {
+        key: row.sparkId,
+        name: spark?.name ?? "A spark",
+        line:
+          spark === undefined || spark.conversations === null
+            ? ""
+            : count(spark.conversations, "conversation", "conversations"),
+        bytes: row.bytes,
+      };
+    }),
+  );
+}

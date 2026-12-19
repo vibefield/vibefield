@@ -812,7 +812,30 @@
   color: var(--vf-text-tertiary);
 }
 
-/* a tile's own page (History, Sparks) stands under its panel's head */
+/* a tile drawn by its own controller (History, Sparks) stands under its panel's head */
 .vf-storage-panel__page {
   margin-top: 14px;
+}
+
+/* History's rows: a tick before each that can be cleared, an act after the one that points elsewhere */
+.vf-storage-panel__rows[data-ticks] > .vf-storage-panel__row {
+  grid-template-columns: 22px minmax(0, 1fr) auto auto;
+}
+
+.vf-storage-panel__row-tick {
+  display: flex;
+  align-items: center;
+}
+
+.vf-storage-panel__row-act {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* a clear refused, in the attention ink as Settings → History says it */
+.vf-storage-panel__refused {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--vf-ink-attention);
 }

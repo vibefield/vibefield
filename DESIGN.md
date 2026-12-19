@@ -5915,10 +5915,21 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   - App preferences' tiles: Agents' own folders, Your setup ("Goes with an export"), Browser sign-ins and site data,
     VibeField's own files. They are shown, not cleared here: the agents' folders are theirs, your setup is changed
     where it lives, a browser profile's data is cleared in its own place, and VibeField needs its own files to start.
-  - The Vault's tiles: History (by agent and Agent Profile, with History's own Clear… and its question, §8 "Settings →
-    History"), Published apps and pages, Boards, App and plugin data (sizes only: an app's data is held on every one of
-    your Macs), Sparks (the conversations History keeps for each, cleared as Settings → Sparks clears them).
-    **Published apps and pages is the one place an app's or a page's space is printed** (VS-D3 (b)).
+  - The Vault's tiles: History, Published apps and pages, Boards, App and plugin data (sizes only: an app's data is
+    held on every one of your Macs), Sparks. **Published apps and pages is the one place an app's or a page's space is
+    printed** (VS-D3 (b)). *Drawn as the design draws them, 2026-12-19:* **History** lists by agent, never by age: each
+    agent's sessions "Run in VibeField" and those "Brought in from before VibeField", each Agent Profile ("Agent
+    Profile · ‹its agents› · ‹N› sessions"), and last "Your sparks' sessions" ("‹N› sessions · they clear with their
+    sparks", its **Sparks** press picking the Sparks tile, never ticked). Each row is a tick (the round tick, §8 "The
+    tick") where History measured it and it holds sessions, its name and line, a quiet bar of its share, and its size
+    ("—" while History measures it). Under the rows: "Clearing takes those sessions out of History for good. The
+    agents' own files stay, and a session you run again comes back." Then the foot: "Frees about ‹size›" of the ticked
+    rows ("Tick what to clear" with none, the **Clear** pill off), and **Clear ‹N›** in danger, which runs Settings →
+    History's own clear for each ticked row; a clear refused says History's words in the attention ink. **Sparks**
+    lists each spark's space in the vault, largest first, with the conversations History keeps for it; under them
+    "Clearing spark history keeps every spark, its crew and its folder. Their conversations go.", then the foot:
+    Settings → Sparks' total and its **Clear spark history…** with its own question (§8 "Settings → Sparks"); one
+    spark's conversations are not cleared alone.
   - The Cache's tiles: Browser cache, Previews, Pages from History, Temporary files, Logs and reports. **Clear cache**
     at the card's head clears all of them; the picked tile's own press ("Clear browser cache") clears it alone, and
     the page is measured again after either. Nothing in use goes, and what stayed because it is in use is said. The

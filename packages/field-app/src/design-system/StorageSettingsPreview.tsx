@@ -1,31 +1,33 @@
 import type { StoragePart } from "@vibefield/contracts";
 import { type ReactElement, useEffect, useState } from "react";
-import { HistorySettingsView } from "../panels/HistorySettings";
-import { historySettingsOf } from "../panels/history-settings-model";
-import { historyKeptOf } from "../panels/history-space";
 import type { SettingsSubpage } from "../panels/SettingsDialog";
+import { sparksPageOf } from "../panels/sparks-settings-model";
 import { StoragePageView } from "../panels/storage/StoragePage";
 import { StoragePartPageView } from "../panels/storage/StoragePartPage";
-import { tileRowsOf } from "../panels/storage/storage-detail";
+import { sparkRowsOf, tileRowsOf } from "../panels/storage/storage-detail";
 import { PART_WORDS, STORAGE_WORDS, storageModelOf } from "../panels/storage/storage-model";
+import { historyTileOf } from "../panels/storage/storage-vault-tiles";
+import { HistoryTileView, SparksTileView } from "../panels/storage/VaultTiles";
 import {
   FIXTURE_HISTORY_BULKS,
-  FIXTURE_HISTORY_BULKS_NOW,
-  FIXTURE_HISTORY_KEPT_STATUS,
   FIXTURE_HISTORY_LABELS,
+  FIXTURE_SPARK_SUMMARIES,
+  FIXTURE_SPARKS_HISTORY,
+  FIXTURE_SPARKS_HISTORY_NOW,
 } from "./account-fixtures";
-import { SparksSettingsPreview } from "./SparksSettingsPreview";
 import {
   STORAGE_DETAIL_FIXTURES,
   STORAGE_DETAIL_NAMES,
   STORAGE_READINGS,
   STORAGE_SETTINGS_FIXTURE,
+  STORAGE_SPARK_NAMES,
 } from "./storage-settings-fixture";
 
 // SETTINGS → STORAGE, IN THE CATALOG (DESIGN.md §8 "Settings → Storage", 2026-12-19): the SHIPPING views
 // (`StoragePageView`, `StoragePartPageView`) over the SHIPPING model (`storageModelOf`, `tileRowsOf`) of fixture
 // readings (`storage-settings-fixture.ts`), never a copy of the page's markup or CSS. The Vault's History and Sparks
-// tiles hold their own pages' plates. A catalog clears and moves nothing: every act is a no-op.
+// tiles are their shipping views over Settings → History's and Settings → Sparks' fixture answers. A catalog clears and
+// moves nothing: a tick ticks and a question asks, and every act is a no-op.
 
 export const STORAGE_SETTINGS_STATES = [
   "every day",
@@ -55,6 +57,8 @@ export function StorageSettingsPreview({
 }): ReactElement {
   const part = PART_OF[state] ?? null;
   const [picked, setPicked] = useState<string | null>(null);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [asking, setAsking] = useState(false);
   useEffect(() => {
     onSubpage(
       part === null
@@ -84,25 +88,42 @@ export function StorageSettingsPreview({
           part === "vault"
             ? {
                 history: (
-                  <HistorySettingsView
-                    model={historySettingsOf(
-                      FIXTURE_HISTORY_BULKS,
-                      FIXTURE_HISTORY_LABELS,
-                      FIXTURE_HISTORY_BULKS_NOW,
-                    )}
-                    kept={historyKeptOf(FIXTURE_HISTORY_KEPT_STATUS)}
-                    asking={null}
-                    busy={null}
-                    refusal={null}
-                    onLookAgain={nothing}
-                    onBringIn={nothing}
-                    onAsk={nothing}
-                    onConfirm={nothing}
-                    onCancel={nothing}
+                  <HistoryTileView
+                    tile={historyTileOf(FIXTURE_HISTORY_BULKS, FIXTURE_HISTORY_LABELS)}
+                    ticked={ticked}
+                    onTick={(key, on) =>
+                      setTicked((held) => {
+                        const next = new Set(held);
+                        if (on) next.add(key);
+                        else next.delete(key);
+                        return next;
+                      })
+                    }
+                    clearing={false}
+                    refused={null}
+                    onClear={() => setTicked(new Set())}
                     onOpenSparks={() => setPicked("sparks")}
                   />
                 ),
-                sparks: <SparksSettingsPreview state="kept" />,
+                sparks: (
+                  <SparksTileView
+                    rows={sparkRowsOf(STORAGE_DETAIL_FIXTURES.vault, STORAGE_SPARK_NAMES)}
+                    reading={{
+                      kind: "read",
+                      page: sparksPageOf(
+                        FIXTURE_SPARKS_HISTORY,
+                        FIXTURE_SPARK_SUMMARIES,
+                        FIXTURE_SPARKS_HISTORY_NOW,
+                      ),
+                    }}
+                    asking={asking}
+                    clearing={false}
+                    error={null}
+                    onAsk={() => setAsking(true)}
+                    onConfirm={() => setAsking(false)}
+                    onCancel={() => setAsking(false)}
+                  />
+                ),
               }
             : {}
         }

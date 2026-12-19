@@ -168,15 +168,33 @@ async function readSparks(
   };
 }
 
-export function SparksSettings(): ReactElement {
+/** Settings → Sparks' reads and its one clear, held while it is open: the read every few seconds, one at a time, and
+ * Clear spark history…'s question and its run. Storage's Sparks tile holds the same (2026-12-19). `onCleared` is told
+ * when a clear has finished, the pages' reads already asked again. */
+export function useSparksHistory(onCleared?: () => void): {
+  reading: SparksReading;
+  /** the two answers the reading was made from, for a page that lists sparks its own way */
+  read: { history: ComposeSparksHistoryResult; sparks: readonly SparkSummary[] } | null;
+  asking: boolean;
+  clearing: boolean;
+  error: string | null;
+  ask: () => void;
+  confirm: () => void;
+  cancel: () => void;
+} {
   const client = useFielddClient();
   const [reading, setReading] = useState<SparksReading>({ kind: "looking" });
+  const [read, setRead] = useState<{
+    history: ComposeSparksHistoryResult;
+    sparks: readonly SparkSummary[];
+  } | null>(null);
   const reviewed = useRef<string | undefined>(undefined);
-  const [unfolded, setUnfolded] = useState(false);
   const [asking, setAsking] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mounted = useRef(true);
+  const cleared = useRef(onCleared);
+  cleared.current = onCleared;
   // the next read, one at a time: every answer schedules the one after it (HR-V4, mend of 2026-11-28)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // each read numbered, so an older answer arriving late never replaces a newer one
@@ -185,8 +203,8 @@ export function SparksSettings(): ReactElement {
   // a clear answered `clearing`: its pill stays until a read asked after that answer says the bulk no longer clears
   // (the number of that first read), or null
   const finishing = useRef<number | null>(null);
-  const read = useRef<() => void>(() => undefined);
-  read.current = (): void => {
+  const again = useRef<() => void>(() => undefined);
+  again.current = (): void => {
     clearTimeout(timer.current);
     asked.current += 1;
     const mine = asked.current;
@@ -194,6 +212,7 @@ export function SparksSettings(): ReactElement {
       ({ history, sparks }) => {
         if (!mounted.current || mine < applied.current) return;
         applied.current = mine;
+        setRead({ history, sparks });
         setReading({
           kind: "read",
           page: sparksPageOf(history, sparks, Date.now()),
@@ -207,9 +226,10 @@ export function SparksSettings(): ReactElement {
           finishing.current = null;
           setClearing(false);
           setAsking(false);
+          cleared.current?.();
         }
         clearTimeout(timer.current);
-        timer.current = setTimeout(() => read.current(), sparksAskAfter(history.state));
+        timer.current = setTimeout(() => again.current(), sparksAskAfter(history.state));
       },
       () => {
         if (!mounted.current || mine < applied.current) return;
@@ -217,7 +237,7 @@ export function SparksSettings(): ReactElement {
         setReading({ kind: "unread" });
         clearTimeout(timer.current);
         timer.current = setTimeout(
-          () => read.current(),
+          () => again.current(),
           sparksAskAfter(finishing.current !== null ? "clearing" : null),
         );
       },
@@ -225,14 +245,14 @@ export function SparksSettings(): ReactElement {
   };
   useEffect(() => {
     mounted.current = true;
-    read.current();
+    again.current();
     return () => {
       mounted.current = false;
       clearTimeout(timer.current);
     };
   }, []);
 
-  const clear = (): void => {
+  const confirm = (): void => {
     setClearing(true);
     setError(null);
     const proof = reviewed.current === undefined ? {} : { clearToken: reviewed.current };
@@ -241,7 +261,8 @@ export function SparksSettings(): ReactElement {
         if (!mounted.current) return;
         setClearing(false);
         setAsking(false);
-        read.current();
+        again.current();
+        cleared.current?.();
       },
       (cause: unknown) => {
         if (!mounted.current) return;
@@ -249,33 +270,48 @@ export function SparksSettings(): ReactElement {
         if (refused === null) {
           // committed and finishing (S16 item 8 as amended): "Clearing…" stays, and the page reads again
           finishing.current = asked.current + 1;
-          read.current();
+          again.current();
           return;
         }
         setClearing(false);
         setAsking(false);
         setError(refused);
-        read.current();
+        again.current();
       },
     );
   };
 
+  return {
+    reading,
+    read,
+    asking,
+    clearing,
+    error,
+    ask: () => {
+      reviewed.current = reading.kind === "read" ? reading.clearToken : undefined;
+      setError(null);
+      setAsking(true);
+    },
+    confirm,
+    cancel: () => setAsking(false),
+  };
+}
+
+export function SparksSettings(): ReactElement {
+  const sparks = useSparksHistory();
+  const [unfolded, setUnfolded] = useState(false);
   return (
     <div className="space-y-4">
       <SparksSettingsView
-        reading={reading}
+        reading={sparks.reading}
         unfolded={unfolded}
-        asking={asking}
-        clearing={clearing}
-        error={error}
+        asking={sparks.asking}
+        clearing={sparks.clearing}
+        error={sparks.error}
         onUnfold={() => setUnfolded(true)}
-        onAsk={() => {
-          reviewed.current = reading.kind === "read" ? reading.clearToken : undefined;
-          setError(null);
-          setAsking(true);
-        }}
-        onConfirm={clear}
-        onCancel={() => setAsking(false)}
+        onAsk={sparks.ask}
+        onConfirm={sparks.confirm}
+        onCancel={sparks.cancel}
       />
     </div>
   );

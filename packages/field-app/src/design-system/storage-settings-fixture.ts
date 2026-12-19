@@ -5,6 +5,7 @@ import {
   visibleCatalog,
 } from "@vibefield/contracts";
 import type { DetailNames } from "../panels/storage/storage-detail";
+import { FIXTURE_SPARK_SUMMARIES, FIXTURE_SPARKS_HISTORY } from "./account-fixtures";
 
 // SETTINGS → STORAGE'S READINGS, FOR THE CATALOG (DESIGN.md §8 "Settings → Storage", 2026-12-19): one person, a
 // month, in `storage.usage`'s and `storage.detail`'s own shapes, parsed by their schemas. App preferences 9.5 GB, the
@@ -152,7 +153,11 @@ export const STORAGE_DETAIL_FIXTURES = {
       bytes: Math.round(gb * GB),
     })),
     unshownPictures: { count: 31, bytes: 0.4 * GB },
-    sparks: null,
+    // the Sparks tile's 1.0 GB, by spark: the account fixtures' five
+    sparks: FIXTURE_SPARK_SUMMARIES.map((spark, index) => ({
+      sparkId: spark.id,
+      bytes: Math.round([0.42, 0.16, 0.03, 0.31, 0.08][index % 5]! * GB),
+    })),
     appData: [{ artifactId: APPS[1][0], bytes: 0.9 * GB }],
     plugins: [
       { pluginId: "vibefield.mind-map", bytes: 0.42 * GB },
@@ -171,3 +176,18 @@ export const STORAGE_DETAIL_NAMES: DetailNames = {
     ["vibefield.whiteboard", "Whiteboard"],
   ]),
 };
+
+/** The sparks' names, and the conversations History keeps for each, as the Sparks tile reads them. */
+export const STORAGE_SPARK_NAMES: ReadonlyMap<
+  string,
+  { readonly name: string; readonly conversations: number | null }
+> = new Map(
+  FIXTURE_SPARK_SUMMARIES.map((spark) => [
+    spark.id,
+    {
+      name: spark.name,
+      conversations:
+        FIXTURE_SPARKS_HISTORY.sparks.find((row) => row.id === spark.id)?.conversations ?? null,
+    },
+  ]),
+);

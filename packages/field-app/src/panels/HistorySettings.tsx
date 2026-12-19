@@ -345,8 +345,8 @@ const ASK_READING_MS = 2_000;
 
 /** What `index.bulks` and the catalog say, read while the page is open. Each ask is numbered: `answered` is the number
  * of the ask whose answer stands (an older answer arriving late never replaces a newer one), `nextAsk` the number the
- * next ask takes. */
-function useHistoryBulks(client: ReturnType<typeof useFielddClient>): {
+ * next ask takes. Storage's History tile reads the same while it is shown (2026-12-19). */
+export function useHistoryBulks(client: ReturnType<typeof useFielddClient>): {
   bulks: IndexBulksResult | null;
   labels: ReadonlyMap<string, string>;
   looking: boolean;

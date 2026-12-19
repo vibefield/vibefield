@@ -11,9 +11,8 @@ import { useFielddClient } from "@vibefield/fieldd-client/react";
 import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CACHE_TILES, type CacheTile, cacheClearWords, clearCache } from "../frame/storage-clear";
 import { peekHost } from "../host";
-import { HistorySettings } from "./HistorySettings";
 import type { SettingsSubpage } from "./SettingsDialog";
-import { SparksSettings } from "./SparksSettings";
+import { StorageHistoryTile, StorageSparksTile } from "./StorageVaultTiles";
 import { type CacheClear, StoragePageView } from "./storage/StoragePage";
 import { StoragePartPageView } from "./storage/StoragePartPage";
 import { type DetailNames, NO_NAMES, tileRowsOf } from "./storage/storage-detail";
@@ -24,8 +23,8 @@ type Detail = StorageDetailResult | "unmeasured" | null;
 
 /** Settings → Storage, wired (DESIGN.md §8 "Settings → Storage"): `storage.usage` once on entry and on Look again,
  * never polled; the daemon compares complete readings across restarts. Manage opens a part's own page, which asks
- * `storage.detail` for that part once and the names of what it lists; the vault's History and Sparks tiles hold those
- * pages whole, with their own clears. Clear cache clears every part of the cache at once, or one from its tile, through
+ * `storage.detail` for that part once and the names of what it lists, and again after a clear; the vault's History and
+ * Sparks tiles read and clear through their Settings pages' own doors. Clear cache clears every part of the cache at once, or one from its tile, through
  * fieldd's door and main's browser door, and reads again after. Move…, Back up… and Restore privately… open the vault's
  * own wizards through main: today's move, encrypted backup and private restore. Export… is drawn when the plain-folder
  * export gives the page its act. */
@@ -89,8 +88,15 @@ export function StorageSettings({
 
   const [details, setDetails] = useState<Partial<Record<StoragePart, Detail>>>({});
   const [names, setNames] = useState<DetailNames>(NO_NAMES);
+  // a clear on a part's page asks its detail again, as it reads the figures again
+  const [round, setRound] = useState(0);
+  const remeasure = useCallback(() => {
+    refresh();
+    setRound((held) => held + 1);
+  }, [refresh]);
   useEffect(() => {
     if (part !== "prefs" && part !== "vault") return;
+    void round;
     let live = true;
     setDetails((held) => ({ ...held, [part]: null }));
     void client
@@ -123,7 +129,7 @@ export function StorageSettings({
     return () => {
       live = false;
     };
-  }, [client, part]);
+  }, [client, part, round]);
   const profileNames = useMemo(
     () => new Map((profiles?.sets ?? []).map((set) => [set.id, set.label] as [string, string])),
     [profiles],
@@ -179,8 +185,13 @@ export function StorageSettings({
         slots={
           part === "vault"
             ? {
-                history: <HistorySettings onOpenSparks={() => setPicked("sparks")} />,
-                sparks: <SparksSettings />,
+                history: (
+                  <StorageHistoryTile
+                    onOpenSparks={() => setPicked("sparks")}
+                    remeasure={remeasure}
+                  />
+                ),
+                sparks: <StorageSparksTile detail={details.vault ?? null} remeasure={remeasure} />,
               }
             : {}
         }
