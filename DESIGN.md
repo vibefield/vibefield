@@ -5896,7 +5896,14 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
      your data**, "Export it first if you might want it again.": **Export all your data**, "A copy of your vault's
      folder, with your setup, about ‹size›, to keep or to open on another computer." Then **Remove your vault's old
      copy** (after a move, in Move's place) and **Delete all data** (last, in danger ink) as their acts are built; a
-     row whose act is not built is not drawn, never drawn disabled.
+     row whose act is not built is not drawn, never drawn disabled. *Until the plain-folder export is built* (*added
+     2026-12-19*), All your data holds today's two acts in their own words, so nothing a person can do today leaves
+     Settings: **Encrypted backup**, "One file with what your vault holds, and your settings, terminal settings, agent
+     profiles, MCP servers, skills and spark folders. Not in it: sign-ins, saved keys, plugins you installed, your theme
+     and the Godview look. You'll need its separate recovery key to restore." (**Back up…**, while a vault is bound),
+     and **Restore a private copy**, "Verify a backup and unpack it into a new, offline folder. Your active data stays
+     in place." (**Restore privately…**). The group's line, "Export it first…", stands with Export alone. The export
+     replaces both when it lands.
   **Manage** opens the part's own page inside Settings, the head's back button saying "Back to Storage". Its card is
   the part's total in the numeral, a line of where it is, and its treemap: squarified, largest first, 2 between tiles,
   corners 6, 228 tall (176 under 480 wide). A tile names itself (12/600) and its size (12, tabular) in
@@ -5928,9 +5935,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
 | `--vf-storage-cache-hatch` | `rgb(28 28 30 / 34%)` | `rgb(245 245 247 / 34%)` | the cache's hatch: what can go |
 | `--vf-storage-tile-ink` | `#1C1C1E` | `#FFFFFF` | a tile's name and size on its fill |
 
-  *This replaced the page of drive rows ("x% used"), a section per side with its basis, the vault's wizard rows,
-  Check cache with its question, and Review History and Review Sparks; History and Sparks keep their own pages, and
-  the vault's page reaches them by its tiles.*
+  *This replaced the page of drive rows ("x% used"), a section per side with its basis, the "Local vault" section
+  (its wizards are Move your vault's and All your data's rows now), Check cache with its question, and Review History
+  and Review Sparks; History and Sparks keep their own pages, and the vault's page reaches them by its tiles.*
 - **Settings → History** (track AO, AO-D9 ruled 2026-10-27; AO-L5; *rewritten 2026-11-26, track HR: HR-D8, HR-D14,
   HR-D15, HR-D17, HR-D24 and HR-D25 ruled by James on the page One Road for History*): the place where each kind of
   history is listed, measured and cleared on its own, one page in the Workspace group after Agent Profiles. Its line:

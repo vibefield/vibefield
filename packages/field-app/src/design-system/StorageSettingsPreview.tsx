@@ -119,7 +119,8 @@ export function StorageSettingsPreview({
       onManage={nothing}
       onClearCache={nothing}
       onMove={nothing}
-      onExport={nothing}
+      onBackUp={nothing}
+      onRestorePrivately={nothing}
     />
   );
 }

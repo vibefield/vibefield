@@ -118,6 +118,23 @@ describe("every day", () => {
     expect(row("cache")).toBeNull();
   });
 
+  it("All your data, today: the encrypted backup and the private restore in their own words, no Export… row", async () => {
+    await render(page(EVERYDAY, { onBackUp: noop, onRestorePrivately: noop }));
+    expect(row("export")).toBeNull();
+    expect(text()).toContain("All your data");
+    expect(text()).not.toContain("Export it first");
+    expect(row("backup")?.textContent).toBe(
+      "Encrypted backupOne file with what your vault holds, and your settings, terminal settings, agent profiles, MCP servers, skills and spark folders. Not in it: sign-ins, saved keys, plugins you installed, your theme and the Godview look. You’ll need its separate recovery key to restore.Back up…",
+    );
+    expect(row("restore")?.textContent).toBe(
+      "Restore a private copyVerify a backup and unpack it into a new, offline folder. Your active data stays in place.Restore privately…",
+    );
+    // the vault's drive away: the backup waits for it, the private restore does not
+    await render(page(AWAY, { onBackUp: noop, onRestorePrivately: noop }));
+    expect(button("Back up…").disabled).toBe(true);
+    expect(button("Restore privately…").disabled).toBe(false);
+  });
+
   it("says a vault on this Mac's own drive frees space there, and the largest part as the largest", async () => {
     const together = StorageUsageResult.parse({
       ...EVERYDAY,
@@ -295,7 +312,7 @@ describe("the controller", () => {
     expect(text()).not.toContain("unavailable");
   });
 
-  it("opens the vault's wizards from Move… and Export…, follows one that ran and reads again after", async () => {
+  it("opens the vault's wizards from Move…, Back up… and Restore privately…, follows one that ran and reads again after", async () => {
     const request = vi.fn().mockResolvedValue(EVERYDAY);
     const client = { request } as unknown as FielddClient;
     // main answers a wizard's own call when it ends, and its status says the same from then on
@@ -303,6 +320,7 @@ describe("the controller", () => {
     const answers: Record<string, unknown> = {
       move: { state: "finished", action: "move", restarted: true },
       backup: { state: "cancelled" },
+      restore: { state: "finished", action: "restore", restarted: true },
     };
     const vault = vi.fn(async ({ action }: { action: string }) => {
       if (action !== "status") status = answers[action];
@@ -320,12 +338,32 @@ describe("the controller", () => {
     expect(vault).toHaveBeenCalledWith({ action: "move" });
     expect(text()).toContain("Vault moved. The previous copy remains on the original drive.");
     expect(request).toHaveBeenCalledTimes(2);
-    await act(async () => button("Export…").click());
+    // today's shape of All your data: the backup and the private restore, no Export… until the export is built
+    expect(row("export")).toBeNull();
+    expect(text()).not.toContain("Export it first");
+    await act(async () => button("Back up…").click());
     expect(vault).toHaveBeenCalledWith({ action: "backup" });
     expect(text()).toContain("Cancelled before copying.");
+    await act(async () => button("Restore privately…").click());
+    expect(vault).toHaveBeenCalledWith({ action: "restore" });
+    expect(text()).toContain("Private copy restored. Your active data hasn’t changed.");
   });
 
-  it("draws no Move… or Export… where main runs no wizard", async () => {
+  it("an unbound profile is offered the private restore and no backup", async () => {
+    const client = { request: vi.fn().mockResolvedValue(UNBOUND) } as unknown as FielddClient;
+    setHost({ vaultMaintenance: vi.fn().mockResolvedValue({ state: "idle" }) } as never);
+    await render(
+      createElement(
+        FielddProvider,
+        { client },
+        createElement(StorageSettings, { onSubpage: () => undefined }),
+      ),
+    );
+    expect(row("backup")).toBeNull();
+    expect(row("restore")).not.toBeNull();
+  });
+
+  it("draws no Move…, Back up… or Restore privately… where main runs no wizard", async () => {
     const client = { request: vi.fn().mockResolvedValue(EVERYDAY) } as unknown as FielddClient;
     setHost({ vaultMaintenance: vi.fn().mockResolvedValue({ state: "unavailable" }) } as never);
     await render(
@@ -336,7 +374,9 @@ describe("the controller", () => {
       ),
     );
     expect(row("move")).toBeNull();
-    expect(row("export")).toBeNull();
+    expect(row("backup")).toBeNull();
+    expect(row("restore")).toBeNull();
+    expect(text()).not.toContain("All your data");
   });
 
   it("shows a wizard still running after Settings opens again", async () => {

@@ -26,8 +26,9 @@ type Detail = StorageDetailResult | "unmeasured" | null;
  * never polled; the daemon compares complete readings across restarts. Manage opens a part's own page, which asks
  * `storage.detail` for that part once and the names of what it lists; the vault's History and Sparks tiles hold those
  * pages whole, with their own clears. Clear cache clears every part of the cache at once, or one from its tile, through
- * fieldd's door and main's browser door, and reads again after. Move… and Export… open the vault's own wizards through
- * main. */
+ * fieldd's door and main's browser door, and reads again after. Move…, Back up… and Restore privately… open the vault's
+ * own wizards through main: today's move, encrypted backup and private restore. Export… is drawn when the plain-folder
+ * export gives the page its act. */
 export function StorageSettings({
   onSubpage,
   profiles = null,
@@ -205,10 +206,17 @@ export function StorageSettings({
             }
           : undefined
       }
-      onExport={
+      onBackUp={
         wizardOffered && bound
           ? () => {
               if (!busy) wizard.start("backup");
+            }
+          : undefined
+      }
+      onRestorePrivately={
+        wizardOffered
+          ? () => {
+              if (!busy) wizard.start("restore");
             }
           : undefined
       }

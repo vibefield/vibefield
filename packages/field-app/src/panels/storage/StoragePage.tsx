@@ -43,6 +43,9 @@ export interface StoragePageActs {
   readonly onRemoveOldCopy?: (() => void) | undefined;
   readonly onExport?: (() => void) | undefined;
   readonly onDelete?: (() => void) | undefined;
+  /** today's encrypted backup and private restore, the vault's own wizards, until the export replaces them */
+  readonly onBackUp?: (() => void) | undefined;
+  readonly onRestorePrivately?: (() => void) | undefined;
 }
 
 function Numeral({ figure }: { figure: Figure }): ReactElement {
@@ -396,6 +399,34 @@ export function StoragePageView({
         }
       />
     );
+  const backUpRow =
+    acts.onBackUp === undefined ? null : (
+      <ActRow
+        row="backup"
+        glyph="lock"
+        title="Encrypted backup"
+        line={
+          away
+            ? STORAGE_WORDS.notConnected(vaultDrive)
+            : "One file with what your vault holds, and your settings, terminal settings, agent profiles, MCP servers, skills and spark folders. Not in it: sign-ins, saved keys, plugins you installed, your theme and the Godview look. You’ll need its separate recovery key to restore."
+        }
+        act={
+          <UiButton disabled={away} onClick={acts.onBackUp}>
+            Back up…
+          </UiButton>
+        }
+      />
+    );
+  const restoreRow =
+    acts.onRestorePrivately === undefined ? null : (
+      <ActRow
+        row="restore"
+        glyph="folder"
+        title="Restore a private copy"
+        line="Verify a backup and unpack it into a new, offline folder. Your active data stays in place."
+        act={<UiButton onClick={acts.onRestorePrivately}>Restore privately…</UiButton>}
+      />
+    );
   const deleteRow =
     acts.onDelete === undefined ? null : (
       <ActRow
@@ -495,7 +526,9 @@ export function StoragePageView({
         ])}
       </section>
 
-      {(clearRow !== null || moveRow !== null || exportRow !== null || deleteRow !== null) && (
+      {[clearRow, moveRow, exportRow, backUpRow, restoreRow, deleteRow].some(
+        (row) => row !== null,
+      ) && (
         <section className="vf-storage-card vf-storage-free">
           {(clearRow !== null || moveRow !== null) && (
             <>
@@ -516,13 +549,15 @@ export function StoragePageView({
               {vaultNotice.text}
             </InlineNotice>
           )}
-          {(exportRow !== null || deleteRow !== null) && (
+          {[exportRow, backUpRow, restoreRow, deleteRow].some((row) => row !== null) && (
             <>
               <div className="vf-storage-free__head" data-sub="">
                 <h3>{STORAGE_WORDS.allData}</h3>
-                <p>{STORAGE_WORDS.exportFirst}</p>
+                {exportRow !== null && <p>{STORAGE_WORDS.exportFirst}</p>}
               </div>
               {exportRow}
+              {backUpRow}
+              {restoreRow}
               {deleteRow}
             </>
           )}
