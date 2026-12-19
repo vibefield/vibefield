@@ -1905,8 +1905,7 @@ if (mode === "silent") {
     // One row per asked id a scripted session row holds, in the order asked; an id the object does not name is
     // `null` ("cannot say"). With no such file the route is the 404 of a daemon from before it.
     if (
-      req.url !== undefined &&
-      req.url.startsWith("/api/session-sources?") &&
+      req.url?.startsWith("/api/session-sources?") &&
       process.env.FAKE_ROSETTAD_SESSION_SOURCES !== undefined
     ) {
       logRequest(req.url);
