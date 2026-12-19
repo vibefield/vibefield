@@ -9,6 +9,10 @@ import { FielddProvider } from "@vibefield/fieldd-client/react";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  STORAGE_SETTINGS_STATES,
+  StorageSettingsPreview,
+} from "../src/design-system/StorageSettingsPreview";
 import { setHost } from "../src/host";
 import { SettingsDialog } from "../src/panels/SettingsDialog";
 import { StorageSettings } from "../src/panels/StorageSettings";
@@ -374,4 +378,26 @@ it("selects Storage from the shipping settings rail, with the page's own line", 
   expect(text()).toContain("How much room VibeField takes, and what it’s for.");
   await act(async () => nav?.click());
   expect(onSelectPage).toHaveBeenCalledWith("storage");
+});
+
+it("the catalog's plates stand every state on the shipping views, a part's page handing its head to the dialog", async () => {
+  const said: Record<string, string> = {};
+  for (const state of STORAGE_SETTINGS_STATES) {
+    const onSubpage = vi.fn();
+    await render(createElement(StorageSettingsPreview, { key: state, state, onSubpage }));
+    said[state] = text();
+    const head = onSubpage.mock.calls.at(-1)?.[0];
+    expect(head?.title ?? null, state).toBe(
+      { "app preferences": "App preferences", vault: "Vault", cache: "Cache" }[state as string] ??
+        null,
+    );
+  }
+  expect(said["every day"]).toContain("Move your vault to another drive");
+  expect(said["space low"]).toContain("Macintosh HD is almost full: 1.8 GB free.");
+  expect(said["after a move"]).toContain("+ 78.1 GB old copy");
+  expect(said["drive away"]).toContain("Studio SSD isn’t connected.");
+  expect(said.measuring).toContain("Measuring…");
+  expect(said["app preferences"]).toContain("Claude Code");
+  expect(said.vault).toContain("This Mac");
+  expect(said.cache).toContain("Clear cache, above, clears all five at once.");
 });

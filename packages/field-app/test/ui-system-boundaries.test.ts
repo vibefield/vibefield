@@ -1308,6 +1308,36 @@ describe("UI system ownership boundaries", () => {
     expect(catalogCss).not.toMatch(/^\.vf-(?:history|sparks)-settings/mu);
   });
 
+  it("stands Settings → Storage's plates on the shipping views over fixture readings — never their markup or CSS (2026-12-19)", () => {
+    // DESIGN.md §8 "Settings → Storage": the page and each part's page are their shipping views over the shipping
+    // model of fixture readings in the contract's shapes (`storage-settings-fixture.ts`); no plate draws a page class
+    // of its own, and no catalog sheet styles one
+    const preview = source("design-system/StorageSettingsPreview.tsx");
+    expect(preview).toMatch(/<StoragePageView\s/u);
+    expect(preview).toMatch(/<StoragePartPageView\s/u);
+    expect(preview).toContain('from "../panels/storage/StoragePage"');
+    expect(preview).toContain("storageModelOf(");
+    expect(preview).toContain("tileRowsOf(");
+    expect(preview).not.toMatch(/vf-storage/u);
+    const surfaces = source("design-system/sections/SurfacesSection.tsx");
+    expect(surfaces).toMatch(/<StorageSettingsPreview\s/u);
+    expect(surfaces).not.toMatch(/vf-storage/u);
+    expect(source("design-system/storage-settings-fixture.ts")).toContain(
+      "export const STORAGE_SETTINGS_FIXTURE = StorageUsageResult.parse(",
+    );
+    const catalogCss = [
+      source("design-system/styles/catalog-shell.css"),
+      source("design-system/styles/foundations.css"),
+      source("design-system/styles/scenes.css"),
+      source("design-system/styles/tweaks.css"),
+    ].join("\n");
+    expect(catalogCss).not.toMatch(/^\.vf-storage/mu);
+    // and nothing outside the Settings chunk reaches the page: the low drive's notice clears through the frame's own
+    // `storage-clear.ts`, never through panels/storage
+    expect(source("frame/storage-notice.ts")).not.toMatch(/panels\/storage/u);
+    expect(source("frame/storage-clear.ts")).not.toMatch(/panels\//u);
+  });
+
   it("stands the profiles column's plates on the shipping view and the controller's own reading — never its markup or CSS (UM-3)", () => {
     // The catalog stands in for what the stage's controller keeps (what is open, pinned, pointed
     // at) and mounts the shipping column view over the Agent Profiles fixtures, its circles read

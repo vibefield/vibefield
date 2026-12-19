@@ -35,8 +35,6 @@ import {
   type SettingsSubpage,
 } from "../../panels/SettingsDialog";
 import { buttonCls } from "../../panels/settings-ui";
-import { StoragePageView } from "../../panels/storage/StoragePage";
-import { storageModelOf } from "../../panels/storage/storage-model";
 import { UpdatesDevicesView } from "../../panels/UpdatesDevicesSection";
 import { UpdatesDoctorView, UpdatesSectionView } from "../../panels/UpdatesSection";
 import { updateWaits } from "../../panels/update-words";
@@ -77,7 +75,11 @@ import {
   SparksSettingsPreview,
   type SparksSettingsState,
 } from "../SparksSettingsPreview";
-import { STORAGE_SETTINGS_FIXTURE } from "../storage-settings-fixture";
+import {
+  STORAGE_SETTINGS_STATES,
+  StorageSettingsPreview,
+  type StorageSettingsState,
+} from "../StorageSettingsPreview";
 import { TerminalSettingsPreview } from "../TerminalSettingsPreview";
 import { TERMINAL_FIXTURE_STATES, type TerminalFixtureState } from "../terminal-settings-fixtures";
 import {
@@ -142,7 +144,9 @@ export function SurfacesSection(): ReactElement {
                   }
             }
             subpage={
-              settingsPage === "agents" || settingsPage === "terminal" ? settingsSubpage : null
+              settingsPage === "agents" || settingsPage === "terminal" || settingsPage === "storage"
+                ? settingsSubpage
+                : null
             }
           >
             {settingsPage === "appearance" ? (
@@ -162,13 +166,10 @@ export function SurfacesSection(): ReactElement {
               />
             ) : settingsPage === "storage" ? (
               // Settings → Storage, the shipping page over a fixture reading (DESIGN.md §8)
-              <StoragePageView
-                model={storageModelOf(STORAGE_SETTINGS_FIXTURE, false)}
-                now={STORAGE_SETTINGS_FIXTURE.measuredAt + 2 * 60_000}
-                looking={false}
-                onLookAgain={() => undefined}
-                onMove={() => undefined}
-                onExport={() => undefined}
+              <StorageSettingsPreview
+                key={settingsVisit}
+                state="every day"
+                onSubpage={setSettingsSubpage}
               />
             ) : settingsPage === "history" ? (
               // HR-V4 — Settings → History, the shipping view over a fixture reading of `index.bulks` (SEAMS S16 item
@@ -231,6 +232,14 @@ export function SurfacesSection(): ReactElement {
         bleed
       >
         <HistorySettingsSpecimen />
+      </Specimen>
+
+      <Specimen
+        title="Settings → Storage — the total and one bar, three parts, Free up space; each part's own page with its treemap"
+        source="panels/StorageSettings.tsx"
+        bleed
+      >
+        <StorageSettingsSpecimen />
       </Specimen>
 
       <Specimen
@@ -484,6 +493,41 @@ function SparksSettingsSpecimen(): ReactElement {
         subpage={null}
       >
         <SparksSettingsPreview key={state} state={state} />
+      </SettingsDialog>
+    </div>
+  );
+}
+
+/** Settings → Storage in the shipping dialog (DESIGN.md §8, 2026-12-19): the page and its parts' pages are
+ * `StoragePageView` and `StoragePartPageView` over the fixture adapter, never a replica. */
+function StorageSettingsSpecimen(): ReactElement {
+  const [state, setState] = useState<StorageSettingsState>("every day");
+  const [subpage, setSubpage] = useState<SettingsSubpage | null>(null);
+  return (
+    <div className="vf-ds-settings-stage vf-ds-agents-stage" data-storage-settings-catalog="">
+      <div className="vf-ds-production-statebar">
+        <span>Production state</span>
+        <UiSegmentedControl
+          options={STORAGE_SETTINGS_STATES}
+          value={state}
+          onChange={setState}
+          label="Storage settings state"
+        />
+      </div>
+      <SettingsDialog
+        className="vf-ds-settings-dialog"
+        activePage="storage"
+        onSelectPage={() => undefined}
+        onClose={() => undefined}
+        onUndo={() => undefined}
+        onRedo={() => undefined}
+        historyBusy={false}
+        undoAvailable={false}
+        redoAvailable={false}
+        account={{ me: FIXTURE_ME, others: FIXTURE_OTHERS_WAITING, onSwitch: () => undefined }}
+        subpage={subpage}
+      >
+        <StorageSettingsPreview key={state} state={state} onSubpage={setSubpage} />
       </SettingsDialog>
     </div>
   );
