@@ -90,6 +90,14 @@ function category(path: string, parent: string) {
   return roots.get(path) ?? parent;
 }
 
+/** The profile's own folders in the order they are walked: History's first, then by name. A file of several names
+ * is charged to the first one walked, and a page History exports is another name for a file History keeps: walked
+ * this way it is History's, and the export's row holds only what clearing it would free. */
+function historyFirst(names: string[]) {
+  const [history] = LAYOUT.INDEX_DIR;
+  return names.sort((a, b) => Number(b === history) - Number(a === history) || (a < b ? -1 : 1));
+}
+
 function bytes(value: bigint) {
   return value >= 0n && value <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(value) : null;
 }
@@ -140,7 +148,7 @@ async function unbound(root: string) {
 
 /** Offline metadata scan of regular files in one existing profile. Logical
  * bytes count paths. Unique length and estimated allocation charge a hard link
- * to its first path in sorted traversal order. Neither predicts space reclaimed.
+ * to its first path in traversal order: History's folder, then the rest by name. Neither predicts space reclaimed.
  * Skipped entries make measured sums partial. Null means an unknown quantity. */
 export async function legacyInventory(profile: string) {
   return scanProfile(profile, true);
@@ -216,7 +224,7 @@ async function scanProfile(profile: string, requireUnbound: boolean) {
     const current = await lstat(path, { bigint: true });
     if (!current.isDirectory() || current.dev !== before.dev || current.ino !== before.ino)
       return skip(kind, "changed");
-    for (const name of entries.sort()) {
+    for (const name of path === root ? historyFirst(entries) : entries.sort()) {
       const child = join(path, name);
       const key = rel ? `${rel}/${name}` : name;
       const owner = category(key, kind);

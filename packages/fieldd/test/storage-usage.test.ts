@@ -116,6 +116,21 @@ it("measures a person's setup apart from the agents' own folders and VibeField's
   expect((await storageUsage(profile)()).profile?.bytes).toBe(report.profile?.bytes);
 });
 
+it("with no vault too, a page an export links to History's own file is charged to History, not to the cache", async () => {
+  const { profile } = fixture();
+  const put = filler(profile);
+  // History's own object, and the export's page: a second name for the same file
+  const object = put("index/rosetta.db.stores/sparks/objects/page", 3);
+  const page = join(profile, ...LAYOUT.DRIVE_IMPORT_DIR, "app", "digest", "index.html");
+  mkdirSync(dirname(page), { recursive: true });
+  linkSync(join(profile, "index/rosetta.db.stores/sparks/objects/page"), page);
+  // a file of the export's own is still the cache's
+  const own = put(join(...LAYOUT.DRIVE_IMPORT_DIR, "app", "digest", "manifest.json"), 1);
+  const report = await storageUsage(profile)();
+  const rows = Object.fromEntries(report.profile!.categories.map((c) => [c.kind, c.bytes]));
+  expect(rows).toEqual({ history: object, "history-exports": own });
+});
+
 it("starts its comparisons anew: samples kept under the earlier grouping are not read", async () => {
   const { profile } = fixture();
   mkdirSync(join(profile, "fieldd"));
