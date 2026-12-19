@@ -88,8 +88,8 @@
   font-weight: 600;
 }
 
-/* What goes: a swatch, the part and what it holds, its size. The vault's swatch is §2.6's first accent, App
- * preferences' the quiet bar's grey, the cache's that grey hatched. The total wears none. */
+/* What goes: a swatch, the part and what it holds, its size. The vault's swatch is the vault's one colour (§2.6),
+ * App preferences' the quiet bar's grey, the cache's that grey hatched. The total wears none. */
 .vf-delall-parts {
   margin: 0;
   padding: 2px 12px;
@@ -118,7 +118,7 @@
 }
 
 .vf-delall-parts [data-part="vault"] i {
-  background: var(--vf-accent-1);
+  background: var(--vf-vault-fill);
 }
 
 .vf-delall-parts [data-part="cache"] i {

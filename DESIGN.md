@@ -6151,9 +6151,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   *What goes* is a list ringed by the strong hairline, corners 12, rows parted by the hairline: a 12 by 10 swatch,
   corners 3, then the part at 600 with what it holds under it at 11.5 in tertiary ink, and its size in tabular
   figures: **App preferences** ("Your settings and sign-ins, and the agents’ own folders", swatch the foreground at
-  22%), **Vault** ("Your boards, sparks, History, apps and pages", swatch §2.6's first accent), **Cache** (that grey
-  hatched at 135°), and **All of it**, with no swatch. A size nobody measured reads "Not measured", in a part and
-  in the sum, never a zero. Under the list a box (the foreground at 4%, corners 12, padded 11 12): "**Want to keep
+  22%), **Vault** ("Your boards, sparks, History, apps and pages", swatch the vault's colour, §2.6's
+  `--vf-vault-fill`), **Cache** (that grey hatched at 135°), and **All of it**, with no swatch. A size nobody
+  measured reads "Not measured", in a part and in the sum, never a zero. Under the list a box (the foreground at 4%, corners 12, padded 11 12): "**Want to keep
   your data?** Export it first: a copy of your vault’s folder, about ‹size›, that VibeField opens on any computer."
   and the link **Export first…** in the info ink. Then, at 12 in secondary ink: "Your shared links stop working.
   Your other computers keep their own copy, and other people on this Mac aren’t touched. VibeField then opens its
