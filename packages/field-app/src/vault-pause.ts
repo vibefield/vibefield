@@ -92,14 +92,15 @@ function measured(
 }
 
 /** A drive that was renamed and a folder that was moved read as a vault that is away, and nothing finds a vault at
- * a new place: the screen says the way back, by the drive's and the folder's own names where it has them, ending on
- * the screen's own first act. */
+ * a new place: the screen says the way back, by the drive's name and the folder's where a person named it, ending
+ * on the screen's own first act. */
 function wayBack(vault: VaultAway | undefined, act: PauseAct): string {
   const drive = vault?.drive ?? null;
   if (drive === null)
     return `If you moved or renamed your vault’s folder, put it back where it was, then choose ${act.label}.`;
+  // Only a name a person gave it: a folder whose name is digits alone is one VibeField numbered.
   const folder = vault?.folder ?? null;
-  const named = folder === null ? "the folder" : `the folder ${folder}`;
+  const named = folder === null || /^\d+$/.test(folder) ? "its folder" : `the folder ${folder}`;
   return `If you renamed your vault’s drive or moved its folder, name the drive ${drive} again or put ${named} back where it was, then choose ${act.label}.`;
 }
 

@@ -17593,9 +17593,12 @@ where the vault is: never a path, and never a part of VibeField.
 - **The way back**, on those three screens, because a drive that was renamed or a folder that was moved reads the
   same as one that is away: "If you renamed your vault’s drive or moved its folder, name the drive ‹drive› again or
   put the folder ‹folder› back where it was, then choose Reconnect." (the screen’s own first act: "…then choose Check
-  again." where the drive is connected or a different one stands in its place). With no drive to name it says the folder alone, and does not name it: "If you moved or
-  renamed your vault’s folder, put it back where it was, then choose Check again." Nothing finds a vault at a new
-  place: **Locate…** is the page’s and is *not built (2026-12-19)*. A vault’s History keeps its place by its full
+  again." where the drive is connected or a different one stands in its place). The folder is named only by a name a
+  person gave it: a folder whose name is digits alone is one VibeField numbered, and the sentence leaves it unnamed,
+  "…name the drive ‹drive› again or put its folder back where it was, then choose Reconnect." With no drive to name
+  it says the folder alone, and does not name it: "If you moved or renamed your vault’s folder, put it back where it
+  was, then choose Check again." Nothing finds a vault at a new place: **Locate…** is the page’s and is *not built
+  (2026-12-19)*. A vault’s History keeps its place by its full
   path, and nothing can yet rewrite that for a folder that moved by itself, so a Locate… would refuse every vault
   that ever held a conversation; an act that cannot work is not drawn, and the screen says the way back instead.
 - **A sudden stop left the vault marked in use.** **"VibeField stopped suddenly last time"** · "Your data is safe, but

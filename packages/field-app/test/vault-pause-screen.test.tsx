@@ -107,11 +107,22 @@ describe("the vault's words while it is paused", () => {
     expect(bare?.hint).toBe(
       "If you moved or renamed your vault’s folder, put it back where it was, then choose Check again.",
     );
-    // a drive with a name and a folder main could not name: the drive's name alone
-    const nameless = pauseScreen({ ...away, vault: { ...away.vault!, folder: null } }, NOW);
-    expect(nameless?.hint).toBe(
-      "If you renamed your vault’s drive or moved its folder, name the drive Studio SSD again or put the folder back where it was, then choose Reconnect.",
+    // each shape of the folder's name. A name a person gave it is said:
+    expect(pauseScreen(away, NOW)?.hint).toBe(
+      "If you renamed your vault’s drive or moved its folder, name the drive Studio SSD again or put the folder VibeField Vault back where it was, then choose Reconnect.",
     );
+    // a number is a name VibeField gave it, and a folder main could not name has none: the drive's name alone
+    const unnamedFolder =
+      "If you renamed your vault’s drive or moved its folder, name the drive Studio SSD again or put its folder back where it was, then choose Reconnect.";
+    for (const folder of ["1", "17", "0042", null]) {
+      const screen = pauseScreen({ ...away, vault: { ...away.vault!, folder } }, NOW);
+      expect(screen?.hint, String(folder)).toBe(unnamedFolder);
+    }
+    // a name that only begins or ends with digits is a person's
+    for (const folder of ["2026 Vault", "Vault 2", "1a"]) {
+      const screen = pauseScreen({ ...away, vault: { ...away.vault!, folder } }, NOW);
+      expect(screen?.hint, folder).toContain(`put the folder ${folder} back where it was`);
+    }
     for (const screen of [here, unnamed, bare]) expect(screen?.headline).not.toContain("connected");
   });
 
