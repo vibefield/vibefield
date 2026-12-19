@@ -6139,6 +6139,48 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     moved", which an import's old copy does not fit) — so the window draws no second question. The row's press removes the first old copy whose
     drive is connected; what main answers, where it isn't done, is said in the row's line (the causes above), and
     Settings → Storage measures again once it is.
+- **Settings → Storage: Delete all data** (added 2026-12-19). The last act of Storage, and the one that asks the
+  most: one person removes everything VibeField keeps for them on this Mac. It is offered only where the system can
+  ask its owner on the app's behalf (Touch ID or the Mac's password, one system sheet that VibeField never draws);
+  elsewhere the row is not drawn.
+  *The sheet.* A solid sheet over a veil (the foreground at 10%), centred, 560 wide at most, corners 22, padded
+  22 22 18, the chrome's solid ground under the dialog shadow with a 0.5 ring of the strong hairline; it fades in
+  200 ms on the island curve (100 under reduced motion). Title 17/600, its line under it 12.5 in tertiary ink. Then
+  its three steps, **Delete**, **Confirm**, **Deleting**: three 3-tall bars, 6 apart, filled in the foreground up to
+  the step that stands, and their names under them at 10.5 in faint ink, the standing one 600 in primary.
+  *What goes* is a list ringed by the strong hairline, corners 12, rows parted by the hairline: a 12 by 10 swatch,
+  corners 3, then the part at 600 with what it holds under it at 11.5 in tertiary ink, and its size in tabular
+  figures: **App preferences** ("Your settings and sign-ins, and the agents’ own folders", swatch the foreground at
+  22%), **Vault** ("Your boards, sparks, History, apps and pages", swatch §2.6's first accent), **Cache** (that grey
+  hatched at 135°), and **All of it**, with no swatch. A size nobody measured reads "Not measured", in a part and
+  in the sum, never a zero. Under the list a box (the foreground at 4%, corners 12, padded 11 12): "**Want to keep
+  your data?** Export it first: a copy of your vault’s folder, about ‹size›, that VibeField opens on any computer."
+  and the link **Export first…** in the info ink. Then, at 12 in secondary ink: "Your shared links stop working.
+  Your other computers keep their own copy, and other people on this Mac aren’t touched. VibeField then opens its
+  welcome, as on a new Mac." And what stays, at 12 in tertiary ink: "Not deleted: what every person on this Mac
+  shares (VibeField’s own settings and logs, and what each app and page stored for itself), and what an agent keeps
+  outside VibeField, such as its own folder and a sign-in it saved in your keychain." followed, when a move left one,
+  by "The old copy of your vault that a move left behind stays where it is." At the foot **Cancel** (the quiet
+  button) and **Delete everything…**, the one filled red control in the product: a pill 30 tall, padded 0 13, the
+  red ground with the on-solid ink at 12/600.
+  *Confirm* is the system's own sheet ("VibeField is trying to delete all your data."). Under it this sheet keeps its
+  question with every control dimmed and says "Waiting for Touch ID or your Mac’s password…" at its foot.
+  *A refusal* returns to the question with one line in the attention ink, and each says nothing was deleted:
+  "VibeField couldn’t stop your agents and close your vault, so nothing was deleted. Try again." · "Your vault’s
+  drive isn’t connected, so nothing was deleted. Connect it, then try again." · "VibeField couldn’t check your data,
+  so nothing was deleted. Try again." A cancelled system sheet says nothing.
+  *Deleting* has no button and no way out: "Deleting your data…", "VibeField opens its welcome when it’s done.", a
+  6-tall bar that says only that it runs (a third of its track sliding end to end, 1400 ms on the island curve; under
+  reduced motion the whole track, still, at 35%) and no figure, since nothing measures a removal while it runs. Then its
+  four lines at 12, a check before each one done, a 6 ring before the others, the standing one 600 in primary ink:
+  "Stopping your agents and closing your vault", "Deleting your vault", "Deleting App preferences and the cache",
+  "Opening the welcome". At its foot: "It can’t be stopped now. Keep VibeField open until it’s done."
+  *What main says in a window of its own*, when something could not be removed at once: **A deleted vault is still on
+  its drive** ("The drive isn’t connected, so VibeField couldn’t delete the vault on it. Connect the drive, then open
+  VibeField again: it deletes the vault when it starts.") · **VibeField couldn’t delete everything yet** ("Some files
+  wouldn’t go. VibeField deletes them the next time it starts.") · **Quit VibeField to finish deleting your data**
+  ("VibeField couldn’t finish while it is open. Quit it and open it again: it deletes the rest when it starts, then
+  opens its welcome.").
 - **Settings → History** (track AO, AO-D9 ruled 2026-10-27; AO-L5; *rewritten 2026-11-26, track HR: HR-D8, HR-D14,
   HR-D15, HR-D17, HR-D24 and HR-D25 ruled by James on the page One Road for History*): the place where each kind of
   history is listed, measured and cleared on its own, one page in the Workspace group after Agent Profiles. Its line:

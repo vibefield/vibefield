@@ -21,6 +21,7 @@ import { godviewTerminalGroundStyle } from "../../godview/deck-theme";
 import { LoadingVeilView } from "../../hud/LoadingVeil";
 import { AppearanceSectionView } from "../../panels/AppearanceSection";
 import { ProfileMark } from "../../panels/agents/ProfilesView";
+import { DeleteAllDataSheetView } from "../../panels/DeleteAllDataSheet";
 import {
   DevicesSectionView,
   type DevicesSheet,
@@ -229,6 +230,13 @@ export function SurfacesSection(): ReactElement {
         bleed
       >
         <LightSettingsSpecimen />
+      </Specimen>
+
+      <Specimen
+        title="Settings → Storage — Delete all data: the question, the system's check waited on, a refusal, and the deletion under way"
+        source="panels/DeleteAllDataSheet.tsx"
+      >
+        <DeleteAllDataSpecimen />
       </Specimen>
 
       <Specimen title="Agents settings" source="panels/agents/AgentsSection.tsx" bleed>
@@ -907,6 +915,35 @@ function PerformanceDiagnosticsSpecimen(): ReactElement {
         Runtime frame forensics stay with ICE diagnostics; visual editing now lives in the canvas
         workbench.
       </p>
+    </div>
+  );
+}
+
+/** Delete all data's sheet, the shipping view on fixture sizes: every state a person meets it in. */
+function DeleteAllDataSpecimen(): ReactElement {
+  const fixture = {
+    sizes: { prefs: 9_500_000_000, vault: 78_100_000_000, cache: 9_500_000_000 },
+    exportBytes: 80_200_000_000,
+    onCancel: () => undefined,
+    onExport: () => undefined,
+    onDelete: () => undefined,
+  };
+  return (
+    <div className="grid gap-6">
+      <DeleteAllDataSheetView {...fixture} oldCopy={false} stage={{ step: "ask" }} />
+      <DeleteAllDataSheetView {...fixture} oldCopy stage={{ step: "confirm" }} />
+      <DeleteAllDataSheetView
+        {...fixture}
+        sizes={{ ...fixture.sizes, cache: null }}
+        exportBytes={null}
+        oldCopy={false}
+        stage={{ step: "ask", refusal: "drive" }}
+      />
+      <DeleteAllDataSheetView
+        {...fixture}
+        oldCopy={false}
+        stage={{ step: "deleting", phase: "vault" }}
+      />
     </div>
   );
 }
