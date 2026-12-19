@@ -228,7 +228,13 @@ it("survives a fieldd killed at any moment: every picture it said it kept is the
   });
   const said: string[] = [];
   let cut = 0;
-  for (let round = 0; round < 12; round++) {
+  // Twelve kills, then more until one has fallen inside a picture (2026-12-19). Where a kill lands is the machine's
+  // to say: on a runner whose disk is quick all twelve once fell between two pictures, and the row went red having
+  // found no fault. So it goes on killing until it has met the case it is about, up to a bound that says so.
+  const ROUNDS = 12;
+  const BOUND = 240;
+  let rounds = 0;
+  for (; rounds < ROUNDS || (cut === 0 && rounds < BOUND); rounds++) {
     const keeper = spawn(process.execPath, [child, JSON.stringify(places)], {
       stdio: ["ignore", "pipe", "inherit"],
     });
@@ -238,7 +244,7 @@ it("survives a fieldd killed at any moment: every picture it said it kept is the
       out += chunk.toString();
     });
     await once(keeper.stdout, "data");
-    await new Promise((resolve) => setTimeout(resolve, 3 * round));
+    await new Promise((resolve) => setTimeout(resolve, 3 * (rounds % ROUNDS)));
     keeper.kill("SIGKILL");
     await ended;
     said.push(...out.split("\n").filter((line) => line.length === 64));
@@ -246,13 +252,15 @@ it("survives a fieldd killed at any moment: every picture it said it kept is the
     await new BoardPictures(places).sweep();
     expect(readdirSync(places.arriving)).toEqual([]);
   }
-  expect(said.length).toBeGreaterThanOrEqual(12);
-  expect(cut).toBeGreaterThan(0); // one kill at least fell inside a picture
+  expect(said.length).toBeGreaterThanOrEqual(ROUNDS);
+  // one kill at least fell inside a picture
+  expect(cut, `none of ${rounds} kills fell inside a picture`).toBeGreaterThan(0);
   const { pictures } = await verifyPictures(places.pictures);
   expect(pictures).toBeGreaterThanOrEqual(said.length);
   for (const hash of said)
     expect(existsSync(join(places.pictures, hash.slice(0, 2), hash))).toBe(true);
-}, 60_000);
+  // the limit leaves the bound's rounds time to end, so a row that never met the case fails by its own words
+}, 180_000);
 
 it("makes nothing in a profile until a picture is kept", async () => {
   const { home, profile } = inProfile();
