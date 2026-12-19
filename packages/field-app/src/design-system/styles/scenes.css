@@ -1707,6 +1707,16 @@
   justify-content: center;
 }
 
+/* The vault's sheets on fixtures (track VS): each step drawn into a plate at a window's size, as the product draws it
+   over the window. The sheet's own rules are the product's. */
+.vf-ds-vault-sheet-plate {
+  position: relative;
+  isolation: isolate;
+  height: 720px;
+  overflow: hidden;
+  background: var(--vf-canvas-bg);
+}
+
 /* A6 — a session's stack: each pile at a pane's bottom-left corner, on the terminal's ground the deck projects (the
    plate's inline custom properties), tall enough for its capsule above it. The pile's own rules are its sheet's. */
 .vf-ds-stack-plates {

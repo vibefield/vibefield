@@ -1338,6 +1338,30 @@ describe("UI system ownership boundaries", () => {
     expect(source("frame/storage-clear.ts")).not.toMatch(/panels\//u);
   });
 
+  it("stands the vault's sheets' plates on the shipping views over the shipping readings of main's answers — never their markup or CSS (track VS)", () => {
+    // Track VS (2026-12-19): each step of Move your vault, Export your data and Import your data is its shipping view,
+    // its face read by the shipping readings (`*FaceOf`) from main's answers as the contract parses them; no plate
+    // draws a sheet class of its own, and no catalog sheet styles one
+    const preview = source("design-system/VaultSheetsPreview.tsx");
+    for (const view of ["MoveSheetView", "ExportSheetView", "ImportSheetView"]) {
+      expect(preview).toMatch(new RegExp(`<${view}\\s`, "u"));
+      expect(preview).toContain(`from "../panels/vault-sheets/${view}"`);
+    }
+    expect(preview).not.toMatch(/vf-vault-sheet/u);
+    const fixtures = source("design-system/vault-sheets-fixtures.ts");
+    for (const reading of ["moveFaceOf(", "exportFaceOf(", "importFaceOf(", "VaultResult.parse("])
+      expect(fixtures).toContain(reading);
+    expect(fixtures).not.toMatch(/vf-vault-sheet/u);
+    expect(source("design-system/sections/SurfacesSection.tsx")).toMatch(/<VaultSheetsSpecimen\s/u);
+    const catalogCss = [
+      source("design-system/styles/catalog-shell.css"),
+      source("design-system/styles/foundations.css"),
+      source("design-system/styles/scenes.css"),
+      source("design-system/styles/tweaks.css"),
+    ].join("\n");
+    expect(catalogCss).not.toMatch(/^\.vf-vault-sheet/mu);
+  });
+
   it("stands the profiles column's plates on the shipping view and the controller's own reading — never its markup or CSS (UM-3)", () => {
     // The catalog stands in for what the stage's controller keeps (what is open, pinned, pointed
     // at) and mounts the shipping column view over the Agent Profiles fixtures, its circles read

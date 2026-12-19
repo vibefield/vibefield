@@ -92,6 +92,7 @@ import {
   type UpdatesFixtureState,
   updatesFixture,
 } from "../updates-settings-fixtures";
+import { VaultSheetsSpecimen } from "../VaultSheetsPreview";
 
 export function SurfacesSection(): ReactElement {
   const [appearancePick, setAppearancePick] = useState<ThemePreference>("auto");
@@ -212,6 +213,14 @@ export function SurfacesSection(): ReactElement {
             )}
           </SettingsDialog>
         </div>
+      </Specimen>
+
+      <Specimen
+        title="The vault's sheets — Move your vault, Export your data, Import your data, at each step"
+        source="panels/vault-sheets/VaultSheets.tsx"
+        bleed
+      >
+        <VaultSheetsSpecimen />
       </Specimen>
 
       <Specimen
