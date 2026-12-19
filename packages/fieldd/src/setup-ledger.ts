@@ -74,19 +74,24 @@ export class SetupLedgerStore {
   /** Record one step's answer. Declarative: the answer it already holds is not
    * written again. A row a newer build wrote for this step is replaced, since
    * the person has just answered it here. `imported` (Storage answered by
-   * bringing in an exported vault, 2026-12-19) is part of the answer: the same
-   * state with another mark is written. Returns whether the ledger changed. */
+   * bringing in an exported vault, 2026-12-19) is part of the answer, and it is
+   * kept: a vault brought in stays brought in, so Storage answered again without
+   * the mark keeps the one it holds. Returns whether the ledger changed. */
   answer(step: SetupStep, state: SetupStepState, imported = false): boolean {
+    const mark =
+      step === "storage" &&
+      state === "answered" &&
+      (imported || setupStorageImported(this.ledger));
     if (
       setupStepState(this.ledger, step) === state &&
-      (step !== "storage" || setupStorageImported(this.ledger) === imported)
+      (step !== "storage" || setupStorageImported(this.ledger) === mark)
     ) {
       return false;
     }
     this.ledger.steps[step] = {
       state,
       at: this.now().toISOString(),
-      ...(imported ? { imported: true } : {}),
+      ...(mark ? { imported: true } : {}),
     };
     this.commit();
     return true;

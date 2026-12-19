@@ -87,13 +87,22 @@ describe("the setup ledger store (AO-2)", () => {
       imported: true,
     });
     expect(setupStorageImported(new SetupLedgerStore({ path }).snapshot())).toBe(true);
-    // the same state without the mark is another answer: a vault placed, not brought in
+    // a vault brought in stays brought in: Storage answered again without the mark keeps it
+    expect(store.answer("storage", "answered")).toBe(false);
+    expect(setupStorageImported(store.snapshot())).toBe(true);
+  });
+
+  it("marks Storage answered before as imported once a vault is brought in after it (2026-12-19, VS)", () => {
+    const path = ledgerPath();
+    const store = new SetupLedgerStore({ path, now: at("2026-12-19T05:40:51.000Z") });
     expect(store.answer("storage", "answered")).toBe(true);
+    expect(setupStorageImported(store.snapshot())).toBe(false);
+    expect(store.answer("storage", "answered", true)).toBe(true);
     expect(store.snapshot().steps.storage).toEqual({
       state: "answered",
       at: "2026-12-19T05:40:51.000Z",
+      imported: true,
     });
-    expect(store.answer("storage", "answered")).toBe(false);
   });
 
   it("retires a moment once, beside the steps, and keeps it across a restart (AO-6b)", () => {
