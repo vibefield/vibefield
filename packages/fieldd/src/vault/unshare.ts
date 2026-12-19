@@ -22,15 +22,34 @@ async function approved(profile: string) {
   if (!dataset) throw new Error("No published content is bound to this profile");
   const authority = Authority.identified(profile, binding);
   const checkpoint = authority.grantsFor(dataset.id);
-  const registry = await optionalJson(profile, registryPath);
-  // A row the registry cannot read as a share is no link a start would serve.
-  const rows = registry === undefined ? [] : parseVaultRegistry(registry).shares;
-  const shares = rows.flatMap((row) => {
-    const share = ShareRecord.safeParse(row);
-    return share.success ? [share.data] : [];
-  });
-  const links = approvedShares(checkpoint, shares).length;
-  return { authority, dataset: dataset.id, checkpoint, links, registry };
+  // The registry only counts. Emptying the list needs none of it, so a registry that cannot be read leaves the count
+  // unknown and stops nothing from being stopped.
+  let registry: unknown;
+  let rows: ShareRecord[] | null;
+  try {
+    registry = await optionalJson(profile, registryPath);
+    // A row the registry cannot read as a share is no link a start would serve.
+    rows = (registry === undefined ? [] : parseVaultRegistry(registry).shares).flatMap((row) => {
+      const share = ShareRecord.safeParse(row);
+      return share.success ? [share.data] : [];
+    });
+  } catch {
+    registry = "unreadable";
+    rows = null;
+  }
+  // A list a sudden stop left sealed off, or an empty one, lets a start serve nothing, whatever the registry holds.
+  const standing = !checkpoint.armed && checkpoint.hashes.length > 0;
+  const served = rows === null ? null : approvedShares(checkpoint, rows).length;
+  return {
+    authority,
+    dataset: dataset.id,
+    checkpoint,
+    registry,
+    /** the links the next start would serve; null when approvals stand and the registry cannot say how many */
+    links: standing ? served : 0,
+    /** the links the registry holds that no start would serve: stopped already. Null when it cannot be read. */
+    inactive: rows === null ? null : rows.length - (served ?? 0),
+  };
 }
 
 const facts = (profile: string, state: Awaited<ReturnType<typeof approved>>) => [
@@ -43,7 +62,8 @@ const facts = (profile: string, state: Awaited<ReturnType<typeof approved>>) => 
 /** How many public links the next start would serve, and the token that binds a stop to exactly that state. */
 export async function planUnshare(profile: string) {
   const state = await approved(profile);
-  return { links: state.links, confirmation: review("unshare", facts(profile, state)) };
+  const { links, inactive } = state;
+  return { links, inactive, confirmation: review("unshare", facts(profile, state)) };
 }
 
 /** Withdraw them all. A state that changed since the plan is refused, and nothing is written. */

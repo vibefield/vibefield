@@ -90,7 +90,7 @@ describe("stop sharing links, from the pause screen", () => {
   it("counts, asks once in main's own box, and withdraws them without pausing or restarting anything", async () => {
     const { app, scope, run, dialogs, release } = away();
     run
-      .mockResolvedValueOnce({ links: 3, confirmation: token })
+      .mockResolvedValueOnce({ links: 3, inactive: 0, confirmation: token })
       .mockResolvedValueOnce({ stopped: 3 });
     const during: unknown[] = [];
     dialogs.confirm.mockImplementationOnce(async () => {
@@ -126,7 +126,7 @@ describe("stop sharing links, from the pause screen", () => {
   it("says one link as one, and asks nothing when none is shared", async () => {
     const one = away();
     one.run
-      .mockResolvedValueOnce({ links: 1, confirmation: token })
+      .mockResolvedValueOnce({ links: 1, inactive: 4, confirmation: token })
       .mockResolvedValueOnce({ stopped: 1 });
     await one.app.request({ action: "unshare" }, one.scope);
     expect(one.dialogs.confirm).toHaveBeenCalledWith(
@@ -139,7 +139,7 @@ describe("stop sharing links, from the pause screen", () => {
       "Nobody can open it until you share it again.",
     );
     const none = away();
-    none.run.mockResolvedValueOnce({ links: 0, confirmation: token });
+    none.run.mockResolvedValueOnce({ links: 0, inactive: 0, confirmation: token });
     await expect(none.app.request({ action: "unshare" }, none.scope)).resolves.toEqual({
       state: "done",
       action: "unshare",
@@ -150,9 +150,53 @@ describe("stop sharing links, from the pause screen", () => {
     expect(none.release).toHaveBeenCalledTimes(1);
   });
 
+  it("says links that are stopped already as that, never as none", async () => {
+    // after a sudden stop no start serves a link until it is shared again: the rows are there, and stopped
+    for (const [inactive, title, detail] of [
+      [2, "Your links are already stopped", "Nobody can open them until you share them again."],
+      [1, "Your link is already stopped", "Nobody can open it until you share it again."],
+    ] as const) {
+      const { app, scope, run, dialogs } = away();
+      run.mockResolvedValueOnce({ links: 0, inactive, confirmation: token });
+      await expect(app.request({ action: "unshare" }, scope)).resolves.toEqual({
+        state: "done",
+        action: "unshare",
+      });
+      expect(dialogs.notice.mock.calls).toEqual([[title, detail]]);
+      expect(dialogs.confirm).not.toHaveBeenCalled();
+      expect(run).toHaveBeenCalledTimes(1);
+    }
+    // nothing stands to be stopped and the rows could not be read: nothing is shared, and no count is guessed
+    const unread = away();
+    unread.run.mockResolvedValueOnce({ links: 0, inactive: null, confirmation: token });
+    await unread.app.request({ action: "unshare" }, unread.scope);
+    expect(unread.dialogs.notice.mock.calls).toEqual([["You aren’t sharing any links.", ""]]);
+  });
+
+  it("stops them without a number when the worker could not count them", async () => {
+    const { app, scope, run, dialogs } = away();
+    run
+      .mockResolvedValueOnce({ links: null, inactive: null, confirmation: token })
+      .mockResolvedValueOnce({ stopped: null });
+    await expect(app.request({ action: "unshare" }, scope)).resolves.toEqual({
+      state: "done",
+      action: "unshare",
+    });
+    expect(dialogs.confirm).toHaveBeenCalledWith(
+      "Stop sharing your links?",
+      "People who have them can’t open them. You can share each again when your vault is back.",
+      "Stop sharing",
+    );
+    expect(run.mock.calls[1]).toEqual([["unshare", "/profile"], token]);
+    expect(dialogs.notice).toHaveBeenCalledWith(
+      "Your links are stopped",
+      "Nobody can open them until you share them again.",
+    );
+  });
+
   it("writes nothing when the person cancels, or the window is no longer theirs", async () => {
     const cancelled = away();
-    cancelled.run.mockResolvedValueOnce({ links: 2, confirmation: token });
+    cancelled.run.mockResolvedValueOnce({ links: 2, inactive: 0, confirmation: token });
     cancelled.dialogs.confirm.mockResolvedValueOnce(false);
     await expect(cancelled.app.request({ action: "unshare" }, cancelled.scope)).resolves.toEqual({
       state: "cancelled",
@@ -162,7 +206,7 @@ describe("stop sharing links, from the pause screen", () => {
     expect(cancelled.release).toHaveBeenCalledTimes(1);
 
     const switched = away();
-    switched.run.mockResolvedValueOnce({ links: 2, confirmation: token });
+    switched.run.mockResolvedValueOnce({ links: 2, inactive: 0, confirmation: token });
     switched.dialogs.confirm.mockImplementationOnce(async () => {
       switched.scope.current.mockReturnValue(false);
       return true;
@@ -177,8 +221,10 @@ describe("stop sharing links, from the pause screen", () => {
   it("says it could not, in its own words, whatever the worker refused with", async () => {
     for (const fault of [
       () => Promise.reject(new VaultRefusal("verification", "A private diagnostic")),
-      () => Promise.resolve({ links: "many", confirmation: token }),
-      () => Promise.resolve({ links: 2, confirmation: "short" }),
+      () => Promise.resolve({ links: "many", inactive: 0, confirmation: token }),
+      () => Promise.resolve({ links: 2, confirmation: token }),
+      () => Promise.resolve({ links: 2, inactive: -1, confirmation: token }),
+      () => Promise.resolve({ links: 2, inactive: 0, confirmation: "short" }),
     ]) {
       const { app, scope, run, dialogs, release } = away();
       run.mockImplementationOnce(fault);
@@ -196,7 +242,7 @@ describe("stop sharing links, from the pause screen", () => {
     // the write itself refused (the state changed since the count): the same words, and no "stopped"
     const late = away();
     late.run
-      .mockResolvedValueOnce({ links: 2, confirmation: token })
+      .mockResolvedValueOnce({ links: 2, inactive: 0, confirmation: token })
       .mockRejectedValueOnce(new VaultRefusal("confirmation"));
     await expect(late.app.request({ action: "unshare" }, late.scope)).resolves.toMatchObject({
       state: "failed",

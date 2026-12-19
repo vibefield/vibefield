@@ -17621,8 +17621,12 @@ where the vault is: never a path, and never a part of VibeField.
   can’t open them. You can share each again when your vault is back." · **Stop sharing**; then "Your links are
   stopped" · "Nobody can open them until you share them again." For one link: "Stop sharing your link?" · "People who
   have it can’t open it. You can share it again when your vault is back."; then "Your link is stopped" · "Nobody can
-  open it until you share it again." With none shared it says "You aren’t sharing any links." and asks nothing. When
-  it could not be done: "VibeField couldn’t stop your links" · "Nothing changed. Try again." It needs no drive: what
+  open it until you share it again." With none shared it says "You aren’t sharing any links." and asks nothing. Links
+  that are stopped already are said as that, never as none (a sudden stop leaves every link stopped until it is
+  shared again): "Your links are already stopped" · "Nobody can open them until you share them again." ("Your link
+  is already stopped" · "Nobody can open it until you share it again." for one). When VibeField can’t read how many
+  there are, it asks without a number and stops them all the same: "Stop sharing your links?" with the many’s words.
+  When it could not be done: "VibeField couldn’t stop your links" · "Nothing changed. Try again." It needs no drive: what
   lets a link be served is kept on this Mac. A link stays stopped when the drive is back, and reads "This link is
   inactive" with **Share again** (§9 "Share's words").
 - **An act whose door did not answer** says one line under the row: "VibeField couldn’t stop your links. Try again.",

@@ -94,12 +94,13 @@ it("stops every link while the drive is away, and they stay stopped when it is b
   expect(() => Vault.attach(profile)).toThrow();
 
   const plan = await planUnshare(profile);
-  expect(plan.links).toBe(3);
+  expect(plan).toMatchObject({ links: 3, inactive: 0 });
   const signed = readFileSync(join(profile, requiredName));
   expect(await unshare(profile, plan.confirmation)).toEqual({ stopped: 3 });
   expect(readFileSync(join(profile, requiredName))).not.toEqual(signed);
   // nothing is left to stop, and nothing of the vault was needed or made
-  expect((await planUnshare(profile)).links).toBe(0);
+  // the three rows are still in the registry, and no start would serve them: stopped already
+  expect(await planUnshare(profile)).toMatchObject({ links: 0, inactive: 3 });
 
   renameSync(aside, root);
   expect(served()).toBe(0);
@@ -127,16 +128,55 @@ it("refuses a stop made for another state of the list or the registry, and write
   expect(served(records.slice(1))).toBe(1);
 }, 120000);
 
-it("counts only what a start would serve: nothing after an unclean stop, nothing with no registry", async () => {
+it("counts only what a start would serve, and says which links are stopped already", async () => {
   const { profile, records } = await shared(2);
-  // a run that never sealed its approvals: the next start serves none of them, so there is none to stop
+  // a run that never sealed its approvals (a sudden stop): the next start serves none of them. There is none to
+  // stop, and the two rows are links that are stopped already, never "no links".
   const vault = Vault.attach(profile)!;
   new PublicGrants(vault.grantControl(vault.dataset("publications", "local").id), records);
   vault.close();
-  expect((await planUnshare(profile)).links).toBe(0);
+  expect(await planUnshare(profile)).toMatchObject({ links: 0, inactive: 2 });
+  // no registry at all: nothing shared, nothing stopped
   const bare = await shared(1);
   rmSync(join(bare.profile, ...registryPath));
-  expect((await planUnshare(bare.profile)).links).toBe(0);
+  expect(await planUnshare(bare.profile)).toMatchObject({ links: 0, inactive: 0 });
+  // one of two stopped by hand in an earlier run: one to stop, one stopped already
+  const mixed = await shared(2);
+  const next = Vault.attach(mixed.profile)!;
+  const grants = new PublicGrants(
+    next.grantControl(next.dataset("publications", "local").id),
+    mixed.records,
+  );
+  grants.withdraw(mixed.records[0]!);
+  grants.stage(mixed.records, mixed.records)();
+  grants.finish();
+  next.close();
+  expect(await planUnshare(mixed.profile)).toMatchObject({ links: 1, inactive: 1 });
+}, 120000);
+
+it("stops the links when the registry cannot be read: the count is unknown, the stop is not", async () => {
+  for (const damaged of ["not json", JSON.stringify({ v: 2, shares: "all" })]) {
+    const { profile, records, served } = await shared(2);
+    writeFileSync(join(profile, ...registryPath), damaged);
+    const plan = await planUnshare(profile);
+    // approvals stand, and nothing says how many of them are links
+    expect(plan).toMatchObject({ links: null, inactive: null });
+    expect(await unshare(profile, plan.confirmation)).toEqual({ stopped: null });
+    // put right again, the registry's rows are links no start serves
+    writeFileSync(
+      join(profile, ...registryPath),
+      JSON.stringify({ v: 1, apps: [], links: [], shares: records }),
+    );
+    expect(served()).toBe(0);
+    expect(await planUnshare(profile)).toMatchObject({ links: 0, inactive: 2 });
+  }
+  // with no approval standing, an unreadable registry leaves nothing to stop and nothing to count
+  const sealed = await shared(1);
+  const vault = Vault.attach(sealed.profile)!;
+  new PublicGrants(vault.grantControl(vault.dataset("publications", "local").id), sealed.records);
+  vault.close();
+  writeFileSync(join(sealed.profile, ...registryPath), "not json");
+  expect(await planUnshare(sealed.profile)).toMatchObject({ links: 0, inactive: null });
 }, 120000);
 
 it("leaves the list to a fieldd that runs", async () => {

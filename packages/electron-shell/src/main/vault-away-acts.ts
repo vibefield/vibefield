@@ -11,9 +11,10 @@ const CANCELLED: VaultResult = { state: "cancelled" };
 
 const TOKEN = /^[0-9a-f]{76}$/;
 
-/** How many links the worker says a start would serve; anything else is no answer. */
-function count(value: unknown): number | null {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+/** A count as the worker gives one: a number, or null for one it could not make. Anything else is no answer. */
+function count(value: unknown): number | null | undefined {
+  if (value === null) return null;
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
 
 /** Stop sharing links…: every public link of this person's, withdrawn in the profile. It needs no drive. */
@@ -28,19 +29,38 @@ export async function stopSharing(
   try {
     phase("checking");
     const plan = await run(["plan-unshare", profile]);
+    // `links`: what the next start would serve, null when the worker could not read how many. `inactive`: the links
+    // that are stopped already, null when it could not read them.
     const links = count(plan["links"]);
+    const inactive = count(plan["inactive"]);
     const token = plan["confirmation"];
-    if (links === null || typeof token !== "string" || !TOKEN.test(token))
+    if (links === undefined || inactive === undefined || typeof token !== "string")
       throw new Error("no plan");
+    if (!TOKEN.test(token)) throw new Error("no plan");
     if (!scope.current()) return CANCELLED;
     if (links === 0) {
-      await dialogs.notice("You aren’t sharing any links.", "");
+      // Nothing to stop. Links that are stopped already are said as that, never as none.
+      if (!inactive) await dialogs.notice("You aren’t sharing any links.", "");
+      else if (inactive === 1)
+        await dialogs.notice(
+          "Your link is already stopped",
+          "Nobody can open it until you share it again.",
+        );
+      else
+        await dialogs.notice(
+          "Your links are already stopped",
+          "Nobody can open them until you share them again.",
+        );
       return { state: "done", action: "unshare" };
     }
     const one = links === 1;
     phase("review");
     const agreed = await dialogs.confirm(
-      one ? "Stop sharing your link?" : `Stop sharing ${links} links?`,
+      one
+        ? "Stop sharing your link?"
+        : links === null
+          ? "Stop sharing your links?"
+          : `Stop sharing ${links} links?`,
       one
         ? "People who have it can’t open it. You can share it again when your vault is back."
         : "People who have them can’t open them. You can share each again when your vault is back.",
@@ -49,7 +69,7 @@ export async function stopSharing(
     if (!agreed || !scope.current()) return CANCELLED;
     phase("writing");
     const answer = await run(["unshare", profile], token);
-    if (count(answer["stopped"]) === null) throw new Error("no answer");
+    if (count(answer["stopped"]) === undefined) throw new Error("no answer");
     await dialogs
       .notice(
         one ? "Your link is stopped" : "Your links are stopped",
