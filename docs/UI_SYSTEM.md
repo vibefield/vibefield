@@ -307,9 +307,11 @@ The catalog currently mounts these shipping views directly:
   sheets. Not drawn, because it is not built: the sidebar's "New" tag the design page draws
   (HR-Q33).
 - the vault's sheets (*added 2026-12-19, track VS; DESIGN.md §8 "The vault's sheets"*): Move your vault,
-  Export your data and Import your data at each step (Choose, Review, Moving, Done and a stop; Export,
-  Exporting, Done; Choose, Check, Importing, Done), in a specimen of their own in Surfaces
-  (`VaultSheetsPreview.tsx`). Each plate is the shipping view drawn into its plate, still (no keys, no
+  Export your data and Import your data at each step (Choose, every reason a drive is refused, Review,
+  Moving, Done and a stop; Export, Exporting, Done and a stop; Choose, a refused folder, Check, Importing,
+  Done and a stop), in a specimen of their own in Surfaces (`VaultSheetsPreview.tsx`); a stop takes each
+  of main's reasons and causes in turn, and a refused folder each of the import's refusals, so every fixed
+  sentence has a plate. Each plate is the shipping view drawn into its plate, still (no keys, no
   presses), its face read by the shipping `moveFaceOf`, `exportFaceOf` and `importFaceOf` from main's
   answers as the contract parses them (`vault-sheets-fixtures.ts`). `test/ui-system-boundaries.test.ts`
   holds the plates to the shipping views and readings with no sheet class of their own, and lists

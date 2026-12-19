@@ -1,4 +1,11 @@
-import { type VaultDrive, type VaultImportSummary, VaultResult } from "@vibefield/contracts";
+import {
+  VaultCause,
+  type VaultDrive,
+  VaultFailReason,
+  type VaultImportRefusal,
+  type VaultImportSummary,
+  VaultResult,
+} from "@vibefield/contracts";
 import type { ExportFace } from "../panels/vault-sheets/ExportSheetView";
 import type { ImportFace } from "../panels/vault-sheets/ImportSheetView";
 import type { MoveFace } from "../panels/vault-sheets/MoveSheetView";
@@ -10,10 +17,10 @@ import {
   type MoveModel,
   moveFaceOf,
 } from "../panels/vault-sheets/vault-sheet-faces";
-import { firstPick } from "../panels/vault-sheets/vault-sheet-readings";
+import { firstPick, importRefusalWords } from "../panels/vault-sheets/vault-sheet-readings";
 
 // The vault's sheets on fixtures (track VS, 2026-12-19; docs/UI_SYSTEM.md): main's answers as the contract parses them
-// (the page's own figures: a 78.1 GB vault moving from Macintosh HD to Studio SSD, an 80.2 GB export on Archive Disk),
+// (the design's own figures: a 78.1 GB vault moving from Macintosh HD to Studio SSD, an 80.2 GB export on Archive Disk),
 // read by the shipping faces into the shipping views. Nothing here draws.
 
 const parsed = (answer: unknown): VaultResult => VaultResult.parse(answer);
@@ -179,6 +186,55 @@ export const FIXTURE_IMPORTED = parsed({
   },
 });
 
+/** Every reason a drive can't take a vault, on one list: the picture's four, a read-only drive and one too small. */
+export const FIXTURE_DRIVES_EVERY_WHY = drivesOf(
+  parsed({
+    state: "drives",
+    drives: [
+      ...FIXTURE_DRIVES,
+      {
+        ref: "d0old001",
+        name: "Old Backup",
+        internal: false,
+        free: 900_000_000_000,
+        total: 1_000_000_000_000,
+        vault: false,
+        format: "HFS+",
+        refused: "read-only",
+      },
+      {
+        ref: "d0stk001",
+        name: "Travel Stick",
+        internal: false,
+        free: 64_000_000_000,
+        total: 128_000_000_000,
+        vault: false,
+        format: "APFS",
+      },
+    ],
+  }),
+);
+
+/** Why an operation stopped, as main says it: a reason alone, or a cause with the reason main gives it. */
+export type StopWhy = { readonly reason: VaultFailReason } | { readonly cause: VaultCause };
+export const STOP_WHYS: readonly { readonly id: string; readonly why: StopWhy }[] = [
+  ...VaultFailReason.options.map((reason) => ({ id: reason, why: { reason } })),
+  ...VaultCause.options.map((cause) => ({ id: `cause: ${cause}`, why: { cause } })),
+];
+const stopOf = (action: "move" | "export" | "import", why: StopWhy): VaultResult =>
+  parsed(
+    "cause" in why
+      ? {
+          state: "failed",
+          action,
+          reason: "verification",
+          cause: why.cause,
+          ...(why.cause === "writing" ? { file: "scraper/run.log" } : {}),
+        }
+      : { state: "failed", action, reason: why.reason },
+  );
+const SESSIONS: StopWhy = { reason: "sessions" };
+
 /** A plate's acts: a still plate presses nothing. */
 const still = (): void => undefined;
 const MOVE_ACTS = {
@@ -202,9 +258,16 @@ const IMPORT_ACTS = {
   close: still,
 };
 
-export const MOVE_STATES = ["choose", "review", "moving", "done", "stopped"] as const;
-export const EXPORT_STATES = ["export", "exporting", "done"] as const;
-export const IMPORT_STATES = ["choose", "check", "importing", "done"] as const;
+export const MOVE_STATES = ["choose", "every-why", "review", "moving", "done", "stopped"] as const;
+export const EXPORT_STATES = ["export", "exporting", "done", "stopped"] as const;
+export const IMPORT_STATES = [
+  "choose",
+  "refused",
+  "check",
+  "importing",
+  "done",
+  "stopped",
+] as const;
 
 const MOVE_BASE: MoveModel = {
   drives: FIXTURE_DRIVES,
@@ -221,18 +284,23 @@ const MOVE_BASE: MoveModel = {
   to: "Studio SSD",
 };
 
-/** Move your vault's face at one of its steps, as the shipping reading makes it of these answers. */
-export function movePlateOf(state: (typeof MOVE_STATES)[number]): MoveFace {
+/** Move your vault's face at one of its steps, as the shipping reading makes it of these answers; a stop's why. */
+export function movePlateOf(
+  state: (typeof MOVE_STATES)[number],
+  why: StopWhy = SESSIONS,
+): MoveFace {
   const model: MoveModel =
-    state === "review"
-      ? { ...MOVE_BASE, reviewing: true }
-      : state === "moving"
-        ? { ...MOVE_BASE, main: FIXTURE_MOVING }
-        : state === "done"
-          ? { ...MOVE_BASE, main: FIXTURE_MOVED }
-          : state === "stopped"
-            ? { ...MOVE_BASE, main: FIXTURE_MOVE_STOPPED }
-            : MOVE_BASE;
+    state === "every-why"
+      ? { ...MOVE_BASE, drives: FIXTURE_DRIVES_EVERY_WHY }
+      : state === "review"
+        ? { ...MOVE_BASE, reviewing: true }
+        : state === "moving"
+          ? { ...MOVE_BASE, main: FIXTURE_MOVING }
+          : state === "done"
+            ? { ...MOVE_BASE, main: FIXTURE_MOVED }
+            : state === "stopped"
+              ? { ...MOVE_BASE, main: stopOf("move", why) }
+              : MOVE_BASE;
   return moveFaceOf(model, MOVE_ACTS);
 }
 
@@ -247,9 +315,18 @@ const EXPORT_BASE: ExportModel = {
   drive: "Archive Disk",
 };
 
-export function exportPlateOf(state: (typeof EXPORT_STATES)[number]): ExportFace {
+export function exportPlateOf(
+  state: (typeof EXPORT_STATES)[number],
+  why: StopWhy = SESSIONS,
+): ExportFace {
   const main =
-    state === "exporting" ? FIXTURE_EXPORTING : state === "done" ? FIXTURE_EXPORTED : null;
+    state === "exporting"
+      ? FIXTURE_EXPORTING
+      : state === "done"
+        ? FIXTURE_EXPORTED
+        : state === "stopped"
+          ? stopOf("export", why)
+          : null;
   return exportFaceOf({ ...EXPORT_BASE, main }, EXPORT_ACTS);
 }
 
@@ -266,14 +343,23 @@ const IMPORT_BASE: ImportModel = {
   to: "Macintosh HD",
 };
 
-export function importPlateOf(state: (typeof IMPORT_STATES)[number]): ImportFace {
+/** Import's face at one of its steps; a refused folder's refusal, a stop's why. */
+export function importPlateOf(
+  state: (typeof IMPORT_STATES)[number],
+  why: StopWhy = SESSIONS,
+  refusal: VaultImportRefusal = "not-an-export",
+): ImportFace {
   const model: ImportModel =
-    state === "check"
-      ? { ...IMPORT_BASE, checking: true }
-      : state === "importing"
-        ? { ...IMPORT_BASE, main: FIXTURE_IMPORTING }
-        : state === "done"
-          ? { ...IMPORT_BASE, main: FIXTURE_IMPORTED }
-          : IMPORT_BASE;
+    state === "refused"
+      ? { ...IMPORT_BASE, summary: null, said: importRefusalWords(refusal) }
+      : state === "check"
+        ? { ...IMPORT_BASE, checking: true }
+        : state === "importing"
+          ? { ...IMPORT_BASE, main: FIXTURE_IMPORTING }
+          : state === "done"
+            ? { ...IMPORT_BASE, main: FIXTURE_IMPORTED }
+            : state === "stopped"
+              ? { ...IMPORT_BASE, main: stopOf("import", why) }
+              : IMPORT_BASE;
   return importFaceOf(model, IMPORT_ACTS);
 }
