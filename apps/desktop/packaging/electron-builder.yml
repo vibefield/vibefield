@@ -241,6 +241,8 @@ mac:
     - Contents/Resources/bin/desktop-sound-player.node
     # 2026-12-19: the drives addon, a Node-API bundle like the haptic adapter (its identity is embedded)
     - Contents/Resources/bin/desktop-drives.node
+    # Delete all data: the system's owner check, a Node-API bundle like the haptic adapter (its identity is embedded)
+    - Contents/Resources/bin/desktop-owner-check.node
     # FS: @electron/osx-sign discovers mille.darwin-<arch>.node as binary code.
     # verify-files-package.mjs --require-signed checks its actual nested signature.
     # Do not use ${arch} here: builder removes it on single-architecture builds.

@@ -17,7 +17,7 @@
 // *Corrected 2026-11-19 (Item 579):* the fieldd line above says too much. MAIN's own natives are staged under `bin/`
 // too: `bin/live-surface-capture-helper`, `bin/live-surface-adapter.node`, `bin/desktop-haptics.node` and
 // `bin/desktop-sound-player.node`, and the pages engine once the stage carries it. `planeOf` files them with fieldd's
-// plane, though main runs them and fieldd never does. That errs toward a restart too many, never a missed one: no
+// plane, though main runs them and fieldd never does. (Since 2026-12-19 `bin/desktop-owner-check.node` is one of them.) That errs toward a restart too many, never a missed one: no
 // client reads the fieldd or shell row (main's `native-plane.ts` judges field-native alone, by its own hash of its
 // named members), and every apply stops fieldd and ends the shell whatever the manifest says (`apply.ts`'s stop;
 // fieldd's restart announcement names its planes by the kind of stop). So a main-owned binary is NEVER added to

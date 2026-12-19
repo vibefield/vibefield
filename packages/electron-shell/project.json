@@ -10,7 +10,8 @@
         "{projectRoot}/dist/testing",
         "{workspaceRoot}/apps/desktop/build/native/macos/desktop-haptics.node",
         "{workspaceRoot}/apps/desktop/build/native/macos/desktop-sound-player.node",
-        "{workspaceRoot}/apps/desktop/build/native/macos/desktop-drives.node"
+        "{workspaceRoot}/apps/desktop/build/native/macos/desktop-drives.node",
+        "{workspaceRoot}/apps/desktop/build/native/macos/desktop-owner-check.node"
       ],
       "inputs": [
         "production",
@@ -27,6 +28,8 @@
         "{workspaceRoot}/apps/desktop/packaging/build-sound-player.mjs",
         "{workspaceRoot}/apps/desktop/native/macos/drives/**/*",
         "{workspaceRoot}/apps/desktop/packaging/build-drives.mjs",
+        "{workspaceRoot}/apps/desktop/native/macos/owner-check/**/*",
+        "{workspaceRoot}/apps/desktop/packaging/build-owner-check.mjs",
         {
           "runtime": "node -p \"process.platform + process.arch\""
         }
