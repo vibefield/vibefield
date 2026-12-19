@@ -1,28 +1,63 @@
 import { randomUUID } from "node:crypto";
+import { lstat, readdir, rm } from "node:fs/promises";
+import { join } from "node:path";
 import type { BrowserCacheRequest, BrowserCacheResult } from "@vibefield/contracts";
 
-// Only retain the cache methods. There is deliberately no site storage,
-// authentication, cookie, filesystem deletion or navigation port.
+// Settings → Storage's browser cache (DESIGN.md §8 "Settings → Storage", 2026-12-19): one clear for every browser
+// profile of the attached user. A profile whose session is open in this run is cleared through that session (its HTTP
+// and code caches; its graphics cache is in use and stays). A profile with no session open in this run has its cache
+// folders removed: Chromium's HTTP, code and graphics caches, never its cookies, sign-ins or site data. There is
+// deliberately no site storage, authentication, cookie or navigation port, and no path is taken from a renderer.
+
+/** The cache methods of an open session, and nothing else of it. */
 export interface HttpCache {
   getCacheSize(): Promise<number>;
   clearCache(): Promise<void>;
+  clearCodeCaches(options: { urls?: string[] }): Promise<void>;
 }
 
-type Plan = { sender: number; nonce: string; expires: number; sessions: HttpCache[] };
-async function size(sessions: HttpCache[]): Promise<number> {
+/** A profile's cache folders while no session holds it: measured and removed by main, by the profile's own path. */
+export interface RestingCaches {
+  size(profilePath: string): Promise<number>;
+  remove(profilePath: string): Promise<void>;
+}
+
+/** Chromium's caches in a profile's folder: what it makes again as it browses. */
+export const PROFILE_CACHE_FOLDERS = ["Cache", "Code Cache", "GPUCache"] as const;
+
+async function treeBytes(path: string): Promise<number> {
+  const stat = await lstat(path).catch(() => null);
+  if (stat === null || stat.isSymbolicLink()) return 0;
+  if (!stat.isDirectory()) return stat.size;
   let bytes = 0;
-  for (const session of sessions) {
-    const count = await session.getCacheSize();
-    if (!Number.isSafeInteger(count) || count < 0 || !Number.isSafeInteger(bytes + count))
-      throw new Error("Unknown cache size");
-    bytes += count;
-  }
+  for (const name of await readdir(path)) bytes += await treeBytes(join(path, name));
   return bytes;
 }
 
-/** Lives for exactly one attached user's live-surface support. Observe
- * existing persistent sessions only. Never open a dormant browser profile
- * just to check its cache. The user's own list limits eligible sessions. */
+/** The production port: the folders on disk, under the profile path main itself resolved. */
+export const restingCachesOnDisk: RestingCaches = {
+  async size(profilePath) {
+    let bytes = 0;
+    for (const folder of PROFILE_CACHE_FOLDERS) bytes += await treeBytes(join(profilePath, folder));
+    return bytes;
+  },
+  async remove(profilePath) {
+    for (const folder of PROFILE_CACHE_FOLDERS)
+      await rm(join(profilePath, folder), { recursive: true, force: true });
+  },
+};
+
+type Profiles = { open: HttpCache[]; resting: string[] };
+type Plan = { sender: number; nonce: string; expires: number } & Profiles;
+
+function counted(total: number, count: number): number {
+  if (!Number.isSafeInteger(count) || count < 0 || !Number.isSafeInteger(total + count))
+    throw new Error("Unknown cache size");
+  return total + count;
+}
+
+/** Lives for exactly one attached user's live-surface support. The user's own list of browser profiles limits what
+ * is cleared; a profile is never opened just to measure or clear its cache. */
 export class BrowserCache {
   readonly #opened = new Map<string, HttpCache>();
   #pending: Plan | undefined;
@@ -30,6 +65,7 @@ export class BrowserCache {
   #disposed = false;
   constructor(
     private readonly knownPaths: () => readonly string[] | null,
+    private readonly resting: RestingCaches,
     private readonly now: () => number = () => performance.now(),
   ) {}
 
@@ -41,16 +77,24 @@ export class BrowserCache {
     this.#pending = undefined;
     this.#opened.clear();
   }
-  #sessions() {
+  #profiles(): Profiles | null {
     if (this.#disposed) return null;
     const known = this.knownPaths();
     if (!known) return null;
-    const available = new Set<HttpCache>();
+    const open = new Set<HttpCache>();
+    const resting = new Set<string>();
     for (const path of known) {
       const entry = this.#opened.get(path);
-      if (entry) available.add(entry);
+      if (entry) open.add(entry);
+      else resting.add(path);
     }
-    return [...available];
+    return { open: [...open], resting: [...resting] };
+  }
+  async #size({ open, resting }: Profiles): Promise<number> {
+    let bytes = 0;
+    for (const session of open) bytes = counted(bytes, await session.getCacheSize());
+    for (const path of resting) bytes = counted(bytes, await this.resting.size(path));
+    return bytes;
   }
 
   async request(
@@ -64,39 +108,54 @@ export class BrowserCache {
       if (this.#disposed || !current()) return { state: "stale" };
       if (request.action === "preview") {
         this.#pending = undefined;
-        const sessions = this.#sessions();
-        if (!sessions) return { state: "unavailable" };
-        const bytes = await size(sessions);
-        if (!this.#matches(sessions, current)) return { state: "stale" };
+        const profiles = this.#profiles();
+        if (!profiles) return { state: "unavailable" };
+        const bytes = await this.#size(profiles);
+        if (!this.#matches(profiles, current)) return { state: "stale" };
         if (!bytes) return { state: "empty" };
         const nonce = randomUUID();
-        this.#pending = { sender, nonce, expires: this.now() + 120_000, sessions };
-        return { state: "ready", nonce, profiles: sessions.length, bytes };
+        this.#pending = { sender, nonce, expires: this.now() + 120_000, ...profiles };
+        const count = profiles.open.length + profiles.resting.length;
+        return { state: "ready", nonce, profiles: count, bytes };
       }
       const plan = this.#pending;
       if (!plan || sender !== plan.sender || plan.nonce !== request.nonce)
         return { state: "stale" };
       this.#pending = undefined;
       if (request.action === "cancel") return { state: "cancelled" };
-      if (this.now() >= plan.expires || !this.#matches(plan.sessions, current))
-        return { state: "stale" };
-      const before = await size(plan.sessions);
-      if (this.now() >= plan.expires || !this.#matches(plan.sessions, current))
-        return { state: "stale" };
+      if (this.now() >= plan.expires || !this.#matches(plan, current)) return { state: "stale" };
+      const before = await this.#size(plan);
+      if (this.now() >= plan.expires || !this.#matches(plan, current)) return { state: "stale" };
       let cleared = 0;
-      for (const cache of plan.sessions) {
-        if (!this.#matches(plan.sessions, current)) break;
+      for (const cache of plan.open) {
+        if (!this.#matches(plan, current)) break;
         try {
           await cache.clearCache();
+          await cache.clearCodeCaches({});
           cleared++;
         } catch {
           // A later profile may still succeed. Report the actual count.
         }
       }
-      const after = this.#matches(plan.sessions, current)
-        ? await size(plan.sessions).catch(() => null)
-        : null;
-      return { state: "finished", profiles: plan.sessions.length, cleared, before, after };
+      for (const path of plan.resting) {
+        // A session opened since the preview holds these folders now: they stay, and the plan no longer matches.
+        if (!this.#matches(plan, current)) break;
+        try {
+          await this.resting.remove(path);
+          cleared++;
+        } catch {
+          // As above.
+        }
+      }
+      const after = this.#matches(plan, current) ? await this.#size(plan).catch(() => null) : null;
+      return {
+        state: "finished",
+        profiles: plan.open.length + plan.resting.length,
+        cleared,
+        open: plan.open.length,
+        before,
+        after,
+      };
     } catch {
       return { state: "unavailable" };
     } finally {
@@ -104,11 +163,15 @@ export class BrowserCache {
     }
   }
 
-  #matches(sessions: HttpCache[], current: () => boolean) {
+  #matches(plan: Profiles, current: () => boolean) {
     if (!current()) return false;
-    const next = this.#sessions();
+    const next = this.#profiles();
     return (
-      next !== null && sessions.length === next.length && sessions.every((s, i) => s === next[i])
+      next !== null &&
+      plan.open.length === next.open.length &&
+      plan.open.every((session, i) => session === next.open[i]) &&
+      plan.resting.length === next.resting.length &&
+      plan.resting.every((path, i) => path === next.resting[i])
     );
   }
 }

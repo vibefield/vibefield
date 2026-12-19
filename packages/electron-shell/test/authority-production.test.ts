@@ -220,8 +220,16 @@ it("offers only the attached user's opened, packaged cache and forgets it on dis
         packaged,
       ),
     );
-  const session = { getCacheSize: vi.fn(async () => 100), clearCache: vi.fn() };
-  const other = { getCacheSize: vi.fn(async () => 200), clearCache: vi.fn() };
+  const session = {
+    getCacheSize: vi.fn(async () => 100),
+    clearCache: vi.fn(),
+    clearCodeCaches: vi.fn(),
+  };
+  const other = {
+    getCacheSize: vi.fn(async () => 200),
+    clearCache: vi.fn(),
+    clearCodeCaches: vi.fn(),
+  };
   const owner = support.browserCache;
   owner.opened(folder(false), other);
   owner.opened(join(root, "unknown"), other);

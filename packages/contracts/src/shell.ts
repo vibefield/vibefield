@@ -338,7 +338,10 @@ export type VaultResult = z.infer<typeof VaultResult>;
 
 /** Settings → Storage is deliberately separate from clearing a browser
  * profile. One fresh preview in the same focused window authorizes one
- * HTTP cache clear. No site, path or profile identifier is accepted. */
+ * cache clear of every browser profile: an open session's HTTP and code
+ * caches, and a resting profile's cache folders (2026-12-19). Cookies,
+ * sign-ins and site data stay. No site, path or profile identifier is
+ * accepted. */
 const cacheNonce = z.string().uuid();
 const cacheSize = z.number().nonnegative().int().safe();
 export const BrowserCacheRequest = z.discriminatedUnion("action", [
@@ -366,6 +369,8 @@ export const BrowserCacheResult = z.discriminatedUnion("state", [
       state: z.literal("finished"),
       profiles: cacheSize,
       cleared: cacheSize,
+      /** cleared through a session open now: its graphics cache is in use and stays */
+      open: cacheSize,
       before: cacheSize,
       after: cacheSize.nullable(),
     })

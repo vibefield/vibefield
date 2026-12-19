@@ -31,7 +31,7 @@ it("asks before clearing, allows cancellation and requests a fresh drive measure
     if (request.action === "preview")
       return { state: "ready", nonce, profiles: 2, bytes: 1_000_000 };
     if (request.action === "cancel") return { state: "cancelled" };
-    return { state: "finished", profiles: 2, cleared: 2, before: 1_000_000, after: 2000 };
+    return { state: "finished", profiles: 2, cleared: 2, open: 1, before: 1_000_000, after: 2000 };
   });
   const remeasure = vi.fn();
   await act(async () => root.render(createElement(StorageCache, { host, remeasure })));

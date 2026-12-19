@@ -25,7 +25,7 @@ import {
   type LiveSurfaceSimulatorDeviceSource,
   RUN_PROFILE_PREFIX,
 } from "./authority";
-import { BrowserCache } from "./browser-cache";
+import { BrowserCache, restingCachesOnDisk } from "./browser-cache";
 import {
   BrowserControlTargetRegistry,
   type BrowserControlTargetRegistryOptions,
@@ -257,7 +257,7 @@ export function createProductionLiveSurfaceSupport(opts: {
         ),
       ),
     );
-  });
+  }, restingCachesOnDisk);
 
   const ensureBrowserNative = (): ElectronBrowserSurfaceNative => {
     if (browserNative === null) {

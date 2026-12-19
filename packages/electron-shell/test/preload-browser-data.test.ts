@@ -106,9 +106,14 @@ describe("Storage → Temporary browser files", () => {
     const { BrowserCache } = await import("../src/main/live-surfaces/browser-cache");
     const { registerBrowserCache } = await import("../src/main/ipc");
     const sender = { id: 3, mainFrame: {}, isDestroyed: () => false, isFocused: () => true };
-    let owner = new BrowserCache(() => ["current"]);
+    const resting = { size: vi.fn(async () => 0), remove: vi.fn(async () => undefined) };
+    let owner = new BrowserCache(() => ["current"], resting);
     const clearCache = vi.fn();
-    owner.opened("current", { getCacheSize: async () => 123, clearCache });
+    owner.opened("current", {
+      getCacheSize: async () => 123,
+      clearCache,
+      clearCodeCaches: vi.fn(),
+    });
     registerBrowserCache({ owns: (s: unknown) => s === sender } as never, () => owner);
     const ask = handlers.get(IPC_CHANNELS.browserCache)!;
     const event = { sender, senderFrame: sender.mainFrame };
@@ -123,11 +128,12 @@ describe("Storage → Temporary browser files", () => {
     sender.isFocused = () => true;
     await expect(ask(event, { action: "clear" })).rejects.toThrow();
     const plan = (await ask(event, { action: "preview" })) as { nonce: string };
-    owner = new BrowserCache(() => ["current"]);
+    owner = new BrowserCache(() => ["current"], resting);
     await expect(ask(event, { action: "clear", nonce: plan.nonce })).resolves.toEqual({
       state: "stale",
     });
     expect(clearCache).not.toHaveBeenCalled();
+    expect(resting.remove).not.toHaveBeenCalled();
   });
 });
 
