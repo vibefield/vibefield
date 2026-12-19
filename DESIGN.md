@@ -14198,7 +14198,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     the top, rows 24 tall on 13/400, a press laying `--vf-select` under the row. A row whose door is not on this Mac
     yet stands greyed (Versions… until Publish and Share's versions, Install as App… until the installer).
     *Corrected 2026-12-04 (IN-2 wiring):* both doors are here now. **Versions…** stands for a published app alone (a
-    page has no versions, and an app not published has none: no row). Install as App's rows follow the installer's
+    page has no versions, and an app not published has none: no row). *Corrected 2026-12-19:* "a page has no versions"
+    is not so of a page VibeField keeps (one published from a file or a folder): it holds up to 20 versions, as an app
+    does. Its window offers no Versions… all the same, and a page that is a link keeps none.
+    Install as App's rows follow the installer's
     state, whole (`AppInstallState`): **Install as App…**; **Installing…** or **Removing…**, held, while it runs;
     **Installed**, held, over **Remove**; and no row at all where installing is not offered (Windows, Linux, a build
     with no app writer). Its refusals are the installer's own sentences (§9 "Install as App"), on the refusal capsule.
