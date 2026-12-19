@@ -275,21 +275,22 @@ export class VitalsIncidents implements VitalsIncidentsPort {
 
   /** Settings → Storage's clear (2026-12-19): every kept incident that is whole goes, with the files set aside and
    * what a killed write left. An incident still waiting for its half minute after is being written: it stays, listed,
-   * and is counted as kept. The list is cut first, so a window never lists an incident whose file is going. A file
-   * that is none of the keeper's own is left where it is, as the keeper leaves it at every boot. */
+   * and is counted as kept. What goes is decided in one turn with the list's cut, before anything is removed: a
+   * window never lists an incident whose file is going, and one that becomes whole while the clear runs stays, on the
+   * drive and in the list. A file that is none of the keeper's own is left where it is, as the keeper leaves it at
+   * every boot. */
   async clear(): Promise<Cleared> {
     const done = nothingCleared();
     if (!(await ownFolder(this.options.dir))) return done;
     const names = readdirSync(this.options.dir);
     const waiting = (name: string) =>
       name.endsWith(".json") && this.pending.has(name.slice(0, -".json".length));
+    const own = names.filter(ownFile);
+    const going = own.filter((name) => !waiting(name));
+    done.kept = own.length - going.length;
     this.list = this.list.filter((summary) => this.pending.has(summary.id));
     this.say();
-    for (const name of names) {
-      if (!ownFile(name)) continue;
-      if (waiting(name)) done.kept++;
-      else addCleared(done, await removeTree(join(this.options.dir, name)));
-    }
+    for (const name of going) addCleared(done, await removeTree(join(this.options.dir, name)));
     return done;
   }
 

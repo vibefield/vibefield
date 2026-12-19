@@ -288,6 +288,36 @@ describe("VT-4b — the incident folder", () => {
     expect(await keeper(join(dir, "never")).clear()).toEqual({ freed: 0, kept: 0 });
   });
 
+  it("a clear decides what goes in one turn: an incident that becomes whole while it runs stays, on the drive and in the list", async () => {
+    const dir = folder();
+    const incidents = keeper(dir);
+    const recorder = fakeRecorder();
+    recorder.ring = ringOf(T0 - 40_000, T0 + 40_000);
+    recorder.processes = [FIELDD, TERMINAL];
+    incidents.attach(recorder);
+    incidents.recorded(recorder.ring.at(-1) as VitalsSampleV1, () => FIELDD);
+    const whole = incidents.raise(raiseExit(T0)) ?? "";
+    const waiting = incidents.raise(raiseExit(T0 + 39_000)) ?? "";
+    // as the clear tells its readers of the shorter list, the recorder's next samples complete the one that waited
+    let complete = true;
+    recorder.emitIncidents = () => {
+      if (!complete) return;
+      complete = false;
+      for (let time = T0 + 41_000; time <= T0 + 39_000 + VITALS.INCIDENT_SPAN_MS; time += 1_000) {
+        const sample = { seq: time, time, points: [point(FIELDD.key)] };
+        recorder.ring.push(sample);
+        incidents.recorded(sample, () => FIELDD);
+      }
+    };
+    await incidents.clear();
+    expect(incidents.summaries()).toMatchObject([{ id: waiting, complete: true }]);
+    expect(readdirSync(dir), "what is listed is on the drive, and nothing else").toEqual([
+      `${waiting}.json`,
+    ]);
+    expect(incidents.get(waiting)?.complete).toBe(true);
+    expect(incidents.get(whole)).toBeNull();
+  });
+
   it("a clear refuses a folder that is a link to another, and removes nothing through it", async () => {
     const dir = folder();
     const incidents = keeper(dir);

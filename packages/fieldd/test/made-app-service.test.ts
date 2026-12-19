@@ -1216,6 +1216,50 @@ describe("MadeAppService (MA-3b unit)", () => {
     expect(svc.of(row.appId)?.preview?.id, "and its record still names it").toBe(previewId);
   });
 
+  it("Storage's clear keeps a page opened as a file in this run: nothing says its window has closed", async () => {
+    const p = parts();
+    const row = p.rows.add(appRow(1));
+    const svc = made(p);
+    await svc.start();
+    expect(await opened(svc, row.appId)).toEqual(serving(appPort(row)));
+    await svc.settled();
+    p.clock.now += MADE_APP_LIMITS.IDLE_CLOSE_MS;
+    expect(p.timers.fire()).toBe(true);
+    await svc.settled();
+    // the login goes, the page is opened as a file, and the login comes back
+    p.login = null;
+    await svc.relink();
+    await svc.openLocal({ appId: row.appId });
+    p.login = TEST_LOGIN;
+    await svc.relink();
+    await svc.settled();
+    expect(recordOf(p, row.appId)?.state).toBe("closed");
+    expect(await svc.clearIdle()).toEqual({ freed: 0, kept: 1 });
+    expect(existsSync(madeFolder(p, row)), "the page a window may still show stays").toBe(true);
+    expect(existsSync(exportFolder(p, row))).toBe(true);
+  });
+
+  it("Storage's clear takes no notice of what a file browser leaves beside the pages", async () => {
+    const p = parts();
+    const row = p.rows.add(appRow(1));
+    const svc = made(p);
+    await svc.start();
+    expect(await opened(svc, row.appId)).toEqual(serving(appPort(row)));
+    await svc.settled();
+    p.clock.now += MADE_APP_LIMITS.IDLE_CLOSE_MS;
+    expect(p.timers.fire()).toBe(true);
+    await svc.settled();
+    const litter = [
+      join(dirname(dirname(madeFolder(p, row))), ".DS_Store"),
+      join(dirname(dirname(exportFolder(p, row))), ".DS_Store"),
+    ];
+    for (const file of litter) writeFileSync(file, "a file browser's own");
+    // it is no page's folder: not counted as something that stayed, and not removed
+    expect((await svc.clearIdle()).kept).toBe(0);
+    expect(existsSync(madeFolder(p, row))).toBe(false);
+    for (const file of litter) expect(existsSync(file)).toBe(true);
+  });
+
   it("Storage's clear keeps a page a share holds, and folders no record names", async () => {
     const p = parts();
     const row = p.rows.add(appRow(1));

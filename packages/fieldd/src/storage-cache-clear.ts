@@ -1,6 +1,7 @@
 import { lstat, readdir, realpath, rmdir, unlink } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type { StorageCacheClearResult, StorageCacheKind } from "@vibefield/contracts";
+import { isLitter } from "./vault/migration-io";
 
 // Settings → Storage's Clear cache (2026-12-19), fieldd's half. Each kind is cleared by the service that owns its
 // folders, and an owner removes only what it can show is idle: something in use stays and the answer says `partly`.
@@ -75,10 +76,11 @@ export async function removeTree(path: string): Promise<Cleared> {
   return done;
 }
 
-/** How many things a folder holds; none when it is not there. */
+/** How many things a folder holds; none when it is not there. What a file browser leaves in a folder it shows is not
+ * one of them: it would be counted as something that stayed for ever. */
 export async function entriesIn(path: string): Promise<number> {
   try {
-    return (await readdir(path)).length;
+    return (await readdir(path)).filter((name) => !isLitter(name)).length;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return 0;
     throw error;

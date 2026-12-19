@@ -243,7 +243,7 @@ export class VitalsProfiler {
     return done;
   }
 
-  /** fieldd is stopping: a profile being taken is cut, its session disconnected, and nothing is written.*/
+  /** fieldd is stopping: a profile being taken is cut, its session disconnected, and nothing is written. */
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;

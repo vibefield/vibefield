@@ -284,3 +284,28 @@ it("holds a folder to be itself before a clear lists it: a link at the folder is
   mkdirSync(join(root, "kept", "inner"));
   expect(await ownFolder(join(root, "linked", "inner"))).toBe(true);
 });
+
+it("what a file browser leaves in a folder is not counted as something that stayed", async () => {
+  const { root, put } = fixture();
+  for (const name of [".DS_Store", "Thumbs.db", "desktop.ini"]) {
+    put(`stills/${name}`);
+    put(`crash/${name}`);
+    put(`arriving/${name}`);
+  }
+  put("arriving/a-picture", 2);
+  const none = async () => ({ freed: 0, kept: 0 });
+  expect(await previews({ made: none, stills: join(root, "stills") })()).toEqual({
+    freed: 0,
+    kept: 0,
+  });
+  expect(await logsAndReports({ keepers: [none], left: [join(root, "crash")] })()).toEqual({
+    freed: 0,
+    kept: 0,
+  });
+  // a picture arriving is still counted
+  expect(await temporaryFiles({ aside: none, inUse: [join(root, "arriving")] })()).toEqual({
+    freed: 0,
+    kept: 1,
+  });
+  expect(readdirSync(join(root, "stills"))).toHaveLength(3);
+});

@@ -105,6 +105,7 @@ import {
   removeTree,
 } from "./storage-cache-clear";
 import { serveAllowGlob } from "./terminal-serve";
+import { isLitter } from "./vault/migration-io";
 import type { BuildMadeViewArgs, MadeViewRoots } from "./workspace/protocol";
 
 /** Every made serve id starts here, inside AH's `artifact-` namespace (ARTIFACT_SERVE_PREFIX): MeshClient then adopts
@@ -543,6 +544,9 @@ export class MadeAppService {
   readonly #prune = new Set<string>();
   /** Apps whose folders a clear is removing now: nothing is handed a folder that is going. */
   readonly #clearing = new Set<string>();
+  /** Apps opened as a file since this service began. A window may still show such a page, and nothing says when it
+   * closes, so its folder is in use for as long as this service runs. */
+  readonly #openedAsFile = new Set<string>();
   /** A sweep is owed: the last one could not list the floor or remove a stray, or a close could not name its floor id
    * (a full retirement list). The one timer retries it at RETRY_MS. */
   #sweepOwed = false;
@@ -743,7 +747,9 @@ export class MadeAppService {
    * capture stands on it, while older folders of it are owed a removal, and while `inUse` says something else holds
    * its page (an open share serves the same folder). Folders no record names stay as well: a page opened as a file,
    * with no serve, leaves no record, so nothing here can say whether a window still shows it. For the same reason
-   * nothing goes while this desktop has no linked login, when every page is opened as a file.
+   * nothing goes while this desktop has no linked login, when every page is opened as a file, and an app opened as
+   * a file since this service began keeps its folders whatever its record says. What a file browser leaves beside
+   * the pages is no page's folder: it is neither removed nor counted.
    *
    * A cleared app keeps its record, its port and its preview. Its next open finds no folder and exports the page
    * again; until then a share of it has no file to open on. */
@@ -757,6 +763,7 @@ export class MadeAppService {
       const held = new Set(roots.flatMap((root) => readdirSync(root)));
       const served = this.#linkedLogin() !== null;
       for (const appId of held) {
+        if (isLitter(appId)) continue;
         const record = this.#registry.apps.get(appId);
         const idle =
           served &&
@@ -768,6 +775,7 @@ export class MadeAppService {
           !this.#capturing.has(appId) &&
           !this.#captureOnUrl.has(appId) &&
           !this.#prune.has(appId) &&
+          !this.#openedAsFile.has(appId) &&
           !inUse(appId);
         if (!idle) {
           done.kept++;
@@ -1017,6 +1025,7 @@ export class MadeAppService {
       true,
     );
     this.#pruneLocal(row.appId, digest);
+    this.#openedAsFile.add(row.appId);
     return { appId: row.appId, digest, reach: exported.reach };
   }
 
