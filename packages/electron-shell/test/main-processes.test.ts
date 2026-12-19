@@ -41,7 +41,7 @@ interface Census {
 /** Main's process makers, as read on 2026-11-19 at this commit. */
 const SITES: Record<string, Census> = {
   // 2026-12-19 (DESIGN.md §9 "Ejecting the vault's drive"): Eject's one system tool, `/usr/sbin/diskutil eject` of the
-  // mount point the drives addon just listed, bounded by a timeout and given no input.
+  // volume UUID the drives addon just listed, bounded by a timeout and given no input.
   "drives.ts": { imports: ["execFile"], calls: ["execFile default"] },
   // IN-3 (read 2026-12-04): Install as App's two system tools, each bounded by a timeout and given no input.
   // host-facts.ts asks `/usr/bin/plutil` for the running bundle's id, once at start; signer.ts is the one runner of

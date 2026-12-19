@@ -17564,7 +17564,7 @@ again when someone switches to them, not by itself; the question ends "VibeField
 switches to ‹person›." (two or more: "…until someone switches to each of them."); for a drive only other people's vaults
 are on it says "VibeField pauses for ‹person› first, so nothing is left half-written. Connect it again, then switch to
 ‹person› to carry on." Once the drive is gone, the
-window shows the away screen (§8 "The boot splash"). When it can't go, the drive stays, VibeField is as it was, and a
+window shows the away screen (§8 "The vault's pause screen"). When it can't go, the drive stays, VibeField is as it was, and a
 box titled **‹drive› wasn’t ejected** says why:
 - terminals or agent runs, said before anything is asked: "Your terminals or agent runs are still going. Close the
   terminals and let the runs finish, then eject it again." (another person's: "‹person›’s terminals or agent runs are
