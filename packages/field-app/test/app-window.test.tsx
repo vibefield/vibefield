@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  APP_PUBLISH,
   APP_WINDOW,
   APP_WINDOW_SHARE_STATES,
   type AppWindowAct,
@@ -313,6 +314,26 @@ describe("IN-2 — the card, ⋯ and the ask", () => {
       name: "Version 2",
       line: "Dec 2, 2026 · by you",
     });
+  });
+
+  it("says at the sheet's foot how many versions an app keeps, and nothing of space", () => {
+    // while the list is read there is no foot
+    render(APP_WINDOW_FIXTURE, [], "versions");
+    expect(host.querySelector(".vf-appwin-versions")?.textContent).toContain(
+      "Reading its versions…",
+    );
+    expect(host.querySelector(".vf-appwin-versions__foot")).toBeNull();
+    render(appWindowFixture("versions").frame, [], "versions");
+    const foot = host.querySelector(".vf-appwin-versions > :last-child");
+    expect(foot?.className).toBe("vf-appwin-versions__foot");
+    expect(foot?.textContent).toBe(
+      `VibeField keeps the newest ${APP_PUBLISH.VERSIONS_KEPT} versions.`,
+    );
+    expect(foot?.textContent).toBe("VibeField keeps the newest 20 versions.");
+    // a size is Settings → Storage's alone: the sheet prints none
+    expect(host.querySelector(".vf-appwin-versions")?.textContent).not.toMatch(
+      /\d\s?(?:bytes|kB|KB|MB|GB)\b/,
+    );
   });
 
   it("asks before a link leaves the app, and says the answer", () => {

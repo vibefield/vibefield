@@ -202,7 +202,7 @@ function Card({
 }
 
 /** The versions' sheet (PB-1): newest first, the one on show marked; another is shown with Show, or removed with a
- * second press of Remove within the shelf's confirm time. */
+ * second press of Remove within the shelf's confirm time. Its foot says how many versions an app keeps. */
 function Versions({
   frame,
   act,
@@ -284,6 +284,7 @@ function Versions({
           })}
         </ul>
       )}
+      {list !== undefined ? <p className="vf-appwin-versions__foot">{VERSION_WORDS.kept}</p> : null}
     </div>
   );
 }

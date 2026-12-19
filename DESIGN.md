@@ -14215,6 +14215,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     the page reloads to it; Remove asks a second press within 5 s (**Confirm remove**, the shelf's confirm time) and
     then drops it. While a press waits its row says **Showing…** or **Removing…** and the other rows' acts hold. Until
     the list is read the sheet says **Reading its versions…** with the spinner. A press outside, or Escape, closes it.
+    *Since 2026-12-19:* under the last row, once the list is read, **the sheet's foot** says how many versions an app
+    keeps (§9), so the one that leaves at the next publish is no surprise: one line in the second lines' own type (12
+    on 16, tertiary), 10 under the last row, on the rows' left edge. It says nothing of space: a size is printed on
+    Settings → Storage alone. Remove asks as it did.
   - **The faces.** While the page is not shown, the window says why over its own ground, under the strip: the icon at
     92, the heading (15/600) and its line (13), and **Try Again** where it can help. "Opening on ‹desktop›…" waits 600ms
     (`APP_WINDOW.OPENING_FACE_MS`) before it speaks.
@@ -15577,7 +15581,8 @@ them.
   *Since 2026-12-04:* **Removing…**, and **Remove** under **Installed** (§9 "Install as App" holds their sentences).
 - **The versions' sheet** (*added 2026-12-04*). **Versions** over ‹app› · **Version ‹n›** over "‹day› · by an agent"
   or "‹day› · by you" · **On show** · **Show** · **Remove**, then **Confirm remove** · **Showing…** · **Removing…** ·
-  "Reading its versions…".
+  "Reading its versions…". *Since 2026-12-19,* its foot: "VibeField keeps the newest 20 versions." (the number is
+  `APP_PUBLISH.VERSIONS_KEPT`).
 - **The faces.** "Opening on ‹desktop›…"; "Can’t reach ‹desktop›" over "It isn’t answering."; with VibeField's own
   network not up, "Can’t reach ‹desktop›" over "This Mac isn’t connected to your devices right now."; **Try Again**.
 - **The ask.** "Open ‹site› in your browser?" over "‹app› is opening a page outside VibeField.", **Cancel**, **Open in

@@ -1,5 +1,6 @@
 import {
   APP_INSTALL_WORDS,
+  APP_PUBLISH,
   type AppInstallState,
   type AppVersion,
   type AppWindowFrame,
@@ -197,6 +198,8 @@ export const VERSION_WORDS = {
   confirmRemove: "Confirm remove",
   showing: "Showing…",
   removing: "Removing…",
+  /** the sheet's foot (2026-12-19): how many versions an app keeps, and nothing of space */
+  kept: `VibeField keeps the newest ${APP_PUBLISH.VERSIONS_KEPT} versions.`,
 } as const;
 
 /** One version's two lines: its number, and when and by whom it was published. */
