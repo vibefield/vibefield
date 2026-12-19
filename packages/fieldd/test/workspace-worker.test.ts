@@ -374,6 +374,14 @@ describe("the files worker (fieldd's supervisor over the real bundle)", () => {
 });
 
 describe("a vault's shared store, asked of the real worker over its pipe", () => {
+  it("the worker's bundle names the requests a staged worker is held to", async () => {
+    // the desktop pairs fieldd only with a staged worker whose file names these (electron-shell's vault-layout.mjs,
+    // `files-host.cjs`): a worker built before collections were asked for lacks the second
+    const bundle = readFileSync((await sourceFilesHostLaunch()).args[0] ?? "");
+    for (const marker of ["staticIndexSha256", "collectReleases"])
+      expect(bundle.includes(marker), marker).toBe(true);
+  });
+
   it("keeps two versions asked for at once, and frees a removed version's own file", async () => {
     const base = realpathSync(mkdtempSync(join(tmpdir(), "vf-fw-store-")));
     cleanup.push(() => rmSync(base, { recursive: true, force: true }));

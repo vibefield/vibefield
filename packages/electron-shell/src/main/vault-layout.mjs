@@ -10,7 +10,7 @@ export function vaultLayout(mille, windows = false) {
     ["sidecar-slim" + ext]: ["vaultLease", "staticIndexSha256"],
     [mille]: ["verifiedObjectPath", "putVerifiedFile", "gcUnlinked"],
     "vf_record_acl.node": ["volume", "vault"],
-    "files-host.cjs": ["staticIndexSha256"],
+    "files-host.cjs": ["staticIndexSha256", "collectReleases"],
     "flows-host.cjs": [],
     "transcript-host.cjs": [],
     "service-harness.mjs": [],
