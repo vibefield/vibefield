@@ -709,8 +709,8 @@ describe("History's create: New terminal in the project the room shows (HN-7)", 
     expect(asked).not.toContain("godview");
   }
 
-  it("a folder gone is said in New agent's words, the deck asked nothing, and the window stays in History", async () => {
-    await refusedIn({ exists: false }, "the folder is gone");
+  it("a folder missing is said in New agent's words, the deck asked nothing, and the window stays in History", async () => {
+    await refusedIn({ exists: false }, "the folder is missing");
   }, 20_000);
 
   it("a folder whose volume is not connected is said the same way, and the window stays", async () => {

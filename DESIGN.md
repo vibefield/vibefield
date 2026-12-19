@@ -9957,18 +9957,20 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     it (the folder the room shows, else the project's usual place) — placed as Godview's create places
     one (GV-D4: in the focused pane), and the window moves to Godview to show it; the note says
     Godview's words ("Terminal opened in the active pane"). With no project shown it opens as
-    Godview's does; a folder not mounted or gone says so in New agent's words — "Terminal could not
-    be opened — the folder is gone" — and a project on another desktop names it ("Terminal could not
+    Godview's does; a folder not mounted or missing says so in New agent's words — "Terminal could not
+    be opened — the folder is missing" — and a project on another desktop names it ("Terminal could not
     be opened — vibe-field is on Mac mini"), and the window stays in History. When Godview's deck is
     up it is asked first and the window moves only once the terminal opened; when it is not, the
     window moves to raise it, and a refusal that comes after is said there. A deck that never answers
     says "Terminal could not be opened — no pane took it in 20 s",
     and a press before the room has lent its door, "Terminal could not be opened — History is still
     opening" (as the palette says "Godview is still opening").
+    *Amended 2026-12-19 (stale conversations, below):* a folder that is not there is said as **missing**; until
+    then this said "Terminal could not be opened — the folder is gone".
   - **Resume** (`resume`, §13), the chosen session's act — the line's create until HN-7, now the
     palette's History row, each session row's and ④'s head's: waiting, faint by ink, until the room
     has a session chosen ("Resume this session — choose a session first"), and waiting with the empty pane
-    launcher's own words for one it would not resume ("its folder is gone", "not offered here", "not
+    launcher's own words for one it would not resume ("folder missing", "not offered here", "not
     installed"). Pressed, it continues the conversation in its own agent and persona (`agent.resume`,
     the native form, as the launcher asks it), placed as the swarm's open places a session with no
     pane (§8, the deck, GV-D4: in the focused pane), and the window moves to Godview to show it;
@@ -9977,6 +9979,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     placed beside the focused pane while fewer than three panes showed, and said **"Resumed in a
     new pane"** there. Jump to, for a session still running, is owed.
     *Corrected 2026-10-08 (P3):* Jump to is built — the next entry.
+    *Amended 2026-12-19 (stale conversations, below):* the launcher's word for a folder that is not there is
+    "folder missing", and fieldd's refusal of a resume there reads "its folder is missing" ("Could not resume —
+    its folder is missing"); until then they said "folder is gone" and "its folder is gone".
     *Moved 2026-10-29 (HN-7):* Resume and Jump to were the line's create in History until HN-7; in
     this entry and the two after it, "the create" is the act where it stands now — the same reading,
     the same words, the same refusals.
@@ -10297,11 +10302,15 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
       cut whole folders from the left to fit (FitPath: `…/code/garden-planner`, never a name cut
       mid-word; the whole path is its title); and at its end **Resume** (the `resume` glyph and the
       word) or, while it runs here, **Jump to** (`jump`) — or, quiet in the reason's place, why
-      neither, in the empty pane launcher's own words: "folder is gone", "not installed", "not
+      neither, in the empty pane launcher's own words: "folder missing", "not installed", "not
       offered here", "can’t resume" — and "its volume is not connected". The conversation's foot carries the same
       act, or the same reason, in its middle (below; ④'s head carried it as a pill until HB-D3 (a), 2026-12-17). Pressed,
       each does what Resume and Jump to do (above; the line's create until HN-7), and the note on the
       line says what came of it.
+      *Amended 2026-12-19 (stale conversations):* a conversation whose folder is not on this desktop is **stale**:
+      it is read as any other, and it is read only. Its row says **"folder missing"** where Resume stood, and
+      nothing else is offered for it: no Resume, no locating the folder, no rebinding. Until then the words were
+      "folder is gone".
       *Amended 2026-12-01 (track SG, SG-D2 (a)):* both are the session act (§13). In the row, a capsule 22 tall in
       the row's own height, its glyph 15 and its word 11/500, no ground and the secondary ink at rest, the fill and the
       primary ink under the pointer; on ④'s head (the conversation's foot since 2026-12-17), Chat's capsule, 28 tall
@@ -10312,8 +10321,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
       rosetta-room's R12 host input (`sessionFoot`, 0.1.15). **On the left**, what the session made: the pane's pile
       (§8 "What a session made, in the pane's other corner"). **In the middle**, the way back into it (HB-D2 (a)):
       **Godview**, Godview's `session` glyph wearing the hop badge (§13; JC-D1 (c), JC-D2 (a)), while it runs here;
-      **Resume** once it has ended; and when neither, quiet in its place, the row's own reason ("folder is gone",
-      "not installed", …). Both acts are the session act (§13), on the floating controls' glass, painted. **On the
+      **Resume** once it has ended; and when neither, quiet in its place, the row's own reason as a sentence of its
+      own, its first letter a capital (**"Folder missing"**, "Not installed", "Ran on Studio", …). *Amended
+      2026-12-19 (stale conversations, above):* until then the foot printed the row's reason as the row does, in
+      lower case ("folder is gone"). Both acts are the session act (§13), on the floating controls' glass, painted. **On the
       right**, the objects its run holds: the pane's stickers (§8 "At work, in the pane"), from the window's at-work
       feed. Once the session does not run here, the right stands empty (HB-D4 (a)).
       The row is **42** tall and floats over the conversation's last lines (HB-D1 (a)). The transcript keeps 42 more
@@ -10363,8 +10374,12 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
       mark and name ("here", "asleep"), a linked worktree one step in, the shown one checked; past
       nine a filter heads it. A folder on another desktop is never opened here: ③ says **"Files
       stay on Studio"** (or that Studio is asleep), and its caption names the desktop and the
-      branch ("Studio · main"); a folder that is gone or unmounted says so in the same place. New
-      agent follows the folder ③ shows (PJ-D8).
+      branch ("Studio · main"); a folder on a volume that is not connected says so in the same place ("Its volume
+      is not connected"), and a folder that is not there says **"Folder missing"** (12.5/600, the primary ink) over
+      its path (mono 10.5, the tertiary ink; home as `~`), 5 apart, with no tree. New agent follows the folder ③
+      shows (PJ-D8), and waits while that folder is missing: **Starts in** says "the folder is missing", dimmed, and
+      every way to start is dimmed with it. *Amended 2026-12-19 (stale conversations, above):* until then ③ said
+      "This folder is gone" in one line, and New agent "the folder is gone".
     - **③'s foot is the worktree ledger** (HD-3, 2026-11-24; James, on the drawn options: "i choose
       size ledger, and user should be able to one click copy the worktree name"): under the file
       tree, when the repository has more than one worktree, they stand **heaviest first**. A row is

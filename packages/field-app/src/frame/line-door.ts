@@ -266,7 +266,7 @@ export interface HistoryLineDoor {
   /** The chosen session (rosetta's id), or null while none is chosen. */
   readonly chosen: string | null;
   /** Why Resume waits for the chosen session — the launcher's own words (its
-   * folder is gone, an agent that cannot resume here) — or null. */
+   * folder is missing, an agent that cannot resume here) — or null. */
   readonly waits: string | null;
   /** P3 — the chosen session runs on this desktop, by the last `agent.list`
    * answer (kept while a new one is on its way): its act is Jump to. */

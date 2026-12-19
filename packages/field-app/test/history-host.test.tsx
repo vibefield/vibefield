@@ -42,7 +42,7 @@ import {
 import { projectInk } from "@vibefield/design-kit/project-ink";
 import type { SessionRow } from "@vibefield/rosetta-protocol";
 import type { RoomMenu, RoomMenuItem } from "@vibefield/rosetta-room";
-import { isValidElement, type ReactNode } from "react";
+import { Children, isValidElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
   hearLineSays,
@@ -438,10 +438,10 @@ describe("R4 and ④: a session's act or its reason, and its host key", () => {
     expect(acts.resume).toHaveBeenCalledTimes(1);
     // not installed here (the fixture's pi is not available): the reason, no act
     expect(text(inputs.sessionRow?.(roomRow("s-pi"))?.reason)).toBe("not installed");
-    // its folder gone (the place's own fact): the reason at rest
+    // its folder missing (the place's own fact): the reason at rest, and no act
     const gone = inputs.sessionRow?.(roomRow("s-gone"));
     expect(gone?.act).toBeUndefined();
-    expect(text(gone?.reason)).toBe("folder is gone");
+    expect(text(gone?.reason)).toBe("folder missing");
     // the id slot: this desktop's mark and the folder's path, the whole path its title
     expect(done?.idTitle).toBe("/Users/me/Projects/vibe-field/src");
     // HB-D3 (a), 2026-12-17: ④'s head holds none of it; its foot does (the next case)
@@ -480,7 +480,7 @@ describe("R4 and ④: a session's act or its reason, and its host key", () => {
     done.act.onPress();
     expect(acts.resume).toHaveBeenCalledTimes(1);
     // neither: the row's own reason, quiet, in the act's place
-    expect(footOf(roomRow("s-gone"))?.act).toEqual({ kind: "reason", reason: "folder is gone" });
+    expect(footOf(roomRow("s-gone"))?.act).toEqual({ kind: "reason", reason: "folder missing" });
     expect(footOf(roomRow("s-pi"))?.act).toEqual({ kind: "reason", reason: "not installed" });
     // nothing made was handed over: no pile
     expect(done?.made).toBeNull();
@@ -519,7 +519,7 @@ describe("R4 and ④: a session's act or its reason, and its host key", () => {
   it("resumeWaits reads the model's facts in the launcher's words: unknown agent, its folder", () => {
     expect(resumeWaits(MODEL, SESSIONS[1]!)).toBeNull();
     expect(resumeWaits(MODEL, { ...SESSIONS[1]!, provider: "nope" })).toBe("not offered here");
-    expect(resumeWaits(MODEL, SESSIONS[3]!)).toBe("folder is gone");
+    expect(resumeWaits(MODEL, SESSIONS[3]!)).toBe("folder missing");
   });
 
   it("DS-7: the laptop's session of a project here reaches the model and says where it ran, quiet in the act's place; the laptop's own project does not", () => {
@@ -660,8 +660,8 @@ describe("the acts", () => {
   it("Resume refuses a gone folder with the reason — and asks agent.resume nothing", async () => {
     const client = resumeClient(false);
     const outcome = await resumeTarget(depsOf(client, deck().door), TARGET);
-    // the launcher's own words (QL), said on the line as "Could not resume — folder is gone"
-    expect(outcome).toEqual({ state: "refused", reason: "folder is gone" });
+    // the launcher's own words (QL), said on the line as "Could not resume — folder missing"
+    expect(outcome).toEqual({ state: "refused", reason: "folder missing" });
     expect(client.calls.some((call) => call.method === "agent.resume")).toBe(false);
   });
 
@@ -1516,7 +1516,7 @@ describe("where something new of a project starts — New agent's, and History's
       places: vibe.places.map((place) => ({ ...place, mounted: false })),
     };
     expect(startPlaceOf(MODEL, unmounted, null).why).toBe("its volume is not connected");
-    expect(startPlaceOf(MODEL, of("p1:notes"), null).why).toBe("the folder is gone");
+    expect(startPlaceOf(MODEL, of("p1:notes"), null).why).toBe("the folder is missing");
     expect(startPlaceOf(MODEL, of("p1:away"), null)).toEqual({
       place: undefined,
       device: undefined,
@@ -1537,7 +1537,7 @@ describe("where something new of a project starts — New agent's, and History's
       places: vibe.places.map((place) => ({ ...place, mounted: false })),
     };
     expect(why(unmounted, null)).toBe("its volume is not connected");
-    expect(why(of("p1:notes"), null)).toBe("the folder is gone");
+    expect(why(of("p1:notes"), null)).toBe("the folder is missing");
     expect(why(of("p1:away"), null)).toBe("no folder of this project is here to start in");
     // a folder here that is there to start in: nothing to say
     expect(why(vibe, null)).toBeNull();
@@ -1582,10 +1582,24 @@ describe("R6: ③'s folders", () => {
     expect(folders?.of?.(roomRow("s-done"))).toBe(`${STUDIO}\u001fpl_vf`);
     folders?.onShow?.(`${STUDIO}\u001fpl_wt`);
     expect(acts.shown).toHaveBeenCalledWith("p1:vibe", `${STUDIO}\u001fpl_wt`);
-    // a gone folder here says so instead of opening
-    const notes = historyHostInputs(MODEL, NO_HOST_STATE, acts).folders?.("p1:notes");
-    expect(text(notes?.groups[0]?.folders[0]?.elsewhere)).toBe("This folder is gone");
+    // a missing folder here says so over its path, instead of opening
+    const notes = historyHostInputs(MODEL, { ...NO_HOST_STATE, home: "/Users/me" }, acts).folders?.(
+      "p1:notes",
+    );
+    const missing = notes?.groups[0]?.folders[0]?.elsewhere;
+    if (!isValidElement<{ "data-state"?: string; children?: ReactNode }>(missing))
+      throw new Error("③'s state is no element");
+    expect(missing.props["data-state"]).toBe("missing");
+    expect(Children.toArray(missing.props.children).map(text)).toEqual([
+      "Folder missing",
+      "~/notes",
+    ]);
     expect(notes?.groups[0]?.folders[0]?.caption).toBe("notes");
+    // another desktop's folder keeps its one line, and names no state
+    const away = folders?.groups[1]?.folders[0]?.elsewhere;
+    if (!isValidElement<{ "data-state"?: string }>(away))
+      throw new Error("③'s state is no element");
+    expect(away.props["data-state"]).toBeUndefined();
   });
 
   // HN-7 (the behaviour lens's 4): the room calls `onShow` only while its host lists a project's

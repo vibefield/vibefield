@@ -9,6 +9,7 @@ import {
 } from "../godview/pane-stickers/PaneToolStickersView";
 import type { PaneStickerItem } from "../godview/pane-stickers/pane-stickers-model";
 import type { StickerDoorClient } from "../godview/pane-stickers/sticker-art";
+import { sentence } from "./reason-words";
 import "./history-foot.css";
 
 // THE CONVERSATION'S FOOT (track HB, HB-D1…HB-D4 (a), 2026-12-17, the page *History's bottom row*;
@@ -37,7 +38,7 @@ export const HISTORY_FOOT_WORDS = {
 } as const;
 
 /** HB-D2 (a), the middle: the way back into the session (Godview while it runs here, else Resume), or why there is
- * none, in the words ②'s rows say it in (`resumeWaits`). */
+ * none, in the words ②'s rows say it in (`resumeWaits`). The foot prints them as a sentence of their own. */
 export type HistoryFootAct =
   | { readonly kind: "jump"; readonly onPress: () => void }
   | { readonly kind: "resume"; readonly onPress: () => void }
@@ -104,7 +105,7 @@ export function HistoryFootView({ act, made, objects }: HistoryFootViewProps): R
       {act === null ? null : (
         <div className="vf-history-foot__act">
           {act.kind === "reason" ? (
-            <span className="vf-history-foot__reason">{act.reason}</span>
+            <span className="vf-history-foot__reason">{sentence(act.reason)}</span>
           ) : (
             <FootAct act={act} />
           )}

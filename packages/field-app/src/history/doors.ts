@@ -75,6 +75,7 @@ import {
   isHandedToRoom,
   projectsHereOf,
 } from "./host-model";
+import { sentence } from "./reason-words";
 import { type HistorySections, historySectionsOf } from "./sections";
 import {
   type HistorySessionPort,
@@ -752,10 +753,6 @@ function refusalOf(cause: unknown): {
   details?: Record<string, unknown> | undefined;
 } {
   return typeof cause === "object" && cause !== null ? (cause as never) : {};
-}
-
-function sentence(text: string): string {
-  return text.length === 0 ? text : `${text[0]?.toUpperCase() ?? ""}${text.slice(1)}`;
 }
 
 /** The index not up, in fieldd's own words (its UNAVAILABLE message is the

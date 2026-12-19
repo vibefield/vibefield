@@ -120,7 +120,7 @@ const SESSIONS: readonly LauncherSession[] = [
     here: false,
     cwd: "/Users/j/src/rosetta",
   }),
-  // the gone folder is fieldd's answer, not the catalog's words: an
+  // the missing folder is fieldd's answer, not the catalog's words: an
   // `index.recent` row saying its folder is not on this device, through the
   // shipping projection
   launcherSession(

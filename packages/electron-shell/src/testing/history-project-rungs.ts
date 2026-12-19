@@ -710,7 +710,7 @@ async function resumedAtModel(
  * RESUME ON A GONE FOLDER SAYS WHY (PJ-4, R4; PJ-D9): the seeded session's
  * folder taken away (renamed aside, and put back after), its row's Resume
  * pressed: History reads the session again whole and says why on the line —
- * "Could not resume — folder is gone" (the launcher's words), never a silent
+ * "Could not resume — folder missing" (the launcher's words), never a silent
  * press and never an agent started in a folder that is not there.
  */
 export async function historyGoneFolderRung(
@@ -770,7 +770,7 @@ export async function historyGoneFolderRung(
       ["Could not resume", "Resumed"],
       30_000,
     );
-    if (!/^Could not resume — (its )?folder is gone$/u.test(note))
+    if (!/^Could not resume — (folder missing|its folder is missing)$/u.test(note))
       throw new Error(`Resume on a gone folder said: ${note}`);
     const view = await evaluate(VIEW_NOW);
     if (view !== "history") throw new Error(`Resume on a gone folder moved the window to ${view}`);

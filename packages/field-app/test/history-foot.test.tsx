@@ -125,14 +125,21 @@ describe("the middle: the way back into the session, or why there is none (HB-D2
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
-  it("is the reason, quiet, in the act's place when neither", () => {
-    const reason: HistoryFootAct = { kind: "reason", reason: "ran on Studio" };
-    const el = mount(foot({ act: reason }));
-    expect(el.querySelector(".vf-history-foot__go")).toBeNull();
-    expect(el.querySelector(".vf-history-foot__act .vf-history-foot__reason")?.textContent).toBe(
-      "ran on Studio",
-    );
-  });
+  it.each([
+    ["folder missing", "Folder missing"],
+    ["ran on Studio", "Ran on Studio"],
+    ["Studio is asleep", "Studio is asleep"],
+  ])(
+    "is the reason, quiet, in the act's place when neither: the row's %j as a sentence of its own",
+    (reason, said) => {
+      const why: HistoryFootAct = { kind: "reason", reason };
+      const el = mount(foot({ act: why }));
+      expect(el.querySelector(".vf-history-foot__go")).toBeNull();
+      expect(el.querySelector(".vf-history-foot__act .vf-history-foot__reason")?.textContent).toBe(
+        said,
+      );
+    },
+  );
 
   it("stands nothing in the middle for a session the model does not hold", () => {
     const el = mount(foot({ act: null }));

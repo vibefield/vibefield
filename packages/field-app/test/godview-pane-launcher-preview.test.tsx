@@ -98,7 +98,7 @@ describe("the empty pane launcher's catalog specimen", () => {
       [...(all?.querySelectorAll(".vf-pane-launcher-grp") ?? [])].map((g) => g.textContent),
     ).toEqual(["In puppeteer", "Elsewhere"]);
     expect(all?.querySelector(".vf-pane-launcher-row.is-gone")?.textContent).toContain(
-      "folder is gone",
+      "folder missing",
     );
 
     expect(

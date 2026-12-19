@@ -74,8 +74,8 @@ export interface LauncherPortDeps {
 /** What a row says when it has no title: the design's own words (§22). */
 export const UNTITLED_SESSION = "untitled session";
 
-/** Why ↵ is withheld on a row whose folder is gone from this device (§22). */
-export const FOLDER_GONE = "folder is gone";
+/** Why ↵ is withheld on a row whose folder is not on this device (§22; History's rows say it too). */
+export const FOLDER_MISSING = "folder missing";
 
 /** Why an agent cannot launch in a pane whose profile holds no sign-in for it
  * (SB-3, DESIGN §8): the launcher prints "Codex can’t launch: no sign-in". */
@@ -183,8 +183,8 @@ function unresumable(
   if (provider === undefined || !agentVisible(provider)) return "not offered here";
   if (!provider.resumable) return "can’t resume";
   // fieldd's own answer (a resume there is refused `missing-cwd`); before the
-  // install, which a person can fix — a gone folder they cannot, from here
-  if (row.cwdExists === false) return FOLDER_GONE;
+  // install, which a person can fix — a missing folder they cannot, from here
+  if (row.cwdExists === false) return FOLDER_MISSING;
   if (!provider.available) return "not installed";
   return undefined;
 }
@@ -325,7 +325,7 @@ export function refusalReason(cause: unknown, under?: LaunchUnder): string {
     if (details["state"] === "terminal-alive") return "it is already running";
     if (details["state"] === "resuming") return "it is already being resumed";
     if (details["state"] === "signed-out") return "its profile is signed out";
-    if (details["reason"] === "missing-cwd") return "its folder is gone";
+    if (details["reason"] === "missing-cwd") return "its folder is missing";
     if (details["reason"] === "other-profile") return "it is held under another profile";
     if (details["reason"] === "malformed-native-id") return "its id is not one an agent can resume";
   }

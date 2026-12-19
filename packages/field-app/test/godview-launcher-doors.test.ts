@@ -21,7 +21,7 @@ import {
 } from "@vibefield/contracts";
 import { describe, expect, it, vi } from "vitest";
 import {
-  FOLDER_GONE,
+  FOLDER_MISSING,
   historyStatusFromRefusal,
   type LauncherPortDeps,
   launcherAgents,
@@ -148,7 +148,7 @@ describe("index.recent → the launcher's sessions", () => {
     ).toMatchObject({ resumable: false, unresumable: "not offered here" });
   });
 
-  it("withholds ↵ where fieldd says the folder is gone — and only where it says so", () => {
+  it("withholds ↵ where fieldd says the folder is missing — and only where it says so", () => {
     const [first] = rows;
     if (first === undefined) throw new Error("fixture has rows");
     // the fixture's first row: its folder is here
@@ -156,19 +156,19 @@ describe("index.recent → the launcher's sessions", () => {
     expect(launcherSession(first, WITH_CODEX)).toMatchObject({ resumable: true });
     expect(launcherSession({ ...first, cwdExists: false }, WITH_CODEX)).toMatchObject({
       resumable: false,
-      unresumable: FOLDER_GONE,
+      unresumable: FOLDER_MISSING,
     });
     // an older daemon says nothing, and nothing is withheld for it
     const { cwdExists: _said, ...unsaid } = first;
     expect(launcherSession(unsaid, WITH_CODEX)).toMatchObject({ resumable: true });
-    // a gone folder outranks a missing install: installing would not bring it back
+    // a missing folder outranks a missing install: installing would not bring it back
     const claude = WITH_CODEX.filter((row) => row.id === "claude");
     expect(
       launcherSession(
         { ...first, cwdExists: false },
         claude.map((row) => ({ ...row, available: false })),
       ),
-    ).toMatchObject({ unresumable: FOLDER_GONE });
+    ).toMatchObject({ unresumable: FOLDER_MISSING });
   });
 });
 
@@ -520,7 +520,7 @@ describe("the verbs", () => {
       ],
       [
         refusal("PRECONDITION_FAILED", "x", { reason: "missing-cwd", cwd: "/gone" }),
-        "its folder is gone",
+        "its folder is missing",
       ],
       [
         refusal("PRECONDITION_FAILED", "x", { reason: "malformed-native-id" }),

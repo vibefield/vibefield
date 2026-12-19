@@ -27,7 +27,7 @@ import type {
 import { type ReactElement, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { GHOST_ROW_ACT, GHOST_ROW_LABEL } from "../account/link";
 import type { StackThing } from "../frame/apps/session-stack";
-import { FOLDER_GONE } from "../godview/launcher-doors";
+import { FOLDER_MISSING } from "../godview/launcher-doors";
 import { OS_LABEL, OsMark } from "../godview/os-marks";
 import type { StickerDoorClient } from "../godview/pane-stickers/sticker-art";
 import { hostKeyOf, type NewAgentAsk, type SessionTarget } from "./acts";
@@ -56,6 +56,7 @@ import {
   modelsPageGroups,
   pageHolds,
 } from "./launch";
+import { sentence } from "./reason-words";
 
 // HISTORY BY PROJECT, AS THE ROOM DRAWS IT (PJ-4's second half; H1 "we map,
 // the room draws"; rosetta `host-inputs.ts`, ROOM API v1/v2). Everything here
@@ -240,7 +241,7 @@ function placeOfSession(model: HistoryHostModel, session: IndexSession): Project
 
 /** Why a session cannot be resumed from here, read from what the model
  * holds (the launcher's words), or null. The press reads it again whole
- * (`readResume`), so a folder gone since the scan is still said then. */
+ * (`readResume`), so a folder missing since the scan is still said then. */
 export function resumeWaits(model: HistoryHostModel, session: IndexSession): string | null {
   // DS-7 — a session another desktop holds is acted on THERE (routed acts are
   // PJ-8's): its row says where, quiet, in the act's place (DESIGN.md §8)
@@ -250,14 +251,14 @@ export function resumeWaits(model: HistoryHostModel, session: IndexSession): str
     return device.asleep ? `${device.name} is asleep` : `ran on ${device.name}`;
   }
   // the empty pane launcher's own words and order (`launcher-doors.ts`'s
-  // `unresumable`): a folder gone before an install, which a person can fix
+  // `unresumable`): a folder missing before an install, which a person can fix
   if (session.provider === undefined || session.nativeSessionId === "") return "can’t resume";
   const provider = providerOf(model, session);
   if (provider === undefined) return "not offered here";
   if (!provider.resumable || provider.offers?.resume === false) return "can’t resume";
   const place = placeOfSession(model, session);
   if (place !== undefined && !place.mounted) return "its volume is not connected";
-  if (place !== undefined && !place.exists) return FOLDER_GONE;
+  if (place !== undefined && !place.exists) return FOLDER_MISSING;
   if (!provider.available) return "not installed";
   return null;
 }
@@ -344,14 +345,28 @@ function placeDetail(model: HistoryHostModel, place: ProjectPlace): string | und
 }
 
 /** Why a folder cannot be opened here — ③ draws this instead (R6's
- * `elsewhere`) — or undefined. */
-function elsewhereOf(place: ProjectPlace, device: HostDevice): string | undefined {
+ * `elsewhere`) — or undefined. A folder that is not there says so over its
+ * path (`label`, as ③'s head spells it). */
+function elsewhereOf(
+  place: ProjectPlace,
+  device: HostDevice,
+  label: string,
+): ReactElement | undefined {
+  const line = (words: string) => <span className="vf-history-elsewhere">{words}</span>;
   if (!device.here)
-    return device.asleep
-      ? `${device.name} is asleep — its files stay on ${device.name}`
-      : `Files stay on ${device.name}`;
-  if (!place.mounted) return "Its volume is not connected";
-  if (!place.exists) return "This folder is gone";
+    return line(
+      device.asleep
+        ? `${device.name} is asleep — its files stay on ${device.name}`
+        : `Files stay on ${device.name}`,
+    );
+  if (!place.mounted) return line("Its volume is not connected");
+  if (!place.exists)
+    return (
+      <span className="vf-history-elsewhere" data-state="missing">
+        <b className="vf-history-elsewhere__what">{sentence(FOLDER_MISSING)}</b>
+        <span className="vf-history-elsewhere__path">{label}</span>
+      </span>
+    );
   return undefined;
 }
 
@@ -377,14 +392,15 @@ function foldersOf(
         </span>
       ),
       folders: places.map((place): RoomFolder => {
-        const elsewhere = elsewhereOf(place, device);
         const path = place.path ?? place.name;
+        const label = homePath(path, device.here ? state.home : null);
+        const elsewhere = elsewhereOf(place, device, label);
         const split = folderAct(project, place, acts);
         return {
           key: folderKeyOf(place),
           path,
           mark: <DeviceMark device={device} />,
-          label: homePath(path, device.here ? state.home : null),
+          label,
           ...(placeDetail(model, place) !== undefined ? { detail: placeDetail(model, place) } : {}),
           ...(place.worktreeOf !== undefined ? { depth: 1 as const } : {}),
           ...(split !== undefined ? { act: split } : {}),
@@ -395,7 +411,7 @@ function foldersOf(
                 caption: [device.here ? null : device.name, place.branch ?? place.name]
                   .filter((part): part is string => part !== null && part !== undefined)
                   .join(" · "),
-                elsewhere: <span className="vf-history-elsewhere">{elsewhere}</span>,
+                elsewhere,
               }
             : {}),
         };
@@ -441,7 +457,7 @@ export interface StartPlace {
 
 /** PJ-D8 — the folder ③ shows (`folder`, its key), else the project's usual
  * place here, and why nothing can start there: another desktop's (until
- * routed acts), a volume not connected, a folder gone, or none here at all.
+ * routed acts), a volume not connected, a folder missing, or none here at all.
  * New agent's reading and words, and History's New terminal's reading (HN-7,
  * LN-D2; its words, `newTerminalWhy`): one reading, so the two never disagree
  * about where "here" is. */
@@ -458,7 +474,7 @@ export function startPlaceOf(
   else if (device !== undefined && !device.here)
     why = `it starts on ${device.name} — not from here until routed acts (DS-2)`;
   else if (!place.mounted) why = "its volume is not connected";
-  else if (!place.exists) why = "the folder is gone";
+  else if (!place.exists) why = "the folder is missing";
   return { place, device, path, why };
 }
 
