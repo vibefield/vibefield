@@ -27,7 +27,7 @@ import type {
 import { type ReactElement, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { GHOST_ROW_ACT, GHOST_ROW_LABEL } from "../account/link";
 import type { StackThing } from "../frame/apps/session-stack";
-import { FOLDER_MISSING } from "../godview/launcher-doors";
+import { AGENT_SESSION_MISSING, FOLDER_MISSING } from "../godview/launcher-doors";
 import { OS_LABEL, OsMark } from "../godview/os-marks";
 import type { StickerDoorClient } from "../godview/pane-stickers/sticker-art";
 import { hostKeyOf, type NewAgentAsk, type SessionTarget } from "./acts";
@@ -259,8 +259,20 @@ export function resumeWaits(model: HistoryHostModel, session: IndexSession): str
   const place = placeOfSession(model, session);
   if (place !== undefined && !place.mounted) return "its volume is not connected";
   if (place !== undefined && !place.exists) return FOLDER_MISSING;
+  if (session.agentSessionExists === false) return AGENT_SESSION_MISSING;
   if (!provider.available) return "not installed";
   return null;
+}
+
+/** Everything Resume waits for, in the rows' words: the row's own reason
+ * (`resumeWaits`), and after a missing folder the agent's session when that is
+ * missing too. A row says the first; the conversation's foot says them all. */
+function resumeReasons(model: HistoryHostModel, session: IndexSession): readonly string[] {
+  const waits = resumeWaits(model, session);
+  if (waits === null) return [];
+  return waits === FOLDER_MISSING && session.agentSessionExists === false
+    ? [waits, AGENT_SESSION_MISSING]
+    : [waits];
 }
 
 function targetOf(model: HistoryHostModel, session: IndexSession): SessionTarget {
@@ -277,12 +289,12 @@ function targetOf(model: HistoryHostModel, session: IndexSession): SessionTarget
 type SessionStanding =
   | { readonly kind: "jump" }
   | { readonly kind: "resume" }
-  | { readonly kind: "reason"; readonly reason: string };
+  | { readonly kind: "reason"; readonly reasons: readonly [string, ...string[]] };
 
 function standingOf(model: HistoryHostModel, session: IndexSession): SessionStanding {
   if (isLive(model, session)) return { kind: "jump" };
-  const waits = resumeWaits(model, session);
-  return waits === null ? { kind: "resume" } : { kind: "reason", reason: waits };
+  const [first, ...rest] = resumeReasons(model, session);
+  return first === undefined ? { kind: "resume" } : { kind: "reason", reasons: [first, ...rest] };
 }
 
 /** A session row's act (R4) — Jump to while it runs here, else Resume — or
@@ -295,7 +307,7 @@ function sessionAct(
   const target = targetOf(model, session);
   const standing = standingOf(model, session);
   if (standing.kind === "reason")
-    return { reason: <span className="vf-history-reason">{standing.reason}</span> };
+    return { reason: <span className="vf-history-reason">{standing.reasons[0]}</span> };
   if (standing.kind === "jump")
     return {
       act: {
@@ -316,7 +328,8 @@ function sessionAct(
 }
 
 /** ④'s foot's middle (HB-D2 (a)): Godview while the session runs here, else
- * Resume, else the reason, the row's own words. */
+ * Resume, else the reason in the row's own words: every missing thing for a
+ * stale conversation, where the row says one. */
 function footAct(
   model: HistoryHostModel,
   session: IndexSession,

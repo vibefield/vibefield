@@ -38,11 +38,12 @@ export const HISTORY_FOOT_WORDS = {
 } as const;
 
 /** HB-D2 (a), the middle: the way back into the session (Godview while it runs here, else Resume), or why there is
- * none, in the words ②'s rows say it in (`resumeWaits`). The foot prints them as a sentence of their own. */
+ * none, in the words ②'s rows say it in (`resumeWaits`). The foot prints each as a sentence of its own: one reason,
+ * or every missing thing of a stale conversation (its folder, its agent session). */
 export type HistoryFootAct =
   | { readonly kind: "jump"; readonly onPress: () => void }
   | { readonly kind: "resume"; readonly onPress: () => void }
-  | { readonly kind: "reason"; readonly reason: string };
+  | { readonly kind: "reason"; readonly reasons: readonly [string, ...string[]] };
 
 export interface HistoryFootPile {
   readonly things: readonly StackThing[];
@@ -105,7 +106,11 @@ export function HistoryFootView({ act, made, objects }: HistoryFootViewProps): R
       {act === null ? null : (
         <div className="vf-history-foot__act">
           {act.kind === "reason" ? (
-            <span className="vf-history-foot__reason">{sentence(act.reason)}</span>
+            act.reasons.map((reason) => (
+              <span key={reason} className="vf-history-foot__reason">
+                {sentence(reason)}
+              </span>
+            ))
           ) : (
             <FootAct act={act} />
           )}

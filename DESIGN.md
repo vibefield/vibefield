@@ -10376,8 +10376,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   - **Resume** (`resume`, §13), the chosen session's act — the line's create until HN-7, now the
     palette's History row, each session row's and ④'s head's: waiting, faint by ink, until the room
     has a session chosen ("Resume this session — choose a session first"), and waiting with the empty pane
-    launcher's own words for one it would not resume ("folder missing", "not offered here", "not
-    installed"). Pressed, it continues the conversation in its own agent and persona (`agent.resume`,
+    launcher's own words for one it would not resume ("folder missing", "agent session missing", "not
+    offered here", "not installed"). Pressed, it continues the conversation in its own agent and persona (`agent.resume`,
     the native form, as the launcher asks it), placed as the swarm's open places a session with no
     pane (§8, the deck, GV-D4: in the focused pane), and the window moves to Godview to show it;
     the note says **"Resumed in the active pane"**, or **"Could not resume — …"** in the launcher's
@@ -10387,7 +10387,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     *Corrected 2026-10-08 (P3):* Jump to is built — the next entry.
     *Amended 2026-12-19 (stale conversations, below):* the launcher's word for a folder that is not there is
     "folder missing", and fieldd's refusal of a resume there reads "its folder is missing" ("Could not resume —
-    its folder is missing"); until then they said "folder is gone" and "its folder is gone".
+    its folder is missing"); until then they said "folder is gone" and "its folder is gone". For a session its
+    agent no longer holds the word is "agent session missing", and fieldd's refusal "its agent session is missing".
     *Moved 2026-10-29 (HN-7):* Resume and Jump to were the line's create in History until HN-7; in
     this entry and the two after it, "the create" is the act where it stands now — the same reading,
     the same words, the same refusals.
@@ -10708,8 +10709,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
       cut whole folders from the left to fit (FitPath: `…/code/garden-planner`, never a name cut
       mid-word; the whole path is its title); and at its end **Resume** (the `resume` glyph and the
       word) or, while it runs here, **Jump to** (`jump`) — or, quiet in the reason's place, why
-      neither, in the empty pane launcher's own words: "folder missing", "not installed", "not
-      offered here", "can’t resume" — and "its volume is not connected". The conversation's foot carries the same
+      neither, in the empty pane launcher's own words: "folder missing", "agent session missing", "not
+      installed", "not offered here", "can’t resume" — and "its volume is not connected". The conversation's foot carries the same
       act, or the same reason, in its middle (below; ④'s head carried it as a pill until HB-D3 (a), 2026-12-17). Pressed,
       each does what Resume and Jump to do (above; the line's create until HN-7), and the note on the
       line says what came of it.
@@ -10717,6 +10718,13 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
       it is read as any other, and it is read only. Its row says **"folder missing"** where Resume stood, and
       nothing else is offered for it: no Resume, no locating the folder, no rebinding. Until then the words were
       "folder is gone".
+      *Amended 2026-12-19 (the agent's own session):* a conversation is stale the same way when the agent that wrote
+      it no longer holds its own session on this desktop (deleted, cleared by the agent after its own time, or never
+      on this Mac): History still reads it whole from its own copy, and its row says **"agent session missing"**
+      where Resume stood. Resume needs both, the folder and the agent's session. A row says ONE reason: the folder's
+      when the folder is missing, otherwise the session's; the conversation's foot says every missing thing (below).
+      While History cannot tell whether the agent still holds a session, Resume stays, and the agent answers for
+      itself. A conversation another desktop holds keeps what it says ("ran on Studio").
       *Amended 2026-12-01 (track SG, SG-D2 (a)):* both are the session act (§13). In the row, a capsule 22 tall in
       the row's own height, its glyph 15 and its word 11/500, no ground and the secondary ink at rest, the fill and the
       primary ink under the pointer; on ④'s head (the conversation's foot since 2026-12-17), Chat's capsule, 28 tall
@@ -10730,7 +10738,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
       **Resume** once it has ended; and when neither, quiet in its place, the row's own reason as a sentence of its
       own, its first letter a capital (**"Folder missing"**, "Not installed", "Ran on Studio", …). *Amended
       2026-12-19 (stale conversations, above):* until then the foot printed the row's reason as the row does, in
-      lower case ("folder is gone"). Both acts are the session act (§13), on the floating controls' glass, painted. **On the
+      lower case ("folder is gone"). A stale conversation says every missing thing there, each a sentence of its own
+      and **14** apart: **"Folder missing"**, **"Agent session missing"**, or both in that order. Both acts are the
+      session act (§13), on the floating controls' glass, painted. **On the
       right**, the objects its run holds: the pane's stickers (§8 "At work, in the pane"), from the window's at-work
       feed. Once the session does not run here, the right stands empty (HB-D4 (a)).
       The row is **42** tall and floats over the conversation's last lines (HB-D1 (a)). The transcript keeps 42 more

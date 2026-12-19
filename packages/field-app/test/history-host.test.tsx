@@ -480,12 +480,103 @@ describe("R4 and ④: a session's act or its reason, and its host key", () => {
     done.act.onPress();
     expect(acts.resume).toHaveBeenCalledTimes(1);
     // neither: the row's own reason, quiet, in the act's place
-    expect(footOf(roomRow("s-gone"))?.act).toEqual({ kind: "reason", reason: "folder missing" });
-    expect(footOf(roomRow("s-pi"))?.act).toEqual({ kind: "reason", reason: "not installed" });
+    expect(footOf(roomRow("s-gone"))?.act).toEqual({
+      kind: "reason",
+      reasons: ["folder missing"],
+    });
+    expect(footOf(roomRow("s-pi"))?.act).toEqual({ kind: "reason", reasons: ["not installed"] });
     // nothing made was handed over: no pile
     expect(done?.made).toBeNull();
     // a session the model does not hold, with nothing made: no foot at all
     expect(inputs.sessionFoot?.(roomRow("s-unknown"))).toBeNull();
+  });
+
+  describe("a stale conversation: missing its folder, its agent's session, or both", () => {
+    // fieldd's stamp on a listing's row (`agentSessionExists`), over the fixture's folders: vibe-field's is here,
+    // notes' is missing
+    const stale = [
+      session("s-cleared", "p1:vibe", "pl_vf", "/Users/me/Projects/vibe-field", {
+        agentSessionExists: false,
+      }),
+      session("s-held", "p1:vibe", "pl_vf", "/Users/me/Projects/vibe-field", {
+        agentSessionExists: true,
+      }),
+      session("s-both", "p1:notes", "pl_notes", "/Users/me/notes", { agentSessionExists: false }),
+      session("s-cleared-pi", "p1:vibe", "pl_vf", "/Users/me/Projects/vibe-field", {
+        provider: "pi",
+        agentSessionExists: false,
+      }),
+    ];
+    const model = hostModelOf(
+      { ...LISTING, sessions: [...SESSIONS, ...stale] },
+      ROSTER,
+      RUNS,
+      PROVIDERS,
+    );
+    const acts = spyActs();
+    const inputs = historyHostInputs(model, NO_HOST_STATE, acts);
+    const rowOf = (id: string) => inputs.sessionRow?.(roomRow(id));
+    const footActOf = (id: string): HistoryFootProps["act"] | undefined => {
+      const content = inputs.sessionFoot?.(roomRow(id))?.content;
+      if (!isValidElement<HistoryFootProps>(content)) throw new Error("the foot is no element");
+      return content.props.act;
+    };
+
+    it("its agent's session missing: the row says so where Resume stood, the foot the same, and nothing is offered", () => {
+      const row = rowOf("s-cleared");
+      expect(row?.act).toBeUndefined();
+      expect(text(row?.reason)).toBe("agent session missing");
+      expect(footActOf("s-cleared")).toEqual({
+        kind: "reason",
+        reasons: ["agent session missing"],
+      });
+      expect(resumeWaits(model, stale[0]!)).toBe("agent session missing");
+    });
+
+    it("both missing: the row says ONE reason, the folder's; the foot says every missing thing, the folder first", () => {
+      const row = rowOf("s-both");
+      expect(row?.act).toBeUndefined();
+      expect(text(row?.reason)).toBe("folder missing");
+      expect(footActOf("s-both")).toEqual({
+        kind: "reason",
+        reasons: ["folder missing", "agent session missing"],
+      });
+    });
+
+    it("nothing missing keeps Resume: the agent holds it, or fieldd could not say", () => {
+      expect(rowOf("s-held")?.act?.key).toBe("resume");
+      expect(footActOf("s-held")?.kind).toBe("resume");
+      // the fixture's own rows carry no stamp at all
+      expect(rowOf("s-done")?.act?.key).toBe("resume");
+      expect(resumeWaits(model, SESSIONS[1]!)).toBeNull();
+    });
+
+    it("a missing agent session outranks a missing install, which a person could fix", () => {
+      expect(text(rowOf("s-cleared-pi")?.reason)).toBe("agent session missing");
+    });
+
+    it("a conversation another desktop holds keeps what it says, whatever this desktop was told", () => {
+      const there = session("s-lap", "p1:vibe", "pl_lap", "/Users/me/code/vibe-field", {
+        device: LAPTOP,
+        devices: [LAPTOP],
+        place: { device: LAPTOP, placeId: "pl_lap" },
+        agentSessionExists: false,
+      });
+      expect(resumeWaits(model, there)).toBe("Laptop is asleep");
+    });
+
+    it("a session that runs here is jumped to, never called stale", () => {
+      const live = { ...SESSIONS[0]!, agentSessionExists: false };
+      const running = hostModelOf(
+        { ...LISTING, sessions: [live, ...SESSIONS.slice(1)] },
+        ROSTER,
+        RUNS,
+        PROVIDERS,
+      );
+      expect(
+        historyHostInputs(running, NO_HOST_STATE, acts).sessionRow?.(roomRow("s-live"))?.act?.key,
+      ).toBe("jump");
+    });
   });
 
   it("④'s foot carries what the chosen session made, never another's", () => {
@@ -552,8 +643,9 @@ describe("R4 and ④: a session's act or its reason, and its host key", () => {
   });
 });
 
-/** A client answering the reads Resume makes, the folder as given. */
-function resumeClient(cwdExists: boolean) {
+/** A client answering the reads Resume makes, the folder as given, and what
+ * fieldd said of the agent's own session (`held`; absent: it said nothing). */
+function resumeClient(cwdExists: boolean, held?: boolean) {
   const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
   return {
     calls,
@@ -577,6 +669,7 @@ function resumeClient(cwdExists: boolean) {
                 cwd: "/Users/me/Projects/vibe-field/src",
                 here: true,
                 cwdExists,
+                ...(held !== undefined ? { agentSessionExists: held } : {}),
               },
             ],
           };
@@ -663,6 +756,56 @@ describe("the acts", () => {
     // the launcher's own words (QL), said on the line as "Could not resume — folder missing"
     expect(outcome).toEqual({ state: "refused", reason: "folder missing" });
     expect(client.calls.some((call) => call.method === "agent.resume")).toBe(false);
+  });
+
+  it("Resume refuses a conversation its agent no longer holds, in the launcher's words — and asks agent.resume nothing", async () => {
+    const client = resumeClient(true, false);
+    const outcome = await resumeTarget(depsOf(client, deck().door), TARGET);
+    expect(outcome).toEqual({ state: "refused", reason: "agent session missing" });
+    expect(client.calls.some((call) => call.method === "agent.resume")).toBe(false);
+    // both missing: one reason on the line, the folder's
+    const both = await resumeTarget(depsOf(resumeClient(false, false), deck().door), TARGET);
+    expect(both).toEqual({ state: "refused", reason: "folder missing" });
+  });
+
+  it("Resume reads the fact off the session's own header when its folder's list does not hold it", async () => {
+    const header = (held: boolean) =>
+      answering(
+        answering(resumeClient(true), "index.recent", () => ({ rows: [] })),
+        "index.session",
+        () => ({
+          session: {
+            sessionId: "s-done",
+            nativeSessionId: "n-s-done",
+            rootSessionId: "s-done",
+            activity: null,
+            streamState: "indexed",
+            provider: "claude",
+            cwd: "/Users/me/Projects/vibe-field/src",
+            agentSessionExists: held,
+          },
+        }),
+      );
+    expect(await resumeTarget(depsOf(header(false), deck().door), TARGET)).toEqual({
+      state: "refused",
+      reason: "agent session missing",
+    });
+    expect(await resumeTarget(depsOf(header(true), deck().door), TARGET)).toEqual({
+      state: "resumed",
+    });
+  });
+
+  it("fieldd's own refusal at the birth is said in the launcher's sentence", async () => {
+    const refused = answering(resumeClient(true), "agent.resume", () => {
+      throw Object.assign(new Error("the agent no longer holds this conversation"), {
+        kind: "PRECONDITION_FAILED",
+        details: { reason: "missing-session", nativeSessionId: "n-s-done" },
+      });
+    });
+    expect(await resumeTarget(depsOf(refused, deck().door), TARGET)).toEqual({
+      state: "refused",
+      reason: "its agent session is missing",
+    });
   });
 
   it("Resume refuses a session another desktop holds (R4's host key), before any read", async () => {

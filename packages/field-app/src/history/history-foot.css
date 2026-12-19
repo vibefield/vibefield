@@ -41,12 +41,13 @@
 
 /* the middle: the session act (§13 "The session act": Chat's capsule, 28 tall, padded 0 12, its glyph 16, then 6,
    the word 12.5/500) on the glass the room's floating controls wear, painted, never a frost over the desk (DK-15);
-   or the reason, quiet, in its place */
+   or the reason, quiet, in its place: one, or a stale conversation's every missing thing, 14 apart */
 .vf-history-foot__act {
   position: absolute;
   left: 50%;
   bottom: 12px;
   display: flex;
+  gap: 14px;
   transform: translateX(-50%);
   pointer-events: auto;
 }

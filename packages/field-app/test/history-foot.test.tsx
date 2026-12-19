@@ -132,7 +132,7 @@ describe("the middle: the way back into the session, or why there is none (HB-D2
   ])(
     "is the reason, quiet, in the act's place when neither: the row's %j as a sentence of its own",
     (reason, said) => {
-      const why: HistoryFootAct = { kind: "reason", reason };
+      const why: HistoryFootAct = { kind: "reason", reasons: [reason] };
       const el = mount(foot({ act: why }));
       expect(el.querySelector(".vf-history-foot__go")).toBeNull();
       expect(el.querySelector(".vf-history-foot__act .vf-history-foot__reason")?.textContent).toBe(
@@ -140,6 +140,20 @@ describe("the middle: the way back into the session, or why there is none (HB-D2
       );
     },
   );
+
+  it("says every missing thing of a stale conversation, each a sentence of its own, and offers nothing", () => {
+    const stale: HistoryFootAct = {
+      kind: "reason",
+      reasons: ["folder missing", "agent session missing"],
+    };
+    const el = mount(foot({ act: stale }));
+    expect(
+      [...el.querySelectorAll(".vf-history-foot__act .vf-history-foot__reason")].map(
+        (said) => said.textContent,
+      ),
+    ).toEqual(["Folder missing", "Agent session missing"]);
+    expect(el.querySelector(".vf-history-foot button")).toBeNull();
+  });
 
   it("stands nothing in the middle for a session the model does not hold", () => {
     const el = mount(foot({ act: null }));
@@ -238,6 +252,8 @@ describe("the foot's form (history-foot.css; tokens only)", () => {
     expect(rule(".vf-history-foot .vf-session-stack")).toMatch(/left: 0;\s*bottom: 14px;/u);
     expect(rule(".vf-history-foot .vf-pane-stickers")).toMatch(/right: 0;\s*bottom: 14px;/u);
     const middle = rule(".vf-history-foot__act");
+    // a stale conversation's reasons stand 14 apart
+    expect(middle).toContain("gap: 14px;");
     expect(middle).toContain("left: 50%;");
     expect(middle).toContain("bottom: 12px;");
     expect(middle).toContain("transform: translateX(-50%);");

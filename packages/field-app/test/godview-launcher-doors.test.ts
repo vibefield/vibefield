@@ -21,6 +21,7 @@ import {
 } from "@vibefield/contracts";
 import { describe, expect, it, vi } from "vitest";
 import {
+  AGENT_SESSION_MISSING,
   FOLDER_MISSING,
   historyStatusFromRefusal,
   type LauncherPortDeps,
@@ -169,6 +170,43 @@ describe("index.recent → the launcher's sessions", () => {
         claude.map((row) => ({ ...row, available: false })),
       ),
     ).toMatchObject({ unresumable: FOLDER_MISSING });
+  });
+
+  it("withholds ↵ where fieldd says the agent no longer holds the session — only its plain no, after the folder and before the install", () => {
+    const [first] = rows;
+    if (first === undefined) throw new Error("fixture has rows");
+    expect(launcherSession({ ...first, agentSessionExists: false }, WITH_CODEX)).toMatchObject({
+      resumable: false,
+      unresumable: AGENT_SESSION_MISSING,
+    });
+    expect(AGENT_SESSION_MISSING).toBe("agent session missing");
+    // held, and "cannot say" (the column absent): it resumes as it always did
+    expect(launcherSession({ ...first, agentSessionExists: true }, WITH_CODEX)).toMatchObject({
+      resumable: true,
+    });
+    expect(launcherSession(first, WITH_CODEX)).toMatchObject({ resumable: true });
+    // both missing: one reason, the folder's
+    expect(
+      launcherSession({ ...first, cwdExists: false, agentSessionExists: false }, WITH_CODEX),
+    ).toMatchObject({ unresumable: FOLDER_MISSING });
+    // it outranks a missing install: installing would not bring the session back
+    const claude = WITH_CODEX.filter((row) => row.id === "claude");
+    expect(
+      launcherSession(
+        { ...first, agentSessionExists: false },
+        claude.map((row) => ({ ...row, available: false })),
+      ),
+    ).toMatchObject({ unresumable: AGENT_SESSION_MISSING });
+  });
+
+  it("reads the contract's stale list: its agent session missing, its folder too, and a row the index said nothing of", () => {
+    const stale = IndexRecentResult.parse(fixture("index-recent.stale.json")).rows;
+    expect(stale.map((row) => launcherSession(row, WITH_CODEX).unresumable)).toEqual([
+      undefined,
+      AGENT_SESSION_MISSING,
+      FOLDER_MISSING,
+      undefined,
+    ]);
   });
 });
 
@@ -521,6 +559,10 @@ describe("the verbs", () => {
       [
         refusal("PRECONDITION_FAILED", "x", { reason: "missing-cwd", cwd: "/gone" }),
         "its folder is missing",
+      ],
+      [
+        refusal("PRECONDITION_FAILED", "x", { nativeSessionId: "n", reason: "missing-session" }),
+        "its agent session is missing",
       ],
       [
         refusal("PRECONDITION_FAILED", "x", { reason: "malformed-native-id" }),

@@ -77,6 +77,11 @@ export const UNTITLED_SESSION = "untitled session";
 /** Why ↵ is withheld on a row whose folder is not on this device (§22; History's rows say it too). */
 export const FOLDER_MISSING = "folder missing";
 
+/** Why ↵ is withheld on a row whose agent no longer holds its own session on
+ * this device (History's rows say it too): the agent has nothing to continue
+ * from. */
+export const AGENT_SESSION_MISSING = "agent session missing";
+
 /** Why an agent cannot launch in a pane whose profile holds no sign-in for it
  * (SB-3, DESIGN §8): the launcher prints "Codex can’t launch: no sign-in". */
 export const NO_SIGN_IN = "no sign-in";
@@ -175,7 +180,10 @@ export function launcherAgents(
 /** Why ↵ is withheld on a row, or undefined when it resumes. The door's
  * `resumable` already folds the catalog's `offers.resume` in (AC-3). */
 function unresumable(
-  row: Pick<IndexRecentSession, "provider" | "nativeSessionId" | "cwdExists">,
+  row: Pick<
+    IndexRecentSession,
+    "provider" | "nativeSessionId" | "cwdExists" | "agentSessionExists"
+  >,
   providers: readonly AgentProviderSummary[],
 ): string | undefined {
   if (row.provider === undefined || row.nativeSessionId === "") return "can’t resume";
@@ -185,6 +193,9 @@ function unresumable(
   // fieldd's own answer (a resume there is refused `missing-cwd`); before the
   // install, which a person can fix — a missing folder they cannot, from here
   if (row.cwdExists === false) return FOLDER_MISSING;
+  // …and fieldd's own answer again (a resume is refused `missing-session`):
+  // only its plain "no". A row that says nothing resumes as it always did
+  if (row.agentSessionExists === false) return AGENT_SESSION_MISSING;
   if (!provider.available) return "not installed";
   return undefined;
 }
@@ -326,6 +337,7 @@ export function refusalReason(cause: unknown, under?: LaunchUnder): string {
     if (details["state"] === "resuming") return "it is already being resumed";
     if (details["state"] === "signed-out") return "its profile is signed out";
     if (details["reason"] === "missing-cwd") return "its folder is missing";
+    if (details["reason"] === "missing-session") return "its agent session is missing";
     if (details["reason"] === "other-profile") return "it is held under another profile";
     if (details["reason"] === "malformed-native-id") return "its id is not one an agent can resume";
   }
