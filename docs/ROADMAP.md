@@ -2817,14 +2817,12 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
 - When a crash leaves a grant of the vault unsettled, History and app records take no writes until `reconcile-capacity` is run
   by hand, and nothing in the app says so (`recoveryRequired` has no reader) — LANDED M642.
 - A picture on a board is not carried between a person's desktops — LANDED M642.
-- rosetta 0.1.15's two release-age rows drop by a one-row commit after 2026-12-18T19:51:30Z — LANDED M643.
 - No smoke reads the conversation's foot in History, and nobody has pressed it in the app — LANDED M643.
 - `smoke:chat-night`'s hand-off comes and goes on a test Mac: red on 2026-12-16 at main and on 2026-12-17 at `9fb80a070` (about 3,160 pixels
   moved, over a bar of 1,186), green between them; its cause not found — LANDED M638, M642, M643.
 - One fieldd row was red in a whole verify on 2026-12-17, its name lost (LANDED M642). `secret-store-child.test.ts`'s slow keychain,
   the likely one, is mended since M641.
 - `smoke:phone` has not run since it takes Finish from the bar, and nobody has pressed the object menus in the app — LANDED M641.
-- ICE 0.28.0's release-age row drops by a one-row commit after 2026-12-18T20:41:46Z — LANDED M641.
 - The phone's share card has no button for a share that answers `failed`; the Mac's offers Share — LANDED M632.
 - `agent-session.test.ts` with eight other fieldd files printed nothing for 20 minutes under a load of 226 and was
   ended; it passed alone after, so whether anything of the track played a part is not known — LANDED M607.
