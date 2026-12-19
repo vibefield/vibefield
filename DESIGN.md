@@ -1446,6 +1446,7 @@ exception again.
 | Search scrim (GV-D8; K7, 2026-10-08) | `black/16` light · `black/46` dark, over a backdrop blur of 18 and `saturate(0.9)` | behind the Peek (§8 "Search"): the window blurred and dimmed, the view and the frame receding to `scale(0.98)` under it. Darker than the backdrop dim so it reads as dimmed (One Frame §23); the backdrop dim stays the sheets' until James rules otherwise (docket PK1). *Since TS-D22 A (2026-10-29):* the phone wears its dim alone, with no blur, under a door that stands over a live field, between the field and the bar (§9). *Retired 2026-11-02 (WI-1, §9's amendment of that day):* no page stands over the field, so the phone wears no scrim, and its Swift copy (`ChromePalette.searchScrim`) and that copy's check went with it. *Returned 2026-11-06 (SE-D3 A, ruled by James on the page The Bands Meter):* the phone's search is a glass sheet over the live field (§8 "The phone's search"), so the phone wears the dim again, alone with no blur, at these two values, fading in 240ms; a tap on it closes search. Its Swift copy comes back as `ChromePalette.searchScrim`, held to `--vf-search-scrim` by its check (SE-2) |
 | Setup Assistant (as built since UA-3w; written down 2026-10-29, track FG; on the field, built at FG-3a as the browser's layers, and since FG-3b drawn by the field's own pass over the live field) | `--vf-wizard-surface` (white 75% by day, `rgb(28 28 30)` 55% by night) over a blur of `--vf-wizard-blur` (32px) and a saturation of `--vf-wizard-saturate` (1.12), the island radius (32). On the field (FG): a 1px edge, `--vf-wizard-edge` (white 60% by day, 12% by night) with a top light, `--vf-wizard-edge-light` (white 75%, 8%); the field's shadow, `--vf-shadow-wizard-field` (`0 40px 120px` and `0 12px 32px` in the field's ground at 55% and 28%); and a grain at `--vf-wizard-grain` (3%), so the blur never bands. Its logo (FG-4b): `--vf-wizard-logo-filter`, `invert(1) hue-rotate(180deg)` by day and `none` by night, so the mark is white on smoke and inverted on milk with its colours kept. Its words (FG-O2's judge, and its fix after row 32 at run59b, 2026-10-31): the ramp stops at the glass's own t2, `--vf-wizard-text` (`rgb(28 28 30)` 80% by day, the ramp's t2 by night), t2, t3 and t4 re-projected to it there (`--vf-text-secondary`, `--vf-text-tertiary`, `--vf-text-faint`); a state word takes its glass ink (§2.5), `--vf-ink-healthy` and `--vf-ink-attention` re-projected to `--vf-wizard-ink-healthy` (`#104C1F` by day) and `--vf-wizard-ink-attention` (`#683400` by day), the inks themselves by night; and a quiet button's words stand at t1 on its fill; its panes' words go with its own, so every word on it reads at 4.5:1 (§8) | the Setup Assistant's glass (§8): on the field its frost lets the tunnel's rings through softly (FG-D15 C; by day through a 75% milk since FG-O2's judge, 2026-10-31, at a little over half the strength 55% let through). Over the live field the field draws this recipe itself, in its own frame and from these tokens (FG-D24); over the field's still the backdrop filter draws it |
 | History's sample (track HG, HG-D2 ruled by James 2026-11-08, frost; built at HG-2) | the room itself under ONE filter on its own layer, never a backdrop filter: a blur of `--vf-history-sample-blur` (7px) at a saturation of `--vf-history-sample-saturate` (0.9), the layer at `--vf-history-sample-opacity` (62% by day, 56% by night) over the cover's glass. Frost, never haze (at 3px and 72% the transcript half-reads) and never a skeleton (it loads nothing); drawn once, and again only on a resize or a theme change | behind History's card while the room is before its past (§8 "History": no session listed, and the service live or still waiting for an answer). *Amended 2026-11-26 (track HR, HR-D9):* it stood behind the card while the index waited for consent; History is no longer gated, so the glass stands only before anything is listed |
+| The Storage step's picture (track VS, VS-D16 (b) picked by James 2026-12-19; 2026-12-19) | the box in the solid chrome the round buttons wear: its front from `--vf-pour-face` to `--vf-pour-face-foot` (white to `#EEEEF2` by day, `#2C2C2E` to `#1C1C1E` by night), its open top `--vf-pour-top` (`#F7F7F9`, `#3A3A3C`) with the hole inside it from `--vf-pour-hole` to `--vf-pour-hole-foot` (`rgb(28 28 30)` at 30% to 10% by day, black at 70% to 35% by night), both edged in `--vf-hairline-strong` with `--vf-wizard-edge-light` along the front's rim and the plate in `--vf-hairline`; the light from its mouth, white at `--vf-pour-light-near` (95% by day, 16% by night) at the mouth, `--vf-pour-light-far` (35%, 5%) three fifths up and clear at the top; a glow over the mouth, white at `--vf-pour-glow` (90%, 35%) under a 6px blur; the shadow under the box, the field's ground at 20% (`--vf-pour-shadow`, both themes), clear at its edge | the Setup Assistant's Storage step (§8 "The Setup Assistant's Storage step"): no colour of its own, so the picture reads as the chrome's own materials by day and by night |
 
 *Added 2026-11-11 (MK-D2):* **the Plugins popup** (§8 "Plugins — the frame's second popup") wears
 two of the rows above and no new material — the *Search popup* shadow, ringed by the strong
@@ -2070,6 +2071,10 @@ launch, §8): a **breath** — `ease-in-out`, alternate, 1.1s, scale 1 → 1.06 
 arrives, and neither runs under reduced motion. *Since TH-1 (2026-11-05):* Chat's Thinking… dots (§8 "Chat's thread")
 are a breath on its timing that breathes ink, not scale: each dot from 35% of its ink to all of it, a third of a
 breath after the dot before. Under reduced motion they stand still at 60%.
+*Since VS (2026-12-19):* a picture that only shows is no indicator, so it never loops: the Setup Assistant's Storage
+step's picture (§8) arrives and stands still, as the Devices step's constellation does — ten discs, one every 90ms,
+640ms each on the island curve — and stands from the first frame under reduced motion. History's two circles after
+an import arrive the same way, in 600ms.
 
 *Since SP-1e2 (2026-11-05; SPE-Q35 (b), on James's plate RU-18):* a Working row's mark on Chat's crew card (§8
 "Chat's crew card") is a breath on its timing that breathes ink, not scale: a ring 10 round scaled by 1.06 moves less
@@ -7994,7 +7999,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   → Profiles → History → Devices → Setting up** (AO-D1, AO-D13). Each pane keeps the wizard's glass, its
   fixed shell and W1–W6, and opens on what this Mac already told VibeField (AO-L1). A pane with nothing to
   decide doesn't show (AO-L2): no agent installed or installing means no Profiles pane, and no history on
-  disk means no History pane. Continue on every pane gives a setup that works (AO-L3), and every skip
+  disk means no History pane. *(Corrected 2026-12-19, track VS, VS-D20 (a): Storage now stands between the name and
+  Agents, so the chapter's order is You · Storage · Agents · Profiles · History · Devices · Setting up; §8 "The Setup
+  Assistant's Storage step".)* Continue on every pane gives a setup that works (AO-L3), and every skip
   names its later home in the skip's own line (W3). Every agent is drawn by its own mark (`AgentIcon`, the
   view SDK's, §13 kept exact) and named by the catalog's label, never a monogram.
   **Agents — "Your agents are ready."** The installed agents as rows: the mark, the label, the version
@@ -8188,7 +8195,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   faith), and a word under the bar is red with its numbers.
   **The steps** (FG-D22 A, FG-D23 A): a band along the glass's top 72, one segment per
   step of the chapter's order — You · Agents · Profiles · History · Devices · Setting up — 76 × 3 with a
-  gap of 8, its label in small capitals 9 under it (500, 10px, .08em): done in t2 over its filled segment, the
+  gap of 8 (*corrected 2026-12-19: You · Storage · Agents · Profiles · History · Devices · Setting up, the segments
+  sharing the column's 560; the amendment that closes this entry*), its label in small capitals 9 under it (500, 10px, .08em): done in t2 over its filled segment, the
   current in ink (`aria-current="step"`), the rest in t2 over the hairline (§5).
   A segment fills as you arrive (480ms island),
   Setting up's with the work's own progress. The band is absent on the welcome, fades in with You (240ms)
@@ -8197,7 +8205,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   under them, whose room is always kept) — so the actions stand at one height on every step. A pane only
   fades in (240ms `ease`, 160ms reduced), the old one out first (120ms); nothing rises, slides or
   recentres. **Onboarding refinement (2026-11-01, requested in desktop QA):** Back stands alone
-  at the footer's leading edge; secondary actions precede the primary action at the trailing edge,
+  at the footer's leading edge (*in its quiet fill since 2026-12-19, the amendment that closes this entry*); secondary actions precede the primary action at the trailing edge,
   in reading and keyboard order. The later-home line sits under the actions, right aligned. The
   body is bounded above the footer; long device details scroll inside it with 4px focus-ring room
   and the existing 20px scroll fade. The footer never covers a disclosure or control. Device
@@ -8358,6 +8366,123 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   face); `ui-system-boundaries.test.ts` computes both from `tokens.css` and holds every placeholder of the chapter to
   4.5:1, since no walk can witness one. The headlines (Welcome's and each pane's) are `--vf-foreground`. Whether an
   off field's words hold §2.4's 3:1 is row 32's measurement; no token moved.
+  *Amended 2026-12-19 (track VS; VS-D20 (a) and VS-D2 (a), picked by James 2026-12-19, and his notes of 2026-12-17 on
+  setup: "ONE way back per screen; every edge on the column's two edges"):* **the order** is You · Storage · Agents ·
+  Profiles · History · Devices · Setting up, every new person meeting Storage, a second user too (a migrated field
+  keeps You and Setting up: its vault was made before its setup). **The band shares the column**: its list is the
+  frame's 560 wide and its segments share it (`minmax(0, 1fr)`, the gap 8), so seven stand 73.1 each and the band's
+  two ends stand on the column's two edges with the headline, the cards, Back and Continue; at 76 the seventh would
+  hang 10 past each edge. A migrated field's two segments are 276 each, by the same rule. **Back wears its quiet
+  fill**, the quiet action's own (`quietCls`), so its edge stands on the column's left edge as Continue's stands on
+  its right. **One way back on every screen**: Back, at the foot's leading edge. On an aside — Storage's Choose the
+  drive and Import an existing vault, the Devices step's What VibeField can see, Other ways to sign in and its auth
+  key — Back returns to the step it opened from, keeping what was picked there, and gives the focus back to the
+  control that opened it; no aside carries a way back of its own (the Devices step's "Back to your devices" link
+  retires). A pane whose code is still arriving keeps its Back in the same slot.
+- **The Setup Assistant's Storage step** (track VS, 2026-12-19; VS-D2 (a), VS-D10 (a), VS-D16 (b), VS-D17 (a),
+  VS-D18, VS-D20 (a) picked by James 2026-12-19, his notes of 2026-12-17 on setup, and the build's rulings on the
+  page *Where your data lives*). Right after You, every new person is shown where their data will live, in words a
+  new person knows: none of VibeField's own (no board, spark or History) and "your data", never "your work".
+  **The step.** Title "Your data, in one local vault." Voice "All your data in VibeField is kept together, locally
+  and safe." The body is the picture (below), which takes the room between the head and the choices, and under it
+  **two choices in a row**, two cards sharing the column (a gap of 16), each in the Profiles pane's card material
+  (`--vf-fill`, `--vf-fill-hover` under the pointer, a ring of `--vf-hairline`, corners 12, padded 12 by 14): its name
+  (13, 500, ink) over its value (12, t2, tabular figures) and the `chevron` at 14 in t2 at its trailing edge.
+  **Choose the drive** says the drive the vault will be on — the one it is on, until another is picked — as its name
+  and its free room ("This Mac · 212 GB free"; an internal drive is always "This Mac"; "Studio SSD · 412 GB free").
+  **Import an existing vault** says "Choose its folder". Under the drive's card two short lines (12/18, the first
+  500 in ink, the second t2), set in 14 so they read as the card's: "**Pick one with lots of free space.** Agents make
+  a lot of data."; with another drive picked, "**Lots of room.** Keep it connected while VibeField is open."; with
+  little room, both lines and the card's free room in the glass's attention ink, "**Pick one with more room.** Agents
+  make a lot of data." **Little room is under 20 GB free** on the drive picked (one constant; the step's own, not
+  Storage's low-space rule). Continue always works, little room included (AO-L3): on the drive the vault is on it
+  records the step and goes on. Later: "You can move it later in Settings → Storage." Back returns to You. Without
+  main's doors (a browser, an older shell) the step shows the picture on This Mac and Continue, and a card whose door
+  is absent is not drawn. The words a person reads are said at 4.5:1 on the glass, the plate's and the key's included.
+  **The picture: poured in** (VS-D16 (b)), 560 × 196, `aria-hidden` but for its key. A box with its top open stands
+  at the picture's foot — its front 144 × 55 with corners 13 at its foot, in the solid chrome the round buttons wear
+  (§5 "The Storage step's picture"), edged in the strong hairline with the glass's top light along its rim, the drive's
+  name on a plate 120 × 36 with corners 8 in the band's small capitals (10, 500, .08em, t2) — and the light its open
+  top lets out rises from its mouth as a cone, 96 wide there and 512 at the picture's top, from near white to clear,
+  its two edges in the foreground at 20% fading up. Ten kinds fall into it down that light, each on its own line
+  from the cone's top to the mouth (280, 106), on the Devices step's disc at 28 (the solid chrome, a ring of the
+  strong hairline, the kind's glyph at 14 in t1): Conversations `message`, Apps `package`, Pages `document`, Notes
+  `type-text`, Pictures `type-image`, App data `folder`. Each stands where it has fallen to, a part of the way along
+  its line (.06, .22, .38, .54 or .70) at a scale of one less half that part. A soft shadow lies under the box, and a
+  glow over its mouth. **The key** under it names the six kinds, still, so nothing must be read while anything moves
+  (each its glyph at 14 in t1 and its name, 12 in t2, 18 apart); pointing at a name lights that kind's discs and sets
+  the others at 18% (200ms `ease`). **It arrives, then stands** (§6's loop law: it waits on no fact, so it never
+  loops), as the Devices step's constellation does: each disc falls from its line's start to where it stands, one
+  every 90ms, 640ms each on the island curve, from 80% of its size and nothing of its ink; then nothing moves. Under
+  reduced motion it stands from the first frame. Indigo (§2.6, VS-D10) is not worn by the box: the picture keeps the
+  chrome's colourless materials.
+  **Choose the drive** (an aside, the step's body swapped in place). Title "Choose the drive." Voice "Pick one with
+  lots of free space. Agents make a lot of data." One row per drive main lists, a choice of one: a round tick (22, as
+  §8's tick), the name and, for an outside drive, "External" (12, t2) after it; its free room at the trailing edge in
+  tabular figures ("212 GB free"); and under them a bar 4 tall of how full it is (the strong hairline under t2). A row
+  is padded 12 by 14 with corners 12 and a ring of the hairline; the one picked stands in `--vf-fill` ringed in the
+  strong hairline. A line under the bar only where one is needed: an outside drive once picked, "Keep it connected
+  while VibeField is open."; a drive that can't hold a vault, its row off (§7) with its reason: "Can't hold a vault:
+  it's formatted for moving files between computers.", "Can't hold a vault: it's on the network.", "Can't hold a
+  vault: it's read only." Back ("Back to Storage") returns to the step keeping the pick; Continue is the step's.
+  **Moving the vault.** Continue with another drive picked asks main to move the vault there, which needs no question
+  of its own only while this person has not finished setup and their vault is still empty (main's rule; otherwise it
+  refuses and the step says so). The glass holds on one line (§8 "The Setup Assistant's glass", a load): "Moving your
+  vault to {drive}…", its sub "{done} of {total}" in the total's unit once the copy counts ("52.9 of 84 GB"). It has
+  no way out: a write has no cancel.
+  **Import an existing vault** (an aside, opened by main's own folder picker; VS-D6 (a), VS-D13 (b): an export is a
+  plain folder, with no password and nothing naming a Mac). Someone importing has used VibeField, so this aside alone
+  names what is in the folder in VibeField's own words. Title "Import an existing vault." Voice "Nothing on this Mac
+  changes until you press Import." The folder as a card in the step's card material: the `folder` glyph on a disc of
+  36, its name (13, 500, ink; "VibeField Vault, 17 Dec") over "On {its drive} · {its size}" (12, t2), and a small
+  quiet "Choose another…" (32 tall, 12.5px) at its trailing edge. Under it four facts, two by two, each on a disc of 28
+  with its glyph at 14, the numbers 500 in ink: "**1,388** conversations" `message`, "**37** apps and pages"
+  `package`, "**23** boards, with **410** pictures" `type-image`, "What **12** apps saved" `folder`. Then where it
+  goes, drawn rather than said: "On {the drive picked}" (13, 500) with "Takes 84 GB of 212 GB free" (12, t2) at the
+  trailing edge, over a bar 6 tall with corners 3: the drive's room in use in t2 at 40%, and the vault's share, what
+  the copy takes, in the vault's one colour (`--vf-vault-fill`, §2.6, VS-D10 (a); its only place on the step).
+  With too little room the copy's share fills what is free, the room line wears the attention ink and Import is off.
+  Back ("Back to Storage") returns to the step. Import is the primary; later "The folder you chose stays as it is."
+  Import brings the vault in on this step, under a hold: "Bringing in your vault…" over "{done} of {total}"; no way
+  out. An import never merges: main brings one in only while this person's vault is empty.
+  **When it is done.** A move and an import each restart this person's services, and the window is made again, so
+  nothing of either is remembered by the window: the setup ledger's Storage row (with its `imported` mark after an
+  import) and main's own outcome of the last operation are read. A window made again at Storage reads how the work
+  ended under the read before the first pane ("Getting your field ready…"), records the step and goes on to the next
+  step; Storage is not shown again, and the new window's first pane has no Back to it. Settings → Storage shows the
+  vault from then on.
+  **When it fails** (attention ink, one line under the choices, plain words and what is still true): "Couldn't move
+  your vault. It's still on {drive}."; "Couldn't bring in your vault. The folder you chose stays as it is."; a folder
+  refused: "That folder isn't an exported vault.", "Couldn't read that folder.", "That vault is from a newer
+  VibeField."; a vault no longer empty: "Your vault isn't empty any more, so setup can't move it or bring one in.";
+  a drive or a folder gone: "That drive isn't connected any more." or "That folder isn't there any more."; another
+  vault operation running: "VibeField is already working on your vault. Try again in a moment."
+  **Profiles, after an import.** A profile that came in the vault came without its sign-in (a backup never carries
+  one), so the Profiles pane draws it as a card of its own with the tag "From your vault" (11, 500, t2 on the quiet
+  fill, a capsule at its trailing edge) and one row, "Not signed in", with **Sign in…**, which opens Add a profile…
+  at its agent step for that profile (its name is kept). Voice: "Work came with your vault, without its sign-in.
+  Sign in to use it on this Mac." (more than one: "Work and Personal came with your vault, without their sign-ins.
+  Sign in to use them on this Mac."). Cancel takes back the sign-in it began and never the profile. The tag and the
+  voice show only when the ledger says this setup imported a vault; the pane still passes by itself with no agent
+  on this Mac (AO-L2). It gives up naming the agent a profile had and its conversations: the vault keeps no sign-in.
+  **History, after an import** (VS-D17 (a), VS-D18). Nothing of a Mac's History answers travels in an export, so the
+  History step asks as it does for anyone; on the glass, when the ledger says this setup imported a vault, it says what
+  came. Title "Your history came with you." Voice "1,388 conversations came with your vault. Bring in this Mac's too;
+  nothing is added twice." — or, when everything on this Mac is in the vault already, "1,388 conversations came with
+  your vault. This Mac's own are among them already." The three sentences under the rows stand aside. **The picture:
+  two circles**, 560 × 150, `aria-hidden`: your vault in the solid chrome ringed in the strong hairline, 62 round, the
+  vault's drawing in t2 inside it (§13); this Mac's ticked agents beside it, each circle's area its conversations,
+  set so they overlap by what the vault holds already (apart, overlapping, or one inside the other, found by
+  halving), this Mac's new part in ink and its outline dashed (3 3, the strong hairline) where it lies inside. Labels
+  in the band's small capitals over a 22 light numeral and a 12 t2 line, the vault's to the left ("YOUR VAULT",
+  "1,388", "conversations") and this Mac's to the right ("THIS MAC", "+53" or "Nothing new", "312 already in your
+  vault", "all 353 already in your vault" or "new to your vault"). It follows the ticks; this Mac's circle and its
+  label arrive in 600ms on the island curve, standing at once under reduced motion. A row's facts say its count: "41
+  new · 312 already in your vault · ~/.claude", "12 new · ~/.codex", "All 353 already in your vault · ~/.claude". The
+  primary is "Bring in history" while a ticked row brings something new, else "Continue", which keeps the ticks. When
+  a count is not known, the vault's circle stands alone and the rows say their sizes as before; when the vault's own
+  count is not known, the picture is not drawn and the voice is its second sentence alone. No history on this Mac:
+  the step passes by itself (AO-L2).
 - **The reveal** (boot-exclusive motion): the canvas composes and stabilizes BEHIND
   the splash (the frame-stability gate — never reveal mid-hitch), then the splash
   fades 240ms plain `ease` while the canvas settles `scale(0.99) → 1` over 560ms
@@ -17753,6 +17878,14 @@ word, should rosetta keep it, maps to no glyph.
 The open app's row (§8 "The phone's Apps") draws ··· as `ellipsis`, already among the phone's picks, and ✕ as the
 system's `xmark`, as the bar's search field draws it, so nothing joins the picks. **`package` stays the shelf's
 mark:** the desktop's door to Apps is still `package` (above), and only its noun moved, to Apps (MA-D13 (a)).
+
+**A picture is never a glyph, and neither is the vault** (added 2026-12-19, track VS). The Setup Assistant's Storage
+step draws a box, its light and its shadow, and History's step after an import draws two circles (§8 "The Setup
+Assistant's Storage step"): pictures, each one inline drawing on `glyphs.test.tsx`'s allowlist, the box's in two (its
+back and its front, so the falling discs pass between them). Their kinds wear the set's own glyphs on the Devices
+step's discs. The vault inside the two circles is the picture's own drawing in the set's construction (one 2-unit
+stroke, round caps and joins, 3-unit corners: a body 18 × 15, a dial 7 round, two feet), drawn there alone; no glyph
+stands for the vault.
 
 **A meter is never a glyph** (added 2026-11-06, track UM; UM-D16 E). The Bands circle (§8) is drawn from readings,
 as the coin's marks (§2.8) and the crew card's ring are, so it is geometry: one inline drawing on `glyphs.test.tsx`'s

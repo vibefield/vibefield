@@ -101,6 +101,17 @@
   --vf-wizard-grain: 0.03;
   /* §5 the Setup Assistant's logo (FG-4b): the field's mark, inverted on milk with its colours kept; none by night */
   --vf-wizard-logo-filter: invert(1) hue-rotate(180deg);
+  /* §5 the Storage step's picture (2026-12-19, VS-D16 (b)): the box in the solid chrome, its open top and the hole in
+     it, the light from its mouth and the glow over it, and its shadow, the field's ground at 20% in both themes */
+  --vf-pour-face: #ffffff;
+  --vf-pour-face-foot: #eeeef2;
+  --vf-pour-top: #f7f7f9;
+  --vf-pour-hole: rgb(28 28 30 / 30%);
+  --vf-pour-hole-foot: rgb(28 28 30 / 10%);
+  --vf-pour-light-near: rgb(255 255 255 / 95%);
+  --vf-pour-light-far: rgb(255 255 255 / 35%);
+  --vf-pour-glow: rgb(255 255 255 / 90%);
+  --vf-pour-shadow: rgb(4 5 15 / 20%);
   /* §5 History's sample (track HG, HG-D2, frost): the room itself under one filter on its own layer, behind History's
      consent card — the blur and the saturation one value in both themes, the layer's opacity by theme */
   --vf-history-sample-blur: 7px;
@@ -710,6 +721,15 @@
   --vf-wizard-edge: rgb(255 255 255 / 12%);
   --vf-wizard-edge-light: rgb(255 255 255 / 8%);
   --vf-wizard-logo-filter: none;
+  /* §5 the Storage step's picture by night */
+  --vf-pour-face: #2c2c2e;
+  --vf-pour-face-foot: #1c1c1e;
+  --vf-pour-top: #3a3a3c;
+  --vf-pour-hole: rgb(0 0 0 / 70%);
+  --vf-pour-hole-foot: rgb(0 0 0 / 35%);
+  --vf-pour-light-near: rgb(255 255 255 / 16%);
+  --vf-pour-light-far: rgb(255 255 255 / 5%);
+  --vf-pour-glow: rgb(255 255 255 / 35%);
   --vf-history-sample-opacity: 56%;
   --vf-backdrop-dim: rgb(0 0 0 / 40%);
   --vf-search-scrim: rgb(0 0 0 / 46%);
