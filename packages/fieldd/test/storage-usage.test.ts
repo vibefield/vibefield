@@ -634,6 +634,17 @@ it("admits only trusted desktop requests for this local measurement", async () =
         { kind: "diagnostics", state: "cleared", freed: held },
       ]);
       expect(existsSync(capture)).toBe(false);
+      // the shell's crash reports are the same tile's and not this door's to clear: while any is there, logs and
+      // reports are said `partly`, never `cleared`
+      const crashed = join(dataDir, ...LAYOUT.CRASH_DIR, "completed", "report.dmp");
+      mkdirSync(dirname(crashed), { recursive: true });
+      writeFileSync(crashed, Buffer.alloc(4096, 1));
+      expect(
+        StorageCacheClearResult.parse(
+          await window.call("storage.cache.clear", { kinds: ["diagnostics"] }),
+        ).cleared,
+      ).toEqual([{ kind: "diagnostics", state: "partly", freed: 0 }]);
+      expect(existsSync(crashed)).toBe(true);
       // what the cache held is not said again until the next complete reading
       expect(
         StorageCapacityResult.parse(await window.call("storage.capacity", {})).cache,

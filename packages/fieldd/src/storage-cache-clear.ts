@@ -84,6 +84,21 @@ export function previews(sources: {
   };
 }
 
+/** Logs and reports: each keeper removes its own finished files. What `left` names stays and is counted, never
+ * removed: a folder the same tile measures that is another program's to clear (the shell's crash reports, with its
+ * reporter's own records). */
+export function logsAndReports(sources: {
+  keepers: readonly (() => Promise<Cleared>)[];
+  left?: readonly string[];
+}): CacheOwner {
+  return async () => {
+    const done = nothingCleared();
+    for (const clear of sources.keepers) addCleared(done, await clear());
+    for (const folder of sources.left ?? []) done.kept += await entriesIn(folder);
+    return done;
+  };
+}
+
 /** Temporary files: what the sparks' own clear moved aside and never removed goes, by that clear's own word. What
  * cannot be shown idle from here stays and is counted: a picture arriving on a board is a person's own being placed,
  * and History's working folder is its daemon's for as long as the daemon may run. `inUse` names those folders, after

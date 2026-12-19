@@ -505,7 +505,7 @@ import { ShellLease } from "./shell-lease";
 import { SparkSpine, withSpine } from "./spark-spine";
 import { SparkTranscriptRecorder, SparkTranscripts } from "./spark-transcripts";
 import {
-  addCleared,
+  logsAndReports,
   previews as previewsCache,
   storageCacheClear,
   temporaryFiles,
@@ -8800,9 +8800,11 @@ export async function bootstrap(
               }
             : {}),
         }),
-        // What the shell wrote under `crash/` is the shell's to clear, and stays.
-        diagnostics: async () =>
-          addCleared(await vitalsIncidents.clear(), await vitalsProfiler.clear()),
+        diagnostics: logsAndReports({
+          keepers: [() => vitalsIncidents.clear(), () => vitalsProfiler.clear()],
+          // What the shell wrote under `crash/` is the shell's to clear: it stays, and is said to have stayed.
+          left: [join(config.dataDir, ...LAYOUT.CRASH_DIR)],
+        }),
       },
       () => storageReport.forgetCache(),
     );

@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import {
+  logsAndReports,
   previews,
   removeTree,
   storageCacheClear,
@@ -229,5 +230,40 @@ it("previews: what would not come back, or may still be named, is counted and ne
   const down = previews({ made: async () => undefined, pictures: () => 3 });
   expect(await storageCacheClear({ previews: down })(["previews"])).toEqual({
     cleared: [{ kind: "previews", state: "unavailable", freed: null }],
+  });
+});
+
+it("logs and reports: what is another program's to clear is counted as kept, so the kind is not said cleared", async () => {
+  const { root, put } = fixture();
+  // the shell's crash reports, with its reporter's own records
+  put("crash/completed/report.dmp", 2);
+  put("crash/settings.dat", 1);
+  const asked: string[] = [];
+  const owner = logsAndReports({
+    keepers: [
+      async () => {
+        asked.push("incidents");
+        return { freed: 4096, kept: 0 };
+      },
+      async () => {
+        asked.push("captures");
+        return { freed: 8192, kept: 1 };
+      },
+    ],
+    left: [join(root, "crash"), join(root, "never-made")],
+  });
+  expect(await owner()).toEqual({ freed: 12288, kept: 1 + 2 });
+  expect(asked).toEqual(["incidents", "captures"]);
+  expect(readdirSync(join(root, "crash")).sort()).toEqual(["completed", "settings.dat"]);
+  // nothing of the shell's there, nothing of the keepers' kept: all of it went
+  const all = logsAndReports({
+    keepers: [async () => ({ freed: 4096, kept: 0 })],
+    left: [join(root, "never-made")],
+  });
+  expect(await storageCacheClear({ diagnostics: all })(["diagnostics"])).toEqual({
+    cleared: [{ kind: "diagnostics", state: "cleared", freed: 4096 }],
+  });
+  expect(await storageCacheClear({ diagnostics: owner })(["diagnostics"])).toEqual({
+    cleared: [{ kind: "diagnostics", state: "partly", freed: 12288 }],
   });
 });
