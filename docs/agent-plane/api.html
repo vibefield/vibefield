@@ -2220,6 +2220,12 @@
               <code>public: true</code>; a page this desktop shares carries <code>public: true</code> on its
               <code>index.apps.list</code> row, joined at that door. A request that came through the public door names
               nobody: PB-3's data calls ask <code>cameThroughPublicDoor</code>.
+              <em>Amended 2026-12-19:</em> beside a storage vault, when the published apps' record cannot be read (or
+              the vault holds published versions and no record), fieldd starts all the same and every door of this
+              table but the subscription refuses <code>UNAVAILABLE {service: "publish", state:
+              "records-unreadable"}</code>, not retryable until fieldd is started again, in fieldd's words
+              ("VibeField can't read the apps and pages it published; nothing was changed"); the agents' publish tools
+              refuse the same. Nothing is served, removed or written.
             </p>
             <div class="table-wrap">
               <table class="reference-table">

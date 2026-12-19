@@ -10431,7 +10431,8 @@ export async function bootstrap(
     artifactsRef = artifacts;
     // PB-1 — the published apps: the files worker keeps each version (EL2), the artifact service serves the one on
     // show. Started after the artifact service, so its first pass reads the serves AH already holds.
-    const publish = new PublishService({
+    // Built shut when a vault's record of them cannot be read: publishing refuses, and fieldd starts all the same.
+    const publish = PublishService.open({
       ...(config.storage ? { storage: config.storage.publications } : {}),
       dataDir: config.dataDir,
       files: {
@@ -11066,6 +11067,8 @@ export async function bootstrap(
     // whole to the app's desktop (`federate`: a `device` routes it). Every open and close is audited by its target,
     // never its key. The board is this desktop's door and shares, whole.
     const parseShare = (method: string, params: unknown) => {
+      // the shares are kept in the published apps' record: while it cannot be read, no share's state is known
+      publish.assertReadable();
       const parsed = ShareParams.safeParse(params ?? {});
       if (!parsed.success)
         throw new RpcCallError(

@@ -29,6 +29,13 @@
 // (`#storeFree`); what it freed is logged then. The hold has a ceiling, the supervisor's: a worker that has not
 // answered a collection by `COLLECT_STUCK_MS` is taken for stuck, ended and started again, and the queue goes on.
 //
+// A record that cannot be read (2026-12-19; DESIGN.md §9 "What VibeField keeps, when it cannot read it"). Beside a
+// storage vault the record decides which stored files stay, so it is read whole before anything is served, and the
+// constructor refuses one it cannot read, and a vault that holds releases with no record. fieldd builds the service
+// through `PublishService.open`, which then builds it SHUT: no app, page or share is held, nothing is served or
+// authorized, every door and tool of publishing refuses in fieldd's words until fieldd is started again, and nothing
+// is removed, set aside or written. The rest of fieldd starts.
+//
 // A keep that outlasts its own budget (2026-12-19). The publish is answered as failed, which stays so, and the worker
 // goes on. If it keeps the version after all, it has made a folder no record names: `#discardLateKeep` removes that
 // folder again, as a step of this queue, unless a record names it by then.
@@ -69,6 +76,7 @@ import {
   APP_PUBLISH,
   type AppVersion,
   ARTIFACT_LIMITS,
+  ArtifactId,
   type ArtifactPreviewOutput,
   type ArtifactPublishedFacts,
   type ArtifactPublishOutput,
@@ -103,6 +111,7 @@ import type { AppProjectJoin } from "./index-apps-mesh";
 import type { MadeAppService } from "./made-app-service";
 import type { ServeSpec } from "./mesh-client";
 import { RpcCallError } from "./native-link";
+import { recordsUnreadable, UNREADABLE_WORDS } from "./signed-record";
 import { verifyLegacyRelease } from "./vault/legacy-release";
 import { controlStamp } from "./vault/metadata";
 import { PublicGrants } from "./vault/public-grants";
@@ -462,6 +471,8 @@ export class PublishService {
   #links = new Map<string, PublishedLinkPage>();
   #shares: ShareRecord[] = [];
   readonly publicGrants: PublicGrants | undefined;
+  /** the record could not be read when this service was built (module header): it holds nothing and refuses */
+  readonly #shut: boolean;
   #chain: Promise<void> = Promise.resolve();
   /** resolved while no collection holds the store's turn past its budget (module header): the queue runs its next
    * step only once it is */
@@ -470,14 +481,64 @@ export class PublishService {
   readonly #deferred = new Set<string>();
   readonly #listeners = new Set<(artifactId: string) => void>();
 
-  constructor(opts: PublishServiceOptions) {
+  constructor(opts: PublishServiceOptions, shut = false) {
     this.#opts = opts;
     this.#logger = (opts.logger ?? createNoopLogger()).child({ component: "publish" });
     this.#now = opts.now ?? Date.now;
     this.#root = opts.storage?.releases ?? join(opts.dataDir, ...LAYOUT.ARTIFACT_PUBLISHED_DIR);
     this.#registryPath = join(opts.dataDir, ...LAYOUT.REGISTRIES_DIR, PUBLISHED_APP_REGISTRY_FILE);
+    this.#shut = shut;
+    if (shut) return;
     this.#load();
     if (opts.storage) this.publicGrants = new PublicGrants(opts.storage.grantControl, this.#shares);
+  }
+
+  /** The service as fieldd builds it: the service, or, beside a storage vault whose record cannot be read, the
+   * service shut (module header). The log says so, with the ids of the apps whose folders stand under the vault's
+   * releases while it has no record; never a path. Without a vault nothing changes: an unreadable record is moved
+   * aside there, as it was. */
+  static open(opts: PublishServiceOptions): PublishService {
+    try {
+      return new PublishService(opts);
+    } catch (error) {
+      if (!opts.storage) throw error;
+      const shut = new PublishService(opts, true);
+      shut.#sayShut(error);
+      return shut;
+    }
+  }
+
+  #sayShut(error: unknown): void {
+    let standing: string[] = [];
+    try {
+      if (lstatSync(this.#registryPath, { throwIfNoEntry: false }) === undefined)
+        standing = readdirSync(this.#root);
+    } catch {
+      // the log goes without them
+    }
+    const apps = standing.filter((name) => ArtifactId.safeParse(name).success);
+    this.#logger.error(
+      "fieldd.publish.records_unreadable",
+      "The published apps' record cannot be read: publishing is shut until VibeField starts again, and nothing was changed",
+      error,
+      standing.length > 0
+        ? {
+            apps: apps.slice(0, 16),
+            folders: standing.length,
+            unnamed: standing.length - apps.length,
+          }
+        : {},
+    );
+  }
+
+  #unreadable(): RpcCallError {
+    return recordsUnreadable(APP_PUBLISH.SERVICE, UNREADABLE_WORDS.published, false);
+  }
+
+  /** Refuses, in publishing's words, while the record cannot be read: for a door that answers from what the record
+   * holds without asking this service (a share's doors: the shares are in the same record). */
+  assertReadable(): void {
+    if (this.#shut) throw this.#unreadable();
   }
 
   /** The published root, made 0700 when it is not there (the files worker makes nothing above an app's folder). */
@@ -492,6 +553,7 @@ export class PublishService {
 
   /** Re-point every app whose serve is not on its version, and remove the staging folders a crash left. */
   start(): Promise<void> {
+    if (this.#shut) return Promise.resolve();
     return this.#enqueue(async () => {
       this.#assertRegistryCurrent();
       if (!this.#opts.storage) this.#sweepStaging();
@@ -522,6 +584,7 @@ export class PublishService {
   /** Put up every serve `start()` deferred, in the queue (module header). Each is tried once here: one that comes up
    * is said in the log and told to the listeners; one that does not stays deferred, with its reason. */
   resume(): Promise<void> {
+    if (this.#shut) return Promise.resolve();
     return this.#enqueue(async () => {
       for (const artifactId of [...this.#deferred]) {
         this.#deferred.delete(artifactId);
@@ -557,6 +620,7 @@ export class PublishService {
 
   /** The check alone (`artifact_preview`): nothing kept and nothing served. */
   async preview(folder: string): Promise<ArtifactPreviewOutput> {
+    if (this.#shut) throw this.#unreadable();
     const checked = await this.#keep({ source: folder, artifactId: ulid(), dryRun: true });
     const manifest = readPublishManifest(checked.manifest);
     const appData = appDataOf(checked.manifest);
@@ -980,11 +1044,13 @@ export class PublishService {
 
   /** Free what earlier removals left in the shared store, in the queue every removal goes through (module header). */
   collect(): Promise<void> {
+    if (this.#shut) return Promise.resolve();
     return this.#enqueue(() => this.#collect());
   }
 
   /** This desktop's published apps, as an agent is listed them. */
   list(caller: PublishCaller): ArtifactsListApp[] {
+    if (this.#shut) throw this.#unreadable();
     const statuses = new Map(this.#opts.artifacts.statuses().map((s) => [s.artifactId, s]));
     const kept = [...this.#apps.values()].map((app): ArtifactsListApp => {
       const status = statuses.get(app.artifactId);
@@ -1036,6 +1102,7 @@ export class PublishService {
 
   /** An app's versions, newest first. */
   versions(artifactId: string): ArtifactVersionsResult {
+    if (this.#shut) throw this.#unreadable();
     const app = this.#apps.get(artifactId);
     if (app === undefined) throw notFound(artifactId);
     return {
@@ -1053,6 +1120,7 @@ export class PublishService {
    * for a thing that was not measured. Read outside the publish queue: a version removed while it is measured counts
    * for what was still there. */
   async usage(): Promise<PublishedUsage[] | null> {
+    if (this.#shut) return null;
     try {
       this.#opts.storage?.check();
       const rows: PublishedUsage[] = [];
@@ -1218,6 +1286,7 @@ export class PublishService {
 
   /** Replace the share records, durably, before the door is told (share-service.ts). */
   setShares(shares: readonly ShareRecord[]): void {
+    if (this.#shut) throw this.#unreadable();
     this.#commit({ shares: [...shares] });
   }
 
@@ -1366,6 +1435,7 @@ export class PublishService {
   ) {
     if (!this.#opts.storage || !this.#opts.linked()) return false;
     if (spec.serveId?.startsWith("artifact-made-")) return made?.allowsVaultRoute(spec) ?? false;
+    if (this.#shut) return false;
     if (!this.#available()) return false;
     if (spec.serveId === PUBLIC_SHARE.SERVE_ID && spec.target.kind === "public") {
       if (spec.appApi || spec.routes || spec.previewDir || spec.pathSecret) return false;
@@ -1763,6 +1833,7 @@ export class PublishService {
   }
 
   #enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    if (this.#shut) return Promise.reject(this.#unreadable());
     const run = this.#chain.then(() => this.#storeFree).then(operation);
     this.#chain = run.then(
       () => undefined,

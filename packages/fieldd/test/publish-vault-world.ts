@@ -38,7 +38,7 @@ export const person = { by: "person" as const, profiles: [] };
 export const page = (words: string) => `<!doctype html><title>${words}</title><p>${words}</p>`;
 
 /** A serve that takes every version: the rows here are about what is kept, never who is answered. */
-function served(): PublishArtifacts {
+export function served(): PublishArtifacts {
   const rows = new Map<string, ArtifactStatus>();
   return {
     publishKept: async (params) => {
@@ -61,14 +61,15 @@ function served(): PublishArtifacts {
 }
 
 /** What the service logged, by level. */
-function logs() {
-  const said: { level: string; event: string }[] = [];
+export function logs() {
+  const said: { level: string; event: string; attrs?: unknown }[] = [];
   const logger: Logger = {
     ...createNoopLogger(),
     child: () => logger,
     debug: (event) => void said.push({ level: "debug", event }),
     info: (event) => void said.push({ level: "info", event }),
     warn: (event) => void said.push({ level: "warn", event }),
+    error: (event, _message, _error, attrs) => void said.push({ level: "error", event, attrs }),
   };
   return { logger, said, of: (level: string) => said.filter((line) => line.level === level) };
 }

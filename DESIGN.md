@@ -16213,6 +16213,12 @@ each (OB-3). Reading one comes out one of four ways, and only the first is serve
 - **A newer VibeField wrote it** (its format is above this one's): kept where it is for that VibeField, never served
   and never written over, and said in fieldd's log as kept for a newer VibeField.
 
+*Since 2026-12-19,* the record of the apps and pages VibeField published is held the same way where it stands beside a
+storage vault. A record that cannot be read, or a vault that holds published versions and no record, is left where it
+is, never served and never written over, and said in fieldd's log with the ids of the apps whose folders stand there.
+Publishing's doors and an agent's publish tools refuse "VibeField can't read the apps and pages it published; nothing
+was changed" until VibeField is started again. Everything else starts.
+
 The sessions' records (item 177) are read again at each ask, as the sparks are. Where an act needs them, it refuses
 before it changes anything: signing out of an agent, and deleting a set, say "VibeField can't read the sessions it
 keeps; nothing was changed". Where VibeField only looks at them (re-attaching its sessions as it starts, Timeline's
