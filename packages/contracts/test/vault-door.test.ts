@@ -47,6 +47,7 @@ describe("the vault's door", () => {
     ])
       expect(VaultRequest.parse(request)).toEqual(request);
     for (const request of [
+      { action: "move" },
       { action: "export" },
       { action: "export", drive: "/Volumes/Studio SSD" },
       { action: "export", drive: "d0k3x9", path: "/Volumes/Studio SSD" },

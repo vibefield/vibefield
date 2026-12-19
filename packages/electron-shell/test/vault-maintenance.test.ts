@@ -48,6 +48,8 @@ function rig() {
 /** A run the coordinator follows: its steps are heard, and it can be asked to stop. */
 const watched = { said: expect.any(Function), stop: expect.any(AbortSignal) };
 const whole = { total: 0, items: [] };
+/** What a placement's preview counts, beside every preview's own. */
+const counted = { historyStores: 0, appDocuments: 0, releaseVersions: 0 };
 const preview = {
   confirmation: token,
   requiredBytes: 4096,
@@ -343,20 +345,11 @@ describe("vault maintenance", () => {
     [{ ...preview, enoughSpace: "true" }, "verification"],
   ] as const)("requires an unambiguous preview %#", async (report, reason) => {
     const { app, run, scope, dialogs } = rig();
-    run.mockResolvedValueOnce(report);
-    expect(await app.request({ action: "move" }, scope)).toEqual({ state: "failed", reason });
+    run.mockResolvedValueOnce({ ...counted, ...report });
+    expect(await app.request({ action: "place" }, scope)).toEqual({ state: "failed", reason });
     expect(scope.resume).toHaveBeenCalledOnce();
     expect(run).toHaveBeenCalledTimes(2);
     expect(dialogs.confirm).toHaveBeenCalledOnce();
-  });
-  it("says before a move what it could not check", async () => {
-    const { app, run, scope, dialogs } = rig();
-    const unchecked = { total: 2, items: [{ what: "flow-run", count: 2 }] };
-    run.mockResolvedValueOnce({ ...preview, unchecked }).mockResolvedValueOnce({ moved: true });
-    expect(await app.request({ action: "move" }, scope)).toMatchObject({ state: "finished" });
-    expect(dialogs.confirm.mock.calls[1]?.[1]).toContain(
-      "Carried as they are, because VibeField couldn’t check them: 2 items\n2 flow runs",
-    );
   });
   it("names what fills a backup there is no room for", async () => {
     const { app, run, scope, dialogs } = rig();
@@ -446,12 +439,12 @@ describe("vault maintenance", () => {
     });
     expect(next.dialogs.notice.mock.calls[0]?.[1]).toContain("The service did not reconnect.");
   });
-  it("says what to do with both places when a move stops half way, and of a backup that it changed nothing", async () => {
+  it("says what to do with both places when a placement stops half way, and of a backup that it changed nothing", async () => {
     const half = rig();
     half.run
-      .mockResolvedValueOnce(preview)
+      .mockResolvedValueOnce({ ...preview, ...counted })
       .mockRejectedValueOnce(vaultRefusal("Vault operation failed [history]", "operation"));
-    await half.app.request({ action: "move" }, half.scope);
+    await half.app.request({ action: "place" }, half.scope);
     expect(half.dialogs.notice.mock.calls[0]?.[1]).toMatch(
       /^VibeField couldn’t check your History, so it stopped\.\n\n.*Keep both locations intact/,
     );
@@ -468,21 +461,21 @@ describe("vault maintenance", () => {
   });
   it("never schedules a second job, accepts cancellation and checks the window after consent", async () => {
     const { app, run, scope, dialogs } = rig();
-    run.mockResolvedValueOnce(preview);
+    run.mockResolvedValueOnce({ ...preview, ...counted });
     dialogs.confirm.mockResolvedValueOnce(true).mockImplementationOnce(async () => {
       expect(await app.request({ action: "backup" }, scope)).toEqual({
         state: "running",
-        action: "move",
+        action: "place",
         phase: "review",
         cancellable: false,
       });
       scope.current.mockReturnValue(false);
       return true;
     });
-    const pending = app.request({ action: "move" }, scope);
+    const pending = app.request({ action: "place" }, scope);
     expect(await app.request({ action: "status" }, scope)).toEqual({
       state: "running",
-      action: "move",
+      action: "place",
       phase: "choosing",
       cancellable: false,
     });
@@ -491,46 +484,337 @@ describe("vault maintenance", () => {
     expect(run).toHaveBeenCalledTimes(2);
     expect(app.busy).toBe(false);
   });
-  it("says the worker's step and bytes while it works, and a time only from the rate it ran at", async () => {
-    let now = 1_000;
-    const run = vi.fn<VaultRunner>().mockResolvedValueOnce({ version: 1, maintenance: true });
-    const { scope } = rig();
-    const app = new VaultMaintenance(run, () => now);
-    const status = () => app.request({ action: "status" }, scope);
-    run.mockImplementationOnce(async (_args, options) => {
-      options?.said?.({ step: "reading", total: 4096 });
-      expect(await status()).toEqual({
-        state: "running",
-        action: "move",
-        phase: "checking",
-        step: "reading",
-        total: 4096,
-        cancellable: false,
-      });
-      return preview;
+  describe("a move, from the window's sheet", () => {
+    const vaults = join(tmpdir(), "vf-no-such-machine", "vaults");
+    const rows = [
+      {
+        place: "/Users/a/Library/VibeField/users/7",
+        name: "Macintosh HD",
+        internal: true,
+        free: 9,
+        total: 10,
+        vault: true,
+        format: "APFS",
+        volume: "v:hd",
+      },
+      {
+        place: "/Volumes/Studio SSD",
+        name: "Studio SSD",
+        internal: false,
+        free: 90,
+        total: 100,
+        vault: false,
+        format: "APFS",
+        volume: "v:ssd",
+      },
+      {
+        place: "/Volumes/Archive Disk",
+        name: "Archive\nDisk",
+        internal: false,
+        free: 90,
+        total: 100,
+        vault: false,
+        format: "exFAT",
+        refused: "format",
+        volume: "v:usb",
+      },
+      { place: "relative", name: "x", internal: false, free: 1, total: 1, vault: false },
+      {
+        place: "/Volumes/Odd",
+        name: null,
+        internal: false,
+        free: 1,
+        total: 1,
+        vault: false,
+        refused: "full",
+      },
+    ];
+    const operation = "0d0e5e0c-1111-4222-8333-444455556666";
+    const plan = {
+      ...preview,
+      uniqueBytes: 781,
+      unchecked: { total: 2, items: [{ what: "flow-run", count: 2 }] },
+    };
+    async function listed(now: () => number = Date.now) {
+      const { scope, dialogs } = rig();
+      const run = vi.fn<VaultRunner>().mockResolvedValueOnce({ drives: rows });
+      const app = new VaultMaintenance(run, now);
+      const sheet = { ...scope, profile: "/root/users/7", places: { vaults, exports: tmpdir() } };
+      const answer = await app.request({ action: "drives" }, sheet);
+      if (answer.state !== "drives") throw new Error("no list");
+      const [hd, ssd, usb] = answer.drives;
+      return { app, run, scope: sheet, dialogs, answer, hd: hd!, ssd: ssd!, usb: usb! };
+    }
+    it("lists drives under refs, by name and room and why one cannot hold a vault, and no path", async () => {
+      const { run, answer, ssd } = await listed();
+      expect(run).toHaveBeenCalledWith(["drives", "/root/users/7"]);
+      expect(answer.drives).toEqual([
+        {
+          ref: expect.stringMatching(/^d[0-9a-f]{16}$/),
+          name: "Macintosh HD",
+          internal: true,
+          free: 9,
+          total: 10,
+          vault: true,
+          format: "APFS",
+        },
+        {
+          ref: ssd.ref,
+          name: "Studio SSD",
+          internal: false,
+          free: 90,
+          total: 100,
+          vault: false,
+          format: "APFS",
+        },
+        // a name is the system's, or a program's: one with a line break in it writes no line of its own
+        {
+          ref: expect.any(String),
+          name: "Archive�Disk",
+          internal: false,
+          free: 90,
+          total: 100,
+          vault: false,
+          format: "exFAT",
+          refused: "format",
+        },
+      ]);
+      expect(JSON.stringify(answer)).not.toContain("/Volumes");
+      expect(JSON.stringify(answer)).not.toContain("v:ssd");
     });
-    run.mockImplementationOnce(async (_args, options) => {
-      options?.said?.({ step: "copying", done: 0, total: 4096 });
-      now += 4_000;
-      options?.said?.({ step: "copying", done: 1024, total: 4096 });
-      // four seconds are too few to say how long the rest takes
-      expect(await status()).toMatchObject({ phase: "writing", step: "copying", done: 1024 });
-      expect(await status()).not.toHaveProperty("secondsLeft");
-      now += 4_000;
-      options?.said?.({ step: "copying", done: 2048, total: 4096 });
-      expect(await status()).toMatchObject({ done: 2048, total: 4096, secondsLeft: 8 });
-      options?.said?.({ step: "switching" });
-      expect(await status()).toEqual({
-        state: "running",
-        action: "move",
-        phase: "writing",
-        step: "switching",
-        cancellable: false,
+    it("takes a folder from main's own picker, and gives back the one row of its drive", async () => {
+      const { app, run, scope, dialogs } = await listed();
+      dialogs.directory
+        .mockReset()
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce("/Volumes/Studio SSD/Work");
+      expect(await app.request({ action: "choose-folder" }, scope)).toEqual({ state: "cancelled" });
+      run.mockResolvedValueOnce({
+        drives: [{ ...rows[1], place: "/Volumes/Studio SSD/Work", folder: "Work" }],
       });
-      return { moved: true };
+      const answer = await app.request({ action: "choose-folder" }, scope);
+      expect(run).toHaveBeenLastCalledWith(["drives", "/root/users/7", "/Volumes/Studio SSD/Work"]);
+      expect(answer).toMatchObject({
+        state: "drives",
+        drives: [{ name: "Studio SSD", folder: "Work" }],
+      });
+      // the move goes into that folder, under the vault's own name
+      run.mockResolvedValueOnce(plan).mockResolvedValueOnce({ moved: true, operation });
+      if (answer.state !== "drives") throw new Error("no row");
+      await app.request({ action: "move", drive: answer.drives[0]!.ref }, scope);
+      expect(run.mock.calls.at(-1)?.[0]).toEqual([
+        "move",
+        "/root/users/7",
+        join("/Volumes/Studio SSD/Work", "VibeField Vault"),
+      ]);
     });
-    expect(await app.request({ action: "move" }, scope)).toMatchObject({ state: "finished" });
-    expect(await status()).toEqual({ state: "idle" });
+    it("pauses, plans and moves with no native question, says its step and bytes, and keeps what it made for the sheet", async () => {
+      let now = 1_000;
+      const { app, run, scope, dialogs, ssd } = await listed(() => now);
+      const status = () => app.request({ action: "status" }, scope);
+      run.mockImplementationOnce(async (_args, options) => {
+        options?.said?.({ step: "reading", total: 781 });
+        expect(await status()).toEqual({
+          state: "running",
+          action: "move",
+          phase: "checking",
+          step: "reading",
+          total: 781,
+          cancellable: true,
+        });
+        return plan;
+      });
+      run.mockImplementationOnce(async (_args, options) => {
+        options?.said?.({ step: "copying", done: 0, total: 4096 });
+        now += 4_000;
+        options?.said?.({ step: "copying", done: 1024, total: 4096 });
+        // four seconds are too few to say how long the rest takes
+        expect(await status()).toMatchObject({ phase: "writing", step: "copying", done: 1024 });
+        expect(await status()).not.toHaveProperty("secondsLeft");
+        now += 4_000;
+        options?.said?.({ step: "copying", done: 2048, total: 4096 });
+        expect(await status()).toMatchObject({ done: 2048, secondsLeft: 8, cancellable: true });
+        options?.said?.({ step: "switching" });
+        expect(await status()).toEqual({
+          state: "running",
+          action: "move",
+          phase: "writing",
+          step: "switching",
+          cancellable: false,
+        });
+        return { moved: true, operation };
+      });
+      const done = {
+        state: "finished",
+        action: "move",
+        restarted: true,
+        moved: {
+          from: "Macintosh HD",
+          to: "Studio SSD",
+          bytes: 781,
+          oldCopy: {
+            ref: expect.stringMatching(/^c[0-9a-f]{16}$/),
+            drive: "Macintosh HD",
+            bytes: 781,
+            connected: true,
+          },
+          unchecked: plan.unchecked,
+        },
+      };
+      expect(await app.request({ action: "move", drive: ssd.ref }, scope)).toEqual(done);
+      const destination = join("/Volumes/Studio SSD", "VibeField Vault");
+      expect(run.mock.calls.slice(1)).toEqual([
+        [["plan-move", "/root/users/7", destination], watched],
+        [["move", "/root/users/7", destination], { confirmation: token, ...watched }],
+      ]);
+      expect(scope.pause).toHaveBeenCalledOnce();
+      expect(scope.resume).toHaveBeenCalledOnce();
+      expect(dialogs.confirm).not.toHaveBeenCalled();
+      expect(dialogs.notice).not.toHaveBeenCalled();
+      expect(await status()).toEqual(done);
+      // the rate that copy ran at is what the next list says of that drive, and the old copy can go from the sheet
+      run.mockResolvedValueOnce({ drives: rows });
+      const again = await app.request({ action: "drives" }, scope);
+      expect(again).toMatchObject({ drives: [{}, { name: "Studio SSD", rate: 256 }, {}] });
+      // the refs of the list the move was chosen from are void now
+      expect(await app.request({ action: "move", drive: ssd.ref }, scope)).toMatchObject({
+        reason: "confirmation",
+      });
+      const kept = await status();
+      const ref = kept.state === "finished" ? kept.moved?.oldCopy?.ref : undefined;
+      run.mockResolvedValueOnce({ confirmation: token }).mockResolvedValueOnce({ removed: true });
+      expect(await app.request({ action: "remove-old-copy", copy: ref! }, scope)).toMatchObject({
+        state: "finished",
+        removed: { drive: "Macintosh HD", bytes: 781 },
+      });
+      expect(dialogs.confirm.mock.calls[0]?.[1]).toContain(
+        "Your vault on Studio SSD is the one in use",
+      );
+    });
+    it("refuses before any pause a drive that cannot hold a vault, a name that is taken, and a ref it did not give", async () => {
+      const { app, run, scope, usb, hd } = await listed();
+      expect(await app.request({ action: "move", drive: usb.ref }, scope)).toEqual({
+        state: "failed",
+        action: "move",
+        reason: "destination",
+        cause: "drive",
+      });
+      expect(
+        await app.request({ action: "move", drive: "d0000000000000000" }, scope),
+      ).toMatchObject({
+        reason: "confirmation",
+      });
+      const other = { ...scope, profile: "/root/users/8" };
+      expect(await app.request({ action: "move", drive: hd.ref }, other)).toMatchObject({
+        reason: "confirmation",
+      });
+      // a folder named as the vault's would be is already in the folder the person chose
+      const taken = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-taken-")));
+      try {
+        writeFileSync(join(taken, "VibeField Vault"), "");
+        scope.dialogs.directory.mockReset().mockResolvedValueOnce(taken);
+        run.mockResolvedValueOnce({ drives: [{ ...rows[1], place: taken, folder: "x" }] });
+        const chosen = await app.request({ action: "choose-folder" }, scope);
+        if (chosen.state !== "drives") throw new Error("no row");
+        expect(await app.request({ action: "move", drive: chosen.drives[0]!.ref }, scope)).toEqual({
+          state: "failed",
+          action: "move",
+          reason: "destination",
+          cause: "taken",
+        });
+      } finally {
+        rmSync(taken, { recursive: true, force: true });
+      }
+      expect(scope.pause).not.toHaveBeenCalled();
+      expect(run.mock.calls.every(([args]) => args[0] === "drives")).toBe(true);
+      expect(await app.request({ action: "status" }, scope)).toEqual({ state: "idle" });
+    });
+    it("moves home to the folder this computer keeps vaults in, under a name of its own", async () => {
+      const { app, run, scope, hd } = await listed(() => 1_797_000_000_000);
+      run.mockResolvedValueOnce(plan).mockResolvedValueOnce({ moved: true, operation });
+      await app.request({ action: "move", drive: hd.ref }, scope);
+      expect(run.mock.calls.at(-1)?.[0]).toEqual([
+        "move",
+        "/root/users/7",
+        join(vaults, `7-${(1_797_000_000_000).toString(36)}`),
+      ]);
+    });
+    it("stops when asked, until it switches, and starts the services again whatever its end", async () => {
+      const { app, run, scope, ssd } = await listed();
+      run.mockResolvedValueOnce(plan).mockImplementationOnce(
+        (_args, options) =>
+          new Promise((_resolve, reject) => {
+            options?.stop?.addEventListener("abort", () => reject(new VaultStopped()));
+            options?.said?.({ step: "copying", done: 1, total: 8 });
+            void app.request({ action: "cancel" }, scope);
+          }),
+      );
+      const stopped = { state: "cancelled", action: "move" };
+      expect(await app.request({ action: "move", drive: ssd.ref }, scope)).toEqual(stopped);
+      expect(scope.resume).toHaveBeenCalledOnce();
+      expect(await app.request({ action: "status" }, scope)).toEqual(stopped);
+      expect(app.busy).toBe(false);
+    });
+    it("a quit stops it as Cancel does while it can be stopped, and leaves it alone once it switches", async () => {
+      const { app, run, scope, ssd } = await listed();
+      app.stopForQuit(); // nothing runs: nothing to stop
+      run.mockResolvedValueOnce(plan).mockImplementationOnce(
+        (_args, options) =>
+          new Promise((resolve, reject) => {
+            options?.stop?.addEventListener("abort", () => reject(new VaultStopped()));
+            options?.said?.({ step: "switching" });
+            app.stopForQuit();
+            if (!options?.stop?.aborted) options?.said?.({ step: "copying", done: 1, total: 8 });
+            app.stopForQuit();
+            if (!options?.stop?.aborted) resolve({ moved: true });
+          }),
+      );
+      expect(await app.request({ action: "move", drive: ssd.ref }, scope)).toEqual({
+        state: "cancelled",
+        action: "move",
+      });
+    });
+    it("is not stopped once it switches, and says so when the services do not come back", async () => {
+      const next = await listed();
+      next.run.mockResolvedValueOnce(plan).mockImplementationOnce(async (_args, options) => {
+        options?.said?.({ step: "switching" });
+        expect(await next.app.request({ action: "cancel" }, next.scope)).toMatchObject({
+          cancellable: false,
+        });
+        expect(options?.stop?.aborted).toBe(false);
+        return { moved: true, operation };
+      });
+      next.scope.resume.mockResolvedValueOnce(false);
+      expect(
+        await next.app.request({ action: "move", drive: next.ssd.ref }, next.scope),
+      ).toMatchObject({
+        state: "finished",
+        restarted: false,
+        moved: { to: "Studio SSD" },
+      });
+      // a move the worker refused: its one word, and the services back
+      const refused = await listed();
+      refused.run
+        .mockResolvedValueOnce(plan)
+        .mockRejectedValueOnce(vaultRefusal("Vault operation failed [history]", "operation"));
+      expect(
+        await refused.app.request({ action: "move", drive: refused.ssd.ref }, refused.scope),
+      ).toEqual({ state: "failed", action: "move", reason: "operation", cause: "history" });
+      expect(refused.scope.resume).toHaveBeenCalledOnce();
+      const short = await listed();
+      short.run.mockResolvedValueOnce({ ...plan, enoughSpace: false });
+      expect(
+        await short.app.request({ action: "move", drive: short.ssd.ref }, short.scope),
+      ).toEqual({ state: "failed", action: "move", reason: "space" });
+      expect(short.run).toHaveBeenCalledTimes(2);
+      const busy = await listed();
+      busy.scope.pause.mockRejectedValueOnce(new VaultRefusal("sessions"));
+      expect(await busy.app.request({ action: "move", drive: busy.ssd.ref }, busy.scope)).toEqual({
+        state: "failed",
+        action: "move",
+        reason: "sessions",
+      });
+    });
   });
   describe("a moved vault's old copy", () => {
     const operation = "0d0e5e0c-1111-4222-8333-444455556666";
@@ -697,7 +981,7 @@ describe("vault maintenance", () => {
     });
     await handles.ensure();
     const wrapper = vaultScope({ ...scope, handles, userId: "test", quitting: () => false });
-    expect(await app.request({ action: "move" }, wrapper)).toEqual({
+    expect(await app.request({ action: "place" }, wrapper)).toEqual({
       state: "failed",
       reason: "sessions",
     });
@@ -729,9 +1013,11 @@ describe("vault maintenance", () => {
       throw Object.assign(new Error("gone"), { code: "ESRCH" });
     });
     try {
-      run.mockResolvedValueOnce(preview).mockResolvedValueOnce({ moved: true });
+      run
+        .mockResolvedValueOnce({ ...preview, ...counted })
+        .mockResolvedValueOnce({ migrated: true });
       const result = await app.request(
-        { action: "move" },
+        { action: "place" },
         vaultScope({ ...scope, handles, userId: "test", quitting: () => false }),
       );
       expect(request.mock.calls[2]?.[1]).toEqual({
@@ -772,7 +1058,7 @@ describe("vault maintenance", () => {
   it("avoids exposing worker details on refusal", async () => {
     const { app, scope, dialogs } = rig();
     scope.pause.mockRejectedValueOnce(new VaultRefusal("sessions"));
-    expect(await app.request({ action: "move" }, scope)).toEqual({
+    expect(await app.request({ action: "place" }, scope)).toEqual({
       state: "failed",
       reason: "sessions",
     });

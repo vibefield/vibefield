@@ -118,12 +118,24 @@ async function run() {
   };
   assert(updateCompatible(() => [profile]));
   for (const action of ["place", "move", "backup", "restore"]) {
-    const result = await maintenance.request({ action }, scope);
-    assert.deepEqual(result, { state: "finished", action, restarted: true });
+    if (action === "move") {
+      // A move is asked for by the ref of a folder chosen in main's own picker, and asks no native question.
+      const chosen = await maintenance.request({ action: "choose-folder" }, scope);
+      assert.equal(chosen.state, "drives");
+      const result = await maintenance.request({ action, drive: chosen.drives[0].ref }, scope);
+      assert.equal(result.state, "finished");
+      assert.equal(result.restarted, true);
+      assert.equal(result.moved.oldCopy.connected, true);
+      assert.deepEqual(await maintenance.request({ action: "status" }, scope), result);
+      assert.deepEqual(await maintenance.request({ action: "dismiss" }, scope), { state: "idle" });
+    } else {
+      const result = await maintenance.request({ action }, scope);
+      assert.deepEqual(result, { state: "finished", action, restarted: true });
+    }
     assert(!held && requiresVault(profile));
     assert(!updateCompatible(() => [profile]));
   }
-  assert.equal(confirmations, 7);
+  assert.equal(confirmations, 5);
   assert.equal(folder.length, 0);
   assert.equal(readdirSync(recovered).length, 1);
   // This invalid pin must stop the launch before even the first probe.

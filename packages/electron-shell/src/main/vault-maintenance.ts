@@ -1,11 +1,14 @@
 import { randomBytes } from "node:crypto";
-import { isAbsolute, join, relative, sep } from "node:path";
+import { existsSync } from "node:fs";
+import { basename, isAbsolute, join, relative, sep } from "node:path";
 import {
   type VaultAction,
   VaultCause,
+  type VaultDrive,
   type VaultRequest,
   type VaultResult,
   VaultStep,
+  VaultUnchecked,
 } from "@vibefield/contracts";
 
 export interface VaultDialogs {
@@ -20,7 +23,7 @@ type Running = Extract<VaultResult, { state: "running" }>;
 type Phase = Running["phase"];
 type Reason = Extract<VaultResult, { state: "failed" }>["reason"];
 /** The operations main runs as a native wizard of its own. */
-type Wizard = Extract<VaultAction, "place" | "move" | "backup" | "restore">;
+type Wizard = Extract<VaultAction, "place" | "backup" | "restore">;
 type Report = Record<string, unknown>;
 /** A step of the worker's and its bytes, as it says them while it works (fieldd's vault/progress.ts). */
 export type VaultProgress = { step: VaultStep; done?: number; total?: number };
@@ -51,6 +54,9 @@ export function vaultProgress(said: unknown): VaultProgress | null {
 export interface VaultScope {
   readonly profile: string;
   readonly dialogs: VaultDialogs;
+  /** Where this computer keeps a vault that is put on its own drive, and an export made on it. Absent: neither is
+   * offered there. */
+  readonly places?: { vaults: string; exports: string };
   current(): boolean;
   /** The authorized restart deliberately replaces the renderer frame. */
   attached?(): boolean;
@@ -130,13 +136,19 @@ export class VaultStopped extends VaultRefusal {
  * that rate to mean something. */
 class Pace {
   private from: { step: VaultStep; at: number; done: number } | undefined;
+  private copy: { bytes: number; seconds: number } | undefined;
   left({ step, done, total }: VaultProgress, now: number): number | undefined {
     if (done === undefined || total === undefined) return undefined;
     if (this.from?.step !== step || done < this.from.done) this.from = { step, at: now, done };
     const seconds = (now - this.from.at) / 1000;
     const moved = done - this.from.done;
+    if (step === "copying" && moved > 0) this.copy = { bytes: moved, seconds };
     if (seconds < 5 || moved <= 0) return undefined;
     return Math.ceil((total - done) / (moved / seconds));
+  }
+  /** Bytes a second the copy ran at, once it ran long enough for that to say something of the drive. */
+  get copied(): number | undefined {
+    return this.copy && this.copy.seconds >= 5 ? this.copy.bytes / this.copy.seconds : undefined;
   }
 }
 function number(value: unknown): number {
@@ -186,6 +198,17 @@ function shown(path: string) {
   return name.length > 80
     ? name.slice(0, 39).join("") + "…" + name.slice(-40).join("")
     : name.join("");
+}
+const refusals = ["format", "network", "read-only"] as const;
+/** What the worker could not check, as a window is told it: the names are the person's own. */
+function unchecked(said: unknown): VaultUnchecked {
+  const known = VaultUnchecked.safeParse(said);
+  if (!known.success) return { total: 0, items: [] };
+  const items = known.data.items.map(({ name, ...item }) => ({
+    ...item,
+    ...(name === undefined ? {} : { name: shown(name) }),
+  }));
+  return { total: known.data.total, items };
 }
 /** A drive's or a folder's name from the worker, as a window may be told it. */
 function named(value: unknown): string | null {
@@ -240,7 +263,6 @@ const asItIs = (report: Report) =>
   );
 const captions = {
   place: "Create vault",
-  move: "Move vault",
   backup: "Create backup",
   restore: "Restore private copy",
 };
@@ -261,17 +283,15 @@ function preview(action: Wizard, report: Report, destination: string, key: strin
     detail.push("Available on profile drive: " + amount(number(report["profileFreeBytes"])));
   if (report["profileHeadroomBytes"] !== undefined)
     detail.push("Keep free on profile drive: " + amount(number(report["profileHeadroomBytes"])));
-  if (action === "place" || action === "move") {
-    if (action === "move") detail.push(...asItIs(report));
-    if (action === "place")
-      detail.push(
-        number(report["historyStores"]) +
-          " History stores, " +
-          number(report["appDocuments"]) +
-          " app documents and " +
-          number(report["releaseVersions"]) +
-          " published versions.",
-      );
+  if (action === "place") {
+    detail.push(
+      number(report["historyStores"]) +
+        " History stores, " +
+        number(report["appDocuments"]) +
+        " app documents and " +
+        number(report["releaseVersions"]) +
+        " published versions.",
+    );
     detail.push(
       "VibeField will verify the copy before switching. The originals will remain on the old drive. No space is freed until they are removed separately.",
     );
@@ -334,7 +354,7 @@ const instead: Partial<Record<Wizard, Partial<Record<Reason, string>>>> = {
       "VibeField couldn’t check this backup. Choose the recovery key that was made with it. If that is the one you chose, the file is damaged.",
   },
 };
-/** A move or a restore that stopped half way also says what to do with its two places. */
+/** A placement or a restore that stopped half way also says what to do with its two places. */
 function explain(action: Wizard, reason: Reason, cause?: string) {
   const outcome = instead[action]?.[reason] ?? reasons[reason];
   if (!cause || reason === "restart") return outcome;
@@ -342,7 +362,6 @@ function explain(action: Wizard, reason: Reason, cause?: string) {
 }
 const complete = {
   place: "The new vault is ready. Your original files are still in your profile.",
-  move: "VibeField switched to the verified vault. Keep the original copy until you have checked the new one.",
   backup: "VibeField verified the encrypted backup. Save its recovery key separately.",
   restore: "The restored copy is private and offline. Your current vault has not changed.",
 };
@@ -361,15 +380,19 @@ export class VaultMaintenance {
   get busy() {
     return this.running !== null;
   }
+  /** The app is quitting. An operation that can still be stopped is stopped as its own Cancel stops it, and leaves
+   * everything as it was. One that is switching cannot be: the quit waits for it. */
+  stopForQuit() {
+    if (this.running?.result.cancellable) this.running.stop.abort();
+  }
   private status(profile: string): VaultResult {
     if (this.running) return this.running.result;
     return this.kept.get(profile) ?? { state: "idle" };
   }
   /** The worker's `options` for the running operation: its steps reach `status`, and Cancel reaches the worker. */
-  private watched(cancellable: boolean): Pick<VaultRun, "said" | "stop"> {
+  private watched(cancellable: boolean, pace = new Pace()): Pick<VaultRun, "said" | "stop"> {
     const running = this.running;
     if (!running) return {};
-    const pace = new Pace();
     return {
       stop: running.stop.signal,
       said: (progress) => {
@@ -402,6 +425,13 @@ export class VaultMaintenance {
     }
     if (this.running) return this.running.result;
     switch (request.action) {
+      case "drives":
+        return this.drives(scope, this.run);
+      case "choose-folder": {
+        const folder = await scope.dialogs.directory("Choose a folder");
+        if (!folder || !scope.current()) return { state: "cancelled" };
+        return this.drives(scope, this.run, folder);
+      }
       case "old-copies":
         return this.oldCopies(profile, this.run);
       case "remove-old-copy":
@@ -411,7 +441,7 @@ export class VaultMaintenance {
       case "restore":
         return this.wizard(request.action, scope, this.run);
       case "move":
-        return request.drive ? { state: "unavailable" } : this.wizard("move", scope, this.run);
+        return this.move(request.drive, scope, this.run);
       default:
         return { state: "unavailable" };
     }
@@ -424,6 +454,8 @@ export class VaultMaintenance {
       phase: (value: Phase, cancellable: boolean) => void;
       /** Throws once the person has asked to stop. */
       stopped: () => void;
+      /** Stops this person's services for as long as the operation runs. They start again whatever its end. */
+      pause: () => Promise<void>;
     }) => Promise<Extract<VaultResult, { state: "finished" }>>,
   ): Promise<VaultResult> {
     const current = { profile: scope.profile, stop: new AbortController() };
@@ -436,11 +468,18 @@ export class VaultMaintenance {
     const stopped = () => {
       if (current.stop.signal.aborted) throw new VaultStopped();
     };
+    let paused = false;
+    const pause = async () => {
+      phase("pausing", true);
+      paused = true;
+      await scope.pause();
+      stopped();
+    };
     phase("review", false);
     try {
       let result: VaultResult;
       try {
-        result = await work({ phase, stopped });
+        result = await work({ phase, stopped, pause });
       } catch (error) {
         if (error instanceof Declined) return { state: "cancelled", action };
         if (error instanceof VaultStopped) result = { state: "cancelled", action };
@@ -459,11 +498,140 @@ export class VaultMaintenance {
             reason: this.running?.result.phase === "writing" ? "operation" : "verification",
           };
       }
+      if (paused) {
+        phase("restarting", false);
+        // The services are not back: a finished operation stands and says so, and any other end is that they are not.
+        if (!(await scope.resume().catch(() => false)))
+          result =
+            result.state === "finished"
+              ? { ...result, restarted: false }
+              : { state: "failed", action, reason: "restart" };
+      }
       this.kept.set(scope.profile, result);
       return result;
     } finally {
       this.running = null;
+      for (const [ref, place] of this.places)
+        if (place.profile === scope.profile) this.places.delete(ref);
     }
+  }
+  /** The drives and folders this person was last shown, by the refs they were shown under. A ref is void once an
+   * operation has ended. */
+  private readonly places = new Map<
+    string,
+    { profile: string; at: string; row: VaultDrive; volume: string | undefined }
+  >();
+  /** The name of the drive each person's vault was on when drives were last listed for them. */
+  private readonly homes = new Map<string, string | null>();
+  /** Bytes a second, by the volume a copy went to: what the next listing says of that drive. Kept while the app runs. */
+  private readonly rates = new Map<string, number>();
+  private async drives(scope: VaultScope, run: VaultRunner, folder?: string) {
+    const { profile } = scope;
+    let answer: Report;
+    try {
+      answer = await run(["drives", profile, ...(folder ? [folder] : [])]);
+    } catch {
+      return { state: "failed", reason: "verification" } as const;
+    }
+    const listed: Report[] = Array.isArray(answer["drives"]) ? answer["drives"].slice(0, 64) : [];
+    const count = (value: unknown): value is number =>
+      typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+    const drives: VaultDrive[] = [];
+    for (const each of listed.map((row) => row ?? {})) {
+      const { place, internal, vault, free, total, format, volume } = each;
+      const refused = refusals.find((word) => word === each["refused"]);
+      if (
+        typeof place !== "string" ||
+        !isAbsolute(place) ||
+        typeof internal !== "boolean" ||
+        typeof vault !== "boolean" ||
+        !count(free) ||
+        !count(total) ||
+        (each["refused"] !== undefined && !refused)
+      )
+        continue;
+      const known = typeof volume === "string" && volume ? volume : undefined;
+      const rate = known === undefined ? undefined : this.rates.get(known);
+      const chosen = named(each["folder"]);
+      const row: VaultDrive = {
+        ref: `d${randomBytes(8).toString("hex")}`,
+        name: named(each["name"]) ?? (internal ? "This computer" : shown(basename(place) || place)),
+        internal,
+        free,
+        total,
+        vault,
+        ...(typeof format === "string" && format ? { format: shown(format).slice(0, 32) } : {}),
+        ...(refused ? { refused } : {}),
+        ...(chosen ? { folder: chosen } : {}),
+        ...(rate ? { rate } : {}),
+      };
+      this.places.set(row.ref, { profile, at: place, row, volume: known });
+      if (vault) this.homes.set(profile, row.name);
+      drives.push(row);
+    }
+    return { state: "drives", drives } as const;
+  }
+  /** A move, from the window's sheet: the drive was chosen and reviewed there. A drive that cannot hold a vault, and a
+   * name that is taken, are refused before anything is paused. Cancel stops it until it switches, and a move that is
+   * stopped takes back what it made (fieldd's vault/move.ts). */
+  private async move(ref: string, scope: VaultScope, run: VaultRunner): Promise<VaultResult> {
+    const action = "move";
+    const place = this.places.get(ref);
+    if (!place || place.profile !== scope.profile)
+      return { state: "failed", action, reason: "confirmation" };
+    const { row } = place;
+    if (row.refused) return { state: "failed", action, reason: "destination", cause: "drive" };
+    // On this computer's own drive a vault goes where the machine keeps them, under a name of its own.
+    const own = row.internal && !row.folder;
+    if (own && !scope.places) return { state: "failed", action, reason: "destination" };
+    const destination = own
+      ? join(scope.places?.vaults ?? "", `${basename(scope.profile)}-${this.now().toString(36)}`)
+      : join(place.at, "VibeField Vault");
+    if (existsSync(destination))
+      return { state: "failed", action, reason: "destination", cause: "taken" };
+    const from = this.homes.get(scope.profile) ?? null;
+    return this.operate(action, scope, async ({ phase, stopped, pause }) => {
+      await pause();
+      phase("checking", true);
+      const plan = await run(["plan-move", scope.profile, destination], this.watched(true));
+      if (plan["enoughSpace"] === false) throw new VaultRefusal("space");
+      const token = plan["confirmation"];
+      if (
+        plan["enoughSpace"] !== true ||
+        typeof token !== "string" ||
+        !/^[0-9a-f]{76}$/.test(token)
+      )
+        throw new VaultRefusal("verification");
+      const bytes = number(plan["uniqueBytes"]);
+      stopped();
+      phase("writing", true);
+      const pace = new Pace();
+      const answer = await run(["move", scope.profile, destination], {
+        confirmation: token,
+        ...this.watched(true, pace),
+      });
+      if (answer["moved"] !== true) throw new VaultRefusal("operation");
+      if (place.volume && pace.copied) this.rates.set(place.volume, pace.copied);
+      // The copy the move left: a person can remove it from the sheet that says the move is done.
+      const operation = answer["operation"];
+      let oldCopy = null;
+      if (typeof operation === "string" && /^[0-9a-f-]{36}$/.test(operation)) {
+        const copy = { drive: from, bytes, connected: true };
+        oldCopy = { ref: `c${randomBytes(8).toString("hex")}`, ...copy };
+        this.copies.set(oldCopy.ref, {
+          profile: scope.profile,
+          operation,
+          vaultDrive: row.name,
+          ...copy,
+        });
+      }
+      return {
+        state: "finished",
+        action,
+        restarted: true,
+        moved: { from, to: row.name, bytes, oldCopy, unchecked: unchecked(plan["unchecked"]) },
+      };
+    });
   }
   /** The refs this person's old copies were last listed under. A ref is void once its copy has gone, and at the next
    * listing. */
@@ -633,7 +801,6 @@ export class VaultMaintenance {
             : [scope.profile, destination];
       const plan = {
         place: "plan-migration",
-        move: "plan-move",
         backup: "plan-backup",
         restore: "verify",
       };
@@ -675,11 +842,9 @@ export class VaultMaintenance {
       if (
         action === "place"
           ? answer["migrated"] !== true
-          : action === "move"
-            ? answer["moved"] !== true
-            : action === "backup"
-              ? typeof answer["snapshot"] !== "string"
-              : answer["restored"] !== true || answer["private"] !== true
+          : action === "backup"
+            ? typeof answer["snapshot"] !== "string"
+            : answer["restored"] !== true || answer["private"] !== true
       )
         throw new VaultRefusal("operation");
       // The person can have written in a spark's folder while the question was open.

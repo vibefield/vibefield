@@ -2484,6 +2484,8 @@ async function main(
       profile,
       handles,
       dialogs: vaultDialogs(owner, dialog),
+      // On this computer's own drive: a vault beside the others the machine keeps, an export in the home folder.
+      places: { vaults: join(attached.rootReal, "vaults"), exports: app.getPath("home") },
       current: () => sameUser() && current(),
       quitting: () => quitLatch.held,
     });
@@ -3497,6 +3499,8 @@ async function main(
       // Item 290 — after the hold: the switches under way first (a new user still writing users.json; a bundle born now
       // starts held), then every pair's attempt in flight. Nothing starts here.
       settle: async () => {
+        // A vault operation is among them: stopped here while it still can be, waited for once it is switching.
+        maintenance.stopForQuit();
         while (switchesInFlight.size > 0) await Promise.allSettled([...switchesInFlight]);
         await Promise.all([...pairBundles.values()].map((bundle) => bundle.handles.settled()));
       },

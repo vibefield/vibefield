@@ -493,8 +493,7 @@ export const VaultRequest = z.discriminatedUnion("action", [
   z.object({ action: z.literal("place") }).strict(),
   z.object({ action: z.literal("backup") }).strict(),
   z.object({ action: z.literal("restore") }).strict(),
-  /** Without a drive, main's own folder picker stands in. */
-  z.object({ action: z.literal("move"), drive: VaultDriveRef.optional() }).strict(),
+  z.object({ action: z.literal("move"), drive: VaultDriveRef }).strict(),
   z.object({ action: z.literal("export"), drive: VaultDriveRef }).strict(),
   z.object({ action: z.literal("import"), source: VaultSourceRef, drive: VaultDriveRef }).strict(),
   /** Main asks its one native question before anything is removed. */

@@ -75,16 +75,27 @@ describe("Storage → Vault", () => {
     registerVaultMaintenance({ primary: () => owner, owns: () => true } as never, run);
     const request = handlers.get(IPC_CHANNELS.vaultMaintenance)!;
     const event = { sender, senderFrame: sender.mainFrame };
-    await expect(request(event, { action: "status" })).resolves.toEqual({ state: "idle" });
-    await expect(request(event, { action: "move" })).rejects.toThrow();
-    sender.isFocused = () => true;
-    await expect(request({ ...event, senderFrame: {} }, { action: "move" })).rejects.toThrow();
+    const move = { action: "move", drive: "d0k3x9" };
+    // a window that is not the one the person is looking at may read, and say it has shown a result
+    for (const action of ["status", "drives", "old-copies", "dismiss"])
+      await expect(request(event, { action })).resolves.toEqual({ state: "idle" });
+    for (const asked of [
+      move,
+      { action: "cancel" },
+      { action: "choose-folder" },
+      { action: "reveal" },
+    ])
+      await expect(request(event, asked)).rejects.toThrow("focused");
+    // and a path is no ref
     await expect(
-      request({ ...event, sender: { ...sender } }, { action: "move" }),
+      request(event, { action: "move", drive: "/Volumes/Studio SSD" }),
     ).rejects.toThrow();
-    await expect(request(event, { action: "move" })).resolves.toEqual({ state: "idle" });
-    expect(run).toHaveBeenCalledTimes(2);
-    const current = run.mock.calls[1]![2];
+    sender.isFocused = () => true;
+    await expect(request({ ...event, senderFrame: {} }, move)).rejects.toThrow();
+    await expect(request({ ...event, sender: { ...sender } }, move)).rejects.toThrow();
+    await expect(request(event, move)).resolves.toEqual({ state: "idle" });
+    expect(run).toHaveBeenCalledTimes(5);
+    const current = run.mock.calls[4]![2];
     expect(current()).toBe(true);
     sender.mainFrame = {};
     expect(current()).toBe(false);
