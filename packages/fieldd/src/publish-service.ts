@@ -16,8 +16,10 @@
 // newest APP_PUBLISH.VERSIONS_KEPT, a batch of old versions, an app or page removed) the same queued step asks the
 // files worker to free what is left (`#collect`), naming every version the registry records. The worker checks each
 // one's links first and removes nothing when a check fails. A refusal is logged and costs the space, never the
-// removal; the next collection finds the same files. `collect()` asks for one alone: the daemon calls it when the
-// files worker first answers, which frees what a crash between a removal and its collection left.
+// removal; the next collection finds the same files. A collection has a budget of its own, sized for a slow drive
+// (`FILES_HOST_SUPERVISION.COLLECT_TIMEOUT_MS`); one the worker has not finished by then is logged as still running,
+// never as refused, and the step ends without it. `collect()` asks for one alone: the daemon calls it when the files
+// worker first answers, which frees what a crash between a removal and its collection left.
 //
 // Who may change an app: the person, from a window (`artifact.version.*`, `artifact.unpublish`); an agent, only an app an
 // agent published under an Agent Profile it holds (`mayChange`). Nothing here shares: the public door is
@@ -99,6 +101,7 @@ import type {
   KeepVersionArgs,
   KeepVersionValue,
 } from "./workspace/protocol";
+import { FilesHostUnanswered } from "./workspace/supervisor";
 
 /** Who asks: an agent run, under its Agent Profiles, or the person at a window.
  *  - session: PB-1 (2026-12-04) — the agent's session as History names it, when the tool door could read it; a
@@ -1443,8 +1446,9 @@ export class PublishService {
     }
   }
 
-  /** Ask the files worker to free what removed versions left (module header). Never throws: a refusal is logged. A
-   * vault whose drive is away collects nothing and says nothing. */
+  /** Ask the files worker to free what removed versions left (module header). Never throws: a refusal is logged, and
+   * so is a collection the worker is still at when its budget ends. A vault whose drive is away collects nothing and
+   * says nothing. */
   async #collect(): Promise<void> {
     const storage = this.#opts.storage;
     if (!storage?.repository) return;
@@ -1473,11 +1477,19 @@ export class PublishService {
         { ...freed },
       );
     } catch (error) {
-      this.#logger.warn(
-        "fieldd.publish.collect_refused",
-        "What removed versions left was not freed",
-        { error: error instanceof Error ? error.message : String(error) },
-      );
+      const reason = { error: error instanceof Error ? error.message : String(error) };
+      if (error instanceof FilesHostUnanswered)
+        this.#logger.warn(
+          "fieldd.publish.collect_running",
+          "What removed versions left is still being freed",
+          reason,
+        );
+      else
+        this.#logger.warn(
+          "fieldd.publish.collect_refused",
+          "What removed versions left was not freed",
+          reason,
+        );
     }
   }
 

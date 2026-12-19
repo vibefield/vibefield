@@ -2,6 +2,8 @@
 // rule, the never-exported folders, the browse enumerator (one fixture per
 // platform), the worker's launch (development bundle, packaged executable,
 // source run) and the installed engine's resolution.
+
+import { EventEmitter } from "node:events";
 import {
   existsSync,
   mkdirSync,
@@ -35,7 +37,12 @@ import {
 } from "../src/workspace/paths";
 import { ATTACH_END_REASONS, readFromWorker } from "../src/workspace/protocol";
 import { ATTACH_END_REASON_CODES, WorkspaceSessionAudit } from "../src/workspace/session-audit";
-import { FilesHostSupervisor } from "../src/workspace/supervisor";
+import {
+  FILES_HOST_SUPERVISION,
+  FilesHostRefusal,
+  FilesHostSupervisor,
+  FilesHostUnanswered,
+} from "../src/workspace/supervisor";
 
 const PACKAGE_ROOT = join(import.meta.dirname, "..");
 
@@ -365,6 +372,89 @@ describe("the vault's writer record (vault/adapters.ts `beforeWriter`)", () => {
     supervisor.start();
     expect(starts).toBe(0);
     expect(supervisor.health().phase).toBe("failed");
+  });
+});
+
+describe("a question's budget (the supervisor's `request`)", () => {
+  /** A worker that says READY and then answers nothing, and leaves when told. */
+  function silentWorker() {
+    const proc = Object.assign(new EventEmitter(), {
+      pid: 4242,
+      connected: true,
+      stdout: null,
+      stderr: null,
+      send(message: { t?: unknown }) {
+        if (message.t === "init")
+          queueMicrotask(() =>
+            proc.emit("message", {
+              t: "ready",
+              pid: 4242,
+              port: 0,
+              mille: { packageVersion: "0", nativeVersion: "0" },
+            }),
+          );
+        if (message.t === "shutdown") queueMicrotask(() => proc.emit("exit", 0, null));
+        return true;
+      },
+      kill: () => true,
+    });
+    return proc;
+  }
+
+  it("gives a collection a budget of its own, and says a question past its budget was not answered", async () => {
+    // a collection's default is minutes, where every other question's is seconds
+    expect(FILES_HOST_SUPERVISION.COLLECT_TIMEOUT_MS).toBeGreaterThanOrEqual(
+      10 * FILES_HOST_SUPERVISION.REQUEST_TIMEOUT_MS,
+    );
+    const supervisor = new FilesHostSupervisor({
+      launch: {
+        kind: "launch",
+        launch: { command: "files-worker", args: [], milleNative: "mille.node" },
+      },
+      timings: { REQUEST_TIMEOUT_MS: 40, COLLECT_TIMEOUT_MS: 400 },
+      spawnProcess: (() => silentWorker()) as unknown as typeof import("node:child_process").spawn,
+    });
+    supervisor.start();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(supervisor.health().phase).toBe("ready");
+    const outcome = (asked: Promise<unknown>) => {
+      const seen: { error?: unknown } = {};
+      asked.catch((error: unknown) => {
+        seen.error = error;
+      });
+      return seen;
+    };
+    const listed = outcome(
+      supervisor.request("list", {
+        rootPath: "/",
+        segments: [],
+        offset: 0,
+        limit: 1,
+        kinds: "all",
+      }),
+    );
+    const collected = outcome(
+      supervisor.request("collectReleases", {
+        repository: { root: "/v", device: "d" },
+        root: "/v/releases",
+        recorded: [],
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    // the list's budget has passed; the collection is still waited for
+    expect(listed.error).toBeInstanceOf(FilesHostUnanswered);
+    expect((listed.error as Error).message).toBe(
+      "the files worker did not answer list within 40 ms",
+    );
+    expect(collected.error).toBeUndefined();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(collected.error).toBeInstanceOf(FilesHostUnanswered);
+    // to a door that reads only a refusal it is still one
+    expect(collected.error).toBeInstanceOf(FilesHostRefusal);
+    expect((collected.error as Error).message).toBe(
+      "the files worker did not answer collectReleases within 400 ms",
+    );
+    await supervisor.stop();
   });
 });
 

@@ -78,6 +78,10 @@ export const FILES_HOST_SUPERVISION = {
   RESTART_WINDOW_MS: 60_000,
   /** one question's budget (a list of a huge folder, a cold search walk) */
   REQUEST_TIMEOUT_MS: 20_000,
+  /** a collection's own budget (`collectReleases`): it reads every recorded version's index and asks the disk
+   * about every stored file, and on a slow drive that was not read lately this takes minutes, where on an SSD it
+   * takes milliseconds. It also waits its turn behind a publish that is still being kept. */
+  COLLECT_TIMEOUT_MS: 5 * 60_000,
   /** the worker's I/O thread pool (libuv's default is 4): a folder read that
    * blocks — an iCloud-evicted folder downloading — holds one thread until it
    * answers, and the worker stops reading after two such in a walk or a page
@@ -106,6 +110,17 @@ export class FilesHostUnavailable extends Error {
 export class FilesHostRefusal extends Error {
   constructor(readonly error: WorkerError) {
     super(error.message);
+  }
+}
+
+/** What a door hears when the worker had not answered within the question's budget. It is a refusal to wait longer,
+ * never the worker's own: the worker goes on with the question, and what it then does is not heard. */
+export class FilesHostUnanswered extends FilesHostRefusal {
+  constructor(op: WorkerOp, budgetMs: number) {
+    super({
+      code: "internal",
+      message: `the files worker did not answer ${op} within ${budgetMs} ms`,
+    });
   }
 }
 
@@ -250,7 +265,8 @@ export class FilesHostSupervisor extends EventEmitter {
   }
 
   /** Ask the worker one question. Throws `FilesHostUnavailable` when it
-   * cannot answer now, `FilesHostRefusal` when it answered no. */
+   * cannot answer now, `FilesHostRefusal` when it answered no, and
+   * `FilesHostUnanswered` when it had not answered within the question's budget. */
   request<Op extends WorkerOp>(
     op: Op,
     args: WorkerOps[Op]["args"],
@@ -273,16 +289,13 @@ export class FilesHostSupervisor extends EventEmitter {
     }
     this.#nextId += 1;
     const id = this.#nextId;
+    const budget =
+      op === "collectReleases" ? this.#t.COLLECT_TIMEOUT_MS : this.#t.REQUEST_TIMEOUT_MS;
     return new Promise<WorkerOps[Op]["value"]>((resolve, reject) => {
       const timer = setTimeout(() => {
         generation.pending.delete(id);
-        reject(
-          new FilesHostRefusal({
-            code: "internal",
-            message: `the files worker did not answer ${op} within ${this.#t.REQUEST_TIMEOUT_MS} ms`,
-          }),
-        );
-      }, this.#t.REQUEST_TIMEOUT_MS);
+        reject(new FilesHostUnanswered(op, budget));
+      }, budget);
       timer.unref?.();
       generation.pending.set(id, {
         resolve: resolve as (value: unknown) => void,
