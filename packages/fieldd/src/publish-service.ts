@@ -816,9 +816,16 @@ export class PublishService {
           }
         : {}),
       ...(single ? { single: true } : {}),
-    }).finally(() => grant?.());
-    if (!kept.ok || kept.digest === undefined)
+    })
+      .catch((error: unknown) => {
+        this.#tidyAppFolder(artifactId);
+        throw error;
+      })
+      .finally(() => grant?.());
+    if (!kept.ok || kept.digest === undefined) {
+      this.#tidyAppFolder(artifactId);
       throw folderRefusal(kept.problems, single ? "file" : "folder");
+    }
     if (Boolean(this.#opts.storage?.repository) !== Boolean(kept.staticIndexSha256))
       throw new RpcCallError(
         "PRECONDITION_FAILED",
@@ -1247,33 +1254,20 @@ export class PublishService {
   }
 
   /** A keep the worker finished after its publish had been answered as failed (module header). The folder it made
-   * is removed again in the queue, with the app's own folder when nothing else is in it and no record names the
-   * app, and a collection frees its stored files. It stays when a record names it by then: the same bytes published
-   * again since found the folder and recorded it. A keep that found its folder already there made nothing. */
+   * is removed again in the queue, and a collection frees its stored files. It stays when a record names it by then:
+   * the same bytes published again since found the folder and recorded it. A keep that found its folder already
+   * there made nothing. Whatever the late answer, the app's own folder does not stay behind empty
+   * (`#tidyAppFolder`). */
   #discardLateKeep(artifactId: string, late: Promise<FilesHostLateAnswer>): void {
     void late.then((answer) => {
-      if (!answer.ok) return;
-      const kept = answer.value as Partial<KeepVersionValue> | null;
-      const digest = kept?.digest;
-      if (
-        kept?.ok !== true ||
-        kept.existed === true ||
-        typeof digest !== "string" ||
-        !/^[0-9a-f]{64}$/.test(digest)
-      )
-        return;
+      const kept = answer.ok ? (answer.value as Partial<KeepVersionValue> | null) : null;
+      const digest = kept?.ok === true && kept.existed !== true ? kept.digest : undefined;
       void this.#enqueue(async () => {
-        if (this.#apps.get(artifactId)?.versions.some((v) => v.digest === digest)) return;
-        this.#removeFolder(artifactId, digest);
-        const folder = join(this.#root, artifactId);
-        let removed = false;
-        try {
-          removed = lstatSync(join(folder, digest), { throwIfNoEntry: false }) === undefined;
-          if (removed && !this.#apps.has(artifactId)) rmdirSync(folder);
-        } catch {
-          // the app's folder holds something else, or is gone, or cannot be read: left as it is
-        }
-        // still there: `#removeFolder` has said why
+        const removed =
+          typeof digest === "string" &&
+          /^[0-9a-f]{64}$/.test(digest) &&
+          this.#removeUnnamed(artifactId, digest);
+        this.#tidyAppFolder(artifactId);
         if (!removed) return;
         this.#logger.info(
           "fieldd.publish.late_keep_removed",
@@ -1283,6 +1277,33 @@ export class PublishService {
         await this.#collect();
       });
     });
+  }
+
+  /** Remove a version's folder that no record names; false when a record names it, or when it is still there
+   * (`#removeFolder` has then said why). */
+  #removeUnnamed(artifactId: string, digest: string): boolean {
+    if (this.#apps.get(artifactId)?.versions.some((v) => v.digest === digest)) return false;
+    this.#removeFolder(artifactId, digest);
+    try {
+      return (
+        lstatSync(join(this.#root, artifactId, digest), { throwIfNoEntry: false }) === undefined
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  /** An app's own folder under the published root, removed when it is empty and no record names the app
+   * (2026-12-19). The files worker makes it before it keeps a first version, and a keep that then fails leaves it.
+   * It must not stay: a vault that holds anything under its releases and has no registry yet is refused when the
+   * publish service next starts (`#load`), and so is a new owner's enrollment. */
+  #tidyAppFolder(artifactId: string): void {
+    if (this.#apps.has(artifactId)) return;
+    try {
+      rmdirSync(join(this.#root, artifactId));
+    } catch {
+      // it holds something, or was never made: left as it is
+    }
   }
 
   async #verify(app: PublishedAppRecord, selected: AppVersion) {

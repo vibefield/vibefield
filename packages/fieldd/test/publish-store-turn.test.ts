@@ -1,10 +1,12 @@
 // A collection that holds the store's one turn for longer than fieldd waits for an answer, and a publish asked
-// meanwhile. The supervisor is the REAL one, with its budgets; its worker answers in this process with the files
-// worker's own functions, so the store's turn and the store are the real ones; the publish service is the real one,
-// on a vault with the shared store (publish-vault-world.ts). Only the worker's process and its pipe are not here.
+// meanwhile; a keep that outlasts its own budget; and a first version's keep that fails. In each, no folder may be
+// left in the vault that no record names. The supervisor is the REAL one, with its budgets; its worker answers in
+// this process with the files worker's own functions, so the store's turn and the store are the real ones; the
+// publish service is the real one, on a real vault (publish-vault-world.ts). Only the worker's process and its pipe
+// are not here; where a row needs a fixed order, the worker's half is stood in for and the row says so.
 
 import { EventEmitter } from "node:events";
-import { readdirSync } from "node:fs";
+import { mkdirSync, readdirSync, rmdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { keepVersion } from "../src/workspace/host/keep-version";
@@ -380,6 +382,109 @@ describe.skipIf(addon === null)(
       expect(readdirSync(t.w.root)).toEqual([again.id]);
       expect(t.w.stored()).toBe(1);
       expect((await t.w.publish.show(again.id, 1)).published?.version).toBe(1);
+    });
+  },
+);
+
+describe(
+  "a first version's keep that fails: the app's folder the worker made does not stay",
+  BUDGET,
+  () => {
+    const made = (args: KeepVersionArgs) => mkdirSync(join(args.root, args.artifactId));
+
+    for (const shape of ["shared-store", "copies", "no-vault"] as const)
+      it.skipIf(shape === "shared-store" && addon === null)(
+        `${shape}: a first publish that fails after the worker made the app's folder leaves nothing, and the next start reads it`,
+        async () => {
+          const d = await desktop(shape);
+          // the worker's half stood in for: it makes the app's folder, as it does before a first keep, and then fails
+          const w = d.boot({
+            keep: async (args) => {
+              if (args.dryRun === true) return await keepVersion(args);
+              made(args);
+              throw new Error("the source changed while it was read");
+            },
+          });
+          const folder = d.folder({ "index.html": page("first") });
+          await expect(w.publish.publish({ folder, caller: person })).rejects.toMatchObject({
+            kind: "UNAVAILABLE",
+          });
+          expect(readdirSync(w.root)).toEqual([]);
+          // a vault that held anything under its releases with no registry would be refused here
+          w.vault?.close();
+          const next = d.boot();
+          expect(await next.publish.publish({ folder, caller: person })).toMatchObject({
+            version: 1,
+          });
+        },
+      );
+
+    it("a keep that answers the folder cannot be kept, and one that fails late, leave nothing either", async () => {
+      const d = await desktop("copies");
+      const late = { tell: (): void => undefined };
+      const told = new Promise<void>((resolve) => {
+        late.tell = resolve;
+      });
+      const mode = { now: "problem" as "problem" | "late" };
+      const w = d.boot({
+        keep: async (args) => {
+          if (args.dryRun === true) return await keepVersion(args);
+          made(args);
+          if (mode.now === "problem")
+            return {
+              ok: false,
+              problems: [{ problem: "unreadable", file: "index.html" }],
+              files: 1,
+              bytes: 1,
+              skipped: 0,
+              unscanned: [],
+            };
+          // still at it when fieldd stops waiting: its staging folder stands in the app's folder until it fails
+          const staging = join(args.root, args.artifactId, ".staging-0123456789abcdef");
+          mkdirSync(staging);
+          const answer = told.then(() => {
+            rmdirSync(staging);
+            return { ok: false as const, error: new Error("the copy failed") };
+          });
+          throw new FilesHostUnanswered("keepVersion", 20_000, answer);
+        },
+      });
+      const folder = d.folder({ "index.html": page("first") });
+      await expect(w.publish.publish({ folder, caller: person })).rejects.toMatchObject({
+        kind: "PRECONDITION_FAILED",
+      });
+      expect(readdirSync(w.root)).toEqual([]);
+      mode.now = "late";
+      await expect(w.publish.publish({ folder, caller: person })).rejects.toMatchObject({
+        kind: "UNAVAILABLE",
+      });
+      // the worker is still at it: its folder is not pulled from under it
+      expect(readdirSync(w.root)).toHaveLength(1);
+      late.tell();
+      await sleep(50);
+      await w.publish.collect();
+      expect(readdirSync(w.root)).toEqual([]);
+    });
+
+    it("leaves an app that has versions as it is when a later publish of it fails", async () => {
+      const d = await desktop("copies");
+      const failing = { on: false };
+      const w = d.boot({
+        keep: async (args) => {
+          if (args.dryRun === true || !failing.on) return await keepVersion(args);
+          throw new Error("the source changed while it was read");
+        },
+      });
+      const { id } = await w.publish.publish({
+        folder: d.folder({ "index.html": page("one") }),
+        caller: person,
+      });
+      failing.on = true;
+      await expect(
+        w.publish.publish({ folder: d.folder({ "index.html": page("two") }), id, caller: person }),
+      ).rejects.toMatchObject({ kind: "UNAVAILABLE" });
+      expect(readdirSync(join(w.root, id))).toHaveLength(1);
+      expect(w.publish.versions(id).versions.map((v) => v.version)).toEqual([1]);
     });
   },
 );
