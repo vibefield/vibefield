@@ -316,19 +316,29 @@ describe("Eject of the vault's drive", () => {
     expect(r.held()).toEqual([SSD]);
   });
 
-  it("keeps the drive when the open board can't be saved, and pauses nothing", async () => {
-    const r = rig({
-      pairs: [{ userId: "u1", name: "Ana", attached: true, volume: SSD }],
-      save: async () => {
-        throw new Error("renderer could not persist the document");
-      },
-    });
-    await expect(r.eject.eject()).resolves.toBe("refused");
-    expect(r.dialogs.notice).toHaveBeenCalledWith("Studio SSD wasn’t ejected", ejectWords.unsaved);
-    expect(r.pairs[0]?.scope.pause).not.toHaveBeenCalled();
-    expect(r.port.reloadWindow).not.toHaveBeenCalled();
-    expect(r.drives.eject).not.toHaveBeenCalled();
-  });
+  it.each([
+    ["fails", "renderer could not persist the document"],
+    ["runs out of time", "document shutdown timed out after 15000ms"],
+  ])(
+    "when the open board's save %s, the window is opened again (never left half closed), the drive is kept and nothing pauses",
+    async (_how, why) => {
+      const r = rig({
+        pairs: [{ userId: "u1", name: "Ana", attached: true, volume: SSD }],
+        save: async () => {
+          throw new Error(why);
+        },
+      });
+      await expect(r.eject.eject()).resolves.toBe("refused");
+      expect(r.log).toEqual(["ask Eject Studio SSD?", "reload", "say Studio SSD wasn’t ejected"]);
+      expect(r.dialogs.notice).toHaveBeenCalledWith(
+        "Studio SSD wasn’t ejected",
+        "VibeField couldn’t save your open board, so it kept the drive and opened the board again. Your last change may be missing. Try again in a moment.",
+      );
+      expect(r.pairs[0]?.scope.pause).not.toHaveBeenCalled();
+      expect(r.drives.eject).not.toHaveBeenCalled();
+      expect(r.held()).toEqual([SSD]);
+    },
+  );
 
   it("waits for another vault operation, a switch or a quit", async () => {
     const r = rig({ pairs: [{ userId: "u1", name: "Ana", attached: true, volume: SSD }] });

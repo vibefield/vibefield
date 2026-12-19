@@ -17571,7 +17571,9 @@ box titled **‹drive› wasn’t ejected** says why:
   moment.";
 - a vault operation, a switch or a quit under way: "VibeField is still busy with your vault. Wait until it’s done, then
   eject it again.";
-- the open board not saved: "VibeField couldn’t save your open board, so it kept the drive. Try again in a moment.";
+- the open board not saved (the window is opened again, as a close that could not save is, so it is never left half
+  closed): "VibeField couldn’t save your open board, so it kept the drive and opened the board again. Your last change
+  may be missing. Try again in a moment.";
 - the pause not confirmed: "VibeField couldn’t pause cleanly, so it kept the drive and is open again. Try again in a
   moment."
 

@@ -97,7 +97,8 @@ export const ejectWords = {
   unknown:
     "VibeField couldn’t check what’s still running, so it kept the drive. Try again in a moment.",
   busy: "VibeField is still busy with your vault. Wait until it’s done, then eject it again.",
-  unsaved: "VibeField couldn’t save your open board, so it kept the drive. Try again in a moment.",
+  unsaved:
+    "VibeField couldn’t save your open board, so it kept the drive and opened the board again. Your last change may be missing. Try again in a moment.",
   unpaused:
     "VibeField couldn’t pause cleanly, so it kept the drive and is open again. Try again in a moment.",
   stuck: (drive: string | null) => `${drive ?? "The drive"} couldn’t be ejected`,
@@ -303,6 +304,9 @@ export class VaultEject {
       try {
         saved = (await this.port.saveBoard()) === "saved";
       } catch {
+        // The page shuts its plugins before it saves, so a save that failed or ran out of time can leave it half
+        // closed: it is opened again, as the durable close does (close.ts), never left sealed.
+        this.port.reloadWindow();
         await say(ejectWords.kept(name), ejectWords.unsaved);
         return told("refused", { why: "unsaved" });
       }
