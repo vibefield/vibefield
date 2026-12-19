@@ -7,8 +7,8 @@
       "revision": "f552ea4fc0309fef82191debf69d7da63251171d"
     },
     "rosetta": {
-      "version": "0.1.15",
-      "revision": "6dc921dc2a95646cfcf375924943ffed54f0ea8b"
+      "version": "0.1.16",
+      "revision": "ad8258adf65c19549001c19ab5c482b5c765b599"
     },
     "truffle": {
       "version": "0.8.0",
@@ -1561,7 +1561,7 @@
     {
       "ecosystem": "swift",
       "name": "rosetta",
-      "version": "0.1.15",
+      "version": "0.1.16",
       "licence": "MIT",
       "roles": [
         "agent history"
