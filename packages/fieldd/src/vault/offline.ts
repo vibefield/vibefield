@@ -5,6 +5,7 @@ import { openPublicationDrive } from "../workspace/host/publication-objects";
 import { initializeStorage, storageFor } from "./adapters";
 import { Authority } from "./authority";
 import { awayFacts } from "./away";
+import { beginDeletion, finishDeletion, planDeletion } from "./deletion";
 import { drives } from "./drives";
 import { exportFolder } from "./export";
 import { importFolder, inspectExport } from "./import";
@@ -48,6 +49,10 @@ const operations = new Map<string, readonly number[]>([
   ["export", [3]],
   ["import-check", [3]],
   ["import", [4]],
+  // Delete all data (2026-12-19), the desktop's alone (vault/deletion.ts): look, commit, then remove the vault.
+  ["plan-delete", [2]],
+  ["delete", [2]],
+  ["finish-delete", [2]],
 ]);
 
 /** What the desktop's worker does that changes nothing, beside every `plan-`: no confirmation is asked for it. Nor
@@ -72,7 +77,8 @@ export async function runVault(args: string[], desktop = false) {
       !args.slice(1).every((arg, at) => isAbsolute(arg) || named(arg, at))
     )
       throw new Error("Unsupported storage operation");
-    if (action === "prepare" || action === "away") {
+    // `finish-delete` is authorized by the marker its profile holds, as `prepare` is by the profile it is given.
+    if (action === "prepare" || action === "away" || action === "finish-delete") {
       if (
         profile !== process.env["VF_VAULT_ACTIVE_PROFILE"] ||
         process.env["VF_VAULT_CONFIRMATION"]
@@ -101,6 +107,12 @@ export async function runVault(args: string[], desktop = false) {
   if (desktop && action === "plan-unshare" && args.length === 2) return planUnshare(profile);
   if (desktop && action === "unshare" && args.length === 2 && confirmation)
     return unshare(profile, confirmation);
+  // Delete all data (2026-12-19). Never offered to the operator's own tool: it has no owner check to stand behind.
+  if (desktop && args.length === 2) {
+    if (action === "plan-delete") return planDeletion(profile);
+    if (action === "delete") return beginDeletion(profile, confirmation);
+    if (action === "finish-delete") return finishDeletion(profile);
+  }
   if ((action === "migrate" || action === "plan-migration") && destination) {
     const accounts = args.slice(3);
     const operation = action === "migrate" ? migrateProfile : planMigration;

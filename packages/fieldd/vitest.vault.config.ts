@@ -39,6 +39,7 @@ export default defineConfig({
       "test/vault-away.test.ts",
       "test/vault-restart-recovery.test.ts",
       "test/vault-unshare.test.ts",
+      "test/vault-deletion.test.ts",
       "test/vault-boot-fence.test.ts",
       "test/vault-quit.test.ts",
       "test/vault-install.test.ts",

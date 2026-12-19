@@ -61,6 +61,48 @@ Every attachment gets a fresh epoch. The [native helper](../packages/record-acl-
 
 These are cooperating-writer protections. A privileged process or another process able to read the secret and modify the profile can defeat them. A detected identity failure permanently fences that epoch. Reconnecting the same drive requires a fresh attachment. Device checks do not yet cover every native engine operation after its files are open.
 
+### Delete all data
+
+*Added 2026-12-19.* One person can remove everything VibeField keeps for them on this computer. The window asks
+through one door ([DeleteAllRequest](../packages/contracts/src/shell.ts)), which names the act and nothing else: who
+is deleted is the person Electron main has attached. The system's own owner check allows it
+([owner-check.ts](../packages/electron-shell/src/main/owner-check.ts): macOS device owner authentication, Touch ID
+or the Mac's password in one sheet). Where the system gives the app no such check the act is not offered.
+
+| Removed | From | By |
+| --- | --- | --- |
+| The vault | Wherever the profile's signed binding says it is | The offline worker, [deletion.ts](../packages/fieldd/src/vault/deletion.ts) |
+| The profile: settings, sign-ins kept in it, the agents' own folders, spark folders, browser profiles, caches, registries, the account link | `<root>/users/<fuid>` | Electron main, [delete-all.ts](../packages/electron-shell/src/main/delete-all.ts) |
+| The pair's logs | `<log root>/users/<fuid>` | Electron main |
+| The person's record | `users.json`, with a new person in their place in the same write | [removal.ts](../packages/users/src/removal.ts) |
+
+**Not removed:** other people's roots, vaults and logs. What all of them share: the machine folder with the agents'
+installed programs, the keychain's one VibeField item and its wrapped key, Electron's own settings and logs, and the
+storage each app's and page's window keeps, which is keyed by the app and not by a person. What an agent's own
+program keeps outside VibeField: its folder in the home directory, and a sign-in it saved in the keychain. An old copy
+a move left behind, and a partial copy of a cancelled move. Archives, recovery keys and private recovery copies the
+person made. This computer's entry in the person's Tailscale account, which goes offline and stays listed there.
+
+The order makes a stop at any moment safe. The pair is stopped by its own consented stop, naming the live terminals
+as a person's quit does. The worker's `plan-delete` looks and changes nothing; a vault that is not where its binding
+says (`away`) refuses the deletion before anything is written. `delete` attaches the vault as a daemon would and, with
+it held, writes `storage-deletion.v1.json` into the profile. That marker is the commit. Before it, every refusal
+restarts the pair and the person is whole. After it there is no way back: fieldd refuses to start a marked profile
+(`vault-maintenance`), the worker takes no other operation on it, and the desktop finishes it, in the same order from
+wherever it stopped: the record leaves `users.json`, `finish-delete` removes the vault, then the profile and the logs
+go, and the marker and the emptied folder go last. Every start runs that finisher before it resolves who is attached,
+so a marked person is never attached again. The run that began the deletion leaves the marker in its emptied folder,
+because it may still hold files of that profile open, and the next start sweeps the folder once more and removes it.
+
+A vault is removed only while the folder at its place is that vault: a real folder reached through no link, with the
+binding's inode on the binding's volume, holding the binding's own header. The header is removed last of what the
+vault holds, so a removal stopped half way still proves whose folder it is. Anything else at that place, a link
+included, is left exactly as it is. A vault whose drive is not connected after the commit waits: everything else is
+removed, the three binding files and the marker stay as the only record of where the vault is, and the start that
+finds the drive removes it. The one remover never follows a link, never enters a folder on another drive and never
+removes the folder it was given. It does not hold against a program that swaps a name for a link between its
+inspection and its removal: Node has no call that removes relative to an open folder.
+
 ### If a running vault disappears
 
 [The daemon](../packages/fieldd/src/bin.ts) checks attachment, required datasets and owner directories once per second, even when idle. A failed probe permanently invalidates that attachment. It stops authorizing native routes, closes the app API and drains the writers. When writer shutdown is confirmed, fieldd releases the retained handle without removing a lock through an untrusted path. A clean disconnect reports `vault-offline`. A failed stop keeps the writer fence. A hung filesystem can delay detection and shutdown.

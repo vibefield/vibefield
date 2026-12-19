@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { lstatSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { lstat, open, unlink } from "node:fs/promises";
 import { join } from "node:path";
+import { DELETION_MARKER } from "@vibefield/users";
 import { nativeAlive, nativeMgmtEndpoint } from "../boot-env";
 import { Authority } from "./authority";
 import { assertImportsSettled } from "./import-receipt";
@@ -135,4 +136,8 @@ export function assertStartAllowed(profile: string) {
     throw Object.assign(new Error("Storage migration is active or requires recovery"), {
       code: "VAULT_MAINTENANCE",
     });
+  // Delete all data (2026-12-19): a root whose deletion has begun never starts again, and takes no other operation.
+  // The desktop finishes the deletion at its next start (vault/deletion.ts).
+  if (!absent(join(profile, DELETION_MARKER)))
+    throw Object.assign(new Error("This profile is being deleted"), { code: "VAULT_MAINTENANCE" });
 }

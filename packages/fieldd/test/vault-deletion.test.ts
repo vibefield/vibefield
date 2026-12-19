@@ -1,0 +1,356 @@
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import * as users from "@vibefield/users";
+import { afterEach, expect, it, vi } from "vitest";
+import { authorityName, bindingName, requiredName } from "../src/vault/authority";
+import { beginDeletion, finishDeletion, planDeletion } from "../src/vault/deletion";
+import { assertStartAllowed, enterDaemon } from "../src/vault/maintenance";
+import * as metadata from "../src/vault/metadata";
+import { runVault } from "../src/vault/offline";
+import { Vault } from "../src/vault/storage";
+
+// Delete all data (2026-12-19), the vault's half. Every path is under a temp folder this file made: a VibeField root
+// with its own users.json, one person's root in it, and that person's vault on a "drive" that is a folder beside it.
+// A drive that is not connected is that folder moved aside; nothing here mounts, ejects or leaves its temp folder.
+
+const homes: string[] = [];
+afterEach(() => {
+  vi.restoreAllMocks();
+  delete process.env["VF_VAULT_CONFIRMATION"];
+  delete process.env["VF_VAULT_ACTIVE_PROFILE"];
+  for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
+});
+
+async function world(where: "drive" | "beside" | "unbound" = "drive") {
+  const home = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-deletion-")));
+  homes.push(home);
+  const root = join(home, "root");
+  mkdirSync(root);
+  const minted = users.mintLockedUsersFile(root, { name: "Ada" }).file.users[0];
+  if (minted === undefined) throw new Error("mint made nobody");
+  const profile = users.userRootFor(root, minted);
+  const drive = join(home, "drive");
+  mkdirSync(drive);
+  // What is not the person's: it must be there, untouched, after every test.
+  writeFileSync(join(drive, "theirs.txt"), "theirs");
+  mkdirSync(join(root, "vaults"), { mode: 0o700 });
+  const vault = where === "beside" ? join(root, "vaults", "1") : join(drive, "VibeField Vault");
+  if (where !== "unbound") {
+    await Vault.create(profile, vault, [{ kind: "history", subject: "local" }], async () => {});
+    const open = Vault.attach(profile);
+    if (!open) throw new Error("no vault was bound");
+    const data = open.dataset("history", "local").data;
+    mkdirSync(join(data, "deep", "deeper"), { recursive: true });
+    writeFileSync(join(data, "deep", "deeper", "conversation"), "the person's own");
+    writeFileSync(join(data, "top"), "the person's own");
+    open.close();
+  }
+  return { home, root, profile, drive, vault, userId: minted.userId };
+}
+
+/** Everything under a folder, as one sorted list of relative names: what "untouched" is compared by. */
+function listing(dir: string, prefix = ""): string[] {
+  return readdirSync(dir, { withFileTypes: true })
+    .flatMap((entry) =>
+      entry.isDirectory()
+        ? [`${prefix}${entry.name}/`, ...listing(join(dir, entry.name), `${prefix}${entry.name}/`)]
+        : [`${prefix}${entry.name}`],
+    )
+    .sort();
+}
+
+async function begun(w: Awaited<ReturnType<typeof world>>) {
+  const plan = await planDeletion(w.profile);
+  await beginDeletion(w.profile, plan.confirmation);
+  return users.readDeletionMarker(w.profile);
+}
+
+it("holds the users package's names for the vault's three files to the vault's own", () => {
+  expect([...users.VAULT_BINDING_FILES]).toEqual([bindingName, requiredName, authorityName]);
+});
+
+it("looks, commits with the vault held, then removes the vault and nothing beside it", async () => {
+  const w = await world();
+  const plan = await planDeletion(w.profile);
+  expect(plan.vault).toBe("bound");
+  expect(users.readDeletionMarker(w.profile)).toBeNull();
+
+  const before = listing(w.vault);
+  expect(await beginDeletion(w.profile, plan.confirmation)).toEqual({
+    begun: true,
+    vault: "bound",
+  });
+  expect(users.readDeletionMarker(w.profile)).toEqual({
+    version: 1,
+    userId: w.userId,
+    vault: "bound",
+  });
+  // the commit removes nothing
+  expect(listing(w.vault)).toEqual(before);
+
+  expect(await finishDeletion(w.profile)).toEqual({ vault: "removed" });
+  expect(existsSync(w.vault)).toBe(false);
+  expect(readdirSync(w.drive)).toEqual(["theirs.txt"]);
+  expect(users.readDeletionMarker(w.profile)?.vault).toBe("removed");
+  // again is the same answer, from the marker alone
+  expect(await finishDeletion(w.profile)).toEqual({ vault: "removed" });
+});
+
+it("removes a vault that lies beside the users folder, and leaves the folder that holds every person's", async () => {
+  const w = await world("beside");
+  await begun(w);
+  expect(await finishDeletion(w.profile)).toEqual({ vault: "removed" });
+  expect(readdirSync(join(w.root, "vaults"))).toEqual([]);
+  expect(existsSync(join(w.root, "users.json"))).toBe(true);
+});
+
+it("a profile that never had a vault is marked so, and there is nothing to remove", async () => {
+  const w = await world("unbound");
+  const plan = await planDeletion(w.profile);
+  expect(plan.vault).toBe("none");
+  expect(await beginDeletion(w.profile, plan.confirmation)).toEqual({ begun: true, vault: "none" });
+  expect(await finishDeletion(w.profile)).toEqual({ vault: "none" });
+  expect(readdirSync(w.drive)).toEqual(["theirs.txt"]);
+});
+
+it("refuses to remove anything for a profile with no marker", async () => {
+  const w = await world();
+  const before = listing(w.vault);
+  await expect(finishDeletion(w.profile)).rejects.toThrow("No deletion has begun");
+  expect(listing(w.vault)).toEqual(before);
+});
+
+it("refuses a commit without the look it was made for, and writes no marker", async () => {
+  const w = await world();
+  const other = await world();
+  const plan = await planDeletion(w.profile);
+  const theirs = await planDeletion(other.profile);
+  await expect(beginDeletion(w.profile, undefined)).rejects.toThrow("preview changed");
+  await expect(beginDeletion(w.profile, "0".repeat(76))).rejects.toThrow();
+  await expect(beginDeletion(w.profile, theirs.confirmation)).rejects.toThrow();
+  expect(users.readDeletionMarker(w.profile)).toBeNull();
+  await expect(beginDeletion(w.profile, plan.confirmation)).resolves.toMatchObject({ begun: true });
+});
+
+it("refuses a profile that is not a person's root under a VibeField root", async () => {
+  const w = await world();
+  const loose = join(w.home, "loose");
+  mkdirSync(loose);
+  copyFileSync(join(w.profile, bindingName), join(loose, bindingName));
+  writeFileSync(
+    join(loose, users.DELETION_MARKER),
+    JSON.stringify({ version: 1, userId: w.userId, vault: "bound" }),
+  );
+  for (const profile of [loose, w.root, join(w.root, "users"), `${w.profile}/../1`]) {
+    await expect(planDeletion(profile), profile).rejects.toThrow();
+    await expect(finishDeletion(profile), profile).rejects.toThrow();
+  }
+  // a root that is a link to the person's own
+  symlinkSync(w.profile, join(w.root, "users", "9"));
+  await expect(planDeletion(join(w.root, "users", "9"))).rejects.toThrow();
+  expect(existsSync(join(w.vault, "vault.json"))).toBe(true);
+});
+
+it("a vault whose drive is not connected: the look says away, the commit refuses, and nothing is marked", async () => {
+  const w = await world();
+  const plan = await planDeletion(w.profile);
+  renameSync(w.drive, join(w.home, "drive-not-connected"));
+  expect(await planDeletion(w.profile)).toEqual({ vault: "away" });
+  await expect(beginDeletion(w.profile, plan.confirmation)).rejects.toThrow();
+  expect(users.readDeletionMarker(w.profile)).toBeNull();
+  // an empty folder where the drive's mount stood is not the drive either
+  mkdirSync(w.drive);
+  expect(await planDeletion(w.profile)).toEqual({ vault: "away" });
+  expect(users.readDeletionMarker(w.profile)).toBeNull();
+});
+
+it("a drive that goes after the commit: the vault waits, and is removed by the run that finds it again", async () => {
+  const w = await world();
+  await begun(w);
+  const away = join(w.home, "drive-not-connected");
+  renameSync(w.drive, away);
+  expect(await finishDeletion(w.profile)).toEqual({ vault: "away" });
+  expect(users.readDeletionMarker(w.profile)?.vault).toBe("bound");
+  expect(existsSync(join(away, "VibeField Vault", "vault.json"))).toBe(true);
+  renameSync(away, w.drive);
+  expect(await finishDeletion(w.profile)).toEqual({ vault: "removed" });
+  expect(readdirSync(w.drive)).toEqual(["theirs.txt"]);
+});
+
+it("another folder at the vault's place is left exactly as it is, even one that carries the vault's own header", async () => {
+  const w = await world();
+  await begun(w);
+  const real = join(w.drive, "the real vault, moved");
+  renameSync(w.vault, real);
+  mkdirSync(join(w.vault, "datasets"), { recursive: true });
+  writeFileSync(join(w.vault, "datasets", "somebody-elses"), "not the person's");
+  copyFileSync(join(real, "vault.json"), join(w.vault, "vault.json"));
+  const impostor = listing(w.vault);
+  const moved = listing(real);
+  expect(await finishDeletion(w.profile)).toEqual({ vault: "away" });
+  expect(listing(w.vault)).toEqual(impostor);
+  expect(listing(real)).toEqual(moved);
+  expect(users.readDeletionMarker(w.profile)?.vault).toBe("bound");
+});
+
+it("a link at the vault's place is never followed", async () => {
+  const w = await world();
+  await begun(w);
+  const real = join(w.drive, "the real vault, moved");
+  renameSync(w.vault, real);
+  symlinkSync(real, w.vault);
+  const moved = listing(real);
+  expect(await finishDeletion(w.profile)).toEqual({ vault: "away" });
+  expect(listing(real)).toEqual(moved);
+});
+
+it("a vault placed inside another person's root is refused before anything is looked at", async () => {
+  const w = await world("unbound");
+  const { user: other } = await users.createUser(w.root, {}, { name: "Grace" });
+  const theirs = users.userRootFor(w.root, other);
+  writeFileSync(join(theirs, "settings.json"), "{}");
+  const inside = join(theirs, "VibeField Vault");
+  await Vault.create(w.profile, inside, [{ kind: "history", subject: "local" }], async () => {});
+  const before = listing(theirs);
+  await expect(planDeletion(w.profile)).rejects.toThrow("not one a vault can have");
+  writeFileSync(
+    join(w.profile, users.DELETION_MARKER),
+    JSON.stringify({ version: 1, userId: w.userId, vault: "bound" }),
+  );
+  await expect(finishDeletion(w.profile)).rejects.toThrow("not one a vault can have");
+  expect(listing(theirs)).toEqual(before);
+});
+
+it("a binding that was changed by hand authorizes nothing", async () => {
+  const w = await world();
+  await begun(w);
+  const file = join(w.profile, bindingName);
+  const binding = metadata.read(file);
+  const elsewhere = join(w.drive, "elsewhere");
+  mkdirSync(elsewhere);
+  writeFileSync(join(elsewhere, "file"), "x");
+  writeFileSync(file, `${JSON.stringify({ ...binding, root: elsewhere })}\n`);
+  const before = listing(w.drive);
+  await expect(finishDeletion(w.profile)).rejects.toThrow();
+  expect(listing(w.drive)).toEqual(before);
+});
+
+it("a removal stopped in the middle is finished by the next run", async () => {
+  const w = await world();
+  await begun(w);
+  const whole = listing(w.vault).length;
+  const real = users.removeTreeContents;
+  let asked = 0;
+  vi.spyOn(users, "removeTreeContents").mockImplementationOnce((root, options) =>
+    real(root, {
+      ...options,
+      check: () => {
+        options?.check?.();
+        asked += 1;
+        if (asked === 8) throw new Error("the power went");
+      },
+    }),
+  );
+  await expect(finishDeletion(w.profile)).rejects.toThrow("the power went");
+  // some of it is gone, the folder still says whose it is, and the marker still asks for it
+  expect(listing(w.vault).length).toBeLessThan(whole);
+  expect(existsSync(join(w.vault, "vault.json"))).toBe(true);
+  expect(users.readDeletionMarker(w.profile)?.vault).toBe("bound");
+  expect(await finishDeletion(w.profile)).toEqual({ vault: "removed" });
+  expect(readdirSync(w.drive)).toEqual(["theirs.txt"]);
+});
+
+it("finishes a removal stopped before its last step, and one stopped just after it", async () => {
+  const emptied = await world();
+  await begun(emptied);
+  rmSync(join(emptied.vault, "datasets"), { recursive: true });
+  rmSync(join(emptied.vault, "vault.json"));
+  writeFileSync(join(emptied.vault, ".DS_Store"), "");
+  expect(await finishDeletion(emptied.profile)).toEqual({ vault: "removed" });
+  expect(existsSync(emptied.vault)).toBe(false);
+
+  const gone = await world();
+  await begun(gone);
+  rmSync(gone.vault, { recursive: true });
+  expect(await finishDeletion(gone.profile)).toEqual({ vault: "removed" });
+  expect(readdirSync(gone.drive)).toEqual(["theirs.txt"]);
+});
+
+it("a folder with no header that holds something is not an emptied vault", async () => {
+  const w = await world();
+  await begun(w);
+  rmSync(join(w.vault, "vault.json"));
+  const before = listing(w.vault);
+  expect(await finishDeletion(w.profile)).toEqual({ vault: "away" });
+  expect(listing(w.vault)).toEqual(before);
+});
+
+it("a marked profile never starts again and takes no other operation", async () => {
+  const w = await world();
+  await begun(w);
+  let code: unknown;
+  try {
+    assertStartAllowed(w.profile);
+  } catch (error) {
+    code = (error as NodeJS.ErrnoException).code;
+  }
+  expect(code).toBe("VAULT_MAINTENANCE");
+  expect(() => enterDaemon(w.profile)).toThrow("being deleted");
+  await expect(runVault(["status", w.profile])).resolves.toBeDefined();
+  await expect(runVault(["reconcile-capacity", w.profile])).rejects.toThrow("being deleted");
+  await expect(planDeletion(w.profile)).rejects.toThrow("being deleted");
+});
+
+it("refuses while a daemon of this profile lives", async () => {
+  const w = await world();
+  const plan = await planDeletion(w.profile);
+  const release = enterDaemon(w.profile);
+  try {
+    await expect(beginDeletion(w.profile, plan.confirmation)).rejects.toThrow("Stop fieldd");
+    expect(users.readDeletionMarker(w.profile)).toBeNull();
+  } finally {
+    release();
+  }
+});
+
+it("the desktop's worker: a commit needs its confirmation, a finish its own profile, and the operator's tool has neither", async () => {
+  const w = await world();
+  const desktop = (args: string[]) => runVault(args, true);
+  const plan = (await desktop(["plan-delete", w.profile])) as { confirmation: string };
+  await expect(desktop(["delete", w.profile])).rejects.toThrow("preview changed");
+  await expect(desktop(["finish-delete", w.profile])).rejects.toThrow("Unverified");
+  await expect(desktop(["delete", w.profile, w.vault])).rejects.toThrow("Unsupported");
+  await expect(desktop(["delete", "users/1"])).rejects.toThrow("Unsupported");
+
+  process.env["VF_VAULT_CONFIRMATION"] = plan.confirmation;
+  await expect(desktop(["delete", w.profile])).resolves.toEqual({ begun: true, vault: "bound" });
+  expect(process.env["VF_VAULT_CONFIRMATION"]).toBeUndefined();
+
+  process.env["VF_VAULT_ACTIVE_PROFILE"] = join(w.root, "users", "2");
+  await expect(desktop(["finish-delete", w.profile])).rejects.toThrow("Unverified");
+  process.env["VF_VAULT_ACTIVE_PROFILE"] = w.profile;
+  process.env["VF_VAULT_CONFIRMATION"] = plan.confirmation;
+  await expect(desktop(["finish-delete", w.profile])).rejects.toThrow("Unverified");
+  delete process.env["VF_VAULT_CONFIRMATION"];
+  await expect(desktop(["finish-delete", w.profile])).resolves.toEqual({ vault: "removed" });
+
+  // The operator's tool knows none of the three: each is refused as any unknown operation is, and nothing is marked.
+  const cli = await world();
+  const before = listing(cli.vault);
+  for (const action of ["plan-delete", "delete", "finish-delete"])
+    await expect(runVault([action, cli.profile]), action).rejects.toThrow();
+  expect(users.readDeletionMarker(cli.profile)).toBeNull();
+  expect(listing(cli.vault)).toEqual(before);
+});
