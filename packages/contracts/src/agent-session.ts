@@ -824,7 +824,10 @@ export type AgentResumeRunParams = z.infer<typeof AgentResumeRunParams>;
  * conversation a live run already continues is refused. The answer is
  * `agent.spawn`'s. PJ-7 (Q3 (a)) — `cwd` absent is the conversation's OWN
  * folder, from the desktop's index row for the id (it was home): refused
- * `missing-cwd` when that folder is gone, or when the row names none. */
+ * `missing-cwd` when that folder is gone, or when the row names none. A
+ * conversation whose agent no longer holds its own copy of it on this desktop
+ * is refused PRECONDITION_FAILED `missing-session` before anything starts
+ * (2026-12-19); one the index cannot speak for is started as before. */
 export const AgentResumeNativeParams = z
   .object({
     creationId: z.string().min(1).max(128).optional(),

@@ -1,0 +1,16 @@
+{
+  "sources": [
+    {
+      "session_id": "c41e…",
+      "present": true
+    },
+    {
+      "session_id": "7d02…",
+      "present": false
+    },
+    {
+      "session_id": "e9b3…",
+      "present": null
+    }
+  ]
+}

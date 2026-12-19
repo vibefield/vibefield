@@ -682,6 +682,29 @@ export type IndexProjectsResponse = z.infer<typeof IndexProjectsResponse>;
 export const IndexSessionResponse = z.object({ session: IndexSessionRow }).passthrough();
 export type IndexSessionResponse = z.infer<typeof IndexSessionResponse>;
 
+/** The most sessions one `/api/session-sources` ask names: rosetta refuses a longer list. */
+export const INDEX_SESSION_SOURCES_MAX = 256;
+
+/** rosetta `SessionSource` — one row of `/api/session-sources` (2026-12-19): whether the agent that wrote a session
+ * still holds its own copy of it on this device. `present` is rosetta's three answers: `true`, `false`, and `null`
+ * for "cannot say". A value that is absent, or that this build cannot read, is `null` too: only a plain `false` may
+ * ever withhold a resume. */
+export const IndexSessionSourceRow = z
+  .object({
+    /** rosetta's canonical session id */
+    session_id: z.string().min(1),
+    present: z.boolean().nullable().catch(null),
+  })
+  .passthrough();
+export type IndexSessionSourceRow = z.infer<typeof IndexSessionSourceRow>;
+
+/** rosetta `SessionSourcesResponse` — the body of `/api/session-sources`: one row per asked session the daemon holds
+ * (a session it does not hold is left out). A daemon before the route answers 404, which fieldd reads as no row. */
+export const IndexSessionSourcesResponse = z
+  .object({ sources: z.array(IndexSessionSourceRow) })
+  .passthrough();
+export type IndexSessionSourcesResponse = z.infer<typeof IndexSessionSourcesResponse>;
+
 /** rosetta `SearchBuildProgress`, narrowed: the two counters a foot shows. */
 export const IndexSearchProgressRow = z
   .object({ documents_done: z.number().finite(), documents_total: z.number().finite() })
@@ -869,6 +892,15 @@ export const IndexSession = z
     /** PJ-4 (R6) — the place that holds the cwd by that same longest path,
      * beside its key: the folder ③ follows when the session is chosen. */
     place: PlaceRef.optional(),
+    /** Whether the agent that wrote the session still holds its own copy of
+     * it on THIS device when fieldd answered (2026-12-19): `false` is a
+     * conversation no agent can continue (a resume is refused
+     * `missing-session`), so a list says so where Resume stood. It is the
+     * ANSWERING desktop's own fact, stamped at the door and never replicated.
+     * Absent when the index cannot say, for a row this desktop does not hold,
+     * in an answer to a peer daemon, and from an older daemon: absent never
+     * withholds a resume. */
+    agentSessionExists: z.boolean().optional(),
   })
   .passthrough();
 export type IndexSession = z.infer<typeof IndexSession>;

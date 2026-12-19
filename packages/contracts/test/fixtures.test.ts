@@ -92,6 +92,7 @@ import {
   IndexSessionParams,
   IndexSessionResponse,
   IndexSessionResult,
+  IndexSessionSourcesResponse,
   IndexSessionSubscribeParams,
   IndexSessionsResult,
   IndexSessionTailDelta,
@@ -1057,6 +1058,10 @@ const SCHEMA_BY_PREFIX: Record<string, ZodTypeAny> = {
   // workspace, which is never "here"; and the ask.
   "index-recent": IndexRecentResult,
   "index-recent-params": IndexRecentParams,
+  // rosetta's answer about the agents' own copies of sessions, mirrored (equal as JSON to the `session_sources` block
+  // of rosetta's wire golden): held, not held, and "cannot say". `index-recent.stale` is the list over it: a row whose
+  // agent session is missing, one missing its folder too, and one the index said nothing about.
+  "index-session-sources": IndexSessionSourcesResponse,
   // DS-6 — the history catalog across desktops: each table's row as its owner
   // republishes it, the peer replication door's params and wire (the open
   // answer resumed or reset, a delta, the digest heartbeat), the mesh doors'

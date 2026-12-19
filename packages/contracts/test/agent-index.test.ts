@@ -17,6 +17,7 @@ import {
   AgentsSetActiveResult,
   INDEX_PHASES,
   INDEX_SEARCH_BUILD_STAGES,
+  INDEX_SESSION_SOURCES_MAX,
   IndexEnrollmentRecord,
   IndexPhase,
   IndexProjectBackfill,
@@ -27,7 +28,10 @@ import {
   IndexRecentSession,
   IndexSearchBuildProgress,
   IndexSearchParams,
+  IndexSession,
+  IndexSessionResult,
   IndexSessionRow,
+  IndexSessionSourcesResponse,
   IndexSessionsParams,
   IndexSessionsResponse,
   IndexStatus,
@@ -845,6 +849,56 @@ describe("index.recent's shapes (QL)", () => {
     const { root_paths, ...noRoots } = project;
     expect(root_paths).toEqual(["/w/app"]);
     expect(IndexProjectsResponse.safeParse({ projects: [noRoots] }).success).toBe(false);
+  });
+});
+
+describe("whether the agent still holds a session (2026-12-19)", () => {
+  const base = {
+    sessionId: "s1",
+    nativeSessionId: "nat-1",
+    rootSessionId: "s1",
+    activity: null,
+    streamState: "indexed",
+  };
+
+  it("a row says it only as a plain boolean, and an older daemon's row says nothing", () => {
+    expect(IndexSession.parse(base).agentSessionExists).toBeUndefined();
+    for (const said of [true, false]) {
+      expect(IndexSession.parse({ ...base, agentSessionExists: said }).agentSessionExists).toBe(
+        said,
+      );
+      // the launcher's row and the header carry the listing's column
+      expect(
+        IndexRecentSession.parse({ ...base, here: true, agentSessionExists: said })
+          .agentSessionExists,
+      ).toBe(said);
+      expect(
+        IndexSessionResult.parse({ session: { ...base, agentSessionExists: said } }).session
+          .agentSessionExists,
+      ).toBe(said);
+    }
+    // "cannot say" is the column's absence, never a third value on the row
+    expect(IndexSession.safeParse({ ...base, agentSessionExists: null }).success).toBe(false);
+  });
+
+  it("rosetta's answer keeps its three verdicts, and what cannot be read is 'cannot say', never 'missing'", () => {
+    const verdicts = (sources: unknown[]) =>
+      IndexSessionSourcesResponse.parse({ sources, future: 1 }).sources.map((row) => row.present);
+    expect(
+      verdicts([
+        { session_id: "a", present: true },
+        { session_id: "b", present: false },
+        { session_id: "c", present: null },
+        // a row with no verdict, and one in a word this build does not know
+        { session_id: "d" },
+        { session_id: "e", present: "archived", future: true },
+      ]),
+    ).toEqual([true, false, null, null, null]);
+    // a row that names no session is no row
+    expect(IndexSessionSourcesResponse.safeParse({ sources: [{ present: true }] }).success).toBe(
+      false,
+    );
+    expect(INDEX_SESSION_SOURCES_MAX).toBe(256);
   });
 });
 

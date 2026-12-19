@@ -1,0 +1,71 @@
+{
+  "rows": [
+    {
+      "sessionId": "s_7c1e2f9a",
+      "nativeSessionId": "3b9d4c2e-6f18-4a7b-9c3d-2e1f0a8b7c6d",
+      "rootSessionId": "s_7c1e2f9a",
+      "title": "Port the swarm to WebGPU",
+      "cwd": "/Users/kim/Projects/vibe-field",
+      "activity": {
+        "firstAt": 1789231000000,
+        "lastAt": 1789232460000
+      },
+      "streamState": "indexed",
+      "provider": "claude",
+      "startedAt": 1789231000000,
+      "here": true,
+      "cwdExists": true,
+      "agentSessionExists": true
+    },
+    {
+      "sessionId": "s_2b6d0e11",
+      "nativeSessionId": "5a1c7e90-2d4f-4b8a-a6c3-9e0f1d2b3c4a",
+      "rootSessionId": "s_2b6d0e11",
+      "title": "Draw the import as a bar",
+      "cwd": "/Users/kim/Projects/vibe-field",
+      "activity": {
+        "firstAt": 1786600000000,
+        "lastAt": 1786602000000
+      },
+      "streamState": "indexed",
+      "provider": "claude",
+      "startedAt": 1786600000000,
+      "here": true,
+      "cwdExists": true,
+      "agentSessionExists": false
+    },
+    {
+      "sessionId": "s_1f9e8d7c",
+      "nativeSessionId": "019247aa-5c3e-7d21-b8f0-3a6e2c1d9b47",
+      "rootSessionId": "s_1f9e8d7c",
+      "title": "Launcher gate",
+      "cwd": "/Users/kim/Projects/vibe-field-lanes/ql",
+      "activity": {
+        "firstAt": 1789140000000,
+        "lastAt": 1789141800000
+      },
+      "streamState": "indexed",
+      "provider": "codex",
+      "startedAt": 1789140000000,
+      "here": true,
+      "cwdExists": false,
+      "agentSessionExists": false
+    },
+    {
+      "sessionId": "s_9d3c1a77",
+      "nativeSessionId": "ses_01hzx4q8m2",
+      "rootSessionId": "s_9d3c1a77",
+      "title": "Read the setup glass sizes",
+      "cwd": "/Users/kim/Projects/vibe-field",
+      "activity": {
+        "firstAt": 1789100000000,
+        "lastAt": 1789100900000
+      },
+      "streamState": "indexed",
+      "provider": "claude",
+      "startedAt": 1789100000000,
+      "here": true,
+      "cwdExists": true
+    }
+  ]
+}
