@@ -82,8 +82,8 @@ export interface DesktopResources {
   /** SD-2 — the system-sound player (DESIGN.md §14 "In VibeField"); null off macOS, where Settings → Sound says
    * "Sounds play on macOS." */
   readonly desktopSoundPlayerPath?: string | null;
-  /** 2026-12-19 — the drives addon (drives.ts): the system's volumes, for Eject of a vault's drive; null off macOS,
-   * where VibeField has no Eject. */
+  /** 2026-12-19 — the drives addon (drives.ts): the system's volumes, for Eject of a vault's drive, and the hook that
+   * hears Finder's eject of it; null off macOS, where VibeField has no Eject. */
   readonly desktopDrivesPath?: string | null;
   /** AR-8 (L3) — History's index daemon, handed to fieldd as FIELDD_ROSETTAD_BIN
    * when nothing in the environment names one. Packaged: beside fieldd, where

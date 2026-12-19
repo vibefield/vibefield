@@ -6,9 +6,10 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // 2026-12-19 (DESIGN.md §9 "Ejecting the vault's drive"): the drives addon (native/macos/drives/adapter.mm), which
-// lists the system's volumes for VibeField's Eject of a vault's drive, built and signed exactly as build-haptics.mjs
-// builds the haptic adapter — one clang++ of one .mm into a Node-API bundle that carries its own reverse-DNS identity
-// (an embedded Info.plist), so electron-builder's re-sign keeps it (electron-builder.yml `mac.binaries`).
+// lists the system's volumes for VibeField's Eject of a vault's drive and hears Finder's eject of it, built and signed
+// exactly as build-haptics.mjs builds the haptic adapter — one clang++ of one .mm into a Node-API bundle that carries
+// its own reverse-DNS identity (an embedded Info.plist), so electron-builder's re-sign keeps it (electron-builder.yml
+// `mac.binaries`).
 
 if (process.platform !== "darwin") process.exit(0);
 if (!["arm64", "x64"].includes(process.arch))

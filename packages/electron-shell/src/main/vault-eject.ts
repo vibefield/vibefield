@@ -14,9 +14,12 @@ import {
 // properly: it asks once, saves the window's open board, pauses VibeField for each person whose vault is on that drive
 // (the house's own pause, vault-desktop.ts `vaultScope`, unchanged: anything still running refuses it, and Eject says
 // so and keeps the drive), lets the vault go, asks the system to eject, and the window boots again, onto the away
-// screen the absent drive's state already shows. It is asked from the status item's row, and the system's volumes are
-// read and ejected through one seam (drives.ts). Main's alone: no window can ask for it, and nothing of it (a path, a
-// mount, a volume id) crosses to a window.
+// screen the absent drive's state already shows. It is asked from the status item's row and from Finder's own eject,
+// which the drives hook hears (drives.ts): the hook refuses the unmount of a drive that holds a running person's vault,
+// and only until Eject has let that vault go. Every other drive, and any drive nothing of VibeField holds, it leaves
+// alone, and every way out of an Eject (done, refused, failed, VibeField quitting) leaves it holding no more than the
+// vaults still running. Main's alone: no window can ask for it, and nothing of it (a path, a mount, a volume id) crosses
+// to a window.
 
 /** One person's VibeField, as Eject reads it. */
 export interface EjectPair {
@@ -42,7 +45,7 @@ export interface VaultEjectPort {
   pairs(): readonly EjectPair[];
   /** Something else holds the pairs now (a vault operation, a user switch, a quit): Eject waits for it. */
   blocked(): boolean;
-  /** VibeField is quitting: no Eject is offered from now on. */
+  /** VibeField is quitting: no drive is held from now on. */
   quitting(): boolean;
   /** An Eject under way is one a quit waits for, as it waits for a vault operation. */
   track<T>(work: Promise<T>): Promise<T>;
@@ -110,6 +113,8 @@ interface Up {
 
 export class VaultEject {
   private running: Promise<EjectOutcome> | null = null;
+  /** The vaults an Eject under way has let go: never refused again by the hook, until that Eject ends. */
+  private readonly letGo = new Set<string>();
   /** Each person's vault volume, read once per boot of their field service. */
   private readonly known = new Map<
     string,
@@ -120,6 +125,7 @@ export class VaultEject {
   private shown: string | null = null;
   private refreshing: Promise<void> | null = null;
   private again = false;
+  private watching = false;
 
   constructor(private readonly port: VaultEjectPort) {}
 
@@ -128,13 +134,34 @@ export class VaultEject {
     return this.running !== null;
   }
 
+  /** Hear Finder's eject from now on. False: this process can't (Eject from the status item still works). */
+  start(): boolean {
+    if (!this.watching) {
+      this.watching = this.port.drives.watch((volume) => {
+        void this.eject(volume).catch((error: unknown) =>
+          this.port.log("desktop.vault.eject_failed", "Eject failed", { error: String(error) }),
+        );
+      });
+    }
+    void this.refresh();
+    return this.watching;
+  }
+
+  /** Nothing is heard or refused from now on. */
+  stop(): void {
+    this.watching = false;
+    this.port.drives.unwatch();
+    this.shown = null;
+    this.port.showDrive(null);
+  }
+
   /** Read again which vaults run on which drives: a pair came up, went, or changed hands; a person switched. Calls that
    * come while one reads are folded into one more read after it. */
   refresh(): Promise<void> {
-    // A quit offers no Eject from its first moment, whatever a read under way is waiting for.
+    // A quit holds nothing from its first moment, whatever a read under way is waiting for.
     if (this.port.quitting()) {
       this.up = [];
-      this.show();
+      this.hold();
     }
     if (this.refreshing !== null) {
       this.again = true;
@@ -169,16 +196,23 @@ export class VaultEject {
       }
     }
     this.up = up;
-    this.show();
+    this.hold();
   }
 
-  /** The status item's row: the window's person's running vault, on a drive the system offers to eject. */
-  private show(): void {
+  /** The hook refuses the running vaults' drives that the system offers to eject, less any an Eject has let go, and
+   * nothing while VibeField quits. A vault on a drive that can't be ejected (the startup disk) is left to the system. */
+  private hold(): void {
+    const mounted = this.port.drives.volumes();
+    const drive = (volume: string) =>
+      mounted.find((each) => each.volume === volume && each.ejectable);
+    const held = this.port.quitting()
+      ? []
+      : [...new Set(this.up.map((each) => each.volume))].filter(
+          (volume) => drive(volume) !== undefined && !this.letGo.has(volume),
+        );
+    this.port.drives.hold(held);
     const mine = this.up.find((each) => each.pair.attached);
-    const theirs =
-      mine === undefined
-        ? undefined
-        : this.port.drives.volumes().find((each) => each.volume === mine.volume && each.ejectable);
+    const theirs = mine === undefined ? undefined : drive(mine.volume);
     const shown = theirs === undefined ? null : driveName(theirs);
     if (shown !== this.shown) {
       this.shown = shown;
@@ -186,7 +220,9 @@ export class VaultEject {
     }
   }
 
-  /** Eject, of the window's person's drive by default. One at a time: one asked while another runs is that one. */
+  /** Eject: from the status item's row (no volume: the window's person's drive), or from Finder's eject the hook heard
+   * (the volume it refused). One at a time: one asked while another runs (a second press, or Finder telling each volume
+   * of one drive) is that one. */
   eject(volume?: string): Promise<EjectOutcome> {
     if (this.running !== null) return this.running;
     const running = this.port.track(
@@ -194,6 +230,7 @@ export class VaultEject {
         try {
           return await this.act(volume);
         } finally {
+          this.letGo.clear();
           await this.refresh();
         }
       })().finally(() => {
@@ -295,6 +332,9 @@ export class VaultEject {
       );
       return told("refused", { why: sessions ? "sessions" : "pause" });
     }
+    // Let go: the hook stops refusing these vaults' drive before the system is asked.
+    for (const each of this.up) if (onDevice(each.volume)) this.letGo.add(each.volume);
+    this.hold();
     const ejected = await drives.eject(drive).catch(() => false);
     // Once the drive is gone each pause ends on the absent drive's own state; otherwise VibeField is back as it was.
     const open = await resumeAll();

@@ -12,8 +12,8 @@ import {
 } from "../src/main/vault-eject";
 import { VaultRefusal } from "../src/main/vault-maintenance";
 
-// 2026-12-19 — Eject of the vault's drive over fakes: the drives (the listing and the eject request), each person's
-// pair (its census and the house's pause) and the window. No volume is touched.
+// 2026-12-19 — Eject of the vault's drive over fakes: the drives (the listing, the hook's held set, the eject request), each
+// person's pair (its census and the house's pause) and the window. No volume is touched.
 
 const SSD = `macos:${"a".repeat(32)}`;
 const SSD_TWO = `macos:${"c".repeat(32)}`;
@@ -45,6 +45,8 @@ function rig(options: {
   save?: () => Promise<"saved" | "none">;
 }) {
   const log: string[] = [];
+  const held: string[][] = [];
+  let heard: ((volume: string) => void) | null = null;
   let gone = false;
   const volumes = options.volumes ?? [
     mounted(STARTUP, "Macintosh HD", "disk3", false),
@@ -53,8 +55,19 @@ function rig(options: {
   ];
   const drives = {
     volumes: vi.fn(() => volumes),
+    watch: vi.fn((listener: (volume: string) => void) => {
+      heard = listener;
+      return true;
+    }),
+    hold: vi.fn((list: readonly string[]) => {
+      held.push([...list].sort());
+    }),
+    unwatch: vi.fn(() => {
+      heard = null;
+      held.push([]);
+    }),
     eject: vi.fn(async (drive: MountedVolume) => {
-      log.push(`eject ${drive.name}`);
+      log.push(`eject ${drive.name} holding ${JSON.stringify(held.at(-1))}`);
       gone = options.ejects ?? true;
       return gone;
     }),
@@ -132,22 +145,27 @@ function rig(options: {
     log,
     state,
     reads,
+    held: () => held.at(-1),
+    hear: (volume: string) => heard?.(volume),
   };
 }
+
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("Eject of the vault's drive", () => {
   it("asks once, saves the open board, pauses, lets the vault go, ejects, and the window boots onto the away screen", async () => {
     const r = rig({ pairs: [{ userId: "u1", name: "Ana", attached: true, volume: SSD }] });
     await r.eject.refresh();
+    expect(r.held()).toEqual([SSD]);
     expect(r.port.showDrive).toHaveBeenLastCalledWith("Studio SSD");
 
     await expect(r.eject.eject()).resolves.toBe("ejected");
-    // the pair's pause ended on the absent drive
+    // the hook let the vault go before the system was asked, and the pair's pause ended on the absent drive
     expect(r.log).toEqual([
       "ask Eject Studio SSD?",
       "save",
       "pause u1",
-      "eject Studio SSD",
+      "eject Studio SSD holding []",
       "resume u1",
       "reload",
     ]);
@@ -157,6 +175,7 @@ describe("Eject of the vault's drive", () => {
       "Pause and eject",
     );
     expect(r.dialogs.notice).not.toHaveBeenCalled();
+    expect(r.held()).toEqual([]);
     expect(r.port.showDrive).toHaveBeenLastCalledWith(null);
     expect(r.eject.busy).toBe(false);
     expect(r.track).toHaveBeenCalledOnce();
@@ -171,6 +190,7 @@ describe("Eject of the vault's drive", () => {
     expect(r.log).toEqual(["ask Eject Studio SSD?"]);
     expect(r.port.saveBoard).not.toHaveBeenCalled();
     expect(r.drives.eject).not.toHaveBeenCalled();
+    expect(r.held()).toEqual([SSD]);
   });
 
   it("says what still runs before it asks or saves anything, and keeps the drive", async () => {
@@ -184,6 +204,7 @@ describe("Eject of the vault's drive", () => {
       ejectWords.running(null),
     );
     expect(r.pairs[0]?.scope.pause).not.toHaveBeenCalled();
+    expect(r.held()).toEqual([SSD]);
   });
 
   it("never reads an unread census as nothing running", async () => {
@@ -223,6 +244,7 @@ describe("Eject of the vault's drive", () => {
       ejectWords.running(null),
     );
     expect(r.drives.eject).not.toHaveBeenCalled();
+    expect(r.held()).toEqual([SSD]);
   });
 
   it("a pause that can't confirm a clean stop keeps the drive in its own words", async () => {
@@ -243,7 +265,7 @@ describe("Eject of the vault's drive", () => {
     expect(r.dialogs.notice).toHaveBeenCalledWith("Studio SSD wasn’t ejected", ejectWords.unpaused);
   });
 
-  it("when the system won't let the drive go, VibeField opens again", async () => {
+  it("when the system won't let the drive go, VibeField opens again and the hook holds the drive again", async () => {
     const r = rig({
       pairs: [{ userId: "u1", name: "Ana", attached: true, volume: SSD }],
       ejects: false,
@@ -253,7 +275,7 @@ describe("Eject of the vault's drive", () => {
       "ask Eject Studio SSD?",
       "save",
       "pause u1",
-      "eject Studio SSD",
+      "eject Studio SSD holding []",
       "resume u1",
       "reload",
       "say Studio SSD couldn’t be ejected",
@@ -262,6 +284,7 @@ describe("Eject of the vault's drive", () => {
       "Studio SSD couldn’t be ejected",
       "The system didn’t let it go: another app may be using it. VibeField is open again.",
     );
+    expect(r.held()).toEqual([SSD]);
   });
 
   it("keeps the drive when the open board can't be saved, and pauses nothing", async () => {
@@ -304,12 +327,13 @@ describe("Eject of the vault's drive", () => {
       "save",
       "pause u1",
       "pause u2",
-      "eject Studio SSD",
+      `eject Studio SSD holding ${JSON.stringify([OTHER])}`,
       "resume u1",
       "resume u2",
       "reload",
     ]);
     expect(r.pairs[2]?.scope.pause).not.toHaveBeenCalled();
+    expect(r.held()).toEqual([OTHER]);
   });
 
   it("names whose terminals or runs keep another person's drive", async () => {
@@ -354,7 +378,7 @@ describe("Eject of the vault's drive", () => {
     });
     await expect(r.eject.eject()).resolves.toBe("ejected");
     expect(r.log).toContain("pause u2");
-    expect(r.log).toContain("eject Studio SSD");
+    expect(r.log).toContain("eject Studio SSD holding []");
   });
 
   it("ejects as asked, with no question, a drive nothing of VibeField holds any more", async () => {
@@ -366,14 +390,15 @@ describe("Eject of the vault's drive", () => {
     expect(r.drives.eject).toHaveBeenCalledOnce();
   });
 
-  it("offers the row only where the system can eject the drive; the row is the window's person's", async () => {
+  it("offers the row, and holds a drive, only where the system can eject it; the row is the window's person's", async () => {
     const internal = rig({
       volumes: [mounted(SSD, "Macintosh HD", "disk3", false)],
       pairs: [{ userId: "u1", name: "Ana", attached: true, volume: SSD }],
     });
     await internal.eject.refresh();
     expect(internal.port.showDrive).not.toHaveBeenCalled();
-    // and only a drive the system offers to eject is ejected
+    // and the hook leaves it to the system: only a drive the system offers to eject is answered with an Eject
+    expect(internal.held()).toEqual([]);
     await expect(internal.eject.eject()).resolves.toBe("none");
     expect(internal.dialogs.confirm).not.toHaveBeenCalled();
 
@@ -385,6 +410,7 @@ describe("Eject of the vault's drive", () => {
     });
     await theirs.eject.refresh();
     expect(theirs.port.showDrive).not.toHaveBeenCalled();
+    expect(theirs.held()).toEqual([SSD]);
   });
 
   it("reads each person's vault volume once per boot of their field service, and says a change of row once", async () => {
@@ -395,12 +421,49 @@ describe("Eject of the vault's drive", () => {
     expect(r.port.showDrive).toHaveBeenCalledOnce();
   });
 
-  it("offers no row from the first moment of a quit", async () => {
+  it("holds nothing from the first moment of a quit", async () => {
     const r = rig({ pairs: [{ userId: "u1", name: "Ana", attached: true, volume: SSD }] });
     await r.eject.refresh();
-    expect(r.port.showDrive).toHaveBeenLastCalledWith("Studio SSD");
+    expect(r.held()).toEqual([SSD]);
     r.state.quitting = true;
     void r.eject.refresh();
+    expect(r.held()).toEqual([]);
+  });
+});
+
+describe("Finder's eject, heard by the hook", () => {
+  it("refuses only the running vaults' drives, and answers with one Eject however often it hears", async () => {
+    const r = rig({
+      pairs: [
+        { userId: "u1", name: "Ana", attached: true, volume: SSD },
+        { userId: "u2", name: "Lee", volume: OTHER, up: false },
+      ],
+    });
+    expect(r.eject.start()).toBe(true);
+    await settled();
+    expect(r.held()).toEqual([SSD]);
+    r.hear(SSD);
+    r.hear(SSD);
+    await vi.waitFor(() => expect(r.drives.eject).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(r.eject.busy).toBe(false));
+    expect(r.dialogs.confirm).toHaveBeenCalledOnce();
+    expect(r.held()).toEqual([]);
+  });
+
+  it("every way out of an Eject leaves the hook holding what runs, and stopping holds nothing", async () => {
+    const r = rig({
+      pairs: [{ userId: "u1", name: "Ana", attached: true, volume: SSD }],
+      confirm: false,
+    });
+    r.eject.start();
+    await settled();
+    r.hear(SSD);
+    await vi.waitFor(() => expect(r.eject.busy).toBe(false));
+    await settled();
+    expect(r.held()).toEqual([SSD]);
+    r.eject.stop();
+    expect(r.drives.unwatch).toHaveBeenCalledOnce();
+    expect(r.held()).toEqual([]);
     expect(r.port.showDrive).toHaveBeenLastCalledWith(null);
   });
 });

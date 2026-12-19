@@ -2536,9 +2536,9 @@ async function main(
     if (lifecycleFlow === null) app.quit();
     else lifecycleFlow.quitFully();
   });
-  // 2026-12-19 — Eject of the drive a person's vault is on (vault-eject.ts): the status item's row. Each
-  // person's vault volume is read through the vault worker, and nothing of it (a mount, a volume id) reaches a window.
-  // Off macOS, or with no vault worker, there is no Eject.
+  // 2026-12-19 — Eject of the drive a person's vault is on (vault-eject.ts): the status item's row, and Finder's own
+  // eject, which the drives hook hears. Each person's vault volume is read through the vault worker, and nothing of it
+  // (a mount, a volume id) reaches a window. Off macOS, or with no vault worker, there is no Eject.
   const drives = createDriveSystem({
     platform: process.platform,
     path: resources.desktopDrivesPath ?? null,
@@ -3759,8 +3759,14 @@ async function main(
     },
     onDesktopState: publishDesktopState,
   });
-  // 2026-12-19 — the Eject row reads the running vaults' drives once the status item exists
-  void vaultEject?.refresh();
+  // 2026-12-19 — once the status item exists, Eject reads the running vaults' drives for its row and hears Finder's
+  // eject of them (macOS: the drives hook); the shell's end stops it, so nothing is refused after VibeField goes
+  if (vaultEject !== null) {
+    const eject = vaultEject;
+    if (!eject.start())
+      logger.info("desktop.drives.unheard", "Finder's eject of a vault's drive is not heard here");
+    shellDisposers.add(() => eject.stop());
+  }
   if (updates !== null) {
     // AU-4 (AU-G9; AU-L4) — the app menu's update item runs the status item's acts; a failed act is logged as the
     // tray's are, never thrown into Electron's menu

@@ -17555,7 +17555,9 @@ Every place that says what a terminal's life is says those two facts, and no pla
 rest were drafted with the build). While a person's VibeField runs it holds their vault open, so the system will not
 eject the drive it is on; VibeField lets it go. The status item's **Eject ‹drive›…**, under the field service's row,
 is there while the window's person's vault is on a drive the system offers to eject and their VibeField runs (macOS;
-no other system has an Eject in this build). It asks once: **Eject ‹drive›?** · "Your open board is saved, then your
+no other system has an Eject in this build). Finder's own eject of that drive is answered the same way: the system
+says first that the drive is in use (it may show VibeField's line, "VibeField asks before this drive is ejected."), and
+VibeField asks. It asks once, however often it is asked: **Eject ‹drive›?** · "Your open board is saved, then your
 boards, sparks, apps, links and History pause, so nothing is left half-written. Connect it again to carry on." ·
 **Cancel** · **Pause and eject** (the default). Each other person whose vault is on that drive pauses too, and the
 question ends "VibeField pauses for ‹person› too."; for a drive only other people's vaults are on it says "VibeField

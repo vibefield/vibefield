@@ -4,9 +4,10 @@ import { createRequire } from "node:module";
 import { isAbsolute } from "node:path";
 
 // 2026-12-19 (DESIGN.md §9 "Ejecting the vault's drive") — every call VibeField makes to the system's volumes, behind
-// ONE seam: the listing (apps/desktop/native/macos/drives/adapter.mm) and the eject request. Main's Eject
-// (vault-eject.ts) is written against `DriveSystem` alone, so its tests hand it a fake and no test touches a real volume.
-// Built for macOS only: elsewhere there is no system here (null), so there is no Eject row and no Eject.
+// ONE seam: the listing, the unmount hook (apps/desktop/native/macos/drives/adapter.mm) and the eject request. Main's
+// Eject (vault-eject.ts) is written against `DriveSystem` alone, so its tests hand it a fake and no test touches a real
+// volume. Built for macOS only: elsewhere there is no system here (null), so there is no hook, no Eject row and no
+// Eject.
 
 /** One mounted local volume, as the system lists it. */
 export interface MountedVolume {
@@ -24,12 +25,22 @@ export interface MountedVolume {
 
 export interface DriveSystem {
   volumes(): readonly MountedVolume[];
+  /** From now on an unmount of a held volume is refused as busy, and `heard` is told which. False: this process can't
+   * hear them (not Electron main's AppKit thread). */
+  watch(heard: (volume: string) => void): boolean;
+  /** The volumes refused from now on; it replaces the last set. Empty refuses nothing. */
+  hold(volumes: readonly string[]): void;
+  /** Nothing is heard or refused from now on. */
+  unwatch(): void;
   /** Ask the system to eject the drive the volume is on (the whole device, as Finder's eject does); true once it has. */
   eject(drive: MountedVolume): Promise<boolean>;
 }
 
 interface NativeDrives {
   volumes(): unknown;
+  watch(heard: (volume: string) => void): boolean;
+  hold(volumes: string[]): void;
+  unwatch(): void;
 }
 
 const VOLUME_ID = /^macos:[0-9a-f]{32}$/;
@@ -85,7 +96,14 @@ export function createDriveSystem(options: {
     if (!isAbsolute(path)) throw new Error("drives addon path must be absolute");
     if (!(options.exists ?? existsSync)(path)) return null;
     const raw = (options.load ?? createRequire(__filename))(path) as Partial<NativeDrives> | null;
-    if (typeof raw !== "object" || raw === null || typeof raw.volumes !== "function")
+    if (
+      typeof raw !== "object" ||
+      raw === null ||
+      typeof raw.volumes !== "function" ||
+      typeof raw.watch !== "function" ||
+      typeof raw.hold !== "function" ||
+      typeof raw.unwatch !== "function"
+    )
       throw new Error("drives addon has an invalid export surface");
     addon = raw as NativeDrives;
   } catch (error) {
@@ -95,6 +113,9 @@ export function createDriveSystem(options: {
   const eject = options.eject ?? ((mount: string) => systemEject(mount));
   return {
     volumes: () => listed(addon.volumes()),
+    watch: (heard) => addon.watch(heard) === true,
+    hold: (volumes) => addon.hold(volumes.filter((volume) => VOLUME_ID.test(volume))),
+    unwatch: () => addon.unwatch(),
     eject: (drive) => eject(drive.mount).catch(() => false),
   };
 }
