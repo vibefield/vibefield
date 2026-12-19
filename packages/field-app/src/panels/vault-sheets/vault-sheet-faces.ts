@@ -106,6 +106,7 @@ export function moveFaceOf(model: MoveModel, acts: MoveActs): MoveFace {
       step: "review",
       from: model.from ?? model.drives?.find((entry) => entry.vault)?.name ?? null,
       to: drive.name,
+      folder: drive.folder ?? null,
       bytes,
       freeAfter: bytes === null ? null : Math.max(0, drive.free - bytes),
       seconds: secondsFor(bytes, drive),

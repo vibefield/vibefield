@@ -60,6 +60,8 @@ export type MoveFace =
       /** the drive the vault is on, where main's list says */
       readonly from: string | null;
       readonly to: string;
+      /** the folder chosen on that drive with main's picker, by its own name */
+      readonly folder: string | null;
       /** what is copied; null where it isn't measured */
       readonly bytes: number | null;
       readonly freeAfter: number | null;
@@ -151,7 +153,12 @@ export function MoveSheetView({ face, ...place }: { face: MoveFace } & SheetPlac
     case "review": {
       const rows = [
         ...(face.from === null ? [] : [{ name: "From", value: face.from }]),
-        { name: "To", value: `${face.to} · VibeField Vault` },
+        {
+          name: "To",
+          value: [face.to, ...(face.folder === null ? [] : [face.folder]), "VibeField Vault"].join(
+            " · ",
+          ),
+        },
         ...(face.bytes === null ? [] : [{ name: "To copy", value: formatBytes(face.bytes) }]),
         ...(face.freeAfter === null
           ? []

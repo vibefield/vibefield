@@ -131,6 +131,7 @@ describe("Move your vault", () => {
       step: "review",
       from: "Macintosh HD",
       to: "Studio SSD",
+      folder: null,
       bytes: 78_100_000_000,
       freeAfter: 334_000_000_000,
       seconds: 14 * 60,
@@ -159,8 +160,12 @@ describe("Move your vault", () => {
     expect(sheet.textContent).not.toContain("cache");
     await press(button(sheet, "Pause and move"));
     expect(face.onStart).toHaveBeenCalledOnce();
-    sheet = await render(createElement(MoveSheetView, { face: { ...face, seconds: null } }));
+    // no time measured; a folder chosen with main's picker is named in To
+    sheet = await render(
+      createElement(MoveSheetView, { face: { ...face, seconds: null, folder: "Vaults" } }),
+    );
     expect(sheet.textContent).not.toContain("About");
+    expect(sheet.textContent).toContain("Studio SSD · Vaults · VibeField Vault");
   });
 
   it("Moving shows the bytes, the time left only from main, and Cancel until it switches", async () => {
