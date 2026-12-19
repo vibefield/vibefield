@@ -486,6 +486,7 @@ export class PublishService {
         id: kept.app.artifactId,
         name: kept.app.title,
         version: kept.version,
+        ...(kept.left !== undefined ? { left: kept.left } : {}),
         state: kept.status.status,
         ...(kept.status.url !== undefined ? { url: kept.status.url } : {}),
         ...(kept.same ? { unchanged: true as const } : {}),
@@ -536,6 +537,7 @@ export class PublishService {
         kind: "page",
         source: "file",
         version: kept.version,
+        ...(kept.left !== undefined ? { left: kept.left } : {}),
         state: kept.status.status,
         ...(kept.status.url !== undefined ? { url: kept.status.url } : {}),
         ...(kept.same ? { unchanged: true as const } : {}),
@@ -637,6 +639,8 @@ export class PublishService {
   }): Promise<{
     app: PublishedAppRecord;
     version: number;
+    /** the kept version this publish removed (the newest APP_PUBLISH.VERSIONS_KEPT stay), when it removed one */
+    left?: number;
     status: ArtifactStatus;
     same: boolean;
     skipped: number;
@@ -795,9 +799,11 @@ export class PublishService {
     // both the registry and the replacement serve have accepted the new version.
     for (const gone of dropped) this.#removeFolder(artifactId, gone.digest);
     if (dropped.length > 0) await this.#collect();
+    const left = dropped[0]?.version;
     return {
       app,
       version,
+      ...(left !== undefined ? { left } : {}),
       status,
       same: same !== undefined,
       skipped: kept.skipped,

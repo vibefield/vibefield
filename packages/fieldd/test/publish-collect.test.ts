@@ -193,30 +193,37 @@ real("a vault with the shared store: a removal frees its files", BUDGET, () => {
     expect((await w.publish.show(id, 2)).published?.version).toBe(2);
   });
 
-  it("frees the version a publish past the newest 20 removes", async () => {
+  it("frees the version a publish past the newest 20 removes, and the answer names it", async () => {
     const d = await desktop("shared-store");
     const w = d.boot();
     const { id } = await w.publish.publish({
       folder: d.folder({ "index.html": page("v1") }),
       caller: person,
     });
-    for (let n = 2; n <= APP_PUBLISH.VERSIONS_KEPT; n += 1)
-      await w.publish.publish({
+    for (let n = 2; n <= APP_PUBLISH.VERSIONS_KEPT; n += 1) {
+      const answer = await w.publish.publish({
         folder: d.folder({ "index.html": page(`v${n}`) }),
         id,
         caller: person,
       });
+      expect(answer).not.toHaveProperty("left");
+    }
     expect(w.collections).toEqual([]);
     expect(w.stored()).toBe(APP_PUBLISH.VERSIONS_KEPT);
-    await w.publish.publish({
+    // with the oldest back on show, the one that leaves is the next oldest: the answer names the version that went
+    await w.publish.show(id, 1);
+    const past = await w.publish.publish({
       folder: d.folder({ "index.html": page("v21") }),
       id,
       caller: person,
     });
+    expect(past).toMatchObject({ version: APP_PUBLISH.VERSIONS_KEPT + 1, left: 2 });
     expect(w.collections).toHaveLength(1);
     expect(w.collections[0]).toMatchObject({ removed: 1, retained: APP_PUBLISH.VERSIONS_KEPT });
     expect(w.stored()).toBe(APP_PUBLISH.VERSIONS_KEPT);
-    expect(w.publish.versions(id).versions.map((v) => v.version)).not.toContain(1);
+    const kept = w.publish.versions(id).versions.map((v) => v.version);
+    expect(kept).toContain(1);
+    expect(kept).not.toContain(2);
   });
 
   it("frees an app's files when an agent or the person removes it, and a page's; a link page keeps nothing", async () => {

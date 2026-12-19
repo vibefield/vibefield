@@ -349,14 +349,23 @@ describe("PB-1 — publish keeps a version and serves it", () => {
     const w = world();
     const dist = write(join(w.root, "dist"), { "index.html": INDEX });
     const { id } = await w.publish.publish({ folder: dist, caller: agent() });
+    const answers = [];
     for (let n = 2; n <= APP_PUBLISH.VERSIONS_KEPT + 1; n += 1) {
       writeFileSync(join(dist, "index.html"), `${INDEX}<p>${n}</p>`);
-      await w.publish.publish({ folder: dist, id, caller: agent() });
+      answers.push(await w.publish.publish({ folder: dist, id, caller: agent() }));
     }
     const versions = w.publish.versions(id).versions.map((v) => v.version);
     expect(versions).toHaveLength(APP_PUBLISH.VERSIONS_KEPT);
     expect(versions.at(-1)).toBe(2);
     expect(readdirSync(join(w.store, id))).toHaveLength(APP_PUBLISH.VERSIONS_KEPT);
+    // the publish that removed a version names it, and no other answer names one
+    const past = answers.pop();
+    expect(past).toMatchObject({ version: APP_PUBLISH.VERSIONS_KEPT + 1, left: 1 });
+    for (const answer of answers) expect(answer).not.toHaveProperty("left");
+    // the same bytes again add nothing and remove nothing
+    expect(await w.publish.publish({ folder: dist, id, caller: agent() })).not.toHaveProperty(
+      "left",
+    );
   });
 
   it("preserves the oldest release after rollback when the registry cannot be written", async () => {

@@ -368,6 +368,8 @@ export type ArtifactUpdateInput = z.infer<typeof ArtifactUpdateInput>;
  *    a version to the same app.
  *  - version: the version on show; `unchanged: true` when the folder held the same bytes as a kept version, which is
  *    shown again and no version is added.
+ *  - left (2026-12-19): the kept version this publish removed, because the app keeps its newest
+ *    APP_PUBLISH.VERSIONS_KEPT. Absent when none was removed. It names the version and nothing of its size.
  *  - state: the serve's, as `ArtifactStatus.status` says it (`starting` until its listener reports).
  *  - url: the app's own address on the person's devices, once its listener has reported it. */
 export const ArtifactPublishOutput = z
@@ -375,6 +377,7 @@ export const ArtifactPublishOutput = z
     id: ArtifactId,
     name: ArtifactTitle,
     version: AppVersionNumber,
+    left: AppVersionNumber.optional(),
     state: z.string().min(1).max(32),
     url: z.string().max(ARTIFACT_LIMITS.URL_CHARS).optional(),
     unchanged: z.literal(true).optional(),
@@ -434,6 +437,7 @@ export type PageSource = z.infer<typeof PageSource>;
  *  - pageId: its target id, what its star, Recent and Share name (`AppTarget` `{kind: "page", appId: pageId}`).
  *  - version: the version on show (each update one more); `unchanged: true` when the file, folder or URL was the same
  *    as the one on show, and nothing was added.
+ *  - left (2026-12-19): the kept version this publish removed, as an app's answer says it; a URL page keeps none.
  *  - state: a served page's serve state (`starting` until its listener reports); `link` for a URL page.
  *  - url: a served page's own address, once reported. link: a URL page's address. */
 export const PagePublishOutput = z
@@ -444,6 +448,7 @@ export const PagePublishOutput = z
     kind: z.literal("page"),
     source: PageSource,
     version: AppVersionNumber,
+    left: AppVersionNumber.optional(),
     state: z.string().min(1).max(32),
     url: z.string().max(ARTIFACT_LIMITS.URL_CHARS).optional(),
     link: z.string().max(ARTIFACT_LIMITS.URL_CHARS).optional(),

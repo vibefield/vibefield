@@ -282,6 +282,39 @@ describe("PB-8 — a page's publish, its record and its row", () => {
     expect(out.icon).toMatchObject({ pattern: "night" });
   });
 
+  it("a publish past the newest versions names the one that left, and nothing of its size", () => {
+    const app = ArtifactPublishOutput.parse({
+      id,
+      name: "Trips",
+      version: APP_PUBLISH.VERSIONS_KEPT + 1,
+      left: 1,
+      state: "active",
+    });
+    expect(app.left).toBe(1);
+    expect(
+      ArtifactPublishOutput.parse({ id, name: "Trips", version: 2, state: "active" }).left,
+    ).toBe(undefined);
+    expect(ArtifactPublishOutput.safeParse({ ...app, left: 0 }).success).toBe(false);
+    const page = PagePublishOutput.parse({
+      id,
+      pageId,
+      name: "Report",
+      kind: "page",
+      source: "file",
+      version: APP_PUBLISH.VERSIONS_KEPT + 1,
+      left: 1,
+      state: "active",
+    });
+    expect(page.left).toBe(1);
+    // the tools say it in words: how many stay, and where the answer names the one that went
+    for (const name of ["app_update", "page_update"]) {
+      const said = TOOLS.find((tool) => tool.name === name)?.description ?? "";
+      expect(said, name).toContain(`newest ${APP_PUBLISH.VERSIONS_KEPT} versions`);
+      expect(said, name).toContain('"left" names it');
+      expect(said, name).not.toMatch(/bytes|\bMB\b|\bKB\b|space/i);
+    }
+  });
+
   it("a page's answer says its kind, its target id and its source", () => {
     const out = PagePublishOutput.parse({
       id,
@@ -779,10 +812,12 @@ describe("PB-8 — the fixtures, and the tolerant reader over each new field", (
       "page-publish-output.url",
       "page-update-output.url",
       "page-update-output.unchanged",
+      "page-update-output.left",
     ]) {
       const out = PagePublishOutput.parse(fixture(name));
       expect(out.kind, name).toBe("page");
       expect(out.pageId, name).toBe(pageIdOf(out.id));
+      expect(out.left, name).toBe(name === "page-update-output.left" ? 1 : undefined);
       // a URL page names its link and no address; a kept page its address once reported, never a link
       if (out.source === "url") {
         expect(out.state, name).toBe("link");

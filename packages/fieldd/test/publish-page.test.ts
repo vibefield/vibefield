@@ -297,6 +297,30 @@ describe("PB-8 — a page VibeField keeps", () => {
     expect(w.publish.versions(out.id).versions).toHaveLength(2);
   });
 
+  it("a kept page keeps its newest versions as an app does, and the update that removes one names it", async () => {
+    const w = world();
+    const file = join(write(join(w.root, "notes"), { "report.html": PAGE }), "report.html");
+    const { id } = await w.publish.publishPage({ file, caller: agent() });
+    let last = await w.publish.publishPage({ file, id, caller: agent() });
+    expect(last).toMatchObject({ version: 1, unchanged: true });
+    for (let n = 2; n <= APP_PUBLISH.VERSIONS_KEPT + 1; n += 1) {
+      expect(last).not.toHaveProperty("left");
+      writeFileSync(file, `${PAGE}<p>${n}</p>`);
+      last = await w.publish.publishPage({ file, id, caller: agent() });
+    }
+    expect(last).toMatchObject({ version: APP_PUBLISH.VERSIONS_KEPT + 1, left: 1 });
+    expect(w.publish.versions(id).versions).toHaveLength(APP_PUBLISH.VERSIONS_KEPT);
+    // a URL page keeps one address and no versions: its answer never names one
+    const link = await w.publish.publishPage({ url: "https://example.com/a", caller: agent() });
+    const moved = await w.publish.publishPage({
+      url: "https://example.com/b",
+      id: link.id,
+      caller: agent(),
+    });
+    expect(moved).toMatchObject({ version: 2 });
+    expect(moved).not.toHaveProperty("left");
+  });
+
   it("a file the page cannot be is refused in words the agent can act on", async () => {
     const w = world();
     const md = join(write(join(w.root, "notes"), { "report.md": "# x" }), "report.md");

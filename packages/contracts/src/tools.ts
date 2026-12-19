@@ -85,6 +85,7 @@ import {
   PagePublishOutput,
   PageUpdateInput,
 } from "./publish";
+import { APP_PUBLISH } from "./registries";
 import { SIMULATOR_OBJECT, SIMULATOR_SCHEMAS } from "./simulator-tools";
 
 // The tool plane (track MT; `draft/thinking-tool-plane.md`, ruled by James on its page 2026-10-30 21:19–21:20Z; the
@@ -902,8 +903,7 @@ export const TOOLS: readonly ToolDef[] = [
     readOnly: false,
     destructive: false,
     idempotent: true,
-    description:
-      'Publish a new version of one of your apps from a built folder. The app keeps its address; the older versions are kept and the user can go back to one. "icon" changes the word its icon wears.',
+    description: `Publish a new version of one of your apps from a built folder. The app keeps its address, and the user can go back to any of its newest ${APP_PUBLISH.VERSIONS_KEPT} versions; when a publish removes an older one, "left" names it. "icon" changes the word its icon wears.`,
   },
   {
     name: "artifact_unpublish",
@@ -933,8 +933,7 @@ export const TOOLS: readonly ToolDef[] = [
     readOnly: false,
     destructive: false,
     idempotent: true,
-    description:
-      "Show something new on one of your pages, by its id: another HTML file, folder or https url, of the kind it was published with. Its address stays, and a file or folder page keeps its earlier versions.",
+    description: `Show something new on one of your pages, by its id: another HTML file, folder or https url, of the kind it was published with. Its address stays. A file or folder page keeps its newest ${APP_PUBLISH.VERSIONS_KEPT} versions; when an update removes an older one, "left" names it.`,
   },
 ];
 
