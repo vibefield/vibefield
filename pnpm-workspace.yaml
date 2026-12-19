@@ -451,8 +451,15 @@ overrides:
   # conversation, the room's R12 host input `sessionFoot` (RO-42), which History's conversation stands its
   # session's row on (track HB). Protocol 30 and schema 31 do not move, and no Rust or Swift source changes;
   # the kit's `rosettaRelease` moves to 0.1.15 in its own EL8 the same day, so the three planes name one revision.
-  "@vibefield/rosetta-protocol": 0.1.15
-  "@vibefield/rosetta-room": 0.1.15
+  # EL8 2026-12-19: 0.1.16 (tags v0.1.16 and npm-v0.1.16 at ad8258adf, rosetta PR #81): rosettad says whether an
+  # agent still holds a session (`GET /api/session-sources`: true, false, or null for "cannot say", read from the
+  # names of the agent's own files, nothing opened or written), and its roll call counts the conversations in an
+  # agent's own folder and how many of them the daemon holds (`conversations`, `held`). History reads both, to say
+  # a stale conversation and to count what a bring-in would add (track VS). Both are additive: protocol 30 and
+  # schema 31 do not move, no index is rebuilt and no Swift source changes; the kit's `rosettaRelease` moves to
+  # 0.1.16 in its own EL8, the next commit, so the three planes name one revision.
+  "@vibefield/rosetta-protocol": 0.1.16
+  "@vibefield/rosetta-room": 0.1.16
   # puppeteer — EXACT registry pins since 2026-10-26 (RD-5's exit for its npm
   # plane; packages ask for "*"). 0.2.3 was published from the tag v0.2.3
   # (ee785ec1, the commit npm's SLSA provenance names for every package) under
@@ -677,6 +684,10 @@ catalog:
 verifyDepsBeforeRun: prompt
 minimumReleaseAgeStrict: true
 minimumReleaseAgeExclude:
+  # EL8 2026-12-19: reviewed rosetta 0.1.16 (ad8258adf; protocol published 2026-12-19T20:20:18Z and room 20:22:00Z,
+  # inside the release-age window, which ends 2026-12-20T20:22:01Z; a one-row commit drops these rows then).
+  - '@vibefield/rosetta-protocol@0.1.16'
+  - '@vibefield/rosetta-room@0.1.16'
   # mille 0.3.7 (2f1ab7b73) reviewed for the vault release.
   - '@vibecook/mille@0.3.7'
   - '@vibecook/mille-darwin-arm64@0.3.7'
