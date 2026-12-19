@@ -153,6 +153,25 @@ describe("resolveDevelopmentResources", () => {
     ).toBe(join(RESOURCES, "bin", "desktop-drives.node"));
   });
 
+  it("resolves the system's owner check only on macOS, where the build and the stager put it", () => {
+    expect(dev.desktopOwnerCheckPath).toBe(
+      join(REPO, "apps/desktop/build/native/macos/desktop-owner-check.node"),
+    );
+    for (const platform of ["win32", "linux"] as const) {
+      expect(
+        resolveDevelopmentResources({ repoRoot: REPO, electronExecPath: ELECTRON, platform })
+          .desktopOwnerCheckPath,
+      ).toBeNull();
+    }
+    expect(
+      resolvePackagedResources({
+        resourcesPath: RESOURCES,
+        electronExecPath: ELECTRON,
+        platform: "darwin",
+      }).desktopOwnerCheckPath,
+    ).toBe(join(RESOURCES, "bin", "desktop-owner-check.node"));
+  });
+
   it("uses the reviewed window icon from explicit development and packaged resource paths", () => {
     expect(dev.windowIconPath).toBeNull();
     for (const [platform, file] of [

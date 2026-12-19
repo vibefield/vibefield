@@ -46,9 +46,11 @@ import { ScreenshotTool } from "@vibefield/screenshot";
 import { isQuiet, quietEnd } from "@vibefield/sound";
 import { ownIdentity } from "@vibefield/trust";
 import {
+  canonicalRoot,
   createUser,
   ensureUsersRoot,
   mutateUsersFile,
+  pendingDeletions,
   readUsersFile,
   setLastAttached,
   userRootFor,
@@ -96,6 +98,8 @@ import {
 } from "./dealt-icons/mac-icon";
 import { DealtIconPainter } from "./dealt-icons/painter";
 import { dealtIconsDocumentUrl, openDealtIconSurface } from "./dealt-icons/surface";
+import { DeleteAllData, finishDeletions, unfinishedWords } from "./delete-all";
+import { deletionStop } from "./delete-all-desktop";
 import { createDesktopSound, type DesktopSound } from "./desktop-sound";
 import { desktopDevelopmentExtension } from "./development-extension";
 import { installLocalDiagnosticsPort } from "./diagnostics-port";
@@ -128,6 +132,7 @@ import {
   registerClipboardRead,
   registerClipboardWriteImage,
   registerDeckSet,
+  registerDeleteAllData,
   registerHandFile,
   registerHandKept,
   registerHandPicture,
@@ -205,6 +210,7 @@ import {
   smokeSimctlDeveloperDir,
 } from "./modes";
 import { NeedsNoticeObserver } from "./needs-notices";
+import { createOwnerCheck } from "./owner-check";
 import { pagesWitnessAsked } from "./pages/broker/index";
 import { composePages, type PagesComposition, pagesEngineOf } from "./pages/compose";
 import { agentInput } from "./pages/endpoint/input";
@@ -219,6 +225,7 @@ import { RecoveringFielddObservers } from "./recovering-fieldd-observers";
 import { installRendererLogging } from "./renderer-logging";
 import {
   assertPackagedResources,
+  type DesktopResources,
   dropDevelopmentPagesEngine,
   resolveDevelopmentRepoRoot,
   resolveDevelopmentResources,
@@ -597,6 +604,25 @@ function shimDirectoriesOf(rootReal: string): string[] {
   }
 }
 
+// §4.3 — resolve paths without discovery. Development points at the
+// checkout; a packaged app hangs every resource directly off Resources.
+function desktopResources(): DesktopResources {
+  return app.isPackaged
+    ? resolvePackagedResources({
+        resourcesPath: process.resourcesPath,
+        electronExecPath: process.execPath,
+      })
+    : resolveDevelopmentResources({
+        repoRoot: resolveDevelopmentRepoRoot(
+          app.getAppPath(),
+          process.env["VIBEFIELD_DEV_REPO_ROOT"],
+        ),
+        electronExecPath: process.execPath,
+        // EY-1 1b: taken at module load (DEVELOPMENT_PAGES_ENGINE), before Electron is ready
+        pagesEnginePath: DEVELOPMENT_PAGES_ENGINE,
+      });
+}
+
 async function main(
   root: string,
   logRoot: string,
@@ -921,22 +947,7 @@ async function main(
     });
   });
 
-  // §4.3 — resolve paths once, without discovery. Development points at the
-  // checkout; a packaged app hangs every resource directly off Resources.
-  const resources = app.isPackaged
-    ? resolvePackagedResources({
-        resourcesPath: process.resourcesPath,
-        electronExecPath: process.execPath,
-      })
-    : resolveDevelopmentResources({
-        repoRoot: resolveDevelopmentRepoRoot(
-          app.getAppPath(),
-          process.env["VIBEFIELD_DEV_REPO_ROOT"],
-        ),
-        electronExecPath: process.execPath,
-        // EY-1 1b: taken at module load (DEVELOPMENT_PAGES_ENGINE), before Electron is ready
-        pagesEnginePath: DEVELOPMENT_PAGES_ENGINE,
-      });
+  const resources = desktopResources();
   // Fatal and typed before anything spawns: a missing or wrong-architecture
   // sidecar must read as a packaging failure with a doctor code, not as an exec
   // error later that looks like a missing file (§4.3, §14).
@@ -2306,6 +2317,24 @@ async function main(
    * not, and the window reloads: the renderer bootstrap generation re-mints
    * against the new pair for free. */
   let switching = false;
+  // Delete all data (2026-12-19) — one person, after the system's owner check (delete-all.ts). Where the system gives
+  // the app no such check, or the build has no worker, its door answers `unavailable` and the row is not drawn.
+  const deletion = new DeleteAllData({
+    rootReal: user.rootReal,
+    logRoot,
+    run: vaultRunner(resources),
+    log: logger.child({ component: "delete-all" }),
+    ownerCheck: createOwnerCheck({
+      platform: process.platform,
+      path: resources.desktopOwnerCheckPath ?? null,
+      onError: (error) =>
+        logger.warn("desktop.owner_check.unavailable", "The system's owner check is unavailable", {
+          error: String(error),
+        }),
+    }),
+  });
+  /** True only around the one switch a finished deletion makes itself, to the person it opens next. */
+  let openingAfterDeletion = false;
   /** Item 290 — the switches and new users under way, which the quit's settle waits for (the gate port's `settle`) */
   const switchesInFlight = new Set<Promise<unknown>>();
   const tracked = <T>(pending: Promise<T>): Promise<T> => {
@@ -2325,6 +2354,8 @@ async function main(
     if (maintenance.busy) throw new Error("Finish the vault operation before switching users");
     if (vaultEject?.busy)
       throw new Error("Finish ejecting the vault's drive before switching users");
+    if (deletion.busy && !openingAfterDeletion)
+      throw new Error("Wait for the deletion to finish before switching users");
     if (switching) throw new Error("a user switch is already in flight");
     switching = true;
     try {
@@ -2406,6 +2437,7 @@ async function main(
     if (maintenance.busy) throw new Error("Finish the vault operation before creating a user");
     if (vaultEject?.busy)
       throw new Error("Finish ejecting the vault's drive before creating a user");
+    if (deletion.busy) throw new Error("Wait for the deletion to finish before creating a user");
     const { user: minted } = await createUser(
       attached.rootReal,
       {},
@@ -2503,6 +2535,7 @@ async function main(
     if (!handles || !profile || switching || quitLatch.held) return { state: "unavailable" };
     if (!vaultReads(request) && !maintenance.busy && switchesInFlight.size > 0)
       return { state: "cancelled" };
+    if (request.action !== "status" && deletion.busy) return { state: "cancelled" };
     // A clean restart fences the old renderer. Only final native notices
     // may follow the same user and window across that transition.
     const sameUser = () =>
@@ -2603,6 +2636,53 @@ async function main(
       log: (event, message, attrs) => logger.info(event, message, attrs),
     });
   }
+  // Delete all data (2026-12-19): the attached person, read here and never from the page. The deleted person's pair
+  // is stopped and held when the new person is opened, so its bundle is let go with nothing left to stop.
+  registerDeleteAllData(registry, async (owner, request, current) => {
+    const handles = fielddHandles;
+    const userId = attached.userId;
+    const profile = vitalsUserRoot;
+    if (!handles || !profile || switching || quitLatch.held) return { state: "unavailable" };
+    if (request.action !== "status" && !deletion.busy) {
+      if (maintenance.busy || switchesInFlight.size > 0) return { state: "cancelled" };
+    }
+    const sameUser = () =>
+      !owner.isDestroyed() &&
+      registry.primary() === owner &&
+      !switching &&
+      !quitLatch.held &&
+      fielddHandles === handles &&
+      attached.userId === userId &&
+      vitalsUserRoot === profile;
+    const pair = deletionStop({
+      handles,
+      userId,
+      current: () => sameUser() && current(),
+      quitting: () => quitLatch.held,
+    });
+    const dialogs = vaultDialogs(owner, dialog);
+    const pending = deletion.request(request, {
+      profile,
+      current: () => sameUser() && current(),
+      stop: pair.stop,
+      resume: pair.resume,
+      notice: (message, detail) => dialogs.notice(message, detail),
+      open: async (successor) => {
+        trayController?.update({ users: rosterFor() });
+        openingAfterDeletion = true;
+        try {
+          await attachUser(successor.userId);
+        } finally {
+          openingAfterDeletion = false;
+        }
+        const previous = pairBundles.get(userId);
+        pairBundles.delete(userId);
+        previous?.handles.dispose();
+        void previous?.supervisor.dispose({ leave: "user-switch" }).catch(() => undefined);
+      },
+    });
+    return request.action === "status" ? pending : tracked(pending);
+  });
   // BP-D4: Settings' Clear browsing data — the live-surface support clears this shell's profiles (none before it exists)
   // BP-S3 (2026-11-27): by the request, one profile or all. BP mend (2026-11-27): the browser profiles' `clear` is its one
   // asker; BP-D4's door, which asked with nothing, retired, and a request with nothing is no request
@@ -4133,6 +4213,36 @@ if (!hasInstanceLock) {
     // The same condition twice, named once: a smoke-like run with an INJECTED
     // root may neither mint into nor amend someone else's users.json.
     const mayWriteUsers = !(isSmokeLike(MODE) && process.env["FIELDD_DATA_DIR"] !== undefined);
+    // Delete all data (2026-12-19) — a deletion an earlier run began is finished here, before anybody is attached:
+    // its person leaves users.json first, so the door below never resolves them. The worker is resolved only when a
+    // marker is there. What cannot finish yet (a vault on a drive that is not connected) is said once the app is
+    // ready, and tried again at the next start.
+    if (mayWriteUsers) {
+      const rootReal = canonicalRoot(root);
+      if (pendingDeletions(rootReal).length > 0) {
+        const unfinished = unfinishedWords(
+          await finishDeletions({
+            rootReal,
+            logRoot,
+            run: vaultRunner(desktopResources()),
+            log: usersLogger,
+          }),
+        );
+        if (unfinished !== null && !isSmokeLike(MODE)) {
+          void app
+            .whenReady()
+            .then(() =>
+              dialog.showMessageBox({
+                type: "info",
+                message: unfinished.message,
+                detail: unfinished.detail,
+                buttons: ["OK"],
+              }),
+            )
+            .catch(() => undefined);
+        }
+      }
+    }
     const ensured = await ensureUsersRoot(root, {
       allowMint: mayWriteUsers,
       // UA-3w as amended (2026-10-31, track FG) — a test harness never meets the

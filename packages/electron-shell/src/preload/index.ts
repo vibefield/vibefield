@@ -23,6 +23,8 @@ import {
   type CloseReason,
   CloseRequest,
   CloseResult,
+  DeleteAllRequest,
+  DeleteAllResult,
   type DesktopShellState,
   type FrameView,
   FrameViewSetRequest,
@@ -508,6 +510,11 @@ contextBridge.exposeInMainWorld("vibefield", {
   quit: async (): Promise<void> => {
     await ipcRenderer.invoke(IPC_CHANNELS.appQuit);
   },
+  // Delete all data (2026-12-19): an act by name alone, checked on both sides of the bridge
+  deleteAllData: async (request: DeleteAllRequest): Promise<DeleteAllResult> =>
+    DeleteAllResult.parse(
+      await invokeInHandlerWords(IPC_CHANNELS.deleteAllData, DeleteAllRequest.parse(request)),
+    ),
   browserCache: async (request: BrowserCacheRequest): Promise<BrowserCacheResult> =>
     BrowserCacheResult.parse(
       await invokeInHandlerWords(IPC_CHANNELS.browserCache, BrowserCacheRequest.parse(request)),

@@ -11,6 +11,8 @@ import {
   BrowserProfilesDoneResult,
   BrowserProfilesLastUsedParams,
   BrowserProfilesListResult,
+  DeleteAllRequest,
+  DeleteAllResult,
   FrameViewSetRequest,
   FrameViewState as FrameViewStateSchema,
   GodviewDeckSetRequest,
@@ -382,6 +384,36 @@ export function registerAppQuit(registry: WindowRegistry, quit: () => void) {
     )
       throw new Error("Quit needs the focused main window");
     quit();
+  });
+}
+
+/** Delete all data (2026-12-19): the primary window's own main frame asks, focused unless it only reads where a
+ * deletion stands. The request names an act and nothing else: who is deleted is main's attachment. */
+export function registerDeleteAllData(
+  registry: WindowRegistry,
+  run: (
+    owner: import("electron").BrowserWindow,
+    request: DeleteAllRequest,
+    current: () => boolean,
+  ) => Promise<DeleteAllResult>,
+) {
+  ipcMain.handle(IPC_CHANNELS.deleteAllData, async (event, raw: unknown) => {
+    const { sender, senderFrame } = event;
+    const owner = registry.primary();
+    const current = () =>
+      !!owner &&
+      !owner.isDestroyed() &&
+      registry.primary() === owner &&
+      !sender.isDestroyed() &&
+      registry.owns(sender) &&
+      sender === owner.webContents &&
+      senderFrame !== null &&
+      senderFrame === sender.mainFrame;
+    if (!owner || !current()) throw new Error("Storage needs the main window");
+    const request = DeleteAllRequest.parse(raw);
+    if (request.action !== "status" && !sender.isFocused())
+      throw new Error("Storage needs the focused window");
+    return DeleteAllResult.parse(await run(owner, request, current));
   });
 }
 

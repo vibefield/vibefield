@@ -22,6 +22,8 @@ import type {
   BrowserProfilesLastUsedParams,
   BrowserProfilesListResult,
   CloseReason,
+  DeleteAllRequest,
+  DeleteAllResult,
   DesktopShellState,
   FrameView,
   FrameViewState,
@@ -325,6 +327,9 @@ export interface FieldHost {
    * vault's pause screen"). Answered once the quit is under way or the person cancelled it; absent where no main
    * can quit (a browser harness, the catalog). */
   readonly quit?: () => Promise<void>;
+  /** Delete all data (2026-12-19) — main's door for it (`DeleteAllRequest`); absent where no main holds one. Its
+   * `status` answers `unavailable` where this desktop does not offer the act, and the row is then not drawn. */
+  readonly deleteAllData?: (request: DeleteAllRequest) => Promise<DeleteAllResult>;
   readonly browserCache?: (request: BrowserCacheRequest) => Promise<BrowserCacheResult>;
   /** VT-2c — the door to the Vitals window (`FieldVitalsHost`); absent where no main opens it. */
   readonly vitals?: FieldVitalsHost;
