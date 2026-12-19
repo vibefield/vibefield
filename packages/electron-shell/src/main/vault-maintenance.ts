@@ -83,13 +83,17 @@ function number(value: unknown): number {
     throw new VaultRefusal("verification");
   return value;
 }
+/** A size as Finder counts it (DESIGN.md §9, 2026-12-19): in thousands — whole KB, then MB, GB and TB to a tenth,
+ * the unit chosen after rounding, as Settings → Storage says the same sizes. */
 function amount(bytes: number) {
-  const power = Math.min(4, Math.floor(Math.log(Math.max(1, bytes)) / Math.log(1024)));
-  return (
-    new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(bytes / 1024 ** power) +
-    " " +
-    ["bytes", "KiB", "MiB", "GiB", "TiB"][power]
-  );
+  if (bytes < 1_000) return `${bytes} bytes`;
+  const kb = Math.round(bytes / 1e3);
+  if (kb < 1_000) return `${kb} KB`;
+  const mb = Math.round(bytes / 1e5) / 10;
+  if (mb < 1_000) return `${mb} MB`;
+  const gb = Math.round(bytes / 1e8) / 10;
+  if (gb < 1_000) return `${gb.toFixed(1)} GB`;
+  return `${(Math.round(bytes / 1e11) / 10).toFixed(1)} TB`;
 }
 /** Why the worker left something out (fieldd's vault/carried.ts), after its name. */
 const whys = new Map([

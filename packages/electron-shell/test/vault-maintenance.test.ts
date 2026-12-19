@@ -334,7 +334,7 @@ describe("vault maintenance", () => {
     });
     const said = dialogs.notice.mock.calls[0]!;
     expect(said[0]).toBe("More space is needed");
-    expect(said[1]).toContain("The largest thing in it: sparks/robin/vm/disk.img · 200 GiB");
+    expect(said[1]).toContain("The largest thing in it: sparks/robin/vm/disk.img · 214.7 GB");
     expect(dialogs.notice).toHaveBeenCalledOnce();
   });
   it.each([
