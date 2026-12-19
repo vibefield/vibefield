@@ -574,6 +574,8 @@ describe("the doors' gates (AR-8b)", () => {
       "/api/search",
       "/api/projects",
       "/api/sessions/s1",
+      // whether the agents still hold the sessions a list or a header answers (2026-12-19)
+      "/api/session-sources",
       "/api/projects/p1/heatmap",
       "/api/projects/p1/usage",
       "/api/projects/p1/contribution",
