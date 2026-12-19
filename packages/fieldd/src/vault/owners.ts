@@ -16,8 +16,9 @@ import { type AppSnapshotObserver, verifyAppData } from "./migration-app-data";
 import { inspect } from "./migration-history";
 import { directory, entries, exists, optionalJson, readSafe, sha256 } from "./migration-io";
 import { verifyReleases } from "./migration-publish";
-import { moveEvidence } from "./move-evidence";
+import { moveEvidence, payloadBytes } from "./move-evidence";
 import { readMove } from "./move-journal";
+import { Stopped, said } from "./progress";
 import { checkPublicationLinks } from "./publication-audit";
 import { parseVaultRegistry } from "./publication-limits";
 import { type Cause, Refusal, refusedByDrive } from "./refusal";
@@ -215,6 +216,7 @@ export async function verifyOwners(
 
 /** Why the whole tree could not be read for a move, which copies every file of it and refuses what is none. */
 function unmovable(error: unknown): never {
+  if (error instanceof Stopped) throw error;
   const message = error instanceof Error ? error.message : "";
   if (refusedByDrive(error))
     throw new Refusal("unreadable", "A file of the vault could not be read");
@@ -232,6 +234,7 @@ async function reviewMove(
   expected?: string,
 ) {
   const catalog = vault.catalog();
+  said().step("reading", await payloadBytes(vault.root));
   const before = await verifyOwners(profile, vault.root, catalog, tools);
   const original = await moveEvidence(vault.root).catch(unmovable);
   const dest = await destinationIdentity(to);
@@ -277,6 +280,8 @@ export async function moveVerified(
 ) {
   const { before, original, catalog, dest } = await reviewMove(vault, profile, to, tools, expected);
   return vault.moveOffline(to, async (next) => {
+    // Three readings follow: the copy, the vault in use again, and the copy once more.
+    said().step("checking", original.bytes * 3);
     if ((await moveEvidence(next)).payloadDigest !== original.payloadDigest)
       throw new Error("Staged tree differs from source");
     const after = await verifyOwners(profile, next, catalog, tools, before.history);

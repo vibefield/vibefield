@@ -3,6 +3,7 @@ import { constants } from "node:fs";
 import { lstat, mkdir, open } from "node:fs/promises";
 import { join } from "node:path";
 import { directory, fingerprint, names } from "./migration-io";
+import { said } from "./progress";
 
 export interface MigrationSource {
   source: string;
@@ -27,6 +28,7 @@ export async function copyVerified(
     if (fingerprint(await input.stat({ bigint: true })) !== expected) throw changed();
     const hash = createHash("sha256");
     const output = await open(destination, "wx", 0o600);
+    const to = said();
     try {
       for await (const bytes of input.createReadStream({
         autoClose: false,
@@ -34,6 +36,7 @@ export async function copyVerified(
       })) {
         hash.update(bytes);
         await output.writeFile(bytes);
+        to.add(bytes.length);
       }
       if (readOnly) await output.chmod(0o400);
       await output.sync();

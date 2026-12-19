@@ -486,8 +486,23 @@ if (role === "vault") {
   // capabilities probe alive until disconnect. No commands travel over
   // IPC. The desktop uses execFile without a channel and exits normally.
   if (process.argv.length === 4 && process.argv[3] === "capabilities") process.channel?.ref();
-  void import("./vault/offline")
-    .then(({ runVault }) => runVault(process.argv.slice(3), true))
+  // A desktop that asked for it is told each step and its bytes as lines before the answer, and can stop the
+  // operation by the one word it writes to this input (vault/progress.ts). Nothing else is read from it.
+  const telling = process.env["VF_VAULT_PROGRESS"] === "lines";
+  delete process.env["VF_VAULT_PROGRESS"];
+  void Promise.all([import("./vault/offline"), import("./vault/progress")])
+    .then(([{ runVault }, { lines, speaking }]) => {
+      const args = process.argv.slice(3);
+      if (!telling) return runVault(args, true);
+      const to = lines((progress) => process.stdout.write(JSON.stringify({ progress }) + "\n"));
+      process.stdin.setEncoding("utf8");
+      process.stdin.on("data", (said: string) => {
+        if (said.split("\n").includes("stop")) to.stop();
+      });
+      process.stdin.on("error", () => {});
+      process.stdin.unref?.();
+      return speaking(to, () => runVault(args, true));
+    })
     .then((result) => process.stdout.write(JSON.stringify(result) + "\n"))
     .catch(async (error: unknown) => {
       // Only a fixed word crosses the boundary as a reason. Never echo argv, a path

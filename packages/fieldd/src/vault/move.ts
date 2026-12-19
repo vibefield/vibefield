@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { copyVerified } from "./migration-copy";
 import { directory, fingerprint, readSafe } from "./migration-io";
 
-import { changed, isWriterFile, moveEvidence, VaultLinks } from "./move-evidence";
+import { changed, isWriterFile, moveEvidence, payloadBytes, VaultLinks } from "./move-evidence";
 import {
   activeSide,
   assertCurrent,
@@ -18,6 +18,7 @@ import {
 } from "./move-journal";
 import { nativeVolume } from "./native";
 import { assertRootPermissions, makePrivateRoot } from "./privacy";
+import { said } from "./progress";
 import { syncDirectory } from "./seal";
 import { assertUnmanagedDestination, type Binding, lockInactive } from "./storage";
 
@@ -29,9 +30,12 @@ async function copyClosedVault(from: string, to: string, check: () => void) {
   const sourceDev = (await lstat(from, { bigint: true })).dev;
   const target = await directory(to);
   let copied = 0n;
+  const telling = said();
+  telling.step("copying", await payloadBytes(from));
   async function visit(src: string, dst: string, depth: number, owner: string) {
     if (depth > 128) throw new Error("Too many directory levels");
     check();
+    telling.check();
     const s = await lstat(src, { bigint: true });
     if (s.dev !== sourceDev || (!s.isFile() && !s.isDirectory()))
       throw new Error("Unsupported entry or nested mount");
@@ -243,6 +247,7 @@ export async function journaledMove(ctx: Context, verify?: Verify, request?: Mov
     };
     checkpoint(receipt, verified);
     check();
+    said().step("switching");
     ctx.commit(ready);
     checkpoint(receipt, { ...verified, phase: "retained" });
     return operation;

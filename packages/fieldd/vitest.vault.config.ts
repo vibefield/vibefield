@@ -40,6 +40,7 @@ export default defineConfig({
       "test/vault-quit.test.ts",
       "test/vault-install.test.ts",
       "test/vault-move-recovery.test.ts",
+      "test/vault-progress.test.ts",
       "test/vault-privacy.test.ts",
       "test/vault-objects.test.ts",
       "test/vault-legacy-inventory.test.ts",

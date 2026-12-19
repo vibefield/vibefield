@@ -77,7 +77,9 @@ export function guardVaultSupervisor(
     if (disposed) throw new SupervisorError("disposed", "supervisor disposed");
     // This is also the recovery entry point for a partially installed
     // binding. It never opens a second writer on an existing active vault.
-    const outcome = await setup.run(["prepare", profile, join(parent, id)], undefined, profile);
+    const outcome = await setup.run(["prepare", profile, join(parent, id)], {
+      activeProfile: profile,
+    });
     if (outcome["prepared"] !== true || !requiresVault(profile)) throw refused();
     ready = true;
   }

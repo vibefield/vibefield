@@ -131,11 +131,9 @@ describe("desktop vault downgrade protection", () => {
     expect(daemon.ensure).not.toHaveBeenCalled();
     await Promise.all([shell.ensure(), shell.ensure()]);
     expect(run).toHaveBeenCalledTimes(4);
-    expect(run).toHaveBeenLastCalledWith(
-      ["prepare", profile, join(dir, "vaults", "17")],
-      undefined,
-      profile,
-    );
+    expect(run).toHaveBeenLastCalledWith(["prepare", profile, join(dir, "vaults", "17")], {
+      activeProfile: profile,
+    });
     await shell.ensure();
     expect(run).toHaveBeenCalledTimes(4);
     rmSync(join(profile, "storage-vault.v1.json"));
@@ -164,11 +162,9 @@ describe("desktop vault downgrade protection", () => {
     const shell = guardVaultSupervisor(daemon, profile, stage, true, { run, parent });
     await expect(shell.ensure()).rejects.toMatchObject({ kind: "vault-incompatible" });
     await expect(shell.ensure()).rejects.toMatchObject({ kind: "vault-incompatible" });
-    expect(run).toHaveBeenLastCalledWith(
-      ["prepare", profile, join(parent, "2")],
-      undefined,
-      profile,
-    );
+    expect(run).toHaveBeenLastCalledWith(["prepare", profile, join(parent, "2")], {
+      activeProfile: profile,
+    });
     expect(daemon.ensure).not.toHaveBeenCalled();
     await shell.dispose();
   });

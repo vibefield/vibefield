@@ -1,3 +1,5 @@
+import { Stopped } from "./progress";
+
 // WHY A BACKUP, A MOVE OR A RESTORE STOPPED (2026-12-16), as fixed words. They are all that crosses from this worker to
 // the desktop as a reason, whose window has one sentence for each (electron-shell's vault-maintenance.ts): a message can
 // hold a path or a companion's own words, and "check the drive and the recovery key" was said of every cause.
@@ -34,6 +36,8 @@ export class Refusal extends Error {
 /** The one word the desktop is given for a failure of `action`. */
 export function reasonOf(error: unknown, action = ""): string {
   const message = error instanceof Error ? error.message : "";
+  // The person's own Cancel is no failure.
+  if (error instanceof Stopped) return "stopped";
   if (/insufficient|enospc|not enough space/i.test(message)) return "space";
   if (error instanceof Refusal) return error.reason;
   // Nothing was written yet, or only an archive: start over. A move that stopped half way says more than that.

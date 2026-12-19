@@ -10,8 +10,10 @@ import type { DesktopResources } from "../src/main/resources";
 import { vaultRunner, vaultScope } from "../src/main/vault-desktop";
 import {
   VaultMaintenance,
+  type VaultProgress,
   VaultRefusal,
   type VaultRunner,
+  VaultStopped,
   vaultRefusal,
 } from "../src/main/vault-maintenance";
 import {
@@ -42,6 +44,8 @@ function rig() {
   };
   return { app: new VaultMaintenance(run), scope, run, dialogs };
 }
+/** A run the coordinator follows: its steps are heard, and it can be asked to stop. */
+const watched = { said: expect.any(Function), stop: expect.any(AbortSignal) };
 const whole = { total: 0, items: [] };
 const preview = {
   confirmation: token,
@@ -75,6 +79,9 @@ describe("vault maintenance", () => {
             'if(process.argv[3]==="busy"){console.log(JSON.stringify({file:"sparks/vela/dev.log"}));console.error("Vault operation failed [writing]");process.exit(1);}' +
             'if(process.argv[3]==="odd"){console.error("Vault operation failed [constructor]");process.exit(1);}' +
             'if(process.argv[3]==="other"){console.error("private details");process.exit(1);}' +
+            // a worker that says its steps, some of them not steps at all, and one that waits to be stopped
+            'if(process.argv[3]==="telling"){for(const p of [{step:"reading",total:8},{step:"copying",done:4,total:8},{step:"copying",done:9,total:8,path:"/x"},{step:"uploading"}])console.log(JSON.stringify({progress:p}));console.log(JSON.stringify({moved:true,asked:process.env.VF_VAULT_PROGRESS}));process.exit(0);}' +
+            'if(process.argv[3]==="waits"){process.stdin.setEncoding("utf8");process.stdin.on("data",(d)=>{if(d.split("\\n").includes("stop")){console.error("Vault operation failed [stopped]");process.exit(1);}});console.log(JSON.stringify({progress:{step:"copying",done:1,total:8}}));}else ' +
             "process.stdout.write(JSON.stringify({args:process.argv.slice(2), token:process.env.VF_VAULT_CONFIRMATION, secret:process.env.SECRET, profile:process.env.VF_VAULT_ACTIVE_PROFILE}))",
         ),
         FIELDD_NATIVE_BIN: exe("field-native"),
@@ -104,16 +111,18 @@ describe("vault maintenance", () => {
       expect(vaultRunner({ ...resources, packaged: true }, env)).toBeNull();
       expect(vaultRunner(resources, { ...env, FIELDD_NATIVE_BIN: "elsewhere" })).toBeNull();
       const worker = vaultRunner(resources, env)!;
-      await expect(worker(["move", "one path", "other"], token)).resolves.toEqual({
-        args: ["--vault", "move", "one path", "other"],
-        token,
-      });
-      await expect(worker(["verify"], undefined, dir)).resolves.toEqual({
+      await expect(worker(["move", "one path", "other"], { confirmation: token })).resolves.toEqual(
+        {
+          args: ["--vault", "move", "one path", "other"],
+          token,
+        },
+      );
+      await expect(worker(["verify"], { activeProfile: dir })).resolves.toEqual({
         args: ["--vault", "verify"],
         profile: dir,
       });
       await expect(worker(["nospace"])).rejects.toMatchObject({ reason: "space" });
-      await expect(worker(["busy"], token)).rejects.toMatchObject({
+      await expect(worker(["busy"], { confirmation: token })).rejects.toMatchObject({
         reason: "operation",
         says: expect.stringMatching(/^A file kept changing .*\n\nsparks\/vela\/dev\.log$/),
       });
@@ -121,10 +130,28 @@ describe("vault maintenance", () => {
         reason: "verification",
         says: undefined,
       });
-      await expect(worker(["other"], token)).rejects.toMatchObject({ reason: "operation" });
+      await expect(worker(["other"], { confirmation: token })).rejects.toMatchObject({
+        reason: "operation",
+      });
+      // Each step the worker says reaches the asker as it comes; what is no step of ours is no answer either.
+      const steps: VaultProgress[] = [];
+      await expect(worker(["telling"], { said: (step) => steps.push(step) })).resolves.toEqual({
+        moved: true,
+        asked: "lines",
+      });
+      expect(steps).toEqual([
+        { step: "reading", total: 8 },
+        { step: "copying", done: 4, total: 8 },
+      ]);
+      // Asked to stop, the worker is told the one word on its input and answers that it stopped.
+      const stop = new AbortController();
+      const waiting = worker(["waits"], { said: () => stop.abort(), stop: stop.signal });
+      await expect(waiting).rejects.toBeInstanceOf(VaultStopped);
       await expect(worker(["other"])).rejects.toMatchObject({ reason: "verification" });
       file("bin.cjs", 'process.stdout.write("{}")');
-      await expect(worker(["move"], token)).rejects.toMatchObject({ reason: "verification" });
+      await expect(worker(["move"], { confirmation: token })).rejects.toMatchObject({
+        reason: "verification",
+      });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -146,8 +173,8 @@ describe("vault maintenance", () => {
     const dest = join("/destination", "VibeField Vault");
     expect(run.mock.calls).toEqual([
       [["capabilities"]],
-      [["plan-migration", "/profile", dest]],
-      [["migrate", "/profile", dest], token],
+      [["plan-migration", "/profile", dest], watched],
+      [["migrate", "/profile", dest], { confirmation: token, ...watched }],
     ]);
     expect(result).toEqual({ state: "finished", action: "place", restarted: true });
     expect(scope.resume).toHaveBeenCalledOnce();
@@ -174,7 +201,10 @@ describe("vault maintenance", () => {
     );
     expect(detail).not.toMatch(/Left out|Carried|largest/);
     expect(dialogs.notice.mock.calls[0]?.[1]).not.toContain("Left out");
-    expect(run.mock.calls[2]).toEqual([["backup", ...plan.slice(1)], token]);
+    expect(run.mock.calls[2]).toEqual([
+      ["backup", ...plan.slice(1)],
+      { confirmation: token, ...watched },
+    ]);
     expect(result).toEqual({ state: "finished", action: "backup", restarted: false });
   });
   it("names what a backup left out in the native windows, and never to the window that asked", async () => {
@@ -289,8 +319,11 @@ describe("vault maintenance", () => {
       "/safe/key.vfkey",
       expect.stringContaining("Recovery"),
     ]);
-    expect(run.mock.calls[1]?.[2]).toBe("/profile");
-    expect(run.mock.calls[2]).toEqual([["restore", ...args.slice(1)], token, "/profile"]);
+    expect(run.mock.calls[1]?.[1]).toEqual({ activeProfile: "/profile" });
+    expect(run.mock.calls[2]).toEqual([
+      ["restore", ...args.slice(1)],
+      { confirmation: token, activeProfile: "/profile" },
+    ]);
   });
   it("does not allow recovery under the active profile", async () => {
     const { app, scope, run, dialogs } = rig();
@@ -451,6 +484,47 @@ describe("vault maintenance", () => {
     expect(scope.resume).toHaveBeenCalledOnce();
     expect(run).toHaveBeenCalledTimes(2);
     expect(app.busy).toBe(false);
+  });
+  it("says the worker's step and bytes while it works, and a time only from the rate it ran at", async () => {
+    let now = 1_000;
+    const run = vi.fn<VaultRunner>().mockResolvedValueOnce({ version: 1, maintenance: true });
+    const { scope } = rig();
+    const app = new VaultMaintenance(run, () => now);
+    const status = () => app.request({ action: "status" }, scope);
+    run.mockImplementationOnce(async (_args, options) => {
+      options?.said?.({ step: "reading", total: 4096 });
+      expect(await status()).toEqual({
+        state: "running",
+        action: "move",
+        phase: "checking",
+        step: "reading",
+        total: 4096,
+        cancellable: false,
+      });
+      return preview;
+    });
+    run.mockImplementationOnce(async (_args, options) => {
+      options?.said?.({ step: "copying", done: 0, total: 4096 });
+      now += 4_000;
+      options?.said?.({ step: "copying", done: 1024, total: 4096 });
+      // four seconds are too few to say how long the rest takes
+      expect(await status()).toMatchObject({ phase: "writing", step: "copying", done: 1024 });
+      expect(await status()).not.toHaveProperty("secondsLeft");
+      now += 4_000;
+      options?.said?.({ step: "copying", done: 2048, total: 4096 });
+      expect(await status()).toMatchObject({ done: 2048, total: 4096, secondsLeft: 8 });
+      options?.said?.({ step: "switching" });
+      expect(await status()).toEqual({
+        state: "running",
+        action: "move",
+        phase: "writing",
+        step: "switching",
+        cancellable: false,
+      });
+      return { moved: true };
+    });
+    expect(await app.request({ action: "move" }, scope)).toMatchObject({ state: "finished" });
+    expect(await status()).toEqual({ state: "idle" });
   });
   it("releases the maintenance hold even when plain service activity is unknown", async () => {
     const { app, scope, run } = rig();

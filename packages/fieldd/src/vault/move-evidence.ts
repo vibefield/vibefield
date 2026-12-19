@@ -3,6 +3,7 @@ import { type BigIntStats, constants } from "node:fs";
 import { lstat, open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { directory, fingerprint } from "./migration-io";
+import { said } from "./progress";
 
 export function isWriterFile(name: string) {
   return name === "LOCK" || name === ".vault-writer";
@@ -55,8 +56,10 @@ export async function walk(root: string, list?: Entry[]) {
   let bytes = 0;
   let payloadDigest: string | undefined;
   const shared = new Map<string, string>();
+  const to = said();
   async function visit(path: string, name: string, depth: number, owner: string) {
     if (depth > 128) throw changed();
+    to.check();
     const info = await lstat(path, { bigint: true });
     if (info.dev !== initial.dev || info.ino === 0n) throw changed();
     let content = "";
@@ -95,7 +98,10 @@ export async function walk(root: string, list?: Entry[]) {
           };
           await check();
           const hash = createHash("sha256");
-          for await (const chunk of file.createReadStream({ autoClose: false })) hash.update(chunk);
+          for await (const chunk of file.createReadStream({ autoClose: false })) {
+            hash.update(chunk);
+            to.add(chunk.length);
+          }
           await check();
           content = hash.digest("hex");
           if (info.nlink > 1n) shared.set(name, content);
@@ -133,4 +139,27 @@ export async function walk(root: string, list?: Entry[]) {
 
 export async function moveEvidence(root: string) {
   return walk(root);
+}
+
+/** The bytes a move reads and copies of this tree: each file once, whatever the number of its names, and neither of the
+ * two files of the manager's own. For the telling alone: nothing is decided by it, and what cannot be counted is not. */
+export async function payloadBytes(root: string): Promise<number | undefined> {
+  const seen = new Set<bigint>();
+  let bytes = 0;
+  async function visit(path: string, depth: number) {
+    const info = await lstat(path, { bigint: true });
+    if (info.isDirectory()) {
+      for (const name of await readdir(path))
+        if (depth || !isWriterFile(name)) await visit(join(path, name), depth + 1);
+    } else if (info.isFile() && !seen.has(info.ino)) {
+      if (info.nlink > 1n) seen.add(info.ino);
+      bytes += Number(info.size);
+    }
+  }
+  try {
+    await visit(root, 0);
+    return bytes;
+  } catch {
+    return undefined;
+  }
 }

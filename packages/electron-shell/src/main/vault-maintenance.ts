@@ -1,5 +1,10 @@
 import { isAbsolute, join, relative, sep } from "node:path";
-import type { VaultAction, VaultRequest, VaultResult } from "@vibefield/contracts";
+import {
+  type VaultAction,
+  type VaultRequest,
+  type VaultResult,
+  VaultStep,
+} from "@vibefield/contracts";
 
 export interface VaultDialogs {
   directory(title: string): Promise<string | null>;
@@ -8,17 +13,35 @@ export interface VaultDialogs {
   notice(message: string, detail: string): Promise<void>;
 }
 
-type Phase = Extract<VaultResult, { state: "running" }>["phase"];
+type Running = Extract<VaultResult, { state: "running" }>;
+type Phase = Running["phase"];
 type Reason = Extract<VaultResult, { state: "failed" }>["reason"];
 /** The operations main runs as a native wizard of its own. */
 type Wizard = Extract<VaultAction, "place" | "move" | "backup" | "restore">;
-const wizards: readonly string[] = ["place", "move", "backup", "restore"] satisfies Wizard[];
 type Report = Record<string, unknown>;
-export type VaultRunner = (
-  args: readonly string[],
-  confirmation?: string,
-  activeProfile?: string,
-) => Promise<Report>;
+/** A step of the worker's and its bytes, as it says them while it works (fieldd's vault/progress.ts). */
+export type VaultProgress = { step: VaultStep; done?: number; total?: number };
+export interface VaultRun {
+  confirmation?: string;
+  activeProfile?: string;
+  said?: (progress: VaultProgress) => void;
+  /** Aborted: the worker is asked to stop. It answers as stopped, or finishes what can no longer be stopped. */
+  stop?: AbortSignal;
+}
+export type VaultRunner = (args: readonly string[], options?: VaultRun) => Promise<Report>;
+/** What a line of the worker's says of its progress, or null when it is no such line. */
+export function vaultProgress(said: unknown): VaultProgress | null {
+  const { step, done, total, ...more } = (said ?? {}) as Record<string, unknown>;
+  const bytes = (value: unknown): value is number | undefined =>
+    value === undefined || (typeof value === "number" && Number.isSafeInteger(value) && value >= 0);
+  const known = VaultStep.safeParse(step);
+  if (!known.success || Object.keys(more).length || !bytes(done) || !bytes(total)) return null;
+  return {
+    step: known.data,
+    ...(done === undefined ? {} : { done }),
+    ...(total === undefined ? {} : { total }),
+  };
+}
 export interface VaultScope {
   readonly profile: string;
   readonly dialogs: VaultDialogs;
@@ -65,6 +88,7 @@ const outcomes = ["confirmation", "space", "destination", "verification", "opera
  * its name. */
 export function vaultRefusal(said: string, outcome: Reason, file?: unknown): VaultRefusal {
   const word = /^Vault operation failed \[([a-z]+)\]$/.exec(said.trim())?.[1] ?? "";
+  if (word === "stopped") return new VaultStopped();
   const cause = causes.get(word);
   return new VaultRefusal(
     outcomes.find((each) => each === word) ?? outcome,
@@ -79,6 +103,25 @@ export class VaultRefusal extends Error {
     readonly says?: string,
   ) {
     super(reason);
+  }
+}
+/** The worker stopped because it was asked to, and left everything as it was. */
+export class VaultStopped extends VaultRefusal {
+  constructor() {
+    super("operation");
+  }
+}
+/** How long a step still takes, from the rate it has run at since it began. Nothing until it has run long enough for
+ * that rate to mean something. */
+class Pace {
+  private from: { step: VaultStep; at: number; done: number } | undefined;
+  left({ step, done, total }: VaultProgress, now: number): number | undefined {
+    if (done === undefined || total === undefined) return undefined;
+    if (this.from?.step !== step || done < this.from.done) this.from = { step, at: now, done };
+    const seconds = (now - this.from.at) / 1000;
+    const moved = done - this.from.done;
+    if (seconds < 5 || moved <= 0) return undefined;
+    return Math.ceil((total - done) / (moved / seconds));
   }
 }
 function number(value: unknown): number {
@@ -285,23 +328,80 @@ const complete = {
   restore: "The restored copy is private and offline. Your current vault has not changed.",
 };
 
-/** Native confirmation outlives renderer reconnects. The renderer never
- * owns the stop, preview, destination, authorization or the child process. */
+/** One operation at a time, for one person. Main owns every path, question, pause and child process. A window asks by
+ * name and reads the state back: the running operation with its step and bytes, then how it ended, which is kept for
+ * that person until a window says it has shown it (`dismiss`). The window that asked may be gone by then: the services'
+ * restart makes it again. The native wizards tell their own end in a native notice and keep nothing. */
 export class VaultMaintenance {
-  private progress: VaultResult = { state: "idle" };
-  constructor(private readonly run: VaultRunner | null) {}
+  private running: { profile: string; result: Running; stop: AbortController } | null = null;
+  private readonly kept = new Map<string, VaultResult>();
+  constructor(
+    private readonly run: VaultRunner | null,
+    private readonly now: () => number = Date.now,
+  ) {}
   get busy() {
-    return this.progress.state === "running";
+    return this.running !== null;
+  }
+  private status(profile: string): VaultResult {
+    if (this.running) return this.running.result;
+    return this.kept.get(profile) ?? { state: "idle" };
+  }
+  /** The worker's `options` for the running operation: its steps reach `status`, and Cancel reaches the worker. */
+  private watched(cancellable: boolean): Pick<VaultRun, "said" | "stop"> {
+    const running = this.running;
+    if (!running) return {};
+    const pace = new Pace();
+    return {
+      stop: running.stop.signal,
+      said: (progress) => {
+        if (this.running !== running) return;
+        const { state, action, phase } = running.result;
+        const secondsLeft = pace.left(progress, this.now());
+        running.result = {
+          state,
+          action,
+          phase,
+          ...progress,
+          ...(secondsLeft === undefined ? {} : { secondsLeft }),
+          cancellable: cancellable && progress.step !== "switching",
+        };
+      },
+    };
   }
   async request(request: VaultRequest, scope: VaultScope): Promise<VaultResult> {
-    const run = this.run;
-    if (!run) return { state: "unavailable" };
-    if (request.action === "status" || this.busy) return this.progress;
-    if (!wizards.includes(request.action) || (request.action === "move" && request.drive))
-      return { state: "unavailable" };
-    const action = request.action as Wizard;
+    if (!this.run) return { state: "unavailable" };
+    const { profile } = scope;
+    if (request.action === "status") return this.status(profile);
+    if (request.action === "dismiss") {
+      this.kept.delete(profile);
+      return this.status(profile);
+    }
+    if (request.action === "cancel") {
+      if (this.running?.profile === profile && this.running.result.cancellable)
+        this.running.stop.abort();
+      return this.status(profile);
+    }
+    if (this.running) return this.running.result;
+    switch (request.action) {
+      case "place":
+      case "backup":
+      case "restore":
+        return this.wizard(request.action, scope, this.run);
+      case "move":
+        return request.drive ? { state: "unavailable" } : this.wizard("move", scope, this.run);
+      default:
+        return { state: "unavailable" };
+    }
+  }
+  /** Native confirmation outlives renderer reconnects. The renderer never owns the stop, preview, destination,
+   * authorization or the child process. */
+  private async wizard(action: Wizard, scope: VaultScope, run: VaultRunner): Promise<VaultResult> {
+    const current = { profile: scope.profile, stop: new AbortController() };
     const phase = (value: Phase) => {
-      this.progress = { state: "running", action, phase: value, cancellable: false };
+      this.running = {
+        ...current,
+        result: { state: "running", action, phase: value, cancellable: false },
+      };
     };
     const { dialogs } = scope;
     let held = false;
@@ -385,8 +485,8 @@ export class VaultMaintenance {
       };
       const report =
         action === "restore"
-          ? await run(["verify", ...args], undefined, scope.profile)
-          : await run([plan[action], ...args]);
+          ? await run(["verify", ...args], { activeProfile: scope.profile })
+          : await run([plan[action], ...args], this.watched(false));
       const token = report["confirmation"];
       const detail = preview(action, report, destination, key);
       if (!scope.current()) return { state: "cancelled" };
@@ -413,8 +513,11 @@ export class VaultMaintenance {
       phase("writing");
       const answer =
         action === "restore"
-          ? await run(["restore", ...args], token, scope.profile)
-          : await run([action === "place" ? "migrate" : action, ...args], token);
+          ? await run(["restore", ...args], { confirmation: token, activeProfile: scope.profile })
+          : await run([action === "place" ? "migrate" : action, ...args], {
+              confirmation: token,
+              ...this.watched(false),
+            });
       if (
         action === "place"
           ? answer["migrated"] !== true
@@ -440,7 +543,7 @@ export class VaultMaintenance {
           reason:
             error instanceof VaultRefusal
               ? error.reason
-              : this.progress.state === "running" && this.progress.phase === "writing"
+              : this.running?.result.phase === "writing"
                 ? "operation"
                 : "verification",
         };
@@ -475,7 +578,7 @@ export class VaultMaintenance {
       }
       return result;
     } finally {
-      this.progress = { state: "idle" };
+      this.running = null;
     }
   }
 }
