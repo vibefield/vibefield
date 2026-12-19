@@ -24,6 +24,7 @@ import {
   WizardStatus,
 } from "../boot/onboarding/wizard-ui";
 import { sizeWords } from "../format/bytes";
+import { NOT_RESTARTED } from "../panels/vault-sheets/vault-sheet-words";
 import { VaultPour } from "./storage-picture/VaultPour";
 import {
   type ImportFact,
@@ -72,6 +73,8 @@ export interface StoragePaneParts {
   readonly short?: boolean;
   /** the work was done though the services did not come back: no card offers it again */
   readonly done?: boolean;
+  /** main is asked to start the services again */
+  readonly retrying?: boolean;
 }
 
 /** A drive as the step names it: the internal one is always This Mac. */
@@ -97,7 +100,8 @@ export function failureWords(failure: StorageFailure, vaultOn: string): string {
   }
   switch (failure.reason) {
     case "restart":
-      return STORAGE_WORDS.restartFailed(moving);
+      // one event, one sentence: the vault's sheets' own, with Try again beside it
+      return NOT_RESTARTED;
     case "operation":
       return moving ? STORAGE_WORDS.moveUnsure : STORAGE_WORDS.importUnsure;
     case "space":
@@ -138,6 +142,7 @@ export function StorageWizardPaneView({
   onContinue,
   onImport,
   onBack,
+  onRetry,
 }: {
   aside: StorageAside;
   parts: StoragePaneParts;
@@ -151,6 +156,8 @@ export function StorageWizardPaneView({
   onContinue: () => void;
   onImport: () => void;
   onBack?: (() => void) | undefined;
+  /** where the services did not come back: main starts them for the person (absent without that door) */
+  onRetry?: (() => void) | undefined;
 }): ReactElement {
   const drivesCard = useRef<HTMLButtonElement>(null);
   const importCard = useRef<HTMLButtonElement>(null);
@@ -164,6 +171,12 @@ export function StorageWizardPaneView({
 
   const picked = pickedDrive(parts);
   const vaultOn = parts.drives?.find((drive) => drive.vault);
+  // the services did not come back: Try again stands beside the line
+  const failed = parts.failure;
+  const restarting =
+    failed !== null &&
+    (failed.kind === "move" || failed.kind === "import") &&
+    failed.reason === "restart";
   const failure =
     parts.failure === null
       ? null
@@ -315,9 +328,21 @@ export function StorageWizardPaneView({
               </>
             )}
             {failure !== null && (
-              <p className="vf-storage-failure" role="alert">
-                {failure}
-              </p>
+              <div className="vf-storage-failure-row">
+                <p className="vf-storage-failure" role="alert">
+                  {failure}
+                </p>
+                {restarting && onRetry !== undefined && (
+                  <button
+                    type="button"
+                    className={`${quietCls} vf-storage-small`}
+                    disabled={parts.retrying === true || parts.busy}
+                    onClick={onRetry}
+                  >
+                    {STORAGE_WORDS.tryAgain}
+                  </button>
+                )}
+              </div>
             )}
           </div>
         )}

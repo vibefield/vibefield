@@ -73,9 +73,8 @@ export const STORAGE_WORDS = {
     "Couldn't check that your vault moved. Leave both drives as they are until you check it in Settings → Storage.",
   importUnsure:
     "Couldn't check that your vault came in. Leave the folder you chose as it is until you check it in Settings → Storage.",
-  /** the services did not come back */
-  restartFailed: (moving: boolean) =>
-    `VibeField couldn't start again after ${moving ? "moving" : "bringing in"} your vault. Check the drives, then quit VibeField and open it again.`,
+  /** the services did not come back: the line is the vault's sheets' own, and this its act */
+  tryAgain: "Try again",
   importUnavailable: "Importing a vault isn't available right now.",
   notAnExport: "That folder isn't an exported vault.",
   unreadable: "Couldn't read that folder.",

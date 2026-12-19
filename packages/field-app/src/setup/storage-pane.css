@@ -82,12 +82,18 @@
   font-weight: 500;
 }
 
+.vf-storage-failure-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  grid-column: 1 / -1;
+}
+
 .vf-storage-failure {
   margin: 0;
   padding-left: 14px;
   font-size: 12px;
   line-height: 18px;
-  grid-column: 1 / -1;
 }
 
 /* Choose the drive: a round tick by each name, its free room on the right where the numbers line up, a bar of how

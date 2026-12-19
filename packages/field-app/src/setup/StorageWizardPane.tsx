@@ -37,8 +37,10 @@ import { type StorageOperation, storageOperation } from "./storage-work";
 // (`resumed`) first reads `status` under the read before the first pane — the work still running (its hold again), or
 // how it ended (finished: the step is recorded, with its imported mark after an import, then dismissed, and setup goes
 // on; failed: the step, with what went wrong, dismissed once said). A window that walked here acts only on the work it
-// started: an outcome kept from before is not its own. Where the work finished but the services did not come back
-// (`restarted` false), the step says so and writes nothing; Continue then records what was done.
+// started: an outcome kept from before is not its own. Where the services did not come back (a move or an import that
+// finished with `restarted` false, or failed on `restart`), the step says the vault's sheets' sentence and writes
+// nothing; Try again beside it is the status line's act (`replaceRenderer("field-service")`), and once main has
+// started them the step goes on as a finished move or import would. Continue records what was done either way.
 
 /** How the step ended: the vault stays where it was made, it was moved to another drive, or a vault was brought in. */
 export type StoragePaneEnd = "answered" | "moved" | "imported";
@@ -97,6 +99,8 @@ export function StorageWizardPane({
   const [reading, setReading] = useState(resumed && door !== undefined);
   /** the work was done though the services did not come back: Continue records it */
   const [landed, setLanded] = useState<StoragePaneEnd | null>(null);
+  /** main is starting the services again */
+  const [retrying, setRetrying] = useState(false);
   const ended = useRef(false);
   const mounted = useRef(true);
   /** an outcome main keeps is this window's to act on: entered here, or the work this window started */
@@ -335,6 +339,28 @@ export function StorageWizardPane({
       });
   };
 
+  /** Try again: main starts the services for the person, through the status line's own door; once they have started,
+   * work that was done goes on as finished, and a failure's line goes. A refusal leaves the act to be taken again. */
+  const replace = getHost().replaceRenderer;
+  const onRetry =
+    replace === undefined
+      ? undefined
+      : (): void => {
+          if (retrying) return;
+          setRetrying(true);
+          replace("field-service").then(
+            () => {
+              if (!mounted.current) return;
+              setRetrying(false);
+              setFailure(null);
+              if (landed !== null) end(landed, dismiss);
+            },
+            () => {
+              if (mounted.current) setRetrying(false);
+            },
+          );
+        };
+
   const onImport = (): void => {
     if (door === undefined || choice === null || target === null || busy || work !== null) return;
     start({ action: "import", source: choice.source, drive: target.ref });
@@ -362,6 +388,7 @@ export function StorageWizardPane({
         busy,
         short,
         done: landed !== null,
+        retrying,
       }}
       onPick={(drive) => {
         setFailure(null);
@@ -378,6 +405,7 @@ export function StorageWizardPane({
       onContinue={onContinue}
       onImport={onImport}
       onBack={onBack}
+      onRetry={onRetry}
     />
   );
 }

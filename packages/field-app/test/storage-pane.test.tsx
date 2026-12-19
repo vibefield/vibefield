@@ -21,6 +21,7 @@ import {
   fixtureVaultDoor,
 } from "../src/design-system/storage-setup-fixtures";
 import { type FieldHost, setHost } from "../src/host";
+import { NOT_RESTARTED } from "../src/panels/vault-sheets/vault-sheet-words";
 import { STORAGE_POLL_MS, StorageWizardPane } from "../src/setup/StorageWizardPane";
 import { pourDisc, VaultPour } from "../src/setup/storage-picture/VaultPour";
 import { ofWords } from "../src/setup/storage-words";
@@ -173,13 +174,14 @@ const noopLogger: FieldHost["logger"] = {
 
 type Door = (request: VaultRequest) => Promise<VaultResult>;
 
-function host(door?: Door): void {
+function host(door?: Door, replaceRenderer?: FieldHost["replaceRenderer"]): void {
   setHost({
     logger: noopLogger,
     getConnection: async () => ({ port: 1, token: "test" }),
     onPrepareClose: () => () => undefined,
     completeClose: () => undefined,
     ...(door === undefined ? {} : { vaultMaintenance: door }),
+    ...(replaceRenderer === undefined ? {} : { replaceRenderer }),
   });
 }
 
@@ -205,8 +207,10 @@ async function settle(): Promise<void> {
 async function step(options: {
   door?: Door;
   resumed?: boolean;
+  /** main's door to start the services again (the status line's act) */
+  replaceRenderer?: FieldHost["replaceRenderer"];
 }): Promise<{ fieldd: ReturnType<typeof client>; onDone: ReturnType<typeof vi.fn> }> {
-  host(options.door);
+  host(options.door, options.replaceRenderer);
   const fieldd = client();
   const onDone = vi.fn();
   show(
@@ -421,7 +425,8 @@ describe("Choose the drive, and the move", () => {
         fixtureVaultDoor({
           statuses: [{ state: "idle" }, { state: "failed", action: "move", reason: "restart" }],
         }).door,
-        "VibeField couldn't start again after moving your vault. Check the drives, then quit VibeField and open it again.",
+        // a stop on `restart`: the services did not come back either, in the vault's sheets' one sentence
+        NOT_RESTARTED,
       ],
       [
         // too little room says the room, and what is still true
@@ -761,27 +766,88 @@ describe("main answers an operation only once it has ended", () => {
 });
 
 describe("where main says the services did not come back", () => {
-  it("says so on the step, writes nothing and does not go on; Continue then records what was done", async () => {
+  it("says the sheets' sentence with Try again, writes nothing, and goes on as a finished import once they start", async () => {
     const vault = fixtureVaultDoor({
       statuses: [{ state: "idle" }, { state: "finished", action: "import", restarted: false }],
     });
-    const { fieldd, onDone } = await step({ door: vault.door });
+    let started: () => void = () => undefined;
+    const replaceRenderer = vi.fn(
+      () =>
+        new Promise<unknown>((resolve) => {
+          started = () => resolve({ replacing: true });
+        }),
+    );
+    const { fieldd, onDone } = await step({ door: vault.door, replaceRenderer });
     await press(card("Import an existing vault"));
     await press(button("Import"));
     expect(title()).toBe("Your data, in one local vault.");
-    expect(failure()).toBe(
-      "VibeField couldn't start again after bringing in your vault. Check the drives, then quit VibeField and open it again.",
-    );
+    expect(failure()).toBe(NOT_RESTARTED);
+    expect(failure()).toMatch(/^VibeField’s services didn’t start again\./u);
     expect(answered(fieldd)).toEqual([]);
     expect(onDone).not.toHaveBeenCalled();
     expect(vault.asked).not.toContain("dismiss");
     // what was done is done: no card offers to move or import again
     expect(at().querySelectorAll(".vf-storage-card")).toHaveLength(0);
-    await press(button("Continue"));
-    expect(vault.asked.some((asked) => asked.startsWith("move"))).toBe(false);
+    // Try again is the status line's act: main starts the services for the person
+    await press(button("Try again"));
+    expect(replaceRenderer).toHaveBeenCalledExactlyOnceWith("field-service");
+    expect(button("Try again").disabled).toBe(true);
+    await act(async () => started());
+    await settle();
     expect(answered(fieldd)).toEqual([{ step: "storage", state: "answered", imported: true }]);
     expect(onDone).toHaveBeenCalledExactlyOnceWith("imported");
     expect(vault.asked.at(-1)).toBe("dismiss");
+  });
+
+  it("offers Try again on a stop on restart too, and once main has started them the line goes and the step stands", async () => {
+    const replaceRenderer = vi.fn(async () => ({ replacing: true }));
+    const { fieldd, onDone } = await step({
+      door: fixtureVaultDoor({
+        statuses: [{ state: "idle" }, { state: "failed", action: "move", reason: "restart" }],
+      }).door,
+      replaceRenderer,
+    });
+    await moveToStudio();
+    expect(failure()).toBe(NOT_RESTARTED);
+    await press(button("Try again"));
+    expect(replaceRenderer).toHaveBeenCalledExactlyOnceWith("field-service");
+    expect(failure()).toBeNull();
+    expect(title()).toBe("Your data, in one local vault.");
+    expect(answered(fieldd)).toEqual([]);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("stands again for another Try again where main could not start them, and without the act says the words alone", async () => {
+    const statuses: VaultResult[] = [
+      { state: "idle" },
+      { state: "finished", action: "move", restarted: false },
+    ];
+    const replaceRenderer = vi.fn(async () => {
+      throw new Error("the field service did not start");
+    });
+    const { onDone } = await step({
+      door: fixtureVaultDoor({ statuses }).door,
+      replaceRenderer,
+    });
+    await moveToStudio();
+    expect(failure()).toBe(NOT_RESTARTED);
+    await press(button("Try again"));
+    expect(button("Try again").disabled).toBe(false);
+    expect(failure()).toBe(NOT_RESTARTED);
+    expect(onDone).not.toHaveBeenCalled();
+    unmount();
+    // a window with no such door: the words, and Continue records what was done
+    const vault = fixtureVaultDoor({ statuses });
+    const alone = await step({ door: vault.door });
+    await moveToStudio();
+    expect(failure()).toBe(NOT_RESTARTED);
+    expect(Array.from(at().querySelectorAll("button")).map((b) => b.textContent)).not.toContain(
+      "Try again",
+    );
+    await press(button("Continue"));
+    expect(vault.asked.some((asked) => asked === `move ${FIXTURE_STUDIO_SSD.ref}`)).toBe(true);
+    expect(answered(alone.fieldd)).toEqual([{ step: "storage", state: "answered" }]);
+    expect(alone.onDone).toHaveBeenCalledExactlyOnceWith("moved");
   });
 });
 

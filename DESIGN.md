@@ -8489,8 +8489,12 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   Storage whatever the ledger says (a person who went back to Storage after answering it may have brought a vault in
   from there), so its mark is written and the outcome dismissed. The ledger never drops a recorded `imported` mark
   when the Storage row is written again. Where main says the services did not come back (a move or an import that
-  finished with `restarted` false, or failed on `restart`), the step says so in its failure line, writes nothing and
-  does not go on by itself; it draws no card, and Continue then records what was done.
+  finished with `restarted` false, or failed on `restart`), the step's failure line is the vault's sheets' own
+  sentence for it (§8 "The vault's sheets", Done where VibeField's services didn't start again: one event, one
+  sentence), with **Try again** beside it (12.5, quiet, 32 tall), the status line's act: main starts the services for
+  the person, off while it asks, standing to be taken again while they don't start. Once they do, a move or an import
+  that finished goes on as finished would (the step recorded, the outcome dismissed), and a stop's line goes. Until
+  then the step writes nothing and does not go on by itself; it draws no card, and Continue records what was done.
   **When it fails** (attention ink, one line under the choices, plain words, and what is still true only where main
   knows it): "Couldn't move your vault. It's still on {drive}."; "Couldn't bring in your vault. The folder you chose
   stays as it is."; for too little room on the drive picked, "There isn't room for your vault on {drive}. It's still
@@ -8498,8 +8502,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   done (`operation`), no "still": "Couldn't check that your vault moved. Leave both drives as they are until you
   check it in Settings → Storage." and "Couldn't check that your vault came in. Leave the folder you chose as it is
   until you check it in Settings → Storage."; where the services did not come back (`restart`, or `restarted`
-  false): "VibeField couldn't start again after moving your vault. Check the drives, then quit VibeField and open
-  it again." (an import: "after bringing in your vault"); a folder refused, or a copy that stopped on what the folder
+  false): the vault's sheets' sentence, with Try again, as above; a folder refused, or a copy that stopped on what the folder
   is: "That folder isn't an exported vault.", "Couldn't read that folder." (also for a folder main could not check),
   "That vault is from a newer VibeField.", "That vault was made on another kind of computer."; a vault no longer
   empty: "Your vault isn't empty any more, so setup can't bring one in."; a main that cannot import now: "Importing

@@ -1417,6 +1417,14 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
     expect(frame("storage").textContent).toContain("Moving your vault to Studio SSD…");
     await choose("storage", "failed");
     expect(frame("storage").textContent).toContain("Couldn't move your vault.");
+    await choose("storage", "not started again");
+    expect(frame("storage").textContent).toContain("VibeField’s services didn’t start again.");
+    expect(
+      Array.from(frame("storage").querySelectorAll("button")).some(
+        (b) => b.textContent === "Try again",
+      ),
+    ).toBe(true);
+    expect(frame("storage").querySelector(".vf-storage-card")).toBeNull();
     await choose("storage", "no doors");
     expect(frame("storage").querySelector(".vf-storage-card")).toBeNull();
     // VS — History after an import, in its three cases (a new Mac's step passes by itself)

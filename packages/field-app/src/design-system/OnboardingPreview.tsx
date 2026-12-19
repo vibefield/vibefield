@@ -471,6 +471,7 @@ const STORAGE_STATES = [
   "moving",
   "importing",
   "failed",
+  "not started again",
   "no doors",
 ] as const;
 type StorageState = (typeof STORAGE_STATES)[number];
@@ -497,8 +498,14 @@ function storageFixture(state: StorageState): { aside: StorageAside; parts: Stor
             ? FIXTURE_STUDIO_SSD.ref
             : FIXTURE_THIS_MAC.ref,
       choice: FIXTURE_IMPORT,
-      failure: state === "failed" ? { kind: "move" } : null,
+      failure:
+        state === "failed"
+          ? { kind: "move" }
+          : state === "not started again"
+            ? { kind: "import", reason: "restart" }
+            : null,
       busy: false,
+      done: state === "not started again",
     },
   };
 }
@@ -542,6 +549,7 @@ function StoragePreview(): ReactElement {
           onContinue={noop}
           onImport={noop}
           onBack={noop}
+          onRetry={noop}
         />
       )}
     </OnboardingFrame>
