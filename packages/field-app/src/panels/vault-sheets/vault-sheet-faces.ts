@@ -48,7 +48,7 @@ const restartOf = (
   restarted || model.back ? null : { retrying: model.retrying, onRetry: retry };
 
 export interface MoveModel extends SheetModel {
-  /** what the move copies: the vault's folder as Settings → Storage measured it */
+  /** what the move copies: the vault's whole folder, its cache areas included, as Settings → Storage measured it */
   readonly vaultBytes: number | null;
   readonly reviewing: boolean;
   readonly removing: boolean;

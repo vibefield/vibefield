@@ -448,8 +448,8 @@ export interface OldCopyState {
 }
 
 /** Settings → Storage's props for the vault's rows (`onMove`, `onExport`, `onRemoveOldCopy`), each present only where
- * this window has main's door. The sizes are what the page measured: the vault's folder (what a move copies) and the
- * vault with the setup (what an export takes); null where it wasn't. */
+ * this window has main's door. The sizes are what the page measured: what a move copies (`vaultBytes`) and the vault
+ * with the setup (what an export takes); null where it wasn't. */
 export interface VaultSheetProps {
   readonly onMove?: () => void;
   readonly onExport?: () => void;
@@ -463,7 +463,12 @@ export function useVaultSheetProps({
   remeasure,
   door = peekHost()?.vaultMaintenance,
 }: {
+  /** what a move copies: the vault's WHOLE folder, its cache areas included (History's pages and exports, the working
+   * files), as Settings → Storage's reading measured the vault's side, every kind; null where it wasn't counted whole.
+   * Move's Review says it (its title, To copy, "‹drive› after") and Choose's room check holds each drive to it, as
+   * main's own check does. Never the page's Vault part alone, which leaves those cache areas out. */
   readonly vaultBytes: number | null;
+  /** what an export takes: the vault's part and the setup (an export leaves the cache out) */
   readonly exportBytes: number | null;
   readonly remeasure: () => void;
   readonly door?: VaultDoor | undefined;

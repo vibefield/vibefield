@@ -226,10 +226,17 @@ export function StorageSettings({
   const bound = usage?.vault !== undefined;
   const placing = useVaultPlace(bound ? undefined : host, measureAfter);
   const placeOffered = !bound && host !== undefined && placing.result?.state !== "unavailable";
-  const whole = (figure: (typeof model.parts)["vault"]["figure"]): number | null =>
-    figure.kind === "measured" && !figure.partial ? figure.bytes : null;
+  // What a move copies is the vault's whole folder, its cache areas with it (History's pages and exports, the
+  // working files the page draws under Cache): the reading's vault side, every kind, where it was counted whole.
+  const vaultSide = usage?.vault;
   const sheets = useVaultSheetProps({
-    vaultBytes: whole(model.parts.vault.figure),
+    vaultBytes:
+      vaultSide !== null &&
+      vaultSide !== undefined &&
+      !vaultSide.partial &&
+      vaultSide.categories.every((row) => !row.partial)
+        ? vaultSide.bytes
+        : null,
     exportBytes: model.exportBytes,
     remeasure,
   });
