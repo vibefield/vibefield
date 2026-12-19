@@ -14,7 +14,12 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { removeTree, storageCacheClear, temporaryFiles } from "../src/storage-cache-clear";
+import {
+  previews,
+  removeTree,
+  storageCacheClear,
+  temporaryFiles,
+} from "../src/storage-cache-clear";
 
 // Settings → Storage's Clear cache (2026-12-19), the part every owner shares: a removal that counts what really left
 // the drive, and the door's work over the owners. Each owner's own rule has its row beside that owner's tests.
@@ -196,5 +201,33 @@ it("temporary files: what cannot be shown idle stays where it is and is counted,
   });
   expect(await storageCacheClear({ temporary: away })(["temporary"])).toEqual({
     cleared: [{ kind: "temporary", state: "unavailable", freed: null }],
+  });
+});
+
+it("previews: what would not come back, or may still be named, is counted and never removed", async () => {
+  const { root, put } = fixture();
+  // a folder per conversation whose pictures it may still name
+  put("stills/run-one/still-1.png", 4);
+  put("stills/run-two/still-1.png", 2);
+  const owner = previews({
+    made: async () => ({ freed: 12288, kept: 1 }),
+    // published apps and live pages that have a picture
+    pictures: () => 3,
+    stills: join(root, "stills"),
+  });
+  expect(await owner()).toEqual({ freed: 12288, kept: 1 + 3 + 2 });
+  expect(readdirSync(join(root, "stills")).sort()).toEqual(["run-one", "run-two"]);
+  expect(await storageCacheClear({ previews: owner })(["previews"])).toEqual({
+    cleared: [{ kind: "previews", state: "partly", freed: 12288 }],
+  });
+  // with nothing kept anywhere, everything went
+  const all = previews({ made: async () => ({ freed: 4096, kept: 0 }), pictures: () => 0 });
+  expect(await storageCacheClear({ previews: all })(["previews"])).toEqual({
+    cleared: [{ kind: "previews", state: "cleared", freed: 4096 }],
+  });
+  // the made pages' own service not running: nothing was asked, nothing is said to have gone
+  const down = previews({ made: async () => undefined, pictures: () => 3 });
+  expect(await storageCacheClear({ previews: down })(["previews"])).toEqual({
+    cleared: [{ kind: "previews", state: "unavailable", freed: null }],
   });
 });

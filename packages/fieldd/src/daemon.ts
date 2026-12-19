@@ -504,7 +504,12 @@ import {
 import { ShellLease } from "./shell-lease";
 import { SparkSpine, withSpine } from "./spark-spine";
 import { SparkTranscriptRecorder, SparkTranscripts } from "./spark-transcripts";
-import { addCleared, storageCacheClear, temporaryFiles } from "./storage-cache-clear";
+import {
+  addCleared,
+  previews as previewsCache,
+  storageCacheClear,
+  temporaryFiles,
+} from "./storage-cache-clear";
 import { storageDetail } from "./storage-detail";
 import { storageReports } from "./storage-usage";
 import { profileHomes } from "./store-homes";
@@ -8778,8 +8783,13 @@ export async function bootstrap(
       );
     const clearStorageCache = storageCacheClear(
       {
-        // Previews have no owner here, and the door says `unavailable` for them: a published app's picture is taken
-        // when it is published and at no later opening, so nothing would bring back one that was cleared.
+        previews: previewsCache({
+          made: async () => madeAppsRef?.clearPreviews(),
+          pictures: () =>
+            (artifactsRef?.statuses() ?? []).filter((row) => row.previewRevision !== undefined)
+              .length,
+          stills: join(config.dataDir, ...LAYOUT.PAGES_STILLS_DIR),
+        }),
         "captured-pages": async () => madeAppsRef?.clearIdle(sharedPage),
         temporary: temporaryFiles({
           aside: () => sparkHistory.clearAside(),

@@ -612,7 +612,8 @@ it("admits only trusted desktop requests for this local measurement", async () =
         expect((await window.callErr("storage.detail", params)).data?.kind).toBe(
           "PRECONDITION_FAILED",
         );
-      // the cache's clear, at the door: a finished capture goes, and what left the drive is said
+      // the cache's clear, at the door: every kind is asked of its owner in the order asked; a finished capture
+      // goes, and what left the drive is said. Nothing here is in use, so nothing stays.
       const capture = join(
         dataDir,
         ...LAYOUT.VITALS_CAPTURES_DIR,
@@ -622,9 +623,16 @@ it("admits only trusted desktop requests for this local measurement", async () =
       writeFileSync(capture, Buffer.alloc(8192, 1));
       const held = lstatSync(capture).blocks * 512;
       const cleared = StorageCacheClearResult.parse(
-        await window.call("storage.cache.clear", { kinds: ["diagnostics"] }),
+        await window.call("storage.cache.clear", {
+          kinds: ["previews", "captured-pages", "temporary", "diagnostics"],
+        }),
       );
-      expect(cleared.cleared).toEqual([{ kind: "diagnostics", state: "cleared", freed: held }]);
+      expect(cleared.cleared).toEqual([
+        { kind: "previews", state: "cleared", freed: 0 },
+        { kind: "captured-pages", state: "cleared", freed: 0 },
+        { kind: "temporary", state: "cleared", freed: 0 },
+        { kind: "diagnostics", state: "cleared", freed: held },
+      ]);
       expect(existsSync(capture)).toBe(false);
       // what the cache held is not said again until the next complete reading
       expect(

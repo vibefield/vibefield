@@ -65,6 +65,25 @@ export async function entriesIn(path: string): Promise<number> {
   }
 }
 
+/** Previews: the pictures of the pages made from History that nothing is serving go, by their own service's word,
+ * and each is drawn again when its page is next opened. What would not come back, or may still be named, stays and
+ * is counted: `pictures`, how many published apps and live pages have a picture (it is taken when one is published
+ * and at no later opening), and what `stills` holds, a folder per conversation whose pictures that conversation may
+ * still name, kept by a rule of age of their own. */
+export function previews(sources: {
+  made: () => Promise<Cleared | undefined>;
+  pictures?: () => number;
+  stills?: string;
+}): CacheOwner {
+  return async () => {
+    const done = await sources.made();
+    if (!done) return undefined;
+    done.kept += sources.pictures?.() ?? 0;
+    if (sources.stills !== undefined) done.kept += await entriesIn(sources.stills);
+    return done;
+  };
+}
+
 /** Temporary files: what the sparks' own clear moved aside and never removed goes, by that clear's own word. What
  * cannot be shown idle from here stays and is counted: a picture arriving on a board is a person's own being placed,
  * and History's working folder is its daemon's for as long as the daemon may run. `inUse` names those folders, after

@@ -777,6 +777,51 @@ export class MadeAppService {
     }, true);
   }
 
+  /** Settings → Storage's clear (2026-12-19): the picture of every app nothing is serving, in the mutation chain.
+   *
+   * A picture stays, and is counted as kept, while its app's serve is open or still being taken down (the folder the
+   * picture is in is mounted on that serve) and while a capture of the app is under way or waits for its listener.
+   *
+   * For the apps whose picture goes, each record's `preview` is dropped FIRST, in one durable write, and their rows
+   * are stamped again, so no shelf names a picture that is gone; a write that fails removes nothing. Then each
+   * picture's folder goes, with its link in the folder the previews serve shows. An app keeps its preview id, and
+   * its next open draws its picture again as a first open does. */
+  clearPreviews(): Promise<Cleared> {
+    return this.#enqueue(async () => {
+      const done = nothingCleared();
+      const going: MadeAppServeRecord[] = [];
+      for (const record of this.#registry.apps.values()) {
+        const { appId } = record;
+        if (record.previewId === undefined) continue;
+        const idle =
+          record.state !== "open" &&
+          record.retiringServeIds.length === 0 &&
+          !this.#declared.has(appId) &&
+          this.#transient?.appId !== appId &&
+          !this.#capturing.has(appId) &&
+          !this.#captureOnUrl.has(appId);
+        if (idle) going.push(record);
+        else if (record.preview !== undefined) done.kept++;
+      }
+      const drawn = going.filter((record) => record.preview !== undefined);
+      if (drawn.length > 0) {
+        const apps = new Map(this.#registry.apps);
+        const now = this.#now();
+        for (const { preview: _gone, ...kept } of drawn)
+          apps.set(kept.appId, MadeAppServeRecord.parse({ ...kept, updatedAt: now }));
+        if (!this.#tryCommit({ ...this.#registry, apps }, "previews clear")) {
+          done.kept += drawn.length;
+          return done;
+        }
+        this.#announce(drawn.map((record) => record.appId));
+      }
+      for (const { previewId } of going)
+        for (const root of [this.#previewRoot, this.#madePreviewsRoot])
+          if (previewId !== undefined) addCleared(done, await removeTree(join(root, previewId)));
+      return done;
+    }, true);
+  }
+
   /** Slice 3a's `AppIntentStamps.of`: what this desktop stamps on its own row of `appId`. */
   of(appId: string): MadeAppStamp | undefined {
     const preview = this.#registry.apps.get(appId)?.preview;

@@ -1110,6 +1110,85 @@ describe("MadeAppService (MA-3b unit)", () => {
     expect(existsSync(madeFolder(p, row))).toBe(true);
   });
 
+  it("Storage's clear removes a closed app's picture and keeps an open app's; the next open draws it again", async () => {
+    const p = parts();
+    const row = p.rows.add(appRow(1));
+    const other = p.rows.add(appRow(2));
+    const svc = made(p);
+    await svc.start();
+    expect(await opened(svc, row.appId)).toEqual(serving(appPort(row)));
+    await svc.settled();
+    p.clock.now += MADE_APP_LIMITS.IDLE_CLOSE_MS;
+    expect(p.timers.fire(), "the first app idles closed").toBe(true);
+    await svc.settled();
+    expect(await opened(svc, other.appId)).toEqual(serving(appPort(other)));
+    await svc.settled();
+    const previewId = previewIdOf(p, row.appId);
+    const otherId = previewIdOf(p, other.appId);
+    for (const id of [previewId, otherId]) {
+      expect(existsSync(capturedFile(p, id)), "each was drawn at its open").toBe(true);
+      expect(existsSync(linkedFile(p, id))).toBe(true);
+    }
+    expect(svc.of(row.appId)?.preview?.id).toBe(previewId);
+    const captures = p.capture.calls.length;
+    p.stamps.length = 0;
+
+    const done = await svc.clearPreviews();
+    expect(done.kept, "the open app's picture is on its serve").toBe(1);
+    expect(done.freed).toBeGreaterThan(0);
+    expect(existsSync(capturedFile(p, previewId)), "the closed app's picture went").toBe(false);
+    expect(existsSync(linkedFile(p, previewId)), "and its link on the previews serve").toBe(false);
+    expect(existsSync(capturedFile(p, otherId)), "the open app's picture stays").toBe(true);
+    expect(existsSync(linkedFile(p, otherId))).toBe(true);
+    expect(recordOf(p, row.appId)?.preview, "its record names no picture").toBeUndefined();
+    expect(recordOf(p, row.appId)?.previewId, "and keeps its preview id").toBe(previewId);
+    expect(
+      svc.of(row.appId)?.preview,
+      "no shelf is told of a picture that is gone",
+    ).toBeUndefined();
+    expect(p.stamps, "its row is stamped again, and only its row").toEqual([[row.appId]]);
+    expect(recordOf(p, other.appId)?.preview?.id).toBe(otherId);
+    expect(existsSync(madeFolder(p, row)), "its page is not this clear's").toBe(true);
+
+    // a second clear finds nothing of the closed app's, and the open app's still stays
+    expect(await svc.clearPreviews()).toEqual({ freed: 0, kept: 1 });
+
+    expect(await opened(svc, row.appId), "a reopen serves on the same port").toEqual(
+      serving(appPort(row)),
+    );
+    await svc.settled();
+    expect(p.capture.calls, "and its picture is drawn again").toHaveLength(captures + 1);
+    expect(p.capture.calls.at(-1)?.artifactId).toBe(previewId);
+    expect(existsSync(capturedFile(p, previewId))).toBe(true);
+    expect(existsSync(linkedFile(p, previewId))).toBe(true);
+    expect(svc.of(row.appId)?.preview?.id).toBe(previewId);
+  });
+
+  it("Storage's clear of pictures removes none when their records cannot be written", async () => {
+    const p = parts();
+    const row = p.rows.add(appRow(1));
+    let refuse = false;
+    const svc = made(p, {
+      writeRegistry: (path, body) => {
+        if (refuse) throw new Error("the drive is full");
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, body);
+      },
+    });
+    await svc.start();
+    expect(await opened(svc, row.appId)).toEqual(serving(appPort(row)));
+    await svc.settled();
+    p.clock.now += MADE_APP_LIMITS.IDLE_CLOSE_MS;
+    expect(p.timers.fire()).toBe(true);
+    await svc.settled();
+    const previewId = previewIdOf(p, row.appId);
+    refuse = true;
+    expect(await svc.clearPreviews()).toEqual({ freed: 0, kept: 1 });
+    expect(existsSync(capturedFile(p, previewId)), "the picture its record names stays").toBe(true);
+    expect(existsSync(linkedFile(p, previewId))).toBe(true);
+    expect(svc.of(row.appId)?.preview?.id).toBe(previewId);
+  });
+
   it("Storage's clear keeps a page a share holds, and folders no record names", async () => {
     const p = parts();
     const row = p.rows.add(appRow(1));
