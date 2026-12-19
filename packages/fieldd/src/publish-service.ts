@@ -8,7 +8,7 @@
 // The record is the private registry `registries/field.published-apps.v1.json` (`PublishedAppsRegistry`, atomic 0600;
 // an unreadable file moved aside, an unreadable record dropped and logged). The kept folders live under
 // `artifacts/published/<artifactId>/<digest>/`; this service removes a folder when its version is dropped or its app
-// unpublished, and never reads one.
+// unpublished, and never reads a file in one (`usage` asks only what each takes on disk).
 //
 // What a removal frees (2026-12-19). Where each version is a folder of its own files (no vault, or a vault without
 // the shared store) removing the folder frees it. In a vault with the shared store a version's folder holds links, and
@@ -41,6 +41,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { lstat, readdir } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -131,6 +132,56 @@ function shownMaker(shown: { by: "agent" | "person"; provider?: string | undefin
 export interface PublishFiles {
   keep(args: KeepVersionArgs): Promise<KeepVersionValue>;
   collect(args: CollectReleasesArgs): Promise<CollectReleasesValue>;
+}
+
+/** What one app or page VibeField keeps takes on disk, as Settings → Storage lists it (2026-12-19): the item of
+ * `storage.detail`'s `apps`. Numbers and an id, never a path. */
+export interface PublishedUsage {
+  artifactId: string;
+  /** how many versions it keeps */
+  versions: number;
+  /** what those versions' files take on disk, a file several of them link counted once */
+  bytes: number;
+}
+
+/** What an app's kept versions take on disk: every regular file under each version's folder, counted once however
+ * many of the versions link it (by device and inode). The vault's own basis (`measureTree`, vault/storage.ts): the
+ * blocks a file holds where the platform says them, else its length. A folder or file that is gone takes nothing. */
+async function keptBytes(appFolder: string, digests: readonly string[]): Promise<number> {
+  const seen = new Set<string>();
+  let bytes = 0;
+  const gone = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === "ENOENT";
+  const visit = async (dir: string, depth: number): Promise<void> => {
+    if (depth > APP_PUBLISH.DEPTH + 1) throw new Error("A kept version is nested too deep");
+    const entries = await readdir(dir, { withFileTypes: true }).catch((error: unknown) => {
+      if (gone(error)) return [];
+      throw error;
+    });
+    for (const entry of entries) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        await visit(path, depth + 1);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      const file = await lstat(path, { bigint: true }).catch((error: unknown) => {
+        if (gone(error)) return undefined;
+        throw error;
+      });
+      if (file === undefined) continue;
+      if (file.ino !== 0n) {
+        const key = `${file.dev}:${file.ino}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+      }
+      bytes +=
+        process.platform === "win32" || file.blocks < 0n
+          ? Number(file.size)
+          : Number(file.blocks) * 512;
+    }
+  };
+  for (const digest of digests) await visit(join(appFolder, digest), 0);
+  return bytes;
 }
 
 /** The artifact service's half: the serve, and the rows the shelves read. */
@@ -916,6 +967,33 @@ export class PublishService {
       current: app.current,
       versions: app.versions.map(({ indexedManifest: _private, ...v }) => v),
     };
+  }
+
+  /** For Settings → Storage (the one place that prints an app's or a page's space): what each app and page VibeField
+   * keeps takes on disk, one row each, from its versions' files as they stand (`keptBytes`). A file that versions of
+   * two apps link is counted in each, so the rows can add up to more than the vault's own total. A URL page keeps
+   * nothing and has no row. Null when it cannot be measured now (the vault's drive is away, a folder cannot be
+   * read): never a zero for a thing that was not measured. Read outside the publish queue: a version removed while
+   * it is measured counts for what was still there. */
+  async usage(): Promise<PublishedUsage[] | null> {
+    try {
+      this.#opts.storage?.check();
+      const rows: PublishedUsage[] = [];
+      for (const app of [...this.#apps.values()])
+        rows.push({
+          artifactId: app.artifactId,
+          versions: app.versions.length,
+          bytes: await keptBytes(
+            join(this.#root, app.artifactId),
+            app.versions.map((version) => version.digest),
+          ),
+        });
+      // the drive stood for the whole of it: what was added up is what is there
+      this.#opts.storage?.check();
+      return rows;
+    } catch {
+      return null;
+    }
   }
 
   /** Make a kept version the one on show. */
