@@ -275,6 +275,10 @@ export interface FieldUserProfile {
    * the tolerant reader carries it through untouched. Typed `string` because a
    * future writer may say something this build has never heard of. */
   setupVariant?: string;
+  /** 2026-12-19 — true on the person minted where one who deleted all their data stood. A passthrough field as
+   * `setupVariant` is: while this person has not finished setup, the window that opens for them forgets what its own
+   * storage kept of the person before (`window-leftovers.ts`). */
+  afterDeletion?: boolean;
 }
 
 /** UA-D17 — a face as the host carries it: one emoji, and a frame whose

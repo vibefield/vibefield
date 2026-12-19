@@ -904,6 +904,50 @@ describe("boot machine (ESR slice 4 — splash-gated boot)", () => {
     expect(fresh.machine.view().phase).toBe("requesting-bootstrap");
   });
 
+  // 2026-12-19 — Delete all data: the person minted where a deleted one stood carries `afterDeletion`, and the window
+  // that opens for them forgets what its own storage kept of the person before (window-leftovers.ts).
+  const bootWith = async (profile: Record<string, unknown>, forceOnboarding?: boolean) => {
+    const forgetWindowLeftovers = vi.fn(() => 0);
+    const h = harness({
+      usersUpdate: vi.fn(async () => profile) as never,
+      ...(forceOnboarding === undefined ? {} : { forceOnboarding }),
+    });
+    h.getConnection.mockResolvedValue({ port: 4242, token: "abc" });
+    h.importWorkspace.mockResolvedValue({ ...workspaceModule, forgetWindowLeftovers });
+    h.machine.start();
+    await flush();
+    return { h, forgetWindowLeftovers };
+  };
+
+  it("forgets the window's leftovers at the gate for a person who stands where a deleted one stood", async () => {
+    const { h, forgetWindowLeftovers } = await bootWith({ ...NEW_USER, afterDeletion: true });
+    expect(h.machine.view().phase).toBe("onboarding");
+    // once, before the assistant is handed its profile's window and before any document exists to read a name
+    expect(forgetWindowLeftovers).toHaveBeenCalledExactlyOnceWith();
+    expect(FakeManager.instances).toHaveLength(0);
+    h.machine.completeOnboarding();
+    await flush();
+    expect(FakeManager.instances).toHaveLength(1);
+    expect(forgetWindowLeftovers).toHaveBeenCalledOnce();
+  });
+
+  it("forgets nothing for anyone else: a new person, one who finished setup, a forced preview", async () => {
+    expect((await bootWith(NEW_USER)).forgetWindowLeftovers).not.toHaveBeenCalled();
+    FakeManager.instances = [];
+    const finished = { ...NEW_USER, afterDeletion: true, onboarded: true };
+    expect((await bootWith(finished)).forgetWindowLeftovers).not.toHaveBeenCalled();
+    FakeManager.instances = [];
+    const preview = await bootWith(finished, true);
+    expect(preview.h.machine.view().phase).toBe("onboarding");
+    expect(preview.forgetWindowLeftovers).not.toHaveBeenCalled();
+  });
+
+  it("holds the gate for an older workspace that has no such door", async () => {
+    const h = harness({ usersUpdate: vi.fn(async () => ({ ...NEW_USER, afterDeletion: true })) });
+    await bootToOnboarding(h);
+    expect(h.machine.view().phase).toBe("onboarding");
+  });
+
   it("holds in `onboarding` for a user who has not been through setup, and resumes on demand", async () => {
     const usersUpdate = vi.fn(async () => NEW_USER);
     const h = harness({ usersUpdate });

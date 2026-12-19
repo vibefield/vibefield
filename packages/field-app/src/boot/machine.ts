@@ -401,6 +401,10 @@ export function createBootMachine(deps: BootMachineDeps): BootMachine {
       if (ready === null) {
         const profile = await onboardingProfile();
         if (profile !== null) {
+          // 2026-12-19: this person stands where one who deleted all their data stood. What the window's own storage
+          // kept of that person goes here: before the assistant shows, and before the document, Godview or History
+          // can read any of it. Optional chaining keeps an older or a browser workspace harness compatible.
+          if (profile.afterDeletion === true) mod.forgetWindowLeftovers?.();
           onboarding = { profile };
           patch({ phase: "onboarding", stage: "", progress: null });
           await new Promise<void>((resolve) => {

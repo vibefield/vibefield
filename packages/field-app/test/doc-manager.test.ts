@@ -393,6 +393,49 @@ describe("DocManager launch pipeline (B4)", () => {
     expect(pending2?.initialBytes).not.toBeNull();
   });
 
+  it("a board of a person who deleted all their data is never asked for: a new person's first window makes its own", async () => {
+    // 2026-12-19. The window's storage is shared by every person on this computer, and the window that opens for a
+    // new person forgets what it kept of the one before (window-leftovers.ts). Should that not have run, both names
+    // still say a board this person's daemon has never heard of: the launch reads its own list, and passes them by.
+    const gone = "1f0d7a2e-3c44-4b8a-9e51-00000000dead";
+    const store = new Map<string, string>([["vf-window-doc", gone]]);
+    const session = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => void store.set(key, String(value)),
+      removeItem: (key: string) => void store.delete(key),
+      clear: () => store.clear(),
+    };
+    Object.defineProperty(globalThis, "sessionStorage", { value: session, configurable: true });
+    cleanup.push(() => {
+      Reflect.deleteProperty(globalThis, "sessionStorage");
+    });
+    localStorage.setItem("vf-last-doc", gone);
+
+    const { daemon } = await stack(); // the new person's own daemon: it lists no board at all
+    const client = new FielddClient({
+      url: `ws://127.0.0.1:${daemon.controlPort}`,
+      token: daemon.shellToken,
+      clientKind: "debug",
+    });
+    client.connect();
+    cleanup.push(() => client.close());
+    const asked = vi.spyOn(client, "request");
+    const manager = new DocManager(client, { timeoutMs: 5_000 });
+    await manager.boot();
+
+    const pending = manager.getState().pending;
+    expect(pending?.docId).not.toBe(gone);
+    expect(pending?.seed).toBe(true); // the first-run board, as on a new computer
+    expect(manager.getState().docs.map((d) => d.docId)).toEqual([pending?.docId]);
+    // nothing was asked of the daemon by the gone board's id
+    expect(JSON.stringify(asked.mock.calls)).not.toContain(gone);
+    // and once their own board is on the desk, both names are this person's
+    await applyPending(manager);
+    await until(() => manager.getState().phase === "ready");
+    expect(localStorage.getItem("vf-last-doc")).toBe(pending?.docId);
+    expect(store.get("vf-window-doc")).toBe(pending?.docId);
+  });
+
   it("an unreachable daemon degrades to an in-memory seeded board, still ready", async () => {
     const client = new FielddClient({ url: "ws://127.0.0.1:1", token: "nope" });
     cleanup.push(() => client.close());
@@ -603,5 +646,57 @@ describe("the explorer's stills (DK-4, DK-D27)", () => {
     expect(await pageStills().kept(kept, "13918995204487956201-1")).toBeUndefined();
     expect(await pageStills().kept(kept, "13918995204487956201-2")).toBeUndefined();
     expect(await pageStills().kept(other, "13918995204487956201-1")).toBeDefined();
+  }, 30_000);
+
+  it("a person who deleted all their data: the pictures of every board this window lists go, and nobody else's", async () => {
+    const { daemon } = await stack();
+    const manager = managerFor(daemon);
+    await manager.boot();
+    await applyPending(manager);
+    await until(() => manager.getState().phase === "ready");
+    const first = manager.getState().pending?.docId ?? "";
+    await manager.createDoc();
+    await applyPending(manager);
+    await until(() => manager.getState().phase === "ready");
+    const second = manager.getState().pending?.docId ?? "";
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => "blob:a-still");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+    await manager.keepStill(first, png);
+    await manager.keepStill(second, png);
+    const page = {
+      address: "https://example.org/",
+      logical: [1280, 800] as const,
+      size: [1600, 1000] as const,
+      type: "image/webp",
+      image: new Uint8Array([1, 2, 3]),
+      takenAt: 1,
+    };
+    await pageStills().keep(first, "13918995204487956201-1", page);
+    await pageStills().keep(second, "13918995204487956201-1", page);
+    // another person's board on the same shelf: this window does not list it
+    const theirs = "7c1e0d7a-2e3c-4b8a-9e51-0000000000aa";
+    await deskBlobs().keep(stillKey(theirs), png, "image/png");
+    await pageStills().keep(theirs, "13918995204487956201-1", page);
+
+    await manager.forgetPictures();
+
+    for (const mine of [first, second]) {
+      expect(await deskBlobs().kept(stillKey(mine)), mine).toBeUndefined();
+      expect(await pageStills().kept(mine, "13918995204487956201-1"), mine).toBeUndefined();
+      expect(manager.getState().thumbnailUrls[mine], mine).toBeUndefined();
+    }
+    expect(await deskBlobs().kept(stillKey(theirs))).toBeDefined();
+    expect(await pageStills().kept(theirs, "13918995204487956201-1")).toBeDefined();
+    // the boards themselves are not this call's: the list stands as it was
+    expect(
+      manager
+        .getState()
+        .docs.map((d) => d.docId)
+        .sort(),
+    ).toEqual([first, second].sort());
+    // tidy the shelf the other rows share
+    await deskBlobs().forget(stillKey(theirs));
+    await pageStills().forgetDocument(theirs);
   }, 30_000);
 });
