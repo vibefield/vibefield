@@ -90,6 +90,9 @@ export interface TraySnapshot {
     readonly player: SoundPlayerState;
     readonly quietUntilText?: string;
   };
+  /** 2026-12-19 — the drive the attached user's vault is on, by name, while their VibeField runs and the system offers
+   * that drive to be ejected: the Eject row says it. Absent hides the row. */
+  readonly vaultDrive?: string | undefined;
 }
 
 export type TrayPlatform = "darwin" | "win32" | "linux" | "other";
@@ -116,6 +119,8 @@ export interface TrayActions {
   /** Item 212 (RV #29) — Try Again, under the service row in the crash loop: the person's ask that starts the field
    * service once more; absent hides the row. */
   retryFieldService?: () => void;
+  /** 2026-12-19 — Eject ‹drive›…: VibeField's own Eject of the vault's drive (vault-eject.ts); absent hides the row. */
+  ejectVaultDrive?: () => void;
   quit(): void;
 }
 
@@ -202,6 +207,27 @@ function retryItem(
       label: action,
       ...availability(platform, actionable),
       ...(actionable ? { click: retry } : {}),
+    },
+  ];
+}
+
+/** 2026-12-19 (DESIGN.md §9 "Ejecting the vault's drive") — Eject ‹drive›…, under the service row while the
+ * attached user's vault is on a drive the system can eject and their VibeField runs, in title case as macOS menus are,
+ * with "…" because it asks first. Nothing acts while the app quits or the quit box is up (`actionable`). */
+function ejectItem(
+  snapshot: TraySnapshot,
+  actions: TrayActions,
+  platform: TrayPlatform,
+  actionable: boolean,
+): TrayMenuItem[] {
+  const eject = actions.ejectVaultDrive;
+  if (snapshot.vaultDrive === undefined || eject === undefined) return [];
+  return [
+    {
+      id: "eject-vault-drive",
+      label: `Eject ${snapshot.vaultDrive}…`,
+      ...availability(platform, actionable),
+      ...(actionable ? { click: eject } : {}),
     },
   ];
 }
@@ -455,6 +481,7 @@ export function buildTrayMenu(
       ...availability(platform, false),
     },
     ...retryItem(snapshot, actions, platform, switchable),
+    ...ejectItem(snapshot, actions, platform, switchable),
     // TS-4 (TS-D7; DESIGN.md §8 "Asking again") — a row, never a badge, in title
     // case as macOS menus are; gone the moment the link lands
     ...(snapshot.connectDevices === true && actions.connectDevices !== undefined

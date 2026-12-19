@@ -134,6 +134,25 @@ describe("resolveDevelopmentResources", () => {
     ).toBe(join(RESOURCES, "bin", "desktop-sound-player.node"));
   });
 
+  it("resolves the drives addon only on macOS, where the build and the stager put it", () => {
+    expect(dev.desktopDrivesPath).toBe(
+      join(REPO, "apps/desktop/build/native/macos/desktop-drives.node"),
+    );
+    for (const platform of ["win32", "linux"] as const) {
+      expect(
+        resolveDevelopmentResources({ repoRoot: REPO, electronExecPath: ELECTRON, platform })
+          .desktopDrivesPath,
+      ).toBeNull();
+    }
+    expect(
+      resolvePackagedResources({
+        resourcesPath: RESOURCES,
+        electronExecPath: ELECTRON,
+        platform: "darwin",
+      }).desktopDrivesPath,
+    ).toBe(join(RESOURCES, "bin", "desktop-drives.node"));
+  });
+
   it("uses the reviewed window icon from explicit development and packaged resource paths", () => {
     expect(dev.windowIconPath).toBeNull();
     for (const [platform, file] of [

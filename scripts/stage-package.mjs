@@ -324,6 +324,15 @@ const PLAN = [
           produce: "pnpm --filter @vibefield/electron-shell build",
         },
         {
+          // 2026-12-19, ejecting the vault's drive: the drives addon, a Node-API bundle built and signed as the haptic adapter is
+          // (apps/desktop/packaging/build-drives.mjs), re-signed by electron-builder through `mac.binaries`
+          stage: "bin/desktop-drives.node",
+          from: "apps/desktop/build/native/macos/desktop-drives.node",
+          kind: "file",
+          mode: DATA_MODE,
+          produce: "pnpm --filter @vibefield/electron-shell build",
+        },
+        {
           // SNAP-D5/D9: the screenshot helper is a nested BUNDLE — TCC keys Screen
           // Recording consent on it — staged whole so its Info.plist, PkgInfo and
           // signature seal travel with the executable. OPTIONAL like field-native: a

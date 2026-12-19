@@ -1,0 +1,378 @@
+import type { App, BrowserWindow, Dialog, MessageBoxOptions } from "electron";
+import type { DriveSystem, MountedVolume } from "./drives";
+import type { FielddHandleCoordinator } from "./fieldd-handle-coordinator";
+import { readCensus, readPlainCensus } from "./pair-stop";
+import {
+  type VaultDialogs,
+  VaultRefusal,
+  type VaultRunner,
+  type VaultScope,
+} from "./vault-maintenance";
+
+// 2026-12-19 — ejecting the drive a person's vault is on (DESIGN.md §9 "Ejecting the vault's drive"). While
+// a person's VibeField runs it holds the vault open, so the system refuses to eject that drive. Eject lets it go
+// properly: it asks once, saves the window's open board, pauses VibeField for each person whose vault is on that drive
+// (the house's own pause, vault-desktop.ts `vaultScope`, unchanged: anything still running refuses it, and Eject says
+// so and keeps the drive), lets the vault go, asks the system to eject, and the window boots again, onto the away
+// screen the absent drive's state already shows. It is asked from the status item's row, and the system's volumes are
+// read and ejected through one seam (drives.ts). Main's alone: no window can ask for it, and nothing of it (a path, a
+// mount, a volume id) crosses to a window.
+
+/** One person's VibeField, as Eject reads it. */
+export interface EjectPair {
+  readonly userId: string;
+  /** Their name, said when Eject pauses them for a drive the window's person ejects. */
+  readonly name: string;
+  /** The window's person: only their open board is saved, and only their window lands on the away screen. */
+  readonly attached: boolean;
+  /** Their field service's live boot while it is up and answering, null otherwise: a vault is held only while its pair
+   * runs. */
+  readonly boot: string | null;
+  /** The volume their vault is on, as their profile records it; null where it can't be read. */
+  volume(): Promise<string | null>;
+  /** Whether anything runs that the pause would refuse for, read as the pause reads it (its two censuses). */
+  activity(): Promise<"idle" | "running" | "unknown">;
+  /** The house's pause and resume of this person's pair. */
+  scope(): Pick<VaultScope, "pause" | "resume">;
+}
+
+export interface VaultEjectPort {
+  readonly drives: DriveSystem;
+  /** Every person with a pair this shell keeps, read now. */
+  pairs(): readonly EjectPair[];
+  /** Something else holds the pairs now (a vault operation, a user switch, a quit): Eject waits for it. */
+  blocked(): boolean;
+  /** VibeField is quitting: no Eject is offered from now on. */
+  quitting(): boolean;
+  /** An Eject under way is one a quit waits for, as it waits for a vault operation. */
+  track<T>(work: Promise<T>): Promise<T>;
+  /** The boxes Eject asks and answers in. */
+  dialogs(): Pick<VaultDialogs, "confirm" | "notice">;
+  /** The window's open board is saved and the window lets go of the field service (close.ts); "none": no window. */
+  saveBoard(): Promise<"saved" | "none">;
+  /** The window boots again: onto the away screen once the drive is gone, onto its board otherwise. */
+  reloadWindow(): void;
+  /** The status item's Eject row: the window's person's drive by name, or null for no row. */
+  showDrive(name: string | null): void;
+  log(event: string, message: string, attrs?: Record<string, unknown>): void;
+}
+
+export type EjectOutcome = "ejected" | "cancelled" | "refused" | "failed" | "none";
+
+/** A drive's name is the person's: one that holds a line break could write a line of its own in a box or a menu. */
+export function driveName(drive: MountedVolume): string | null {
+  if (drive.name === null) return null;
+  const name = [...drive.name.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, "\uFFFD")];
+  if (name.join("").trim() === "") return null;
+  return name.length > 80
+    ? `${name.slice(0, 39).join("")}…${name.slice(-40).join("")}`
+    : name.join("");
+}
+
+/** "Lee", "Lee and Sam", "Lee, Sam and Ana". */
+function listed(names: readonly string[]): string {
+  return names.length < 2
+    ? (names[0] ?? "")
+    : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/** The words (DESIGN.md §9 "Ejecting the vault's drive"). */
+export const ejectWords = {
+  ask: (drive: string | null) => `Eject ${drive ?? "this drive"}?`,
+  /** The design's sentence for the window's person, and who else pauses with them. */
+  askDetail: (mine: boolean, others: readonly string[]) =>
+    mine
+      ? "Your open board is saved, then your boards, sparks, apps, links and History pause, so nothing is left half-written. Connect it again to carry on." +
+        (others.length === 0 ? "" : ` VibeField pauses for ${listed(others)} too.`)
+      : `VibeField pauses for ${listed(others)} first, so nothing is left half-written. Connect it again to carry on.`,
+  pauseAndEject: "Pause and eject",
+  kept: (drive: string | null) => `${drive ?? "The drive"} wasn’t ejected`,
+  running: (who: string | null) =>
+    who === null
+      ? "Your terminals or agent runs are still going. Close the terminals and let the runs finish, then eject it again."
+      : `${who}’s terminals or agent runs are still going. Switch to ${who} to close them, then eject it again.`,
+  unknown:
+    "VibeField couldn’t check what’s still running, so it kept the drive. Try again in a moment.",
+  busy: "VibeField is still busy with your vault. Wait until it’s done, then eject it again.",
+  unsaved: "VibeField couldn’t save your open board, so it kept the drive. Try again in a moment.",
+  unpaused:
+    "VibeField couldn’t pause cleanly, so it kept the drive and is open again. Try again in a moment.",
+  stuck: (drive: string | null) => `${drive ?? "The drive"} couldn’t be ejected`,
+  stuckDetail: (open: boolean) =>
+    "The system didn’t let it go: another app may be using it." +
+    (open ? " VibeField is open again." : ""),
+};
+
+interface Up {
+  readonly pair: EjectPair;
+  readonly volume: string;
+}
+
+export class VaultEject {
+  private running: Promise<EjectOutcome> | null = null;
+  /** Each person's vault volume, read once per boot of their field service. */
+  private readonly known = new Map<
+    string,
+    { readonly boot: string; readonly volume: string | null }
+  >();
+  private up: readonly Up[] = [];
+  /** The row's drive as last shown, so the status item is told only of a change. */
+  private shown: string | null = null;
+  private refreshing: Promise<void> | null = null;
+  private again = false;
+
+  constructor(private readonly port: VaultEjectPort) {}
+
+  /** An Eject is under way: a user switch or a new user waits for it. */
+  get busy(): boolean {
+    return this.running !== null;
+  }
+
+  /** Read again which vaults run on which drives: a pair came up, went, or changed hands; a person switched. Calls that
+   * come while one reads are folded into one more read after it. */
+  refresh(): Promise<void> {
+    // A quit offers no Eject from its first moment, whatever a read under way is waiting for.
+    if (this.port.quitting()) {
+      this.up = [];
+      this.show();
+    }
+    if (this.refreshing !== null) {
+      this.again = true;
+      return this.refreshing;
+    }
+    this.refreshing = (async () => {
+      do {
+        this.again = false;
+        await this.read().catch((error: unknown) =>
+          this.port.log("desktop.vault.eject_read_failed", "Eject could not read the drives", {
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+      } while (this.again);
+    })().finally(() => {
+      this.refreshing = null;
+    });
+    return this.refreshing;
+  }
+
+  private async read(): Promise<void> {
+    const up: Up[] = [];
+    if (!this.port.quitting()) {
+      for (const pair of this.port.pairs()) {
+        if (pair.boot === null) continue;
+        let known = this.known.get(pair.userId);
+        if (known?.boot !== pair.boot) {
+          known = { boot: pair.boot, volume: await pair.volume().catch(() => null) };
+          this.known.set(pair.userId, known);
+        }
+        if (known.volume !== null) up.push({ pair, volume: known.volume });
+      }
+    }
+    this.up = up;
+    this.show();
+  }
+
+  /** The status item's row: the window's person's running vault, on a drive the system offers to eject. */
+  private show(): void {
+    const mine = this.up.find((each) => each.pair.attached);
+    const theirs =
+      mine === undefined
+        ? undefined
+        : this.port.drives.volumes().find((each) => each.volume === mine.volume && each.ejectable);
+    const shown = theirs === undefined ? null : driveName(theirs);
+    if (shown !== this.shown) {
+      this.shown = shown;
+      this.port.showDrive(shown);
+    }
+  }
+
+  /** Eject, of the window's person's drive by default. One at a time: one asked while another runs is that one. */
+  eject(volume?: string): Promise<EjectOutcome> {
+    if (this.running !== null) return this.running;
+    const running = this.port.track(
+      (async () => {
+        try {
+          return await this.act(volume);
+        } finally {
+          await this.refresh();
+        }
+      })().finally(() => {
+        this.running = null;
+      }),
+    );
+    this.running = running;
+    return running;
+  }
+
+  private async act(asked: string | undefined): Promise<EjectOutcome> {
+    const { drives } = this.port;
+    await this.refresh();
+    const target = asked ?? this.up.find((each) => each.pair.attached)?.volume;
+    const volumes = drives.volumes();
+    const drive = volumes.find((each) => each.volume === target && each.ejectable);
+    if (drive === undefined) return "none";
+    const name = driveName(drive);
+    const dialogs = this.port.dialogs();
+    const say = (message: string, detail: string) =>
+      dialogs.notice(message, detail).catch(() => undefined);
+    const told = (outcome: EjectOutcome, attrs: Record<string, unknown> = {}) => {
+      this.port.log("desktop.vault.eject", "Eject of a vault's drive ended", { outcome, ...attrs });
+      return outcome;
+    };
+    // The whole device leaves, so every vault on any volume of it pauses.
+    const onDevice = (volume: string) =>
+      volume === drive.volume ||
+      (drive.device !== null &&
+        volumes.some((each) => each.volume === volume && each.device === drive.device));
+    const here = this.up.filter((each) => onDevice(each.volume)).map((each) => each.pair);
+    if (here.length === 0) {
+      // Nothing of VibeField holds it now: ejected as asked, with no question.
+      if (await drives.eject(drive)) return told("ejected", { people: 0 });
+      await say(ejectWords.stuck(name), ejectWords.stuckDetail(false));
+      return told("failed", { people: 0 });
+    }
+    if (this.port.blocked()) {
+      await say(ejectWords.kept(name), ejectWords.busy);
+      return told("refused", { why: "busy" });
+    }
+    // Read, never assumed, before anything is saved: the pause would refuse the same.
+    for (const pair of here) {
+      const activity = await pair.activity().catch(() => "unknown" as const);
+      if (activity === "idle") continue;
+      await say(
+        ejectWords.kept(name),
+        activity === "running"
+          ? ejectWords.running(pair.attached ? null : pair.name)
+          : ejectWords.unknown,
+      );
+      return told("refused", { why: activity });
+    }
+    const mine = here.some((pair) => pair.attached);
+    const others = here.filter((pair) => !pair.attached).map((pair) => pair.name);
+    if (
+      !(await dialogs.confirm(
+        ejectWords.ask(name),
+        ejectWords.askDetail(mine, others),
+        ejectWords.pauseAndEject,
+      ))
+    )
+      return told("cancelled");
+    if (this.port.blocked()) {
+      await say(ejectWords.kept(name), ejectWords.busy);
+      return told("refused", { why: "busy" });
+    }
+    let saved = false;
+    if (mine) {
+      try {
+        saved = (await this.port.saveBoard()) === "saved";
+      } catch {
+        await say(ejectWords.kept(name), ejectWords.unsaved);
+        return told("refused", { why: "unsaved" });
+      }
+    }
+    const paused: Pick<VaultScope, "pause" | "resume">[] = [];
+    const resumeAll = async () => {
+      let open = true;
+      for (const scope of paused) open = (await scope.resume().catch(() => false)) && open;
+      return open;
+    };
+    try {
+      for (const pair of here) {
+        const scope = pair.scope();
+        paused.push(scope);
+        await scope.pause();
+      }
+    } catch (error) {
+      await resumeAll();
+      if (saved) this.port.reloadWindow();
+      const sessions = error instanceof VaultRefusal && error.reason === "sessions";
+      const who = here[paused.length - 1];
+      await say(
+        ejectWords.kept(name),
+        sessions && who !== undefined
+          ? ejectWords.running(who.attached ? null : who.name)
+          : ejectWords.unpaused,
+      );
+      return told("refused", { why: sessions ? "sessions" : "pause" });
+    }
+    const ejected = await drives.eject(drive).catch(() => false);
+    // Once the drive is gone each pause ends on the absent drive's own state; otherwise VibeField is back as it was.
+    const open = await resumeAll();
+    if (saved) this.port.reloadWindow();
+    if (ejected) return told("ejected", { people: here.length });
+    await say(ejectWords.stuck(name), ejectWords.stuckDetail(open));
+    return told("failed", { people: here.length });
+  }
+}
+
+/** The pair Eject reads for one person, over their coordinator; `volume` asks the vault worker of their profile. */
+export function ejectPair(options: {
+  readonly userId: string;
+  readonly name: string;
+  readonly attached: boolean;
+  readonly handles: FielddHandleCoordinator;
+  readonly volume: () => Promise<string | null>;
+  readonly scope: () => Pick<VaultScope, "pause" | "resume">;
+}): EjectPair {
+  const handle = options.handles.currentHandle;
+  return {
+    userId: options.userId,
+    name: options.name,
+    attached: options.attached,
+    boot: handle !== null && handle.client.status === "ready" ? handle.info.bootId : null,
+    volume: options.volume,
+    activity: async () => {
+      const current = options.handles.currentHandle;
+      if (current === null) return "unknown";
+      const snapshots = await Promise.all([
+        readCensus(() => current.client),
+        readPlainCensus(() => current.client),
+      ]);
+      if (snapshots.some((each) => !each.known)) return "unknown";
+      return snapshots.some((each) => each.known && each.sessions.length > 0) ? "running" : "idle";
+    },
+    scope: options.scope,
+  };
+}
+
+const VOLUME_ID = /^macos:[0-9a-f]{32}$/;
+
+/** The volume a person's vault is on, as their profile records it, through the vault worker (main never reads the
+ * vault's files itself); null where it can't be read. */
+export async function vaultVolume(run: VaultRunner, profile: string): Promise<string | null> {
+  const report = await run(["away", profile], undefined, profile);
+  const volume = report["volume"];
+  return typeof volume === "string" && VOLUME_ID.test(volume) ? volume : null;
+}
+
+/** Eject's boxes: in front, since Finder may have asked while another app was, and over the window when it shows. */
+export function ejectDialogs(
+  app: Pick<App, "focus">,
+  dialog: Pick<Dialog, "showMessageBox">,
+  window: () => BrowserWindow | null,
+): Pick<VaultDialogs, "confirm" | "notice"> {
+  const box = (options: MessageBoxOptions) => {
+    app.focus({ steal: true });
+    const parent = window();
+    return parent !== null && !parent.isDestroyed() && parent.isVisible()
+      ? dialog.showMessageBox(parent, options)
+      : dialog.showMessageBox(options);
+  };
+  return {
+    async confirm(message, detail, button) {
+      const answer = await box({
+        type: "question",
+        message,
+        detail,
+        buttons: ["Cancel", button],
+        defaultId: 1,
+        cancelId: 0,
+        noLink: true,
+      });
+      return answer.response === 1;
+    },
+    async notice(message, detail) {
+      await box({ type: "info", message, detail, buttons: ["OK"] });
+    },
+  };
+}

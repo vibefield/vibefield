@@ -17551,6 +17551,32 @@ Every place that says what a terminal's life is says those two facts, and no pla
   says "VibeField is running in the background". Its **Quit VibeField** is the quit, through the boxes above. Opening
   a window brings the Dock icon back.
 
+**Ejecting the vault's drive** (track VS, VS-D8 (a), picked 2026-12-19; the question's words are the design's, the
+rest were drafted with the build). While a person's VibeField runs it holds their vault open, so the system will not
+eject the drive it is on; VibeField lets it go. The status item's **Eject ‹drive›…**, under the field service's row,
+is there while the window's person's vault is on a drive the system offers to eject and their VibeField runs (macOS;
+no other system has an Eject in this build). It asks once: **Eject ‹drive›?** · "Your open board is saved, then your
+boards, sparks, apps, links and History pause, so nothing is left half-written. Connect it again to carry on." ·
+**Cancel** · **Pause and eject** (the default). Each other person whose vault is on that drive pauses too, and the
+question ends "VibeField pauses for ‹person› too."; for a drive only other people's vaults are on it says "VibeField
+pauses for ‹person› first, so nothing is left half-written. Connect it again to carry on." Once the drive is gone, the
+window shows the away screen (§8 "The boot splash"). When it can't go, the drive stays, VibeField is as it was, and a
+box titled **‹drive› wasn’t ejected** says why:
+- terminals or agent runs, said before anything is asked: "Your terminals or agent runs are still going. Close the
+  terminals and let the runs finish, then eject it again." (another person's: "‹person›’s terminals or agent runs are
+  still going. Switch to ‹person› to close them, then eject it again.");
+- what runs could not be read: "VibeField couldn’t check what’s still running, so it kept the drive. Try again in a
+  moment.";
+- a vault operation, a switch or a quit under way: "VibeField is still busy with your vault. Wait until it’s done, then
+  eject it again.";
+- the open board not saved: "VibeField couldn’t save your open board, so it kept the drive. Try again in a moment.";
+- the pause not confirmed: "VibeField couldn’t pause cleanly, so it kept the drive and is open again. Try again in a
+  moment."
+
+When the system does not let the drive go after VibeField has paused: **‹drive› couldn’t be ejected** · "The system
+didn’t let it go: another app may be using it.", and, once VibeField is back, "VibeField is open again." A drive that
+nothing of VibeField holds any more is ejected as asked, with no question.
+
 **The field service's words** (item 212, RV #29; added 2026-11-06. The first four rows below lived only in the shell's
 code until then; the words item 212 adds stand at the lean James ruled (rv-service-recovery, 11-06).) The status item's
 service row says how the field service stands for the attached person, in title case as macOS menus are: **Field

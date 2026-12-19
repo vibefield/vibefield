@@ -689,3 +689,46 @@ describe("the Quiet row (SD-2)", () => {
     expect(quiet("darwin", "8:00 AM").click).toBeUndefined();
   });
 });
+
+// 2026-12-19 (DESIGN.md §9 "Ejecting the vault's drive")
+describe("the Eject row", () => {
+  const has = (menu: ReturnType<typeof buildTrayMenu>) =>
+    menu.some((item) => item.id === "eject-vault-drive");
+
+  it("says the drive by name under the service row, and asks VibeField's Eject", () => {
+    const ejectVaultDrive = vi.fn();
+    const menu = buildTrayMenu(
+      snapshot({ vaultDrive: "Studio SSD", connectDevices: true }),
+      { ...actions(), ejectVaultDrive, connectDevices: vi.fn() },
+      "darwin",
+    );
+    expect(menu.map((item) => item.id ?? item.type).slice(0, 4)).toEqual([
+      "open",
+      "status",
+      "eject-vault-drive",
+      "connect-devices",
+    ]);
+    const row = byId(menu, "eject-vault-drive");
+    expect(row.label).toBe("Eject Studio SSD…");
+    row.click?.();
+    expect(ejectVaultDrive).toHaveBeenCalledOnce();
+  });
+
+  it("is not drawn without a drive to eject, or where there is no Eject", () => {
+    expect(
+      has(buildTrayMenu(snapshot(), { ...actions(), ejectVaultDrive: vi.fn() }, "darwin")),
+    ).toBe(false);
+    expect(has(buildTrayMenu(snapshot({ vaultDrive: "Studio SSD" }), actions(), "darwin"))).toBe(
+      false,
+    );
+  });
+
+  it("does nothing while VibeField quits or the quit box is up", () => {
+    const a = { ...actions(), ejectVaultDrive: vi.fn() };
+    for (const patch of [{ quitting: true }, { decidingQuit: true }]) {
+      const snap = snapshot({ vaultDrive: "Studio SSD", ...patch });
+      expect(byId(buildTrayMenu(snap, a, "darwin"), "eject-vault-drive").click).toBeUndefined();
+      expect(byId(buildTrayMenu(snap, a, "win32"), "eject-vault-drive").enabled).toBe(false);
+    }
+  });
+});

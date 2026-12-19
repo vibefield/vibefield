@@ -82,7 +82,7 @@ import { type AppWindowHost, createAppWindowHost } from "./app-windows";
 import { ArtifactPreviewCapture, isArtifactPreviewSession } from "./artifact-preview-capture";
 import { electronArtifactPreviewNative } from "./artifact-preview-native";
 import { runAuditedSupportExport } from "./audited-support-export";
-import { installDurableClose } from "./close";
+import { installDurableClose, prepareRendererClose } from "./close";
 import { ConnectAsks, workingAgents } from "./connect-asks";
 import { CrashArtifactManager, startLocalCrashReporter } from "./crash-artifacts";
 import { createShellCustody } from "./custody/custody";
@@ -99,6 +99,7 @@ import { dealtIconsDocumentUrl, openDealtIconSurface } from "./dealt-icons/surfa
 import { createDesktopSound, type DesktopSound } from "./desktop-sound";
 import { desktopDevelopmentExtension } from "./development-extension";
 import { installLocalDiagnosticsPort } from "./diagnostics-port";
+import { createDriveSystem } from "./drives";
 import { buildSupervisor, dataRoot, sayFatalSmokeHome } from "./fieldd";
 import {
   FIELDD_RECOVERY_INTENSITY,
@@ -267,7 +268,8 @@ import { bundlePathOf } from "./updates/location";
 import { applyProfileUpdate, dealOwedFace } from "./users-profile";
 import { updateCompatible } from "./vault-compatibility";
 import { vaultDialogs, vaultRunner, vaultScope } from "./vault-desktop";
-import { VaultMaintenance, vaultReads } from "./vault-maintenance";
+import { ejectDialogs, ejectPair, VaultEject, vaultVolume } from "./vault-eject";
+import { type VaultDialogs, VaultMaintenance, vaultReads } from "./vault-maintenance";
 import { ViewRegistry } from "./view";
 import { installVitals, type VitalsHost } from "./vitals";
 import { registerVitalsOpen } from "./vitals-door";
@@ -1378,6 +1380,9 @@ async function main(
     state: custody.state(),
   });
   const pairBundles = new Map<string, PairBundle>();
+  // 2026-12-19 — Eject of the vault's drive (vault-eject.ts), made below beside the vault's door: every pair's
+  // change and the quit's latch tell it to read again which vaults run on which drives
+  let vaultEject: VaultEject | null = null;
   // Item 290 (D4; DESIGN.md §9 "The quit's words") — the quit's latch: the quit gate's hold sets it and its release
   // clears it (the gate port below). A switch or a new user is refused under it in James's words; the log hears which.
   // Item 315 — the hold and its release republish the window's desktop state, which carries `quitting`, so the window
@@ -1390,7 +1395,10 @@ async function main(
         "A switch was refused because VibeField is quitting",
         { what },
       ),
-    onHeld: () => republishDesktopState?.(),
+    onHeld: () => {
+      republishDesktopState?.();
+      void vaultEject?.refresh();
+    },
   });
   // Item 601 (2026-11-19) — every pair held, the one way: the quit gate's port and a signal's quit (the lifecycle's
   // `holdPairs`) share it, so a quit that leaves the pairs never starts one in their place
@@ -1461,9 +1469,14 @@ async function main(
       onState: (state) => {
         fielddLink.recoveryChanged(handles, state);
         logRecovery(userId, state);
+        void vaultEject?.refresh();
       },
     });
     handles.onHandle((handle) => void claimLease(userId, handle));
+    handles.onHandle((handle) => {
+      handle.client.onStatusChange(() => void vaultEject?.refresh());
+      void vaultEject?.refresh();
+    });
     const bundle = { supervisor: sup, handles };
     pairBundles.set(userId, bundle);
     return bundle;
@@ -2310,6 +2323,8 @@ async function main(
     if (target === undefined) throw new Error(`no such user: ${targetUserId}`);
     if (target.userId === attached.userId) return target;
     if (maintenance.busy) throw new Error("Finish the vault operation before switching users");
+    if (vaultEject?.busy)
+      throw new Error("Finish ejecting the vault's drive before switching users");
     if (switching) throw new Error("a user switch is already in flight");
     switching = true;
     try {
@@ -2370,6 +2385,7 @@ async function main(
           // is the face already shown, so nothing waits on it or redraws for it.
           void dealOwedFace(attached.rootReal, target.userId, { logger });
           trayController?.update(trayUsers());
+          void vaultEject?.refresh();
           logger.info("desktop.users.attached", "The shell re-targeted to another user", {
             userId: target.userId,
             fuid: target.fuid,
@@ -2388,6 +2404,8 @@ async function main(
     // Item 290 (D4) — no user is made while VibeField quits
     quitLatch.refuse("new-user");
     if (maintenance.busy) throw new Error("Finish the vault operation before creating a user");
+    if (vaultEject?.busy)
+      throw new Error("Finish ejecting the vault's drive before creating a user");
     const { user: minted } = await createUser(
       attached.rootReal,
       {},
@@ -2518,6 +2536,73 @@ async function main(
     if (lifecycleFlow === null) app.quit();
     else lifecycleFlow.quitFully();
   });
+  // 2026-12-19 — Eject of the drive a person's vault is on (vault-eject.ts): the status item's row. Each
+  // person's vault volume is read through the vault worker, and nothing of it (a mount, a volume id) reaches a window.
+  // Off macOS, or with no vault worker, there is no Eject.
+  const drives = createDriveSystem({
+    platform: process.platform,
+    path: resources.desktopDrivesPath ?? null,
+    onError: (error) =>
+      logger.warn("desktop.drives.unavailable", "The drives addon could not be loaded", {
+        error: error instanceof Error ? error.message : String(error),
+      }),
+  });
+  const ejectRun = vaultRunner(resources);
+  if (drives !== null && ejectRun !== null) {
+    const boxes = ejectDialogs(app, dialog, () => registry.primary());
+    // the pause asks nothing: no picker ever opens from an Eject
+    const pauseDialogs: VaultDialogs = {
+      directory: async () => null,
+      file: async () => null,
+      ...boxes,
+    };
+    vaultEject = new VaultEject({
+      drives,
+      pairs: () => {
+        const users = readUsersFile(attached.rootReal)?.users ?? [];
+        return [...pairBundles].flatMap(([userId, bundle]) => {
+          const user = users.find((u) => u.userId === userId);
+          if (user === undefined) return [];
+          const profile = userRootFor(attached.rootReal, user);
+          const handles = bundle.handles;
+          return [
+            ejectPair({
+              userId,
+              name: user.name,
+              attached: userId === attached.userId,
+              handles,
+              volume: () => vaultVolume(ejectRun, profile),
+              scope: () =>
+                vaultScope({
+                  profile,
+                  userId,
+                  handles,
+                  dialogs: pauseDialogs,
+                  current: () => !quitLatch.held && pairBundles.get(userId)?.handles === handles,
+                  quitting: () => quitLatch.held,
+                }),
+            }),
+          ];
+        });
+      },
+      blocked: () => maintenance.busy || switching || quitLatch.held,
+      quitting: () => quitLatch.held,
+      track: tracked,
+      dialogs: () => boxes,
+      saveBoard: async () => {
+        const primary = registry.primary();
+        if (primary === null || primary.isDestroyed()) return "none";
+        await prepareRendererClose(primary);
+        return "saved";
+      },
+      reloadWindow: () => {
+        const primary = registry.primary();
+        if (primary !== null && !primary.isDestroyed()) primary.webContents.reload();
+      },
+      showDrive: (name) => trayController?.update({ vaultDrive: name ?? undefined }),
+      log: (event, message, attrs) => logger.info(event, message, attrs),
+    });
+  }
   // BP-D4: Settings' Clear browsing data — the live-surface support clears this shell's profiles (none before it exists)
   // BP-S3 (2026-11-27): by the request, one profile or all. BP mend (2026-11-27): the browser profiles' `clear` is its one
   // asker; BP-D4's door, which asked with nothing, retired, and a request with nothing is no request
@@ -3628,6 +3713,14 @@ async function main(
       retryFieldService: async () => {
         await fielddHandles?.ensure({ person: true });
       },
+      // 2026-12-19 — Eject ‹drive›…, under the service row while the attached person's vault is on a drive to eject
+      ...(vaultEject !== null
+        ? {
+            ejectVaultDrive: async () => {
+              await vaultEject?.eject();
+            },
+          }
+        : {}),
       // AL-6 — the status item's Quit VibeField quits, even while Keep running when VibeField quits is on
       quit: () => (lifecycleFlow === null ? app.quit() : lifecycleFlow.quitFully()),
     },
@@ -3666,6 +3759,8 @@ async function main(
     },
     onDesktopState: publishDesktopState,
   });
+  // 2026-12-19 — the Eject row reads the running vaults' drives once the status item exists
+  void vaultEject?.refresh();
   if (updates !== null) {
     // AU-4 (AU-G9; AU-L4) — the app menu's update item runs the status item's acts; a failed act is logged as the
     // tray's are, never thrown into Electron's menu

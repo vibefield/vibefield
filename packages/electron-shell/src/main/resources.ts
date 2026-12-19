@@ -82,6 +82,9 @@ export interface DesktopResources {
   /** SD-2 — the system-sound player (DESIGN.md §14 "In VibeField"); null off macOS, where Settings → Sound says
    * "Sounds play on macOS." */
   readonly desktopSoundPlayerPath?: string | null;
+  /** 2026-12-19 — the drives addon (drives.ts): the system's volumes, for Eject of a vault's drive; null off macOS,
+   * where VibeField has no Eject. */
+  readonly desktopDrivesPath?: string | null;
   /** AR-8 (L3) — History's index daemon, handed to fieldd as FIELDD_ROSETTAD_BIN
    * when nothing in the environment names one. Packaged: beside fieldd, where
    * the stager puts it when `pnpm siblings:build` produced one. Development:
@@ -309,6 +312,10 @@ export function resolveDevelopmentResources(opts: {
       platform === "darwin"
         ? join(opts.repoRoot, "apps/desktop/build/native/macos/desktop-sound-player.node")
         : null,
+    desktopDrivesPath:
+      platform === "darwin"
+        ? join(opts.repoRoot, "apps/desktop/build/native/macos/desktop-drives.node")
+        : null,
     screenshotHelperPath: screenshotHelperPath(
       join(
         opts.repoRoot,
@@ -387,6 +394,7 @@ export function resolvePackagedResources(opts: {
     screenshotHelperPath: screenshotHelperPath(bin, platform),
     desktopHapticsPath: platform === "darwin" ? join(bin, "desktop-haptics.node") : null,
     desktopSoundPlayerPath: platform === "darwin" ? join(bin, "desktop-sound-player.node") : null,
+    desktopDrivesPath: platform === "darwin" ? join(bin, "desktop-drives.node") : null,
     rosettadPath: join(bin, exe("rosettad", platform)),
     // EY-1 1b: the stager puts it here on macOS. The file there must be the pin's SOURCE BUILD (2026-11-24): a Mac
     // the record names no source build for has no engine, and the broker refuses a staged release build by its bytes.

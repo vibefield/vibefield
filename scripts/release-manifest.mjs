@@ -23,6 +23,8 @@
 // fieldd's restart announcement names its planes by the kind of stop). So a main-owned binary is NEVER added to
 // field-native's set: a change to it would read the floor touched and stop its sessions for a binary the floor never
 // execs. Before any client reads the fieldd or shell row, main's natives move to the shell's plane by a named list.
+// *Corrected 2026-12-19:* that list leaves out `bin/desktop-drives.node`, the drives addon, which main runs and
+// the stage puts under `bin/` beside them, filed the same way.
 //
 // TD-4 (LP-D16, 2026-11-05): a field-native member that is a signed Mach-O is digested by its CodeDirectory (its line
 // `bin/<name>\0cdhash:<hex>`), never its bytes: a Developer ID signature's CMS blob carries a signing time and a secure
