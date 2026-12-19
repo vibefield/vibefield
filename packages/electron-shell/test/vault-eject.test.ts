@@ -447,7 +447,7 @@ describe("Eject of the vault's drive", () => {
     await expect(r.eject.eject()).resolves.toBe("ejected");
     expect(r.dialogs.confirm).toHaveBeenCalledOnce();
     expect(r.dialogs.confirm.mock.calls[0]?.[1]).toBe(
-      "Your open board is saved, then your boards, sparks, apps, links and History pause, so nothing is left half-written. Connect it again to carry on. VibeField pauses for Lee too.",
+      "Your open board is saved, then your boards, sparks, apps, links and History pause, so nothing is left half-written. Connect it again to carry on. VibeField pauses for Lee too, until someone switches to Lee.",
     );
     expect(r.log).toEqual([
       "ask Eject Studio SSD?",
@@ -487,7 +487,7 @@ describe("Eject of the vault's drive", () => {
     await r.eject.refresh();
     await expect(r.eject.eject(SSD)).resolves.toBe("ejected");
     expect(r.dialogs.confirm.mock.calls[0]?.[1]).toBe(
-      "VibeField pauses for Lee first, so nothing is left half-written. Connect it again to carry on.",
+      "VibeField pauses for Lee first, so nothing is left half-written. Connect it again, then switch to Lee to carry on.",
     );
     expect(r.port.saveBoard).not.toHaveBeenCalled();
     expect(r.port.reloadWindow).not.toHaveBeenCalled();
@@ -637,6 +637,17 @@ describe("Finder's eject, heard by the hook", () => {
     expect(r.drives.unwatch).toHaveBeenCalledOnce();
     expect(r.held()).toEqual([]);
     expect(r.port.showDrive).toHaveBeenLastCalledWith(null);
+  });
+});
+
+describe("the question, for other people on the drive", () => {
+  it("says they start again only when someone switches to them", () => {
+    expect(ejectWords.askDetail(true, ["Lee", "Sam"])).toMatch(
+      / VibeField pauses for Lee and Sam too, until someone switches to each of them\.$/,
+    );
+    expect(ejectWords.askDetail(false, ["Lee", "Sam", "Ana"])).toBe(
+      "VibeField pauses for Lee, Sam and Ana first, so nothing is left half-written. Connect it again, then switch to each of them to carry on.",
+    );
   });
 });
 

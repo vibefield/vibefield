@@ -17559,9 +17559,11 @@ no other system has an Eject in this build). Finder's own eject of that drive is
 says first that the drive is in use (it may show VibeField's line, "VibeField asks before this drive is ejected."), and
 VibeField asks. It asks once, however often it is asked: **Eject ‹drive›?** · "Your open board is saved, then your
 boards, sparks, apps, links and History pause, so nothing is left half-written. Connect it again to carry on." ·
-**Cancel** · **Pause and eject** (the default). Each other person whose vault is on that drive pauses too, and the
-question ends "VibeField pauses for ‹person› too."; for a drive only other people's vaults are on it says "VibeField
-pauses for ‹person› first, so nothing is left half-written. Connect it again to carry on." Once the drive is gone, the
+**Cancel** · **Pause and eject** (the default). Each other person whose vault is on that drive pauses too, and starts
+again when someone switches to them, not by itself; the question ends "VibeField pauses for ‹person› too, until someone
+switches to ‹person›." (two or more: "…until someone switches to each of them."); for a drive only other people's vaults
+are on it says "VibeField pauses for ‹person› first, so nothing is left half-written. Connect it again, then switch to
+‹person› to carry on." Once the drive is gone, the
 window shows the away screen (§8 "The boot splash"). When it can't go, the drive stays, VibeField is as it was, and a
 box titled **‹drive› wasn’t ejected** says why:
 - terminals or agent runs, said before anything is asked: "Your terminals or agent runs are still going. Close the

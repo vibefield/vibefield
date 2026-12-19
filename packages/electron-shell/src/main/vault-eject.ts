@@ -93,11 +93,16 @@ function listed(names: readonly string[]): string {
 export const ejectWords = {
   ask: (drive: string | null) => `Eject ${drive ?? "this drive"}?`,
   /** The design's sentence for the window's person, and who else pauses with them. */
-  askDetail: (mine: boolean, others: readonly string[]) =>
-    mine
+  /** Another person paused starts again only when someone switches to them, and the question says so. */
+  askDetail: (mine: boolean, others: readonly string[]) => {
+    const whom = others.length === 1 ? (others[0] ?? "") : "each of them";
+    return mine
       ? "Your open board is saved, then your boards, sparks, apps, links and History pause, so nothing is left half-written. Connect it again to carry on." +
-        (others.length === 0 ? "" : ` VibeField pauses for ${listed(others)} too.`)
-      : `VibeField pauses for ${listed(others)} first, so nothing is left half-written. Connect it again to carry on.`,
+          (others.length === 0
+            ? ""
+            : ` VibeField pauses for ${listed(others)} too, until someone switches to ${whom}.`)
+      : `VibeField pauses for ${listed(others)} first, so nothing is left half-written. Connect it again, then switch to ${whom} to carry on.`;
+  },
   pauseAndEject: "Pause and eject",
   kept: (drive: string | null) => `${drive ?? "The drive"} wasn’t ejected`,
   running: (who: string | null) =>
