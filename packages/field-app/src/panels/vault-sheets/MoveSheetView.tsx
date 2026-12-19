@@ -22,6 +22,7 @@ import {
   copyingWords,
   freeWords,
   MOVE_CHOOSE_LINE,
+  MOVE_FROM_UNLISTED,
   MOVE_PAUSE_LEAD,
   MOVE_REVIEW_LINE,
   MOVE_STEPS,
@@ -35,6 +36,7 @@ import {
   movePauseRest,
   moveReviewTitle,
   movingPhases,
+  NOT_MEASURED,
   OLD_COPY_REST,
   oldCopyLead,
 } from "./vault-sheet-words";
@@ -151,15 +153,17 @@ export function MoveSheetView({ face, ...place }: { face: MoveFace } & SheetPlac
         </VaultSheetFrame>
       );
     case "review": {
+      // Review is a move's one consent: it always says where from, where to, what is copied, the pause, and that
+      // the old copy stays; a size not measured says so.
       const rows = [
-        ...(face.from === null ? [] : [{ name: "From", value: face.from }]),
+        { name: "From", value: face.from ?? MOVE_FROM_UNLISTED },
         {
           name: "To",
           value: [face.to, ...(face.folder === null ? [] : [face.folder]), "VibeField Vault"].join(
             " · ",
           ),
         },
-        ...(face.bytes === null ? [] : [{ name: "To copy", value: formatBytes(face.bytes) }]),
+        { name: "To copy", value: face.bytes === null ? NOT_MEASURED : formatBytes(face.bytes) },
         ...(face.freeAfter === null
           ? []
           : [{ name: `${face.to} after`, value: freeWords(face.freeAfter) }]),

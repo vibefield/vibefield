@@ -166,6 +166,22 @@ describe("Move your vault", () => {
     );
     expect(sheet.textContent).not.toContain("About");
     expect(sheet.textContent).toContain("Studio SSD · Vaults · VibeField Vault");
+    // Review is the move's one consent: a size not measured, and a drive main didn't list, are said
+    sheet = await render(
+      createElement(MoveSheetView, {
+        face: { ...face, from: null, bytes: null, freeAfter: null, seconds: null },
+      }),
+    );
+    expect(sheet.querySelector("h2")?.textContent).toBe("Move your vault to Studio SSD?");
+    const said = [...sheet.querySelectorAll("dt")].map(
+      (dt) => `${dt.textContent}=${dt.nextElementSibling?.textContent}`,
+    );
+    expect(said).toEqual([
+      "From=The drive it’s on now",
+      "To=Studio SSD · VibeField Vault",
+      "To copy=Not measured",
+    ]);
+    expect(sheet.textContent).toContain("Your old copy stays where it is until you remove it.");
   });
 
   it("Moving shows the bytes, the time left only from main, and Cancel until it switches", async () => {

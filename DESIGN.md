@@ -6047,9 +6047,11 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     every file, then switches." Main's drives, each with its line ("This Mac", "External · ‹format›", "Network
     drive"; the vault's own adds " · your vault is here now"). The foot: **Choose a folder…** (main's own picker; the
     folder joins the list, picked, its name after its drive's line), Cancel, **Continue**. *Review:* "Move ‹size› to
-    ‹drive›?" (the size Settings → Storage measured; with none, "Move your vault to ‹drive›?" and no To copy) ·
-    "Review before anything is copied." From, To ("‹drive› · VibeField Vault"), To copy, "‹drive› after" ("‹free›
-    free"), and About from the drive's measured rate; then the note: "**While it moves, your boards, sparks, apps,
+    ‹drive›?" (the size Settings → Storage measured; with none, "Move your vault to ‹drive›?") · "Review before
+    anything is copied." Review is a move's one consent (main asks nothing more), so it always says From (the drive
+    main lists with the vault on it, else "The drive it's on now"), To ("‹drive› · VibeField Vault"), To copy ("Not
+    measured" where it isn't), and, where known, "‹drive› after" ("‹free› free") and About from the drive's measured
+    rate; then the note: "**While it moves, your boards, sparks, apps,
     shared links and History pause.** Your open board is saved before anything stops. Finish agent runs and close
     terminals first. Your old copy stays on ‹drive› until you remove it." The foot: Back, **Pause and move**.
     *Moving:* "Moving your vault…" · "Keep both drives connected."; the steps "Saving your board and pausing

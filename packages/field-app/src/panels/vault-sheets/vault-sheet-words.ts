@@ -52,6 +52,10 @@ export const freeWords = (bytes: number | null): string =>
 export const MOVE_CHOOSE_LINE =
   "Pick a drive with room for all of it. VibeField copies, checks every file, then switches.";
 export const MOVE_REVIEW_LINE = "Review before anything is copied.";
+/** Review's From where main's list names no drive with the vault on it. */
+export const MOVE_FROM_UNLISTED = "The drive it’s on now";
+/** A size Settings → Storage hasn't measured. */
+export const NOT_MEASURED = "Not measured";
 export const moveReviewTitle = (bytes: number, drive: string): string =>
   `Move ${formatBytes(bytes)} to ${drive}?`;
 export const MOVE_PAUSE_LEAD =
