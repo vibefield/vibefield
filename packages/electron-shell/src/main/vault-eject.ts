@@ -31,7 +31,8 @@ export interface EjectPair {
   /** Their field service's live boot while it is up and answering, null otherwise: a vault is held only while its pair
    * runs. */
   readonly boot: string | null;
-  /** The volume their vault is on, as their profile records it; null where it can't be read. */
+  /** The volume their vault is on, as their profile records it; null where it records none. Rejects when it could not
+   * be read: that is asked again, never kept. */
   volume(): Promise<string | null>;
   /** Whether anything runs that the pause would refuse for, read as the pause reads it (its two censuses). */
   activity(): Promise<"idle" | "running" | "unknown">;
@@ -58,7 +59,15 @@ export interface VaultEjectPort {
   /** The status item's Eject row: the window's person's drive by name, or null for no row. */
   showDrive(name: string | null): void;
   log(event: string, message: string, attrs?: Record<string, unknown>): void;
+  /** The clock a failed read waits by (unix ms); `Date.now` unless a test hands its own. */
+  now?(): number;
+  /** Run once after `ms`, never holding a quit open; an unref'd timer unless a test hands its own. */
+  later?(ms: number, run: () => void): void;
 }
+
+/** A failed read of a person's volume is asked again after this, then twice as long each time, up to `READ_AGAIN_MOST_MS`. */
+export const READ_AGAIN_FIRST_MS = 5_000;
+export const READ_AGAIN_MOST_MS = 300_000;
 
 export type EjectOutcome = "ejected" | "cancelled" | "refused" | "failed" | "none";
 
@@ -116,10 +125,15 @@ export class VaultEject {
   private running: Promise<EjectOutcome> | null = null;
   /** The vaults an Eject under way has let go: never refused again by the hook, until that Eject ends. */
   private readonly letGo = new Set<string>();
-  /** Each person's vault volume, read once per boot of their field service. */
+  /** Each person's vault volume, read once per boot of their field service: an answer, never a failure. */
   private readonly known = new Map<
     string,
     { readonly boot: string; readonly volume: string | null }
+  >();
+  /** Each person whose volume could not be read on this boot: how many times, and when to ask again. */
+  private readonly unread = new Map<
+    string,
+    { readonly boot: string; readonly tries: number; readonly next: number }
   >();
   private up: readonly Up[] = [];
   /** The row's drive as last shown, so the status item is told only of a change. */
@@ -127,8 +141,22 @@ export class VaultEject {
   private refreshing: Promise<void> | null = null;
   private again = false;
   private watching = false;
+  /** The shell has ended: nothing is read or held again, a read's later ask included. */
+  private stopped = false;
 
   constructor(private readonly port: VaultEjectPort) {}
+
+  private now(): number {
+    return this.port.now?.() ?? Date.now();
+  }
+
+  private later(ms: number, run: () => void): void {
+    if (this.port.later !== undefined) {
+      this.port.later(ms, run);
+      return;
+    }
+    setTimeout(run, ms).unref();
+  }
 
   /** An Eject is under way: a user switch or a new user waits for it. */
   get busy(): boolean {
@@ -137,6 +165,7 @@ export class VaultEject {
 
   /** Hear Finder's eject from now on. False: this process can't (Eject from the status item still works). */
   start(): boolean {
+    this.stopped = false;
     if (!this.watching) {
       this.watching = this.port.drives.watch((volume) => {
         void this.eject(volume).catch((error: unknown) =>
@@ -150,6 +179,7 @@ export class VaultEject {
 
   /** Nothing is heard or refused from now on. */
   stop(): void {
+    this.stopped = true;
     this.watching = false;
     this.port.drives.unwatch();
     this.shown = null;
@@ -159,6 +189,7 @@ export class VaultEject {
   /** Read again which vaults run on which drives: a pair came up, went, or changed hands; a person switched. Calls that
    * come while one reads are folded into one more read after it. */
   refresh(): Promise<void> {
+    if (this.stopped) return Promise.resolve();
     // A quit holds nothing from its first moment, whatever a read under way is waiting for.
     if (this.port.quitting()) {
       this.up = [];
@@ -190,8 +221,24 @@ export class VaultEject {
         if (pair.boot === null) continue;
         let known = this.known.get(pair.userId);
         if (known?.boot !== pair.boot) {
-          known = { boot: pair.boot, volume: await pair.volume().catch(() => null) };
+          const unread = this.unread.get(pair.userId);
+          const tries = unread?.boot === pair.boot ? unread.tries : 0;
+          if (unread?.boot === pair.boot && this.now() < unread.next) continue;
+          try {
+            known = { boot: pair.boot, volume: await pair.volume() };
+          } catch {
+            // Only an answer is kept: a read that failed (the worker refused, or could not start) is asked again.
+            const wait = Math.min(READ_AGAIN_MOST_MS, READ_AGAIN_FIRST_MS * 2 ** tries);
+            this.unread.set(pair.userId, {
+              boot: pair.boot,
+              tries: tries + 1,
+              next: this.now() + wait,
+            });
+            this.later(wait, () => void this.refresh());
+            continue;
+          }
           this.known.set(pair.userId, known);
+          this.unread.delete(pair.userId);
         }
         if (known.volume !== null) up.push({ pair, volume: known.volume });
       }

@@ -35,6 +35,8 @@ interface PairSpec {
   readonly volume: string | null;
   readonly up?: boolean;
   readonly activity?: "idle" | "running" | "unknown";
+  /** How many reads of the volume fail before one answers. */
+  readonly failReads?: number;
   readonly pause?: () => Promise<void>;
 }
 
@@ -99,7 +101,9 @@ function rig(options: {
         return up ? `boot-${spec.userId}` : null;
       },
       volume: async () => {
-        reads.set(spec.userId, (reads.get(spec.userId) ?? 0) + 1);
+        const read = (reads.get(spec.userId) ?? 0) + 1;
+        reads.set(spec.userId, read);
+        if (read <= (spec.failReads ?? 0)) throw new Error("Vault operation failed [verification]");
         return spec.volume;
       },
       activity: async () => spec.activity ?? "idle",
@@ -116,7 +120,8 @@ function rig(options: {
       log.push(`say ${message}`);
     }),
   };
-  const state = { blocked: false, quitting: false };
+  const state = { blocked: false, quitting: false, now: 1_000_000 };
+  const later = vi.fn<(ms: number, run: () => void) => void>();
   const track = vi.fn((work: Promise<unknown>) => work);
   const port = {
     drives,
@@ -137,6 +142,8 @@ function rig(options: {
     }),
     showDrive: vi.fn<(name: string | null) => void>(),
     log: vi.fn(),
+    now: () => state.now,
+    later,
   } satisfies VaultEjectPort;
   const eject = new VaultEject(port);
   return {
@@ -149,6 +156,7 @@ function rig(options: {
     log,
     state,
     reads,
+    later,
     held: () => held.at(-1),
     hear: (volume: string) => heard?.(volume),
   };
@@ -458,6 +466,51 @@ describe("Eject of the vault's drive", () => {
     await r.eject.refresh();
     expect(r.reads.get("u1")).toBe(1);
     expect(r.port.showDrive).toHaveBeenCalledOnce();
+  });
+
+  it("asks again, after a wait that grows, for a volume it could not read, and keeps an answer once it has one", async () => {
+    const r = rig({
+      pairs: [{ userId: "u1", name: "Ana", attached: true, volume: SSD, failReads: 2 }],
+    });
+    await r.eject.refresh();
+    expect(r.port.showDrive).not.toHaveBeenCalled();
+    expect(r.later).toHaveBeenLastCalledWith(5_000, expect.any(Function));
+    // within its wait, not asked again
+    await r.eject.refresh();
+    expect(r.reads.get("u1")).toBe(1);
+    r.state.now += 5_000;
+    await r.eject.refresh();
+    expect(r.reads.get("u1")).toBe(2);
+    expect(r.later).toHaveBeenLastCalledWith(10_000, expect.any(Function));
+    r.state.now += 10_000;
+    // the timer's own ask
+    r.later.mock.calls.at(-1)?.[1]();
+    await vi.waitFor(() => expect(r.port.showDrive).toHaveBeenLastCalledWith("Studio SSD"));
+    expect(r.held()).toEqual([SSD]);
+    await r.eject.refresh();
+    expect(r.reads.get("u1")).toBe(3);
+  });
+
+  it("keeps a definite answer of no volume for the boot", async () => {
+    const r = rig({ pairs: [{ userId: "u1", name: "Ana", attached: true, volume: null }] });
+    await r.eject.refresh();
+    await r.eject.refresh();
+    expect(r.reads.get("u1")).toBe(1);
+    expect(r.later).not.toHaveBeenCalled();
+  });
+
+  it("reads and holds nothing more once the shell has stopped it, a waiting read's ask included", async () => {
+    const r = rig({
+      pairs: [{ userId: "u1", name: "Ana", attached: true, volume: SSD, failReads: 1 }],
+    });
+    r.eject.start();
+    await vi.waitFor(() => expect(r.later).toHaveBeenCalledOnce());
+    r.eject.stop();
+    r.state.now += 5_000;
+    r.later.mock.calls[0]?.[1]();
+    await r.eject.refresh();
+    expect(r.reads.get("u1")).toBe(1);
+    expect(r.held()).toEqual([]);
   });
 
   it("holds nothing from the first moment of a quit", async () => {
