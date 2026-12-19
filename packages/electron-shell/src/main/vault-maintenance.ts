@@ -10,6 +10,9 @@ export interface VaultDialogs {
 
 type Phase = Extract<VaultResult, { state: "running" }>["phase"];
 type Reason = Extract<VaultResult, { state: "failed" }>["reason"];
+/** The operations main runs as a native wizard of its own. */
+type Wizard = Extract<VaultAction, "place" | "move" | "backup" | "restore">;
+const wizards: readonly string[] = ["place", "move", "backup", "restore"] satisfies Wizard[];
 type Report = Record<string, unknown>;
 export type VaultRunner = (
   args: readonly string[],
@@ -180,7 +183,7 @@ const captions = {
   restore: "Restore private copy",
 };
 
-function preview(action: VaultAction, report: Report, destination: string, key: string | null) {
+function preview(action: Wizard, report: Report, destination: string, key: string | null) {
   const required = number(report["requiredBytes"]);
   const free = number(report["freeBytes"] ?? report["destinationFreeBytes"]);
   const detail = [
@@ -259,7 +262,7 @@ const reasons: Record<Reason, string> = {
     "The service did not reconnect. Reconnect the original drive and retry the service before making other changes.",
 };
 /** An outcome that means something else where nothing of the vault is at stake. */
-const instead: Partial<Record<VaultAction, Partial<Record<Reason, string>>>> = {
+const instead: Partial<Record<Wizard, Partial<Record<Reason, string>>>> = {
   backup: {
     operation:
       "VibeField couldn’t finish the backup. Your vault hasn’t changed. Check the destination drive, then try again.",
@@ -270,7 +273,7 @@ const instead: Partial<Record<VaultAction, Partial<Record<Reason, string>>>> = {
   },
 };
 /** A move or a restore that stopped half way also says what to do with its two places. */
-function explain(action: VaultAction, reason: Reason, cause?: string) {
+function explain(action: Wizard, reason: Reason, cause?: string) {
   const outcome = instead[action]?.[reason] ?? reasons[reason];
   if (!cause || reason === "restart") return outcome;
   return reason === "operation" && action !== "backup" ? cause + "\n\n" + outcome : cause;
@@ -294,9 +297,11 @@ export class VaultMaintenance {
     const run = this.run;
     if (!run) return { state: "unavailable" };
     if (request.action === "status" || this.busy) return this.progress;
-    const action = request.action;
+    if (!wizards.includes(request.action) || (request.action === "move" && request.drive))
+      return { state: "unavailable" };
+    const action = request.action as Wizard;
     const phase = (value: Phase) => {
-      this.progress = { state: "running", action, phase: value };
+      this.progress = { state: "running", action, phase: value, cancellable: false };
     };
     const { dialogs } = scope;
     let held = false;

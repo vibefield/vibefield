@@ -298,14 +298,259 @@ export type RendererReplaceRequest = z.infer<typeof RendererReplaceRequest>;
 export const RendererReplaceResult = z.object({ replacing: z.literal(true) }).passthrough();
 export type RendererReplaceResult = z.infer<typeof RendererReplaceResult>;
 
-/** A desktop gesture starts one native wizard. No profile, destination,
- * password, key or file can be supplied or learned by a renderer. */
-export const VaultAction = z.enum(["place", "move", "backup", "restore"]);
+/** What a person asks of their vault from the window (2026-12-19): moving it to another drive, exporting it as a plain
+ * folder, importing such a folder as their vault, and removing a moved vault's old copy. `place`, `backup` and `restore`
+ * each start one native wizard of main's. The window names an operation, and a drive, a folder or a copy by a ref main
+ * minted for it. It never supplies or learns a path, a confirmation or a child's words. What it does learn, so that a
+ * sheet can say it: the names of drives and folders, sizes and counts, and the names of the person's own files that
+ * were left out. */
+export const VaultAction = z.enum([
+  "place",
+  "move",
+  "backup",
+  "restore",
+  "export",
+  "import",
+  "remove-old-copy",
+]);
 export type VaultAction = z.infer<typeof VaultAction>;
-export const VaultRequest = z
-  .object({ action: z.union([VaultAction, z.literal("status")]) })
+
+const vaultCount = z.number().int().safe().nonnegative();
+/** A volume's name as the system shows it, or a folder's own. */
+const vaultName = z.string().min(1).max(255);
+
+/** A drive, or a folder the person chose on one, as main listed it for this window. A ref says nothing of where that
+ * is; it is void once the operation it was given to has ended, and a later list mints new ones. */
+export const VaultDriveRef = z.string().regex(/^d[0-9a-z]{4,32}$/);
+export type VaultDriveRef = z.infer<typeof VaultDriveRef>;
+/** The folder of an export the person chose to import, as main read it. */
+export const VaultSourceRef = z.string().regex(/^s[0-9a-z]{4,32}$/);
+export type VaultSourceRef = z.infer<typeof VaultSourceRef>;
+/** A moved vault's old copy. */
+export const VaultCopyRef = z.string().regex(/^c[0-9a-z]{4,32}$/);
+export type VaultCopyRef = z.infer<typeof VaultCopyRef>;
+
+/** Why a drive cannot hold a vault: its format keeps no file's owner or no second name for a file (exFAT, FAT), it is
+ * another computer's, or nothing can be written on it. An export goes on any drive but one that is `read-only`. */
+export const VaultDriveRefusal = z.enum(["format", "network", "read-only"]);
+export type VaultDriveRefusal = z.infer<typeof VaultDriveRefusal>;
+export const VaultDrive = z
+  .object({
+    ref: VaultDriveRef,
+    name: vaultName,
+    /** The drive VibeField's own files are on: "This Mac". */
+    internal: z.boolean(),
+    free: vaultCount,
+    total: vaultCount,
+    /** This person's vault is on it now, so a move to it frees nothing. */
+    vault: z.boolean(),
+    /** The format by its usual name ("APFS", "exFAT"), where the system says one. */
+    format: z.string().min(1).max(32).optional(),
+    refused: VaultDriveRefusal.optional(),
+    /** The folder the person chose on it, by its own name. Absent for the drive itself. */
+    folder: vaultName.optional(),
+    /** Bytes a second, as the last copy to this drive was measured. Absent when none was: no time is said then. */
+    rate: z.number().positive().optional(),
+  })
   .strict();
+export type VaultDrive = z.infer<typeof VaultDrive>;
+
+/** What a folder holds, as a person counts it. */
+export const VaultCounts = z
+  .object({
+    boards: vaultCount,
+    pictures: vaultCount,
+    sparks: vaultCount,
+    sparkConversations: vaultCount,
+    /** History's sessions. Null when nothing there could count them. */
+    sessions: vaultCount.nullable(),
+    /** Published apps and pages, and the versions kept of them. */
+    apps: vaultCount,
+    versions: vaultCount,
+    /** Apps, and plugins, that saved something. */
+    appData: vaultCount,
+    plugins: vaultCount,
+    /** The setup that came with it. */
+    settings: z.boolean(),
+    profiles: vaultCount,
+    skills: vaultCount,
+    sparkFolders: vaultCount,
+  })
+  .strict();
+export type VaultCounts = z.infer<typeof VaultCounts>;
+
+/** An export as main read it, before anything on this computer changes. The counts are the folder's own word. */
+export const VaultImportSummary = z
+  .object({
+    source: VaultSourceRef,
+    /** The folder's own name, and the drive it is on. */
+    name: vaultName,
+    drive: vaultName.nullable(),
+    /** What the copy takes on the drive it is imported to. */
+    bytes: vaultCount,
+    /** When it was exported, in milliseconds. */
+    createdAt: z.number().int().positive(),
+    counts: VaultCounts,
+  })
+  .strict();
+export type VaultImportSummary = z.infer<typeof VaultImportSummary>;
+/** Why a chosen folder is not imported: it is no export; a file of it is missing or is not what the folder says; a
+ * newer VibeField made it; another kind of computer made it; this person's vault already holds something. */
+export const VaultImportRefusal = z.enum([
+  "not-an-export",
+  "unreadable",
+  "newer",
+  "other-system",
+  "not-empty",
+]);
+export type VaultImportRefusal = z.infer<typeof VaultImportRefusal>;
+
+/** A moved vault's old copy, which nothing uses. `connected`: its drive is here, so it can be removed now. */
+export const VaultOldCopy = z
+  .object({
+    ref: VaultCopyRef,
+    drive: vaultName.nullable(),
+    bytes: vaultCount,
+    connected: z.boolean(),
+  })
+  .strict();
+export type VaultOldCopy = z.infer<typeof VaultOldCopy>;
+
+/** What an export or an import did not take, the first of it by its name in the person's own folders, and why: a link ·
+ * not a file · a folder of another drive · a name not every computer can hold · still being written · not readable ·
+ * too many files · an MCP server whose command or address may hold a key · in the vault, nothing VibeField writes. */
+export const VaultLeft = z
+  .object({
+    total: vaultCount,
+    items: z
+      .array(
+        z
+          .object({
+            path: z.string().max(512),
+            why: z.enum([
+              "link",
+              "special",
+              "drive",
+              "name",
+              "changed",
+              "unreadable",
+              "many",
+              "server",
+              "stray",
+            ]),
+          })
+          .strict(),
+      )
+      .max(50),
+  })
+  .strict();
+export type VaultLeft = z.infer<typeof VaultLeft>;
+/** What went as it is because VibeField couldn't check it: how many things, and the first rows of them. */
+export const VaultUnchecked = z
+  .object({
+    total: vaultCount,
+    items: z
+      .array(
+        z
+          .object({
+            what: z.enum([
+              "board",
+              "deleted-board",
+              "board-list",
+              "picture",
+              "spark",
+              "spark-agents",
+              "conversation",
+              "flow-run",
+              "plugin-data",
+            ]),
+            name: z.string().max(512).optional(),
+            count: z.number().int().positive(),
+          })
+          .strict(),
+      )
+      .max(50),
+  })
+  .strict();
+export type VaultUnchecked = z.infer<typeof VaultUnchecked>;
+
+export const VaultRequest = z.discriminatedUnion("action", [
+  /** The running operation, or the last one's result until it is dismissed. */
+  z.object({ action: z.literal("status") }).strict(),
+  /** The window has shown the last result. */
+  z.object({ action: z.literal("dismiss") }).strict(),
+  /** Stop the running operation, while it says it can be (`cancellable`). */
+  z.object({ action: z.literal("cancel") }).strict(),
+  /** The drives a vault or an export could go on. */
+  z.object({ action: z.literal("drives") }).strict(),
+  /** Main's own folder picker, for a move or an export into a folder: answers `drives` with that one row. */
+  z.object({ action: z.literal("choose-folder") }).strict(),
+  /** Main's own folder picker for an export to import, and its check: answers `chosen` or `refused`. */
+  z.object({ action: z.literal("choose-import") }).strict(),
+  z.object({ action: z.literal("old-copies") }).strict(),
+  /** Show the folder the last export made, in the system's file manager. */
+  z.object({ action: z.literal("reveal") }).strict(),
+  z.object({ action: z.literal("place") }).strict(),
+  z.object({ action: z.literal("backup") }).strict(),
+  z.object({ action: z.literal("restore") }).strict(),
+  /** Without a drive, main's own folder picker stands in. */
+  z.object({ action: z.literal("move"), drive: VaultDriveRef.optional() }).strict(),
+  z.object({ action: z.literal("export"), drive: VaultDriveRef }).strict(),
+  z.object({ action: z.literal("import"), source: VaultSourceRef, drive: VaultDriveRef }).strict(),
+  /** Main asks its one native question before anything is removed. */
+  z.object({ action: z.literal("remove-old-copy"), copy: VaultCopyRef }).strict(),
+]);
 export type VaultRequest = z.infer<typeof VaultRequest>;
+
+/** How an operation ended without its result. */
+export const VaultFailReason = z.enum([
+  "sessions",
+  "confirmation",
+  "space",
+  "destination",
+  "verification",
+  "pause",
+  "restart",
+  "operation",
+]);
+export type VaultFailReason = z.infer<typeof VaultFailReason>;
+/** Why, where the copy itself said: spark history still being cleared · a folder of the vault's own missing · a file of
+ * the vault that is also a file elsewhere · something in the vault that is no file · a file the drive would not give,
+ * or one of an imported folder that is missing or is not what the folder says · a file of the person's (`file`) that
+ * kept changing · History, the apps' records or what is published not checking out · a name already there on the drive
+ * chosen · a name in the vault that not every computer can hold · a drive that cannot hold a vault · a folder that is no
+ * export, a newer VibeField's, or another kind of computer's · this person's vault already holding something · the old
+ * copy's drive not connected · the old copy no longer what the move left. */
+export const VaultCause = z.enum([
+  "clearing",
+  "folders",
+  "linked",
+  "foreign",
+  "unreadable",
+  "writing",
+  "history",
+  "records",
+  "publications",
+  "taken",
+  "name",
+  "drive",
+  "not-an-export",
+  "newer",
+  "other-system",
+  "not-empty",
+  "away",
+  "changed",
+]);
+export type VaultCause = z.infer<typeof VaultCause>;
+/** What the copy is doing while main is `checking` or `writing`: reading what it will copy, copying, checking every
+ * file of the copy, then making the copy the one in use. */
+export const VaultStep = z.enum(["reading", "copying", "checking", "switching"]);
+export type VaultStep = z.infer<typeof VaultStep>;
+
+/** The answer to every request. `status` answers `idle`, `running`, or how the last operation ended (`finished`,
+ * `cancelled`, `failed`), which main keeps for this person until `dismiss`: the window that asked may have been made
+ * again while the services restarted. `drives`, `old-copies`, `chosen` and `refused` answer the reads and main's own
+ * pickers. */
 export const VaultResult = z.discriminatedUnion("state", [
   z.object({ state: z.literal("idle") }).strict(),
   z
@@ -313,26 +558,79 @@ export const VaultResult = z.discriminatedUnion("state", [
       state: z.literal("running"),
       action: VaultAction,
       phase: z.enum(["choosing", "pausing", "checking", "review", "writing", "restarting"]),
+      step: VaultStep.optional(),
+      /** Bytes of this step, done and in all. Absent while the step has not counted them. */
+      done: vaultCount.optional(),
+      total: vaultCount.optional(),
+      /** What this step still takes, from the rate it is running at. Absent until it has run long enough to say. */
+      secondsLeft: vaultCount.optional(),
+      /** `cancel` still leaves everything as it was. */
+      cancellable: z.boolean(),
     })
     .strict(),
-  z.object({ state: z.literal("finished"), action: VaultAction, restarted: z.boolean() }).strict(),
-  z.object({ state: z.literal("cancelled") }).strict(),
+  z
+    .object({
+      state: z.literal("finished"),
+      action: VaultAction,
+      restarted: z.boolean(),
+      /** A move: the drives by name, what was copied, and the old copy it left. */
+      moved: z
+        .object({
+          from: vaultName.nullable(),
+          to: vaultName.nullable(),
+          bytes: vaultCount,
+          oldCopy: VaultOldCopy.nullable(),
+          unchecked: VaultUnchecked,
+        })
+        .strict()
+        .optional(),
+      /** An export: the folder it made, by name, and the drive it is on. */
+      exported: z
+        .object({
+          name: vaultName,
+          drive: vaultName.nullable(),
+          bytes: vaultCount,
+          left: VaultLeft,
+          unchecked: VaultUnchecked,
+        })
+        .strict()
+        .optional(),
+      /** An import: what its own check counted in the new vault, and the setup files that were already here and were
+       * kept as they are, by name. */
+      imported: z
+        .object({
+          drive: vaultName.nullable(),
+          bytes: vaultCount,
+          counts: VaultCounts,
+          kept: z
+            .object({ total: vaultCount, items: z.array(z.string().max(512)).max(50) })
+            .strict(),
+          left: VaultLeft,
+          unchecked: VaultUnchecked,
+        })
+        .strict()
+        .optional(),
+      /** An old copy removed: the room it gave back, and on which drive. */
+      removed: z.object({ drive: vaultName.nullable(), bytes: vaultCount }).strict().optional(),
+    })
+    .strict(),
+  /** `action`: the operation that was stopped. Absent when a picker or a question of main's was closed. */
+  z.object({ state: z.literal("cancelled"), action: VaultAction.optional() }).strict(),
   z.object({ state: z.literal("unavailable") }).strict(),
   z
     .object({
       state: z.literal("failed"),
-      reason: z.enum([
-        "sessions",
-        "confirmation",
-        "space",
-        "destination",
-        "verification",
-        "pause",
-        "restart",
-        "operation",
-      ]),
+      action: VaultAction.optional(),
+      reason: VaultFailReason,
+      cause: VaultCause.optional(),
+      /** With `writing`: the file, by its name in the person's own folders. */
+      file: z.string().max(512).optional(),
     })
     .strict(),
+  z.object({ state: z.literal("drives"), drives: z.array(VaultDrive).max(64) }).strict(),
+  z.object({ state: z.literal("old-copies"), copies: z.array(VaultOldCopy).max(16) }).strict(),
+  z.object({ state: z.literal("chosen"), summary: VaultImportSummary }).strict(),
+  z.object({ state: z.literal("refused"), reason: VaultImportRefusal }).strict(),
 ]);
 export type VaultResult = z.infer<typeof VaultResult>;
 

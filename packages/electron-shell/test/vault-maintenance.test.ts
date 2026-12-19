@@ -435,6 +435,7 @@ describe("vault maintenance", () => {
         state: "running",
         action: "move",
         phase: "review",
+        cancellable: false,
       });
       scope.current.mockReturnValue(false);
       return true;
@@ -444,6 +445,7 @@ describe("vault maintenance", () => {
       state: "running",
       action: "move",
       phase: "choosing",
+      cancellable: false,
     });
     expect(await pending).toEqual({ state: "cancelled" });
     expect(scope.resume).toHaveBeenCalledOnce();
