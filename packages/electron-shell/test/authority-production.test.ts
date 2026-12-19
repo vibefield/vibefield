@@ -8,6 +8,7 @@ import {
   createRunPartitionClearer,
   endRunsOfGoneFieldd,
 } from "../src/main/live-surfaces/authority-production";
+import { PROFILE_SESSIONS } from "../src/main/live-surfaces/browser-cache";
 import {
   browserSurfacePartition,
   browserSurfaceProfileName,
@@ -231,9 +232,10 @@ it("offers only the attached user's opened, packaged cache and forgets it on dis
     clearCodeCaches: vi.fn(),
   };
   const owner = support.browserCache;
-  owner.opened(folder(false), other);
-  owner.opened(join(root, "unknown"), other);
-  owner.opened(folder(true), session);
+  // the process's one record of sessions made for a profile
+  PROFILE_SESSIONS.made(folder(false), other);
+  PROFILE_SESSIONS.made(join(root, "unknown"), other);
+  PROFILE_SESSIONS.made(folder(true), session);
   const plan = await owner.request(1, { action: "preview" }, () => true);
   expect(plan).toMatchObject({ state: "ready", profiles: 1, bytes: 100 });
   expect(other.getCacheSize).not.toHaveBeenCalled();

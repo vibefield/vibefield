@@ -25,7 +25,7 @@ import {
   type LiveSurfaceSimulatorDeviceSource,
   RUN_PROFILE_PREFIX,
 } from "./authority";
-import { BrowserCache, restingCachesOnDisk } from "./browser-cache";
+import { BrowserCache, restingCachesUnder } from "./browser-cache";
 import {
   BrowserControlTargetRegistry,
   type BrowserControlTargetRegistryOptions,
@@ -243,26 +243,28 @@ export function createProductionLiveSurfaceSupport(opts: {
   let simulatorSessions: SimulatorDeviceSessions | null = null;
   let disposed = false;
 
-  const browserCache = new BrowserCache(() => {
-    const root = opts.browserProfilesRoot;
-    if (disposed || !root || !opts.browserProfiles) return null;
-    const plan = opts.browserProfiles.toClear({ all: true });
-    if ("status" in plan || plan.unreached) return null;
-    return plan.refs.map((ref) =>
-      join(
-        root,
-        browserSurfaceProfileName(
-          { profile: { mode: "persistent", ref } },
-          opts.browserProfilesPackaged === true,
+  const browserCache = new BrowserCache(
+    () => {
+      const root = opts.browserProfilesRoot;
+      if (disposed || !root || !opts.browserProfiles) return null;
+      const plan = opts.browserProfiles.toClear({ all: true });
+      if ("status" in plan || plan.unreached) return null;
+      return plan.refs.map((ref) =>
+        join(
+          root,
+          browserSurfaceProfileName(
+            { profile: { mode: "persistent", ref } },
+            opts.browserProfilesPackaged === true,
+          ),
         ),
-      ),
-    );
-  }, restingCachesOnDisk);
+      );
+    },
+    restingCachesUnder(opts.browserProfilesRoot ?? ""),
+  );
 
   const ensureBrowserNative = (): ElectronBrowserSurfaceNative => {
     if (browserNative === null) {
       browserNative = new ElectronBrowserSurfaceNative({
-        onPersistentSession: (path, session) => browserCache.opened(path, session),
         // EY-1 (1f, 2026-11-19): a pop-up the run's policy allowed, refused by the address rule: the two diverged
         onPopupBeltRefused: () =>
           opts.logger?.warn(

@@ -118,6 +118,26 @@ function rootOf(userRoot: string, root: string): SweptRoot {
   return real === own ? { is: "real", path: real } : { is: "moved" };
 }
 
+/** One profile's folder held as the sweep holds one (2026-12-19, Clear cache's resting profiles): the profiles' root is
+ * `<user root>/browser/profiles` reached through no link out of the user's root, and the folder is a real folder (never
+ * a link) standing directly under it. Its real path, or null where any of that fails or it is not there. */
+export function heldProfileFolder(profilesRoot: string, folder: string): string | null {
+  const root = resolve(profilesRoot);
+  const userRoot = resolve(root, ...LAYOUT.BROWSER_PROFILES_DIR.map(() => ".."));
+  if (join(userRoot, ...LAYOUT.BROWSER_PROFILES_DIR) !== root || dirname(resolve(folder)) !== root)
+    return null;
+  const held = rootOf(userRoot, root);
+  if (held.is !== "real") return null;
+  try {
+    const stands = lstatSync(folder);
+    if (stands.isSymbolicLink() || !stands.isDirectory()) return null;
+    const target = realpathSync.native(folder);
+    return dirname(target) === held.path && basename(target) === basename(folder) ? target : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The sweep, at a start, for one user: each REMOVED profile's folder deleted from under the user's profiles' root alone.
  * Synchronous: it runs to its end before the user's support and custody exist, so before any mint and any session. */
 export function sweepRemovedBrowserProfiles(

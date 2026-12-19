@@ -78,6 +78,7 @@ vi.mock("../src/main/live-surfaces/browser-security", async (importOriginal) => 
   installGuardedBrowserSurfaceSession: () => undefined,
 }));
 
+import { PROFILE_SESSIONS } from "../src/main/live-surfaces/browser-cache";
 import {
   browserAgentPortOf,
   ElectronBrowserSurfaceNative,
@@ -112,6 +113,35 @@ const window = (options: { readonly hungInputMs?: number } = {}) => {
   };
   return { native, contents, said, at };
 };
+
+describe("every session made for a profile is on the process's one record (2026-12-19)", () => {
+  it("a pane's window and Clear browsing data both record theirs, so Clear cache never takes either as resting", async () => {
+    const pane = { tag: "pane" };
+    const cleared = {
+      clearStorageData: vi.fn(async () => undefined),
+      clearCache: vi.fn(async () => undefined),
+      clearAuthCache: vi.fn(async () => undefined),
+      cookies: { flushStore: vi.fn(async () => undefined) },
+    };
+    const fromPath = vi
+      .spyOn(electron.session, "fromPath")
+      .mockImplementation(((path: string) => (path.endsWith("pane") ? pane : cleared)) as never);
+    const native = new ElectronBrowserSurfaceNative();
+    native.createWindow({
+      partition: "persist:test",
+      profilePath: "/user/browser/profiles/pane",
+      persistent: true,
+      logicalViewport: { width: 320, height: 180 },
+      initialBackingRaster: { width: 640, height: 360 },
+      deviceScaleFactor: 2,
+      requestSharedTexture: true,
+    });
+    await native.clearProfile("/user/browser/profiles/cleared");
+    expect(PROFILE_SESSIONS.get("/user/browser/profiles/pane")).toBe(pane);
+    expect(PROFILE_SESSIONS.get("/user/browser/profiles/cleared")).toBe(cleared);
+    fromPath.mockRestore();
+  });
+});
 
 describe("the Electron adapter counts the page's documents (PT-5b3, ruling 4)", () => {
   it("keeps HTML fullscreen inside the fixed viewport and publishes entry/exit without a navigation", async () => {

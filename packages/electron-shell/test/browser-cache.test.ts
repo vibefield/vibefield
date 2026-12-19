@@ -1,11 +1,12 @@
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   BrowserCache,
+  ProfileSessions,
   type RestingCaches,
-  restingCachesOnDisk,
+  restingCachesUnder,
 } from "../src/main/live-surfaces/browser-cache";
 
 // Settings → Storage's browser cache (DESIGN.md §8, 2026-12-19): an open session is cleared through itself (HTTP and
@@ -48,10 +49,11 @@ it("clears open sessions through themselves and resting profiles' folders, the u
   const held = profile(),
     removed = profile();
   const resting = folders({ "not-opened": 1000 });
-  const owner = new BrowserCache(() => ["current", "not-opened", "alias"], resting);
-  owner.opened("current", held);
-  owner.opened("alias", held);
-  owner.opened("removed", removed);
+  const sessions = new ProfileSessions();
+  const owner = new BrowserCache(() => ["current", "not-opened", "alias"], resting, sessions);
+  sessions.made("current", held);
+  sessions.made("alias", held);
+  sessions.made("removed", removed);
   const plan = await preview(owner);
   expect(plan).toMatchObject({ bytes: 5000, profiles: 2 });
   expect(held.clearCache).not.toHaveBeenCalled();
@@ -87,12 +89,14 @@ it("revokes cancelled, replaced, expired or detached previews before mutation", 
   const cache = profile(),
     replacement = profile();
   const resting = folders();
+  const sessions = new ProfileSessions();
   const owner = new BrowserCache(
     () => ["active"],
     resting,
+    sessions,
     () => now,
   );
-  owner.opened("active", cache);
+  sessions.made("active", cache);
   const first = await preview(owner);
   expect(await owner.request(1, { action: "cancel", nonce: first.nonce }, here)).toEqual({
     state: "cancelled",
@@ -106,7 +110,7 @@ it("revokes cancelled, replaced, expired or detached previews before mutation", 
     state: "stale",
   });
   const third = await preview(owner);
-  owner.opened("active", replacement);
+  sessions.made("active", replacement);
   expect(await owner.request(1, { action: "clear", nonce: third.nonce }, here)).toEqual({
     state: "stale",
   });
@@ -122,18 +126,20 @@ it("revokes cancelled, replaced, expired or detached previews before mutation", 
 
 it("leaves a resting profile's folders alone once a session opens it, before or during the clear", async () => {
   const resting = folders({ quiet: 2000, later: 3000 });
-  const owner = new BrowserCache(() => ["quiet", "later"], resting);
+  const sessions = new ProfileSessions();
+  const owner = new BrowserCache(() => ["quiet", "later"], resting, sessions);
   const before = await preview(owner);
-  owner.opened("later", profile());
+  sessions.made("later", profile());
   expect(await owner.request(1, { action: "clear", nonce: before.nonce }, here)).toEqual({
     state: "stale",
   });
   expect(resting.remove).not.toHaveBeenCalled();
 
-  const second = new BrowserCache(() => ["quiet", "later"], resting);
+  const later = new ProfileSessions();
+  const second = new BrowserCache(() => ["quiet", "later"], resting, later);
   const plan = await preview(second);
   resting.remove.mockImplementationOnce(async () => {
-    second.opened("later", profile());
+    later.made("later", profile());
   });
   expect(await second.request(1, { action: "clear", nonce: plan.nonce }, here)).toEqual({
     state: "finished",
@@ -149,9 +155,10 @@ it("leaves a resting profile's folders alone once a session opens it, before or 
 it("stops an in-flight clear on user change and refuses a second concurrent clear", async () => {
   const a = profile(),
     b = profile();
-  const owner = new BrowserCache(() => ["a", "b"], folders());
-  owner.opened("a", a);
-  owner.opened("b", b);
+  const sessions = new ProfileSessions();
+  const owner = new BrowserCache(() => ["a", "b"], folders(), sessions);
+  sessions.made("a", a);
+  sessions.made("b", b);
   const plan = await preview(owner);
   const confirm = { action: "clear", nonce: plan.nonce } as const;
   let active = true;
@@ -174,10 +181,11 @@ it("stops an in-flight clear on user change and refuses a second concurrent clea
 it("treats unavailable sizes as unknown and reports partial failure with the actual remaining size", async () => {
   const a = profile(),
     b = profile();
-  const owner = new BrowserCache(() => ["a", "b"], folders());
+  const sessions = new ProfileSessions();
+  const owner = new BrowserCache(() => ["a", "b"], folders(), sessions);
   expect(await owner.request(1, { action: "preview" }, here)).toEqual({ state: "empty" });
-  owner.opened("a", a);
-  owner.opened("b", b);
+  sessions.made("a", a);
+  sessions.made("b", b);
   a.getCacheSize.mockResolvedValueOnce(-1);
   expect(await owner.request(1, { action: "preview" }, here)).toEqual({ state: "unavailable" });
   const plan = await preview(owner);
@@ -198,8 +206,10 @@ afterEach(async () => {
 });
 
 it("on disk: measures and removes exactly the three cache folders, never cookies, sign-ins or site data", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "vf-browser-cache-"));
-  made.push(dir);
+  const user = await mkdtemp(join(tmpdir(), "vf-browser-cache-"));
+  made.push(user);
+  const root = join(user, "browser", "profiles");
+  const dir = join(root, "a".repeat(40));
   for (const folder of ["Cache", "Code Cache", "GPUCache", "Local Storage", "IndexedDB"])
     await mkdir(join(dir, folder, "inner"), { recursive: true });
   await writeFile(join(dir, "Cache", "inner", "a"), "x".repeat(100));
@@ -207,9 +217,63 @@ it("on disk: measures and removes exactly the three cache folders, never cookies
   await writeFile(join(dir, "GPUCache", "c"), "x".repeat(3));
   await writeFile(join(dir, "Cookies"), "kept");
   await writeFile(join(dir, "Local Storage", "inner", "d"), "kept");
-  expect(await restingCachesOnDisk.size(dir)).toBe(123);
-  await restingCachesOnDisk.remove(dir);
+  const disk = restingCachesUnder(root);
+  expect(await disk.size(dir)).toBe(123);
+  await disk.remove(dir);
   expect((await readdir(dir)).sort()).toEqual(["Cookies", "IndexedDB", "Local Storage"]);
-  expect(await restingCachesOnDisk.size(dir)).toBe(0);
-  expect(await restingCachesOnDisk.size(join(dir, "missing"))).toBe(0);
+  expect(await disk.size(dir)).toBe(0);
+  expect(await disk.size(join(root, "missing"))).toBe(0);
+});
+
+it("on disk: a profile folder that is a link, or a profiles' root reached through one, is neither measured nor removed", async () => {
+  const user = await mkdtemp(join(tmpdir(), "vf-browser-cache-"));
+  const elsewhere = await mkdtemp(join(tmpdir(), "vf-browser-cache-elsewhere-"));
+  made.push(user, elsewhere);
+  await mkdir(join(elsewhere, "Cache"), { recursive: true });
+  await writeFile(join(elsewhere, "Cache", "kept"), "x".repeat(50));
+  const root = join(user, "browser", "profiles");
+  await mkdir(root, { recursive: true });
+  const linked = join(root, "b".repeat(40));
+  await symlink(elsewhere, linked);
+  const disk = restingCachesUnder(root);
+  expect(await disk.size(linked)).toBe(0);
+  await expect(disk.remove(linked)).rejects.toThrow();
+  expect(await readdir(join(elsewhere, "Cache"))).toEqual(["kept"]);
+  // a folder outside the profiles' root, named as if under it, is refused the same way
+  expect(await disk.size(join(elsewhere))).toBe(0);
+  await expect(disk.remove(elsewhere)).rejects.toThrow();
+  // the profiles' root itself a link out of the user's root
+  const other = await mkdtemp(join(tmpdir(), "vf-browser-cache-other-"));
+  made.push(other);
+  const away = join(other, "browser", "profiles");
+  const folder = join(away, "c".repeat(40));
+  await mkdir(join(folder, "Cache"), { recursive: true });
+  await writeFile(join(folder, "Cache", "kept"), "x".repeat(7));
+  const moved = await mkdtemp(join(tmpdir(), "vf-browser-cache-moved-"));
+  made.push(moved);
+  await mkdir(join(moved, "browser"), { recursive: true });
+  await symlink(away, join(moved, "browser", "profiles"));
+  const movedDisk = restingCachesUnder(join(moved, "browser", "profiles"));
+  const through = join(moved, "browser", "profiles", "c".repeat(40));
+  expect(await movedDisk.size(through)).toBe(0);
+  await expect(movedDisk.remove(through)).rejects.toThrow();
+  expect(await readdir(join(folder, "Cache"))).toEqual(["kept"]);
+});
+
+it("a profile a session was made for in this process is never resting, whoever is attached now", async () => {
+  // Clear browsing data made a session for "cleared" under the person before; a switch makes a new door
+  const sessions = new ProfileSessions();
+  const kept = profile(700);
+  sessions.made("cleared", kept);
+  const resting = folders({ cleared: 900, quiet: 100 });
+  const owner = new BrowserCache(() => ["cleared", "quiet"], resting, sessions);
+  const plan = await preview(owner);
+  expect(plan).toMatchObject({ bytes: 800, profiles: 2 });
+  expect(await owner.request(1, { action: "clear", nonce: plan.nonce }, here)).toMatchObject({
+    state: "finished",
+    open: 1,
+    cleared: 2,
+  });
+  expect(kept.clearCache).toHaveBeenCalledOnce();
+  expect(resting.remove.mock.calls).toEqual([["quiet"]]);
 });

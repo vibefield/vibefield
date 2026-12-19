@@ -2,12 +2,15 @@ import { randomUUID } from "node:crypto";
 import { lstat, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { BrowserCacheRequest, BrowserCacheResult } from "@vibefield/contracts";
+import { heldProfileFolder } from "./browser-profiles-sweep";
 
 // Settings → Storage's browser cache (DESIGN.md §8 "Settings → Storage", 2026-12-19): one clear for every browser
-// profile of the attached user. A profile whose session is open in this run is cleared through that session (its HTTP
-// and code caches; its graphics cache is in use and stays). A profile with no session open in this run has its cache
-// folders removed: Chromium's HTTP, code and graphics caches, never its cookies, sign-ins or site data. There is
-// deliberately no site storage, authentication, cookie or navigation port, and no path is taken from a renderer.
+// profile of the attached user. A profile a session was made for in this process (`ProfileSessions`: a pane's window,
+// or Clear browsing data, whoever was attached then) is cleared through that session (its HTTP and code caches; its
+// graphics cache is in use and stays). A profile no session of this process was made for has its cache folders
+// removed, once the folder is held as the sweep holds one: Chromium's HTTP, code and graphics caches, never its
+// cookies, sign-ins or site data. There is deliberately no site storage, authentication, cookie or navigation port,
+// and no path is taken from a renderer.
 
 /** The cache methods of an open session, and nothing else of it. */
 export interface HttpCache {
@@ -34,18 +37,43 @@ async function treeBytes(path: string): Promise<number> {
   return bytes;
 }
 
-/** The production port: the folders on disk, under the profile path main itself resolved. */
-export const restingCachesOnDisk: RestingCaches = {
-  async size(profilePath) {
-    let bytes = 0;
-    for (const folder of PROFILE_CACHE_FOLDERS) bytes += await treeBytes(join(profilePath, folder));
-    return bytes;
-  },
-  async remove(profilePath) {
-    for (const folder of PROFILE_CACHE_FOLDERS)
-      await rm(join(profilePath, folder), { recursive: true, force: true });
-  },
-};
+/** The production port: the folders on disk, under the profile path main itself resolved, each profile's folder held
+ * first as the sweep holds one (`heldProfileFolder`): directly under the user's own profiles' root, no link on the way.
+ * A folder that is not held measures nothing and is never removed (its removal is refused, so it is not counted). */
+export function restingCachesUnder(profilesRoot: string): RestingCaches {
+  return {
+    async size(profilePath) {
+      const held = heldProfileFolder(profilesRoot, profilePath);
+      if (held === null) return 0;
+      let bytes = 0;
+      for (const folder of PROFILE_CACHE_FOLDERS) bytes += await treeBytes(join(held, folder));
+      return bytes;
+    },
+    async remove(profilePath) {
+      const held = heldProfileFolder(profilesRoot, profilePath);
+      if (held === null) throw new Error("not a profile folder of this user");
+      for (const folder of PROFILE_CACHE_FOLDERS)
+        await rm(join(held, folder), { recursive: true, force: true });
+    },
+  };
+}
+
+/** Every persistent profile a session was made for in this process, by its path, with that session. Electron keeps a
+ * session `session.fromPath` made for the life of the process, whoever is attached, so a profile here is never
+ * resting: its cache is cleared through the session. Fed by every place that makes one (a pane's window, Clear
+ * browsing data), and outliving a switch of person. */
+export class ProfileSessions {
+  readonly #made = new Map<string, HttpCache>();
+  made(profilePath: string, session: HttpCache): void {
+    this.#made.set(profilePath, session);
+  }
+  get(profilePath: string): HttpCache | undefined {
+    return this.#made.get(profilePath);
+  }
+}
+
+/** This process's one record. */
+export const PROFILE_SESSIONS = new ProfileSessions();
 
 type Profiles = { open: HttpCache[]; resting: string[] };
 type Plan = { sender: number; nonce: string; expires: number } & Profiles;
@@ -59,23 +87,19 @@ function counted(total: number, count: number): number {
 /** Lives for exactly one attached user's live-surface support. The user's own list of browser profiles limits what
  * is cleared; a profile is never opened just to measure or clear its cache. */
 export class BrowserCache {
-  readonly #opened = new Map<string, HttpCache>();
   #pending: Plan | undefined;
   #busy = false;
   #disposed = false;
   constructor(
     private readonly knownPaths: () => readonly string[] | null,
     private readonly resting: RestingCaches,
+    private readonly sessions: ProfileSessions = PROFILE_SESSIONS,
     private readonly now: () => number = () => performance.now(),
   ) {}
 
-  opened(profilePath: string, session: HttpCache) {
-    if (!this.#disposed) this.#opened.set(profilePath, session);
-  }
   dispose() {
     this.#disposed = true;
     this.#pending = undefined;
-    this.#opened.clear();
   }
   #profiles(): Profiles | null {
     if (this.#disposed) return null;
@@ -84,7 +108,7 @@ export class BrowserCache {
     const open = new Set<HttpCache>();
     const resting = new Set<string>();
     for (const path of known) {
-      const entry = this.#opened.get(path);
+      const entry = this.sessions.get(path);
       if (entry) open.add(entry);
       else resting.add(path);
     }

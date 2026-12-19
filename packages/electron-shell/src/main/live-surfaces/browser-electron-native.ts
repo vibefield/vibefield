@@ -1,6 +1,7 @@
 import { app, BrowserWindow, session } from "electron";
 import { pacingFor, pacingSteps } from "../pages/core/pins";
 import type { Pacing, PacingStep } from "../pages/core/types";
+import { PROFILE_SESSIONS } from "./browser-cache";
 import {
   BrowserFrames,
   type FrameAncestor,
@@ -2457,10 +2458,6 @@ export function configureBrowserEngineIdentity(): void {
  * refused is the two having diverged (the policy asks the same rule first), so the maker says it loudly. */
 export interface BrowserSurfaceNativeHooks {
   readonly onPopupBeltRefused?: () => void;
-  readonly onPersistentSession?: (
-    path: string,
-    session: import("./browser-cache").HttpCache,
-  ) => void;
 }
 
 export class ElectronBrowserSurfaceNative implements BrowserSurfaceNative {
@@ -2483,8 +2480,9 @@ export class ElectronBrowserSurfaceNative implements BrowserSurfaceNative {
         ? session.fromPath(options.profilePath, { cache: true })
         : session.fromPartition(options.partition, { cache: true });
     installGuardedBrowserSurfaceSession(targetSession);
+    // Clear cache clears a profile with a session through it, never by its folders (2026-12-19)
     if (options.profilePath !== undefined)
-      this.#hooks.onPersistentSession?.(options.profilePath, targetSession);
+      PROFILE_SESSIONS.made(options.profilePath, targetSession);
     const initial = baseRaster(options);
     const window = new BrowserWindow({
       show: false,
@@ -2548,6 +2546,8 @@ export class ElectronBrowserSurfaceNative implements BrowserSurfaceNative {
    */
   async clearProfile(profilePath: string): Promise<void> {
     const target = session.fromPath(profilePath, { cache: true });
+    // a session for this profile now stands for the rest of the process: Clear cache clears through it (2026-12-19)
+    PROFILE_SESSIONS.made(profilePath, target);
     await target.clearStorageData();
     await target.clearCache();
     await target.clearAuthCache();

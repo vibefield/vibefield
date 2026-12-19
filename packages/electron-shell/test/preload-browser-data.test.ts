@@ -103,13 +103,16 @@ describe("Storage → Temporary browser files", () => {
   });
 
   it("refuses background, subframe, foreign window and changed user requests", async () => {
-    const { BrowserCache } = await import("../src/main/live-surfaces/browser-cache");
+    const { BrowserCache, ProfileSessions } = await import(
+      "../src/main/live-surfaces/browser-cache"
+    );
     const { registerBrowserCache } = await import("../src/main/ipc");
     const sender = { id: 3, mainFrame: {}, isDestroyed: () => false, isFocused: () => true };
     const resting = { size: vi.fn(async () => 0), remove: vi.fn(async () => undefined) };
-    let owner = new BrowserCache(() => ["current"], resting);
+    const sessions = new ProfileSessions();
+    let owner = new BrowserCache(() => ["current"], resting, sessions);
     const clearCache = vi.fn();
-    owner.opened("current", {
+    sessions.made("current", {
       getCacheSize: async () => 123,
       clearCache,
       clearCodeCaches: vi.fn(),
@@ -128,7 +131,7 @@ describe("Storage → Temporary browser files", () => {
     sender.isFocused = () => true;
     await expect(ask(event, { action: "clear" })).rejects.toThrow();
     const plan = (await ask(event, { action: "preview" })) as { nonce: string };
-    owner = new BrowserCache(() => ["current"], resting);
+    owner = new BrowserCache(() => ["current"], resting, sessions);
     await expect(ask(event, { action: "clear", nonce: plan.nonce })).resolves.toEqual({
       state: "stale",
     });
