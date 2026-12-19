@@ -119,6 +119,11 @@ function rig(w: ReturnType<typeof world>, run: VaultRunner | null, allowed = tru
       seen.push(`stop:${phaseOf(app)}`);
     }),
     resume: vi.fn(async () => undefined),
+    forget: vi.fn(async () => {
+      const marked = users.readDeletionMarker(w.profile) !== null;
+      seen.push(`forget:${phaseOf(app)}:${marked ? "marked" : "no marker"}`);
+      return true;
+    }),
     open: vi.fn(async (successor: UserRecord) => {
       seen.push(`open:${phaseOf(app)}`);
       opened = successor;
@@ -183,6 +188,7 @@ describe("before the commit, a refusal leaves the person whole", () => {
     expect(await app.request({ action: "delete" }, scope)).toEqual({ state: "cancelled" });
     expect(ownerCheck.ask).toHaveBeenCalledExactlyOnceWith(OWNER_CHECK_REASON);
     expect(scope.stop).not.toHaveBeenCalled();
+    expect(scope.forget).not.toHaveBeenCalled();
     expect(run).not.toHaveBeenCalled();
     expect(app.busy).toBe(false);
     whole(w);
@@ -195,6 +201,7 @@ describe("before the commit, a refusal leaves the person whole", () => {
     scope.current.mockReturnValue(false);
     expect(await app.request({ action: "delete" }, scope)).toEqual({ state: "cancelled" });
     expect(scope.stop).not.toHaveBeenCalled();
+    expect(scope.forget).not.toHaveBeenCalled();
     expect(run).not.toHaveBeenCalled();
     whole(w);
   });
@@ -210,6 +217,7 @@ describe("before the commit, a refusal leaves the person whole", () => {
     });
     expect(run).not.toHaveBeenCalled();
     expect(scope.resume).toHaveBeenCalledOnce();
+    expect(scope.forget).not.toHaveBeenCalled();
     expect(scope.open).not.toHaveBeenCalled();
     whole(w);
   });
@@ -224,6 +232,7 @@ describe("before the commit, a refusal leaves the person whole", () => {
     });
     expect(run.mock.calls.map((call) => call[0][0])).toEqual(["plan-delete"]);
     expect(scope.resume).toHaveBeenCalledOnce();
+    expect(scope.forget).not.toHaveBeenCalled();
     expect(scope.open).not.toHaveBeenCalled();
     whole(w);
   });
@@ -241,6 +250,7 @@ describe("before the commit, a refusal leaves the person whole", () => {
         reason: "refused",
       });
       expect(scope.resume).toHaveBeenCalledOnce();
+      expect(scope.forget).not.toHaveBeenCalled();
       expect(scope.open).not.toHaveBeenCalled();
       whole(w);
     },
@@ -263,7 +273,13 @@ describe("the deletion", () => {
 
     expect(await app.request({ action: "delete" }, scope)).toEqual({ state: "finished" });
 
-    expect(seen).toEqual(["ask:confirming", "stop:stopping", "open:opening"]);
+    // the window is asked to forget its pictures once the marker is on the disk, and never before
+    expect(seen).toEqual([
+      "ask:confirming",
+      "stop:stopping",
+      "forget:stopping:marked",
+      "open:opening",
+    ]);
     expect(phases).toEqual(["plan-delete:stopping", "delete:stopping", "finish-delete:vault"]);
     expect(run.mock.calls).toEqual([
       [["plan-delete", w.profile]],
@@ -296,6 +312,17 @@ describe("the deletion", () => {
     ]);
     expect(existsSync(w.profile)).toBe(false);
     expect(run).toHaveBeenCalledTimes(3);
+  });
+
+  it("a window that will not forget, or never answers in its time, holds nothing up", async () => {
+    const w = world();
+    const { app, scope } = rig(w, worker(w));
+    scope.forget.mockRejectedValueOnce(new Error("the page is gone"));
+    expect(await app.request({ action: "delete" }, scope)).toEqual({ state: "finished" });
+    expect(existsSync(w.vault)).toBe(false);
+    expect(readdirSync(w.profile)).toEqual([users.DELETION_MARKER]);
+    expect(scope.open).toHaveBeenCalledOnce();
+    expect(scope.notice).not.toHaveBeenCalled();
   });
 
   it("a second press while one runs is answered with where it stands, and asks nothing again", async () => {

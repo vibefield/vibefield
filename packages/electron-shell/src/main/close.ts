@@ -67,6 +67,20 @@ export async function rendererSaved(
   }
 }
 
+/** The person this page showed has deleted all their data (2026-12-19), and its document is replaced next. The page is
+ * asked once to forget the pictures it alone kept of their boards and pages: the shelf they lie on is shared by every
+ * person on this computer, and only the page that listed the boards can name them. True when it said it did. A page
+ * that is gone, says nothing in `timeoutMs` or could not is left at that: nothing of the deletion waits on it longer. */
+export async function rendererForgets(page: WebContents, timeoutMs = 5_000): Promise<boolean> {
+  if (page.isDestroyed()) return false;
+  try {
+    await askRenderer(page, "deleted", timeoutMs);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function installDurableClose(
   win: BrowserWindow,
   logger?: Logger,

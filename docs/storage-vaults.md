@@ -77,8 +77,9 @@ or the Mac's password in one sheet). Where the system gives the app no such chec
 | The person's record | `users.json`, with a new person in their place in the same write | [removal.ts](../packages/users/src/removal.ts) |
 
 **Not removed:** other people's roots, vaults and logs. What all of them share: the machine folder with the agents'
-installed programs, the keychain's one VibeField item and its wrapped key, Electron's own settings and logs, and the
-storage each app's and page's window keeps, which is keyed by the app and not by a person. What an agent's own
+installed programs, the keychain's one VibeField item and its wrapped key, Electron's own settings and logs, the
+computer's own look in the product window's storage, and the storage each app's and page's window keeps, which is
+keyed by the app and not by a person. What an agent's own
 program keeps outside VibeField: its folder in the home directory, and a sign-in it saved in the keychain. An old copy
 a move left behind, and a partial copy of a cancelled move. Archives, recovery keys and private recovery copies the
 person made. This computer's entry in the person's Tailscale account, which goes offline and stays listed there.
@@ -93,6 +94,18 @@ wherever it stopped: the record leaves `users.json`, `finish-delete` removes the
 go, and the marker and the emptied folder go last. Every start runs that finisher before it resolves who is attached,
 so a marked person is never attached again. The run that began the deletion leaves the marker in its emptied folder,
 because it may still hold files of that profile open, and the next start sweeps the folder once more and removes it.
+
+The product window keeps things of its own in the browser's storage, which every person on this computer shares, and
+two kinds of them are one person's. The pictures of their boards and of their boards' pages lie on a shelf where a
+picture's name is its board's id, so only the window that listed those boards can name them: main asks it once, after
+the commit and beside the removal, and it forgets them before its document is replaced (`CloseReason` `deleted`,
+[doc-manager.ts](../packages/field-app/src/doc-manager.ts)). The names that hold something of the person (the last
+board, Godview's deck and its filters, what they searched History for, and the rest of
+[the list](../packages/field-app/src/window-leftovers.ts)) are forgotten by the window that first opens for the person
+who stands in their place, at the Setup Assistant's gate, before anything reads them. That person's record says so
+(`afterDeletion`), which holds for a deletion a later start finished too. Such a start has no window that knew the
+boards: the names still go, and the pictures stay on the shelf under ids nothing lists. The computer's own look in
+that storage (Godview's look, the monitor's view and the like) is nobody's, and stays.
 
 A vault is removed only while the folder at its place is that vault: a real folder reached through no link, with the
 binding's inode on the binding's volume, holding the binding's own header. The header is removed last of what the

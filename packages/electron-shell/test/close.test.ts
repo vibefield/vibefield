@@ -15,7 +15,7 @@ const electron = vi.hoisted(() => ({
 
 vi.mock("electron", () => electron);
 
-import { installDurableClose, rendererSaved } from "../src/main/close";
+import { installDurableClose, rendererForgets, rendererSaved } from "../src/main/close";
 
 describe("installDurableClose", () => {
   beforeEach(() => vi.useFakeTimers());
@@ -134,5 +134,89 @@ describe("rendererSaved (2026-12-16)", () => {
     closing.destroy();
     await vi.advanceTimersByTimeAsync(0);
     expect(other.done).toBe(true);
+  });
+});
+
+describe("rendererForgets (2026-12-19)", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  /** A page that answers its one ask with `answer`, or says nothing. */
+  function page(answer: boolean | undefined) {
+    const asked: string[] = [];
+    const ipc = new EventEmitter();
+    electron.ipcMain.on.mockImplementation((channel: string, fn: () => void) => {
+      ipc.on(channel, fn);
+    });
+    electron.ipcMain.off.mockImplementation((channel: string, fn: () => void) => {
+      ipc.off(channel, fn);
+    });
+    let gone = false;
+    const contents = Object.assign(new EventEmitter(), {
+      id: 5,
+      isDestroyed: () => gone,
+      send: (channel: string, request: CloseRequest) => {
+        expect(channel).toBe(IPC_CHANNELS.prepareClose);
+        asked.push(request.reason);
+        if (answer === undefined) return;
+        queueMicrotask(() =>
+          ipc.emit(
+            IPC_CHANNELS.closeResult,
+            { sender: contents },
+            { requestId: request.requestId, ok: answer },
+          ),
+        );
+      },
+    });
+    return {
+      asked,
+      contents: contents as unknown as WebContents,
+      destroy: () => {
+        gone = true;
+        contents.emit("destroyed");
+      },
+    };
+  }
+
+  it("asks the page once, as a person deleted, and is true when it says it forgot", async () => {
+    const p = page(true);
+    await expect(rendererForgets(p.contents)).resolves.toBe(true);
+    expect(p.asked).toEqual(["deleted"]);
+  });
+
+  it("is false, and asks no second time, for a page that could not", async () => {
+    const p = page(false);
+    await expect(rendererForgets(p.contents)).resolves.toBe(false);
+    expect(p.asked).toEqual(["deleted"]);
+  });
+
+  it("waits its own time and no longer for a page that says nothing", async () => {
+    const p = page(undefined);
+    let answer: boolean | undefined;
+    void rendererForgets(p.contents).then((said) => {
+      answer = said;
+    });
+    await vi.advanceTimersByTimeAsync(4_900);
+    expect(answer).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(answer).toBe(false);
+    expect(p.asked).toEqual(["deleted"]);
+  });
+
+  it("asks nothing of a page that is gone, and stops waiting for one that goes", async () => {
+    const gone = page(true);
+    gone.destroy();
+    await expect(rendererForgets(gone.contents)).resolves.toBe(false);
+    expect(gone.asked).toEqual([]);
+
+    const going = page(undefined);
+    let answer: boolean | undefined;
+    void rendererForgets(going.contents).then((said) => {
+      answer = said;
+    });
+    await vi.advanceTimersByTimeAsync(10);
+    going.destroy();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(answer).toBe(false);
   });
 });
