@@ -42,9 +42,17 @@ export function StorageSettings({
   const [usage, setUsage] = useState<StorageUsageResult | null>(null);
   const [looking, setLooking] = useState(true);
   const [now, setNow] = useState(() => Date.now());
+  // Each reading is numbered when it is asked for; `reading` is the number of the one that stands. A reading asked for
+  // while another runs would join that scan, which began before whatever was just cleared: `measureAfter` waits for
+  // the reading in flight to end and then asks again (2026-12-19).
   const requested = useRef(0);
+  const inFlight = useRef(false);
+  const askAgain = useRef(false);
+  const [reading, setReading] = useState(0);
   const refresh = useCallback(() => {
     const sequence = ++requested.current;
+    inFlight.current = true;
+    askAgain.current = false;
     setLooking(true);
     void client
       .request("storage.usage", {}, { timeoutMs: 180_000 })
@@ -52,11 +60,26 @@ export function StorageSettings({
       .catch(() => null)
       .then((result) => {
         if (sequence !== requested.current) return;
+        inFlight.current = false;
         setUsage(result);
-        setLooking(false);
+        setReading(sequence);
         setNow(Date.now());
+        if (askAgain.current) refreshRef.current();
+        else setLooking(false);
       });
   }, [client]);
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+  /** A reading begun after now: at once, or once the one in flight ends. Its number is above the one returned. */
+  const measureAfter = useCallback((): number => {
+    if (inFlight.current) {
+      askAgain.current = true;
+      return requested.current;
+    }
+    const before = requested.current;
+    refresh();
+    return before;
+  }, [refresh]);
   useEffect(() => {
     refresh();
     return () => {
@@ -92,9 +115,9 @@ export function StorageSettings({
   // a clear on a part's page asks its detail again, as it reads the figures again
   const [round, setRound] = useState(0);
   const remeasure = useCallback(() => {
-    refresh();
+    measureAfter();
     setRound((held) => held + 1);
-  }, [refresh]);
+  }, [measureAfter]);
   useEffect(() => {
     if (part !== "prefs" && part !== "vault") return;
     void round;
@@ -136,8 +159,24 @@ export function StorageSettings({
     [profiles],
   );
 
-  // Clear cache: one press, nothing asked, and the page measured again after
+  // Clear cache: one press, nothing asked, and the page measured again after. What it said stands until the first
+  // reading taken after it (`after`: readings numbered above it began after the clear); that reading then names the
+  // drives that were low when it began and no longer are.
   const [clear, setClear] = useState<CacheClear | null>(null);
+  const [mark, setMark] = useState<{
+    readonly after: number;
+    readonly low: readonly ("profile" | "vault")[];
+  } | null>(null);
+  const [freedNow, setFreedNow] = useState<{
+    readonly reading: number;
+    readonly low: readonly ("profile" | "vault")[];
+  } | null>(null);
+  useEffect(() => {
+    if (mark === null || reading <= mark.after) return;
+    setClear((held) => (held?.state === "done" ? null : held));
+    setFreedNow(mark.low.length === 0 ? null : { reading, low: mark.low });
+    setMark(null);
+  }, [mark, reading]);
   const clearing = useRef(false);
   const mounted = useRef(true);
   useEffect(
@@ -148,9 +187,13 @@ export function StorageSettings({
   );
   const onClearCache = useCallback(
     (tile?: string) => {
-      if (clearing.current) return;
+      if (clearing.current || inFlight.current) return;
       clearing.current = true;
       setClear({ state: "running" });
+      setMark(null);
+      const low: ("profile" | "vault")[] = [];
+      if (model.profileDrive?.room?.low) low.push("profile");
+      if (!model.together && model.vaultDrive?.room?.low) low.push("vault");
       const tiles = tile === undefined ? CACHE_TILES : [tile as CacheTile];
       void clearCache(client, peekHost()?.browserCache, tiles).then((outcome) => {
         clearing.current = false;
@@ -160,17 +203,19 @@ export function StorageSettings({
           whole: tile === undefined,
           freed: outcome.freed,
           said: cacheClearWords(outcome),
+          anything: outcome.anything,
+          complete: outcome.inUse.length === 0 && outcome.notNow.length === 0,
         });
-        refresh();
+        setMark({ after: measureAfter(), low });
       });
     },
-    [client, refresh],
+    [client, measureAfter, model],
   );
 
   const older = useOlderVersions(details.vault ?? null, remeasure);
 
   const host = peekHost()?.vaultMaintenance;
-  const wizard = useVaultWizard(host, refresh);
+  const wizard = useVaultWizard(host, measureAfter);
   const wizardOffered = host !== undefined && wizard.result?.state !== "unavailable";
   const bound = usage?.vault !== undefined;
   const busy = wizard.result?.state === "running";
@@ -184,6 +229,7 @@ export function StorageSettings({
         onPick={setPicked}
         rows={tileRowsOf(part, details[part] ?? null, { ...names, profiles: profileNames })}
         clear={part === "cache" ? clear : null}
+        looking={looking}
         onClearCache={part === "cache" ? onClearCache : undefined}
         older={part === "vault" ? older : null}
         slots={
@@ -208,6 +254,7 @@ export function StorageSettings({
       looking={looking}
       vaultNotice={vaultWizardWords(wizard.result)}
       clear={clear}
+      freedNow={freedNow !== null && freedNow.reading === reading ? freedNow.low : []}
       onClearCache={() => onClearCache()}
       onLookAgain={refresh}
       onManage={(next) => {

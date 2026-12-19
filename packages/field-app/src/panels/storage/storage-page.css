@@ -73,6 +73,11 @@
   color: var(--vf-text-tertiary);
 }
 
+/* a clear that cleared nothing says so in the attention ink */
+.vf-storage-whole__line[data-tone="attention"] {
+  color: var(--vf-ink-attention);
+}
+
 .vf-storage-whole > .vf-ui-inline-notice {
   margin-top: 12px;
 }
@@ -421,6 +426,10 @@
 
 .vf-storage-act__line b[data-tone="healthy"] {
   color: var(--vf-ink-healthy);
+}
+
+.vf-storage-act__line b[data-tone="attention"] {
+  color: var(--vf-ink-attention);
 }
 
 .vf-storage-act__acts {

@@ -33,6 +33,10 @@ export type CacheClear =
       readonly freed: number | null;
       /** what stayed because it is in use, and what could not be cleared now: sentences of their own */
       readonly said: readonly string[];
+      /** some of it was cleared: a clear that cleared nothing is never said cleared */
+      readonly anything: boolean;
+      /** all of it was cleared: nothing stayed in use and nothing waits for later */
+      readonly complete: boolean;
     };
 
 export interface StoragePageActs {
@@ -126,14 +130,17 @@ export function StoragePageView({
   now,
   looking,
   clear = null,
+  freedNow = [],
   vaultNotice = null,
   ...acts
 }: StoragePageActs & {
   model: StorageModel;
   now: number;
-  /** a reading is under way (Look again is not offered) */
+  /** a reading is under way (Look again is not offered, and Clear cache waits) */
   looking: boolean;
   clear?: CacheClear | null;
+  /** this reading is the first taken after a clear: the drives that were low when it began */
+  freedNow?: readonly ("profile" | "vault")[];
   /** what the vault's own wizard is doing, or why it stopped */
   vaultNotice?: { readonly text: string; readonly attention: boolean } | null;
 }): ReactElement {
@@ -217,13 +224,20 @@ export function StoragePageView({
     );
 
   const drives = [
-    { drive: model.profileDrive, name: profileDrive },
-    ...(onThisMac ? [] : [{ drive: model.vaultDrive, name: vaultDrive }]),
+    { side: "profile" as const, drive: model.profileDrive, name: profileDrive },
+    ...(onThisMac ? [] : [{ side: "vault" as const, drive: model.vaultDrive, name: vaultDrive }]),
   ];
   const low = drives.flatMap(({ drive, name }) =>
     drive?.room?.low ? [{ name, free: drive.room.free }] : [],
   );
   const cleared = clear?.state === "done" && clear.whole ? clear : null;
+  // after a clear, a drive that was low and is no longer, from the first reading taken after it; one still low keeps
+  // its amber line
+  const freed = drives.flatMap(({ side, drive, name }) =>
+    freedNow.includes(side) && drive?.room !== null && drive?.room !== undefined && !drive.room.low
+      ? [{ name, free: drive.room.free }]
+      : [],
+  );
 
   const partRow = (
     part: StoragePart,
@@ -289,7 +303,10 @@ export function StoragePageView({
         glyph="wipe"
         title="Clear cache"
         line={
-          cleared !== null ? (
+          cleared !== null && !cleared.anything ? (
+            // nothing was cleared: it is never said cleared
+            <b data-tone="attention">{cleared.said.join(" ")}</b>
+          ) : cleared !== null ? (
             <>
               <b data-tone="healthy">
                 {cleared.freed === null
@@ -299,7 +316,8 @@ export function StoragePageView({
               {[...cleared.said, "The cache fills again as you work."].join(" ")}
             </>
           ) : cacheBytes === null ? (
-            figureWords(parts.cache.figure)
+            // a cache that could not be measured can still be cleared; it says no figure
+            "Nothing you made is touched: VibeField makes again what it needs."
           ) : cacheBytes === 0 ? (
             "Nothing to clear right now. The cache fills again as you work."
           ) : (
@@ -310,15 +328,16 @@ export function StoragePageView({
           )
         }
         act={
-          cleared !== null ? (
+          cleared?.anything && cleared.complete ? (
             <span className="vf-storage-act__done">
               <FieldGlyph name="check" size={14} />
               Cleared
             </span>
           ) : (
+            // the button stays while anything was not cleared; it waits while a reading runs
             <UiButton
-              variant={low.length > 0 && (cacheBytes ?? 0) > 0 ? "primary" : "quiet"}
-              disabled={clearing || !cacheBytes}
+              variant={low.length > 0 && cacheBytes !== 0 ? "primary" : "quiet"}
+              disabled={clearing || looking || counting || cacheBytes === 0}
               running={clearing}
               onClick={acts.onClearCache}
             >
@@ -505,15 +524,12 @@ export function StoragePageView({
             </span>
           </p>
         ))}
-        {cleared !== null &&
-          low.length === 0 &&
-          model.profileDrive?.room !== null &&
-          model.profileDrive?.room !== undefined && (
-            <p className="vf-storage-low" data-tone="healthy" role="status">
-              <FieldGlyph name="check" size={15} />
-              <b>{STORAGE_WORDS.freeNow(profileDrive, model.profileDrive.room.free)}</b>
-            </p>
-          )}
+        {freed.map((drive) => (
+          <p key={drive.name} className="vf-storage-low" data-tone="healthy" role="status">
+            <FieldGlyph name="check" size={15} />
+            <b>{STORAGE_WORDS.freeNow(drive.name, drive.free)}</b>
+          </p>
+        ))}
         {model.state === "unavailable" && (
           <InlineNotice tone="attention" role="status">
             {STORAGE_WORDS.unavailable}

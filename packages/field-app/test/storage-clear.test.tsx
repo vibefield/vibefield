@@ -59,8 +59,13 @@ describe("clearCache", () => {
       [{ action: "preview" }],
       [{ action: "clear", nonce: NONCE }],
     ]);
-    // temporary files could not be counted, so the whole is not said as a figure
-    expect(outcome).toEqual({ freed: null, inUse: ["browser", "captured"], notNow: ["temporary"] });
+    // temporary files could not be cleared now: they freed nothing, so the rest's figure stands
+    expect(outcome).toEqual({
+      freed: 6_200_000_000 + 1_900_000_000 + 880_000_000,
+      inUse: ["browser", "captured"],
+      notNow: ["temporary"],
+      anything: true,
+    });
     expect(cacheClearWords(outcome)).toEqual([
       "Some of it is in use and stayed: the graphics cache of browsers open now and pages from History.",
       "Couldn’t clear temporary files now.",
@@ -79,7 +84,7 @@ describe("clearCache", () => {
       "previews",
       "logs",
     ]);
-    expect(outcome).toEqual({ freed: 8_700_000_000, inUse: [], notNow: [] });
+    expect(outcome).toEqual({ freed: 8_700_000_000, inUse: [], notNow: [], anything: true });
     expect(cacheClearWords(outcome)).toEqual([]);
   });
 
@@ -107,10 +112,12 @@ describe("clearCache", () => {
     });
     const stale = vi.fn(async (): Promise<BrowserCacheResult> => ({ state: "stale" }));
     const outcome = await clearCache({ request: refused } as unknown as FielddClient, stale);
+    // nothing cleared: nothing freed, and it is never said cleared
     expect(outcome).toEqual({
-      freed: null,
+      freed: 0,
       inUse: [],
       notNow: ["browser", "previews", "captured", "temporary", "logs"],
+      anything: false,
     });
     expect(cacheClearWords(outcome)).toEqual([
       "Couldn’t clear the browser cache, previews, pages from History, temporary files and logs and reports now.",
@@ -126,7 +133,7 @@ describe("clearCache", () => {
     const outcome = await clearCache({ request: vi.fn() } as unknown as FielddClient, empty, [
       "browser",
     ]);
-    expect(outcome).toEqual({ freed: 0, inUse: [], notNow: [] });
+    expect(outcome).toEqual({ freed: 0, inUse: [], notNow: [], anything: true });
     expect(empty).toHaveBeenCalledOnce();
   });
 });
@@ -152,20 +159,37 @@ describe("the page's press", () => {
     return hit;
   };
 
-  it("Clear cache clears in one press, says what came back, and the page reads again", async () => {
-    const request = vi.fn(async (method: string) => {
-      if (method === "storage.usage") return EVERYDAY;
+  /** fieldd as the page asks it: each `storage.usage` waits until the test answers it, in order */
+  function fieldd() {
+    const readings: ((value: unknown) => void)[] = [];
+    let clearDone: (() => void) | null = null;
+    const request = vi.fn((method: string) => {
+      if (method === "storage.usage")
+        return new Promise((resolve) => {
+          readings.push(resolve);
+        });
       if (method === "storage.cache.clear")
-        return {
-          cleared: [
-            { kind: "previews", state: "cleared", freed: 1_900_000_000 },
-            { kind: "captured-pages", state: "cleared", freed: 1_100_000_000 },
-            { kind: "temporary", state: "partly", freed: 300_000_000 },
-            { kind: "diagnostics", state: "cleared", freed: 620_000_000 },
-          ],
-        };
-      throw new Error(`no ${method}`);
+        return new Promise((resolve) => {
+          clearDone = () =>
+            resolve({
+              cleared: [
+                { kind: "previews", state: "cleared", freed: 1_900_000_000 },
+                { kind: "captured-pages", state: "cleared", freed: 1_100_000_000 },
+                { kind: "temporary", state: "partly", freed: 300_000_000 },
+                { kind: "diagnostics", state: "cleared", freed: 620_000_000 },
+              ],
+            });
+        });
+      return Promise.reject(new Error(`no ${method}`));
     });
+    return {
+      request,
+      answer: (index: number) => act(async () => readings[index]?.(EVERYDAY)),
+      finishClear: () => act(async () => clearDone?.()),
+      asked: () => readings.length,
+    };
+  }
+  const mount = async (request: ReturnType<typeof vi.fn>) => {
     setHost({ browserCache: browserDoor() } as never);
     await act(async () =>
       root.render(
@@ -176,13 +200,44 @@ describe("the page's press", () => {
         ),
       ),
     );
-    const row = () => container.querySelector('[data-storage-act="cache"]')?.textContent ?? "";
+  };
+  const row = () => container.querySelector('[data-storage-act="cache"]')?.textContent ?? "";
+
+  it("Clear cache clears in one press and says what came back until the reading taken after it", async () => {
+    const daemon = fieldd();
+    await mount(daemon.request);
+    await daemon.answer(0);
     expect(row()).toContain("Frees 10.1 GB.");
     await act(async () => button("Clear cache").click());
+    await daemon.finishClear();
     expect(row()).toContain(
       "Cleared just now: 10.1 GB back. Some of it is in use and stayed: temporary files. The cache fills again as you work.",
     );
-    expect(row()).toContain("Cleared");
-    expect(request.mock.calls.filter(([method]) => method === "storage.usage")).toHaveLength(2);
+    // something stayed in use: the press stays beside the words
+    expect(button("Clear cache")).toBeTruthy();
+    expect(daemon.asked()).toBe(2);
+    // the reading taken after the clear ends what it said
+    await daemon.answer(1);
+    expect(row()).not.toContain("Cleared just now");
+    expect(row()).toContain("Frees 10.1 GB.");
+  });
+
+  it("a reading under way when a clear ends began before it: the page waits for it and asks again", async () => {
+    const daemon = fieldd();
+    await mount(daemon.request);
+    await daemon.answer(0);
+    await act(async () => button("Clear cache").click());
+    // Look again while the clear runs: a reading that began before the clear ended
+    await act(async () => button("Look again").click());
+    expect(daemon.asked()).toBe(2);
+    await daemon.finishClear();
+    // no second reading joins the one in flight
+    expect(daemon.asked()).toBe(2);
+    await daemon.answer(1);
+    // that reading is not the one after the clear: what it said stands, and the page asks again
+    expect(row()).toContain("Cleared just now: 10.1 GB back.");
+    expect(daemon.asked()).toBe(3);
+    await daemon.answer(2);
+    expect(row()).not.toContain("Cleared just now");
   });
 });

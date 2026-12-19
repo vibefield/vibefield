@@ -325,10 +325,52 @@ describe("the three pages", () => {
         picked: "previews",
         onPick: () => undefined,
         onClearCache,
-        clear: { state: "done", whole: false, freed: 1_900_000_000, said: [] },
+        clear: {
+          state: "done",
+          whole: false,
+          freed: 1_900_000_000,
+          said: [],
+          anything: true,
+          complete: true,
+        },
       }),
     );
     expect(text()).toContain("Cleared just now: 1.9 GB back.");
+  });
+
+  it("Cache: a clear that cleared nothing never says cleared; it says why in the attention ink and the press stays", async () => {
+    const said = ["Couldn’t clear previews now."];
+    await render(
+      createElement(StoragePartPageView, {
+        part: "cache",
+        model,
+        picked: "previews",
+        onPick: () => undefined,
+        onClearCache: () => undefined,
+        clear: { state: "done", whole: false, freed: 0, said, anything: false, complete: false },
+      }),
+    );
+    expect(text()).not.toContain("Cleared");
+    expect(text()).toContain("Safe to clear: nothing you made is in it.");
+    const why = container.querySelector('.vf-storage-whole__line[data-tone="attention"]');
+    expect(why?.textContent).toBe("Couldn’t clear previews now.");
+    expect(button("Clear cache").disabled).toBe(false);
+    expect(button("Clear previews").disabled).toBe(false);
+  });
+
+  it("Cache: while a reading runs, a clear waits for it", async () => {
+    await render(
+      createElement(StoragePartPageView, {
+        part: "cache",
+        model,
+        picked: "previews",
+        onPick: () => undefined,
+        onClearCache: () => undefined,
+        looking: true,
+      }),
+    );
+    expect(button("Clear cache").disabled).toBe(true);
+    expect(button("Clear previews").disabled).toBe(true);
   });
 
   it("with the vault's drive away, the vault's page is as last checked", async () => {

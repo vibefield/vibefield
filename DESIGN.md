@@ -5876,7 +5876,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
      stands under the numeral. While a reading is under way "Measuring…" stands in the numeral's place over a still
      bar. **When a drive is low** one line stands under the numeral, never a banner: a dot in `--vf-orange`, then
      "‹drive› is almost full: ‹free› free." in `--vf-ink-attention` at 600 and "Below, the ways to free space, the
-     safest first." in secondary ink. After Clear cache it says "‹drive› has ‹free› free now." in `--vf-ink-healthy`.
+     safest first." in secondary ink. After Clear cache it says "‹drive› has ‹free› free now." in `--vf-ink-healthy`:
+     *as amended 2026-12-19*, only for a drive that was low when the clear began, and only from the first reading
+     taken after the clear (a drive still low there keeps its amber line).
   2. **What is it.** A card of three rows, always in this order: **App preferences**, **Vault**, **Cache**. Each is
      its name (14/600), its size at the right (14/500, tabular), its one line (12, tertiary), a 6-tall bar of its
      share of the total in its part's fill, and **Manage**. The lines: "Your settings and sign-ins, and the files your
@@ -5890,7 +5892,13 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
      its line (12, tertiary, its figure first at 600 in primary ink) and its act at the end. **Clear cache**: "Frees
      ‹cache›. Nothing you made is touched: VibeField makes again what it needs." — one press, nothing asked, and while
      a drive is low it is the page's one filled button; then "Cleared just now: ‹freed› back. The cache fills again as
-     you work." **Move your vault to another drive**: "Frees ‹vault› on this Mac. Your vault is the largest part. On an
+     you work." *Amended 2026-12-19:* a clear that cleared nothing is never said cleared and shows no check: its line
+     is "Couldn't clear ‹what› now." in `--vf-ink-attention`, and the button stays. After a clear that left something
+     (in use, or not cleared now) the button stays beside its words. "Cleared just now" lasts until the next reading
+     taken after the clear, which the page asks for itself; a reading already under way when the clear ends is not
+     that reading, so the page waits for it and asks again. While a reading runs, Clear cache waits (it is off). A
+     cache that could not be measured can still be cleared: its line is then "Nothing you made is touched: VibeField
+     makes again what it needs.", with no "Frees". **Move your vault to another drive**: "Frees ‹vault› on this Mac. Your vault is the largest part. On an
      external drive, your data opens while that drive is connected." (on an external drive, **Move your vault**:
      "Your vault is on ‹drive›, with ‹free› free. Move it to another drive, or back to this Mac."). *Until Remove your
      vault's old copy is built* (*added 2026-12-19*) a move frees nothing by itself, since the old copy stays where it

@@ -16,7 +16,11 @@ import {
 import { setHost } from "../src/host";
 import { SettingsDialog } from "../src/panels/SettingsDialog";
 import { StorageSettings } from "../src/panels/StorageSettings";
-import { type StoragePageActs, StoragePageView } from "../src/panels/storage/StoragePage";
+import {
+  type CacheClear,
+  type StoragePageActs,
+  StoragePageView,
+} from "../src/panels/storage/StoragePage";
 import { storageModelOf } from "../src/panels/storage/storage-model";
 
 // Settings → Storage (DESIGN.md §8 "Settings → Storage", 2026-12-19): the page in the order a person asks, in every
@@ -169,6 +173,103 @@ describe("every day", () => {
     expect(acts.onManage).toHaveBeenCalledExactlyOnceWith("vault");
     for (const fn of [acts.onMove, acts.onExport, acts.onLookAgain])
       expect(fn).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a clear on the page", () => {
+  const cleared = (over: Partial<Extract<CacheClear, { state: "done" }>> = {}) =>
+    ({
+      state: "done",
+      whole: true,
+      freed: 9_500_000_000,
+      said: [],
+      anything: true,
+      complete: true,
+      ...over,
+    }) as const;
+  const view = (
+    usage: StorageUsageResult | null,
+    over: { clear?: CacheClear; freedNow?: ("profile" | "vault")[]; looking?: boolean } = {},
+  ) =>
+    createElement(StoragePageView, {
+      model: storageModelOf(usage, over.looking ?? false),
+      now: NOW,
+      looking: over.looking ?? false,
+      onLookAgain: noop,
+      onClearCache: noop,
+      clear: over.clear ?? null,
+      freedNow: over.freedNow ?? [],
+    });
+
+  it("a clear that cleared nothing is never said cleared and shows no check: why, in the attention ink, and the press stays", async () => {
+    const why =
+      "Couldn’t clear the browser cache, previews, pages from History, temporary files and logs and reports now.";
+    await render(
+      view(EVERYDAY, {
+        clear: cleared({ freed: 0, said: [why], anything: false, complete: false }),
+      }),
+    );
+    expect(row("cache")?.textContent).not.toContain("Cleared");
+    expect(row("cache")?.querySelector('b[data-tone="attention"]')?.textContent).toBe(why);
+    expect(row("cache")?.querySelector(".vf-storage-act__done")).toBeNull();
+    expect(button("Clear cache").disabled).toBe(false);
+  });
+
+  it("a clear that left something keeps the press beside its words; one that cleared all of it shows the check", async () => {
+    await render(
+      view(EVERYDAY, {
+        clear: cleared({ said: ["Couldn’t clear temporary files now."], complete: false }),
+      }),
+    );
+    expect(row("cache")?.textContent).toContain(
+      "Cleared just now: 9.5 GB back. Couldn’t clear temporary files now.",
+    );
+    expect(button("Clear cache").disabled).toBe(false);
+    await render(view(EVERYDAY, { clear: cleared() }));
+    expect(row("cache")?.querySelector(".vf-storage-act__done")?.textContent).toBe("Cleared");
+    expect(() => button("Clear cache")).toThrow();
+  });
+
+  it("Clear cache waits while a reading runs, and a cache that could not be measured can still be cleared", async () => {
+    await render(view(EVERYDAY, { looking: true }));
+    expect(button("Clear cache").disabled).toBe(true);
+    const unmeasured = StorageUsageResult.parse({ ...EVERYDAY, profile: null, vault: null });
+    await render(view(unmeasured));
+    expect(row("cache")?.textContent).toBe(
+      "Clear cacheNothing you made is touched: VibeField makes again what it needs.Clear cache",
+    );
+    expect(button("Clear cache").disabled).toBe(false);
+  });
+
+  it("names a drive's room now only for one that was low, from a reading taken after the clear", async () => {
+    const roomy = StorageUsageResult.parse({
+      ...EVERYDAY,
+      volumes: [
+        { ...EVERYDAY.volumes[0]!, capacity: { total: 994e9, free: 11_300_000_000, low: false } },
+        EVERYDAY.volumes[1]!,
+      ],
+    });
+    // the drive was low when the clear began, and this reading is the first after it
+    await render(view(roomy, { freedNow: ["profile"] }));
+    expect(container.querySelector('.vf-storage-low[data-tone="healthy"]')?.textContent).toBe(
+      "Macintosh HD has 11.3 GB free now.",
+    );
+    // not low when it began, or no reading taken since: no such line
+    await render(view(roomy, { clear: cleared() }));
+    expect(container.querySelector('.vf-storage-low[data-tone="healthy"]')).toBeNull();
+    // still low after the clear: the amber line, not the healthy one
+    const still = StorageUsageResult.parse({
+      ...EVERYDAY,
+      volumes: [
+        { ...EVERYDAY.volumes[0]!, capacity: { total: 994e9, free: 1_800_000_000, low: true } },
+        EVERYDAY.volumes[1]!,
+      ],
+    });
+    await render(view(still, { freedNow: ["profile"] }));
+    expect(container.querySelector('.vf-storage-low[data-tone="healthy"]')).toBeNull();
+    expect(container.querySelector(".vf-storage-low")?.textContent).toContain(
+      "Macintosh HD is almost full",
+    );
   });
 });
 

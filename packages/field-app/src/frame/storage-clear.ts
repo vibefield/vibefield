@@ -30,6 +30,8 @@ export interface CacheClearOutcome {
   readonly inUse: readonly CacheTile[];
   /** not cleared now: its drive is away, its owner is not running, or it did not answer */
   readonly notNow: readonly CacheTile[];
+  /** some tile was cleared, whole or but for what is in use: a clear that cleared nothing is never said cleared */
+  readonly anything: boolean;
 }
 
 type BrowserDoor = (request: BrowserCacheRequest) => Promise<BrowserCacheResult>;
@@ -81,22 +83,23 @@ export async function clearCache(
   const add = (bytes: number | null) => {
     freed = freed === null || bytes === null ? null : freed + bytes;
   };
+  // a tile not cleared now freed nothing, so it adds 0; only a cleared tile whose freeing could not be counted makes
+  // the figure unknown (2026-12-19)
   if (web !== null) {
-    add(web.freed);
-    if (web.state === "partly") inUse.push("browser");
     if (web.state === "not-now") notNow.push("browser");
+    else add(web.freed);
+    if (web.state === "partly") inUse.push("browser");
   }
   for (const tile of owned) {
     const answer = kinds?.cleared.find((row) => row.kind === STORAGE_CACHE_CLEARS[tile]);
     if (answer === undefined || answer.state === "unavailable") {
       notNow.push(tile);
-      add(null);
       continue;
     }
     add(answer.freed);
     if (answer.state === "partly") inUse.push(tile);
   }
-  return { freed, inUse, notNow };
+  return { freed, inUse, notNow, anything: notNow.length < tiles.length };
 }
 
 const NAMES: { readonly [T in CacheTile]: string } = {

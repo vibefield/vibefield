@@ -113,6 +113,7 @@ export function StoragePartPageView({
   rows = {},
   slots = {},
   clear = null,
+  looking = false,
   onClearCache,
   older = null,
 }: {
@@ -126,6 +127,8 @@ export function StoragePartPageView({
   /** a tile drawn by its own controller under its panel's head, in place of its rows */
   slots?: Readonly<Record<string, ReactNode>>;
   clear?: CacheClear | null;
+  /** a reading is under way: a clear waits for it */
+  looking?: boolean;
   /** the cache's: all of it, or one tile; absent, nothing on the page clears */
   onClearCache?: ((tile?: string) => void) | undefined;
   /** Published apps and pages' versions older than 30 days; absent or none, no row */
@@ -151,7 +154,7 @@ export function StoragePartPageView({
             ]
               .filter((said) => said !== null)
               .join(" · ")
-        : cleared !== null
+        : cleared?.anything
           ? tiles.length === 0
             ? "Cleared just now. It fills again as you work."
             : `Cleared just now${cleared.freed === null ? "" : `: ${formatBytes(cleared.freed)} back`}.`
@@ -177,13 +180,20 @@ export function StoragePartPageView({
             )}
             {where !== "" && <p className="vf-storage-whole__line">{where}</p>}
             {cleared !== null && cleared.said.length > 0 && (
-              <p className="vf-storage-whole__line">{cleared.said.join(" ")}</p>
+              // a clear that cleared nothing says only that, in the attention ink
+              <p
+                className="vf-storage-whole__line"
+                data-tone={cleared.anything ? undefined : "attention"}
+                role={cleared.anything ? undefined : "status"}
+              >
+                {cleared.said.join(" ")}
+              </p>
             )}
           </div>
           {part === "cache" && onClearCache !== undefined && tiles.length > 0 && (
             <UiButton
               variant="primary"
-              disabled={running}
+              disabled={running || looking}
               running={running}
               onClick={() => onClearCache()}
             >
@@ -245,7 +255,7 @@ export function StoragePartPageView({
                   ? `Clear cache, above, clears all ${NUMBER_WORDS[tiles.length] ?? tiles.length} at once.`
                   : "The last part of the cache."}
               </span>
-              <UiButton disabled={running} onClick={() => onClearCache(tile.key)}>
+              <UiButton disabled={running || looking} onClick={() => onClearCache(tile.key)}>
                 {`Clear ${words.lower}`}
               </UiButton>
             </div>
