@@ -228,6 +228,8 @@ export class DocManager {
   private activeReopen: { generation: number; reopen: DocReopen } | null = null;
   private lettingGo: Promise<void> | null = null;
   private redialing: Promise<void> | null = null;
+  /** The person's pictures were forgotten (`forgetPictures`): this document keeps no still from then on. */
+  private picturesForgotten = false;
 
   constructor(
     /** The window's, until fieldd restarts under it (`letGoToNext`). */
@@ -465,6 +467,8 @@ export class DocManager {
    * of their panes' pages, leave the shelf. Only this window can name them: the shelf is shared by every person on
    * this computer, and a picture's name is its board's id. One that would not go is said in the log and left. */
   async forgetPictures(): Promise<void> {
+    // a board's desk may still owe a still (its close, its rest): none is kept after this
+    this.picturesForgotten = true;
     for (const { docId } of this.state.docs) {
       try {
         await this.forgetStills(docId);
@@ -528,6 +532,7 @@ export class DocManager {
 
   /** A still of `docId`, taken by its desk: kept on the shelf, the explorer's tile shown it. */
   keepStill(docId: string, png: Uint8Array<ArrayBuffer>): Promise<void> {
+    if (this.picturesForgotten) return Promise.resolve();
     return this.stills.keep(docId, png);
   }
 

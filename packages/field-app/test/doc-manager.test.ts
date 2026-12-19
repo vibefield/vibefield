@@ -688,6 +688,9 @@ describe("the explorer's stills (DK-4, DK-D27)", () => {
     }
     expect(await deskBlobs().kept(stillKey(theirs))).toBeDefined();
     expect(await pageStills().kept(theirs, "13918995204487956201-1")).toBeDefined();
+    // a still a desk still owed is not kept after it
+    await manager.keepStill(first, png);
+    expect(await deskBlobs().kept(stillKey(first))).toBeUndefined();
     // the boards themselves are not this call's: the list stands as it was
     expect(
       manager
