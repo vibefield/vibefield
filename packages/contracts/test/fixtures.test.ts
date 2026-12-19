@@ -386,6 +386,8 @@ import {
 } from "../src/project-doors";
 import { PlaceFacts, PlaceRef } from "../src/project-places";
 import {
+  ArtifactVersionDropOlderParams,
+  ArtifactVersionDropOlderResult,
   ArtifactVersionDropParams,
   ArtifactVersionDropResult,
   ArtifactVersionShowParams,
@@ -666,6 +668,9 @@ const SCHEMA_BY_PREFIX: Record<string, ZodTypeAny> = {
   "artifact-version-show-params": ArtifactVersionShowParams,
   "artifact-version-drop-params": ArtifactVersionDropParams,
   "artifact-version-drop": ArtifactVersionDropResult,
+  // 2026-12-19 — Settings → Storage's act on one app's old versions, and how many went
+  "artifact-version-drop-older-params": ArtifactVersionDropOlderParams,
+  "artifact-version-drop-older": ArtifactVersionDropOlderResult,
   "publish-manifest": PublishManifest,
   // PB-2 (publish.ts; TS-only) — Share: its params (an app, a page routed to its desktop), a share in four states, and
   // the board a desktop's subscription answers. Their own rows: publish.test.ts.

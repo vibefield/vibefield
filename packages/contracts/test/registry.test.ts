@@ -1145,6 +1145,8 @@ describe("MA-1a — the six made-app doors, declared", () => {
       // PB-1 (2026-12-03): which version a published app serves is a local mutation on the same scope
       "artifact.version.show": ["artifact.publish", "local"],
       "artifact.version.drop": ["artifact.publish", "local"],
+      // 2026-12-19: Settings → Storage's act on one app's old versions, a desktop caller's alone
+      "artifact.version.dropOlder": ["settings.manage", "local"],
     });
     expect(TAILNET_SCOPES).not.toContain("artifact.publish");
   });

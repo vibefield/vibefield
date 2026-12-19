@@ -1053,6 +1053,8 @@ export const MADE_APP_VIEW = {
  *  - FILES, BYTES, FILE_BYTES, DEPTH, PATH_BYTES: one version's bounds. A built app past them is refused with the
  *    bound named; nothing is cut. Provisional, set 2026-12-03 above what a built single-page app is.
  *  - VERSIONS_KEPT: the versions one app keeps. A publish past it drops the oldest that is not current.
+ *  - OLD_VERSION_DAYS (2026-12-19): how long ago a version was published for Settings → Storage to call it old
+ *    (`artifact.version.dropOlder`).
  *  - SCAN_BYTES: the largest `.html` or `.css` file publish reads for root-absolute URLs; a larger one is copied and
  *    not read, and the answer says so.
  *  - PROBLEMS: the most problems one answer names.
@@ -1066,6 +1068,7 @@ export const APP_PUBLISH = {
   DEPTH: 32,
   PATH_BYTES: 1_024,
   VERSIONS_KEPT: 20,
+  OLD_VERSION_DAYS: 30,
   SCAN_BYTES: 4 * 1024 * 1024,
   PROBLEMS: 16,
   SERVICE: "publish",

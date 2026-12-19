@@ -49,6 +49,7 @@ const PUBLISH_DOORS = [
   "artifact.versions",
   "artifact.version.show",
   "artifact.version.drop",
+  "artifact.version.dropOlder",
   "artifact.share.open",
   "artifact.share.close",
   "artifact.share.state",

@@ -35,6 +35,8 @@ import {
   ArtifactPublishOutput,
   ArtifactsListApp,
   ArtifactUpdateInput,
+  ArtifactVersionDropOlderParams,
+  ArtifactVersionDropOlderResult,
   ArtifactVersionsResult,
   cameThroughPublicDoor,
   PagePublishInput,
@@ -543,6 +545,27 @@ describe("PB-1 and PB-2 — the doors' rows", () => {
       expect(row(method), method).toMatchObject({ scope: "artifact.publish", locality: "local" });
     }
     expect(TAILNET_SCOPES).not.toContain("artifact.publish");
+  });
+
+  it("removing an app's old versions is Settings → Storage's act: settings.manage, local, never from the tailnet", () => {
+    const def = row("artifact.version.dropOlder");
+    expect(def).toMatchObject({
+      surface: "product",
+      scope: "settings.manage",
+      idempotent: true,
+      locality: "local",
+    });
+    expect(def && reachableFromTailnet(def)).toBe(false);
+    expect(APP_PUBLISH.OLD_VERSION_DAYS).toBe(30);
+    expect(ArtifactVersionDropOlderParams.safeParse({ artifactId: "not-an-id" }).success).toBe(
+      false,
+    );
+    expect(ArtifactVersionDropOlderResult.parse({ dropped: 0 })).toEqual({ dropped: 0 });
+    // it answers a count, at most what one app keeps, and never a size
+    for (const dropped of [-1, 1.5, APP_PUBLISH.VERSIONS_KEPT + 1])
+      expect(ArtifactVersionDropOlderResult.safeParse({ dropped }).success, String(dropped)).toBe(
+        false,
+      );
   });
 
   it("share is apps.use (the window's and the phone's), federated and idempotent, its board a whole-value stream", () => {

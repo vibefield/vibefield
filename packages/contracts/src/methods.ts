@@ -1319,6 +1319,16 @@ export const METHODS: MethodDef[] = [
     idempotent: true,
     locality: "local",
   }),
+  // 2026-12-19 — Settings → Storage's act on one app or page: its versions older than APP_PUBLISH.OLD_VERSION_DAYS go
+  // in one step, never the one on show and never the newest (publish.ts). `settings.manage`, a desktop caller's
+  // alone, as the storage doors are: no tailnet grant holds it. Idempotent: a second call finds none old enough.
+  defineMethod({
+    surface: "product",
+    method: "artifact.version.dropOlder",
+    scope: "settings.manage",
+    idempotent: true,
+    locality: "local",
+  }),
   // PB-2 (PB-D5 (a), PB-D7 (b), PB-D8 (a); AW-D4 (a)) — Share: a PERSON's press, on the Mac or on the phone asking
   // the Mac (publish.ts `ShareParams`, `ShareView`). `apps.use`, the window's and the phone's and never a plugin's or
   // an agent's (PB-D3 (a): no tool shares, and no tool argument does). `federate`, as `artifact.open`: the phone asks

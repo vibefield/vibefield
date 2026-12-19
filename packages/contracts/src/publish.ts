@@ -123,6 +123,19 @@ export type ArtifactVersionDropParams = z.infer<typeof ArtifactVersionDropParams
 export const ArtifactVersionDropResult = z.object({ dropped: z.boolean() }).passthrough();
 export type ArtifactVersionDropResult = z.infer<typeof ArtifactVersionDropResult>;
 
+/** `artifact.version.dropOlder` (2026-12-19): Settings → Storage's act on ONE app or page. Every kept version of it
+ * published more than APP_PUBLISH.OLD_VERSION_DAYS days ago goes, with its folder, in one step. The version on show
+ * and the newest version always stay, however old. A desktop caller's alone (`settings.manage`). An app this desktop
+ * does not publish answers NOT_FOUND. */
+export const ArtifactVersionDropOlderParams = z.object({ artifactId: ArtifactId }).passthrough();
+export type ArtifactVersionDropOlderParams = z.infer<typeof ArtifactVersionDropOlderParams>;
+
+/** How many versions went: 0 when none was old enough. Never a size: Storage measures again (`storage.detail`). */
+export const ArtifactVersionDropOlderResult = z
+  .object({ dropped: z.number().int().nonnegative().max(APP_PUBLISH.VERSIONS_KEPT) })
+  .passthrough();
+export type ArtifactVersionDropOlderResult = z.infer<typeof ArtifactVersionDropOlderResult>;
+
 // ── the private registry (fieldd's alone: never replicated, never answered whole) ──
 
 /** PB-1 (2026-12-04; AP-D5 (a), AP-D7 (a)) — the agent session that published an app, as History names it: its id and
