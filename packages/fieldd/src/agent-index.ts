@@ -8,6 +8,7 @@ import {
   DeleteStoreResponse,
   INDEX_ENROLLMENT_FORMAT_2,
   INDEX_RECENT_DEFAULT_LIMIT,
+  INDEX_SESSION_SOURCES_MAX,
   INDEX_SETS,
   IndexActivityResponse,
   type IndexActivityResult,
@@ -48,6 +49,7 @@ import {
   IndexSessionResponse,
   type IndexSessionResult,
   type IndexSessionRow,
+  IndexSessionSourcesResponse,
   IndexSessionsResponse,
   type IndexSessionsResult,
   type IndexStatus,
@@ -1617,14 +1619,18 @@ export class IndexService implements StoreClientPort {
    * native id is, as the INDEX files it: the canonical row for the id (the
    * same choice `sessionByNativeId` makes), its runtime's kind, and the
    * catalog id that kind maps to. `undefined` when the index has never read
-   * the id; `{}` when it has, but no catalog row maps its kind. A native
-   * resume takes an id only the index vouches for, and only for the agent the
-   * index says it belongs to — the renderer's word is not provenance. PJ-7
-   * (Q3 (a)) — and the folder the conversation worked in (`cwd`, absent when
-   * the row names none): a resume that names no folder runs there. */
+   * the id; no `provider` when it has, but no catalog row maps its kind. A
+   * native resume takes an id only the index vouches for, and only for the
+   * agent the index says it belongs to — the renderer's word is not
+   * provenance. PJ-7 (Q3 (a)) — and the folder the conversation worked in
+   * (`cwd`, absent when the row names none): a resume that names no folder
+   * runs there. `sessionId` is the row's canonical id, the one
+   * `sessionSources` is asked by. */
   async nativeSessionAgent(
     nativeSessionId: string,
-  ): Promise<{ provider?: string; profileId?: string; cwd?: string } | undefined> {
+  ): Promise<
+    { sessionId: string; provider?: string; profileId?: string; cwd?: string } | undefined
+  > {
     this.requireReady();
     const rows = (await this.fetchSessionRows([nativeSessionId], SESSION_FACTS_LIMIT)).filter(
       (row) => row.native_session_id === nativeSessionId,
@@ -1635,10 +1641,102 @@ export class IndexService implements StoreClientPort {
     const runtime = typeof row.runtime_id === "string" ? runtimes.get(row.runtime_id) : undefined;
     const provider = runtime === undefined ? undefined : this.catalog.idForKind(runtime.kind);
     return {
+      sessionId: row.id,
       ...(provider !== undefined ? { provider } : {}),
       ...(runtime?.profileId !== undefined ? { profileId: runtime.profileId } : {}),
       ...(typeof row.cwd === "string" && row.cwd !== "" ? { cwd: row.cwd } : {}),
     };
+  }
+
+  // ── whether an agent still holds a session (2026-12-19) ────────────────
+  //
+  // History keeps a conversation whether or not the agent that wrote it still
+  // has it, and an agent continues one only from its own copy. rosetta says
+  // which it is, per session, from the agent's own naming
+  // (`GET /api/session-sources`); fieldd knows no agent's files. Its answer has
+  // three values, and only a plain "no" is ever acted on: everything else, a
+  // read that fails included, is "cannot say", which leaves a resume offered
+  // and started exactly as before.
+
+  /** rosetta's plain verdicts for these sessions, by its canonical id: `true`
+   * while the agent holds the session's own copy on this device, `false` once
+   * it does not. A session rosetta cannot speak for, one it does not hold,
+   * and every session of a daemon from before the route (a 404) are absent
+   * from the answer. `fresh` has rosetta look at the agents' folders again
+   * first (the ask before a resume); without it the answer may be a minute
+   * old (a list's). */
+  async sessionSources(
+    sessionIds: readonly string[],
+    opts: { fresh?: boolean } = {},
+  ): Promise<ReadonlyMap<string, boolean>> {
+    this.requireReady();
+    const ids = [...new Set(sessionIds)];
+    const verdicts = new Map<string, boolean>();
+    for (let start = 0; start < ids.length; start += INDEX_SESSION_SOURCES_MAX) {
+      const chunk = ids.slice(start, start + INDEX_SESSION_SOURCES_MAX);
+      const path = `/api/session-sources?session_id=${chunk.map(encodeURIComponent).join(",")}${
+        opts.fresh === true ? "&fresh=1" : ""
+      }`;
+      const { status, body } = await this.exchange(path);
+      // a daemon from before the route: it says nothing of any session
+      if (status === 404) return new Map();
+      if (status !== 200) {
+        throw new RpcCallError(
+          "UNAVAILABLE",
+          `the agent index answered ${status} on ${routeOf(path)}`,
+          true,
+          { service: "index", state: "error" },
+        );
+      }
+      for (const row of this.parsed(path, IndexSessionSourcesResponse, body).sources) {
+        if (row.present !== null) verdicts.set(row.session_id, row.present);
+      }
+    }
+    return verdicts;
+  }
+
+  /** `rows`, each with `agentSessionExists` where rosetta gave a plain
+   * verdict for its session (`asked` narrows which rows are asked about: a
+   * listing asks only for the rows this desktop holds). A read that fails
+   * stamps nothing, and is logged: a list is never refused for want of this
+   * fact, and a row without it reads as it always did. */
+  async withAgentSessions<Row extends { sessionId: string }>(
+    rows: readonly Row[],
+    asked: (row: Row) => boolean = () => true,
+  ): Promise<Array<Row & { agentSessionExists?: boolean }>> {
+    const ids = rows.filter(asked).map((row) => row.sessionId);
+    if (ids.length === 0) return [...rows];
+    let verdicts: ReadonlyMap<string, boolean>;
+    try {
+      verdicts = await this.sessionSources(ids);
+    } catch (error) {
+      this.logger.debug(
+        "fieldd.index.session_sources_unread",
+        "The index did not say which sessions their agents still hold",
+        { error: error instanceof Error ? error.message : String(error) },
+      );
+      return [...rows];
+    }
+    return rows.map((row) => {
+      const held = asked(row) ? verdicts.get(row.sessionId) : undefined;
+      return held === undefined ? row : { ...row, agentSessionExists: held };
+    });
+  }
+
+  /** The exact ask before a resume: whether the agent holds the session now,
+   * by a fresh look. `undefined` is "cannot say" (rosetta's own, a daemon
+   * from before the route, or a read that failed), and never refuses. */
+  async agentSessionHeld(sessionId: string): Promise<boolean | undefined> {
+    try {
+      return (await this.sessionSources([sessionId], { fresh: true })).get(sessionId);
+    } catch (error) {
+      this.logger.warn(
+        "fieldd.index.session_sources_unread",
+        "The index did not say whether the agent still holds a session; the resume goes on",
+        { error: error instanceof Error ? error.message : String(error) },
+      );
+      return undefined;
+    }
   }
 
   // ── AR-5e — the find sheet's two doors ─────────────────────────────────

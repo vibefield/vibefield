@@ -1,0 +1,258 @@
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { INDEX_SESSION_SOURCES_MAX } from "@vibefield/contracts";
+import type { LogFields, Logger } from "@vibefield/logging";
+import { afterAll, describe, expect, it } from "vitest";
+import { IndexService } from "../src/agent-index";
+import { RpcCallError } from "../src/native-link";
+import type { RosettadSupervisor } from "../src/rosettad-supervisor";
+import { testRecord } from "./index-record-fixture";
+
+// Whether an agent still holds a session (2026-12-19): `IndexService`'s reads of rosetta's
+// `GET /api/session-sources`. What is under test is the ONE rule the fact is read by: rosetta's plain `false` is the
+// only answer that is ever acted on. "Cannot say" (rosetta's `null`, a session it does not hold, a daemon from before
+// the route, a body that cannot be read, a daemon that does not answer) leaves a row unstamped and a resume started.
+// The daemon is a scripted `fetchFn`, like the neighbouring suites; no agent's folder is read here or anywhere in
+// fieldd.
+
+const PROTOCOL = 30;
+const ORIGIN = "http://127.0.0.1:65000";
+const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "contracts", "fixtures");
+
+const dirs: string[] = [];
+afterAll(() => {
+  for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+});
+
+interface Said {
+  level: string;
+  event: string;
+  attrs: LogFields | undefined;
+}
+
+/** What the scripted daemon answers `/api/session-sources` with. */
+interface Script {
+  /** a verdict per session id; an id absent here is one the daemon does not hold */
+  verdicts: Record<string, boolean | null>;
+  status: number;
+  /** a raw body in place of the scripted one */
+  raw: string | null;
+  /** the daemon does not answer at all */
+  down: boolean;
+}
+
+const service = (phase = "ready") => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "vf-session-sources-")));
+  dirs.push(dir);
+  const said: Said[] = [];
+  const at =
+    (level: string) =>
+    (event: string, _message: string, attrs?: LogFields): void => {
+      said.push({ level, event, attrs });
+    };
+  const logger: Logger = {
+    child: () => logger,
+    trace: at("trace"),
+    debug: at("debug"),
+    info: at("info"),
+    warn: at("warn"),
+    error: (event, _message, _error, attrs) => {
+      said.push({ level: "error", event, attrs });
+    },
+    fatal: (event, _message, _error, attrs) => {
+      said.push({ level: "fatal", event, attrs });
+    },
+    isLevelEnabled: () => true,
+  };
+  const script: Script = { verdicts: {}, status: 200, raw: null, down: false };
+  /** every ask, as its ids and whether it asked fresh */
+  const asks: Array<{ ids: string[]; fresh: boolean }> = [];
+  const fetchFn: typeof fetch = async (input) => {
+    const url = new URL(
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : (input as Request).url,
+    );
+    if (url.pathname !== "/api/session-sources") throw new Error(`unexpected ask: ${url.pathname}`);
+    if (script.down) throw new Error("connect ECONNREFUSED");
+    const ids = (url.searchParams.get("session_id") ?? "").split(",");
+    asks.push({ ids, fresh: url.searchParams.get("fresh") === "1" });
+    const sources = ids
+      .filter((id) => id in script.verdicts)
+      .map((id) => ({ session_id: id, present: script.verdicts[id] }));
+    return new Response(script.raw ?? JSON.stringify({ sources }), {
+      status: script.status,
+      headers: { "x-rosetta-protocol-version": String(PROTOCOL) },
+    });
+  };
+  const health = { phase, detail: null, pid: 4242, protocolVersion: PROTOCOL };
+  const supervisor = {
+    health: () => health,
+    state: () => ({ ...health, origin: phase === "ready" ? ORIGIN : null, announce: null }),
+  } as unknown as RosettadSupervisor;
+  const index = new IndexService({
+    supervisor,
+    record: testRecord(join(dir, "enrollment.json"), { logger, seeded: true }),
+    expectedProtocolVersion: PROTOCOL,
+    fetchFn,
+    logger,
+  });
+  return { index, script, asks, said };
+};
+
+const refusal = async (call: Promise<unknown>): Promise<RpcCallError> => {
+  const error = await call.then(
+    () => undefined,
+    (reason: unknown) => reason,
+  );
+  expect(error, "the call resolved where it had to refuse").toBeInstanceOf(RpcCallError);
+  return error as RpcCallError;
+};
+
+const row = (sessionId: string) => ({ sessionId, title: `the ${sessionId} conversation` });
+
+describe("sessionSources — rosetta's verdicts, plain ones only", () => {
+  it("keeps true and false by session id, and leaves out what rosetta cannot say or does not hold", async () => {
+    const { index, script, asks } = service();
+    script.verdicts = { held: true, cleared: false, "cannot-say": null };
+    const verdicts = await index.sessionSources(["held", "cleared", "cannot-say", "unknown"]);
+    expect([...verdicts]).toEqual([
+      ["held", true],
+      ["cleared", false],
+    ]);
+    expect(asks).toEqual([{ ids: ["held", "cleared", "cannot-say", "unknown"], fresh: false }]);
+  });
+
+  it("reads rosetta's own example, the three verdicts of its wire golden", async () => {
+    const { index, script } = service();
+    script.raw = readFileSync(join(FIXTURES, "index-session-sources.valid.json"), "utf8");
+    expect([...(await index.sessionSources(["c41e…", "7d02…", "e9b3…"]))]).toEqual([
+      ["c41e…", true],
+      ["7d02…", false],
+    ]);
+  });
+
+  it("asks fresh only when told to, names each session once, and never more than rosetta takes in one ask", async () => {
+    const { index, script, asks } = service();
+    const ids = Array.from({ length: INDEX_SESSION_SOURCES_MAX + 3 }, (_, i) => `s${i}`);
+    script.verdicts = Object.fromEntries(ids.map((id) => [id, true]));
+    const verdicts = await index.sessionSources([...ids, "s0", "s1"], { fresh: true });
+    expect(verdicts.size).toBe(ids.length);
+    expect(asks.map((ask) => [ask.ids.length, ask.fresh])).toEqual([
+      [INDEX_SESSION_SOURCES_MAX, true],
+      [3, true],
+    ]);
+    expect(await index.sessionSources([])).toEqual(new Map());
+    expect(asks).toHaveLength(2);
+  });
+
+  it("a daemon from before the route (a 404) says nothing of any session", async () => {
+    const { index, script } = service();
+    script.status = 404;
+    script.raw = "";
+    expect(await index.sessionSources(["a", "b"])).toEqual(new Map());
+  });
+
+  it("refuses in the index's own states when it is not ready, errs, or answers a body it cannot read", async () => {
+    const starting = service("starting");
+    expect((await refusal(starting.index.sessionSources(["a"]))).details).toMatchObject({
+      service: "index",
+      state: "starting",
+    });
+    const erring = service();
+    erring.script.status = 500;
+    expect((await refusal(erring.index.sessionSources(["a"]))).details).toMatchObject({
+      service: "index",
+      state: "error",
+    });
+    const garbled = service();
+    garbled.script.raw = JSON.stringify({ sources: "none" });
+    expect((await refusal(garbled.index.sessionSources(["a"]))).details).toMatchObject({
+      service: "index",
+      state: "malformed",
+    });
+  });
+});
+
+describe("withAgentSessions — a list's rows, stamped where rosetta was plain", () => {
+  it("stamps true and false, and leaves a row rosetta cannot speak for exactly as it was", async () => {
+    const { index, script } = service();
+    script.verdicts = { held: true, cleared: false, "cannot-say": null };
+    const rows = [row("held"), row("cleared"), row("cannot-say"), row("unknown")];
+    const stamped = await index.withAgentSessions(rows);
+    expect(stamped).toEqual([
+      { ...row("held"), agentSessionExists: true },
+      { ...row("cleared"), agentSessionExists: false },
+      row("cannot-say"),
+      row("unknown"),
+    ]);
+    // the rows handed in are never written to
+    expect(rows[1]).not.toHaveProperty("agentSessionExists");
+  });
+
+  it("asks only about the rows it is told to, and stamps no other even when rosetta would answer for it", async () => {
+    const { index, script, asks } = service();
+    script.verdicts = { here: false, there: false };
+    const stamped = await index.withAgentSessions(
+      [row("here"), row("there")],
+      (candidate) => candidate.sessionId === "here",
+    );
+    expect(stamped).toEqual([{ ...row("here"), agentSessionExists: false }, row("there")]);
+    expect(asks).toEqual([{ ids: ["here"], fresh: false }]);
+    // nothing to ask about: no ask at all
+    expect(await index.withAgentSessions([row("there")], () => false)).toEqual([row("there")]);
+    expect(asks).toHaveLength(1);
+  });
+
+  it.each([
+    ["a daemon from before the route", (script: Script) => Object.assign(script, { status: 404 })],
+    ["a daemon that errs", (script: Script) => Object.assign(script, { status: 500 })],
+    ["a daemon that does not answer", (script: Script) => Object.assign(script, { down: true })],
+    ["a body it cannot read", (script: Script) => Object.assign(script, { raw: "<html>" })],
+  ])("never refuses a list and stamps nothing: %s", async (_name, break_) => {
+    const { index, script } = service();
+    script.verdicts = { cleared: false };
+    break_(script);
+    expect(await index.withAgentSessions([row("cleared")])).toEqual([row("cleared")]);
+  });
+
+  it("an index that is not up stamps nothing either", async () => {
+    const { index } = service("starting");
+    expect(await index.withAgentSessions([row("cleared")])).toEqual([row("cleared")]);
+  });
+});
+
+describe("agentSessionHeld — the exact ask before a resume", () => {
+  it("asks fresh, and answers rosetta's plain verdict", async () => {
+    const { index, script, asks } = service();
+    script.verdicts = { held: true, cleared: false };
+    expect(await index.agentSessionHeld("held")).toBe(true);
+    expect(await index.agentSessionHeld("cleared")).toBe(false);
+    expect(asks).toEqual([
+      { ids: ["held"], fresh: true },
+      { ids: ["cleared"], fresh: true },
+    ]);
+  });
+
+  it("is undefined, never false, for everything that is not a plain verdict", async () => {
+    const unsaid = service();
+    unsaid.script.verdicts = { "cannot-say": null };
+    expect(await unsaid.index.agentSessionHeld("cannot-say")).toBeUndefined();
+    expect(await unsaid.index.agentSessionHeld("unknown")).toBeUndefined();
+    const older = service();
+    older.script.status = 404;
+    expect(await older.index.agentSessionHeld("a")).toBeUndefined();
+    const down = service();
+    down.script.down = true;
+    expect(await down.index.agentSessionHeld("a")).toBeUndefined();
+    expect(down.said.map((line) => [line.level, line.event])).toContainEqual([
+      "warn",
+      "fieldd.index.session_sources_unread",
+    ]);
+    expect(await service("starting").index.agentSessionHeld("a")).toBeUndefined();
+  });
+});

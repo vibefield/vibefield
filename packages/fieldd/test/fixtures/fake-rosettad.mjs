@@ -1900,6 +1900,26 @@ if (mode === "silent") {
       res.end(bytes);
       return;
     }
+    // Whether an agent still holds a session (2026-12-19): `/api/session-sources?session_id=a,b[&fresh=1]`, scripted
+    // by FAKE_ROSETTAD_SESSION_SOURCES, a JSON object re-read per request, `{"<session id>": true | false | null}`.
+    // One row per asked id a scripted session row holds, in the order asked; an id the object does not name is
+    // `null` ("cannot say"). With no such file the route is the 404 of a daemon from before it.
+    if (
+      req.url !== undefined &&
+      req.url.startsWith("/api/session-sources?") &&
+      process.env.FAKE_ROSETTAD_SESSION_SOURCES !== undefined
+    ) {
+      logRequest(req.url);
+      const url = new URL(req.url, "http://127.0.0.1");
+      const verdicts = scripted("FAKE_ROSETTAD_SESSION_SOURCES", {});
+      const held = new Set(sessionRows().map((row) => row.id));
+      const sources = (url.searchParams.get("session_id") ?? "")
+        .split(",")
+        .filter((id) => held.has(id))
+        .map((id) => ({ session_id: id, present: verdicts[id] ?? null }));
+      json(res, { sources });
+      return;
+    }
     // AR-5e — one session by canonical id: how a hit inside a delegated child
     // is walked up to the root a reader navigates to. An id the index does not
     // hold is a 404, exactly as the real server answers it.

@@ -3786,7 +3786,19 @@ export async function bootstrap(
       // PJ-4 (A-D4) — the join column: each row's PJ project, from THIS
       // desktop's grouping at this moment, for a caller the projects answer
       // (a window, the phone) and never a peer daemon (DS-L4)
-      return readsProjects(ctx) ? { ...page, rows: projectDoors.keyed(page.rows) } : page;
+      if (!readsProjects(ctx)) return page;
+      // …and, for the same callers, whether the agent still holds each session
+      // this desktop holds (2026-12-19): this desktop's own answer by session
+      // id, never a replicated column, so a row another desktop also holds
+      // says what is true HERE
+      const self = devicesForAgents?.currentDeviceId();
+      return {
+        ...page,
+        rows: await index.withAgentSessions(
+          projectDoors.keyed(page.rows),
+          (row) => self !== undefined && row.devices?.includes(self) === true,
+        ),
+      };
     });
     api.register("index.search", async (ctx, params) => {
       const parsed = IndexSearchParams.safeParse(params);
@@ -3904,8 +3916,11 @@ export async function bootstrap(
         ...parsed.data,
         limit: tailnetRowLimit(ctx.principal, parsed.data.limit, INDEX_RECENT_DEFAULT_LIMIT),
       });
-      // PJ-4 — each row carries its project's key (the join column)
-      return readsProjects(ctx) ? { ...recent, rows: projectDoors.keyed(recent.rows) } : recent;
+      // PJ-4 — each row carries its project's key (the join column), and
+      // whether its agent still holds it (the door is `local`: every row is
+      // this desktop's)
+      const rows = await index.withAgentSessions(recent.rows);
+      return { ...recent, rows: readsProjects(ctx) ? projectDoors.keyed(rows) : rows };
     });
     // AR-8b (thinking-ar-history-room.md §3) — the History room's reads:
     // one session's header row, a project's panels folded into one answer, one
@@ -3914,7 +3929,7 @@ export async function bootstrap(
     // doors above, SP-D13-bounded for a tailnet caller where an answer is a
     // per-session list — `index.project`'s contribution rows, cut at the bound
     // with `clipped`; the other figures are bounded by the window asked.
-    api.register("index.session", async (_ctx, params) => {
+    api.register("index.session", async (ctx, params) => {
       const parsed = IndexSessionParams.safeParse(params ?? {});
       if (!parsed.success)
         throw new RpcCallError(
@@ -3924,9 +3939,14 @@ export async function bootstrap(
         );
       // HR-V4 (vh-6, 2026-11-28; S16, the third settle's row) — a session a standing tomb names answers NOT_FOUND with
       // details `{reason: "cleared"}`; any other NOT_FOUND carries none
-      return await clearedSessions.answer(parsed.data.sessionId, () =>
+      const answer = await clearedSessions.answer(parsed.data.sessionId, () =>
         index.session(parsed.data.sessionId),
       );
+      // whether its agent still holds it, as the lists say it; never to a peer
+      // daemon, whose own desktop answers for itself
+      if (ctx.principal.kind === "peer-fieldd") return answer;
+      const [session] = await index.withAgentSessions([answer.session]);
+      return session === undefined ? answer : { ...answer, session };
     });
     api.register("index.project", async (ctx, params) => {
       const parsed = IndexProjectParams.safeParse(params ?? {});

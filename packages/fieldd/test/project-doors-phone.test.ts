@@ -32,6 +32,8 @@ import {
   AgentSpawnResult,
   CONTRACTS_VERSION,
   computeEffectiveGrants,
+  IndexRecentResult,
+  IndexSessionResult,
   IndexSessionsResult,
   LAYOUT,
   PEER_FIELDD_SCOPES,
@@ -157,7 +159,14 @@ beforeAll(async () => {
   const files = {
     sessions: join(dataDir, "sessions.json"),
     runtimes: join(dataDir, "runtimes.json"),
+    sources: join(dataDir, "session-sources.json"),
   };
+  // which sessions their agent still holds: one cleared, one held, one the index cannot speak for, one it names
+  // no verdict for at all
+  writeFileSync(
+    files.sources,
+    JSON.stringify({ "s-app-1": true, "s-app-2": false, "s-notes": null }),
+  );
   writeFileSync(
     files.sessions,
     JSON.stringify([
@@ -186,6 +195,7 @@ beforeAll(async () => {
     FAKE_ROSETTAD_MODE: "ok",
     FAKE_ROSETTAD_SESSIONS: files.sessions,
     FAKE_ROSETTAD_RUNTIMES: files.runtimes,
+    FAKE_ROSETTAD_SESSION_SOURCES: files.sources,
   };
   const fakeSpawner = ((_bin: string, args: readonly string[], options: object) =>
     spawn(process.execPath, [FAKE, ...args], {
@@ -537,6 +547,57 @@ describe("PJ-4 — the join column over the real door (A-D4)", () => {
       expect(row).not.toHaveProperty("projectKey");
       expect(row).not.toHaveProperty("place");
     }
+  }, 30_000);
+});
+
+describe("whether the agent still holds each session, over the real doors (2026-12-19)", () => {
+  it("a window's lists and a session's header say the index's plain verdicts and nothing else; the phone reads the same; a peer daemon none", async () => {
+    const said = (
+      rows: readonly { sessionId: string; agentSessionExists?: boolean | undefined }[],
+    ) => Object.fromEntries(rows.map((row) => [row.sessionId, row.agentSessionExists]));
+    const verdicts = {
+      "s-app-1": true,
+      "s-app-2": false,
+      // the index cannot say, and names no verdict: neither is ever "missing"
+      "s-notes": undefined,
+      "s-fork": undefined,
+    };
+    const listing = IndexSessionsResult.parse(
+      await world.window.call("index.sessions", { scope: "local", limit: 500 }),
+    );
+    expect(said(listing.rows)).toEqual(verdicts);
+    expect(listing.rows.find((row) => row.sessionId === "s-notes")).not.toHaveProperty(
+      "agentSessionExists",
+    );
+    // the mesh listing: every row here is this desktop's too
+    const mesh = IndexSessionsResult.parse(
+      await world.window.call("index.sessions", { scope: "mesh", limit: 500 }),
+    );
+    expect(said(mesh.rows)).toEqual(verdicts);
+    // the launcher's list, and one session's header
+    const recent = IndexRecentResult.parse(
+      await world.window.call("index.recent", { scope: "all", limit: 50 }),
+    );
+    expect(said(recent.rows)).toEqual(verdicts);
+    const header = async (sessionId: string) =>
+      IndexSessionResult.parse(await world.window.call("index.session", { sessionId })).session;
+    expect((await header("s-app-2")).agentSessionExists).toBe(false);
+    expect(await header("s-notes")).not.toHaveProperty("agentSessionExists");
+    // the phone is the person's own device: it reads this desktop's fact
+    const phone = IndexSessionsResult.parse(
+      await world.phone.call("index.sessions", { scope: "local", limit: 500 }),
+    );
+    expect(said(phone.rows)).toEqual(verdicts);
+    // a peer daemon answers for its own desktop: this one's fact never reaches it
+    const peer = IndexSessionsResult.parse(
+      await world.peer.call("index.sessions", { scope: "local", limit: 500 }),
+    );
+    expect(peer.rows.length).toBe(4);
+    for (const row of peer.rows) expect(row).not.toHaveProperty("agentSessionExists");
+    const peerHeader = IndexSessionResult.parse(
+      await world.peer.call("index.session", { sessionId: "s-app-2" }),
+    ).session;
+    expect(peerHeader).not.toHaveProperty("agentSessionExists");
   }, 30_000);
 });
 

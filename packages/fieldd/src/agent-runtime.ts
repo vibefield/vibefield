@@ -1780,7 +1780,8 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
    * row does not offer resume (a deprecated agent's conversations still
    * resume — the row need only be visible), when the adapter's launch
    * descriptor says it cannot, when a run already continues the conversation
-   * (AR-4b's one-run law), or when the persona is signed out. */
+   * (AR-4b's one-run law), when the persona is signed out, or when the index
+   * says the agent no longer holds the conversation (`missing-session`). */
   private async resumeNative(
     params: AgentResumeNativeParams,
     principal: GrantPrincipal,
@@ -1893,6 +1894,22 @@ export class AgentRuntimeService implements PersonaSessions, AgentAdoption {
       );
     }
     if (params.cwd === undefined) this.requireConversationFolder(params.provider, cwd);
+    // …and only a conversation its agent still holds (2026-12-19): an agent
+    // continues a session from its own copy, and History keeps one its agent
+    // has cleared. The index is asked fresh, just before the birth, and only
+    // its plain "no" refuses: "cannot say" starts the agent as before.
+    if ((await this.opts.index.agentSessionHeld(filed.sessionId)) === false) {
+      throw new RpcCallError(
+        "PRECONDITION_FAILED",
+        "the agent no longer holds this conversation on this device; it can be read, not resumed",
+        false,
+        {
+          provider: params.provider,
+          nativeSessionId: params.nativeSessionId,
+          reason: "missing-session",
+        },
+      );
+    }
     // PJ-6 (Q4) — a conversation a run of ours launched at a model resumes at
     // it, in the account the index files it under
     const { record: previous, modelSelection: launched } = this.launchedContext(

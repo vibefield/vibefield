@@ -1616,6 +1616,15 @@
                         only in comments. The doors page's <a href="api.html#upstream">upstream map</a> has the routes,
                         door by door.
                       </p>
+                      <p>
+                        <em>Amended 2026-12-19 (stale conversations; read at rosetta's <code>release/0.1.16</code>
+                        branch before its release):</em> fieldd dials one more <code>GET</code> route,
+                        <code>/api/session-sources</code>: whether the agent that wrote a session still holds its own
+                        copy on this desktop. rosetta answers it from its adapters' own naming, so VibeField still
+                        knows no agent's files (AR-L1). fieldd acts only on a plain "no": a list then says "agent
+                        session missing" where Resume stood, and <code>agent.resume</code> refuses
+                        <code>missing-session</code> before anything starts.
+                      </p>
                     </td>
                     <td><span class="badge tone-built">Built</span><p>AR-0 / AR-1; search at AR-5</p></td>
                   </tr>

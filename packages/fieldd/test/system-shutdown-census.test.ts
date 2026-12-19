@@ -460,7 +460,7 @@ describe("plainStopCensus — this boot's live runs, and the births in flight (R
       asked.mockImplementation(async () => {
         reached();
         await held;
-        return { provider: TYPED_PROVIDER, cwd: box.work };
+        return { sessionId: "rs-held-conversation", provider: TYPED_PROVIDER, cwd: box.work };
       });
       const resuming = box.win.callErr("agent.resume", {
         provider: TYPED_PROVIDER,

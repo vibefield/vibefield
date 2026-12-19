@@ -714,6 +714,9 @@ interface Box {
   /** QL — extra `/api/runtimes` rows the fake rosettad serves (a scripted
    * session's runtime, so the index can say which agent it belongs to) */
   runtimesFile: string;
+  /** the file the fake rosettad answers `/api/session-sources` from: whether
+   * each scripted session's agent still holds it (absent: it cannot say) */
+  sourcesFile: string;
   /** AR-4 — one line per `/api/sessions` the fake rosettad answered: the
    * poller's own footprint, so a window in which nothing changed can say
    * whether anything was ASKED in it */
@@ -818,6 +821,7 @@ async function setup(config: SetupConfig): Promise<Box> {
   const sessionsFile = join(root, "rosetta-sessions.json");
   const requestLog = join(root, "rosetta-requests.log");
   const runtimesFile = join(root, "rosetta-runtimes.json");
+  const sourcesFile = join(root, "rosetta-session-sources.json");
   if (restart === undefined) {
     mkdirSync(join(dataDir, "native", "run"), { recursive: true });
     mkdirSync(bin);
@@ -899,6 +903,7 @@ async function setup(config: SetupConfig): Promise<Box> {
       FAKE_ROSETTAD_SESSIONS: sessionsFile,
       FAKE_ROSETTAD_REQUEST_LOG: requestLog,
       FAKE_ROSETTAD_RUNTIMES: runtimesFile,
+      FAKE_ROSETTAD_SESSION_SOURCES: sourcesFile,
     }),
     rosettadHome: home,
     vibefieldRoot: root,
@@ -1007,6 +1012,7 @@ async function setup(config: SetupConfig): Promise<Box> {
     attached,
     sessionsFile,
     runtimesFile,
+    sourcesFile,
     requestLog,
     records,
     seen,
@@ -3549,6 +3555,70 @@ describe("PJ-7 — a launch names a place (agent.spawn {place})", () => {
     })) as AgentSpawnResult;
     expect(readRecord(dataDir, named.session.runtimeRunId).cwd).toBe(box.envOut);
     await win.call("terminal.terminate", { sessionId: named.terminal.sessionId });
+  }, 90_000);
+
+  it("a native resume of a conversation its agent no longer holds is `missing-session`, asked fresh and refused before anything starts; one the index cannot speak for starts as before", async () => {
+    const box = await setup({ floor: "real", catalog: FILED_CATALOG });
+    const { daemon, dataDir, root, sessions } = box;
+    const own = join(root, "conversation-folder");
+    mkdirSync(own);
+    const win = await window(daemon, DECK, "stale");
+    await indexReady(win);
+    const spawned = (await born(win, "agent.spawn", {
+      provider: "scripted",
+      cwd: own,
+    })) as AgentSpawnResult;
+    const conversation = spawned.session.sessionId;
+    writeFileSync(
+      box.runtimesFile,
+      JSON.stringify([{ id: "rt-scripted", kind: "scripted", data_root: "~/.scripted" }]),
+    );
+    const filed = rosettaRow(conversation, 60_000);
+    writeFileSync(box.sessionsFile, JSON.stringify([{ ...filed, cwd: own }]));
+    /** what the index says of the agent's own copy of the conversation */
+    const agentHolds = (held: boolean | null) =>
+      writeFileSync(box.sourcesFile, JSON.stringify({ [filed.id]: held }));
+    const ended = async (result: AgentSpawnResult) => {
+      await win.call("terminal.terminate", { sessionId: result.terminal.sessionId });
+      await poll(
+        async () =>
+          readRecord(dataDir, result.session.runtimeRunId).exited !== undefined ? true : undefined,
+        15_000,
+      );
+    };
+    await ended(spawned);
+    const resume = { provider: "scripted", nativeSessionId: conversation };
+
+    // the agent cleared it: the index's plain "no"
+    agentHolds(false);
+    const stale = (await win.callErr("agent.resume", resume)) as RpcErrorShape;
+    expect(stale.data?.kind).toBe("PRECONDITION_FAILED");
+    expect(stale.data?.details).toMatchObject({
+      reason: "missing-session",
+      nativeSessionId: conversation,
+    });
+    expect(sessions).toHaveLength(1);
+    // …asked just before the birth, by the index's own id, with a fresh look
+    expect(readFileSync(box.requestLog, "utf8")).toContain(
+      `/api/session-sources?session_id=${filed.id}&fresh=1`,
+    );
+    // its folder missing too: the folder is said first, as it always was
+    rmSync(own, { recursive: true });
+    const both = (await win.callErr("agent.resume", resume)) as RpcErrorShape;
+    expect(both.data?.details).toMatchObject({ reason: "missing-cwd" });
+    mkdirSync(own);
+    expect(sessions).toHaveLength(1);
+
+    // the index cannot say: the agent is started, exactly as before
+    agentHolds(null);
+    const unsaid = (await born(win, "agent.resume", resume)) as AgentSpawnResult;
+    expect(sessions.at(-1)?.resume).toBe(conversation);
+    await ended(unsaid);
+    // …and so it is when the agent holds it
+    agentHolds(true);
+    const held = (await born(win, "agent.resume", resume)) as AgentSpawnResult;
+    expect(sessions).toHaveLength(3);
+    await win.call("terminal.terminate", { sessionId: held.terminal.sessionId });
   }, 90_000);
 });
 

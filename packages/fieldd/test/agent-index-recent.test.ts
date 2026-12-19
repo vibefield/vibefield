@@ -518,9 +518,14 @@ describe("IndexService.recent — the join", () => {
     // …and the native resume's provenance reads the SAME join: the agent and
     // the persona the index files each conversation under (EL7 — agent.resume
     // runs it only there)
-    expect(await index.nativeSessionAgent("n1")).toEqual({ provider: ROW.id });
-    expect(await index.nativeSessionAgent("n2")).toEqual({ provider: ROW.id, profileId: "p-work" });
-    expect(await index.nativeSessionAgent("n3")).toEqual({});
+    // (each with the row's canonical id, the one the index is asked by)
+    expect(await index.nativeSessionAgent("n1")).toEqual({ sessionId: "s1", provider: ROW.id });
+    expect(await index.nativeSessionAgent("n2")).toEqual({
+      sessionId: "s2",
+      provider: ROW.id,
+      profileId: "p-work",
+    });
+    expect(await index.nativeSessionAgent("n3")).toEqual({ sessionId: "s3" });
     expect(await index.nativeSessionAgent("n-never")).toBeUndefined();
   });
 
