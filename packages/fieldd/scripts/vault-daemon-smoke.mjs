@@ -8,14 +8,16 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { FIELDD_VAULT_EXIT } from "@vibefield/contracts";
 import { LAYOUT, LOG_STREAMS } from "@vibefield/contracts/registries";
@@ -65,7 +67,10 @@ const env = {
 };
 /** Every dataset of a vault this smoke makes: each kind once, the person's own app data with them. */
 const kinds = ["app-data", "boards", "flows", "history", "plugins", "publications", "sparks"];
-const shellToken = () => readFileSync(join(profile, ...LAYOUT.SHELL_TOKEN), "utf8").trim();
+/** The person the first half of this smoke follows: a bare user root, its vault made by the CLI. A root of that shape
+ * logs at the log root itself. */
+const first = { profile, env, logs: env.FIELD_LOG_DIR };
+const shellToken = (who) => readFileSync(join(who.profile, ...LAYOUT.SHELL_TOKEN), "utf8").trim();
 const work = personsWork();
 if (windows) {
   const system = process.env.SystemRoot ?? "C:\\Windows";
@@ -90,15 +95,61 @@ const cli = (...args) =>
       timeout: 120000,
     }),
   );
+/** The desktop's own worker, as main runs it for one person: the same bundle in its vault role. */
+const desk = (who, ...args) =>
+  JSON.parse(
+    execFileSync(process.execPath, [join(bin, "bin.cjs"), "--vault", ...args], {
+      cwd,
+      env: { ...who.env, VF_MILLE_BINDING: addon, VF_VAULT_ACTIVE_PROFILE: who.profile },
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: 180000,
+    }),
+  );
+/** A person on a computer of their own, as the desktop lays one out: `<computer>/users/1` under a roster that names
+ * them, and a vault the desktop's worker prepares beside it at `<computer>/vaults/1`. A pair of that layout logs under
+ * `users/1` of the computer's log root (logging's `pairLogRoot`). */
+function desktopPerson(computer, userId) {
+  const home = join(root, computer);
+  const person = join(home, "users", "1");
+  const logs = join(home, "logs");
+  mkdirSync(person, { recursive: true });
+  mkdirSync(logs);
+  const row = {
+    fuid: 1,
+    userId,
+    name: computer,
+    resident: true,
+    onboarded: false,
+    createdAt: new Date().toISOString(),
+  };
+  writeFileSync(
+    join(home, "users.json"),
+    JSON.stringify({ version: 1, nextFuid: 2, lastAttached: userId, users: [row] }),
+  );
+  return {
+    profile: person,
+    vaults: join(home, "vaults"),
+    logs: join(logs, "users", "1"),
+    env: { ...env, FIELDD_USER_ROOT: person, FIELDD_USER_ID: userId, FIELD_LOG_DIR: logs },
+  };
+}
+/** Every file under a folder, by its path there and its size: what a vault holds, said when an import refuses it. */
+const filesIn = (dir) =>
+  readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name))
+    .sort()
+    .map((path) => `${relative(dir, path).split(sep).join("/")} ${statSync(path).size}`);
 const live = (p) => p.exitCode === null && p.signalCode === null;
-async function stop(p, ended, port) {
+async function stop(p, ended, port, who = first) {
   // TerminateProcess cannot flush a writer. Ask this fixture's own daemon for
   // its normal shutdown over the same authenticated channel the shell uses.
   if (live(p) && port !== undefined) {
     const client = new FielddClient({
       clientKind: "shell-main",
       url: "ws://127.0.0.1:" + port,
-      token: shellToken(),
+      token: shellToken(who),
     });
     try {
       const answer = await client.request("system.shutdown", {}, { timeoutMs: 15000 });
@@ -120,8 +171,8 @@ async function stop(p, ended, port) {
     clearTimeout(timer);
   }
 }
-function historyBoots() {
-  const log = join(env.FIELD_LOG_DIR, `${LOG_STREAMS.SYSTEM_FIELDD}.ndjson`);
+function historyBoots(who = first) {
+  const log = join(who.logs, `${LOG_STREAMS.SYSTEM_FIELDD}.ndjson`);
   if (!existsSync(log)) return 0;
   const starts = new Set();
   for (const line of readFileSync(log, "utf8").split("\n").slice(0, -1)) {
@@ -163,9 +214,11 @@ function expectPaused(userRoot, state) {
 function location(name) {
   return join(image && name === "moved" ? image.mount : root, name);
 }
-/** Run the real programs on the vault, act in them as a window, and stop them; `interrupt` takes the vault away. */
-async function boot(name, act, interrupt = false) {
-  const initial = historyBoots();
+/** Run the real programs on a person's vault at `at`, act in them as a window, and stop them; `interrupt` takes the
+ * vault away. */
+async function boot(name, act, interrupt = false, who = first, at = location(name)) {
+  const { profile, env } = who;
+  const initial = historyBoots(who);
   const native = spawn(join(bin, executable("field-native")), [], {
     cwd,
     env: {
@@ -191,16 +244,22 @@ async function boot(name, act, interrupt = false) {
     daemon.stdout.on("data", (chunk) => {
       text = (text + chunk.toString()).slice(-65536);
     });
-    const ready = () => text.includes('"ready":true') && historyBoots() > initial;
+    const up = () => text.includes('"ready":true');
+    const ready = () => up() && historyBoots(who) > initial;
     try {
       const deadline = Date.now() + 90000;
       while (live(daemon) && !ready() && Date.now() < deadline) await wait(200);
-      assert(live(daemon) && live(native) && ready(), "Expected a new fieldd and History writer");
-      assert(existsSync(join(location(name), "LOCK")));
+      assert(
+        live(daemon) && live(native) && ready(),
+        `Expected a new fieldd and History writer: fieldd ${live(daemon) ? "runs" : "ended"} and ${
+          up() ? "said it is ready" : "never said it is ready"
+        }, and its log ${historyBoots(who) > initial ? "has" : "has not"} History's ready row`,
+      );
+      assert(existsSync(join(at, "LOCK")));
       const said = text.split("\n").find((row) => row.startsWith('{"ready":true,'));
-      await act(JSON.parse(said).port, shellToken());
+      await act(JSON.parse(said).port, shellToken(who));
       if (interrupt) {
-        const header = join(location(name), "vault.json");
+        const header = join(at, "vault.json");
         const saved = join(root, "withheld-header");
         if (image) image.interrupt();
         else renameSync(header, saved);
@@ -222,7 +281,7 @@ async function boot(name, act, interrupt = false) {
     } finally {
       const line = text.split("\n").find((row) => row.startsWith('{"ready":true,'));
       if (!interrupt || live(daemon)) {
-        const [code] = await stop(daemon, stopped, line ? JSON.parse(line).port : undefined);
+        const [code] = await stop(daemon, stopped, line ? JSON.parse(line).port : undefined, who);
         assert.equal(code, 0, "fieldd shutdown failed");
       }
     }
@@ -247,10 +306,10 @@ async function boot(name, act, interrupt = false) {
     });
     image.attach();
   }
-  if (!interrupt) assert(!existsSync(join(location(name), "LOCK")));
+  if (!interrupt) assert(!existsSync(join(at, "LOCK")));
   else cli("reconcile-capacity", profile);
   const status = cli("status", profile);
-  assert.equal(status.root, location(name));
+  assert.equal(status.root, at);
   assert.deepEqual(status.datasets.map((x) => x.kind).sort(), kinds);
 }
 try {
@@ -295,9 +354,57 @@ try {
   assert.equal(imported.root, brought);
   assert.deepEqual(imported.datasets.map((x) => x.kind).sort(), kinds);
   assert.deepEqual(work.files(imported), work.files(cli("status", profile)));
+
+  // The same between two computers laid out as the desktop lays them out, by the desktop's own worker. One person's
+  // vault is prepared, the real programs save their work in it, and it is exported.
+  const made = personsWork();
+  const one = desktopPerson("one", "01BX5ZZKBKACTAV9WEVGEMMVRZ");
+  const kept = join(one.vaults, "1");
+  assert.equal(desk(one, "prepare", one.profile, kept).created, true);
+  await boot("one", made.save, false, one, kept);
+  const carried = join(root, "carried");
+  assert.equal(desk(one, "export", one.profile, carried).exported, true);
+
+  // Another person stands where setup's Storage step finds them: their vault prepared, the real programs started on
+  // it once and stopped, nothing of theirs saved. What that start wrote by itself counts as nothing: the export
+  // becomes their vault.
+  const two = desktopPerson("two", "01BX5ZZKBKACTAV9WEVGEMMVS0");
+  const bare = join(two.vaults, "1");
+  assert.equal(desk(two, "prepare", two.profile, bare).created, true);
+  await boot("two", async () => {}, false, two, bare);
+  const held = [
+    ...filesIn(bare),
+    ...["index", "registries"].flatMap((name) =>
+      existsSync(join(two.profile, name))
+        ? filesIn(join(two.profile, name)).map((line) => `(profile) ${name}/${line}`)
+        : [],
+    ),
+  ].join("\n");
+  const arrived = join(two.vaults, "1-imported");
+  const refused = (said) =>
+    assert.fail(
+      `An import after a bare first start was refused (${said}). The vault held:\n${held}`,
+    );
+  // what main asks first, and stops at
+  if (desk(two, "import-check", two.profile, carried).holds)
+    refused("it certainly holds something");
+  let answer;
+  try {
+    answer = desk(two, "import", two.profile, carried, arrived);
+  } catch (error) {
+    refused(error.stderr?.toString().trim() || error.message);
+  }
+  assert.equal(answer.imported, true);
+  // the vault that held nothing went with the import: it is no old copy
+  assert.equal(answer.oldCopy, false);
+  assert(!existsSync(bare));
+  // The real programs start on the imported vault, and a window finds the first person's work through their doors.
+  // The vault then has each kind once (boot's last check): the app records that came are this account's own, and its
+  // start made no second set beside them.
+  await boot("two", made.find, false, two, arrived);
   console.log(
     JSON.stringify({
-      boots: 4,
+      boots: 7,
       liveHeaderLoss: !image,
       liveTestVolumeDetached: !!image,
       replacementVolumeRefused: !!image,
@@ -307,6 +414,8 @@ try {
       exportedAndImported: true,
       datasets: kinds.length,
       workFoundAfterMoveLossAndImport: true,
+      importedAfterBareFirstStart: true,
+      workFoundByDaemonOnImportedVault: true,
     }),
   );
 } finally {
