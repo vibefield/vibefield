@@ -496,9 +496,8 @@ function storageFixture(state: StorageState): { aside: StorageAside; parts: Stor
           : state === "another drive"
             ? FIXTURE_STUDIO_SSD.ref
             : FIXTURE_THIS_MAC.ref,
-      canImport: state !== "no doors",
       choice: FIXTURE_IMPORT,
-      failure: state === "failed" ? { kind: "move-failed" } : null,
+      failure: state === "failed" ? { kind: "move" } : null,
       busy: false,
     },
   };
@@ -526,7 +525,7 @@ function StoragePreview(): ReactElement {
       {state === "moving" || state === "importing" ? (
         <StorageHoldView
           key={state}
-          action={state === "moving" ? "use" : "import"}
+          action={state === "moving" ? "move" : "import"}
           drive={FIXTURE_STUDIO_SSD.name}
           done={(state === "moving" ? FIXTURE_MOVING : FIXTURE_IMPORTING).done}
           total={(state === "moving" ? FIXTURE_MOVING : FIXTURE_IMPORTING).total}

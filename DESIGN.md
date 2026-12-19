@@ -8396,9 +8396,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   little room, both lines and the card's free room in the glass's attention ink, "**Pick one with more room.** Agents
   make a lot of data." **Little room is under 20 GB free** on the drive picked (one constant; the step's own, not
   Storage's low-space rule). Continue always works, little room included (AO-L3): on the drive the vault is on it
-  records the step and goes on. Later: "You can move it later in Settings → Storage." Back returns to You. Without
-  main's doors (a browser, an older shell) the step shows the picture on This Mac and Continue, and a card whose door
-  is absent is not drawn. The words a person reads are said at 4.5:1 on the glass, the plate's and the key's included.
+  records the step and goes on. Later: "You can move it later in Settings → Storage." Back returns to You. The step
+  speaks main's one vault door, the one Settings → Storage speaks (`drives`, `move`, `choose-import`, `import`,
+  `status`, `dismiss`). Where main lists no drives (a browser, the catalog, a main that does not answer `drives`) the
+  step shows the picture on This Mac and Continue, and neither card is drawn. The words a person reads are said at 4.5:1 on the glass, the plate's and the key's included.
   **The picture: poured in** (VS-D16 (b)), 560 × 196, `aria-hidden` but for its key. A box with its top open stands
   at the picture's foot — its front 144 × 55 with corners 13 at its foot, in the solid chrome the round buttons wear
   (§5 "The Storage step's picture"), edged in the strong hairline with the glass's top light along its rim, the drive's
@@ -8430,15 +8431,18 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   refuses and the step says so). The glass holds on one line (§8 "The Setup Assistant's glass", a load): "Moving your
   vault to {drive}…" ("Moving your vault…" in a window made again while it runs, which cannot know where it goes), its
   sub "{done} of {total}" in the total's unit once the copy counts ("52.9 of 84 GB"). It has
-  no way out: a write has no cancel.
+  no way out: setup asks main for no cancel, though the door offers one while a copy is young.
   **Import an existing vault** (an aside, opened by main's own folder picker; VS-D6 (a), VS-D13 (b): an export is a
   plain folder, with no password and nothing naming a Mac). Someone importing has used VibeField, so this aside alone
   names what is in the folder in VibeField's own words. Title "Import an existing vault." Voice "Nothing on this Mac
   changes until you press Import." The folder as a card in the step's card material: the `folder` glyph on a disc of
-  36, its name (13, 500, ink; "VibeField Vault, 17 Dec") over "On {its drive} · {its size}" (12, t2), and a small
+  36, its name (13, 500, ink; "VibeField Vault, 17 Dec") over "On {its drive} · {its size}" (12, t2; its size alone
+  where main cannot name the drive), and a small
   quiet "Choose another…" (32 tall, 12.5px) at its trailing edge. Under it four facts, two by two, each on a disc of 28
   with its glyph at 14, the numbers 500 in ink: "**1,388** conversations" `message`, "**37** apps and pages"
-  `package`, "**23** boards, with **410** pictures" `type-image`, "What **12** apps saved" `folder`. Then where it
+  `package`, "**23** boards, with **410** pictures" `type-image`, "What **12** apps saved" `folder` (the
+  conversations are the folder's History sessions, and the fact is left out where the folder could not count them).
+  Then where it
   goes, drawn rather than said: "On {the drive picked}" (13, 500) with "Takes 84 GB of 212 GB free" (12, t2) at the
   trailing edge, over a bar 6 tall with corners 3: the drive's room in use in t2 at 40%, and the vault's share, what
   the copy takes, in the vault's one colour (`--vf-vault-fill`, §2.6, VS-D10 (a); its only place on the step).
@@ -8448,17 +8452,19 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   out. An import never merges: main brings one in only while this person's vault is empty.
   **When it is done.** A move and an import each restart this person's services, and the window is made again, so
   nothing of either is remembered by the window: the setup ledger's Storage row (with its `imported` mark after an
-  import) and main's own outcome of the last operation are read. A window made again at Storage reads how the work
-  ended under the read before the first pane ("Getting your field ready…", for the wizard's own bounded beat of 1.2s,
+  import) and main's own outcome of the last operation, which main keeps until the window says `dismiss`, are read.
+  A window made again at Storage reads how the work ended under the read before the first pane ("Getting your field ready…", for the wizard's own bounded beat of 1.2s,
   after which the step stands and main's answer is still read when it lands), records the step and goes on to the next
-  step; Storage is not shown again, and the new window's first pane has no Back to it. Settings → Storage shows the
-  vault from then on.
+  step; Storage is not shown again, and the new window's first pane has no Back to it. It dismisses main's outcome once
+  the ledger holds the step (a ledger that would not take it leaves the outcome for the next start to read), and a
+  failure once it is said. A window that walked to Storage acts on no outcome kept from before, and one entered there
+  leaves another operation's outcome to Settings → Storage. Settings → Storage shows the vault from then on.
   **When it fails** (attention ink, one line under the choices, plain words and what is still true): "Couldn't move
   your vault. It's still on {drive}."; "Couldn't bring in your vault. The folder you chose stays as it is."; a folder
-  refused: "That folder isn't an exported vault.", "Couldn't read that folder.", "That vault is from a newer
-  VibeField."; a vault no longer empty: "Your vault isn't empty any more, so setup can't move it or bring one in.";
-  a drive or a folder gone: "That drive isn't connected any more." or "That folder isn't there any more."; another
-  vault operation running: "VibeField is already working on your vault. Try again in a moment."
+  refused, or a copy that stopped on what the folder is: "That folder isn't an exported vault.", "Couldn't read that
+  folder.", "That vault is from a newer VibeField.", "That vault was made on another kind of computer."; a vault no
+  longer empty: "Your vault isn't empty any more, so setup can't move it or bring one in." Any other cause main gives
+  is said as the first two: what failed, and what is still true.
   **Profiles, after an import.** A profile that came in the vault came without its sign-in (a backup never carries
   one), so the Profiles pane draws it as a card of its own with the tag "From your vault" (11, 500, t2 on the quiet
   fill, a capsule at its trailing edge) while none of its agents is signed in here, and one row, "Not signed in", with

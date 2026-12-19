@@ -2,7 +2,8 @@ import type {
   VaultDrive,
   VaultDriveRef,
   VaultImportSummary,
-  VaultSetupStatus,
+  VaultRequest,
+  VaultResult,
 } from "@vibefield/contracts";
 import { useFielddClient } from "@vibefield/fieldd-client/react";
 import { type ReactElement, useCallback, useEffect, useRef, useState } from "react";
@@ -19,15 +20,18 @@ import {
 
 // The Storage step on the Setup Assistant's glass (track VS, 2026-12-19; DESIGN.md §8 "The Setup Assistant's Storage
 // step"): where a new person's data will live. The vault is made on This Mac before setup opens, so Continue on the
-// drive it is on records the step and goes on (AO-L3: it always works). With main's doors (`FieldVaultSetupHost`) the
-// person may pick another drive, which moves the near-empty vault there, or bring in an exported vault, which replaces
-// it; main alone decides whether either may run without its own question, and says so when it won't.
+// drive it is on records the step and goes on (AO-L3: it always works). The step speaks main's one vault door
+// (`vaultMaintenance`, the same door Settings → Storage speaks): `drives` lists where a vault could live, `move` takes
+// the near-empty vault to the drive picked, `choose-import` opens main's own folder picker and reads the export chosen,
+// and `import` replaces the vault with it. Main alone decides whether a move or an import may run without its own
+// question, and says why when it won't. Where main lists no drives, no card is drawn: the step is This Mac and Continue.
 //
 // A move or an import restarts this person's services, and main makes the window again: nothing of the work is the
-// window's to remember. A wizard entered here (`resumed`) first reads main's status under the read before the first
-// pane — the work still running (its hold again), or how it ended (finished: the step is recorded, with its imported
-// mark after an import, and setup goes on; failed: the step, with what went wrong). A window that walked here reads only
-// work still running: an outcome kept from before is not its own.
+// window's to remember. Main keeps how the last operation ended until it is told `dismiss`. A wizard entered here
+// (`resumed`) first reads `status` under the read before the first pane — the work still running (its hold again), or
+// how it ended (finished: the step is recorded, with its imported mark after an import, then dismissed, and setup goes
+// on; failed: the step, with what went wrong, dismissed once said). A window that walked here acts only on the work it
+// started: an outcome kept from before is not its own.
 
 /** How the step ended: the vault stays where it was made, it was moved to another drive, or a vault was brought in. */
 export type StoragePaneEnd = "answered" | "moved" | "imported";
@@ -41,11 +45,15 @@ export const STORAGE_READ_MS = 1_200;
 
 /** The work under the hold: what runs, and where a move goes where this window knows it. */
 interface StorageWork {
-  readonly action: "use" | "import";
+  readonly action: "move" | "import";
   readonly drive: string | null;
   readonly done?: number | undefined;
   readonly total?: number | undefined;
 }
+
+/** The two operations the step asks of the door. */
+const ours = (action: string | undefined): action is "move" | "import" =>
+  action === "move" || action === "import";
 
 export function StorageWizardPane({
   onDone,
@@ -58,7 +66,7 @@ export function StorageWizardPane({
   resumed?: boolean;
 }): ReactElement {
   const client = useFielddClient();
-  const door = getHost().vaultSetup;
+  const door = getHost().vaultMaintenance;
   const [drives, setDrives] = useState<readonly VaultDrive[] | null>(null);
   const [picked, setPicked] = useState<VaultDriveRef | null>(null);
   const [aside, setAside] = useState<StorageAside>("step");
@@ -83,13 +91,25 @@ export function StorageWizardPane({
     };
   }, []);
 
+  /** One request of main's door; with no door, main answers nothing. */
+  const ask = useCallback(
+    (request: VaultRequest): Promise<VaultResult> =>
+      door === undefined ? Promise.resolve({ state: "unavailable" }) : door(request),
+    [door],
+  );
+  /** Main may forget how the operation ended: this window has said it. */
+  const dismiss = useCallback((): void => {
+    void ask({ action: "dismiss" }).catch(() => undefined);
+  }, [ask]);
+
   const end = useCallback(
-    (how: StoragePaneEnd): void => {
+    (how: StoragePaneEnd, recorded?: () => void): void => {
       if (ended.current) return;
       ended.current = true;
       // a refused write is the ledger's loss, never the person's: the step is asked again at the next start, where
-      // main's outcome or the vault's own drive answers it once more
-      void answerSetupStep(client, "storage", "answered", how === "imported").catch(
+      // main's outcome, kept until it is dismissed, or the vault's own drive answers it once more
+      void answerSetupStep(client, "storage", "answered", how === "imported").then(
+        () => recorded?.(),
         () => undefined,
       );
       onDone(how);
@@ -97,50 +117,59 @@ export function StorageWizardPane({
     [client, onDone],
   );
 
-  /** Main's word on the work, from an act or a read. */
+  /** Main's word on the work, from an act or a read; `asked`: the operation this window just asked for. */
   const settle = useCallback(
-    (status: VaultSetupStatus): void => {
+    (result: VaultResult, asked?: "move" | "import"): void => {
       if (!mounted.current) return;
-      switch (status.state) {
+      switch (result.state) {
         case "running":
+          if (!ours(result.action)) {
+            setWork(null);
+            return;
+          }
           setWork({
-            action: status.action,
-            drive: status.action === "use" ? destination.current : null,
-            done: status.done,
-            total: status.total,
+            action: result.action,
+            drive: result.action === "move" ? destination.current : null,
+            done: result.done,
+            total: result.total,
           });
           return;
-        case "idle":
+        case "finished":
+        case "failed":
+        case "cancelled": {
           setWork(null);
-          if (status.last === undefined || !owns.current) return;
+          const action = result.action ?? asked;
+          if (!owns.current || !ours(action)) return;
           owns.current = false;
-          if (status.last.outcome === "finished") {
-            end(status.last.action === "import" ? "imported" : "moved");
+          if (result.state === "finished") {
+            end(action === "import" ? "imported" : "moved", dismiss);
             return;
           }
           setAside("step");
-          setFailure({ kind: status.last.action === "import" ? "import-failed" : "move-failed" });
+          if (result.state === "failed") setFailure({ kind: action, cause: result.cause });
+          dismiss();
           return;
+        }
         case "refused":
           setWork(null);
           setAside("step");
-          setFailure({ kind: "refused", action: status.action, reason: status.reason });
+          setFailure({ kind: "folder", reason: result.reason });
           return;
-        case "unavailable":
+        default:
           setWork(null);
-          return;
       }
     },
-    [end],
+    [end, dismiss],
   );
 
   // main's drives, the vault's own picked; and where its work stands
   useEffect(() => {
     if (door === undefined) return;
     let stopped = false;
-    door.drives().then(
-      (list) => {
-        if (stopped) return;
+    ask({ action: "drives" }).then(
+      (answer) => {
+        if (stopped || answer.state !== "drives") return;
+        const list = answer.drives;
         const at = (list.find((drive) => drive.vault) ?? list.find((drive) => drive.internal))?.ref;
         vaultAt.current = at ?? null;
         setDrives(list);
@@ -148,7 +177,7 @@ export function StorageWizardPane({
       },
       () => undefined,
     );
-    door.status().then(
+    ask({ action: "status" }).then(
       (status) => {
         if (stopped) return;
         setReading(false);
@@ -161,7 +190,7 @@ export function StorageWizardPane({
     return () => {
       stopped = true;
     };
-  }, [door, settle]);
+  }, [door, ask, settle]);
 
   // a read main has not answered holds no longer than the wizard's own beat
   useEffect(() => {
@@ -172,24 +201,35 @@ export function StorageWizardPane({
 
   // while the work runs, ask where it stands
   const running = work !== null;
+  const runs = work?.action;
   useEffect(() => {
-    if (!running || door === undefined) return;
+    if (runs === undefined) return;
     const timer = setInterval(() => {
-      door.status().then(settle, () => undefined);
+      ask({ action: "status" }).then(
+        (status) => settle(status, runs),
+        () => undefined,
+      );
     }, STORAGE_POLL_MS);
     return () => clearInterval(timer);
-  }, [running, door, settle]);
+  }, [runs, ask, settle]);
 
-  /** One act at a time on main's doors; what it answers is settled like a read. */
-  const ask = (act: () => Promise<VaultSetupStatus>, failed: StorageFailure): void => {
+  /** One operation at a time on main's door; what it answers is settled like a read. */
+  const start = (request: Extract<VaultRequest, { action: "move" | "import" }>): void => {
     setBusy(true);
     setFailure(null);
     owns.current = true;
-    act().then(settle, () => {
-      if (!mounted.current) return;
-      setAside("step");
-      setFailure(failed);
-    });
+    ask(request)
+      .then(
+        (answer) => settle(answer, request.action),
+        () => {
+          if (!mounted.current) return;
+          setAside("step");
+          setFailure({ kind: request.action });
+        },
+      )
+      .finally(() => {
+        if (mounted.current) setBusy(false);
+      });
   };
 
   const onContinue = (): void => {
@@ -200,17 +240,14 @@ export function StorageWizardPane({
     }
     const to = drives?.find((drive) => drive.ref === picked);
     destination.current = to === undefined ? null : driveName(to);
-    ask(() => door.use(picked).finally(() => mounted.current && setBusy(false)), {
-      kind: "move-failed",
-    });
+    start({ action: "move", drive: picked });
   };
 
   const chooseFolder = (): void => {
     if (door === undefined || busy) return;
     setBusy(true);
     setFailure(null);
-    door
-      .chooseImport()
+    ask({ action: "choose-import" })
       .then(
         (answer) => {
           if (!mounted.current) return;
@@ -233,10 +270,7 @@ export function StorageWizardPane({
 
   const onImport = (): void => {
     if (door === undefined || choice === null || picked === null || busy || running) return;
-    const source = choice.source;
-    ask(() => door.import(source, picked).finally(() => mounted.current && setBusy(false)), {
-      kind: "import-failed",
-    });
+    start({ action: "import", source: choice.source, drive: picked });
   };
 
   if (reading) return <OnboardingDerivingPaneView />;
@@ -253,7 +287,7 @@ export function StorageWizardPane({
   return (
     <StorageWizardPaneView
       aside={aside}
-      parts={{ drives, picked, canImport: door !== undefined, choice, failure, busy }}
+      parts={{ drives, picked, choice, failure, busy }}
       onPick={(drive) => {
         setFailure(null);
         setPicked(drive);

@@ -22,7 +22,7 @@ import {
   type WizardLeaving,
 } from "../src/boot/onboarding/wizard-ui";
 import { followQuitState } from "../src/boot/switch";
-import { fixtureVaultSetup } from "../src/design-system/storage-setup-fixtures";
+import { FIXTURE_IMPORTED, fixtureVaultDoor } from "../src/design-system/storage-setup-fixtures";
 import { cardsStore } from "../src/frame/cards/cards-store";
 import { type FieldHost, type FieldUserProfile, type FieldUserRoster, setHost } from "../src/host";
 import { observeFrames } from "./wizard-frame-fixture";
@@ -955,11 +955,7 @@ describe("Setup Assistant", () => {
     // main replaces the window when the services restart: the wizard that reads the import is a new one
     host(
       vi.fn(async () => ({ ...FRESH, color: "accent-2" }) as FieldUserProfile),
-      {
-        vaultSetup: fixtureVaultSetup({
-          statuses: [{ state: "idle", last: { action: "import", outcome: "finished" } }],
-        }),
-      },
+      { vaultMaintenance: fixtureVaultDoor({ statuses: [FIXTURE_IMPORTED] }).door },
     );
     const fieldd = client({ link: NO_LINK, ledger: { format: 1, steps: {}, hidden: false } });
     await mount({ fieldd, onboarding: onboarding({ color: "accent-2" }), onComplete: vi.fn() });
@@ -981,11 +977,9 @@ describe("Setup Assistant", () => {
     host(
       vi.fn(async () => ({ ...FRESH, color: "accent-2" }) as FieldUserProfile),
       {
-        vaultSetup: fixtureVaultSetup({
-          statuses: [
-            { state: "idle", last: { action: "use", outcome: "failed", reason: "space" } },
-          ],
-        }),
+        vaultMaintenance: fixtureVaultDoor({
+          statuses: [{ state: "failed", action: "move", reason: "space" }],
+        }).door,
       },
     );
     const fieldd = client({ link: NO_LINK, ledger: { format: 1, steps: {}, hidden: false } });

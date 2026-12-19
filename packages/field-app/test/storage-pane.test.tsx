@@ -2,7 +2,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { VaultSetupStatus } from "@vibefield/contracts";
+import type { VaultRequest, VaultResult } from "@vibefield/contracts";
 import type { FielddClient } from "@vibefield/fieldd-client";
 import { FielddProvider } from "@vibefield/fieldd-client/react";
 import { act, type ReactElement } from "react";
@@ -11,13 +11,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { WizardShellView } from "../src/boot/onboarding/wizard-ui";
 import {
   FIXTURE_IMPORT,
+  FIXTURE_IMPORTED,
   FIXTURE_IMPORTING,
+  FIXTURE_MOVED,
+  FIXTURE_MOVING,
   FIXTURE_STUDIO_SSD,
   FIXTURE_THIS_MAC,
   FIXTURE_THIS_MAC_LOW,
-  fixtureVaultSetup,
+  fixtureVaultDoor,
 } from "../src/design-system/storage-setup-fixtures";
-import { type FieldHost, type FieldVaultSetupHost, setHost } from "../src/host";
+import { type FieldHost, setHost } from "../src/host";
 import { STORAGE_POLL_MS, StorageWizardPane } from "../src/setup/StorageWizardPane";
 import { pourDisc, VaultPour } from "../src/setup/storage-picture/VaultPour";
 import { ofWords } from "../src/setup/storage-words";
@@ -37,6 +40,7 @@ const POUR_TSX = readFileSync(
   "utf8",
 );
 const TOKENS = readFileSync(join(process.cwd(), "../design-kit/src/tokens.css"), "utf8");
+const STEP_CSS = readFileSync(join(process.cwd(), "src/setup/storage-pane.css"), "utf8");
 
 /** A theme's own block of tokens.css: `:root` by day, `.dark` by night. */
 function themeBlock(selector: ":root" | ".dark"): string {
@@ -135,6 +139,10 @@ describe("the Storage step's picture, poured in", () => {
     for (const name of tokens) {
       expect(night.includes(`${name}:`)).toBe(name !== "--vf-pour-shadow");
     }
+    // the import's room bar: the vault's share alone wears the vault's colour, by day and by night
+    expect(STEP_CSS.match(/var\(--vf-vault-[a-z-]+\)/gu)).toEqual(["var(--vf-vault-fill)"]);
+    expect(day).toContain("--vf-vault-fill:");
+    expect(night).toContain("--vf-vault-fill:");
   });
 
   it("lights a kind's own discs while its name is pointed at", () => {
@@ -163,13 +171,15 @@ const noopLogger: FieldHost["logger"] = {
   isLevelEnabled: () => false,
 };
 
-function host(vaultSetup?: FieldVaultSetupHost): void {
+type Door = (request: VaultRequest) => Promise<VaultResult>;
+
+function host(door?: Door): void {
   setHost({
     logger: noopLogger,
     getConnection: async () => ({ port: 1, token: "test" }),
     onPrepareClose: () => () => undefined,
     completeClose: () => undefined,
-    ...(vaultSetup === undefined ? {} : { vaultSetup }),
+    ...(door === undefined ? {} : { vaultMaintenance: door }),
   });
 }
 
@@ -188,12 +198,12 @@ function client(): FielddClient & { request: ReturnType<typeof vi.fn> } {
 /** Let main's answers land. */
 async function settle(): Promise<void> {
   await act(async () => {
-    for (let hop = 0; hop < 6; hop += 1) await Promise.resolve();
+    for (let hop = 0; hop < 8; hop += 1) await Promise.resolve();
   });
 }
 
 async function step(options: {
-  door?: FieldVaultSetupHost;
+  door?: Door;
   resumed?: boolean;
 }): Promise<{ fieldd: ReturnType<typeof client>; onDone: ReturnType<typeof vi.fn> }> {
   host(options.door);
@@ -212,6 +222,13 @@ async function step(options: {
   return { fieldd, onDone };
 }
 
+function unmount(): void {
+  act(() => root?.unmount());
+  root = null;
+  container?.remove();
+  container = null;
+}
+
 const at = (): HTMLDivElement => {
   if (container === null) throw new Error("nothing is shown");
   return container;
@@ -223,6 +240,8 @@ const holdLine = (): string =>
 const holdSub = (): string =>
   at().querySelector('.vf-wizard-status-words:not([data-state="out"]) .vf-wizard-status-sub')
     ?.textContent ?? "";
+const failure = (): string | null =>
+  at().querySelector('.vf-storage-failure[role="alert"]')?.textContent ?? null;
 function button(label: string): HTMLButtonElement {
   const found = Array.from(at().querySelectorAll("button")).find(
     (candidate) =>
@@ -242,43 +261,55 @@ async function press(target: HTMLButtonElement): Promise<void> {
   await act(async () => target.click());
   await settle();
 }
+/** Choose the drive → Studio SSD → Continue: the move is asked. */
+async function moveToStudio(): Promise<void> {
+  await press(card("Choose the drive"));
+  await press(
+    Array.from(at().querySelectorAll<HTMLButtonElement>('[role="radio"]'))[1] as HTMLButtonElement,
+  );
+  await press(button("Continue"));
+}
 const answered = (fieldd: ReturnType<typeof client>): unknown[] =>
   fieldd.request.mock.calls.filter(([method]) => method === "setup.answer").map(([, p]) => p);
 
 describe("the Storage step, its words and its two choices", () => {
-  it("says where your data lives in a new person's words, and without main's doors shows This Mac and Continue", async () => {
-    const { fieldd, onDone } = await step({});
-    expect(title()).toBe("Your data, in one local vault.");
-    expect(at().textContent).toContain(
-      "All your data in VibeField is kept together, locally and safe.",
-    );
-    expect(at().textContent).toContain("You can move it later in Settings → Storage.");
-    expect(at().querySelector(".vf-pour-plate")?.textContent).toBe("This Mac");
-    // a card whose door main does not offer is not drawn
-    expect(at().querySelectorAll(".vf-storage-card")).toHaveLength(0);
-    expect(at().textContent).not.toMatch(/\bboards?\b|\bsparks?\b|your work/iu);
-    await press(button("Continue"));
-    expect(answered(fieldd)).toEqual([{ step: "storage", state: "answered" }]);
-    expect(onDone).toHaveBeenCalledExactlyOnceWith("answered");
+  it("says where your data lives in a new person's words, and where main lists no drives shows This Mac and Continue", async () => {
+    // no door (a browser, the catalog), and a main that does not answer `drives`: the same face
+    for (const door of [undefined, fixtureVaultDoor({ drives: null }).door]) {
+      const { fieldd, onDone } = await step(door === undefined ? {} : { door });
+      expect(title()).toBe("Your data, in one local vault.");
+      expect(at().textContent).toContain(
+        "All your data in VibeField is kept together, locally and safe.",
+      );
+      expect(at().textContent).toContain("You can move it later in Settings → Storage.");
+      expect(at().querySelector(".vf-pour-plate")?.textContent).toBe("This Mac");
+      expect(at().querySelectorAll(".vf-storage-card")).toHaveLength(0);
+      expect(at().textContent).not.toMatch(/\bboards?\b|\bsparks?\b|your work/iu);
+      await press(button("Continue"));
+      expect(answered(fieldd)).toEqual([{ step: "storage", state: "answered" }]);
+      expect(onDone).toHaveBeenCalledExactlyOnceWith("answered");
+      unmount();
+    }
   });
 
   it("offers both choices in a row with the drive's room under the first, and Continue keeps the vault where it is", async () => {
-    const door = fixtureVaultSetup({});
-    const { fieldd, onDone } = await step({ door });
+    const vault = fixtureVaultDoor({});
+    const { fieldd, onDone } = await step({ door: vault.door });
+    expect(vault.asked.slice(0, 2)).toEqual(["drives", "status"]);
     expect(card("Choose the drive").textContent).toContain("This Mac · 212 GB free");
     expect(card("Import an existing vault").textContent).toContain("Choose its folder");
     const room = at().querySelector(".vf-storage-room");
     expect(room?.textContent).toBe("Pick one with lots of free space.Agents make a lot of data.");
     expect(room?.hasAttribute("data-attention")).toBe(false);
     await press(button("Continue"));
-    expect(door.asked.some((asked) => asked.startsWith("use "))).toBe(false);
+    expect(vault.asked.some((asked) => asked.startsWith("move"))).toBe(false);
     expect(answered(fieldd)).toEqual([{ step: "storage", state: "answered" }]);
     expect(onDone).toHaveBeenCalledExactlyOnceWith("answered");
   });
 
   it("says little room in the attention ink, and Continue still works (AO-L3)", async () => {
-    const door = fixtureVaultSetup({ drives: [FIXTURE_THIS_MAC_LOW, FIXTURE_STUDIO_SSD] });
-    const { onDone } = await step({ door });
+    const vault = fixtureVaultDoor({ drives: [FIXTURE_THIS_MAC_LOW, FIXTURE_STUDIO_SSD] });
+    const { onDone } = await step({ door: vault.door });
     expect(card("Choose the drive").textContent).toContain("This Mac · 6.2 GB free");
     expect(card("Choose the drive").querySelector("[data-attention]")?.textContent).toBe(
       "6.2 GB free",
@@ -293,10 +324,8 @@ describe("the Storage step, its words and its two choices", () => {
 
 describe("Choose the drive, and the move", () => {
   it("lists each drive with its room, keeps the pick through Back, and says what an outside drive needs", async () => {
-    const door = fixtureVaultSetup({});
-    await step({ door });
-    const opener = card("Choose the drive");
-    await press(opener);
+    await step({ door: fixtureVaultDoor({}).door });
+    await press(card("Choose the drive"));
     expect(title()).toBe("Choose the drive.");
     expect(at().textContent).toContain(
       "Pick one with lots of free space. Agents make a lot of data.",
@@ -321,7 +350,6 @@ describe("Choose the drive, and the move", () => {
     expect(rows[1]?.getAttribute("aria-checked")).toBe("true");
     expect(rows[1]?.textContent).toContain("Keep it connected while VibeField is open.");
     // one way back: the foot's Back returns to the step, the pick kept and the focus on the card
-    expect(at().textContent).not.toContain("Back to your vault");
     await press(button("Back to Storage"));
     expect(title()).toBe("Your data, in one local vault.");
     expect(card("Choose the drive").textContent).toContain("Studio SSD · 412 GB free");
@@ -332,25 +360,19 @@ describe("Choose the drive, and the move", () => {
     expect(document.activeElement).toBe(card("Choose the drive"));
   });
 
-  it("moves the vault to the drive picked under a hold, and records the step when main says it finished", async () => {
+  it("moves the vault to the drive picked under a hold, records the step when main says it finished, then dismisses it", async () => {
     vi.useFakeTimers();
-    const door = fixtureVaultSetup({
+    const vault = fixtureVaultDoor({
       statuses: [
         { state: "idle" },
-        { state: "running", action: "use", phase: "pausing" },
-        { state: "running", action: "use", phase: "writing", done: 0.4e9, total: 1.2e9 },
-        { state: "idle", last: { action: "use", outcome: "finished" } },
+        { state: "running", action: "move", phase: "pausing", cancellable: false },
+        FIXTURE_MOVING,
+        FIXTURE_MOVED,
       ],
     });
-    const { fieldd, onDone } = await step({ door });
-    await press(card("Choose the drive"));
-    await press(
-      Array.from(
-        at().querySelectorAll<HTMLButtonElement>('[role="radio"]'),
-      )[1] as HTMLButtonElement,
-    );
-    await press(button("Continue"));
-    expect(door.asked).toContain(`use ${FIXTURE_STUDIO_SSD.ref}`);
+    const { fieldd, onDone } = await step({ door: vault.door });
+    await moveToStudio();
+    expect(vault.asked).toContain(`move ${FIXTURE_STUDIO_SSD.ref}`);
     // a load: the logo and one line, no way out
     expect(holdLine()).toBe("Moving your vault to Studio SSD…");
     expect(at().querySelector(".vf-wizard-hold button")).toBeNull();
@@ -362,67 +384,64 @@ describe("Choose the drive, and the move", () => {
     await settle();
     expect(answered(fieldd)).toEqual([{ step: "storage", state: "answered" }]);
     expect(onDone).toHaveBeenCalledExactlyOnceWith("moved");
+    // main forgets how it ended once the ledger holds it
+    expect(vault.asked.at(-1)).toBe("dismiss");
   });
 
-  it("says a move that failed in the attention ink, with where the vault still is", async () => {
-    const door = fixtureVaultSetup({
-      statuses: [
-        { state: "idle" },
-        { state: "idle", last: { action: "use", outcome: "failed", reason: "space" } },
-      ],
+  it("says a move that failed in the attention ink, with where the vault still is, and dismisses it once said", async () => {
+    const vault = fixtureVaultDoor({
+      statuses: [{ state: "idle" }, { state: "failed", action: "move", reason: "space" }],
     });
-    const { onDone } = await step({ door });
-    await press(card("Choose the drive"));
-    await press(
-      Array.from(
-        at().querySelectorAll<HTMLButtonElement>('[role="radio"]'),
-      )[1] as HTMLButtonElement,
-    );
-    await press(button("Continue"));
+    const { onDone } = await step({ door: vault.door });
+    await moveToStudio();
     expect(title()).toBe("Your data, in one local vault.");
-    const failure = at().querySelector('.vf-storage-failure[role="alert"]');
-    expect(failure?.textContent).toBe("Couldn't move your vault. It's still on This Mac.");
+    expect(failure()).toBe("Couldn't move your vault. It's still on This Mac.");
+    expect(vault.asked.at(-1)).toBe("dismiss");
     expect(onDone).not.toHaveBeenCalled();
   });
 
-  it("says main's refusal in words and moves nothing: a vault no longer empty, a drive gone, work already running", async () => {
-    const cases: ReadonlyArray<readonly [VaultSetupStatus, string]> = [
+  it("says why main would not move it, and a door that could not be asked, in words", async () => {
+    const cases: ReadonlyArray<readonly [Door, string]> = [
       [
-        { state: "refused", action: "use", reason: "not-empty" },
+        fixtureVaultDoor({
+          statuses: [
+            { state: "idle" },
+            { state: "failed", action: "move", reason: "operation", cause: "not-empty" },
+          ],
+        }).door,
         "Your vault isn't empty any more, so setup can't move it or bring one in.",
       ],
-      [{ state: "refused", action: "use", reason: "gone" }, "That drive isn't connected any more."],
       [
-        { state: "refused", action: "use", reason: "busy" },
-        "VibeField is already working on your vault. Try again in a moment.",
+        // main answered without naming the operation: it is the one this window asked for
+        fixtureVaultDoor({
+          statuses: [{ state: "idle" }, { state: "failed", reason: "destination" }],
+        }).door,
+        "Couldn't move your vault. It's still on This Mac.",
+      ],
+      [
+        async (request) => {
+          if (request.action === "move") throw new Error("no handler");
+          return fixtureVaultDoor({}).door(request);
+        },
+        "Couldn't move your vault. It's still on This Mac.",
       ],
     ];
-    for (const [answer, words] of cases) {
-      const door = fixtureVaultSetup({ statuses: [{ state: "idle" }, answer] });
+    for (const [door, words] of cases) {
       const { onDone } = await step({ door });
-      await press(card("Choose the drive"));
-      await press(
-        Array.from(
-          at().querySelectorAll<HTMLButtonElement>('[role="radio"]'),
-        )[1] as HTMLButtonElement,
-      );
-      await press(button("Continue"));
-      expect(at().querySelector(".vf-storage-failure")?.textContent).toBe(words);
+      await moveToStudio();
+      expect(failure()).toBe(words);
       expect(onDone).not.toHaveBeenCalled();
-      act(() => root?.unmount());
-      root = null;
-      container?.remove();
-      container = null;
+      unmount();
     }
   });
 });
 
 describe("Import an existing vault, and the import", () => {
   it("reads the chosen folder in its owner's words, and where it goes, drawn", async () => {
-    const door = fixtureVaultSetup({});
-    await step({ door });
+    const vault = fixtureVaultDoor({});
+    await step({ door: vault.door });
     await press(card("Import an existing vault"));
-    expect(door.asked).toContain("choose-import");
+    expect(vault.asked).toContain("choose-import");
     expect(title()).toBe("Import an existing vault.");
     expect(at().textContent).toContain("Nothing on this Mac changes until you press Import.");
     expect(at().querySelector(".vf-storage-folder")?.textContent).toBe(
@@ -441,8 +460,8 @@ describe("Import an existing vault, and the import", () => {
     expect(room?.textContent).toBe("On This MacTakes 84 GB of 212 GB free");
     expect(room?.hasAttribute("data-attention")).toBe(false);
     // the vault's share in the vault's one colour, after the room in use
-    const vault = room?.querySelector<HTMLElement>("[data-vault]");
-    expect(Number.parseFloat(vault?.style.width ?? "")).toBeCloseTo((84 / 494) * 100);
+    const share = room?.querySelector<HTMLElement>("[data-vault]");
+    expect(Number.parseFloat(share?.style.width ?? "")).toBeCloseTo((84 / 494) * 100);
     expect(at().textContent).toContain("The folder you chose stays as it is.");
     expect(button("Import").disabled).toBe(false);
     await press(button("Back to Storage"));
@@ -450,9 +469,29 @@ describe("Import an existing vault, and the import", () => {
     expect(document.activeElement).toBe(card("Import an existing vault"));
   });
 
+  it("says no count the folder could not make, and no drive main could not name", async () => {
+    const vault = fixtureVaultDoor({
+      choice: {
+        state: "chosen",
+        summary: {
+          ...FIXTURE_IMPORT,
+          drive: null,
+          counts: { ...FIXTURE_IMPORT.counts, sessions: null },
+        },
+      },
+    });
+    await step({ door: vault.door });
+    await press(card("Import an existing vault"));
+    expect(at().querySelector(".vf-storage-folder")?.textContent).toBe(
+      "VibeField Vault, 17 Dec84 GBChoose another…",
+    );
+    expect(
+      Array.from(at().querySelectorAll(".vf-storage-has li")).map((li) => li.textContent),
+    ).toEqual(["37 apps and pages", "23 boards, with 410 pictures", "What 12 apps saved"]);
+  });
+
   it("keeps Import off with too little room on the drive, the room line in the attention ink", async () => {
-    const door = fixtureVaultSetup({ drives: [FIXTURE_THIS_MAC_LOW] });
-    await step({ door });
+    await step({ door: fixtureVaultDoor({ drives: [FIXTURE_THIS_MAC_LOW] }).door });
     await press(card("Import an existing vault"));
     expect(button("Import").disabled).toBe(true);
     const room = at().querySelector(".vf-storage-room-line");
@@ -460,52 +499,61 @@ describe("Import an existing vault, and the import", () => {
     expect(room?.textContent).toBe("On This MacTakes 84 GB of 6.2 GB free");
   });
 
-  it("brings the vault in under a hold, and records the step with its imported mark", async () => {
+  it("brings the vault in under a hold, records the step with its imported mark, then dismisses it", async () => {
     vi.useFakeTimers();
-    const door = fixtureVaultSetup({
-      statuses: [
-        { state: "idle" },
-        FIXTURE_IMPORTING,
-        { state: "idle", last: { action: "import", outcome: "finished" } },
-      ],
+    const vault = fixtureVaultDoor({
+      statuses: [{ state: "idle" }, FIXTURE_IMPORTING, FIXTURE_IMPORTED],
     });
-    const { fieldd, onDone } = await step({ door });
+    const { fieldd, onDone } = await step({ door: vault.door });
     await press(card("Import an existing vault"));
     await press(button("Import"));
-    expect(door.asked).toContain(`import ${FIXTURE_IMPORT.source} ${FIXTURE_THIS_MAC.ref}`);
+    expect(vault.asked).toContain(`import ${FIXTURE_IMPORT.source} ${FIXTURE_THIS_MAC.ref}`);
     expect(holdLine()).toBe("Bringing in your vault…");
     expect(holdSub()).toBe("52.9 of 84 GB");
     await act(async () => vi.advanceTimersByTime(STORAGE_POLL_MS));
     await settle();
     expect(answered(fieldd)).toEqual([{ step: "storage", state: "answered", imported: true }]);
     expect(onDone).toHaveBeenCalledExactlyOnceWith("imported");
+    expect(vault.asked.at(-1)).toBe("dismiss");
+  });
+
+  it("says an import that stopped on what the folder is, in its words", async () => {
+    const vault = fixtureVaultDoor({
+      statuses: [
+        { state: "idle" },
+        { state: "failed", action: "import", reason: "verification", cause: "other-system" },
+      ],
+    });
+    await step({ door: vault.door });
+    await press(card("Import an existing vault"));
+    await press(button("Import"));
+    expect(title()).toBe("Your data, in one local vault.");
+    expect(failure()).toBe("That vault was made on another kind of computer.");
   });
 
   it("stays on the step for a folder put back, and says why a folder was refused", async () => {
-    const put = fixtureVaultSetup({ choice: { state: "cancelled" } });
-    await step({ door: put });
+    await step({ door: fixtureVaultDoor({ choice: { state: "cancelled" } }).door });
     await press(card("Import an existing vault"));
     expect(title()).toBe("Your data, in one local vault.");
-    expect(at().querySelector(".vf-storage-failure")).toBeNull();
-    act(() => root?.unmount());
-    root = null;
-    container?.remove();
-    container = null;
-    const refused = fixtureVaultSetup({ choice: { state: "refused", reason: "newer" } });
-    await step({ door: refused });
-    await press(card("Import an existing vault"));
-    expect(at().querySelector(".vf-storage-failure")?.textContent).toBe(
-      "That vault is from a newer VibeField.",
-    );
+    expect(failure()).toBeNull();
+    unmount();
+    for (const [reason, words] of [
+      ["newer", "That vault is from a newer VibeField."],
+      ["not-an-export", "That folder isn't an exported vault."],
+      ["other-system", "That vault was made on another kind of computer."],
+    ] as const) {
+      await step({ door: fixtureVaultDoor({ choice: { state: "refused", reason } }).door });
+      await press(card("Import an existing vault"));
+      expect(failure()).toBe(words);
+      unmount();
+    }
   });
 });
 
 describe("a window made again after the work (W6)", () => {
-  it("reads an import that finished under the read before the first pane, records it, and never draws the step", async () => {
-    const door = fixtureVaultSetup({
-      statuses: [{ state: "idle", last: { action: "import", outcome: "finished" } }],
-    });
-    host(door);
+  it("reads an import that finished under the read before the first pane, records it, never draws the step, and dismisses it", async () => {
+    const vault = fixtureVaultDoor({ statuses: [FIXTURE_IMPORTED] });
+    host(vault.door);
     const fieldd = client();
     const onDone = vi.fn();
     show(
@@ -519,31 +567,40 @@ describe("a window made again after the work (W6)", () => {
     await settle();
     expect(answered(fieldd)).toEqual([{ step: "storage", state: "answered", imported: true }]);
     expect(onDone).toHaveBeenCalledExactlyOnceWith("imported");
+    expect(vault.asked).toContain("dismiss");
+  });
+
+  it("keeps main's outcome where the ledger would not record it, so the next start reads it again", async () => {
+    const vault = fixtureVaultDoor({ statuses: [FIXTURE_IMPORTED] });
+    host(vault.door);
+    const fieldd = client();
+    fieldd.request.mockRejectedValue(new Error("fieldd is restarting"));
+    show(
+      <FielddProvider client={fieldd}>
+        <StorageWizardPane onDone={vi.fn()} resumed />
+      </FielddProvider>,
+    );
+    await settle();
+    expect(vault.asked).not.toContain("dismiss");
   });
 
   it("shows the step with what went wrong when the work it reads failed", async () => {
-    const door = fixtureVaultSetup({
-      statuses: [
-        { state: "idle", last: { action: "import", outcome: "failed", reason: "verification" } },
-      ],
+    const vault = fixtureVaultDoor({
+      statuses: [{ state: "failed", action: "import", reason: "verification" }],
     });
-    const { onDone } = await step({ door, resumed: true });
+    const { onDone } = await step({ door: vault.door, resumed: true });
     expect(title()).toBe("Your data, in one local vault.");
-    expect(at().querySelector(".vf-storage-failure")?.textContent).toBe(
-      "Couldn't bring in your vault. The folder you chose stays as it is.",
-    );
+    expect(failure()).toBe("Couldn't bring in your vault. The folder you chose stays as it is.");
+    expect(vault.asked).toContain("dismiss");
     expect(onDone).not.toHaveBeenCalled();
   });
 
   it("holds again on work still running, where it cannot know a move's destination", async () => {
     vi.useFakeTimers();
-    const door = fixtureVaultSetup({
-      statuses: [
-        { state: "running", action: "use", phase: "writing", done: 1e9, total: 2e9 },
-        { state: "idle", last: { action: "use", outcome: "finished" } },
-      ],
+    const vault = fixtureVaultDoor({
+      statuses: [{ ...FIXTURE_MOVING, done: 1e9, total: 2e9 }, FIXTURE_MOVED],
     });
-    const { onDone } = await step({ door, resumed: true });
+    const { onDone } = await step({ door: vault.door, resumed: true });
     expect(holdLine()).toBe("Moving your vault…");
     expect(holdSub()).toBe(ofWords(1e9, 2e9));
     await act(async () => vi.advanceTimersByTime(STORAGE_POLL_MS));
@@ -551,23 +608,38 @@ describe("a window made again after the work (W6)", () => {
     expect(onDone).toHaveBeenCalledExactlyOnceWith("moved");
   });
 
-  it("walked into, takes no outcome kept from before as its own", async () => {
-    const door = fixtureVaultSetup({
-      statuses: [{ state: "idle", last: { action: "use", outcome: "failed", reason: "space" } }],
+  it("walked into, takes no outcome kept from before as its own, and leaves it to be said where it belongs", async () => {
+    const vault = fixtureVaultDoor({
+      statuses: [{ state: "failed", action: "move", reason: "space" }],
     });
-    const { onDone } = await step({ door });
+    const { onDone } = await step({ door: vault.door });
     expect(title()).toBe("Your data, in one local vault.");
-    expect(at().querySelector(".vf-storage-failure")).toBeNull();
+    expect(failure()).toBeNull();
+    expect(vault.asked).not.toContain("dismiss");
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("entered here, leaves another operation's outcome to Settings", async () => {
+    const vault = fixtureVaultDoor({
+      statuses: [{ state: "failed", action: "export", reason: "space" }],
+    });
+    const { onDone } = await step({ door: vault.door, resumed: true });
+    expect(title()).toBe("Your data, in one local vault.");
+    expect(failure()).toBeNull();
+    expect(vault.asked).not.toContain("dismiss");
     expect(onDone).not.toHaveBeenCalled();
   });
 
   it("shows the step once main has not answered for the wizard's own beat", async () => {
     vi.useFakeTimers();
-    const door: FieldVaultSetupHost = {
-      ...fixtureVaultSetup({}),
-      status: () => new Promise<VaultSetupStatus>(() => undefined),
-    };
-    await step({ door, resumed: true });
+    const vault = fixtureVaultDoor({});
+    await step({
+      door: (request) =>
+        request.action === "status"
+          ? new Promise<VaultResult>(() => undefined)
+          : vault.door(request),
+      resumed: true,
+    });
     expect(holdLine()).toBe("Getting your field ready…");
     await act(async () => vi.advanceTimersByTime(1_200));
     expect(title()).toBe("Your data, in one local vault.");

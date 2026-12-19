@@ -49,13 +49,8 @@ import type {
   UpdateDownloadResult,
   UpdateMoveResult,
   UpdatePrepareResult,
-  VaultDrive,
-  VaultDriveRef,
-  VaultImportChoice,
   VaultRequest,
   VaultResult,
-  VaultSetupStatus,
-  VaultSourceRef,
   WindowLightsState,
   WindowTerminalBootstrap,
 } from "@vibefield/contracts";
@@ -163,20 +158,6 @@ export interface FieldClipboardHost {
  * and opens its own save panel, so the page names no file and no place. The answer is saved with the folder's own
  * name, cancelled, or refused with its reason; never a path. Absent in browser harnesses (the catalog), where there
  * is no disk to save to, and the row is then not offered. */
-/** Setup's Storage step (2026-12-19, track VS; DESIGN.md §8 "The Setup Assistant's Storage step"): main's doors for
- * where a new person's vault lives (`IPC_CHANNELS.vaultSetup`). The drives a vault could live on; an exported vault's
- * folder, chosen in main's own picker and read before anything is copied; the near-empty vault moved to a drive, or
- * replaced by an import; and where that work stands, its last outcome kept until the next, so a window made again
- * after the restart reads how it ended. Drives and folders are minted references, never paths. Absent where no main
- * answers (a browser harness, the catalog): the step then shows This Mac and Continue. */
-export interface FieldVaultSetupHost {
-  drives(): Promise<readonly VaultDrive[]>;
-  chooseImport(): Promise<VaultImportChoice>;
-  use(drive: VaultDriveRef): Promise<VaultSetupStatus>;
-  import(source: VaultSourceRef, drive: VaultDriveRef): Promise<VaultSetupStatus>;
-  status(): Promise<VaultSetupStatus>;
-}
-
 export interface FieldPicturesHost {
   save(bytes: Uint8Array<ArrayBuffer>): Promise<PictureSaveResult>;
 }
@@ -340,8 +321,6 @@ export interface FieldHost {
   /** BP-S3 — the person's browser profiles (`FieldBrowserProfilesHost`); absent where main keeps no list. */
   readonly browserProfiles?: FieldBrowserProfilesHost;
   readonly vaultMaintenance?: (request: VaultRequest) => Promise<VaultResult>;
-  /** VS — setup's Storage step's doors (`FieldVaultSetupHost`); absent where no main answers them. */
-  readonly vaultSetup?: FieldVaultSetupHost;
   readonly browserCache?: (request: BrowserCacheRequest) => Promise<BrowserCacheResult>;
   /** VT-2c — the door to the Vitals window (`FieldVitalsHost`); absent where no main opens it. */
   readonly vitals?: FieldVitalsHost;

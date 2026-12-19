@@ -1,4 +1,10 @@
-import type { VaultDrive, VaultDriveRef, VaultImportSummary } from "@vibefield/contracts";
+import type {
+  VaultCause,
+  VaultDrive,
+  VaultDriveRef,
+  VaultImportRefusal,
+  VaultImportSummary,
+} from "@vibefield/contracts";
 import { FieldGlyph, type GlyphName } from "@vibefield/design-kit/glyphs";
 import { type ReactElement, type ReactNode, type Ref, useEffect, useRef } from "react";
 import {
@@ -11,40 +17,37 @@ import {
 } from "../boot/onboarding/wizard-ui";
 import { sizeWords } from "../format/bytes";
 import { VaultPour } from "./storage-picture/VaultPour";
-import { importFacts, LITTLE_ROOM_BYTES, ofWords, STORAGE_WORDS, THIS_MAC } from "./storage-words";
+import {
+  type ImportFact,
+  importFacts,
+  LITTLE_ROOM_BYTES,
+  ofWords,
+  STORAGE_WORDS,
+  THIS_MAC,
+} from "./storage-words";
 import "./storage-pane.css";
 
 // The Storage step (track VS, 2026-12-19; DESIGN.md §8 "The Setup Assistant's Storage step"). Controller-free, so the
 // catalog mounts the shipping face over a fixture: the step — its picture, and two choices in a row, Choose the drive
 // and Import an existing vault, with the room the drive needs under the first — and its two asides, each swapped into
 // the body in place, whose one way back is the foot's Back, which returns to the step keeping the drive picked and
-// gives the focus back to the card that opened it. A card whose door main does not offer is not drawn: with neither,
-// the step is the picture on This Mac and Continue. The holds while a move or an import runs are `StorageHoldView`.
+// gives the focus back to the card that opened it. Where main lists no drives, neither card is drawn: the step is the
+// picture on This Mac and Continue. The holds while a move or an import runs are `StorageHoldView`.
 
 /** Which body stands in the step: the step itself, or one of its asides. */
 export type StorageAside = "step" | "drives" | "import";
 
-/** What went wrong, said under the choices in the attention ink with what is still true. */
+/** What went wrong, said under the choices in the attention ink with what is still true: a move or an import that
+ * failed (with the copy's own cause where main gave one), or a folder main would not import. */
 export type StorageFailure =
-  | { readonly kind: "move-failed" }
-  | { readonly kind: "import-failed" }
-  | {
-      readonly kind: "refused";
-      readonly action: "use" | "import";
-      readonly reason: "not-empty" | "gone" | "busy";
-    }
-  | {
-      readonly kind: "folder";
-      readonly reason: "not-an-export" | "unreadable" | "newer" | "not-empty";
-    };
+  | { readonly kind: "move" | "import"; readonly cause?: VaultCause | undefined }
+  | { readonly kind: "folder"; readonly reason: VaultImportRefusal };
 
 export interface StoragePaneParts {
-  /** main's drives; null where main lists none (no door, or its list refused): no Choose the drive card */
+  /** main's drives; null where main lists none (no door, or a main that does not answer it): no card */
   readonly drives: readonly VaultDrive[] | null;
   /** the drive picked: the one the vault is on until another is picked */
   readonly picked: VaultDriveRef | null;
-  /** main opens its own folder picker: the Import card is drawn */
-  readonly canImport: boolean;
   /** the exported vault's folder, chosen and read */
   readonly choice: VaultImportSummary | null;
   readonly failure: StorageFailure | null;
@@ -57,28 +60,35 @@ export function driveName(drive: VaultDrive): string {
   return drive.internal ? THIS_MAC : drive.name;
 }
 
-/** The failure's sentence; `vaultOn` names the drive the vault is still on. */
+/** The failure's sentence; `vaultOn` names the drive the vault is still on. A copy that stopped on what the folder
+ * is, or on a vault no longer empty, says that; any other cause, what is still true. */
 export function failureWords(failure: StorageFailure, vaultOn: string): string {
-  switch (failure.kind) {
-    case "move-failed":
-      return STORAGE_WORDS.moveFailed(vaultOn);
-    case "import-failed":
-      return STORAGE_WORDS.importFailed;
-    case "refused":
-      if (failure.reason === "not-empty") return STORAGE_WORDS.notEmpty;
-      if (failure.reason === "busy") return STORAGE_WORDS.busy;
-      return failure.action === "use" ? STORAGE_WORDS.driveGone : STORAGE_WORDS.folderGone;
-    case "folder":
-      switch (failure.reason) {
-        case "not-an-export":
-          return STORAGE_WORDS.notAnExport;
-        case "unreadable":
-          return STORAGE_WORDS.unreadable;
-        case "newer":
-          return STORAGE_WORDS.newer;
-        case "not-empty":
-          return STORAGE_WORDS.notEmpty;
-      }
+  if (failure.kind === "folder") return folderWords(failure.reason);
+  switch (failure.cause) {
+    case "not-an-export":
+    case "newer":
+    case "other-system":
+    case "not-empty":
+      return folderWords(failure.cause);
+    default:
+      return failure.kind === "move"
+        ? STORAGE_WORDS.moveFailed(vaultOn)
+        : STORAGE_WORDS.importFailed;
+  }
+}
+
+function folderWords(reason: VaultImportRefusal): string {
+  switch (reason) {
+    case "not-an-export":
+      return STORAGE_WORDS.notAnExport;
+    case "unreadable":
+      return STORAGE_WORDS.unreadable;
+    case "newer":
+      return STORAGE_WORDS.newer;
+    case "other-system":
+      return STORAGE_WORDS.otherSystem;
+    case "not-empty":
+      return STORAGE_WORDS.notEmpty;
   }
 }
 
@@ -187,15 +197,14 @@ export function StorageWizardPaneView({
             </button>
           </div>
           <ul className="vf-storage-has">
-            {importFacts(choice).map((fact, index) => {
-              const glyph = HAS_GLYPHS[index] ?? "folder";
+            {importFacts(choice.counts).map((fact) => {
               return (
-                <li key={glyph}>
+                <li key={fact.kind}>
                   <span className="vf-storage-disc" data-size="28" aria-hidden="true">
-                    <FieldGlyph name={glyph} size={14} />
+                    <FieldGlyph name={HAS_GLYPHS[fact.kind]} size={14} />
                   </span>
                   <span>
-                    {fact.map((part, at) =>
+                    {fact.parts.map((part, at) =>
                       typeof part === "number" ? (
                         // biome-ignore lint/suspicious/noArrayIndexKey: a fact's parts are fixed in place
                         <b key={at}>{part.toLocaleString("en-US")}</b>
@@ -224,8 +233,6 @@ export function StorageWizardPaneView({
         : picked.internal
           ? STORAGE_WORDS.roomOk
           : STORAGE_WORDS.roomOutside;
-  const showsDrives = parts.drives !== null && picked !== null;
-  const showsImport = parts.canImport && picked !== null;
   return (
     <WizardPane
       eyebrow={STORAGE_WORDS.eyebrow}
@@ -242,37 +249,38 @@ export function StorageWizardPaneView({
     >
       <div className="vf-storage-step">
         <VaultPour drive={name} />
-        {(showsDrives || showsImport || failure !== null) && (
+        {/* a drive is picked only from main's list: no list, no cards */}
+        {(picked !== null || failure !== null) && (
           <div className="vf-storage-choices">
-            {showsDrives && picked !== null && (
-              <ChoiceCard
-                ref={drivesCard}
-                title={STORAGE_WORDS.chooseDrive}
-                disabled={parts.busy}
-                onPress={onOpenDrives}
-              >
-                {name} ·{" "}
-                <span data-attention={little ? "" : undefined}>
-                  {STORAGE_WORDS.free(sizeWords(picked.free))}
-                </span>
-              </ChoiceCard>
-            )}
-            {showsImport && (
-              <ChoiceCard
-                ref={importCard}
-                title={STORAGE_WORDS.importVault}
-                disabled={parts.busy}
-                onPress={onOpenImport}
-              >
-                {STORAGE_WORDS.chooseFolder}
-              </ChoiceCard>
-            )}
-            {showsDrives && lines !== null && (
-              <p className="vf-storage-room" data-attention={little ? "" : undefined}>
-                <b>{lines.lead}</b>
-                <br />
-                {lines.rest}
-              </p>
+            {picked !== null && (
+              <>
+                <ChoiceCard
+                  ref={drivesCard}
+                  title={STORAGE_WORDS.chooseDrive}
+                  disabled={parts.busy}
+                  onPress={onOpenDrives}
+                >
+                  {name} ·{" "}
+                  <span data-attention={little ? "" : undefined}>
+                    {STORAGE_WORDS.free(sizeWords(picked.free))}
+                  </span>
+                </ChoiceCard>
+                <ChoiceCard
+                  ref={importCard}
+                  title={STORAGE_WORDS.importVault}
+                  disabled={parts.busy}
+                  onPress={onOpenImport}
+                >
+                  {STORAGE_WORDS.chooseFolder}
+                </ChoiceCard>
+                {lines !== null && (
+                  <p className="vf-storage-room" data-attention={little ? "" : undefined}>
+                    <b>{lines.lead}</b>
+                    <br />
+                    {lines.rest}
+                  </p>
+                )}
+              </>
             )}
             {failure !== null && (
               <p className="vf-storage-failure" role="alert">
@@ -287,7 +295,12 @@ export function StorageWizardPaneView({
 }
 
 /** The import's four facts wear the set's glyph for each. */
-const HAS_GLYPHS: readonly GlyphName[] = ["message", "package", "type-image", "folder"];
+const HAS_GLYPHS: Readonly<Record<ImportFact["kind"], GlyphName>> = {
+  conversations: "message",
+  apps: "package",
+  boards: "type-image",
+  appData: "folder",
+};
 
 /** An aside's one way back: to the step. */
 function AsideBack({ onClose }: { onClose: () => void }): ReactElement {
@@ -416,14 +429,14 @@ function share(part: number, whole: number): string {
 }
 
 /** The step's work under the glass's hold (a load, FG-L5): the logo and one line, the copy's bytes under it once it
- * counts them. No way out: a write has no cancel. `drive`: the move's destination, where the window knows it. */
+ * counts them. No way out: setup asks for no cancel. `drive`: the move's destination, where the window knows it. */
 export function StorageHoldView({
   action,
   drive,
   done,
   total,
 }: {
-  action: "use" | "import";
+  action: "move" | "import";
   drive: string | null;
   done?: number | undefined;
   total?: number | undefined;

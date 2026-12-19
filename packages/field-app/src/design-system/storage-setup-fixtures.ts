@@ -1,14 +1,13 @@
 import type {
   VaultDrive,
   VaultImportSummary,
-  VaultSetupStatus,
-  VaultSourceRef,
+  VaultRequest,
+  VaultResult,
 } from "@vibefield/contracts";
-import type { FieldVaultSetupHost } from "../host";
 
 // The Storage step's fixture (VS, 2026-12-19; DESIGN.md §8 "The Setup Assistant's Storage step"): the drives and the
-// exported vault the step's design draws, as main's doors would answer them. The catalog feeds the shipping face from
-// it, and the tests stand a fake door on it.
+// exported vault the step's design draws, as main's one vault door would answer them. The catalog feeds the shipping
+// face from it, and the tests stand a fake door on it.
 
 /** This Mac, 212 GB free, a little over half full. */
 export const FIXTURE_THIS_MAC: VaultDrive = {
@@ -56,65 +55,94 @@ export const FIXTURE_IMPORT: VaultImportSummary = {
   name: "VibeField Vault, 17 Dec",
   drive: "Archive Disk",
   bytes: 84e9,
-  conversations: 1388,
-  apps: 37,
-  boards: 23,
-  pictures: 410,
-  appData: 12,
+  createdAt: Date.parse("2026-12-17T18:20:00Z"),
+  counts: {
+    boards: 23,
+    pictures: 410,
+    sparks: 6,
+    sparkConversations: 41,
+    sessions: 1388,
+    apps: 37,
+    versions: 52,
+    appData: 12,
+    plugins: 3,
+    settings: true,
+    profiles: 2,
+    skills: 4,
+    sparkFolders: 2,
+  },
 };
 
-type Running = Extract<VaultSetupStatus, { state: "running" }>;
+type Running = Extract<VaultResult, { state: "running" }>;
 
 /** The import more than halfway through its copy. */
 export const FIXTURE_IMPORTING: Running = {
   state: "running",
   action: "import",
   phase: "writing",
+  step: "copying",
   done: 52.9e9,
   total: 84e9,
+  cancellable: false,
 };
 
 /** The move to Studio SSD a third of the way through its copy. */
 export const FIXTURE_MOVING: Running = {
   state: "running",
-  action: "use",
+  action: "move",
   phase: "writing",
+  step: "copying",
   done: 0.4e9,
   total: 1.2e9,
+  cancellable: false,
 };
 
-/** A door that answers as main would, each answer from `answers`, and the acts it was asked recorded in order. */
-export function fixtureVaultSetup(answers: {
-  readonly drives?: readonly VaultDrive[];
-  readonly choice?: Awaited<ReturnType<FieldVaultSetupHost["chooseImport"]>>;
-  /** every status read and act after the first answers the next of these, then the last again */
-  readonly statuses?: readonly VaultSetupStatus[];
-}): FieldVaultSetupHost & { readonly asked: string[] } {
+/** How a move or an import ended, as main keeps it until `dismiss`. */
+export const FIXTURE_MOVED: VaultResult = { state: "finished", action: "move", restarted: true };
+export const FIXTURE_IMPORTED: VaultResult = {
+  state: "finished",
+  action: "import",
+  restarted: true,
+};
+
+/** A door that answers as main would, and the requests it was asked recorded in order ("move dstudiossd"). */
+export function fixtureVaultDoor(answers: {
+  /** `drives`' list; null where main does not list them */
+  readonly drives?: readonly VaultDrive[] | null;
+  /** `choose-import`'s answer */
+  readonly choice?: VaultResult;
+  /** every `status`, `move` and `import` after the first answers the next of these, then the last again */
+  readonly statuses?: readonly VaultResult[];
+}): { readonly door: (request: VaultRequest) => Promise<VaultResult>; readonly asked: string[] } {
   const asked: string[] = [];
   const statuses = [...(answers.statuses ?? [{ state: "idle" } as const])];
-  const next = (): VaultSetupStatus =>
+  const next = (): VaultResult =>
     (statuses.length > 1 ? statuses.shift() : statuses[0]) ?? { state: "idle" };
-  return {
-    asked,
-    drives: async () => {
-      asked.push("drives");
-      return answers.drives ?? FIXTURE_DRIVES;
-    },
-    chooseImport: async () => {
-      asked.push("choose-import");
-      return answers.choice ?? { state: "chosen", summary: FIXTURE_IMPORT };
-    },
-    use: async (drive) => {
-      asked.push(`use ${drive}`);
-      return next();
-    },
-    import: async (source: VaultSourceRef, drive) => {
-      asked.push(`import ${source} ${drive}`);
-      return next();
-    },
-    status: async () => {
-      asked.push("status");
-      return next();
-    },
+  const door = async (request: VaultRequest): Promise<VaultResult> => {
+    switch (request.action) {
+      case "drives": {
+        asked.push("drives");
+        const drives = answers.drives === undefined ? FIXTURE_DRIVES : answers.drives;
+        return drives === null
+          ? { state: "unavailable" }
+          : { state: "drives", drives: [...drives] };
+      }
+      case "choose-import":
+        asked.push("choose-import");
+        return answers.choice ?? { state: "chosen", summary: FIXTURE_IMPORT };
+      case "move":
+        asked.push(`move ${request.drive ?? ""}`.trim());
+        return next();
+      case "import":
+        asked.push(`import ${request.source} ${request.drive}`);
+        return next();
+      case "status":
+        asked.push("status");
+        return next();
+      default:
+        asked.push(request.action);
+        return request.action === "dismiss" ? { state: "idle" } : { state: "unavailable" };
+    }
   };
+  return { door, asked };
 }

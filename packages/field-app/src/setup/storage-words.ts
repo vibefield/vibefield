@@ -1,3 +1,4 @@
+import type { VaultCounts } from "@vibefield/contracts";
 import { sizeWords } from "../format/bytes";
 
 // The Storage step's words (track VS, 2026-12-19; DESIGN.md §8 "The Setup Assistant's Storage step"). Apart from the
@@ -27,8 +28,6 @@ export const STORAGE_WORDS = {
   chooseDrive: "Choose the drive",
   importVault: "Import an existing vault",
   chooseFolder: "Choose its folder",
-  /** the drive's card says where the vault will be and its room */
-  driveValue: (name: string, free: string) => `${name} · ${free} free`,
   roomOk: { lead: "Pick one with lots of free space.", rest: "Agents make a lot of data." },
   roomOutside: { lead: "Lots of room.", rest: "Keep it connected while VibeField is open." },
   roomLittle: { lead: "Pick one with more room.", rest: "Agents make a lot of data." },
@@ -50,7 +49,9 @@ export const STORAGE_WORDS = {
   /** Import an existing vault, the aside */
   importTitle: "Import an existing vault.",
   importVoice: "Nothing on this Mac changes until you press Import.",
-  importOn: (drive: string, size: string) => `On ${drive} · ${size}`,
+  /** the folder's drive, where main could name it, and what it takes */
+  importOn: (drive: string | null, size: string) =>
+    drive === null ? size : `On ${drive} · ${size}`,
   chooseAnother: "Choose another…",
   importAct: "Import",
   importLater: "The folder you chose stays as it is.",
@@ -67,40 +68,50 @@ export const STORAGE_WORDS = {
   notAnExport: "That folder isn't an exported vault.",
   unreadable: "Couldn't read that folder.",
   newer: "That vault is from a newer VibeField.",
+  otherSystem: "That vault was made on another kind of computer.",
   notEmpty: "Your vault isn't empty any more, so setup can't move it or bring one in.",
-  driveGone: "That drive isn't connected any more.",
-  folderGone: "That folder isn't there any more.",
-  busy: "VibeField is already working on your vault. Try again in a moment.",
 } as const;
 
 /** A count's noun, one or many. */
 const noun = (count: number, one: string, many: string): string => (count === 1 ? one : many);
 
-/** What an export holds, in its owner's words (the import's four facts): the numbers stand apart, so the face can set
- * them in ink. */
-export function importFacts(summary: {
-  readonly conversations: number;
-  readonly apps: number;
-  readonly boards: number;
-  readonly pictures: number;
-  readonly appData: number;
-}): ReadonlyArray<ReadonlyArray<string | number>> {
-  return [
-    [summary.conversations, ` ${noun(summary.conversations, "conversation", "conversations")}`],
-    [summary.apps, ` ${noun(summary.apps, "app or page", "apps and pages")}`],
-    [
-      summary.boards,
-      ` ${noun(summary.boards, "board", "boards")}, with `,
-      summary.pictures,
-      ` ${noun(summary.pictures, "picture", "pictures")}`,
-    ],
-    ["What ", summary.appData, ` ${noun(summary.appData, "app", "apps")} saved`],
-  ];
+/** One of the import's facts: what it counts, and its words, the numbers apart so the face can set them in ink. */
+export interface ImportFact {
+  readonly kind: "conversations" | "apps" | "boards" | "appData";
+  readonly parts: ReadonlyArray<string | number>;
 }
 
-/** A count as the page says it: "1,388". */
-export function countWords(count: number): string {
-  return count.toLocaleString("en-US");
+/** What an export holds, in its owner's words (the import's four facts, from the folder's own counts). Its
+ * conversations are History's sessions, said only where the folder could count them. */
+export function importFacts(counts: VaultCounts): readonly ImportFact[] {
+  const conversations = counts.sessions;
+  return [
+    ...(conversations === null
+      ? []
+      : [
+          {
+            kind: "conversations" as const,
+            parts: [conversations, ` ${noun(conversations, "conversation", "conversations")}`],
+          },
+        ]),
+    {
+      kind: "apps",
+      parts: [counts.apps, ` ${noun(counts.apps, "app or page", "apps and pages")}`],
+    },
+    {
+      kind: "boards",
+      parts: [
+        counts.boards,
+        ` ${noun(counts.boards, "board", "boards")}, with `,
+        counts.pictures,
+        ` ${noun(counts.pictures, "picture", "pictures")}`,
+      ],
+    },
+    {
+      kind: "appData",
+      parts: ["What ", counts.appData, ` ${noun(counts.appData, "app", "apps")} saved`],
+    },
+  ];
 }
 
 /** "52.9 of 84 GB": a copy's progress, both in the total's unit, the unit said once. */
