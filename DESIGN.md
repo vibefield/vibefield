@@ -5910,24 +5910,24 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
      cache that could not be measured can still be cleared: its line is then "Nothing you made is touched: VibeField
      makes again what it needs.", with no "Frees". **Move your vault to another drive**: "Frees ‹vault› on this Mac. Your vault is the largest part. On an
      external drive, your data opens while that drive is connected." (on an external drive, **Move your vault**:
-     "Your vault is on ‹drive›, with ‹free› free. Move it to another drive, or back to this Mac."). *Until Remove your
-     vault's old copy is built* (*added 2026-12-19*) a move frees nothing by itself, since the old copy stays where it
-     was: the Move line says no "Frees ‹vault› on this Mac." and begins at "Your vault is the largest part.", and the
-     old copy's block says "Left on ‹drive› when your vault moved." and "Nothing uses it.", never that Free up space
-     removes it. A profile with no vault is offered today's act in today's words: **Choose a vault location**,
-     "Review the required space and confirm before copying. Your original files stay in place.", **Choose
-     location…**. Under a rule, **All
-     your data**, "Export it first if you might want it again.": **Export all your data**, "A copy of your vault's
-     folder, with your setup, about ‹size›, to keep or to open on another computer." Then **Remove your vault's old
-     copy** (after a move, in Move's place) and **Delete all data** (last, in danger ink) as their acts are built; a
-     row whose act is not built is not drawn, never drawn disabled. *Until the plain-folder export is built* (*added
-     2026-12-19*), All your data holds today's two acts in their own words, so nothing a person can do today leaves
-     Settings: **Encrypted backup**, "One file of your vault and your settings, without sign-ins or saved keys. You'll
-     need its separate recovery key to restore." (**Back up…**, while a vault is bound; *shortened 2026-12-19* from the
-     old section's list of what is and is not in it),
-     and **Restore a private copy**, "Verify a backup and unpack it into a new, offline folder. Your active data stays
-     in place." (**Restore privately…**). The group's line, "Export it first…", stands with Export alone. The export
-     replaces both when it lands.
+     "Your vault is on ‹drive›, with ‹free› free. Move it to another drive, or back to this Mac."). **Move…** opens
+     the Move sheet (§8 "The vault's sheets"). After a move, in Move's place, **Remove your vault's old copy**: "Frees
+     ‹old› on ‹drive›. Your vault moved to ‹drive›; nothing uses this copy.", **Remove…** ("Removing…" while main asks
+     and removes). Its press is main's own native question (§8 "The vault's sheets", the old copy), so the window draws
+     none; where main answers that it isn't done, the row's line is that answer in `--vf-ink-attention`, and the page
+     is measured again once it is. The old copy's block in the bar says "Left on ‹drive› when your vault moved. Nothing
+     uses it." and "Free up space removes it". Where the window has no door of main's to remove it, the block says
+     only that nothing uses it, and the Move line says no "Frees ‹vault› on this Mac.", since a move leaves the old
+     copy. A profile with no vault is offered its first placement, main's own wizard, in that wizard's words:
+     **Choose a vault location**, "Review the required space and confirm before copying. Your original files stay in
+     place.", **Choose location…**. Under a rule, **All your data**, "Export it first if you might want it again.":
+     **Export all your data**, "A copy of your vault's folder, with your setup, about ‹size›, to keep or to open on
+     another computer." (‹size› the vault's and your setup's bytes together, where both were measured whole);
+     **Export…** opens the Export sheet. Then **Delete all data** (last, in danger ink) once its act is built; a row
+     whose act is not built is not drawn, never drawn disabled. *Amended 2026-12-19 (the vault's sheets):* the
+     encrypted backup and the private restore are gone with the sealed archive, and their two rows with them; the
+     first land's wording for a move that frees nothing and for "goes with a backup" stood only until the sheets and
+     the old copy's removal were built.
   **Manage** opens the part's own page inside Settings, the head's back button saying "Back to Storage". Its card is
   the part's total in the numeral, a line of where it is, and its treemap: squarified, largest first, 2 between tiles,
   corners 6, 228 tall (176 under 480 wide). A tile names itself (12/600) and its size (12, tabular) in
@@ -5938,14 +5938,12 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   line, what is in it largest first with a quiet bar, and what can be done about it. *Amended 2026-12-19:* a list the
   detail could not measure beside one it could says so in one quiet row after the rest ("Apps: not measured yet.",
   "Plugins: not measured yet.", "Pictures: not measured yet."), so the rows never pass for the whole tile.
-  - App preferences' tiles: Agents' own folders, Your setup ("Goes with a backup"), Browser sign-ins and site data,
+  - App preferences' tiles: Agents' own folders, Your setup ("Goes with an export"), Browser sign-ins and site data,
     VibeField's own files ("What VibeField keeps to run here, and files left over from before your vault or an earlier
     version."). They are shown, not cleared here: the agents' folders are theirs, your setup is changed where it
     lives, a browser profile's data is cleared in its own place, and VibeField's own files are not cleared from this
-    page. *Corrected 2026-12-19:* your setup's tag and its page's line said "goes with an export"; until the export is
-    built they say what carries it today, a backup ("your setup goes with a backup"). VibeField's own files said
-    "Nothing here to clear: VibeField needs it to start.", which is false of what an earlier layout, or a vault made
-    from your profile, left behind there.
+    page. *Corrected 2026-12-19:* VibeField's own files said "Nothing here to clear: VibeField needs it to start.",
+    which is false of what an earlier layout, or a vault made from your profile, left behind there.
   - The Vault's tiles: History, Published apps and pages, Boards, App and plugin data (sizes only: an app's data is
     held on every one of your Macs), Sparks. **Published apps and pages is the one place an app's or a page's space is
     printed** (VS-D3 (b)). While some app or page keeps a version published more than 30 days ago
@@ -6102,9 +6100,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     vault hasn't moved." · "Your vault hasn't changed." Its way out is **Done**. A cancelled copy closes its sheet;
     main's word that it was is told to main as shown.
   - **The old copy** (after a move): Free up space's row, "Remove your vault's old copy" (§8 "Settings → Storage"). Its
-    press and Done's **Remove old copy…** ask main, and main asks its own native question in the page's words — "Remove
-    the old copy?" "Your vault on ‹drive› is the one in use, checked in full when it was moved. The copy on ‹drive›
-    can't be brought back." — so the window draws no second question. The row's press removes the first old copy whose
+    press and Done's **Remove old copy…** ask main, and main asks its own native question — "Remove the old copy?"
+    "Your vault on ‹drive› is the one in use. It was checked in full before VibeField switched to it. The copy on
+    ‹drive› can't be brought back." (*corrected 2026-12-19* to main's final words: it said "checked in full when it was
+    moved", which an import's old copy does not fit) — so the window draws no second question. The row's press removes the first old copy whose
     drive is connected; what main answers, where it isn't done, is said in the row's line (the causes above), and
     Settings → Storage measures again once it is.
 - **Settings → History** (track AO, AO-D9 ruled 2026-10-27; AO-L5; *rewritten 2026-11-26, track HR: HR-D8, HR-D14,
