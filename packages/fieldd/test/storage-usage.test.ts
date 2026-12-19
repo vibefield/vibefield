@@ -1,18 +1,20 @@
 import { once } from "node:events";
 import {
+  existsSync,
   linkSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   LAYOUT,
   METHODS,
@@ -66,6 +68,58 @@ it("measures an unbound profile, omits paths, and counts browser caches separate
   expect(JSON.stringify(report)).not.toContain(profile);
 });
 
+/** Files of whole blocks, so a size on disk is the size written. */
+function filler(profile: string) {
+  return (name: string, blocks: number) => {
+    const path = join(profile, name);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, Buffer.alloc(blocks * 4096, 1));
+    return lstatSync(path).blocks * 512;
+  };
+}
+
+it("measures a person's setup apart from the agents' own folders and VibeField's own files", async () => {
+  const { profile } = fixture();
+  const put = filler(profile);
+  const setup =
+    put("sparks/research/notes.md", 3) +
+    put("agents/profiles.json", 1) +
+    put("agents/skills/work/review/SKILL.md", 1) +
+    put("fieldd/settings/doc.loro", 2) +
+    put("plugins/acme.kanban/config.json", 1);
+  const agents = put("agents/profiles/work/claude-0a1b2c3d/history.jsonl", 5);
+  // VibeField's records of sessions and the audit ledger are its own files, not an agent's folder and not a log
+  const own = put("agents/sessions/run.json", 1) + put("audit/audit.jsonl", 2);
+  const logs = put("crash/report.dmp", 1);
+  const code = put("plugins/installed/acme.kanban/index.js", 4);
+  const report = await storageUsage(profile)();
+  const rows = Object.fromEntries(report.profile!.categories.map((c) => [c.kind, c.bytes]));
+  expect(rows).toEqual({
+    setup,
+    agents,
+    controls: own,
+    diagnostics: logs,
+    other: code,
+  });
+  // the report's own samples are not part of what it measures
+  expect(existsSync(join(profile, "fieldd", "storage-samples.v2.json"))).toBe(true);
+  expect((await storageUsage(profile)()).profile?.bytes).toBe(report.profile?.bytes);
+});
+
+it("starts its comparisons anew: samples kept under the earlier grouping are not read", async () => {
+  const { profile } = fixture();
+  mkdirSync(join(profile, "fieldd"));
+  const day = 86400000;
+  const clock = vi.spyOn(Date, "now").mockReturnValue(day);
+  await storageUsage(profile)();
+  const current = join(profile, "fieldd", "storage-samples.v2.json");
+  clock.mockReturnValue(2 * day);
+  expect((await storageUsage(profile)()).profile?.comparedAt).toBe(day);
+  renameSync(current, join(profile, "fieldd", "storage-samples.v1.json"));
+  clock.mockReturnValue(3 * day);
+  expect((await storageUsage(profile)()).profile?.comparedAt).toBeNull();
+});
+
 it("measures a real attached vault and its profile independently and shows shared capacity once", async () => {
   const { profile, root } = fixture();
   await initializeStorage(profile, join(root, "vault"));
@@ -103,7 +157,7 @@ it("measures a real attached vault and its profile independently and shows share
 it("keeps bounded category history across restarts without recording paths or polling scans", async () => {
   const { profile } = fixture();
   mkdirSync(join(profile, "fieldd"));
-  const file = join(profile, "fieldd", "storage-samples.v1.json");
+  const file = join(profile, "fieldd", "storage-samples.v2.json");
   const secret = join(profile, ...LAYOUT.BROWSER_PROFILES_DIR, "my-private-identity", "Cache");
   mkdirSync(secret, { recursive: true });
   const data = join(secret, "my-personal-file");
@@ -140,7 +194,7 @@ it("keeps bounded category history across restarts without recording paths or po
 it("discards malformed trend history and never replaces an aliased sample file", async () => {
   const { profile, root } = fixture();
   mkdirSync(join(profile, "fieldd"));
-  const file = join(profile, "fieldd", "storage-samples.v1.json");
+  const file = join(profile, "fieldd", "storage-samples.v2.json");
   const alias = join(root, "other");
   writeFileSync(file, "invalid");
   linkSync(file, alias);

@@ -9,7 +9,8 @@ import { directory, readSafe } from "./vault/migration-io";
 // Take the first complete observation per UTC day, up to 30 days old.
 const day = 86_400_000;
 const limit = 31;
-const file = "storage-samples.v1.json";
+/** Kept in the profile's `fieldd/`. A reading of the profile leaves it out. */
+export const STORAGE_SAMPLES_FILE = "storage-samples.v2.json";
 const maxBytes = 192 * 1024;
 type Sample = { time: number; scope: string; usage: StorageMeasurement };
 type Series = { profile: Sample[]; vault: Sample[] };
@@ -82,7 +83,7 @@ function observe(
  * can never make a completed capacity or inventory scan unavailable. */
 export function storageHistory(profile: string) {
   const dir = join(profile, "fieldd");
-  const path = join(dir, file);
+  const path = join(dir, STORAGE_SAMPLES_FILE);
   let saved: Series | undefined;
   return async (
     time: number,

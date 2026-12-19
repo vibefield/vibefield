@@ -14,6 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
+import { carriedName } from "../src/vault/carried";
 import { legacyInventory } from "../src/vault/legacy-inventory";
 
 const fixtures: string[] = [];
@@ -34,6 +35,31 @@ afterEach(() => {
   for (const home of fixtures.splice(0)) rmSync(home, { recursive: true, force: true });
 });
 
+/** What a person set up, which an export carries from the profile. */
+const SETUP = [
+  "fieldd/settings/doc.loro",
+  "native/config.ghostty",
+  "agents/profiles.json",
+  "agents/extensions/work.json",
+  "agents/skills/work/review/SKILL.md",
+  "sparks/a/session",
+  "flows/daily.flow.js",
+  "plugins/acme.kanban/config.json",
+];
+
+it("counts as a person's setup exactly the names an export carries from the profile", () => {
+  for (const name of SETUP) expect(carriedName(`profile/${name}`, "file"), name).toBe(true);
+  for (const name of [
+    "agents/roots/work/session",
+    "agents/sessions/run.json",
+    "audit/log",
+    "plugins/installed/config.json",
+    "plugins/acme.kanban/work/config.json",
+    "fieldd/sparks.key",
+  ])
+    expect(carriedName(`profile/${name}`, "file"), name).toBe(false);
+});
+
 it("inventories only the legacy user root without exposing names or changing the layout", async () => {
   const { home, profile, put } = fixture();
   const examples: Record<string, string[]> = {
@@ -47,6 +73,12 @@ it("inventories only the legacy user root without exposing names or changing the
       "index/enrollment.json",
       "index/marks.jsonl",
       "registries/field.published-apps.v1.json",
+      "native/pairing",
+      "audit/log",
+      "agents/sessions/run.json",
+      "agents/runs/claims/run",
+      "agents/shims/launcher",
+      "agents/run-ledger.json",
     ],
     publications: ["artifacts/published/app/digest/index.html"],
     previews: ["artifacts/previews/capture.png", "artifacts/made-previews/capture.png"],
@@ -62,10 +94,18 @@ it("inventories only the legacy user root without exposing names or changing the
       "browser/profiles/private/Cookies",
       "browser/profiles/private/Service Worker/CacheStorage/page",
     ],
-    sparks: ["sparks/a/session", "fieldd/spark-files/a"],
-    agents: ["agents/roots/work/session"],
-    diagnostics: ["audit/log"],
-    other: ["mystery"],
+    sparks: ["fieldd/sparks/a.json", "fieldd/spark-files/a"],
+    agents: ["agents/roots/work/session", "agents/profiles/work/claude-0a1b2c3d/history"],
+    setup: SETUP,
+    diagnostics: ["crash/report", "vitals/captures/one", "fieldd/vitals/incidents/one"],
+    other: [
+      "mystery",
+      "plugins/installed/acme.kanban/index.js",
+      "plugins/installed/config.json",
+      "plugins/catalog/config.json",
+      "plugins/acme.kanban/work/config.json",
+      "fieldd/sparks.key",
+    ],
   };
   const paths = Object.values(examples).flat();
   for (const path of paths) put(path);

@@ -1,10 +1,12 @@
 import type { BigIntStats } from "node:fs";
 import { lstat, readdir, realpath, statfs } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { LAYOUT } from "@vibefield/contracts";
+import { isWellFormedPluginId, LAYOUT } from "@vibefield/contracts";
+import { STORAGE_SAMPLES_FILE } from "../storage-history";
 
 // These are reporting boundaries only. In particular, Rosetta owns the mappings
 // from its physical stores to profiles, generations and the shared Sparks store.
+// A path takes the kind of the nearest folder above it that is named here.
 const roots = new Map<string, string>();
 function group(kind: string, ...paths: (readonly string[])[]) {
   for (const path of paths) roots.set(path.join("/"), kind);
@@ -21,20 +23,32 @@ group(
   LAYOUT.PAGES_STILLS_DIR,
 );
 group("browser-profiles", LAYOUT.BROWSER_PROFILES_DIR);
-group("agents", LAYOUT.AGENTS_DIR);
-group("sparks", LAYOUT.SPARK_HOMES_DIR, LAYOUT.SPARKS_DIR, LAYOUT.SPARK_FILES_DIR);
+// Each agent's own folder under an Agent Profile. A CLI's home outside the profile is not VibeField's to measure.
+group("agents", LAYOUT.AGENT_PROFILE_SETS_DIR, LAYOUT.AGENT_ROOTS_DIR);
+// What a person set up, which an export carries (carried.ts names the same places): the settings document, the
+// terminal's settings, the Agent Profiles, their MCP servers and skills, the spark folders and the flow scripts.
+// Each plugin's settings join them below.
 group(
-  "diagnostics",
-  LAYOUT.AUDIT_DIR,
-  LAYOUT.CRASH_DIR,
-  LAYOUT.VITALS_CAPTURES_DIR,
-  LAYOUT.VITALS_INCIDENTS_DIR,
+  "setup",
+  LAYOUT.SETTINGS_DOC.slice(0, -1),
+  LAYOUT.TERMINAL_CONFIG_FILE,
+  LAYOUT.AGENT_PROFILES_FILE,
+  LAYOUT.AGENT_EXTENSIONS_DIR,
+  LAYOUT.AGENT_SKILLS_DIR,
+  LAYOUT.SPARK_HOMES_DIR,
+  LAYOUT.FLOWS_LIBRARY_DIR,
 );
+// The sparks' records and files of a profile with no vault. With one they are the vault's.
+group("sparks", LAYOUT.SPARKS_DIR, LAYOUT.SPARK_FILES_DIR);
+group("diagnostics", LAYOUT.CRASH_DIR, LAYOUT.VITALS_CAPTURES_DIR, LAYOUT.VITALS_INCIDENTS_DIR);
+// What VibeField keeps to run here. The rest of `agents/` is its own records of sessions and runs, and the audit
+// ledger is a signed chain that is never cleared as a log is.
 group(
   "controls",
+  LAYOUT.AGENTS_DIR,
+  LAYOUT.AUDIT_DIR,
   LAYOUT.REGISTRIES_DIR,
   LAYOUT.NATIVE_DIR,
-  ["fieldd", "settings"],
   LAYOUT.INDEX_AUTH_DIR,
   LAYOUT.INDEX_DAEMONS_DIR,
   LAYOUT.INDEX_ENROLLMENT_FILE,
@@ -47,6 +61,11 @@ const runtimeDirs = [LAYOUT.FIELDD_RUN_DIR, LAYOUT.NATIVE_RUN_DIR].map(
 const db = LAYOUT.INDEX_DB.join("/");
 const ledger = [...LAYOUT.INDEX_DIR, "rosetta.ledger"].join("/");
 const browsers = `${LAYOUT.BROWSER_PROFILES_DIR.join("/")}/`;
+const plugins = "plugins/";
+/** The folders of `plugins/` that are VibeField's own, though a plugin could be called so. */
+const pluginFolders = [LAYOUT.PLUGINS_INSTALLED_DIR, LAYOUT.PLUGIN_CATALOG_DIR].map((path) =>
+  path.join("/"),
+);
 
 function category(path: string, parent: string) {
   if (path.startsWith(db) || path.startsWith(ledger)) return "history";
@@ -56,6 +75,17 @@ function category(path: string, parent: string) {
     const parts = path.slice(browsers.length).split("/");
     if (parts.length === 2 && ["Cache", "Code Cache", "GPUCache"].includes(parts[1]!))
       return "browser-caches";
+  }
+  if (path.startsWith(plugins)) {
+    // A plugin's settings go with an export. Its code and its working folder stay VibeField's own.
+    const [id, file, ...deeper] = path.slice(plugins.length).split("/");
+    if (
+      file === "config.json" &&
+      !deeper.length &&
+      isWellFormedPluginId(id ?? "") &&
+      !pluginFolders.includes(plugins + id)
+    )
+      return "setup";
   }
   return roots.get(path) ?? parent;
 }
@@ -173,7 +203,7 @@ async function scanProfile(profile: string, requireUnbound: boolean) {
     if (before.isSymbolicLink()) return skip(kind, "links");
     if (before.dev !== start.dev) return skip(kind, "otherVolumes");
     // Do not attribute the inventory's own bounded aggregates to user growth.
-    if (!requireUnbound && before.isFile() && rel === "fieldd/storage-samples.v1.json") return;
+    if (!requireUnbound && before.isFile() && rel === `fieldd/${STORAGE_SAMPLES_FILE}`) return;
     if (before.isFile()) return count(kind, before);
     // A live daemon's socket is a control endpoint and holds no file data.
     // Counting it as a skipped file would invalidate every growth reading.
