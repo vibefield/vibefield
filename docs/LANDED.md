@@ -74144,3 +74144,67 @@ puppetear code, and fix properly".
   re-base earlier; at the landed commit that Mac ran the five affected test files, two packages' tsc and biome.
 - **Not run:** a real agent; no smoke covers Extensions.
 - **Left:** a deleted profile's link stays in OpenCode's folder, pointing at nothing, which OpenCode skips.
+
+## VS — where your data lives, the first land: Settings → Storage, and publishing frees what it leaves (M646)
+
+**`vs/land1` on `f12f1d27a` · 66 commits and this entry's, 2026-12-19 (UTC).** James, 2026-12-19, on the page *Where your data lives*
+(VS-D2…VS-D20, every mark picked): "all ruled, now plan and start implement, fan out fable and opus subagents to work on it in
+parallel, land it nice and solid". This is the first of three lands; export and import, setup's Storage step and the drive's own
+screens follow (M647, M648).
+
+- **Settings → Storage is redrawn** in the order a person asks (DESIGN.md §8, written first). The total and one bar of three parts;
+  App preferences, the Vault and the Cache, each with its line, its share and **Manage**; Free up space, the safest first; All your
+  data. A part's own page holds a treemap, a chip for every tile, and the picked tile's rows. The vault wears one quiet colour
+  (§2.6's new row, `--vf-vault-*`); a low drive is said in the attention ink, never in it. Sizes are decimal everywhere a person
+  reads a disk size, TB included. By VS-D3 (b) this page is the one place that prints what a published app or page takes.
+- **The report under it** (`storage.usage`, contracts first): every kind lands in exactly one part; a person's setup is measured
+  as its own kind; the vault is measured by area, data first, so pages made from History, History's exports and working files
+  count as cache and a hard-linked export is charged once; each drive is named; the vault's last reading and the cache's figure
+  are kept, so a vault whose drive is away is drawn as last known. `storage.detail` lists one part's tiles when its page opens:
+  agents' own folders by Agent Profile, the setup by part, each published app and page with its versions, each board by its own
+  document with one total for all boards' pictures, each spark, each app's and plugin's saved data. Null is "not measured", never
+  zero, and a walk that hit a read error is not shown as complete.
+- **Clear cache is one press**, and one per tile on the Cache's page (VS-D15 (a)): fieldd's door `storage.cache.clear` for logs and
+  reports, temporary files, pages from History with their exports, and previews; Electron main's for the browser's cache, now
+  every browser profile's (a profile with a session through its session, a resting one by its cache folders alone, each held to
+  the sweep's own check). Each kind is cleared by the service that owns the folder and only what that owner can show is idle; what
+  stayed is said, and the page measures again after. The low-space notice is one per drive, names the drive, and offers Clear
+  cache and Open Storage.
+- **Publishing frees what a removed version leaves, at once** (VS-D4 (a)). The files worker takes turns at the publication store,
+  and after a version, an app or a page is removed, after a publish past the newest 20, and once after a start, it frees the
+  stored files nothing links to, after checking every recorded version's links; a check that fails frees nothing. Nothing is sent
+  to the worker while a collection may still hold the store. A publish past 20 says which version left (`left`), Versions' foot
+  says "VibeField keeps the newest 20 versions." (VS-D5 (a)), and `artifact.version.dropOlder` removes an app's versions older
+  than 30 days in one step, from Storage's Published tile. Publishing prints no size (VS-D3 (b)).
+- **Two faults older than this land, found and mended on the way.** In a vault with the shared store, a published app was not
+  served again after a start: its serve was deferred before the files worker was up and nothing put it up. And one release folder
+  that no record names made the publish service refuse to be built, which stopped the whole of fieldd from starting: publishing
+  alone is shut now and says so, and nothing is removed or repaired by itself. Each has a test at the daemon's level that was red
+  before its mend.
+- **A folder that is not there is "missing".** History's rows say "folder missing" where Resume stood, the conversation's foot and
+  ③ say "Folder missing", and New agent says the folder is missing: the words a stale conversation will share with "agent session
+  missing" in M647.
+- **Reviewed.** Two readers who had not written it read the joined lanes: 4 must-mend and 16 should-mend findings, all mended,
+  the code ones each with a test that failed before it. They found no path that removes something a person made or a
+  stored file a version still needs.
+- **Ran**, at `5fee8a945` (the commit before this entry's), on the Mac it was written on: every stage of `pnpm verify`, each
+  alone (the lane's log). Green: preflight, the walls, the six checks, the types, the lint, rustfmt and clippy, the bundle, the
+  census (no drift; Settings' stylesheet 6.6 → 20.4 kB), the bundled plugins, the Rust suites (733 rows) and the generated files.
+  `pnpm test`: 24,392 TypeScript rows passed and three failed, none in a file this land touches. `users-file.test.ts`'s
+  500-mutation storm timed out at its 30 s: alone it takes 21 s with its temp folder on this Mac's external drive and 8 s on the
+  internal one (green twice alone). `flows-runs.test.ts`'s JB4 row timed out at 30 s (green twice alone). `doc-sync-host.test.ts`'s
+  "an edit the drive refused is asked for again" read `syncing` where it expects `pending`: a row of chance, red alone 5 times in
+  12 on a tree of main without this land (`a2374950f`) and once in 10 on this one. Before that run the joined lanes' own daemon
+  rows (58) were green, and the publishing lane's whole suites were green at its ninth commit of twenty.
+- **Not tested:** the app by hand. Nothing of this was seen drawn: no window, no Electron. A real session's cache cleared under a
+  running pane; a nearly full drive; a drive's name on a real startup disk and a real outside drive; a collection's time on a
+  slow drive; Windows and Linux.
+- **What it does not do yet,** by the rulings of the build (`DECISIONS` VS): Remove your vault's old copy, Export as a folder and
+  Delete all data are not drawn (M647, M648), so All your data shows today's Encrypted backup and Restore a private copy under
+  their own words, and nothing here says a move frees space. History is listed by agent, not by age; one spark's or one app's data
+  cannot be cleared alone; pictures no board shows are not collected.
+- **Left** (ROADMAP §6): Clear previews keeps the pictures of published apps and live pages, whose address every desktop and the
+  phone read by a number that a clear would break, so that tile usually answers "partly"; History's working folder is measured
+  and never cleared; the shell's crash folder is counted under Logs and cleared by nothing; a publishing that is shut has no way
+  out inside the product; a keep that is recorded by nothing after a crash still leaves a folder the vault's own check refuses;
+  the window's storage is shared by every person on a Mac.

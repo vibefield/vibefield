@@ -2152,10 +2152,20 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
   boards with their pictures and library, the sparks' records, crews and conversations, flow runs and plugin data are four
   more datasets. Every backup also carries the settings, terminal settings, agent profiles, MCP servers, skills, spark
   folders and flow scripts. Damage and strays no longer stop a backup or a move. Nothing made before it is copied in.
+- Landed 12-19 (M646, the first land of track VS; James, 2026-12-19, every mark of the page *Where your data lives*; DECISIONS
+  VS): Settings → Storage redrawn as the total, three parts and what can be done, with a page and a treemap for each part; the
+  report by part, one part's detail, and Clear cache in one press and by tile; publishing frees what a removed version leaves at
+  once, says which version left past 20, and removes versions older than 30 days from Storage. Two older faults mended with it:
+  a published app in a vault with the shared store is served again after a start, and a release folder no record names shuts
+  publishing alone, never the whole of fieldd. A folder that is not there is "missing". Next of the track: M647 (an export as a
+  plain folder, an import at setup's Storage step, Move's and the old copy's sheets, "agent session missing" on rosetta 0.1.16)
+  and M648 (the drive away, after a crash, Eject, Delete all data).
 - Open, in `docs/storage-vaults.md`'s order ("Remaining release gates"): the installed dialogs and cleanup of the
   retained originals; physical removal, low space and power loss; signed upgrades and downgrade refusal; activating a
   restore; the owners' contracts under load.
-- Not designed: freeing the object store's space from the app (§6).
+- Not built, of the page *Where your data lives*: an import with the vault's drive away, and finding a vault whose folder moved
+  (History is kept by where its folder is); clearing History by age, one spark's or one app's data alone, and the pictures no
+  board shows (§6).
 
 **AT — the Apps Track (Publish and Share, Apps and Pages, The App Window, Install as App)** · lane `/Volumes/SamsungRed/lanes/at` · law DESIGN.md §8 "Artifacts — the Artifacts shelf's contents", "The dealt icon", "What a session made, in the pane's other corner", "The app's window", "The phone's Apps", §9 "The shelf's islands", "Share's words", "The app's window", "Install as App"; DECISIONS PB, AP of *Apps and Pages*, AW, IN, AT and the lead's rulings 1 and 2
 - **Line 1 (M607…M619), landed and pushed.** Ruled by 2026-12-03 (James, on the five pages; "all ruled, check"); built
@@ -2797,9 +2807,16 @@ waits James's word); sources `draft/card-stock/v5/`, `draft/card-stock/button/`)
   at a version change (truffle's `serve.update` could carry private serves later); the copy rides the files worker's
   20 s bound, so a very large folder on a slow disk can time out — LANDED M607. In a vault the same bound holds the
   hashing, the compression and a rollback's whole check; none of it is measured on an external drive — LANDED M631.
-- Nothing in the app frees the object store: an unpublish or a dropped version removes its links, and the stored bytes
-  stay until the command line's `gc`, which needs VibeField stopped. Settings → Storage counts them and offers no act
-  — LANDED M631.
+- Clear previews keeps the pictures of published apps and live pages (their address is a number every desktop and the phone
+  read, which a clear would break) and the page stills, so the tile usually answers "partly"; History's working folder is
+  measured and never cleared; the shell's crash folder is counted under Logs and cleared by nothing — LANDED M646.
+- A publishing that is shut because its record cannot be read has no way out inside the product; a version kept and never
+  recorded (a crash between the two) still leaves a folder the vault's own check refuses — LANDED M646.
+- The window's storage is shared by every person on a Mac: a switch of person carries one person's saved deck, recent History
+  searches and session notes to the next (found by reading while Delete all data was built) — LANDED M646.
+- A collection's budget (five minutes) and its ceiling (half an hour) are estimates: no collection was timed on a slow drive.
+  `doc-sync-host.test.ts`'s "an edit the drive refused is asked for again" is a row of chance (red 5 times in 12 alone on
+  main, 2026-12-19) — LANDED M646.
 - In a vault every start reads each app's and page's version on show whole, one after another, before it is served
   (`PublishService.start`); the time with many of them is not measured — LANDED M631.
 - No landing smoke quits VibeField and starts it again on a profile with a vault; a quit that locked the vault stood on
@@ -3050,7 +3067,7 @@ Petition status lives in `draft/petitions/README.md`. Still open or owed there:
 | BD — the pegboard, redrawn | LANDED 2026-12-10 and 2026-12-16 (BD-D2…BD-D9 ruled on the page *The Pegboard, Redrawn*, 12-03 and 12-05; BD-D10…BD-D12 by James's words of 12-16, the teak answering BD-D1): ICE 0.25.0's EL8 and BD-1…BD-8, M627; ICE 0.27.0's EL8, BD-9 and BD-10, M634 | DESIGN.md §8 "The pegboard"; DECISIONS BD; ICE petitions I64 and I66 | the landing gates' look at the board (§6) |
 | OM — the object menus | LANDED 2026-11-27 (OM-D1…OM-D3: M564, M565) and 2026-12-17 (OM-D4…OM-D9, ruled A on the page *One menu for every object*, 12-16): ICE 0.28.0's EL8 and the one menu for every object, M641 | DESIGN.md §8 "The selection bar", "More, and a choice's menu", "Tools in hand"; DECISIONS OM; ICE petitions I67 and I68 | `smoke:phone`, not run since it takes Finish from the bar (§6) · a look at the desk by hand |
 | AT — the Apps Track (PB, AP of *Apps and Pages*, AW, IN) | ACTIVE; ruled 12-03, built 12-04: PB-1…PB-3, AP-2, AP-3, AP-4, AP-6, DS-9, IN-1…IN-4 and the late wiring (the phone reads apps, publish meets data, the window meets its doors, the copy follows its thing, the record sealed, a published app's session and project) (M607…M617); rosetta 0.1.13's EL8 (M618, M619); landed and pushed 12-04 (push 176). **Line 2, on James's ruling of 12-04 (an app and a page are two kinds, declared at publish): PB-8 and AP-7a…AP-7d (M621…M623)**, which unbuild a page's install, deal and glyph (M610, M616); landed and pushed 12-05 (push 178). **Line 3, on his picks of 12-05 (AT-D4…AT-D11): PB-9, the app's tools renamed, and AP-8, the phone's small card for a page (M624, M625)**, landed and pushed 12-05 (push 179); its data and releases in storage vaults since 12-15 (M631); AP-9, the phone's Share again and Retry stop sharing (M632); PB-4…PB-7 DEFERRED | DESIGN.md §8/§9 (the shelf, the dealt icon, a session's stack, the app's window, the phone's Apps, Share's and Install as App's words); DECISIONS PB, AP, AW, IN, AT, the lead's rulings 1 and 2 and James's ruling on an app and a page | his eye on the phone's small card and its sizes (§9) → glyphs for the words makers name ("chart", "calendar": a design question) → a person's own publish of a page → the Keep → Favorites rename → PB-3's public route → a tombstone for another desktop's removal |
-| Storage vaults | ACTIVE; built 12-14, on main 12-15, on by default in the packaged desktop (M631) | `draft/storage-vaults/technical-design.md` (Draft 5) and its five specifications; `docs/storage-vaults.md`, `-desktop.md`, `-review.md`; DESIGN.md §8 | the release gates (physical removal, signed upgrades, restore activation) → freeing the object store's space from Settings → Storage |
+| Storage vaults | ACTIVE; built 12-14, on main 12-15, on by default in the packaged desktop (M631) | `draft/storage-vaults/technical-design.md` (Draft 5) and its five specifications; `docs/storage-vaults.md`, `-desktop.md`, `-review.md`; DESIGN.md §8 | the release gates (physical removal, signed upgrades) → track VS: M646 landed (Settings → Storage, publishing frees what it leaves); M647 an export as a plain folder and an import at setup; M648 the drive away, Eject, Delete all data |
 | History (AR-8) / PJ | PARKED; PJ-1…4, 6, 7 landed; DS-7 hands the room another desktop's sessions | `build-hf.md`, `thinking-ar-history-room.md`, `thinking-project-places.md` | R8/R9; B-D4/B-D5; PJ-5 re-judged; PJ-8 (unblocked) |
 | DS / SP — sync planes (was C — mesh) | PARKED; waves 1–3 and DS-7 landed | design-04, `design-06-sync-planes.md`, `thinking-desktop-sync-plane.md`, `thinking-sync-planes.md`, `thinking-c6-meshdata.md` | the two-desktop run (James); DS-9; SP-7 (opened 11-06; 7a's M-b, M-a and M-b2 LANDED; the device run next) |
 | FW — the freeway | PARKED; F1 landed 10-20, packaging 10-27, F1b's desktop half 10-31 (M63 `599998fdd`), its kit half 11-01 (M93 `284e4af9d`) | `thinking-freeway.md` | James's device round (the flag-off); FD1/FD2's owner |
