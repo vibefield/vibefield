@@ -23,7 +23,10 @@ export type UsersErrorKind =
   /** Item 345: a root over the sun_path line needs its alias, and the alias's folder or link is not ours to use
    * (a link, another uid's, open to group or others, or a non-link in the alias's place). Refused at bind and dial,
    * naming what was found; never a fallback. */
-  | "socket-alias-refused";
+  | "socket-alias-refused"
+  /** Delete all data (2026-12-19): something a deletion was pointed at is not what its record says (a root of
+   * another shape, a link, a marker nobody could read, a record naming another person). Nothing of it is removed. */
+  | "deletion-refused";
 
 export class UsersError extends Error {
   constructor(

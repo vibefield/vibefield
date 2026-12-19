@@ -1,7 +1,8 @@
 // @vibefield/users — the user directory above the per-user roots (UA-1).
 // Owns: the §3.3 users.json lock, mint-if-absent, read-modify-write with
-// unknown-key preservation, the flat-v1 → users-v2 migration, and the one
-// ensure door both supervisors use (Electron main; fieldd's standalone entry).
+// unknown-key preservation, the flat-v1 → users-v2 migration, the one
+// ensure door both supervisors use (Electron main; fieldd's standalone entry),
+// and what removing one person needs of the directory (removal.ts, 2026-12-19).
 // Depends on contracts only — a supervisor-package home would have made
 // fieldd ⇄ fieldd-supervisor circular.
 
@@ -17,6 +18,24 @@ export {
   withUsersLock,
 } from "./lock";
 export { type MigrateOptions, migrateFlatV1, v1TopEntries } from "./migrate";
+export {
+  assertPersonRoot,
+  DELETION_MARKER,
+  type DeletionMarker,
+  type DeletionVault,
+  deletionMarkerPath,
+  type PendingDeletion,
+  pendingDeletions,
+  type ReleaseOptions,
+  type RemovalOptions,
+  type RemovalReport,
+  readDeletionMarker,
+  releasePerson,
+  removeEmptiedFolder,
+  removeTreeContents,
+  VAULT_BINDING_FILES,
+  writeDeletionMarker,
+} from "./removal";
 export {
   ensureSocketDir,
   ensureSocketDirOutcome,

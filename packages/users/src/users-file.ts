@@ -38,6 +38,7 @@ export function assertNotStorageProfile(rootReal: string): void {
     "storage-vault.required.json",
     "storage-vault.v1.json",
     "storage-migration.v1.lock",
+    "storage-deletion.v1.json",
   ]) {
     try {
       if (!lstatSync(join(rootReal, marker), { throwIfNoEntry: false })) continue;
