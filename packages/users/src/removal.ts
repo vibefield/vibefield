@@ -190,7 +190,9 @@ export interface ReleaseOptions {
 /** The person leaves users.json and a new person takes the attachment, in ONE publish: VibeField starts again from
  * its welcome, as that new person. Where other people remain on this computer the new one is minted as any added
  * person is (`second-user`, so the wizard offers the way back to them); where none remain, as a fresh computer's
- * first.
+ * first. Either way the new record says it stands where a deleted person stood (`afterDeletion`, a field outside the
+ * record's schema as `setupVariant` is): the window that first opens for it forgets what its own storage kept of that
+ * person.
  *
  * Idempotent: a person already released changes nothing and answers who is attached now. A record at that fuid that
  * names another person is refused with nothing written (a fuid is never reused, so this is a marker in the wrong
@@ -224,6 +226,7 @@ export async function releasePerson(
       resident: true,
       onboarded: false,
       createdAt: new Date(now).toISOString(),
+      afterDeletion: true,
       ...(f.users.length > 0 ? { setupVariant: "second-user" } : {}),
     };
     f.nextFuid += 1;

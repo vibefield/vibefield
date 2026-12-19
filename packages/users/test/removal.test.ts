@@ -336,6 +336,8 @@ describe("a person leaves users.json", () => {
     expect(
       JSON.parse(readFileSync(usersFilePath(r), "utf8")).users[0].setupVariant,
     ).toBeUndefined();
+    // the window that first opens for them reads this, and forgets what it kept of the person before
+    expect(JSON.parse(readFileSync(usersFilePath(r), "utf8")).users[0].afterDeletion).toBe(true);
     expect(lstatSync(userRootFor(r, successor)).isDirectory()).toBe(true);
     // the person's own root is not this function's to remove
     expect(existsSync(userRootFor(r, ada))).toBe(true);
@@ -356,6 +358,9 @@ describe("a person leaves users.json", () => {
     expect(JSON.parse(readFileSync(usersFilePath(r), "utf8")).users[1].setupVariant).toBe(
       "second-user",
     );
+    const written = JSON.parse(readFileSync(usersFilePath(r), "utf8")).users;
+    expect(written[1].afterDeletion).toBe(true);
+    expect(written[0].afterDeletion).toBeUndefined();
   });
 
   it("twice is once: the second ask changes nothing and answers who is attached", async () => {
