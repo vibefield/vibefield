@@ -8473,10 +8473,11 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   came. Title "Your history came with you." Voice "1,388 conversations came with your vault. Bring in this Mac's too;
   nothing is added twice." — or, when everything on this Mac is in the vault already, "1,388 conversations came with
   your vault. This Mac's own are among them already." The three sentences under the rows stand aside. **The picture:
-  two circles**, 560 × 150, `aria-hidden`: your vault in the solid chrome ringed in the strong hairline, 62 round, the
-  vault's drawing in t2 inside it (§13); this Mac's ticked agents beside it, each circle's area its conversations,
+  two circles**, 560 × 150, `aria-hidden`: your vault in the solid chrome ringed in the strong hairline, the vault's
+  drawing in t2 inside it (§13); this Mac's ticked agents beside it, each circle's area its conversations,
   set so they overlap by what the vault holds already (apart, overlapping, or one inside the other, found by
-  halving), this Mac's new part in ink and its outline dashed (3 3, the strong hairline) where it lies inside. Labels
+  halving; the larger 62 round, and both drawn smaller together where the pair would not fit between the labels),
+  this Mac's new part in ink and its outline dashed (3 3, the strong hairline) where it lies inside. Labels
   in the band's small capitals over a 22 light numeral and a 12 t2 line, the vault's to the left ("YOUR VAULT",
   "1,388", "conversations") and this Mac's to the right ("THIS MAC", "+53" or "Nothing new", "312 already in your
   vault", "all 353 already in your vault" or "new to your vault"). It follows the ticks; this Mac's circle and its

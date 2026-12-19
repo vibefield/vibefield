@@ -62,6 +62,8 @@ const row = (
   bytes: 1_100_000_000,
   newestModifiedMs: NOW,
   consented: false,
+  sessions: null,
+  held: null,
   ...extra,
 });
 
@@ -69,6 +71,7 @@ const found = (rows: HistoryAgentRow[]): HistoryCensus => ({
   kind: "found",
   rows,
   consented: rows.filter((r) => r.consented).map((r) => r.kind),
+  vault: null,
 });
 
 const ledger = (moments: Record<string, unknown> = {}, history: "answered" | null = null) =>

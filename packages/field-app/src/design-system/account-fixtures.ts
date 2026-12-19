@@ -8,6 +8,7 @@ import {
 import type { AccountMe, AccountPerson } from "../account/use-account";
 import type { UnreadAgents } from "../frame/unread-agents";
 import type { HistoryAgentRow } from "../setup/history-consent";
+import type { HistoryCensus } from "../setup/use-history-census";
 
 // Deterministic account data for the catalog's faces, Me menu and Settings
 // head (UA-D17/D19). Fixture DATA only — every view that draws it is the
@@ -100,12 +101,49 @@ export const FIXTURE_HISTORY_CENSUS = {
         label: row.label,
         root: row.layoutRoot,
         consented: false,
+        sessions: null,
+        held: null,
         ...sample,
       },
     ];
   }),
   consented: [],
+  vault: null,
 };
+
+/** VS (2026-12-19) — History after an import: the vault came with 1,388 conversations, and this Mac's agents count
+ * theirs beside it. After Migration Assistant the first agent's 353 are here and the vault holds 312 of them already;
+ * a Mac with its own history has 230 the vault has never seen; on a Mac that is the vault's own, all 353 are in it.
+ * The second agent's 12 are new wherever it has history. */
+export type ImportedHistoryCase = "after migration assistant" | "own history" | "nothing new";
+
+const IMPORTED_COUNTS: Readonly<
+  Record<ImportedHistoryCase, ReadonlyArray<{ readonly sessions: number; readonly held: number }>>
+> = {
+  "after migration assistant": [
+    { sessions: 353, held: 312 },
+    { sessions: 12, held: 0 },
+  ],
+  "own history": [
+    { sessions: 230, held: 0 },
+    { sessions: 12, held: 0 },
+  ],
+  "nothing new": [{ sessions: 353, held: 353 }],
+};
+
+export function fixtureImportedHistory(
+  shown: ImportedHistoryCase,
+): Extract<HistoryCensus, { kind: "found" }> {
+  const counts = IMPORTED_COUNTS[shown];
+  return {
+    ...FIXTURE_HISTORY_CENSUS,
+    rows: FIXTURE_HISTORY_CENSUS.rows.flatMap((row, i) => {
+      const count = counts[i];
+      return count === undefined ? [] : [{ ...row, ...count }];
+    }),
+    vault: 1388,
+  };
+}
 
 /** The catalog's clock for History's rows, so they say "today", "yesterday"
  * and "in August" in every run. */

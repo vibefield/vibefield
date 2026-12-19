@@ -93,7 +93,13 @@ const discovery = (
   kind: string,
   agent: string | undefined,
   bytes: number,
-  extra: Partial<{ files: number; consented: boolean; newestModifiedMs: number }> = {},
+  extra: Partial<{
+    files: number;
+    consented: boolean;
+    newestModifiedMs: number;
+    sessions: number;
+    held: number;
+  }> = {},
 ) => ({
   kind,
   ...(agent === undefined ? {} : { agent }),
@@ -103,6 +109,8 @@ const discovery = (
   bytes,
   newestModifiedMs: extra.newestModifiedMs ?? NOW,
   consented: extra.consented ?? false,
+  ...(extra.sessions === undefined ? {} : { sessions: extra.sessions }),
+  ...(extra.held === undefined ? {} : { held: extra.held }),
 });
 
 const DISCOVERIES = {
@@ -182,11 +190,14 @@ async function unmount(): Promise<void> {
 }
 afterEach(unmount);
 
-function fieldd(discoveries: unknown = DISCOVERIES): FielddClient {
+function fieldd(discoveries: unknown = DISCOVERIES, ledger?: unknown): FielddClient {
   return {
     status: "ready",
     onStatusChange: () => () => undefined,
-    subscribe: vi.fn(async () => {
+    subscribe: vi.fn(async (method: string) => {
+      if (method === "setup.subscribe" && ledger !== undefined) {
+        return { subId: "setup", snapshot: ledger, unsubscribe: () => undefined };
+      }
       throw new Error("no subscriptions here");
     }),
     request: vi.fn(async (method: string) => {
@@ -570,5 +581,132 @@ describe("History's card behind glass (HG-2)", () => {
     } finally {
       clock.mockRestore();
     }
+  });
+});
+
+/** VS (2026-12-19) — the ledger of a setup that brought in an exported vault. */
+const IMPORTED = {
+  format: 1,
+  steps: { storage: { state: "answered", at: "2026-12-19T05:40:51.000Z", imported: true } },
+  hidden: false,
+};
+
+/** The roll call after an import: this Mac's agents counted beside the vault's 1,388. */
+const counted = (
+  rows: ReadonlyArray<readonly [string, string, number, number]>,
+  vault: number | null = 1388,
+) => ({
+  discoveries: rows.map(([kind, agent, sessions, held]) =>
+    discovery(kind, agent, 1_000_000_000, { sessions, held }),
+  ),
+  ...(vault === null ? {} : { vault: { conversations: vault } }),
+});
+
+const venn = (): Element | null | undefined => container?.querySelector(".vf-history-venn");
+const label = (side: "vault" | "mac"): string =>
+  venn()?.querySelector(`.vf-history-venn-label[data-side="${side}"]`)?.textContent ?? "";
+const facts = (): string[] =>
+  Array.from(container?.querySelectorAll(".vf-history-consent-facts") ?? []).map(
+    (node) => node.textContent ?? "",
+  );
+
+describe("History after an import, on the glass (VS)", () => {
+  it("after Migration Assistant: what came, the two circles overlapping, and the rows' counts", async () => {
+    const client = fieldd(
+      counted([
+        ["claude-code", "claude", 353, 312],
+        ["codex", "codex", 12, 0],
+      ]),
+      IMPORTED,
+    );
+    await mountPane(client, vi.fn(), "glass");
+    expect(container?.querySelector("h1")?.textContent).toBe("Your history came with you.");
+    expect(container?.textContent).toContain(
+      "1,388 conversations came with your vault. Bring in this Mac's too; nothing is added twice.",
+    );
+    expect(venn()?.getAttribute("data-case")).toBe("overlap");
+    expect(venn()?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    expect(label("vault")).toBe("Your vault1,388conversations");
+    expect(label("mac")).toBe("This Mac+53312 already in your vault");
+    expect(facts()).toEqual([
+      "41 new · 312 already in your vault · ~/.claude-code",
+      "12 new · ~/.codex",
+    ]);
+    // the three sentences a first History puts under its rows stand aside
+    expect(container?.textContent).not.toContain("Nothing is uploaded.");
+    expect(button("Bring in history")).toBeDefined();
+    // the circles follow the ticks
+    await act(async () => ticks()[1]?.click());
+    expect(label("mac")).toBe("This Mac+41312 already in your vault");
+    await act(async () => ticks()[0]?.click());
+    expect(label("mac")).toBe("");
+    expect(venn()?.getAttribute("data-case")).toBe("alone");
+    expect(button("Continue")).toBeDefined();
+  });
+
+  it("a Mac with its own history: apart, every conversation new", async () => {
+    const client = fieldd(
+      counted([
+        ["claude-code", "claude", 230, 0],
+        ["codex", "codex", 12, 0],
+      ]),
+      IMPORTED,
+    );
+    await mountPane(client, vi.fn(), "glass");
+    expect(venn()?.getAttribute("data-case")).toBe("apart");
+    expect(label("mac")).toBe("This Mac+242new to your vault");
+    expect(facts()).toEqual(["230 new · ~/.claude-code", "12 new · ~/.codex"]);
+  });
+
+  it("nothing new: the vault holds this Mac's own already, and Continue still brings the ticks in", async () => {
+    const client = fieldd(counted([["claude-code", "claude", 353, 353]]), IMPORTED);
+    const onDone = await mountPane(client, vi.fn(), "glass");
+    expect(container?.textContent).toContain(
+      "1,388 conversations came with your vault. This Mac's own are among them already.",
+    );
+    expect(venn()?.getAttribute("data-case")).toBe("inside");
+    expect(label("mac")).toBe("This MacNothing newall 353 already in your vault");
+    expect(facts()).toEqual(["All 353 already in your vault · ~/.claude-code"]);
+    await act(async () => button("Continue").click());
+    expect(client.request).toHaveBeenCalledWith("index.enroll", { kinds: ["claude-code"] });
+    expect(onDone).toHaveBeenCalledWith("answered");
+  });
+
+  it("a new Mac: no history here, so the step passes by itself", async () => {
+    const client = fieldd({ discoveries: [], vault: { conversations: 1388 } }, IMPORTED);
+    const onDone = await mountPane(client, vi.fn(), "glass");
+    expect(onDone).toHaveBeenCalledExactlyOnceWith("skipped");
+  });
+
+  it("draws the vault's circle alone where this Mac's are not counted, and says no number it does not know", async () => {
+    const uncounted = fieldd(
+      {
+        discoveries: [discovery("claude-code", "claude", 6_200_000_000)],
+        vault: { conversations: 1388 },
+      },
+      IMPORTED,
+    );
+    await mountPane(uncounted, vi.fn(), "glass");
+    expect(venn()?.getAttribute("data-case")).toBe("alone");
+    expect(facts()).toEqual(["6.2 GB · last used today · ~/.claude-code"]);
+    expect(button("Bring in history")).toBeDefined();
+    await unmount();
+    // the vault's own count unknown: no picture, the voice's second sentence alone
+    const noVault = fieldd(counted([["claude-code", "claude", 353, 312]], null), IMPORTED);
+    await mountPane(noVault, vi.fn(), "glass");
+    expect(venn()).toBeNull();
+    expect(container?.textContent).toContain("Bring in this Mac's too; nothing is added twice.");
+    expect(container?.textContent).not.toContain("came with your vault");
+  });
+
+  it("asks as it does for anyone where no vault came, and in Finish setting up's sheet", async () => {
+    const rows = counted([["claude-code", "claude", 353, 312]]);
+    await mountPane(fieldd(rows, { format: 1, steps: {}, hidden: false }), vi.fn(), "glass");
+    expect(container?.textContent).toContain("Bring in your past sessions.");
+    expect(venn()).toBeNull();
+    await unmount();
+    await mountPane(fieldd(rows, IMPORTED), vi.fn(), "sheet");
+    expect(container?.textContent).toContain("Bring in your past sessions.");
+    expect(venn()).toBeNull();
   });
 });

@@ -28,7 +28,8 @@ import { signInNote } from "../panels/agents/profiles-model";
 import { signInEndNotice } from "../panels/agents/use-profile-sign-in";
 import { type AgentsInventory, AgentsWizardPaneView } from "../setup/AgentsPaneView";
 import { agentsPaneModel } from "../setup/agents-pane";
-import { HistoryConsentBody } from "../setup/HistoryConsentView";
+import { importedWords } from "../setup/HistoryConsentPane";
+import { HistoryConsentBody, tickedCounts } from "../setup/HistoryConsentView";
 import { HistoryWizardPaneView } from "../setup/HistoryWizardPane";
 import { HISTORY_WORDS } from "../setup/history-words";
 import {
@@ -52,6 +53,8 @@ import {
   FIXTURE_HISTORY_NOW,
   FIXTURE_ME,
   FIXTURE_OTHERS,
+  fixtureImportedHistory,
+  type ImportedHistoryCase,
 } from "./account-fixtures";
 import { fixtureAgentInstalls } from "./agents-fixtures";
 import {
@@ -223,8 +226,22 @@ function profilesFixture(state: ProfilesState): {
 }
 
 /** AO-3 — the History pane's census states, and nothing ticked (a no; HR-D22). */
-const HISTORY_STATES = ["found", "none ticked", "looking", "unavailable"] as const;
+const HISTORY_STATES = [
+  "found",
+  "none ticked",
+  "looking",
+  "unavailable",
+  "after migration assistant",
+  "own history",
+  "nothing new",
+] as const;
 type HistoryState = (typeof HISTORY_STATES)[number];
+
+/** VS — the History step after an import, in its three cases (a new Mac has no history, and the step passes). */
+const importedCase = (state: HistoryState): ImportedHistoryCase | null =>
+  state === "after migration assistant" || state === "own history" || state === "nothing new"
+    ? state
+    : null;
 type ChooserState = (typeof CHOOSER_STATES)[number];
 
 /** The chooser's users: this machine's, plus the new one being set up. */
@@ -618,21 +635,26 @@ function ProfilesPreview(): ReactElement {
  * census — two agents with history on this Mac and one no longer installed. */
 function HistoryPreview(): ReactElement {
   const [state, setState] = useState<HistoryState>("found");
+  const imported = importedCase(state);
   const census =
     state === "looking"
       ? { kind: "looking" as const }
       : state === "unavailable"
         ? { kind: "unavailable" as const }
-        : FIXTURE_HISTORY_CENSUS;
+        : imported !== null
+          ? fixtureImportedHistory(imported)
+          : FIXTURE_HISTORY_CENSUS;
   const chosen = new Set(
-    state === "found" ? FIXTURE_HISTORY_CENSUS.rows.map((row) => row.kind) : [],
+    census.kind === "found" && state !== "none ticked" ? census.rows.map((row) => row.kind) : [],
   );
   const choosing = census.kind === "found";
+  const counted =
+    imported !== null && census.kind === "found" ? tickedCounts(census.rows, chosen) : null;
   return (
     <OnboardingFrame
       index="06"
       label="History"
-      note="Every tick on · nothing read before the button"
+      note="Every tick on · nothing read before the button · after an import, what came"
       state="history"
       controls={
         <SegmentedControl
@@ -651,14 +673,18 @@ function HistoryPreview(): ReactElement {
               chosen={chosen}
               now={FIXTURE_HISTORY_NOW}
               onToggle={noop}
+              imported={imported !== null}
             />
           ),
           primaryLabel:
-            !choosing || chosen.size === 0 ? HISTORY_WORDS.continueOn : HISTORY_WORDS.bringIn,
+            !choosing || chosen.size === 0 || (counted !== null && counted.held >= counted.here)
+              ? HISTORY_WORDS.continueOn
+              : HISTORY_WORDS.bringIn,
           primaryBusy: false,
           choosing,
           looking: census.kind === "looking",
           error: null,
+          said: imported !== null && census.kind === "found" ? importedWords(census) : null,
           onPrimary: noop,
           onLater: noop,
         }}

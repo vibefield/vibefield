@@ -108,6 +108,7 @@ function HistoryBeforeItsPastCard(): ReactElement {
         choosing: true,
         looking: false,
         error: null,
+        said: null,
         onPrimary: () => undefined,
         onLater: () => undefined,
       }}

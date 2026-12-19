@@ -2,7 +2,7 @@ import { AgentCatalogResult } from "@vibefield/contracts/agent-catalog";
 import { IndexDiscoveriesResult } from "@vibefield/contracts/agent-index";
 import type { FielddClient } from "@vibefield/fieldd-client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type HistoryAgentRow, historyAgentRows } from "./history-consent";
+import { type HistoryAgentRow, historyAgentRows, rollCallCount } from "./history-consent";
 
 // The census behind the History pane (track AO, AO-3): which agents have
 // history on this Mac (`index.discoveries` — sizes, never content), labelled by
@@ -22,6 +22,8 @@ export type HistoryCensus =
       /** every kind the record already consents to, listed or not — Bring in
        * history sends the COMPLETE set, so none is revoked by omission */
       readonly consented: readonly string[];
+      /** the conversations the store holds (after an import, what came in the vault); null where not counted */
+      readonly vault: number | null;
     };
 
 /** One reading of the census: the rows worth asking about and every kind the record consents to. Throws while
@@ -40,10 +42,15 @@ export async function readHistoryCensus(
       .filter((row) => row.offers.history === true)
       .map((row) => [row.id, row.label] as const),
   );
+  const held = found.vault;
   return {
     kind: "found",
     rows: historyAgentRows(found.discoveries, labels),
     consented: found.discoveries.filter((row) => row.consented).map((row) => row.kind),
+    vault:
+      typeof held === "object" && held !== null && "conversations" in held
+        ? rollCallCount(held.conversations)
+        : null,
   };
 }
 

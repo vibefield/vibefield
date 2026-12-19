@@ -67,7 +67,33 @@ export const HISTORY_WORDS = {
   outsideNotIn: "From outside VibeField, not brought in",
   /** HR-D8 — one agent's one act */
   bringInOne: "Bring in",
+  /** VS (2026-12-19) — the step after an import, on the glass: what came, and that nothing is
+   * added twice */
+  importedTitle: "Your history came with you.",
+  importedVoice: (vault: number) =>
+    `${countOf(vault, "conversation")} came with your vault. Bring in this Mac's too; nothing is added twice.`,
+  /** everything on this Mac is in the vault already */
+  importedVoiceHeld: (vault: number) =>
+    `${countOf(vault, "conversation")} came with your vault. This Mac's own are among them already.`,
+  /** the vault's own count is not known */
+  importedVoiceUncounted: "Bring in this Mac's too; nothing is added twice.",
+  vennVault: "Your vault",
+  vennConversations: (vault: number) => (vault === 1 ? "conversation" : "conversations"),
+  vennMac: "This Mac",
+  vennAdded: (added: number) => `+${added.toLocaleString("en-US")}`,
+  nothingNew: "Nothing new",
+  alreadyIn: (held: number) => `${held.toLocaleString("en-US")} already in your vault`,
+  allAlreadyIn: (held: number) => `all ${held.toLocaleString("en-US")} already in your vault`,
+  newToVault: "new to your vault",
+  /** a row's facts after an import: how many are new, how many the vault holds */
+  rowNew: (added: number) => `${added.toLocaleString("en-US")} new`,
+  rowAllIn: (here: number) => `All ${here.toLocaleString("en-US")} already in your vault`,
 } as const;
+
+/** "1,388 conversations", "1 conversation". */
+function countOf(count: number, noun: string): string {
+  return `${count.toLocaleString("en-US")} ${count === 1 ? noun : `${noun}s`}`;
+}
 
 /** The face of the pane's look on the Setup Assistant's glass (FG-4b): the hold
  * while the pane's code arrives and the census's own look are one load, so the

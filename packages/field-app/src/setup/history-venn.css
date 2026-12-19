@@ -1,0 +1,110 @@
+/* History after an import, its two circles (track VS, 2026-12-19; DESIGN.md §8 "The Setup Assistant's
+   Storage step", History): 560 × 150 between the head and the rows. The vault in the solid chrome ringed in the strong
+   hairline, this Mac's new part in ink, its outline dashed where it lies inside; the labels in the band's small
+   capitals over a light numeral. Every colour is a token. */
+.vf-history-venn {
+  position: relative;
+  flex: none;
+  width: 560px;
+  height: 150px;
+  margin: auto 0;
+}
+
+.vf-history-venn-art {
+  position: absolute;
+  inset: 0;
+  width: 560px;
+  height: 150px;
+  overflow: visible;
+}
+
+.vf-history-venn-vault,
+.vf-history-venn-in {
+  fill: var(--vf-chrome-solid);
+}
+
+.vf-history-venn-new {
+  fill: var(--vf-foreground);
+}
+
+.vf-history-venn-rim {
+  fill: none;
+  stroke: var(--vf-hairline-strong);
+  stroke-width: 1;
+}
+
+.vf-history-venn-ring {
+  fill: none;
+  stroke: var(--vf-hairline-strong);
+  stroke-dasharray: 3 3;
+  stroke-width: 1;
+}
+
+.vf-history-venn-mark {
+  fill: none;
+  stroke: var(--vf-text-secondary);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.vf-history-venn-label {
+  position: absolute;
+  top: 50%;
+  display: flex;
+  flex-direction: column;
+  transform: translateY(-50%);
+}
+
+.vf-history-venn-label[data-side="vault"] {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.vf-history-venn-cap {
+  color: var(--vf-text-secondary);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.vf-history-venn-num {
+  margin-top: 5px;
+  color: var(--vf-foreground);
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 300;
+  letter-spacing: -0.01em;
+  line-height: 1.1;
+}
+
+.vf-history-venn-sub {
+  margin-top: 3px;
+  color: var(--vf-text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 17px;
+  white-space: nowrap;
+}
+
+/* This Mac's circle and its label arrive once (600ms on the island curve, §6); under reduced motion they stand. */
+.vf-history-venn-mac,
+.vf-history-venn-label[data-side="mac"] {
+  animation: vf-history-venn-arrive 600ms var(--vf-ease-island) 120ms both;
+}
+
+@keyframes vf-history-venn-arrive {
+  from {
+    opacity: 0;
+    translate: 48px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vf-history-venn-mac,
+  .vf-history-venn-label[data-side="mac"] {
+    animation: none;
+  }
+}

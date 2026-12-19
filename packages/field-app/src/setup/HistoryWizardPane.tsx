@@ -1,3 +1,4 @@
+import { setupStorageImported } from "@vibefield/contracts/setup";
 import { useFielddClient } from "@vibefield/fieldd-client/react";
 import { type ReactElement, useEffect, useRef } from "react";
 import {
@@ -16,13 +17,15 @@ import {
   type HistoryPaneParts,
 } from "./HistoryConsentPane";
 import { HISTORY_LOOKING_FACE, HISTORY_WORDS } from "./history-words";
+import { useSetupLedger } from "./ledger";
 import { useHistoryCensus } from "./use-history-census";
 
 // The History pane on the Setup Assistant's glass (track AO, AO-3; DESIGN.md §8
 // "The Setup Assistant's agent chapter" — History): the Setup Assistant's own
 // pane, and the same pane in Finish setting up's sheet. A pane with nothing to
 // decide moves on by itself (AO-L2): no history on this Mac, or all of it
-// already brought in.
+// already brought in. On the glass, after this setup brought in a vault (the
+// ledger's Storage row says so), it says what came with it (VS, 2026-12-19).
 
 export function HistoryWizardPane({
   onDone,
@@ -36,6 +39,8 @@ export function HistoryWizardPane({
 }): ReactElement {
   const client = useFielddClient();
   const { census } = useHistoryCensus(client);
+  const ledger = useSetupLedger();
+  const imported = useWizardFrame() === "glass" && ledger !== null && setupStorageImported(ledger);
   // The pane ends once, however it ends (an act, or nothing to ask).
   const ended = useRef(false);
   const end = (how: HistoryPaneEnd): void => {
@@ -55,6 +60,7 @@ export function HistoryWizardPane({
       census={census}
       onDone={end}
       now={now}
+      imported={imported}
       frame={(parts) => <HistoryWizardPaneView parts={parts} onBack={onBack} />}
     />
   );
@@ -82,8 +88,8 @@ export function HistoryWizardPaneView({
   return (
     <WizardPane
       eyebrow={HISTORY_WORDS.eyebrow}
-      title={HISTORY_WORDS.title}
-      voice={HISTORY_WORDS.voice}
+      title={parts.said?.title ?? HISTORY_WORDS.title}
+      voice={parts.said?.voice ?? HISTORY_WORDS.voice}
       later={parts.choosing ? HISTORY_WORDS.later : undefined}
       onSubmit={parts.onPrimary}
       back={<BackAction onBack={onBack} />}

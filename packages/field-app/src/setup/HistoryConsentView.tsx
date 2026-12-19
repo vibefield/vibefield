@@ -2,10 +2,12 @@ import { UiTick } from "@vibefield/design-kit/primitives";
 import { AgentIcon } from "@vibefield/puppeteer-view-sdk/react";
 import type { ReactElement } from "react";
 import { formatBytes } from "../format/bytes";
+import { HistoryVenn } from "./HistoryVenn";
 import {
   firstReadingSentence,
   type HistoryAgentRow,
   lastUsedWords,
+  rowCounts,
   rowsToAsk,
 } from "./history-consent";
 import { HISTORY_WORDS } from "./history-words";
@@ -31,6 +33,7 @@ export function HistoryConsentRows({
   onToggle,
   now,
   disabled = false,
+  counted = false,
 }: {
   rows: readonly HistoryAgentRow[];
   /** the kinds whose tick (or switch) is on */
@@ -38,6 +41,8 @@ export function HistoryConsentRows({
   onToggle: (kind: string, on: boolean) => void;
   now: number;
   disabled?: boolean;
+  /** after an import (VS): a row says how many are new and how many the vault holds, where the roll call counts */
+  counted?: boolean;
 }): ReactElement {
   return (
     <ul className="vf-history-consent-rows" aria-label="Past sessions on this Mac">
@@ -51,7 +56,8 @@ export function HistoryConsentRows({
             <span className="vf-history-consent-text">
               <span className="vf-history-consent-label">{row.label}</span>
               <span className="vf-history-consent-facts">
-                {formatBytes(row.bytes)} · {`last used ${lastUsedWords(row.newestModifiedMs, now)}`}{" "}
+                {(counted ? countedFacts(row) : null) ??
+                  `${formatBytes(row.bytes)} · last used ${lastUsedWords(row.newestModifiedMs, now)}`}{" "}
                 · <span className="vf-ui-mono">{row.root}</span>
               </span>
             </span>
@@ -67,6 +73,33 @@ export function HistoryConsentRows({
       })}
     </ul>
   );
+}
+
+/** A row's counts after an import: "41 new · 312 already in your vault", "12 new", "All 353 already in your vault";
+ * null where the roll call does not count them. */
+function countedFacts(row: HistoryAgentRow): string | null {
+  const counts = rowCounts(row);
+  if (counts === null) return null;
+  if (counts.added === 0) return HISTORY_WORDS.rowAllIn(counts.here);
+  if (counts.held === 0) return HISTORY_WORDS.rowNew(counts.added);
+  return `${HISTORY_WORDS.rowNew(counts.added)} · ${HISTORY_WORDS.alreadyIn(counts.held)}`;
+}
+
+/** What the ticked rows bring after an import, for the two circles: null where any of them is not counted. */
+export function tickedCounts(
+  rows: readonly HistoryAgentRow[],
+  chosen: ReadonlySet<string>,
+): { readonly here: number; readonly held: number } | null {
+  let here = 0;
+  let held = 0;
+  for (const row of rows) {
+    if (!chosen.has(row.kind)) continue;
+    const counts = rowCounts(row);
+    if (counts === null) return null;
+    here += counts.here;
+    held += counts.held;
+  }
+  return { here, held };
 }
 
 /** The sentences under the rows: how long, where it stays, and (HR-D22) that what you run in VibeField is kept
@@ -93,6 +126,7 @@ export function HistoryConsentBody({
   now,
   disabled = false,
   unavailable = HISTORY_WORDS.unavailable,
+  imported = false,
 }: {
   census: HistoryCensus;
   chosen: ReadonlySet<string>;
@@ -100,6 +134,9 @@ export function HistoryConsentBody({
   now: number;
   disabled?: boolean;
   unavailable?: string | undefined;
+  /** VS — this setup brought in a vault: the two circles over the rows, which say their counts, and the
+   * three sentences stand aside */
+  imported?: boolean;
 }): ReactElement {
   if (census.kind === "looking") {
     return <p className="vf-history-consent-note">{HISTORY_WORDS.looking}</p>;
@@ -109,6 +146,29 @@ export function HistoryConsentBody({
   }
   // HR-D8 — an agent already brought in has nothing to ask
   const rows = rowsToAsk(census.rows);
+  if (imported) {
+    const counts = tickedCounts(rows, chosen);
+    const vault = census.vault;
+    return (
+      <>
+        {vault !== null && vault > 0 && (
+          <HistoryVenn
+            vault={vault}
+            here={counts === null ? 0 : counts.here}
+            held={counts === null ? 0 : counts.held}
+          />
+        )}
+        <HistoryConsentRows
+          rows={rows}
+          chosen={chosen}
+          now={now}
+          disabled={disabled}
+          onToggle={onToggle}
+          counted
+        />
+      </>
+    );
+  }
   const ticked = rows.filter((row) => chosen.has(row.kind));
   const bytes = ticked.length === 0 ? null : ticked.reduce((sum, row) => sum + row.bytes, 0);
   return (

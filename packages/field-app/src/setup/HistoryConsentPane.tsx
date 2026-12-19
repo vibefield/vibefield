@@ -2,8 +2,8 @@ import { useFielddClient } from "@vibefield/fieldd-client/react";
 import { type ReactElement, type ReactNode, useEffect, useState } from "react";
 import { peekHost } from "../host";
 import { bringInHistory, bringInLater } from "./consent-act";
-import { HistoryConsentBody } from "./HistoryConsentView";
-import { type HistoryAgentRow, rowsToAsk } from "./history-consent";
+import { HistoryConsentBody, tickedCounts } from "./HistoryConsentView";
+import { type HistoryAgentRow, rowCounts, rowsToAsk } from "./history-consent";
 import { HISTORY_WORDS } from "./history-words";
 import type { HistoryCensus } from "./use-history-census";
 
@@ -16,6 +16,11 @@ import type { HistoryCensus } from "./use-history-census";
 // HR-V3 (2026-11-26; HR-D22): the rows choose with ticks, every tick on at first (AO-D3, carried over), and list the
 // agents not brought in (HR-D8: what is brought in only grows). With nothing ticked the primary reads "Continue",
 // recorded as no: there is no setup without History any more.
+//
+// VS (2026-12-19; DESIGN.md §8 "The Setup Assistant's Storage step", History): after this setup brought in a vault,
+// the pane says what came — its title, a voice with the vault's count, the two circles over rows that say their
+// counts — and its primary reads "Bring in history" only while a ticked row brings something new, else "Continue",
+// which still keeps the ticks.
 
 /** How the pane ended: an answer recorded ("answered" — yes or no — or "later",
  * Not now), or the person moved on before the census could ask anything
@@ -38,6 +43,24 @@ export interface HistoryPaneParts {
   readonly onLater: () => void;
   /** Bring in history failed: the act's sentence (`HISTORY_WORDS.couldnt`), never the daemon's words */
   readonly error: string | null;
+  /** after an import, the pane's own title and voice; null when it asks as it does for anyone */
+  readonly said: { readonly title: string; readonly voice: string } | null;
+}
+
+/** What the pane says after an import: the vault's count, and whether this Mac's own are all among it already. */
+export function importedWords(census: Extract<HistoryCensus, { kind: "found" }>): {
+  title: string;
+  voice: string;
+} {
+  const rows = rowsToAsk(census.rows);
+  const vault = census.vault;
+  const voice =
+    vault === null || vault === 0
+      ? HISTORY_WORDS.importedVoiceUncounted
+      : rows.length > 0 && rows.every((row) => rowCounts(row)?.added === 0)
+        ? HISTORY_WORDS.importedVoiceHeld(vault)
+        : HISTORY_WORDS.importedVoice(vault);
+  return { title: HISTORY_WORDS.importedTitle, voice };
 }
 
 const NO_ROWS: readonly HistoryAgentRow[] = [];
@@ -48,6 +71,7 @@ export function HistoryConsentPane({
   frame,
   now = Date.now(),
   unavailable,
+  imported = false,
 }: {
   census: HistoryCensus;
   onDone: (end: HistoryPaneEnd) => void;
@@ -56,6 +80,8 @@ export function HistoryConsentPane({
   /** the words for a census that could not answer, where the host's differ
    * from the Setup Assistant's (History's own card: HG-2) */
   unavailable?: string | undefined;
+  /** this setup brought in a vault: the pane says what came (on the Setup Assistant's glass alone) */
+  imported?: boolean;
 }): ReactElement {
   const client = useFielddClient();
   const rows = census.kind === "found" ? rowsToAsk(census.rows) : NO_ROWS;
@@ -71,8 +97,13 @@ export function HistoryConsentPane({
   const [error, setError] = useState<string | null>(null);
 
   const choosing = census.kind === "found" && rows.length > 0;
+  const counted = imported ? tickedCounts(rows, chosen) : null;
   const primaryLabel =
-    !choosing || chosen.size === 0 ? HISTORY_WORDS.continueOn : HISTORY_WORDS.bringIn;
+    !choosing || chosen.size === 0
+      ? HISTORY_WORDS.continueOn
+      : counted !== null && counted.held >= counted.here
+        ? HISTORY_WORDS.continueOn
+        : HISTORY_WORDS.bringIn;
 
   const body: ReactNode = (
     <HistoryConsentBody
@@ -81,6 +112,7 @@ export function HistoryConsentPane({
       now={now}
       disabled={busy}
       unavailable={unavailable}
+      imported={imported}
       onToggle={(kind, on) =>
         setChosen((previous) => {
           const next = new Set(previous);
@@ -99,6 +131,7 @@ export function HistoryConsentPane({
     choosing,
     looking: census.kind === "looking",
     error,
+    said: imported && census.kind === "found" ? importedWords(census) : null,
     onPrimary: () => {
       if (census.kind !== "found") {
         onDone("skipped");

@@ -1419,6 +1419,15 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
     expect(frame("storage").textContent).toContain("Couldn't move your vault.");
     await choose("storage", "no doors");
     expect(frame("storage").querySelector(".vf-storage-card")).toBeNull();
+    // VS — History after an import, in its three cases (a new Mac's step passes by itself)
+    await choose("history", "after migration assistant");
+    expect(frame("history").textContent).toContain("Your history came with you.");
+    expect(frame("history").textContent).toContain("312 already in your vault");
+    await choose("history", "own history");
+    expect(frame("history").textContent).toContain("new to your vault");
+    await choose("history", "nothing new");
+    expect(frame("history").textContent).toContain("This Mac's own are among them already.");
+    await choose("history", "found");
     // VS — Profiles after an import: the profile that came, with its tag and its Sign in…
     await choose("profiles", "from your vault");
     expect(frame("profiles").textContent).toContain(
