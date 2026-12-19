@@ -2512,6 +2512,48 @@ describe("item 588: a made app's preview is drawn when it is published", () => {
     expect(p.stamps, "the stamp is announced").toContainEqual([row.appId]);
   });
 
+  it("Storage's clear keeps the picture of an app the service owes one to: it would only draw it again by itself", async () => {
+    /** A library whose newest window is one row, so an older app is past what the service keeps drawn. */
+    class NewestOne extends PublishRows {
+      override newest(limit: number): IndexCatalogApp[] {
+        return super.newest(Math.min(limit, 1));
+      }
+    }
+    const p = parts({ rows: new NewestOne() });
+    const older = p.rows.add(published(1, T0));
+    const svc = made(p);
+    await svc.start();
+    // a person opens the older app, and it idles closed with its picture drawn
+    expect(await opened(svc, older.appId)).toEqual(serving(appPort(older)));
+    await svc.settled();
+    p.clock.now += MADE_APP_LIMITS.IDLE_CLOSE_MS;
+    expect(p.timers.fire()).toBe(true);
+    await svc.settled();
+    // a newer app is published: the service draws it with no open, and it is the newest it keeps drawn
+    const newest = p.rows.add(published(2, T0 + 1_000));
+    await svc.reconsider();
+    await svc.settled();
+    const olderId = previewIdOf(p, older.appId);
+    const newestId = previewIdOf(p, newest.appId);
+    for (const id of [olderId, newestId]) expect(existsSync(capturedFile(p, id))).toBe(true);
+    expect(recordOf(p, newest.appId)?.state).toBe("closed");
+    const captures = p.capture.calls.length;
+    const exports = p.exporter.calls.length;
+
+    expect((await svc.clearPreviews()).kept, "the newest's picture stays, and is said").toBe(1);
+    expect(existsSync(capturedFile(p, newestId))).toBe(true);
+    expect(existsSync(linkedFile(p, newestId))).toBe(true);
+    expect(svc.of(newest.appId)?.preview?.id).toBe(newestId);
+    expect(existsSync(capturedFile(p, olderId)), "the older app's picture went").toBe(false);
+    expect(svc.of(older.appId)?.preview).toBeUndefined();
+
+    // nothing comes back by itself: no capture and no export follow the clear, however the rows move
+    await svc.reconsider();
+    await svc.settled();
+    expect(p.capture.calls, "nothing is drawn again in the background").toHaveLength(captures);
+    expect(p.exporter.calls).toHaveLength(exports);
+  });
+
   it("never asks main while the serve has not reported its URL: at the bound the serve goes, and the page is failed", async () => {
     const p = parts({ rows: new PublishRows() });
     p.bridge.autoCarry = false;

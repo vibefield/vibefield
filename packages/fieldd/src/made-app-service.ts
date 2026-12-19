@@ -781,6 +781,8 @@ export class MadeAppService {
    *
    * A picture stays, and is counted as kept, while its app's serve is open or still being taken down (the folder the
    * picture is in is mounted on that serve) and while a capture of the app is under way or waits for its listener.
+   * So does the picture of every app in the owed window, the newest this desktop keeps drawn with no open: one that
+   * went would be owed again at once, and drawn again in the background through an export and a serve of its own.
    *
    * For the apps whose picture goes, each record's `preview` is dropped FIRST, in one durable write, and their rows
    * are stamped again, so no shelf names a picture that is gone; a write that fails removes nothing. Then each
@@ -799,7 +801,8 @@ export class MadeAppService {
           !this.#declared.has(appId) &&
           this.#transient?.appId !== appId &&
           !this.#capturing.has(appId) &&
-          !this.#captureOnUrl.has(appId);
+          !this.#captureOnUrl.has(appId) &&
+          !this.#owed.includes(appId);
         if (idle) going.push(record);
         else if (record.preview !== undefined) done.kept++;
       }
