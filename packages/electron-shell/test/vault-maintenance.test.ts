@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { VaultCause } from "@vibefield/contracts";
 import { describe, expect, it, vi } from "vitest";
 import {
   FielddHandleCoordinator,
@@ -404,10 +405,15 @@ describe("vault maintenance", () => {
       const found = after.split(to)[0]!.matchAll(/^ +(?:\| )?"([a-z-]+)"/gm);
       return [...found].map(([, word]) => word!);
     };
+    // Every cause is a word a window is told. The first nine a native wizard can meet, and has a sentence for.
     const causes = words("refusal.ts", "export type Cause =", ";");
-    expect(causes).toHaveLength(9);
-    for (const word of causes)
-      expect(vaultRefusal("Vault operation failed [" + word + "]", "operation").says).toBeDefined();
+    expect(causes).toHaveLength(11);
+    for (const [i, word] of causes.entries()) {
+      const refusal = vaultRefusal("Vault operation failed [" + word + "]", "operation");
+      expect(refusal.cause).toBe(word);
+      expect(VaultCause.options).toContain(word);
+      if (i < 9) expect(refusal.says).toBeDefined();
+    }
     const whys = words("carried.ts", "const LEFT_WHY = [", "]");
     const things = words("holdings.ts", "const THINGS = [", "]");
     expect([whys.length, things.length]).toEqual([9, 9]);
@@ -525,6 +531,157 @@ describe("vault maintenance", () => {
     });
     expect(await app.request({ action: "move" }, scope)).toMatchObject({ state: "finished" });
     expect(await status()).toEqual({ state: "idle" });
+  });
+  describe("a moved vault's old copy", () => {
+    const operation = "0d0e5e0c-1111-4222-8333-444455556666";
+    const listed = {
+      copies: [
+        {
+          operation,
+          source: "/Volumes/Old/VibeField Vault",
+          drive: "Macintosh HD",
+          bytes: 781,
+          connected: true,
+        },
+        { operation: "not a receipt", source: "/x", drive: "X", bytes: 1, connected: true },
+      ],
+      vault: { drive: "Studio SSD" },
+    };
+    async function copy(more: object = {}) {
+      const { scope, dialogs } = rig();
+      const run = vi.fn<VaultRunner>();
+      const app = new VaultMaintenance(run);
+      run.mockResolvedValueOnce({ ...listed, copies: [{ ...listed.copies[0], ...more }] });
+      const answer = await app.request({ action: "old-copies" }, scope);
+      if (answer.state !== "old-copies") throw new Error("no list");
+      return { app, run, scope, dialogs, ref: answer.copies[0]!.ref, answer };
+    }
+    it("is listed under a ref that says nothing of where it is", async () => {
+      const { scope } = rig();
+      const run = vi.fn<VaultRunner>().mockResolvedValueOnce(listed);
+      const answer = await new VaultMaintenance(run).request({ action: "old-copies" }, scope);
+      expect(run).toHaveBeenCalledWith(["old-copies", "/profile"]);
+      expect(answer).toEqual({
+        state: "old-copies",
+        copies: [
+          {
+            ref: expect.stringMatching(/^c[0-9a-f]{16}$/),
+            drive: "Macintosh HD",
+            bytes: 781,
+            connected: true,
+          },
+        ],
+      });
+      expect(JSON.stringify(answer)).not.toContain("/Volumes");
+      expect(JSON.stringify(answer)).not.toContain(operation);
+    });
+    it("goes after one native question in the design's words, with no pause, and its end is kept until dismissed", async () => {
+      const { app, run, scope, dialogs, ref } = await copy();
+      run
+        .mockImplementationOnce(async (_args, options) => {
+          options?.said?.({ step: "reading", done: 1, total: 781 });
+          expect(await app.request({ action: "status" }, scope)).toMatchObject({
+            action: "remove-old-copy",
+            phase: "checking",
+            step: "reading",
+            cancellable: true,
+          });
+          return { confirmation: token };
+        })
+        .mockImplementationOnce(async () => {
+          expect(await app.request({ action: "status" }, scope)).toMatchObject({
+            phase: "writing",
+            cancellable: false,
+          });
+          return { removed: true, uniqueBytes: 781 };
+        });
+      const done = {
+        state: "finished",
+        action: "remove-old-copy",
+        restarted: true,
+        removed: { drive: "Macintosh HD", bytes: 781 },
+      };
+      expect(await app.request({ action: "remove-old-copy", copy: ref }, scope)).toEqual(done);
+      expect(dialogs.confirm.mock.calls).toEqual([
+        [
+          "Remove the old copy?",
+          "Your vault on Studio SSD is the one in use, checked in full. The copy on Macintosh HD can’t be brought back.",
+          "Remove",
+          "Keep it",
+        ],
+      ]);
+      expect(run.mock.calls.slice(1)).toEqual([
+        [["plan-retire", "/profile", operation], watched],
+        [["retire", "/profile", operation], { confirmation: token, ...watched }],
+      ]);
+      expect(scope.pause).not.toHaveBeenCalled();
+      expect(scope.resume).not.toHaveBeenCalled();
+      expect(dialogs.notice).not.toHaveBeenCalled();
+      // a window made again reads how it ended, until one says it has shown it
+      expect(await app.request({ action: "status" }, scope)).toEqual(done);
+      expect(await app.request({ action: "status" }, { ...scope, profile: "/other" })).toEqual({
+        state: "idle",
+      });
+      expect(await app.request({ action: "dismiss" }, scope)).toEqual({ state: "idle" });
+      // and the ref is void once the copy has gone
+      expect(await app.request({ action: "remove-old-copy", copy: ref }, scope)).toMatchObject({
+        state: "failed",
+        reason: "confirmation",
+      });
+    });
+    it("stays when the person keeps it: nothing is run and nothing is kept", async () => {
+      const { app, run, scope, dialogs, ref } = await copy();
+      dialogs.confirm.mockResolvedValueOnce(false);
+      expect(await app.request({ action: "remove-old-copy", copy: ref }, scope)).toEqual({
+        state: "cancelled",
+        action: "remove-old-copy",
+      });
+      expect(run).toHaveBeenCalledOnce();
+      expect(await app.request({ action: "status" }, scope)).toEqual({ state: "idle" });
+      expect(app.busy).toBe(false);
+    });
+    it("waits, unasked, while its drive is away, and takes no ref of another person's", async () => {
+      const { app, run, scope, dialogs, ref } = await copy({ connected: false, drive: null });
+      expect(await app.request({ action: "remove-old-copy", copy: ref }, scope)).toEqual({
+        state: "failed",
+        action: "remove-old-copy",
+        reason: "verification",
+        cause: "away",
+      });
+      const other = { ...scope, profile: "/other" };
+      expect(await app.request({ action: "remove-old-copy", copy: ref }, other)).toMatchObject({
+        reason: "confirmation",
+      });
+      expect(dialogs.confirm).not.toHaveBeenCalled();
+      expect(run).toHaveBeenCalledOnce();
+    });
+    it("can be stopped while it is read, and says in one word why it stayed", async () => {
+      const { app, run, scope, ref } = await copy();
+      run.mockImplementationOnce(
+        (_args, options) =>
+          new Promise((_resolve, reject) => {
+            options?.stop?.addEventListener("abort", () => reject(new VaultStopped()));
+            void app.request({ action: "cancel" }, scope);
+          }),
+      );
+      const stopped = { state: "cancelled", action: "remove-old-copy" };
+      expect(await app.request({ action: "remove-old-copy", copy: ref }, scope)).toEqual(stopped);
+      expect(await app.request({ action: "status" }, scope)).toEqual(stopped);
+      run.mockRejectedValueOnce(vaultRefusal("Vault operation failed [changed]", "verification"));
+      expect(await app.request({ action: "remove-old-copy", copy: ref }, scope)).toEqual({
+        state: "failed",
+        action: "remove-old-copy",
+        reason: "verification",
+        cause: "changed",
+      });
+      // a removal that began and did not say it finished
+      run.mockResolvedValueOnce({ confirmation: token }).mockRejectedValueOnce(new Error("lost"));
+      expect(await app.request({ action: "remove-old-copy", copy: ref }, scope)).toEqual({
+        state: "failed",
+        action: "remove-old-copy",
+        reason: "operation",
+      });
+    });
   });
   it("releases the maintenance hold even when plain service activity is unknown", async () => {
     const { app, scope, run } = rig();

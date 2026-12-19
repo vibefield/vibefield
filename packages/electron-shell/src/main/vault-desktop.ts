@@ -137,12 +137,12 @@ export function vaultDialogs(owner: BrowserWindow, dialog: Dialog): VaultDialogs
       });
       return choice.canceled ? null : (choice.filePaths[0] ?? null);
     },
-    async confirm(message, detail, button) {
+    async confirm(message, detail, button, decline = "Cancel") {
       const result = await dialog.showMessageBox(owner, {
         type: "question",
         message,
         detail,
-        buttons: ["Cancel", button],
+        buttons: [decline, button],
         defaultId: 0,
         cancelId: 0,
         noLink: true,

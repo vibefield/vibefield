@@ -1,12 +1,37 @@
-import { lstat, rmdir, statfs, unlink } from "node:fs/promises";
+import { lstat, readdir, rmdir, statfs, unlink } from "node:fs/promises";
 import { dirname } from "node:path";
-import { directory, sha256 } from "./migration-io";
+import { Authority, moveSigner } from "./authority";
+import { volumeName } from "./drives";
+import { directory, exists, sha256 } from "./migration-io";
 import { checkInactive, sameProof } from "./move";
-import { changed, type Entry, walk } from "./move-evidence";
-import { activeSide, assertCurrent, checkpoint, currentBinding, readMove } from "./move-journal";
-import { type Companions, verifyOwners } from "./owners";
+import { changed, type Entry, payloadBytes, walk } from "./move-evidence";
+import { assertCurrent, checkpoint, readMove, type Verified } from "./move-journal";
+import { Stopped, said } from "./progress";
+import { Refusal } from "./refusal";
 import { syncDirectory } from "./seal";
-import { lockInactive, type Vault } from "./storage";
+import { type Binding, checkCatalog, lockInactive } from "./storage";
+
+// THE OLD COPY OF A MOVED VAULT, AND WHEN IT MAY GO (2026-12-19). A move keeps the copy it moved from, and a person
+// removes it when they choose: the same day, or after weeks of use. So the rule asks nothing of what the vault in use
+// holds by then, and asks no pause of it:
+//
+//  (a) The move switched (its signed receipt says so), the profile's signed binding names another copy than this one
+//      as the vault in use, and that vault is there now, on its own drive.
+//  (b) The old root is still the one the move left, on its drive, and nobody holds it.
+//  (c) The old tree is, name for name and byte for byte, what the move proved it had copied.
+//
+// What that gives up: a removal no longer proves the vault in use a second time. It rests on the move's own check of the
+// copy before it switched, and on (a). A vault moved twice has two old copies, and each goes by this rule alone.
+
+/** It stays, and so does its receipt: nothing here is ever removed on a guess. */
+const stale = () => new Refusal("changed", changed().message);
+/** A check of ours that failed, or a file of the old tree that is not there, says the copy is not as the move left it.
+ * Whatever else the system refused is the system's. */
+function ours(error: unknown): never {
+  const { code } = (error ?? {}) as NodeJS.ErrnoException;
+  const own = code === undefined || code === "ENOENT";
+  throw own && !(error instanceof Refusal) && !(error instanceof Stopped) ? stale() : error;
+}
 
 /** Removal is children first, in the walk's stable order. A crash within
  * a batch may leave any exact suffix of that order. Commit the allowed
@@ -33,70 +58,111 @@ function suffixes(entries: Entry[]) {
   return digests;
 }
 
+/** Rule (a), from the signed profile alone: no lock is taken, so it holds while the vault is open. What the vault in use
+ * holds, and how its catalog has grown since, is not asked. */
+function movedOn(move: Verified, binding: Binding) {
+  return (
+    binding.id === move.id &&
+    binding.profileId === move.profileId &&
+    binding.root !== move.source &&
+    binding.instanceId !== move.sourceInstance &&
+    binding.bindingRevision > move.sourceRevision
+  );
+}
+const removable = (move: { phase: string; ownerDigest?: string | null }): move is Verified =>
+  (move.phase === "retained" || move.phase === "retiring") && !!move.ownerDigest;
+
+/** Every old copy this profile's moves left, by the signed receipts. One whose drive is not connected is listed and
+ * waits (`connected`): nothing is looked for at a place that is not there. */
+export async function oldCopies(profile: string) {
+  const binding = Authority.prepared(profile);
+  const sign = moveSigner(profile);
+  const copies: {
+    operation: string;
+    source: string;
+    drive: string | null;
+    bytes: number;
+    connected: boolean;
+  }[] = [];
+  for (const file of (await readdir(profile)).sort()) {
+    const operation = /^vault-move-([a-f0-9-]+)\.json$/.exec(file)?.[1];
+    if (!operation) continue;
+    const move = await readMove(profile, operation, sign).then(
+      ({ record }) => record,
+      () => undefined,
+    );
+    if (!move || !removable(move) || !movedOn(move, binding)) continue;
+    const { source } = move;
+    const connected = await exists(source).catch(() => false);
+    // A removal that was cut short left less than the move copied.
+    const left = connected && move.phase === "retiring" ? await payloadBytes(source) : undefined;
+    copies.push({
+      operation,
+      source,
+      drive: connected ? await volumeName(source) : null,
+      bytes: left ?? move.original.bytes,
+      connected,
+    });
+  }
+  return { copies, vault: { drive: await volumeName(binding.root) } };
+}
+
+/** `confirmed`: the preview's confirmation, or a check of it that throws. Without one this is the preview. */
 export async function retirement(
   profile: string,
-  vault: Vault,
   operation: string,
-  confirmation?: string,
-  tools: Companions = {},
+  confirmed?: string | ((expected: string) => void),
 ) {
   let receipt = await readMove(profile, operation);
-  const move = receipt.record;
-  const catalog = vault.catalog();
-  if (
-    (move.phase !== "retained" && move.phase !== "retiring") ||
-    !move.ownerDigest ||
-    activeSide(move, await currentBinding(profile, vault)) !== "destination"
-  )
-    throw changed();
+  const { record } = receipt;
+  if (!removable(record)) throw stale();
+  const move: Verified = record;
+  /** The vault in use is another copy, and it is there: what is removed is never the last copy within reach. */
+  function active() {
+    const binding = Authority.prepared(profile);
+    if (!movedOn(move, binding)) throw stale();
+    checkCatalog(binding);
+    return binding.root;
+  }
+  const root = active();
   const { source } = move;
-  const old = await checkInactive(move, "source");
+  if (!(await exists(source))) throw new Refusal("away", "The old copy's drive is not connected");
+  const old = await checkInactive(move, "source").catch(ours);
   const writer = lockInactive(source);
   let closed = false;
-  function guard() {
-    vault.check();
-    writer.check();
-  }
   try {
     const list: Entry[] = [];
-    const before = await walk(source, list);
-    const current = await walk(vault.root);
+    said().step("reading", move.original.bytes);
+    const before = await walk(source, list).catch(ours);
     const remaining = suffixes(list);
     if (
       !remaining.length ||
-      !sameProof(move.replacement, current) ||
       (move.phase === "retiring"
         ? !move.remaining?.includes(remaining[0]!)
         : !sameProof(move.original, before))
     )
-      throw changed();
-    guard();
-    // Even if neither tree changed, newer enrollment, deletion marks or
-    // publication state can invalidate the consent given at the first preview.
-    if (
-      (await verifyOwners(profile, vault.root, catalog, tools)).digest !== move.ownerDigest ||
-      (move.phase !== "retiring" &&
-        (await verifyOwners(profile, source, catalog, tools)).digest !== move.ownerDigest)
-    )
-      throw changed();
+      throw stale();
     await assertCurrent(receipt);
-    guard();
+    active();
+    writer.check();
     const expected = sha256(sha256(receipt.body) + remaining[0]);
-    if (confirmation === undefined)
+    if (confirmed === undefined)
       return {
         source,
-        active: vault.root,
+        active: root,
         uniqueBytes: before.bytes,
         confirmation: expected,
         interrupted: move.phase === "retiring",
       };
-    if (confirmation !== expected) throw new Error("Review the old-copy removal preview first");
+    if (typeof confirmed === "function") confirmed(expected);
+    else if (confirmed !== expected) throw new Error("Review the old-copy removal preview first");
     const free = await statfs(source, { bigint: true });
     const batch = 256;
     for (let i = 0; i < list.length; i++) {
       if (i % batch === 0) {
         await assertCurrent(receipt);
-        guard();
+        active();
+        writer.check();
         receipt = checkpoint(receipt, {
           ...move,
           phase: "retiring",
@@ -106,23 +172,22 @@ export async function retirement(
       const item = list[i]!;
       await directory(dirname(item.path));
       const now = await lstat(item.path, { bigint: true });
-      guard();
-      if (now.dev !== old.dev || now.ino !== item.inode || now.mode !== item.mode) throw changed();
+      writer.check();
+      if (now.dev !== old.dev || now.ino !== item.inode || now.mode !== item.mode) throw stale();
       if (item.kind === "file") {
-        if (!now.isFile() || now.size !== item.size || now.mtimeNs !== item.mtime) throw changed();
+        if (!now.isFile() || now.size !== item.size || now.mtimeNs !== item.mtime) throw stale();
         await unlink(item.path);
       } else {
-        if (!now.isDirectory()) throw changed();
+        if (!now.isDirectory()) throw stale();
         await rmdir(item.path);
       }
     }
-    guard();
+    writer.check();
     closed = true;
     writer.close(true);
     await rmdir(source);
     await syncDirectory(dirname(source));
     await assertCurrent(receipt);
-    vault.check();
     await unlink(receipt.path);
     await syncDirectory(profile);
     const after = await statfs(dirname(source), { bigint: true });

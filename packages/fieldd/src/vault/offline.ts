@@ -23,7 +23,7 @@ import { prepareDesktopVault } from "./prepare";
 import { checkPublicationLinks } from "./publication-audit";
 import { parseVaultRegistry } from "./publication-limits";
 import { reviewRecovery } from "./recovery-review";
-import { retirement } from "./retirement";
+import { oldCopies, retirement } from "./retirement";
 import { bindingIdentity, checkSubmission, review } from "./review";
 import { createRecoveryKey } from "./seal";
 import { inside, Vault } from "./storage";
@@ -36,11 +36,18 @@ const operations = new Map<string, number>([
   ["migrate", 3],
   ["plan-move", 3],
   ["move", 3],
+  ["old-copies", 2],
+  ["plan-retire", 3],
+  ["retire", 3],
   ["plan-backup", 4],
   ["backup", 4],
   ["verify", 4],
   ["restore", 4],
 ]);
+
+/** What the desktop's worker does that changes nothing, beside every `plan-`: no confirmation is asked for it. */
+const reads = new Set(["verify", "old-copies"]);
+const operationId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export async function runVault(args: string[], desktop = false) {
   const [action, profile, destination, native, extra] = args;
@@ -48,7 +55,14 @@ export async function runVault(args: string[], desktop = false) {
   if (desktop) {
     if (action === "capabilities" && args.length === 1)
       return { version: 1, maintenance: true, prepare: true, format: "vf-vault-prepare/1" };
-    if (!action || operations.get(action) !== args.length || !args.slice(1).every(isAbsolute))
+    // Every argument is a path, but the one that names a move by its receipt.
+    const named = (arg: string, at: number) =>
+      at === 1 && (action === "plan-retire" || action === "retire") && operationId.test(arg);
+    if (
+      !action ||
+      operations.get(action) !== args.length ||
+      !args.slice(1).every((arg, at) => isAbsolute(arg) || named(arg, at))
+    )
       throw new Error("Unsupported storage operation");
     if (action === "prepare") {
       if (
@@ -56,7 +70,7 @@ export async function runVault(args: string[], desktop = false) {
         process.env["VF_VAULT_CONFIRMATION"]
       )
         throw new Error("Unverified automatic storage profile");
-    } else if (!action.startsWith("plan-") && action !== "verify") {
+    } else if (!action.startsWith("plan-") && !reads.has(action)) {
       confirmation = process.env["VF_VAULT_CONFIRMATION"];
       if (!confirmation) throw new Error("Storage preview changed");
       checkSubmission(confirmation);
@@ -148,6 +162,29 @@ export async function runVault(args: string[], desktop = false) {
   }
   if (action === "resume-install" && args.length === 2) return Authority.resumeInstall(profile);
   if (action === "inventory" && args.length === 2) return legacyInventory(profile);
+  // A moved vault's old copy goes by the signed receipts and by the old tree alone (retirement.ts): the vault in use
+  // is neither opened nor paused, so these three run beside a running daemon.
+  if (action === "old-copies" && args.length === 2) {
+    assertStartAllowed(profile);
+    return oldCopies(profile);
+  }
+  if (action === "plan-retire" && destination && args.length === 3) {
+    assertStartAllowed(profile);
+    const plan = await retirement(profile, destination);
+    return desktop
+      ? { ...plan, confirmation: review("retire", [profile, destination, plan.confirmation]) }
+      : plan;
+  }
+  if (action === "retire" && destination && args.length === (desktop ? 3 : 4)) {
+    assertStartAllowed(profile);
+    return retirement(
+      profile,
+      destination,
+      desktop
+        ? (expected) => void review("retire", [profile, destination, expected], confirmation)
+        : native,
+    );
+  }
   if (action !== "status") {
     assertStartAllowed(profile);
     assertNoDaemons(profile);
@@ -224,12 +261,6 @@ export async function runVault(args: string[], desktop = false) {
       );
       return { moved: true, previousRetained: previous, operation };
     }
-    if (action === "plan-retire" && destination && args.length === 3) {
-      return await retirement(profile, vault, destination, undefined, tools());
-    }
-    if (action === "retire" && destination && native && args.length === 4) {
-      return await retirement(profile, vault, destination, native, tools());
-    }
     if (
       (action === "plan-gc" || action === "gc") &&
       destination &&
@@ -254,7 +285,7 @@ export async function runVault(args: string[], desktop = false) {
       }
     }
     throw new Error(
-      "Expected prepare, inventory, plan-migration, migrate, init, init-indexed, status, resume-install, recover-writer, reconcile-capacity, plan-move, move, list-moves, resume-move, cancel-move, plan-retire, retire, recovery-key, backup, verify, restore, review-recovery, review-peer-recovery, plan-gc or gc with the documented arguments",
+      "Expected prepare, inventory, plan-migration, migrate, init, init-indexed, status, resume-install, recover-writer, reconcile-capacity, plan-move, move, list-moves, resume-move, cancel-move, old-copies, plan-retire, retire, recovery-key, backup, verify, restore, review-recovery, review-peer-recovery, plan-gc or gc with the documented arguments",
     );
   } finally {
     vault.close();

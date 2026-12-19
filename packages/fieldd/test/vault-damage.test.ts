@@ -220,8 +220,8 @@ it("backs up, moves, restores and reviews a vault with a bit gone in every store
   expect((await verifyOwners(profile, moved.root, moved.catalog(), {})).digest).toBe(digest);
   expect(readFileSync(join(moved.root, "notes copy.txt"), "utf8")).toBe("a person's");
   // and the copy left behind can still be removed, with everything in it
-  const { confirmation } = await retirement(profile, moved, operation);
-  expect(await retirement(profile, moved, operation, confirmation)).toMatchObject({
+  const { confirmation } = await retirement(profile, operation);
+  expect(await retirement(profile, operation, confirmation)).toMatchObject({
     removed: true,
   });
   expect(existsSync(root)).toBe(false);

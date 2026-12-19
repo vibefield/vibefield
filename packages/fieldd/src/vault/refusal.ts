@@ -1,6 +1,6 @@
 import { Stopped } from "./progress";
 
-// WHY A BACKUP, A MOVE OR A RESTORE STOPPED (2026-12-16), as fixed words. They are all that crosses from this worker to
+// WHY A BACKUP, A MOVE, A RESTORE OR THE REMOVAL OF AN OLD COPY STOPPED (2026-12-16), as fixed words. They are all that crosses from this worker to
 // the desktop as a reason, whose window has one sentence for each (electron-shell's vault-maintenance.ts): a message can
 // hold a path or a companion's own words, and "check the drive and the recovery key" was said of every cause.
 
@@ -20,7 +20,11 @@ export type Cause =
   /** What an older owner's own check refused: History, the apps' records, what is published. */
   | "history"
   | "records"
-  | "publications";
+  | "publications"
+  /** A moved vault's old copy is no longer what the move left, or the vault in use is not the copy that move made. */
+  | "changed"
+  /** The old copy's drive is not connected. */
+  | "away";
 
 export class Refusal extends Error {
   constructor(

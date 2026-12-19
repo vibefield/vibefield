@@ -265,7 +265,7 @@ import { bundlePathOf } from "./updates/location";
 import { applyProfileUpdate, dealOwedFace } from "./users-profile";
 import { updateCompatible } from "./vault-compatibility";
 import { vaultDialogs, vaultRunner, vaultScope } from "./vault-desktop";
-import { VaultMaintenance } from "./vault-maintenance";
+import { VaultMaintenance, vaultReads } from "./vault-maintenance";
 import { ViewRegistry } from "./view";
 import { installVitals, type VitalsHost } from "./vitals";
 import { registerVitalsOpen } from "./vitals-door";
@@ -2467,7 +2467,7 @@ async function main(
     const userId = attached.userId;
     const profile = vitalsUserRoot;
     if (!handles || !profile || switching || quitLatch.held) return { state: "unavailable" };
-    if (request.action !== "status" && !maintenance.busy && switchesInFlight.size > 0)
+    if (!vaultReads(request) && !maintenance.busy && switchesInFlight.size > 0)
       return { state: "cancelled" };
     // A clean restart fences the old renderer. Only final native notices
     // may follow the same user and window across that transition.
@@ -2488,7 +2488,7 @@ async function main(
       quitting: () => quitLatch.held,
     });
     const pending = maintenance.request(request, { ...scope, attached: sameUser });
-    return request.action === "status" ? pending : tracked(pending);
+    return vaultReads(request) ? pending : tracked(pending);
   });
   // BP-D4: Settings' Clear browsing data — the live-surface support clears this shell's profiles (none before it exists)
   // BP-S3 (2026-11-27): by the request, one profile or all. BP mend (2026-11-27): the browser profiles' `clear` is its one

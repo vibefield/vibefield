@@ -446,39 +446,20 @@ it("requires a matching preview to remove the retained copy and never touches th
   const operation = await moveVerified(vault, profile, join(home, "moved"), {});
   const moved = Vault.attach(profile)!;
   held.push(moved);
-  const preview = await retirement(profile, moved, operation);
+  const preview = await retirement(profile, operation);
   expect(preview).toMatchObject({ source: root, active: moved.root });
   if (!("confirmation" in preview) || !preview.confirmation) throw new Error("No preview");
-  await expect(retirement(profile, moved, operation, "wrong")).rejects.toThrow("preview");
+  await expect(retirement(profile, operation, "wrong")).rejects.toThrow("preview");
   expect(existsSync(root)).toBe(true);
-  expect(await retirement(profile, moved, operation, preview.confirmation)).toMatchObject({
+  expect(await retirement(profile, operation, preview.confirmation)).toMatchObject({
     removed: true,
   });
   expect(existsSync(root)).toBe(false);
   expect(readFileSync(join(moved.dataset("publications", "local").derived, "linked"), "utf8")).toBe(
     "retained",
   );
-  await expect(retirement(profile, moved, operation, preview.confirmation)).rejects.toThrow();
+  await expect(retirement(profile, operation, preview.confirmation)).rejects.toThrow();
 }, 120000);
-
-it.each(["old", "new"])(
-  "refuses a stale removal preview after a change to the %s copy",
-  async (which) => {
-    const { home, profile, vault, root } = await fixture();
-    const operation = await moveVerified(vault, profile, join(home, "moved"), {});
-    const moved = Vault.attach(profile)!;
-    held.push(moved);
-    const preview = await retirement(profile, moved, operation);
-    const changed = join(which === "old" ? root : moved.root, "datasets", "changed.txt");
-    writeFileSync(changed, "keep");
-    await expect(retirement(profile, moved, operation, preview.confirmation)).rejects.toThrow(
-      "Keep both",
-    );
-    expect(existsSync(root)).toBe(true);
-    expect(existsSync(changed)).toBe(true);
-  },
-  120000,
-);
 
 const exfat = process.env["VF_VAULT_EXFAT_PARENT"];
 it.runIf(process.platform === "win32" && !!exfat)(

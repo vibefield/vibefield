@@ -98,7 +98,7 @@ If a check fails, the window says which: an unfinished clear of spark history, a
 
 ## Implementation boundaries
 
-- The [bridge](../packages/contracts/src/shell.ts) carries an action name or status request and returns a fixed set of phases and outcomes. It accepts no path, key, account selector, confirmation token or arbitrary command.
+- The [bridge](../packages/contracts/src/shell.ts) carries an action name or status request and returns a fixed set of phases and outcomes. It accepts no path, key, account selector, confirmation token or arbitrary command. *Corrected 2026-12-19: a request can also name a drive, a folder or a moved vault's old copy by a ref that main minted, and an answer can hold the names of drives and folders, sizes, counts, and the names of the person's own files that were left out. No path crosses in either direction.*
 - [Main](../packages/electron-shell/src/main/vault-maintenance.ts) owns the native pickers, user and window checks, review, and confirmation. Only the focused primary window can start an operation. An operation already in progress can be observed from a reopened panel.
 - The [desktop adapter](../packages/electron-shell/src/main/vault-desktop.ts) uses the attached user’s coordinator. It holds service restarts separately from a quit or update, waits for the process exits and delegates the final lock and filesystem checks to [the worker](../packages/fieldd/src/vault/offline.ts).
 - The estimate’s short-lived confirmation travels to the worker through the child environment. A private restore also passes the active profile for overlap checks. Raw child output, recovery paths and key material stay out of renderer responses.

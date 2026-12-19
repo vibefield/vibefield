@@ -100,7 +100,7 @@ it("never adopts or deletes an interrupted copy, and cancellation is repeatable"
   expect(readFileSync(extra, "utf8")).toBe("unknown");
   expect(current.root).toBe(source);
   await expect(recoverMove(profile, current, op, "resume")).rejects.toThrow();
-  await expect(retirement(profile, current, op)).rejects.toThrow();
+  await expect(retirement(profile, op)).rejects.toThrow();
 }, 120000);
 
 it.each(["verified", "retained"] as const)(
@@ -108,7 +108,7 @@ it.each(["verified", "retained"] as const)(
   async (phase) => {
     const { profile, source, destination, current, operation } = await interruptedMove(phase);
     expect(current.root).toBe(phase === "verified" ? source : destination);
-    await expect(retirement(profile, current, operation)).rejects.toThrow();
+    await expect(retirement(profile, operation)).rejects.toThrow();
     const inactive = phase === "verified" ? destination : source;
     renameSync(inactive, `${inactive}.absent`);
     await expect(recoverMove(profile, current, operation, "resume")).rejects.toThrow();
@@ -126,7 +126,7 @@ it.each(["verified", "retained"] as const)(
     expect((await readMove(profile, operation)).record.phase).toBe("retained");
     await recoverMove(profile, active, operation, "resume");
     await expect(recoverMove(profile, active, operation, "cancel")).rejects.toThrow();
-    expect((await retirement(profile, active, operation)).source).toBe(source);
+    expect((await retirement(profile, operation)).source).toBe(source);
     active.close();
     renameSync(destination, `${destination}.missing`);
     expect(() => Vault.attach(profile)).toThrow();
@@ -154,9 +154,9 @@ it("requires a new preview for a partial old-copy removal, rejecting anything ex
   const { profile, source, destination, vault } = await fixture();
   const operation = await moveVerified(vault, profile, destination, {});
   const active = attach(profile);
-  const preview = await retirement(profile, active, operation);
+  const preview = await retirement(profile, operation);
   const fault = interrupt("retiring");
-  await expect(retirement(profile, active, operation, preview.confirmation)).rejects.toThrow(
+  await expect(retirement(profile, operation, preview.confirmation)).rejects.toThrow(
     "simulated process exit",
   );
   fault.mockRestore();
@@ -172,16 +172,14 @@ it("requires a new preview for a partial old-copy removal, rejecting anything ex
   const resumed = attach(profile);
   const unknown = join(source, "datasets", "added");
   writeFileSync(unknown, "never remove");
-  await expect(retirement(profile, resumed, operation)).rejects.toThrow("Keep both");
+  await expect(retirement(profile, operation)).rejects.toThrow("Keep both");
   expect(readFileSync(unknown, "utf8")).toBe("never remove");
   unlinkSync(unknown);
-  await expect(retirement(profile, resumed, operation, preview.confirmation)).rejects.toThrow(
-    "preview",
-  );
-  const again = await retirement(profile, resumed, operation);
+  await expect(retirement(profile, operation, preview.confirmation)).rejects.toThrow("preview");
+  const again = await retirement(profile, operation);
   expect(again.interrupted).toBe(true);
   expect(again.confirmation).not.toBe(preview.confirmation);
-  await retirement(profile, resumed, operation, again.confirmation);
+  await retirement(profile, operation, again.confirmation);
   expect(existsSync(source)).toBe(false);
   expect(
     readFileSync(join(resumed.dataset("publications", "local").derived, "first"), "utf8"),

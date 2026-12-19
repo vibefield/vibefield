@@ -73,6 +73,7 @@ import {
 import { createSoundAttentionDoor, createSoundPreviewDoor } from "./sound-door";
 import type { StillResolution } from "./still-protocol";
 import type { ThemeOwner } from "./theme";
+import { vaultReads } from "./vault-maintenance";
 import type { ViewRegistry } from "./view";
 import type { LightsRegistry } from "./window-lights";
 import type { WindowRegistry } from "./window-policy";
@@ -357,7 +358,7 @@ export function registerVaultMaintenance(
       senderFrame === sender.mainFrame;
     if (!owner || !current()) throw new Error("Storage needs the main window");
     const request = VaultRequest.parse(raw);
-    if (request.action !== "status" && !sender.isFocused())
+    if (!vaultReads(request) && !sender.isFocused())
       throw new Error("Storage needs the focused window");
     return VaultResult.parse(await run(owner, request, current));
   });

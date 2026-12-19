@@ -1,6 +1,8 @@
+import { randomBytes } from "node:crypto";
 import { isAbsolute, join, relative, sep } from "node:path";
 import {
   type VaultAction,
+  VaultCause,
   type VaultRequest,
   type VaultResult,
   VaultStep,
@@ -9,7 +11,8 @@ import {
 export interface VaultDialogs {
   directory(title: string): Promise<string | null>;
   file(title: string, extension: string): Promise<string | null>;
-  confirm(message: string, detail: string, button: string): Promise<boolean>;
+  /** `decline`: the other button's word, where Cancel is not what it means. */
+  confirm(message: string, detail: string, button: string, decline?: string): Promise<boolean>;
   notice(message: string, detail: string): Promise<void>;
 }
 
@@ -29,6 +32,9 @@ export interface VaultRun {
   stop?: AbortSignal;
 }
 export type VaultRunner = (args: readonly string[], options?: VaultRun) => Promise<Report>;
+/** What a window may ask without being the one the person is looking at: it starts nothing and opens nothing. */
+export const vaultReads = ({ action }: VaultRequest) =>
+  action === "status" || action === "dismiss" || action === "drives" || action === "old-copies";
 /** What a line of the worker's says of its progress, or null when it is no such line. */
 export function vaultProgress(said: unknown): VaultProgress | null {
   const { step, done, total, ...more } = (said ?? {}) as Record<string, unknown>;
@@ -89,22 +95,31 @@ const outcomes = ["confirmation", "space", "destination", "verification", "opera
 export function vaultRefusal(said: string, outcome: Reason, file?: unknown): VaultRefusal {
   const word = /^Vault operation failed \[([a-z]+)\]$/.exec(said.trim())?.[1] ?? "";
   if (word === "stopped") return new VaultStopped();
-  const cause = causes.get(word);
+  const says = causes.get(word);
+  const cause = VaultCause.safeParse(word);
+  const name = typeof file === "string" ? shown(file) : undefined;
   return new VaultRefusal(
     outcomes.find((each) => each === word) ?? outcome,
-    cause && typeof file === "string" ? cause + "\n\n" + shown(file) : cause,
+    says && name ? says + "\n\n" + name : says,
+    cause.success ? cause.data : undefined,
+    name,
   );
 }
 
 export class VaultRefusal extends Error {
   constructor(
     readonly reason: Reason,
-    /** The cause, when it is known, in place of the outcome's own sentence. */
+    /** The cause as a native notice says it, when it is known, in place of the outcome's own sentence. */
     readonly says?: string,
+    /** The same cause as the one word a window is told, and the one file name a cause can carry. */
+    readonly cause?: VaultCause,
+    readonly file?: string,
   ) {
     super(reason);
   }
 }
+/** The person answered no to a question of main's own: nothing began, and there is no end to keep. */
+class Declined extends Error {}
 /** The worker stopped because it was asked to, and left everything as it was. */
 export class VaultStopped extends VaultRefusal {
   constructor() {
@@ -171,6 +186,10 @@ function shown(path: string) {
   return name.length > 80
     ? name.slice(0, 39).join("") + "…" + name.slice(-40).join("")
     : name.join("");
+}
+/** A drive's or a folder's name from the worker, as a window may be told it. */
+function named(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 ? shown(value) : null;
 }
 /** A report's list in this window: its head, the first of it, and how much more there is. Nothing for an empty one. */
 function listed(
@@ -383,6 +402,10 @@ export class VaultMaintenance {
     }
     if (this.running) return this.running.result;
     switch (request.action) {
+      case "old-copies":
+        return this.oldCopies(profile, this.run);
+      case "remove-old-copy":
+        return this.removeOldCopy(request.copy, scope, this.run);
       case "place":
       case "backup":
       case "restore":
@@ -392,6 +415,137 @@ export class VaultMaintenance {
       default:
         return { state: "unavailable" };
     }
+  }
+  /** An operation a window asked for by name. Its end is kept for this person until a window dismisses it. */
+  private async operate(
+    action: VaultAction,
+    scope: VaultScope,
+    work: (at: {
+      phase: (value: Phase, cancellable: boolean) => void;
+      /** Throws once the person has asked to stop. */
+      stopped: () => void;
+    }) => Promise<Extract<VaultResult, { state: "finished" }>>,
+  ): Promise<VaultResult> {
+    const current = { profile: scope.profile, stop: new AbortController() };
+    const phase = (value: Phase, cancellable: boolean) => {
+      this.running = {
+        ...current,
+        result: { state: "running", action, phase: value, cancellable },
+      };
+    };
+    const stopped = () => {
+      if (current.stop.signal.aborted) throw new VaultStopped();
+    };
+    phase("review", false);
+    try {
+      let result: VaultResult;
+      try {
+        result = await work({ phase, stopped });
+      } catch (error) {
+        if (error instanceof Declined) return { state: "cancelled", action };
+        if (error instanceof VaultStopped) result = { state: "cancelled", action };
+        else if (error instanceof VaultRefusal)
+          result = {
+            state: "failed",
+            action,
+            reason: error.reason,
+            ...(error.cause ? { cause: error.cause } : {}),
+            ...(error.file ? { file: error.file } : {}),
+          };
+        else
+          result = {
+            state: "failed",
+            action,
+            reason: this.running?.result.phase === "writing" ? "operation" : "verification",
+          };
+      }
+      this.kept.set(scope.profile, result);
+      return result;
+    } finally {
+      this.running = null;
+    }
+  }
+  /** The refs this person's old copies were last listed under. A ref is void once its copy has gone, and at the next
+   * listing. */
+  private readonly copies = new Map<
+    string,
+    {
+      profile: string;
+      operation: string;
+      drive: string | null;
+      vaultDrive: string | null;
+      bytes: number;
+      connected: boolean;
+    }
+  >();
+  private async oldCopies(profile: string, run: VaultRunner): Promise<VaultResult> {
+    let answer: Report;
+    try {
+      answer = await run(["old-copies", profile]);
+    } catch {
+      return { state: "failed", reason: "verification" };
+    }
+    for (const [ref, copy] of this.copies) if (copy.profile === profile) this.copies.delete(ref);
+    const vaultDrive = named((answer["vault"] as Report | undefined)?.["drive"]);
+    const listed: Report[] = Array.isArray(answer["copies"]) ? answer["copies"].slice(0, 16) : [];
+    const copies = [];
+    for (const { operation, bytes, connected, drive } of listed.map((each) => each ?? {})) {
+      if (
+        typeof operation !== "string" ||
+        !/^[0-9a-f-]{36}$/.test(operation) ||
+        typeof bytes !== "number" ||
+        !Number.isSafeInteger(bytes) ||
+        bytes < 0 ||
+        typeof connected !== "boolean"
+      )
+        continue;
+      const ref = `c${randomBytes(8).toString("hex")}`;
+      const copy = { drive: named(drive), bytes, connected };
+      this.copies.set(ref, { profile, operation, vaultDrive, ...copy });
+      copies.push({ ref, ...copy });
+    }
+    return { state: "old-copies", copies };
+  }
+  /** One native question, then the worker's preview and its removal. The vault in use is neither opened nor paused
+   * (fieldd's vault/retirement.ts). Reading the old copy can be stopped; removing it cannot. */
+  private async removeOldCopy(ref: string, scope: VaultScope, run: VaultRunner) {
+    const action = "remove-old-copy";
+    const copy = this.copies.get(ref);
+    if (!copy || copy.profile !== scope.profile)
+      return { state: "failed", action, reason: "confirmation" } as const;
+    if (!copy.connected)
+      return { state: "failed", action, reason: "verification", cause: "away" } as const;
+    return this.operate(action, scope, async ({ phase, stopped }) => {
+      const inUse = copy.vaultDrive
+        ? `Your vault on ${copy.vaultDrive} is the one in use, checked in full.`
+        : "Your vault is the one in use, checked in full.";
+      const gone = copy.drive
+        ? `The copy on ${copy.drive} can’t be brought back.`
+        : "The old copy can’t be brought back.";
+      const yes = await scope.dialogs.confirm(
+        "Remove the old copy?",
+        `${inUse} ${gone}`,
+        "Remove",
+        "Keep it",
+      );
+      if (!yes || !scope.current()) throw new Declined();
+      phase("checking", true);
+      const plan = await run(["plan-retire", scope.profile, copy.operation], this.watched(true));
+      const token = plan["confirmation"];
+      if (typeof token !== "string" || !/^[0-9a-f]{76}$/.test(token))
+        throw new VaultRefusal("verification");
+      stopped();
+      phase("writing", false);
+      const answer = await run(["retire", scope.profile, copy.operation], {
+        confirmation: token,
+        ...this.watched(false),
+      });
+      if (answer["removed"] !== true) throw new VaultRefusal("operation");
+      this.copies.delete(ref);
+      const freed = answer["uniqueBytes"];
+      const bytes = typeof freed === "number" && Number.isSafeInteger(freed) ? freed : copy.bytes;
+      return { state: "finished", action, restarted: true, removed: { drive: copy.drive, bytes } };
+    });
   }
   /** Native confirmation outlives renderer reconnects. The renderer never owns the stop, preview, destination,
    * authorization or the child process. */
