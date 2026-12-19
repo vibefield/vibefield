@@ -169,8 +169,14 @@ describe.skipIf(addon === null)("a vault with the shared store, at fieldd's star
     cleanup.push(() => ws.close());
     await once(ws, "open");
     const window = new WsRpc(ws);
-    await helloAs(window, daemon.tokens.mint(["settings.manage"], "storage-test").token, "renderer");
-    const detail = StorageDetailResult.parse(await window.call("storage.detail", { part: "vault" }));
+    await helloAs(
+      window,
+      daemon.tokens.mint(["settings.manage"], "storage-test").token,
+      "renderer",
+    );
+    const detail = StorageDetailResult.parse(
+      await window.call("storage.detail", { part: "vault" }),
+    );
     if (detail.part !== "vault") throw new Error("the vault's detail was asked");
     expect(detail.apps).toEqual([
       { artifactId: id, versions: 1, bytes: expect.any(Number), oldVersions: 0 },

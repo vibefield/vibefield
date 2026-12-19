@@ -4564,6 +4564,12 @@ export const SERVED_TOOLS = [
           "minimum": -9007199254740991,
           "maximum": 9007199254740991
         },
+        "left": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
         "state": {
           "type": "string",
           "minLength": 1,
@@ -4696,7 +4702,7 @@ export const SERVED_TOOLS = [
     "audience": "agent",
     "scope": "device",
     "slice": "PB-1",
-    "description": "Publish a new version of one of your apps from a built folder. The app keeps its address; the older versions are kept and the user can go back to one. \"icon\" changes the word its icon wears.",
+    "description": "Publish a new version of one of your apps from a built folder. The app keeps its address, and the user can go back to any of its newest 20 versions; when a publish removes an older one, \"left\" names it. \"icon\" changes the word its icon wears.",
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": false,
@@ -4739,6 +4745,12 @@ export const SERVED_TOOLS = [
           "maxLength": 128
         },
         "version": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "left": {
           "type": "integer",
           "exclusiveMinimum": 0,
           "minimum": -9007199254740991,
@@ -4982,6 +4994,12 @@ export const SERVED_TOOLS = [
           "minimum": -9007199254740991,
           "maximum": 9007199254740991
         },
+        "left": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
         "state": {
           "type": "string",
           "minLength": 1,
@@ -5023,7 +5041,7 @@ export const SERVED_TOOLS = [
     "audience": "agent",
     "scope": "device",
     "slice": "PB-8",
-    "description": "Show something new on one of your pages, by its id: another HTML file, folder or https url, of the kind it was published with. Its address stays, and a file or folder page keeps its earlier versions.",
+    "description": "Show something new on one of your pages, by its id: another HTML file, folder or https url, of the kind it was published with. Its address stays. A file or folder page keeps its newest 20 versions; when an update removes an older one, \"left\" names it.",
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": false,
@@ -5086,6 +5104,12 @@ export const SERVED_TOOLS = [
           ]
         },
         "version": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "left": {
           "type": "integer",
           "exclusiveMinimum": 0,
           "minimum": -9007199254740991,
