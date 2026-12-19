@@ -8765,8 +8765,14 @@ export async function bootstrap(
     // Clear cache, fieldd's half: each kind is its owner's to clear, and an owner removes only what it can show is
     // idle. The browser's cache is the shell's. The record of the act is best effort: a clear is how a full drive
     // gets room again, so a ledger that cannot take a line never refuses it, and nothing of the person's goes.
+    /** A page an open share serves is held by that share, whatever its own serve says. */
+    const sharedPage = (appId: string): boolean =>
+      (sharesRef?.board().shares ?? []).some(
+        (share) => share.target.kind === "page" && share.target.appId === appId,
+      );
     const clearStorageCache = storageCacheClear(
       {
+        "captured-pages": async () => madeAppsRef?.clearIdle(sharedPage),
         temporary: temporaryFiles({
           aside: () => sparkHistory.clearAside(),
           ...(config.storage

@@ -97,6 +97,7 @@ import {
 import { canonicalTailnetDnsName } from "./device-service";
 import type { ObservedServe, ServeSpec, ServeState } from "./mesh-client";
 import { RpcCallError } from "./native-link";
+import { addCleared, type Cleared, nothingCleared, removeTree } from "./storage-cache-clear";
 import { serveAllowGlob } from "./terminal-serve";
 import type { BuildMadeViewArgs, MadeViewRoots } from "./workspace/protocol";
 
@@ -534,6 +535,8 @@ export class MadeAppService {
   readonly #previewsRetiring = new Set<string>();
   /** Apps whose older digest folders go once their old serve has converged. */
   readonly #prune = new Set<string>();
+  /** Apps whose folders a clear is removing now: nothing is handed a folder that is going. */
+  readonly #clearing = new Set<string>();
   /** A sweep is owed: the last one could not list the floor or remove a stray, or a close could not name its floor id
    * (a full retirement list). The one timer retries it at RETRY_MS. */
   #sweepOwed = false;
@@ -716,10 +719,62 @@ export class MadeAppService {
   ): { folder: string; fallback?: "/index.html"; headers: readonly ServeHeader[] } | undefined {
     const record = this.#registry.apps.get(appId);
     if (record?.exportedDigest === undefined || record.network === undefined) return undefined;
+    if (this.#clearing.has(appId)) return undefined;
     if (!this.#captureReady(appId, record.exportedDigest, true)) return undefined;
     const headers = madeAppServeHeaders({ source: "captured", hosts: record.network });
     if (!headers.ok) return undefined;
-    return { folder: this.#folder(record.appId, record.exportedDigest), headers: headers.headers };
+    const folder = this.#folder(record.appId, record.exportedDigest);
+    // the record still names the page a clear removed (2026-12-19): until it is opened again there is no file
+    if (!isDirectory(folder)) return undefined;
+    return { folder, headers: headers.headers };
+  }
+
+  /** Settings → Storage's clear (2026-12-19): the pages this desktop made from History, and the exports they were
+   * made from, of every app nothing is serving. It runs in the mutation chain, so no open, close or capture's start
+   * runs beside it.
+   *
+   * An app's folders stay, and are counted as kept, while its serve is open or still being taken down, while a
+   * capture stands on it, while older folders of it are owed a removal, and while `inUse` says something else holds
+   * its page (an open share serves the same folder). Folders no record names stay as well: a page opened as a file,
+   * with no serve, leaves no record, so nothing here can say whether a window still shows it. For the same reason
+   * nothing goes while this desktop has no linked login, when every page is opened as a file.
+   *
+   * A cleared app keeps its record, its port and its preview. Its next open finds no folder and exports the page
+   * again; until then a share of it has no file to open on. */
+  clearIdle(inUse: (appId: string) => boolean = () => false): Promise<Cleared> {
+    return this.#enqueue(async () => {
+      const done = nothingCleared();
+      this.#historyStorage?.checkStorage();
+      const roots = [this.#madeRoot, this.#exportRoot];
+      const held = new Set(roots.flatMap((root) => (isDirectory(root) ? readdirSync(root) : [])));
+      const served = this.#linkedLogin() !== null;
+      for (const appId of held) {
+        const record = this.#registry.apps.get(appId);
+        const idle =
+          served &&
+          record !== undefined &&
+          record.state !== "open" &&
+          record.retiringServeIds.length === 0 &&
+          !this.#declared.has(appId) &&
+          this.#transient?.appId !== appId &&
+          !this.#capturing.has(appId) &&
+          !this.#captureOnUrl.has(appId) &&
+          !this.#prune.has(appId) &&
+          !inUse(appId);
+        if (!idle) {
+          done.kept++;
+          continue;
+        }
+        this.#clearing.add(appId);
+        try {
+          for (const root of roots) addCleared(done, await removeTree(join(root, appId)));
+        } finally {
+          this.#clearing.delete(appId);
+        }
+      }
+      this.#historyStorage?.checkStorage();
+      return done;
+    }, true);
   }
 
   /** Slice 3a's `AppIntentStamps.of`: what this desktop stamps on its own row of `appId`. */

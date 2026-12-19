@@ -19,7 +19,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import {
   ARTIFACT_LIMITS,
   IndexCatalogApp,
@@ -1069,6 +1069,84 @@ describe("MadeAppService (MA-3b unit)", () => {
     p.bridge.carry(id, `https://${HOST}:${port}`);
     p.dns = undefined;
     expect(await opened(svc, row.appId), "unknown own name: no URL").toEqual(starting);
+  });
+
+  it("Storage's clear removes a closed app's page and its export, and never an open app's; the next open exports again", async () => {
+    const p = parts();
+    const row = p.rows.add(appRow(1));
+    const other = p.rows.add(appRow(2));
+    const svc = made(p);
+    await svc.start();
+    expect(await opened(svc, row.appId)).toEqual(serving(appPort(row)));
+    await svc.settled();
+    p.clock.now += MADE_APP_LIMITS.IDLE_CLOSE_MS;
+    expect(p.timers.fire(), "the first app idles closed").toBe(true);
+    await svc.settled();
+    expect(await opened(svc, other.appId)).toEqual(serving(appPort(other)));
+    await svc.settled();
+    const before = recordOf(p, row.appId);
+    expect(before?.state).toBe("closed");
+    const previewId = previewIdOf(p, row.appId);
+    const preview = existsSync(linkedFile(p, previewId));
+
+    const done = await svc.clearIdle();
+    expect(done.kept, "the open app's folders are in use").toBe(1);
+    expect(existsSync(madeFolder(p, row)), "the closed app's page went").toBe(false);
+    expect(existsSync(exportFolder(p, row)), "and its export").toBe(false);
+    expect(existsSync(madeFolder(p, other)), "the open app's page stays").toBe(true);
+    expect(existsSync(exportFolder(p, other)), "and its export").toBe(true);
+    expect(appSpecOf(p.bridge, other.appId), "the open app is still served").toBeDefined();
+    expect(recordOf(p, row.appId), "its record, port and preview id are as they were").toEqual(
+      before,
+    );
+    expect(existsSync(linkedFile(p, previewId)), "its preview is not this clear's").toBe(preview);
+    expect(svc.sharedView(row.appId), "a share finds no file to open on").toBeUndefined();
+
+    const exports = p.exporter.calls.length;
+    expect(await opened(svc, row.appId), "a reopen serves on the same port").toEqual(
+      serving(appPort(row)),
+    );
+    expect(p.exporter.calls, "after exporting the page again").toHaveLength(exports + 1);
+    expect(existsSync(madeFolder(p, row))).toBe(true);
+  });
+
+  it("Storage's clear keeps a page a share holds, and folders no record names", async () => {
+    const p = parts();
+    const row = p.rows.add(appRow(1));
+    const svc = made(p);
+    await svc.start();
+    expect(await opened(svc, row.appId)).toEqual(serving(appPort(row)));
+    await svc.settled();
+    p.clock.now += MADE_APP_LIMITS.IDLE_CLOSE_MS;
+    expect(p.timers.fire()).toBe(true);
+    await svc.settled();
+    // a page opened as a file leaves folders and no record: nothing can say a window is done with it
+    const stranger = join(
+      dirname(dirname(madeFolder(p, row))),
+      hex("opened as a file"),
+      hex("page"),
+    );
+    mkdirSync(stranger, { recursive: true });
+    writeFileSync(join(stranger, "index.html"), "<p>still shown</p>");
+
+    expect(await svc.clearIdle((appId) => appId === row.appId)).toEqual({ freed: 0, kept: 2 });
+    expect(existsSync(madeFolder(p, row)), "the shared page stays").toBe(true);
+    expect(existsSync(exportFolder(p, row))).toBe(true);
+    expect(existsSync(join(stranger, "index.html"))).toBe(true);
+    expect(svc.sharedView(row.appId), "and its share still has its file").toBeDefined();
+
+    // with no linked login every page is opened as a file, which no record follows: nothing goes
+    p.login = null;
+    expect(await svc.clearIdle()).toEqual({ freed: 0, kept: 2 });
+    expect(existsSync(madeFolder(p, row))).toBe(true);
+    p.login = TEST_LOGIN;
+
+    // once nothing holds it, it goes; the folders no record names stay
+    const done = await svc.clearIdle();
+    expect(done.kept).toBe(1);
+    expect(done.freed).toBeGreaterThanOrEqual(0);
+    expect(existsSync(madeFolder(p, row))).toBe(false);
+    expect(existsSync(join(stranger, "index.html"))).toBe(true);
   });
 
   it("closes a serve IDLE_CLOSE_MS after its last open, on one timer, keeping its port, preview and folder", async () => {
