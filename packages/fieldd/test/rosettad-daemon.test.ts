@@ -28,7 +28,7 @@ import { fileURLToPath } from "node:url";
 import {
   AGENT_CATALOG,
   type AgentCatalogEntry,
-  type IndexDiscoveriesResult,
+  IndexDiscoveriesResult,
   type IndexEnrollmentRecord,
   type IndexEnrollmentRecordV2,
   type IndexMutationResult,
@@ -453,6 +453,49 @@ describe("the index doors (AR-1, HR-V2) — against the scripted rosettad", () =
     expect(denied.data?.kind).toBe("FORBIDDEN_SCOPE");
     const denied2 = await win.callErr("index.retire", { runtimeId: "rt-claude-code-native" });
     expect(denied2.data?.kind).toBe("FORBIDDEN_SCOPE");
+  });
+
+  it("index.discoveries carries the roll call's counts as the daemon counted them at each ask: a count, null where it cannot say, nothing from a daemon before them", async () => {
+    const scripts = mkdtempSync(join(tmpdir(), "vf-roll-call-"));
+    cleanup.push(() => rmSync(scripts, { recursive: true, force: true }));
+    const rollCall = join(scripts, "roll-call.json");
+    // the scripted daemon reads its roll call's counts from this file at each ask
+    process.env["FAKE_ROSETTAD_ROLL_CALL"] = rollCall;
+    cleanup.push(() => {
+      delete process.env["FAKE_ROSETTAD_ROLL_CALL"];
+    });
+    const { dataDir, daemon } = await setup();
+    await ready(daemon);
+    await until(() => seeded(dataDir), 10_000);
+    const { win } = await shellAndWindow(daemon, ["index.read"], "rc1");
+    const counts = async () =>
+      IndexDiscoveriesResult.parse(await win.call("index.discoveries", {})).discoveries.map((d) => [
+        d.kind,
+        d.conversations,
+        d.held,
+      ]);
+    // no file yet: a daemon before the counts, and the rows carry neither
+    expect(await counts()).toEqual([
+      ["claude-code", undefined, undefined],
+      ["codex", undefined, undefined],
+    ]);
+    writeFileSync(
+      rollCall,
+      JSON.stringify({
+        "claude-code": { conversations: 353, held: 312 },
+        codex: { conversations: null, held: null },
+      }),
+    );
+    expect(await counts()).toEqual([
+      ["claude-code", 353, 312],
+      ["codex", null, null],
+    ]);
+    // History has read the rest since: the next ask says so
+    writeFileSync(rollCall, JSON.stringify({ "claude-code": { conversations: 353, held: 353 } }));
+    expect(await counts()).toEqual([
+      ["claude-code", 353, 353],
+      ["codex", undefined, undefined],
+    ]);
   });
 
   it("index.enroll brings a kind in: its outside store is published and reloaded into the running daemon (the same pid), the act audited; it is additive, so the same kind again and an empty list change nothing", async () => {

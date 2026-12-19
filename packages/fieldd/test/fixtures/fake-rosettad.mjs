@@ -1732,6 +1732,10 @@ if (mode === "silent") {
         json(res, { discoveries: [] });
         return;
       }
+      // The roll call's counts (rosetta 0.1.16), scripted by FAKE_ROSETTAD_ROLL_CALL: a JSON object re-read per
+      // request, `{"<kind>": {"conversations": 353, "held": 312}}`, each kind's columns laid over its row as written.
+      // With no such file the rows are those of a daemon before the counts.
+      const counts = scripted("FAKE_ROSETTAD_ROLL_CALL", {});
       json(res, {
         discoveries: [
           {
@@ -1752,7 +1756,7 @@ if (mode === "silent") {
             newest_modified_ms: 0,
             enabled: false,
           },
-        ],
+        ].map((row) => ({ ...row, ...(counts[row.kind] ?? {}) })),
       });
       return;
     }

@@ -19,6 +19,7 @@ import {
   IndexContributionResponse,
   IndexDayUsageResponse,
   type IndexDiscoveriesResult,
+  type IndexDiscovery,
   type IndexEnrollmentRecord,
   type IndexEnrollmentSummary,
   IndexHeatmapResponse,
@@ -33,6 +34,7 @@ import {
   IndexProjectsResponse,
   type IndexRecentParams,
   type IndexRecentResult,
+  IndexRollCallCounts,
   type IndexRuntimeStatus,
   type IndexSearchBuildProgress,
   IndexSearchBuildStage,
@@ -395,6 +397,19 @@ function errorMessageOf(body: unknown): string | undefined {
 /** AC-3 — the projections' `agent` column: present only when a catalog row maps the kind. */
 function agentColumn(agent: string | undefined): { agent?: string } {
   return agent === undefined ? {} : { agent };
+}
+
+/** A roll-call row's two counts (rosetta 0.1.16), as `index.discoveries` answers them: a count, `null` where rosetta
+ * cannot say, and left out for a daemon before them. Read through the contracts' tolerant mirror, so a value this
+ * build cannot read is `null`: never a number, and never zero. */
+function rollCallCounts(row: unknown): Pick<IndexDiscovery, "conversations" | "held"> {
+  const read = IndexRollCallCounts.safeParse(row);
+  if (!read.success) return {};
+  const { conversations, held } = read.data;
+  return {
+    ...(conversations !== undefined ? { conversations } : {}),
+    ...(held !== undefined ? { held } : {}),
+  };
 }
 
 /** The `index.*` doors' service: reads fold the daemon's answers with the
@@ -1249,7 +1264,9 @@ export class IndexService implements StoreClientPort {
 
   /** The roll call: what discovery found in the OS user's home (census facts,
    * never content), with what this user brought in from the record. Managed
-   * roots are absent by construction. */
+   * roots are absent by construction. Each row carries rosetta's two counts
+   * where the daemon gives them (2026-12-19): the conversations the agent's
+   * own folder holds, and how many of them History holds already. */
   async discoveries(): Promise<IndexDiscoveriesResult> {
     this.requireReady();
     const census = await this.get<DiscoveriesResponse>("/api/discoveries");
@@ -1267,6 +1284,7 @@ export class IndexService implements StoreClientPort {
         bytes: Number(row.bytes),
         newestModifiedMs: Number(row.newest_modified_ms),
         consented: broughtIn.has(row.kind),
+        ...rollCallCounts(row),
       })),
     };
   }
