@@ -32,6 +32,17 @@ const POUR_CSS = readFileSync(
   join(process.cwd(), "src/setup/storage-picture/vault-pour.css"),
   "utf8",
 );
+const POUR_TSX = readFileSync(
+  join(process.cwd(), "src/setup/storage-picture/VaultPour.tsx"),
+  "utf8",
+);
+const TOKENS = readFileSync(join(process.cwd(), "../design-kit/src/tokens.css"), "utf8");
+
+/** A theme's own block of tokens.css: `:root` by day, `.dark` by night. */
+function themeBlock(selector: ":root" | ".dark"): string {
+  const start = TOKENS.indexOf(`\n${selector} {`);
+  return TOKENS.slice(start, TOKENS.indexOf("\n}", start));
+}
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
@@ -102,6 +113,28 @@ describe("the Storage step's picture, poured in", () => {
     expect(reduced).toMatch(/\.vf-pour-disc \{\s*animation: none;/u);
     // no colour of its own: every colour is a token
     expect(POUR_CSS).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(/iu);
+  });
+
+  it("draws by day and by night from the picture's own tokens, its shadow the same in both", () => {
+    const used = new Set(
+      [...`${POUR_CSS}${POUR_TSX}`.matchAll(/var\((--vf-pour-[a-z-]+)/gu)].map((match) => match[1]),
+    );
+    const day = themeBlock(":root");
+    const night = themeBlock(".dark");
+    const tokens = [...used].filter((name) => day.includes(`${name}:`));
+    // the per-disc places and delay are the picture's own, set on each disc
+    expect([...used].filter((name) => !day.includes(`${name}:`)).sort()).toEqual([
+      "--vf-pour-delay",
+      "--vf-pour-from-x",
+      "--vf-pour-from-y",
+      "--vf-pour-scale",
+      "--vf-pour-x",
+      "--vf-pour-y",
+    ]);
+    expect(tokens.length).toBe(9);
+    for (const name of tokens) {
+      expect(night.includes(`${name}:`)).toBe(name !== "--vf-pour-shadow");
+    }
   });
 
   it("lights a kind's own discs while its name is pointed at", () => {
