@@ -280,7 +280,7 @@ describe("a window made again", () => {
     await act(async () => root.unmount());
     root = createRoot(container);
     const other = scripted({
-      status: { state: "finished", action: "backup", restarted: true },
+      status: { state: "finished", action: "place", restarted: true },
     });
     await mount(other.door);
     expect(sheet()).toBeNull();
