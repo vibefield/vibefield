@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import type { FielddVaultState } from "@vibefield/contracts";
 import { Authority } from "./authority";
 import { lastVaultSize } from "./last-size";
-import { nativeVolume } from "./native";
+import { acquireNativeLock, nativeVolume } from "./native";
 import type { Binding } from "./storage";
 
 // WHEN THE VAULT IS NOT THERE (2026-12-19). What a refused start is called, and what can be said of the vault while
@@ -68,6 +68,19 @@ export function driveOf(
   return { name, standing: same(near) === true ? "here" : "away" };
 }
 
+/** Whether another running program holds the vault's own lock now. Asked only of a vault whose lock was made
+ * before: it never makes one, and gives the lock back at once. Anything it cannot tell is no holder. */
+function heldNow(profile: string): boolean {
+  try {
+    const { root } = Authority.prepared(profile);
+    if (!lstatSync(join(root, ".vault-writer"), { throwIfNoEntry: false })) return false;
+    acquireNativeLock(root).close();
+    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException | null)?.code === "VAULT_BUSY";
+  }
+}
+
 /** The pause a refused start is, by what stopped it. A stop without a word of its own is the vault not being where
  * the profile says: `vault-wrong-drive` when another drive stands there, `vault-offline` otherwise. */
 export function pauseState(
@@ -83,7 +96,9 @@ export function pauseState(
     case "VAULT_BUSY":
       return "vault-busy";
     case "VAULT_WRITER_UNCERTAIN":
-      return "vault-unclean";
+      // The record of a writer never confirmed stopped stands. A program that holds the vault's own lock right now
+      // is using the vault, which is another thing than a vault left in use: the lock says which.
+      return heldNow(profile) ? "vault-busy" : "vault-unclean";
   }
   try {
     if (driveOf(Authority.prepared(profile), probe).standing === "other")
@@ -94,16 +109,21 @@ export function pauseState(
   return "vault-offline";
 }
 
-/** What the desktop may say of a vault it cannot open: the drive's name, whether something is mounted where it was,
- * and the vault's size when it was last measured. Read from the signed profile alone. */
+/** What the desktop is told of a vault it cannot open, read from the signed profile and the place the vault was.
+ * For the person's window: the drive's name, whether something is mounted where it was, and the vault's size at
+ * Settings' last complete reading of it. For the desktop's main process alone, which matches a drive the system
+ * speaks of by them: the volume the vault is on, as the profile names it, and where a named drive is mounted (null
+ * for a vault on the computer's own disk and on a system whose mounts carry no name). */
 export async function awayFacts(profile: string, probe: DriveProbe = system) {
   const binding = Authority.prepared(profile);
   const { name, standing } = driveOf(binding, probe);
-  const last = await lastVaultSize(profile, binding.id);
+  const last = await lastVaultSize(profile, binding.instanceId);
   return {
     drive: name,
     present: standing !== "away",
     bytes: last?.bytes ?? null,
     checkedAt: last?.time ?? null,
+    volume: binding.volumeId,
+    mount: name === null ? null : join(MOUNTS, name),
   };
 }

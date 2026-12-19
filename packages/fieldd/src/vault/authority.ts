@@ -252,8 +252,8 @@ export class Authority {
     return result;
   }
   /** The signed profile state alone says which vault this is. An attachment reads the drive next and asks `settled`
-   * only then, so a vault whose drive is away reads as away and never as left in use (2026-12-19). Nothing may be
-   * written, and no lock taken, before `settled` has answered. */
+   * only then, so a vault whose drive is away reads as away and never as left in use (2026-12-19). Nothing of the
+   * vault may be written, and no attachment made, before `settled` has answered. */
   static identified(profile: string, b: Binding) {
     return Authority.authenticated(profile, b);
   }

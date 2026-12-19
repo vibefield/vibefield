@@ -83,8 +83,6 @@ export function storageFor(vault: Vault) {
       const { id } = vault.catalog();
       return id + "/" + vault.instanceId;
     },
-    /** The vault itself, whichever drive holds it: what its last measured size is kept under (vault/last-size.ts). */
-    vaultId: () => vault.catalog().id,
     device: () => {
       vault.check();
       return String(lstatSync(vault.root, { bigint: true }).dev);

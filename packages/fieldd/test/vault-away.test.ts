@@ -1,4 +1,5 @@
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -10,11 +11,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { storageUsage } from "../src/storage-usage";
-import { initializeStorage, storageFor } from "../src/vault/adapters";
+import { measurementScope } from "../src/storage-history";
+import { initializeStorage } from "../src/vault/adapters";
 import { requiredName } from "../src/vault/authority";
 import { awayFacts, type DriveProbe, driveOf, pauseState } from "../src/vault/away";
-import { lastVaultSize, rememberVaultSize } from "../src/vault/last-size";
+import { lastVaultSize } from "../src/vault/last-size";
 import * as metadata from "../src/vault/metadata";
 import { nativeVolume } from "../src/vault/native";
 import { runVault } from "../src/vault/offline";
@@ -166,6 +167,37 @@ it("keeps each refusal's own word", async () => {
   expect(pauseState(profile, null)).toBe("vault-offline");
 });
 
+it("reads a vault a running program holds as in use now, with or without that program's own record", async () => {
+  const { profile } = await fixture();
+  vi.spyOn(orphan, "writerBootProof").mockReturnValue({
+    host: "1".repeat(64),
+    session: "2".repeat(64),
+  });
+  const second = () => {
+    try {
+      Vault.attach(profile)?.close();
+    } catch (error) {
+      return error;
+    }
+    return undefined;
+  };
+  const vault = Vault.attach(profile)!;
+  try {
+    expect(pauseState(profile, second())).toBe("vault-busy");
+    // the holder started a program that can outlive it, and signed for it: still in use now, not left in use
+    vault.markExternalWriter();
+    const signed = readFileSync(join(profile, requiredName));
+    expect(pauseState(profile, second())).toBe("vault-busy");
+    expect(readFileSync(join(profile, requiredName))).toEqual(signed);
+    // and the holder's own attachment is whole after being asked
+    vault.check();
+    vault.confirmWritersStopped();
+  } finally {
+    vault.close();
+  }
+  Vault.attach(profile)!.close();
+});
+
 it("reads a vault left in use as away while its drive is away, and as left in use once it is back", async () => {
   const { profile, root, home } = await fixture();
   vi.spyOn(orphan, "writerBootProof").mockReturnValue({
@@ -199,63 +231,89 @@ it("reads a vault left in use as away while its drive is away, and as left in us
   expect(pauseState(profile, away)).toBe("vault-offline");
   renameSync(aside, root);
   expect(pauseState(profile, refusalOf())).toBe("vault-unclean");
-  // neither reading took the lock, wrote the vault or changed what the profile signed
+  // no reading kept the lock, wrote the vault or changed what the profile signed
   expect(readFileSync(join(profile, requiredName))).toEqual(signed);
   expect(metadata.read(join(root, "LOCK"))).toEqual(lock);
 });
 
-it("keeps the vault's last measured size in the profile and says it without the drive", async () => {
+/** Settings' samples file as it keeps the vault's newest complete reading: which vault, by a one-way hash of its
+ * incarnation, and the reading. */
+function keepReading(profile: string, instance: string, reading: unknown) {
+  mkdirSync(join(profile, "fieldd"), { recursive: true });
+  writeFileSync(
+    join(profile, "fieldd", "storage-samples.v2.json"),
+    JSON.stringify({
+      profile: [],
+      vault: [],
+      last: { vault: { identity: measurementScope(instance), reading }, cache: null },
+    }),
+  );
+}
+
+it("says the vault's size at Settings' last complete reading, with and without the drive", async () => {
   const { profile, root, home } = await fixture();
-  mkdirSync(join(profile, "fieldd"));
+  const { instanceId, volumeId } = metadata.read(join(profile, "storage-vault.v1.json"));
+  // never measured: no size, and never a zero
   expect(await awayFacts(profile)).toMatchObject({ present: true, bytes: null, checkedAt: null });
-  const vault = Vault.attach(profile)!;
-  let measured: Awaited<ReturnType<ReturnType<typeof storageUsage>>>;
-  try {
-    writeFileSync(join(vault.dataset("history", "local").data, "kept"), Buffer.alloc(8192, 1));
-    measured = await storageUsage(profile, storageFor(vault))();
-  } finally {
-    vault.close();
-  }
-  expect(measured.vault?.bytes).toBeGreaterThan(0);
-  const said = { bytes: measured.vault!.bytes, checkedAt: measured.measuredAt };
+  keepReading(profile, instanceId, {
+    measuredAt: 1_797_530_640_000,
+    bytes: 78_100_000_000,
+    categories: [],
+  });
+  const said = { bytes: 78_100_000_000, checkedAt: 1_797_530_640_000 };
   expect(await awayFacts(profile)).toMatchObject({ present: true, ...said });
-  // the record holds a number and a time for one vault: no path and no name
-  const kept = readFileSync(join(profile, "fieldd", "vault-size.v1.json"), "utf8");
-  expect(Object.keys(JSON.parse(kept)).sort()).toEqual(["bytes", "time", "vault", "version"]);
-  expect(kept).not.toContain(home);
 
   // the drive gone: the same size, from the profile alone, and the name its mount point gave it on a Mac
   renameSync(root, join(home, "unplugged"));
   expect(await awayFacts(profile)).toMatchObject(said);
   const nothing: DriveProbe = { platform: "darwin", folder: () => undefined, volume: () => "" };
+  const name = /^\/Volumes\/([^/]+)\//.exec(root)?.[1] ?? null;
   expect(await awayFacts(profile, nothing)).toEqual({
-    drive: /^\/Volumes\/([^/]+)\//.exec(root)?.[1] ?? null,
+    drive: name,
     present: false,
     ...said,
+    // for the desktop's main process alone: the volume as the profile names it, and a named drive's mount
+    volume: volumeId,
+    mount: name === null ? null : `/Volumes/${name}`,
   });
+  expect(volumeId).toBe(nativeVolume(join(home, "unplugged")));
+  const elsewhere: DriveProbe = { ...nothing, platform: "linux" };
+  expect(await awayFacts(profile, elsewhere)).toMatchObject({ drive: null, mount: null });
 });
 
-it("says no size for another vault's record, a damaged one or none", async () => {
+it("says no size for another vault's reading, a damaged one or none", async () => {
   const { profile } = await fixture();
-  const id = "0b1e9c1e-4b3f-4c58-9a57-3c1f0a6d2e11";
-  expect(await lastVaultSize(profile, id)).toBeNull();
-  // no folder to keep it in: nothing is made for it
-  await rememberVaultSize(profile, id, { time: 5, bytes: 7 });
-  expect(await lastVaultSize(profile, id)).toBeNull();
-  mkdirSync(join(profile, "fieldd"));
-  await rememberVaultSize(profile, id, { time: 5, bytes: 7 });
-  expect(await lastVaultSize(profile, id)).toEqual({ time: 5, bytes: 7 });
+  const instance = "0b1e9c1e-4b3f-4c58-9a57-3c1f0a6d2e11";
+  const reading = { measuredAt: 5, bytes: 7, categories: [] };
+  expect(await lastVaultSize(profile, instance)).toBeNull();
+  keepReading(profile, instance, reading);
+  expect(await lastVaultSize(profile, instance)).toEqual({ time: 5, bytes: 7 });
+  // another incarnation of the vault (a moved one) has no reading of its own yet
   expect(await lastVaultSize(profile, "9f0d6a52-9d0a-4d6c-8a3c-5f5d1c2b7a90")).toBeNull();
-  await rememberVaultSize(profile, id, { time: 9, bytes: 0 });
-  expect(await lastVaultSize(profile, id)).toEqual({ time: 9, bytes: 0 });
-  await rememberVaultSize(profile, id, { time: 10, bytes: -1 });
-  await rememberVaultSize(profile, "not-a-vault", { time: 10, bytes: 1 });
-  expect(await lastVaultSize(profile, id)).toEqual({ time: 9, bytes: 0 });
+  expect(await lastVaultSize(profile, "")).toBeNull();
+  keepReading(profile, instance, { measuredAt: 9, bytes: 0, categories: [] });
+  expect(await lastVaultSize(profile, instance)).toEqual({ time: 9, bytes: 0 });
+  for (const damaged of [
+    { measuredAt: 10, bytes: -1 },
+    { measuredAt: 1.5, bytes: 1 },
+    { bytes: 1 },
+    null,
+  ]) {
+    keepReading(profile, instance, damaged);
+    expect(await lastVaultSize(profile, instance)).toBeNull();
+  }
+  const file = join(profile, "fieldd", "storage-samples.v2.json");
   writeFileSync(
-    join(profile, "fieldd", "vault-size.v1.json"),
-    '{"version":1,"vault":"' + id + '"}',
+    file,
+    JSON.stringify({ profile: [], vault: [], last: { vault: null, cache: null } }),
   );
-  expect(await lastVaultSize(profile, id)).toBeNull();
+  expect(await lastVaultSize(profile, instance)).toBeNull();
+  writeFileSync(file, "not json");
+  expect(await lastVaultSize(profile, instance)).toBeNull();
+  // the reader reads: it never makes the file or its folder
+  rmSync(join(profile, "fieldd"), { recursive: true });
+  expect(await lastVaultSize(profile, instance)).toBeNull();
+  expect(existsSync(join(profile, "fieldd"))).toBe(false);
 });
 
 it("answers the desktop for its own profile only, and takes no confirmation", async () => {
@@ -273,7 +331,9 @@ it("answers the desktop for its own profile only, and takes no confirmation", as
     "bytes",
     "checkedAt",
     "drive",
+    "mount",
     "present",
+    "volume",
   ]);
   // the operator's tool has no such command
   await expect(runVault(["away", profile])).rejects.toThrow();

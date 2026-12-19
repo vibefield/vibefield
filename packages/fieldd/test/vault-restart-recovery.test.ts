@@ -11,8 +11,8 @@ import {
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LAYOUT } from "@vibefield/contracts";
-import { afterEach, expect, it, vi } from "vitest";
+import { LAYOUT, SOCKET_ALIAS_PARENT_ENV } from "@vibefield/contracts";
+import { afterEach, expect, inject, it, vi } from "vitest";
 import { ensureNativeSocketDir, nativeMgmtEndpoint } from "../src/boot-env";
 import { Authority, requiredName } from "../src/vault/authority";
 import { enterDaemon } from "../src/vault/maintenance";
@@ -138,6 +138,9 @@ it("keeps the vault closed while something of VibeField still runs, and names th
   }
   // its field-native answers
   mkdirSync(join(profile, ...LAYOUT.NATIVE_RUN_DIR), { recursive: true });
+  // the socket's alias is kept under this run's own parent, never the machine's
+  if (process.platform !== "win32")
+    expect(process.env[SOCKET_ALIAS_PARENT_ENV]).toBe(inject("socketAliasParent"));
   ensureNativeSocketDir(profile, { warn: () => {} });
   const server = createServer((socket) => socket.destroy());
   server.listen(nativeMgmtEndpoint(profile));
