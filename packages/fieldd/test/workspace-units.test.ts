@@ -42,6 +42,7 @@ import {
   FilesHostRefusal,
   FilesHostSupervisor,
   FilesHostUnanswered,
+  FilesHostUnavailable,
 } from "../src/workspace/supervisor";
 
 const PACKAGE_ROOT = join(import.meta.dirname, "..");
@@ -376,14 +377,15 @@ describe("the vault's writer record (vault/adapters.ts `beforeWriter`)", () => {
 });
 
 describe("a question's budget (the supervisor's `request`)", () => {
-  /** A worker that says READY and then answers nothing, and leaves when told. */
+  /** A worker that says READY, answers nothing by itself, and leaves when told. What it was asked is in `asked`. */
   function silentWorker() {
+    const asked: Array<{ id: number; op: string }> = [];
     const proc = Object.assign(new EventEmitter(), {
       pid: 4242,
       connected: true,
       stdout: null,
       stderr: null,
-      send(message: { t?: unknown }) {
+      send(message: { t?: unknown; id?: unknown; op?: unknown }) {
         if (message.t === "init")
           queueMicrotask(() =>
             proc.emit("message", {
@@ -393,26 +395,28 @@ describe("a question's budget (the supervisor's `request`)", () => {
               mille: { packageVersion: "0", nativeVersion: "0" },
             }),
           );
+        if (message.t === "req") asked.push({ id: Number(message.id), op: String(message.op) });
         if (message.t === "shutdown") queueMicrotask(() => proc.emit("exit", 0, null));
         return true;
       },
       kill: () => true,
     });
-    return proc;
+    return { proc, asked };
   }
 
-  it("gives a collection a budget of its own, and says a question past its budget was not answered", async () => {
+  it("gives a collection a budget of its own, and tells how a question it stopped waiting for ended", async () => {
     // a collection's default is minutes, where every other question's is seconds
     expect(FILES_HOST_SUPERVISION.COLLECT_TIMEOUT_MS).toBeGreaterThanOrEqual(
       10 * FILES_HOST_SUPERVISION.REQUEST_TIMEOUT_MS,
     );
+    const worker = silentWorker();
     const supervisor = new FilesHostSupervisor({
       launch: {
         kind: "launch",
         launch: { command: "files-worker", args: [], milleNative: "mille.node" },
       },
       timings: { REQUEST_TIMEOUT_MS: 40, COLLECT_TIMEOUT_MS: 400 },
-      spawnProcess: (() => silentWorker()) as unknown as typeof import("node:child_process").spawn,
+      spawnProcess: (() => worker.proc) as unknown as typeof import("node:child_process").spawn,
     });
     supervisor.start();
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -454,7 +458,22 @@ describe("a question's budget (the supervisor's `request`)", () => {
     expect((collected.error as Error).message).toBe(
       "the files worker did not answer collectReleases within 400 ms",
     );
+    // the worker answers the collection after all: whoever still waits on it is told the answer
+    const freed = { removed: 1, bytes: 9, retained: 2, unfinished: 0, unrecorded: 0, hints: 0 };
+    const collection = worker.asked.find((ask) => ask.op === "collectReleases");
+    let late: unknown = "pending";
+    void (collected.error as FilesHostUnanswered).late.then((answer) => {
+      late = answer;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(late).toBe("pending");
+    worker.proc.emit("message", { t: "res", id: collection?.id, ok: true, value: freed });
+    expect(await (collected.error as FilesHostUnanswered).late).toEqual({ ok: true, value: freed });
+    // the list is never answered: its late answer is the worker's going
     await supervisor.stop();
+    const gone = await (listed.error as FilesHostUnanswered).late;
+    expect(gone.ok).toBe(false);
+    expect(gone.ok === false && gone.error).toBeInstanceOf(FilesHostUnavailable);
   });
 });
 

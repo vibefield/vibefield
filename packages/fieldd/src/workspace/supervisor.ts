@@ -113,10 +113,19 @@ export class FilesHostRefusal extends Error {
   }
 }
 
+/** How a question the supervisor stopped waiting for ended, once it has: the worker's answer after all, or why none
+ * will come (its refusal, or the worker gone). */
+export type FilesHostLateAnswer = { ok: true; value: unknown } | { ok: false; error: Error };
+
 /** What a door hears when the worker had not answered within the question's budget. It is a refusal to wait longer,
- * never the worker's own: the worker goes on with the question, and what it then does is not heard. */
+ * never the worker's own: the worker goes on with the question. `late` resolves when the worker is done with it
+ * (it answered after all, or it is gone) and never rejects; until then the worker may still be at it. */
 export class FilesHostUnanswered extends FilesHostRefusal {
-  constructor(op: WorkerOp, budgetMs: number) {
+  constructor(
+    op: WorkerOp,
+    budgetMs: number,
+    readonly late: Promise<FilesHostLateAnswer>,
+  ) {
     super({
       code: "internal",
       message: `the files worker did not answer ${op} within ${budgetMs} ms`,
@@ -293,8 +302,17 @@ export class FilesHostSupervisor extends EventEmitter {
       op === "collectReleases" ? this.#t.COLLECT_TIMEOUT_MS : this.#t.REQUEST_TIMEOUT_MS;
     return new Promise<WorkerOps[Op]["value"]>((resolve, reject) => {
       const timer = setTimeout(() => {
-        generation.pending.delete(id);
-        reject(new FilesHostUnanswered(op, budget));
+        // the worker goes on with the question: its answer after all, or its end, is told on `late`
+        let tell!: (answer: FilesHostLateAnswer) => void;
+        const late = new Promise<FilesHostLateAnswer>((settle) => {
+          tell = settle;
+        });
+        generation.pending.set(id, {
+          resolve: (value) => tell({ ok: true, value }),
+          reject: (error) => tell({ ok: false, error }),
+          timer,
+        });
+        reject(new FilesHostUnanswered(op, budget, late));
       }, budget);
       timer.unref?.();
       generation.pending.set(id, {

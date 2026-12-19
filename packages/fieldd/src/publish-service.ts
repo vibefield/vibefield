@@ -16,10 +16,17 @@
 // newest APP_PUBLISH.VERSIONS_KEPT, a batch of old versions, an app or page removed) the same queued step asks the
 // files worker to free what is left (`#collect`), naming every version the registry records. The worker checks each
 // one's links first and removes nothing when a check fails. A refusal is logged and costs the space, never the
-// removal; the next collection finds the same files. A collection has a budget of its own, sized for a slow drive
-// (`FILES_HOST_SUPERVISION.COLLECT_TIMEOUT_MS`); one the worker has not finished by then is logged as still running,
-// never as refused, and the step ends without it. `collect()` asks for one alone: the daemon calls it when the files
-// worker first answers, which frees what a crash between a removal and its collection left.
+// removal; the next collection finds the same files. `collect()` asks for one alone: the daemon calls it when the
+// files worker first answers, which frees what a crash between a removal and its collection left.
+//
+// The store's one turn, and this queue (2026-12-19). The worker gives the store to one request at a time, and a
+// collection can hold it for minutes on a slow drive. A keep or a check sent meanwhile would wait behind it in the
+// worker past its own budget: fieldd would answer the publish as failed, and the worker would then finish the keep,
+// leaving a version's folder no record names. So nothing is sent to the worker while a collection may still hold the
+// store. The step that asked for a collection waits for its answer, under a budget of its own sized for a slow drive
+// (`FILES_HOST_SUPERVISION.COLLECT_TIMEOUT_MS`). If that runs out the step ends, the collection is logged as still
+// running, never as refused, and the queue runs nothing more until the worker has answered it after all, or is gone
+// (`#storeFree`); what it freed is logged then.
 //
 // Who may change an app: the person, from a window (`artifact.version.*`, `artifact.unpublish`); an agent, only an app an
 // agent published under an Agent Profile it holds (`mayChange`). Nothing here shares: the public door is
@@ -446,6 +453,9 @@ export class PublishService {
   #shares: ShareRecord[] = [];
   readonly publicGrants: PublicGrants | undefined;
   #chain: Promise<void> = Promise.resolve();
+  /** resolved while no collection holds the store's turn past its budget (module header): the queue runs its next
+   * step only once it is */
+  #storeFree: Promise<void> = Promise.resolve();
   /** the apps whose serve `start()` could not put up: `resume()` tries each again */
   readonly #deferred = new Set<string>();
   readonly #listeners = new Set<(artifactId: string) => void>();
@@ -1447,8 +1457,8 @@ export class PublishService {
   }
 
   /** Ask the files worker to free what removed versions left (module header). Never throws: a refusal is logged, and
-   * so is a collection the worker is still at when its budget ends. A vault whose drive is away collects nothing and
-   * says nothing. */
+   * a collection the worker is still at when its budget ends holds the queue until it is done. A vault whose drive
+   * is away collects nothing and says nothing. */
   async #collect(): Promise<void> {
     const storage = this.#opts.storage;
     if (!storage?.repository) return;
@@ -1470,27 +1480,41 @@ export class PublishService {
           })),
         ),
       });
-      const changed = freed.removed + freed.unfinished + freed.hints > 0;
-      this.#logger[changed ? "info" : "debug"](
-        "fieldd.publish.collected",
-        "What removed versions left was freed",
-        { ...freed },
-      );
+      this.#collected(freed);
     } catch (error) {
-      const reason = { error: error instanceof Error ? error.message : String(error) };
-      if (error instanceof FilesHostUnanswered)
-        this.#logger.warn(
-          "fieldd.publish.collect_running",
-          "What removed versions left is still being freed",
-          reason,
-        );
-      else
-        this.#logger.warn(
-          "fieldd.publish.collect_refused",
-          "What removed versions left was not freed",
-          reason,
-        );
+      if (!(error instanceof FilesHostUnanswered)) {
+        this.#collectRefused(error);
+        return;
+      }
+      this.#logger.warn(
+        "fieldd.publish.collect_running",
+        "What removed versions left is still being freed",
+        { error: error.message },
+      );
+      this.#storeFree = error.late.then((answer) => {
+        if (answer.ok) this.#collected(answer.value as CollectReleasesValue);
+        else this.#collectRefused(answer.error);
+      });
     }
+  }
+
+  #collected(freed: CollectReleasesValue): void {
+    const changed = freed.removed + freed.unfinished + freed.hints > 0;
+    this.#logger[changed ? "info" : "debug"](
+      "fieldd.publish.collected",
+      "What removed versions left was freed",
+      { ...freed },
+    );
+  }
+
+  #collectRefused(error: unknown): void {
+    this.#logger.warn(
+      "fieldd.publish.collect_refused",
+      "What removed versions left was not freed",
+      {
+        error: error instanceof Error ? error.message : String(error),
+      },
+    );
   }
 
   #sweepStaging(): void {
@@ -1659,7 +1683,7 @@ export class PublishService {
   }
 
   #enqueue<T>(operation: () => Promise<T>): Promise<T> {
-    const run = this.#chain.then(operation);
+    const run = this.#chain.then(() => this.#storeFree).then(operation);
     this.#chain = run.then(
       () => undefined,
       () => undefined,

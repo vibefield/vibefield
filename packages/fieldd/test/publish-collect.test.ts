@@ -148,13 +148,18 @@ real("a vault with the shared store: a removal frees its files", BUDGET, () => {
     expect(w.stored()).toBe(2);
   });
 
-  it("says a collection the worker has not finished within its budget is still running, never refused", async () => {
+  it("says a collection the worker has not finished within its budget is still running, and what it freed when it has", async () => {
     const d = await desktop("shared-store");
     const slow = { on: true };
     const w = d.boot({
+      // fieldd stops waiting; the worker goes on, and its answer comes late
       collect: async (args) => {
-        if (slow.on) throw new FilesHostUnanswered("collectReleases", 300_000);
-        return await collectReleases(args);
+        if (!slow.on) return await collectReleases(args);
+        const late = collectReleases(args).then(
+          (value) => ({ ok: true as const, value }),
+          (error: Error) => ({ ok: false as const, error }),
+        );
+        throw new FilesHostUnanswered("collectReleases", 300_000, late);
       },
     });
     const { id } = await w.publish.publish({
@@ -166,16 +171,17 @@ real("a vault with the shared store: a removal frees its files", BUDGET, () => {
       id,
       caller: person,
     });
-    // the removal stands and is answered; the log says what is known of the collection, and no more
+    // the removal stands and is answered; the log says what is known of the collection then, and no more
     expect(await w.publish.drop(id, 1)).toEqual({ dropped: true });
     expect(w.log.of("warn").map((line) => line.event)).toEqual(["fieldd.publish.collect_running"]);
-    expect(w.log.said.map((line) => line.event)).not.toContain("fieldd.publish.collect_refused");
-    expect(w.log.said.map((line) => line.event)).not.toContain("fieldd.publish.collected");
-    // a later collection that is answered says what it freed
+    // the next step of the queue runs once the worker has answered: by then the log says what it freed
     slow.on = false;
     await w.publish.collect();
-    expect(w.collections).toMatchObject([{ removed: 1, retained: 1 }]);
-    expect(w.log.of("info").map((line) => line.event)).toContain("fieldd.publish.collected");
+    expect(w.log.of("warn").map((line) => line.event)).toEqual(["fieldd.publish.collect_running"]);
+    expect(w.log.of("info").map((line) => line.event)).toEqual(["fieldd.publish.collected"]);
+    expect(w.stored()).toBe(1);
+    // and the collection asked for after it found nothing left
+    expect(w.collections).toMatchObject([{ removed: 0, retained: 1 }]);
   });
 
   it("frees after a restart what a removal left when fieldd died before its collection", async () => {
