@@ -275,7 +275,13 @@ describe("the controller", () => {
       .mockResolvedValueOnce({ ...EVERYDAY, path: "private" })
       .mockResolvedValue(EVERYDAY);
     const client = { request } as unknown as FielddClient;
-    await render(createElement(FielddProvider, { client }, createElement(StorageSettings)));
+    await render(
+      createElement(
+        FielddProvider,
+        { client },
+        createElement(StorageSettings, { onSubpage: () => undefined }),
+      ),
+    );
     expect(request).toHaveBeenCalledExactlyOnceWith("storage.usage", {}, { timeoutMs: 180000 });
     expect(text()).not.toContain("private");
     expect(text()).toContain("unavailable");
@@ -299,7 +305,13 @@ describe("the controller", () => {
       return status;
     });
     setHost({ vaultMaintenance: vault } as never);
-    await render(createElement(FielddProvider, { client }, createElement(StorageSettings)));
+    await render(
+      createElement(
+        FielddProvider,
+        { client },
+        createElement(StorageSettings, { onSubpage: () => undefined }),
+      ),
+    );
     await act(async () => button("Move…").click());
     expect(vault).toHaveBeenCalledWith({ action: "move" });
     expect(text()).toContain("Vault moved. The previous copy remains on the original drive.");
@@ -312,7 +324,13 @@ describe("the controller", () => {
   it("draws no Move… or Export… where main runs no wizard", async () => {
     const client = { request: vi.fn().mockResolvedValue(EVERYDAY) } as unknown as FielddClient;
     setHost({ vaultMaintenance: vi.fn().mockResolvedValue({ state: "unavailable" }) } as never);
-    await render(createElement(FielddProvider, { client }, createElement(StorageSettings)));
+    await render(
+      createElement(
+        FielddProvider,
+        { client },
+        createElement(StorageSettings, { onSubpage: () => undefined }),
+      ),
+    );
     expect(row("move")).toBeNull();
     expect(row("export")).toBeNull();
   });
@@ -324,7 +342,13 @@ describe("the controller", () => {
         .fn()
         .mockResolvedValue({ state: "running", phase: "writing", action: "move" }),
     } as never);
-    await render(createElement(FielddProvider, { client }, createElement(StorageSettings)));
+    await render(
+      createElement(
+        FielddProvider,
+        { client },
+        createElement(StorageSettings, { onSubpage: () => undefined }),
+      ),
+    );
     expect(text()).toContain("Copying and verifying files. Keep both drives connected.");
   });
 });

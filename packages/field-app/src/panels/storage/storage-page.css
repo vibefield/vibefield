@@ -488,3 +488,331 @@
     transition: none;
   }
 }
+
+/* A part's own page: its total and where it is, its treemap and chips, and the picked tile's panel */
+.vf-storage-whole__head[data-sub] {
+  align-items: flex-start;
+}
+
+.vf-storage-whole__total {
+  flex: 1;
+  min-width: 0;
+}
+
+.vf-storage-whole__total > .vf-storage-numeral {
+  margin-top: 0;
+}
+
+.vf-storage-map {
+  position: relative;
+  margin-top: 16px;
+}
+
+.vf-storage-map__tile {
+  position: absolute;
+  cursor: pointer;
+}
+
+.vf-storage-map__tile > i {
+  position: absolute;
+  inset: 1px;
+  border-radius: 6px;
+  background: var(--vf-storage-prefs);
+  transition: box-shadow 0.15s var(--vf-ease-island);
+}
+
+.vf-storage-map__tile[data-part="vault"] > i {
+  background: var(--vf-vault-fill);
+}
+
+.vf-storage-map__tile[data-part="cache"] > i {
+  background:
+    repeating-linear-gradient(135deg, var(--vf-storage-cache-hatch) 0 1.5px, transparent 1.5px 5px),
+    var(--vf-storage-cache-ground);
+  box-shadow: inset 0 0 0 0.5px var(--vf-hairline-strong);
+}
+
+.vf-storage-map__tile:hover > i {
+  box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--vf-foreground) 6%, transparent);
+}
+
+.vf-storage-map__tile[data-picked] > i,
+.vf-storage-map__tile[data-picked]:hover > i {
+  box-shadow: inset 0 0 0 2px var(--vf-foreground);
+}
+
+.vf-storage-map__name,
+.vf-storage-map__size {
+  position: absolute;
+  left: 10px;
+  max-width: calc(100% - 20px);
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--vf-storage-tile-ink);
+}
+
+.vf-storage-map__name {
+  top: 8px;
+  font-weight: 600;
+}
+
+.vf-storage-map__size {
+  top: 25px;
+  font-variant-numeric: tabular-nums;
+}
+
+.vf-storage-map__size[data-solo] {
+  top: 50%;
+  margin-top: -8px;
+}
+
+/* on the cache's hatch the words stand on a chip of its ground */
+.vf-storage-map__tile[data-part="cache"] > .vf-storage-map__name,
+.vf-storage-map__tile[data-part="cache"] > .vf-storage-map__size {
+  left: 6px;
+  max-width: calc(100% - 12px);
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--vf-storage-cache-ground);
+  color: var(--vf-text-primary);
+}
+
+.vf-storage-map__tile[data-part="cache"] > .vf-storage-map__name {
+  top: 6px;
+}
+
+.vf-storage-map__tile[data-part="cache"] > .vf-storage-map__size {
+  top: 24px;
+}
+
+.vf-storage-map-empty {
+  display: grid;
+  place-items: center;
+  height: 96px;
+  margin-top: 16px;
+  border: 1.5px dashed var(--vf-hairline-strong);
+  border-radius: 12px;
+  font-size: 12.5px;
+  color: var(--vf-text-tertiary);
+}
+
+/* the chips under the map: every tile by name and size; the picked one filled */
+.vf-storage-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.vf-storage-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px 0 9px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--vf-foreground) 6%, transparent);
+  color: var(--vf-text-secondary);
+  font: inherit;
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.vf-storage-chip:hover {
+  background: color-mix(in srgb, var(--vf-foreground) 10%, transparent);
+}
+
+.vf-storage-chip:focus-visible {
+  outline: 2px solid var(--vf-select);
+  outline-offset: 1px;
+}
+
+.vf-storage-chip > i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--vf-storage-prefs);
+}
+
+.vf-storage-chip[data-part="vault"] > i {
+  background: var(--vf-vault-fill);
+}
+
+.vf-storage-chip[data-part="cache"] > i {
+  background:
+    repeating-linear-gradient(135deg, var(--vf-storage-cache-hatch) 0 1.5px, transparent 1.5px 5px),
+    var(--vf-storage-cache-ground);
+  box-shadow: inset 0 0 0 0.5px var(--vf-hairline-strong);
+}
+
+.vf-storage-chip > b {
+  font-weight: 600;
+  color: var(--vf-text-primary);
+}
+
+.vf-storage-chip > span {
+  color: var(--vf-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.vf-storage-chip[aria-pressed="true"] {
+  background: var(--vf-foreground);
+  color: var(--vf-foreground-inverse);
+}
+
+.vf-storage-chip[aria-pressed="true"] > b,
+.vf-storage-chip[aria-pressed="true"] > span {
+  color: var(--vf-foreground-inverse);
+}
+
+.vf-storage-chip[aria-pressed="true"] > i {
+  box-shadow: 0 0 0 1px var(--vf-foreground-inverse);
+}
+
+.vf-storage-panel {
+  padding: 16px 16px 14px;
+}
+
+.vf-storage-panel__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.vf-storage-panel__head h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--vf-foreground);
+}
+
+.vf-storage-panel__tag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--vf-fill);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: 0;
+  color: var(--vf-text-secondary);
+}
+
+.vf-storage-panel__size {
+  font-size: 15px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--vf-text-primary);
+}
+
+.vf-storage-panel__line {
+  max-width: 66ch;
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--vf-text-tertiary);
+}
+
+.vf-storage-panel__quiet {
+  margin: 12px 0 0;
+  font-size: 12.5px;
+  color: var(--vf-text-tertiary);
+}
+
+.vf-storage-panel__rows {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vf-storage-panel__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  align-items: center;
+  padding: 10px 0;
+}
+
+.vf-storage-panel__row + .vf-storage-panel__row {
+  box-shadow: inset 0 1px 0 var(--vf-hairline);
+}
+
+.vf-storage-panel__row-words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.vf-storage-panel__row-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--vf-text-primary);
+}
+
+.vf-storage-panel__row-line {
+  margin-top: 1px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--vf-text-tertiary);
+}
+
+.vf-storage-panel__row-bar {
+  display: flex;
+  max-width: 300px;
+  height: 5px;
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--vf-foreground) 6%, transparent);
+}
+
+.vf-storage-panel__row-bar > i {
+  display: block;
+  height: 100%;
+  background: color-mix(in srgb, var(--vf-foreground) 45%, transparent);
+}
+
+.vf-storage-panel__row-size {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--vf-text-primary);
+}
+
+.vf-storage-panel__note {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--vf-text-secondary);
+}
+
+.vf-storage-panel__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.vf-storage-panel__foot > span {
+  margin-right: auto;
+  font-size: 11.5px;
+  color: var(--vf-text-tertiary);
+}
+
+/* a tile's own page (History, Sparks) stands under its panel's head */
+.vf-storage-panel__page {
+  margin-top: 14px;
+}

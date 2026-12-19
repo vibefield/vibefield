@@ -1,0 +1,192 @@
+import type { StoragePart } from "@vibefield/contracts";
+import { UiButton } from "@vibefield/design-kit/primitives";
+import type { ReactElement, ReactNode } from "react";
+import { bytesParts, formatBytes } from "../../format/bytes";
+import type { CacheClear } from "./StoragePage";
+import { StorageTreemap } from "./StorageTreemap";
+import type { TileRows } from "./storage-detail";
+import {
+  changeWords,
+  driveWords,
+  figureBytes,
+  figureWords,
+  PART_WORDS,
+  STORAGE_WORDS,
+  type StorageModel,
+  tileWords,
+} from "./storage-model";
+
+// A PART'S OWN PAGE (DESIGN.md §8 "Settings → Storage", Manage, 2026-12-19): its total in the data numeral, a line of
+// where it is, its treemap with a chip per tile, and the picked tile's panel: its name and size, its line, what is in
+// it largest first with a quiet bar, and what can be done about it. The largest tile is picked when the page opens.
+// Controller-free: the dialog's head names the part and offers "Back to Storage"; a tile with a page of its own (History,
+// Sparks) is handed in whole, as `slots`.
+
+const NUMBER_WORDS = ["no", "one", "two", "three", "four", "five"];
+
+function Rows({ rows }: { rows: TileRows }): ReactElement {
+  if (rows === "counting")
+    return <p className="vf-storage-panel__quiet">{STORAGE_WORDS.counting}</p>;
+  if (rows === "unmeasured")
+    return <p className="vf-storage-panel__quiet">{STORAGE_WORDS.notMeasured}</p>;
+  const largest = Math.max(1, ...rows.map((row) => row.bytes));
+  return (
+    <ul className="vf-storage-panel__rows">
+      {rows.map((row) => (
+        <li key={row.key} className="vf-storage-panel__row" data-row={row.key}>
+          <div className="vf-storage-panel__row-words">
+            <span className="vf-storage-panel__row-name">{row.name}</span>
+            {row.line !== "" && <span className="vf-storage-panel__row-line">{row.line}</span>}
+            <span className="vf-storage-panel__row-bar" aria-hidden="true">
+              <i style={{ width: `${Math.max(0.6, (row.bytes / largest) * 100).toFixed(2)}%` }} />
+            </span>
+          </div>
+          <span className="vf-storage-panel__row-size">{formatBytes(row.bytes)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function StoragePartPageView({
+  part,
+  model,
+  picked,
+  onPick,
+  rows = {},
+  slots = {},
+  clear = null,
+  onClearCache,
+}: {
+  part: StoragePart;
+  model: StorageModel;
+  /** the picked tile; one the part no longer has gives way to the largest */
+  picked: string | null;
+  onPick: (key: string) => void;
+  /** each tile's rows (`tileRowsOf`) */
+  rows?: Readonly<Record<string, TileRows>>;
+  /** a tile's own page, drawn whole under its panel's head */
+  slots?: Readonly<Record<string, ReactNode>>;
+  clear?: CacheClear | null;
+  /** the cache's: all of it, or one tile; absent, nothing on the page clears */
+  onClearCache?: ((tile?: string) => void) | undefined;
+}): ReactElement {
+  const { figure, tiles } = model.parts[part];
+  const bytes = figureBytes(figure);
+  const key = tiles.some((tile) => tile.key === picked) ? picked : (tiles[0]?.key ?? null);
+  const tile = tiles.find((each) => each.key === key) ?? null;
+  const words = tile === null ? null : tileWords(part, tile.key);
+  const cleared = clear?.state === "done" ? clear : null;
+  const running = clear?.state === "running";
+  const vaultDrive = driveWords(model.vaultDrive, "vault");
+  const where =
+    part === "prefs"
+      ? `On ${model.profileDrive?.name ?? "this Mac"}. It stays here when your vault moves; your setup goes with an export.`
+      : part === "vault"
+        ? model.away
+          ? `On ${vaultDrive}, which isn’t connected: as last checked`
+          : [
+              model.bound && model.vaultDrive?.name ? `On ${model.vaultDrive.name}` : null,
+              model.vaultChange === null ? null : changeWords(model.vaultChange),
+            ]
+              .filter((said) => said !== null)
+              .join(" · ")
+        : cleared !== null
+          ? tiles.length === 0
+            ? "Cleared just now. It fills again as you work."
+            : `Cleared just now${cleared.freed === null ? "" : `: ${formatBytes(cleared.freed)} back`}.`
+          : "Safe to clear: nothing you made is in it.";
+  const numeral = bytes === null ? null : bytesParts(bytes);
+  return (
+    <div className="vf-storage" data-storage-part-page={part}>
+      <section className="vf-storage-card vf-storage-whole" aria-label={PART_WORDS[part].name}>
+        <div className="vf-storage-whole__head" data-sub="">
+          <div className="vf-storage-whole__total">
+            {numeral === null ? (
+              <div className="vf-storage-numeral" data-words="">
+                <b>{figureWords(figure)}</b>
+              </div>
+            ) : (
+              <div className="vf-storage-numeral">
+                {figure.kind === "measured" && figure.partial && (
+                  <span className="vf-storage-numeral__lead">at least</span>
+                )}
+                <b>{numeral.value}</b>
+                <span>{numeral.unit}</span>
+              </div>
+            )}
+            {where !== "" && <p className="vf-storage-whole__line">{where}</p>}
+            {cleared !== null && cleared.said.length > 0 && (
+              <p className="vf-storage-whole__line">{cleared.said.join(" ")}</p>
+            )}
+          </div>
+          {part === "cache" && onClearCache !== undefined && tiles.length > 0 && (
+            <UiButton
+              variant="primary"
+              disabled={running}
+              running={running}
+              onClick={() => onClearCache()}
+            >
+              {running ? "Clearing…" : "Clear cache"}
+            </UiButton>
+          )}
+        </div>
+        {tiles.length === 0 ? (
+          <div className="vf-storage-map-empty">
+            {figure.kind === "counting"
+              ? STORAGE_WORDS.counting
+              : part === "cache"
+                ? "Nothing in the cache right now."
+                : figureWords(figure)}
+          </div>
+        ) : (
+          <StorageTreemap
+            part={part}
+            label={`${PART_WORDS[part].name}: its parts`}
+            tiles={tiles.map((each) => {
+              const named = tileWords(part, each.key);
+              return { key: each.key, name: named.name, short: named.short, bytes: each.bytes };
+            })}
+            picked={key ?? ""}
+            onPick={onPick}
+          />
+        )}
+      </section>
+
+      {tile !== null && words !== null && (
+        <section className="vf-storage-card vf-storage-panel" data-storage-panel={tile.key}>
+          <div className="vf-storage-panel__head">
+            <h3>
+              {words.name}
+              {words.tag !== undefined && (
+                <span className="vf-storage-panel__tag">{words.tag}</span>
+              )}
+            </h3>
+            <span className="vf-storage-panel__size">
+              {tile.partial ? `at least ${formatBytes(tile.bytes)}` : formatBytes(tile.bytes)}
+            </span>
+          </div>
+          <p className="vf-storage-panel__line">{words.line}</p>
+          {slots[tile.key] !== undefined ? (
+            <div className="vf-storage-panel__page">{slots[tile.key]}</div>
+          ) : rows[tile.key] === undefined ? null : (
+            <Rows rows={rows[tile.key]!} />
+          )}
+          {words.note !== null && <p className="vf-storage-panel__note">{words.note}</p>}
+          {part === "cache" && onClearCache !== undefined && (
+            <div className="vf-storage-panel__foot">
+              <span>
+                {tiles.length > 1
+                  ? `Clear cache, above, clears all ${NUMBER_WORDS[tiles.length] ?? tiles.length} at once.`
+                  : "The last part of the cache."}
+              </span>
+              <UiButton disabled={running} onClick={() => onClearCache(tile.key)}>
+                {`Clear ${words.lower}`}
+              </UiButton>
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}

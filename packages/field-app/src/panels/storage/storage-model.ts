@@ -64,6 +64,8 @@ export interface StorageModel {
   readonly old: { readonly bytes: number; readonly drive: string | null } | null;
   /** what an export carries: the vault and your setup; null while either is not known */
   readonly exportBytes: number | null;
+  /** how the vault changed since the oldest comparable reading of the last 30 days; null where none compares */
+  readonly vaultChange: { readonly bytes: number; readonly since: number } | null;
 }
 
 const PARTS: readonly StoragePart[] = ["prefs", "vault", "cache"];
@@ -124,6 +126,7 @@ function counting(): StorageModel {
     vaultDrive: null,
     old: null,
     exportBytes: null,
+    vaultChange: null,
   };
 }
 
@@ -238,6 +241,12 @@ export function storageModelOf(usage: StorageUsageResult | null, looking: boolea
       !parts.prefs.figure.partial
         ? vaultFigure.bytes + (setup?.bytes ?? 0)
         : null,
+    vaultChange:
+      usage.vault?.change !== null &&
+      usage.vault?.change !== undefined &&
+      usage.vault.comparedAt !== null
+        ? { bytes: usage.vault.change, since: usage.vault.comparedAt }
+        : null,
   };
 }
 
@@ -292,6 +301,16 @@ export function whenWords(at: number, now: number): string {
   return `on ${then.toLocaleDateString(undefined, { day: "numeric", month: "short" })} at ${time}`;
 }
 
+/** "up 18.8 GB since 19 Nov", "down 2 GB since …", "no change since …". */
+export function changeWords(change: { bytes: number; since: number }): string {
+  const since = new Date(change.since).toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+  });
+  if (change.bytes === 0) return `no change since ${since}`;
+  return `${change.bytes > 0 ? "up" : "down"} ${formatBytes(Math.abs(change.bytes))} since ${since}`;
+}
+
 /** A tile's names: the whole, the short one a chip and a small tile say, and the one inside a sentence. */
 export interface TileWords {
   readonly name: string;
@@ -311,6 +330,7 @@ export const STORAGE_WORDS = {
   measuring: "Measuring…",
   counting: "Counting…",
   unmeasured: "Couldn’t measure",
+  notMeasured: "Not measured yet.",
   lookAgain: "Look again",
   unavailable: "Storage information is unavailable. Try again when VibeField is connected.",
   withLast: "With your vault as last checked.",

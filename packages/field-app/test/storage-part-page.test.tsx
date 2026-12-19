@@ -1,0 +1,346 @@
+// @vitest-environment happy-dom
+
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { StorageDetailResult, StorageUsageResult } from "@vibefield/contracts";
+import type { FielddClient } from "@vibefield/fieldd-client";
+import { FielddProvider } from "@vibefield/fieldd-client/react";
+import { act, createElement, type ReactElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { StorageSettings } from "../src/panels/StorageSettings";
+import { StoragePartPageView } from "../src/panels/storage/StoragePartPage";
+import { mapTileWords } from "../src/panels/storage/StorageTreemap";
+import { NO_NAMES, tileRowsOf } from "../src/panels/storage/storage-detail";
+import { storageModelOf } from "../src/panels/storage/storage-model";
+
+// A part's own page (DESIGN.md §8 "Settings → Storage", Manage, 2026-12-19): its total and where it is, its treemap and
+// a chip per tile (the keyboard's way in), the largest picked, and the picked tile's panel; rows from `storage.detail`
+// named by the desktop's own doors; a list not measured says so.
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const here = dirname(fileURLToPath(import.meta.url));
+const json = (name: string): unknown =>
+  JSON.parse(readFileSync(join(here, "../../contracts/fixtures", `${name}.json`), "utf8"));
+const EVERYDAY = StorageUsageResult.parse(json("storage-usage.valid"));
+const AWAY = StorageUsageResult.parse(json("storage-usage.away"));
+const PREFS = StorageDetailResult.parse(json("storage-detail.prefs"));
+const VAULT = StorageDetailResult.parse(json("storage-detail.vault"));
+const VAULT_UNMEASURED = StorageDetailResult.parse(json("storage-detail.vault-unmeasured"));
+
+let container: HTMLDivElement;
+let root: Root;
+beforeEach(() => {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+});
+const render = (node: ReactElement) => act(async () => root.render(node));
+const text = () => container.textContent ?? "";
+const chips = () =>
+  [...container.querySelectorAll(".vf-storage-chip")].map((chip) => chip.textContent);
+const panel = () => container.querySelector("[data-storage-panel]");
+function button(label: string) {
+  const hit = Array.from(container.querySelectorAll("button")).find(
+    (node) => node.textContent === label,
+  );
+  if (!hit) throw new Error(`Missing ${label}`);
+  return hit;
+}
+const model = storageModelOf(EVERYDAY, false);
+
+describe("the three pages", () => {
+  it("App preferences: its total, where it is, a chip per tile largest first, the largest picked, its rows", async () => {
+    await render(
+      createElement(StoragePartPageView, {
+        part: "prefs",
+        model,
+        picked: null,
+        onPick: () => undefined,
+        rows: tileRowsOf("prefs", PREFS, {
+          ...NO_NAMES,
+          profiles: new Map([
+            ["work", "Work"],
+            ["personal", "Personal"],
+          ]),
+        }),
+      }),
+    );
+    expect(container.querySelector(".vf-storage-numeral")?.textContent).toBe("11.9GB");
+    expect(text()).toContain(
+      "On Macintosh HD. It stays here when your vault moves; your setup goes with an export.",
+    );
+    expect(chips()).toEqual([
+      "Agents’ folders9.4 GB",
+      "Browser data1.3 GB",
+      "Your setup840 MB",
+      "VibeField’s files370 MB",
+    ]);
+    expect(container.querySelector('[aria-pressed="true"]')?.textContent).toBe(
+      "Agents’ folders9.4 GB",
+    );
+    expect(panel()?.textContent).toContain("Agents’ own folders9.4 GB");
+    expect(panel()?.textContent).toContain(
+      "Each agent’s sign-in, its settings, and the session files it keeps for itself.",
+    );
+    const rows = [...container.querySelectorAll(".vf-storage-panel__row")].map(
+      (row) => row.textContent,
+    );
+    expect(rows).toEqual([
+      "Claude CodeWork · Sign-in, settings and session files6.1 GB",
+      "CodexWork · Sign-in, settings and session files2.2 GB",
+      "Claude CodePersonal · Sign-in, settings and session files1.1 GB",
+    ]);
+    expect(panel()?.textContent).toContain(
+      "They’re the agents’ own. VibeField reads their sessions into History and leaves the folders to them.",
+    );
+  });
+
+  it("Your setup lists what it holds with counts, and is tagged as going with an export", async () => {
+    await render(
+      createElement(StoragePartPageView, {
+        part: "prefs",
+        model,
+        picked: "setup",
+        onPick: () => undefined,
+        rows: tileRowsOf("prefs", PREFS, NO_NAMES),
+      }),
+    );
+    expect(panel()?.textContent).toContain("Your setupGoes with an export840 MB");
+    expect(
+      [...container.querySelectorAll(".vf-storage-panel__row")].map((row) => row.textContent),
+    ).toEqual([
+      "Spark folders6 folders610 MB",
+      "Skills14 skills180 MB",
+      "Settings and MCP servers1.4 MB",
+      "Agent Profiles2 profiles48 KB",
+      "Flow scripts3 scripts22 KB",
+    ]);
+  });
+
+  it("Vault: its 30-day change, its tiles, a tile with a page of its own drawn whole, apps by their titles", async () => {
+    const onPick = vi.fn();
+    const rows = tileRowsOf("vault", VAULT, {
+      ...NO_NAMES,
+      apps: new Map([["01JF8Z3K7M2Q4R6T8V0W1X3Y5Z", "Sales dashboard"]]),
+      boards: new Map([["01JF8Z4A1B2C3D4E5F6G7H8J9K", "Kyoto trip"]]),
+    });
+    await render(
+      createElement(StoragePartPageView, {
+        part: "vault",
+        model,
+        picked: null,
+        onPick,
+        rows,
+        slots: { history: createElement("p", { id: "history-page" }, "History's own page") },
+      }),
+    );
+    expect(container.querySelector(".vf-storage-numeral")?.textContent).toBe("52.0GB");
+    expect(text()).toMatch(/On Studio SSD · up \d+(?:\.\d)? (?:MB|GB) since /u);
+    expect(chips()).toEqual([
+      "History36.0 GB",
+      "Published15.0 GB",
+      "Boards700 MB",
+      "App data252 MB",
+      "Sparks48 MB",
+    ]);
+    expect(container.querySelector("#history-page")?.textContent).toBe("History's own page");
+    await act(async () => button("Published15.0 GB").click());
+    expect(onPick).toHaveBeenCalledWith("published");
+    await render(
+      createElement(StoragePartPageView, {
+        part: "vault",
+        model,
+        picked: "published",
+        onPick,
+        rows,
+      }),
+    );
+    expect(
+      [...container.querySelectorAll(".vf-storage-panel__row")].map((row) => row.textContent),
+    ).toEqual(["Sales dashboard20 versions9.8 GB", "An app or page3 versions5.2 GB"]);
+    await render(
+      createElement(StoragePartPageView, { part: "vault", model, picked: "boards", onPick, rows }),
+    );
+    expect(
+      [...container.querySelectorAll(".vf-storage-panel__row")].map((row) => row.textContent),
+    ).toEqual([
+      "Kyoto trip212 pictures520 MB",
+      "A board40 pictures180 MB",
+      "Pictures no board showsTaken off their boards, past any undo, and shown on none of your computers.64 MB",
+    ]);
+  });
+
+  it("a list the detail leaves null says it was not measured; one still asked says counting", async () => {
+    await render(
+      createElement(StoragePartPageView, {
+        part: "vault",
+        model,
+        picked: "published",
+        onPick: () => undefined,
+        rows: tileRowsOf("vault", VAULT_UNMEASURED, NO_NAMES),
+      }),
+    );
+    expect(panel()?.textContent).toContain("Not measured yet.");
+    await render(
+      createElement(StoragePartPageView, {
+        part: "prefs",
+        model,
+        picked: null,
+        onPick: () => undefined,
+        rows: tileRowsOf("prefs", null, NO_NAMES),
+      }),
+    );
+    expect(panel()?.textContent).toContain("Counting…");
+  });
+
+  it("Cache: safe to clear, its five tiles hatched, each named", async () => {
+    await render(
+      createElement(StoragePartPageView, {
+        part: "cache",
+        model,
+        picked: null,
+        onPick: () => undefined,
+      }),
+    );
+    expect(text()).toContain("Safe to clear: nothing you made is in it.");
+    expect(chips()).toEqual([
+      "Browser cache6.2 GB",
+      "Previews1.9 GB",
+      "From History1.1 GB",
+      "Logs620 MB",
+      "Temporary326 MB",
+    ]);
+    expect(panel()?.textContent).toContain(
+      "Browser cache6.2 GBPages, scripts and pictures your panes’ browsers keep to open sites faster. Sign-ins stay.",
+    );
+  });
+
+  it("with the vault's drive away, the vault's page is as last checked", async () => {
+    await render(
+      createElement(StoragePartPageView, {
+        part: "vault",
+        model: storageModelOf(AWAY, false),
+        picked: null,
+        onPick: () => undefined,
+      }),
+    );
+    expect(text()).toContain("On Studio SSD, which isn’t connected: as last checked");
+    expect(chips()[0]).toBe("History36.0 GB");
+  });
+});
+
+describe("the map", () => {
+  it("lays a tile per part where the map has width, the picked one ringed, and the map is for the pointer", async () => {
+    const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get() {
+        return (this as HTMLElement).classList.contains("vf-storage-map") ? 640 : 0;
+      },
+    });
+    try {
+      await render(
+        createElement(StoragePartPageView, {
+          part: "vault",
+          model,
+          picked: "boards",
+          onPick: () => undefined,
+        }),
+      );
+    } finally {
+      if (width) Object.defineProperty(HTMLElement.prototype, "clientWidth", width);
+    }
+    const map = container.querySelector("[data-storage-map]");
+    expect(map?.getAttribute("aria-hidden")).toBe("true");
+    const tiles = [...container.querySelectorAll(".vf-storage-map__tile")];
+    expect(tiles.map((tile) => tile.getAttribute("data-tile"))).toEqual([
+      "history",
+      "published",
+      "boards",
+      "appdata",
+      "sparks",
+    ]);
+    expect(container.querySelector("[data-picked]")?.getAttribute("data-tile")).toBe("boards");
+    expect(tiles[0]?.querySelector(".vf-storage-map__name")?.textContent).toBe("History");
+  });
+
+  it("says a tile's name and size where both fit, its short name or its size alone where less fits", () => {
+    const tile = {
+      key: "pub",
+      name: "Published apps and pages",
+      short: "Published",
+      bytes: 19.8e9,
+    };
+    expect(mapTileWords(tile, 300, 200, false)).toEqual({
+      name: "Published apps and pages",
+      size: "19.8 GB",
+    });
+    expect(mapTileWords(tile, 120, 200, false)).toEqual({ name: "Published", size: "19.8 GB" });
+    expect(mapTileWords(tile, 120, 30, false)).toEqual({ name: null, size: "19.8 GB" });
+    expect(mapTileWords(tile, 40, 200, false)).toEqual({ name: null, size: null });
+  });
+});
+
+describe("the controller", () => {
+  it("Manage opens the part's page, hands its head to the dialog, asks its detail once, and Back returns", async () => {
+    const request = vi.fn(async (method: string) => {
+      if (method === "storage.usage") return EVERYDAY;
+      if (method === "storage.detail") return PREFS;
+      throw new Error(`no ${method}`);
+    });
+    const onSubpage = vi.fn();
+    const client = { request } as unknown as FielddClient;
+    await render(
+      createElement(FielddProvider, { client }, createElement(StorageSettings, { onSubpage })),
+    );
+    const manage = container.querySelector<HTMLButtonElement>(
+      '[data-storage-part="prefs"] .vf-storage-part__act button',
+    );
+    await act(async () => manage?.click());
+    expect(request).toHaveBeenCalledWith(
+      "storage.detail",
+      { part: "prefs" },
+      { timeoutMs: 180000 },
+    );
+    const head = onSubpage.mock.calls.at(-1)?.[0];
+    expect(head).toMatchObject({
+      title: "App preferences",
+      description:
+        "Your settings and sign-ins, and the files your agents keep for themselves. It stays on this Mac.",
+      backLabel: "Back to Storage",
+    });
+    expect(container.querySelectorAll(".vf-storage-panel__row")).toHaveLength(3);
+    await act(async () => head.onBack());
+    expect(onSubpage).toHaveBeenLastCalledWith(null);
+    expect(container.querySelector("[data-storage-part]")).not.toBeNull();
+  });
+
+  it("a detail door that does not answer leaves its lists not measured, never empty", async () => {
+    const request = vi.fn(async (method: string) => {
+      if (method === "storage.usage") return EVERYDAY;
+      throw new Error(`no ${method}`);
+    });
+    const client = { request } as unknown as FielddClient;
+    await render(
+      createElement(
+        FielddProvider,
+        { client },
+        createElement(StorageSettings, { onSubpage: () => undefined }),
+      ),
+    );
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>(
+          '[data-storage-part="prefs"] .vf-storage-part__act button',
+        )
+        ?.click(),
+    );
+    expect(panel()?.textContent).toContain("Not measured yet.");
+  });
+});

@@ -1,15 +1,39 @@
-import { StorageUsageResult } from "@vibefield/contracts";
+import {
+  type AgentsProfileSetsListResult,
+  ArtifactListResult,
+  DocListResult,
+  PluginsListResult,
+  StorageDetailResult,
+  type StoragePart,
+  StorageUsageResult,
+} from "@vibefield/contracts";
 import { useFielddClient } from "@vibefield/fieldd-client/react";
 import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { peekHost } from "../host";
+import { HistorySettings } from "./HistorySettings";
+import type { SettingsSubpage } from "./SettingsDialog";
+import { SparksSettings } from "./SparksSettings";
 import { StoragePageView } from "./storage/StoragePage";
-import { storageModelOf } from "./storage/storage-model";
+import { StoragePartPageView } from "./storage/StoragePartPage";
+import { type DetailNames, NO_NAMES, tileRowsOf } from "./storage/storage-detail";
+import { PART_WORDS, STORAGE_WORDS, storageModelOf } from "./storage/storage-model";
 import { useVaultWizard, vaultWizardWords } from "./storage/vault-wizard";
 
+type Detail = StorageDetailResult | "unmeasured" | null;
+
 /** Settings → Storage, wired (DESIGN.md §8 "Settings → Storage"): `storage.usage` once on entry and on Look again,
- * never polled; the daemon compares complete readings across restarts. Move… and Export… open the vault's own
- * wizards through main, while those are the ways in. */
-export function StorageSettings(): ReactElement {
+ * never polled; the daemon compares complete readings across restarts. Manage opens a part's own page, which asks
+ * `storage.detail` for that part once and the names of what it lists; the vault's History and Sparks tiles hold those
+ * pages whole, with their own clears. Move… and Export… open the vault's own wizards through main. */
+export function StorageSettings({
+  onSubpage,
+  profiles = null,
+}: {
+  /** hands a part's page's head to the dialog: its name, its line and the way back */
+  onSubpage: (subpage: SettingsSubpage | null) => void;
+  /** the Agent Profiles feed the panel already reads, for the names of an agent's folders */
+  profiles?: AgentsProfileSetsListResult | null;
+}): ReactElement {
   const client = useFielddClient();
   const [usage, setUsage] = useState<StorageUsageResult | null>(null);
   const [looking, setLooking] = useState(true);
@@ -41,11 +65,90 @@ export function StorageSettings(): ReactElement {
     return () => clearInterval(timer);
   }, []);
   const model = useMemo(() => storageModelOf(usage, looking), [usage, looking]);
+
+  // A part's own page: the dialog's head names it, and Back to Storage returns
+  const [part, setPart] = useState<StoragePart | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  useEffect(() => {
+    if (part === null) {
+      onSubpage(null);
+      return;
+    }
+    onSubpage({
+      title: PART_WORDS[part].name,
+      description: PART_WORDS[part].line,
+      backLabel: STORAGE_WORDS.back,
+      onBack: () => setPart(null),
+    });
+  }, [part, onSubpage]);
+  useEffect(() => () => onSubpage(null), [onSubpage]);
+
+  const [details, setDetails] = useState<Partial<Record<StoragePart, Detail>>>({});
+  const [names, setNames] = useState<DetailNames>(NO_NAMES);
+  useEffect(() => {
+    if (part !== "prefs" && part !== "vault") return;
+    let live = true;
+    setDetails((held) => ({ ...held, [part]: null }));
+    void client
+      .request("storage.detail", { part }, { timeoutMs: 180_000 })
+      .then((raw) => StorageDetailResult.parse(raw))
+      .catch((): Detail => "unmeasured")
+      .then((detail) => {
+        if (live) setDetails((held) => ({ ...held, [part]: detail }));
+      });
+    if (part === "vault") {
+      const named = <T,>(ask: Promise<T>, pick: (answer: T) => [string, string][]) =>
+        ask.then((answer) => new Map(pick(answer))).catch(() => new Map<string, string>());
+      void Promise.all([
+        named(
+          client.request("artifact.list", {}).then((raw) => ArtifactListResult.parse(raw)),
+          (list) => list.artifacts.map((app) => [app.artifactId, app.title]),
+        ),
+        named(
+          client.request("doc.list", {}).then((raw) => DocListResult.parse(raw)),
+          (list) => list.docs.map((doc) => [doc.docId, doc.name]),
+        ),
+        named(
+          client.request("plugins.list", {}).then((raw) => PluginsListResult.parse(raw)),
+          (list) => list.plugins.map((plugin) => [plugin.id, plugin.title]),
+        ),
+      ]).then(([apps, boards, plugins]) => {
+        if (live) setNames((held) => ({ ...held, apps, boards, plugins }));
+      });
+    }
+    return () => {
+      live = false;
+    };
+  }, [client, part]);
+  const profileNames = useMemo(
+    () => new Map((profiles?.sets ?? []).map((set) => [set.id, set.label] as [string, string])),
+    [profiles],
+  );
+
   const host = peekHost()?.vaultMaintenance;
   const wizard = useVaultWizard(host, refresh);
   const wizardOffered = host !== undefined && wizard.result?.state !== "unavailable";
   const bound = usage?.vault !== undefined;
   const busy = wizard.result?.state === "running";
+
+  if (part !== null)
+    return (
+      <StoragePartPageView
+        part={part}
+        model={model}
+        picked={picked}
+        onPick={setPicked}
+        rows={tileRowsOf(part, details[part] ?? null, { ...names, profiles: profileNames })}
+        slots={
+          part === "vault"
+            ? {
+                history: <HistorySettings onOpenSparks={() => setPicked("sparks")} />,
+                sparks: <SparksSettings />,
+              }
+            : {}
+        }
+      />
+    );
   return (
     <StoragePageView
       model={model}
@@ -53,6 +156,10 @@ export function StorageSettings(): ReactElement {
       looking={looking}
       vaultNotice={vaultWizardWords(wizard.result)}
       onLookAgain={refresh}
+      onManage={(next) => {
+        setPicked(null);
+        setPart(next);
+      }}
       onMove={
         wizardOffered && usage !== null
           ? () => {

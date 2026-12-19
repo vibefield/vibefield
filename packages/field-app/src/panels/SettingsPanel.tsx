@@ -297,6 +297,8 @@ export function SettingsPanel({
   const [profilesSubpage, setProfilesSubpage] = useState<SettingsSubpage | null>(null);
   // GT-7: the theme browser, a page below Terminal.
   const [terminalSubpage, setTerminalSubpage] = useState<SettingsSubpage | null>(null);
+  // A part's own page below Storage (DESIGN.md §8 "Settings → Storage", Manage).
+  const [storageSubpage, setStorageSubpage] = useState<SettingsSubpage | null>(null);
   const openProfiles = useCallback((route: ProfilesRoute): void => {
     setProfilesRoute(route);
     setActivePage("profiles");
@@ -631,7 +633,9 @@ export function SettingsPanel({
       />
     );
   } else if (activePage === "storage") {
-    pageContent = <StorageSettings key={pageRequest} />;
+    pageContent = (
+      <StorageSettings key={pageRequest} onSubpage={setStorageSubpage} profiles={profileSets} />
+    );
   } else if (activePage === "history") {
     // HR-V4 — its Sparks row's Sparks settings opens the sparks' own page
     pageContent = <HistorySettings onOpenSparks={() => selectPage("sparks")} />;
@@ -813,7 +817,9 @@ export function SettingsPanel({
               ? profilesSubpage
               : activePage === "terminal"
                 ? terminalSubpage
-                : null
+                : activePage === "storage"
+                  ? storageSubpage
+                  : null
         }
       >
         {pageContent}
