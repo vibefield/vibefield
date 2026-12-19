@@ -330,6 +330,28 @@
   background-size: var(--vf-mat-lattice-size);
 }
 
+/* The vault's pause screen (DESIGN.md §8): the shipping screen on the shipping field, over the
+   field's still (AwayPreview's FieldLayer). The box is the window it stands in, positioned and
+   isolated so the field's layer fills it; its rules are boot.css's and away.css's. */
+.vf-ds-away-stage {
+  display: grid;
+  gap: 12px;
+}
+
+.vf-ds-away-controls {
+  display: flex;
+  justify-content: center;
+  padding: 12px 12px 0;
+}
+
+.vf-ds-away-production {
+  position: relative;
+  isolation: isolate;
+  height: 640px;
+  overflow: hidden;
+  background-color: var(--vf-field-ground);
+}
+
 /* The switch's specimen (DESIGN.md §8): a small field to defocus — the ground,
    three committed cards, and the Me menu in its corner. */
 .vf-ds-switch-stage {

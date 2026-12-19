@@ -1,0 +1,11 @@
+{
+  "service": "fieldd",
+  "state": "vault-unclean",
+  "vault": {
+    "drive": null,
+    "present": true,
+    "bytes": null,
+    "checkedAt": null,
+    "recovery": "restart"
+  }
+}

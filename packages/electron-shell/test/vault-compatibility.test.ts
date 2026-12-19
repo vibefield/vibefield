@@ -27,6 +27,7 @@ import {
   vaultMilleName,
   vaultStage,
 } from "../src/main/vault-pairing";
+import { VaultPaused } from "../src/main/vault-paused";
 
 vi.mock("electron", () => ({
   app: { getPath: () => tmpdir() },
@@ -230,6 +231,119 @@ describe("desktop vault downgrade protection", () => {
     expect(takeUnplacedAtSettle(profile)).toEqual({ total: 1, items: ["sparks/vela"] });
     // once: main adds them to one import's result
     expect(takeUnplacedAtSettle(profile)).toBeUndefined();
+    await shell.dispose();
+  });
+  it("prepares again after a vault's refusal, and hands the pause what the worker says of the vault", async () => {
+    const profile = join(dir, "users", "17");
+    mkdirSync(profile, { recursive: true });
+    writeFileSync(join(profile, "storage-vault.v1.json"), "bound");
+    writeStage();
+    const { pin, content } = await describeVaultPairing(dir);
+    writeFileSync(join(dir, pairingFile), content);
+    const stage = pinnedStage(dir, pin);
+    const caps = { version: 1, maintenance: true, prepare: true, format: "vf-vault-prepare/1" };
+    let writer = "clear";
+    let facts: Record<string, unknown> = {
+      drive: "Studio SSD",
+      present: false,
+      bytes: 78_100_000_000,
+      checkedAt: 5,
+      root: "/Volumes/Studio SSD/VibeField Vault",
+    };
+    const run = vi.fn(async (args: readonly string[]) => {
+      if (args[0] === "capabilities") return caps;
+      if (args[0] === "prepare") return { prepared: true, writer };
+      if (args[0] === "away") return facts;
+      throw new Error("unexpected");
+    });
+    const asked = (op: string) => run.mock.calls.filter(([args]) => args[0] === op).length;
+    const daemon = supervisor();
+    const shell = guardVaultSupervisor(daemon, profile, stage, true, { run, parent: undefined });
+
+    // the drive is away: the pause carries the drive's name and the vault's last size, and nothing else of the worker's
+    daemon.ensure.mockRejectedValueOnce(new SupervisorError("vault-offline", "paused"));
+    const offline = await shell.ensure().catch((error: unknown) => error);
+    expect(offline).toBeInstanceOf(VaultPaused);
+    expect(offline).toMatchObject({ kind: "vault-offline" });
+    expect((offline as VaultPaused).vault).toEqual({
+      drive: "Studio SSD",
+      present: false,
+      bytes: 78_100_000_000,
+      checkedAt: 5,
+    });
+    expect(run).toHaveBeenLastCalledWith(["away", profile], undefined, profile);
+    expect(asked("prepare")).toBe(1);
+
+    // a sudden stop, this computer not restarted since: the next ask prepares again and the pause says why
+    writer = "restart";
+    facts = { drive: null, present: true, bytes: null, checkedAt: null };
+    daemon.ensure.mockRejectedValueOnce(new SupervisorError("vault-unclean", "paused"));
+    const unclean = (await shell.ensure().catch((error: unknown) => error)) as VaultPaused;
+    expect(asked("prepare")).toBe(2);
+    expect(unclean.vault).toEqual({ ...facts, recovery: "restart" });
+
+    // after the restart the worker recovered it: the start goes on, and prepare is not asked again while it holds
+    writer = "recovered";
+    await shell.ensure();
+    await shell.ensure();
+    expect(asked("prepare")).toBe(3);
+    expect(asked("away")).toBe(2);
+
+    // a pause that names no vault asks the worker nothing; a refusal of another kind is passed on as it is
+    daemon.ensure.mockRejectedValueOnce(new SupervisorError("vault-busy", "paused"));
+    expect(((await shell.ensure().catch((error: unknown) => error)) as VaultPaused).vault).toBe(
+      undefined,
+    );
+    expect(asked("away")).toBe(2);
+    const crash = new SupervisorError("child-exit", "crashed");
+    daemon.ensure.mockRejectedValueOnce(crash);
+    await expect(shell.ensure()).rejects.toBe(crash);
+    await shell.dispose();
+  });
+  it("never lets what the worker says of the vault fail or dress a pause", async () => {
+    const profile = join(dir, "users", "17");
+    mkdirSync(profile, { recursive: true });
+    writeFileSync(join(profile, "storage-vault.v1.json"), "bound");
+    writeStage();
+    const { pin, content } = await describeVaultPairing(dir);
+    writeFileSync(join(dir, pairingFile), content);
+    const stage = pinnedStage(dir, pin);
+    const caps = { version: 1, maintenance: true, prepare: true, format: "vf-vault-prepare/1" };
+    let facts: (() => Record<string, unknown>) | null = null;
+    const run = vi.fn(async (args: readonly string[]) => {
+      if (args[0] === "capabilities") return caps;
+      if (args[0] === "prepare") return { prepared: true, writer: "drive" };
+      if (facts === null) throw new Error("private diagnostic");
+      return facts();
+    });
+    const daemon = supervisor();
+    const shell = guardVaultSupervisor(daemon, profile, stage, true, { run, parent: undefined });
+    const paused = async (kind: "vault-offline" | "vault-unclean" | "vault-wrong-drive") => {
+      daemon.ensure.mockRejectedValueOnce(new SupervisorError(kind, "paused"));
+      const error = (await shell.ensure().catch((e: unknown) => e)) as VaultPaused;
+      expect(error).toMatchObject({ kind });
+      return error.vault;
+    };
+    // the worker does not answer: the pause stands, without facts
+    expect(await paused("vault-offline")).toBeUndefined();
+    // an answer that is not the shape is no fact at all
+    facts = () => ({ drive: "Studio SSD", present: "yes", bytes: -4, checkedAt: null });
+    expect(await paused("vault-wrong-drive")).toBeUndefined();
+    // a drive's name is shown as a name: nothing in it writes a line of its own, and no name is none
+    facts = () => ({ drive: "Studio\nSSD\u202E", present: true, bytes: 1, checkedAt: 2 });
+    expect((await paused("vault-offline"))?.drive).toBe("Studio\uFFFDSSD\uFFFD");
+    facts = () => ({ drive: "", present: true, bytes: 1, checkedAt: 2 });
+    expect((await paused("vault-offline"))?.drive).toBeNull();
+    facts = () => ({ drive: "x".repeat(400), present: true, bytes: 1, checkedAt: 2 });
+    expect((await paused("vault-offline"))?.drive).toHaveLength(255);
+    // a word of the preparation's that says nothing a person can act on is not said
+    facts = () => ({ drive: null, present: true, bytes: null, checkedAt: null });
+    expect(await paused("vault-unclean")).toEqual({
+      drive: null,
+      present: true,
+      bytes: null,
+      checkedAt: null,
+    });
     await shell.dispose();
   });
   it("honors the first-run destination while blocking old and incomplete workers", async () => {

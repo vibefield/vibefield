@@ -364,8 +364,11 @@ export class Vault {
     private readonly profile: string,
     private readonly binding: Binding,
   ) {
-    this.authority = Authority.open(profile, binding);
+    // The drive before the record of an unconfirmed writer: a vault that is not there is away, whatever its last run
+    // left. Both are read only, and both come before the lock.
+    this.authority = Authority.identified(profile, binding);
     const root = checkCatalog(binding);
+    this.authority.settled();
     this.dev = root.dev;
     this.lock = join(binding.root, "LOCK");
     this.guard = acquireNativeLock(binding.root);

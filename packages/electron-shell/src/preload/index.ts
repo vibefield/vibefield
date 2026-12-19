@@ -504,6 +504,10 @@ contextBridge.exposeInMainWorld("vibefield", {
     VaultResult.parse(
       await invokeInHandlerWords(IPC_CHANNELS.vaultMaintenance, VaultRequest.parse(request)),
     ),
+  /** The pause screen's Quit VibeField: the person's own quit. No payload goes and none comes back. */
+  quit: async (): Promise<void> => {
+    await ipcRenderer.invoke(IPC_CHANNELS.appQuit);
+  },
   browserCache: async (request: BrowserCacheRequest): Promise<BrowserCacheResult> =>
     BrowserCacheResult.parse(
       await invokeInHandlerWords(IPC_CHANNELS.browserCache, BrowserCacheRequest.parse(request)),

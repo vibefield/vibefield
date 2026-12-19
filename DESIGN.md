@@ -6696,6 +6696,16 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   not start, the notice stays. A field service that restarted still needs the window opened again: the window first saves
   its field, however long that takes, and only then opens again on it, behind the opening veil. A window that has stopped
   answering can save nothing, and is opened again after about half a minute.
+  *Amended 2026-12-19 (the page Where your data lives, "Pulled out while VibeField runs"):* a vault that goes while a
+  window is open is said here by its drive’s name, and the promise is said once: "‹drive› was disconnected. Your field
+  stays in this window and is saved when the drive is back. Apps, links and History wait for it." with **Reconnect**.
+  Where no drive can be named, or the drive is there and the vault’s folder is not: "VibeField can’t reach your vault.
+  Your field stays in this window and is saved when it’s back. Apps, links and History wait for it." with
+  **Reconnect**. Another drive where the vault’s was: "A different drive is connected where your vault was. Your field
+  stays in this window and is saved when your vault’s drive is back." with **Check again**. A vault that a sudden stop
+  left marked in use cannot open again before this Mac restarts, so that notice has no act and says what a restart
+  costs: "VibeField stopped suddenly, and your vault is still marked as in use. Restart this Mac, then open VibeField.
+  What you change in this window until then isn’t saved."
   *Amended 2026-11-06 (item 212, RV #67; the words at the lean James ruled
   (rv-service-recovery, 11-06)):* the field service is said here too when it is **up and stops
   answering** (`desktopState.fieldd`, `unresponsive`). Main asks it how it is every five seconds,
@@ -8209,6 +8219,24 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   *Corrected 2026-11-10 (item 281):* on a good start nothing stands 55 under the bar; the place holds only a failed
   start's sentence (280). So FG-O2 measures no splash word on a good start, and that sentence's contrast over the
   field is owed to a row that stages a failed start (item 295).
+- **The vault's pause screen** (added 2026-12-19; the page *Where your data lives*, "When the drive isn't there").
+  When a person’s vault cannot be opened at a start, the boot splash stays and says so where its bar stood: their
+  boards, sparks, History and apps are in the vault, so until it opens this screen is all of VibeField for them. Other
+  people on this Mac start as usual. It stands on the field as the splash does and adds no colour to it. A headline
+  (17px, 600, white) begins 40 under the mark’s centre, where the bar was; under it a paragraph (13px, line 1.5, white
+  at 80%), the vault’s last size where one was ever measured (12px, `--vf-field-ink`), a row of acts 18 under that
+  (8 apart, wrapping, centred), and one line for the other people on this Mac (11px, `--vf-field-ink`, its **Switch
+  user** white at 80%). The block is at most 440 wide and centred, over the words’ shade grown to hold it: 600 × 380,
+  centred 170 under the mark’s centre, the same three stops (§8 "The boot splash"). The first act is the pill that
+  stands on a picture (`--vf-mat-pill` under `--vf-mat-pill-ink`, §2.1), 36 high at 12.5px; the others are the
+  splash’s ghost button, 32 high at 12px (white/10 under white at 80%, white/20 under the pointer). An act that is
+  running says so in its own label and holds the whole row. An act that did not go through says one line under the
+  row, in `--vf-field-ink`, and the row stands as it was. An act whose door this window does not have is not drawn.
+  The words are §9’s ("The vault's words while it is paused"). **Switch user** puts the other people on this Mac in
+  the row’s place, each a face (28) and a name; choosing one leaves as every switch does (§8 "The switch"), and
+  **Back** returns to the acts. A switch to a person whose own vault cannot be opened arrives on that person’s pause
+  screen, never at a refusal. Two pauses keep the splash’s one sentence and its ghost button, because nothing here
+  redrew them: a vault another running program holds, and a placement or a private restore under way.
 - **The Setup Assistant's glass** (track FG, FG-D1…FG-D24 ruled by James 2026-10-29; the record is
   `draft/thinking-first-run-glass.md`, the page *First run on the field*). The Setup Assistant stands on
   the field as one glass, **880 × 640 on every step** (FG-D3 A): centred, never scrolling, and below a
@@ -17540,6 +17568,50 @@ next answer. A field service VibeField started itself that stays silent for a mi
 terminal service, and started again under the tries above; one VibeField found already running is only said. The
 window says "VibeField's field service isn't responding. Your terminal sessions keep running. If it lasts, quit
 VibeField and open it again." (§8 "The status line").
+
+**The vault's words while it is paused** (added 2026-12-19; the page *Where your data lives*, "When the drive isn’t
+there"). The pause screen (§8 "The vault's pause screen") says which of these stopped the start, by what the desktop
+can tell. ‹drive› is the drive’s name as the Mac shows it, ‹size› the vault’s size when Settings → Storage last
+measured it, and ‹when› that time: "today at 18:04", "yesterday at 18:04", then the day ("on Dec 12"). A vault that was
+never measured has no last line. Nothing here names a path or a part of VibeField.
+- **The drive is not connected.** **"‹drive› isn’t connected"** · "Your boards, sparks, History and apps are in your
+  vault, on ‹drive›. Connect it to open them." · "‹size› when last checked, ‹when›" · **Reconnect**, **Locate…**,
+  **Stop sharing links…** · "Other people on this Mac start as usual. **Switch user**" (drawn only when there are
+  other people).
+- **The drive is there and the vault’s folder is not, or no drive can be named** (a vault on this Mac’s own disk).
+  **"VibeField can’t open your vault"** · "Your boards, sparks, History and apps are in your vault, on ‹drive›. Its
+  folder isn’t there, or it changed." (with no drive to name: "…are in your vault. Its folder isn’t there, or it
+  changed.") · the same last line · **Check again**, **Locate…**, **Stop sharing links…** · the same line for other
+  people. The page drew the first case only; these are its words for the cases the desktop can tell apart from it.
+- **A different drive stands where the vault’s was.** **"This isn’t your vault’s drive"** · "A drive named ‹drive› is
+  connected, but it isn’t the one your vault is on. VibeField won’t write to it." (with no name: "The drive that’s
+  connected isn’t the one your vault is on. VibeField won’t write to it.") · "Your vault: ‹drive›, ‹size›, last
+  checked ‹when›" · **Locate…**. VibeField never writes to that drive and never offers to set up there.
+- **A sudden stop left the vault marked in use.** **"VibeField stopped suddenly last time"** · "Your data is safe, but
+  your vault is still marked as in use. Restart this Mac, then open VibeField: it finishes the check by itself." ·
+  **Quit VibeField**. At its first start after the restart VibeField checks that nothing is still using the vault and
+  opens it. A check that does not pass keeps the screen and says why: "…still marked as in use, and part of VibeField
+  was still running when it checked. Restart this Mac, then open VibeField." with **Quit VibeField**; or "…still
+  marked as in use, and VibeField can’t tell by itself that nothing is using it, so it won’t open your vault." with no
+  act. No act opens a vault whose check did not pass.
+- **This copy of VibeField cannot open the vault.** **"This VibeField can’t open your vault"** · "Part of it is
+  missing or doesn’t match the rest, so it won’t open your vault. Update VibeField to carry on." · **Check for
+  updates**, which answers under the row: "VibeField is up to date.", "Found a newer VibeField. Its progress, and
+  Restart to Update when it’s ready, are in the VibeField menu.", or "Couldn’t check for updates." The page drew
+  "Your vault needs a newer VibeField. It was last opened by a newer version…"; VibeField cannot tell that today (this
+  pause is the desktop failing to check its own parts, or finding another build’s service running), so the screen
+  says what it can.
+- **Locate…** asks for the vault’s own folder where it is now ("Find your vault") and opens it only when it proves to
+  be the same vault on the same drive. Anything else is refused and nothing changes: "That isn’t your vault" · "Choose
+  the folder VibeField made for your vault, on the drive it was on. A copy of it is a different vault, and VibeField
+  opens only the one this Mac set up."
+- **Stop sharing links…** asks once, by how many: "Stop sharing 3 links?" ("Stop sharing your link?" for one) ·
+  "People who have them can’t open them. You can share each again when your vault is back." · **Stop sharing**; then
+  "Your links are stopped". With none shared it says "You aren’t sharing any links." and asks nothing.
+- **An act that did not go through** says one line under the row: "VibeField couldn’t check that folder. Try again.",
+  "VibeField couldn’t stop your links. Try again.", "Couldn’t quit VibeField. Choose Quit from the VibeField menu."
+- **The status item** says the two causes in its service row as it says the others (§9 "The field service's words"):
+  **A different drive is connected** and **Vault still marked as in use**, each with **Check Again** under it.
 
 ---
 

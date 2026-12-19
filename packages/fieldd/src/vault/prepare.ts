@@ -5,12 +5,13 @@ import { setMilleNativePath } from "../workspace/host/native-path";
 import { openPublicationDrive } from "../workspace/host/publication-objects";
 import { Authority, authorityName, bindingName } from "./authority";
 import { settleImports } from "./import";
-import { assertStartAllowed, provisioningMarker } from "./maintenance";
+import { assertOffline, assertStartAllowed, provisioningMarker } from "./maintenance";
 import { read } from "./metadata";
 import { desktopUser, migrateProfile } from "./migration";
 import { directory, exists } from "./migration-io";
 import type { Companions } from "./owners";
 import { assertRootPermissions, makePrivateRoot } from "./privacy";
+import { recoveryStop } from "./refusal";
 import { settleMoves } from "./settle";
 import { assertUnmanagedDestination, inside, Vault } from "./storage";
 
@@ -28,9 +29,36 @@ async function checkTools(tools: Companions) {
   return { mille, rosettad };
 }
 
+/** What became of the record a sudden stop leaves, which keeps the vault closed: none was there (`clear`), the check
+ * passed and it is gone (`recovered`), or why it stands: this computer has not restarted since (`restart`), something
+ * of VibeField still runs on the profile or holds the vault (`running`), the vault is not where the profile says
+ * (`drive`), or the profile cannot prove the stop was this computer's, or the vault is not as the stop left it
+ * (`unproven`). */
+export type WriterCheck = "clear" | "recovered" | "restart" | "running" | "drive" | "unproven";
+
+/** The desktop's own recovery after a sudden stop (2026-12-19). Only at a start after this computer restarted, and
+ * then exactly the operator's `recover-writer`: what that command is refused for first, and its one check. Before a
+ * restart, and where the signed record cannot prove one, nothing is tried and nothing changes. There is no way to
+ * pass a check that refuses. */
+export async function recoverAfterRestart(profile: string): Promise<WriterCheck> {
+  const state = Authority.writerState(profile);
+  if (state === "clear") return "clear";
+  if (state === "same-boot") return "restart";
+  if (state === "unproven") return "unproven";
+  try {
+    await assertOffline(profile);
+    await Authority.recoverWriter(profile);
+    return "recovered";
+  } catch (error) {
+    return recoveryStop(error) ?? "unproven";
+  }
+}
+
 /** The supervisor may call again while a verified daemon is running. Read
  * its profile evidence without acquiring a writer or replacing a binding.
- * The daemon still owns attachment, including its refusal while the drive is away. */
+ * The daemon still owns attachment, including its refusal while the drive is away.
+ * A daemon that runs made its record in this boot, so nothing is recovered
+ * under it. */
 async function existing(profile: string) {
   const key = join(profile, authorityName);
   if (await exists(key)) {
@@ -50,7 +78,8 @@ async function existing(profile: string) {
     if (!upgraded) throw new Error("Missing storage binding");
     upgraded.close();
   }
-  return Authority.prepared(profile);
+  const binding = Authority.prepared(profile);
+  return { binding, writer: await recoverAfterRestart(profile) };
 }
 
 async function destinationParent(root: string, destination: string) {
@@ -98,8 +127,9 @@ export async function prepareDesktopVault(profile: string, destination: string, 
     throw new Error("Expected separate canonical storage paths for this user");
   await directory(profile);
   const userId = await desktopUser(profile);
-  const binding = await existing(profile);
-  if (binding) {
+  const bound = await existing(profile);
+  if (bound) {
+    const { binding, writer } = bound;
     // An import that was killed is settled first: one that switched is finished before anything starts on its vault,
     // and the profile's binding is read again after it. Then a move that was killed (settle.ts).
     const { unplaced, ...imports } = await settleImports(profile);
@@ -112,6 +142,7 @@ export async function prepareDesktopVault(profile: string, destination: string, 
       indexed: binding.indexed,
       files: 0,
       bytes: 0,
+      writer,
       ...(settled > 0
         ? { moves: { ...moves, imports: { ...imports, unplaced: unplaced.length } } }
         : {}),
@@ -135,5 +166,6 @@ export async function prepareDesktopVault(profile: string, destination: string, 
       },
     },
   });
-  return { prepared: true, created: true, indexed, files, bytes };
+  const writer: WriterCheck = "clear";
+  return { prepared: true, created: true, indexed, files, bytes, writer };
 }

@@ -33,6 +33,34 @@ describe("the field service's link, projected (item 212, RV #29)", () => {
     },
   );
 
+  it.each([
+    ["vault-offline", "fieldd-link-unavailable.vault-offline.away.json"],
+    ["vault-wrong-drive", "fieldd-link-unavailable.vault-wrong-drive.json"],
+    ["vault-unclean", "fieldd-link-unavailable.vault-unclean.json"],
+  ] as const)(
+    "sends %s with what the pause carried of the vault, as the contract's fixture reads",
+    (state, name) => {
+      const written = FielddLinkUnavailable.parse(fixture(name));
+      expect(written.vault).toBeDefined();
+      const view = projectFielddLink({
+        client: "failed",
+        recovery: {
+          kind: "vault-paused",
+          state,
+          ...(written.vault ? { vault: written.vault } : {}),
+        },
+      });
+      expect(view.link).toBe(state);
+      expect(view.fieldd).toEqual(fixture(name));
+      // a pause that carried nothing says the state alone, never an empty fact
+      const bare = projectFielddLink({
+        client: "failed",
+        recovery: { kind: "vault-paused", state },
+      });
+      expect(bare.fieldd).toEqual({ service: "fieldd", state });
+    },
+  );
+
   it("says the client's own word while recovery is at rest, and tells the window nothing", () => {
     const linkOf = (client: string | null) => projectFielddLink({ client, recovery: READY });
     expect(linkOf(null).link).toBe("starting");

@@ -55,6 +55,18 @@ describe("buildTrayMenu", () => {
       expect(unmatched.some((item) => item.id === "retry-field-service")).toBe(false);
     },
   );
+  it("says a different drive and a vault left in use in their own words, each with Check Again", () => {
+    const retryFieldService = vi.fn();
+    const a = { ...actions(), retryFieldService };
+    for (const [link, row] of [
+      ["vault-wrong-drive", "A different drive is connected"],
+      ["vault-unclean", "Vault still marked as in use"],
+    ] as const) {
+      const menu = buildTrayMenu(snapshot({ link }), a, "darwin");
+      expect(menu.some((item) => item.label === row)).toBe(true);
+      expect(byId(menu, "retry-field-service").label).toBe("Check Again");
+    }
+  });
   it("offers a screenshot when a helper exists, and releases the action while quitting", () => {
     const takeScreenshot = vi.fn();
     const a = { ...actions(), takeScreenshot };

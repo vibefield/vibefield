@@ -8,6 +8,7 @@ import { assertNoDaemons, assertStartAllowed } from "./maintenance";
 import { controlStamp, read } from "./metadata";
 import { directory } from "./migration-io";
 import { acquireNativeLock, nativeBoot } from "./native";
+import { stoppedBy, stopsAs } from "./refusal";
 import { type Binding, checkCatalog } from "./storage";
 
 export type WriterBoot = { host: string; session: string };
@@ -93,7 +94,7 @@ async function requireNativeStopped(profile: string) {
     const socket = createConnection(endpoint);
     const refuse = () => {
       socket.destroy();
-      reject(new Error("Cannot confirm that field-native stopped"));
+      reject(stoppedBy("running", new Error("Cannot confirm that field-native stopped")));
     };
     socket.setTimeout(3000, refuse);
     socket.once("connect", refuse);
@@ -109,6 +110,17 @@ async function requireNativeStopped(profile: string) {
   });
 }
 
+/** The vault's own lock, which another running program holds: that program is what still runs. */
+function held<T>(acquire: () => T): T {
+  try {
+    return acquire();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException | null)?.code === "VAULT_BUSY")
+      throw stoppedBy("running", error);
+    throw error;
+  }
+}
+
 /** Only the exact signed generation may be retired. Keep LOCK for a normal
  * attachment to supersede and preserve the independent capacity journal. */
 export async function withStoppedWriter(
@@ -120,7 +132,7 @@ export async function withStoppedWriter(
   await directory(profile);
   assertStartAllowed(profile);
   assertNoDaemons(profile);
-  checkCatalog(binding);
+  stopsAs("drive", () => checkCatalog(binding));
   const lock = join(binding.root, "LOCK");
   const stamp = controlStamp(lock);
   const writer = read(lock);
@@ -136,11 +148,11 @@ export async function withStoppedWriter(
   // Never manufacture a missing lock anchor during recovery.
   const anchor = join(binding.root, ".vault-writer");
   const guardStamp = controlStamp(anchor);
-  const guard = acquireNativeLock(binding.root);
+  const guard = held(() => acquireNativeLock(binding.root));
   try {
     guard.check();
     await requireNativeStopped(profile);
-    checkCatalog(binding);
+    stopsAs("drive", () => checkCatalog(binding));
     assertStartAllowed(profile);
     assertNoDaemons(profile);
     guard.check();

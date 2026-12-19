@@ -1,0 +1,10 @@
+{
+  "service": "fieldd",
+  "state": "vault-wrong-drive",
+  "vault": {
+    "drive": "Studio SSD",
+    "present": true,
+    "bytes": 78100000000,
+    "checkedAt": 1797530640000
+  }
+}

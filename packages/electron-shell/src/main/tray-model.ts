@@ -155,6 +155,11 @@ function serviceStatus(snapshot: TraySnapshot): string {
       return "Vault maintenance pending";
     case "vault-busy":
       return "Vault in use";
+    // 2026-12-19 (DESIGN.md §9 "The vault's words while it is paused"): the two causes told apart from those above
+    case "vault-wrong-drive":
+      return "A different drive is connected";
+    case "vault-unclean":
+      return "Vault still marked as in use";
     case "crash-loop":
       return snapshot.serviceTries === undefined
         ? "Field service: Stopped"
@@ -182,7 +187,10 @@ function retryItem(
   const action =
     snapshot.link === "vault-offline"
       ? "Reconnect Vault"
-      : snapshot.link === "vault-maintenance" || snapshot.link === "vault-busy"
+      : snapshot.link === "vault-maintenance" ||
+          snapshot.link === "vault-busy" ||
+          snapshot.link === "vault-wrong-drive" ||
+          snapshot.link === "vault-unclean"
         ? "Check Again"
         : snapshot.link === "crash-loop"
           ? "Try Again"

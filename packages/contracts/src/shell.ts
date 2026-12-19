@@ -1054,12 +1054,20 @@ export const FIELDD_LINK = {
 
 /** A vault refusal is an expected pause before readiness. Codes fit both POSIX
  * and Windows process statuses. Only these fixed states cross the shell boundary,
- * never a path, OS error, owner identifier or untrusted child output. */
+ * never a path, OS error, owner identifier or untrusted child output.
+ *
+ * The causes a person can tell apart (2026-12-19): `vault-offline` is a vault that cannot be reached where the profile
+ * says it is (its drive is not connected, or its folder is not there); `vault-wrong-drive` is another drive standing
+ * where the vault's was, which nothing writes to; `vault-busy` is a vault another running program holds now;
+ * `vault-unclean` is a vault a sudden stop left marked in use, which only a check after the computer restarted can
+ * open again. */
 export const FielddVaultState = z.enum([
   "vault-offline",
   "vault-busy",
   "vault-maintenance",
   "vault-incompatible",
+  "vault-wrong-drive",
+  "vault-unclean",
 ]);
 export type FielddVaultState = z.infer<typeof FielddVaultState>;
 export const FIELDD_VAULT_EXIT = Object.freeze({
@@ -1067,7 +1075,32 @@ export const FIELDD_VAULT_EXIT = Object.freeze({
   "vault-busy": 81,
   "vault-maintenance": 82,
   "vault-incompatible": 84,
+  "vault-wrong-drive": 85,
+  "vault-unclean": 86,
 } satisfies Record<FielddVaultState, number>);
+
+/** What the desktop knows of a paused vault without its drive (2026-12-19), for the person's own window and nothing
+ * else: it never goes to fieldd, another device or a log.
+ *  · `drive` — the drive's name as the system shows it, the one thing here that comes from a path (its mount point's
+ *    last part; the path itself, the volume's identifier and the folder stay in the worker). Null for a vault on the
+ *    computer's own disk and where the system gives a drive no name.
+ *  · `present` — something is mounted where that drive was (the vault's folder may still not be there).
+ *  · `bytes`, `checkedAt` — the vault's size when Settings last measured it, and when (unix ms). Null is "never
+ *    measured", never zero.
+ *  · `recovery` — with `vault-unclean`: why the check after a restart has not opened the vault. `restart`: this
+ *    computer has not restarted since the stop, so nothing was checked. `running`: it restarted, and something of
+ *    VibeField still held the vault or its services. `unproven`: the profile cannot show that the stop was on this
+ *    computer, or what the vault holds is not what the stop left. */
+export const VaultAway = z
+  .object({
+    drive: z.string().min(1).max(255).nullable(),
+    present: z.boolean(),
+    bytes: z.number().int().nonnegative().safe().nullable(),
+    checkedAt: z.number().int().nonnegative().safe().nullable(),
+    recovery: z.enum(["restart", "running", "unproven"]).optional(),
+  })
+  .passthrough();
+export type VaultAway = z.infer<typeof VaultAway>;
 
 export const FielddLinkState = z.enum([
   FIELDD_LINK.STATE_RECOVERING,
@@ -1088,6 +1121,8 @@ export const FielddLinkUnavailable = UnavailableDetails.extend({
   failures: z.number().int().positive().optional(),
   /** `recovering`: the most automatic attempts the window allows */
   of: z.number().int().positive().optional(),
+  /** a vault state: what the desktop knows of the vault while it is paused; absent when it could not be read */
+  vault: VaultAway.optional(),
 }).passthrough();
 export type FielddLinkUnavailable = z.infer<typeof FielddLinkUnavailable>;
 

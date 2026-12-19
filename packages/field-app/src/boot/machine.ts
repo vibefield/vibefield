@@ -2,7 +2,7 @@ import type { FielddClient } from "@vibefield/fieldd-client";
 import type { DocManager } from "../doc-manager";
 import type { FieldConnection, FieldHost, FieldUserProfile } from "../host";
 import type { PreparedRendererPlugins } from "../plugin-host/staged-loader";
-import { vaultPause } from "../vault-pause";
+import { type PausedVault, pausedVault, pauseScreen, vaultPause } from "../vault-pause";
 
 // The boot machine (ESR §5.4.2; design-03 §4.3 v0.3): explicit states, no
 // scattered nullable globals. Framework-free — BootRoot renders it via
@@ -54,6 +54,11 @@ export interface BootUnavailable {
   reason: string;
   retryable: boolean;
   retryLabel?: string;
+  /** The vault keeps VibeField from starting for this person, as main said it (DESIGN.md §8 "The vault's pause
+   * screen"): the splash draws its screen from this, and `reason` is that screen's headline. */
+  pause?: PausedVault;
+  /** A fresh start is being tried from the pause screen, which stands until it is answered. */
+  checking?: boolean;
 }
 
 /** Stable snapshot for useSyncExternalStore — replaced wholesale on change. */
@@ -270,32 +275,39 @@ export function createBootMachine(deps: BootMachineDeps): BootMachine {
   // Desktop state is authenticated independently of the failed daemon boot.
   // Preload replays its latest snapshot, so either IPC ordering is safe.
   let stopWatchingStorage: (() => void) | undefined;
+  /** What the splash says of a pause: its screen where it has one (the screen draws its own acts; a fresh start may
+   * always be tried), else the one sentence and its act. */
+  function pauseView(pause: PausedVault): BootUnavailable {
+    const screen = pauseScreen(pause, Date.now());
+    if (screen !== null) {
+      return { phase: view.phase, reason: screen.headline, retryable: true, pause };
+    }
+    const sentence = pause.state as keyof typeof vaultPause;
+    const { text, action } = vaultPause[sentence];
+    return {
+      phase: view.phase,
+      reason: text,
+      retryable: !!action,
+      ...(action ? { retryLabel: action } : {}),
+    };
+  }
   function watchStorage(): void {
     let paused = false;
     stopWatchingStorage = deps.host.onDesktopState?.(({ fieldd, quitting }) => {
       if (quitting || !view.unavailable) return;
-      const state = fieldd?.state;
-      if (
-        state === "vault-offline" ||
-        state === "vault-busy" ||
-        state === "vault-incompatible" ||
-        state === "vault-maintenance"
-      ) {
+      const pause = pausedVault(fieldd);
+      if (pause !== null) {
         paused = true;
-        const { text, action } = vaultPause[state];
-        if (view.unavailable.reason === text) return;
-        patch({
-          unavailable: {
-            phase: view.phase,
-            reason: text,
-            retryable: !!action,
-            ...(action ? { retryLabel: action } : {}),
-          },
-        });
+        const next = pauseView(pause);
+        if (JSON.stringify(view.unavailable) !== JSON.stringify(next)) patch({ unavailable: next });
       } else if (paused && view.unavailable.retryable && fieldd === null) {
         // A successful tray reconnect has already passed the writer fence.
         // Resume through the usual authenticated window bootstrap.
         void run();
+      } else if (view.unavailable.pause !== undefined) {
+        // The vault no longer keeps the start, and the start still failed: the pause screen would say a thing of the
+        // past.
+        patch({ unavailable: { phase: view.phase, reason: FAILED_START, retryable: true } });
       }
     });
   }
@@ -305,7 +317,10 @@ export function createBootMachine(deps: BootMachineDeps): BootMachine {
     running = true;
     stopWatchingStorage?.();
     stopWatchingStorage = undefined;
-    patch({ unavailable: null });
+    // A start tried from the pause screen leaves the screen standing until it is answered: the splash's bar and a
+    // failed start's sentence never flash between two readings of the same pause.
+    const held = view.unavailable?.pause === undefined ? null : view.unavailable;
+    patch({ unavailable: held === null ? null : { ...held, checking: true } });
     try {
       if (workspacePromise === null) {
         mark("vf:renderer:workspace-import-start");
@@ -321,6 +336,7 @@ export function createBootMachine(deps: BootMachineDeps): BootMachine {
         conn = await deps.host.getConnection();
         mark("vf:renderer:fieldd-ready");
       }
+      if (view.unavailable !== null) patch({ unavailable: null });
       if (client === null) {
         patch({ phase: "connecting-fieldd", stage: FIRST_STAGE });
         client = deps.makeClient(conn);
@@ -478,11 +494,10 @@ export function createBootMachine(deps: BootMachineDeps): BootMachine {
           phase: view.phase,
         });
       patch({
-        unavailable: {
-          phase: view.phase,
-          reason: FAILED_START,
-          retryable: true,
-        },
+        unavailable:
+          held !== null && conn === null
+            ? held
+            : { phase: view.phase, reason: FAILED_START, retryable: true },
       });
       if (conn === null && !pluginCloseRequested) {
         try {

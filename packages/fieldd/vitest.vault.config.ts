@@ -36,6 +36,8 @@ export default defineConfig({
       "test/vault-damage.test.ts",
       "test/vault-lifecycle.test.ts",
       "test/vault-orphan.test.ts",
+      "test/vault-away.test.ts",
+      "test/vault-restart-recovery.test.ts",
       "test/vault-boot-fence.test.ts",
       "test/vault-quit.test.ts",
       "test/vault-install.test.ts",

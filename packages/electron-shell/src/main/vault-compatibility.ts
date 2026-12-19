@@ -1,8 +1,10 @@
 import { lstatSync } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
+import { FielddVaultState, VaultAway } from "@vibefield/contracts";
 import { type FielddSupervisor, SupervisorError } from "@vibefield/fieldd-supervisor";
 import type { VaultRunner } from "./vault-maintenance";
 import type { VaultStage } from "./vault-pairing";
+import { VaultPaused } from "./vault-paused";
 
 // A damaged or partly installed vault must never appear unbound
 // just because one local control file is unavailable. Deliberately inspect
@@ -61,6 +63,19 @@ export function takeUnplacedAtSettle(profile: string): unknown {
   return said;
 }
 
+/** The pauses the person's window says something of the vault for. */
+const said: ReadonlySet<string> = new Set<FielddVaultState>([
+  "vault-offline",
+  "vault-wrong-drive",
+  "vault-unclean",
+]);
+/** A name is a drive's, given by whoever named it: one that holds a line break could write a line of its own. */
+function shownName(name: unknown) {
+  if (typeof name !== "string") return null;
+  const clean = [...name.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, "\uFFFD")];
+  return clean.length === 0 ? null : clean.slice(0, 255).join("");
+}
+
 export function guardVaultSupervisor(
   upstream: FielddSupervisor,
   profile: string,
@@ -78,6 +93,31 @@ export function guardVaultSupervisor(
   let disposed = false;
   let preparing: Promise<void> | undefined;
   let ready = false;
+  /** What the last preparation said became of the record a sudden stop leaves (fieldd's vault/prepare.ts). */
+  let writer: unknown;
+  /** What the worker can say of the vault without its drive, for the pauses that say it. Never the reason a start
+   * fails: a worker that does not answer leaves the pause without its facts. */
+  async function away(kind: FielddVaultState): Promise<VaultAway | undefined> {
+    if (!setup || !said.has(kind)) return undefined;
+    try {
+      const facts = await setup.run(["away", profile], undefined, profile);
+      const recovery =
+        kind === "vault-unclean" &&
+        (writer === "restart" || writer === "running" || writer === "unproven")
+          ? writer
+          : undefined;
+      const parsed = VaultAway.strip().safeParse({
+        drive: shownName(facts["drive"]),
+        present: facts["present"],
+        bytes: facts["bytes"],
+        checkedAt: facts["checkedAt"],
+        ...(recovery ? { recovery } : {}),
+      });
+      return parsed.success ? parsed.data : undefined;
+    } catch {
+      return undefined;
+    }
+  }
   async function prepare() {
     if (!setup || !stage || ready) return;
     const id = basename(profile);
@@ -111,6 +151,7 @@ export function guardVaultSupervisor(
     // their names are the person's: for the window, never the log
     if (outcome["unplaced"] !== undefined) noteUnplacedAtSettle(profile, outcome["unplaced"]);
     unsettled.delete(profile);
+    writer = outcome["writer"];
     ready = true;
   }
   return {
@@ -148,7 +189,13 @@ export function guardVaultSupervisor(
       } catch (error) {
         if (stage && error instanceof SupervisorError && error.kind === "incompatible-build")
           throw refused();
-        throw error;
+        const paused =
+          error instanceof SupervisorError ? FielddVaultState.safeParse(error.kind) : undefined;
+        if (!paused?.success || !(error instanceof SupervisorError)) throw error;
+        // The next ask prepares again: a drive that came back, or a restart since, lets the worker open what this
+        // start could not.
+        ready = false;
+        throw new VaultPaused(paused.data, error.message, await away(paused.data));
       }
     },
     async dispose(options) {

@@ -102,19 +102,14 @@ async function main(): Promise<void> {
     vibefieldRoot = ensured.rootReal;
   }
   const { enterDaemon, assertStartAllowed } = await import("./vault/maintenance");
+  const { pauseState } = await import("./vault/away");
   // No private path or raw OS diagnostic on this route. The desktop stays up
   // when this child refuses to start. Every retry enters the same guards again.
   function requireStorage<T>(check: () => T): T {
     try {
       return check();
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException | null)?.code;
-      const state =
-        code === "VAULT_BUSY" || code === "VAULT_WRITER_UNCERTAIN"
-          ? "vault-busy"
-          : code === "VAULT_MAINTENANCE"
-            ? "vault-maintenance"
-            : "vault-offline";
+      const state = pauseState(dataDir, error);
       process.stderr.write(`fieldd: startup paused (${state})\n`);
       process.exit(FIELDD_VAULT_EXIT[state]);
     }

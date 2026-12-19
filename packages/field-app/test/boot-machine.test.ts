@@ -256,7 +256,7 @@ describe("boot machine (ESR slice 4 — splash-gated boot)", () => {
     backgroundShellEffective: false,
     issue: null,
   };
-  it("shows an actionable vault refusal on a late desktop snapshot and resumes after a tray reconnect", async () => {
+  it("shows the vault's pause on a late desktop snapshot and resumes after a tray reconnect", async () => {
     let publish!: (state: DesktopShellState) => void;
     const stop = vi.fn();
     const h = harness({
@@ -272,14 +272,22 @@ describe("boot machine (ESR slice 4 — splash-gated boot)", () => {
     h.machine.start();
     await flush();
     expect(h.machine.view().unavailable?.reason).toBe(FAILED_START);
-    publish({ tray, fieldd: { service: "fieldd", state: "vault-offline" } });
-    expect(h.machine.view().unavailable).toMatchObject({
+    const away = { drive: "Studio SSD", present: false, bytes: 78_100_000_000, checkedAt: 5 };
+    const fieldd = { service: "fieldd", state: "vault-offline", vault: away } as const;
+    publish({ tray, fieldd });
+    // the pause is main's own state, whole: the splash draws its screen from it
+    expect(h.machine.view().unavailable).toEqual({
+      phase: "requesting-bootstrap",
+      reason: "Studio SSD isn’t connected",
       retryable: true,
-      retryLabel: "Reconnect",
+      pause: fieldd,
     });
-    expect(h.machine.view().unavailable?.reason).toContain("original drive");
-    expect(h.machine.view().unavailable?.reason).not.toContain("private volume path");
+    expect(JSON.stringify(h.machine.view().unavailable)).not.toContain("private volume path");
     expect(h.makeClient).not.toHaveBeenCalled();
+    // the same state said again changes nothing a subscriber would redraw for
+    const before = h.machine.view();
+    publish({ tray, fieldd: { ...fieldd, vault: { ...away } } });
+    expect(h.machine.view()).toBe(before);
     publish({ tray, fieldd: null });
     await flush();
     expect(h.getConnection).toHaveBeenCalledTimes(2);
@@ -287,10 +295,15 @@ describe("boot machine (ESR slice 4 — splash-gated boot)", () => {
     expect(stop).toHaveBeenCalledOnce();
   });
 
-  it("does not offer a reconnect for a build that cannot open the vault in the replayed shell snapshot", async () => {
+  it.each([
+    ["vault-wrong-drive", "This isn’t your vault’s drive"],
+    ["vault-unclean", "VibeField stopped suddenly last time"],
+    ["vault-incompatible", "This VibeField can’t open your vault"],
+    ["vault-offline", "VibeField can’t open your vault"],
+  ] as const)("draws a pause screen for %s, by its headline", async (state, headline) => {
     const h = harness({
       onDesktopState: (handler) => {
-        handler({ tray, fieldd: { service: "fieldd", state: "vault-incompatible" } });
+        handler({ tray, fieldd: { service: "fieldd", state } });
         return () => {};
       },
     });
@@ -298,12 +311,117 @@ describe("boot machine (ESR slice 4 — splash-gated boot)", () => {
     h.importWorkspace.mockResolvedValue(workspaceModule);
     h.machine.start();
     await flush();
-    expect(h.machine.view().unavailable).toMatchObject({ retryable: false });
+    expect(h.machine.view().unavailable).toMatchObject({
+      reason: headline,
+      retryable: true,
+      pause: { state },
+    });
+    expect(h.machine.view().unavailable?.retryLabel).toBeUndefined();
+  });
+
+  it.each([
+    ["vault-busy", "Check again"],
+    ["vault-maintenance", "Check again"],
+  ] as const)("keeps the splash's one sentence for %s, with its act", async (state, label) => {
+    const h = harness({
+      onDesktopState: (handler) => {
+        handler({ tray, fieldd: { service: "fieldd", state } });
+        return () => {};
+      },
+    });
+    h.getConnection.mockRejectedValue(new Error("private"));
+    h.importWorkspace.mockResolvedValue(workspaceModule);
+    h.machine.start();
+    await flush();
+    const view = h.machine.view().unavailable;
+    expect(view).toMatchObject({ retryable: true, retryLabel: label });
+    expect(view?.pause).toBeUndefined();
+    expect(view?.reason).toMatch(/vault/i);
+  });
+
+  it("holds the pause screen while a start is tried from it, and says the next pause without a flash", async () => {
+    let publish!: (state: DesktopShellState) => void;
+    const h = harness({
+      onDesktopState: (handler) => {
+        publish = handler;
+        return () => {};
+      },
+    });
+    const second = deferred<{ port: number; token: string }>();
+    h.getConnection
+      .mockRejectedValueOnce(new Error("paused"))
+      .mockReturnValueOnce(second.promise)
+      .mockRejectedValue(new Error("paused again"));
+    h.importWorkspace.mockResolvedValue(workspaceModule);
+    h.machine.start();
+    await flush();
+    const offline = { service: "fieldd", state: "vault-offline" } as const;
+    publish({ tray, fieldd: offline });
+    const seen: Array<string | null> = [];
+    h.machine.subscribe(() => seen.push(h.machine.view().unavailable?.reason ?? null));
+
+    h.machine.retry();
+    expect(h.machine.view().unavailable).toMatchObject({ pause: offline, checking: true });
+    second.reject(new Error("still paused"));
+    await flush();
+    // the screen stood through the try: neither the splash's bar nor a failed start's sentence was shown
+    expect(h.machine.view().unavailable).toMatchObject({ pause: offline });
+    expect(h.machine.view().unavailable?.checking).toBeUndefined();
+    expect(seen).not.toContain(null);
+    expect(seen).not.toContain(FAILED_START);
+
+    // main says a different pause after the next try: the screen follows it
     h.machine.retry();
     await flush();
-    expect(h.getConnection).toHaveBeenCalledOnce();
-    expect(h.makeClient).not.toHaveBeenCalled();
+    publish({ tray, fieldd: { service: "fieldd", state: "vault-unclean" } });
+    expect(h.machine.view().unavailable).toMatchObject({ pause: { state: "vault-unclean" } });
+    expect(seen).not.toContain(FAILED_START);
   });
+
+  it("stops saying a pause the vault no longer keeps, when the start still failed", async () => {
+    let publish!: (state: DesktopShellState) => void;
+    const h = harness({
+      onDesktopState: (handler) => {
+        publish = handler;
+        return () => {};
+      },
+    });
+    h.getConnection.mockRejectedValue(new Error("crashed"));
+    h.importWorkspace.mockResolvedValue(workspaceModule);
+    h.machine.start();
+    await flush();
+    publish({ tray, fieldd: { service: "fieldd", state: "vault-offline" } });
+    h.machine.retry();
+    await flush();
+    // this try failed for another reason, and main's state says the field service is restarting
+    publish({ tray, fieldd: { service: "fieldd", state: "recovering", attempt: 1, of: 3 } });
+    expect(h.machine.view().unavailable).toEqual({
+      phase: "requesting-bootstrap",
+      reason: FAILED_START,
+      retryable: true,
+    });
+    expect(h.getConnection).toHaveBeenCalledTimes(2);
+  });
+
+  it("says nothing of a pause while VibeField quits", async () => {
+    const h = harness({
+      onDesktopState: (handler) => {
+        handler({
+          tray,
+          quitting: true,
+          fieldd: { service: "fieldd", state: "vault-offline" },
+        } as DesktopShellState);
+        return () => {};
+      },
+    });
+    h.getConnection.mockRejectedValue(new Error("private"));
+    h.importWorkspace.mockResolvedValue(workspaceModule);
+    h.machine.start();
+    await flush();
+    expect(h.machine.view().unavailable).toMatchObject({ reason: FAILED_START });
+    expect(h.machine.view().unavailable?.pause).toBeUndefined();
+  });
+
   it("paints a splash face with an honest stage before bootstrap resolves (delayed fieldd)", async () => {
     const h = harness();
     const conn = deferred<{ port: number; token: string }>();

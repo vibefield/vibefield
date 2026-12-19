@@ -120,6 +120,7 @@ import { startInstalledApps } from "./installed-apps/electron";
 import type { AppIconPort } from "./installed-apps/ports";
 import type { InstalledAppSeal } from "./installed-apps/seal";
 import {
+  registerAppQuit,
   registerBrowserCache,
   registerBrowserDataClear,
   registerBrowserProfiles,
@@ -247,6 +248,7 @@ import { SoundObserver, type SoundPreferences } from "./sound-voice";
 import { createSoundRenderer } from "./sound-worker";
 import { installStillProtocol, resolveStill, resolveStillFile } from "./still-protocol";
 import { SupportBundleError, SupportBundleService } from "./support-bundle";
+import { startForSwitch } from "./switch-start";
 import { fileThemeStore, THEME_FILE, ThemeOwner } from "./theme";
 import { TrayController } from "./tray-controller";
 import { TrayEvidenceMonitor } from "./tray-evidence";
@@ -2323,8 +2325,16 @@ async function main(
         async () => {
           const bundle = ensurePairBundle(target.userId, targetRoot);
           // item 212 (RV #29): a switch to a person is that person asking for their field service (out of its crash
-          // loop too), as the reloaded window's bootstrap would
-          await bundle.handles.ensure({ person: true });
+          // loop too), as the reloaded window's bootstrap would. A person whose vault keeps it from starting is still
+          // switched to: their window says the pause (2026-12-19)
+          const up = await startForSwitch(() => bundle.handles.ensure({ person: true }));
+          if (!up) {
+            logger.info(
+              "desktop.users.attached_paused",
+              "The shell re-targets to a user whose vault keeps their field service from starting",
+              { userId: target.userId },
+            );
+          }
           return bundle;
         },
         (bundle) => {
@@ -2501,6 +2511,12 @@ async function main(
     });
     const pending = maintenance.request(request, { ...scope, attached: sameUser });
     return vaultReads(request) ? pending : tracked(pending);
+  });
+  // The pause screen's Quit VibeField (2026-12-19): the status item's quit, which is a quit whatever Keep running when
+  // VibeField quits says, since the person is about to restart this Mac
+  registerAppQuit(registry, () => {
+    if (lifecycleFlow === null) app.quit();
+    else lifecycleFlow.quitFully();
   });
   // BP-D4: Settings' Clear browsing data — the live-surface support clears this shell's profiles (none before it exists)
   // BP-S3 (2026-11-27): by the request, one profile or all. BP mend (2026-11-27): the browser profiles' `clear` is its one

@@ -160,6 +160,59 @@ describe("BootRoot reveal (the top-edge click contract)", () => {
     );
     expect(host.querySelector(".vf-splash button")).toBeNull();
   });
+  it("stands the vault's pause screen where the splash's bar was, and starts again from its first act", () => {
+    const { machine, set } = fakeMachine();
+    const retry = vi.spyOn(machine, "retry");
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    act(() => root?.render(createElement(BootRoot, { machine })));
+    expect(host.querySelector('[role="progressbar"]')).not.toBeNull();
+    const pause = {
+      service: "fieldd",
+      state: "vault-offline",
+      vault: { drive: "Studio SSD", present: false, bytes: null, checkedAt: null },
+    } as const;
+    act(() =>
+      set({
+        unavailable: {
+          phase: "requesting-bootstrap",
+          reason: "Studio SSD isn’t connected",
+          retryable: true,
+          pause,
+        },
+      }),
+    );
+    // the same ground, and on it the screen: no bar, no second sentence
+    expect(host.querySelector(".vf-splash .vf-away")).not.toBeNull();
+    expect(host.querySelector('[role="progressbar"]')).toBeNull();
+    expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      "Studio SSD isn’t connected",
+    );
+    const lead = host.querySelector<HTMLButtonElement>(".vf-away-act[data-lead]");
+    expect(lead?.textContent).toBe("Reconnect");
+    act(() => lead?.click());
+    expect(retry).toHaveBeenCalledOnce();
+    // a start being tried holds the row in the act's own words
+    act(() =>
+      set({
+        unavailable: {
+          phase: "requesting-bootstrap",
+          reason: "Studio SSD isn’t connected",
+          retryable: true,
+          pause,
+          checking: true,
+        },
+      }),
+    );
+    expect(host.querySelector<HTMLButtonElement>(".vf-away-act[data-lead]")?.disabled).toBe(true);
+    expect(host.querySelector(".vf-away-act[data-lead]")?.textContent).toBe("Reconnecting…");
+    // the vault opens: the splash's own face is back, on its way to the desk
+    act(() => set({ unavailable: null }));
+    expect(host.querySelector(".vf-away")).toBeNull();
+    expect(host.querySelector('[role="progressbar"]')).not.toBeNull();
+  });
   it("keeps Design System controls out of the synchronous product face", () => {
     const { machine } = fakeMachine();
     host = document.createElement("div");
@@ -693,6 +746,37 @@ describe("BootRoot and the switch (DESIGN.md §8)", () => {
     expect(host?.textContent).not.toContain("VibeField");
     expect(host?.querySelector(".vf-splash")).toBeNull();
     expect(document.documentElement.hasAttribute("data-vf-switch-landing")).toBe(false);
+  });
+
+  it("lands an arriving window on that person's pause screen when their vault cannot be opened", () => {
+    vi.useFakeTimers();
+    sessionStorage.setItem(HANDOFF, JSON.stringify({ v: 1, at: Date.now(), persona: WORK }));
+    const { machine, set } = fakeMachine();
+    mountBoot(machine);
+    expect(scene()?.getAttribute("data-step")).toBe("held");
+    expect(host?.querySelector(".vf-splash")).toBeNull();
+    act(() =>
+      set({
+        unavailable: {
+          phase: "requesting-bootstrap",
+          reason: "VibeField stopped suddenly last time",
+          retryable: true,
+          pause: { service: "fieldd", state: "vault-unclean" },
+        },
+      }),
+    );
+    // the scene lets go at once, and says nothing of the pause itself: the screen under it does
+    expect(scene()?.getAttribute("data-step")).toBe("reveal");
+    expect(scene()?.querySelector('[role="alert"]')).toBeNull();
+    expect(scene()?.querySelector("button")).toBeNull();
+    expect(host?.querySelector(".vf-splash .vf-away")).not.toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(900);
+    });
+    expect(scene()).toBeNull();
+    expect(host?.querySelector(".vf-away [role=alert]")?.textContent).toContain(
+      "VibeField stopped suddenly last time",
+    );
   });
 
   it("leaves under the scene: the stage recedes and goes inert, and main is asked once it has converged", async () => {

@@ -364,6 +364,27 @@ export function registerVaultMaintenance(
   });
 }
 
+/** Quit VibeField from the pause screen (2026-12-19): the focused product window's own page asks, and main quits as
+ * a person's Quit does, through its questions. Answered once the quit is asked for; nothing is told back. */
+export function registerAppQuit(registry: WindowRegistry, quit: () => void) {
+  ipcMain.handle(IPC_CHANNELS.appQuit, async (event) => {
+    const { sender, senderFrame } = event;
+    const owner = registry.primary();
+    if (
+      !owner ||
+      owner.isDestroyed() ||
+      sender.isDestroyed() ||
+      !registry.owns(sender) ||
+      sender !== owner.webContents ||
+      senderFrame === null ||
+      senderFrame !== sender.mainFrame ||
+      !sender.isFocused()
+    )
+      throw new Error("Quit needs the focused main window");
+    quit();
+  });
+}
+
 /** No cache access from subframes, background windows, or a previous user. */
 export function registerBrowserCache(
   registry: WindowRegistry,

@@ -303,6 +303,8 @@ describe("UI system ownership boundaries", () => {
     // wizard-ui.css's, and the field's still is the field's own rule, never a copy of its picture
     expect(catalogCss).not.toMatch(/^\.vf-(?:field|splash|wizard)(?:\b|-)/m);
     expect(catalogCss).not.toContain("splash-still");
+    // the vault's pause screen is boxed the same way: its rules are boot.css's and away.css's (2026-12-19)
+    expect(catalogCss).not.toMatch(/^\.vf-away(?:\b|-)/m);
   });
 
   it("stands the first run's frames on the shipping field over its still — the page a window asks with, never a copy (FG-6)", () => {
@@ -319,6 +321,28 @@ describe("UI system ownership boundaries", () => {
     expect(preview).not.toContain("<style");
     expect(preview).not.toContain("openFieldDoor");
     expect(preview).not.toContain("FieldGlassContext");
+  });
+
+  it("stands the vault's pause screen on the shipping field and its own words — never a copy of either (2026-12-19)", () => {
+    // The adapter supplies main's state and the product's `pauseScreen` turns it into the screen the shipping
+    // `AwayView` draws, on the field's own layer over its still. Never the screen's classes, its sentences or the
+    // controller that holds a window's doors.
+    const preview = source("design-system/AwayPreview.tsx");
+    expect(preview).toContain('import { AwayView } from "../boot/AwayFace";');
+    expect(preview).toMatch(/<FieldLayer mark page=\{STILL_PAGE\}>/u);
+    expect(preview).toContain("pauseScreen(pause, NOW)");
+    expect(preview).not.toMatch(/className="vf-(?:away|field|splash)/u);
+    expect(preview).not.toMatch(/isn’t connected|stopped suddenly|your vault’s drive/u);
+    expect(preview).not.toContain("<AwayFace");
+    expect(preview).not.toContain("<style");
+    // the boot's own modules stay on the kit's leaves and the contracts' types (the splash is boot-reachable)
+    for (const module of ["boot/AwayFace.tsx", "vault-pause.ts"]) {
+      // a type is erased; a value from either barrel would pull the barrel into the splash
+      expect(source(module), module).not.toMatch(
+        /^import (?!type )[^;]*from "@vibefield\/(?:contracts|design-kit)";/m,
+      );
+      expect(source(module), module).not.toMatch(/from "\.\.\/panels\//);
+    }
   });
 
   it("mounts in the catalog the thread the product mounts — never a flow Chat no longer draws (HR-V5, 2026-11-27)", () => {

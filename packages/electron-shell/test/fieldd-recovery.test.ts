@@ -13,6 +13,7 @@ import {
   FielddStoppingError,
 } from "../src/main/fieldd-handle-coordinator";
 import { RecoveringFielddObservers } from "../src/main/recovering-fieldd-observers";
+import { VaultPaused } from "../src/main/vault-paused";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -76,6 +77,37 @@ describe("fieldd main-process recovery", () => {
     await expect(coordinator.ensure({ person: true })).resolves.toBe(good);
     expect(coordinator.recovery.kind).toBe("ready");
     expect(upstream).toHaveBeenCalledTimes(3);
+  });
+  it("keeps what a vault's refusal carried, and lets a later refusal replace it", async () => {
+    const away = { drive: "Studio SSD", present: false, bytes: 78_100_000_000, checkedAt: 5 };
+    const upstream = vi
+      .fn<FielddSupervisor["ensure"]>()
+      .mockRejectedValueOnce(new VaultPaused("vault-offline", "offline", away))
+      .mockRejectedValueOnce(
+        new VaultPaused("vault-offline", "offline", { ...away, present: true }),
+      )
+      .mockRejectedValueOnce(new VaultPaused("vault-unclean", "unclean", undefined));
+    const states: FielddRecoveryState[] = [];
+    const coordinator = new FielddHandleCoordinator({
+      upstreamEnsure: upstream,
+      onState: (state) => states.push(state),
+    });
+    await expect(coordinator.ensure({ person: true })).rejects.toMatchObject({ vault: away });
+    expect(coordinator.recovery).toEqual({
+      kind: "vault-paused",
+      state: "vault-offline",
+      vault: away,
+    });
+    // an incidental caller is refused by the state alone and starts nothing
+    await expect(coordinator.ensure()).rejects.toMatchObject({ kind: "vault-offline" });
+    expect(upstream).toHaveBeenCalledTimes(1);
+    await expect(coordinator.ensure({ person: true })).rejects.toBeInstanceOf(VaultPaused);
+    await expect(coordinator.ensure({ person: true })).rejects.toBeInstanceOf(VaultPaused);
+    expect(states).toEqual([
+      { kind: "vault-paused", state: "vault-offline", vault: away },
+      { kind: "vault-paused", state: "vault-offline", vault: { ...away, present: true } },
+      { kind: "vault-paused", state: "vault-unclean" },
+    ]);
   });
   it("treats only a changed daemon boot id as an authority transition", () => {
     const fence = new FielddDaemonBootFence();

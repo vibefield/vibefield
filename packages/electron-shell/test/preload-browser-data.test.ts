@@ -102,6 +102,38 @@ describe("Storage → Vault", () => {
   });
 });
 
+describe("the pause screen's Quit VibeField", () => {
+  it("asks main with nothing, and main quits only for the focused primary window's own page", async () => {
+    const quit = exposed().quit as (...input: unknown[]) => Promise<unknown>;
+    stub.invoke.mockResolvedValueOnce({ quitting: true });
+    await expect(quit({ force: true })).resolves.toBeUndefined();
+    expect(stub.invoke.mock.calls).toEqual([[IPC_CHANNELS.appQuit]]);
+
+    const { registerAppQuit } = await import("../src/main/ipc");
+    const sender = { isFocused: () => false, isDestroyed: () => false, mainFrame: {} };
+    const owner = { webContents: sender, isDestroyed: () => false };
+    const registry = { primary: () => owner as unknown, owns: () => true };
+    const asked = vi.fn();
+    registerAppQuit(registry as never, asked);
+    const request = handlers.get(IPC_CHANNELS.appQuit)!;
+    const event = { sender, senderFrame: sender.mainFrame };
+    await expect(request(event)).rejects.toThrow("focused");
+    sender.isFocused = () => true;
+    await expect(request({ ...event, senderFrame: {} })).rejects.toThrow();
+    await expect(request({ ...event, sender: { ...sender } })).rejects.toThrow();
+    registry.owns = () => false;
+    await expect(request(event)).rejects.toThrow();
+    registry.owns = () => true;
+    registry.primary = () => null;
+    await expect(request(event)).rejects.toThrow();
+    expect(asked).not.toHaveBeenCalled();
+    registry.primary = () => owner;
+    await expect(request(event, { anything: 1 })).resolves.toBeUndefined();
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(asked).toHaveBeenCalledWith();
+  });
+});
+
 describe("Storage → Temporary browser files", () => {
   it("uses only the cache channel and rejects profile selectors or a clear without confirmation", async () => {
     const invoke = exposed().browserCache as (input: unknown) => Promise<unknown>;

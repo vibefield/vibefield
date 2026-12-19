@@ -1,0 +1,90 @@
+/* The vault's pause screen (DESIGN.md §8, added 2026-12-19): on the field as the splash stands, in the splash's own
+   inks. A headline 40 under the mark's centre where the bar was, a paragraph, the vault's last size, a row of acts
+   and one line for the other people on this Mac, over the words' shade grown to hold them. */
+.vf-away-shade {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 170px);
+  width: 600px;
+  height: 380px;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--vf-field-ground) 55%, transparent),
+    color-mix(in srgb, var(--vf-field-ground) 30%, transparent) 55%,
+    transparent
+  );
+  pointer-events: none;
+}
+
+.vf-away {
+  gap: 0;
+  padding: 0 24px;
+}
+
+.vf-away-message {
+  display: grid;
+  justify-items: center;
+  max-width: 440px;
+  text-align: center;
+}
+
+.vf-away-headline {
+  margin: 0;
+}
+
+.vf-away-body {
+  margin: 6px 0 0;
+  line-height: 1.5;
+}
+
+.vf-away-last {
+  margin: 10px 0 0;
+}
+
+.vf-away-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 440px;
+  margin-top: 18px;
+}
+
+.vf-away-act {
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.vf-away-act[data-lead] {
+  height: 36px;
+  padding: 0 18px;
+}
+
+.vf-away-person {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px 0 4px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.vf-away-note,
+.vf-away-others {
+  max-width: 440px;
+  margin: 16px 0 0;
+  text-align: center;
+}
+
+.vf-away-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}

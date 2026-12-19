@@ -73,6 +73,7 @@ try {
         indexed: true,
         files: 0,
         bytes: 0,
+        writer: "clear",
       });
     }
     assert.ok(existsSync(join(dest, "vault.json")));

@@ -37,7 +37,11 @@ export function projectFielddLink(inputs: FielddLinkInputs): FielddLinkView {
       return {
         link: recovery.state,
         serviceTries: undefined,
-        fieldd: { service: FIELDD_LINK.SERVICE, state: recovery.state },
+        fieldd: {
+          service: FIELDD_LINK.SERVICE,
+          state: recovery.state,
+          ...(recovery.vault === undefined ? {} : { vault: recovery.vault }),
+        },
       };
     case "crash-loop":
       return {

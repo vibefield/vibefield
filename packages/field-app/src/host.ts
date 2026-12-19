@@ -321,6 +321,10 @@ export interface FieldHost {
   /** BP-S3 — the person's browser profiles (`FieldBrowserProfilesHost`); absent where main keeps no list. */
   readonly browserProfiles?: FieldBrowserProfilesHost;
   readonly vaultMaintenance?: (request: VaultRequest) => Promise<VaultResult>;
+  /** Quit VibeField as the person's own Quit does, through its questions (the pause screen's act, DESIGN.md §8 "The
+   * vault's pause screen"). Answered once the quit is under way or the person cancelled it; absent where no main
+   * can quit (a browser harness, the catalog). */
+  readonly quit?: () => Promise<void>;
   readonly browserCache?: (request: BrowserCacheRequest) => Promise<BrowserCacheResult>;
   /** VT-2c — the door to the Vitals window (`FieldVitalsHost`); absent where no main opens it. */
   readonly vitals?: FieldVitalsHost;

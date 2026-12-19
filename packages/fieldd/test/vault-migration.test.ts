@@ -29,7 +29,7 @@ import { ArtifactService } from "../src/artifact-service";
 import { ensureNativeSocketDir, nativeEndpoint } from "../src/boot-env";
 import { PublishService } from "../src/publish-service";
 import { storageFor } from "../src/vault/adapters";
-import { bindingName } from "../src/vault/authority";
+import { bindingName, requiredName } from "../src/vault/authority";
 import { enterDaemon } from "../src/vault/maintenance";
 import * as metadata from "../src/vault/metadata";
 import { migrateProfile, planMigration } from "../src/vault/migration";
@@ -409,13 +409,19 @@ it("resumes a signed first install and never replaces a binding lost after commi
     indexed: false,
     files: 0,
     bytes: 0,
+    writer: "clear",
   });
   expect(existsSync(destination)).toBe(false);
   const active = Vault.attach(profile)!;
   try {
     expect(active.root).toBe(original);
     active.markExternalWriter();
-    expect((await prepareDesktopVault(profile, destination, {})).created).toBe(false);
+    // a running daemon's record is of this boot: prepare recovers nothing under it and leaves it as it stands
+    const signed = readFileSync(join(profile, requiredName));
+    const beside = await prepareDesktopVault(profile, destination, {});
+    expect(beside.created).toBe(false);
+    expect(["restart", "unproven"]).toContain(beside.writer);
+    expect(readFileSync(join(profile, requiredName))).toEqual(signed);
     active.confirmWritersStopped();
   } finally {
     active.close();

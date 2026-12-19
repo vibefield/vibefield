@@ -71,3 +71,26 @@ export function reasonOf(error: unknown, action = ""): string {
  * Not a process that is short of files or memory, nor a drive that went away. */
 export const refusedByDrive = (error: unknown): boolean =>
   ["EIO", "EACCES", "EPERM"].includes((error as NodeJS.ErrnoException)?.code ?? "");
+
+/** WHAT KEPT A VAULT LEFT IN USE FROM BEING OPENED AGAIN (2026-12-19), where the desktop that ran the check by itself
+ * can say more than that it did not pass: something of VibeField still runs on this profile or holds the vault
+ * (`running`), or the vault could not be read where the profile says it is (`drive`). The checks are the operator's
+ * `recover-writer`'s own and refuse as they did; this only names which of them refused. */
+export type RecoveryStop = "running" | "drive";
+
+/** `check`, whose refusal is this kind of stop. */
+export function stopsAs<T>(why: RecoveryStop, check: () => T): T {
+  try {
+    return check();
+  } catch (error) {
+    throw stoppedBy(why, error);
+  }
+}
+export const stoppedBy = (why: RecoveryStop, error: unknown): Error =>
+  Object.assign(error instanceof Error ? error : new Error("Vault check refused"), {
+    recovery: why,
+  });
+export function recoveryStop(error: unknown): RecoveryStop | undefined {
+  const why = (error as { recovery?: unknown } | null)?.recovery;
+  return why === "running" || why === "drive" ? why : undefined;
+}

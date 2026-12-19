@@ -7,6 +7,7 @@ import { ComposerLineView } from "../../frame/ComposerLine";
 import { type FrameSurface, sheetShelf } from "../../frame/frame-surface";
 import { SNAPSHOT_NO_DOOR } from "../../frame/line-model";
 import { ViewsTrackView } from "../../frame/ViewsTrack";
+import { AwayPreview } from "../AwayPreview";
 import {
   FIXTURE_ME,
   FIXTURE_ME_OFFLINE,
@@ -691,6 +692,14 @@ export function ChromeSection({
           downloads and restarts in place, and a restart that ends sessions grows the panel to 320
           into main's own question, Cancel first. While an install waits on you, a cyan dot sits
           beside your face: it pops in once, never pulses, and gives way to a waiting count.
+        </p>
+      </Specimen>
+
+      <Specimen title="The vault's pause screen" source="boot/AwayFace.tsx · DESIGN.md §8" bleed>
+        <AwayPreview />
+        <p className="vf-ds-stage-caption">
+          When a person's vault cannot be opened at a start, the splash says which cause and offers
+          the acts that fit it. Each cause here is main's own state through the product's words.
         </p>
       </Specimen>
 

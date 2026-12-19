@@ -9,8 +9,10 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { AppearanceOverrideSource } from "../appearance";
+import { peekHost } from "../host";
 import type { ProductPresentationContextReporter } from "../presentation-context";
 import { getAppTheme } from "../theme";
+import { AwayFace } from "./AwayFace";
 import { type FieldHandle, FieldLayer } from "./FieldLayer";
 import type { BootMachine } from "./machine";
 import { OnboardingWizard } from "./onboarding/OnboardingWizard";
@@ -133,6 +135,8 @@ export function BootRoot({
   }, [machine]);
   const handing = view.phase === "handing-over";
   const wizard = machine.client !== null && machine.onboarding !== null;
+  // The vault keeps VibeField from starting for this person: the splash's face is its pause screen (DESIGN.md §8).
+  const pause = view.unavailable?.pause ?? null;
   const splashShown = !wizard && switching.kind !== "arriving" && !splashRetired;
   useEffect(() => {
     if (!handing || wizard || opening !== null) return;
@@ -255,14 +259,25 @@ export function BootRoot({
             onRetry={machine.retry}
           />
         </LeavingGround>
-      ) : switching.kind === "arriving" || splashRetired ? null : (
+      ) : (switching.kind === "arriving" && pause === null) || splashRetired ? null : (
         <LeavingGround revealed={revealed} opening={opening} field={field}>
-          <SplashFace status={view} onRetry={machine.retry} />
+          {pause === null ? (
+            <SplashFace status={view} onRetry={machine.retry} />
+          ) : (
+            <AwayFace
+              pause={pause}
+              checking={view.unavailable?.checking === true}
+              doors={peekHost() ?? {}}
+              onRetry={machine.retry}
+            />
+          )}
         </LeavingGround>
       )}
       <SwitchLayer
-        boot={view}
-        ready={revealed || machine.onboarding !== null}
+        // A switch to a person whose vault cannot be opened arrives on their pause screen, which stands under the
+        // arriving scene and says the pause itself: the scene's own bar says none of it.
+        boot={pause === null ? view : { progress: view.progress, unavailable: null }}
+        ready={revealed || machine.onboarding !== null || pause !== null}
         onRetry={machine.retry}
       />
     </>

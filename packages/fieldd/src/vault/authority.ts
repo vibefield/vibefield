@@ -247,29 +247,33 @@ export class Authority {
     return binding;
   }
   static open(profile: string, b: Binding) {
-    const result = Authority.authenticated(profile, b);
-    if (result.anchor.writerEpoch !== undefined || result.anchor.writerBoot !== undefined)
+    const result = Authority.identified(profile, b);
+    result.settled();
+    return result;
+  }
+  /** The signed profile state alone says which vault this is. An attachment reads the drive next and asks `settled`
+   * only then, so a vault whose drive is away reads as away and never as left in use (2026-12-19). Nothing may be
+   * written, and no lock taken, before `settled` has answered. */
+  static identified(profile: string, b: Binding) {
+    return Authority.authenticated(profile, b);
+  }
+  /** Refuses while the profile still holds the record of a writer that was never confirmed stopped. */
+  settled() {
+    if (this.anchor.writerEpoch !== undefined || this.anchor.writerBoot !== undefined)
       throw Object.assign(new Error("Vault needs confirmation that external writers stopped"), {
         code: "VAULT_WRITER_UNCERTAIN",
       });
-    return result;
   }
   /** Offline recovery has no force option. Both the previous boot evidence
    * and the writer epoch are covered by the profile's signed binding pin. */
   static async recoverWriter(profile: string) {
     const binding: Binding = read(join(profile, bindingName));
     const authority = Authority.authenticated(profile, binding);
-    const { writerEpoch, writerBoot } = authority.anchor;
-    if (!writerEpoch) throw new Error("No uncertain vault writer to recover");
-    const current = writerBootProof(authority.key);
-    if (
-      !writerBoot ||
-      !current ||
-      !/^[0-9a-f]{64}$/.test(writerBoot.session) ||
-      current.host !== writerBoot.host
-    )
-      throw new Error("Cannot prove the original machine and boot session");
-    if (current.session === writerBoot.session)
+    const { writerEpoch } = authority.anchor;
+    const since = authority.sinceWriter();
+    if (!writerEpoch || since === "none") throw new Error("No uncertain vault writer to recover");
+    if (since === "unproven") throw new Error("Cannot prove the original machine and boot session");
+    if (since === "same-boot")
       throw new Error("Restart this computer before recovering an uncertain vault writer");
     await withStoppedWriter(profile, binding, writerEpoch, () => {
       authority.check();
@@ -279,6 +283,29 @@ export class Authority {
       authority.external(writerEpoch, false);
     });
     return { recovered: true };
+  }
+  /** How this boot stands to the stop that left a writer unconfirmed: none recorded, the same boot, a later boot of
+   * the same computer, or nothing the signed record can prove (no evidence then or now, or another computer). */
+  private sinceWriter(): "none" | "unproven" | "same-boot" | "restarted" {
+    const { writerEpoch, writerBoot } = this.anchor;
+    if (!writerEpoch) return "none";
+    const current = writerBootProof(this.key);
+    if (
+      !writerBoot ||
+      !current ||
+      !/^[0-9a-f]{64}$/.test(writerBoot.session) ||
+      current.host !== writerBoot.host
+    )
+      return "unproven";
+    return current.session === writerBoot.session ? "same-boot" : "restarted";
+  }
+  /** The same reading for whoever only asks: nothing is opened, locked or changed. `clear` is a profile that holds no
+   * such record at all. */
+  static writerState(profile: string): "clear" | "unproven" | "same-boot" | "restarted" {
+    const authority = Authority.authenticated(profile, read(join(profile, bindingName)));
+    const since = authority.sinceWriter();
+    if (since !== "none") return since;
+    return authority.anchor.writerBoot === undefined ? "clear" : "unproven";
   }
   get creating() {
     return this.anchor.creating;

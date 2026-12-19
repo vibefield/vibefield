@@ -1,12 +1,18 @@
-import type { FielddVaultState } from "@vibefield/contracts";
+import type { FielddLinkUnavailable, FielddVaultState, VaultAway } from "@vibefield/contracts";
+import { formatBytes } from "./format/bytes";
 
-/** The splash and the running workspace use only main's validated state.
- * No raw child diagnostics or paths are ever rendered. */
-export const vaultPause: Record<FielddVaultState, { text: string; action?: string }> = {
-  "vault-offline": {
-    text: "Your vault is offline. Check the original drive and its permissions, then reconnect.",
-    action: "Reconnect",
-  },
+// THE VAULT'S WORDS WHILE IT IS PAUSED (DESIGN.md §9, added 2026-12-19; §8 "The vault's pause screen", "The status
+// line"). The splash and the running workspace use only main's validated state: a fixed state, a drive's name, a size
+// and a time. No raw child diagnostics or paths are ever rendered. Boot-reachable: types from the contracts, never
+// its schemas.
+
+/** The field service as main says it while the vault keeps it from starting. */
+export type PausedVault = FielddLinkUnavailable & { readonly state: FielddVaultState };
+
+/** The pauses that keep the splash's one sentence: nothing redrew them. */
+type Sentence = "vault-busy" | "vault-maintenance";
+
+export const vaultPause: Record<Sentence, { text: string; action?: string }> = {
   "vault-busy": {
     text: "An earlier session may still be using your vault. Let it finish closing before trying again.",
     action: "Check again",
@@ -15,7 +21,179 @@ export const vaultPause: Record<FielddVaultState, { text: string; action?: strin
     text: "Vault maintenance is pending. Finish or recover the operation before trying again.",
     action: "Check again",
   },
-  "vault-incompatible": {
-    text: "This build cannot verify the vault tools. Quit VibeField and reopen the matching build with all its components. Keep your vault and profile together.",
-  },
 };
+
+const SCREENS = ["vault-offline", "vault-wrong-drive", "vault-unclean", "vault-incompatible"];
+
+/** Main's state when it is a pause of the vault's, else null. */
+export function pausedVault(fieldd: FielddLinkUnavailable | null | undefined): PausedVault | null {
+  const state = fieldd?.state;
+  if (state === undefined) return null;
+  return Object.hasOwn(vaultPause, state) || SCREENS.includes(state)
+    ? (fieldd as PausedVault)
+    : null;
+}
+
+/** What a person can do from the pause screen. */
+export type PauseActKind = "retry" | "quit" | "update";
+
+export interface PauseAct {
+  readonly kind: PauseActKind;
+  readonly label: string;
+  /** its label while it runs */
+  readonly working: string;
+}
+
+/** The pause screen's words for one cause. The first act is the one the screen leads with. */
+export interface PauseScreen {
+  readonly headline: string;
+  readonly body: string;
+  /** the vault's last size, where one was ever measured */
+  readonly last: string | null;
+  readonly acts: readonly PauseAct[];
+  /** whether the line for the other people on this Mac stands under the acts */
+  readonly others: boolean;
+}
+
+const RECONNECT: PauseAct = { kind: "retry", label: "Reconnect", working: "Reconnecting…" };
+const CHECK: PauseAct = { kind: "retry", label: "Check again", working: "Checking…" };
+const QUIT: PauseAct = { kind: "quit", label: "Quit VibeField", working: "Quitting…" };
+const UPDATE: PauseAct = { kind: "update", label: "Check for updates", working: "Checking…" };
+
+const IN_YOUR_VAULT = "Your boards, sparks, History and apps are in your vault";
+const STILL_MARKED = "Your data is safe, but your vault is still marked as in use";
+
+/** "today at 18:04", "yesterday at 18:04", then the day: "on Dec 12", with its year when it is not this one. */
+export function whenChecked(at: number, now: number): string {
+  const then = new Date(at);
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const clock = then.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  if (at >= today.getTime()) return `today at ${clock}`;
+  if (at >= today.getTime() - 86_400_000) return `yesterday at ${clock}`;
+  const day = then.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    ...(then.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }),
+  });
+  return `on ${day}`;
+}
+
+/** The size and its time, or null where the vault was never measured: an unmeasured vault is never a zero. */
+function measured(
+  vault: VaultAway | undefined,
+  now: number,
+): { size: string; when: string } | null {
+  if (vault === undefined || vault.bytes === null || vault.checkedAt === null) return null;
+  return { size: formatBytes(vault.bytes), when: whenChecked(vault.checkedAt, now) };
+}
+
+/** The pause screen for a state, or null for a pause that keeps the splash's one sentence. */
+export function pauseScreen(pause: PausedVault, now: number): PauseScreen | null {
+  const vault = pause.vault;
+  const drive = vault?.drive ?? null;
+  const last = measured(vault, now);
+  switch (pause.state) {
+    case "vault-offline": {
+      const lastLine = last === null ? null : `${last.size} when last checked, ${last.when}`;
+      if (drive !== null && vault?.present === false) {
+        return {
+          headline: `${drive} isn’t connected`,
+          body: `${IN_YOUR_VAULT}, on ${drive}. Connect it to open them.`,
+          last: lastLine,
+          acts: [RECONNECT],
+          others: true,
+        };
+      }
+      const where = drive === null ? IN_YOUR_VAULT : `${IN_YOUR_VAULT}, on ${drive}`;
+      return {
+        headline: "VibeField can’t open your vault",
+        body: `${where}. Its folder isn’t there, or it changed.`,
+        last: lastLine,
+        acts: [CHECK],
+        others: true,
+      };
+    }
+    case "vault-wrong-drive":
+      return {
+        headline: "This isn’t your vault’s drive",
+        body:
+          drive === null
+            ? "The drive that’s connected isn’t the one your vault is on. VibeField won’t write to it."
+            : `A drive named ${drive} is connected, but it isn’t the one your vault is on. VibeField won’t write to it.`,
+        last:
+          last === null
+            ? null
+            : `Your vault: ${drive === null ? "" : `${drive}, `}${last.size}, last checked ${last.when}`,
+        acts: [CHECK],
+        others: false,
+      };
+    case "vault-unclean": {
+      const headline = "VibeField stopped suddenly last time";
+      if (vault?.recovery === "unproven") {
+        return {
+          headline,
+          body: `${STILL_MARKED}, and VibeField can’t tell by itself that nothing is using it, so it won’t open your vault.`,
+          last: null,
+          acts: [],
+          others: false,
+        };
+      }
+      return {
+        headline,
+        body:
+          vault?.recovery === "running"
+            ? `${STILL_MARKED}, and part of VibeField was still running when it checked. Restart this Mac, then open VibeField.`
+            : `${STILL_MARKED}. Restart this Mac, then open VibeField: it finishes the check by itself.`,
+        last: null,
+        acts: [QUIT],
+        others: false,
+      };
+    }
+    case "vault-incompatible":
+      return {
+        headline: "This VibeField can’t open your vault",
+        body: "Part of it is missing or doesn’t match the rest, so it won’t open your vault. Update VibeField to carry on.",
+        last: null,
+        acts: [UPDATE],
+        others: false,
+      };
+    default:
+      return null;
+  }
+}
+
+/** A pause in a window that was open when the vault went: one sentence on the status line, and its act's label. */
+export function pauseLine(pause: PausedVault): { text: string; action?: string } {
+  const vault = pause.vault;
+  switch (pause.state) {
+    case "vault-offline": {
+      const stays = "Your field stays in this window and is saved when";
+      const wait = "Apps, links and History wait for it.";
+      return vault !== undefined && vault.drive !== null && !vault.present
+        ? {
+            text: `${vault.drive} was disconnected. ${stays} the drive is back. ${wait}`,
+            action: "Reconnect",
+          }
+        : {
+            text: `VibeField can’t reach your vault. ${stays} it’s back. ${wait}`,
+            action: "Reconnect",
+          };
+    }
+    case "vault-wrong-drive":
+      return {
+        text: "A different drive is connected where your vault was. Your field stays in this window and is saved when your vault’s drive is back.",
+        action: "Check again",
+      };
+    case "vault-unclean":
+      return {
+        text: "VibeField stopped suddenly, and your vault is still marked as in use. Restart this Mac, then open VibeField. What you change in this window until then isn’t saved.",
+      };
+    case "vault-incompatible":
+      return {
+        text: "This build cannot verify the vault tools. Quit VibeField and reopen the matching build with all its components. Keep your vault and profile together.",
+      };
+    default:
+      return vaultPause[pause.state];
+  }
+}

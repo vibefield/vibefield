@@ -57,6 +57,39 @@ describe("the field service on the status line (item 212, RV #29)", () => {
     teller.tell(null);
     expect(getStatusNotice()).toBeNull();
   });
+  it("says a vault that went by its drive's name, and the promise once (2026-12-19)", () => {
+    const replaceRenderer = vi.fn(async () => ({ replacing: true }));
+    const teller = fieldServiceTeller({ replaceRenderer });
+    teller.tell(state("vault-offline.away"));
+    expect(getStatusNotice()?.text).toBe(
+      "Studio SSD was disconnected. Your field stays in this window and is saved when the drive is back. Apps, links and History wait for it.",
+    );
+    expect(getStatusNotice()?.act?.label).toBe("Reconnect");
+    getStatusNotice()?.act?.run();
+    expect(replaceRenderer).toHaveBeenCalledWith("field-service");
+    // no drive to name, or the drive there and the folder not: never "disconnected"
+    teller.tell(state("vault-offline"));
+    expect(getStatusNotice()?.text).toBe(
+      "VibeField can’t reach your vault. Your field stays in this window and is saved when it’s back. Apps, links and History wait for it.",
+    );
+    const here = state("vault-offline.away");
+    teller.tell({ ...here, vault: { ...here.vault!, present: true } });
+    expect(getStatusNotice()?.text).toContain("VibeField can’t reach your vault.");
+    teller.tell(state("vault-wrong-drive"));
+    expect(getStatusNotice()?.text).toBe(
+      "A different drive is connected where your vault was. Your field stays in this window and is saved when your vault’s drive is back.",
+    );
+    expect(getStatusNotice()?.act?.label).toBe("Check again");
+    // a sudden stop cannot be mended from the window: no act, and what a restart costs is said
+    teller.tell(state("vault-unclean"));
+    expect(getStatusNotice()?.text).toBe(
+      "VibeField stopped suddenly, and your vault is still marked as in use. Restart this Mac, then open VibeField. What you change in this window until then isn’t saved.",
+    );
+    expect(getStatusNotice()?.act).toBeUndefined();
+    expect(statusLineSaid().every((said) => !/\/Volumes|fieldd/.test(said.text))).toBe(true);
+    teller.tell(null);
+    expect(getStatusNotice()).toBeNull();
+  });
   it("holds the stopped notice with Try again, which asks main to start it again", () => {
     const replaceRenderer = vi.fn(async () => ({ replacing: true }));
     const teller = fieldServiceTeller({ replaceRenderer });

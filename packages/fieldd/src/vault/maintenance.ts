@@ -2,8 +2,10 @@ import { randomUUID } from "node:crypto";
 import { lstatSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { lstat, open, unlink } from "node:fs/promises";
 import { join } from "node:path";
+import { nativeAlive, nativeMgmtEndpoint } from "../boot-env";
 import { assertImportsSettled } from "./import-receipt";
 import { directory } from "./migration-io";
+import { stoppedBy } from "./refusal";
 import { Vault } from "./storage";
 
 export const provisioningMarker = "storage-migration.v1.lock";
@@ -59,10 +61,19 @@ export function assertNoDaemons(profile: string) {
       process.kill(Number(match[1]), 0);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ESRCH") continue;
-      throw new Error("Cannot verify that fieldd has stopped");
+      throw stoppedBy("running", new Error("Cannot verify that fieldd has stopped"));
     }
-    throw new Error("Stop fieldd before performing offline maintenance");
+    throw stoppedBy("running", new Error("Stop fieldd before performing offline maintenance"));
   }
+}
+
+/** What every offline operation on a profile asks first: no placement or private restore under way, no fieldd of the
+ * profile alive, and its field-native not answering. */
+export async function assertOffline(profile: string) {
+  assertStartAllowed(profile);
+  assertNoDaemons(profile);
+  if (await nativeAlive(nativeMgmtEndpoint(profile)))
+    throw stoppedBy("running", new Error("Stop field-native before offline vault maintenance"));
 }
 
 export function enterDaemon(profile: string) {

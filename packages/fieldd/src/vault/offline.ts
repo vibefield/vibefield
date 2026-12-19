@@ -1,16 +1,16 @@
 import { isAbsolute, join } from "node:path";
 import { LAYOUT } from "@vibefield/contracts";
-import { nativeAlive, nativeMgmtEndpoint } from "../boot-env";
 import { setMilleNativePath } from "../workspace/host/native-path";
 import { openPublicationDrive } from "../workspace/host/publication-objects";
 import { initializeStorage, storageFor } from "./adapters";
 import { Authority } from "./authority";
+import { awayFacts } from "./away";
 import { drives } from "./drives";
 import { exportFolder } from "./export";
 import { importFolder, inspectExport } from "./import";
 import { assertImportsSettled } from "./import-receipt";
 import { legacyInventory } from "./legacy-inventory";
-import { assertNoDaemons, assertStartAllowed } from "./maintenance";
+import { assertOffline, assertStartAllowed } from "./maintenance";
 import { migrateProfile, planMigration } from "./migration";
 import { optionalJson } from "./migration-io";
 import { listMoves } from "./move-journal";
@@ -33,6 +33,7 @@ import { Vault } from "./storage";
 // operator CLI. In particular it cannot override companion paths in argv.
 const operations = new Map<string, readonly number[]>([
   ["prepare", [3]],
+  ["away", [2]],
   ["plan-migration", [3]],
   ["migrate", [3]],
   ["drives", [2, 3]],
@@ -68,7 +69,7 @@ export async function runVault(args: string[], desktop = false) {
       !args.slice(1).every((arg, at) => isAbsolute(arg) || named(arg, at))
     )
       throw new Error("Unsupported storage operation");
-    if (action === "prepare") {
+    if (action === "prepare" || action === "away") {
       if (
         profile !== process.env["VF_VAULT_ACTIVE_PROFILE"] ||
         process.env["VF_VAULT_CONFIRMATION"]
@@ -90,6 +91,9 @@ export async function runVault(args: string[], desktop = false) {
     throw new Error("An action and an absolute profile directory are required");
   if (action === "prepare" && destination && args.length === 3)
     return prepareDesktopVault(profile, destination, tools());
+  // What the desktop says of a vault it could not open. It reads the profile and the place the vault was, so it runs
+  // beside a fieldd that is starting or stopping.
+  if (desktop && action === "away" && args.length === 2) return awayFacts(profile);
   if ((action === "migrate" || action === "plan-migration") && destination) {
     const accounts = args.slice(3);
     const operation = action === "migrate" ? migrateProfile : planMigration;
@@ -144,12 +148,7 @@ export async function runVault(args: string[], desktop = false) {
         : native,
     );
   }
-  if (action !== "status") {
-    assertStartAllowed(profile);
-    assertNoDaemons(profile);
-    if (await nativeAlive(nativeMgmtEndpoint(profile)))
-      throw new Error("Stop field-native before offline vault maintenance");
-  }
+  if (action !== "status") await assertOffline(profile);
   if (action === "recover-writer" && args.length === 2) return Authority.recoverWriter(profile);
   // An import that switched the profile to its vault and has not placed its records is finished by a start's settling
   // first, as fieldd's own start waits for it: a move now would take the binding off the import's root, and an export

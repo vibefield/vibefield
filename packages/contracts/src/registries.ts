@@ -3428,6 +3428,10 @@ export const IPC_CHANNELS = {
    * Item 212: the status line's act on its field-service notice too, which reloads
    * nothing (`RendererReplaceReason`). */
   rendererReplace: "vibefield:shell:renderer-replace",
+  /** renderer → main invoke: {} → void — Quit VibeField from the pause screen a vault left marked in use shows
+   * (2026-12-19): the person's own quit, through its questions, as the status item's Quit VibeField. The focused
+   * product window only. No payload. */
+  appQuit: "vibefield:shell:quit",
   /** Focused product window. HTTP cache only, with a one-use preview. */
   browserCache: "vibefield:browser:http-cache",
   vaultMaintenance: "vibefield:storage:vault-maintenance",

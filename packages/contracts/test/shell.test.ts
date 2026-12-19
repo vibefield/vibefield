@@ -46,7 +46,10 @@ import {
   DesktopBrowserSignIns,
   DesktopShellState,
   FIELDD_LINK,
+  FIELDD_VAULT_EXIT,
   FielddLinkState,
+  FielddLinkUnavailable,
+  FielddVaultState,
   FrameView,
   FrameViewSetRequest,
   FrameViewState,
@@ -280,7 +283,7 @@ describe("IPC_CHANNELS — the CLOSED contextBridge surface (ESR §6.2)", () => 
   // meet at it in a merge and conflict out loud, where a number in the title
   // went stale in silence (item 102, found at HN's rebase rehearsal).
   it("exposes exactly its channel keys, in order", () => {
-    expect(Object.keys(IPC_CHANNELS)).toHaveLength(59);
+    expect(Object.keys(IPC_CHANNELS)).toHaveLength(60);
     expect(Object.keys(IPC_CHANNELS)).toEqual([
       "zoomHaptic",
       "windowBootstrap",
@@ -322,6 +325,7 @@ describe("IPC_CHANNELS — the CLOSED contextBridge surface (ESR §6.2)", () => 
       "handFileWrite",
       "handFileKept",
       "rendererReplace", // DK-9 — the window's renderer replaced at its own asking (a plugin's kinds)
+      "appQuit", // the pause screen's Quit VibeField: the person's own quit, through its questions
       "browserCache", // HTTP cache review and single-use confirmation in Storage
       "vaultMaintenance",
       // BP-D4's Clear, then Clear of one profile or all (BP-D19 A); since the BP mend (2026-11-27), when BP-D4's own door
@@ -392,6 +396,7 @@ describe("IPC_CHANNELS — the CLOSED contextBridge surface (ESR §6.2)", () => 
       handFileWrite: "vibefield:screenshot:hand-file-write",
       handFileKept: "vibefield:screenshot:hand-file-kept",
       rendererReplace: "vibefield:shell:renderer-replace",
+      appQuit: "vibefield:shell:quit",
       browserCache: "vibefield:browser:http-cache",
       vaultMaintenance: "vibefield:storage:vault-maintenance",
       browserDataClear: "vibefield:browser:clear-data",
@@ -897,10 +902,34 @@ describe("tray shell commands and app preferences", () => {
       "vault-busy",
       "vault-maintenance",
       "vault-incompatible",
+      "vault-wrong-drive",
+      "vault-unclean",
     ]);
     for (const state of FielddLinkState.options.filter((k) => k.startsWith("vault-"))) {
       expect(withFieldd({ service: "fieldd", state }).success).toBe(true);
     }
+  });
+
+  it("a paused vault's facts ride the field service typed: a name and numbers, never a guess", () => {
+    const paused = (vault: unknown) =>
+      FielddLinkUnavailable.safeParse({ service: "fieldd", state: "vault-offline", vault });
+    const known = { drive: "Studio SSD", present: false, bytes: 78_100_000_000, checkedAt: 1 };
+    expect(paused(known).data?.vault).toEqual(known);
+    // never measured is null, and a vault on the computer's own disk has no drive to name
+    const bare = { drive: null, present: true, bytes: null, checkedAt: null };
+    expect(paused(bare).data?.vault).toEqual(bare);
+    expect(paused({ ...bare, recovery: "running" }).data?.vault?.recovery).toBe("running");
+    expect(paused({ ...known, drive: "" }).success).toBe(false);
+    expect(paused({ ...known, drive: "x".repeat(256) }).success).toBe(false);
+    expect(paused({ ...known, bytes: -1 }).success).toBe(false);
+    expect(paused({ ...known, bytes: 1.5 }).success).toBe(false);
+    expect(paused({ ...known, present: undefined }).success).toBe(false);
+    expect(paused({ ...known, recovery: "forced" }).success).toBe(false);
+    // each state has its own exit status, and no two share one
+    const codes = Object.values(FIELDD_VAULT_EXIT);
+    expect(new Set(codes).size).toBe(FielddVaultState.options.length);
+    expect(FIELDD_VAULT_EXIT["vault-wrong-drive"]).toBe(85);
+    expect(FIELDD_VAULT_EXIT["vault-unclean"]).toBe(86);
   });
 
   it("item 212 (RV #29, RV #67) — every fieldd-link fixture parses as the desktop state's fieldd, one per state", () => {
