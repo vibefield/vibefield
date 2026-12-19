@@ -64,6 +64,7 @@ import { LoadingVeil } from "../hud/LoadingVeil";
 import { PluginSurfaceHost } from "../hud/PluginSurfaceSlot";
 import { SettingsPanelMount } from "../panels";
 import { onHistorySettingsAsked } from "../panels/history-settings-focus";
+import { VaultSheets } from "../panels/vault-sheets/VaultSheets";
 import { deskAgentDoorOver, followDeskAgent } from "./desk/agent/applier";
 import { SelectionBar } from "./desk/bar/SelectionBar";
 import { deskThings } from "./desk/copy/desk-things";
@@ -640,6 +641,11 @@ export function ChromeLayer({
           }}
         />
       )}
+
+      {/* The vault's sheets (track VS, 2026-12-19; DESIGN.md §8 "The vault's sheets"): over the window and above
+          Settings, opened by Storage's rows, and by themselves where main has an operation running or a result this
+          window hasn't shown, so a window made again during the restart opens the same sheet at the same step. */}
+      <VaultSheets />
 
       {/* hud.panel (§8.4): the bottom-anchored panel area, above the Me menu's
           face, clear of the line. Empty → invisible (host null). */}
