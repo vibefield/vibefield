@@ -16,6 +16,7 @@ import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import {
   logsAndReports,
+  ownFolder,
   previews,
   removeTree,
   storageCacheClear,
@@ -266,4 +267,20 @@ it("logs and reports: what is another program's to clear is counted as kept, so 
   expect(await storageCacheClear({ diagnostics: owner })(["diagnostics"])).toEqual({
     cleared: [{ kind: "diagnostics", state: "partly", freed: 12288 }],
   });
+});
+
+it("holds a folder to be itself before a clear lists it: a link at the folder is refused, never followed", async () => {
+  const { root, put } = fixture();
+  put("kept/one", 1);
+  mkdirSync(join(root, "real"));
+  expect(await ownFolder(join(root, "real"))).toBe(true);
+  // not there is not there
+  expect(await ownFolder(join(root, "never-made"))).toBe(false);
+  // a link where the folder should be, a file where it should be
+  symlinkSync(join(root, "kept"), join(root, "linked"), "junction");
+  await expect(ownFolder(join(root, "linked"))).rejects.toThrow();
+  await expect(ownFolder(join(root, "kept", "one"))).rejects.toThrow();
+  // a folder reached through a link above it is still itself: a profile may sit behind a link of the system's own
+  mkdirSync(join(root, "kept", "inner"));
+  expect(await ownFolder(join(root, "linked", "inner"))).toBe(true);
 });

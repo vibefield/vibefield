@@ -97,7 +97,13 @@ import {
 import { canonicalTailnetDnsName } from "./device-service";
 import type { ObservedServe, ServeSpec, ServeState } from "./mesh-client";
 import { RpcCallError } from "./native-link";
-import { addCleared, type Cleared, nothingCleared, removeTree } from "./storage-cache-clear";
+import {
+  addCleared,
+  type Cleared,
+  nothingCleared,
+  ownFolder,
+  removeTree,
+} from "./storage-cache-clear";
 import { serveAllowGlob } from "./terminal-serve";
 import type { BuildMadeViewArgs, MadeViewRoots } from "./workspace/protocol";
 
@@ -745,8 +751,10 @@ export class MadeAppService {
     return this.#enqueue(async () => {
       const done = nothingCleared();
       this.#historyStorage?.checkStorage();
-      const roots = [this.#madeRoot, this.#exportRoot];
-      const held = new Set(roots.flatMap((root) => (isDirectory(root) ? readdirSync(root) : [])));
+      const roots: string[] = [];
+      for (const root of [this.#madeRoot, this.#exportRoot])
+        if (await ownFolder(root)) roots.push(root);
+      const held = new Set(roots.flatMap((root) => readdirSync(root)));
       const served = this.#linkedLogin() !== null;
       for (const appId of held) {
         const record = this.#registry.apps.get(appId);
@@ -791,6 +799,10 @@ export class MadeAppService {
   clearPreviews(): Promise<Cleared> {
     return this.#enqueue(async () => {
       const done = nothingCleared();
+      // before any record changes: a folder that is not itself stops the clear with nothing dropped
+      const roots: string[] = [];
+      for (const root of [this.#previewRoot, this.#madePreviewsRoot])
+        if (await ownFolder(root)) roots.push(root);
       const going: MadeAppServeRecord[] = [];
       for (const record of this.#registry.apps.values()) {
         const { appId } = record;
@@ -819,7 +831,7 @@ export class MadeAppService {
         this.#announce(drawn.map((record) => record.appId));
       }
       for (const { previewId } of going)
-        for (const root of [this.#previewRoot, this.#madePreviewsRoot])
+        for (const root of roots)
           if (previewId !== undefined) addCleared(done, await removeTree(join(root, previewId)));
       return done;
     }, true);

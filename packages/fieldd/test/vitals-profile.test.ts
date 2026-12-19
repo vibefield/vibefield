@@ -1,4 +1,12 @@
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -198,6 +206,20 @@ describe("VT-5 — fieldd's profile of itself", () => {
     // a folder that was never made is nothing to clear
     const never = new VitalsProfiler({ dir: join(dir, "never"), logger: createNoopLogger() });
     expect(await never.clear()).toEqual({ freed: 0, kept: 0 });
+  });
+
+  it("a clear refuses a captures folder that is a link to another, and removes nothing through it", async () => {
+    const root = temp();
+    const dir = join(root, ...LAYOUT.VITALS_CAPTURES_DIR);
+    const elsewhere = join(root, "elsewhere");
+    mkdirSync(elsewhere, { recursive: true });
+    mkdirSync(dirname(dir), { recursive: true });
+    const old = vitalsCaptureName("trace", Date.UTC(2026, 0, 1));
+    writeFileSync(join(elsewhere, old), Buffer.alloc(4096, 1));
+    symlinkSync(elsewhere, dir, "junction");
+    const profiler = new VitalsProfiler({ dir, logger: createNoopLogger() });
+    await expect(profiler.clear()).rejects.toThrow();
+    expect(readdirSync(elsewhere)).toEqual([old]);
   });
 
   it("says a profile it could not write, and leaves no temporary", async () => {

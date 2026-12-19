@@ -12,7 +12,13 @@ import {
 import type { Logger } from "@vibefield/logging";
 import { RpcCallError } from "./native-link";
 import type { ProductApi } from "./product-api";
-import { addCleared, type Cleared, nothingCleared, removeTree } from "./storage-cache-clear";
+import {
+  addCleared,
+  type Cleared,
+  nothingCleared,
+  ownFolder,
+  removeTree,
+} from "./storage-cache-clear";
 
 // VT-5 (track VT, 2026-11-24; VT-D12 A; `vitals-captures.ts`) — A CPU PROFILE OF FIELDD, TAKEN FROM INSIDE IT. Armed
 // by hand in the Vitals window and asked for by Electron main alone (`vitals.profile.capture`), it runs 10, 20 or 30
@@ -223,13 +229,8 @@ export class VitalsProfiler {
    * no capture is not this folder's and is left alone. */
   async clear(): Promise<Cleared> {
     const done = nothingCleared();
-    let names: string[];
-    try {
-      names = await readdir(this.options.dir);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return done;
-      throw error;
-    }
+    if (!(await ownFolder(this.options.dir))) return done;
+    const names = await readdir(this.options.dir);
     const settled =
       this.now() -
       2 * (Math.max(...VITALS_CAPTURES.SECONDS) * 1000 + VITALS_CAPTURES.REPLY_GRACE_MS);

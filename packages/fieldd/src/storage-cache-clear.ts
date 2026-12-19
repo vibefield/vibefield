@@ -1,5 +1,5 @@
-import { lstat, readdir, rmdir, unlink } from "node:fs/promises";
-import { join } from "node:path";
+import { lstat, readdir, realpath, rmdir, unlink } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import type { StorageCacheClearResult, StorageCacheKind } from "@vibefield/contracts";
 
 // Settings → Storage's Clear cache (2026-12-19), fieldd's half. Each kind is cleared by the service that owns its
@@ -17,6 +17,26 @@ export function addCleared(into: Cleared, more: Cleared): Cleared {
   into.freed += more.freed;
   into.kept += more.kept;
   return into;
+}
+
+/** A folder a clear is about to list, held to be itself: a real folder, where its parent has it, and never a link
+ * that leads to another. `removeTree` follows no link below the path it is given; this is the path it is given.
+ * False when the folder is not there; anything else that is not the folder itself throws, and the clear goes no
+ * further. The folders above are not read again: a profile may sit behind a link of the system's own. */
+export async function ownFolder(path: string): Promise<boolean> {
+  let found: Awaited<ReturnType<typeof lstat>>;
+  try {
+    found = await lstat(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
+  if (
+    !found.isDirectory() ||
+    (await realpath(path)) !== join(await realpath(dirname(path)), basename(path))
+  )
+    throw new Error("A folder to clear is not the folder it should be");
+  return true;
 }
 
 /** Removes a file, or a folder with everything in it, and counts what left the drive: a file's blocks when this was

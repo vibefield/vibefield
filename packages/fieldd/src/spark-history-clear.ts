@@ -13,7 +13,13 @@ import { RpcCallError } from "./native-link";
 import { recordOfSetAside } from "./signed-record";
 import { runOfFile } from "./spark-transcript-lines";
 import type { SparkTranscripts } from "./spark-transcripts";
-import { addCleared, type Cleared, nothingCleared, removeTree } from "./storage-cache-clear";
+import {
+  addCleared,
+  type Cleared,
+  nothingCleared,
+  ownFolder,
+  removeTree,
+} from "./storage-cache-clear";
 import type { SparksHome } from "./store-homes";
 import { syncParent } from "./vault/metadata";
 
@@ -479,6 +485,7 @@ export class SparkHistoryClear {
     const { home, bulks } = this.#opts;
     const done = nothingCleared();
     home.check();
+    if (!(await ownFolder(home.cleared))) return done;
     const names = entriesOf(home.cleared).map((entry) => entry.name);
     if (bulks.clearing("sparks") || bulks.sparksClearUnderWay() !== undefined) {
       done.kept += names.length;

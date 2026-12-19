@@ -5,6 +5,7 @@ import fs, {
   readFileSync,
   renameSync,
   rmSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -1230,6 +1231,17 @@ describe("clearing spark history (S16 item 8)", () => {
     expect(waiting.length).toBeGreaterThan(0);
     expect(await held.clearer.clearAside()).toEqual({ freed: 0, kept: waiting.length });
     expect(readdirSync(held.home.cleared)).toEqual(waiting);
+  });
+
+  it("Storage's clear refuses an aside folder that is a link to another, and removes nothing through it", async () => {
+    const e = env();
+    const elsewhere = `${e.home.cleared}-elsewhere`;
+    mkdirSync(join(elsewhere, "a person's own"), { recursive: true });
+    writeFileSync(join(elsewhere, "a person's own", "file"), "kept");
+    mkdirSync(join(e.home.cleared, ".."), { recursive: true });
+    symlinkSync(elsewhere, e.home.cleared, "junction");
+    await expect(e.clearer.clearAside()).rejects.toThrow();
+    expect(readFileSync(join(elsewhere, "a person's own", "file"), "utf8")).toBe("kept");
   });
 
   // Changed in the open (HR-V4, 2026-11-27): the clear went on to publish while Vela still held the session its tombs

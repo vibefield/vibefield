@@ -29,7 +29,13 @@ import type { FloorExit } from "./floor-exit";
 import { RpcCallError } from "./native-link";
 import type { ProductApi } from "./product-api";
 import { ensureRecordDirectory } from "./signed-record";
-import { addCleared, type Cleared, nothingCleared, removeTree } from "./storage-cache-clear";
+import {
+  addCleared,
+  type Cleared,
+  nothingCleared,
+  ownFolder,
+  removeTree,
+} from "./storage-cache-clear";
 import type { VitalsIncidentsPort, VitalsKept } from "./vitals-service";
 
 // VT-4b (track VT, 2026-11-24; VT-D11 A, DESIGN.md §8 "Vitals", Incidents) — THE INCIDENT KEEPER. VT-4a made every
@@ -273,13 +279,8 @@ export class VitalsIncidents implements VitalsIncidentsPort {
    * that is none of the keeper's own is left where it is, as the keeper leaves it at every boot. */
   async clear(): Promise<Cleared> {
     const done = nothingCleared();
-    let names: string[];
-    try {
-      names = readdirSync(this.options.dir);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return done;
-      throw error;
-    }
+    if (!(await ownFolder(this.options.dir))) return done;
+    const names = readdirSync(this.options.dir);
     const waiting = (name: string) =>
       name.endsWith(".json") && this.pending.has(name.slice(0, -".json".length));
     this.list = this.list.filter((summary) => this.pending.has(summary.id));

@@ -1189,6 +1189,33 @@ describe("MadeAppService (MA-3b unit)", () => {
     expect(svc.of(row.appId)?.preview?.id).toBe(previewId);
   });
 
+  it("Storage's clears refuse a folder that is a link to another, and remove nothing through it", async () => {
+    const p = parts();
+    const row = p.rows.add(appRow(1));
+    const svc = made(p);
+    await svc.start();
+    expect(await opened(svc, row.appId)).toEqual(serving(appPort(row)));
+    await svc.settled();
+    p.clock.now += MADE_APP_LIMITS.IDLE_CLOSE_MS;
+    expect(p.timers.fire()).toBe(true);
+    await svc.settled();
+    const previewId = previewIdOf(p, row.appId);
+    // each folder the clears list is moved away, and a link put where it was
+    for (const name of ["made", "previews"]) {
+      const folder = join(p.dataDir, "artifacts", name);
+      renameSync(folder, `${folder}-elsewhere`);
+      symlinkSync(`${folder}-elsewhere`, folder, "junction");
+    }
+    const page = join(p.dataDir, "artifacts", "made-elsewhere", row.appId, digestOf(row));
+    const picture = join(p.dataDir, "artifacts", "previews-elsewhere", previewId, "thumbnail.jpg");
+    await expect(svc.clearIdle()).rejects.toThrow();
+    expect(existsSync(page), "the page behind the link stays").toBe(true);
+    expect(existsSync(exportFolder(p, row)), "and so does its export: nothing went").toBe(true);
+    await expect(svc.clearPreviews()).rejects.toThrow();
+    expect(existsSync(picture), "the picture behind the link stays").toBe(true);
+    expect(svc.of(row.appId)?.preview?.id, "and its record still names it").toBe(previewId);
+  });
+
   it("Storage's clear keeps a page a share holds, and folders no record names", async () => {
     const p = parts();
     const row = p.rows.add(appRow(1));

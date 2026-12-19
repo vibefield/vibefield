@@ -1,5 +1,14 @@
 import { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CallerContext, VITALS } from "@vibefield/contracts";
@@ -277,6 +286,27 @@ describe("VT-4b — the incident folder", () => {
     expect(readdirSync(dir)).toEqual(["notes.txt", "other.json"]);
     // a folder that was never made is nothing to clear
     expect(await keeper(join(dir, "never")).clear()).toEqual({ freed: 0, kept: 0 });
+  });
+
+  it("a clear refuses a folder that is a link to another, and removes nothing through it", async () => {
+    const dir = folder();
+    const incidents = keeper(dir);
+    const recorder = fakeRecorder();
+    recorder.ring = ringOf(T0 - 40_000, T0 + 40_000);
+    recorder.processes = [FIELDD, TERMINAL];
+    incidents.attach(recorder);
+    incidents.recorded(recorder.ring.at(-1) as VitalsSampleV1, () => FIELDD);
+    const whole = incidents.raise(raiseExit(T0)) ?? "";
+    // the folder is moved away and a link put where it was
+    const elsewhere = `${dir}-elsewhere`;
+    renameSync(dir, elsewhere);
+    symlinkSync(elsewhere, dir, "junction");
+    await expect(incidents.clear()).rejects.toThrow();
+    expect(readdirSync(elsewhere)).toEqual([`${whole}.json`]);
+    expect(
+      incidents.summaries().map((s) => s.id),
+      "and its list is as it was",
+    ).toEqual([whole]);
   });
 
   it("writes what is still pending at stop, as all it will hold", () => {
