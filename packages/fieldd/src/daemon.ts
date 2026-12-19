@@ -9114,11 +9114,11 @@ export async function bootstrap(
       if (!parsed.success) {
         throw new RpcCallError(
           "PRECONDITION_FAILED",
-          `expected { step: ${SETUP_STEPS.join("|")}, state: answered|later }`,
+          `expected { step: ${SETUP_STEPS.join("|")}, state: answered|later, imported?: true with storage answered }`,
           false,
         );
       }
-      setupLedger.answer(parsed.data.step, parsed.data.state);
+      setupLedger.answer(parsed.data.step, parsed.data.state, parsed.data.imported === true);
       return setupLedger.snapshot();
     });
     // CP-1c — the sparks' doors (compose.ts), audited. *Corrected 2026-11-04 (IOS-12a; PC-D7 A, PC-L2): they were

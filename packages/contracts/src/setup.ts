@@ -11,8 +11,10 @@ import { z } from "zod";
 // and answer only a trusted desktop caller — the wizard and Settings. TS-only:
 // field-native reads none of it (gen-jsonschema.ts's agent-plane rule).
 
-/** The steps the assistant records. */
-export const SETUP_STEPS = ["agents", "profiles", "history", "devices"] as const;
+/** The steps the assistant records, in its order. `storage` (2026-12-19, track VS; DESIGN.md §8 "The Setup
+ * Assistant's Storage step"): where the person's vault lives, answered once it stands where they chose — on its drive,
+ * moved to another, or replaced by an exported vault brought in (`imported`). */
+export const SETUP_STEPS = ["storage", "agents", "profiles", "history", "devices"] as const;
 export const SetupStep = z.enum(SETUP_STEPS);
 export type SetupStep = z.infer<typeof SetupStep>;
 
@@ -28,6 +30,8 @@ export const SetupStepRecord = z
     state: SetupStepState,
     /** when it was recorded (ISO-8601) */
     at: z.string().min(1),
+    /** Storage's row alone: this setup brought in an exported vault, so Profiles and History say what came with it */
+    imported: z.literal(true).optional(),
   })
   .passthrough();
 export type SetupStepRecord = z.infer<typeof SetupStepRecord>;
@@ -101,8 +105,14 @@ export const SetupLedger = z
 export type SetupLedger = z.infer<typeof SetupLedger>;
 
 /** `setup.answer` — one step's answer. Declarative: the same answer twice is
- * written once. */
-export const SetupAnswerParams = z.object({ step: SetupStep, state: SetupStepState }).passthrough();
+ * written once. `imported` marks Storage answered by bringing in a vault, and
+ * rides with no other answer. */
+export const SetupAnswerParams = z
+  .object({ step: SetupStep, state: SetupStepState, imported: z.literal(true).optional() })
+  .passthrough()
+  .refine((p) => p.imported === undefined || (p.step === "storage" && p.state === "answered"), {
+    message: "imported rides with storage answered alone",
+  });
 export type SetupAnswerParams = z.infer<typeof SetupAnswerParams>;
 
 /** `setup.hide` — hide Finish setting up, or show it again. */
@@ -128,6 +138,12 @@ export function emptySetupLedger(): SetupLedger {
 export function setupStepState(ledger: SetupLedger, step: SetupStep): SetupStepState | undefined {
   const row = SetupStepRecord.safeParse(ledger.steps[step]);
   return row.success ? row.data.state : undefined;
+}
+
+/** Whether this setup brought in an exported vault: Storage's row, answered with its `imported` mark. */
+export function setupStorageImported(ledger: SetupLedger): boolean {
+  const row = SetupStepRecord.safeParse(ledger.steps.storage);
+  return row.success && row.data.state === "answered" && row.data.imported === true;
 }
 
 /** A moment's recorded state; undefined while it has no row it can read. */

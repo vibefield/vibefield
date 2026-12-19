@@ -106,7 +106,21 @@ describe("the setup ledger's doors (AO-2)", () => {
     // a step or a state this build does not know is refused in words
     const refused = await window.callErr("setup.answer", { step: "skills", state: "later" });
     expect(refused.data?.kind).toBe("PRECONDITION_FAILED");
-    expect(refused.message).toContain("agents|profiles|history|devices");
+    expect(refused.message).toContain("storage|agents|profiles|history|devices");
+    // Storage answered by an import keeps its mark (2026-12-19, VS); the mark rides with no other answer
+    const imported = (await window.call("setup.answer", {
+      step: "storage",
+      state: "answered",
+      imported: true,
+    })) as { steps: Record<string, unknown> };
+    expect(imported.steps.storage).toMatchObject({ state: "answered", imported: true });
+    expect(JSON.parse(readFileSync(file, "utf8")).steps.storage).toMatchObject({ imported: true });
+    const stray = await window.callErr("setup.answer", {
+      step: "history",
+      state: "answered",
+      imported: true,
+    });
+    expect(stray.data?.kind).toBe("PRECONDITION_FAILED");
 
     // AO-6b (AO-D15) — a moment's Not now, beside the steps, in the same file
     const retired = await window.call("setup.moment", { moment: "limit", state: "retired" });

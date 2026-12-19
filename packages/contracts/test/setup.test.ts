@@ -17,6 +17,7 @@ import {
   setupMomentRecord,
   setupMomentState,
   setupStepState,
+  setupStorageImported,
   setupTutorialRecord,
   setupTutorialsUnread,
   TUTORIAL_CHAPTERS,
@@ -52,10 +53,34 @@ describe("the setup ledger (AO-2)", () => {
   });
 
   it("answers only the steps it knows, in the two states it knows", () => {
-    expect(SETUP_STEPS).toEqual(["agents", "profiles", "history", "devices"]);
+    expect(SETUP_STEPS).toEqual(["storage", "agents", "profiles", "history", "devices"]);
     expect(SetupAnswerParams.safeParse({ step: "history", state: "later" }).success).toBe(true);
     expect(SetupAnswerParams.safeParse({ step: "skills", state: "later" }).success).toBe(false);
     expect(SetupAnswerParams.safeParse({ step: "history", state: "no" }).success).toBe(false);
+  });
+
+  it("marks Storage answered by an import, and no other answer (2026-12-19, VS)", () => {
+    const ledger = SetupLedger.parse(fixture("setup-ledger.valid"));
+    expect(setupStepState(ledger, "storage")).toBe("answered");
+    expect(setupStorageImported(ledger)).toBe(true);
+    expect(setupStorageImported(emptySetupLedger())).toBe(false);
+    const placed = {
+      ...ledger,
+      steps: { storage: { state: "answered", at: "2026-12-19T05:40:51Z" } },
+    };
+    expect(setupStorageImported(placed)).toBe(false);
+    const later = { ...ledger, steps: { storage: { state: "later", at: "x", imported: true } } };
+    expect(setupStorageImported(later)).toBe(false);
+    expect(SetupAnswerParams.safeParse(fixture("setup-answer-params.imported")).success).toBe(true);
+    expect(
+      SetupAnswerParams.safeParse({ step: "history", state: "answered", imported: true }).success,
+    ).toBe(false);
+    expect(
+      SetupAnswerParams.safeParse({ step: "storage", state: "later", imported: true }).success,
+    ).toBe(false);
+    expect(
+      SetupAnswerParams.safeParse({ step: "storage", state: "answered", imported: false }).success,
+    ).toBe(false);
   });
 
   it("lives in the user's fieldd directory, beside the other files fieldd owns", () => {

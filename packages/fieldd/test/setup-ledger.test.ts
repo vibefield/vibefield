@@ -2,7 +2,12 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SetupLedger, setupStepState, type TutorialState } from "@vibefield/contracts";
+import {
+  SetupLedger,
+  setupStepState,
+  setupStorageImported,
+  type TutorialState,
+} from "@vibefield/contracts";
 import { createNoopLogger } from "@vibefield/logging";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SetupLedgerStore, TUTORIAL_REPLACE } from "../src/setup-ledger";
@@ -68,6 +73,27 @@ describe("the setup ledger store (AO-2)", () => {
       state: "answered",
       at: "2026-10-27T06:00:00.000Z",
     });
+  });
+
+  it("keeps Storage's imported mark as part of its answer, and writes it once (2026-12-19, VS)", () => {
+    const path = ledgerPath();
+    const store = new SetupLedgerStore({ path, now: at("2026-12-19T05:40:51.000Z") });
+    expect(store.answer("storage", "answered", true)).toBe(true);
+    expect(store.answer("storage", "answered", true)).toBe(false);
+    const written = SetupLedger.parse(JSON.parse(readFileSync(path, "utf8")));
+    expect(written.steps.storage).toEqual({
+      state: "answered",
+      at: "2026-12-19T05:40:51.000Z",
+      imported: true,
+    });
+    expect(setupStorageImported(new SetupLedgerStore({ path }).snapshot())).toBe(true);
+    // the same state without the mark is another answer: a vault placed, not brought in
+    expect(store.answer("storage", "answered")).toBe(true);
+    expect(store.snapshot().steps.storage).toEqual({
+      state: "answered",
+      at: "2026-12-19T05:40:51.000Z",
+    });
+    expect(store.answer("storage", "answered")).toBe(false);
   });
 
   it("retires a moment once, beside the steps, and keeps it across a restart (AO-6b)", () => {

@@ -25,13 +25,15 @@ export function useSetupLedger(): SetupLedger | null {
 
 /** Record one step's answer (declarative — the same answer twice is written
  * once). Callers move on whatever it says: a refused write is the ledger's
- * loss, never the person's, because every step still lives on its page. */
+ * loss, never the person's, because every step still lives on its page.
+ * `imported`: Storage answered by bringing in an exported vault (2026-12-19). */
 export async function answerSetupStep(
   client: FielddClient,
   step: SetupStep,
   state: SetupStepState,
+  imported = false,
 ): Promise<void> {
-  await client.request("setup.answer", { step, state });
+  await client.request("setup.answer", { step, state, ...(imported ? { imported: true } : {}) });
 }
 
 /** AO-6b (AO-D15) — a new agent with a past, one moment per agent (its catalog id). */
