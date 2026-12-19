@@ -423,6 +423,36 @@ export interface KeepVersionValue {
   existed?: boolean;
 }
 
+// A removed version's files (2026-12-19). In a vault with a shared store a version's folder holds links to the
+// stored files, so removing the folder frees nothing by itself: a stored file goes when no version links it any more.
+// fieldd asks for that after each removal, naming every version its registry records; the worker checks each one's
+// links against the store first and removes nothing when a check fails (host/publication-objects.ts). It is answered
+// counts, never a path or a file's bytes (EL2).
+
+export interface CollectReleasesArgs {
+  /** Issued by the vault manager, as a keep's. */
+  repository: { root: string; device: string };
+  /** the published root, `<repository.root>/releases` */
+  root: string;
+  /** every version the registry records, of every app and page VibeField keeps */
+  recorded: { artifactId: string; digest: string; staticIndexSha256: string }[];
+}
+
+export interface CollectReleasesValue {
+  /** stored files no version linked any more: removed */
+  removed: number;
+  /** what they held */
+  bytes: number;
+  /** stored files a version still links: kept */
+  retained: number;
+  /** folders a publish that never finished left: removed */
+  unfinished: number;
+  /** version folders the registry does not record: left as they are, with every file they link */
+  unrecorded: number;
+  /** placement hints whose stored file is gone: removed */
+  hints: number;
+}
+
 export interface WorkerOps {
   resolve: { args: { rootPath: string; segments: string[]; file?: boolean }; value: string };
   registerTicket: { args: AttachRegistration; value: { port: number } };
@@ -437,6 +467,7 @@ export interface WorkerOps {
   stats: { args: Record<string, never>; value: StatsValue };
   buildMadeView: { args: BuildMadeViewArgs; value: BuildMadeViewValue };
   keepVersion: { args: KeepVersionArgs; value: KeepVersionValue };
+  collectReleases: { args: CollectReleasesArgs; value: CollectReleasesValue };
 }
 
 export type WorkerOp = keyof WorkerOps;
@@ -455,6 +486,7 @@ export const WORKER_OPS: readonly WorkerOp[] = [
   "retainRoots",
   "buildMadeView",
   "keepVersion",
+  "collectReleases",
 ];
 
 export type ToWorker =

@@ -5,10 +5,12 @@ import {
   lstat,
   mkdir,
   open,
+  readdir,
   realpath,
   rename,
   rm,
   statfs,
+  unlink,
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
@@ -16,22 +18,33 @@ import { promisify } from "node:util";
 import { brotliCompress, constants as z } from "node:zlib";
 import { blake3 } from "@noble/hashes/blake3.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { APP_PUBLISH, VIBEFIELD_APP_MANIFEST_FILE } from "@vibefield/contracts";
+import { APP_PUBLISH, ArtifactId, VIBEFIELD_APP_MANIFEST_FILE } from "@vibefield/contracts";
+import { isLitter } from "../../vault/migration-io";
 import {
   assertPublicationLink,
   decodeReleaseObject,
   invalidReleasePath,
 } from "../../vault/publication-format";
-import type { KeepVersionArgs, KeepVersionValue } from "../protocol";
+import type {
+  CollectReleasesArgs,
+  CollectReleasesValue,
+  KeepVersionArgs,
+  KeepVersionValue,
+} from "../protocol";
 
 const compress = promisify(brotliCompress);
 const digest = (input: Uint8Array) => bytesToHex(blake3(input));
 const sha = (input: Uint8Array) => createHash("sha256").update(input).digest("hex");
 const textFile = /\.(?:html?|css|m?js|cjs|json|svg|xml|txt)$/i;
 const hex = /^[0-9a-f]{64}$/;
+/** The largest release index written or read. */
+const INDEX_BYTES = 16 * 1024 * 1024;
+const STAGING_PREFIX = ".staging-";
 
 export interface VerifiedDrive {
   gcUnlinked?(dryRun: boolean): Promise<string>;
+  /** The store's own name for an object it holds, or null. Nothing is read or checked. */
+  objectPath?(hash: string): string | null;
   verifiedObjectPath(hash: string, size: number): Promise<string | null | undefined>;
   putVerifiedFile(path: string, hash: string, size: number): Promise<unknown>;
   dispose(): void | Promise<void>;
@@ -242,7 +255,7 @@ async function keepRelease(
   const { root, device } = args.repository;
   const hints = join(root, "placements");
   const driveRoot = join(root, "mille");
-  const staging = join(appFolder, ".staging-" + randomUUID());
+  const staging = join(appFolder, STAGING_PREFIX + randomUUID());
   const objects = join(staging, ".vf-objects");
   for (const dir of [root, hints, appFolder]) {
     if (!(await lstat(dir)).isDirectory()) throw new Error("Missing publication dataset");
@@ -283,7 +296,7 @@ async function keepRelease(
       files.map((f) => f.path + "\0" + f.rawSize + "\0" + f.rawBlake3 + "\n"),
     );
     const body = Buffer.from(JSON.stringify({ version: 1, files }));
-    if (body.length > 16 * 1024 * 1024) throw new Error("Release index too large");
+    if (body.length > INDEX_BYTES) throw new Error("Release index too large");
     const kept = join(appFolder, version);
     const existed = !(await missing(kept));
     if (existed) {
@@ -320,5 +333,167 @@ async function keepRelease(
     } finally {
       await rm(staging, { recursive: true, force: true });
     }
+  }
+}
+
+// A REMOVED VERSION'S FILES (2026-12-19). A version's folder holds one hard link per stored file, and the store keeps
+// a file for as long as something links it. So a removal frees nothing by itself; this does, in the worker's turn at
+// the store, where no publish is between finding a stored file and linking it.
+//
+// What it removes: folders a publish that never finished left (`.staging-*`; none can be in flight in this turn, and
+// the store's own lock keeps out a publish of another process), stored files that nothing links, and the placement
+// hints that named them. What it never removes: a version's folder, recorded or not. A folder the registry does not
+// record keeps its links, and so every file it needs.
+//
+// THE CHECK, before anything is removed. A recorded version whose folder holds a copy where a link should be would
+// leave its stored file looking unused. So every recorded version is held to the store first, by file identity alone
+// (no payload is read): its index is the one the registry pins, and each stored file the index names is, in the
+// version's folder, the store's own file under a second name. A missing folder, an index that does not match, a copy,
+// or anything in the tree that is not a version's folder refuses the whole collection: nothing is removed.
+
+type CollectingDrive = VerifiedDrive & Required<Pick<VerifiedDrive, "gcUnlinked" | "objectPath">>;
+
+/** What a folder of ours holds, but for what a file browser left in it. */
+async function ours(path: string) {
+  const found = await readdir(path, { withFileTypes: true });
+  return found.filter((entry) => !(entry.isFile() && isLitter(entry.name)));
+}
+
+/** One recorded version's links (the check above). */
+async function assertReleaseLinks(dir: string, pin: string, drive: CollectingDrive) {
+  if (!(await lstat(dir)).isDirectory()) throw new Error("Invalid release directory");
+  const named = await lstat(join(dir, ".vf-index.json"));
+  if (!named.isFile() || named.size > INDEX_BYTES) throw new Error("Invalid release index");
+  const body = await readBounded(join(dir, ".vf-index.json"), named.size);
+  if (sha(body) !== pin) throw new Error("Release index digest mismatch");
+  const { version, files } = JSON.parse(body.toString("utf8"));
+  const objects = join(dir, ".vf-objects");
+  if (
+    version !== 1 ||
+    !Array.isArray(files) ||
+    !files.length ||
+    files.length > APP_PUBLISH.FILES ||
+    !(await lstat(objects)).isDirectory()
+  )
+    throw new Error("Invalid registered release");
+  const held = new Set<string>();
+  for (const { storedSha256, storedBlake3, storedSize } of files) {
+    if (
+      typeof storedSha256 !== "string" ||
+      !hex.test(storedSha256) ||
+      typeof storedBlake3 !== "string" ||
+      !hex.test(storedBlake3) ||
+      !Number.isSafeInteger(storedSize) ||
+      storedSize < 0 ||
+      storedSize > APP_PUBLISH.FILE_BYTES
+    )
+      throw new Error("Invalid stored object");
+    const key = `${storedSha256}:${storedBlake3}:${storedSize}`;
+    if (held.has(key)) continue;
+    const object = drive.objectPath(storedBlake3);
+    if (!object) throw new Error("Missing stored object");
+    await assertPublicationLink(object, join(objects, storedSha256), storedSize);
+    held.add(key);
+  }
+}
+
+/** Remove the hints whose stored file the store no longer holds. A hint is advice to a later publish, which checks
+ * the stored bytes before it trusts one; a hint that cannot be read stays as it is. */
+async function dropDeadHints(hints: string, drive: CollectingDrive): Promise<number> {
+  let dropped = 0;
+  for (const entry of await readdir(hints, { withFileTypes: true })) {
+    if (!entry.isFile() || !hex.test(entry.name)) continue;
+    const path = join(hints, entry.name);
+    try {
+      const info = await lstat(path);
+      if (!info.isFile() || info.size > 256) continue;
+      const { hash } = JSON.parse((await readBounded(path, info.size)).toString("utf8"));
+      if (typeof hash !== "string" || !hex.test(hash) || drive.objectPath(hash) !== null) continue;
+      await unlink(path);
+      dropped += 1;
+    } catch {
+      // left as it is
+    }
+  }
+  return dropped;
+}
+
+/** Free what removed versions left (the header above). Refuses whole, removing nothing, when a check fails. */
+export function collectReleases(
+  args: CollectReleasesArgs,
+  opener = openPublicationDrive,
+): Promise<CollectReleasesValue> {
+  return withPublicationDrive(() => collect(args, opener));
+}
+
+async function collect(
+  args: CollectReleasesArgs,
+  opener: typeof openPublicationDrive,
+): Promise<CollectReleasesValue> {
+  const { root, device } = args.repository;
+  const releases = join(root, "releases");
+  const hints = join(root, "placements");
+  if (args.root !== releases || (await realpath(releases)) !== releases)
+    throw new Error("Invalid publication dataset");
+  for (const dir of [root, releases, hints])
+    if (!(await lstat(dir)).isDirectory()) throw new Error("Missing publication dataset");
+  const recorded = new Map<string, string>();
+  for (const { artifactId, digest: version, staticIndexSha256 } of args.recorded) {
+    if (
+      !ArtifactId.safeParse(artifactId).success ||
+      typeof version !== "string" ||
+      !hex.test(version) ||
+      typeof staticIndexSha256 !== "string" ||
+      !hex.test(staticIndexSha256)
+    )
+      throw new Error("Invalid recorded release");
+    recorded.set(`${artifactId}/${version}`, staticIndexSha256);
+  }
+  const opened = await opener(join(root, "mille"), device, "existing");
+  try {
+    if (typeof opened.gcUnlinked !== "function" || typeof opened.objectPath !== "function")
+      throw new Error("Drive does not support verified collection");
+    const drive = opened as CollectingDrive;
+    const unfinished: string[] = [];
+    let unrecorded = 0;
+    for (const app of await ours(releases)) {
+      if (!app.isDirectory() || !ArtifactId.safeParse(app.name).success)
+        throw new Error("Unexpected publication directory");
+      for (const folder of await ours(join(releases, app.name))) {
+        const dir = join(releases, app.name, folder.name);
+        if (folder.isDirectory() && folder.name.startsWith(STAGING_PREFIX)) {
+          unfinished.push(dir);
+          continue;
+        }
+        if (!folder.isDirectory() || !hex.test(folder.name))
+          throw new Error("Unexpected publication directory");
+        const key = `${app.name}/${folder.name}`;
+        const pin = recorded.get(key);
+        if (pin === undefined) {
+          unrecorded += 1;
+          continue;
+        }
+        await assertReleaseLinks(dir, pin, drive);
+        recorded.delete(key);
+      }
+    }
+    if (recorded.size) throw new Error("Missing registered release");
+    for (const dir of unfinished) await rm(dir, { recursive: true, force: true });
+    const report = JSON.parse(await drive.gcUnlinked(false)) as {
+      removed: unknown[];
+      retained: number;
+      bytesFreed: number;
+    };
+    return {
+      removed: report.removed.length,
+      bytes: report.bytesFreed,
+      retained: report.retained,
+      unfinished: unfinished.length,
+      unrecorded,
+      // a hint dies with its stored file, so there is nothing to look for when none went
+      hints: report.removed.length > 0 ? await dropDeadHints(hints, drive) : 0,
+    };
+  } finally {
+    await opened.dispose();
   }
 }

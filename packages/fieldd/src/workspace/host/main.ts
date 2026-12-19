@@ -31,12 +31,14 @@ type GitModule = typeof import("./git");
 type PlacesModule = typeof import("./places");
 type MadeViewModule = typeof import("./made-view");
 type KeepVersionModule = typeof import("./keep-version");
+type PublicationObjectsModule = typeof import("./publication-objects");
 
 let engines: InstanceType<EngineModule["Engines"]> | null = null;
 let gitModule: GitModule | null = null;
 let placesModule: PlacesModule | null = null;
 let madeViewModule: MadeViewModule | null = null;
 let keepVersionModule: KeepVersionModule | null = null;
+let publicationObjectsModule: PublicationObjectsModule | null = null;
 /** DR-1b — the made view's roots, as this generation's `init` named them */
 let madeRoots: MadeViewRoots | null = null;
 let failureClass: EngineModule["WorkerFailure"] | null = null;
@@ -75,7 +77,8 @@ async function answer(op: WorkerOp, args: unknown): Promise<unknown> {
     gitModule === null ||
     placesModule === null ||
     madeViewModule === null ||
-    keepVersionModule === null
+    keepVersionModule === null ||
+    publicationObjectsModule === null
   )
     throw new Error("the engine is not loaded");
   const ask = (args ?? {}) as Record<string, unknown>;
@@ -123,6 +126,11 @@ async function answer(op: WorkerOp, args: unknown): Promise<unknown> {
     case "keepVersion":
       // PB-1 — a published app's version: the built folder read and copied here (bytes never ride the pipe)
       return await keepVersionModule.keepVersion(args as import("../protocol").KeepVersionArgs);
+    case "collectReleases":
+      // a removed version's stored files freed here, after every recorded version's links are checked
+      return await publicationObjectsModule.collectReleases(
+        args as import("../protocol").CollectReleasesArgs,
+      );
     case "stats": {
       const memory = process.memoryUsage();
       const cpu = process.cpuUsage();
@@ -168,6 +176,7 @@ async function init(
     placesModule = await import("./places");
     madeViewModule = await import("./made-view");
     keepVersionModule = await import("./keep-version");
+    publicationObjectsModule = await import("./publication-objects");
     failureClass = engine.WorkerFailure;
     assertRoot = engine.assertRoot;
     // fix7 — an engine retired for holding a list is fieldd's to log
