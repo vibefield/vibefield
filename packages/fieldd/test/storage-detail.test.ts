@@ -185,3 +185,25 @@ it("lists each spark's record and conversations, and says not measured once the 
     vault.close();
   }
 });
+
+it("lists what each plugin saved by the plugin's id, a reserved name's folder included", async () => {
+  const { profile, vault, storage, put } = await bound();
+  try {
+    const { plugins } = storage;
+    const clock = put(join(plugins.of("example.clock"), "kv.json"), 2);
+    // a plugin whose id starts with a name Windows keeps for a device is kept under another folder name
+    const mixer = put(join(plugins.of("aux.mixer"), "kv.json"), 3);
+    expect(plugins.of("aux.mixer")).not.toBe(join(plugins.root, "aux.mixer"));
+    // no plugin's: a folder no id names
+    put(join(plugins.root, "Not A Plugin", "file"), 1);
+    const detail = await storageDetail(profile, { homes: storage })("vault");
+    if (detail.part !== "vault") throw new Error("expected the vault's part");
+    expect(detail.plugins).toEqual([
+      { pluginId: "aux.mixer", bytes: mixer },
+      { pluginId: "example.clock", bytes: clock },
+    ]);
+    expect(JSON.stringify(detail)).not.toContain(vault.root);
+  } finally {
+    vault.close();
+  }
+});

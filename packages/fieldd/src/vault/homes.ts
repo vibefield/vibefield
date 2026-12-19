@@ -1,7 +1,7 @@
 import { lstatSync, mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { LAYOUT } from "@vibefield/contracts";
-import type { StoreHome, StoreHomes } from "../store-homes";
+import type { PluginDataHome, StoreHome, StoreHomes } from "../store-homes";
 import { syncParent } from "./metadata";
 import type { DatasetPaths, Vault } from "./storage";
 
@@ -72,8 +72,12 @@ export function provisionOwners(vault: Vault) {
   for (const kind of OWNED_KINDS) makeOwnerFolders(kind, vault.dataset(kind, "local"));
 }
 
-/** The homes of the person's own stores in an attached vault (store-homes.ts says the rules a store keeps). */
-export function vaultHomes(vault: Vault): StoreHomes & { checkHomes: () => void } {
+/** The homes of the person's own stores in an attached vault (store-homes.ts says the rules a store keeps). The
+ * plugins' home also says the one folder that holds every plugin's, for Settings → Storage to list them. */
+export function vaultHomes(vault: Vault): StoreHomes & {
+  plugins: PluginDataHome & { readonly root: string };
+  checkHomes: () => void;
+} {
   const paths = Object.fromEntries(
     OWNED_KINDS.map((kind) => [kind, vault.dataset(kind, "local")]),
   ) as Record<OwnedKind, DatasetPaths>;
@@ -120,6 +124,7 @@ export function vaultHomes(vault: Vault): StoreHomes & { checkHomes: () => void 
     },
     plugins: {
       ...home("plugins"),
+      root: plugins.data,
       of: (pluginId: string) => join(plugins.data, pluginFolder(pluginId)),
     },
     /** Each owner's folders, where they were made. A missing one ends the attachment like a missing drive. */

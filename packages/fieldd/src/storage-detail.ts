@@ -1,7 +1,13 @@
 import { lstat, opendir, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { isWellFormedPluginId, LAYOUT, SparkId, StorageDetailResult } from "@vibefield/contracts";
-import type { StoreHomes } from "./store-homes";
+import {
+  isWellFormedPluginId,
+  LAYOUT,
+  PluginId,
+  SparkId,
+  StorageDetailResult,
+} from "@vibefield/contracts";
+import type { PluginDataHome, StoreHomes } from "./store-homes";
 
 // Settings → Storage's pages (2026-12-19): what one part lists under its tiles. Asked when a page opens, never on a
 // timer, and windows that ask together share one walk per part. Every answer is sizes, counts and the ids the
@@ -18,7 +24,7 @@ export type AgentFolders = () => Promise<{
 export interface StorageDetailSources {
   agents?: AgentFolders;
   /** A bound vault's homes. With no vault the vault's part is not measured. */
-  homes?: Pick<StoreHomes, "sparks">;
+  homes?: Pick<StoreHomes, "sparks"> & { plugins: PluginDataHome & { readonly root: string } };
 }
 
 /** What a file or a folder takes on its drive: blocks allocated, or bytes where the platform counts no blocks, with a
@@ -136,6 +142,23 @@ async function sparksOf(home: StoreHomes["sparks"]) {
   return [...rows.values()].sort(largestFirst);
 }
 
+/** What each plugin saved: one folder per plugin, named by the home's own rule for a plugin's id. A folder that is no
+ * plugin's is in the tile's total and in no row. */
+async function pluginsOf(home: PluginDataHome & { readonly root: string }) {
+  home.check();
+  const seen = new Set<string>();
+  const rows: { pluginId: string; bytes: number }[] = [];
+  for (const folder of await namesIn(home.root, true)) {
+    const pluginId = [folder, folder.slice(1)].find(
+      (id) => PluginId.safeParse(id).success && home.of(id) === join(home.root, folder),
+    );
+    if (pluginId !== undefined)
+      rows.push({ pluginId, bytes: await sizeOf(join(home.root, folder), seen) });
+  }
+  home.check();
+  return rows.sort(largestFirst);
+}
+
 /** The vault's part. `apps` is the publishing service's to answer and `boards` needs what only a board's own reader
  * knows (which pictures it shows), so neither is measured here. */
 async function vault(sources: StorageDetailSources): Promise<Detail<"vault">> {
@@ -148,7 +171,7 @@ async function vault(sources: StorageDetailSources): Promise<Detail<"vault">> {
     unshownPictures: null,
     sparks: homes ? await listed(() => sparksOf(homes.sparks), 1024) : null,
     appData: null,
-    plugins: null,
+    plugins: homes ? await listed(() => pluginsOf(homes.plugins), 1024) : null,
   };
 }
 
