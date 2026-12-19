@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { METHODS } from "../src/methods";
 import { PEER_FIELDD_SCOPES, TAILNET_SCOPES } from "../src/registries";
 import {
+  STORAGE_CACHE_CLEARS,
   STORAGE_PARTS,
   STORAGE_TILES,
   StorageCacheClearParams,
@@ -151,8 +152,12 @@ describe("the grouping", () => {
       part: "cache",
       tile: "captured",
     });
-    for (const kind of ["history-exports", "temporary"] as const)
-      expect(storageTileOf("vault", kind, true)).toEqual({ part: "cache", tile: "temporary" });
+    // an export goes with the page made from it; every other working file is temporary
+    expect(storageTileOf("vault", "history-exports", true)).toEqual({
+      part: "cache",
+      tile: "captured",
+    });
+    expect(storageTileOf("vault", "temporary", true)).toEqual({ part: "cache", tile: "temporary" });
     // a kind the profile keeps for itself has no tile on the vault's side
     expect(storageTileOf("vault", "other", true)).toEqual({ part: "vault", tile: "appdata" });
   });
@@ -191,8 +196,23 @@ describe("the grouping", () => {
     });
     expect(storageTileOf("profile", "history-exports", false)).toEqual({
       part: "cache",
-      tile: "temporary",
+      tile: "captured",
     });
+  });
+
+  it("gives each cache tile one kind to clear, and the browser's none", () => {
+    expect(Object.keys(STORAGE_CACHE_CLEARS).sort()).toEqual(
+      Object.keys(STORAGE_TILES.cache).sort(),
+    );
+    const kinds = Object.values(STORAGE_CACHE_CLEARS).filter((kind) => kind !== null);
+    expect([...kinds].sort()).toEqual([...StorageCacheKind.options].sort());
+    expect(STORAGE_CACHE_CLEARS.browser).toBeNull();
+    // a tile's clear is named for a kind the tile holds
+    for (const [tile, kind] of Object.entries(STORAGE_CACHE_CLEARS)) {
+      if (kind === null) continue;
+      const held: readonly string[] = STORAGE_TILES.cache[tile as keyof typeof STORAGE_TILES.cache];
+      expect(held, tile).toContain(kind);
+    }
   });
 
   it("sums the fixture's cache to the fast check's figure", () => {
@@ -237,11 +257,55 @@ describe("one part's detail", () => {
     expect(unmeasured.apps).toBeNull();
     expect(unmeasured.unshownPictures).toBeNull();
     expect(unmeasured.boards).toEqual([]);
-    for (const list of ["apps", "boards", "unshownPictures", "sparks", "appData", "plugins"]) {
+    expect(unmeasured.pictures).toBeNull();
+    for (const list of [
+      "apps",
+      "boards",
+      "pictures",
+      "unshownPictures",
+      "sparks",
+      "appData",
+      "plugins",
+    ]) {
       const missing = fixture("storage-detail.vault");
       delete missing[list];
       expect(StorageDetailResult.safeParse(missing).success, list).toBe(false);
     }
+  });
+
+  it("lists a board by its own document, and the boards' pictures as one total", () => {
+    const vault = StorageDetailResult.parse(fixture("storage-detail.vault"));
+    if (vault.part !== "vault") throw new Error("expected the vault's part");
+    expect(vault.boards?.[0]).toEqual({
+      boardId: "01JF8Z4A1B2C3D4E5F6G7H8J9K",
+      bytes: 5_200_000,
+      pictures: null,
+    });
+    expect(vault.pictures).toEqual({ count: 410, bytes: 690_000_000 });
+    expect(vault.unshownPictures).toBeNull();
+    // how many pictures a board shows is said as a count where it is known, and never left out
+    const known = fixture("storage-detail.vault");
+    known.boards[0].pictures = 140;
+    known.unshownPictures = { count: 31, bytes: 64_000_000 };
+    expect(StorageDetailResult.safeParse(known).success).toBe(true);
+    const missing = fixture("storage-detail.vault");
+    delete missing.boards[0].pictures;
+    expect(StorageDetailResult.safeParse(missing).success).toBe(false);
+  });
+
+  it("says how many of an app's versions are old as a count, on every row", () => {
+    const vault = StorageDetailResult.parse(fixture("storage-detail.vault"));
+    if (vault.part !== "vault") throw new Error("expected the vault's part");
+    expect(vault.apps?.map((app) => [app.versions, app.oldVersions])).toEqual([
+      [20, 12],
+      [3, 0],
+    ]);
+    const missing = fixture("storage-detail.vault");
+    delete missing.apps[0].oldVersions;
+    expect(StorageDetailResult.safeParse(missing).success).toBe(false);
+    const sized = fixture("storage-detail.vault");
+    sized.apps[0].oldBytes = 1;
+    expect(StorageDetailResult.safeParse(sized).success).toBe(false);
   });
 
   it("names things by id and refuses a path beside one", () => {

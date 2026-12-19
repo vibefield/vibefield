@@ -111,6 +111,7 @@ export const StorageCapacityResult = StorageUsageResult.pick({
 export type StorageCapacityResult = z.infer<typeof StorageCapacityResult>;
 
 // The grouping, one table for the daemon and the page: three parts, each a set of tiles, each tile a set of kinds.
+// A cache tile holds what one clear removes together: a page made from History goes with the export it was made from.
 export const STORAGE_PARTS = ["prefs", "vault", "cache"] as const;
 export type StoragePart = (typeof STORAGE_PARTS)[number];
 export const STORAGE_TILES = {
@@ -130,8 +131,8 @@ export const STORAGE_TILES = {
   cache: {
     browser: ["browser-caches"],
     previews: ["previews"],
-    captured: ["captured-pages"],
-    temporary: ["history-exports", "temporary"],
+    captured: ["captured-pages", "history-exports"],
+    temporary: ["temporary"],
     logs: ["diagnostics"],
   },
 } as const satisfies Record<StoragePart, Record<string, readonly StorageCategory[]>>;
@@ -216,15 +217,24 @@ export const StorageDetailResult = z.discriminatedUnion("part", [
     .object({
       part: z.literal("vault"),
       measuredAt: count,
+      // `oldVersions`: how many of its kept versions are old enough for Storage to offer their removal. The version
+      // on show and the newest are never among them. A count, never a size.
       apps: z
-        .array(z.object({ artifactId: ArtifactId, versions: count, bytes: count }).strict())
+        .array(
+          z
+            .object({ artifactId: ArtifactId, versions: count, bytes: count, oldVersions: count })
+            .strict(),
+        )
         .max(4096)
         .nullable(),
-      // A picture several boards show is counted on each of them.
+      // A board's row is its own document. Its pictures are kept once for every board together, so a row's
+      // `pictures` (how many it shows) is null where that is not known, and their room is `pictures` below.
       boards: z
-        .array(z.object({ boardId: DeskDocId, bytes: count, pictures: count }).strict())
+        .array(z.object({ boardId: DeskDocId, bytes: count, pictures: count.nullable() }).strict())
         .max(4096)
         .nullable(),
+      // Every picture the boards keep, as one total.
+      pictures: counted.nullable(),
       unshownPictures: counted.nullable(),
       sparks: z
         .array(z.object({ sparkId: SparkId, bytes: count }).strict())
@@ -247,6 +257,14 @@ export type StorageDetailResult = z.infer<typeof StorageDetailResult>;
 // Nothing in use goes, and what stayed is said.
 export const StorageCacheKind = z.enum(["previews", "captured-pages", "temporary", "diagnostics"]);
 export type StorageCacheKind = z.infer<typeof StorageCacheKind>;
+/** The kind a cache tile's own Clear asks for: one tile, one kind. Null: the browser's cache, the shell's to clear. */
+export const STORAGE_CACHE_CLEARS = {
+  browser: null,
+  previews: "previews",
+  captured: "captured-pages",
+  temporary: "temporary",
+  logs: "diagnostics",
+} as const satisfies Record<keyof typeof STORAGE_TILES.cache, StorageCacheKind | null>;
 export const StorageCacheClearParams = z
   .object({ kinds: z.array(StorageCacheKind).min(1).max(StorageCacheKind.options.length) })
   .strict();
