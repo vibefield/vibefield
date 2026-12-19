@@ -186,6 +186,12 @@
   --vf-accent-6: #8b5cf6;
   --vf-accent-7: #ef4444;
   --vf-accent-8: #3b82f6;
+  /* §2.6 the vault's one quiet colour (2026-12-19): the first accent, drawn lighter, wherever the vault is drawn.
+     A label, never a state; its night values are in `.dark` below. */
+  --vf-vault-fill: #9a9cf4;
+  --vf-vault-stroke: #5b5ef0;
+  --vf-vault-old-ground: #b9bbf9;
+  --vf-vault-old-hatch: rgb(79 82 236 / 90%);
 
   /* §2.8 Identity — the face (UA-D17). A person gets no colour: these are the
      sticker's paper and the coin's pewter, neutral by construction. The edge
@@ -644,6 +650,11 @@
   --vf-tailscale-ink: #ffffff;
   /* §2.9 the project ink by night: lighter, the same chroma */
   --vf-project-ink-l: 0.74;
+  /* §2.6 the vault's colour by night */
+  --vf-vault-fill: #5f62da;
+  --vf-vault-stroke: #9799fb;
+  --vf-vault-old-ground: #4a4d96;
+  --vf-vault-old-hatch: rgb(165 167 252 / 80%);
   /* §2.9 a made app's fallback tile by night (MA-4a): the page's dark tile, the initial drawn on it in the ink */
   --vf-app-fallback-tile: #232326;
   /* §8 the app's window by night (IN-2): the window's ground and the card's and ⋯'s surfaces */
