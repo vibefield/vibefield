@@ -1,0 +1,140 @@
+/* The Storage step's picture, poured in (track VS, VS-D16 (b), 2026-12-19; DESIGN.md §8 "The Setup Assistant's
+   Storage step", §5 "The Storage step's picture"): 560 × 196, the box and its light in the picture's top 176, the key
+   along its foot. No colour of its own: the chrome's materials, by day and by night, from tokens. */
+.vf-pour {
+  position: relative;
+  flex: none;
+  width: 560px;
+  height: 196px;
+}
+
+.vf-pour-art {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 560px;
+  height: 176px;
+  overflow: visible;
+}
+
+.vf-pour-top {
+  fill: var(--vf-pour-top);
+  stroke: var(--vf-hairline-strong);
+}
+
+.vf-pour-glow {
+  fill: var(--vf-pour-glow);
+}
+
+.vf-pour-front {
+  stroke: var(--vf-hairline-strong);
+}
+
+.vf-pour-rim {
+  stroke: var(--vf-wizard-edge-light);
+}
+
+.vf-pour-plate-edge {
+  fill: none;
+  stroke: var(--vf-hairline);
+}
+
+/* The drive's name on its plate, in the band's small capitals. */
+.vf-pour-plate {
+  position: absolute;
+  top: 124px;
+  left: 226px;
+  display: block;
+  width: 108px;
+  overflow: hidden;
+  color: var(--vf-text-secondary);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  line-height: 36px;
+  text-align: center;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* The discs: each stands part of the way down its own line, at a scale of one less half that part. It arrives from its
+   line's start, one every 90ms, 640ms on the island curve, from 80% of its size and none of its ink (DESIGN.md §6). */
+.vf-pour-discs {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.vf-pour-disc {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: translate(var(--vf-pour-x), var(--vf-pour-y)) scale(var(--vf-pour-scale));
+  transition: opacity 200ms ease;
+  animation: vf-pour-fall 640ms var(--vf-ease-island) var(--vf-pour-delay) backwards;
+}
+
+/* the Devices step's disc (door.css), at 28 */
+.vf-pour-disc-face {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  place-items: center;
+  border: 1px solid var(--vf-hairline-strong);
+  border-radius: 50%;
+  color: var(--vf-text-primary);
+  background: var(--vf-chrome-solid);
+}
+
+/* Pointing at a kind's name in the key lights its own discs. */
+.vf-pour-disc[data-dim] {
+  opacity: 0.18;
+}
+
+@keyframes vf-pour-fall {
+  from {
+    opacity: 0;
+    transform: translate(var(--vf-pour-from-x), var(--vf-pour-from-y)) scale(0.8);
+  }
+}
+
+/* The key: every kind, still, by its name, so nothing must be read while anything moves. */
+.vf-pour-key {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vf-pour-key li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--vf-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+  cursor: default;
+  transition: color 200ms ease;
+}
+
+.vf-pour-key li > svg {
+  color: var(--vf-text-primary);
+}
+
+.vf-pour-key li:hover {
+  color: var(--vf-foreground);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vf-pour-disc {
+    animation: none;
+  }
+}

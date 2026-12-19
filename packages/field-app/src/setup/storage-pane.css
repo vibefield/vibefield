@@ -1,0 +1,12 @@
+/* The Storage step (track VS, 2026-12-19; DESIGN.md §8 "The Setup Assistant's Storage step"): the picture takes the
+   room between the head and the choices, and the choices stand just above the foot. */
+.vf-storage-step {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.vf-storage-step > .vf-pour {
+  margin: auto 0;
+}

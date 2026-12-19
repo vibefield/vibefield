@@ -431,6 +431,9 @@ describe("the glyph set", () => {
     // terminal's card draws the kit's own `terminal` strokes in their three parts, so its cursor can blink alone, which
     // FieldGlyph's one path cannot — one view, one <svg> each. CF-D8 (2026-12-16): what a kind draws on its own card, words
     // in the desk's hand and strokes of the pen, is writing too, one <svg>.
+    // VS (2026-12-19; DESIGN.md §8 "The Setup Assistant's Storage step", §13 "A picture is never a glyph"): the Storage
+    // step's picture poured in, its box's back with the light and its front, two <svg> so the discs pass between
+    // them; its kinds stay FieldGlyph.
     const allow = new Map<string, number>([
       // TS-D4 (DESIGN.md §13): Tailscale's logomark, a vendor mark kept exact
       ["account/tailscale-mark.tsx", 1],
@@ -446,6 +449,7 @@ describe("the glyph set", () => {
       ["godview/os-marks.tsx", 2],
       ["godview/profiles-column/BandsCircle.tsx", 1],
       ["panels/agents/PlanTierMark.tsx", 1],
+      ["setup/storage-picture/VaultPour.tsx", 2],
       ["vitals/VitalsView.tsx", 5],
     ]);
     const found = new Map<string, number>();

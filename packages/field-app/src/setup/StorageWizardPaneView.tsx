@@ -1,9 +1,12 @@
 import type { ReactElement } from "react";
 import { BackAction, primaryCls, WizardPane } from "../boot/onboarding/wizard-ui";
-import { STORAGE_WORDS } from "./storage-words";
+import { VaultPour } from "./storage-picture/VaultPour";
+import { STORAGE_WORDS, THIS_MAC } from "./storage-words";
+import "./storage-pane.css";
 
 // The Storage step (track VS, 2026-12-19; DESIGN.md §8 "The Setup Assistant's Storage step"). Controller-free, so the
-// catalog mounts the shipping face: the title and its voice, Back to You and Continue, and the later line.
+// catalog mounts the shipping face: the title and its voice, the picture poured in with the drive's name on its box,
+// Back to You and Continue, and the later line.
 
 export function StorageWizardPaneView({
   onContinue,
@@ -25,6 +28,10 @@ export function StorageWizardPaneView({
           {STORAGE_WORDS.continueOn}
         </button>
       }
-    />
+    >
+      <div className="vf-storage-step">
+        <VaultPour drive={THIS_MAC} />
+      </div>
+    </WizardPane>
   );
 }
