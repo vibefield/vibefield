@@ -12,6 +12,7 @@ import {
   readTypedAgentCalls,
   type StagedTypedAgent,
   TYPED_AGENT_MODELS,
+  typedAgentConversationFile,
   writeTypedAgentConversation,
 } from "./typed-agent";
 
@@ -778,6 +779,139 @@ export async function historyGoneFolderRung(
   } finally {
     await evaluate(NOTES_OFF).catch(() => undefined);
     if (moved && existsSync(aside) && !existsSync(staged.work)) renameSync(aside, staged.work);
+  }
+}
+
+/** How long fieldd's lists may go on saying what the index last saw of an agent's folder: the index keeps one look
+ * for a minute, and only a resume asks for a new one. */
+const AGENT_COPY_LOOK_MS = 90_000;
+
+/**
+ * RESUME ON A SESSION ITS AGENT NO LONGER HOLDS SAYS WHY (2026-12-19): the
+ * seeded session's own transcript taken out of the agent's folder (set aside
+ * under the person's HOME, and put back after), its row's Resume pressed.
+ * Nothing starts, History stays the view, and the line says why: "Could not
+ * resume — its agent session is missing" (fieldd's refusal, `missing-session`,
+ * made on a new look at the agent's folder) or "Could not resume — agent
+ * session missing" (the launcher's own reading, when the index's kept look had
+ * already run out). fieldd's list then says the same of the session
+ * (`agentSessionExists: false`), where before the press it said the agent
+ * held it. The room draws the reason in the row at its next listing, which
+ * nothing here causes: what the row says then is recorded, never required.
+ * With the transcript back, the rung waits until the list says the agent
+ * holds the session again, so the rungs after it meet the room as it was.
+ */
+export async function historyGoneSessionRung(
+  win: BrowserWindow,
+  opts: HistoryActRungOptions,
+): Promise<Record<string, unknown>> {
+  const staged = opts.staged;
+  const name = opts.byProject?.name;
+  if (staged === undefined || opts.byProject?.checked !== true || name === undefined)
+    return { unavailable: "History by project was not witnessed in this run" };
+  const evaluate = async (expression: string): Promise<string> =>
+    String(await win.webContents.executeJavaScript(expression));
+  /** the seeded session's row as fieldd lists it now */
+  const listed = async () =>
+    IndexSessionsResult.parse(
+      await opts.handle.client.request("index.sessions", { scope: "local", limit: 500 }),
+    ).rows.find((candidate) => candidate.nativeSessionId === staged.history.nativeSessionId);
+  const session = await listed();
+  if (session === undefined) throw new Error("the seeded session is not listed");
+  if (session.agentSessionExists !== true)
+    throw new Error(
+      `before its transcript is taken, fieldd's list says agentSessionExists ${String(session.agentSessionExists)} of the seeded session`,
+    );
+  const file = typedAgentConversationFile(staged, staged.history.nativeSessionId);
+  if (!existsSync(file)) throw new Error(`the seeded session's transcript is not at ${file}`);
+  const row = `${HISTORY_ROOM}?.querySelector('.ah-session-list-item[data-motion-key=${JSON.stringify(session.sessionId)}]')`;
+  const rowAct = (act: string) =>
+    `${row}?.querySelector('.ah-hostact[data-place="row"][data-act="${act}"]')`;
+  // outside the agent's folder, so no name there still says the session
+  const aside = join(staged.person, `agent-session-gone-${process.pid}.jsonl`);
+  const callsBefore = readTypedAgentCalls(staged.calls).length;
+  let moved = false;
+  try {
+    opts.pressViewKey("history");
+    await untilValue(win, "History, the view", VIEW_NOW, 10_000, (value) => value === "history");
+    await untilValue(
+      win,
+      `${name} chosen`,
+      chooseProject(name, false),
+      20_000,
+      (v) => v === "chosen",
+    );
+    // the seeded session, ended, its folder back where the rung before this one found it: its row says Resume
+    await untilValue(
+      win,
+      "the seeded session's row offering Resume",
+      `(${rowAct("resume")} ? "resume" : "")`,
+      60_000,
+      (value) => value === "resume",
+    );
+    renameSync(file, aside);
+    moved = true;
+    await evaluate(NOTES_ARM);
+    await pressWhenThere(
+      win,
+      "the seeded session's Resume",
+      rowAct("resume"),
+      actsHeld(row),
+      5_000,
+    );
+    const note = await heardNote(
+      win,
+      "Resume on a session its agent no longer holds",
+      ["Could not resume", "Resumed"],
+      30_000,
+    );
+    if (!/^Could not resume — (agent session missing|its agent session is missing)$/u.test(note))
+      throw new Error(`Resume on a session its agent no longer holds said: ${note}`);
+    const view = await evaluate(VIEW_NOW);
+    if (view !== "history")
+      throw new Error(`Resume on a session its agent no longer holds moved the window to ${view}`);
+    const after = await listed();
+    if (after?.agentSessionExists !== false)
+      throw new Error(
+        `after the refusal fieldd's list says agentSessionExists ${String(after?.agentSessionExists)} of the seeded session`,
+      );
+    const rowSays = await evaluate(
+      `(${rowAct("resume")} ? "Resume" : (${row}?.querySelector(".vf-history-reason")?.textContent ?? "").trim())`,
+    );
+    // the transcript back where the agent keeps it (nothing wrote one there meanwhile), and the list saying so again
+    if (existsSync(file))
+      throw new Error(`a transcript was written at ${file} while the session's own was set aside`);
+    renameSync(aside, file);
+    moved = false;
+    const backAt = Date.now();
+    for (;;) {
+      if ((await listed())?.agentSessionExists === true) break;
+      if (Date.now() - backAt > AGENT_COPY_LOOK_MS)
+        throw new Error(
+          `fieldd's list did not say the agent holds the seeded session again within ${AGENT_COPY_LOOK_MS}ms of its transcript's return`,
+        );
+      await sleep(1_000);
+    }
+    // nothing was started, by the stub's own record, read after that wait: no run of it since the press resumes
+    const resumed = readTypedAgentCalls(staged.calls)
+      .slice(callsBefore)
+      .filter((call) => call.argv.includes("--resume"));
+    if (resumed.length > 0)
+      throw new Error(
+        `the stub was resumed after the refusal: ${JSON.stringify(resumed[0]?.argv)}`,
+      );
+    return {
+      project: name,
+      sessionId: session.sessionId,
+      transcript: file,
+      note,
+      view,
+      rowSays,
+      heldAgainMs: Date.now() - backAt,
+    };
+  } finally {
+    await evaluate(NOTES_OFF).catch(() => undefined);
+    if (moved && existsSync(aside) && !existsSync(file)) renameSync(aside, file);
   }
 }
 

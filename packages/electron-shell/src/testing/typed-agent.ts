@@ -1063,6 +1063,23 @@ function agentLayout(row: (typeof AGENT_CATALOG)[number]): { kind: string; layou
   return { kind, layout: layoutRoot.slice(2) };
 }
 
+/** Where an agent keeps a conversation had in `work`: its transcript under the person's HOME, in the agent's own
+ * layout (the catalog's layout root), named by the session's id. */
+function personTranscriptFile(
+  person: string,
+  work: string,
+  row: (typeof AGENT_CATALOG)[number],
+  sessionId: string,
+): string {
+  return join(
+    person,
+    agentLayout(row).layout,
+    "projects",
+    work.replace(PROJECT_FOLDER_UNSAFE, "-"),
+    `${sessionId}.jsonl`,
+  );
+}
+
 /** The person's one conversation with the typed agent, written where that agent
  * keeps its transcripts (the catalog's layout root under their HOME) in its own
  * line format — a prompt and a reply, timed a minute ago so no recency window
@@ -1077,7 +1094,7 @@ function writePersonTranscript(
     said: HISTORY_SEED_WORDS,
   },
 ): { kind: string; nativeSessionId: string } {
-  const { kind, layout } = agentLayout(row);
+  const { kind } = agentLayout(row);
   const { sessionId } = conversation;
   const prompt = randomUUID();
   const reply = randomUUID();
@@ -1096,12 +1113,9 @@ function writePersonTranscript(
       },
     ),
   ];
-  const projects = join(person, layout, "projects", work.replace(PROJECT_FOLDER_UNSAFE, "-"));
-  mkdirSync(projects, { recursive: true });
-  writeFileSync(
-    join(projects, `${sessionId}.jsonl`),
-    `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`,
-  );
+  const file = personTranscriptFile(person, work, row, sessionId);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`);
   return { kind, nativeSessionId: sessionId };
 }
 
@@ -1120,6 +1134,18 @@ export function writeTypedAgentConversation(
   const row = AGENT_CATALOG.find((entry) => entry.id === TYPED_AGENT_ID);
   if (row === undefined) throw new Error("the typed agent's catalog row is gone");
   writePersonTranscript(staged.person, staged.work, row, { sessionId, ...words });
+}
+
+/** The typed agent's own file of a conversation the person had in the run's work folder (the seeded one, by
+ * `staged.history.nativeSessionId`): what that agent would remove to clear the session, for the rung that takes it
+ * away (2026-12-19). */
+export function typedAgentConversationFile(
+  staged: Pick<StagedTypedAgent, "person" | "work">,
+  sessionId: string,
+): string {
+  const row = AGENT_CATALOG.find((entry) => entry.id === TYPED_AGENT_ID);
+  if (row === undefined) throw new Error("the typed agent's catalog row is gone");
+  return personTranscriptFile(staged.person, staged.work, row, sessionId);
 }
 
 /** What `stageTypedAgent` (and `stageFirstRun`) put in place, for the steps that drive it. */

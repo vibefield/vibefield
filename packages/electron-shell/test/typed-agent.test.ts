@@ -39,6 +39,7 @@ import {
   TYPED_AGENT_MODELS,
   TYPED_AGENT_PROFILE_ROOT,
   typedAgentAnswer,
+  typedAgentConversationFile,
   typedAgentMediaFiles,
 } from "../src/testing/typed-agent";
 import { tempDir } from "./temp-dir";
@@ -286,6 +287,8 @@ describe("stageTypedAgent — the run's own root, before the pair boots", () => 
     const projects = join(staged.person, (row?.layoutRoot ?? "").slice(2), "projects");
     const [project] = readdirSync(projects);
     const file = join(projects, project as string, `${staged.history.nativeSessionId}.jsonl`);
+    // …and the rung that takes the agent's own copy away is told the same file
+    expect(typedAgentConversationFile(staged, staged.history.nativeSessionId)).toBe(file);
     const lines = readFileSync(file, "utf8")
       .trim()
       .split("\n")

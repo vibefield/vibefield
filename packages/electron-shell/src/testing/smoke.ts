@@ -88,6 +88,7 @@ import {
   historyByProjectPhotos,
   historyByProjectRung,
   historyGoneFolderRung,
+  historyGoneSessionRung,
   historyNewAgentAtModelRung,
   historyNewAgentRung,
   historyResumeAtModelRung,
@@ -12234,7 +12235,10 @@ export async function runSmokeGodview(opts: {
     //      the typed stub in ③'s folder (the line, fieldd's run and the stub's
     //      own record agree on it), then the seeded session's folder is taken
     //      away and its row's Resume says why ("folder missing"), the folder
-    //      put back after. Before the warm open, which reloads past both.
+    //      put back after; then the session's own transcript is taken out of
+    //      the agent's folder and its row's Resume says why again ("agent
+    //      session missing"), nothing started, the transcript put back after
+    //      (2026-12-19). Before the warm open, which reloads past them all.
     const historyActs = {
       handle: opts.handle,
       staged: opts.typedAgent,
@@ -12247,6 +12251,7 @@ export async function runSmokeGodview(opts: {
     //      them as the launch's configured intent
     verdict["historyNewAgentAtModel"] = await historyNewAgentAtModelRung(win, historyActs);
     verdict["historyGoneFolder"] = await historyGoneFolderRung(win, historyActs);
+    verdict["historyGoneSession"] = await historyGoneSessionRung(win, historyActs);
 
     // THE TERMINALS AWAY, AND CALLED UP (round 3 — GV-D5, GV-D6;
     //      `deck-away-rungs.ts`): the Lip's minimize puts them fully away and
