@@ -26,6 +26,9 @@ export interface StorageDetailSources {
   agents?: AgentFolders;
   /** A bound vault's homes. With no vault the vault's part is not measured. */
   homes?: Pick<StoreHomes, "sparks"> & { plugins: PluginDataHome & { readonly root: string } };
+  /** What each published app and page keeps, with its versions, by the publishing service's own word. Without it
+   * the list is not measured. */
+  apps?: () => Promise<{ artifactId: string; versions: number; bytes: number }[] | null>;
   /** What each app this desktop publishes saved, by the data store's own word. Null: no account's data is mounted. */
   appData?: () => Promise<{ appKey: string; bytes: number }[] | null>;
 }
@@ -174,14 +177,26 @@ async function appDataOf(read: NonNullable<StorageDetailSources["appData"]>) {
   );
 }
 
-/** The vault's part. `apps` is the publishing service's to answer and `boards` needs what only a board's own reader
- * knows (which pictures it shows), so neither is measured here. */
+/** What each published app and page keeps. An id that is not an artifact's names no row. */
+async function appsOf(read: NonNullable<StorageDetailSources["apps"]>) {
+  const rows = await read().catch(() => null);
+  return (
+    rows
+      ?.filter((row) => ArtifactId.safeParse(row.artifactId).success)
+      .map(({ artifactId, versions, bytes }) => ({ artifactId, versions, bytes }))
+      .sort(largestFirst)
+      .slice(0, 4096) ?? null
+  );
+}
+
+/** The vault's part. `apps` is the publishing service's to answer, through `sources.apps`. `boards` needs what only a
+ * board's own reader knows (which pictures it shows), so it is not measured here. */
 async function vault(sources: StorageDetailSources): Promise<Detail<"vault">> {
-  const { homes, appData } = sources;
+  const { homes, appData, apps } = sources;
   return {
     part: "vault",
     measuredAt: Date.now(),
-    apps: null,
+    apps: homes && apps ? await appsOf(apps) : null,
     boards: null,
     unshownPictures: null,
     sparks: homes ? await listed(() => sparksOf(homes.sparks), 1024) : null,

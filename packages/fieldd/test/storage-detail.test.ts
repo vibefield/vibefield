@@ -252,3 +252,35 @@ it("lists what each published app saved, by the data store's own names and with 
     vault.close();
   }
 }, 60_000);
+
+it("lists published apps and pages by the publishing service's own word, and not at all without it", async () => {
+  const { profile, vault, storage } = await bound();
+  try {
+    const sales = "01JF8Z3K7M2Q4R6T8V0W1X3Y5Z";
+    const notes = "01JF8Z3K7M2Q4R6T8V0W1X3Y60";
+    const read = storageDetail(profile, {
+      homes: storage,
+      apps: async () => [
+        { artifactId: notes, versions: 3, bytes: 4096 },
+        { artifactId: sales, versions: 20, bytes: 8192 },
+        { artifactId: "not-an-artifact", versions: 1, bytes: 1 },
+      ],
+    });
+    expect(await read("vault")).toMatchObject({
+      apps: [
+        { artifactId: sales, versions: 20, bytes: 8192 },
+        { artifactId: notes, versions: 3, bytes: 4096 },
+      ],
+    });
+    expect(await storageDetail(profile, { homes: storage })("vault")).toMatchObject({ apps: null });
+    const failing = storageDetail(profile, {
+      homes: storage,
+      apps: async () => {
+        throw new Error("the files worker is not up");
+      },
+    });
+    expect(await failing("vault")).toMatchObject({ apps: null });
+  } finally {
+    vault.close();
+  }
+});
