@@ -42,8 +42,8 @@ const VAULT_ROWS = [
   row("publications", 19.8),
   row("boards", 3.1),
   row("app-data", 1.9),
-  row("captured-pages", 1.5),
-  row("temporary", 1.1),
+  row("captured-pages", 1.4),
+  row("temporary", 1.2),
   row("sparks", 1.0),
   row("plugins", 0.3),
   row("history-exports", 0.1),
@@ -108,15 +108,17 @@ export const STORAGE_READINGS = {
   measuring: { usage: null, looking: true },
 } as const;
 
+// [id, title, versions kept, GB, versions old enough to remove]
 const APPS = [
-  ["01JF8Z3K7M2Q4R6T8V0W1X3Y5Z", "Sales dashboard", 6, 4.1],
-  ["01JF8Z3K7M2Q4R6T8V0W1X3Y60", "Mood board", 20, 1.2],
-  ["01JF8Z3K7M2Q4R6T8V0W1X3Y61", "Kyoto, three days", 3, 0.0022],
+  ["01JF8Z3K7M2Q4R6T8V0W1X3Y5Z", "Sales dashboard", 6, 4.1, 4],
+  ["01JF8Z3K7M2Q4R6T8V0W1X3Y60", "Mood board", 20, 1.2, 18],
+  ["01JF8Z3K7M2Q4R6T8V0W1X3Y61", "Kyoto, three days", 3, 0.0022, 0],
 ] as const;
+// [id, name, GB of its own document]; the pictures they keep are one total beside them
 const BOARDS = [
-  ["0f2e9c4a-6b1d-4e7f-9a3c-5d8b2e1f4a60", "Kyoto trip", 140, 1.2],
-  ["0f2e9c4a-6b1d-4e7f-9a3c-5d8b2e1f4a61", "Studio wall", 96, 0.8],
-  ["0f2e9c4a-6b1d-4e7f-9a3c-5d8b2e1f4a62", "Sprint 12", 31, 0.4],
+  ["0f2e9c4a-6b1d-4e7f-9a3c-5d8b2e1f4a60", "Kyoto trip", 0.006],
+  ["0f2e9c4a-6b1d-4e7f-9a3c-5d8b2e1f4a61", "Studio wall", 0.004],
+  ["0f2e9c4a-6b1d-4e7f-9a3c-5d8b2e1f4a62", "Sprint 12", 0.002],
 ] as const;
 
 // the first two agents the catalog offers here, by its own ids (R23b: no agent id is written out)
@@ -142,16 +144,18 @@ export const STORAGE_DETAIL_FIXTURES = {
   vault: StorageDetailResult.parse({
     part: "vault",
     measuredAt,
-    apps: APPS.map(([artifactId, , versions, gb]) => ({
+    apps: APPS.map(([artifactId, , versions, gb, oldVersions]) => ({
       artifactId,
       versions,
       bytes: Math.round(gb * GB),
+      oldVersions,
     })),
-    boards: BOARDS.map(([boardId, , pictures, gb]) => ({
+    boards: BOARDS.map(([boardId, , gb]) => ({
       boardId,
-      pictures,
+      pictures: null,
       bytes: Math.round(gb * GB),
     })),
+    pictures: { count: 410, bytes: 2.7 * GB },
     unshownPictures: { count: 31, bytes: 0.4 * GB },
     // the Sparks tile's 1.0 GB, by spark: the account fixtures' five
     sparks: FIXTURE_SPARK_SUMMARIES.map((spark, index) => ({

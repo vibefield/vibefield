@@ -104,17 +104,32 @@ export function tileRowsOf(
   if (part === "vault") {
     if (detail === null || detail === "unmeasured" || detail.part !== "vault")
       return { published: pending, boards: pending, appdata: pending };
+    // each board by its own document; the pictures they keep, kept once for all of them, on one row after them; a
+    // board's own picture count only where it is known
+    const pictures = detail.pictures;
     const boards =
       detail.boards === null
         ? "unmeasured"
-        : largestFirst(
-            detail.boards.map((row) => ({
-              key: row.boardId,
-              name: names.boards.get(row.boardId) ?? "A board",
-              line: count(row.pictures, "picture", "pictures"),
-              bytes: row.bytes,
-            })),
-          );
+        : [
+            ...largestFirst(
+              detail.boards.map((row) => ({
+                key: row.boardId,
+                name: names.boards.get(row.boardId) ?? "A board",
+                line: row.pictures === null ? "" : count(row.pictures, "picture", "pictures"),
+                bytes: row.bytes,
+              })),
+            ),
+            ...(pictures === null || pictures.count === 0
+              ? []
+              : [
+                  {
+                    key: "pictures",
+                    name: "Pictures on your boards",
+                    line: `${count(pictures.count, "picture", "pictures")}, each kept once however many boards show it`,
+                    bytes: pictures.bytes,
+                  },
+                ]),
+          ];
     const unshown = detail.unshownPictures;
     return {
       published:

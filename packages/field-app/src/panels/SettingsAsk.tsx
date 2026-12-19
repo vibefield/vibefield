@@ -6,13 +6,15 @@ import "./settings-ask.css";
 // "Settings → Sparks", Clear spark history…): the question stands under the row it clears, or at its section's edge,
 // a box ringed by the strong hairline, corners 12, padded 10 12, 8 between its lines, at 12.5/18 in the primary ink,
 // its first line the question at 600, its acts 6 apart: the danger pill, which says "Clearing…" while it runs (§7's
-// running press), then Cancel. Settings → History's questions and Settings → Sparks' are this one box.
+// running press), then Cancel. Settings → History's questions and Settings → Sparks' are this one box, and so is
+// Storage's question before it removes old versions, whose pill says "Removing…" (2026-12-19).
 
 export function SettingsAsk({
   label,
   lines,
   confirm,
   running = false,
+  act = "clear",
   inset = false,
   onConfirm,
   onCancel,
@@ -25,6 +27,8 @@ export function SettingsAsk({
   confirm: string;
   /** the clear runs: its pill says so and Cancel rests */
   running?: boolean;
+  /** what the pill does, for its running word: a clear ("Clearing…") or a removal ("Removing…") */
+  act?: "clear" | "remove";
   /** under a kind's row: 40 in, under the agent's label; otherwise at the section's edge */
   inset?: boolean;
   onConfirm: () => void;
@@ -43,9 +47,15 @@ export function SettingsAsk({
         </p>
       ))}
       <div className="vf-settings-ask-acts">
-        <UiButton variant="danger" running={running} onClick={onConfirm}>
-          {running ? "Clearing…" : confirm}
-        </UiButton>
+        {act === "remove" ? (
+          <UiButton variant="danger" running={running} onClick={onConfirm}>
+            {running ? "Removing…" : confirm}
+          </UiButton>
+        ) : (
+          <UiButton variant="danger" running={running} onClick={onConfirm}>
+            {running ? "Clearing…" : confirm}
+          </UiButton>
+        )}
         <UiButton disabled={running} onClick={onCancel}>
           Cancel
         </UiButton>

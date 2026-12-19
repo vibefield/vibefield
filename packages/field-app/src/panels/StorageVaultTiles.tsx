@@ -5,6 +5,7 @@ import { requestHistoryRoomRefresh } from "../history/room-refresh";
 import { useHistoryBulks } from "./HistorySettings";
 import { clearRefusalWords, HISTORY_SETTINGS_WORDS, stillClearing } from "./history-settings-model";
 import { useSparksHistory } from "./SparksSettings";
+import type { OlderVersions } from "./storage/StoragePartPage";
 import { sparkRowsOf } from "./storage/storage-detail";
 import { historyTileOf } from "./storage/storage-vault-tiles";
 import { HistoryTileView, SparksTileView } from "./storage/VaultTiles";
@@ -13,8 +14,9 @@ import { HistoryTileView, SparksTileView } from "./storage/VaultTiles";
 // reads while it is the picked tile, as its Settings page reads, and clears through that page's own door: History's
 // ticked rows one after another through `index.bulks.clear`, each with the proof read when it was ticked; Sparks'
 // through `compose.sparks.history.clear` after its question. A clear refused says Settings → History's or Settings →
-// Sparks' words; one committed and finishing keeps "Clearing…" until History says it is done. Storage is measured
-// again after either.
+// Sparks' words; one committed and finishing keeps "Clearing…" until History says it is done. Published apps and
+// pages' versions old enough go through `artifact.version.dropOlder`, app by app, after one question. Storage is
+// measured again after each.
 
 export function StorageHistoryTile({
   onOpenSparks,
@@ -148,4 +150,64 @@ export function StorageSparksTile({
       onCancel={sparks.cancel}
     />
   );
+}
+
+const appsWords = (n: number): string => (n === 1 ? "1 app" : `${n.toLocaleString("en-US")} apps`);
+
+/** Published apps and pages' versions old enough to remove: how many apps keep one, from the vault's detail
+ * (`oldVersions`), and their removal after the question, one `artifact.version.dropOlder` per app, one after another;
+ * then Storage is measured again, so the change is read, never guessed before. An app no longer published (NOT_FOUND)
+ * has nothing to remove; any other refusal names how many apps kept theirs. */
+export function useOlderVersions(
+  detail: StorageDetailResult | "unmeasured" | null,
+  remeasure: () => void,
+): OlderVersions {
+  const client = useFielddClient();
+  const [asking, setAsking] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
+  const old =
+    detail !== null && detail !== "unmeasured" && detail.part === "vault"
+      ? (detail.apps ?? []).filter((app) => app.oldVersions > 0)
+      : null;
+  // while the detail is read again the row keeps the count it last read
+  const last = useRef(0);
+  if (old !== null) last.current = old.length;
+  const remove = async (): Promise<void> => {
+    if (running || old === null || old.length === 0) return;
+    setRunning(true);
+    setRefused(null);
+    let kept = 0;
+    for (const app of old) {
+      try {
+        await client.request("artifact.version.dropOlder", { artifactId: app.artifactId });
+      } catch (cause) {
+        if ((cause as { kind?: unknown } | null)?.kind !== "NOT_FOUND") kept += 1;
+      }
+    }
+    if (!mounted.current) return;
+    setRunning(false);
+    setAsking(false);
+    setRefused(kept === 0 ? null : `Couldn’t remove the old versions of ${appsWords(kept)} now.`);
+    remeasure();
+  };
+  return {
+    apps: old?.length ?? last.current,
+    asking,
+    running,
+    refused,
+    onAsk: () => {
+      setRefused(null);
+      setAsking(true);
+    },
+    onConfirm: () => void remove(),
+    onCancel: () => setAsking(false),
+  };
 }

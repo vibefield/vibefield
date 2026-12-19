@@ -12,7 +12,7 @@ import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } 
 import { CACHE_TILES, type CacheTile, cacheClearWords, clearCache } from "../frame/storage-clear";
 import { peekHost } from "../host";
 import type { SettingsSubpage } from "./SettingsDialog";
-import { StorageHistoryTile, StorageSparksTile } from "./StorageVaultTiles";
+import { StorageHistoryTile, StorageSparksTile, useOlderVersions } from "./StorageVaultTiles";
 import { type CacheClear, StoragePageView } from "./storage/StoragePage";
 import { StoragePartPageView } from "./storage/StoragePartPage";
 import { type DetailNames, NO_NAMES, tileRowsOf } from "./storage/storage-detail";
@@ -24,7 +24,8 @@ type Detail = StorageDetailResult | "unmeasured" | null;
 /** Settings → Storage, wired (DESIGN.md §8 "Settings → Storage"): `storage.usage` once on entry and on Look again,
  * never polled; the daemon compares complete readings across restarts. Manage opens a part's own page, which asks
  * `storage.detail` for that part once and the names of what it lists, and again after a clear; the vault's History and
- * Sparks tiles read and clear through their Settings pages' own doors. Clear cache clears every part of the cache at once, or one from its tile, through
+ * Sparks tiles read and clear through their Settings pages' own doors, and Published apps and pages removes the versions
+ * old enough through `artifact.version.dropOlder`, app by app. Clear cache clears every part of the cache at once, or one from its tile, through
  * fieldd's door and main's browser door, and reads again after. Move…, Back up… and Restore privately… open the vault's
  * own wizards through main: today's move, encrypted backup and private restore. Export… is drawn when the plain-folder
  * export gives the page its act. */
@@ -166,6 +167,8 @@ export function StorageSettings({
     [client, refresh],
   );
 
+  const older = useOlderVersions(details.vault ?? null, remeasure);
+
   const host = peekHost()?.vaultMaintenance;
   const wizard = useVaultWizard(host, refresh);
   const wizardOffered = host !== undefined && wizard.result?.state !== "unavailable";
@@ -182,6 +185,7 @@ export function StorageSettings({
         rows={tileRowsOf(part, details[part] ?? null, { ...names, profiles: profileNames })}
         clear={part === "cache" ? clear : null}
         onClearCache={part === "cache" ? onClearCache : undefined}
+        older={part === "vault" ? older : null}
         slots={
           part === "vault"
             ? {

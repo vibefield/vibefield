@@ -1,7 +1,8 @@
-import type { StoragePart } from "@vibefield/contracts";
+import { APP_PUBLISH, type StoragePart } from "@vibefield/contracts";
 import { UiButton } from "@vibefield/design-kit/primitives";
 import type { ReactElement, ReactNode } from "react";
 import { bytesParts, formatBytes } from "../../format/bytes";
+import { SettingsAsk } from "../SettingsAsk";
 import type { CacheClear } from "./StoragePage";
 import { StorageTreemap } from "./StorageTreemap";
 import type { TileRows } from "./storage-detail";
@@ -23,6 +24,61 @@ import {
 // its own (History, Sparks) is handed in drawn, as `slots`.
 
 const NUMBER_WORDS = ["no", "one", "two", "three", "four", "five"];
+
+/** Published apps and pages' one quick act: their versions published more than APP_PUBLISH.OLD_VERSION_DAYS (30) days
+ * ago, asked once, then removed app by app. No size is said before (nothing counts one honestly); the page measures
+ * again after. */
+export interface OlderVersions {
+  /** how many apps and pages keep a version old enough (`oldVersions` above none) */
+  readonly apps: number;
+  readonly asking: boolean;
+  readonly running: boolean;
+  /** a removal that did not go, in the page's words */
+  readonly refused: string | null;
+  readonly onAsk: () => void;
+  readonly onConfirm: () => void;
+  readonly onCancel: () => void;
+}
+
+const OLDER = `Versions older than ${APP_PUBLISH.OLD_VERSION_DAYS} days`;
+const appsWords = (n: number): string => (n === 1 ? "1 app" : `${n.toLocaleString("en-US")} apps`);
+
+function OlderVersionsRow({ older }: { older: OlderVersions }): ReactElement {
+  return (
+    <div className="vf-storage-panel__quick" data-row="older">
+      <div className="vf-storage-panel__quick-row">
+        <div className="vf-storage-panel__row-words">
+          <span className="vf-storage-panel__row-name">{OLDER}</span>
+          <span className="vf-storage-panel__row-line">
+            In {appsWords(older.apps)}. Each keeps the version on show.
+          </span>
+        </div>
+        <UiButton disabled={older.asking || older.running} onClick={older.onAsk}>
+          Remove…
+        </UiButton>
+      </div>
+      {(older.asking || older.running) && (
+        <SettingsAsk
+          label={`Remove ${OLDER.toLowerCase()}`}
+          lines={[
+            `Remove ${OLDER.toLowerCase()}?`,
+            `From ${older.apps === 1 ? "1 app or page" : `${older.apps.toLocaleString("en-US")} apps and pages`}. Each keeps the version on show and its newest version, so its link keeps working. A version removed can’t be shown again.`,
+          ]}
+          confirm="Remove"
+          act="remove"
+          running={older.running}
+          onConfirm={older.onConfirm}
+          onCancel={older.onCancel}
+        />
+      )}
+      {older.refused !== null && (
+        <p className="vf-storage-panel__refused" role="alert">
+          {older.refused}
+        </p>
+      )}
+    </div>
+  );
+}
 
 /** A tile's rows, largest first, each with a quiet bar of its share of the largest. */
 export function StorageRows({ rows }: { rows: TileRows }): ReactElement {
@@ -58,6 +114,7 @@ export function StoragePartPageView({
   slots = {},
   clear = null,
   onClearCache,
+  older = null,
 }: {
   part: StoragePart;
   model: StorageModel;
@@ -71,6 +128,8 @@ export function StoragePartPageView({
   clear?: CacheClear | null;
   /** the cache's: all of it, or one tile; absent, nothing on the page clears */
   onClearCache?: ((tile?: string) => void) | undefined;
+  /** Published apps and pages' versions older than 30 days; absent or none, no row */
+  older?: OlderVersions | null;
 }): ReactElement {
   const { figure, tiles } = model.parts[part];
   const bytes = figureBytes(figure);
@@ -168,6 +227,11 @@ export function StoragePartPageView({
             </span>
           </div>
           <p className="vf-storage-panel__line">{words.line}</p>
+          {tile.key === "published" &&
+            older !== null &&
+            (older.apps > 0 || older.running || older.refused !== null) && (
+              <OlderVersionsRow older={older} />
+            )}
           {slots[tile.key] !== undefined ? (
             <div className="vf-storage-panel__page">{slots[tile.key]}</div>
           ) : rows[tile.key] === undefined ? null : (

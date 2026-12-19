@@ -59,6 +59,8 @@ export function StorageSettingsPreview({
   const [picked, setPicked] = useState<string | null>(null);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [asking, setAsking] = useState(false);
+  const [askingOlder, setAskingOlder] = useState(false);
+  const vault = STORAGE_DETAIL_FIXTURES.vault;
   useEffect(() => {
     onSubpage(
       part === null
@@ -107,7 +109,7 @@ export function StorageSettingsPreview({
                 ),
                 sparks: (
                   <SparksTileView
-                    rows={sparkRowsOf(STORAGE_DETAIL_FIXTURES.vault, STORAGE_SPARK_NAMES)}
+                    rows={sparkRowsOf(vault, STORAGE_SPARK_NAMES)}
                     reading={{
                       kind: "read",
                       page: sparksPageOf(
@@ -128,6 +130,22 @@ export function StorageSettingsPreview({
             : {}
         }
         onClearCache={part === "cache" ? nothing : undefined}
+        older={
+          part === "vault"
+            ? {
+                apps:
+                  vault.part === "vault"
+                    ? (vault.apps ?? []).filter((app) => app.oldVersions > 0).length
+                    : 0,
+                asking: askingOlder,
+                running: false,
+                refused: null,
+                onAsk: () => setAskingOlder(true),
+                onConfirm: () => setAskingOlder(false),
+                onCancel: () => setAskingOlder(false),
+              }
+            : null
+        }
       />
     );
   const reading = STORAGE_READINGS[state as keyof typeof STORAGE_READINGS];

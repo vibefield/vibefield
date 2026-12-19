@@ -839,3 +839,18 @@
   line-height: 18px;
   color: var(--vf-ink-attention);
 }
+
+/* Published apps and pages' one quick row over their list: versions older than 30 days, and its question */
+.vf-storage-panel__quick {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--vf-foreground) 4%, transparent);
+}
+
+.vf-storage-panel__quick-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  align-items: center;
+}

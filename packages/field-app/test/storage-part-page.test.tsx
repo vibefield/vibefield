@@ -170,10 +170,57 @@ describe("the three pages", () => {
     expect(
       [...container.querySelectorAll(".vf-storage-panel__row")].map((row) => row.textContent),
     ).toEqual([
-      "Kyoto trip212 pictures520 MB",
-      "A board40 pictures180 MB",
-      "Pictures no board showsTaken off their boards, past any undo, and shown on none of your computers.64 MB",
+      // each board by its own document, no picture count where none is known; their pictures on one row after them
+      "Kyoto trip5.2 MB",
+      "A board1.8 MB",
+      "Pictures on your boards410 pictures, each kept once however many boards show it690 MB",
     ]);
+  });
+
+  it("Published: versions older than 30 days, one row over the list, asked once in the page, no size before", async () => {
+    const older = {
+      apps: 12,
+      asking: false,
+      running: false,
+      refused: null,
+      onAsk: vi.fn(),
+      onConfirm: vi.fn(),
+      onCancel: vi.fn(),
+    };
+    const props = {
+      part: "vault" as const,
+      model,
+      picked: "published",
+      onPick: () => undefined,
+      rows: tileRowsOf("vault", VAULT, NO_NAMES),
+    };
+    await render(createElement(StoragePartPageView, { ...props, older }));
+    const row = container.querySelector('[data-row="older"]');
+    expect(row?.textContent).toBe(
+      "Versions older than 30 daysIn 12 apps. Each keeps the version on show.Remove…",
+    );
+    await act(async () => button("Remove…").click());
+    expect(older.onAsk).toHaveBeenCalledOnce();
+    await render(
+      createElement(StoragePartPageView, { ...props, older: { ...older, asking: true } }),
+    );
+    expect(container.querySelector('[role="alertdialog"]')?.textContent).toBe(
+      "Remove versions older than 30 days?From 12 apps and pages. Each keeps the version on show and its newest version, so its link keeps working. A version removed can’t be shown again.RemoveCancel",
+    );
+    await act(async () => button("Remove").click());
+    expect(older.onConfirm).toHaveBeenCalledOnce();
+    // while the versions go, the pill says so in its own verb
+    await render(
+      createElement(StoragePartPageView, { ...props, older: { ...older, running: true } }),
+    );
+    expect(button("Removing…").disabled).toBe(true);
+    // nothing old: no row; another tile: no row
+    await render(createElement(StoragePartPageView, { ...props, older: { ...older, apps: 0 } }));
+    expect(container.querySelector('[data-row="older"]')).toBeNull();
+    await render(
+      createElement(StoragePartPageView, { ...props, picked: "boards", older: { ...older } }),
+    );
+    expect(container.querySelector('[data-row="older"]')).toBeNull();
   });
 
   it("a list the detail leaves null says it was not measured; one still asked says counting", async () => {
@@ -212,9 +259,10 @@ describe("the three pages", () => {
     expect(chips()).toEqual([
       "Browser cache6.2 GB",
       "Previews1.9 GB",
+      // a page made from History goes with the export it was made from
       "From History1.1 GB",
       "Logs620 MB",
-      "Temporary326 MB",
+      "Temporary320 MB",
     ]);
     expect(panel()?.textContent).toContain(
       "Browser cache6.2 GBPages, scripts and pictures your panes’ browsers keep to open sites faster. Sign-ins stay.",

@@ -1,6 +1,7 @@
 import {
   type BrowserCacheRequest,
   BrowserCacheResult,
+  STORAGE_CACHE_CLEARS,
   StorageCacheClearResult,
   type StorageCacheKind,
 } from "@vibefield/contracts";
@@ -12,21 +13,15 @@ import type { FielddClient } from "@vibefield/fieldd-client";
 // said. Settings → Storage's press and the low drive's notice both clear through this one function. It names no path:
 // each owner clears its own folders.
 
-/** The cache's tiles, as the contract's table names them. */
-export type CacheTile = "browser" | "previews" | "captured" | "temporary" | "logs";
-export const CACHE_TILES: readonly CacheTile[] = [
-  "browser",
-  "previews",
-  "captured",
-  "temporary",
-  "logs",
-];
-const KIND_OF: { readonly [T in Exclude<CacheTile, "browser">]: StorageCacheKind } = {
-  previews: "previews",
-  captured: "captured-pages",
-  temporary: "temporary",
-  logs: "diagnostics",
-};
+/** The cache's tiles, as the contract's table names them; each asks for the one kind `STORAGE_CACHE_CLEARS` gives it,
+ * the browser's (null) through main's door. */
+export type CacheTile = keyof typeof STORAGE_CACHE_CLEARS;
+export const CACHE_TILES = Object.keys(STORAGE_CACHE_CLEARS) as readonly CacheTile[];
+/** a tile fieldd clears */
+type OwnedTile = {
+  [T in CacheTile]: (typeof STORAGE_CACHE_CLEARS)[T] extends StorageCacheKind ? T : never;
+}[CacheTile];
+const owns = (tile: CacheTile): tile is OwnedTile => STORAGE_CACHE_CLEARS[tile] !== null;
 
 export interface CacheClearOutcome {
   /** what left the drives, or null where some of it could not be counted */
@@ -64,21 +59,21 @@ export async function clearCache(
   browser: BrowserDoor | undefined,
   tiles: readonly CacheTile[] = CACHE_TILES,
 ): Promise<CacheClearOutcome> {
-  const owned = tiles.filter((tile): tile is Exclude<CacheTile, "browser"> => tile !== "browser");
+  const owned = tiles.filter(owns);
   const fieldd =
     owned.length === 0
       ? Promise.resolve(null)
       : client
           .request(
             "storage.cache.clear",
-            { kinds: owned.map((tile) => KIND_OF[tile]) },
+            { kinds: owned.map((tile) => STORAGE_CACHE_CLEARS[tile]) },
             { timeoutMs: 120_000 },
           )
           .then((raw) => StorageCacheClearResult.parse(raw))
           .catch(() => null);
   const [kinds, web] = await Promise.all([
     fieldd,
-    tiles.includes("browser") ? clearBrowser(browser) : Promise.resolve(null),
+    tiles.some((tile) => !owns(tile)) ? clearBrowser(browser) : Promise.resolve(null),
   ]);
   let freed: number | null = 0;
   const inUse: CacheTile[] = [];
@@ -92,7 +87,7 @@ export async function clearCache(
     if (web.state === "not-now") notNow.push("browser");
   }
   for (const tile of owned) {
-    const answer = kinds?.cleared.find((row) => row.kind === KIND_OF[tile]);
+    const answer = kinds?.cleared.find((row) => row.kind === STORAGE_CACHE_CLEARS[tile]);
     if (answer === undefined || answer.state === "unavailable") {
       notNow.push(tile);
       add(null);

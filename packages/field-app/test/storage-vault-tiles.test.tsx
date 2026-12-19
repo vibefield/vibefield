@@ -8,20 +8,28 @@ import {
   IndexBulksResult,
   type SparkSummary,
   StorageDetailResult,
+  StorageUsageResult,
 } from "@vibefield/contracts";
 import type { FielddClient } from "@vibefield/fieldd-client";
 import { FielddProvider } from "@vibefield/fieldd-client/react";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { StorageHistoryTile, StorageSparksTile } from "../src/panels/StorageVaultTiles";
-import { sparkRowsOf } from "../src/panels/storage/storage-detail";
+import {
+  StorageHistoryTile,
+  StorageSparksTile,
+  useOlderVersions,
+} from "../src/panels/StorageVaultTiles";
+import { StoragePartPageView } from "../src/panels/storage/StoragePartPage";
+import { NO_NAMES, sparkRowsOf, tileRowsOf } from "../src/panels/storage/storage-detail";
+import { storageModelOf } from "../src/panels/storage/storage-model";
 import { freesWords, historyTileOf } from "../src/panels/storage/storage-vault-tiles";
 import { HistoryTileView } from "../src/panels/storage/VaultTiles";
 
 // The Vault's History and Sparks tiles (DESIGN.md §8 "Settings → Storage", the Vault's tiles, 2026-12-19): History by
 // agent, a tick on each row that can be cleared, what the ticked rows free and one Clear that runs History's own clear
-// for each, with its refusal words; Sparks by spark, with Settings → Sparks' own clear and its question.
+// for each, with its refusal words; Sparks by spark, with Settings → Sparks' own clear and its question; Published
+// apps and pages' versions old enough, removed app by app after one question; Boards by their own size.
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const here = dirname(fileURLToPath(import.meta.url));
@@ -331,5 +339,129 @@ describe("the Sparks tile", () => {
     await act(async () => button("Clear spark history").click());
     expect(client.request).toHaveBeenCalledWith("compose.sparks.history.clear", {});
     expect(remeasure).toHaveBeenCalledOnce();
+  });
+});
+
+const USAGE = storageModelOf(StorageUsageResult.parse(json("storage-usage.valid")), false);
+
+/** the vault's page over a detail, its older-versions row wired */
+function Published({
+  detail,
+  remeasure,
+}: {
+  detail: StorageDetailResult;
+  remeasure: () => void;
+}): ReactElement {
+  const older = useOlderVersions(detail, remeasure);
+  return createElement(StoragePartPageView, {
+    part: "vault",
+    model: USAGE,
+    picked: "published",
+    onPick: () => undefined,
+    rows: tileRowsOf("vault", detail, NO_NAMES),
+    older,
+  });
+}
+
+const appsOf = (detail: StorageDetailResult) =>
+  detail.part === "vault" ? (detail.apps ?? []) : [];
+
+describe("Published apps and pages: the versions old enough, wired", () => {
+  const both = StorageDetailResult.parse({
+    ...VAULT,
+    apps: appsOf(VAULT).map((app, index) => ({ ...app, oldVersions: index + 3 })),
+  });
+
+  it("counts the apps that keep one, asks once, then removes them app by app and measures again, no size before", async () => {
+    const client = fieldd({});
+    client.request.mockResolvedValue({ dropped: 3 });
+    const remeasure = vi.fn();
+    await render(
+      createElement(
+        FielddProvider,
+        { client },
+        createElement(Published, { detail: both, remeasure }),
+      ),
+    );
+    expect(row("older")?.textContent).toBe(
+      "Versions older than 30 daysIn 2 apps. Each keeps the version on show.Remove…",
+    );
+    await act(async () => button("Remove…").click());
+    expect(client.request).not.toHaveBeenCalled();
+    expect(text()).toContain("From 2 apps and pages.");
+    await act(async () => button("Remove").click());
+    expect(client.request.mock.calls).toEqual([
+      ["artifact.version.dropOlder", { artifactId: "01JF8Z3K7M2Q4R6T8V0W1X3Y5Z" }],
+      ["artifact.version.dropOlder", { artifactId: "01JF8Z3K7M2Q4R6T8V0W1X3Y60" }],
+    ]);
+    expect(remeasure).toHaveBeenCalledOnce();
+    expect(container.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it("an app no longer published has nothing to remove; any other refusal says how many apps kept theirs", async () => {
+    const client = fieldd({});
+    client.request.mockImplementation(async (_method: string, params: { artifactId: string }) => {
+      throw Object.assign(new Error("no"), {
+        kind: params.artifactId.endsWith("5Z") ? "NOT_FOUND" : "UNAVAILABLE",
+      });
+    });
+    await render(
+      createElement(
+        FielddProvider,
+        { client },
+        createElement(Published, { detail: both, remeasure: vi.fn() }),
+      ),
+    );
+    await act(async () => button("Remove…").click());
+    await act(async () => button("Remove").click());
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+      "Couldn’t remove the old versions of 1 app now.",
+    );
+  });
+
+  it("draws no row when no app keeps a version old enough", async () => {
+    const none = StorageDetailResult.parse({
+      ...VAULT,
+      apps: appsOf(VAULT).map((app) => ({ ...app, oldVersions: 0 })),
+    });
+    await render(
+      createElement(
+        FielddProvider,
+        { client: fieldd({}) },
+        createElement(Published, { detail: none, remeasure: vi.fn() }),
+      ),
+    );
+    expect(row("older")).toBeNull();
+  });
+});
+
+describe("Boards", () => {
+  it("lists each board by its own document, their pictures on one row, then the pictures no board shows", () => {
+    const detail = StorageDetailResult.parse({
+      ...VAULT,
+      boards: (VAULT.part === "vault" ? (VAULT.boards ?? []) : []).map((board, index) => ({
+        ...board,
+        pictures: index === 0 ? 140 : null,
+      })),
+      unshownPictures: { count: 31, bytes: 64_000_000 },
+    });
+    const rows = tileRowsOf("vault", detail, NO_NAMES).boards;
+    if (rows === undefined || rows === "counting" || rows === "unmeasured")
+      throw new Error("no rows");
+    expect(rows.map((each) => [each.name, each.line, each.bytes])).toEqual([
+      ["A board", "140 pictures", 5_200_000],
+      ["A board", "", 1_800_000],
+      [
+        "Pictures on your boards",
+        "410 pictures, each kept once however many boards show it",
+        690_000_000,
+      ],
+      [
+        "Pictures no board shows",
+        "Taken off their boards, past any undo, and shown on none of your computers.",
+        64_000_000,
+      ],
+    ]);
   });
 });

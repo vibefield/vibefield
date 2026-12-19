@@ -5917,8 +5917,17 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     where it lives, a browser profile's data is cleared in its own place, and VibeField needs its own files to start.
   - The Vault's tiles: History, Published apps and pages, Boards, App and plugin data (sizes only: an app's data is
     held on every one of your Macs), Sparks. **Published apps and pages is the one place an app's or a page's space is
-    printed** (VS-D3 (b)). *Drawn as the design draws them, 2026-12-19:* **History** lists by agent, never by age: each
-    agent's sessions "Run in VibeField" and those "Brought in from before VibeField", each Agent Profile ("Agent
+    printed** (VS-D3 (b)). While some app or page keeps a version published more than 30 days ago
+    (`APP_PUBLISH.OLD_VERSION_DAYS`), its panel has one row over its list: "Versions older than 30 days", "In ‹N›
+    apps. Each keeps the version on show.", and **Remove…**, which asks once in the page, Settings → History's
+    question box: "Remove versions older than 30 days?", "From ‹N› apps and pages. Each keeps the version on show and
+    its newest version, so its link keeps working. A version removed can't be shown again.", its danger pill
+    **Remove** ("Removing…" while it runs). Confirmed, the versions go app by app and the page is measured again; the
+    row says no size before (nothing counts one honestly), and the re-measure shows what changed. Apps whose versions
+    could not go are counted: "Couldn't remove the old versions of ‹N› apps now." **Boards** lists each board by its
+    own document's size, its picture count only where it is known, then one row, "Pictures on your boards", "‹N›
+    pictures, each kept once however many boards show it", with their size together, then "Pictures no board shows".
+    *Drawn as the design draws them, 2026-12-19:* **History** lists by agent, never by age: each agent's sessions "Run in VibeField" and those "Brought in from before VibeField", each Agent Profile ("Agent
     Profile · ‹its agents› · ‹N› sessions"), and last "Your sparks' sessions" ("‹N› sessions · they clear with their
     sparks", its **Sparks** press picking the Sparks tile, never ticked). Each row is a tick (the round tick, §8 "The
     tick") where History measured it and it holds sessions, its name and line, a quiet bar of its share, and its size
