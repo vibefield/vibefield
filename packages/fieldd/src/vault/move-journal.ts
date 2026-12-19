@@ -31,7 +31,11 @@ export type Verified = Plan & {
   /** Digests of all allowed remaining trees within one deletion batch. */
   remaining?: string[];
 };
-export type MoveRecord = (Plan & { phase: "copying" | "cancelled" }) | Verified;
+/** The root a move made at its destination, by what it was when the move made it: what proves, after a kill, that the
+ * folder standing there is the move's own. */
+export type Staged = { inode: string; volume: string };
+export type Unverified = Plan & { phase: "copying" | "cancelled"; staged?: Staged };
+export type MoveRecord = Unverified | Verified;
 export type Receipt = {
   path: string;
   body: Buffer;
@@ -91,7 +95,12 @@ export async function readMove(
     overlaps(m.source, m.destination) ||
     overlaps(profile, m.source) ||
     overlaps(profile, m.destination) ||
-    !["copying", "verified", "retained", "retiring", "cancelled"].includes(m.phase)
+    !["copying", "verified", "retained", "retiring", "cancelled"].includes(m.phase) ||
+    (m.staged !== undefined &&
+      (typeof m.staged?.volume !== "string" ||
+        !m.staged.volume ||
+        typeof m.staged.inode !== "string" ||
+        !/^[1-9][0-9]*$/.test(m.staged.inode)))
   )
     throw changed();
   if (

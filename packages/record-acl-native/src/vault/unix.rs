@@ -212,6 +212,77 @@ pub(super) fn volume(path: &str) -> io::Result<String> {
     Ok(format!("macos:{:032x}", u128::from_be_bytes(out.uuid)))
 }
 
+/// What holds a path, for a person choosing a drive (2026-12-19): the filesystem by the name the system gives it,
+/// whether it is this computer's own, whether it can be written, and where it is mounted when the system says. One
+/// line each. Nothing is decided by this that the creation check does not decide again.
+#[cfg(target_os = "macos")]
+pub(super) fn filesystem(path: &str) -> io::Result<String> {
+    let root = directory(path)?;
+    let mut out = std::mem::MaybeUninit::<libc::statfs>::zeroed();
+    // SAFETY: the full output buffer and descriptor remain live.
+    if unsafe { libc::fstatfs(root.as_raw_fd(), out.as_mut_ptr()) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: fstatfs succeeded, and both names are NUL-terminated within their arrays.
+    let info = unsafe { out.assume_init() };
+    let text = |field: &[libc::c_char]| {
+        // SAFETY: the kernel terminates both fields. Reading stops at the first NUL inside the array.
+        unsafe { std::ffi::CStr::from_ptr(field.as_ptr()) }
+            .to_string_lossy()
+            .into_owned()
+    };
+    let flags = info.f_flags;
+    Ok(described(
+        &text(&info.f_fstypename),
+        flags & libc::MNT_LOCAL as u32 != 0,
+        flags & libc::MNT_RDONLY as u32 == 0,
+        &text(&info.f_mntonname),
+    ))
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn filesystem(path: &str) -> io::Result<String> {
+    let root = directory(path)?;
+    let mut out = std::mem::MaybeUninit::<libc::statfs>::zeroed();
+    // SAFETY: the full output buffer and descriptor remain live.
+    if unsafe { libc::fstatfs(root.as_raw_fd(), out.as_mut_ptr()) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: fstatfs succeeded.
+    let info = unsafe { out.assume_init() };
+    let magic = info.f_type as u64 & 0xffff_ffff;
+    let (name, local) = match magic {
+        0xef53 => ("ext4", true),
+        0x9123_683e => ("btrfs", true),
+        0x5846_5342 => ("xfs", true),
+        0x2fc1_2fc1 => ("zfs", true),
+        0xf2f5_2010 => ("f2fs", true),
+        0x0102_1994 => ("tmpfs", true),
+        0x2011_bab0 => ("exfat", true),
+        0x4d44 => ("msdos", true),
+        0x5346_544e => ("ntfs", true),
+        0x6969 => ("nfs", false),
+        0xff53_4d42 => ("cifs", false),
+        0xfe53_4d42 => ("smb2", false),
+        _ => ("", true),
+    };
+    let named = if name.is_empty() {
+        format!("{magic:x}")
+    } else {
+        name.to_string()
+    };
+    // ST_RDONLY is the first bit of the mount flags statfs reports.
+    Ok(described(&named, local, info.f_flags as u64 & 1 == 0, ""))
+}
+
+fn described(name: &str, local: bool, writable: bool, mounted: &str) -> String {
+    format!(
+        "{name}\n{}\n{}\n{mounted}",
+        if local { "local" } else { "remote" },
+        if writable { "rw" } else { "ro" }
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -245,5 +316,18 @@ mod tests {
         drop(separate);
         std::fs::remove_file(path)?;
         std::fs::remove_dir(root)
+    }
+
+    #[test]
+    fn says_what_holds_the_temporary_folder() -> io::Result<()> {
+        let dir = std::env::temp_dir().canonicalize()?;
+        let said = filesystem(dir.to_str().unwrap())?;
+        let lines: Vec<&str> = said.split('\n').collect();
+        assert_eq!(lines.len(), 4);
+        assert!(!lines[0].is_empty());
+        assert!(matches!(lines[1], "local" | "remote"));
+        // a folder tests write to
+        assert_eq!(lines[2], "rw");
+        Ok(())
     }
 }

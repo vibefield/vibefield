@@ -6,6 +6,7 @@ import { openPublicationDrive } from "../workspace/host/publication-objects";
 import { initializeStorage, storageFor } from "./adapters";
 import { Authority } from "./authority";
 import { backup, planBackup, readSnapshot } from "./backup";
+import { drives } from "./drives";
 import { legacyInventory } from "./legacy-inventory";
 import { assertNoDaemons, assertStartAllowed } from "./maintenance";
 import { migrateProfile, planMigration } from "./migration";
@@ -19,7 +20,7 @@ import {
   registryPath,
   verifyOwners,
 } from "./owners";
-import { prepareDesktopVault } from "./prepare";
+import { ownVaultsFolder, prepareDesktopVault } from "./prepare";
 import { checkPublicationLinks } from "./publication-audit";
 import { parseVaultRegistry } from "./publication-limits";
 import { reviewRecovery } from "./recovery-review";
@@ -30,23 +31,24 @@ import { inside, Vault } from "./storage";
 
 // The desktop worker has a deliberately smaller vocabulary than the offline
 // operator CLI. In particular it cannot override companion paths in argv.
-const operations = new Map<string, number>([
-  ["prepare", 3],
-  ["plan-migration", 3],
-  ["migrate", 3],
-  ["plan-move", 3],
-  ["move", 3],
-  ["old-copies", 2],
-  ["plan-retire", 3],
-  ["retire", 3],
-  ["plan-backup", 4],
-  ["backup", 4],
-  ["verify", 4],
-  ["restore", 4],
+const operations = new Map<string, readonly number[]>([
+  ["prepare", [3]],
+  ["plan-migration", [3]],
+  ["migrate", [3]],
+  ["drives", [2, 3]],
+  ["plan-move", [3]],
+  ["move", [3]],
+  ["old-copies", [2]],
+  ["plan-retire", [3]],
+  ["retire", [3]],
+  ["plan-backup", [4]],
+  ["backup", [4]],
+  ["verify", [4]],
+  ["restore", [4]],
 ]);
 
 /** What the desktop's worker does that changes nothing, beside every `plan-`: no confirmation is asked for it. */
-const reads = new Set(["verify", "old-copies"]);
+const reads = new Set(["verify", "old-copies", "drives"]);
 const operationId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export async function runVault(args: string[], desktop = false) {
@@ -60,7 +62,7 @@ export async function runVault(args: string[], desktop = false) {
       at === 1 && (action === "plan-retire" || action === "retire") && operationId.test(arg);
     if (
       !action ||
-      operations.get(action) !== args.length ||
+      !operations.get(action)?.includes(args.length) ||
       !args.slice(1).every((arg, at) => isAbsolute(arg) || named(arg, at))
     )
       throw new Error("Unsupported storage operation");
@@ -162,6 +164,9 @@ export async function runVault(args: string[], desktop = false) {
   }
   if (action === "resume-install" && args.length === 2) return Authority.resumeInstall(profile);
   if (action === "inventory" && args.length === 2) return legacyInventory(profile);
+  // What a person can choose from, read before anything is paused. With a folder: the one drive that folder is on.
+  if (action === "drives" && (args.length === 2 || args.length === 3))
+    return drives(profile, destination);
   // A moved vault's old copy goes by the signed receipts and by the old tree alone (retirement.ts): the vault in use
   // is neither opened nor paused, so these three run beside a running daemon.
   if (action === "old-copies" && args.length === 2) {
@@ -242,10 +247,12 @@ export async function runVault(args: string[], desktop = false) {
         throw new Error("This profile belongs to another publishing account");
       return { confirmed: true };
     }
-    if (action === "plan-move" && destination && args.length === 3)
+    if (action === "plan-move" && destination && args.length === 3) {
+      if (desktop) await ownVaultsFolder(profile, destination);
       return desktop
         ? await planVerifiedMove(vault, profile, destination, tools())
         : await vault.planMove(destination);
+    }
     if (desktop && action === "plan-backup" && destination && native)
       return await planBackup(profile, vault, destination, native, tools());
     if (action === "backup" && destination && native && (args.length === 4 || args.length === 5))
@@ -285,7 +292,7 @@ export async function runVault(args: string[], desktop = false) {
       }
     }
     throw new Error(
-      "Expected prepare, inventory, plan-migration, migrate, init, init-indexed, status, resume-install, recover-writer, reconcile-capacity, plan-move, move, list-moves, resume-move, cancel-move, old-copies, plan-retire, retire, recovery-key, backup, verify, restore, review-recovery, review-peer-recovery, plan-gc or gc with the documented arguments",
+      "Expected prepare, inventory, plan-migration, migrate, init, init-indexed, status, resume-install, recover-writer, reconcile-capacity, drives, plan-move, move, list-moves, resume-move, cancel-move, old-copies, plan-retire, retire, recovery-key, backup, verify, restore, review-recovery, review-peer-recovery, plan-gc or gc with the documented arguments",
     );
   } finally {
     vault.close();

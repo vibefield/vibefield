@@ -51,6 +51,11 @@ fn identity(file: &File, directory: bool) -> io::Result<(u32, u32, u32)> {
     ))
 }
 
+/// Not told here: the creation check, which refuses what is not local NTFS, decides alone.
+pub(super) fn filesystem(_path: &str) -> io::Result<String> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
 pub(super) fn volume(path: &str) -> io::Result<String> {
     let dir = root(path)?;
     let serial = identity(&dir, true)?.0;

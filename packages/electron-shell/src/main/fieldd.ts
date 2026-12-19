@@ -331,6 +331,17 @@ export function buildSupervisor(opts: {
     opts.root,
     matched,
     pairingRequested,
-    run ? { run, parent: process.env["VF_VAULT_PARENT"] } : undefined,
+    run
+      ? {
+          run,
+          parent: process.env["VF_VAULT_PARENT"],
+          settled: ({ removed, noted, left }) =>
+            logger.warn(
+              "desktop.vault.moves_settled",
+              "Vault moves that did not finish were settled before the start",
+              { removed, noted, left },
+            ),
+        }
+      : undefined,
   );
 }

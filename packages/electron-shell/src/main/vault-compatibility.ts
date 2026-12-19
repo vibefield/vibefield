@@ -45,7 +45,12 @@ export function guardVaultSupervisor(
   profile: string,
   stage: VaultStage | null,
   requested: boolean,
-  setup?: { run: VaultRunner; parent: string | undefined },
+  setup?: {
+    run: VaultRunner;
+    parent: string | undefined;
+    /** What the worker settled of moves that were killed: copies it removed, switches it noted, receipts it left. */
+    settled?: (moves: Record<string, unknown>) => void;
+  },
 ): FielddSupervisor {
   const refused = () =>
     new SupervisorError("vault-incompatible", "The desktop cannot verify this vault build");
@@ -81,6 +86,9 @@ export function guardVaultSupervisor(
       activeProfile: profile,
     });
     if (outcome["prepared"] !== true || !requiresVault(profile)) throw refused();
+    const moves = outcome["moves"];
+    if (typeof moves === "object" && moves !== null)
+      setup.settled?.(moves as Record<string, unknown>);
     ready = true;
   }
   return {

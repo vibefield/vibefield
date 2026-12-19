@@ -10,6 +10,7 @@ import { desktopUser, migrateProfile } from "./migration";
 import { directory, exists } from "./migration-io";
 import type { Companions } from "./owners";
 import { assertRootPermissions, makePrivateRoot } from "./privacy";
+import { settleMoves } from "./settle";
 import { assertUnmanagedDestination, inside, Vault } from "./storage";
 
 async function checkTools(tools: Companions) {
@@ -74,6 +75,14 @@ async function destinationParent(root: string, destination: string) {
   }
 }
 
+/** The machine's own folder of vaults, made when a vault comes to this computer's drive after it was first placed
+ * elsewhere. Any other destination's parent is the person's, and has to be there. */
+export async function ownVaultsFolder(profile: string, destination: string) {
+  const root = rootAboveUserRoot(profile);
+  if (root && dirname(destination) === join(root, "vaults"))
+    await destinationParent(root, destination);
+}
+
 /** Called by the verified desktop worker before it launches either writer.
  * Preparing an empty owner set and migrating real data share one admission,
  * copy, verification and commit path. Originals remain in the profile. */
@@ -92,7 +101,17 @@ export async function prepareDesktopVault(profile: string, destination: string, 
   const userId = await desktopUser(profile);
   const binding = await existing(profile);
   if (binding) {
-    return { prepared: true, created: false, indexed: binding.indexed, files: 0, bytes: 0 };
+    // A move that was killed is settled here, before anything starts on this vault (settle.ts).
+    const moves = await settleMoves(profile);
+    const settled = moves.removed + moves.noted + moves.left > 0;
+    return {
+      prepared: true,
+      created: false,
+      indexed: binding.indexed,
+      files: 0,
+      bytes: 0,
+      ...(settled ? { moves } : {}),
+    };
   }
   const { mille, rosettad } = await checkTools(tools);
   await destinationParent(root, destination);

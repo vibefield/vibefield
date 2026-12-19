@@ -9,7 +9,7 @@ export function vaultLayout(mille, windows = false) {
     ["rosettad" + ext]: ["@vf-capacity/2", "sqlite_source_id"],
     ["sidecar-slim" + ext]: ["vaultLease", "staticIndexSha256"],
     [mille]: ["verifiedObjectPath", "putVerifiedFile", "gcUnlinked"],
-    "vf_record_acl.node": ["volume", "vault"],
+    "vf_record_acl.node": ["volume", "vault", "filesystem"],
     "files-host.cjs": ["staticIndexSha256", "collectReleases"],
     "flows-host.cjs": [],
     "transcript-host.cjs": [],

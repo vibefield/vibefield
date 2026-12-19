@@ -27,6 +27,7 @@ pub(super) fn command(argument: &[u16], op: &str) -> io::Result<Vec<u16>> {
         #[cfg(windows)]
         "boot" if arg == "windows" => platform::boot()?,
         "volume" => platform::volume(&arg)?,
+        "filesystem" => platform::filesystem(&arg)?,
         "acquire" => {
             let guard = platform::Guard::acquire(arg)?;
             let token = NEXT.fetch_add(1, Ordering::Relaxed);

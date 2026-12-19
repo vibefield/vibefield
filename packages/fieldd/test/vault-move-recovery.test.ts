@@ -81,13 +81,19 @@ async function interruptedMove(phase: "verified" | "retained") {
   return { profile, source, destination, current, operation };
 }
 
-it("never adopts or deletes an interrupted copy, and cancellation is repeatable", async () => {
+it("never adopts a copy that a kill left unverified, and an operator's cancellation of it is repeatable and keeps every byte", async () => {
   const { source, destination, profile, vault } = await fixture();
-  await expect(
-    vault.moveOffline(destination, async () => {
-      throw new Error("owner rejected");
-    }),
-  ).rejects.toThrow("owner rejected");
+  // The process dies before the copy's check is on record: nothing runs after a kill, so the copy stays as it is.
+  const save = metadata.persist;
+  vi.spyOn(metadata, "persist").mockImplementation((path, data, create) => {
+    if (path.includes("vault-move-") && (data as { phase?: string }).phase === "verified")
+      throw new Error("simulated process exit");
+    save(path, data, create);
+  });
+  await expect(moveVerified(vault, profile, destination, {})).rejects.toThrow(
+    "simulated process exit",
+  );
+  vi.restoreAllMocks();
   vault.close();
   const current = attach(profile);
   const moves = await listMoves(profile, current);

@@ -43,6 +43,7 @@ export default defineConfig({
       "test/vault-progress.test.ts",
       "test/vault-old-copy.test.ts",
       "test/vault-drives.test.ts",
+      "test/vault-move-stop.test.ts",
       "test/vault-privacy.test.ts",
       "test/vault-objects.test.ts",
       "test/vault-legacy-inventory.test.ts",

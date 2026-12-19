@@ -8,7 +8,7 @@ interface NativeStorage {
   (path: string): string;
   (platform: "windows", operation: "boot"): string;
   (path: string, operation: "createDirectory" | "createKey", sid: string): string;
-  (value: string, operation: "volume" | "acquire" | "check" | "close"): string;
+  (value: string, operation: "volume" | "filesystem" | "acquire" | "check" | "close"): string;
 }
 
 let binding: NativeStorage | undefined;
@@ -54,6 +54,30 @@ export function nativeVolume(path: string): string {
   const id = required()(path, "volume");
   if (!id) throw new Error("Vault volume identity is unavailable");
   return id;
+}
+
+/** What holds a path: the filesystem by the system's name for it, whether it is this computer's own, whether it can be
+ * written, and where it is mounted when the system says. Nothing where the helper cannot tell (Windows, an older
+ * helper, a path that is not there): what is then not known is decided by the check that creates a vault. */
+export function nativeFilesystem(
+  path: string,
+): { type: string; local: boolean; writable: boolean; mounted?: string } | undefined {
+  let said: string;
+  try {
+    said = required()(path, "filesystem");
+  } catch {
+    return undefined;
+  }
+  const [type = "", own = "", write = "", ...rest] = said.split("\n");
+  if (!type || !["local", "remote"].includes(own) || !["rw", "ro"].includes(write))
+    return undefined;
+  const mounted = rest.join("\n");
+  return {
+    type,
+    local: own === "local",
+    writable: write === "rw",
+    ...(mounted ? { mounted } : {}),
+  };
 }
 
 export function acquireNativeLock(root: string): { check(): void; close(): void } {
