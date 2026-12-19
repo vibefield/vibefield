@@ -21,8 +21,8 @@
 // The session dies with the process, so a crash never leaves a drive refused.
 //
 // `volumes()` lists the mounted local volumes by the id a vault's binding records for its drive ("macos:<32 hex>", the
-// volume UUID as record-acl-native spells it), with the volume's name, mount point, device (its whole disk) and whether
-// the system offers it to be ejected. `watch(heard)` starts hearing, on the main run loop in every mode (a menu being
+// volume UUID as record-acl-native spells it), with the volume's name, device (its whole disk) and whether the system
+// offers it to be ejected. `watch(heard)` starts hearing, on the main run loop in every mode (a menu being
 // tracked, a box being up), `hold(ids)` names the volumes refused from now on, `unwatch()` stops hearing and holds
 // nothing, and `hooked()` names the volumes the system asks VibeField about now.
 
@@ -336,7 +336,6 @@ napi_value Volumes(napi_env env, napi_callback_info info) {
       SetProperty(env, item, "name",
           JsText(env, Utf8(static_cast<CFStringRef>(
                         CFDictionaryGetValue(description, kDADiskDescriptionVolumeNameKey)))));
-      SetProperty(env, item, "mount", JsText(env, std::string(mount.f_mntonname)));
       SetProperty(env, item, "device", JsText(env, device));
       SetProperty(env, item, "ejectable", JsBoolean(env, ejectable));
       napi_set_element(env, list, index++, item);

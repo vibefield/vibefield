@@ -70,7 +70,7 @@ export interface VaultEjectPort {
 export const READ_AGAIN_FIRST_MS = 5_000;
 export const READ_AGAIN_MOST_MS = 300_000;
 
-export type EjectOutcome = "ejected" | "cancelled" | "refused" | "failed" | "none";
+export type EjectOutcome = "ejected" | "cancelled" | "refused" | "failed" | "gone" | "none";
 
 /** A drive's name is the person's: one that holds a line break could write a line of its own in a box or a menu. */
 export function driveName(drive: MountedVolume): string | null {
@@ -111,6 +111,7 @@ export const ejectWords = {
     "VibeField couldn’t save your open board, so it kept the drive and opened the board again. Your last change may be missing. Try again in a moment.",
   unpaused:
     "VibeField couldn’t pause cleanly, so it kept the drive and is open again. Try again in a moment.",
+  gone: "It was disconnected before VibeField could eject it, so nothing was ejected.",
   stuck: (drive: string | null) => `${drive ?? "The drive"} couldn’t be ejected`,
   /** A pause that went no further, after which a person's VibeField did not start again. */
   closed: (why: string) => `VibeField kept the drive, but it didn’t open again: ${why}.`,
@@ -411,11 +412,18 @@ export class VaultEject {
     // Let go: the hook stops refusing these vaults' drive before the system is asked.
     for (const each of this.up) if (onDevice(each.volume)) this.letGo.add(each.volume);
     this.hold();
-    const ejected = await drives.eject(drive).catch(() => false);
+    // Listed again just before the system is asked (the question may have stood for minutes): only this drive, by its
+    // volume's id, is ever ejected, never one that took its name or its place.
+    const still = drives.volumes().find((each) => each.volume === drive.volume && each.ejectable);
+    const ejected = still === undefined ? null : await drives.eject(still).catch(() => false);
     // Once the drive is gone each pause ends on the absent drive's own state; otherwise VibeField is back as it was.
     const closed = await resumeAll();
     if (saved) this.port.reloadWindow();
-    if (ejected) return told("ejected", { people: here.length });
+    if (ejected === true) return told("ejected", { people: here.length });
+    if (ejected === null) {
+      await say(ejectWords.kept(name), ejectWords.gone);
+      return told("gone", { people: here.length });
+    }
     await say(ejectWords.stuck(name), ejectWords.stuckDetail(true, closed));
     return told("failed", { people: here.length, open: closed === null });
   }

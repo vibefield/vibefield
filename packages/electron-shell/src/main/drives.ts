@@ -15,8 +15,6 @@ export interface MountedVolume {
   readonly volume: string;
   /** The volume's name as Finder shows it; null where the system gives none. */
   readonly name: string | null;
-  /** Where it is mounted. It is handed to the system's eject alone, never to a window. */
-  readonly mount: string;
   /** The whole disk it is on: the volumes of one device leave together when it is ejected. */
   readonly device: string | null;
   /** The system offers it to be ejected (an external drive, a disk image), unlike the startup disk. */
@@ -48,12 +46,26 @@ const VOLUME_ID = /^macos:[0-9a-f]{32}$/;
 /** Long enough for a slow external drive to flush and spin down; a request still out then is no eject. */
 export const EJECT_BOUND_MS = 60_000;
 
+/** A volume id as the system's eject takes it: the volume's UUID, 8-4-4-4-12 in upper case. Null for any other id. */
+export function volumeUuid(volume: string): string | null {
+  const hex = /^macos:([0-9a-f]{32})$/.exec(volume)?.[1]?.toUpperCase();
+  if (hex === undefined) return null;
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    hex.slice(12, 16),
+    hex.slice(16, 20),
+    hex.slice(20),
+  ].join("-");
+}
+
 /** The system's own eject, as Finder's: the whole device, every volume on it. A fixed program at a fixed path, its one
- * argument the mount point the listing just gave (never a person's word). */
-export function systemEject(mount: string, boundMs = EJECT_BOUND_MS): Promise<boolean> {
-  if (!isAbsolute(mount) || mount === "/") return Promise.resolve(false);
+ * argument the volume's UUID (never a path a drive that took the name could stand at, never a person's word). */
+export function systemEject(volume: string, boundMs = EJECT_BOUND_MS): Promise<boolean> {
+  const uuid = volumeUuid(volume);
+  if (uuid === null) return Promise.resolve(false);
   return new Promise((resolve) => {
-    execFile("/usr/sbin/diskutil", ["eject", mount], { timeout: boundMs }, (error) =>
+    execFile("/usr/sbin/diskutil", ["eject", uuid], { timeout: boundMs }, (error) =>
       resolve(error === null),
     );
   });
@@ -64,18 +76,16 @@ function listed(raw: unknown): MountedVolume[] {
   const volumes: MountedVolume[] = [];
   for (const item of raw as unknown[]) {
     if (typeof item !== "object" || item === null) continue;
-    const { volume, name, mount, device, ejectable } = item as Record<string, unknown>;
+    const { volume, name, device, ejectable } = item as Record<string, unknown>;
     if (
       typeof volume !== "string" ||
       !VOLUME_ID.test(volume) ||
-      typeof mount !== "string" ||
-      !isAbsolute(mount) ||
       (name !== null && typeof name !== "string") ||
       (device !== null && typeof device !== "string") ||
       typeof ejectable !== "boolean"
     )
       continue;
-    volumes.push({ volume, name, mount, device, ejectable });
+    volumes.push({ volume, name, device, ejectable });
   }
   return volumes;
 }
@@ -87,7 +97,7 @@ export function createDriveSystem(options: {
   path: string | null;
   exists?: (path: string) => boolean;
   load?: (path: string) => unknown;
-  eject?: (mount: string) => Promise<boolean>;
+  eject?: (volume: string) => Promise<boolean>;
   onError?: (error: unknown) => void;
 }): DriveSystem | null {
   if (options.platform !== "darwin" || options.path === null) return null;
@@ -111,12 +121,12 @@ export function createDriveSystem(options: {
     options.onError?.(error);
     return null;
   }
-  const eject = options.eject ?? ((mount: string) => systemEject(mount));
+  const eject = options.eject ?? ((volume: string) => systemEject(volume));
   return {
     volumes: () => listed(addon.volumes()),
     watch: (heard) => addon.watch(heard) === true,
     hold: (volumes) => addon.hold(volumes.filter((volume) => VOLUME_ID.test(volume))),
     unwatch: () => addon.unwatch(),
-    eject: (drive) => eject(drive.mount).catch(() => false),
+    eject: (drive) => eject(drive.volume).catch(() => false),
   };
 }

@@ -26,7 +26,7 @@ const mounted = (
   name: string | null,
   device: string | null,
   ejectable = true,
-): MountedVolume => ({ volume, name, mount: `/Volumes/${name ?? "Untitled"}`, device, ejectable });
+): MountedVolume => ({ volume, name, device, ejectable });
 
 interface PairSpec {
   readonly userId: string;
@@ -48,6 +48,8 @@ function rig(options: {
   ejects?: boolean;
   confirm?: boolean;
   save?: () => Promise<"saved" | "none">;
+  /** What is mounted once the question has been answered. */
+  afterAsk?: MountedVolume[];
 }) {
   const log: string[] = [];
   const held: string[][] = [];
@@ -117,6 +119,7 @@ function rig(options: {
   const dialogs = {
     confirm: vi.fn(async (message: string, _detail: string, _button: string) => {
       log.push(`ask ${message}`);
+      if (options.afterAsk !== undefined) volumes.splice(0, volumes.length, ...options.afterAsk);
       return options.confirm ?? true;
     }),
     notice: vi.fn(async (message: string, _detail: string) => {
@@ -402,6 +405,26 @@ describe("Eject of the vault's drive", () => {
       expect(r.pairs[0]?.scope.pause).not.toHaveBeenCalled();
       expect(r.drives.eject).not.toHaveBeenCalled();
       expect(r.held()).toEqual([SSD]);
+    },
+  );
+
+  it.each([
+    ["was unplugged", []],
+    ["was unplugged and another drive took its name", [mounted(SSD_TWO, "Studio SSD", "disk9")]],
+  ])(
+    "ejects nothing when the drive %s while the question stood, and says so",
+    async (_how, after) => {
+      const r = rig({
+        pairs: [{ userId: "u1", name: "Ana", attached: true, volume: SSD }],
+        afterAsk: after,
+      });
+      await expect(r.eject.eject()).resolves.toBe("gone");
+      expect(r.drives.eject).not.toHaveBeenCalled();
+      expect(r.dialogs.notice).toHaveBeenCalledWith(
+        "Studio SSD wasn’t ejected",
+        "It was disconnected before VibeField could eject it, so nothing was ejected.",
+      );
+      expect(r.log).toContain("reload");
     },
   );
 

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createDriveSystem, systemEject } from "../src/main/drives";
+import { createDriveSystem, systemEject, volumeUuid } from "../src/main/drives";
 
 // 2026-12-19 — the drives seam over a fake addon and a fake eject: nothing here lists, holds or ejects a real volume.
 
@@ -8,16 +8,11 @@ const SSD = `macos:${"a".repeat(32)}`;
 function addon() {
   return {
     volumes: vi.fn(() => [
-      {
-        volume: SSD,
-        name: "Studio SSD",
-        mount: "/Volumes/Studio SSD",
-        device: "disk5",
-        ejectable: true,
-      },
-      { volume: "macos:short", name: "Odd", mount: "/Volumes/Odd", device: null, ejectable: true },
-      { volume: SSD, name: 7, mount: "/Volumes/Seven", device: null, ejectable: true },
-      { volume: SSD, name: null, mount: "relative", device: null, ejectable: true },
+      { volume: SSD, name: "Studio SSD", device: "disk5", ejectable: true },
+      { volume: "macos:short", name: "Odd", device: null, ejectable: true },
+      { volume: SSD, name: 7, device: null, ejectable: true },
+      { volume: SSD, name: null, device: 5, ejectable: true },
+      { volume: SSD, name: null, device: null, ejectable: "yes" },
       null,
     ]),
     watch: vi.fn(() => true),
@@ -61,9 +56,9 @@ describe("the drives seam", () => {
     expect(onError).toHaveBeenCalledTimes(2);
   });
 
-  it("lists only well-formed volumes, holds only volume ids, and ejects by the listed mount", async () => {
+  it("lists only well-formed volumes, holds only volume ids, and ejects by the volume's id", async () => {
     const native = addon();
-    const eject = vi.fn(async (_mount: string) => true);
+    const eject = vi.fn(async (_volume: string) => true);
     const drives = createDriveSystem({
       platform: "darwin",
       path: "/x/desktop-drives.node",
@@ -73,15 +68,7 @@ describe("the drives seam", () => {
     });
     expect(drives).not.toBeNull();
     const listed = drives?.volumes() ?? [];
-    expect(listed).toEqual([
-      {
-        volume: SSD,
-        name: "Studio SSD",
-        mount: "/Volumes/Studio SSD",
-        device: "disk5",
-        ejectable: true,
-      },
-    ]);
+    expect(listed).toEqual([{ volume: SSD, name: "Studio SSD", device: "disk5", ejectable: true }]);
     drives?.hold([SSD, "/Volumes/Studio SSD"]);
     expect(native.hold).toHaveBeenCalledWith([SSD]);
     const heard = vi.fn();
@@ -92,14 +79,19 @@ describe("the drives seam", () => {
     const drive = listed[0];
     if (drive === undefined) throw new Error("no drive listed");
     await expect(drives?.eject(drive)).resolves.toBe(true);
-    expect(eject).toHaveBeenCalledWith("/Volumes/Studio SSD");
+    expect(eject).toHaveBeenCalledWith(SSD);
     eject.mockRejectedValueOnce(new Error("diskutil went away"));
     await expect(drives?.eject(drive)).resolves.toBe(false);
   });
 
-  it("the system's eject runs for an absolute mount point only, never the root", async () => {
-    // neither reaches a program: both are refused before anything is run
-    await expect(systemEject("Volumes/Studio SSD")).resolves.toBe(false);
+  it("the system's eject is handed a volume's UUID, never a path", async () => {
+    expect(volumeUuid(`macos:${"0123456789abcdef".repeat(2)}`)).toBe(
+      "01234567-89AB-CDEF-0123-456789ABCDEF",
+    );
+    for (const not of ["/Volumes/Studio SSD", "/", "macos:short", `linux:${"a".repeat(32)}`])
+      expect(volumeUuid(not)).toBeNull();
+    // none of these reaches a program: each is refused before anything is run
+    await expect(systemEject("/Volumes/Studio SSD")).resolves.toBe(false);
     await expect(systemEject("/")).resolves.toBe(false);
   });
 });

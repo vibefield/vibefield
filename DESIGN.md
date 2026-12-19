@@ -17576,6 +17576,9 @@ box titled **‹drive› wasn’t ejected** says why:
   may be missing. Try again in a moment.";
 - the pause not confirmed: "VibeField couldn’t pause cleanly, so it kept the drive and is open again. Try again in a
   moment."
+- the drive gone by the time the system is asked (it is listed again just before, by its volume's id, so a drive that
+  took its name or its place is never the one ejected): "It was disconnected before VibeField could eject it, so nothing
+  was ejected."
 
 Each of these is said only once VibeField has answered that it is open again. When a person's VibeField did not start
 again after a pause that went no further, the box says that instead, and why, in place of the line above: "VibeField
