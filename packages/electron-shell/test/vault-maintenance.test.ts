@@ -924,12 +924,43 @@ describe("vault maintenance", () => {
           source: expect.stringMatching(/^s[0-9a-f]{16}$/),
           name: "VibeField Vault, 17 Dec",
           drive: "Archive Disk",
-          bytes: 840,
+          // the room the copy takes by the worker's own figure, not the plain sum of its files
+          bytes: 900,
           createdAt: 1_797_500_000_000,
           counts,
         },
       });
       expect(JSON.stringify(picked)).not.toContain("/Volumes");
+    });
+    it("says the room the copy really takes, so a window's own sum and main's refusal never disagree", async () => {
+      const { scope, dialogs } = rig();
+      const run = vi.fn<VaultRunner>();
+      const app = new VaultMaintenance(run);
+      const step = { ...scope, profile: "/root/users/7", settingUp: () => true };
+      // many small files: their plain sum fits the drive, and what they take on it does not
+      dialogs.directory.mockReset().mockResolvedValueOnce(folder);
+      run.mockResolvedValueOnce({ ...looked, bytes: 840, required: 9500 });
+      const picked = await app.request({ action: "choose-import" }, step);
+      if (picked.state !== "chosen") throw new Error("not chosen");
+      run.mockResolvedValueOnce({ drives: rows });
+      const list = await app.request({ action: "drives" }, step);
+      if (list.state !== "drives") throw new Error("no list");
+      const ssd = list.drives[1]!;
+      expect(picked.summary.bytes).toBe(9500);
+      expect(picked.summary.bytes > ssd.free).toBe(true);
+      expect(
+        await app.request(
+          { action: "import", source: picked.summary.source, drive: ssd.ref },
+          step,
+        ),
+      ).toEqual({ state: "failed", action: "import", reason: "space" });
+      expect(scope.pause).not.toHaveBeenCalled();
+      // a worker that says no room figure: the plain sum is all there is
+      dialogs.directory.mockResolvedValueOnce(folder);
+      run.mockResolvedValueOnce({ ...looked, required: undefined });
+      expect(await app.request({ action: "choose-import" }, step)).toMatchObject({
+        summary: { bytes: 840 },
+      });
     });
     it.each([
       ["not-an-export", { state: "refused", reason: "not-an-export" }],

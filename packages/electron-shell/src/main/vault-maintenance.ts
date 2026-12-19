@@ -582,10 +582,12 @@ export class VaultMaintenance {
       };
     });
   }
-  /** The exports this person chose to import, by the refs they were shown under. */
+  /** The exports this person chose to import, by the refs they were shown under. `summary.bytes` is the room the copy
+   * takes by the worker's own figure, which is what an import is refused by: a window that compares it with a drive's
+   * free room says what main will say. `bytes`: the plain sum of its files. */
   private readonly sources = new Map<
     string,
-    { profile: string; folder: string; summary: VaultImportSummary; required: number }
+    { profile: string; folder: string; summary: VaultImportSummary; bytes: number }
   >();
   /** Main's own folder picker, then the worker's look at what was chosen: nothing is paused or changed. A folder that
    * is no export, lacks a file, or cannot be imported here is said why, and so is a vault that certainly holds
@@ -616,16 +618,11 @@ export class VaultMaintenance {
       source: `s${randomBytes(8).toString("hex")}`,
       name,
       drive: named(answer["drive"]),
-      bytes,
+      bytes: count(required) ? required : bytes,
       createdAt,
       counts: counts.data,
     };
-    this.sources.set(summary.source, {
-      profile: scope.profile,
-      folder,
-      summary,
-      required: count(required) ? required : bytes,
-    });
+    this.sources.set(summary.source, { profile: scope.profile, folder, summary, bytes });
     return { state: "chosen", summary };
   }
   /** An import: the folder chosen becomes this person's vault on the drive chosen. It replaces only a vault that holds
@@ -652,7 +649,7 @@ export class VaultMaintenance {
       : join(place.at, "VibeField Vault");
     if (existsSync(destination))
       return { state: "failed", action, reason: "destination", cause: "taken" };
-    if (row.free < source.required) return { state: "failed", action, reason: "space" };
+    if (row.free < source.summary.bytes) return { state: "failed", action, reason: "space" };
     return this.operate(action, scope, async ({ phase, pause }) => {
       if (scope.settingUp?.() !== true) {
         const yes = await scope.dialogs.confirm(
@@ -684,7 +681,7 @@ export class VaultMaintenance {
         restarted: true,
         imported: {
           drive: row.name,
-          bytes: source.summary.bytes,
+          bytes: source.bytes,
           counts: counts.data,
           kept: {
             total:
