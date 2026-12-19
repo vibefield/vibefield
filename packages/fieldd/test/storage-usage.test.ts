@@ -20,6 +20,7 @@ import {
   METHODS,
   PEER_FIELDD_SCOPES,
   SOCKETS,
+  StorageCacheClearResult,
   StorageCapacityResult,
   StorageDetailResult,
   StorageUsageResult,
@@ -611,7 +612,37 @@ it("admits only trusted desktop requests for this local measurement", async () =
         expect((await window.callErr("storage.detail", params)).data?.kind).toBe(
           "PRECONDITION_FAILED",
         );
+      // the cache's clear, at the door: a finished capture goes, and what left the drive is said
+      const capture = join(
+        dataDir,
+        ...LAYOUT.VITALS_CAPTURES_DIR,
+        "trace-20260101T000000000Z.pftrace",
+      );
+      mkdirSync(dirname(capture), { recursive: true });
+      writeFileSync(capture, Buffer.alloc(8192, 1));
+      const held = lstatSync(capture).blocks * 512;
+      const cleared = StorageCacheClearResult.parse(
+        await window.call("storage.cache.clear", { kinds: ["diagnostics"] }),
+      );
+      expect(cleared.cleared).toEqual([{ kind: "diagnostics", state: "cleared", freed: held }]);
+      expect(existsSync(capture)).toBe(false);
+      // what the cache held is not said again until the next complete reading
+      expect(
+        StorageCapacityResult.parse(await window.call("storage.capacity", {})).cache,
+      ).toBeNull();
+      for (const params of [
+        {},
+        { kinds: [] },
+        { kinds: ["browser-caches"] },
+        { kinds: ["diagnostics"], path: dataDir },
+      ])
+        expect((await window.callErr("storage.cache.clear", params)).data?.kind).toBe(
+          "PRECONDITION_FAILED",
+        );
       for (const who of [await client("plugin-worker"), await client("renderer", false)]) {
+        expect(
+          (await who.callErr("storage.cache.clear", { kinds: ["diagnostics"] })).data?.kind,
+        ).toBe("FORBIDDEN_SCOPE");
         expect((await who.callErr("storage.capacity", {})).data?.kind).toBe("FORBIDDEN_SCOPE");
         expect((await who.callErr("storage.usage", {})).data?.kind).toBe("FORBIDDEN_SCOPE");
         expect((await who.callErr("storage.detail", { part: "prefs" })).data?.kind).toBe(

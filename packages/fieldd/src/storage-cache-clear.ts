@@ -1,0 +1,87 @@
+import { lstat, readdir, rmdir, unlink } from "node:fs/promises";
+import { join } from "node:path";
+import type { StorageCacheClearResult, StorageCacheKind } from "@vibefield/contracts";
+
+// Settings → Storage's Clear cache (2026-12-19), fieldd's half. Each kind is cleared by the service that owns its
+// folders, and an owner removes only what it can show is idle: something in use stays and the answer says `partly`.
+// Nothing here takes a path from a caller. What a clear frees is counted as it goes, file by file, so a file that
+// another name still holds counts as nothing.
+
+/** What one owner did: what left the drive, and how many things stayed because they are in use or would not go. */
+export interface Cleared {
+  freed: number;
+  kept: number;
+}
+export const nothingCleared = (): Cleared => ({ freed: 0, kept: 0 });
+export function addCleared(into: Cleared, more: Cleared): Cleared {
+  into.freed += more.freed;
+  into.kept += more.kept;
+  return into;
+}
+
+/** Removes a file, or a folder with everything in it, and counts what left the drive: a file's blocks when this was
+ * its last name. A link is removed as a link and never followed. A folder of another drive is left where it is.
+ * What would not go is counted in `kept`, and its folders stay. Nothing there is nothing done. */
+export async function removeTree(path: string): Promise<Cleared> {
+  const done = nothingCleared();
+  async function visit(at: string, device: bigint | undefined): Promise<boolean> {
+    const found = await lstat(at, { bigint: true }).catch(() => undefined);
+    if (!found) return true;
+    if (device !== undefined && found.dev !== device) {
+      done.kept++;
+      return false;
+    }
+    try {
+      if (!found.isDirectory()) {
+        await unlink(at);
+        if (found.isFile() && found.nlink <= 1n)
+          done.freed += Number(
+            process.platform === "win32" || found.blocks < 0n ? found.size : found.blocks * 512n,
+          );
+        return true;
+      }
+      let empty = true;
+      for (const name of await readdir(at))
+        if (!(await visit(join(at, name), found.dev))) empty = false;
+      if (empty) await rmdir(at);
+      return empty;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return true;
+      done.kept++;
+      return false;
+    }
+  }
+  await visit(path, undefined);
+  return done;
+}
+
+/** A kind's owner: it clears what it can show is idle, or answers undefined when it cannot be asked now (its drive
+ * is away, its service is not running). */
+export type CacheOwner = () => Promise<Cleared | undefined>;
+
+/** The door's work: the kinds asked, one after another, and one clear at a time whoever asks. `after` runs once
+ * something was asked of an owner, so what the cache held before is no longer said. */
+export function storageCacheClear(
+  owners: Partial<Record<StorageCacheKind, CacheOwner>>,
+  after: () => Promise<void> = async () => {},
+) {
+  let queue: Promise<unknown> = Promise.resolve();
+  async function clear(kinds: readonly StorageCacheKind[]): Promise<StorageCacheClearResult> {
+    const cleared: StorageCacheClearResult["cleared"] = [];
+    for (const kind of [...new Set(kinds)]) {
+      const done = await owners[kind]?.().catch(() => undefined);
+      cleared.push(
+        done
+          ? { kind, state: done.kept > 0 ? "partly" : "cleared", freed: done.freed }
+          : { kind, state: "unavailable", freed: null },
+      );
+    }
+    await after().catch(() => undefined);
+    return { cleared };
+  }
+  return (kinds: readonly StorageCacheKind[]): Promise<StorageCacheClearResult> => {
+    const run = queue.then(() => clear(kinds));
+    queue = run.catch(() => undefined);
+    return run;
+  };
+}

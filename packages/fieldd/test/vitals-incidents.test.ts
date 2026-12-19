@@ -238,6 +238,44 @@ describe("VT-4b — the incident folder", () => {
     expect(incidents.summaries()[0]?.complete).toBe(true);
   });
 
+  it("a clear removes every whole incident and what was set aside, and keeps one still being written", async () => {
+    const dir = folder();
+    const incidents = keeper(dir);
+    const recorder = fakeRecorder();
+    // the ring already holds the half minute after the first: it is whole at once
+    recorder.ring = ringOf(T0 - 40_000, T0 + 40_000);
+    recorder.processes = [FIELDD, TERMINAL];
+    incidents.attach(recorder);
+    incidents.recorded(recorder.ring.at(-1) as VitalsSampleV1, () => FIELDD);
+    const whole = incidents.raise(raiseExit(T0)) ?? "";
+    const waiting = incidents.raise(raiseExit(T0 + 39_000)) ?? "";
+    expect(incidents.summaries().map((s) => [s.id, s.complete])).toEqual([
+      [waiting, false],
+      [whole, true],
+    ]);
+    writeFileSync(join(dir, "mwtxk4b4-deadbeef.json.1795478530000.broken"), "{ not json");
+    writeFileSync(join(dir, `.${whole}.0011223344556677.tmp`), "{");
+    const said = recorder.said;
+    const done = await incidents.clear();
+    expect(done.kept).toBe(1);
+    expect(done.freed).toBeGreaterThan(0);
+    expect(readdirSync(dir)).toEqual([`${waiting}.json`]);
+    expect(incidents.summaries().map((s) => s.id)).toEqual([waiting]);
+    expect(recorder.said).toBe(said + 1);
+    expect(incidents.get(whole)).toBeNull();
+    // the one that waited is still completed where it lies
+    for (let time = T0 + 41_000; time <= T0 + 39_000 + VITALS.INCIDENT_SPAN_MS; time += 1_000) {
+      const sample = { seq: time, time, points: [point(FIELDD.key)] };
+      recorder.ring.push(sample);
+      incidents.recorded(sample, () => FIELDD);
+    }
+    expect(incidents.summaries()[0]).toMatchObject({ id: waiting, complete: true });
+    expect(await incidents.clear()).toMatchObject({ kept: 0 });
+    expect(readdirSync(dir)).toEqual([]);
+    // a folder that was never made is nothing to clear
+    expect(await keeper(join(dir, "never")).clear()).toEqual({ freed: 0, kept: 0 });
+  });
+
   it("writes what is still pending at stop, as all it will hold", () => {
     const dir = folder();
     const incidents = keeper(dir);

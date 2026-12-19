@@ -12,6 +12,7 @@ import {
 import type { Logger } from "@vibefield/logging";
 import { RpcCallError } from "./native-link";
 import type { ProductApi } from "./product-api";
+import { addCleared, type Cleared, nothingCleared, removeTree } from "./storage-cache-clear";
 
 // VT-5 (track VT, 2026-11-24; VT-D12 A; `vitals-captures.ts`) — A CPU PROFILE OF FIELDD, TAKEN FROM INSIDE IT. Armed
 // by hand in the Vitals window and asked for by Electron main alone (`vitals.profile.capture`), it runs 10, 20 or 30
@@ -216,7 +217,32 @@ export class VitalsProfiler {
     }
   }
 
-  /** fieldd is stopping: a profile being taken is cut, its session disconnected, and nothing is written. */
+  /** Settings → Storage's clear (2026-12-19): the captures go, whoever wrote them, with what a killed capture left
+   * half written. A capture's name says when it began. One that began within twice the longest capture and its
+   * grace may still be being written, here or by the shell: it stays and is counted as kept. A file whose name says
+   * no capture is not this folder's and is left alone. */
+  async clear(): Promise<Cleared> {
+    const done = nothingCleared();
+    let names: string[];
+    try {
+      names = await readdir(this.options.dir);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return done;
+      throw error;
+    }
+    const settled =
+      this.now() -
+      2 * (Math.max(...VITALS_CAPTURES.SECONDS) * 1000 + VITALS_CAPTURES.REPLY_GRACE_MS);
+    for (const name of names) {
+      const began = captureBegan(name);
+      if (began === undefined) continue;
+      if (began > settled) done.kept++;
+      else addCleared(done, await removeTree(join(this.options.dir, name)));
+    }
+    return done;
+  }
+
+  /** fieldd is stopping: a profile being taken is cut, its session disconnected, and nothing is written.*/
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
@@ -237,4 +263,17 @@ function assertShellMain(ctx: CallerContext): void {
       false,
     );
   }
+}
+
+/** When the capture a file's name says began, for the capture's own file and for one still being written under its
+ * name; undefined when the name says no capture. */
+function captureBegan(name: string): number | undefined {
+  const stamp =
+    /(?:^|\.)(?:trace|profile|frames)-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{3})Z\./.exec(
+      name,
+    );
+  if (stamp === null) return undefined;
+  const [year, month, day, hour, minute, second, ms] = stamp.slice(1).map(Number) as number[];
+  const at = Date.UTC(year!, month! - 1, day, hour, minute, second, ms);
+  return Number.isFinite(at) ? at : undefined;
 }

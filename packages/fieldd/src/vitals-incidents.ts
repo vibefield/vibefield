@@ -29,6 +29,7 @@ import type { FloorExit } from "./floor-exit";
 import { RpcCallError } from "./native-link";
 import type { ProductApi } from "./product-api";
 import { ensureRecordDirectory } from "./signed-record";
+import { addCleared, type Cleared, nothingCleared, removeTree } from "./storage-cache-clear";
 import type { VitalsIncidentsPort, VitalsKept } from "./vitals-service";
 
 // VT-4b (track VT, 2026-11-24; VT-D11 A, DESIGN.md §8 "Vitals", Incidents) — THE INCIDENT KEEPER. VT-4a made every
@@ -256,6 +257,29 @@ export class VitalsIncidents implements VitalsIncidentsPort {
       }
     }
     this.list = stay;
+  }
+
+  /** Settings → Storage's clear (2026-12-19): every kept incident that is whole goes, with the files set aside and
+   * what a killed write left. An incident still waiting for its half minute after is being written: it stays, listed,
+   * and is counted as kept. The list is cut first, so a window never lists an incident whose file is going. */
+  async clear(): Promise<Cleared> {
+    const done = nothingCleared();
+    let names: string[];
+    try {
+      names = readdirSync(this.options.dir);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return done;
+      throw error;
+    }
+    const waiting = (name: string) =>
+      name.endsWith(".json") && this.pending.has(name.slice(0, -".json".length));
+    this.list = this.list.filter((summary) => this.pending.has(summary.id));
+    this.say();
+    for (const name of names) {
+      if (waiting(name)) done.kept++;
+      else addCleared(done, await removeTree(join(this.options.dir, name)));
+    }
+    return done;
   }
 
   // -- the recorder ------------------------------------------------------------------------------------------

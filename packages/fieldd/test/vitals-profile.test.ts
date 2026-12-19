@@ -172,6 +172,34 @@ describe("VT-5 — fieldd's profile of itself", () => {
     expect(stop.disconnects()).toBe(1);
   });
 
+  it("a clear removes the captures and what a killed one left, and keeps one that may still be being written", async () => {
+    const dir = join(temp(), ...LAYOUT.VITALS_CAPTURES_DIR);
+    mkdirSync(dir, { recursive: true });
+    const now = Date.UTC(2026, 10, 24, 14, 7, 0, 0);
+    const longest = Math.max(...VITALS_CAPTURES.SECONDS) * 1_000 + VITALS_CAPTURES.REPLY_GRACE_MS;
+    const old = now - 2 * longest - 1;
+    const put = (name: string) => writeFileSync(join(dir, name), Buffer.alloc(4096, 1));
+    // finished: fieldd's own, the shell's two kinds, and a temporary a killed capture left under its name
+    put(vitalsCaptureName("profile", old));
+    put(vitalsCaptureName("trace", old - 60_000));
+    put(vitalsCaptureName("frames", old - 120_000));
+    put(`.${vitalsCaptureName("profile", old - 1)}.4242.part`);
+    // maybe still being written, here or by the shell: begun within twice the longest capture and its grace
+    const fresh = vitalsCaptureName("trace", now - longest);
+    const writing = `.${vitalsCaptureName("profile", now - 1_000)}.4242.part`;
+    put(fresh);
+    put(writing);
+    // not a capture: whoever put it there keeps it, and it is not counted
+    put("notes.txt");
+    const profiler = new VitalsProfiler({ dir, logger: createNoopLogger(), now: () => now });
+    const done = await profiler.clear();
+    expect(done).toEqual({ freed: 4 * 4096, kept: 2 });
+    expect(readdirSync(dir).sort()).toEqual([writing, fresh, "notes.txt"].sort());
+    // a folder that was never made is nothing to clear
+    const never = new VitalsProfiler({ dir: join(dir, "never"), logger: createNoopLogger() });
+    expect(await never.clear()).toEqual({ freed: 0, kept: 0 });
+  });
+
   it("says a profile it could not write, and leaves no temporary", async () => {
     const root = temp();
     const dir = join(root, "captures");

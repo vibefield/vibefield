@@ -357,5 +357,7 @@ export function storageReports(root: string, storage?: Bound) {
   return {
     capacity: storageCapacity(root, storage, history),
     usage: storageUsage(root, storage, history),
+    /** After a clear: what the cache held is not known until the next complete reading. */
+    forgetCache: () => history.forgetCache(),
   };
 }

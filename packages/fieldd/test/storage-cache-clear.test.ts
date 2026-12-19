@@ -1,0 +1,153 @@
+import {
+  existsSync,
+  linkSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, expect, it } from "vitest";
+import { removeTree, storageCacheClear } from "../src/storage-cache-clear";
+
+// Settings → Storage's Clear cache (2026-12-19), the part every owner shares: a removal that counts what really left
+// the drive, and the door's work over the owners. Each owner's own rule has its row beside that owner's tests.
+
+const roots: string[] = [];
+function fixture() {
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-cache-clear-")));
+  roots.push(root);
+  /** A file of whole blocks, so what it takes is what was written. */
+  const put = (name: string, blocks = 1) => {
+    const path = join(root, name);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, Buffer.alloc(blocks * 4096, 1));
+    return lstatSync(path).blocks * 512;
+  };
+  return { root, put };
+}
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+it("removes a folder with everything in it and counts what left the drive", async () => {
+  const { root, put } = fixture();
+  const bytes = put("cache/a/one", 2) + put("cache/a/b/two", 3) + put("cache/three", 1);
+  mkdirSync(join(root, "cache", "empty"));
+  expect(await removeTree(join(root, "cache"))).toEqual({ freed: bytes, kept: 0 });
+  expect(existsSync(join(root, "cache"))).toBe(false);
+  // nothing there is nothing done
+  expect(await removeTree(join(root, "cache"))).toEqual({ freed: 0, kept: 0 });
+});
+
+it("counts a file as freed only when its last name goes", async () => {
+  const { root, put } = fixture();
+  const bytes = put("data/object", 4);
+  mkdirSync(join(root, "cache"));
+  linkSync(join(root, "data", "object"), join(root, "cache", "page"));
+  linkSync(join(root, "data", "object"), join(root, "cache", "again"));
+  // both names in the cache go, and the data still holds the file: nothing left the drive
+  expect(await removeTree(join(root, "cache"))).toEqual({ freed: 0, kept: 0 });
+  expect(lstatSync(join(root, "data", "object")).nlink).toBe(1);
+  // two names inside what is cleared: the file is counted once, when the second goes
+  mkdirSync(join(root, "previews"));
+  linkSync(join(root, "data", "object"), join(root, "previews", "one"));
+  rmSync(join(root, "data", "object"));
+  linkSync(join(root, "previews", "one"), join(root, "previews", "two"));
+  expect(await removeTree(join(root, "previews"))).toEqual({ freed: bytes, kept: 0 });
+});
+
+it("removes a link as a link and never what it leads to", async () => {
+  const { root, put } = fixture();
+  put("outside/kept", 2);
+  put("cache/own", 1);
+  symlinkSync(join(root, "outside"), join(root, "cache", "elsewhere"), "junction");
+  symlinkSync(join(root, "outside", "kept"), join(root, "cache", "file"));
+  const done = await removeTree(join(root, "cache"));
+  expect(done.kept).toBe(0);
+  expect(existsSync(join(root, "cache"))).toBe(false);
+  expect(readdirSync(join(root, "outside"))).toEqual(["kept"]);
+  expect(readFileSync(join(root, "outside", "kept")).length).toBe(8192);
+});
+
+it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+  "leaves what will not go, with its folders, and says how many stayed",
+  async () => {
+    const { root, put } = fixture();
+    const gone = put("cache/free/one", 1);
+    put("cache/held/two", 1);
+    const { chmodSync } = await import("node:fs");
+    chmodSync(join(root, "cache", "held"), 0o500);
+    try {
+      const done = await removeTree(join(root, "cache"));
+      expect(done.freed).toBe(gone);
+      expect(done.kept).toBeGreaterThan(0);
+      expect(existsSync(join(root, "cache", "held", "two"))).toBe(true);
+      expect(existsSync(join(root, "cache", "free"))).toBe(false);
+    } finally {
+      chmodSync(join(root, "cache", "held"), 0o700);
+    }
+  },
+);
+
+it("asks each owner once, in the order asked, and says per kind what happened", async () => {
+  const asked: string[] = [];
+  let after = 0;
+  const clear = storageCacheClear(
+    {
+      previews: async () => {
+        asked.push("previews");
+        return { freed: 4096, kept: 0 };
+      },
+      "captured-pages": async () => {
+        asked.push("captured-pages");
+        return { freed: 100, kept: 2 };
+      },
+      // an owner that cannot be asked now, and one that fails
+      temporary: async () => undefined,
+      diagnostics: async () => {
+        throw new Error("its drive went away");
+      },
+    },
+    async () => {
+      after++;
+    },
+  );
+  expect(
+    await clear(["captured-pages", "previews", "captured-pages", "temporary", "diagnostics"]),
+  ).toEqual({
+    cleared: [
+      { kind: "captured-pages", state: "partly", freed: 100 },
+      { kind: "previews", state: "cleared", freed: 4096 },
+      { kind: "temporary", state: "unavailable", freed: null },
+      { kind: "diagnostics", state: "unavailable", freed: null },
+    ],
+  });
+  expect(asked).toEqual(["captured-pages", "previews"]);
+  expect(after).toBe(1);
+  // a kind with no owner here is not cleared and is not said to be
+  expect(await storageCacheClear({})(["previews"])).toEqual({
+    cleared: [{ kind: "previews", state: "unavailable", freed: null }],
+  });
+});
+
+it("runs one clear at a time, whoever asks", async () => {
+  let running = 0;
+  let most = 0;
+  const clear = storageCacheClear({
+    previews: async () => {
+      most = Math.max(most, ++running);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      running--;
+      return { freed: 0, kept: 0 };
+    },
+  });
+  await Promise.all([clear(["previews"]), clear(["previews"]), clear(["previews"])]);
+  expect(most).toBe(1);
+});

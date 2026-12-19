@@ -52,6 +52,7 @@ export default defineConfig({
       "test/app-data-library.test.ts",
       "test/storage-usage.test.ts",
       "test/storage-detail.test.ts",
+      "test/storage-cache-clear.test.ts",
     ],
   },
 });

@@ -221,6 +221,8 @@ import {
   SparkSummary,
   START_WAIT,
   STORES,
+  StorageCacheClearParams,
+  type StorageCacheClearResult,
   StorageDetailParams,
   StorageUsageParams,
   type SystemHealthV1,
@@ -318,6 +320,7 @@ import {
   type AuditMutation,
   type AuditMutationOutcome,
   AuditService,
+  AuditUnavailableError,
   type AuditWriterTestHooks,
 } from "./audit-service";
 import { BoardPictures } from "./board-pictures";
@@ -501,6 +504,7 @@ import {
 import { ShellLease } from "./shell-lease";
 import { SparkSpine, withSpine } from "./spark-spine";
 import { SparkTranscriptRecorder, SparkTranscripts } from "./spark-transcripts";
+import { addCleared, storageCacheClear } from "./storage-cache-clear";
 import { storageDetail } from "./storage-detail";
 import { storageReports } from "./storage-usage";
 import { profileHomes } from "./store-homes";
@@ -8757,6 +8761,42 @@ export async function bootstrap(
       if (!parsed.success)
         throw new RpcCallError("PRECONDITION_FAILED", "expected { part }", false);
       return readStorageDetail(parsed.data.part);
+    });
+    // Clear cache, fieldd's half: each kind is its owner's to clear, and an owner removes only what it can show is
+    // idle. The browser's cache is the shell's. The record of the act is best effort: a clear is how a full drive
+    // gets room again, so a ledger that cannot take a line never refuses it, and nothing of the person's goes.
+    const clearStorageCache = storageCacheClear(
+      {
+        // What the shell wrote under `crash/` is the shell's to clear, and stays.
+        diagnostics: async () =>
+          addCleared(await vitalsIncidents.clear(), await vitalsProfiler.clear()),
+      },
+      () => storageReport.forgetCache(),
+    );
+    api.register("storage.cache.clear", async (ctx, params) => {
+      requireDesktopCaller(ctx);
+      const parsed = StorageCacheClearParams.safeParse(params);
+      if (!parsed.success)
+        throw new RpcCallError("PRECONDITION_FAILED", "expected { kinds }", false);
+      const { kinds } = parsed.data;
+      let done: StorageCacheClearResult | undefined;
+      const clear = async () => {
+        done = await clearStorageCache(kinds);
+        return done;
+      };
+      try {
+        return await audit.required(
+          ctx,
+          { action: "storage.cache.clear", target: { kind: "storage-cache", id: kinds.join("+") } },
+          clear,
+          (result) => ({
+            attrs: Object.fromEntries(result.cleared.map((row) => [row.kind, row.state])),
+          }),
+        );
+      } catch (error) {
+        if (!(error instanceof AuditUnavailableError)) throw error;
+        return done ?? (await clear());
+      }
     });
     // UA-3 — the user's tailscale link (spec §7.1): trusted-desktop posture,
     // identical to the app-preference rows below. Unlink is identity
