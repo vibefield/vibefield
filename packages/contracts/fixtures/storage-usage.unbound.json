@@ -1,0 +1,41 @@
+{
+  "measuredAt": 1797768000000,
+  "profile": {
+    "basis": "allocated",
+    "bytes": 4078000000,
+    "categories": [
+      {
+        "kind": "history",
+        "bytes": 4000000000,
+        "partial": false,
+        "change": null
+      },
+      {
+        "kind": "browser-caches",
+        "bytes": 70000000,
+        "partial": false,
+        "change": null
+      },
+      {
+        "kind": "controls",
+        "bytes": 8000000,
+        "partial": false,
+        "change": null
+      }
+    ],
+    "partial": false,
+    "comparedAt": null,
+    "change": null
+  },
+  "volumes": [
+    {
+      "holds": "profile",
+      "capacity": {
+        "total": 500000000000,
+        "free": 260000000000,
+        "low": false
+      },
+      "name": null
+    }
+  ]
+}

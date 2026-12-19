@@ -1,0 +1,24 @@
+{
+  "cleared": [
+    {
+      "kind": "previews",
+      "state": "cleared",
+      "freed": 1900000000
+    },
+    {
+      "kind": "captured-pages",
+      "state": "partly",
+      "freed": 880000000
+    },
+    {
+      "kind": "temporary",
+      "state": "unavailable",
+      "freed": null
+    },
+    {
+      "kind": "diagnostics",
+      "state": "cleared",
+      "freed": 0
+    }
+  ]
+}

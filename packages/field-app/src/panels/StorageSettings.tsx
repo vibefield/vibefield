@@ -30,6 +30,8 @@ const titles: Record<StorageCategory, string> = {
   diagnostics: "Diagnostics",
   controls: "Settings and indexes",
   other: "Other files",
+  setup: "Your setup",
+  temporary: "Temporary files",
 };
 /** Nothing in VibeField makes a flow yet (2026-12-16), so the folder kept ready for their runs is not a row. */
 const named = (row: { kind: string }) => row.kind !== "flows";

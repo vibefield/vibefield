@@ -82,7 +82,7 @@ it("keeps partial, unavailable, unbound and offline states distinct", async () =
   const usage: StorageUsageResult = {
     measuredAt: 1000,
     profile: { ...STORAGE_SETTINGS_FIXTURE.profile!, partial: true },
-    volumes: [{ holds: "profile", capacity: null }],
+    volumes: [{ holds: "profile", capacity: null, name: null }],
   };
   await render(createElement(StorageSettingsView, { ...props, usage }));
   expect(container.textContent).toContain("Partial measurement");

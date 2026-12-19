@@ -260,7 +260,7 @@ it("checks physical free space before the write reserve without returning local 
   free = -1;
   expect((await read()).volumes[1]?.capacity).toBeNull();
   const missing = await storageCapacity(join(profile, "missing"))();
-  expect(missing.volumes).toEqual([{ holds: "profile", capacity: null }]);
+  expect(missing.volumes).toEqual([{ holds: "profile", capacity: null, name: null }]);
 });
 
 it("admits only trusted desktop requests for this local measurement", async () => {
@@ -300,7 +300,7 @@ it("admits only trusted desktop requests for this local measurement", async () =
       const window = await client("renderer");
       const fast = StorageCapacityResult.parse(await window.call("storage.capacity", {}));
       expect(fast.volumes[0]?.holds).toBe("profile");
-      expect(Object.keys(fast).sort()).toEqual(["measuredAt", "volumes"]);
+      expect(Object.keys(fast).sort()).toEqual(["cache", "measuredAt", "volumes"]);
       expect((await window.callErr("storage.capacity", { path: dataDir })).data?.kind).toBe(
         "PRECONDITION_FAILED",
       );

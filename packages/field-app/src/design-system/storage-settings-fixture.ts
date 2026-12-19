@@ -4,8 +4,16 @@ const measuredAt = Date.UTC(2026, 10, 24, 18);
 export const STORAGE_SETTINGS_FIXTURE: StorageUsageResult = {
   measuredAt,
   volumes: [
-    { holds: "profile", capacity: { total: 500_000_000_000, free: 260_000_000_000, low: false } },
-    { holds: "vault", capacity: { total: 1_000_000_000_000, free: 750_000_000, low: true } },
+    {
+      holds: "profile",
+      capacity: { total: 500_000_000_000, free: 260_000_000_000, low: false },
+      name: "Macintosh HD",
+    },
+    {
+      holds: "vault",
+      capacity: { total: 1_000_000_000_000, free: 750_000_000, low: true },
+      name: "Studio SSD",
+    },
   ],
   profile: {
     bytes: 78_000_000,

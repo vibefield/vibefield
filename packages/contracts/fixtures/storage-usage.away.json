@@ -1,0 +1,144 @@
+{
+  "measuredAt": 1797768000000,
+  "profile": {
+    "basis": "allocated",
+    "bytes": 20630000000,
+    "categories": [
+      {
+        "kind": "agents",
+        "bytes": 9400000000,
+        "partial": false,
+        "change": 0
+      },
+      {
+        "kind": "browser-caches",
+        "bytes": 6200000000,
+        "partial": false,
+        "change": 310000000
+      },
+      {
+        "kind": "previews",
+        "bytes": 1900000000,
+        "partial": false,
+        "change": 0
+      },
+      {
+        "kind": "browser-profiles",
+        "bytes": 1300000000,
+        "partial": false,
+        "change": 0
+      },
+      {
+        "kind": "setup",
+        "bytes": 840000000,
+        "partial": false,
+        "change": 0
+      },
+      {
+        "kind": "diagnostics",
+        "bytes": 620000000,
+        "partial": false,
+        "change": 12000000
+      },
+      {
+        "kind": "controls",
+        "bytes": 210000000,
+        "partial": false,
+        "change": 0
+      },
+      {
+        "kind": "boards",
+        "bytes": 96000000,
+        "partial": false,
+        "change": 0
+      },
+      {
+        "kind": "other",
+        "bytes": 64000000,
+        "partial": false,
+        "change": 0
+      }
+    ],
+    "partial": false,
+    "comparedAt": 1797163200000,
+    "change": 322000000
+  },
+  "vault": null,
+  "vaultLast": {
+    "measuredAt": 1797595200000,
+    "bytes": 53426000000,
+    "categories": [
+      {
+        "kind": "history",
+        "bytes": 36000000000,
+        "partial": false,
+        "change": null
+      },
+      {
+        "kind": "publications",
+        "bytes": 15000000000,
+        "partial": false,
+        "change": null
+      },
+      {
+        "kind": "captured-pages",
+        "bytes": 1100000000,
+        "partial": false,
+        "change": null
+      },
+      {
+        "kind": "boards",
+        "bytes": 700000000,
+        "partial": false,
+        "change": null
+      },
+      {
+        "kind": "temporary",
+        "bytes": 320000000,
+        "partial": false,
+        "change": null
+      },
+      {
+        "kind": "app-data",
+        "bytes": 250000000,
+        "partial": false,
+        "change": null
+      },
+      {
+        "kind": "sparks",
+        "bytes": 48000000,
+        "partial": false,
+        "change": null
+      },
+      {
+        "kind": "history-exports",
+        "bytes": 6000000,
+        "partial": false,
+        "change": null
+      },
+      {
+        "kind": "plugins",
+        "bytes": 2000000,
+        "partial": false,
+        "change": null
+      }
+    ]
+  },
+  "retained": null,
+  "volumes": [
+    {
+      "holds": "profile",
+      "capacity": {
+        "total": 994000000000,
+        "free": 412000000000,
+        "low": false
+      },
+      "name": "Macintosh HD"
+    },
+    {
+      "holds": "vault",
+      "capacity": null,
+      "name": "Studio SSD"
+    }
+  ]
+}

@@ -36,10 +36,10 @@ type Observation = Pick<Reading, "device" | "capacity"> | null;
 function volumeRows(profile: Observation, vault: Observation, bound: boolean) {
   const volumes: StorageUsageResult["volumes"] = [];
   if (profile && vault && profile.device === vault.device) {
-    volumes.push({ holds: "both", capacity: vault.capacity ?? profile.capacity });
+    volumes.push({ holds: "both", capacity: vault.capacity ?? profile.capacity, name: null });
   } else {
-    volumes.push({ holds: "profile", capacity: profile?.capacity ?? null });
-    if (bound) volumes.push({ holds: "vault", capacity: vault?.capacity ?? null });
+    volumes.push({ holds: "profile", capacity: profile?.capacity ?? null, name: null });
+    if (bound) volumes.push({ holds: "vault", capacity: vault?.capacity ?? null, name: null });
   }
 
   return volumes;
@@ -68,6 +68,7 @@ export function storageCapacity(
     return StorageCapacityResult.parse({
       measuredAt: Date.now(),
       volumes: volumeRows(profile, vault, !!storage),
+      cache: null,
     });
   }
   return () => {

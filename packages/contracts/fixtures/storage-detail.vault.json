@@ -1,0 +1,54 @@
+{
+  "part": "vault",
+  "measuredAt": 1797768000000,
+  "apps": [
+    {
+      "artifactId": "01JF8Z3K7M2Q4R6T8V0W1X3Y5Z",
+      "versions": 20,
+      "bytes": 9800000000
+    },
+    {
+      "artifactId": "01JF8Z3K7M2Q4R6T8V0W1X3Y60",
+      "versions": 3,
+      "bytes": 5200000000
+    }
+  ],
+  "boards": [
+    {
+      "boardId": "01JF8Z4A1B2C3D4E5F6G7H8J9K",
+      "bytes": 520000000,
+      "pictures": 212
+    },
+    {
+      "boardId": "01JF8Z4A1B2C3D4E5F6G7H8J9M",
+      "bytes": 180000000,
+      "pictures": 40
+    }
+  ],
+  "unshownPictures": {
+    "count": 31,
+    "bytes": 64000000
+  },
+  "sparks": [
+    {
+      "sparkId": "sp-0a1b2c3d4e5f6a7b",
+      "bytes": 31000000
+    },
+    {
+      "sparkId": "sp-1b2c3d4e5f6a7b8c",
+      "bytes": 17000000
+    }
+  ],
+  "appData": [
+    {
+      "artifactId": "01JF8Z3K7M2Q4R6T8V0W1X3Y5Z",
+      "bytes": 250000000
+    }
+  ],
+  "plugins": [
+    {
+      "pluginId": "vibefield.essential",
+      "bytes": 2000000
+    }
+  ]
+}

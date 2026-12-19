@@ -1,0 +1,42 @@
+{
+  "part": "prefs",
+  "measuredAt": 1797768000000,
+  "agents": [
+    {
+      "provider": "claude",
+      "profileSet": "work",
+      "bytes": 6100000000
+    },
+    {
+      "provider": "codex",
+      "profileSet": "work",
+      "bytes": 2200000000
+    },
+    {
+      "provider": "claude",
+      "profileSet": "personal",
+      "bytes": 1100000000
+    }
+  ],
+  "setup": {
+    "sparkFolders": {
+      "count": 6,
+      "bytes": 610000000
+    },
+    "skills": {
+      "count": 14,
+      "bytes": 180000000
+    },
+    "profiles": {
+      "count": 2,
+      "bytes": 48000
+    },
+    "flows": {
+      "count": 3,
+      "bytes": 22000
+    },
+    "settings": {
+      "bytes": 1400000
+    }
+  }
+}

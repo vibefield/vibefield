@@ -21,7 +21,11 @@ const open = vi.fn();
 const ready = { fieldd: null };
 const low = { total: 100, free: 2, low: true };
 const ok = { total: 100, free: 95, low: false };
-const sample = (...volumes: StorageCapacityResult["volumes"]) => ({ measuredAt: 1, volumes });
+const sample = (...volumes: Omit<StorageCapacityResult["volumes"][number], "name">[]) => ({
+  measuredAt: 1,
+  cache: null,
+  volumes: volumes.map((volume) => ({ ...volume, name: null })),
+});
 const profile = sample({ holds: "profile", capacity: low });
 const healthy = sample({ holds: "profile", capacity: ok });
 let container: HTMLDivElement;

@@ -452,6 +452,12 @@ import {
 } from "../src/spark-transcript";
 import { PluginStickersResult } from "../src/stickers";
 import {
+  StorageCacheClearResult,
+  StorageCapacityResult,
+  StorageDetailResult,
+  StorageUsageResult,
+} from "../src/storage-usage";
+import {
   TerminalBindingsFile,
   TerminalCreateParams,
   TerminalListResult,
@@ -1020,6 +1026,13 @@ const SCHEMA_BY_PREFIX: Record<string, ZodTypeAny> = {
   // HR-V3, HR-V4 — History's bulks at the doors, and the sparks' own bulk in Settings → Sparks
   "history-bulks": IndexBulksResult,
   "spark-history": ComposeSparksHistoryResult,
+  // Settings → Storage (2026-12-19) — the report (a vault measured, one whose drive is away with its last reading, a
+  // moved one with its old copy, a profile with no vault), the fast check with and without the cache's figure, one
+  // part's detail, and a clear's answer. Their own rows: storage-usage.test.ts.
+  "storage-usage": StorageUsageResult,
+  "storage-capacity": StorageCapacityResult,
+  "storage-detail": StorageDetailResult,
+  "storage-cache-clear": StorageCacheClearResult,
   // HR (S6) — one of rosetta's timeline rows as fieldd's projection and the phone read it: a turn's end, failed, with
   // its reason
   "index-timeline-row": IndexTimelineEntryRow,

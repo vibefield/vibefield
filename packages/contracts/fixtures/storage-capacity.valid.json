@@ -1,0 +1,27 @@
+{
+  "measuredAt": 1797768300000,
+  "volumes": [
+    {
+      "holds": "profile",
+      "capacity": {
+        "total": 994000000000,
+        "free": 1800000000,
+        "low": true
+      },
+      "name": "Macintosh HD"
+    },
+    {
+      "holds": "vault",
+      "capacity": {
+        "total": 2000000000000,
+        "free": 1240000000000,
+        "low": false
+      },
+      "name": "Studio SSD"
+    }
+  ],
+  "cache": {
+    "bytes": 10146000000,
+    "measuredAt": 1797768000000
+  }
+}

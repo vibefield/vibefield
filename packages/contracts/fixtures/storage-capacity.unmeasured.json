@@ -1,0 +1,15 @@
+{
+  "measuredAt": 1797768000000,
+  "volumes": [
+    {
+      "holds": "both",
+      "capacity": {
+        "total": 994000000000,
+        "free": 412000000000,
+        "low": false
+      },
+      "name": "Macintosh HD"
+    }
+  ],
+  "cache": null
+}

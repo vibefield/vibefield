@@ -1668,6 +1668,24 @@ export const METHODS: MethodDef[] = [
     locality: "local",
   }),
 
+  // What one part of that measurement lists under its tiles, asked when its page opens: sizes and ids, never a path.
+  defineMethod({
+    surface: "product",
+    method: "storage.detail",
+    scope: "settings.manage",
+    idempotent: true,
+    locality: "local",
+  }),
+
+  // Clears the cache kinds fieldd's services own. Each owner removes only what it can show is idle.
+  defineMethod({
+    surface: "product",
+    method: "storage.cache.clear",
+    scope: "settings.manage",
+    idempotent: false,
+    locality: "local",
+  }),
+
   // PLUG-P5 — settings + KV storage (§16.2/§16.3/§22.3). scope null on
   // purpose: the HANDLER enforces the caller matrix (plugin principals need
   // storage.self in their lease and are self-scoped; the pane path needs
