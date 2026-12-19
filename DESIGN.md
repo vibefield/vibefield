@@ -5909,10 +5909,14 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
      that reading, so the page waits for it and asks again. While a reading runs, Clear cache waits (it is off). A
      cache that could not be measured can still be cleared: its line is then "Nothing you made is touched: VibeField
      makes again what it needs.", with no "Frees". **Move your vault to another drive**: "Frees ‹vault› on this Mac. Your vault is the largest part. On an
-     external drive, your data opens while that drive is connected." (on an external drive, **Move your vault**:
+     external drive, your data opens while that drive is connected." (‹vault› is what a move copies and so frees here:
+     the vault's whole folder, its cache areas included, the reading's vault side, every kind, where it was counted
+     whole; the same figure the Move sheet's Review says as To copy, never the Vault block alone; *corrected
+     2026-12-19*, it was the Vault block's) (on an external drive, **Move your vault**:
      "Your vault is on ‹drive›, with ‹free› free. Move it to another drive, or back to this Mac."). **Move…** opens
      the Move sheet (§8 "The vault's sheets"). After a move, in Move's place, **Remove your vault's old copy**: "Frees
-     ‹old› on ‹drive›. Your vault moved to ‹drive›; nothing uses this copy.", **Remove…** ("Removing…" while main asks
+     ‹old› on ‹drive›. Your vault moved to ‹drive›; nothing uses this copy." (‹old› the size the reading has for that
+     copy, `retained`, as its block in the bar says it), **Remove…** ("Removing…" while main asks
      and removes). Its press is main's own native question (§8 "The vault's sheets", the old copy), so the window draws
      none; where main answers that it isn't done, the row's line is that answer in `--vf-ink-attention`, and the page
      is measured again once it is. The old copy's block in the bar says "Left on ‹drive› when your vault moved. Nothing
@@ -6049,29 +6053,30 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     names none ("Switching to the new drive"; "You can cancel until it switches."; Export's line without "Keep ‹drive›
     connected."). Where main can't do it now: "This isn't available right now."
   - **Move your vault.** *Choose:* "Move your vault" · "Pick a drive with room for all of it. VibeField copies, checks
-    every file, then switches." Main's drives, each with its line ("This Mac", "External · ‹format›", "Network
-    drive"; the vault's own adds " · your vault is here now"). The foot: **Choose a folder…** (main's own picker; the
-    folder joins the list, its name after its drive's line, and is picked where it can take the vault; one that can't
-    stands with its reason as any drive that can't does and is not picked, so Continue waits for a drive that can and
-    Review is never offered for it), Cancel, **Continue**. *Review:* "Move ‹size› to ‹drive›?" (‹size› is what a move
-    copies: the vault's whole folder, its cache areas with it, as Settings → Storage's reading measured the vault's
-    side, every kind, the ones the page draws under Cache included; the same figure is To copy, "‹drive› after" and
-    Choose's "Not enough room"; with none, "Move your vault to ‹drive›?") · "Review before anything is copied." Review
-    is a move's one consent (main asks nothing more), so it always says From (the drive main lists with the vault on it,
-    else "The drive it's on now"), To ("‹drive› · VibeField Vault"), To copy ("Not measured" where it isn't), and, where
-    known, "‹drive› after" ("‹free› free") and About from the drive's measured rate; then the note: "**While it moves,
-    your boards, sparks, apps, shared links and History pause.** Your open board is saved before anything stops. Finish
-    agent runs and close terminals first. Your old copy stays on ‹drive› until you remove it." The foot: Back, **Pause
-    and move**. *Moving:* "Moving your vault…" · "Keep both drives connected."; the steps "Saving your board and pausing
-    VibeField", "Copying", "Checking every file", "Switching to ‹drive›", "Starting again"; at the foot's start "You can
-    cancel until it switches; nothing changes on ‹drive›." and **Cancel**, both gone once it switches. *Done:* "Your
-    vault is on ‹drive›" · "Every file was checked, and VibeField is using it now."; the note "**The old copy is still
-    on ‹drive›: ‹size›.** Remove it to get that space back. If you keep it, Storage offers to remove it under Free up
-    space until you do."; what went as it is, "**Carried as it is, because VibeField couldn't check it: 1 item.**" (or
-    "Carried as they are … ‹N› items."), each "‹name› · a board" as main's words name the kind; Keep for now, **Remove
-    old copy…** (where its drive is connected; a move that left no old copy has **Done** alone). *Left out, 2026-12-19:*
-    the page's Review also says "The cache isn't copied: VibeField makes it again there." A move copies the vault's
-    folder whole, its cache with it, so the sheet does not say it.
+    every file, then switches." Main's drives, each with its line ("This Mac", "External · ‹format›", "Network drive";
+    the vault's own adds " · your vault is here now"). The foot: **Choose a folder…** (main's own picker; the folder
+    joins the list, its name after its drive's line, and is picked where it can take the vault; one that can't stands
+    with its reason as any drive that can't does and is not picked, so Continue waits for a drive that can and Review is
+    never offered for it), Cancel, **Continue**. *Review:* "Move ‹size› to ‹drive›?" (‹size› is what a move copies: the
+    vault's whole folder, its cache areas with it, as Settings → Storage's reading measured the vault's side, every
+    kind, the ones the page draws under Cache included; the same figure is To copy, "‹drive› after" and Choose's "Not
+    enough room"; with none, "Move your vault to ‹drive›?") · "Review before anything is copied." Review is a move's one
+    consent (main asks nothing more), so it always says From (the drive main lists with the vault on it, else "The drive
+    it's on now"), To ("‹drive› · VibeField Vault"), To copy ("Not measured" where it isn't), and, where known, "‹drive›
+    after" ("‹free› free") and About from the drive's measured rate; then the note: "**While it moves, your boards,
+    sparks, apps, shared links and History pause.** Your open board is saved before anything stops. Finish agent runs
+    and close terminals first. Your old copy stays on ‹drive› until you remove it." The foot: Back, **Pause and move**.
+    *Moving:* "Moving your vault…" · "Keep both drives connected."; the steps "Saving your board and pausing VibeField",
+    "Copying", "Checking every file", "Switching to ‹drive›", "Starting again"; at the foot's start "You can cancel
+    until it switches; nothing changes on ‹drive›." and **Cancel**, both gone once it switches. *Done:* "Your vault is
+    on ‹drive›" · "Every file was checked, and VibeField is using it now."; the note "**The old copy is still on
+    ‹drive›: ‹size›.** Remove it to get that space back. If you keep it, Storage offers to remove it under Free up space
+    until you do." (‹size› the figure Review said it would copy, one figure for one folder; in a window made again,
+    which was given none, main's size for the copy it left); what went as it is, "**Carried as it is, because VibeField
+    couldn't check it: 1 item.**" (or "Carried as they are … ‹N› items."), each "‹name› · a board" as main's words name
+    the kind; Keep for now, **Remove old copy…** (where its drive is connected; a move that left no old copy has
+    **Done** alone). *Left out, 2026-12-19:* the page's Review also says "The cache isn't copied: VibeField makes it
+    again there." A move copies the vault's folder whole, its cache with it, so the sheet does not say it.
   - **Export your data.** *Export:* "Export your data" · "A copy of your vault's folder, to open in VibeField on another
     computer."; a note "**In it:** your boards, sparks, History, apps and pages, what your apps save, and your setup.
     About **‹size›**." (the vault and the setup as Settings → Storage measured them) over its second line at 12 in
@@ -6096,11 +6101,12 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   - **Done, where VibeField's services didn't start again** (main's `restarted` false: the copy is made and checked, and
     the services it paused did not come back): Done never says "VibeField is using it now" or "VibeField is running
     again". Its heading is the step's own; its line says what was done, "Every file was checked."; under the body, in
-    the attention ink, "VibeField's services didn't start again." and the restart sentence the vault's words have always
-    said, "Couldn't reconnect. Check the drives and retry the service."; and at the foot's start **Try again**, the
-    status line's act (§8 "The status line"): main starts the services for the person, off while it asks, and it stands
-    to be taken again while they don't start. Once they do, the line is Done's own and the attention line goes. Move
-    keeps its old copy's note and acts, Export its folder and notes.
+    the attention ink, once: "VibeField's services didn't start again. Check the drive, then try again." (*corrected
+    2026-12-19*, it said a second sentence, "Couldn't reconnect. Check the drives and retry the service.", after the
+    first); and at the foot's start **Try again**, the status line's act (§8 "The status line"): main starts the
+    services for the person, off while it asks, and it stands to be taken again while they don't start. Once they do,
+    the line is Done's own and the attention line goes. Move keeps its old copy's note and acts, Export its folder and
+    notes.
   - **When one stops:** the sheet's first heading ("Move your vault", "Export your data") over its steps as far as it
     went, and its body says in one line in the attention ink why: the cause main names where it names one, else its
     reason, in the words Settings → Storage and main's notices say them, and these for the new causes: "A folder of that
