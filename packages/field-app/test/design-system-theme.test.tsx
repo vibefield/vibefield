@@ -75,12 +75,13 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
     // One theme control per onboarding frame: eleven since AO-1 (2026-10-27),
     // when Ready and the second user's finishing folded into Setting up; twelve
     // since AO-3, the agent chapter's History pane; fourteen since AO-5's Agents
-    // and Profiles; thirteen since TS-6 retired the posture pane (TS-D13).
+    // and Profiles; thirteen since TS-6 retired the posture pane (TS-D13); fourteen since the Storage step (VS,
+    // 2026-12-19).
     expect(
       container?.querySelectorAll(
         '[data-onboarding-preview] button[aria-label="Switch to light mode"]',
       ),
-    ).toHaveLength(13);
+    ).toHaveLength(14);
     // GV-D1: the head in the other theme too — the page is dark, so the frame's
     // tokens the head is drawn in are the night's (`.dark .vf-stories`), and
     // every stage that follows the page is Godview's dark.
