@@ -33,6 +33,9 @@ export interface OtherProfile {
   readonly glyph?: string;
   /** its agents' labels, in its order */
   readonly agents: readonly string[];
+  /** it came in the vault this setup brought in, without its sign-in (a vault keeps none), and none of its agents is
+   * signed in here yet (VS, 2026-12-19) */
+  readonly came: boolean;
 }
 
 export interface ProfilesPaneModel {
@@ -70,7 +73,9 @@ function thisMacRow(row: ProfileAgentRow): ThisMacRow {
   };
 }
 
-export function profilesPaneModel(context: ProfilesContext): ProfilesPaneModel {
+/** `imported`: this setup brought in an exported vault (the ledger's Storage row says so), so a kept profile none
+ * of whose agents is signed in came with it. */
+export function profilesPaneModel(context: ProfilesContext, imported = false): ProfilesPaneModel {
   const native = context.sets.find((set) => set.kind === "native");
   const page = native === undefined ? undefined : profilePage(native, context);
   const labelOf = (provider: string): string =>
@@ -88,6 +93,10 @@ export function profilesPaneModel(context: ProfilesContext): ProfilesPaneModel {
         label: set.label,
         ...(set.glyph !== undefined ? { glyph: set.glyph } : {}),
         agents: set.personas.map((persona) => labelOf(persona.provider)),
+        came:
+          imported &&
+          set.draft !== true &&
+          !set.personas.some((persona) => persona.identity?.loggedIn === true),
       })),
     addable: context.signIn
       .filter((provider) => installed.has(provider))

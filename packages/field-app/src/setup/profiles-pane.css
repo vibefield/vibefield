@@ -74,6 +74,22 @@
   line-height: 18px;
 }
 
+/* VS (2026-12-19): a profile that came in the vault says so at its head's trailing edge, a capsule on the quiet fill */
+.vf-profiles-pane-tag {
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: 999px;
+  color: var(--vf-text-secondary);
+  background: color-mix(in srgb, var(--vf-foreground) 5%, transparent);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.dark .vf-profiles-pane-tag {
+  background: color-mix(in srgb, var(--vf-foreground) 10%, transparent);
+}
+
 .vf-profiles-pane-rows {
   display: flex;
   flex-direction: column;

@@ -38,6 +38,7 @@ import {
   ProfilesWizardPaneView,
 } from "../setup/ProfilesPaneView";
 import { type ProfilesPaneModel, profilesPaneModel } from "../setup/profiles-pane";
+import { PROFILES_WORDS } from "../setup/profiles-words";
 import {
   type StorageAside,
   StorageHoldView,
@@ -156,8 +157,12 @@ const PROFILES_STATES = [
   "again",
   "ready",
   "reading",
+  "from your vault",
 ] as const;
 type ProfilesState = (typeof PROFILES_STATES)[number];
+
+/** VS — Work as it comes in an imported vault: kept, without its sign-in. */
+const FIXTURE_WORK_CAME = { ...FIXTURE_WORK, personas: [] };
 
 /** The pane's parts for one state, through the shipping model and words. */
 function profilesFixture(state: ProfilesState): {
@@ -166,10 +171,18 @@ function profilesFixture(state: ProfilesState): {
   signIn: PaneSignIn | null;
 } {
   if (state === "reading") return { model: null, step: { kind: "offer" }, signIn: null };
-  const model = profilesPaneModel({
-    ...FIXTURE_PROFILES_CONTEXT,
-    sets: state === "ready" ? [FIXTURE_NATIVE, FIXTURE_WORK] : [FIXTURE_NATIVE],
-  });
+  const model = profilesPaneModel(
+    {
+      ...FIXTURE_PROFILES_CONTEXT,
+      sets:
+        state === "ready"
+          ? [FIXTURE_NATIVE, FIXTURE_WORK]
+          : state === "from your vault"
+            ? [FIXTURE_NATIVE, FIXTURE_WORK_CAME]
+            : [FIXTURE_NATIVE],
+    },
+    state === "from your vault",
+  );
   const name = "Work";
   // the still's login is This Mac's agent not signed in (the fixture's own),
   // read from the model rather than named here
@@ -574,6 +587,9 @@ function ProfilesPreview(): ReactElement {
         holding={signIn !== null}
         onContinue={noop}
         onBack={noop}
+        voice={
+          state === "from your vault" ? PROFILES_WORDS.came([FIXTURE_WORK_CAME.label]) : undefined
+        }
         body={
           <ProfilesPaneBody
             model={model}
@@ -587,6 +603,7 @@ function ProfilesPreview(): ReactElement {
             onPick={noop}
             onCancelAdd={noop}
             onAgain={noop}
+            onSignInCame={noop}
             shared={state === "second person"}
           />
         }

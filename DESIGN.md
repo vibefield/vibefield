@@ -8461,7 +8461,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   vault operation running: "VibeField is already working on your vault. Try again in a moment."
   **Profiles, after an import.** A profile that came in the vault came without its sign-in (a backup never carries
   one), so the Profiles pane draws it as a card of its own with the tag "From your vault" (11, 500, t2 on the quiet
-  fill, a capsule at its trailing edge) and one row, "Not signed in", with **Sign in…**, which opens Add a profile…
+  fill, a capsule at its trailing edge) while none of its agents is signed in here, and one row, "Not signed in", with
+  **Sign in…**, which opens Add a profile…
   at its agent step for that profile (its name is kept). Voice: "Work came with your vault, without its sign-in.
   Sign in to use it on this Mac." (more than one: "Work and Personal came with your vault, without their sign-ins.
   Sign in to use them on this Mac."). Cancel takes back the sign-in it began and never the profile. The tag and the

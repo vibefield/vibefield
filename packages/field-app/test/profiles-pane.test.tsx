@@ -20,6 +20,7 @@ import { type FieldHost, setHost } from "../src/host";
 import { emptyProfilesContext } from "../src/panels/agents/profiles-model";
 import { PROFILES_PANE_WAIT_MS, ProfilesWizardPane } from "../src/setup/ProfilesWizardPane";
 import { profilesPaneModel, profilesPaneShows } from "../src/setup/profiles-pane";
+import { PROFILES_WORDS } from "../src/setup/profiles-words";
 
 // AO-5 (track AO; AO-D6, AO-D7; DESIGN.md §8 "The Setup Assistant's agent
 // chapter" — Profiles) — the chapter's second pane: This Mac in the person's own
@@ -271,11 +272,19 @@ function ticket(sessionId: string): Record<string, unknown> {
   };
 }
 
-function daemon(feed: AgentsProfileSetsListResult | null, installs: AgentInstall[]): FielddClient {
+function daemon(
+  feed: AgentsProfileSetsListResult | null,
+  installs: AgentInstall[],
+  /** the setup ledger, where a test needs it read (VS: Storage's imported mark) */
+  ledger?: unknown,
+): FielddClient {
   return {
     status: "ready",
     onStatusChange: () => () => undefined,
     subscribe: vi.fn(async (method: string, _params: unknown, frame: (p: unknown) => void) => {
+      if (method === "setup.subscribe" && ledger !== undefined) {
+        return { subId: "setup", snapshot: ledger, unsubscribe: () => undefined };
+      }
       if (method === "agents.profileSets.subscribe") {
         if (feed === null) throw new Error("method not found: agents.profileSets.subscribe");
         push = frame;
@@ -500,6 +509,79 @@ describe("the Profiles pane on the wizard's glass", () => {
     await frame([THIS_MAC, { ...WORK_SET, personas: [workPersona()] }]);
     expect(client.request).toHaveBeenCalledWith("agents.profileSets.discard", { set: "work" });
     expect(button("Add a profile…")).toBeDefined();
+  });
+
+  it("after an import, says a profile that came with the vault, and signs it in where it is (VS)", async () => {
+    // a vault keeps no sign-in: Work came kept, with none
+    const imported = {
+      format: 1,
+      steps: { storage: { state: "answered", at: READ, imported: true } },
+      hidden: false,
+    };
+    const client = daemon(
+      feedOf([THIS_MAC, WORK_SET]),
+      [install("claude"), install("codex")],
+      imported,
+    );
+    await mount(client, vi.fn());
+    expect(text()).toContain(
+      "Work came with your vault, without its sign-in. Sign in to use it on this Mac.",
+    );
+    const work = container?.querySelector('section[aria-label="Work"]');
+    expect(work?.querySelector(".vf-profiles-pane-tag")?.textContent).toBe("From your vault");
+    expect(work?.textContent).toContain("Not signed in");
+    await click("Sign in to Work on this Mac");
+    // Add a profile… at its agent step, for Work: no name asked, no profile made
+    expect(text()).toContain("Sign in to an agent in Work");
+    await click("Claude Code");
+    expect(client.request).not.toHaveBeenCalledWith("agents.profileSets.create", expect.anything());
+    expect(client.request).toHaveBeenCalledWith("agents.profiles.create", {
+      set: "work",
+      provider: "claude",
+    });
+    expect(container?.querySelector('[data-signin-terminal="login-work"]')).not.toBeNull();
+    // the login is open in Work's folder
+    await frame([
+      THIS_MAC,
+      {
+        ...WORK_SET,
+        personas: [workPersona({ signingIn: { sessionId: "login-work", since: LATER } })],
+      },
+    ]);
+    // Cancel takes back the sign-in it began, and never the profile
+    await click("Cancel");
+    await frame([THIS_MAC, { ...WORK_SET, personas: [workPersona()] }]);
+    expect(client.request).toHaveBeenCalledWith("agents.profiles.delete", {
+      profileId: "p-work-claude",
+    });
+    expect(client.request).not.toHaveBeenCalledWith(
+      "agents.profileSets.discard",
+      expect.anything(),
+    );
+  });
+
+  it("says nothing came where this setup brought no vault in", async () => {
+    const placed = {
+      format: 1,
+      steps: { storage: { state: "answered", at: READ } },
+      hidden: false,
+    };
+    const client = daemon(feedOf([THIS_MAC, WORK_SET]), [install("claude")], placed);
+    await mount(client, vi.fn());
+    expect(text()).not.toContain("came with your vault");
+    expect(container?.querySelector(".vf-profiles-pane-tag")).toBeNull();
+    // and with two that came, both are named in one sentence
+    expect(
+      profilesPaneModel(
+        emptyProfilesContext(
+          feedOf([THIS_MAC, WORK_SET, { ...WORK_SET, id: "home", label: "Home" }]),
+        ),
+        true,
+      ).others.map((other) => other.came),
+    ).toEqual([true, true]);
+    expect(PROFILES_WORDS.came(["Work", "Home"])).toBe(
+      "Work and Home came with your vault, without their sign-ins. Sign in to use them on this Mac.",
+    );
   });
 
   it("never deletes a profile whose login ended before its agent said who — it asks", async () => {

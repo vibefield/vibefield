@@ -25,7 +25,8 @@ import "./profiles-pane.css";
 export type AddProfileStep =
   | { readonly kind: "offer" }
   | { readonly kind: "name"; readonly name: string }
-  | { readonly kind: "agent"; readonly name: string }
+  /** `into`: a profile that came in the vault, signed in to here rather than made (VS, 2026-12-19) */
+  | { readonly kind: "agent"; readonly name: string; readonly into?: string }
   /** the profile, its sign-in and its login are being made */
   | { readonly kind: "making"; readonly name: string; readonly provider: string }
   /** the agent's own login runs in the pane (the sign-in slot) */
@@ -300,6 +301,7 @@ export function ProfilesPaneBody({
   onPick,
   onCancelAdd,
   onAgain,
+  onSignInCame,
   shared = false,
 }: {
   model: ProfilesPaneModel | null;
@@ -313,6 +315,8 @@ export function ProfilesPaneBody({
   onPick: (provider: string) => void;
   onCancelAdd: () => void;
   onAgain: () => void;
+  /** Sign in… on a profile that came in the vault: Add a profile… at its agent step, for that profile */
+  onSignInCame: (set: string) => void;
   /** a second person on this Mac: This Mac's sign-ins are everyone's here */
   shared?: boolean;
 }): ReactElement {
@@ -372,9 +376,32 @@ export function ProfilesPaneBody({
                 size={16}
               />
               <span>{other.label}</span>
+              {other.came && (
+                <span className="vf-profiles-pane-tag">{PROFILES_WORDS.fromVault}</span>
+              )}
             </header>
-            {other.agents.length > 0 && (
-              <p className="vf-profiles-pane-fact">{other.agents.join(", ")}</p>
+            {other.came ? (
+              <ul className="vf-profiles-pane-rows" aria-label={other.label}>
+                <li className="vf-profiles-pane-row">
+                  <span className="vf-profiles-pane-mark" aria-hidden="true" />
+                  <span className="vf-profiles-pane-text">
+                    <span className="vf-profiles-pane-fact">{PROFILES_WORDS.notSignedIn}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="vf-profiles-pane-act"
+                    disabled={signIn !== null || adding}
+                    aria-label={`Sign in to ${other.label} on this Mac`}
+                    onClick={() => onSignInCame(other.id)}
+                  >
+                    {PROFILES_WORDS.signIn}
+                  </button>
+                </li>
+              </ul>
+            ) : (
+              other.agents.length > 0 && (
+                <p className="vf-profiles-pane-fact">{other.agents.join(", ")}</p>
+              )
             )}
           </section>
         ))}
@@ -399,18 +426,21 @@ export function ProfilesWizardPaneView({
   holding,
   onContinue,
   onBack,
+  voice,
 }: {
   body: ReactNode;
   /** a login is open in the pane */
   holding: boolean;
   onContinue: () => void;
   onBack?: (() => void) | undefined;
+  /** after an import, what came with the vault (`PROFILES_WORDS.came`) */
+  voice?: string | undefined;
 }): ReactElement {
   return (
     <WizardPane
       eyebrow={PROFILES_WORDS.eyebrow}
       title={PROFILES_WORDS.title}
-      voice={PROFILES_WORDS.voice}
+      voice={voice ?? PROFILES_WORDS.voice}
       later={holding ? PROFILES_WORDS.finishFirst : PROFILES_WORDS.later}
       back={<BackAction onBack={holding ? undefined : onBack} />}
       onSubmit={() => {

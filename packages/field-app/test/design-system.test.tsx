@@ -1419,6 +1419,12 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
     expect(frame("storage").textContent).toContain("Couldn't move your vault.");
     await choose("storage", "no doors");
     expect(frame("storage").querySelector(".vf-storage-card")).toBeNull();
+    // VS — Profiles after an import: the profile that came, with its tag and its Sign in…
+    await choose("profiles", "from your vault");
+    expect(frame("profiles").textContent).toContain(
+      "Work came with your vault, without its sign-in.",
+    );
+    expect(frame("profiles").textContent).toContain("From your vault");
 
     // TS-2 — every face of the Connect pane, through the production derivation:
     // the adapter hands `linkFace` a wire snapshot, so a face the catalog can

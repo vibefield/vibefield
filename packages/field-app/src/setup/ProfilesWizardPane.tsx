@@ -8,6 +8,7 @@ import {
   AgentsProfileSetsSetResult,
   AgentsProfilesCreateResult,
 } from "@vibefield/contracts";
+import { setupStorageImported } from "@vibefield/contracts/setup";
 import { reaskDelayMs, refusedForRoom } from "@vibefield/fieldd-client";
 import { useFielddClient, useSubscription } from "@vibefield/fieldd-client/react";
 import { suggestProfileGlyph } from "@vibefield/puppeteer-views";
@@ -22,7 +23,7 @@ import {
   signInEndNotice,
   useProfileSignIn,
 } from "../panels/agents/use-profile-sign-in";
-import { answerSetupStep } from "./ledger";
+import { answerSetupStep, useSetupLedger } from "./ledger";
 import {
   type AddProfileStep,
   type PaneSignIn,
@@ -30,6 +31,7 @@ import {
   ProfilesWizardPaneView,
 } from "./ProfilesPaneView";
 import { profilesPaneModel, profilesPaneShows } from "./profiles-pane";
+import { PROFILES_WORDS } from "./profiles-words";
 
 // The Profiles pane on the Setup Assistant's glass (track AO, AO-5; AO-D6, AO-D7;
 // DESIGN.md §8 "The Setup Assistant's agent chapter" — Profiles). It teaches a
@@ -49,6 +51,11 @@ import { profilesPaneModel, profilesPaneShows } from "./profiles-pane";
 // in This Mac's folders, or no profiles feed) moves on by itself (AO-L2). A
 // profiles feed fieldd refused for room is waited for first (item 476;
 // `PROFILES_PANE_WAIT_MS`).
+//
+// After an import (VS, 2026-12-19; DESIGN.md §8 "The Setup Assistant's Storage step", Profiles): when the ledger's
+// Storage row says this setup brought in a vault, a profile that came in it — kept, none of its agents signed in (a
+// vault keeps no sign-in) — says so, and its Sign in… is Add a profile… at its agent step for that profile: the sign-in lands in it,
+// and its Cancel takes back the sign-in it began, never the profile.
 
 /** How the pane ended. */
 export type ProfilesPaneEnd = "answered" | "skipped";
@@ -62,12 +69,14 @@ export type ProfilesPaneEnd = "answered" | "skipped";
 export const PROFILES_PANE_WAIT_MS =
   reaskDelayMs(0) + reaskDelayMs(1) + reaskDelayMs(2) + reaskDelayMs(3) + 2_000;
 
-/** The profile Add a profile… made, until it is kept or deleted. */
+/** The profile Add a profile… made, until it is kept or deleted; or the sign-in it began in a profile that came. */
 interface Pending {
   readonly set: string;
   readonly profileId: string;
   readonly provider: string;
   readonly name: string;
+  /** the profile came in the vault: only the sign-in is this pane's to take back */
+  readonly came: boolean;
 }
 
 export function ProfilesWizardPane({
@@ -141,7 +150,10 @@ export function ProfilesWizardPane({
       routes: feed.routes ?? {},
     };
   }, [feed, inventory, usageState.data]);
-  const model = context === null ? null : profilesPaneModel(context);
+  const ledger = useSetupLedger();
+  const imported = ledger !== null && setupStorageImported(ledger);
+  const model = context === null ? null : profilesPaneModel(context, imported);
+  const came = model?.others.filter((other) => other.came) ?? [];
   const labelOf = (provider: string): string =>
     inventory?.providers.find((summary) => summary.id === provider)?.label ?? provider;
 
@@ -197,10 +209,14 @@ export function ProfilesWizardPane({
   };
 
   /** Cancel: the draft Add a profile… made goes, sign-in and folder — fieldd
-   * deletes it only while it is still a draft (AO-D14). */
+   * deletes it only while it is still a draft (AO-D14). In a profile that came,
+   * only the sign-in it began goes. */
   const discardMade = (made: Pending): void => {
     pending.current = null;
-    void client.request("agents.profileSets.discard", { set: made.set }).catch((cause: unknown) => {
+    const undo = made.came
+      ? client.request("agents.profiles.delete", { profileId: made.profileId })
+      : client.request("agents.profileSets.discard", { set: made.set });
+    void undo.catch((cause: unknown) => {
       if (mounted.current) {
         setNotice({ tone: "error", text: refusalSentence(`Couldn't remove ${made.name}`, cause) });
       }
@@ -252,43 +268,53 @@ export function ProfilesWizardPane({
   const pick = async (provider: string): Promise<void> => {
     if (step.kind !== "agent" || signIn.signInRef.current !== null) return;
     const name = step.name.trim();
+    const into = step.into;
+    const agentStep: AddProfileStep = into === undefined ? { kind: "agent", name } : step;
     setStep({ kind: "making", name, provider });
-    const made = await act("make", `Couldn't make ${name}`, async () =>
-      AgentsProfileSetsSetResult.parse(
-        await client.request("agents.profileSets.create", {
-          label: name,
-          glyph: suggestProfileGlyph(name),
-          draft: true,
-        }),
-      ),
-    );
-    if (made === null) {
-      if (mounted.current) setStep({ kind: "agent", name });
+    const set =
+      into ??
+      (
+        await act("make", `Couldn't make ${name}`, async () =>
+          AgentsProfileSetsSetResult.parse(
+            await client.request("agents.profileSets.create", {
+              label: name,
+              glyph: suggestProfileGlyph(name),
+              draft: true,
+            }),
+          ),
+        )
+      )?.set.id;
+    if (set === undefined) {
+      if (mounted.current) setStep(agentStep);
       return;
     }
     const added = await act(`add:${provider}`, `Couldn't add ${labelOf(provider)}`, async () =>
       AgentsProfilesCreateResult.parse(
-        await client.request("agents.profiles.create", { set: made.set.id, provider }),
+        await client.request("agents.profiles.create", { set, provider }),
       ),
     );
-    const kept: Pending = {
-      set: made.set.id,
-      profileId: added?.persona.profileId ?? "",
-      provider,
-      name,
-    };
     if (added === null) {
-      discardMade(kept);
-      if (mounted.current) setStep({ kind: "agent", name });
+      // a profile that came stays as it came; a draft made for nothing goes
+      if (into === undefined) {
+        discardMade({ set, profileId: "", provider, name, came: false });
+      }
+      if (mounted.current) setStep(agentStep);
       return;
     }
+    const kept: Pending = {
+      set,
+      profileId: added.persona.profileId,
+      provider,
+      name,
+      came: into !== undefined,
+    };
     pending.current = kept;
     await signIn.start(kept.profileId, provider, kept.set, "add", false);
     if (!mounted.current) return;
     if (signIn.signInRef.current === null) {
       // the login could not start; the act said why
       discardMade(kept);
-      setStep({ kind: "agent", name });
+      setStep(agentStep);
       return;
     }
     setStep({ kind: "signing-in", name, provider });
@@ -353,6 +379,7 @@ export function ProfilesWizardPane({
       holding={holding}
       onContinue={onContinue}
       onBack={onBack}
+      voice={came.length > 0 ? PROFILES_WORDS.came(came.map((other) => other.label)) : undefined}
       body={
         <ProfilesPaneBody
           model={model}
@@ -374,6 +401,12 @@ export function ProfilesWizardPane({
           onPick={(provider) => void pick(provider)}
           onCancelAdd={cancelAdd}
           onAgain={again}
+          onSignInCame={(set) => {
+            const other = came.find((candidate) => candidate.id === set);
+            if (other === undefined || signIn.signInRef.current !== null) return;
+            setNotice(null);
+            setStep({ kind: "agent", name: other.label, into: other.id });
+          }}
           shared={shared}
         />
       }

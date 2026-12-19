@@ -1,3 +1,5 @@
+import { listWords } from "./history-words";
+
 // The Profiles pane's words (track AO, AO-5; DESIGN.md §8 "The Setup Assistant's
 // agent chapter" — Profiles; §9 "The agents' words"). Apart from the pane's
 // code, so the Setup Assistant can say them while the pane itself loads.
@@ -12,6 +14,13 @@ export const PROFILES_WORDS = {
   fact: "Use accounts side by side without signing each other out.",
   /** W3 — where the question went */
   later: "Manage profiles in Settings → Agent Profiles.",
+  /** VS (2026-12-19) — after an import: the profiles that came in the vault, without their sign-ins */
+  came: (labels: readonly string[]) =>
+    labels.length === 1
+      ? `${labels[0]} came with your vault, without its sign-in. Sign in to use it on this Mac.`
+      : `${listWords(labels)} came with your vault, without their sign-ins. Sign in to use them on this Mac.`,
+  fromVault: "From your vault",
+  notSignedIn: "Not signed in",
   reading: "Reading who is signed in…",
   signIn: "Sign in…",
   /** a sign-in that lapsed */
