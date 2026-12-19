@@ -32,13 +32,11 @@ export function ProfilesPane({
           title={PROFILES_WORDS.title}
           voice={PROFILES_WORDS.voice}
           onSubmit={() => onDone("skipped")}
+          back={<BackAction onBack={onBack} />}
           actions={
-            <>
-              <button type="submit" className={primaryCls}>
-                Continue
-              </button>
-              <BackAction onBack={onBack} />
-            </>
+            <button type="submit" className={primaryCls}>
+              Continue
+            </button>
           }
         >
           <p className={factCls}>{PROFILES_WORDS.reading}</p>

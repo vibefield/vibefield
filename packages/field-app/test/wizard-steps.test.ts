@@ -25,12 +25,20 @@ function reachable(variant: SetupVariant): Set<Pane> {
   const seen = new Set<Pane>();
   const queue: Pane[] = [topOf(variant)];
   for (const linked of [false, true]) {
-    for (const agentsAnswered of [false, true]) {
-      for (const profilesAnswered of [false, true]) {
-        for (const historyAnswered of [false, true]) {
-          queue.push(
-            entryAfterName(variant, { linked, agentsAnswered, profilesAnswered, historyAnswered }),
-          );
+    for (const storageAnswered of [false, true]) {
+      for (const agentsAnswered of [false, true]) {
+        for (const profilesAnswered of [false, true]) {
+          for (const historyAnswered of [false, true]) {
+            queue.push(
+              entryAfterName(variant, {
+                linked,
+                storageAnswered,
+                agentsAnswered,
+                profilesAnswered,
+                historyAnswered,
+              }),
+            );
+          }
         }
       }
     }
@@ -45,13 +53,40 @@ function reachable(variant: SetupVariant): Set<Pane> {
 }
 
 describe("the Setup Assistant's steps (FG-D22 A)", () => {
-  it("walks each chapter in order.ts's order: You · Agents · Profiles · History · Devices · Setting up", () => {
-    const whole: WizardStep[] = ["you", "agents", "profiles", "history", "devices", "setting-up"];
+  it("walks each chapter in order.ts's order: You · Storage · Agents · Profiles · History · Devices · Setting up", () => {
+    // VS-D20 (a), 2026-12-19: where your data lives is settled right after your name, before anything goes in
+    const whole: WizardStep[] = [
+      "you",
+      "storage",
+      "agents",
+      "profiles",
+      "history",
+      "devices",
+      "setting-up",
+    ];
     expect(stepsOf("fresh")).toEqual(whole);
     // a second user starts AT the name pane, with no welcome, and walks the same chapter
     expect(stepsOf("second-user")).toEqual(whole);
-    // a migrated field is asked its name, then set up (spec §6, migration)
+    // a migrated field is asked its name, then set up (spec §6, migration): its vault was made before its setup
     expect(stepsOf("migrated")).toEqual(["you", "setting-up"]);
+  });
+
+  it("resumes at Storage before anything of the agent chapter, and past it once it is answered (W6, VS)", () => {
+    const facts = {
+      linked: false,
+      storageAnswered: false,
+      agentsAnswered: true,
+      profilesAnswered: true,
+      historyAnswered: true,
+    };
+    expect(entryAfterName("fresh", facts)).toBe("storage");
+    expect(entryAfterName("second-user", facts)).toBe("storage");
+    expect(entryAfterName("migrated", facts)).toBe("setting-up");
+    expect(
+      entryAfterName("fresh", { ...facts, storageAnswered: true, agentsAnswered: false }),
+    ).toBe("agents");
+    expect(nextPane("field", { variant: "fresh" })).toBe("storage");
+    expect(nextPane("storage", { variant: "fresh" })).toBe("agents");
   });
 
   it("stands every pane in a step, but the welcomes and the chooser, where the band is absent", () => {

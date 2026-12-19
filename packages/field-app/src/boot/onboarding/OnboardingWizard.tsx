@@ -22,6 +22,7 @@ import { FieldPane } from "./panes/FieldPane";
 import { HistoryPane } from "./panes/HistoryPane";
 import { ProfilesPane } from "./panes/ProfilesPane";
 import { SettingUpPane } from "./panes/SettingUpPane";
+import { StoragePane } from "./panes/StoragePane";
 import { UsersPane } from "./panes/UsersPane";
 import {
   OnboardingDerivingPaneView,
@@ -121,14 +122,16 @@ function WizardBody({
   const face = linkFace(link.status, link.status === "live" ? (link.data ?? null) : null);
   const linked = hasLink(face);
   const facts = { variant, linked };
-  // AO-2 — the ledger: which of the agent chapter's steps this user answered.
-  // Read raw, not through `useSetupLedger`: the entry below waits while it is
-  // still loading, which the hook's null does not tell apart from no ledger.
+  // AO-2 — the ledger: which of Storage's and the agent chapter's steps this
+  // user answered. Read raw, not through `useSetupLedger`: the entry below waits
+  // while it is still loading, which the hook's null does not tell apart from no
+  // ledger.
   const ledger = useSubscription<SetupLedger>("setup.subscribe");
-  const answered = (step: "agents" | "profiles" | "history"): boolean =>
+  const answered = (step: "storage" | "agents" | "profiles" | "history"): boolean =>
     ledger.status === "live" &&
     ledger.data !== null &&
     setupStepState(ledger.data, step) !== undefined;
+  const storageAnswered = answered("storage");
   const agentsAnswered = answered("agents");
   const profilesAnswered = answered("profiles");
   const historyAnswered = answered("history");
@@ -150,7 +153,15 @@ function WizardBody({
     if (pane !== null) return;
     // one honest beat, bounded: the link and the ledger both say where to resume
     if ((link.status === "loading" || ledger.status === "loading") && !settled) return;
-    setPane(entryAfterName(variant, { linked, agentsAnswered, profilesAnswered, historyAnswered }));
+    setPane(
+      entryAfterName(variant, {
+        linked,
+        storageAnswered,
+        agentsAnswered,
+        profilesAnswered,
+        historyAnswered,
+      }),
+    );
   }, [
     pane,
     link.status,
@@ -158,6 +169,7 @@ function WizardBody({
     settled,
     variant,
     linked,
+    storageAnswered,
     agentsAnswered,
     profilesAnswered,
     historyAnswered,
@@ -246,6 +258,20 @@ function WizardBody({
             setProfile(updated);
             go(nextPane("field", facts));
           }}
+        />,
+      );
+
+    case "storage":
+      // Whatever Storage ended with (the vault where it was made, moved, or a
+      // vault brought in), the chapter moves on; the pane writes its answer. A
+      // move or an import restarts the services and main makes the window
+      // again, so the wizard that reads how it ended is a new one, entered here
+      // with nothing behind it (W6).
+      return shell(
+        <StoragePane
+          onBack={onBack}
+          onDone={() => go(nextPane("storage", facts))}
+          resumed={!canGoBack}
         />,
       );
 

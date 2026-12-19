@@ -180,10 +180,12 @@
   visibility: hidden;
 }
 
-/* The steps (FG-D22 A, FG-D23 A; DESIGN.md §8): the chapter along the glass's top 72, a segment a step, 76 × 3 with a
+/* The steps (FG-D22 A, FG-D23 A; DESIGN.md §8): the chapter along the glass's top 72, a segment a step, 3 tall with a
    gap of 8, its label 9 under it in small capitals — done in t2 over its filled segment, the current in ink, the rest
-   in t2 over the hairline (§5: the ramp stops at t2 on the glass). A segment fills as you arrive (480ms island) and
-   empties as you go back; the band fades in with You (240ms). */
+   in t2 over the hairline (§5: the ramp stops at t2 on the glass). Since 2026-12-19 (VS-D20 (a)) the segments share
+   the frame's 560, so seven stand 73.1 each and the band's two ends stand on the column's two edges, where seven at 76
+   hung 10 past each. A segment fills as you arrive (480ms island) and empties as you go back; the band fades in with
+   You (240ms). */
 .vf-wizard-steps {
   position: absolute;
   top: 0;
@@ -211,10 +213,11 @@
 
 .vf-wizard-steps ol {
   display: grid;
+  width: 560px;
   margin: 0;
   padding: 0;
   gap: 8px;
-  grid-auto-columns: 76px;
+  grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
   list-style: none;
 }
@@ -346,12 +349,10 @@
   gap: 16px;
 }
 
+/* Back wears the quiet action's own fill (2026-12-19), so its edge stands on the column's left edge as Continue's
+   stands on its right. */
 .vf-wizard-back {
   flex: none;
-}
-
-.vf-wizard-back > button {
-  background: transparent;
 }
 
 .vf-wizard-pane-foot {

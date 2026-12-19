@@ -245,10 +245,18 @@ const wearing = (emoji: string): FieldUserProfile => ({
 const CHAPTER_ANSWERED = {
   format: 1,
   steps: {
+    storage: { state: "answered", at: "2026-10-27T05:41:15.000Z" },
     agents: { state: "answered", at: "2026-10-27T05:41:20.000Z" },
     profiles: { state: "answered", at: "2026-10-27T05:41:25.000Z" },
     history: { state: "answered", at: "2026-10-27T05:41:30.000Z" },
   },
+  hidden: false,
+};
+
+/** VS — the ledger of someone who answered Storage and nothing of the agent chapter yet. */
+const STORAGE_ANSWERED = {
+  format: 1,
+  steps: { storage: { state: "answered", at: "2026-10-27T05:41:15.000Z" } },
   hidden: false,
 };
 
@@ -457,6 +465,15 @@ async function pastLook(done: () => boolean): Promise<void> {
   expect(done()).toBe(true);
 }
 
+/** VS (2026-12-19) — Storage stands right after You. This harness's host has no vault doors, so the step shows This
+ * Mac and Continue, live while its code arrives, and Continue records it (DESIGN.md §8 "The Setup Assistant's Storage
+ * step"). */
+async function pastStorage(): Promise<void> {
+  expect(title()).toBe("Your data, in one local vault.");
+  await click("Continue");
+  expect(title()).not.toBe("Your data, in one local vault.");
+}
+
 /** AO-5 — Profiles has nothing to explain from this harness (its daemon has no
  * profiles feed), so once its code arrives it moves on by itself (AO-L2). */
 async function pastProfiles(): Promise<void> {
@@ -526,7 +543,10 @@ describe("Setup Assistant", () => {
     await click("Continue");
     expect(updates).toEqual([{ name: "James", face: { emoji: other, frame: "sticker" } }]);
 
-    // 3 — the agent chapter (AO-5): Agents opens on the inventory. A load is a
+    // 3 — where your data lives (VS): the step, Continue on This Mac.
+    await pastStorage();
+
+    // 4 — the agent chapter (AO-5): Agents opens on the inventory. A load is a
     // hold (FG-L5): the logo and the look's own line, with no way out of its
     // own. This harness's daemon has none to give, so after 15s the look gives
     // up onto the pane, which claims nothing, and Continue moves on without
@@ -545,12 +565,12 @@ describe("Setup Assistant", () => {
     expect(text()).not.toContain("Your field is already running"); // pane 3 retired (AO-D2)
     await click("Continue");
 
-    // 4 — Connect. Skippable, and the skip says where the question went (W3).
+    // 5 — Connect. Skippable, and the skip says where the question went (W3).
     expect(text()).toContain("Your field, on every device.");
     expect(text()).toContain("Set up later — Settings → Devices");
     await click("Not now");
 
-    // 5 — Setting up: the answers are written first, and only a landed write
+    // 6 — Setting up: the answers are written first, and only a landed write
     // releases the boot (W5) — the document opens beneath the glass.
     expect(updates).toEqual([
       { name: "James", face: { emoji: other, frame: "sticker" } },
@@ -709,7 +729,8 @@ describe("Setup Assistant", () => {
       ),
     ).toBe(false);
 
-    await click("Continue"); // the name → Agents (each person's own chapter), which looks first
+    await click("Continue"); // the name → Storage: a second person's vault is their own
+    await pastStorage(); // → Agents (each person's own chapter), which looks first
     expect(holdLine()).toBe("Looking on this Mac…");
     await pastLook(() => title() === "Your agents.");
     await click("Continue"); // → Profiles, which moves on here, → History
@@ -911,10 +932,28 @@ describe("Setup Assistant", () => {
     expect(container?.querySelector('input[aria-label="Your name"]')).toBeNull();
   });
 
+  it("resumes at Storage when the ledger holds no answer for it, before Agents (W6, VS)", async () => {
+    host(vi.fn(async () => ({ ...FRESH, color: "accent-2" }) as FieldUserProfile));
+    const fieldd = client({ link: NO_LINK, ledger: { format: 1, steps: {}, hidden: false } });
+    await mount({ fieldd, onboarding: onboarding({ color: "accent-2" }), onComplete: vi.fn() });
+    // the name was answered (a legacy accent says so); Storage was not. Entered here, the step holds on the read
+    // before the first pane while its code arrives, then stands (no vault doors in this harness)
+    await arrive(() => title() === "Your data, in one local vault.");
+    expect(title()).toBe("Your data, in one local vault.");
+    // nothing earlier to go back to
+    expect(text()).not.toContain("Back");
+    await click("Continue");
+    expect(fieldd.request).toHaveBeenCalledWith("setup.answer", {
+      step: "storage",
+      state: "answered",
+    });
+    expect(holdLine()).toBe("Looking on this Mac…");
+  });
+
   it("resumes at Agents when the ledger holds no answer for it, before History (W6, AO-5)", async () => {
     host(vi.fn(async () => ({ ...FRESH, color: "accent-2" }) as FieldUserProfile));
     await mount({
-      fieldd: client({ link: NO_LINK, ledger: { format: 1, steps: {}, hidden: false } }),
+      fieldd: client({ link: NO_LINK, ledger: STORAGE_ANSWERED }),
       onboarding: onboarding({ color: "accent-2" }),
       onComplete: vi.fn(),
     });
@@ -933,7 +972,7 @@ describe("Setup Assistant", () => {
     if (first === undefined) throw new Error("the catalog has no supported agent");
     const fieldd = client({
       link: NO_LINK,
-      ledger: { format: 1, steps: {}, hidden: false },
+      ledger: STORAGE_ANSWERED,
       installs: [installOf(first.id, "2.1.270")],
     });
     await mount({ fieldd, onboarding: onboarding({ color: "accent-2" }), onComplete: vi.fn() });
@@ -958,6 +997,7 @@ describe("Setup Assistant", () => {
         ledger: {
           format: 1,
           steps: {
+            ...STORAGE_ANSWERED.steps,
             agents: { state: "answered", at: "2026-10-27T05:41:20.000Z" },
             profiles: { state: "answered", at: "2026-10-27T05:41:25.000Z" },
           },
@@ -1406,8 +1446,8 @@ describe("Setup Assistant", () => {
     await act(async () => {
       form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     });
-    // → Agents, whose look holds first (FG-L5)
-    expect(holdLine()).toBe("Looking on this Mac…");
+    // → Storage, where your data lives (VS)
+    expect(title()).toBe("Your data, in one local vault.");
   });
 
   it("respects reduced motion — the pane entrance has a fade fallback, no transitions survive", async () => {
@@ -1823,7 +1863,7 @@ describe("Setup Assistant", () => {
 
     const steps = container?.querySelector(".vf-wizard-steps");
     expect(Array.from(steps?.querySelectorAll("li") ?? []).map((step) => step.textContent)).toEqual(
-      ["You", "Agents", "Profiles", "History", "Devices", "Setting up"],
+      ["You", "Storage", "Agents", "Profiles", "History", "Devices", "Setting up"],
     );
     // the welcome stands in no step: the band waits there, faded and silent
     expect(steps?.getAttribute("data-shown")).toBe("false");
@@ -1834,6 +1874,7 @@ describe("Setup Assistant", () => {
     expect(steps?.getAttribute("data-shown")).toBe("true");
     expect(band()).toEqual([
       "you:now",
+      "storage:next",
       "agents:next",
       "profiles:next",
       "history:next",
@@ -1843,13 +1884,17 @@ describe("Setup Assistant", () => {
     expect(container?.querySelector('[aria-current="step"]')?.textContent).toBe("You");
 
     await click("Continue");
+    expect(band().slice(0, 3)).toEqual(["you:done", "storage:now", "agents:next"]);
+    await click("Continue");
     // Agents' look holds first, the band already on its step
     expect(holdLine()).toBe("Looking on this Mac…");
-    expect(band().slice(0, 3)).toEqual(["you:done", "agents:now", "profiles:next"]);
+    expect(band().slice(0, 3)).toEqual(["you:done", "storage:done", "agents:now"]);
 
     await pastLook(() => title() === "Your agents.");
     await click("Back");
-    expect(band().slice(0, 3)).toEqual(["you:now", "agents:next", "profiles:next"]);
+    expect(band().slice(0, 3)).toEqual(["you:done", "storage:now", "agents:next"]);
+    await click("Back");
+    expect(band().slice(0, 3)).toEqual(["you:now", "storage:next", "agents:next"]);
     // one band for the chapter: only its states change
     expect(container?.querySelector(".vf-wizard-steps")).toBe(steps);
   });
@@ -1917,6 +1962,7 @@ describe("Setup Assistant", () => {
 
     await click("Get started");
     await click("Continue"); // nothing to write to — the pane still advances
+    await pastStorage(); // Storage, on This Mac
     await pastLook(() => title() === "Your agents."); // Agents, with no inventory from this harness
     await click("Continue");
     await pastProfiles(); // Profiles, with nothing to explain

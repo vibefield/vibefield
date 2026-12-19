@@ -57,7 +57,9 @@ describe("device setup navigation", () => {
     expect(host.querySelectorAll(".vf-door-see li")).toHaveLength(5);
     expect(document.activeElement).toBe(host.querySelector("section"));
     expect(props.onBegin).not.toHaveBeenCalled();
-    act(() => button("Back to your devices").click());
+    // one way back (2026-12-19): the aside has no link of its own, and the foot's Back returns to the devices
+    expect(host.textContent).not.toContain("Back to your devices");
+    act(() => button("Back").click());
     expect(host.querySelector(".vf-wizard-device-overview")).not.toBeNull();
     expect(document.activeElement).toBe(button("What VibeField can see"));
     expect(props.onBack).not.toHaveBeenCalled();
@@ -66,9 +68,13 @@ describe("device setup navigation", () => {
     ).toEqual(["Back", "Not now", "Continue with Tailscale"]);
     act(() => button("Other ways to sign in").click());
     act(() => button("Use an auth key").click());
-    act(() => button("Back to your devices").click());
+    act(() => button("Back").click());
     expect(document.activeElement).toBe(button("Other ways to sign in"));
     expect(props.onBegin).not.toHaveBeenCalled();
+    expect(props.onBack).not.toHaveBeenCalled();
+    // on the devices themselves Back is the pane's own
+    act(() => button("Back").click());
+    expect(props.onBack).toHaveBeenCalledOnce();
   });
 
   it("submits the auth key from the form and never opens browser sign-in instead", () => {

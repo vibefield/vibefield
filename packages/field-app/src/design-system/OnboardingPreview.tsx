@@ -38,6 +38,7 @@ import {
   ProfilesWizardPaneView,
 } from "../setup/ProfilesPaneView";
 import { type ProfilesPaneModel, profilesPaneModel } from "../setup/profiles-pane";
+import { StorageWizardPaneView } from "../setup/StorageWizardPaneView";
 import {
   FIXTURE_FIRST_READING_FINDING,
   FIXTURE_FIRST_READING_FOUND,
@@ -284,6 +285,7 @@ export function OnboardingPreview({
           </OnboardingFrame>
 
           <FieldPreview />
+          <StoragePreview />
           <AgentsPreview />
           <ProfilesPreview />
           <HistoryPreview />
@@ -412,13 +414,27 @@ function ChooserPreview(): ReactElement {
   );
 }
 
+/** Where your data lives (VS, 2026-12-19): the Storage step's shipping face. */
+function StoragePreview(): ReactElement {
+  return (
+    <OnboardingFrame
+      index="03"
+      label="Storage"
+      note="Your data, in one local vault · right after You"
+      state="storage"
+    >
+      <StorageWizardPaneView onContinue={noop} onBack={noop} />
+    </OnboardingFrame>
+  );
+}
+
 /** The agent chapter's Agents pane (AO-5): the shipping face on the fixture
  * inventory, joined with the agent catalog by the shipping model. */
 function AgentsPreview(): ReactElement {
   const [state, setState] = useState<AgentsState>("ready");
   return (
     <OnboardingFrame
-      index="03"
+      index="04"
       label="Agents"
       note="The agents on this Mac · Get joins with AO-7"
       state="agents"
@@ -450,7 +466,7 @@ function ProfilesPreview(): ReactElement {
   const { model, step, signIn } = profilesFixture(state);
   return (
     <OnboardingFrame
-      index="04"
+      index="05"
       label="Profiles"
       note="This Mac in its own sign-ins · Add a profile… in place"
       state="profiles"
@@ -506,7 +522,7 @@ function HistoryPreview(): ReactElement {
   const choosing = census.kind === "found";
   return (
     <OnboardingFrame
-      index="05"
+      index="06"
       label="History"
       note="Every tick on · nothing read before the button"
       state="history"
@@ -624,7 +640,7 @@ function ConnectPreview(): ReactElement {
   const pending = (): void => setStep({ kind: "pending" });
   return (
     <OnboardingFrame
-      index="06"
+      index="07"
       label="Connect devices"
       note="Every face the link shows, in the daemon's own words"
       state="connect"

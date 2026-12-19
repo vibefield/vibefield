@@ -507,6 +507,7 @@ function useGlassFit(
 /** The band's words (DESIGN.md §8), set in small capitals by the stylesheet. */
 const STEP_LABEL: Record<WizardStep, string> = {
   you: "You",
+  storage: "Storage",
   agents: "Agents",
   profiles: "Profiles",
   history: "History",

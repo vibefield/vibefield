@@ -1317,7 +1317,7 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
     expect(shelf?.querySelector(".vf-artifact-empty-row button")?.textContent).toBe("Publish…");
   });
 
-  it("exposes representative component-state controls — Onboarding: thirteen frames, each on the shipping glass over the field's still", async () => {
+  it("exposes representative component-state controls — Onboarding: fourteen frames, each on the shipping glass over the field's still", async () => {
     await act(async () =>
       root?.render(<OnboardingSection dark={false} onToggleTheme={() => undefined} />),
     );
@@ -1326,10 +1326,12 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
     // refusals (the answers not saved, the desk that could not open) are frames.
     // AO-3 adds the agent chapter's History pane, AO-5 its Agents and Profiles.
     // TS-6 (TS-D13): the sync question's pane left setup for the first new field.
-    expect(container?.querySelectorAll("[data-onboarding-preview]")).toHaveLength(13);
+    // VS (2026-12-19): Storage, right after You.
+    expect(container?.querySelectorAll("[data-onboarding-preview]")).toHaveLength(14);
     for (const state of [
       "welcome",
       "field",
+      "storage",
       "agents",
       "profiles",
       "history",
@@ -1344,13 +1346,13 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
     ]) {
       expect(container?.querySelector(`[data-onboarding-preview="${state}"]`)).not.toBeNull();
     }
-    expect(container?.querySelectorAll(".vf-wizard-shell")).toHaveLength(13);
+    expect(container?.querySelectorAll(".vf-wizard-shell")).toHaveLength(14);
     // FG-6: every frame stands the shipping glass on the shipping field, over the field's still as
     // a window that can't run the field stands it — no canvas, and the browser's glass over it.
     expect(
       container?.querySelectorAll('.vf-ds-onboarding-production > .vf-field[data-field="still"]'),
-    ).toHaveLength(13);
-    expect(container?.querySelectorAll('.vf-wizard-shell[data-ground="field"]')).toHaveLength(13);
+    ).toHaveLength(14);
+    expect(container?.querySelectorAll('.vf-wizard-shell[data-ground="field"]')).toHaveLength(14);
     expect(container?.querySelector(".vf-ds-onboarding-production .vf-field-canvas")).toBeNull();
     expect(container?.querySelector(".vf-ds-onboarding-production [data-glass]")).toBeNull();
   });

@@ -1,0 +1,120 @@
+import { sizeWords } from "../format/bytes";
+
+// The Storage step's words (track VS, 2026-12-19; DESIGN.md §8 "The Setup Assistant's Storage step"). Apart from the
+// pane's code, so the Setup Assistant can say them while the pane itself loads. A new person's words: none of
+// VibeField's own, and "your data", never "your work" — but for the import's aside, which someone who has used
+// VibeField reads.
+
+/** Under this much free room the drive picked has little room (DESIGN.md §8, the step's own constant). */
+export const LITTLE_ROOM_BYTES = 20e9;
+
+/** The internal drive is always "This Mac". */
+export const THIS_MAC = "This Mac";
+
+export const STORAGE_WORDS = {
+  eyebrow: "Storage",
+  title: "Your data, in one local vault.",
+  voice: "All your data in VibeField is kept together, locally and safe.",
+  /** the key under the picture, in the picture's order */
+  kinds: {
+    conversations: "Conversations",
+    apps: "Apps",
+    pages: "Pages",
+    notes: "Notes",
+    pictures: "Pictures",
+    appData: "App data",
+  },
+  chooseDrive: "Choose the drive",
+  importVault: "Import an existing vault",
+  chooseFolder: "Choose its folder",
+  /** the drive's card says where the vault will be and its room */
+  driveValue: (name: string, free: string) => `${name} · ${free} free`,
+  roomOk: { lead: "Pick one with lots of free space.", rest: "Agents make a lot of data." },
+  roomOutside: { lead: "Lots of room.", rest: "Keep it connected while VibeField is open." },
+  roomLittle: { lead: "Pick one with more room.", rest: "Agents make a lot of data." },
+  continueOn: "Continue",
+  /** W3 — where the question went */
+  later: "You can move it later in Settings → Storage.",
+  back: "Back to Storage",
+  /** Choose the drive, the aside */
+  drivesTitle: "Choose the drive.",
+  drivesVoice: "Pick one with lots of free space. Agents make a lot of data.",
+  external: "External",
+  free: (free: string) => `${free} free`,
+  keepConnected: "Keep it connected while VibeField is open.",
+  refused: {
+    format: "Can't hold a vault: it's formatted for moving files between computers.",
+    network: "Can't hold a vault: it's on the network.",
+    "read-only": "Can't hold a vault: it's read only.",
+  },
+  /** Import an existing vault, the aside */
+  importTitle: "Import an existing vault.",
+  importVoice: "Nothing on this Mac changes until you press Import.",
+  importOn: (drive: string, size: string) => `On ${drive} · ${size}`,
+  chooseAnother: "Choose another…",
+  importAct: "Import",
+  importLater: "The folder you chose stays as it is.",
+  roomOn: (drive: string) => `On ${drive}`,
+  takes: (size: string, free: string) => `Takes ${size} of ${free} free`,
+  /** the holds */
+  moving: (drive: string) => `Moving your vault to ${drive}…`,
+  bringingIn: "Bringing in your vault…",
+  /** what went wrong, and what is still true */
+  moveFailed: (drive: string) => `Couldn't move your vault. It's still on ${drive}.`,
+  importFailed: "Couldn't bring in your vault. The folder you chose stays as it is.",
+  notAnExport: "That folder isn't an exported vault.",
+  unreadable: "Couldn't read that folder.",
+  newer: "That vault is from a newer VibeField.",
+  notEmpty: "Your vault isn't empty any more, so setup can't move it or bring one in.",
+  driveGone: "That drive isn't connected any more.",
+  folderGone: "That folder isn't there any more.",
+  busy: "VibeField is already working on your vault. Try again in a moment.",
+} as const;
+
+/** A count's noun, one or many. */
+const noun = (count: number, one: string, many: string): string => (count === 1 ? one : many);
+
+/** What an export holds, in its owner's words (the import's four facts): the numbers stand apart, so the face can set
+ * them in ink. */
+export function importFacts(summary: {
+  readonly conversations: number;
+  readonly apps: number;
+  readonly boards: number;
+  readonly pictures: number;
+  readonly appData: number;
+}): ReadonlyArray<ReadonlyArray<string | number>> {
+  return [
+    [summary.conversations, ` ${noun(summary.conversations, "conversation", "conversations")}`],
+    [summary.apps, ` ${noun(summary.apps, "app or page", "apps and pages")}`],
+    [
+      summary.boards,
+      ` ${noun(summary.boards, "board", "boards")}, with `,
+      summary.pictures,
+      ` ${noun(summary.pictures, "picture", "pictures")}`,
+    ],
+    ["What ", summary.appData, ` ${noun(summary.appData, "app", "apps")} saved`],
+  ];
+}
+
+/** A count as the page says it: "1,388". */
+export function countWords(count: number): string {
+  return count.toLocaleString("en-US");
+}
+
+/** "52.9 of 84 GB": a copy's progress, both in the total's unit, the unit said once. */
+export function ofWords(done: number, total: number): string {
+  const whole = sizeWords(total);
+  const unit = whole.slice(whole.lastIndexOf(" ") + 1);
+  const scale = UNIT_BYTES[unit];
+  if (scale === undefined) return `${sizeWords(done)} of ${whole}`;
+  const part = Math.round((Math.min(done, total) / scale) * 10) / 10;
+  return `${part} of ${whole}`;
+}
+
+const UNIT_BYTES: Readonly<Record<string, number>> = {
+  bytes: 1,
+  KB: 1e3,
+  MB: 1e6,
+  GB: 1e9,
+  TB: 1e12,
+};

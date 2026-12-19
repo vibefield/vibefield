@@ -6,8 +6,9 @@ import type { FieldUserProfile } from "../../host";
 // and its face in views/, one owner per file — this list is the one line two
 // tracks share (AO's agent chapter and TS's Connect pane), so it stays short.
 //
-// The questions run name → the agent chapter (Agents and Profiles since AO-5,
-// History since AO-3) → Connect → Setting up. The sync question left setup at
+// The questions run name → Storage (where your data lives, since 2026-12-19,
+// track VS) → the agent chapter (Agents and Profiles since AO-5, History since
+// AO-3) → Connect → Setting up. The sync question left setup at
 // TS-6 (TS-D13): the first new field after connecting asks it (`Head.tsx`).
 // A chapter pane with nothing to
 // decide moves on by itself (AO-L2). Setting up is
@@ -18,6 +19,8 @@ export type Pane =
   | "welcome"
   | "welcome-back"
   | "field"
+  /** VS (2026-12-19) — "Your data, in one local vault.": the drive it lives on, or a vault brought in. */
+  | "storage"
   /** AO-5 — "Your agents are ready.": the agents on this Mac. */
   | "agents"
   /** AO-5 — "Every subscription, side by side.": This Mac, and a profile more. */
@@ -63,19 +66,22 @@ export function topOf(variant: SetupVariant): Pane {
 /** W6, once the link and the ledger have answered (or their bounded wait ran
  * out): the first thing still unanswered. Migration's only remaining step
  * after the name is the end — its link, if there is one, is acknowledged
- * rather than re-asked (spec §6, migration); its history is History's own
- * pane's to ask (AO-D12). The agent chapter's steps are the ledger's rows
- * (AO-2); a linked user has nothing left to answer here (TS-6). */
+ * rather than re-asked (spec §6, migration), its vault was made before its
+ * setup, and its history is History's own pane's to ask (AO-D12). Storage and
+ * the agent chapter's steps are the ledger's rows (AO-2; VS); a linked user
+ * has nothing left to answer here (TS-6). */
 export function entryAfterName(
   variant: SetupVariant,
   facts: {
     linked: boolean;
+    storageAnswered: boolean;
     agentsAnswered: boolean;
     profilesAnswered: boolean;
     historyAnswered: boolean;
   },
 ): Pane {
   if (variant === "migrated") return "setting-up";
+  if (!facts.storageAnswered) return "storage";
   if (!facts.agentsAnswered) return "agents";
   if (!facts.profilesAnswered) return "profiles";
   if (!facts.historyAnswered) return "history";
@@ -94,7 +100,9 @@ export function nextPane(
     case "welcome-back":
       return "field";
     case "field":
-      return facts.variant === "migrated" ? "setting-up" : "agents";
+      return facts.variant === "migrated" ? "setting-up" : "storage";
+    case "storage":
+      return "agents";
     case "agents":
       return "profiles";
     case "profiles":
@@ -116,6 +124,7 @@ export const STEP_OF = {
   welcome: null,
   "welcome-back": null,
   field: "you",
+  storage: "storage",
   agents: "agents",
   profiles: "profiles",
   history: "history",

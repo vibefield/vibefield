@@ -233,16 +233,9 @@ export function OnboardingConnectPaneView(props: ConnectPaneProps): ReactElement
     }
   };
 
-  const detailBack =
-    aside !== "constellation" ? (
-      <button
-        type="button"
-        className="vf-wizard-text-action"
-        onClick={() => setAside("constellation")}
-      >
-        Back to your devices
-      </button>
-    ) : null;
+  // One way back on every screen (DESIGN.md §8 "The Setup Assistant's glass", amended 2026-12-19): on an aside the
+  // foot's Back returns to the devices, and the focus to the link that opened it.
+  const asideBack = aside !== "constellation" ? () => setAside("constellation") : onBack;
 
   switch (face.kind) {
     case "loading":
@@ -305,7 +298,7 @@ export function OnboardingConnectPaneView(props: ConnectPaneProps): ReactElement
           track="ts"
           title={title}
           later={LATER_ON_DEVICES}
-          back={<BackAction onBack={onBack} />}
+          back={<BackAction onBack={refusal === null ? asideBack : onBack} />}
           onSubmit={() => {
             // a refused sign-in kept its identity, so asking again with it lands
             // on the same account: "Use another account" starts over
@@ -386,7 +379,6 @@ export function OnboardingConnectPaneView(props: ConnectPaneProps): ReactElement
                 className="vf-wizard-device-detail"
               >
                 {asideBody(<Constellation face={me.face} seed={me.seed} devices={ghosts} />)}
-                {detailBack}
               </section>
             )
           ) : (
