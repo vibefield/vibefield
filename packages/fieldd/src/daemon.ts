@@ -8743,6 +8743,7 @@ export async function bootstrap(
     // What one part of that report lists under its tiles, asked when its page opens.
     const readStorageDetail = storageDetail(config.dataDir, {
       agents: () => agents.profiles.folders(),
+      ...(config.storage ? { homes: config.storage } : {}),
     });
     api.register("storage.detail", (ctx, params) => {
       requireDesktopCaller(ctx);

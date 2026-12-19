@@ -1,6 +1,7 @@
 import { lstat, opendir, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { isWellFormedPluginId, LAYOUT, StorageDetailResult } from "@vibefield/contracts";
+import { isWellFormedPluginId, LAYOUT, SparkId, StorageDetailResult } from "@vibefield/contracts";
+import type { StoreHomes } from "./store-homes";
 
 // Settings → Storage's pages (2026-12-19): what one part lists under its tiles. Asked when a page opens, never on a
 // timer, and windows that ask together share one walk per part. Every answer is sizes, counts and the ids the
@@ -16,6 +17,8 @@ export type AgentFolders = () => Promise<{
 
 export interface StorageDetailSources {
   agents?: AgentFolders;
+  /** A bound vault's homes. With no vault the vault's part is not measured. */
+  homes?: Pick<StoreHomes, "sparks">;
 }
 
 /** What a file or a folder takes on its drive: blocks allocated, or bytes where the platform counts no blocks, with a
@@ -104,15 +107,46 @@ async function prefs(root: string, sources: StorageDetailSources): Promise<Detai
   return { part: "prefs", measuredAt: Date.now(), agents, setup };
 }
 
-/** The vault's part. */
-async function vault(): Promise<Detail<"vault">> {
+/** A list of the vault's part, or null when its home is away or cannot be read. */
+async function listed<T>(read: () => Promise<T[]>, most: number): Promise<T[] | null> {
+  try {
+    return (await read()).slice(0, most);
+  } catch {
+    return null;
+  }
+}
+const largestFirst = (a: { bytes: number }, b: { bytes: number }) => b.bytes - a.bytes;
+
+/** Each spark's own record and its folder of crews and conversations. A name that is no spark's id (a file set
+ * aside, one still being written) is in the tile's total and in no row. */
+async function sparksOf(home: StoreHomes["sparks"]) {
+  home.check();
+  const seen = new Set<string>();
+  const rows = new Map<string, { sparkId: string; bytes: number }>();
+  const add = async (name: string, path: string) => {
+    if (!SparkId.safeParse(name).success) return;
+    const row = rows.get(name) ?? { sparkId: name, bytes: 0 };
+    row.bytes += await sizeOf(path, seen);
+    rows.set(name, row);
+  };
+  for (const file of await namesIn(home.records, false))
+    if (file.endsWith(".json")) await add(file.slice(0, -".json".length), join(home.records, file));
+  for (const folder of await namesIn(home.files, true)) await add(folder, join(home.files, folder));
+  home.check();
+  return [...rows.values()].sort(largestFirst);
+}
+
+/** The vault's part. `apps` is the publishing service's to answer and `boards` needs what only a board's own reader
+ * knows (which pictures it shows), so neither is measured here. */
+async function vault(sources: StorageDetailSources): Promise<Detail<"vault">> {
+  const { homes } = sources;
   return {
     part: "vault",
     measuredAt: Date.now(),
     apps: null,
     boards: null,
     unshownPictures: null,
-    sparks: null,
+    sparks: homes ? await listed(() => sparksOf(homes.sparks), 1024) : null,
     appData: null,
     plugins: null,
   };
@@ -123,7 +157,7 @@ export function storageDetail(root: string, sources: StorageDetailSources = {}) 
   return (part: StorageDetailResult["part"]): Promise<StorageDetailResult> => {
     let walk = running.get(part);
     if (!walk) {
-      walk = (part === "prefs" ? prefs(root, sources) : vault())
+      walk = (part === "prefs" ? prefs(root, sources) : vault(sources))
         .then((answer) => StorageDetailResult.parse(answer))
         .finally(() => running.delete(part));
       running.set(part, walk);

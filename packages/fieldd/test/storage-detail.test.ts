@@ -4,6 +4,8 @@ import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { type AgentFolders, storageDetail } from "../src/storage-detail";
 import { storageUsage } from "../src/storage-usage";
+import { initializeStorage, storageFor } from "../src/vault/adapters";
+import { Vault } from "../src/vault/storage";
 
 // Settings → Storage's pages (2026-12-19): what one part lists under its tiles. The door's own row is in
 // storage-usage.test.ts, beside the report's.
@@ -127,7 +129,7 @@ it("counts a profile with nothing set up as zero, and a folder that is not there
   });
 });
 
-it("answers the vault's part as not measured where nothing measures it yet", async () => {
+it("answers the vault's part as not measured with no vault, and never measures apps or boards itself", async () => {
   const { profile } = fixture();
   expect(await storageDetail(profile)("vault")).toMatchObject({
     part: "vault",
@@ -138,4 +140,48 @@ it("answers the vault's part as not measured where nothing measures it yet", asy
     appData: null,
     plugins: null,
   });
+});
+
+/** A real vault beside the profile, attached. The test closes it. */
+async function bound() {
+  const { profile, root } = fixture();
+  await initializeStorage(profile, join(root, "vault"));
+  const vault = Vault.attach(profile)!;
+  /** A file of whole blocks in the vault. */
+  const put = (path: string, blocks: number) => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, Buffer.alloc(blocks * 4096, 1));
+    return lstatSync(path).blocks * 512;
+  };
+  return { profile, vault, storage: storageFor(vault), put };
+}
+
+it("lists each spark's record and conversations, and says not measured once the vault is gone", async () => {
+  const { profile, vault, storage, put } = await bound();
+  try {
+    const { records, files } = storage.sparks;
+    const research =
+      put(join(records, "sp-research01.json"), 1) +
+      put(join(files, "sp-research01", "kept.json"), 1) +
+      put(join(files, "sp-research01", "run-one.jsonl"), 5);
+    const garden = put(join(records, "sp-garden0002.json"), 1);
+    // conversations of a spark whose record is gone still take their room, and are that spark's
+    const lost = put(join(files, "sp-lost000003", "run.jsonl"), 2);
+    // not a spark: a file set aside, and one still being written
+    put(join(records, "sp-research01.json.damaged-1"), 1);
+    put(join(records, ".sp-garden0002.json.tmp"), 1);
+    const read = storageDetail(profile, { homes: storage });
+    const detail = await read("vault");
+    if (detail.part !== "vault") throw new Error("expected the vault's part");
+    expect(detail.sparks).toEqual([
+      { sparkId: "sp-research01", bytes: research },
+      { sparkId: "sp-lost000003", bytes: lost },
+      { sparkId: "sp-garden0002", bytes: garden },
+    ]);
+    expect(JSON.stringify(detail)).not.toContain(vault.root);
+    vault.close();
+    expect(await read("vault")).toMatchObject({ sparks: null });
+  } finally {
+    vault.close();
+  }
 });
