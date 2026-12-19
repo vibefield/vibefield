@@ -4,7 +4,8 @@ import type {
   VitalsCaptureState,
   VitalsFrameCountV1,
 } from "@vibefield/contracts/vitals";
-import { durationWords, memoryWords } from "./vitals-words";
+import { formatBytes } from "../format/bytes";
+import { durationWords } from "./vitals-words";
 
 // VT-5 (track VT, 2026-11-24) — the captures' words (DESIGN.md §9 "Vitals' words", the captures; §8 "Vitals",
 // "Captures"). Plain, in the window's voice: what runs, how long, what was saved and what it holds.
@@ -39,10 +40,11 @@ export function lengthWords(seconds: number): string {
   return `${seconds} s`;
 }
 
-/** A file's size as memory is said ("4 MB"), and a small file never "0 KB": under a megabyte it is whole KB, up. */
+/** A file's size as Finder counts it, in thousands (DESIGN.md §9; 2026-12-19, it was said as memory is, in 1024s), and
+ * a small file never "0 KB": under a megabyte it is whole KB, up, and what rounds up to a thousand KB is "1 MB". */
 export function fileSizeWords(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.ceil(bytes / 1024))} KB`;
-  return memoryWords(bytes);
+  const kb = Math.max(1, Math.ceil(bytes / 1_000));
+  return kb < 1_000 ? `${kb} KB` : formatBytes(Math.max(bytes, 1_000_000));
 }
 
 /** "App trace · 12 s left" */

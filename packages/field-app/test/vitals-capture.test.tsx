@@ -113,7 +113,7 @@ describe("VT-5 — the captures' words are DESIGN.md's", () => {
     );
     const trace = savedWords({ ...SAVED_FRAMES, kind: "trace", seconds: 20, bytes: 4 * 1024 ** 2 });
     const profile = savedWords({ ...SAVED_FRAMES, kind: "profile", seconds: 20, bytes: 1 });
-    expect(trace).toBe("4 MB · 20 s of the app · opens in Perfetto");
+    expect(trace).toBe("4.2 MB · 20 s of the app · opens in Perfetto");
     expect(profile).toBe("1 KB · 20 s of fieldd · opens in Chrome's DevTools");
     for (const words of [
       frameCountWords(SAVED_FRAMES.frames),
@@ -125,8 +125,13 @@ describe("VT-5 — the captures' words are DESIGN.md's", () => {
     ]) {
       expect(doc).toContain(`"${words}"`);
     }
-    // a small file is never "0 KB"
+    // a small file is never "0 KB"; a file's size counts in thousands, as Finder counts it (§9, 2026-12-19), its unit
+    // chosen after the rounding
     expect(fileSizeWords(0)).toBe("1 KB");
+    expect(fileSizeWords(1_001)).toBe("2 KB");
+    expect(fileSizeWords(998_999)).toBe("999 KB");
+    expect(fileSizeWords(999_001)).toBe("1 MB");
+    expect(fileSizeWords(1_250_000_000)).toBe("1.3 GB");
     expect(frameCountWords({ ...SAVED_FRAMES.frames, frames: 0 })).toBe(CAPTURE_WORDS.noFrames);
   });
 

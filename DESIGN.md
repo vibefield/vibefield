@@ -14618,10 +14618,9 @@ limit, the size is rounded up and the limit down, so the two never read as equal
 1024s (`panels/DeskReadout.tsx`).*
 *Amended 2026-12-19 (track VS):* past a thousand GB a size is said in TB, to a tenth ("1.2 TB"), and every unit is
 chosen after the rounding, so 999,600 bytes are "1 MB", never "1000 KB". A size of a disk that a person reads is
-always counted in thousands: Settings → Storage and its pages, the low drive's notice, and the vault's own wizard (it
-said GiB and TiB until this day). Memory is not a disk: the desk readout's and Vitals' memory figures keep their own
-counts. *Known deviation, owed: a Vitals capture's file size counts in 1024s and calls them KB and MB
-(`vitals/vitals-capture-words.ts`).*
+always counted in thousands: Settings → Storage and its pages, the low drive's notice, the vault's own wizard (it
+said GiB and TiB until this day) and a Vitals capture's file (it was said as memory is, in 1024s, until this day).
+Memory is not a disk: the desk readout's and Vitals' memory figures keep their own counts.
 
 **A Stop's words** (track ST, ST-D4; ruled with §8's pane state, `ds-d4-place` 2026-10-31
 06:16:32Z and `ds-d4-look` 06:29:00Z; amended by James's 2026-11-02 Stop/Pause ruling).
@@ -16958,7 +16957,8 @@ plugins a new VibeField would leave incompatible); and "consent" is never on scr
   The captures (VT-5, *added 2026-11-24*; §8 "Vitals", "Captures"): what, "App trace", "fieldd profile" and "Desk
   frames" (the groups read "What to capture" and "How long"); how long, "10 s", "20 s" and "30 s"; the pill
   "Capture", and "Capturing…" while one runs; the line while it runs, "App trace · 12 s left". After: the file's
-  name, its size as memory is said ("4 MB"), and one line: "58 frames a second · longest 41 ms · 12 over 16.7 ms ·
+  name, its size as Finder counts a file ("4.2 MB"; a small file is whole KB, rounded up, never "0 KB"; *amended
+  2026-12-19*: it was said as memory is, in 1024s, "4 MB"), and one line: "58 frames a second · longest 41 ms · 12 over 16.7 ms ·
   2 over 50 ms" (a count that saw no frame: "No frames: the desk's window drew none."), "20 s of the app · opens in
   Perfetto", "20 s of fieldd · opens in Chrome's DevTools"; and "Show in Finder". A capture not made says its kind
   and why: "Another capture is running." · "fieldd isn't answering." · "The desk's window isn't open." · "It

@@ -1,7 +1,7 @@
 // Sizes as Finder counts them (DESIGN.md §9): in thousands — bytes, KB, MB, GB, TB.
 // One formatter for every page that says a size: Settings → Storage and its
-// pages, Settings → Terminal's scrollback, and the History pane's agents
-// (track AO, AO-3). The frame's sentences — a refusal that names a size beside
+// pages, Settings → Terminal's scrollback, the History pane's agents
+// (track AO, AO-3) and a Vitals capture's file. The frame's sentences — a refusal that names a size beside
 // a bound, a card's facts — say theirs through `sizeWords`. Both choose the
 // unit after rounding (2026-12-19), so no size reads "1000 KB" or "1000 GB".
 
