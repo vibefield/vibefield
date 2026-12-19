@@ -1,4 +1,12 @@
-import { lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -344,3 +352,70 @@ it("lists each board the list door names by its own document, and the boards' pi
     vault.close();
   }
 });
+
+/** A folder nothing can list while `work` runs. */
+async function unreadable(folder: string, work: () => Promise<void>) {
+  chmodSync(folder, 0);
+  try {
+    await work();
+  } finally {
+    chmodSync(folder, 0o700);
+  }
+}
+const cannotBeRefused = process.platform === "win32" || process.getuid?.() === 0;
+
+it.skipIf(cannotBeRefused)(
+  "never shows a walk that could not read a folder as measured: that list is not measured, the others are",
+  async () => {
+    const { profile, put } = fixture();
+    const agent = join(profile, "agents/profiles/work/claude-0a1b2c3d");
+    put("agents/profiles/work/claude-0a1b2c3d/projects/session.jsonl", 6);
+    put("agents/profiles/work/claude-0a1b2c3d/cache/sandboxed/blob", 2);
+    const sparks = put("sparks/research/notes.md", 3) + put("sparks/research/private/log", 1);
+    const read = storageDetail(profile, {
+      agents: async () => ({
+        profiles: 1,
+        roots: [{ profileSet: "work", provider: "claude", root: agent }],
+      }),
+    });
+    // a folder inside an agent's own that fieldd cannot read: the agents are not measured, the setup is
+    await unreadable(join(agent, "cache/sandboxed"), async () => {
+      const detail = await read("prefs");
+      if (detail.part !== "prefs") throw new Error("expected the profile's part");
+      expect(detail.agents).toBeNull();
+      expect(detail.setup?.sparkFolders).toEqual({ count: 1, bytes: sparks });
+    });
+    // and the other way round
+    await unreadable(join(profile, "sparks/research/private"), async () => {
+      const detail = await read("prefs");
+      if (detail.part !== "prefs") throw new Error("expected the profile's part");
+      expect(detail.setup).toBeNull();
+      expect(detail.agents).toHaveLength(1);
+    });
+    // a folder that is not there is nothing, and is measured as nothing
+    const all = await read("prefs");
+    expect(all).toMatchObject({ agents: [{ provider: "claude" }], setup: { flows: { count: 0 } } });
+  },
+);
+
+it.skipIf(cannotBeRefused)(
+  "in the vault too: a spark's folder that cannot be read leaves the sparks not measured, and the plugins listed",
+  async () => {
+    const { profile, vault, storage, put } = await bound();
+    try {
+      const folder = join(storage.sparks.files, "sp-research01");
+      put(join(folder, "run-one.jsonl"), 5);
+      put(join(storage.plugins.of("example.clock"), "kv.json"), 2);
+      const read = storageDetail(profile, { homes: storage });
+      await unreadable(folder, async () => {
+        const detail = await read("vault");
+        if (detail.part !== "vault") throw new Error("expected the vault's part");
+        expect(detail.sparks).toBeNull();
+        expect(detail.plugins).toHaveLength(1);
+      });
+      expect(await read("vault")).toMatchObject({ sparks: [{ sparkId: "sp-research01" }] });
+    } finally {
+      vault.close();
+    }
+  },
+);
