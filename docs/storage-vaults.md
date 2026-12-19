@@ -265,6 +265,33 @@ To **permanently remove the previous copy**, review the source, active path and 
 
 *Corrected 2026-12-19: this said the removal needs both trees to still match the receipt, rechecks both trees, and that reopening the app can invalidate the proof. One saved board therefore made an old copy unremovable. The removal no longer proves the vault in use a second time. It rests on the move's own check of the copy before it switched, and on the vault in use being there.*
 
+### Export as a folder
+
+```sh
+node vault.cjs export "$PROFILE" "$NEW_FOLDER"
+```
+
+[An export](../packages/fieldd/src/vault/export.ts) is a plain folder: the vault's durable files at their own names, a copy of what the person set up in the profile, and one file that lists them. It has no format of its own beyond that list, no password and no key. The destination must not exist. A name that is taken is refused with the word `taken`.
+
+```
+<the folder>/
+  vibefield-export.json               the manifest, written last
+  vault/datasets/<dataset>/data/…     each dataset's durable files
+  profile/…                           the setup, as a backup carries it
+```
+
+The vault is held while it is copied, and the services of that person are stopped. The run checks every owner, hashes every file, writes each file and flushes it, reads every file back against its digest, checks the owners again, and only then writes the manifest by one rename. A folder without `vibefield-export.json` is no export. A stop, or any failure, removes what the run wrote: the folder it created, while it is still that folder, and in it only names it wrote, beside the system's own litter (`.DS_Store`, `._name`). A name it did not write, and the folder stays as it is.
+
+**What an export does not hold.** Nothing that makes a vault one computer's: the vault's id and marker, the binding, the writer's files and the caches (`derived`, `work`). No key, sign-in or grant, by the same rules as a backup. And none of the computer's History answers: `index/enrollment.json` stays behind, History's proof is taken without it, and a manifest that lists it is refused. What the person cleared from History (`index/marks.jsonl`) travels.
+
+**What it gives up, having no key.** Secrecy: whoever has the folder reads it, a key typed into a skill or a spark's folder included. And proof of who made it: a folder that somebody changed, with its manifest changed to match, is taken as the person's own. The manifest's digests find a file that was cut short or lost on the way. They do not find an edit.
+
+**What still says where it came from.** No computer's name or id is written. A spark's record keeps the path its folder had on the computer that exported, History keeps the folders its sessions ran in, and the documents that are named from the account (the boards' library, the app records) carry names that are hashes of that account. The manifest's `accounts` says which files those are, by role.
+
+**The drive it goes on** may keep no owner, no permissions, no second name for a file and no difference between capitals. An export sets and reads no mode there, writes a file that has several names once and keeps its other names in the manifest alone, and says in the manifest of each file whether nobody may write it and whether it may run. A name that not every computer can hold, or two names that are one where capitals do not count, in History, the app records or what is published, refuses the export with the word `name`. A file of the profile's that changes while it is copied is taken as it stands, and one that never holds still after four tries is left out and named. Nothing in the profile fails an export. On FAT32 a file of 4 GiB or more fails the write, and the run removes what it wrote.
+
+Not run for this section: an export to a real exFAT or FAT32 drive, a drive pulled during one, History with real sessions (its proof without the enrollment has not been asked of the real `rosettad`), and published apps kept as hard links.
+
 ### Back up and verify
 
 Choose a new archive path and a private recovery key file, both outside the profile and vault. Keep the key separate from the backup in a secure location and preserve it across a computer change. **Losing the key makes recovery impossible.** Reuse the key for future archives if desired. Never pass the actual key material on the command line.

@@ -173,6 +173,35 @@ export function validLeft(left: Left): boolean {
   );
 }
 
+/** What of a person's setup these entries hold, as the person counts it. `copy`: the bytes of a copy made here, by its
+ * name. */
+export function carriedCounts(
+  entries: readonly { kind: string; name: string }[],
+  copy: (name: string) => Buffer | undefined,
+) {
+  /** The folders `levels` below a tree: a skill under its profile, a spark's folder. */
+  const folders = (tree: string, levels: number) =>
+    entries.filter(
+      (e) =>
+        e.kind === "directory" &&
+        e.name.startsWith(`${tree}/`) &&
+        e.name.slice(tree.length + 1).split("/").length === levels,
+    ).length;
+  let profiles = 0;
+  try {
+    const sets: unknown = JSON.parse(copy(PROFILES)?.toString("utf8") ?? "{}").sets;
+    if (Array.isArray(sets)) profiles = sets.length;
+  } catch {
+    // a copy that does not read holds no profile anybody can count
+  }
+  return {
+    settings: entries.some((e) => e.kind === "file" && e.name === SETTINGS),
+    profiles,
+    skills: folders(SKILLS, 2),
+    sparkFolders: folders(at(LAYOUT.SPARK_HOMES_DIR), 1),
+  };
+}
+
 // --- the three copies ---------------------------------------------------------
 
 const S = SETTINGS_DOC_SECTIONS;

@@ -5,6 +5,7 @@ import {
   type VaultAction,
   VaultCause,
   type VaultDrive,
+  VaultLeft,
   type VaultRequest,
   type VaultResult,
   VaultStep,
@@ -16,6 +17,8 @@ export interface VaultDialogs {
   file(title: string, extension: string): Promise<string | null>;
   /** `decline`: the other button's word, where Cancel is not what it means. */
   confirm(message: string, detail: string, button: string, decline?: string): Promise<boolean>;
+  /** Shows a folder in the system's file manager. */
+  reveal(path: string): void;
   notice(message: string, detail: string): Promise<void>;
 }
 
@@ -30,6 +33,9 @@ export type VaultProgress = { step: VaultStep; done?: number; total?: number };
 export interface VaultRun {
   confirmation?: string;
   activeProfile?: string;
+  /** What a failure with no word of its own is taken for. Without it: of a run with a confirmation, that it did not
+   * finish what it wrote, and of any other, that a check failed. */
+  outcome?: Reason;
   said?: (progress: VaultProgress) => void;
   /** Aborted: the worker is asked to stop. It answers as stopped, or finishes what can no longer be stopped. */
   stop?: AbortSignal;
@@ -99,7 +105,7 @@ const outcomes = ["confirmation", "space", "destination", "verification", "opera
 /** What the worker's one word says, or `outcome` alone when it is none of the fixed ones. `file`: the person's own, by
  * its name. */
 export function vaultRefusal(said: string, outcome: Reason, file?: unknown): VaultRefusal {
-  const word = /^Vault operation failed \[([a-z]+)\]$/.exec(said.trim())?.[1] ?? "";
+  const word = /^Vault operation failed \[([a-z-]+)\]$/.exec(said.trim())?.[1] ?? "";
   if (word === "stopped") return new VaultStopped();
   const says = causes.get(word);
   const cause = VaultCause.safeParse(word);
@@ -200,6 +206,16 @@ function shown(path: string) {
     : name.join("");
 }
 const refusals = ["format", "network", "read-only"] as const;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** The folder an export makes: the vault's name and the day, in words every drive can hold. */
+const exportName = (day: Date) => `VibeField Vault, ${day.getDate()} ${MONTHS[day.getMonth()]}`;
+/** What an export left out, as a window is told it: the names are the person's own. */
+function left(said: unknown): VaultLeft {
+  const known = VaultLeft.safeParse(said);
+  if (!known.success) return { total: 0, items: [] };
+  const items = known.data.items.map(({ path, why }) => ({ path: shown(path), why }));
+  return { total: known.data.total, items };
+}
 /** What the worker could not check, as a window is told it: the names are the person's own. */
 function unchecked(said: unknown): VaultUnchecked {
   const known = VaultUnchecked.safeParse(said);
@@ -442,6 +458,13 @@ export class VaultMaintenance {
         return this.wizard(request.action, scope, this.run);
       case "move":
         return this.move(request.drive, scope, this.run);
+      case "export":
+        return this.export(request.drive, scope, this.run);
+      case "reveal": {
+        const folder = this.exports.get(profile);
+        if (folder && existsSync(folder)) scope.dialogs.reveal(folder);
+        return this.status(profile);
+      }
       default:
         return { state: "unavailable" };
     }
@@ -630,6 +653,51 @@ export class VaultMaintenance {
         action,
         restarted: true,
         moved: { from, to: row.name, bytes, oldCopy, unchecked: unchecked(plan["unchecked"]) },
+      };
+    });
+  }
+  /** Where each person's last export of this run of the app is, for showing it. */
+  private readonly exports = new Map<string, string>();
+  /** An export, from the window's sheet: a plain folder on the drive chosen, under the day's name. The services pause
+   * until it is copied and read back. A name that is taken is refused before anything is paused. */
+  private async export(ref: string, scope: VaultScope, run: VaultRunner): Promise<VaultResult> {
+    const action = "export";
+    const place = this.places.get(ref);
+    if (!place || place.profile !== scope.profile)
+      return { state: "failed", action, reason: "confirmation" };
+    const { row } = place;
+    if (row.refused === "read-only")
+      return { state: "failed", action, reason: "destination", cause: "drive" };
+    // On this computer's own drive an export goes to the person's home folder.
+    const own = row.internal && !row.folder;
+    if (own && !scope.places) return { state: "failed", action, reason: "destination" };
+    const name = exportName(new Date(this.now()));
+    const destination = join(own ? (scope.places?.exports ?? "") : place.at, name);
+    if (existsSync(destination))
+      return { state: "failed", action, reason: "destination", cause: "taken" };
+    return this.operate(action, scope, async ({ phase, pause }) => {
+      await pause();
+      phase("writing", true);
+      const pace = new Pace();
+      const answer = await run(["export", scope.profile, destination], {
+        outcome: "operation",
+        ...this.watched(true, pace),
+      });
+      if (answer["exported"] !== true) throw new VaultRefusal("operation");
+      if (place.volume && pace.copied) this.rates.set(place.volume, pace.copied);
+      this.exports.set(scope.profile, destination);
+      const bytes = answer["bytes"];
+      return {
+        state: "finished",
+        action,
+        restarted: true,
+        exported: {
+          name,
+          drive: row.name,
+          bytes: typeof bytes === "number" && Number.isSafeInteger(bytes) && bytes >= 0 ? bytes : 0,
+          left: left(answer["left"]),
+          unchecked: unchecked(answer["unchecked"]),
+        },
       };
     });
   }

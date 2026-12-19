@@ -2483,7 +2483,7 @@ async function main(
       userId,
       profile,
       handles,
-      dialogs: vaultDialogs(owner, dialog),
+      dialogs: vaultDialogs(owner, dialog, shell),
       // On this computer's own drive: a vault beside the others the machine keeps, an export in the home folder.
       places: { vaults: join(attached.rootReal, "vaults"), exports: app.getPath("home") },
       current: () => sameUser() && current(),

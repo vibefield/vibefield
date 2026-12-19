@@ -134,11 +134,14 @@ export async function verifyBoards(data: string) {
   const boards: unknown[] = [];
   let opaque = 0;
   let unlisted = 0;
+  /** The boards a person sees: not the deleted ones, whose bytes stay on the disk. Counted, and in no digest. */
+  let shown = 0;
   for (const docId of new Set([...held.names("docs"), ...listed.keys()])) {
     const row = listed.get(docId);
     const board = await verifyBoard(held, docId);
     if (!board && !(row && row.sizeBytes > 0)) continue;
     if (!row) unlisted++;
+    if (row?.deletedAt === undefined) shown++;
     if (board?.opaque) opaque++;
     if (!board?.digest)
       held.unchecked.push({ what: row?.deletedAt ? "deleted-board" : "board", name: row?.name });
@@ -151,5 +154,6 @@ export async function verifyBoards(data: string) {
     unlisted,
     digest: sha256(JSON.stringify(digest)),
     held,
+    shown,
   };
 }

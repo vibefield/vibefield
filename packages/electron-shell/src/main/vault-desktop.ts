@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { setTimeout as wait } from "node:timers/promises";
-import type { BrowserWindow, Dialog } from "electron";
+import type { BrowserWindow, Dialog, Shell } from "electron";
 import type { FielddHandleCoordinator } from "./fieldd-handle-coordinator";
 import { readCensus, readPlainCensus, requestConsentedStop } from "./pair-stop";
 import type { DesktopResources } from "./resources";
@@ -25,7 +25,7 @@ export function vaultRunner(
 ): VaultRunner | null {
   if (!bound) return null;
   return async (args, options = {}) => {
-    const { confirmation, activeProfile, said, stop } = options;
+    const { confirmation, activeProfile, said, stop, outcome } = options;
     try {
       await bound.verify();
     } catch {
@@ -111,7 +111,11 @@ export function vaultRunner(
         // Neither argv nor an error (which can contain the full argv) crosses IPC.
         else
           reject(
-            vaultRefusal(words, confirmation ? "operation" : "verification", answer?.["file"]),
+            vaultRefusal(
+              words,
+              outcome ?? (confirmation ? "operation" : "verification"),
+              answer?.["file"],
+            ),
           );
       }
       child.on("error", () => end(false));
@@ -120,8 +124,9 @@ export function vaultRunner(
   };
 }
 
-export function vaultDialogs(owner: BrowserWindow, dialog: Dialog): VaultDialogs {
+export function vaultDialogs(owner: BrowserWindow, dialog: Dialog, shell: Shell): VaultDialogs {
   return {
+    reveal: (path) => shell.showItemInFolder(path),
     async directory(title) {
       const choice = await dialog.showOpenDialog(owner, {
         title,

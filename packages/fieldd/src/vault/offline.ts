@@ -7,6 +7,7 @@ import { initializeStorage, storageFor } from "./adapters";
 import { Authority } from "./authority";
 import { backup, planBackup, readSnapshot } from "./backup";
 import { drives } from "./drives";
+import { exportFolder } from "./export";
 import { legacyInventory } from "./legacy-inventory";
 import { assertNoDaemons, assertStartAllowed } from "./maintenance";
 import { migrateProfile, planMigration } from "./migration";
@@ -41,14 +42,17 @@ const operations = new Map<string, readonly number[]>([
   ["old-copies", [2]],
   ["plan-retire", [3]],
   ["retire", [3]],
+  ["export", [3]],
   ["plan-backup", [4]],
   ["backup", [4]],
   ["verify", [4]],
   ["restore", [4]],
 ]);
 
-/** What the desktop's worker does that changes nothing, beside every `plan-`: no confirmation is asked for it. */
-const reads = new Set(["verify", "old-copies", "drives"]);
+/** What the desktop's worker does that changes nothing, beside every `plan-`: no confirmation is asked for it. Nor
+ * for an export, which is one run with no preview before it: a confirmation finds what changed between two runs, and
+ * an export writes a new folder and changes nothing that is there. */
+const reads = new Set(["verify", "old-copies", "drives", "export"]);
 const operationId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export async function runVault(args: string[], desktop = false) {
@@ -257,6 +261,8 @@ export async function runVault(args: string[], desktop = false) {
       return await planBackup(profile, vault, destination, native, tools());
     if (action === "backup" && destination && native && (args.length === 4 || args.length === 5))
       return await backup(profile, vault, destination, native, tools(extra), confirmation);
+    if (action === "export" && destination && args.length === 3)
+      return await exportFolder(profile, vault, destination, tools());
     if (action === "move" && destination && (args.length === 3 || args.length === 4)) {
       const previous = vault.root;
       const operation = await moveVerified(
@@ -292,7 +298,7 @@ export async function runVault(args: string[], desktop = false) {
       }
     }
     throw new Error(
-      "Expected prepare, inventory, plan-migration, migrate, init, init-indexed, status, resume-install, recover-writer, reconcile-capacity, drives, plan-move, move, list-moves, resume-move, cancel-move, old-copies, plan-retire, retire, recovery-key, backup, verify, restore, review-recovery, review-peer-recovery, plan-gc or gc with the documented arguments",
+      "Expected prepare, inventory, plan-migration, migrate, init, init-indexed, status, resume-install, recover-writer, reconcile-capacity, drives, plan-move, move, list-moves, resume-move, cancel-move, old-copies, plan-retire, retire, export, recovery-key, backup, verify, restore, review-recovery, review-peer-recovery, plan-gc or gc with the documented arguments",
     );
   } finally {
     vault.close();

@@ -34,16 +34,18 @@ export type Catalog = ReturnType<Vault["catalog"]>;
 export type Companions = { mille?: string; rosettad?: string };
 export type HistoryProof = { digest: string; contentDigest: string };
 export const registryPath = [...LAYOUT.REGISTRIES_DIR, PUBLISHED_APP_REGISTRY_FILE];
-/** The source retains its enrollment. Only the copied receipts can be rebound. */
+/** The source retains its enrollment. Only the copied receipts can be rebound. `answers`: with this computer's History
+ * answers (its enrollment) in the proof, as a move and a backup take it. An export takes it without: they stay behind. */
 async function history(
   profile: string,
   data: string,
-  bin?: string,
-  source?: HistoryProof,
-  observe?: RecoveryObserver,
+  bin: string | undefined,
+  source: HistoryProof | undefined,
+  observe: RecoveryObserver | undefined,
+  answers: boolean,
 ) {
   const enrollment = join(profile, ...LAYOUT.INDEX_ENROLLMENT_FILE);
-  const enrolled = await exists(enrollment);
+  const enrolled = answers && (await exists(enrollment));
   const contents = await entries(data);
   if (!contents.length && !enrolled && !source) return null;
   if (!bin || !isAbsolute(bin))
@@ -55,8 +57,30 @@ async function history(
   )
     throw new Error("Incomplete or inconsistent History snapshot");
   observe?.stores(result.stores);
-  return { digest: String(result.digest), contentDigest: String(result.contentDigest) };
+  const counted = result.stores.map((store) => (store as { sessions?: unknown } | null)?.sessions);
+  const sessions = counted.every((each): each is number => Number.isSafeInteger(each))
+    ? counted.reduce((sum, each) => sum + each, 0)
+    : null;
+  return {
+    digest: String(result.digest),
+    contentDigest: String(result.contentDigest),
+    sessions,
+  };
 }
+
+/** What a vault holds, as a person counts it. Said beside the digest and never in it. */
+export type Counted = {
+  boards: number;
+  pictures: number;
+  sparks: number;
+  sparkConversations: number;
+  /** Null when History's own program did not say. */
+  sessions: number | null;
+  apps: number;
+  versions: number;
+  appData: number;
+  plugins: number;
+};
 
 // Explicit allow-list. The publication registry also contains share keys.
 // Artifact intents, network grants, profile authentication and daemon state
@@ -116,10 +140,23 @@ export async function verifyOwners(
   tools: Companions,
   prior?: HistoryProof | null,
   observe?: RecoveryObserver,
+  /** False for an export: this computer's History answers are in neither proof nor digest, and stay behind. */
+  answers = true,
 ) {
   const reports: object[] = [];
   const held = new Map<string, Holdings[]>();
   let proof = null as HistoryProof | null;
+  const counts: Counted = {
+    boards: 0,
+    pictures: 0,
+    sparks: 0,
+    sparkConversations: 0,
+    sessions: 0,
+    apps: 0,
+    versions: 0,
+    appData: 0,
+    plugins: 0,
+  };
   if (LOCAL_KINDS.some((kind) => catalog.datasets.filter((d) => d.kind === kind).length !== 1))
     throw new Error("Incomplete owner catalog");
   async function verify(d: Catalog["datasets"][number]) {
@@ -127,17 +164,26 @@ export async function verifyOwners(
     const data = join(root, "datasets", d.id, "data");
     switch (d.kind) {
       case "history": {
-        proof = await history(profile, data, tools.rosettad, prior ?? undefined, observe);
+        const found = await history(
+          profile,
+          data,
+          tools.rosettad,
+          prior ?? undefined,
+          observe,
+          answers,
+        );
+        proof = found && { digest: found.digest, contentDigest: found.contentDigest };
+        if (found) counts.sessions = found.sessions;
         reports.push({ id: d.id, kind: d.kind, content: proof?.contentDigest ?? null });
         break;
       }
-      case "app-data":
-        reports.push({
-          id: d.id,
-          kind: d.kind,
-          ...(await verifyAppData(data, undefined, observe?.application(d.subject, data))),
-        });
+      case "app-data": {
+        const records = await verifyAppData(data, undefined, observe?.application(d.subject, data));
+        // every document but the one that lists them
+        counts.appData += Math.max(0, records.documents - 1);
+        reports.push({ id: d.id, kind: d.kind, ...records });
         break;
+      }
       case "publications": {
         const releases = join(data, "releases");
         const expected = catalog.indexed ? ["mille", "placements", "releases"] : ["releases"];
@@ -146,6 +192,14 @@ export async function verifyOwners(
         for (const dir of expected) await directory(join(data, dir));
         const registry = await privateRegistry(profile);
         observe?.publication(registry);
+        if (registry) {
+          const { apps, links } = JSON.parse(registry.toString("utf8")) as {
+            apps: { versions: unknown[] }[];
+            links: unknown[];
+          };
+          counts.apps = apps.length + links.length;
+          counts.versions = apps.reduce((sum, app) => sum + app.versions.length, 0);
+        }
         let versions = 0;
         if (catalog.indexed) {
           if (!tools.mille || !isAbsolute(tools.mille))
@@ -170,21 +224,31 @@ export async function verifyOwners(
         break;
       }
       case "boards": {
-        const { held: boards, ...report } = await verifyBoards(data);
+        const { held: boards, shown, ...report } = await verifyBoards(data);
         const { held: shelves, ...pictures } = await verifyPictures(join(data, "pictures"));
+        counts.boards = shown;
+        counts.pictures = pictures.pictures;
         held.set(d.id, [boards, shelves]);
         reports.push({ id: d.id, kind: d.kind, ...report, pictures });
         break;
       }
-      case "sparks":
-      case "flows":
+      case "sparks": {
+        const { held: own, ...report } = await verifySparks(profile, data);
+        counts.sparks = report.sparks;
+        counts.sparkConversations = report.conversations;
+        held.set(d.id, [own]);
+        reports.push({ id: d.id, kind: d.kind, ...report });
+        break;
+      }
+      case "flows": {
+        const { held: own, ...report } = await verifyFlows(profile, data);
+        held.set(d.id, [own]);
+        reports.push({ id: d.id, kind: d.kind, ...report });
+        break;
+      }
       case "plugins": {
-        const { held: own, ...report } =
-          d.kind === "sparks"
-            ? await verifySparks(profile, data)
-            : d.kind === "flows"
-              ? await verifyFlows(profile, data)
-              : await verifyPlugins(data);
+        const { held: own, ...report } = await verifyPlugins(data);
+        counts.plugins = report.plugins;
         held.set(d.id, [own]);
         reports.push({ id: d.id, kind: d.kind, ...report });
         break;
@@ -199,9 +263,10 @@ export async function verifyOwners(
   };
   for (const d of catalog.datasets) await verify(d).catch(strictly(STRICT[d.kind]));
   const enrollment = join(profile, ...LAYOUT.INDEX_ENROLLMENT_FILE);
-  const enrollmentDigest = (await exists(enrollment))
-    ? sha256(await readSafe(enrollment, 16 * 1024 * 1024))
-    : null;
+  const enrollmentDigest =
+    answers && (await exists(enrollment))
+      ? sha256(await readSafe(enrollment, 16 * 1024 * 1024))
+      : null;
   observe?.enrollment(enrollmentDigest);
   const marks = await marksDigest(profile, observe?.mark).catch(strictly("history"));
   const lists = [...held.values()].flat();
@@ -211,6 +276,7 @@ export async function verifyOwners(
     unchecked: uncheckedIn(lists),
     unkeyed: lists.flatMap((each) => each.unkeyed),
     held,
+    counts,
   };
 }
 

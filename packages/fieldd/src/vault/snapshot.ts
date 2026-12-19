@@ -34,10 +34,11 @@ import { LOCAL_KINDS, RESTORED_KEYS } from "./homes";
 import { directory, exists, fingerprint, entries as list, names, sha256 } from "./migration-io";
 import { isWriterFile } from "./move-evidence";
 import { type Catalog, type HistoryProof, privateRegistry, type verifyOwners } from "./owners";
+import { said } from "./progress";
 import { Refusal, refusedByDrive } from "./refusal";
 import type { Vault } from "./storage";
 
-type FileEntry = {
+export type FileEntry = {
   kind: "file";
   name: string;
   size: number;
@@ -48,10 +49,16 @@ type FileEntry = {
   /** Of a signed store: what did not check out when this was made, so a restore never signs it (holdings.ts). */
   damaged?: true | readonly number[];
 };
-type Entry =
+export type Entry =
   | { kind: "directory"; name: string }
   | FileEntry
   | { kind: "link"; name: string; target: number };
+/** What a vault's content is, whatever carries it: the datasets, what their owners said of them, every name and its
+ * bytes, and what was left out. */
+export type Content = Pick<
+  Snapshot,
+  "createdAt" | "platform" | "owners" | "bytes" | "entries" | "left"
+> & { catalog: Omit<Catalog, "id"> };
 export type Snapshot = {
   version: 2;
   purpose: "private-vault-recovery";
@@ -102,16 +109,28 @@ function validDamage(kind: string | undefined, path: string[], damaged: FileEntr
  * that carried.ts allows can be represented. A hard link can only reference a
  * preceding regular file in the very same dataset of an older owner's. */
 export function validateSnapshot(m: Snapshot) {
-  const c = m?.catalog;
   if (
     m?.version !== 2 ||
     m.purpose !== "private-vault-recovery" ||
     !idPattern.test(m.id) ||
-    !Number.isSafeInteger(m.createdAt) ||
+    !idPattern.test(m.catalog?.id)
+  )
+    throw bad();
+  validateContent(m);
+}
+
+/** `records`: the three records of the profile this content may hold (carried.ts): an export takes no History
+ * answers, so a folder that holds some was not made here. */
+export function validateContent(m: Content, records: readonly (readonly string[])[] = RECORDS) {
+  const c = m?.catalog;
+  const named = (parts: readonly string[]) => `profile/${parts.join("/")}`;
+  const kept = records.map(named);
+  const left = RECORDS.map(named).filter((name) => !kept.includes(name));
+  if (
+    !Number.isSafeInteger(m?.createdAt) ||
     m.createdAt <= 0 ||
     !["darwin", "linux", "win32"].includes(m.platform) ||
     c?.version !== 1 ||
-    !idPattern.test(c.id) ||
     typeof c.indexed !== "boolean" ||
     !Array.isArray(c.datasets) ||
     c.datasets.length > 4096 ||
@@ -162,7 +181,8 @@ export function validateSnapshot(m: Snapshot) {
     const owner = area === "vault" ? kinds.get(id) : undefined;
     if (
       !dirs.has(parts.slice(0, -1).join("/")) ||
-      !(owner ? storedName(owner, path, e.kind) : profileName(e.name, e.kind))
+      !(owner ? storedName(owner, path, e.kind) : profileName(e.name, e.kind)) ||
+      left.includes(e.name)
     )
       throw bad();
     if (e.kind === "directory") dirs.add(e.name);
@@ -204,12 +224,14 @@ export function damageIn(m: Snapshot, dataset: string): Damage {
   return damage;
 }
 
-/** `unsteady`: files of the profile's that changed while an archive was being written, left out of this one. */
+/** `unsteady`: files of the profile's that changed while an archive was being written, left out of this one.
+ * `travelling`: which of the profile's three records go (an export takes no History answers). */
 export async function snapshot(
   profile: string,
   vault: Vault,
   owners: Awaited<ReturnType<typeof verifyOwners>>,
   unsteady: ReadonlySet<string> = new Set(),
+  travelling: readonly (readonly string[])[] = RECORDS,
 ) {
   const catalog = vault.catalog();
   const entries: Entry[] = [];
@@ -221,6 +243,7 @@ export async function snapshot(
   let bytes = 0;
   const dev = (await directory(vault.root)).dev;
   const home = await directory(profile);
+  const telling = said();
   async function file(
     name: string,
     input: Stamped | { body: Buffer },
@@ -230,9 +253,11 @@ export async function snapshot(
     if (entries.length >= limit) throw bad();
     const hash = createHash("sha256");
     let size = 0;
+    telling.check();
     for await (const data of "body" in input ? [input.body] : chunks(input)) {
       hash.update(data);
       size += data.length;
+      telling.add(data.length);
     }
     if (bytes + size > maxBytes) throw bad();
     entries.push({
@@ -270,7 +295,7 @@ export async function snapshot(
       if (why === "stray") strays.push(named(path));
       else leave(left, named(path), why);
   }
-  const [published, ...records] = RECORDS;
+  const [published, ...records] = travelling;
   const registry = await privateRegistry(profile);
   if (registry) await file(`profile/${published!.join("/")}`, { body: registry });
   for (const parts of records) {
@@ -299,10 +324,14 @@ export async function snapshot(
       if ((await directory(dir)).dev !== dev) throw bad();
       // every name: an app the person published can hold a Thumbs.db of its own
       const before = await names(dir);
+      const taken = new Set<string>();
       for (const part of before) {
         if (entries.length >= limit) throw bad();
         const name = `${prefix}/${part}`;
-        if (!portable(name)) throw bad();
+        // What another computer could not hold, or would hold as one file where this one holds two.
+        if (!portable(name) || taken.has(folded(part)))
+          throw new Refusal("name", "A name in the vault cannot be carried to every computer");
+        taken.add(folded(part));
         const path = join(dir, part);
         const info = await lstat(path, { bigint: true });
         if (info.dev !== dev) throw bad();
@@ -380,6 +409,7 @@ export async function snapshot(
     entries,
     left,
   };
+  validateContent(manifest, travelling);
   validateSnapshot(manifest);
   const body = Buffer.from(JSON.stringify(manifest));
   if (body.length > maxManifest) throw bad();
@@ -410,7 +440,7 @@ export async function snapshot(
     }
     vault.check();
   }
-  return { manifest, encode, changed };
+  return { manifest, encode, changed, payloads };
 }
 
 async function stands({ path, stamp }: Stamped) {

@@ -1,8 +1,9 @@
 import { Stopped } from "./progress";
 
-// WHY A BACKUP, A MOVE, A RESTORE OR THE REMOVAL OF AN OLD COPY STOPPED (2026-12-16), as fixed words. They are all that crosses from this worker to
-// the desktop as a reason, whose window has one sentence for each (electron-shell's vault-maintenance.ts): a message can
-// hold a path or a companion's own words, and "check the drive and the recovery key" was said of every cause.
+// WHY A BACKUP, A MOVE, AN EXPORT, AN IMPORT, A RESTORE OR THE REMOVAL OF AN OLD COPY STOPPED (2026-12-16), as fixed
+// words. They are all that crosses from this worker to the desktop as a reason, whose window has one sentence for each
+// (electron-shell's vault-maintenance.ts): a message can hold a path or a companion's own words, and "check the drive
+// and the recovery key" was said of every cause.
 
 export type Cause =
   /** A clear of spark history has moved conversations aside and not removed them yet. */
@@ -24,7 +25,20 @@ export type Cause =
   /** A moved vault's old copy is no longer what the move left, or the vault in use is not the copy that move made. */
   | "changed"
   /** The old copy's drive is not connected. */
-  | "away";
+  | "away"
+  /** The name an export or a vault would take on the drive chosen is already there. */
+  | "taken"
+  /** A file of History's, of the apps' records or of what is published has a name not every computer can hold, or two
+   * names that are one where capitals do not count. */
+  | "name"
+  /** A folder chosen for an import is no export of VibeField's. */
+  | "not-an-export"
+  /** It is one a newer VibeField made. */
+  | "newer"
+  /** It was made on another kind of computer: History and what is published open only on the kind that wrote them. */
+  | "other-system"
+  /** The vault an import would take the place of already holds something of the person's. */
+  | "not-empty";
 
 export class Refusal extends Error {
   constructor(

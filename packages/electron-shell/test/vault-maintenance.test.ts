@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { VaultCause } from "@vibefield/contracts";
@@ -35,6 +35,7 @@ function rig() {
     directory: vi.fn().mockResolvedValueOnce("/destination").mockResolvedValueOnce("/safe"),
     confirm: vi.fn().mockResolvedValue(true),
     notice: vi.fn().mockResolvedValue(undefined),
+    reveal: vi.fn(),
   };
   const scope = {
     profile: "/profile",
@@ -158,7 +159,8 @@ describe("vault maintenance", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+    // a dozen real worker processes, one after the other
+  }, 60_000);
   it("places only after review and reuses the exact destination and token", async () => {
     const { app, run, scope, dialogs } = rig();
     run
@@ -400,7 +402,7 @@ describe("vault maintenance", () => {
     };
     // Every cause is a word a window is told. The first nine a native wizard can meet, and has a sentence for.
     const causes = words("refusal.ts", "export type Cause =", ";");
-    expect(causes).toHaveLength(11);
+    expect(causes).toHaveLength(17);
     for (const [i, word] of causes.entries()) {
       const refusal = vaultRefusal("Vault operation failed [" + word + "]", "operation");
       expect(refusal.cause).toBe(word);
@@ -814,6 +816,186 @@ describe("vault maintenance", () => {
         action: "move",
         reason: "sessions",
       });
+    });
+  });
+  describe("an export, from the window's sheet", () => {
+    const rows = [
+      {
+        place: "/root/users/7",
+        name: "Macintosh HD",
+        internal: true,
+        free: 9,
+        total: 10,
+        vault: true,
+        volume: "v:hd",
+      },
+      {
+        place: "/Volumes/Archive Disk",
+        name: "Archive Disk",
+        internal: false,
+        free: 90,
+        total: 100,
+        vault: false,
+        format: "exFAT",
+        refused: "format",
+        volume: "v:usb",
+      },
+      {
+        place: "/Volumes/Old CD",
+        name: "Old CD",
+        internal: false,
+        free: 0,
+        total: 1,
+        vault: false,
+        refused: "read-only",
+      },
+    ];
+    // 17 December, at noon wherever this runs
+    const day = new Date(2026, 11, 17, 12).getTime();
+    const written = {
+      exported: true,
+      name: "VibeField Vault, 17 Dec",
+      bytes: 840,
+      left: { total: 1, items: [{ path: "sparks/scraper/run.log", why: "changed" }] },
+      unchecked: whole,
+    };
+    async function listed() {
+      const { scope, dialogs } = rig();
+      const home = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-home-")));
+      const run = vi.fn<VaultRunner>().mockResolvedValueOnce({ drives: rows });
+      const app = new VaultMaintenance(run, () => day);
+      const sheet = {
+        ...scope,
+        profile: "/root/users/7",
+        places: { vaults: join(home, "vaults"), exports: home },
+      };
+      const answer = await app.request({ action: "drives" }, sheet);
+      if (answer.state !== "drives") throw new Error("no list");
+      const [hd, usb, cd] = answer.drives;
+      return { app, run, scope: sheet, dialogs, home, hd: hd!, usb: usb!, cd: cd! };
+    }
+    it("pauses, writes a folder under the day's name on the drive chosen, and keeps what it made for the sheet", async () => {
+      const { app, run, scope, dialogs, home, usb } = await listed();
+      try {
+        run.mockImplementationOnce(async (_args, options) => {
+          options?.said?.({ step: "copying", done: 4, total: 840 });
+          expect(await app.request({ action: "status" }, scope)).toEqual({
+            state: "running",
+            action: "export",
+            phase: "writing",
+            step: "copying",
+            done: 4,
+            total: 840,
+            cancellable: true,
+          });
+          return written;
+        });
+        const done = {
+          state: "finished",
+          action: "export",
+          restarted: true,
+          exported: {
+            name: "VibeField Vault, 17 Dec",
+            drive: "Archive Disk",
+            bytes: 840,
+            left: written.left,
+            unchecked: whole,
+          },
+        };
+        // a drive that cannot hold a vault can hold an export
+        expect(await app.request({ action: "export", drive: usb.ref }, scope)).toEqual(done);
+        const folder = join("/Volumes/Archive Disk", "VibeField Vault, 17 Dec");
+        expect(run.mock.calls[1]).toEqual([
+          ["export", "/root/users/7", folder],
+          { outcome: "operation", ...watched },
+        ]);
+        expect(scope.pause).toHaveBeenCalledOnce();
+        expect(scope.resume).toHaveBeenCalledOnce();
+        expect(dialogs.confirm).not.toHaveBeenCalled();
+        expect(await app.request({ action: "status" }, scope)).toEqual(done);
+        expect(JSON.stringify(done)).not.toContain("/Volumes");
+        // shown in the file manager only while it is there, and to nobody else
+        await app.request({ action: "reveal" }, scope);
+        expect(dialogs.reveal).not.toHaveBeenCalled();
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+      }
+    });
+    it("goes to the home folder on this computer's own drive, is shown from there, and refuses a name that is taken", async () => {
+      const { app, run, scope, dialogs, home, hd, cd } = await listed();
+      try {
+        const folder = join(home, "VibeField Vault, 17 Dec");
+        run.mockImplementationOnce(async () => {
+          mkdirSync(folder);
+          return written;
+        });
+        expect(await app.request({ action: "export", drive: hd.ref }, scope)).toMatchObject({
+          state: "finished",
+          exported: { drive: "Macintosh HD" },
+        });
+        expect(run.mock.calls[1]?.[0]).toEqual(["export", "/root/users/7", folder]);
+        await app.request({ action: "reveal" }, { ...scope, profile: "/root/users/8" });
+        expect(dialogs.reveal).not.toHaveBeenCalled();
+        await app.request({ action: "reveal" }, scope);
+        expect(dialogs.reveal.mock.calls).toEqual([[folder]]);
+        // the same day again: the folder that is there stays, and nothing is paused
+        run.mockResolvedValueOnce({ drives: rows });
+        const again = await app.request({ action: "drives" }, scope);
+        if (again.state !== "drives") throw new Error("no list");
+        expect(await app.request({ action: "export", drive: again.drives[0]!.ref }, scope)).toEqual(
+          {
+            state: "failed",
+            action: "export",
+            reason: "destination",
+            cause: "taken",
+          },
+        );
+        expect(await app.request({ action: "export", drive: cd.ref }, scope)).toMatchObject({
+          reason: "confirmation", // the refs of the first list went with the export that used one
+        });
+        expect(await app.request({ action: "export", drive: again.drives[2]!.ref }, scope)).toEqual(
+          {
+            state: "failed",
+            action: "export",
+            reason: "destination",
+            cause: "drive",
+          },
+        );
+        expect(scope.pause).toHaveBeenCalledOnce();
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+      }
+    });
+    it("stops when asked, says in one word why it failed, and starts the services again either way", async () => {
+      const { app, run, scope, home, usb } = await listed();
+      try {
+        run.mockImplementationOnce(
+          (_args, options) =>
+            new Promise((_resolve, reject) => {
+              options?.stop?.addEventListener("abort", () => reject(new VaultStopped()));
+              void app.request({ action: "cancel" }, scope);
+            }),
+        );
+        expect(await app.request({ action: "export", drive: usb.ref }, scope)).toEqual({
+          state: "cancelled",
+          action: "export",
+        });
+        run.mockResolvedValueOnce({ drives: rows });
+        const again = await app.request({ action: "drives" }, scope);
+        if (again.state !== "drives") throw new Error("no list");
+        run.mockRejectedValueOnce(vaultRefusal("Vault operation failed [name]", "operation"));
+        expect(await app.request({ action: "export", drive: again.drives[1]!.ref }, scope)).toEqual(
+          {
+            state: "failed",
+            action: "export",
+            reason: "operation",
+            cause: "name",
+          },
+        );
+        expect(scope.resume).toHaveBeenCalledTimes(2);
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+      }
     });
   });
   describe("a moved vault's old copy", () => {

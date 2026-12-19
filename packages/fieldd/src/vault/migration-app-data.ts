@@ -109,6 +109,13 @@ async function families(root: string, observe?: AppSnapshotObserver): Promise<Fa
   return result;
 }
 
+/** The key hashes an account's index lists, read as its check reads it. */
+export async function indexedApps(root: string, index: string): Promise<string[]> {
+  const found = inspect(await readSafe(join(root, `${index}.loro`), 256 * 1024 * 1024));
+  if (found.kind !== "index") throw unknown();
+  return found.keys;
+}
+
 function report(group: Family[]) {
   const rows = group.reduce((total, row) => total + row.snapshot.rows, 0);
   const digest = sha256(JSON.stringify(group.map((item) => item.digest).sort()));
