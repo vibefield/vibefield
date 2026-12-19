@@ -5892,15 +5892,21 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
      a drive is low it is the page's one filled button; then "Cleared just now: ‹freed› back. The cache fills again as
      you work." **Move your vault to another drive**: "Frees ‹vault› on this Mac. Your vault is the largest part. On an
      external drive, your data opens while that drive is connected." (on an external drive, **Move your vault**:
-     "Your vault is on ‹drive›, with ‹free› free. Move it to another drive, or back to this Mac."). Under a rule, **All
+     "Your vault is on ‹drive›, with ‹free› free. Move it to another drive, or back to this Mac."). *Until Remove your
+     vault's old copy is built* (*added 2026-12-19*) a move frees nothing by itself, since the old copy stays where it
+     was: the Move line says no "Frees ‹vault› on this Mac." and begins at "Your vault is the largest part.", and the
+     old copy's block says "Left on ‹drive› when your vault moved." and "Nothing uses it.", never that Free up space
+     removes it. A profile with no vault is offered today's act in today's words: **Choose a vault location**,
+     "Review the required space and confirm before copying. Your original files stay in place.", **Choose
+     location…**. Under a rule, **All
      your data**, "Export it first if you might want it again.": **Export all your data**, "A copy of your vault's
      folder, with your setup, about ‹size›, to keep or to open on another computer." Then **Remove your vault's old
      copy** (after a move, in Move's place) and **Delete all data** (last, in danger ink) as their acts are built; a
      row whose act is not built is not drawn, never drawn disabled. *Until the plain-folder export is built* (*added
      2026-12-19*), All your data holds today's two acts in their own words, so nothing a person can do today leaves
-     Settings: **Encrypted backup**, "One file with what your vault holds, and your settings, terminal settings, agent
-     profiles, MCP servers, skills and spark folders. Not in it: sign-ins, saved keys, plugins you installed, your theme
-     and the Godview look. You'll need its separate recovery key to restore." (**Back up…**, while a vault is bound),
+     Settings: **Encrypted backup**, "One file of your vault and your settings, without sign-ins or saved keys. You'll
+     need its separate recovery key to restore." (**Back up…**, while a vault is bound; *shortened 2026-12-19* from the
+     old section's list of what is and is not in it),
      and **Restore a private copy**, "Verify a backup and unpack it into a new, offline folder. Your active data stays
      in place." (**Restore privately…**). The group's line, "Export it first…", stands with Export alone. The export
      replaces both when it lands.
@@ -5912,9 +5918,14 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   legend, and the keyboard's and a screen reader's way in. The largest is picked when the page opens; a picked tile
   is ringed 2 in the foreground and its chip filled. Under the card, the picked tile's panel: its name and size, its
   line, what is in it largest first with a quiet bar, and what can be done about it.
-  - App preferences' tiles: Agents' own folders, Your setup ("Goes with an export"), Browser sign-ins and site data,
-    VibeField's own files. They are shown, not cleared here: the agents' folders are theirs, your setup is changed
-    where it lives, a browser profile's data is cleared in its own place, and VibeField needs its own files to start.
+  - App preferences' tiles: Agents' own folders, Your setup ("Goes with a backup"), Browser sign-ins and site data,
+    VibeField's own files ("What VibeField keeps to run here, and files left over from before your vault or an earlier
+    version."). They are shown, not cleared here: the agents' folders are theirs, your setup is changed where it
+    lives, a browser profile's data is cleared in its own place, and VibeField's own files are not cleared from this
+    page. *Corrected 2026-12-19:* your setup's tag and its page's line said "goes with an export"; until the export is
+    built they say what carries it today, a backup ("your setup goes with a backup"). VibeField's own files said
+    "Nothing here to clear: VibeField needs it to start.", which is false of what an earlier layout, or a vault made
+    from your profile, left behind there.
   - The Vault's tiles: History, Published apps and pages, Boards, App and plugin data (sizes only: an app's data is
     held on every one of your Macs), Sparks. **Published apps and pages is the one place an app's or a page's space is
     printed** (VS-D3 (b)). While some app or page keeps a version published more than 30 days ago

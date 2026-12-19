@@ -141,7 +141,7 @@ export function StoragePartPageView({
   const vaultDrive = driveWords(model.vaultDrive, "vault");
   const where =
     part === "prefs"
-      ? `On ${model.profileDrive?.name ?? "this Mac"}. It stays here when your vault moves; your setup goes with an export.`
+      ? `On ${model.profileDrive?.name ?? "this Mac"}. It stays here when your vault moves; your setup goes with a backup.`
       : part === "vault"
         ? model.away
           ? `On ${vaultDrive}, which isn’t connected: as last checked`

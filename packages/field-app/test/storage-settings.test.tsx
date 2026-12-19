@@ -124,7 +124,7 @@ describe("every day", () => {
     expect(text()).toContain("All your data");
     expect(text()).not.toContain("Export it first");
     expect(row("backup")?.textContent).toBe(
-      "Encrypted backupOne file with what your vault holds, and your settings, terminal settings, agent profiles, MCP servers, skills and spark folders. Not in it: sign-ins, saved keys, plugins you installed, your theme and the Godview look. You’ll need its separate recovery key to restore.Back up…",
+      "Encrypted backupOne file of your vault and your settings, without sign-ins or saved keys. You’ll need its separate recovery key to restore.Back up…",
     );
     expect(row("restore")?.textContent).toBe(
       "Restore a private copyVerify a backup and unpack it into a new, offline folder. Your active data stays in place.Restore privately…",
@@ -135,16 +135,20 @@ describe("every day", () => {
     expect(button("Restore privately…").disabled).toBe(false);
   });
 
-  it("says a vault on this Mac's own drive frees space there, and the largest part as the largest", async () => {
+  it("says a vault on this Mac's own drive is the largest part, and promises no space a move would not free", async () => {
     const together = StorageUsageResult.parse({
       ...EVERYDAY,
       volumes: [{ ...EVERYDAY.volumes[0]!, holds: "both" }],
     });
+    // today a move keeps the old copy: until removing it is offered, the row says no "Frees"
     await render(page(together, { onMove: noop }));
-    expect(row("move")?.textContent).toContain(
-      "Move your vault to another driveFrees 52.0 GB on this Mac. Your vault is the largest part. On an external drive, your data opens while that drive is connected.",
+    expect(row("move")?.textContent).toBe(
+      "Move your vault to another driveYour vault is the largest part. On an external drive, your data opens while that drive is connected.Move…",
     );
     expect(part("vault")).toContain("On Macintosh HD.");
+    // once removing the old copy is given, a move frees the vault's room on this Mac
+    await render(page(together, { onMove: noop, onRemoveOldCopy: noop }));
+    expect(row("move")?.textContent).toContain("Frees 52.0 GB on this Mac.");
   });
 
   it("a press on a block marks its row; every act calls its own", async () => {
@@ -200,9 +204,14 @@ describe("after a move", () => {
       ),
     ).toEqual(["prefs", "vault", "cache", "old"]);
     expect(part("vault")).toContain("52.0 GB+ 51.8 GB old copy");
-    // Remove the old copy is not built yet: its row is not drawn, Move stands
+    // Remove the old copy is not built yet: its row is not drawn, Move stands, and the old copy's block says only that
+    // nothing uses it, never that Free up space removes it
     expect(row("old")).toBeNull();
     expect(row("move")).not.toBeNull();
+    const oldBlock = container.querySelector('[data-storage-block="old"]');
+    expect(oldBlock?.getAttribute("aria-label")).toMatch(/\. Nothing uses it\.$/u);
+    expect(oldBlock?.textContent).toContain("Left on Macintosh HD when your vault moved.");
+    expect(text()).not.toContain("Free up space removes it");
   });
 
   it("draws Remove your vault's old copy in Move's place once its act is given", async () => {
@@ -284,7 +293,11 @@ describe("measuring, and readings never shown as nothing", () => {
     await render(page(UNBOUND, { onMove: noop }));
     expect(part("vault")).toContain("Vault4.0 GB");
     expect(part("vault")).not.toContain("On ");
-    expect(row("move")?.textContent).toContain("Frees 4.0 GB on this Mac.");
+    // placing a vault frees nothing: today's act, in today's words
+    expect(row("move")?.textContent).toBe(
+      "Choose a vault locationReview the required space and confirm before copying. Your original files stay in place.Choose location…",
+    );
+    expect(text()).not.toContain("Move your vault");
     expect(row("export")).toBeNull();
   });
 });

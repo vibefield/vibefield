@@ -173,7 +173,8 @@ export function StoragePageView({
           ? "On this Mac"
           : `On ${vaultDrive}`,
     cache: away ? `On this Mac; ${vaultDrive}’s part waits for it` : "Safe to clear",
-    old: "Free up space removes it",
+    // until removing it is offered, nothing on the page frees it
+    old: acts.onRemoveOldCopy === undefined ? "Nothing uses it" : "Free up space removes it",
   };
   const blocks: BarBlock[] = [];
   const block = (
@@ -209,7 +210,9 @@ export function StoragePageView({
       "old",
       "Your vault’s old copy",
       old.bytes,
-      `Left on ${old.drive ?? profileDrive} when your vault moved. Nothing uses it.`,
+      acts.onRemoveOldCopy === undefined
+        ? `Left on ${old.drive ?? profileDrive} when your vault moved.`
+        : `Left on ${old.drive ?? profileDrive} when your vault moved. Nothing uses it.`,
       where.old,
     );
 
@@ -343,23 +346,34 @@ export function StoragePageView({
         }
         act={<UiButton onClick={acts.onRemoveOldCopy}>Remove…</UiButton>}
       />
-    ) : acts.onMove === undefined ? null : onThisMac ? (
+    ) : acts.onMove === undefined ? null : !model.bound ? (
+      // a profile with no vault: today's act, which places one and frees nothing
+      <ActRow
+        row="move"
+        glyph="arrow"
+        title="Choose a vault location"
+        line="Review the required space and confirm before copying. Your original files stay in place."
+        act={<UiButton onClick={acts.onMove}>Choose location…</UiButton>}
+      />
+    ) : onThisMac ? (
       <ActRow
         row="move"
         glyph="arrow"
         title="Move your vault to another drive"
         line={
-          vaultBytes === null ? (
-            ""
-          ) : (
-            <>
-              <b>Frees {formatBytes(vaultBytes)} on this Mac.</b>{" "}
-              {vaultBytes >= Math.max(figureBytes(parts.prefs.figure) ?? 0, cacheBytes ?? 0)
-                ? "Your vault is the largest part. "
-                : ""}
-              On an external drive, your data opens while that drive is connected.
-            </>
-          )
+          <>
+            {/* a move keeps the old copy, so it frees nothing until removing that copy is offered */}
+            {acts.onRemoveOldCopy !== undefined && vaultBytes !== null && (
+              <>
+                <b>Frees {formatBytes(vaultBytes)} on this Mac.</b>{" "}
+              </>
+            )}
+            {vaultBytes !== null &&
+            vaultBytes >= Math.max(figureBytes(parts.prefs.figure) ?? 0, cacheBytes ?? 0)
+              ? "Your vault is the largest part. "
+              : ""}
+            On an external drive, your data opens while that drive is connected.
+          </>
         }
         act={<UiButton onClick={acts.onMove}>Move…</UiButton>}
       />
@@ -408,7 +422,7 @@ export function StoragePageView({
         line={
           away
             ? STORAGE_WORDS.notConnected(vaultDrive)
-            : "One file with what your vault holds, and your settings, terminal settings, agent profiles, MCP servers, skills and spark folders. Not in it: sign-ins, saved keys, plugins you installed, your theme and the Godview look. You’ll need its separate recovery key to restore."
+            : "One file of your vault and your settings, without sign-ins or saved keys. You’ll need its separate recovery key to restore."
         }
         act={
           <UiButton disabled={away} onClick={acts.onBackUp}>

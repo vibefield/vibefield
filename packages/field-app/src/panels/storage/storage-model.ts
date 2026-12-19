@@ -319,7 +319,7 @@ export interface TileWords {
   readonly line: string;
   /** the panel's closing sentence: what can be done about it, or why nothing is */
   readonly note: string | null;
-  /** a tag beside its name on its panel ("Goes with an export") */
+  /** a tag beside its name on its panel ("Goes with a backup") */
   readonly tag?: string;
 }
 
@@ -382,9 +382,9 @@ export const TILE_WORDS: {
       name: "Your setup",
       short: "Your setup",
       lower: "your setup",
-      tag: "Goes with an export",
+      tag: "Goes with a backup",
       line: "Spark folders, skills, Agent Profiles, flow scripts and your settings.",
-      note: "Yours: change it where it lives, in Sparks, Agents and Settings. It goes with an export.",
+      note: "Yours: change it where it lives, in Sparks, Agents and Settings. It goes with a backup.",
     },
     browser: {
       name: "Browser sign-ins and site data",
@@ -397,8 +397,8 @@ export const TILE_WORDS: {
       name: "VibeField’s own files",
       short: "VibeField’s files",
       lower: "VibeField’s own files",
-      line: "What VibeField keeps to run here: its records of your devices and of what you allowed.",
-      note: "Nothing here to clear: VibeField needs it to start.",
+      line: "What VibeField keeps to run here, and files left over from before your vault or an earlier version.",
+      note: "Not cleared from this page.",
     },
   },
   vault: {

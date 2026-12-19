@@ -73,7 +73,8 @@ describe("the three pages", () => {
     );
     expect(container.querySelector(".vf-storage-numeral")?.textContent).toBe("11.9GB");
     expect(text()).toContain(
-      "On Macintosh HD. It stays here when your vault moves; your setup goes with an export.",
+      // until the export is built, a backup is what carries your setup
+      "On Macintosh HD. It stays here when your vault moves; your setup goes with a backup.",
     );
     expect(chips()).toEqual([
       "Agents’ folders9.4 GB",
@@ -101,7 +102,22 @@ describe("the three pages", () => {
     );
   });
 
-  it("Your setup lists what it holds with counts, and is tagged as going with an export", async () => {
+  it("VibeField's own files say what they hold, and claim no more than that they are not cleared here", async () => {
+    await render(
+      createElement(StoragePartPageView, {
+        part: "prefs",
+        model,
+        picked: "own",
+        onPick: () => undefined,
+        rows: tileRowsOf("prefs", PREFS, NO_NAMES),
+      }),
+    );
+    expect(panel()?.textContent).toBe(
+      "VibeField’s own files370 MBWhat VibeField keeps to run here, and files left over from before your vault or an earlier version.Not cleared from this page.",
+    );
+  });
+
+  it("Your setup lists what it holds with counts, and is tagged as going with a backup", async () => {
     await render(
       createElement(StoragePartPageView, {
         part: "prefs",
@@ -111,7 +127,8 @@ describe("the three pages", () => {
         rows: tileRowsOf("prefs", PREFS, NO_NAMES),
       }),
     );
-    expect(panel()?.textContent).toContain("Your setupGoes with an export840 MB");
+    expect(panel()?.textContent).toContain("Your setupGoes with a backup840 MB");
+    expect(panel()?.textContent).toContain("It goes with a backup.");
     expect(
       [...container.querySelectorAll(".vf-storage-panel__row")].map((row) => row.textContent),
     ).toEqual([
