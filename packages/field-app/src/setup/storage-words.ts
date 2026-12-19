@@ -62,14 +62,26 @@ export const STORAGE_WORDS = {
   /** a window made again while a move runs does not know where it goes */
   movingThere: "Moving your vault…",
   bringingIn: "Bringing in your vault…",
-  /** what went wrong, and what is still true */
+  /** what went wrong, and what is still true where main knows it */
   moveFailed: (drive: string) => `Couldn't move your vault. It's still on ${drive}.`,
   importFailed: "Couldn't bring in your vault. The folder you chose stays as it is.",
+  /** too little room on the drive picked */
+  noRoom: (drive: string | null, vaultOn: string) =>
+    `There isn't room for your vault on ${drive ?? "that drive"}. It's still on ${vaultOn}.`,
+  /** main could not tell whether the work was done: nothing is said to be still as it was */
+  moveUnsure:
+    "Couldn't check that your vault moved. Leave both drives as they are until you check it in Settings → Storage.",
+  importUnsure:
+    "Couldn't check that your vault came in. Leave the folder you chose as it is until you check it in Settings → Storage.",
+  /** the services did not come back */
+  restartFailed: (moving: boolean) =>
+    `VibeField couldn't start again after ${moving ? "moving" : "bringing in"} your vault. Check the drives, then quit VibeField and open it again.`,
+  importUnavailable: "Importing a vault isn't available right now.",
   notAnExport: "That folder isn't an exported vault.",
   unreadable: "Couldn't read that folder.",
   newer: "That vault is from a newer VibeField.",
   otherSystem: "That vault was made on another kind of computer.",
-  notEmpty: "Your vault isn't empty any more, so setup can't move it or bring one in.",
+  notEmpty: "Your vault isn't empty any more, so setup can't bring one in.",
 } as const;
 
 /** A count's noun, one or many. */

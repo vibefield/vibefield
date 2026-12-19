@@ -6,6 +6,7 @@ import { faceOf } from "../../account/faces";
 import { hasLink, linkFace, type UserLinkStatus } from "../../account/link";
 import { type FieldUserProfile, getHost } from "../../host";
 import { answerSetupStep } from "../../setup/ledger";
+import { storageWorkKept } from "../../setup/storage-work";
 import type { BootOnboarding, BootView } from "../machine";
 import {
   entryAfterName,
@@ -132,6 +133,10 @@ function WizardBody({
     ledger.data !== null &&
     setupStepState(ledger.data, step) !== undefined;
   const storageAnswered = answered("storage");
+  // VS (2026-12-19) — main's vault work, read before the entry: a move or an import still running, or one whose end
+  // main keeps until a window says it, begins at Storage whatever the ledger says (a person who went back to Storage
+  // after answering it may have brought a vault in from there), so its mark is written and its end dismissed.
+  const vaultWork = useVaultWorkKept();
   const agentsAnswered = answered("agents");
   const profilesAnswered = answered("profiles");
   const historyAnswered = answered("history");
@@ -152,11 +157,17 @@ function WizardBody({
   useEffect(() => {
     if (pane !== null) return;
     // one honest beat, bounded: the link and the ledger both say where to resume
-    if ((link.status === "loading" || ledger.status === "loading") && !settled) return;
+    if (
+      (link.status === "loading" || ledger.status === "loading" || vaultWork === null) &&
+      !settled
+    ) {
+      return;
+    }
     setPane(
       entryAfterName(variant, {
         linked,
         storageAnswered,
+        storageWork: vaultWork === true,
         agentsAnswered,
         profilesAnswered,
         historyAnswered,
@@ -166,6 +177,7 @@ function WizardBody({
     pane,
     link.status,
     ledger.status,
+    vaultWork,
     settled,
     variant,
     linked,
@@ -338,4 +350,27 @@ function WizardBody({
         />,
       );
   }
+}
+
+/** Whether main's `status` says a move or an import is running or keeps how one ended: null until it answers. A
+ * window with no door, or one main does not answer, keeps none. */
+function useVaultWorkKept(): boolean | null {
+  const door = getHost().vaultMaintenance;
+  const [kept, setKept] = useState<boolean | null>(door === undefined ? false : null);
+  useEffect(() => {
+    if (door === undefined) return;
+    let live = true;
+    door({ action: "status" }).then(
+      (result) => {
+        if (live) setKept(storageWorkKept(result));
+      },
+      () => {
+        if (live) setKept(false);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [door]);
+  return kept;
 }

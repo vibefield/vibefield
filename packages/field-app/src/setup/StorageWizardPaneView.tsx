@@ -2,11 +2,19 @@ import type {
   VaultCause,
   VaultDrive,
   VaultDriveRef,
+  VaultFailReason,
   VaultImportRefusal,
   VaultImportSummary,
 } from "@vibefield/contracts";
 import { FieldGlyph, type GlyphName } from "@vibefield/design-kit/glyphs";
-import { type ReactElement, type ReactNode, type Ref, useEffect, useRef } from "react";
+import {
+  type KeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useRef,
+} from "react";
 import {
   BackAction,
   primaryCls,
@@ -37,11 +45,18 @@ import "./storage-pane.css";
 /** Which body stands in the step: the step itself, or one of its asides. */
 export type StorageAside = "step" | "drives" | "import";
 
-/** What went wrong, said under the choices in the attention ink with what is still true: a move or an import that
- * failed (with the copy's own cause where main gave one), or a folder main would not import. */
+/** What went wrong, said under the choices in the attention ink with what is still true where main knows it: a move
+ * or an import that failed (main's reason, the copy's own cause where it gave one, and a move's destination), a folder
+ * main would not import, or a main that cannot import now. */
 export type StorageFailure =
-  | { readonly kind: "move" | "import"; readonly cause?: VaultCause | undefined }
-  | { readonly kind: "folder"; readonly reason: VaultImportRefusal };
+  | {
+      readonly kind: "move" | "import";
+      readonly reason?: VaultFailReason | undefined;
+      readonly cause?: VaultCause | undefined;
+      readonly to?: string | null | undefined;
+    }
+  | { readonly kind: "folder"; readonly reason: VaultImportRefusal }
+  | { readonly kind: "unavailable" };
 
 export interface StoragePaneParts {
   /** main's drives; null where main lists none (no door, or a main that does not answer it): no card */
@@ -51,8 +66,12 @@ export interface StoragePaneParts {
   /** the exported vault's folder, chosen and read */
   readonly choice: VaultImportSummary | null;
   readonly failure: StorageFailure | null;
-  /** an act is on its way to main: no second one starts */
+  /** an act is on its way to main: no second one starts, and no Back is live */
   readonly busy: boolean;
+  /** main found too little room for the import on the drive picked: its room line in the attention ink, Import off */
+  readonly short?: boolean;
+  /** the work was done though the services did not come back: no card offers it again */
+  readonly done?: boolean;
 }
 
 /** A drive as the step names it: the internal one is always This Mac. */
@@ -61,9 +80,13 @@ export function driveName(drive: VaultDrive): string {
 }
 
 /** The failure's sentence; `vaultOn` names the drive the vault is still on. A copy that stopped on what the folder
- * is, or on a vault no longer empty, says that; any other cause, what is still true. */
+ * is, or on a vault no longer empty, says that; a move that found too little room says the room; where main could not
+ * tell whether the work was done (`operation`) or the services did not come back (`restart`), nothing is said to be
+ * still as it was; any other reason says what failed and what is still true. */
 export function failureWords(failure: StorageFailure, vaultOn: string): string {
   if (failure.kind === "folder") return folderWords(failure.reason);
+  if (failure.kind === "unavailable") return STORAGE_WORDS.importUnavailable;
+  const moving = failure.kind === "move";
   switch (failure.cause) {
     case "not-an-export":
     case "newer":
@@ -71,9 +94,18 @@ export function failureWords(failure: StorageFailure, vaultOn: string): string {
     case "not-empty":
       return folderWords(failure.cause);
     default:
-      return failure.kind === "move"
-        ? STORAGE_WORDS.moveFailed(vaultOn)
+  }
+  switch (failure.reason) {
+    case "restart":
+      return STORAGE_WORDS.restartFailed(moving);
+    case "operation":
+      return moving ? STORAGE_WORDS.moveUnsure : STORAGE_WORDS.importUnsure;
+    case "space":
+      return moving
+        ? STORAGE_WORDS.noRoom(failure.to ?? null, vaultOn)
         : STORAGE_WORDS.importFailed;
+    default:
+      return moving ? STORAGE_WORDS.moveFailed(vaultOn) : STORAGE_WORDS.importFailed;
   }
 }
 
@@ -145,7 +177,7 @@ export function StorageWizardPaneView({
         voice={STORAGE_WORDS.drivesVoice}
         later={STORAGE_WORDS.later}
         onSubmit={onContinue}
-        back={<AsideBack onClose={onClose} />}
+        back={<AsideBack onClose={onClose} busy={parts.busy} />}
         actions={
           <button type="submit" className={primaryCls} disabled={parts.busy}>
             {STORAGE_WORDS.continueOn}
@@ -159,7 +191,7 @@ export function StorageWizardPaneView({
 
   if (aside === "import" && parts.choice !== null && picked !== null) {
     const choice = parts.choice;
-    const room = choice.bytes <= picked.free;
+    const room = choice.bytes <= picked.free && parts.short !== true;
     return (
       <WizardPane
         eyebrow={STORAGE_WORDS.eyebrow}
@@ -169,7 +201,7 @@ export function StorageWizardPaneView({
         onSubmit={() => {
           if (room) onImport();
         }}
-        back={<AsideBack onClose={onClose} />}
+        back={<AsideBack onClose={onClose} busy={parts.busy} />}
         actions={
           <button type="submit" className={primaryCls} disabled={!room || parts.busy}>
             {STORAGE_WORDS.importAct}
@@ -240,7 +272,7 @@ export function StorageWizardPaneView({
       voice={STORAGE_WORDS.voice}
       later={STORAGE_WORDS.later}
       onSubmit={onContinue}
-      back={<BackAction onBack={onBack} />}
+      back={<BackAction onBack={onBack} disabled={parts.busy} />}
       actions={
         <button type="submit" className={primaryCls} disabled={parts.busy}>
           {STORAGE_WORDS.continueOn}
@@ -252,7 +284,7 @@ export function StorageWizardPaneView({
         {/* a drive is picked only from main's list: no list, no cards */}
         {(picked !== null || failure !== null) && (
           <div className="vf-storage-choices">
-            {picked !== null && (
+            {picked !== null && parts.done !== true && (
               <>
                 <ChoiceCard
                   ref={drivesCard}
@@ -303,9 +335,15 @@ const HAS_GLYPHS: Readonly<Record<ImportFact["kind"], GlyphName>> = {
 };
 
 /** An aside's one way back: to the step. */
-function AsideBack({ onClose }: { onClose: () => void }): ReactElement {
+function AsideBack({ onClose, busy }: { onClose: () => void; busy: boolean }): ReactElement {
   return (
-    <button type="button" className={quietCls} aria-label={STORAGE_WORDS.back} onClick={onClose}>
+    <button
+      type="button"
+      className={quietCls}
+      aria-label={STORAGE_WORDS.back}
+      disabled={busy}
+      onClick={onClose}
+    >
       Back
     </button>
   );
@@ -349,16 +387,46 @@ function DriveRows({
   picked: VaultDriveRef | null;
   onPick: (drive: VaultDriveRef) => void;
 }): ReactElement {
+  const group = useRef<HTMLDivElement>(null);
+  // one Tab stop: the row picked, else the first
+  const stop = drives.some((drive) => drive.ref === picked) ? picked : (drives[0]?.ref ?? null);
+  /** The arrow keys move along the rows, round at the ends, and pick each that can hold a vault; one that can't takes
+   * the focus, so its reason is read, and is never picked. */
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    const step =
+      event.key === "ArrowDown" || event.key === "ArrowRight"
+        ? 1
+        : event.key === "ArrowUp" || event.key === "ArrowLeft"
+          ? -1
+          : 0;
+    if (step === 0 || drives.length === 0) return;
+    event.preventDefault();
+    const rows = Array.from(
+      group.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? [],
+    );
+    const at = rows.indexOf(document.activeElement as HTMLButtonElement);
+    const next = (Math.max(at, 0) + step + drives.length) % drives.length;
+    const drive = drives[next];
+    rows[next]?.focus();
+    if (drive !== undefined && drive.refused === undefined) onPick(drive.ref);
+  };
   return (
-    <div className="vf-storage-drives" role="radiogroup" aria-label={STORAGE_WORDS.drivesTitle}>
+    <div
+      ref={group}
+      className="vf-storage-drives"
+      role="radiogroup"
+      aria-label={STORAGE_WORDS.drivesTitle}
+      onKeyDown={onKeyDown}
+    >
       {drives.map((drive) => {
         const on = drive.ref === picked;
-        const line =
-          drive.refused !== undefined
-            ? STORAGE_WORDS.refused[drive.refused]
-            : on && !drive.internal
-              ? STORAGE_WORDS.keepConnected
-              : null;
+        const why = drive.refused;
+        const refused = why !== undefined;
+        const line = refused
+          ? STORAGE_WORDS.refused[why]
+          : on && !drive.internal
+            ? STORAGE_WORDS.keepConnected
+            : null;
         return (
           // biome-ignore lint/a11y/useSemanticElements: a drawn row that is a radio to assistive tech; a native input would bring its own dot
           <button
@@ -366,9 +434,12 @@ function DriveRows({
             type="button"
             role="radio"
             aria-checked={on}
-            disabled={drive.refused !== undefined}
+            aria-disabled={refused || undefined}
+            tabIndex={drive.ref === stop ? 0 : -1}
             className="vf-storage-drive"
-            onClick={() => onPick(drive.ref)}
+            onClick={() => {
+              if (!refused) onPick(drive.ref);
+            }}
           >
             <span className="vf-storage-tick" aria-hidden="true">
               {on && <FieldGlyph name="check" size={13} />}

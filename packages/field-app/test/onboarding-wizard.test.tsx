@@ -973,6 +973,46 @@ describe("Setup Assistant", () => {
     expect(text()).not.toContain("Back");
   });
 
+  it("begins at Storage for an import main keeps, though the ledger has Storage answered, and writes its mark (W6, VS)", async () => {
+    // Storage was answered on This Mac, then Back to it, and a vault brought in from there: the window made again
+    // finds the ledger's row already written, and main's outcome kept
+    const vault = fixtureVaultDoor({ statuses: [FIXTURE_IMPORTED] });
+    host(
+      vi.fn(async () => ({ ...FRESH, color: "accent-2" }) as FieldUserProfile),
+      {
+        vaultMaintenance: vault.door,
+      },
+    );
+    const fieldd = client({ link: NO_LINK, ledger: STORAGE_ANSWERED });
+    await mount({ fieldd, onboarding: onboarding({ color: "accent-2" }), onComplete: vi.fn() });
+    await arrive(() => holdLine() === "Looking on this Mac…");
+    expect(fieldd.request).toHaveBeenCalledWith("setup.answer", {
+      step: "storage",
+      state: "answered",
+      imported: true,
+    });
+    expect(vault.asked).toContain("dismiss");
+    await pastLook(() => title() === "Your agents.");
+    expect(text()).not.toContain("Back");
+  });
+
+  it("begins where the ledger says when main keeps no move or import (W6, VS)", async () => {
+    const vault = fixtureVaultDoor({
+      statuses: [{ state: "finished", action: "export", restarted: true }],
+    });
+    host(
+      vi.fn(async () => ({ ...FRESH, color: "accent-2" }) as FieldUserProfile),
+      {
+        vaultMaintenance: vault.door,
+      },
+    );
+    const fieldd = client({ link: NO_LINK, ledger: STORAGE_ANSWERED });
+    await mount({ fieldd, onboarding: onboarding({ color: "accent-2" }), onComplete: vi.fn() });
+    await arrive(() => holdLine() === "Looking on this Mac…");
+    expect(fieldd.request).not.toHaveBeenCalledWith("setup.answer", expect.anything());
+    expect(vault.asked).not.toContain("dismiss");
+  });
+
   it("made again after a move that failed, shows the step with what went wrong (W6, VS)", async () => {
     host(
       vi.fn(async () => ({ ...FRESH, color: "accent-2" }) as FieldUserProfile),
@@ -985,7 +1025,10 @@ describe("Setup Assistant", () => {
     const fieldd = client({ link: NO_LINK, ledger: { format: 1, steps: {}, hidden: false } });
     await mount({ fieldd, onboarding: onboarding({ color: "accent-2" }), onComplete: vi.fn() });
     await arrive(() => title() === "Your data, in one local vault.");
-    expect(text()).toContain("Couldn't move your vault. It's still on This Mac.");
+    // too little room says the room; a window made again cannot know which drive was asked for
+    expect(text()).toContain(
+      "There isn't room for your vault on that drive. It's still on This Mac.",
+    );
     expect(fieldd.request).not.toHaveBeenCalledWith("setup.answer", expect.anything());
   });
 

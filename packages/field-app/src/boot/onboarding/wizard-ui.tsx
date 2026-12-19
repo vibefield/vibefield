@@ -831,10 +831,17 @@ export function SkipAction({ label, onSkip }: { label: string; onSkip: () => voi
 
 /** W6's other half — Back always works, so every question but the first offers
  * it; absent where there is nowhere earlier to go. */
-export function BackAction({ onBack }: { onBack: (() => void) | undefined }): ReactElement | null {
+export function BackAction({
+  onBack,
+  disabled = false,
+}: {
+  onBack: (() => void) | undefined;
+  /** a pane's act is on its way: Back waits for it */
+  disabled?: boolean;
+}): ReactElement | null {
   if (onBack === undefined) return null;
   return (
-    <button type="button" className={quietCls} onClick={onBack}>
+    <button type="button" className={quietCls} disabled={disabled} onClick={onBack}>
       Back
     </button>
   );

@@ -8439,10 +8439,14 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   strong hairline. A line under the bar only where one is needed: an outside drive once picked, "Keep it connected
   while VibeField is open."; a drive that can't hold a vault, its row off (§7) with its reason: "Can't hold a vault:
   it's formatted for moving files between computers.", "Can't hold a vault: it's on the network.", "Can't hold a
-  vault: it's read only." Back ("Back to Storage") returns to the step keeping the pick; Continue is the step's.
+  vault: it's read only." An off row stays in reach of the keyboard so its reason is read (`aria-disabled`, as the
+  vault's sheets do), and is never picked. The rows are one Tab stop: the arrow keys move along them and pick each
+  row that can hold a vault. Back ("Back to Storage") returns to the step keeping the pick; Continue is the step's.
   **Moving the vault.** Continue with another drive picked asks main to move the vault there, which needs no question
   of its own only while this person has not finished setup and their vault is still empty (main's rule; otherwise it
-  refuses and the step says so). The glass holds on one line (§8 "The Setup Assistant's glass", a load): "Moving your
+  refuses and the step says so). Whether the vault stays is the drive's to say, never a reference's: Continue asks for
+  a move only when the drive picked is in main's list and is not the one the vault is on; main's list is asked once
+  for the step. From the press (main answers a move only once it has ended) the glass holds on one line (§8 "The Setup Assistant's glass", a load): "Moving your
   vault to {drive}…" ("Moving your vault…" in a window made again while it runs, which cannot know where it goes), its
   sub "{done} of {total}" in the total's unit while the copy copies ("52.9 of 84 GB"); while it reads, checks or
   switches, the line alone says what is being done (main counts each step's own bytes, and only the copy's are
@@ -8463,8 +8467,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   the copy takes, in the vault's one colour (`--vf-vault-fill`, §2.6, VS-D10 (a); its only place on the step).
   With too little room the copy's share fills what is free, the room line wears the attention ink and Import is off.
   Back ("Back to Storage") returns to the step. Import is the primary; later "The folder you chose stays as it is."
-  Import brings the vault in on this step, under a hold: "Bringing in your vault…" over "{done} of {total}" while it
-  copies, the line alone otherwise; no way out. An import never merges: main brings one in only while this person's vault is empty.
+  Import brings the vault in on this step, under a hold from the press: "Bringing in your vault…" over "{done} of
+  {total}" while it copies, the line alone otherwise; no way out. Where main finds too little room after all (it
+  counts what the copy really takes), the aside comes back with its room line in the attention ink and Import off. An import never merges: main brings one in only while this person's vault is empty.
   **When it is done.** A move and an import each restart this person's services, and the window is made again, so
   nothing of either is remembered by the window: the setup ledger's Storage row (with its `imported` mark after an
   import) and main's own outcome of the last operation, which main keeps until the window says `dismiss`, are read.
@@ -8473,13 +8478,27 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   step; Storage is not shown again, and the new window's first pane has no Back to it. It dismisses main's outcome once
   the ledger holds the step (a ledger that would not take it leaves the outcome for the next start to read), and a
   failure once it is said. A window that walked to Storage acts on no outcome kept from before, and one entered there
-  leaves another operation's outcome to Settings → Storage. Settings → Storage shows the vault from then on.
-  **When it fails** (attention ink, one line under the choices, plain words and what is still true): "Couldn't move
-  your vault. It's still on {drive}."; "Couldn't bring in your vault. The folder you chose stays as it is."; a folder
-  refused, or a copy that stopped on what the folder is: "That folder isn't an exported vault.", "Couldn't read that
-  folder.", "That vault is from a newer VibeField.", "That vault was made on another kind of computer."; a vault no
-  longer empty: "Your vault isn't empty any more, so setup can't move it or bring one in." Any other cause main gives
-  is said as the first two: what failed, and what is still true.
+  leaves another operation's outcome to Settings → Storage. Settings → Storage shows the vault from then on. Main's
+  outcome is read before the wizard chooses where to begin: a move or an import still running, or kept, begins at
+  Storage whatever the ledger says (a person who went back to Storage after answering it may have brought a vault in
+  from there), so its mark is written and the outcome dismissed. The ledger never drops a recorded `imported` mark
+  when the Storage row is written again. Where main says the services did not come back (a move or an import that
+  finished with `restarted` false, or failed on `restart`), the step says so in its failure line, writes nothing and
+  does not go on by itself; it draws no card, and Continue then records what was done.
+  **When it fails** (attention ink, one line under the choices, plain words, and what is still true only where main
+  knows it): "Couldn't move your vault. It's still on {drive}."; "Couldn't bring in your vault. The folder you chose
+  stays as it is."; for too little room on the drive picked, "There isn't room for your vault on {drive}. It's still
+  on {drive}." (an import's room is said on its aside, as above); where main could not tell whether the work was
+  done (`operation`), no "still": "Couldn't check that your vault moved. Leave both drives as they are until you
+  check it in Settings → Storage." and "Couldn't check that your vault came in. Leave the folder you chose as it is
+  until you check it in Settings → Storage."; where the services did not come back (`restart`, or `restarted`
+  false): "VibeField couldn't start again after moving your vault. Check the drives, then quit VibeField and open
+  it again." (an import: "after bringing in your vault"); a folder refused, or a copy that stopped on what the folder
+  is: "That folder isn't an exported vault.", "Couldn't read that folder." (also for a folder main could not check),
+  "That vault is from a newer VibeField.", "That vault was made on another kind of computer."; a vault no longer
+  empty: "Your vault isn't empty any more, so setup can't bring one in."; a main that cannot import now: "Importing
+  a vault isn't available right now." Any other cause main gives is said as the first two: what failed, and what is
+  still true.
   **Profiles, after an import.** A profile that came in the vault came without its sign-in (a backup never carries
   one), so the Profiles pane draws it as a card of its own with the tag "From your vault" (11, 500, t2 on the quiet
   fill, a capsule at its trailing edge) while none of its agents is signed in here, and one row, "Not signed in", with
@@ -8491,7 +8510,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   on this Mac (AO-L2). It gives up naming the agent a profile had and its conversations: the vault keeps no sign-in.
   **History, after an import** (VS-D17 (a), VS-D18). Nothing of a Mac's History answers travels in an export, so the
   History step asks as it does for anyone; on the glass, when the ledger says this setup imported a vault, it says what
-  came. Title "Your history came with you." Voice "1,388 conversations came with your vault. Bring in this Mac's too;
+  came, unless the vault's History holds nothing (its count 0), when it asks as it does for anyone. Title "Your history came with you." Voice "1,388 conversations came with your vault. Bring in this Mac's too;
   nothing is added twice." — or, when everything on this Mac is in the vault already, "1,388 conversations came with
   your vault. This Mac's own are among them already." The three sentences under the rows stand aside. **The picture:
   two circles**, 560 × 150, `aria-hidden`: your vault in the solid chrome ringed in the strong hairline, the vault's

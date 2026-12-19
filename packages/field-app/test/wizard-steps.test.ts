@@ -33,6 +33,7 @@ function reachable(variant: SetupVariant): Set<Pane> {
               entryAfterName(variant, {
                 linked,
                 storageAnswered,
+                storageWork: false,
                 agentsAnswered,
                 profilesAnswered,
                 historyAnswered,
@@ -75,6 +76,7 @@ describe("the Setup Assistant's steps (FG-D22 A)", () => {
     const facts = {
       linked: false,
       storageAnswered: false,
+      storageWork: false,
       agentsAnswered: true,
       profilesAnswered: true,
       historyAnswered: true,
@@ -85,6 +87,16 @@ describe("the Setup Assistant's steps (FG-D22 A)", () => {
     expect(
       entryAfterName("fresh", { ...facts, storageAnswered: true, agentsAnswered: false }),
     ).toBe("agents");
+    // a move or an import main keeps is read at Storage, though the ledger has it answered (VS)
+    expect(
+      entryAfterName("fresh", {
+        ...facts,
+        storageAnswered: true,
+        storageWork: true,
+        agentsAnswered: false,
+      }),
+    ).toBe("storage");
+    expect(entryAfterName("migrated", { ...facts, storageWork: true })).toBe("setting-up");
     expect(nextPane("field", { variant: "fresh" })).toBe("storage");
     expect(nextPane("storage", { variant: "fresh" })).toBe("agents");
   });

@@ -115,7 +115,7 @@
   cursor: pointer;
 }
 
-.vf-storage-drive:hover:not(:disabled) {
+.vf-storage-drive:hover:not([aria-disabled="true"]) {
   background: var(--vf-hairline);
 }
 
@@ -124,7 +124,7 @@
   box-shadow: inset 0 0 0 1px var(--vf-hairline-strong);
 }
 
-.vf-storage-drive:disabled {
+.vf-storage-drive[aria-disabled="true"] {
   cursor: default;
 }
 
@@ -291,10 +291,10 @@
   background: var(--vf-vault-fill);
 }
 
-/* A drive that can't hold a vault is off (§7). */
-.vf-storage-drive:disabled .vf-storage-tick,
-.vf-storage-drive:disabled .vf-storage-drive-line,
-.vf-storage-drive:disabled .vf-storage-bar {
+/* A drive that can't hold a vault is off (§7), and stays in reach of the keyboard so its reason is read. */
+.vf-storage-drive[aria-disabled="true"] .vf-storage-tick,
+.vf-storage-drive[aria-disabled="true"] .vf-storage-drive-line,
+.vf-storage-drive[aria-disabled="true"] .vf-storage-bar {
   opacity: 0.45;
 }
 

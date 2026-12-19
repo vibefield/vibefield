@@ -105,37 +105,61 @@ export const FIXTURE_IMPORTED: VaultResult = {
   restarted: true,
 };
 
-/** A door that answers as main would, and the requests it was asked recorded in order ("move dstudiossd"). */
+/** A door that answers as main would, and the requests it was asked recorded in order ("move dstudiossd"). Main
+ * mints new refs at every `drives` answer (`mint`), and answers `move` and `import` only once they have ended
+ * (`settles: "at the end"`), while `status` says where they stand. */
 export function fixtureVaultDoor(answers: {
   /** `drives`' list; null where main does not list them */
   readonly drives?: readonly VaultDrive[] | null;
+  /** each `drives` answer names the drives by refs of its own */
+  readonly mint?: boolean;
   /** `choose-import`'s answer */
   readonly choice?: VaultResult;
-  /** every `status`, `move` and `import` after the first answers the next of these, then the last again */
+  /** every `status` after the first, and a `move` or an import answered at once, answers the next of these, then the
+   * last again */
   readonly statuses?: readonly VaultResult[];
+  /** `move` and `import` answer at once (with the next status) or once the statuses have reached their last */
+  readonly settles?: "at once" | "at the end";
 }): { readonly door: (request: VaultRequest) => Promise<VaultResult>; readonly asked: string[] } {
   const asked: string[] = [];
   const statuses = [...(answers.statuses ?? [{ state: "idle" } as const])];
-  const next = (): VaultResult =>
-    (statuses.length > 1 ? statuses.shift() : statuses[0]) ?? { state: "idle" };
+  const waiting: ((result: VaultResult) => void)[] = [];
+  let lists = 0;
+  const next = (): VaultResult => {
+    const result = (statuses.length > 1 ? statuses.shift() : statuses[0]) ?? { state: "idle" };
+    // an operation answers when `status` has said how it ended
+    if (statuses.length === 1 && result === statuses[0]) {
+      for (const resolve of waiting.splice(0)) resolve(result);
+    }
+    return result;
+  };
+  const act = (): Promise<VaultResult> =>
+    answers.settles === "at the end"
+      ? new Promise<VaultResult>((resolve) => waiting.push(resolve))
+      : Promise.resolve(next());
   const door = async (request: VaultRequest): Promise<VaultResult> => {
     switch (request.action) {
       case "drives": {
         asked.push("drives");
+        lists += 1;
         const drives = answers.drives === undefined ? FIXTURE_DRIVES : answers.drives;
-        return drives === null
-          ? { state: "unavailable" }
-          : { state: "drives", drives: [...drives] };
+        if (drives === null) return { state: "unavailable" };
+        return {
+          state: "drives",
+          drives: drives.map((drive) =>
+            answers.mint === true ? { ...drive, ref: `${drive.ref}${lists}` } : { ...drive },
+          ),
+        };
       }
       case "choose-import":
         asked.push("choose-import");
         return answers.choice ?? { state: "chosen", summary: FIXTURE_IMPORT };
       case "move":
-        asked.push(`move ${request.drive ?? ""}`.trim());
-        return next();
+        asked.push(`move ${request.drive}`);
+        return act();
       case "import":
         asked.push(`import ${request.source} ${request.drive}`);
-        return next();
+        return act();
       case "status":
         asked.push("status");
         return next();

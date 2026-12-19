@@ -338,8 +338,9 @@ describe("Choose the drive, and the move", () => {
     ]);
     expect(rows.map((row) => row.getAttribute("aria-checked"))).toEqual(["true", "false", "false"]);
     expect(rows[0]?.textContent).toContain("212 GB free");
-    // a drive that can't hold a vault is off, with its reason
-    expect(rows[2]?.disabled).toBe(true);
+    // a drive that can't hold a vault is off, with its reason, and stays in reach of the keyboard so it is read
+    expect(rows[2]?.disabled).toBe(false);
+    expect(rows[2]?.getAttribute("aria-disabled")).toBe("true");
     expect(rows[2]?.textContent).toContain(
       "Can't hold a vault: it's formatted for moving files between computers.",
     );
@@ -397,7 +398,7 @@ describe("Choose the drive, and the move", () => {
 
   it("says a move that failed in the attention ink, with where the vault still is, and dismisses it once said", async () => {
     const vault = fixtureVaultDoor({
-      statuses: [{ state: "idle" }, { state: "failed", action: "move", reason: "space" }],
+      statuses: [{ state: "idle" }, { state: "failed", action: "move", reason: "verification" }],
     });
     const { onDone } = await step({ door: vault.door });
     await moveToStudio();
@@ -410,13 +411,24 @@ describe("Choose the drive, and the move", () => {
   it("says why main would not move it, and a door that could not be asked, in words", async () => {
     const cases: ReadonlyArray<readonly [Door, string]> = [
       [
+        // main cannot tell whether the switch happened: no "still"
         fixtureVaultDoor({
-          statuses: [
-            { state: "idle" },
-            { state: "failed", action: "move", reason: "operation", cause: "not-empty" },
-          ],
+          statuses: [{ state: "idle" }, { state: "failed", action: "move", reason: "operation" }],
         }).door,
-        "Your vault isn't empty any more, so setup can't move it or bring one in.",
+        "Couldn't check that your vault moved. Leave both drives as they are until you check it in Settings → Storage.",
+      ],
+      [
+        fixtureVaultDoor({
+          statuses: [{ state: "idle" }, { state: "failed", action: "move", reason: "restart" }],
+        }).door,
+        "VibeField couldn't start again after moving your vault. Check the drives, then quit VibeField and open it again.",
+      ],
+      [
+        // too little room says the room, and what is still true
+        fixtureVaultDoor({
+          statuses: [{ state: "idle" }, { state: "failed", action: "move", reason: "space" }],
+        }).door,
+        "There isn't room for your vault on Studio SSD. It's still on This Mac.",
       ],
       [
         // main answered without naming the operation: it is the one this window asked for
@@ -650,5 +662,216 @@ describe("a window made again after the work (W6)", () => {
     expect(holdLine()).toBe("Getting your field ready…");
     await act(async () => vi.advanceTimersByTime(1_200));
     expect(title()).toBe("Your data, in one local vault.");
+  });
+});
+
+/** The same root, drawn again with `element`: a parent's render, as the wizard's own body renders again. */
+function rerender(element: ReactElement): void {
+  act(() =>
+    root?.render(
+      <WizardShellView dark={false} onToggleTheme={() => undefined}>
+        {element}
+      </WizardShellView>,
+    ),
+  );
+}
+
+describe("main's drives and refs, as real main answers them", () => {
+  it("asks for the drives once, keeps both cards through a render of the wizard, and Continue on the vault's drive moves nothing", async () => {
+    // real main mints new refs at every list
+    const vault = fixtureVaultDoor({ mint: true });
+    host(vault.door);
+    const fieldd = client();
+    const onDone = vi.fn();
+    const pane = (): ReactElement => (
+      <FielddProvider client={fieldd}>
+        <StorageWizardPane onDone={(end) => onDone(end)} onBack={() => undefined} />
+      </FielddProvider>
+    );
+    show(pane());
+    await settle();
+    // the wizard draws again with a new onDone, as its subscriptions and the boot do
+    rerender(pane());
+    await settle();
+    rerender(pane());
+    await settle();
+    expect(vault.asked.filter((asked) => asked === "drives")).toHaveLength(1);
+    expect(card("Choose the drive").textContent).toContain("This Mac · 212 GB free");
+    expect(card("Import an existing vault")).toBeDefined();
+    await press(button("Continue"));
+    expect(vault.asked.some((asked) => asked.startsWith("move"))).toBe(false);
+    expect(answered(fieldd)).toEqual([{ step: "storage", state: "answered" }]);
+    expect(onDone).toHaveBeenCalledExactlyOnceWith("answered");
+  });
+});
+
+describe("main answers an operation only once it has ended", () => {
+  it("holds from the press, polls where the move stands, and leaves no Back to press", async () => {
+    vi.useFakeTimers();
+    const vault = fixtureVaultDoor({
+      settles: "at the end",
+      statuses: [
+        { state: "idle" },
+        { state: "running", action: "move", phase: "pausing", cancellable: false },
+        FIXTURE_MOVING,
+        FIXTURE_MOVED,
+      ],
+    });
+    const { fieldd, onDone } = await step({ door: vault.door });
+    await moveToStudio();
+    // main has answered nothing yet: the press itself holds
+    expect(holdLine()).toBe("Moving your vault to Studio SSD…");
+    expect(Array.from(at().querySelectorAll("button")).map((b) => b.textContent)).not.toContain(
+      "Back",
+    );
+    await act(async () => vi.advanceTimersByTime(STORAGE_POLL_MS));
+    await settle();
+    expect(holdLine()).toBe("Moving your vault to Studio SSD…");
+    expect(holdSub()).toBe("");
+    await act(async () => vi.advanceTimersByTime(STORAGE_POLL_MS));
+    await settle();
+    expect(holdSub()).toBe("0.4 of 1.2 GB");
+    await act(async () => vi.advanceTimersByTime(STORAGE_POLL_MS));
+    await settle();
+    expect(answered(fieldd)).toEqual([{ step: "storage", state: "answered" }]);
+    expect(onDone).toHaveBeenCalledExactlyOnceWith("moved");
+  });
+
+  it("holds an import from the press, and an idle read before main starts it does not let the hold go", async () => {
+    vi.useFakeTimers();
+    const vault = fixtureVaultDoor({
+      settles: "at the end",
+      statuses: [{ state: "idle" }, { state: "idle" }, FIXTURE_IMPORTING, FIXTURE_IMPORTED],
+    });
+    const { fieldd, onDone } = await step({ door: vault.door });
+    await press(card("Import an existing vault"));
+    await press(button("Import"));
+    expect(holdLine()).toBe("Bringing in your vault…");
+    await act(async () => vi.advanceTimersByTime(STORAGE_POLL_MS));
+    await settle();
+    expect(holdLine()).toBe("Bringing in your vault…");
+    await act(async () => vi.advanceTimersByTime(STORAGE_POLL_MS));
+    await settle();
+    expect(holdSub()).toBe("52.9 of 84 GB");
+    await act(async () => vi.advanceTimersByTime(STORAGE_POLL_MS));
+    await settle();
+    expect(answered(fieldd)).toEqual([{ step: "storage", state: "answered", imported: true }]);
+    expect(onDone).toHaveBeenCalledExactlyOnceWith("imported");
+  });
+});
+
+describe("where main says the services did not come back", () => {
+  it("says so on the step, writes nothing and does not go on; Continue then records what was done", async () => {
+    const vault = fixtureVaultDoor({
+      statuses: [{ state: "idle" }, { state: "finished", action: "import", restarted: false }],
+    });
+    const { fieldd, onDone } = await step({ door: vault.door });
+    await press(card("Import an existing vault"));
+    await press(button("Import"));
+    expect(title()).toBe("Your data, in one local vault.");
+    expect(failure()).toBe(
+      "VibeField couldn't start again after bringing in your vault. Check the drives, then quit VibeField and open it again.",
+    );
+    expect(answered(fieldd)).toEqual([]);
+    expect(onDone).not.toHaveBeenCalled();
+    expect(vault.asked).not.toContain("dismiss");
+    // what was done is done: no card offers to move or import again
+    expect(at().querySelectorAll(".vf-storage-card")).toHaveLength(0);
+    await press(button("Continue"));
+    expect(vault.asked.some((asked) => asked.startsWith("move"))).toBe(false);
+    expect(answered(fieldd)).toEqual([{ step: "storage", state: "answered", imported: true }]);
+    expect(onDone).toHaveBeenCalledExactlyOnceWith("imported");
+    expect(vault.asked.at(-1)).toBe("dismiss");
+  });
+});
+
+describe("what an import says when it can't go on", () => {
+  it("says a folder main could not check, and a main that cannot import now", async () => {
+    await step({
+      door: fixtureVaultDoor({ choice: { state: "failed", reason: "verification" } }).door,
+    });
+    await press(card("Import an existing vault"));
+    expect(title()).toBe("Your data, in one local vault.");
+    expect(failure()).toBe("Couldn't read that folder.");
+    unmount();
+    await step({ door: fixtureVaultDoor({ choice: { state: "unavailable" } }).door });
+    await press(card("Import an existing vault"));
+    expect(failure()).toBe("Importing a vault isn't available right now.");
+  });
+
+  it("says a vault no longer empty as the import it stops", async () => {
+    const vault = fixtureVaultDoor({
+      statuses: [
+        { state: "idle" },
+        { state: "failed", action: "import", reason: "verification", cause: "not-empty" },
+      ],
+    });
+    await step({ door: vault.door });
+    await press(card("Import an existing vault"));
+    await press(button("Import"));
+    expect(failure()).toBe("Your vault isn't empty any more, so setup can't bring one in.");
+  });
+
+  it("comes back to the aside with the room in the attention ink and Import waiting, where main finds too little room", async () => {
+    const vault = fixtureVaultDoor({
+      statuses: [{ state: "idle" }, { state: "failed", action: "import", reason: "space" }],
+    });
+    await step({ door: vault.door });
+    await press(card("Import an existing vault"));
+    expect(button("Import").disabled).toBe(false);
+    await press(button("Import"));
+    expect(title()).toBe("Import an existing vault.");
+    expect(at().querySelector(".vf-storage-room-line")?.hasAttribute("data-attention")).toBe(true);
+    expect(button("Import").disabled).toBe(true);
+    // another drive is another question
+    await press(button("Back to Storage"));
+    await press(card("Choose the drive"));
+    await press(
+      Array.from(
+        at().querySelectorAll<HTMLButtonElement>('[role="radio"]'),
+      )[1] as HTMLButtonElement,
+    );
+    await press(button("Back to Storage"));
+    await press(card("Import an existing vault"));
+    expect(button("Import").disabled).toBe(false);
+  });
+});
+
+describe("the drives by the keyboard", () => {
+  it("is one Tab stop the arrow keys move along, picking each drive that can hold a vault and reading the one that can't", async () => {
+    await step({ door: fixtureVaultDoor({}).door });
+    await press(card("Choose the drive"));
+    const rows = (): HTMLButtonElement[] =>
+      Array.from(at().querySelectorAll<HTMLButtonElement>('[role="radio"]'));
+    expect(rows().map((row) => row.tabIndex)).toEqual([0, -1, -1]);
+    const key = async (target: HTMLElement, name: string): Promise<void> => {
+      await act(async () => {
+        target.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
+      });
+    };
+    act(() => rows()[0]?.focus());
+    await key(rows()[0] as HTMLButtonElement, "ArrowDown");
+    expect(document.activeElement).toBe(rows()[1]);
+    expect(rows().map((row) => row.getAttribute("aria-checked"))).toEqual([
+      "false",
+      "true",
+      "false",
+    ]);
+    // the drive that can't hold a vault takes the focus, so its reason is read, and is never picked
+    await key(rows()[1] as HTMLButtonElement, "ArrowDown");
+    expect(document.activeElement).toBe(rows()[2]);
+    expect(rows().map((row) => row.getAttribute("aria-checked"))).toEqual([
+      "false",
+      "true",
+      "false",
+    ]);
+    await press(rows()[2] as HTMLButtonElement);
+    expect(rows()[1]?.getAttribute("aria-checked")).toBe("true");
+    // round to the first again, and up
+    await key(rows()[2] as HTMLButtonElement, "ArrowDown");
+    expect(document.activeElement).toBe(rows()[0]);
+    expect(rows()[0]?.getAttribute("aria-checked")).toBe("true");
+    await key(rows()[0] as HTMLButtonElement, "ArrowUp");
+    expect(document.activeElement).toBe(rows()[2]);
   });
 });

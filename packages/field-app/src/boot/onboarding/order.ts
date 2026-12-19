@@ -68,20 +68,23 @@ export function topOf(variant: SetupVariant): Pane {
  * after the name is the end — its link, if there is one, is acknowledged
  * rather than re-asked (spec §6, migration), its vault was made before its
  * setup, and its history is History's own pane's to ask (AO-D12). Storage and
- * the agent chapter's steps are the ledger's rows (AO-2; VS); a linked user
- * has nothing left to answer here (TS-6). */
+ * the agent chapter's steps are the ledger's rows (AO-2; VS), and Storage is
+ * also where a move or an import main keeps is read (VS); a linked user has
+ * nothing left to answer here (TS-6). */
 export function entryAfterName(
   variant: SetupVariant,
   facts: {
     linked: boolean;
     storageAnswered: boolean;
+    /** main keeps a move or an import of the Storage step's, running or ended and not yet said (VS, 2026-12-19) */
+    storageWork: boolean;
     agentsAnswered: boolean;
     profilesAnswered: boolean;
     historyAnswered: boolean;
   },
 ): Pane {
   if (variant === "migrated") return "setting-up";
-  if (!facts.storageAnswered) return "storage";
+  if (!facts.storageAnswered || facts.storageWork) return "storage";
   if (!facts.agentsAnswered) return "agents";
   if (!facts.profilesAnswered) return "profiles";
   if (!facts.historyAnswered) return "history";
