@@ -3435,6 +3435,10 @@ export const IPC_CHANNELS = {
   /** Focused product window. HTTP cache only, with a one-use preview. */
   browserCache: "vibefield:browser:http-cache",
   vaultMaintenance: "vibefield:storage:vault-maintenance",
+  /** renderer → main invoke: DeleteAllRequest → DeleteAllResult. Delete all data (2026-12-19): the focused product
+   * window asks, the system's owner check allows, and main deletes the person it has attached. `status` from the
+   * same window needs no focus. */
+  deleteAllData: "vibefield:storage:delete-all-data",
   /** renderer → main invoke: {} → BrowserDataClearResult — Settings › General's
    * "Clear browsing data" (BP-D4, thinking-browser-profile.md §3·3; since BP-S6,
    * 2026-11-27, the Browser's rows on its page in Plugins…): main clears

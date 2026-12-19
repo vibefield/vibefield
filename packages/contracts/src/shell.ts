@@ -657,6 +657,37 @@ export const VaultResult = z.discriminatedUnion("state", [
 ]);
 export type VaultResult = z.infer<typeof VaultResult>;
 
+/** Delete all data (2026-12-19): ONE person removes everything VibeField keeps for them on this computer. A press in
+ * the focused product window asks; the system's own owner check (Touch ID or the computer's password) allows. No
+ * person, path or size crosses in either direction: main deletes the person it has attached, and nobody else.
+ * `status` reads where a deletion stands and whether this desktop offers one (`unavailable`: the system gives the app
+ * no owner check here, or the build has no worker). */
+export const DeleteAllRequest = z.object({ action: z.enum(["delete", "status"]) }).strict();
+export type DeleteAllRequest = z.infer<typeof DeleteAllRequest>;
+/** In the order they happen. Nothing is removed before `vault`: until then a refusal leaves the person whole.
+ *  · `confirming`: the system's owner check is up;
+ *  · `stopping`: the person's agents and terminals are stopped and their vault is closed;
+ *  · `vault`: the vault is being removed. From here it cannot be stopped, and a stop is finished at the next start;
+ *  · `rest`: their settings, sign-ins, agents' own folders, cache and logs are being removed;
+ *  · `opening`: VibeField is opening its welcome, as a new person. */
+export const DeleteAllPhase = z.enum(["confirming", "stopping", "vault", "rest", "opening"]);
+export type DeleteAllPhase = z.infer<typeof DeleteAllPhase>;
+/** Every `failed` means NOTHING was deleted and the person is as they were:
+ *  · `stop`: their agents, terminals or vault could not be stopped cleanly;
+ *  · `drive`: the vault is not where its record says (its drive is not connected, or another folder stands there);
+ *  · `refused`: the deletion could not be checked or begun for any other reason.
+ * `cancelled` is the owner check refused or dismissed. There is no failure after the removal begins: what could not
+ * be removed at once is said by main in a window of its own, and is removed at a later start. */
+export const DeleteAllResult = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("idle") }).strict(),
+  z.object({ state: z.literal("running"), phase: DeleteAllPhase }).strict(),
+  z.object({ state: z.literal("finished") }).strict(),
+  z.object({ state: z.literal("cancelled") }).strict(),
+  z.object({ state: z.literal("unavailable") }).strict(),
+  z.object({ state: z.literal("failed"), reason: z.enum(["stop", "drive", "refused"]) }).strict(),
+]);
+export type DeleteAllResult = z.infer<typeof DeleteAllResult>;
+
 /** Settings → Storage is deliberately separate from clearing a browser
  * profile. One fresh preview in the same focused window authorizes one
  * cache clear of every browser profile: an open session's HTTP and code

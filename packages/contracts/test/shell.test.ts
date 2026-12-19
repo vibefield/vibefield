@@ -332,6 +332,7 @@ describe("IPC_CHANNELS — the CLOSED contextBridge surface (ESR §6.2)", () => 
       "appQuit", // the pause screen's Quit VibeField: the person's own quit, through its questions
       "browserCache", // HTTP cache review and single-use confirmation in Storage
       "vaultMaintenance",
+      "deleteAllData", // Delete all data: one person, after the system's owner check
       // BP-D4's Clear, then Clear of one profile or all (BP-D19 A); since the BP mend (2026-11-27), when BP-D4's own door
       // retired, the browser profiles' `clear` is its one asker, so the channel stays
       "browserDataClear",
@@ -403,6 +404,7 @@ describe("IPC_CHANNELS — the CLOSED contextBridge surface (ESR §6.2)", () => 
       appQuit: "vibefield:shell:quit",
       browserCache: "vibefield:browser:http-cache",
       vaultMaintenance: "vibefield:storage:vault-maintenance",
+      deleteAllData: "vibefield:storage:delete-all-data",
       browserDataClear: "vibefield:browser:clear-data",
       browserProfilesList: "vibefield:browser:profiles-list",
       browserProfileCreate: "vibefield:browser:profile-create",
