@@ -50,6 +50,8 @@ export const DELETE_ALL_WORDS = {
   stays:
     "Not deleted: what every person on this Mac shares (VibeField’s own settings and logs, and what each app and page stored for itself), and what an agent keeps outside VibeField, such as its own folder and a sign-in it saved in your keychain.",
   oldCopy: "The old copy of your vault that a move left behind stays where it is.",
+  linked:
+    "This Mac stays listed among your devices in Tailscale, offline, until you remove it in Tailscale’s admin console.",
   cancel: "Cancel",
   confirm: "Delete everything…",
   waiting: "Waiting for Touch ID or your Mac’s password…",
@@ -85,6 +87,7 @@ export function DeleteAllDataSheetView({
   sizes,
   exportBytes,
   oldCopy,
+  linked,
   stage,
   onCancel,
   onExport,
@@ -95,6 +98,9 @@ export function DeleteAllDataSheetView({
   exportBytes: number | null;
   /** A move of the vault left an old copy behind. It is not deleted, and the sheet says so. */
   oldCopy: boolean;
+  /** This Mac is connected to the person's devices. A deletion cannot sign it out there (nothing of the person's is
+   * running by the time it is committed), so the Mac stays listed, and the sheet says so. */
+  linked: boolean;
   stage: DeleteAllStage;
   onCancel: () => void;
   /** Export first… Absent where no export can be opened from here, and the link is then not drawn. */
@@ -189,6 +195,7 @@ export function DeleteAllDataSheetView({
       <p className="vf-delall-stays">
         {words.stays}
         {oldCopy && ` ${words.oldCopy}`}
+        {linked && ` ${words.linked}`}
       </p>
       {refusal !== undefined && (
         <p className="vf-delall-refusal" role="alert">
@@ -229,6 +236,7 @@ export function DeleteAllDataSheet({
   sizes,
   exportBytes,
   oldCopy,
+  linked,
   onClose,
   onExport,
 }: {
@@ -236,6 +244,7 @@ export function DeleteAllDataSheet({
   sizes: DeleteAllSizes;
   exportBytes: number | null;
   oldCopy: boolean;
+  linked: boolean;
   onClose: () => void;
   onExport?: () => void;
 }): ReactElement {
@@ -334,6 +343,7 @@ export function DeleteAllDataSheet({
         sizes={sizes}
         exportBytes={exportBytes}
         oldCopy={oldCopy}
+        linked={linked}
         stage={stage}
         onCancel={onClose}
         {...(onExport !== undefined ? { onExport } : {})}

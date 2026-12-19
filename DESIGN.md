@@ -6160,7 +6160,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   welcome, as on a new Mac." And what stays, at 12 in tertiary ink: "Not deleted: what every person on this Mac
   shares (VibeField’s own settings and logs, and what each app and page stored for itself), and what an agent keeps
   outside VibeField, such as its own folder and a sign-in it saved in your keychain." followed, when a move left one,
-  by "The old copy of your vault that a move left behind stays where it is." At the foot **Cancel** (the quiet
+  by "The old copy of your vault that a move left behind stays where it is." and, when this Mac is connected to the
+  person's devices, by "This Mac stays listed among your devices in Tailscale, offline, until you remove it in
+  Tailscale’s admin console." (a deletion cannot sign the Mac out there: nothing of the person's runs by the time it
+  is committed). At the foot **Cancel** (the quiet
   button) and **Delete everything…**, the one filled red control in the product: a pill 30 tall, padded 0 13, the
   red ground with the on-solid ink at 12/600.
   *Confirm* is the system's own sheet ("VibeField is trying to delete all your data."). Under it this sheet keeps its

@@ -930,18 +930,20 @@ function DeleteAllDataSpecimen(): ReactElement {
   };
   return (
     <div className="grid gap-6">
-      <DeleteAllDataSheetView {...fixture} oldCopy={false} stage={{ step: "ask" }} />
-      <DeleteAllDataSheetView {...fixture} oldCopy stage={{ step: "confirm" }} />
+      <DeleteAllDataSheetView {...fixture} oldCopy={false} linked={false} stage={{ step: "ask" }} />
+      <DeleteAllDataSheetView {...fixture} oldCopy linked stage={{ step: "confirm" }} />
       <DeleteAllDataSheetView
         {...fixture}
         sizes={{ ...fixture.sizes, cache: null }}
         exportBytes={null}
         oldCopy={false}
+        linked={false}
         stage={{ step: "ask", refusal: "drive" }}
       />
       <DeleteAllDataSheetView
         {...fixture}
         oldCopy={false}
+        linked={false}
         stage={{ step: "deleting", phase: "vault" }}
       />
     </div>

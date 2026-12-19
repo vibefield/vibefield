@@ -42,6 +42,7 @@ const view = (stage: DeleteAllStage, over: Record<string, unknown> = {}) =>
     sizes,
     exportBytes: 80_200_000_000,
     oldCopy: false,
+    linked: false,
     stage,
     onCancel: () => undefined,
     onExport: () => undefined,
@@ -69,6 +70,7 @@ describe("the question", () => {
     expect(text()).toContain("Not deleted:");
     expect(text()).toContain("a sign-in it saved in your keychain");
     expect(text()).not.toContain("old copy");
+    expect(text()).not.toContain("Tailscale");
     expect(container.querySelector('[aria-current="step"]')?.textContent).toBe("Delete");
   });
 
@@ -86,6 +88,13 @@ describe("the question", () => {
   it("says an old copy a move left behind stays, when there is one", async () => {
     await render(view({ step: "ask" }, { oldCopy: true }));
     expect(text()).toContain(DELETE_ALL_WORDS.oldCopy);
+  });
+
+  it("says this Mac stays listed among the person's devices, when it is connected to them", async () => {
+    await render(view({ step: "ask" }, { linked: true }));
+    expect(container.querySelector(".vf-delall-stays")?.textContent).toContain(
+      "This Mac stays listed among your devices in Tailscale, offline, until you remove it in Tailscale’s admin console.",
+    );
   });
 
   it("draws no Export first… where nothing can open an export", async () => {
@@ -158,6 +167,7 @@ describe("on main's door", () => {
         sizes,
         exportBytes: null,
         oldCopy: false,
+        linked: false,
         onClose,
       }),
     );
