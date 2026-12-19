@@ -642,6 +642,30 @@ export class AgentProfileService {
     return { revealed: true };
   }
 
+  /** Settings → Storage (2026-12-19): how many Agent Profiles there are besides This Mac, and each agent's own
+   * folder under them. This Mac's agents keep their folders outside VibeField's, so none of them is listed. */
+  async folders(): Promise<{
+    profiles: number;
+    roots: { profileSet: string; provider: string; root: string }[];
+  }> {
+    const kept = (await this.opts.runtime.profileSets()).filter(
+      (info) => info.set.kind !== "native",
+    );
+    const ours = [this.profilesDir, this.legacyRootsDir].map((dir) => `${dir}${sep}`);
+    return {
+      profiles: kept.length,
+      roots: kept.flatMap((info) =>
+        info.profiles
+          .filter((profile) => ours.some((dir) => profile.dataRoot.startsWith(dir)))
+          .map((profile) => ({
+            profileSet: info.set.id,
+            provider: profile.provider,
+            root: profile.dataRoot,
+          })),
+      ),
+    };
+  }
+
   // ── sign-ins (personas) ──
 
   async personas(provider?: string): Promise<AgentsProfilesListResult> {

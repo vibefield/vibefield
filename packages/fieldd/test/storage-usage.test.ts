@@ -21,6 +21,7 @@ import {
   PEER_FIELDD_SCOPES,
   SOCKETS,
   StorageCapacityResult,
+  StorageDetailResult,
   StorageUsageResult,
   TAILNET_SCOPES,
 } from "@vibefield/contracts";
@@ -600,9 +601,22 @@ it("admits only trusted desktop requests for this local measurement", async () =
       expect(fast.cache).toBeNull();
       const next = StorageCapacityResult.parse(await window.call("storage.capacity", {}));
       expect(next.cache?.measuredAt).toBe(report.measuredAt);
+      // one part's detail, at the door: the profile's, the vault's, and nothing else
+      for (const part of ["prefs", "vault"] as const) {
+        const detail = StorageDetailResult.parse(await window.call("storage.detail", { part }));
+        expect(detail.part).toBe(part);
+        expect(JSON.stringify(detail)).not.toContain(dataDir);
+      }
+      for (const params of [{}, { part: "cache" }, { part: "prefs", path: dataDir }])
+        expect((await window.callErr("storage.detail", params)).data?.kind).toBe(
+          "PRECONDITION_FAILED",
+        );
       for (const who of [await client("plugin-worker"), await client("renderer", false)]) {
         expect((await who.callErr("storage.capacity", {})).data?.kind).toBe("FORBIDDEN_SCOPE");
         expect((await who.callErr("storage.usage", {})).data?.kind).toBe("FORBIDDEN_SCOPE");
+        expect((await who.callErr("storage.detail", { part: "prefs" })).data?.kind).toBe(
+          "FORBIDDEN_SCOPE",
+        );
       }
     } finally {
       for (const ws of sockets) ws.close();

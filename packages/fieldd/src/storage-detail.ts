@@ -1,0 +1,133 @@
+import { lstat, opendir, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { isWellFormedPluginId, LAYOUT, StorageDetailResult } from "@vibefield/contracts";
+
+// Settings → Storage's pages (2026-12-19): what one part lists under its tiles. Asked when a page opens, never on a
+// timer, and windows that ask together share one walk per part. Every answer is sizes, counts and the ids the
+// desktop's other doors already answer: no path leaves here. A list this cannot measure is null, never empty.
+
+type Detail<P extends StorageDetailResult["part"]> = Extract<StorageDetailResult, { part: P }>;
+
+/** The Agent Profiles as their own service lists them: how many there are besides This Mac, and each agent's folder. */
+export type AgentFolders = () => Promise<{
+  profiles: number;
+  roots: { profileSet: string; provider: string; root: string }[];
+}>;
+
+export interface StorageDetailSources {
+  agents?: AgentFolders;
+}
+
+/** What a file or a folder takes on its drive: blocks allocated, or bytes where the platform counts no blocks, with a
+ * file of several names counted once per `seen`. A link, a folder of another drive and anything that is neither a
+ * file nor a folder are left out, as the report leaves them out. Nothing there is zero. */
+export async function sizeOf(path: string, seen = new Set<string>()): Promise<number> {
+  let bytes = 0;
+  async function visit(at: string, device: bigint | undefined, depth: number): Promise<void> {
+    const found = await lstat(at, { bigint: true }).catch(() => undefined);
+    if (!found || depth > 128 || (device !== undefined && found.dev !== device)) return;
+    if (found.isFile()) {
+      if (found.nlink > 1n) {
+        const key = `${found.dev}:${found.ino}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+      }
+      bytes += Number(
+        process.platform === "win32" || found.blocks < 0n ? found.size : found.blocks * 512n,
+      );
+    } else if (found.isDirectory()) {
+      const dir = await opendir(at).catch(() => undefined);
+      if (!dir) return;
+      for await (const entry of dir) await visit(join(at, entry.name), found.dev, depth + 1);
+    }
+  }
+  await visit(path, undefined, 0);
+  return bytes;
+}
+
+/** The names directly in a folder: its folders, or everything else. None when it is not there. */
+async function namesIn(path: string, folders: boolean): Promise<string[]> {
+  const entries = await readdir(path, { withFileTypes: true }).catch(() => []);
+  return entries.filter((entry) => entry.isDirectory() === folders).map((entry) => entry.name);
+}
+
+/** The profile's part: each agent's own folder by Agent Profile, and the parts of what a person set up. The setup's
+ * parts are the places the report measures as `setup` (vault/legacy-inventory.ts), so they add up to its row. */
+async function prefs(root: string, sources: StorageDetailSources): Promise<Detail<"prefs">> {
+  const at = (parts: readonly string[]) => join(root, ...parts);
+  const known = await sources.agents?.().catch(() => undefined);
+  let agents: NonNullable<Detail<"prefs">["agents"]> | null = null;
+  let setup: Detail<"prefs">["setup"] = null;
+  if (known) {
+    const seen = new Set<string>();
+    const rows = new Map<string, NonNullable<Detail<"prefs">["agents"]>[number]>();
+    for (const { profileSet, provider, root: folder } of known.roots) {
+      const key = `${profileSet}\0${provider}`;
+      const row = rows.get(key) ?? { provider, profileSet, bytes: 0 };
+      row.bytes += await sizeOf(folder, seen);
+      rows.set(key, row);
+    }
+    agents = [...rows.values()].sort((a, b) => b.bytes - a.bytes).slice(0, 256);
+
+    const kept = new Set<string>();
+    const sparks = at(LAYOUT.SPARK_HOMES_DIR);
+    const skills = at(LAYOUT.AGENT_SKILLS_DIR);
+    const flows = at(LAYOUT.FLOWS_LIBRARY_DIR);
+    // a skill is a folder under its profile's, or a link to one
+    let skillCount = 0;
+    for (const set of await namesIn(skills, true))
+      skillCount += (await readdir(join(skills, set)).catch(() => [])).length;
+    // each plugin's own settings; its code and its working folder are not a person's setup
+    let settings =
+      (await sizeOf(at(LAYOUT.SETTINGS_DOC.slice(0, -1)), kept)) +
+      (await sizeOf(at(LAYOUT.TERMINAL_CONFIG_FILE), kept)) +
+      (await sizeOf(at(LAYOUT.AGENT_EXTENSIONS_DIR), kept));
+    const plugins = join(root, "plugins");
+    const own = [LAYOUT.PLUGINS_INSTALLED_DIR, LAYOUT.PLUGIN_CATALOG_DIR].map(at);
+    for (const id of await namesIn(plugins, true))
+      if (isWellFormedPluginId(id) && !own.includes(join(plugins, id)))
+        settings += await sizeOf(join(plugins, id, "config.json"), kept);
+    setup = {
+      sparkFolders: {
+        count: (await namesIn(sparks, true)).length,
+        bytes: await sizeOf(sparks, kept),
+      },
+      skills: { count: skillCount, bytes: await sizeOf(skills, kept) },
+      profiles: {
+        count: known.profiles,
+        bytes: await sizeOf(at(LAYOUT.AGENT_PROFILES_FILE), kept),
+      },
+      flows: { count: (await namesIn(flows, false)).length, bytes: await sizeOf(flows, kept) },
+      settings: { bytes: settings },
+    };
+  }
+  return { part: "prefs", measuredAt: Date.now(), agents, setup };
+}
+
+/** The vault's part. */
+async function vault(): Promise<Detail<"vault">> {
+  return {
+    part: "vault",
+    measuredAt: Date.now(),
+    apps: null,
+    boards: null,
+    unshownPictures: null,
+    sparks: null,
+    appData: null,
+    plugins: null,
+  };
+}
+
+export function storageDetail(root: string, sources: StorageDetailSources = {}) {
+  const running = new Map<string, Promise<StorageDetailResult>>();
+  return (part: StorageDetailResult["part"]): Promise<StorageDetailResult> => {
+    let walk = running.get(part);
+    if (!walk) {
+      walk = (part === "prefs" ? prefs(root, sources) : vault())
+        .then((answer) => StorageDetailResult.parse(answer))
+        .finally(() => running.delete(part));
+      running.set(part, walk);
+    }
+    return walk;
+  };
+}

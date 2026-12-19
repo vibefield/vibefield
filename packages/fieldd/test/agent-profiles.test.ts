@@ -496,6 +496,57 @@ describe("AgentProfileService — what it deletes, and what it keeps", () => {
   });
 });
 
+describe("AgentProfileService — each agent's own folder, for Settings → Storage (2026-12-19)", () => {
+  it("lists the folders under this user's Agent Profiles and none of This Mac's", async () => {
+    const root = userRoot();
+    const claude = account(root, "work", "w-claude");
+    const codex = account(root, "work", "w-codex", "codex");
+    // a root from before profiles had folders, adopted where it lies
+    const adopted: AgentProfile = {
+      ...account(root, "home", "h-claude"),
+      dataRoot: join(root, ...LAYOUT.AGENT_ROOTS_DIR, "claude", "7f3a"),
+    };
+    const native = {
+      ...account(root, "native", "claude:native-default"),
+      kind: "native-default",
+      dataRoot: "/Users/nobody/.claude",
+    } as AgentProfile;
+    const sets: ProfileSetInfo[] = [
+      {
+        set: { id: "native", kind: "native", label: "This Mac", createdAt: NOW },
+        isDefault: true,
+        profiles: [native],
+      },
+      { ...managedSet(root, "work"), profiles: [claude, codex] },
+      { ...managedSet(root, "home"), profiles: [adopted] },
+      managedSet(root, "empty"),
+    ];
+    const { profiles } = service(root, stubRuntime({ sets, profiles: [] }));
+    expect(await profiles.folders()).toEqual({
+      profiles: 3,
+      roots: [
+        { profileSet: "work", provider: "claude", root: claude.dataRoot },
+        { profileSet: "work", provider: "codex", root: codex.dataRoot },
+        { profileSet: "home", provider: "claude", root: adopted.dataRoot },
+      ],
+    });
+    profiles.dispose();
+  });
+
+  it("never lists a folder outside this user's own, whatever a profile's record says", async () => {
+    const root = userRoot();
+    const elsewhere = { ...account(root, "work", "w-claude"), dataRoot: "/Users/nobody/Documents" };
+    const beside = {
+      ...account(root, "work", "w-codex", "codex"),
+      dataRoot: `${join(root, ...LAYOUT.AGENT_PROFILE_SETS_DIR)}-other/work/codex-0b7e2c4d`,
+    };
+    const sets = [{ ...managedSet(root, "work"), profiles: [elsewhere, beside] }];
+    const { profiles } = service(root, stubRuntime({ sets, profiles: [] }));
+    expect(await profiles.folders()).toEqual({ profiles: 1, roots: [] });
+    profiles.dispose();
+  });
+});
+
 describe("AgentProfileService — every sign-in's identity is kept read (2026-11-23)", () => {
   const thisMac = (id: string, provider: string): AgentProfile => ({
     id,

@@ -221,6 +221,7 @@ import {
   SparkSummary,
   START_WAIT,
   STORES,
+  StorageDetailParams,
   StorageUsageParams,
   type SystemHealthV1,
   SystemNativeRestartParams,
@@ -500,6 +501,7 @@ import {
 import { ShellLease } from "./shell-lease";
 import { SparkSpine, withSpine } from "./spark-spine";
 import { SparkTranscriptRecorder, SparkTranscripts } from "./spark-transcripts";
+import { storageDetail } from "./storage-detail";
 import { storageReports } from "./storage-usage";
 import { profileHomes } from "./store-homes";
 import { createSurfaceService } from "./surface-service";
@@ -8737,6 +8739,17 @@ export async function bootstrap(
       if (!StorageUsageParams.safeParse(params ?? {}).success)
         throw new RpcCallError("PRECONDITION_FAILED", "expected {}", false);
       return storageReport.usage();
+    });
+    // What one part of that report lists under its tiles, asked when its page opens.
+    const readStorageDetail = storageDetail(config.dataDir, {
+      agents: () => agents.profiles.folders(),
+    });
+    api.register("storage.detail", (ctx, params) => {
+      requireDesktopCaller(ctx);
+      const parsed = StorageDetailParams.safeParse(params);
+      if (!parsed.success)
+        throw new RpcCallError("PRECONDITION_FAILED", "expected { part }", false);
+      return readStorageDetail(parsed.data.part);
     });
     // UA-3 — the user's tailscale link (spec §7.1): trusted-desktop posture,
     // identical to the app-preference rows below. Unlink is identity

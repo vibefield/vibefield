@@ -51,6 +51,7 @@ export default defineConfig({
       "test/app-data-door.test.ts",
       "test/app-data-library.test.ts",
       "test/storage-usage.test.ts",
+      "test/storage-detail.test.ts",
     ],
   },
 });
