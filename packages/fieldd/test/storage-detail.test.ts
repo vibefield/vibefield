@@ -2,6 +2,7 @@ import { lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
+import { AppDataStore } from "../src/app-data-store";
 import { type AgentFolders, storageDetail } from "../src/storage-detail";
 import { storageUsage } from "../src/storage-usage";
 import { initializeStorage, storageFor } from "../src/vault/adapters";
@@ -207,3 +208,47 @@ it("lists what each plugin saved by the plugin's id, a reserved name's folder in
     vault.close();
   }
 });
+
+it("lists what each published app saved, by the data store's own names and with no document opened", async () => {
+  const { profile, vault, storage } = await bound();
+  const store = new AppDataStore({
+    dataDir: profile,
+    storage: storage.appData,
+    register: () => () => {},
+  });
+  try {
+    const trips = "01JF8Z3K7M2Q4R6T8V0W1X3Y5Z";
+    const never = "01JF8Z3K7M2Q4R6T8V0W1X3Y60";
+    expect(await store.sizes([trips])).toBeNull();
+    await store.mount("login:alice@example.net");
+    const app = await store.open(trips);
+    await app.add(
+      "trips",
+      "01JDQ8W3Z5K9V2M4N6P8R0T2X4",
+      { city: "Osaka" },
+      "alice",
+      "2026-12-03T23:40:11.204Z",
+    );
+    const sizes = await store.sizes([trips, never]);
+    expect(sizes).toEqual([{ appKey: trips, bytes: expect.any(Number) }]);
+    const saved = sizes![0]!.bytes;
+    expect(saved).toBeGreaterThan(0);
+    const read = storageDetail(profile, {
+      homes: storage,
+      // an app's key that is not an artifact's id names no row
+      appData: async () => [...(await store.sizes([trips, never]))!, { appKey: "trip", bytes: 1 }],
+    });
+    const detail = await read("vault");
+    if (detail.part !== "vault") throw new Error("expected the vault's part");
+    expect(detail.appData).toEqual([{ artifactId: trips, bytes: saved }]);
+    // another account's data is not this account's: nothing of the first is listed under the second
+    await store.mount("login:bob@example.net");
+    expect(await store.sizes([trips])).toEqual([]);
+    expect(
+      await storageDetail(profile, { homes: storage, appData: async () => null })("vault"),
+    ).toMatchObject({ appData: null });
+  } finally {
+    await store.dispose();
+    vault.close();
+  }
+}, 60_000);

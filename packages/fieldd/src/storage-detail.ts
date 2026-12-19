@@ -1,6 +1,7 @@
 import { lstat, opendir, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  ArtifactId,
   isWellFormedPluginId,
   LAYOUT,
   PluginId,
@@ -25,6 +26,8 @@ export interface StorageDetailSources {
   agents?: AgentFolders;
   /** A bound vault's homes. With no vault the vault's part is not measured. */
   homes?: Pick<StoreHomes, "sparks"> & { plugins: PluginDataHome & { readonly root: string } };
+  /** What each app this desktop publishes saved, by the data store's own word. Null: no account's data is mounted. */
+  appData?: () => Promise<{ appKey: string; bytes: number }[] | null>;
 }
 
 /** What a file or a folder takes on its drive: blocks allocated, or bytes where the platform counts no blocks, with a
@@ -159,10 +162,22 @@ async function pluginsOf(home: PluginDataHome & { readonly root: string }) {
   return rows.sort(largestFirst);
 }
 
+/** What each published app saved. An app's key is its artifact id; a key that is not one names no row. */
+async function appDataOf(read: NonNullable<StorageDetailSources["appData"]>) {
+  const rows = await read().catch(() => null);
+  return (
+    rows
+      ?.filter((row) => ArtifactId.safeParse(row.appKey).success)
+      .map((row) => ({ artifactId: row.appKey, bytes: row.bytes }))
+      .sort(largestFirst)
+      .slice(0, 4096) ?? null
+  );
+}
+
 /** The vault's part. `apps` is the publishing service's to answer and `boards` needs what only a board's own reader
  * knows (which pictures it shows), so neither is measured here. */
 async function vault(sources: StorageDetailSources): Promise<Detail<"vault">> {
-  const { homes } = sources;
+  const { homes, appData } = sources;
   return {
     part: "vault",
     measuredAt: Date.now(),
@@ -170,7 +185,7 @@ async function vault(sources: StorageDetailSources): Promise<Detail<"vault">> {
     boards: null,
     unshownPictures: null,
     sparks: homes ? await listed(() => sparksOf(homes.sparks), 1024) : null,
-    appData: null,
+    appData: homes && appData ? await appDataOf(appData) : null,
     plugins: homes ? await listed(() => pluginsOf(homes.plugins), 1024) : null,
   };
 }

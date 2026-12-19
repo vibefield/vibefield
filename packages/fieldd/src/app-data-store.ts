@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { readdir } from "node:fs/promises";
+import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { APP_DATA_LIMITS, LAYOUT } from "@vibefield/contracts";
 import { createNoopLogger, type Logger } from "@vibefield/logging";
@@ -675,6 +675,28 @@ export class AppDataStore extends EventEmitter {
   /** The account whose documents are mounted, or null. */
   account(): string | null {
     return this.#account;
+  }
+
+  /** Settings → Storage (2026-12-19): what each of these apps' documents takes on the drive for the mounted account,
+   * the document and the copy kept beside it. An app with no document here is left out; null with no account
+   * mounted. Nothing is opened or loaded: a document's name comes from the account and the app's key alone. */
+  async sizes(appKeys: readonly string[]): Promise<{ appKey: string; bytes: number }[] | null> {
+    const account = this.#account;
+    if (account === null) return null;
+    this.#storage?.check();
+    const rows: { appKey: string; bytes: number }[] = [];
+    for (const appKey of appKeys) {
+      const path = join(this.#root, `${appDataDocId("app", account, appDataKeyHash(appKey))}.loro`);
+      let bytes: number | undefined;
+      for (const file of [path, `${path}.last-good`]) {
+        const found = await lstat(file).catch(() => undefined);
+        if (found?.isFile())
+          bytes = (bytes ?? 0) + (process.platform === "win32" ? found.size : found.blocks * 512);
+      }
+      if (bytes !== undefined) rows.push({ appKey, bytes });
+    }
+    this.#storage?.check();
+    return rows;
   }
 
   /** Mount the account's index and every app document it lists. Mounting the account already mounted does nothing; a

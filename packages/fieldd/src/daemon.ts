@@ -8744,6 +8744,12 @@ export async function bootstrap(
     const readStorageDetail = storageDetail(config.dataDir, {
       agents: () => agents.profiles.folders(),
       ...(config.storage ? { homes: config.storage } : {}),
+      // An app's saved data is listed for the apps this desktop publishes; a page keeps none.
+      appData: async () => {
+        const apps = publishRef?.list({ by: "person", profiles: [] });
+        if (!apps) return null;
+        return appData.store.sizes(apps.filter((app) => app.kind !== "page").map((app) => app.id));
+      },
     });
     api.register("storage.detail", (ctx, params) => {
       requireDesktopCaller(ctx);
