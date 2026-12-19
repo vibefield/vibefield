@@ -10,6 +10,17 @@ const grant = (row: ShareRecord) =>
   fingerprint(["vf-public-grant-1", targetId(row.target), row.key, row.openedAt]).toString("hex");
 const alphabet = "abcdefghijklmnopqrstuvwxyz234567";
 
+/** The links a checkpoint lets the next start serve: the rows it approved, and none while it stands armed (a start
+ * after an unclean stop serves nothing). For whoever counts them without opening the vault. */
+export function approvedShares(
+  checkpoint: { armed: boolean; hashes: readonly string[] },
+  records: readonly ShareRecord[],
+) {
+  if (checkpoint.armed) return [];
+  const allowed = new Set(checkpoint.hashes);
+  return records.filter((row) => allowed.has(grant(row)));
+}
+
 /** A registered link alone is never evidence of consent. Before exposing any
  * link, durably arm the profile so a crash or a full disk leaves renewal off.
  * Only a normal shutdown seals the remaining hashes for the next owner.

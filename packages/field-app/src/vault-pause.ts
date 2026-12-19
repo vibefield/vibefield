@@ -35,7 +35,7 @@ export function pausedVault(fieldd: FielddLinkUnavailable | null | undefined): P
 }
 
 /** What a person can do from the pause screen. */
-export type PauseActKind = "retry" | "quit" | "update";
+export type PauseActKind = "retry" | "locate" | "unshare" | "quit" | "update";
 
 export interface PauseAct {
   readonly kind: PauseActKind;
@@ -57,6 +57,8 @@ export interface PauseScreen {
 
 const RECONNECT: PauseAct = { kind: "retry", label: "Reconnect", working: "Reconnecting…" };
 const CHECK: PauseAct = { kind: "retry", label: "Check again", working: "Checking…" };
+const LOCATE: PauseAct = { kind: "locate", label: "Locate…", working: "Locating…" };
+const UNSHARE: PauseAct = { kind: "unshare", label: "Stop sharing links…", working: "Stopping…" };
 const QUIT: PauseAct = { kind: "quit", label: "Quit VibeField", working: "Quitting…" };
 const UPDATE: PauseAct = { kind: "update", label: "Check for updates", working: "Checking…" };
 
@@ -101,7 +103,7 @@ export function pauseScreen(pause: PausedVault, now: number): PauseScreen | null
           headline: `${drive} isn’t connected`,
           body: `${IN_YOUR_VAULT}, on ${drive}. Connect it to open them.`,
           last: lastLine,
-          acts: [RECONNECT],
+          acts: [RECONNECT, LOCATE, UNSHARE],
           others: true,
         };
       }
@@ -110,7 +112,7 @@ export function pauseScreen(pause: PausedVault, now: number): PauseScreen | null
         headline: "VibeField can’t open your vault",
         body: `${where}. Its folder isn’t there, or it changed.`,
         last: lastLine,
-        acts: [CHECK],
+        acts: [CHECK, LOCATE, UNSHARE],
         others: true,
       };
     }
@@ -125,7 +127,7 @@ export function pauseScreen(pause: PausedVault, now: number): PauseScreen | null
           last === null
             ? null
             : `Your vault: ${drive === null ? "" : `${drive}, `}${last.size}, last checked ${last.when}`,
-        acts: [CHECK],
+        acts: [LOCATE, CHECK],
         others: false,
       };
     case "vault-unclean": {

@@ -46,7 +46,7 @@ const CAUSES: Readonly<Record<string, PausedVault>> = {
 };
 const NAMES = Object.keys(CAUSES);
 const STILL_PAGE = { search: "?field=still" } as const;
-const DOORS: ReadonlySet<PauseActKind> = new Set(["retry", "quit", "update"]);
+const DOORS: ReadonlySet<PauseActKind> = new Set(["retry", "locate", "unshare", "quit", "update"]);
 const PEOPLE = FIXTURE_OTHERS.map(({ userId, name, face }) => ({ userId, name, face }));
 
 export function AwayPreview(): ReactElement {

@@ -306,6 +306,13 @@ export type RendererReplaceResult = z.infer<typeof RendererReplaceResult>;
  * were left out. */
 export const VaultAction = z.enum(["place", "move", "export", "import", "remove-old-copy"]);
 export type VaultAction = z.infer<typeof VaultAction>;
+/** What the pause screen asks while the vault cannot be opened (2026-12-19), through the same door and under the same
+ * law: a name goes, an outcome comes back. A list of its own, because nothing here pauses or restarts a service and
+ * Settings → Storage offers none of it. `unshare` stops every public link of this person's; it writes the profile
+ * alone, so it needs no drive. `locate` binds the vault again where its folder is now, on its own drive, when the
+ * folder main's picker was shown proves to be the same vault. */
+export const VaultAwayAction = z.enum(["unshare", "locate"]);
+export type VaultAwayAction = z.infer<typeof VaultAwayAction>;
 
 const vaultCount = z.number().int().safe().nonnegative();
 /** A volume's name as the system shows it, or a folder's own. */
@@ -494,6 +501,8 @@ export const VaultRequest = z.discriminatedUnion("action", [
   z.object({ action: z.literal("import"), source: VaultSourceRef, drive: VaultDriveRef }).strict(),
   /** Main asks its one native question before anything is removed. */
   z.object({ action: z.literal("remove-old-copy"), copy: VaultCopyRef }).strict(),
+  /** A pause screen's act (`VaultAwayAction`). */
+  z.object({ action: VaultAwayAction }).strict(),
 ]);
 export type VaultRequest = z.infer<typeof VaultRequest>;
 
@@ -553,7 +562,7 @@ export const VaultResult = z.discriminatedUnion("state", [
   z
     .object({
       state: z.literal("running"),
-      action: VaultAction,
+      action: z.union([VaultAction, VaultAwayAction]),
       phase: z.enum(["choosing", "pausing", "checking", "review", "writing", "restarting"]),
       step: VaultStep.optional(),
       /** Bytes of this step, done and in all. Absent while the step has not counted them. */
@@ -623,6 +632,8 @@ export const VaultResult = z.discriminatedUnion("state", [
       removed: z.object({ drive: vaultName.nullable(), bytes: vaultCount }).strict().optional(),
     })
     .strict(),
+  /** a pause screen's act went through (`VaultAwayAction`): nothing was paused, so nothing restarted */
+  z.object({ state: z.literal("done"), action: VaultAwayAction }).strict(),
   /** `action`: the operation that was stopped. Absent when a picker or a question of main's was closed. */
   z.object({ state: z.literal("cancelled"), action: VaultAction.optional() }).strict(),
   z.object({ state: z.literal("unavailable") }).strict(),

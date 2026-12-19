@@ -65,6 +65,329 @@ const preview = {
   unchecked: whole,
 };
 
+/** The pause screen's acts: a pair that can be held from starting, and nothing to pause or restart. */
+function away() {
+  const release = vi.fn();
+  const run = vi.fn<VaultRunner>();
+  const dialogs = {
+    file: vi.fn(),
+    directory: vi.fn(),
+    confirm: vi.fn().mockResolvedValue(true),
+    notice: vi.fn().mockResolvedValue(undefined),
+  };
+  const scope = {
+    profile: "/profile",
+    dialogs,
+    current: vi.fn().mockReturnValue(true),
+    pause: vi.fn(),
+    resume: vi.fn(),
+    hold: vi.fn<() => (() => void) | null>(() => release),
+  };
+  return { app: new VaultMaintenance(run), scope, run, dialogs, release };
+}
+
+describe("stop sharing links, from the pause screen", () => {
+  it("counts, asks once in main's own box, and withdraws them without pausing or restarting anything", async () => {
+    const { app, scope, run, dialogs, release } = away();
+    run
+      .mockResolvedValueOnce({ links: 3, confirmation: token })
+      .mockResolvedValueOnce({ stopped: 3 });
+    const during: unknown[] = [];
+    dialogs.confirm.mockImplementationOnce(async () => {
+      during.push(await app.request({ action: "status" }, scope), release.mock.calls.length);
+      return true;
+    });
+    await expect(app.request({ action: "unshare" }, scope)).resolves.toEqual({
+      state: "done",
+      action: "unshare",
+    });
+    expect(run.mock.calls).toEqual([
+      [["plan-unshare", "/profile"]],
+      [["unshare", "/profile"], token],
+    ]);
+    expect(dialogs.confirm).toHaveBeenCalledWith(
+      "Stop sharing 3 links?",
+      "People who have them can’t open them. You can share each again when your vault is back.",
+      "Stop sharing",
+    );
+    expect(dialogs.notice).toHaveBeenCalledWith(
+      "Your links are stopped",
+      "Nobody can open them until you share them again.",
+    );
+    // the pair was held from starting while the question stood, and given back after
+    expect(during).toEqual([{ state: "running", action: "unshare", phase: "review" }, 0]);
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(scope.pause).not.toHaveBeenCalled();
+    expect(scope.resume).not.toHaveBeenCalled();
+    expect(dialogs.directory).not.toHaveBeenCalled();
+    expect(app.busy).toBe(false);
+  });
+
+  it("says one link as one, and asks nothing when none is shared", async () => {
+    const one = away();
+    one.run
+      .mockResolvedValueOnce({ links: 1, confirmation: token })
+      .mockResolvedValueOnce({ stopped: 1 });
+    await one.app.request({ action: "unshare" }, one.scope);
+    expect(one.dialogs.confirm).toHaveBeenCalledWith(
+      "Stop sharing your link?",
+      "People who have it can’t open it. You can share it again when your vault is back.",
+      "Stop sharing",
+    );
+    expect(one.dialogs.notice).toHaveBeenCalledWith(
+      "Your link is stopped",
+      "Nobody can open it until you share it again.",
+    );
+    const none = away();
+    none.run.mockResolvedValueOnce({ links: 0, confirmation: token });
+    await expect(none.app.request({ action: "unshare" }, none.scope)).resolves.toEqual({
+      state: "done",
+      action: "unshare",
+    });
+    expect(none.dialogs.confirm).not.toHaveBeenCalled();
+    expect(none.dialogs.notice).toHaveBeenCalledWith("You aren’t sharing any links.", "");
+    expect(none.run).toHaveBeenCalledTimes(1);
+    expect(none.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("writes nothing when the person cancels, or the window is no longer theirs", async () => {
+    const cancelled = away();
+    cancelled.run.mockResolvedValueOnce({ links: 2, confirmation: token });
+    cancelled.dialogs.confirm.mockResolvedValueOnce(false);
+    await expect(cancelled.app.request({ action: "unshare" }, cancelled.scope)).resolves.toEqual({
+      state: "cancelled",
+    });
+    expect(cancelled.run).toHaveBeenCalledTimes(1);
+    expect(cancelled.dialogs.notice).not.toHaveBeenCalled();
+    expect(cancelled.release).toHaveBeenCalledTimes(1);
+
+    const switched = away();
+    switched.run.mockResolvedValueOnce({ links: 2, confirmation: token });
+    switched.dialogs.confirm.mockImplementationOnce(async () => {
+      switched.scope.current.mockReturnValue(false);
+      return true;
+    });
+    await expect(switched.app.request({ action: "unshare" }, switched.scope)).resolves.toEqual({
+      state: "cancelled",
+    });
+    expect(switched.run).toHaveBeenCalledTimes(1);
+    expect(switched.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("says it could not, in its own words, whatever the worker refused with", async () => {
+    for (const fault of [
+      () => Promise.reject(new VaultRefusal("verification", "A private diagnostic")),
+      () => Promise.resolve({ links: "many", confirmation: token }),
+      () => Promise.resolve({ links: 2, confirmation: "short" }),
+    ]) {
+      const { app, scope, run, dialogs, release } = away();
+      run.mockImplementationOnce(fault);
+      await expect(app.request({ action: "unshare" }, scope)).resolves.toEqual({
+        state: "failed",
+        reason: "operation",
+      });
+      expect(dialogs.confirm).not.toHaveBeenCalled();
+      expect(dialogs.notice.mock.calls).toEqual([
+        ["VibeField couldn’t stop your links", "Nothing changed. Try again."],
+      ]);
+      expect(release).toHaveBeenCalledTimes(1);
+      expect(app.busy).toBe(false);
+    }
+    // the write itself refused (the state changed since the count): the same words, and no "stopped"
+    const late = away();
+    late.run
+      .mockResolvedValueOnce({ links: 2, confirmation: token })
+      .mockRejectedValueOnce(new VaultRefusal("confirmation"));
+    await expect(late.app.request({ action: "unshare" }, late.scope)).resolves.toMatchObject({
+      state: "failed",
+    });
+    expect(late.dialogs.notice.mock.calls.map(([title]) => title)).toEqual([
+      "VibeField couldn’t stop your links",
+    ]);
+  });
+
+  it("does nothing when the pair cannot be held: a quit or an update owns it", async () => {
+    const { app, scope, run, dialogs } = away();
+    scope.hold.mockReturnValueOnce(null);
+    await expect(app.request({ action: "unshare" }, scope)).resolves.toEqual({
+      state: "failed",
+      reason: "pause",
+    });
+    expect(run).not.toHaveBeenCalled();
+    expect(dialogs.confirm).not.toHaveBeenCalled();
+    // and the real scope's hold is the coordinator's own, which a start cannot pass
+    const upstreamEnsure = vi.fn();
+    const handles = new FielddHandleCoordinator({ upstreamEnsure });
+    const real = vaultScope({
+      profile: "/profile",
+      userId: "u1",
+      dialogs,
+      current: () => true,
+      quitting: () => false,
+      handles,
+    });
+    const release = real.hold?.();
+    expect(release).toBeTypeOf("function");
+    await expect(handles.ensure({ person: true })).rejects.toBeInstanceOf(FielddStoppingError);
+    expect(real.hold?.()).toBeNull();
+    release?.();
+    expect(handles.isHeld).toBe(false);
+    expect(upstreamEnsure).not.toHaveBeenCalled();
+  });
+});
+
+describe("locate, from the pause screen", () => {
+  const folder = realpathSync.native(tmpdir());
+
+  it("shows main's picker, asks once with the folder, and binds it through the worker", async () => {
+    const { app, scope, run, dialogs, release } = away();
+    dialogs.directory.mockResolvedValueOnce(folder);
+    run
+      .mockResolvedValueOnce({ same: true, confirmation: token })
+      .mockResolvedValueOnce({ located: true });
+    await expect(app.request({ action: "locate" }, scope)).resolves.toEqual({
+      state: "done",
+      action: "locate",
+    });
+    expect(dialogs.directory).toHaveBeenCalledWith("Find your vault");
+    expect(run.mock.calls).toEqual([
+      [["plan-locate", "/profile", folder]],
+      [["locate", "/profile", folder], token],
+    ]);
+    expect(dialogs.confirm).toHaveBeenCalledTimes(1);
+    const [title, detail, button] = dialogs.confirm.mock.calls[0]!;
+    expect(title).toBe("Open your vault from this folder?");
+    expect(detail).toContain(folder);
+    expect(detail).toContain("Nothing is copied or moved.");
+    expect(button).toBe("Open vault");
+    // the window draws the opened vault: main says nothing more, and pauses or restarts nothing
+    expect(dialogs.notice).not.toHaveBeenCalled();
+    expect(scope.pause).not.toHaveBeenCalled();
+    expect(scope.resume).not.toHaveBeenCalled();
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(app.busy).toBe(false);
+  });
+
+  it("hands the worker the folder itself, however the person reached it", async () => {
+    const home = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-locate-main-")));
+    try {
+      mkdirSync(join(home, "vault"));
+      symlinkSync(join(home, "vault"), join(home, "alias"));
+      const { app, scope, run, dialogs } = away();
+      dialogs.directory.mockResolvedValueOnce(join(home, "alias"));
+      run.mockRejectedValueOnce(new VaultRefusal("verification"));
+      await app.request({ action: "locate" }, scope);
+      expect(run.mock.calls[0]![0]).toEqual(["plan-locate", "/profile", join(home, "vault")]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it("binds nothing when the picker or the question is cancelled, or the window is no longer theirs", async () => {
+    const none = away();
+    none.dialogs.directory.mockResolvedValueOnce(null);
+    await expect(none.app.request({ action: "locate" }, none.scope)).resolves.toEqual({
+      state: "cancelled",
+    });
+    expect(none.run).not.toHaveBeenCalled();
+    expect(none.release).toHaveBeenCalledTimes(1);
+
+    const declined = away();
+    declined.dialogs.directory.mockResolvedValueOnce(folder);
+    declined.run.mockResolvedValueOnce({ same: true, confirmation: token });
+    declined.dialogs.confirm.mockResolvedValueOnce(false);
+    await expect(declined.app.request({ action: "locate" }, declined.scope)).resolves.toEqual({
+      state: "cancelled",
+    });
+    expect(declined.run).toHaveBeenCalledTimes(1);
+    expect(declined.dialogs.notice).not.toHaveBeenCalled();
+
+    const switched = away();
+    switched.dialogs.directory.mockImplementationOnce(async () => {
+      switched.scope.current.mockReturnValue(false);
+      return folder;
+    });
+    await expect(switched.app.request({ action: "locate" }, switched.scope)).resolves.toEqual({
+      state: "cancelled",
+    });
+    expect(switched.run).not.toHaveBeenCalled();
+    expect(switched.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("says why the worker would not bind it, in the worker's own word's sentence, and where the vault was", async () => {
+    const refused = (word: string, file?: string) =>
+      vaultRefusal(`Vault operation failed [${word}]\n`, "verification", file);
+    for (const [refusal, says] of [
+      [refused("stranger"), "That folder isn’t your vault."],
+      [refused("unmoved"), "Your vault is still where VibeField expects it"],
+      [refused("rooted", "/Volumes/Studio SSD/VibeField Vault"), "your History is kept by where"],
+      [refused("unsettled", "/Volumes/Studio SSD/VibeField Vault"), "a sudden stop left it marked"],
+    ] as const) {
+      const { app, scope, run, dialogs, release } = away();
+      dialogs.directory.mockResolvedValueOnce(folder);
+      run.mockRejectedValueOnce(refusal);
+      await expect(app.request({ action: "locate" }, scope)).resolves.toEqual({
+        state: "failed",
+        reason: "operation",
+      });
+      expect(dialogs.confirm).not.toHaveBeenCalled();
+      expect(dialogs.notice).toHaveBeenCalledTimes(1);
+      const [title, detail] = dialogs.notice.mock.calls[0]!;
+      expect(title).toBe("VibeField didn’t open your vault from that folder");
+      expect(detail).toContain(says);
+      expect(release).toHaveBeenCalledTimes(1);
+    }
+    // the two that can only be opened where they were end with that place
+    expect(refused("rooted", "/Volumes/Studio SSD/VibeField Vault").says).toMatch(
+      /It was here:\n\n\/Volumes\/Studio SSD\/VibeField Vault$/,
+    );
+    expect(refused("unsettled", "/Volumes/Old\nName/Vault").says).toMatch(
+      /It was here:\n\n\/Volumes\/Old\uFFFDName\/Vault$/,
+    );
+  });
+
+  it("says nothing changed for a refusal it has no sentence for, an answer that is none, or a late refusal", async () => {
+    for (const steps of [
+      [() => Promise.reject(new VaultRefusal("verification"))],
+      [() => Promise.reject(new Error("/a/private/path"))],
+      [() => Promise.resolve({ same: false, confirmation: token })],
+      [() => Promise.resolve({ same: true, confirmation: "short" })],
+      [
+        () => Promise.resolve({ same: true, confirmation: token }),
+        () => Promise.reject(new VaultRefusal("confirmation")),
+      ],
+      [
+        () => Promise.resolve({ same: true, confirmation: token }),
+        () => Promise.resolve({ located: "yes" }),
+      ],
+    ]) {
+      const { app, scope, run, dialogs, release } = away();
+      dialogs.directory.mockResolvedValueOnce(folder);
+      for (const step of steps) run.mockImplementationOnce(step);
+      await expect(app.request({ action: "locate" }, scope)).resolves.toEqual({
+        state: "failed",
+        reason: "operation",
+      });
+      expect(dialogs.notice.mock.calls).toEqual([
+        ["VibeField didn’t open your vault from that folder", "Nothing changed. Try again."],
+      ]);
+      expect(release).toHaveBeenCalledTimes(1);
+      expect(app.busy).toBe(false);
+    }
+  });
+
+  it("shows no picker when the pair cannot be held", async () => {
+    const { app, scope, run, dialogs } = away();
+    scope.hold.mockReturnValueOnce(null);
+    await expect(app.request({ action: "locate" }, scope)).resolves.toEqual({
+      state: "failed",
+      reason: "pause",
+    });
+    expect(dialogs.directory).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+  });
+});
+
 describe("vault maintenance", () => {
   it("hides the preview without an explicit, complete, colocated development tool set", async () => {
     const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-tools-")));

@@ -10,6 +10,7 @@ import { exportFolder } from "./export";
 import { importFolder, inspectExport } from "./import";
 import { assertImportsSettled } from "./import-receipt";
 import { legacyInventory } from "./legacy-inventory";
+import { locate, planLocate } from "./locate";
 import { assertOffline, assertStartAllowed } from "./maintenance";
 import { migrateProfile, planMigration } from "./migration";
 import { optionalJson } from "./migration-io";
@@ -28,12 +29,17 @@ import { parseVaultRegistry } from "./publication-limits";
 import { oldCopies, retirement } from "./retirement";
 import { bindingIdentity, checkSubmission, review } from "./review";
 import { Vault } from "./storage";
+import { planUnshare, unshare } from "./unshare";
 
 // The desktop worker has a deliberately smaller vocabulary than the offline
 // operator CLI. In particular it cannot override companion paths in argv.
 const operations = new Map<string, readonly number[]>([
   ["prepare", [3]],
   ["away", [2]],
+  ["plan-unshare", [2]],
+  ["unshare", [2]],
+  ["plan-locate", [3]],
+  ["locate", [3]],
   ["plan-migration", [3]],
   ["migrate", [3]],
   ["drives", [2, 3]],
@@ -94,6 +100,16 @@ export async function runVault(args: string[], desktop = false) {
   // What the desktop says of a vault it could not open. It reads the profile and the place the vault was, so it runs
   // beside a fieldd that is starting or stopping.
   if (desktop && action === "away" && args.length === 2) return awayFacts(profile);
+  // Stopping the public links is the profile's alone, so it needs no drive and no stopped field-native.
+  if (desktop && action === "plan-unshare" && args.length === 2) return planUnshare(profile);
+  if (desktop && action === "unshare" && args.length === 2 && confirmation)
+    return unshare(profile, confirmation);
+  // The vault's folder at a new place on its own drive: the folder is read where it is, so it is asked before
+  // anything attaches where the profile says.
+  if (desktop && action === "plan-locate" && destination && args.length === 3)
+    return planLocate(profile, destination, tools());
+  if (desktop && action === "locate" && destination && args.length === 3 && confirmation)
+    return locate(profile, destination, tools(), confirmation);
   if ((action === "migrate" || action === "plan-migration") && destination) {
     const accounts = args.slice(3);
     const operation = action === "migrate" ? migrateProfile : planMigration;

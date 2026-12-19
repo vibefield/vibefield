@@ -8235,8 +8235,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   The words are §9’s ("The vault's words while it is paused"). **Switch user** puts the other people on this Mac in
   the row’s place, each a face (28) and a name; choosing one leaves as every switch does (§8 "The switch"), and
   **Back** returns to the acts. A switch to a person whose own vault cannot be opened arrives on that person’s pause
-  screen, never at a refusal. Two pauses keep the splash’s one sentence and its ghost button, because nothing here
-  redrew them: a vault another running program holds, and a placement or a private restore under way.
+  screen, never at a refusal. The other pauses (a vault another running program holds among them) keep the splash’s
+  one sentence and its ghost button as they stood: nothing here redrew them.
 - **The Setup Assistant's glass** (track FG, FG-D1…FG-D24 ruled by James 2026-10-29; the record is
   `draft/thinking-first-run-glass.md`, the page *First run on the field*). The Setup Assistant stands on
   the field as one glass, **880 × 640 on every step** (FG-D3 A): centred, never scrolling, and below a
@@ -17573,7 +17573,8 @@ VibeField and open it again." (§8 "The status line").
 there"). The pause screen (§8 "The vault's pause screen") says which of these stopped the start, by what the desktop
 can tell. ‹drive› is the drive’s name as the Mac shows it, ‹size› the vault’s size when Settings → Storage last
 measured it, and ‹when› that time: "today at 18:04", "yesterday at 18:04", then the day ("on Dec 12"). A vault that was
-never measured has no last line. Nothing here names a path or a part of VibeField.
+never measured has no last line. Nothing on the screen names a path or a part of VibeField; main’s own boxes show a
+folder only where the person chose it or must find it.
 - **The drive is not connected.** **"‹drive› isn’t connected"** · "Your boards, sparks, History and apps are in your
   vault, on ‹drive›. Connect it to open them." · "‹size› when last checked, ‹when›" · **Reconnect**, **Locate…**,
   **Stop sharing links…** · "Other people on this Mac start as usual. **Switch user**" (drawn only when there are
@@ -17586,7 +17587,9 @@ never measured has no last line. Nothing here names a path or a part of VibeFiel
 - **A different drive stands where the vault’s was.** **"This isn’t your vault’s drive"** · "A drive named ‹drive› is
   connected, but it isn’t the one your vault is on. VibeField won’t write to it." (with no name: "The drive that’s
   connected isn’t the one your vault is on. VibeField won’t write to it.") · "Your vault: ‹drive›, ‹size›, last
-  checked ‹when›" · **Locate…**. VibeField never writes to that drive and never offers to set up there.
+  checked ‹when›" · **Locate…**, **Check again** (the page drew Locate… alone; Check again is for the right drive
+  connected next, which nothing else on the screen would notice). VibeField never writes to that drive and never
+  offers to set up there.
 - **A sudden stop left the vault marked in use.** **"VibeField stopped suddenly last time"** · "Your data is safe, but
   your vault is still marked as in use. Restart this Mac, then open VibeField: it finishes the check by itself." ·
   **Quit VibeField**. At its first start after the restart VibeField checks that nothing is still using the vault and
@@ -17601,15 +17604,39 @@ never measured has no last line. Nothing here names a path or a part of VibeFiel
   "Your vault needs a newer VibeField. It was last opened by a newer version…"; VibeField cannot tell that today (this
   pause is the desktop failing to check its own parts, or finding another build’s service running), so the screen
   says what it can.
-- **Locate…** asks for the vault’s own folder where it is now ("Find your vault") and opens it only when it proves to
-  be the same vault on the same drive. Anything else is refused and nothing changes: "That isn’t your vault" · "Choose
-  the folder VibeField made for your vault, on the drive it was on. A copy of it is a different vault, and VibeField
-  opens only the one this Mac set up."
-- **Stop sharing links…** asks once, by how many: "Stop sharing 3 links?" ("Stop sharing your link?" for one) ·
-  "People who have them can’t open them. You can share each again when your vault is back." · **Stop sharing**; then
-  "Your links are stopped". With none shared it says "You aren’t sharing any links." and asks nothing.
-- **An act that did not go through** says one line under the row: "VibeField couldn’t check that folder. Try again.",
-  "VibeField couldn’t stop your links. Try again.", "Couldn’t quit VibeField. Choose Quit from the VibeField menu."
+- **Locate…** is for the vault’s own folder at a new place on its own drive: the drive renamed, or the folder
+  renamed or moved on it. It is the vault’s folder, never a conversation’s: nothing locates those. Main shows its
+  picker ("Find your vault"), and the folder is bound again only when it proves to be the same vault: on the same
+  drive, the same folder and the same folders inside it, by their own identities. Then main asks once: "Open your
+  vault from this folder?" · the folder, then "This is the vault this Mac set up, at a new place on its drive.
+  VibeField will look for it here from now on. Nothing is copied or moved." · **Open vault**, and the vault opens. What
+  it will not bind it says in main’s own box, under "VibeField didn’t open your vault from that folder":
+  - a copy, or any other folder: "That folder isn’t your vault. Choose the folder VibeField made for it, on the drive
+    it was on. A copy is a different vault, and VibeField opens only the one this Mac set up."
+  - a vault that has not moved: "Your vault is still where VibeField expects it, so there’s nothing to locate. Choose
+    Reconnect."
+  - **a vault whose History holds anything** (as built 2026-12-19, that is every vault History has run on): "It’s your
+    vault, but VibeField can’t open it from a new place yet: your History is kept by where the folder is. Put the
+    folder back where it was, or give the drive its old name, then choose Reconnect. It was here:" and the place.
+    History keeps its place by its full path; a managed move has History write the new one into the copy, and
+    nothing can yet write it for a folder that moved by itself. Until something can, the vault stays bound where it
+    was and the box says the way back.
+  - a vault a sudden stop left marked in use: "It’s your vault, but a sudden stop left it marked as in use, and
+    VibeField checks that only where the vault was. Put the folder back where it was, or give the drive its old name,
+    then restart this Mac and open VibeField. It was here:" and the place.
+  - anything else: "Nothing changed. Try again."
+- **Import an export…** is the page’s and is *not drawn yet (2026-12-19)*: it joins the row when importing exists.
+- **Stop sharing links…** asks once, in main’s own box, by how many: "Stop sharing 3 links?" · "People who have them
+  can’t open them. You can share each again when your vault is back." · **Stop sharing**; then "Your links are
+  stopped" · "Nobody can open them until you share them again." For one link: "Stop sharing your link?" · "People who
+  have it can’t open it. You can share it again when your vault is back."; then "Your link is stopped" · "Nobody can
+  open it until you share it again." With none shared it says "You aren’t sharing any links." and asks nothing. When
+  it could not be done: "VibeField couldn’t stop your links" · "Nothing changed. Try again." It needs no drive: what
+  lets a link be served is kept on this Mac. A link stays stopped when the drive is back, and reads "This link is
+  inactive" with **Share again** (§9 "Share's words").
+- **An act whose door did not answer** says one line under the row: "VibeField couldn’t check that folder. Try
+  again.", "VibeField couldn’t stop your links. Try again.", "Couldn’t quit VibeField. Choose Quit from the VibeField
+  menu.", "Couldn’t check for updates.", "Couldn’t switch to ‹name›." What main refused, main says in its own box.
 - **The status item** says the two causes in its service row as it says the others (§9 "The field service's words"):
   **A different drive is connected** and **Vault still marked as in use**, each with **Check Again** under it.
 

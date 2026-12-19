@@ -116,6 +116,11 @@ function verifyDirectory(path: string) {
 function datasetKey(kind: string, subject: string) {
   return hash(kind + "\0" + subject);
 }
+/** One of the vault's own datasets by the catalog alone, for what reads the signed profile without the drive. */
+export function localDataset(b: Pick<Binding, "datasets">, kind: string) {
+  const key = datasetKey(kind, "local");
+  return b.datasets.find((d) => d.kind === kind && d.subject === key);
+}
 function validate(b: Binding) {
   if (
     b?.version !== 1 ||

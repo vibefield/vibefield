@@ -231,5 +231,6 @@ export function vaultScope(options: {
       await handles.ensure({ person: true });
       return true;
     },
+    hold: () => handles.holdForMaintenance(),
   };
 }

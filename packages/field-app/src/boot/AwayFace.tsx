@@ -141,9 +141,14 @@ export function AwayView({
 }
 
 /** What the window can do about a pause: the shell's doors, each optional as every host capability is. */
-export type AwayDoors = Pick<FieldHost, "updates" | "quit" | "usersList" | "usersSwitch">;
+export type AwayDoors = Pick<
+  FieldHost,
+  "vaultMaintenance" | "updates" | "quit" | "usersList" | "usersSwitch"
+>;
 
 const NOTES = {
+  locate: "VibeField couldn’t check that folder. Try again.",
+  unshare: "VibeField couldn’t stop your links. Try again.",
   quit: "Couldn’t quit VibeField. Choose Quit from the VibeField menu.",
   update: "Couldn’t check for updates.",
 } as const;
@@ -176,7 +181,7 @@ export function AwayFace({
     };
   }, []);
 
-  const { updates, quit, usersList, usersSwitch } = doors;
+  const { vaultMaintenance, updates, quit, usersList, usersSwitch } = doors;
   // The other people on this Mac, read once: a roster that cannot be read draws no line, never an empty one.
   useEffect(() => {
     if (usersList === undefined || usersSwitch === undefined) return;
@@ -203,10 +208,11 @@ export function AwayFace({
 
   const available = useMemo(() => {
     const set = new Set<PauseActKind>(["retry"]);
+    if (vaultMaintenance !== undefined) set.add("locate").add("unshare");
     if (quit !== undefined) set.add("quit");
     if (updates !== undefined) set.add("update");
     return set;
-  }, [updates, quit]);
+  }, [vaultMaintenance, updates, quit]);
 
   // The screen's words are read once per cause: a line that says "today" does not change under the person.
   const screen = useMemo(() => pauseScreen(pause, now()), [pause, now]);
@@ -231,6 +237,17 @@ export function AwayFace({
     switch (kind) {
       case "retry":
         onRetry();
+        return;
+      case "locate":
+      case "unshare":
+        if (vaultMaintenance === undefined) return;
+        run(kind, async () => {
+          // Main asks and answers in its own box. Only a shell that cannot do it at all is said here.
+          const result = await vaultMaintenance({ action: kind });
+          // A vault bound again where it is opens at once.
+          if (result.state === "done" && result.action === "locate") onRetry();
+          return result.state === "unavailable" ? NOTES[kind] : null;
+        });
         return;
       case "quit":
         if (quit === undefined) return;

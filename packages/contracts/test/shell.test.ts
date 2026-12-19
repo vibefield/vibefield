@@ -99,6 +99,10 @@ import {
   ThemePreference,
   ThemeSetRequest,
   ThemeState,
+  VaultAction,
+  VaultAwayAction,
+  VaultRequest,
+  VaultResult,
   WindowConnection,
   WindowLights,
   WindowLightsState,
@@ -908,6 +912,33 @@ describe("tray shell commands and app preferences", () => {
     for (const state of FielddLinkState.options.filter((k) => k.startsWith("vault-"))) {
       expect(withFieldd({ service: "fieldd", state }).success).toBe(true);
     }
+  });
+
+  it("the pause screen's acts ride the vault door by name, and answer with an outcome of their own", () => {
+    expect(VaultAwayAction.options).toEqual(["unshare", "locate"]);
+    expect(VaultRequest.parse({ action: "unshare" })).toEqual({ action: "unshare" });
+    expect(VaultRequest.parse({ action: "locate" })).toEqual({ action: "locate" });
+    // a name and nothing else, as every request through this door: no folder is ever a window's to give
+    expect(VaultRequest.safeParse({ action: "unshare", count: 3 }).success).toBe(false);
+    expect(VaultRequest.safeParse({ action: "locate", path: "/Volumes/x" }).success).toBe(false);
+    expect(VaultResult.parse({ state: "done", action: "locate" }).state).toBe("done");
+    expect(VaultRequest.safeParse({ action: "stop-sharing" }).success).toBe(false);
+    expect(VaultResult.parse({ state: "done", action: "unshare" })).toEqual({
+      state: "done",
+      action: "unshare",
+    });
+    expect(VaultResult.parse({ state: "running", action: "unshare", phase: "review" }).state).toBe(
+      "running",
+    );
+    // nothing was paused, so nothing is said of a restart; and Storage's own acts keep their own answer
+    expect(VaultResult.safeParse({ state: "done", action: "unshare", stopped: 3 }).success).toBe(
+      false,
+    );
+    expect(VaultResult.safeParse({ state: "done", action: "move" }).success).toBe(false);
+    expect(
+      VaultResult.safeParse({ state: "finished", action: "unshare", restarted: false }).success,
+    ).toBe(false);
+    expect(VaultAction.options).toEqual(["place", "move", "backup", "restore"]);
   });
 
   it("a paused vault's facts ride the field service typed: a name and numbers, never a guess", () => {

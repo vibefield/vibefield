@@ -76,7 +76,11 @@ describe("the vault's words while it is paused", () => {
       headline: "Studio SSD isn’t connected",
       body: "Your boards, sparks, History and apps are in your vault, on Studio SSD. Connect it to open them.",
       last: `78.1 GB when last checked, yesterday at ${clock}`,
-      acts: [{ kind: "retry", label: "Reconnect", working: "Reconnecting…" }],
+      acts: [
+        { kind: "retry", label: "Reconnect", working: "Reconnecting…" },
+        { kind: "locate", label: "Locate…", working: "Locating…" },
+        { kind: "unshare", label: "Stop sharing links…", working: "Stopping…" },
+      ],
       others: true,
     });
   });
@@ -108,6 +112,8 @@ describe("the vault's words while it is paused", () => {
     );
     expect(wrong?.last).toBe(`Your vault: Studio SSD, 78.1 GB, last checked yesterday at ${clock}`);
     expect(wrong?.others).toBe(false);
+    // the folder may be here under another name; or the right drive may be connected next
+    expect(wrong?.acts.map((a) => a.label)).toEqual(["Locate…", "Check again"]);
     const never = { drive: null, present: true, bytes: null, checkedAt: null };
     const unnamed = pauseScreen({ ...fixture("vault-wrong-drive"), vault: never }, NOW);
     expect(unnamed?.body).toBe(
@@ -188,7 +194,7 @@ const SCREEN = pauseScreen(at(fixture("vault-offline.away")), NOW)!;
 const view = (over: Partial<AwayViewProps> = {}): ReactElement =>
   createElement(AwayView, {
     screen: SCREEN,
-    doors: new Set(["retry", "quit", "update"] as const),
+    doors: new Set(["retry", "locate", "unshare", "quit", "update"] as const),
     working: null,
     note: null,
     others: [],
@@ -212,8 +218,10 @@ describe("the pause screen", () => {
       "Studio SSD isn’t connected",
     );
     expect(text()).toContain("78.1 GB when last checked");
-    expect(buttons().map(says)).toEqual(["Reconnect"]);
+    expect(buttons().map(says)).toEqual(["Reconnect", "Locate…", "Stop sharing links…"]);
     expect(button("Reconnect").hasAttribute("data-lead")).toBe(true);
+    expect(button("Locate…").hasAttribute("data-lead")).toBe(false);
+    expect(button("Stop sharing links…").hasAttribute("data-lead")).toBe(false);
     await act(async () => button("Reconnect").click());
     expect(onAct).toHaveBeenCalledWith("retry");
     // alone on this Mac: no line for other people
@@ -224,6 +232,8 @@ describe("the pause screen", () => {
     const unclean = pauseScreen(fixture("vault-unclean"), NOW)!;
     await render(view({ screen: unclean, doors: new Set(["retry"] as const) }));
     expect(buttons()).toEqual([]);
+    await render(view({ doors: new Set(["retry"] as const) }));
+    expect(buttons().map(says)).toEqual(["Reconnect"]);
     await render(view({ screen: unclean, working: "quit" }));
     expect(button("Quitting…").disabled).toBe(true);
     await render(view({ working: "retry", others: OTHERS }));
@@ -280,6 +290,80 @@ describe("the pause screen's acts", () => {
     await render(face(at(fixture("vault-offline.away")), {}, { onRetry, checking: true }));
     await act(async () => button("Reconnecting…").click());
     expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks main to locate the vault, and opens it at once when main bound it", async () => {
+    const vaultMaintenance = vi.fn();
+    const onRetry = vi.fn();
+    await render(face(at(fixture("vault-wrong-drive")), { vaultMaintenance }, { onRetry }));
+    // on a different drive Locate… leads
+    expect(buttons().map(says)).toEqual(["Locate…", "Check again"]);
+    expect(button("Locate…").hasAttribute("data-lead")).toBe(true);
+    for (const answer of [
+      { state: "cancelled" },
+      { state: "failed", reason: "operation" },
+      { state: "failed", reason: "pause" },
+    ] as const) {
+      vaultMaintenance.mockResolvedValueOnce(answer);
+      await act(async () => button("Locate…").click());
+      await flush();
+      expect(vaultMaintenance).toHaveBeenLastCalledWith({ action: "locate" });
+      // main said why in its own box: nothing starts, nothing more is said, and the row is the person's again
+      expect(onRetry).not.toHaveBeenCalled();
+      expect(container.querySelector('[role="status"]')).toBeNull();
+      expect(button("Locate…").disabled).toBe(false);
+    }
+    vaultMaintenance.mockResolvedValueOnce({ state: "done", action: "locate" });
+    await act(async () => button("Locate…").click());
+    await flush();
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    // stopping links never starts anything
+    vaultMaintenance.mockResolvedValueOnce({ state: "done", action: "unshare" });
+    await render(face(at(fixture("vault-offline.away")), { vaultMaintenance }, { onRetry }));
+    await act(async () => button("Stop sharing links…").click());
+    await flush();
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    // a shell that cannot do it at all, or a door that failed: one line, none of the door's own words
+    vaultMaintenance.mockResolvedValueOnce({ state: "unavailable" });
+    await act(async () => button("Locate…").click());
+    await flush();
+    expect(text()).toContain("VibeField couldn’t check that folder. Try again.");
+    vaultMaintenance.mockRejectedValueOnce(new Error("Storage needs the focused window"));
+    await act(async () => button("Locate…").click());
+    await flush();
+    expect(text()).toContain("VibeField couldn’t check that folder. Try again.");
+    expect(text()).not.toContain("focused");
+  });
+
+  it("asks main to stop the links, which asks and answers in its own box", async () => {
+    const vaultMaintenance = vi.fn();
+    await render(face(at(fixture("vault-offline.away")), { vaultMaintenance }));
+    for (const answer of [
+      { state: "done", action: "unshare" },
+      { state: "cancelled" },
+      { state: "failed", reason: "operation" },
+    ] as const) {
+      vaultMaintenance.mockResolvedValueOnce(answer);
+      await act(async () => button("Stop sharing links…").click());
+      await flush();
+      expect(vaultMaintenance).toHaveBeenLastCalledWith({ action: "unshare" });
+      // what happened is main's to say: the window adds no second sentence, and the row is the person's again
+      expect(container.querySelector('[role="status"]')).toBeNull();
+      expect(button("Stop sharing links…").disabled).toBe(false);
+    }
+    // a shell that cannot do it at all, or a door that failed: one line, none of the door's own words
+    vaultMaintenance.mockResolvedValueOnce({ state: "unavailable" });
+    await act(async () => button("Stop sharing links…").click());
+    await flush();
+    expect(text()).toContain("VibeField couldn’t stop your links. Try again.");
+    vaultMaintenance.mockRejectedValueOnce(new Error("Storage needs the focused window"));
+    await act(async () => button("Stop sharing links…").click());
+    await flush();
+    expect(text()).toContain("VibeField couldn’t stop your links. Try again.");
+    expect(text()).not.toContain("focused");
+    // no door, no act
+    await render(face(at(fixture("vault-offline.away")), {}));
+    expect(buttons().map(says)).toEqual(["Reconnect"]);
   });
 
   it("quits through the shell's door, and says so when the door fails", async () => {
