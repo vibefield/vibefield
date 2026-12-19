@@ -245,8 +245,8 @@ describe("WindowConnection — the D27 loopback endpoint + per-window scoped tok
 });
 
 describe("Close protocol — CloseReason / CloseRequest / CloseResult (ESR §6.4)", () => {
-  it("CloseReason is the closed four-value set", () => {
-    expect(CloseReason.options).toEqual(["window", "app-quit", "restart", "update"]);
+  it("CloseReason is the closed five-value set", () => {
+    expect(CloseReason.options).toEqual(["window", "app-quit", "restart", "update", "deleted"]);
   });
 
   for (const reason of CloseReason.options) {
