@@ -41,6 +41,7 @@ import {
 import { createArtifactsVerbs } from "../src/tool-plane/rooms/artifacts/verbs";
 import { isRootAbsolute, rootAbsoluteUrls } from "../src/workspace/host/absolute-urls";
 import { keepVersion } from "../src/workspace/host/keep-version";
+import { collectReleases } from "../src/workspace/host/publication-objects";
 import { linkDirectory } from "./native-fs";
 
 let cleanup: Array<() => void> = [];
@@ -266,7 +267,7 @@ function world(
   const publish = new PublishService({
     dataDir,
     ...(options.storage ? { storage: options.storage } : {}),
-    files: { keep: keepVersion },
+    files: { keep: keepVersion, collect: collectReleases },
     artifacts,
     linked: () => options.linked !== false,
     mintId: () => `01ARZ3NDEKTSV4RRFFQ69G5FA${"VWXYZ"[minted++] ?? "Z"}`,
@@ -371,7 +372,7 @@ describe("PB-1 — publish keeps a version and serves it", () => {
     const oldest = w.publish.served(id)!;
     const failing = new PublishService({
       dataDir: w.dataDir,
-      files: { keep: keepVersion },
+      files: { keep: keepVersion, collect: collectReleases },
       artifacts: w.artifacts,
       linked: () => true,
       writeFile: () => {
@@ -458,7 +459,7 @@ describe("PB-1 — publish keeps a version and serves it", () => {
     expect(w.artifacts.keptIntent(id)).toBeUndefined();
     const again = new PublishService({
       dataDir: w.dataDir,
-      files: { keep: keepVersion },
+      files: { keep: keepVersion, collect: collectReleases },
       artifacts: w.artifacts,
       linked: () => true,
     });
@@ -698,7 +699,7 @@ describe("PB-1 — a published app names the session that published it", () => {
     writeFileSync(file, JSON.stringify(hostile));
     const reread = new PublishService({
       dataDir: w.dataDir,
-      files: { keep: keepVersion },
+      files: { keep: keepVersion, collect: collectReleases },
       artifacts: w.artifacts,
       linked: () => true,
     });
@@ -964,9 +965,7 @@ it.skipIf(!process.env["VF_MILLE_BINDING"])(
     const repo = storageFor(moved).publications.repository!;
     const drive = await openPublicationDrive(join(repo.root, "mille"), repo.device, "existing");
     try {
-      const planned = JSON.parse(await drive.gcUnlinked!(true));
-      expect(planned.removed.length).toBeGreaterThan(0);
-      await drive.gcUnlinked!(false);
+      // the drop freed what the version left by itself: nothing waits for a collection
       expect(JSON.parse(await drive.gcUnlinked!(true)).removed).toEqual([]);
     } finally {
       await drive.dispose();

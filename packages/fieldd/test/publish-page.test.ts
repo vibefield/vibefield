@@ -37,6 +37,7 @@ import type { ObservedServe, ServeSpec, ServeState } from "../src/mesh-client";
 import { PublishService, publishedPageId } from "../src/publish-service";
 import { createArtifactsVerbs } from "../src/tool-plane/rooms/artifacts/verbs";
 import { keepVersion } from "../src/workspace/host/keep-version";
+import { collectReleases } from "../src/workspace/host/publication-objects";
 import { linkDirectory } from "./native-fs";
 
 let cleanup: Array<() => void> = [];
@@ -173,7 +174,7 @@ function world(options: { dataDir?: string; deal?: (id: string) => Promise<Dealt
   const dealt: string[] = [];
   const publish = new PublishService({
     dataDir,
-    files: { keep: keepVersion },
+    files: { keep: keepVersion, collect: collectReleases },
     artifacts,
     linked: () => true,
     mintId: () => `01ARZ3NDEKTSV4RRFFQ69G5FA${"VWXYZ"[minted++] ?? "Z"}`,

@@ -141,7 +141,13 @@ const page = (words: string) => `<!doctype html><title>${words}</title><p>${word
 const long = (words: string) => page(words) + `<p>${words} again</p>`.repeat(6000);
 const OTHER = "01ARZ3NDEKTSV4RRFFQ69G5FAW";
 
-describe.skipIf(addon === null)("the files worker takes turns at the publication store", () => {
+// The store flushes what it writes, and a loaded host stretches that: the rows get the budget the other vault rows
+// have.
+const BUDGET = { timeout: 120_000 };
+/** A row on the real store: skipped where Mille ships no engine. */
+const real = describe.skipIf(addon === null);
+
+real("the files worker takes turns at the publication store", BUDGET, () => {
   it("runs each opening after the one before it, and a failed one does not hold the next", async () => {
     const order: string[] = [];
     let release = (): void => undefined;
@@ -232,7 +238,7 @@ describe.skipIf(addon === null)("the files worker takes turns at the publication
   });
 });
 
-describe.skipIf(addon === null)("the files worker frees what a removed version leaves", () => {
+real("the files worker frees what a removed version leaves", BUDGET, () => {
   it("frees a removed version's own files, and keeps a file another version still links", async () => {
     const d = await dataset();
     const shared = { "shared.js": "export const shared = 1;" };
@@ -406,7 +412,7 @@ describe.skipIf(addon === null)("the files worker frees what a removed version l
   });
 });
 
-describe.skipIf(addon === null)("a collection refuses whole when a check fails", () => {
+real("a collection refuses whole when a check fails", BUDGET, () => {
   /** Two versions kept, one of them removed: a file waits to be freed, and a staging folder to be removed. */
   async function waiting() {
     const d = await dataset();

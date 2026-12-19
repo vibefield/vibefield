@@ -40,6 +40,7 @@ import { runVault } from "../src/vault/offline";
 import { prepareDesktopVault } from "../src/vault/prepare";
 import { Vault } from "../src/vault/storage";
 import { keepVersion } from "../src/workspace/host/keep-version";
+import { collectReleases } from "../src/workspace/host/publication-objects";
 import { tempRoot } from "./app-data-fixture";
 import { writeLinkFixture } from "./link-fixture";
 
@@ -118,7 +119,7 @@ async function seedApp({ profile, root }: ReturnType<typeof fixture>) {
   });
   const publish = new PublishService({
     dataDir: profile,
-    files: { keep: keepVersion },
+    files: { keep: keepVersion, collect: collectReleases },
     artifacts,
     linked: () => true,
   });

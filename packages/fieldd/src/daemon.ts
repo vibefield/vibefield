@@ -10431,7 +10431,10 @@ export async function bootstrap(
     const publish = new PublishService({
       ...(config.storage ? { storage: config.storage.publications } : {}),
       dataDir: config.dataDir,
-      files: { keep: (args) => workspace.supervisor.request("keepVersion", args) },
+      files: {
+        keep: (args) => workspace.supervisor.request("keepVersion", args),
+        collect: (args) => workspace.supervisor.request("collectReleases", args),
+      },
       artifacts,
       linked: publisherLinked,
       // PB-8, AP-7a (2026-12-04) — an app is dealt at its publish: the deal's own function for it
@@ -10444,6 +10447,16 @@ export async function bootstrap(
       logger,
     });
     publishRef = publish;
+    // What removals before this start left in the vault's shared store (a crash before their collection) is freed
+    // once, when the files worker first answers: it starts after boot has committed, and no start waits on it.
+    if (config.storage?.publications.repository) {
+      const collectAtFirstReady = (health: FilesHostHealth): void => {
+        if (health.phase !== "ready") return;
+        workspace.supervisor.off("transition", collectAtFirstReady);
+        void publish.collect();
+      };
+      workspace.supervisor.on("transition", collectAtFirstReady);
+    }
     if (config.storage)
       mesh.setVaultPolicy(
         (spec) =>

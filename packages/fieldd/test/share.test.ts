@@ -492,6 +492,9 @@ async function managed() {
         keep: async () => {
           throw new Error("No publish");
         },
+        collect: async () => {
+          throw new Error("No collection");
+        },
       },
       artifacts: {
         statuses: () => [],

@@ -10,6 +10,15 @@
 // `artifacts/published/<artifactId>/<digest>/`; this service removes a folder when its version is dropped or its app
 // unpublished, and never reads one.
 //
+// What a removal frees (2026-12-19). Where each version is a folder of its own files (no vault, or a vault without
+// the shared store) removing the folder frees it. In a vault with the shared store a version's folder holds links, and
+// a stored file goes only when no version links it: so after every removal (a version removed, a publish past the
+// newest APP_PUBLISH.VERSIONS_KEPT, an app or page removed) the same queued step asks the files worker to free what
+// is left (`#collect`), naming every version the registry records. The worker checks each one's links first and
+// removes nothing when a check fails. A refusal is logged and costs the space, never the removal; the next
+// collection finds the same files. `collect()` asks for one alone: the daemon calls it when the files worker first
+// answers, which frees what a crash between a removal and its collection left.
+//
 // Who may change an app: the person, from a window (`artifact.version.*`, `artifact.unpublish`); an agent, only an app an
 // agent published under an Agent Profile it holds (`mayChange`). Nothing here shares: the public door is
 // share-service.ts's, and no agent reaches it (PB-L2).
@@ -78,7 +87,12 @@ import { controlStamp } from "./vault/metadata";
 import { PublicGrants } from "./vault/public-grants";
 import { managedPublicationRecords } from "./vault/publication-format";
 import { parseVaultRegistry } from "./vault/publication-limits";
-import type { KeepVersionArgs, KeepVersionValue } from "./workspace/protocol";
+import type {
+  CollectReleasesArgs,
+  CollectReleasesValue,
+  KeepVersionArgs,
+  KeepVersionValue,
+} from "./workspace/protocol";
 
 /** Who asks: an agent run, under its Agent Profiles, or the person at a window.
  *  - session: PB-1 (2026-12-04) — the agent's session as History names it, when the tool door could read it; a
@@ -113,9 +127,10 @@ function shownMaker(shown: { by: "agent" | "person"; provider?: string | undefin
   return shown.by === "agent" && shown.provider !== undefined ? { provider: shown.provider } : {};
 }
 
-/** The files worker's half (workspace supervisor `keepVersion`). */
+/** The files worker's half (workspace supervisor `keepVersion`, `collectReleases`). */
 export interface PublishFiles {
   keep(args: KeepVersionArgs): Promise<KeepVersionValue>;
+  collect(args: CollectReleasesArgs): Promise<CollectReleasesValue>;
 }
 
 /** The artifact service's half: the serve, and the rows the shelves read. */
@@ -779,6 +794,7 @@ export class PublishService {
     // After rollback the oldest release can still be serving. Retire it only once
     // both the registry and the replacement serve have accepted the new version.
     for (const gone of dropped) this.#removeFolder(artifactId, gone.digest);
+    if (dropped.length > 0) await this.#collect();
     return {
       app,
       version,
@@ -812,6 +828,7 @@ export class PublishService {
       this.#opts.storage?.check();
       rmSync(join(this.#root, artifactId), { recursive: true, force: true });
       this.#tell(artifactId);
+      await this.#collect();
       return { removed: true };
     });
   }
@@ -824,7 +841,13 @@ export class PublishService {
       this.#opts.storage?.check();
       rmSync(join(this.#root, artifactId), { recursive: true, force: true });
       this.#tell(artifactId);
+      await this.#collect();
     });
+  }
+
+  /** Free what earlier removals left in the shared store, in the queue every removal goes through (module header). */
+  collect(): Promise<void> {
+    return this.#enqueue(() => this.#collect());
   }
 
   /** This desktop's published apps, as an agent is listed them. */
@@ -941,6 +964,7 @@ export class PublishService {
       this.#put(next);
       await this.#serve(next, proof);
       this.#removeFolder(artifactId, gone.digest);
+      await this.#collect();
       return { dropped: true };
     });
   }
@@ -1258,6 +1282,44 @@ export class PublishService {
           artifactId,
           error: error instanceof Error ? error.message : String(error),
         },
+      );
+    }
+  }
+
+  /** Ask the files worker to free what removed versions left (module header). Never throws: a refusal is logged. A
+   * vault whose drive is away collects nothing and says nothing. */
+  async #collect(): Promise<void> {
+    const storage = this.#opts.storage;
+    if (!storage?.repository) return;
+    try {
+      storage.check();
+    } catch {
+      return;
+    }
+    try {
+      this.#assertRegistryCurrent();
+      const freed = await this.#opts.files.collect({
+        repository: storage.repository,
+        root: this.#root,
+        recorded: [...this.#apps.values()].flatMap((app) =>
+          app.versions.map((version) => ({
+            artifactId: app.artifactId,
+            digest: version.digest,
+            staticIndexSha256: version.staticIndexSha256 ?? "",
+          })),
+        ),
+      });
+      const changed = freed.removed + freed.unfinished + freed.hints > 0;
+      this.#logger[changed ? "info" : "debug"](
+        "fieldd.publish.collected",
+        "What removed versions left was freed",
+        { ...freed },
+      );
+    } catch (error) {
+      this.#logger.warn(
+        "fieldd.publish.collect_refused",
+        "What removed versions left was not freed",
+        { error: error instanceof Error ? error.message : String(error) },
       );
     }
   }
