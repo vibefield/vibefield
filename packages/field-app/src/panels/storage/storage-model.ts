@@ -326,7 +326,7 @@ export interface TileWords {
   readonly line: string;
   /** the panel's closing sentence: what can be done about it, or why nothing is */
   readonly note: string | null;
-  /** a tag beside its name on its panel ("Goes with a backup") */
+  /** a tag beside its name on its panel ("Goes with an export") */
   readonly tag?: string;
 }
 
@@ -389,9 +389,9 @@ export const TILE_WORDS: {
       name: "Your setup",
       short: "Your setup",
       lower: "your setup",
-      tag: "Goes with a backup",
+      tag: "Goes with an export",
       line: "Spark folders, skills, Agent Profiles, flow scripts and your settings.",
-      note: "Yours: change it where it lives, in Sparks, Agents and Settings. It goes with a backup.",
+      note: "Yours: change it where it lives, in Sparks, Agents and Settings. It goes with an export.",
     },
     browser: {
       name: "Browser sign-ins and site data",

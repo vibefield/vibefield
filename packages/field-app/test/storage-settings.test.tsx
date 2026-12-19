@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { StorageUsageResult } from "@vibefield/contracts";
 import type { FielddClient } from "@vibefield/fieldd-client";
 import { FielddProvider } from "@vibefield/fieldd-client/react";
-import { act, createElement, type ReactElement } from "react";
+import { act, createElement, Fragment, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -22,6 +22,11 @@ import {
   StoragePageView,
 } from "../src/panels/storage/StoragePage";
 import { storageModelOf } from "../src/panels/storage/storage-model";
+import {
+  closeVaultSheet,
+  type VaultDoor,
+  VaultSheets,
+} from "../src/panels/vault-sheets/VaultSheets";
 
 // Settings → Storage (DESIGN.md §8 "Settings → Storage", 2026-12-19): the page in the order a person asks, in every
 // state the design draws — every day, space low, after a move, the vault's drive away, measuring — and the readings a
@@ -122,29 +127,12 @@ describe("every day", () => {
     expect(row("cache")).toBeNull();
   });
 
-  it("All your data, today: the encrypted backup and the private restore in their own words, no Export… row", async () => {
-    await render(page(EVERYDAY, { onBackUp: noop, onRestorePrivately: noop }));
-    expect(row("export")).toBeNull();
-    expect(text()).toContain("All your data");
-    expect(text()).not.toContain("Export it first");
-    expect(row("backup")?.textContent).toBe(
-      "Encrypted backupOne file of your vault and your settings, without sign-ins or saved keys. You’ll need its separate recovery key to restore.Back up…",
-    );
-    expect(row("restore")?.textContent).toBe(
-      "Restore a private copyVerify a backup and unpack it into a new, offline folder. Your active data stays in place.Restore privately…",
-    );
-    // the vault's drive away: the backup waits for it, the private restore does not
-    await render(page(AWAY, { onBackUp: noop, onRestorePrivately: noop }));
-    expect(button("Back up…").disabled).toBe(true);
-    expect(button("Restore privately…").disabled).toBe(false);
-  });
-
-  it("says a vault on this Mac's own drive is the largest part, and promises no space a move would not free", async () => {
+  it("says a vault on this Mac's own drive frees its room by a move once the old copy can be removed, and promises none before", async () => {
     const together = StorageUsageResult.parse({
       ...EVERYDAY,
       volumes: [{ ...EVERYDAY.volumes[0]!, holds: "both" }],
     });
-    // today a move keeps the old copy: until removing it is offered, the row says no "Frees"
+    // a move keeps the old copy: where the window cannot remove it (no door of main's), the row says no "Frees"
     await render(page(together, { onMove: noop }));
     expect(row("move")?.textContent).toBe(
       "Move your vault to another driveYour vault is the largest part. On an external drive, your data opens while that drive is connected.Move…",
@@ -327,8 +315,8 @@ describe("after a move", () => {
       ),
     ).toEqual(["prefs", "vault", "cache", "old"]);
     expect(part("vault")).toContain("52.0 GB+ 51.8 GB old copy");
-    // Remove the old copy is not built yet: its row is not drawn, Move stands, and the old copy's block says only that
-    // nothing uses it, never that Free up space removes it
+    // where the window cannot remove the old copy (no door of main's): its row is not drawn, Move stands, and the old
+    // copy's block says only that nothing uses it, never that Free up space removes it
     expect(row("old")).toBeNull();
     expect(row("move")).not.toBeNull();
     const oldBlock = container.querySelector('[data-storage-block="old"]');
@@ -337,12 +325,33 @@ describe("after a move", () => {
     expect(text()).not.toContain("Free up space removes it");
   });
 
-  it("draws Remove your vault's old copy in Move's place once its act is given", async () => {
+  it("draws Remove your vault's old copy in Move's place once its act is given, and its block says Free up space removes it", async () => {
     await render(page(MOVED, { onMove: noop, onRemoveOldCopy: noop }));
     expect(row("move")).toBeNull();
-    expect(row("old")?.textContent).toContain(
-      "Remove your vault’s old copyFrees 51.8 GB on Macintosh HD. Your vault moved to Studio SSD; nothing uses this copy.",
+    expect(row("old")?.textContent).toBe(
+      "Remove your vault’s old copyFrees 51.8 GB on Macintosh HD. Your vault moved to Studio SSD; nothing uses this copy.Remove…",
     );
+    expect(
+      container.querySelector('[data-storage-block="old"]')?.getAttribute("aria-label"),
+    ).toMatch(/\. Free up space removes it\.$/u);
+  });
+
+  it("the old copy's row runs while main asks and removes, and says main's answer where it isn't done", async () => {
+    const view = (oldCopy: { removing: boolean; said: string | null }) =>
+      createElement(StoragePageView, {
+        model: storageModelOf(MOVED, false),
+        now: NOW,
+        looking: false,
+        onLookAgain: noop,
+        onRemoveOldCopy: noop,
+        oldCopy,
+      });
+    await render(view({ removing: true, said: null }));
+    expect(button("Removing…").disabled).toBe(true);
+    const said = "The old copy’s drive isn’t connected. Connect it, then try again.";
+    await render(view({ removing: false, said }));
+    expect(row("old")?.querySelector('b[data-tone="attention"]')?.textContent).toBe(said);
+    expect(button("Remove…").disabled).toBe(false);
   });
 });
 
@@ -448,60 +457,58 @@ describe("the controller", () => {
     expect(text()).not.toContain("unavailable");
   });
 
-  it("opens the vault's wizards from Move…, Back up… and Restore privately…, follows one that ran and reads again after", async () => {
+  it("a bound vault: Move… and Export… open the vault's sheets with the sizes the page measured", async () => {
     const request = vi.fn().mockResolvedValue(EVERYDAY);
     const client = { request } as unknown as FielddClient;
-    // main answers a wizard's own call when it ends, and its status says the same from then on
-    let status: unknown = { state: "idle" };
-    const answers: Record<string, unknown> = {
-      move: { state: "finished", action: "move", restarted: true },
-      backup: { state: "cancelled" },
-      restore: { state: "finished", action: "restore", restarted: true },
-    };
-    const vault = vi.fn(async ({ action }: { action: string }) => {
-      if (action !== "status") status = answers[action];
-      return status;
-    });
-    setHost({ vaultMaintenance: vault } as never);
+    const door = vi.fn(async (asked: { action: string }) =>
+      asked.action === "drives" ? { state: "drives", drives: [] } : { state: "idle" },
+    );
+    setHost({ vaultMaintenance: door } as never);
     await render(
       createElement(
-        FielddProvider,
-        { client },
-        createElement(StorageSettings, { onSubpage: () => undefined }),
+        Fragment,
+        null,
+        createElement(
+          FielddProvider,
+          { client },
+          createElement(StorageSettings, { onSubpage: () => undefined }),
+        ),
+        createElement(VaultSheets, { door: door as unknown as VaultDoor }),
       ),
+    );
+    expect(row("export")?.textContent).toContain(
+      "A copy of your vault’s folder, with your setup, about 52.8 GB, to keep or to open on another computer.",
     );
     await act(async () => button("Move…").click());
-    expect(vault).toHaveBeenCalledWith({ action: "move" });
-    expect(text()).toContain("Vault moved. The previous copy remains on the original drive.");
-    expect(request).toHaveBeenCalledTimes(2);
-    // today's shape of All your data: the backup and the private restore, no Export… until the export is built
-    expect(row("export")).toBeNull();
-    expect(text()).not.toContain("Export it first");
-    await act(async () => button("Back up…").click());
-    expect(vault).toHaveBeenCalledWith({ action: "backup" });
-    expect(text()).toContain("Cancelled before copying.");
-    await act(async () => button("Restore privately…").click());
-    expect(vault).toHaveBeenCalledWith({ action: "restore" });
-    expect(text()).toContain("Private copy restored. Your active data hasn’t changed.");
-  });
-
-  it("an unbound profile is offered the private restore and no backup", async () => {
-    const client = { request: vi.fn().mockResolvedValue(UNBOUND) } as unknown as FielddClient;
-    setHost({ vaultMaintenance: vi.fn().mockResolvedValue({ state: "idle" }) } as never);
-    await render(
-      createElement(
-        FielddProvider,
-        { client },
-        createElement(StorageSettings, { onSubpage: () => undefined }),
-      ),
+    expect(document.querySelector(".vf-vault-sheet__heading")?.textContent).toBe("Move your vault");
+    await act(async () => closeVaultSheet());
+    await act(async () => button("Export…").click());
+    expect(document.querySelector(".vf-vault-sheet__heading")?.textContent).toBe(
+      "Export your data",
     );
-    expect(row("backup")).toBeNull();
-    expect(row("restore")).not.toBeNull();
+    await act(async () => closeVaultSheet());
+    // no row of a sealed backup or a private restore: those acts are gone
+    expect(text()).not.toMatch(/Back up…|Restore privately…|Encrypted backup/u);
+    // the vault's sheets are the page's door: no placement is asked of a bound vault
+    expect(door).not.toHaveBeenCalledWith({ action: "place" });
   });
 
-  it("draws no Move…, Back up… or Restore privately… where main runs no wizard", async () => {
-    const client = { request: vi.fn().mockResolvedValue(EVERYDAY) } as unknown as FielddClient;
-    setHost({ vaultMaintenance: vi.fn().mockResolvedValue({ state: "unavailable" }) } as never);
+  it("after a move, Remove… asks main for the old copy, whose own question it asks, and the page measures again", async () => {
+    const request = vi.fn().mockResolvedValue(MOVED);
+    const client = { request } as unknown as FielddClient;
+    const copy = { ref: "c0a1b2", drive: "Macintosh HD", bytes: 51_800_000_000, connected: true };
+    const door = vi.fn(async (asked: { action: string }) => {
+      if (asked.action === "old-copies") return { state: "old-copies", copies: [copy] };
+      if (asked.action === "remove-old-copy")
+        return {
+          state: "finished",
+          action: "remove-old-copy",
+          restarted: true,
+          removed: { drive: "Macintosh HD", bytes: 51_800_000_000 },
+        };
+      return { state: "idle" };
+    });
+    setHost({ vaultMaintenance: door } as never);
     await render(
       createElement(
         FielddProvider,
@@ -510,17 +517,109 @@ describe("the controller", () => {
       ),
     );
     expect(row("move")).toBeNull();
-    expect(row("backup")).toBeNull();
-    expect(row("restore")).toBeNull();
+    await act(async () => button("Remove…").click());
+    expect(door).toHaveBeenCalledWith({ action: "old-copies" });
+    expect(door).toHaveBeenCalledWith({ action: "remove-old-copy", copy: "c0a1b2" });
+    // the window draws no question of its own: main asks it
+    expect(container.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(request.mock.calls.filter(([method]) => method === "storage.usage")).toHaveLength(2);
+    // a copy whose drive is away is not removed; main's word for it stands in the row's line
+    door.mockImplementation(async (asked: { action: string }) =>
+      asked.action === "old-copies"
+        ? { state: "old-copies", copies: [{ ...copy, connected: false }] }
+        : { state: "idle" },
+    );
+    await act(async () => button("Remove…").click());
+    expect(row("old")?.querySelector('b[data-tone="attention"]')?.textContent).toBe(
+      "The old copy’s drive isn’t connected. Connect it, then try again.",
+    );
+  });
+
+  it("a profile with no vault places its first one through main's own wizard, and follows it", async () => {
+    const request = vi.fn().mockResolvedValue(UNBOUND);
+    const client = { request } as unknown as FielddClient;
+    const door = vi.fn(async (asked: { action: string }) =>
+      asked.action === "place"
+        ? { state: "finished", action: "place", restarted: true }
+        : { state: "idle" },
+    );
+    setHost({ vaultMaintenance: door } as never);
+    await render(
+      createElement(
+        FielddProvider,
+        { client },
+        createElement(StorageSettings, { onSubpage: () => undefined }),
+      ),
+    );
+    expect(row("export")).toBeNull();
+    expect(row("old")).toBeNull();
+    await act(async () => button("Choose location…").click());
+    expect(door).toHaveBeenCalledWith({ action: "place" });
+    expect(text()).toContain("Vault created. The original files remain in your profile.");
+    expect(request.mock.calls.filter(([method]) => method === "storage.usage")).toHaveLength(2);
+  });
+
+  it("follows its own placement while main's picker and first question stand, before main says it runs", async () => {
+    vi.useFakeTimers();
+    try {
+      const request = vi.fn().mockResolvedValue(UNBOUND);
+      const client = { request } as unknown as FielddClient;
+      let status: unknown = { state: "idle" };
+      let answer: (value: unknown) => void = () => undefined;
+      const door = vi.fn((asked: { action: string }) =>
+        asked.action === "place"
+          ? new Promise((resolve) => {
+              answer = resolve;
+            })
+          : Promise.resolve(status),
+      );
+      setHost({ vaultMaintenance: door } as never);
+      await render(
+        createElement(
+          FielddProvider,
+          { client },
+          createElement(StorageSettings, { onSubpage: () => undefined }),
+        ),
+      );
+      await act(async () => button("Choose location…").click());
+      expect(text()).toContain("Follow the prompts to select files and folders.");
+      // main's status says nothing of it yet (its picker is open): the page keeps following
+      await act(async () => vi.advanceTimersByTimeAsync(900));
+      expect(text()).toContain("Follow the prompts to select files and folders.");
+      status = { state: "running", action: "place", phase: "writing", cancellable: false };
+      await act(async () => vi.advanceTimersByTimeAsync(900));
+      expect(text()).toContain("Copying and verifying files. Keep both drives connected.");
+      await act(async () => answer({ state: "finished", action: "place", restarted: true }));
+      expect(text()).toContain("Vault created. The original files remain in your profile.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("draws no Move…, Export… or Remove… where main has no vault door", async () => {
+    const client = { request: vi.fn().mockResolvedValue(EVERYDAY) } as unknown as FielddClient;
+    setHost({} as never);
+    await render(
+      createElement(
+        FielddProvider,
+        { client },
+        createElement(StorageSettings, { onSubpage: () => undefined }),
+      ),
+    );
+    expect(row("move")).toBeNull();
+    expect(row("export")).toBeNull();
     expect(text()).not.toContain("All your data");
   });
 
-  it("shows a wizard still running after Settings opens again", async () => {
-    const client = { request: vi.fn().mockResolvedValue(EVERYDAY) } as unknown as FielddClient;
+  it("follows a placement still running after Settings opens again, and leaves the sheets' operations to them", async () => {
+    const client = { request: vi.fn().mockResolvedValue(UNBOUND) } as unknown as FielddClient;
     setHost({
-      vaultMaintenance: vi
-        .fn()
-        .mockResolvedValue({ state: "running", phase: "writing", action: "move" }),
+      vaultMaintenance: vi.fn().mockResolvedValue({
+        state: "running",
+        phase: "writing",
+        action: "place",
+        cancellable: false,
+      }),
     } as never);
     await render(
       createElement(
@@ -530,6 +629,25 @@ describe("the controller", () => {
       ),
     );
     expect(text()).toContain("Copying and verifying files. Keep both drives connected.");
+    // a move in main's status is the Move sheet's to say, never this page's
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    setHost({
+      vaultMaintenance: vi.fn().mockResolvedValue({
+        state: "running",
+        phase: "writing",
+        action: "move",
+        cancellable: true,
+      }),
+    } as never);
+    await render(
+      createElement(
+        FielddProvider,
+        { client },
+        createElement(StorageSettings, { onSubpage: () => undefined }),
+      ),
+    );
+    expect(text()).not.toContain("Copying and verifying files");
   });
 });
 
@@ -571,6 +689,11 @@ it("the catalog's plates stand every state on the shipping views, a part's page 
   expect(said["every day"]).toContain("Move your vault to another drive");
   expect(said["space low"]).toContain("Macintosh HD is almost full: 1.8 GB free.");
   expect(said["after a move"]).toContain("+ 78.1 GB old copy");
+  // the after-a-move face draws the old copy's row, in Move's place
+  expect(said["after a move"]).toContain(
+    "Remove your vault’s old copyFrees 78.1 GB on Macintosh HD. Your vault moved to Studio SSD; nothing uses this copy.",
+  );
+  for (const face of Object.values(said)) expect(face).not.toMatch(/Back up…|Restore privately…/u);
   expect(said["drive away"]).toContain("Studio SSD isn’t connected.");
   expect(said.measuring).toContain("Measuring…");
   expect(said["app preferences"]).toContain("Claude Code");

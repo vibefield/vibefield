@@ -47,9 +47,6 @@ export interface StoragePageActs {
   readonly onRemoveOldCopy?: (() => void) | undefined;
   readonly onExport?: (() => void) | undefined;
   readonly onDelete?: (() => void) | undefined;
-  /** today's encrypted backup and private restore, the vault's own wizards, until the export replaces them */
-  readonly onBackUp?: (() => void) | undefined;
-  readonly onRestorePrivately?: (() => void) | undefined;
 }
 
 function Numeral({ figure }: { figure: Figure }): ReactElement {
@@ -130,6 +127,7 @@ export function StoragePageView({
   now,
   looking,
   clear = null,
+  oldCopy = { removing: false, said: null },
   freedNow = [],
   focusManage = null,
   vaultNotice = null,
@@ -140,6 +138,8 @@ export function StoragePageView({
   /** a reading is under way (Look again is not offered, and Clear cache waits) */
   looking: boolean;
   clear?: CacheClear | null;
+  /** the old copy's removal: running while main asks and removes, and what main said where it isn't done */
+  oldCopy?: { readonly removing: boolean; readonly said: string | null };
   /** this reading is the first taken after a clear: the drives that were low when it began */
   freedNow?: readonly ("profile" | "vault")[];
   /** the part whose Manage takes the focus as the page is drawn: the one Back to Storage came from */
@@ -390,17 +390,27 @@ export function StoragePageView({
         glyph="duplicate"
         title="Remove your vault’s old copy"
         line={
-          <>
-            <b>
-              Frees {formatBytes(old.bytes)} on {old.drive ?? profileDrive}.
-            </b>{" "}
-            Your vault moved to {vaultDrive}; nothing uses this copy.
-          </>
+          // what main answered where the removal isn't done, in the attention ink
+          oldCopy.said !== null ? (
+            <b data-tone="attention">{oldCopy.said}</b>
+          ) : (
+            <>
+              <b>
+                Frees {formatBytes(old.bytes)} on {old.drive ?? profileDrive}.
+              </b>{" "}
+              Your vault moved to {vaultDrive}; nothing uses this copy.
+            </>
+          )
         }
-        act={<UiButton onClick={acts.onRemoveOldCopy}>Remove…</UiButton>}
+        act={
+          // its press is main's own native question; the window draws none
+          <UiButton running={oldCopy.removing} onClick={acts.onRemoveOldCopy}>
+            {oldCopy.removing ? "Removing…" : "Remove…"}
+          </UiButton>
+        }
       />
     ) : acts.onMove === undefined ? null : !model.bound ? (
-      // a profile with no vault: today's act, which places one and frees nothing
+      // a profile with no vault: its first placement, main's own wizard, which frees nothing
       <ActRow
         row="move"
         glyph="arrow"
@@ -464,34 +474,6 @@ export function StoragePageView({
             Export…
           </UiButton>
         }
-      />
-    );
-  const backUpRow =
-    acts.onBackUp === undefined ? null : (
-      <ActRow
-        row="backup"
-        glyph="lock"
-        title="Encrypted backup"
-        line={
-          away
-            ? STORAGE_WORDS.notConnected(vaultDrive)
-            : "One file of your vault and your settings, without sign-ins or saved keys. You’ll need its separate recovery key to restore."
-        }
-        act={
-          <UiButton disabled={away} onClick={acts.onBackUp}>
-            Back up…
-          </UiButton>
-        }
-      />
-    );
-  const restoreRow =
-    acts.onRestorePrivately === undefined ? null : (
-      <ActRow
-        row="restore"
-        glyph="folder"
-        title="Restore a private copy"
-        line="Verify a backup and unpack it into a new, offline folder. Your active data stays in place."
-        act={<UiButton onClick={acts.onRestorePrivately}>Restore privately…</UiButton>}
       />
     );
   const deleteRow =
@@ -590,9 +572,7 @@ export function StoragePageView({
         ])}
       </section>
 
-      {[clearRow, moveRow, exportRow, backUpRow, restoreRow, deleteRow].some(
-        (row) => row !== null,
-      ) && (
+      {[clearRow, moveRow, exportRow, deleteRow].some((row) => row !== null) && (
         <section className="vf-storage-card vf-storage-free">
           {(clearRow !== null || moveRow !== null) && (
             <>
@@ -613,15 +593,13 @@ export function StoragePageView({
               {vaultNotice.text}
             </InlineNotice>
           )}
-          {[exportRow, backUpRow, restoreRow, deleteRow].some((row) => row !== null) && (
+          {(exportRow !== null || deleteRow !== null) && (
             <>
               <div className="vf-storage-free__head" data-sub="">
                 <h3>{STORAGE_WORDS.allData}</h3>
                 {exportRow !== null && <p>{STORAGE_WORDS.exportFirst}</p>}
               </div>
               {exportRow}
-              {backUpRow}
-              {restoreRow}
               {deleteRow}
             </>
           )}

@@ -17,7 +17,8 @@ import { type CacheClear, StoragePageView } from "./storage/StoragePage";
 import { StoragePartPageView } from "./storage/StoragePartPage";
 import { type DetailNames, NO_NAMES, tileRowsOf } from "./storage/storage-detail";
 import { PART_WORDS, STORAGE_WORDS, storageModelOf } from "./storage/storage-model";
-import { useVaultWizard, vaultWizardWords } from "./storage/vault-wizard";
+import { placeWords, useVaultPlace } from "./storage/vault-wizard";
+import { useVaultSheetProps } from "./vault-sheets/VaultSheets";
 
 type Detail = StorageDetailResult | "unmeasured" | null;
 
@@ -25,10 +26,10 @@ type Detail = StorageDetailResult | "unmeasured" | null;
  * never polled; the daemon compares complete readings across restarts. Manage opens a part's own page, which asks
  * `storage.detail` for that part once and the names of what it lists, and again after a clear; the vault's History and
  * Sparks tiles read and clear through their Settings pages' own doors, and Published apps and pages removes the versions
- * old enough through `artifact.version.dropOlder`, app by app. Clear cache clears every part of the cache at once, or one from its tile, through
- * fieldd's door and main's browser door, and reads again after. Move…, Back up… and Restore privately… open the vault's
- * own wizards through main: today's move, encrypted backup and private restore. Export… is drawn when the plain-folder
- * export gives the page its act. */
+ * old enough through `artifact.version.dropOlder`, app by app. Clear cache clears every part of the cache at once, or
+ * one from its tile, through fieldd's door and main's browser door, and reads again after. Move… and Export… open the
+ * vault's sheets, and Remove… asks main to remove a moved vault's old copy (`useVaultSheetProps`); a profile with no
+ * vault places its first one through main's own wizard (`useVaultPlace`). */
 export function StorageSettings({
   onSubpage,
   profiles = null,
@@ -219,11 +220,19 @@ export function StorageSettings({
 
   const older = useOlderVersions(details.vault ?? null, remeasure);
 
+  // The vault's acts: a bound vault's move, export and old copy through the sheets, an unbound profile's first
+  // placement through main's own wizard. Each is offered only where main's door is.
   const host = peekHost()?.vaultMaintenance;
-  const wizard = useVaultWizard(host, measureAfter);
-  const wizardOffered = host !== undefined && wizard.result?.state !== "unavailable";
   const bound = usage?.vault !== undefined;
-  const busy = wizard.result?.state === "running";
+  const placing = useVaultPlace(bound ? undefined : host, measureAfter);
+  const placeOffered = !bound && host !== undefined && placing.result?.state !== "unavailable";
+  const whole = (figure: (typeof model.parts)["vault"]["figure"]): number | null =>
+    figure.kind === "measured" && !figure.partial ? figure.bytes : null;
+  const sheets = useVaultSheetProps({
+    vaultBytes: whole(model.parts.vault.figure),
+    exportBytes: model.exportBytes,
+    remeasure,
+  });
 
   if (part !== null)
     return (
@@ -258,7 +267,7 @@ export function StorageSettings({
       model={model}
       now={now}
       looking={looking}
-      vaultNotice={vaultWizardWords(wizard.result)}
+      vaultNotice={bound ? null : placeWords(placing.result)}
       clear={clear}
       freedNow={freedNow !== null && freedNow.reading === reading ? freedNow.low : []}
       focusManage={cameFrom}
@@ -269,26 +278,17 @@ export function StorageSettings({
         setPart(next);
       }}
       onMove={
-        wizardOffered && usage !== null
-          ? () => {
-              if (!busy) wizard.start(bound ? "move" : "place");
-            }
-          : undefined
+        usage === null
+          ? undefined
+          : bound
+            ? sheets.onMove
+            : placeOffered
+              ? placing.place
+              : undefined
       }
-      onBackUp={
-        wizardOffered && bound
-          ? () => {
-              if (!busy) wizard.start("backup");
-            }
-          : undefined
-      }
-      onRestorePrivately={
-        wizardOffered
-          ? () => {
-              if (!busy) wizard.start("restore");
-            }
-          : undefined
-      }
+      onExport={bound ? sheets.onExport : undefined}
+      onRemoveOldCopy={bound ? sheets.onRemoveOldCopy : undefined}
+      oldCopy={sheets.oldCopy}
     />
   );
 }

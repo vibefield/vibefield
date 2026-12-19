@@ -73,8 +73,7 @@ describe("the three pages", () => {
     );
     expect(container.querySelector(".vf-storage-numeral")?.textContent).toBe("11.9GB");
     expect(text()).toContain(
-      // until the export is built, a backup is what carries your setup
-      "On Macintosh HD. It stays here when your vault moves; your setup goes with a backup.",
+      "On Macintosh HD. It stays here when your vault moves; your setup goes with an export.",
     );
     expect(chips()).toEqual([
       "Agents’ folders9.4 GB",
@@ -117,7 +116,7 @@ describe("the three pages", () => {
     );
   });
 
-  it("Your setup lists what it holds with counts, and is tagged as going with a backup", async () => {
+  it("Your setup lists what it holds with counts, and is tagged as going with an export", async () => {
     await render(
       createElement(StoragePartPageView, {
         part: "prefs",
@@ -127,8 +126,8 @@ describe("the three pages", () => {
         rows: tileRowsOf("prefs", PREFS, NO_NAMES),
       }),
     );
-    expect(panel()?.textContent).toContain("Your setupGoes with a backup840 MB");
-    expect(panel()?.textContent).toContain("It goes with a backup.");
+    expect(panel()?.textContent).toContain("Your setupGoes with an export840 MB");
+    expect(panel()?.textContent).toContain("It goes with an export.");
     expect(
       [...container.querySelectorAll(".vf-storage-panel__row")].map((row) => row.textContent),
     ).toEqual([
