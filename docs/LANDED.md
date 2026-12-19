@@ -74138,5 +74138,9 @@ puppetear code, and fix properly".
 - **Proof.** The whole `pnpm verify` at the commit on a test Mac: exit 0, with the plain `smoke` after it. On the Mac it was written
   on, every stage was green but one row of field-native's (`custody_bootstrap.rs`, "the door holds the line", red two times in
   three alone on a loaded machine and an external drive, where this change moves no Rust).
+  *Corrected 2026-12-19:* "loaded" was wrong. The three runs of that row alone were on a quiet Mac (a 1-minute load of 10): red, red,
+  green, the green taking 6.6 s against the row's 5 s wait; only the whole run's red was under load. So load is ruled out, and the
+  cargo target on an external drive is what is left, a guess. And "every stage green but one row" was measured at the same commit one
+  re-base earlier; at the landed commit that Mac ran the five affected test files, two packages' tsc and biome.
 - **Not run:** a real agent; no smoke covers Extensions.
 - **Left:** a deleted profile's link stays in OpenCode's folder, pointing at nothing, which OpenCode skips.
