@@ -9,7 +9,7 @@ import { FielddProvider } from "@vibefield/fieldd-client/react";
 import { act, createElement, Fragment } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FIXTURE_DRIVES } from "../src/design-system/vault-sheets-fixtures";
+import { FIXTURE_DRIVES, FIXTURE_MOVED } from "../src/design-system/vault-sheets-fixtures";
 import { setHost } from "../src/host";
 import { StorageSettings } from "../src/panels/StorageSettings";
 import {
@@ -27,9 +27,35 @@ import {
 const here = dirname(fileURLToPath(import.meta.url));
 /** The page's everyday reading: its vault's side holds History's pages and exports and the working files (cache
  * kinds, 1.426 GB of its 53.426 GB). */
-const EVERYDAY = StorageUsageResult.parse(
-  JSON.parse(readFileSync(join(here, "../../contracts/fixtures/storage-usage.valid.json"), "utf8")),
-);
+const reading = (name: string): StorageUsageResult =>
+  StorageUsageResult.parse(
+    JSON.parse(
+      readFileSync(join(here, `../../contracts/fixtures/storage-usage.${name}.json`), "utf8"),
+    ),
+  );
+const EVERYDAY = reading("valid");
+/** After a move: the reading keeps the old copy (`retained`, 51.8 GB on Macintosh HD). */
+const MOVED = reading("moved");
+
+/** The page and the one sheets host beside it, over a reading and a door that answers as main does. */
+async function mount(root: Root, usage: StorageUsageResult, door: VaultDoor): Promise<void> {
+  const client = { request: vi.fn().mockResolvedValue(usage) } as unknown as FielddClient;
+  setHost({ vaultMaintenance: door } as never);
+  await act(async () =>
+    root.render(
+      createElement(
+        Fragment,
+        null,
+        createElement(
+          FielddProvider,
+          { client },
+          createElement(StorageSettings, { onSubpage: () => undefined }),
+        ),
+        createElement(VaultSheets, { door }),
+      ),
+    ),
+  );
+}
 
 let container: HTMLDivElement;
 let root: Root;
@@ -53,6 +79,42 @@ function press(label: string, scope: ParentNode): Promise<void> {
 }
 
 describe("Move, opened from Settings → Storage", () => {
+  it("says one figure for what a move copies on the page's row, Review and Done; the old copy's row, the reading's", async () => {
+    // the vault on this Mac's own drive, where the page's Move row says what a move frees here
+    const together = StorageUsageResult.parse({
+      ...EVERYDAY,
+      volumes: [{ ...EVERYDAY.volumes[0], holds: "both" }],
+    });
+    const drives = VaultResult.parse({ state: "drives", drives: [...FIXTURE_DRIVES] });
+    // main's own figure for the copy it left (78.1 GB) is not the page's: Done says the page's, as Review did
+    const door = vi.fn(async (asked: { action: string }) =>
+      asked.action === "drives"
+        ? drives
+        : asked.action === "move"
+          ? FIXTURE_MOVED
+          : { state: "idle" },
+    ) as unknown as VaultDoor;
+    await mount(root, together, door);
+    expect(container.querySelector('[data-storage-act="move"]')?.textContent).toContain(
+      "Frees 53.4 GB on this Mac.",
+    );
+    await press("Move…", container);
+    await press("Continue", sheet() ?? container);
+    expect(sheet()?.querySelector("h2")?.textContent).toBe("Move 53.4 GB to Studio SSD?");
+    expect(sheet()?.textContent).toContain("To copy53.4 GB");
+    await press("Pause and move", sheet() ?? container);
+    expect(sheet()?.querySelector("h2")?.textContent).toBe("Your vault is on Studio SSD");
+    expect(sheet()?.textContent).toContain("The old copy is still on Macintosh HD: 53.4 GB.");
+    await act(async () => closeVaultSheet());
+    // after the move, the old copy's row says the size the reading has for that copy
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await mount(root, MOVED, door);
+    expect(container.querySelector('[data-storage-act="old"]')?.textContent).toContain(
+      "Frees 51.8 GB on Macintosh HD.",
+    );
+  });
+
   it("is told what a move copies: the vault's side whole, its cache kinds with it", async () => {
     const vault = EVERYDAY.vault;
     if (vault === null || vault === undefined) throw new Error("the fixture binds a vault");

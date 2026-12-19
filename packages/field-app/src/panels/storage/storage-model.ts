@@ -64,6 +64,10 @@ export interface StorageModel {
   readonly old: { readonly bytes: number; readonly drive: string | null } | null;
   /** what an export carries: the vault and your setup; null while either is not known */
   readonly exportBytes: number | null;
+  /** what a move copies, and so frees where the vault was: the vault's WHOLE folder, its cache areas included
+   * (History's pages and exports, the working files the Cache part shows), the reading's vault side, every kind; null
+   * where it was not counted whole. The Move row and the Move sheet say this one figure, never the Vault part alone. */
+  readonly moveBytes: number | null;
   /** how the vault changed since the oldest comparable reading of the last 30 days; null where none compares */
   readonly vaultChange: { readonly bytes: number; readonly since: number } | null;
 }
@@ -126,6 +130,7 @@ function counting(): StorageModel {
     vaultDrive: null,
     old: null,
     exportBytes: null,
+    moveBytes: null,
     vaultChange: null,
   };
 }
@@ -240,6 +245,14 @@ export function storageModelOf(usage: StorageUsageResult | null, looking: boolea
       parts.prefs.figure.kind === "measured" &&
       !parts.prefs.figure.partial
         ? vaultFigure.bytes + (setup?.bytes ?? 0)
+        : null,
+    moveBytes:
+      bound &&
+      usage.vault !== null &&
+      usage.vault !== undefined &&
+      !usage.vault.partial &&
+      usage.vault.categories.every((row) => !row.partial)
+        ? usage.vault.bytes
         : null,
     vaultChange:
       usage.vault?.change !== null &&

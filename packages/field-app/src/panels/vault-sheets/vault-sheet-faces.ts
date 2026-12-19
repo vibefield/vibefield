@@ -92,8 +92,12 @@ export function moveFaceOf(model: MoveModel, acts: MoveActs): MoveFace {
     return {
       step: "done",
       to: moved.to,
+      // one figure for one folder: the size Review said it would copy; main's for the copy it left only in a window
+      // made again, which was given none
       oldCopy:
-        moved.oldCopy === null ? null : { drive: moved.oldCopy.drive, bytes: moved.oldCopy.bytes },
+        moved.oldCopy === null
+          ? null
+          : { drive: moved.oldCopy.drive, bytes: model.vaultBytes ?? moved.oldCopy.bytes },
       notes: lists(uncheckedOf(moved.unchecked)),
       removing: model.removing,
       said: model.said,

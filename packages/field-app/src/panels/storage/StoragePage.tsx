@@ -425,10 +425,11 @@ export function StoragePageView({
         title="Move your vault to another drive"
         line={
           <>
-            {/* a move keeps the old copy, so it frees nothing until removing that copy is offered */}
-            {acts.onRemoveOldCopy !== undefined && vaultBytes !== null && (
+            {/* a move keeps the old copy, so it frees nothing until removing that copy is offered; then it frees
+                what it copies, the vault's whole folder (the Move sheet's figure), never the Vault part alone */}
+            {acts.onRemoveOldCopy !== undefined && model.moveBytes !== null && (
               <>
-                <b>Frees {formatBytes(vaultBytes)} on this Mac.</b>{" "}
+                <b>Frees {formatBytes(model.moveBytes)} on this Mac.</b>{" "}
               </>
             )}
             {vaultBytes !== null &&

@@ -226,17 +226,9 @@ export function StorageSettings({
   const bound = usage?.vault !== undefined;
   const placing = useVaultPlace(bound ? undefined : host, measureAfter);
   const placeOffered = !bound && host !== undefined && placing.result?.state !== "unavailable";
-  // What a move copies is the vault's whole folder, its cache areas with it (History's pages and exports, the
-  // working files the page draws under Cache): the reading's vault side, every kind, where it was counted whole.
-  const vaultSide = usage?.vault;
+  // what a move copies is the vault's whole folder, its cache areas with it: the one figure the Move row says too
   const sheets = useVaultSheetProps({
-    vaultBytes:
-      vaultSide !== null &&
-      vaultSide !== undefined &&
-      !vaultSide.partial &&
-      vaultSide.categories.every((row) => !row.partial)
-        ? vaultSide.bytes
-        : null,
+    vaultBytes: model.moveBytes,
     exportBytes: model.exportBytes,
     remeasure,
   });

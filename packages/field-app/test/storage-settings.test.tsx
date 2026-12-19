@@ -138,9 +138,10 @@ describe("every day", () => {
       "Move your vault to another driveYour vault is the largest part. On an external drive, your data opens while that drive is connected.Move…",
     );
     expect(part("vault")).toContain("On Macintosh HD.");
-    // once removing the old copy is given, a move frees the vault's room on this Mac
+    // once removing the old copy is given, a move frees the vault's room on this Mac: its whole folder, the cache
+    // kinds on its side included (53.4 GB), not the Vault block alone (52.0 GB)
     await render(page(together, { onMove: noop, onRemoveOldCopy: noop }));
-    expect(row("move")?.textContent).toContain("Frees 52.0 GB on this Mac.");
+    expect(row("move")?.textContent).toContain("Frees 53.4 GB on this Mac.");
   });
 
   it("a press on a block marks its row; every act calls its own", async () => {
