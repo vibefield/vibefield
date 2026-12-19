@@ -73,9 +73,9 @@ export const refusedByDrive = (error: unknown): boolean =>
   ["EIO", "EACCES", "EPERM"].includes((error as NodeJS.ErrnoException)?.code ?? "");
 
 /** WHAT KEPT A VAULT LEFT IN USE FROM BEING OPENED AGAIN (2026-12-19), where the desktop that ran the check by itself
- * can say more than that it did not pass: something of VibeField still runs on this profile or holds the vault
- * (`running`), or the vault could not be read where the profile says it is (`drive`). The checks are the operator's
- * `recover-writer`'s own and refuse as they did; this only names which of them refused. */
+ * can say more than that it did not pass: a check that nothing of VibeField still runs on this profile or holds the
+ * vault could not confirm it (`running`), or the vault could not be read where the profile says it is (`drive`). The
+ * checks are the operator's `recover-writer`'s own and refuse as they did; this only names which of them refused. */
 export type RecoveryStop = "running" | "drive";
 
 /** `check`, whose refusal is this kind of stop. */

@@ -163,7 +163,7 @@ export function pauseScreen(pause: PausedVault, now: number): PauseScreen | null
         headline,
         body:
           vault?.recovery === "running"
-            ? `${STILL_MARKED}, and part of VibeField was still running when it checked. Restart this Mac, then open VibeField.`
+            ? `${STILL_MARKED}, and VibeField couldn’t confirm that nothing from before is still using it. Restart this Mac, then open VibeField.`
             : `${STILL_MARKED}. Restart this Mac, then open VibeField: it finishes the check by itself.`,
         hint: null,
         last: null,

@@ -1099,9 +1099,9 @@ export const FIELDD_VAULT_EXIT = Object.freeze({
  *  · `bytes`, `checkedAt` — the vault's size when Settings last measured it, and when (unix ms). Null is "never
  *    measured", never zero.
  *  · `recovery` — with `vault-unclean`: why the check after a restart has not opened the vault. `restart`: this
- *    computer has not restarted since the stop, so nothing was checked. `running`: it restarted, and something of
- *    VibeField still held the vault or its services. `unproven`: the profile cannot show that the stop was on this
- *    computer, or what the vault holds is not what the stop left. */
+ *    computer has not restarted since the stop, so nothing was checked. `running`: it restarted, and the check could
+ *    not confirm that nothing from before still uses the vault (it does not know that anything does). `unproven`:
+ *    the profile cannot show that the stop was on this computer, or what the vault holds is not what the stop left. */
 export const VaultAway = z
   .object({
     drive: z.string().min(1).max(255).nullable(),

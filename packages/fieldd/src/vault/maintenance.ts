@@ -3,7 +3,9 @@ import { lstatSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { lstat, open, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { nativeAlive, nativeMgmtEndpoint } from "../boot-env";
+import { Authority } from "./authority";
 import { assertImportsSettled } from "./import-receipt";
+import { read } from "./metadata";
 import { directory } from "./migration-io";
 import { stoppedBy } from "./refusal";
 import { Vault } from "./storage";
@@ -50,6 +52,26 @@ function absent(path: string) {
   }
 }
 
+const sealed = (value: unknown): value is string =>
+  typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+
+/** Whether a daemon's marker was sealed in another boot of this computer (2026-12-19). A process does not outlive a
+ * restart, so such a daemon is not alive, whoever holds its process number now: the system gives the numbers out
+ * again at every boot, and a sudden stop leaves the marker behind. It is the proof a recovery after a sudden stop
+ * already rests on. A marker with no seal, a seal that cannot be read, another computer's, or a boot that cannot be
+ * proven now, is no proof at all. */
+function ofAnotherBoot(profile: string, marker: string): boolean {
+  try {
+    const then: unknown = read(marker)?.boot;
+    const { host, session } = (then ?? {}) as { host?: unknown; session?: unknown };
+    if (!sealed(host) || !sealed(session)) return false;
+    const now = Authority.bootSeal(profile);
+    return now !== undefined && now.host === host && now.session !== session;
+  } catch {
+    return false;
+  }
+}
+
 /** Both parties announce themselves before checking for the other. A stale
  * process marker never overrides the owner's checks for an orphaned engine. */
 export function assertNoDaemons(profile: string) {
@@ -57,13 +79,16 @@ export function assertNoDaemons(profile: string) {
     if (!name.startsWith("storage-daemon-")) continue;
     const match = /^storage-daemon-([1-9][0-9]{0,9})-[a-f0-9-]{36}\.lock$/.exec(name);
     if (!match) throw new Error("Unexpected storage daemon marker");
+    let refusal = "Stop fieldd before performing offline maintenance";
     try {
       process.kill(Number(match[1]), 0);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ESRCH") continue;
-      throw stoppedBy("running", new Error("Cannot verify that fieldd has stopped"));
+      refusal = "Cannot verify that fieldd has stopped";
     }
-    throw stoppedBy("running", new Error("Stop fieldd before performing offline maintenance"));
+    // The number is in use. Only a seal of another boot says its daemon is gone all the same.
+    if (ofAnotherBoot(profile, join(profile, name))) continue;
+    throw stoppedBy("running", new Error(refusal));
   }
 }
 
@@ -78,7 +103,10 @@ export async function assertOffline(profile: string) {
 
 export function enterDaemon(profile: string) {
   const file = join(profile, `storage-daemon-${process.pid}-${randomUUID()}.lock`);
-  writeFileSync(file, "", { flag: "wx", mode: 0o600 });
+  // The marker says which boot its daemon is of (`ofAnotherBoot`). A profile with no key yet, or a system that gives
+  // no boot identifier, leaves it bare, and a bare marker is judged by its process number alone.
+  const boot = Authority.bootSeal(profile);
+  writeFileSync(file, boot ? JSON.stringify({ boot }) : "", { flag: "wx", mode: 0o600 });
   let active = true;
   function release() {
     if (!active) return;

@@ -307,6 +307,16 @@ export class Authority {
     if (since !== "none") return since;
     return authority.anchor.writerBoot === undefined ? "clear" : "unproven";
   }
+  /** This boot of this computer, sealed under the profile's key as a writer's record is (`writerBootProof`): what a
+   * daemon's marker carries, and what a later check compares it with. Nothing where the profile has no key yet or
+   * the system gives no boot identifier. Reads only. */
+  static bootSeal(profile: string): WriterBoot | undefined {
+    try {
+      return writerBootProof(keyAt(join(profile, authorityName)));
+    } catch {
+      return undefined;
+    }
+  }
   get creating() {
     return this.anchor.creating;
   }

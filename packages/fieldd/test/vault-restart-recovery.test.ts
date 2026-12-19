@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import {
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -15,7 +17,7 @@ import { LAYOUT, SOCKET_ALIAS_PARENT_ENV } from "@vibefield/contracts";
 import { afterEach, expect, inject, it, vi } from "vitest";
 import { ensureNativeSocketDir, nativeMgmtEndpoint } from "../src/boot-env";
 import { Authority, requiredName } from "../src/vault/authority";
-import { enterDaemon } from "../src/vault/maintenance";
+import { assertNoDaemons, assertOffline, enterDaemon } from "../src/vault/maintenance";
 import * as metadata from "../src/vault/metadata";
 import { acquireNativeLock } from "../src/vault/native";
 import { runVault } from "../src/vault/offline";
@@ -154,6 +156,104 @@ it("keeps the vault closed while something of VibeField still runs, and names th
   expect(() => Vault.attach(profile)).toThrow("external writers");
   // with all three gone, the same start passes
   expect(await recoverAfterRestart(profile)).toBe("recovered");
+}, 120000);
+
+/** The markers daemons left in a profile, by name. */
+const markers = (profile: string) =>
+  readdirSync(profile).filter((name) => name.startsWith("storage-daemon-"));
+
+it("opens the vault although the stopped daemon's process number is in use again after the restart", async () => {
+  const { profile, boot } = await crashed();
+  // The daemon the sudden stop killed left its marker, sealed in that boot. Process numbers start again at every
+  // boot: this test's own process stands for whatever program holds the old number now.
+  enterDaemon(profile);
+  const [marker] = markers(profile);
+  expect(marker).toContain(`storage-daemon-${process.pid}-`);
+  expect(JSON.parse(readFileSync(join(profile, marker!), "utf8"))).toEqual({ boot: stopped });
+  // in the boot it was made in, the marker is a daemon that may run: every offline act is refused, as ever
+  expect(() => assertNoDaemons(profile)).toThrow("Stop fieldd");
+  await expect(assertOffline(profile)).rejects.toThrow("Stop fieldd");
+
+  boot.mockReturnValue(restarted);
+  // after the restart that daemon cannot be alive, whoever has its number
+  assertNoDaemons(profile);
+  await assertOffline(profile);
+  expect(await recoverAfterRestart(profile)).toBe("recovered");
+  Vault.attach(profile)!.close();
+}, 120000);
+
+it("still refuses a marker sealed in this boot, and one with no seal, while their number is in use", async () => {
+  const { profile, path, boot } = await crashed();
+  boot.mockReturnValue(restarted);
+  const signed = readFileSync(path);
+  // a daemon of this boot: its marker is sealed now, and its number is alive
+  const release = enterDaemon(profile);
+  expect(JSON.parse(readFileSync(join(profile, markers(profile)[0]!), "utf8"))).toEqual({
+    boot: restarted,
+  });
+  expect(() => assertNoDaemons(profile)).toThrow("Stop fieldd");
+  expect(await recoverAfterRestart(profile)).toBe("running");
+  release();
+  expect(markers(profile)).toEqual([]);
+
+  // a marker that says nothing of its boot is judged by its number alone, as it always was
+  const bare = join(profile, `storage-daemon-${process.pid}-${randomUUID()}.lock`);
+  writeFileSync(bare, "");
+  expect(() => assertNoDaemons(profile)).toThrow("Stop fieldd");
+  expect(await recoverAfterRestart(profile)).toBe("running");
+  expect(readFileSync(path)).toEqual(signed);
+  expect(() => Vault.attach(profile)).toThrow("external writers");
+  rmSync(bare);
+  expect(await recoverAfterRestart(profile)).toBe("recovered");
+}, 120000);
+
+it("takes no seal it cannot prove: another computer's, a damaged one, or a boot it cannot read now", async () => {
+  const { profile, boot } = await crashed();
+  boot.mockReturnValue(restarted);
+  const marker = join(profile, `storage-daemon-${process.pid}-${randomUUID()}.lock`);
+  const write = (content: string) => {
+    rmSync(marker, { force: true });
+    writeFileSync(marker, content);
+  };
+  for (const unproven of [
+    JSON.stringify({ boot: { host: "4".repeat(64), session: "2".repeat(64) } }),
+    JSON.stringify({ boot: { host: stopped.host } }),
+    JSON.stringify({ boot: { host: stopped.host, session: "2".repeat(63) } }),
+    JSON.stringify({ boot: { host: stopped.host, session: 2 } }),
+    JSON.stringify({ boot: "2".repeat(64) }),
+    JSON.stringify({}),
+    JSON.stringify(null),
+    "{",
+  ]) {
+    write(unproven);
+    expect(() => assertNoDaemons(profile), unproven).toThrow("Stop fieldd");
+  }
+  // the seal is good, and this boot cannot be read: no proof
+  write(JSON.stringify({ boot: stopped }));
+  boot.mockReturnValue(undefined);
+  expect(() => assertNoDaemons(profile)).toThrow("Stop fieldd");
+  boot.mockReturnValue(restarted);
+  assertNoDaemons(profile);
+  // a number the system will not let this process ask about reads the same both ways
+  const other = join(profile, `storage-daemon-1-${randomUUID()}.lock`);
+  let asked: string | undefined;
+  try {
+    process.kill(1, 0);
+  } catch (error) {
+    asked = (error as NodeJS.ErrnoException).code;
+  }
+  if (asked !== undefined && asked !== "ESRCH") {
+    writeFileSync(other, "");
+    expect(() => assertNoDaemons(profile)).toThrow("Cannot verify that fieldd has stopped");
+    rmSync(other);
+    writeFileSync(other, JSON.stringify({ boot: stopped }));
+    assertNoDaemons(profile);
+  }
+  // and a number nobody holds was always a daemon that is gone, whatever its marker says
+  write("");
+  rmSync(marker);
+  writeFileSync(join(profile, `storage-daemon-2147483647-${randomUUID()}.lock`), "{");
+  assertNoDaemons(profile);
 }, 120000);
 
 it("waits for the drive: away it changes nothing, back it opens", async () => {

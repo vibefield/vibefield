@@ -163,8 +163,10 @@ describe("the vault's words while it is paused", () => {
     const found = (recovery: "running" | "unproven") =>
       pauseScreen({ ...unclean, vault: { ...unclean.vault!, recovery } }, NOW);
     expect(found("running")?.body).toBe(
-      "Your data is safe, but your vault is still marked as in use, and part of VibeField was still running when it checked. Restart this Mac, then open VibeField.",
+      "Your data is safe, but your vault is still marked as in use, and VibeField couldn’t confirm that nothing from before is still using it. Restart this Mac, then open VibeField.",
     );
+    // the check could not rule it out; it never says VibeField was running
+    expect(found("running")?.body).not.toMatch(/was (?:still )?running/);
     expect(found("running")?.acts.map((a) => a.kind)).toEqual(["quit"]);
     // nothing a person can press opens a vault whose check did not pass
     expect(found("unproven")?.body).toBe(

@@ -17604,8 +17604,9 @@ where the vault is: never a path, and never a part of VibeField.
 - **A sudden stop left the vault marked in use.** **"VibeField stopped suddenly last time"** · "Your data is safe, but
   your vault is still marked as in use. Restart this Mac, then open VibeField: it finishes the check by itself." ·
   **Quit VibeField**. At its first start after the restart VibeField checks that nothing is still using the vault and
-  opens it. A check that does not pass keeps the screen and says why: "…still marked as in use, and part of VibeField
-  was still running when it checked. Restart this Mac, then open VibeField." with **Quit VibeField**; or "…still
+  opens it. A check that does not pass keeps the screen and says why: "…still marked as in use, and VibeField couldn’t
+  confirm that nothing from before is still using it. Restart this Mac, then open VibeField." with **Quit VibeField**
+  (it never says that VibeField was running: the check only could not rule it out); or "…still
   marked as in use, and VibeField can’t tell by itself that nothing is using it, so it won’t open your vault." with no
   act. No act opens a vault whose check did not pass.
 - **This copy of VibeField cannot open the vault.** **"This VibeField can’t open your vault"** · "Part of it is

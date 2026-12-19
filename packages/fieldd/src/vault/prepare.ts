@@ -30,10 +30,10 @@ async function checkTools(tools: Companions) {
 }
 
 /** What became of the record a sudden stop leaves, which keeps the vault closed: none was there (`clear`), the check
- * passed and it is gone (`recovered`), or why it stands: this computer has not restarted since (`restart`), something
- * of VibeField still runs on the profile or holds the vault (`running`), the vault is not where the profile says
- * (`drive`), or the profile cannot prove the stop was this computer's, or the vault is not as the stop left it
- * (`unproven`). */
+ * passed and it is gone (`recovered`), or why it stands: this computer has not restarted since (`restart`), the check
+ * could not confirm that nothing of VibeField still runs on the profile or holds the vault (`running`), the vault is
+ * not where the profile says (`drive`), or the profile cannot prove the stop was this computer's, or the vault is not
+ * as the stop left it (`unproven`). */
 export type WriterCheck = "clear" | "recovered" | "restart" | "running" | "drive" | "unproven";
 
 /** The desktop's own recovery after a sudden stop (2026-12-19). Only at a start after this computer restarted, and
