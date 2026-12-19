@@ -58,6 +58,8 @@ export const STORAGE_WORDS = {
   takes: (size: string, free: string) => `Takes ${size} of ${free} free`,
   /** the holds */
   moving: (drive: string) => `Moving your vault to ${drive}…`,
+  /** a window made again while a move runs does not know where it goes */
+  movingThere: "Moving your vault…",
   bringingIn: "Bringing in your vault…",
   /** what went wrong, and what is still true */
   moveFailed: (drive: string) => `Couldn't move your vault. It's still on ${drive}.`,

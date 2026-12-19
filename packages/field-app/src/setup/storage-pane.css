@@ -1,5 +1,7 @@
-/* The Storage step (track VS, 2026-12-19; DESIGN.md §8 "The Setup Assistant's Storage step"): the picture takes the
-   room between the head and the choices, and the choices stand just above the foot. */
+/* The Storage step (track VS, 2026-12-19; DESIGN.md §8 "The Setup Assistant's Storage step"). The picture takes the
+   room between the head and the choices, and the choices stand just above the foot: two cards sharing the column, in
+   the Profiles pane's card material, their words 14 in, and under the drive's the room it needs, set in to where its
+   words start. Every colour is a token; a state word wears the glass's attention ink (§2.5, §5). */
 .vf-storage-step {
   display: flex;
   flex: 1;
@@ -9,4 +11,302 @@
 
 .vf-storage-step > .vf-pour {
   margin: auto 0;
+}
+
+.vf-storage-choices {
+  display: grid;
+  margin-bottom: 8px;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 16px;
+}
+
+.vf-storage-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 14px;
+  align-items: center;
+  gap: 2px 10px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 12px;
+  color: inherit;
+  background: var(--vf-fill);
+  box-shadow: 0 0 0 1px var(--vf-hairline);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 180ms var(--vf-ease-island);
+}
+
+.vf-storage-card:hover:not(:disabled) {
+  background: var(--vf-fill-hover);
+}
+
+.vf-storage-card:focus-visible,
+.vf-storage-drive:focus-visible {
+  outline: 2px solid var(--vf-select);
+  outline-offset: 2px;
+}
+
+.vf-storage-card > svg {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  color: var(--vf-text-secondary);
+}
+
+.vf-storage-card-title,
+.vf-storage-name {
+  color: var(--vf-foreground);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.vf-storage-card-value,
+.vf-storage-fact {
+  color: var(--vf-text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+}
+
+.vf-storage-room {
+  margin: 0;
+  padding-left: 14px;
+  color: var(--vf-text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.vf-storage-room b {
+  color: var(--vf-foreground);
+  font-weight: 500;
+}
+
+.vf-storage-failure {
+  margin: 0;
+  padding-left: 14px;
+  font-size: 12px;
+  line-height: 18px;
+  grid-column: 1 / -1;
+}
+
+/* Choose the drive: a round tick by each name, its free room on the right where the numbers line up, a bar of how
+   full it is, and a line under it only where one is needed. A drive that can't hold a vault is off (§7). */
+.vf-storage-drives {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vf-storage-drive {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 12px;
+  color: inherit;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--vf-hairline);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.vf-storage-drive:hover:not(:disabled) {
+  background: var(--vf-hairline);
+}
+
+.vf-storage-drive[aria-checked="true"] {
+  background: var(--vf-fill);
+  box-shadow: inset 0 0 0 1px var(--vf-hairline-strong);
+}
+
+.vf-storage-drive:disabled {
+  cursor: default;
+}
+
+/* §8's tick, round, 22: off a ring of 1.5 in the strong hairline; on the foreground's fill and the check inverse */
+.vf-storage-tick {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  margin-top: -2px;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--vf-foreground-inverse);
+  box-shadow: inset 0 0 0 1.5px var(--vf-hairline-strong);
+}
+
+.vf-storage-drive[aria-checked="true"] .vf-storage-tick {
+  background: var(--vf-foreground);
+  box-shadow: none;
+}
+
+.vf-storage-drive-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.vf-storage-drive-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.vf-storage-drive-line .vf-storage-fact {
+  flex: none;
+}
+
+.vf-storage-external {
+  margin-left: 8px;
+  color: var(--vf-text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.vf-storage-bar {
+  display: flex;
+  height: 4px;
+  margin-top: 8px;
+  overflow: hidden;
+  gap: 2px;
+  border-radius: 2px;
+  background: var(--vf-hairline-strong);
+}
+
+.vf-storage-bar > span {
+  display: block;
+  flex: none;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--vf-text-secondary);
+}
+
+.vf-storage-why {
+  margin-top: 8px;
+  color: var(--vf-text-secondary);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+/* Import an existing vault: the folder, what is in it, and where it goes — the drive's bar, the room in use at 40%, and
+   the vault's share of it in the vault's one colour (§2.6, VS-D10 (a)). */
+.vf-storage-import {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.vf-storage-folder {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--vf-fill);
+  box-shadow: 0 0 0 1px var(--vf-hairline);
+}
+
+.vf-storage-folder-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.vf-storage-folder-text > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vf-storage-small {
+  height: 32px;
+  padding-inline: 14px;
+  font-size: 12.5px;
+}
+
+/* the Devices step's disc, at 36 and at 28 */
+.vf-storage-disc {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 1px solid var(--vf-hairline-strong);
+  border-radius: 50%;
+  color: var(--vf-text-primary);
+  background: var(--vf-chrome-solid);
+}
+
+.vf-storage-disc[data-size="36"] {
+  width: 36px;
+  height: 36px;
+}
+
+.vf-storage-has {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 16px;
+  list-style: none;
+}
+
+.vf-storage-has li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  color: var(--vf-text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.vf-storage-has b {
+  color: var(--vf-foreground);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.vf-storage-room-line {
+  display: flex;
+  flex-direction: column;
+}
+
+.vf-storage-bar[data-room] {
+  height: 6px;
+  border-radius: 3px;
+}
+
+.vf-storage-bar[data-room] > span:first-child {
+  opacity: 0.4;
+}
+
+.vf-storage-bar > span[data-vault] {
+  background: var(--vf-vault-fill);
+}
+
+/* A drive that can't hold a vault is off (§7). */
+.vf-storage-drive:disabled .vf-storage-tick,
+.vf-storage-drive:disabled .vf-storage-drive-line,
+.vf-storage-drive:disabled .vf-storage-bar {
+  opacity: 0.45;
+}
+
+/* A state word wears the glass's attention ink (§2.5, §5): little room, too little room for the import, what failed. */
+.vf-storage-card-value [data-attention],
+.vf-storage-room[data-attention],
+.vf-storage-room[data-attention] b,
+.vf-storage-room-line[data-attention] .vf-storage-fact,
+.vf-storage-failure {
+  color: var(--vf-ink-attention);
+}
+
+.vf-storage-room[data-attention] b {
+  font-weight: 600;
 }

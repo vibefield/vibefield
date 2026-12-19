@@ -8428,7 +8428,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   **Moving the vault.** Continue with another drive picked asks main to move the vault there, which needs no question
   of its own only while this person has not finished setup and their vault is still empty (main's rule; otherwise it
   refuses and the step says so). The glass holds on one line (§8 "The Setup Assistant's glass", a load): "Moving your
-  vault to {drive}…", its sub "{done} of {total}" in the total's unit once the copy counts ("52.9 of 84 GB"). It has
+  vault to {drive}…" ("Moving your vault…" in a window made again while it runs, which cannot know where it goes), its
+  sub "{done} of {total}" in the total's unit once the copy counts ("52.9 of 84 GB"). It has
   no way out: a write has no cancel.
   **Import an existing vault** (an aside, opened by main's own folder picker; VS-D6 (a), VS-D13 (b): an export is a
   plain folder, with no password and nothing naming a Mac). Someone importing has used VibeField, so this aside alone
@@ -8448,7 +8449,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   **When it is done.** A move and an import each restart this person's services, and the window is made again, so
   nothing of either is remembered by the window: the setup ledger's Storage row (with its `imported` mark after an
   import) and main's own outcome of the last operation are read. A window made again at Storage reads how the work
-  ended under the read before the first pane ("Getting your field ready…"), records the step and goes on to the next
+  ended under the read before the first pane ("Getting your field ready…", for the wizard's own bounded beat of 1.2s,
+  after which the step stands and main's answer is still read when it lands), records the step and goes on to the next
   step; Storage is not shown again, and the new window's first pane has no Back to it. Settings → Storage shows the
   vault from then on.
   **When it fails** (attention ink, one line under the choices, plain words and what is still true): "Couldn't move

@@ -182,6 +182,11 @@ function WizardBody({
     if (pane !== null) setHistory((stack) => [...stack, pane]);
     setPane(next);
   };
+  /** On to `next` with nothing to go back to: what stood here is not shown again. */
+  const onward = (next: Pane): void => {
+    setHistory([]);
+    setPane(next);
+  };
   const back = (): void => {
     const previous = history[history.length - 1];
     if (previous === undefined) return;
@@ -266,11 +271,14 @@ function WizardBody({
       // vault brought in), the chapter moves on; the pane writes its answer. A
       // move or an import restarts the services and main makes the window
       // again, so the wizard that reads how it ended is a new one, entered here
-      // with nothing behind it (W6).
+      // with nothing behind it (W6), and Storage is not shown again: the pane
+      // after it has no Back to it.
       return shell(
         <StoragePane
           onBack={onBack}
-          onDone={() => go(nextPane("storage", facts))}
+          onDone={(end) =>
+            end === "answered" ? go(nextPane("storage", facts)) : onward(nextPane("storage", facts))
+          }
           resumed={!canGoBack}
         />,
       );

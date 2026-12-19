@@ -38,7 +38,12 @@ import {
   ProfilesWizardPaneView,
 } from "../setup/ProfilesPaneView";
 import { type ProfilesPaneModel, profilesPaneModel } from "../setup/profiles-pane";
-import { StorageWizardPaneView } from "../setup/StorageWizardPaneView";
+import {
+  type StorageAside,
+  StorageHoldView,
+  type StoragePaneParts,
+  StorageWizardPaneView,
+} from "../setup/StorageWizardPaneView";
 import {
   FIXTURE_FIRST_READING_FINDING,
   FIXTURE_FIRST_READING_FOUND,
@@ -54,6 +59,16 @@ import {
   FIXTURE_SIGN_IN_OUTPUT,
   FIXTURE_WORK,
 } from "./profiles-fixtures";
+import {
+  FIXTURE_ARCHIVE_DISK,
+  FIXTURE_DRIVES,
+  FIXTURE_IMPORT,
+  FIXTURE_IMPORTING,
+  FIXTURE_MOVING,
+  FIXTURE_STUDIO_SSD,
+  FIXTURE_THIS_MAC,
+  FIXTURE_THIS_MAC_LOW,
+} from "./storage-setup-fixtures";
 
 const noop = (): void => undefined;
 
@@ -414,16 +429,92 @@ function ChooserPreview(): ReactElement {
   );
 }
 
-/** Where your data lives (VS, 2026-12-19): the Storage step's shipping face. */
+/** VS (2026-12-19) — the Storage step: the step on This Mac, choosing the drive, on another drive, little room, the
+ * import's aside with room and without, the two holds, a move that failed, and the step with no door from main. */
+const STORAGE_STATES = [
+  "this mac",
+  "choosing",
+  "another drive",
+  "little room",
+  "import",
+  "too little room",
+  "moving",
+  "importing",
+  "failed",
+  "no doors",
+] as const;
+type StorageState = (typeof STORAGE_STATES)[number];
+
+/** The step's parts in one state, from the page's drives and export (storage-setup-fixtures.ts). */
+function storageFixture(state: StorageState): { aside: StorageAside; parts: StoragePaneParts } {
+  const low = state === "little room" || state === "too little room";
+  const drives = low
+    ? [FIXTURE_THIS_MAC_LOW, FIXTURE_STUDIO_SSD, FIXTURE_ARCHIVE_DISK]
+    : FIXTURE_DRIVES;
+  return {
+    aside:
+      state === "choosing"
+        ? "drives"
+        : state === "import" || state === "too little room"
+          ? "import"
+          : "step",
+    parts: {
+      drives: state === "no doors" ? null : drives,
+      picked:
+        state === "no doors"
+          ? null
+          : state === "another drive"
+            ? FIXTURE_STUDIO_SSD.ref
+            : FIXTURE_THIS_MAC.ref,
+      canImport: state !== "no doors",
+      choice: FIXTURE_IMPORT,
+      failure: state === "failed" ? { kind: "move-failed" } : null,
+      busy: false,
+    },
+  };
+}
+
+/** Where your data lives (VS, 2026-12-19): the Storage step's shipping face, fed the page's drives by hand. */
 function StoragePreview(): ReactElement {
+  const [state, setState] = useState<StorageState>("this mac");
+  const { aside, parts } = storageFixture(state);
   return (
     <OnboardingFrame
       index="03"
       label="Storage"
       note="Your data, in one local vault · right after You"
       state="storage"
+      controls={
+        <SegmentedControl
+          options={STORAGE_STATES}
+          value={state}
+          onChange={setState}
+          label="Storage step state"
+        />
+      }
     >
-      <StorageWizardPaneView onContinue={noop} onBack={noop} />
+      {state === "moving" || state === "importing" ? (
+        <StorageHoldView
+          key={state}
+          action={state === "moving" ? "use" : "import"}
+          drive={FIXTURE_STUDIO_SSD.name}
+          done={(state === "moving" ? FIXTURE_MOVING : FIXTURE_IMPORTING).done}
+          total={(state === "moving" ? FIXTURE_MOVING : FIXTURE_IMPORTING).total}
+        />
+      ) : (
+        <StorageWizardPaneView
+          aside={aside}
+          parts={parts}
+          onPick={noop}
+          onOpenDrives={noop}
+          onOpenImport={noop}
+          onChooseAnother={noop}
+          onClose={noop}
+          onContinue={noop}
+          onImport={noop}
+          onBack={noop}
+        />
+      )}
     </OnboardingFrame>
   );
 }

@@ -22,6 +22,7 @@ import {
   type WizardLeaving,
 } from "../src/boot/onboarding/wizard-ui";
 import { followQuitState } from "../src/boot/switch";
+import { fixtureVaultSetup } from "../src/design-system/storage-setup-fixtures";
 import { cardsStore } from "../src/frame/cards/cards-store";
 import { type FieldHost, type FieldUserProfile, type FieldUserRoster, setHost } from "../src/host";
 import { observeFrames } from "./wizard-frame-fixture";
@@ -948,6 +949,50 @@ describe("Setup Assistant", () => {
       state: "answered",
     });
     expect(holdLine()).toBe("Looking on this Mac…");
+  });
+
+  it("made again after an import, reads how it ended, records it and goes on from the next step (W6, VS)", async () => {
+    // main replaces the window when the services restart: the wizard that reads the import is a new one
+    host(
+      vi.fn(async () => ({ ...FRESH, color: "accent-2" }) as FieldUserProfile),
+      {
+        vaultSetup: fixtureVaultSetup({
+          statuses: [{ state: "idle", last: { action: "import", outcome: "finished" } }],
+        }),
+      },
+    );
+    const fieldd = client({ link: NO_LINK, ledger: { format: 1, steps: {}, hidden: false } });
+    await mount({ fieldd, onboarding: onboarding({ color: "accent-2" }), onComplete: vi.fn() });
+    await arrive(() => holdLine() === "Looking on this Mac…");
+    // Storage is not shown again: the read before the first pane carried into Agents' look
+    expect(holdLine()).toBe("Looking on this Mac…");
+    expect(fieldd.request).toHaveBeenCalledWith("setup.answer", {
+      step: "storage",
+      state: "answered",
+      imported: true,
+    });
+    expect(band().slice(0, 3)).toEqual(["you:done", "storage:done", "agents:now"]);
+    // and nothing behind Agents to go back to
+    await pastLook(() => title() === "Your agents.");
+    expect(text()).not.toContain("Back");
+  });
+
+  it("made again after a move that failed, shows the step with what went wrong (W6, VS)", async () => {
+    host(
+      vi.fn(async () => ({ ...FRESH, color: "accent-2" }) as FieldUserProfile),
+      {
+        vaultSetup: fixtureVaultSetup({
+          statuses: [
+            { state: "idle", last: { action: "use", outcome: "failed", reason: "space" } },
+          ],
+        }),
+      },
+    );
+    const fieldd = client({ link: NO_LINK, ledger: { format: 1, steps: {}, hidden: false } });
+    await mount({ fieldd, onboarding: onboarding({ color: "accent-2" }), onComplete: vi.fn() });
+    await arrive(() => title() === "Your data, in one local vault.");
+    expect(text()).toContain("Couldn't move your vault. It's still on This Mac.");
+    expect(fieldd.request).not.toHaveBeenCalledWith("setup.answer", expect.anything());
   });
 
   it("resumes at Agents when the ledger holds no answer for it, before History (W6, AO-5)", async () => {

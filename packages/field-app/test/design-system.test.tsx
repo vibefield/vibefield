@@ -1399,6 +1399,27 @@ describe("design system page", { timeout: PAGE_BUDGET_MS }, () => {
     await choose("field", "error");
     expect(frame("field").textContent).toContain("The profile service refused this write.");
 
+    // VS — the Storage step's every face, the shipping view over the page's drives and export
+    expect(frame("storage").textContent).toContain("This Mac · 212 GB free");
+    await choose("storage", "choosing");
+    expect(frame("storage").textContent).toContain("Can't hold a vault");
+    await choose("storage", "another drive");
+    expect(frame("storage").textContent).toContain("Keep it connected while VibeField is open.");
+    await choose("storage", "little room");
+    expect(frame("storage").textContent).toContain("Pick one with more room.");
+    await choose("storage", "import");
+    expect(frame("storage").textContent).toContain("1,388 conversations");
+    await choose("storage", "too little room");
+    expect(frame("storage").textContent).toContain("Takes 84 GB of 6.2 GB free");
+    await choose("storage", "importing");
+    expect(frame("storage").textContent).toContain("52.9 of 84 GB");
+    await choose("storage", "moving");
+    expect(frame("storage").textContent).toContain("Moving your vault to Studio SSD…");
+    await choose("storage", "failed");
+    expect(frame("storage").textContent).toContain("Couldn't move your vault.");
+    await choose("storage", "no doors");
+    expect(frame("storage").querySelector(".vf-storage-card")).toBeNull();
+
     // TS-2 — every face of the Connect pane, through the production derivation:
     // the adapter hands `linkFace` a wire snapshot, so a face the catalog can
     // show is one the shipping surfaces can show (UA-P-0g's rule, kept).
