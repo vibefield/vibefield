@@ -1,0 +1,40 @@
+{
+  "discoveries": [
+    {
+      "kind": "claude-code",
+      "agent": "claude",
+      "dataRoot": "~/.claude",
+      "installed": true,
+      "files": 1284,
+      "bytes": 73400320,
+      "newestModifiedMs": 1789232400000,
+      "consented": false,
+      "conversations": 353,
+      "held": 312
+    },
+    {
+      "kind": "opencode",
+      "dataRoot": "~/.local/share/opencode",
+      "installed": true,
+      "files": 2,
+      "bytes": 8388608,
+      "newestModifiedMs": 1789100000000,
+      "consented": false,
+      "conversations": null,
+      "held": null
+    },
+    {
+      "kind": "codex",
+      "agent": "codex",
+      "dataRoot": "~/.codex",
+      "installed": false,
+      "files": 0,
+      "bytes": 0,
+      "newestModifiedMs": 0,
+      "consented": false
+    }
+  ],
+  "vault": {
+    "conversations": 1408
+  }
+}

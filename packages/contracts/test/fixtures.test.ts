@@ -75,6 +75,7 @@ import {
   IndexChangesSubscribeParams,
   IndexContributionResponse,
   IndexDayUsageResponse,
+  IndexDiscoveriesResult,
   IndexDiscovery,
   IndexEnrollmentRecord,
   IndexHeatmapResponse,
@@ -1046,6 +1047,9 @@ const SCHEMA_BY_PREFIX: Record<string, ZodTypeAny> = {
   // know, which parses here and is skipped by its reader, `readSessionMarksLine`)
   "session-marks": SessionMarksLine,
   "index-discovery": IndexDiscovery,
+  // the roll call with its counts: an agent whose conversations are counted and partly held, one the index cannot
+  // count, one from a daemon before the counts, and what History holds in all
+  "index-discoveries": IndexDiscoveriesResult,
   "index-status": IndexStatus,
   // AR-5e — the find sheet's two sides of one seam: what rosetta answers on
   // `/api/search` (transcribed from the reference's committed protocol-20

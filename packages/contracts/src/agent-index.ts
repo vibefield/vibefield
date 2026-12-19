@@ -195,12 +195,41 @@ export const IndexDiscovery = z
      * when no row maps it, and the row is then shown by its wire `kind` and
      * never selectable (tolerant reader). fieldd fills it from AC-3. */
     agent: AgentProviderId.optional(),
+    /** How many conversations the agent's own folder holds on this device
+     * (2026-12-19): its top-level sessions, counted by rosetta from the names
+     * of the agent's files, where `files` counts every file the layout
+     * claims. `null`: the index cannot say (the agent keeps its sessions in a
+     * database, or a file's name did not say whose it is). Absent from a
+     * daemon before the count. Neither is ever read as zero. */
+    conversations: z.number().int().nonnegative().nullable().optional(),
+    /** How many of those conversations History holds already, by session id,
+     * when fieldd answered: bringing the agent in would add `conversations -
+     * held`. `null` and absent as `conversations`. */
+    held: z.number().int().nonnegative().nullable().optional(),
   })
   .passthrough();
 export type IndexDiscovery = z.infer<typeof IndexDiscovery>;
 
+/** rosetta `DiscoveryRow`'s two counts (rosetta 0.1.16), as fieldd READS them
+ * off a roll-call row: a count, `null` for "cannot say", or absent from an
+ * older daemon. A value this build cannot read is `null`, never a number. */
+export const IndexRollCallCounts = z
+  .object({
+    conversations: z.number().int().nonnegative().nullish().catch(null),
+    held: z.number().int().nonnegative().nullish().catch(null),
+  })
+  .passthrough();
+export type IndexRollCallCounts = z.infer<typeof IndexRollCallCounts>;
+
+/** `index.discoveries`' answer. `vault` (2026-12-19) is what History holds in
+ * all, whatever agent and whichever device it came from: `conversations` is
+ * its top-level sessions. Absent while the index cannot say; never zero for
+ * "not counted". */
 export const IndexDiscoveriesResult = z
-  .object({ discoveries: z.array(IndexDiscovery) })
+  .object({
+    discoveries: z.array(IndexDiscovery),
+    vault: z.object({ conversations: z.number().int().nonnegative() }).passthrough().optional(),
+  })
   .passthrough();
 export type IndexDiscoveriesResult = z.infer<typeof IndexDiscoveriesResult>;
 

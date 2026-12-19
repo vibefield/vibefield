@@ -18,6 +18,8 @@ import {
   INDEX_PHASES,
   INDEX_SEARCH_BUILD_STAGES,
   INDEX_SESSION_SOURCES_MAX,
+  IndexDiscoveriesResult,
+  IndexDiscovery,
   IndexEnrollmentRecord,
   IndexPhase,
   IndexProjectBackfill,
@@ -26,6 +28,7 @@ import {
   IndexRecentParams,
   IndexRecentResult,
   IndexRecentSession,
+  IndexRollCallCounts,
   IndexSearchBuildProgress,
   IndexSearchParams,
   IndexSession,
@@ -849,6 +852,84 @@ describe("index.recent's shapes (QL)", () => {
     const { root_paths, ...noRoots } = project;
     expect(root_paths).toEqual(["/w/app"]);
     expect(IndexProjectsResponse.safeParse({ projects: [noRoots] }).success).toBe(false);
+  });
+});
+
+describe("the roll call's counts (2026-12-19)", () => {
+  const row = {
+    kind: "claude-code",
+    dataRoot: "~/.claude",
+    installed: true,
+    files: 1284,
+    bytes: 73_400_320,
+    newestModifiedMs: 1_789_232_400_000,
+    consented: false,
+  };
+
+  it("a row carries how many conversations the agent's folder holds and how many History holds already: a count, null for 'cannot say', or nothing", () => {
+    // a daemon before the counts: the row reads as it always did
+    const older = IndexDiscovery.parse(row);
+    expect(older).not.toHaveProperty("conversations");
+    expect(older).not.toHaveProperty("held");
+    expect(IndexDiscovery.parse({ ...row, conversations: 353, held: 312 })).toMatchObject({
+      conversations: 353,
+      held: 312,
+    });
+    // zero is a count, and null is not zero
+    expect(IndexDiscovery.parse({ ...row, conversations: 0, held: 0 })).toMatchObject({
+      conversations: 0,
+      held: 0,
+    });
+    expect(IndexDiscovery.parse({ ...row, conversations: null, held: null })).toMatchObject({
+      conversations: null,
+      held: null,
+    });
+    for (const bad of [-1, 1.5, "353"]) {
+      expect(IndexDiscovery.safeParse({ ...row, conversations: bad }).success, String(bad)).toBe(
+        false,
+      );
+      expect(IndexDiscovery.safeParse({ ...row, held: bad }).success, String(bad)).toBe(false);
+    }
+  });
+
+  it("the answer says what History holds in all, or nothing: never a zero for 'not counted'", () => {
+    expect(IndexDiscoveriesResult.parse({ discoveries: [row] })).not.toHaveProperty("vault");
+    expect(
+      IndexDiscoveriesResult.parse({ discoveries: [], vault: { conversations: 1408, future: 1 } })
+        .vault,
+    ).toEqual({ conversations: 1408, future: 1 });
+    expect(
+      IndexDiscoveriesResult.parse({ discoveries: [], vault: { conversations: 0 } }).vault,
+    ).toEqual({
+      conversations: 0,
+    });
+    for (const bad of [{}, { conversations: null }, { conversations: -1 }]) {
+      expect(IndexDiscoveriesResult.safeParse({ discoveries: [], vault: bad }).success).toBe(false);
+    }
+  });
+
+  it("rosetta's two counts are read tolerantly: a count, null, absent from an older daemon, and anything unreadable is 'cannot say'", () => {
+    const read = (counts: Record<string, unknown>) =>
+      IndexRollCallCounts.parse({ kind: "claude-code", sessions: 1204, ...counts });
+    expect(read({ conversations: 353, held: 312 })).toMatchObject({
+      conversations: 353,
+      held: 312,
+    });
+    expect(read({ conversations: null, held: null })).toMatchObject({
+      conversations: null,
+      held: null,
+    });
+    const older = read({});
+    expect(older.conversations).toBeUndefined();
+    expect(older.held).toBeUndefined();
+    // the row's other columns ride through untouched
+    expect(older).toMatchObject({ kind: "claude-code", sessions: 1204 });
+    for (const bad of [-1, 1.5, "353", {}, Number.NaN]) {
+      expect(read({ conversations: bad, held: bad })).toMatchObject({
+        conversations: null,
+        held: null,
+      });
+    }
   });
 });
 
