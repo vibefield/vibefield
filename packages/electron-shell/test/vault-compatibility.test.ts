@@ -245,9 +245,13 @@ describe("desktop vault downgrade protection", () => {
     let writer = "clear";
     let facts: Record<string, unknown> = {
       drive: "Studio SSD",
+      folder: "VibeField Vault",
       present: false,
       bytes: 78_100_000_000,
       checkedAt: 5,
+      // for main alone, and something a worker should never say: neither reaches a window
+      volume: "macos:0123456789abcdef0123456789abcdef",
+      mount: "/Volumes/Studio SSD",
       root: "/Volumes/Studio SSD/VibeField Vault",
     };
     const run = vi.fn(async (args: readonly string[]) => {
@@ -267,6 +271,7 @@ describe("desktop vault downgrade protection", () => {
     expect(offline).toMatchObject({ kind: "vault-offline" });
     expect((offline as VaultPaused).vault).toEqual({
       drive: "Studio SSD",
+      folder: "VibeField Vault",
       present: false,
       bytes: 78_100_000_000,
       checkedAt: 5,
@@ -276,7 +281,7 @@ describe("desktop vault downgrade protection", () => {
 
     // a sudden stop, this computer not restarted since: the next ask prepares again and the pause says why
     writer = "restart";
-    facts = { drive: null, present: true, bytes: null, checkedAt: null };
+    facts = { drive: null, folder: "17", present: true, bytes: null, checkedAt: null };
     daemon.ensure.mockRejectedValueOnce(new SupervisorError("vault-unclean", "paused"));
     const unclean = (await shell.ensure().catch((error: unknown) => error)) as VaultPaused;
     expect(asked("prepare")).toBe(2);
@@ -329,9 +334,18 @@ describe("desktop vault downgrade protection", () => {
     // an answer that is not the shape is no fact at all
     facts = () => ({ drive: "Studio SSD", present: "yes", bytes: -4, checkedAt: null });
     expect(await paused("vault-wrong-drive")).toBeUndefined();
-    // a drive's name is shown as a name: nothing in it writes a line of its own, and no name is none
-    facts = () => ({ drive: "Studio\nSSD\u202E", present: true, bytes: 1, checkedAt: 2 });
-    expect((await paused("vault-offline"))?.drive).toBe("Studio\uFFFDSSD\uFFFD");
+    // a drive's or a folder's name is shown as a name: nothing in it writes a line of its own, and no name is none
+    facts = () => ({
+      drive: "Studio\nSSD\u202E",
+      folder: "My\u2028Vault",
+      present: true,
+      bytes: 1,
+      checkedAt: 2,
+    });
+    expect(await paused("vault-offline")).toMatchObject({
+      drive: "Studio\uFFFDSSD\uFFFD",
+      folder: "My\uFFFDVault",
+    });
     facts = () => ({ drive: "", present: true, bytes: 1, checkedAt: 2 });
     expect((await paused("vault-offline"))?.drive).toBeNull();
     facts = () => ({ drive: "x".repeat(400), present: true, bytes: 1, checkedAt: 2 });
@@ -340,6 +354,7 @@ describe("desktop vault downgrade protection", () => {
     facts = () => ({ drive: null, present: true, bytes: null, checkedAt: null });
     expect(await paused("vault-unclean")).toEqual({
       drive: null,
+      folder: null,
       present: true,
       bytes: null,
       checkedAt: null,

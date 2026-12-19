@@ -20,33 +20,45 @@ const CAUSES: Readonly<Record<string, PausedVault>> = {
   "At startup": {
     service: "fieldd",
     state: "vault-offline",
-    vault: { drive: "Studio SSD", present: false, ...MEASURED },
+    vault: { drive: "Studio SSD", folder: "VibeField Vault", present: false, ...MEASURED },
   },
   "Folder gone": {
     service: "fieldd",
     state: "vault-offline",
-    vault: { drive: "Studio SSD", present: true, ...MEASURED },
+    vault: { drive: "Studio SSD", folder: "VibeField Vault", present: true, ...MEASURED },
   },
   "A different drive": {
     service: "fieldd",
     state: "vault-wrong-drive",
-    vault: { drive: "Studio SSD", present: true, ...MEASURED },
+    vault: { drive: "Studio SSD", folder: "VibeField Vault", present: true, ...MEASURED },
   },
   "After a crash": {
     service: "fieldd",
     state: "vault-unclean",
-    vault: { drive: "Studio SSD", present: true, ...NEVER, recovery: "restart" },
+    vault: {
+      drive: "Studio SSD",
+      folder: "VibeField Vault",
+      present: true,
+      ...NEVER,
+      recovery: "restart",
+    },
   },
   "Check didn’t pass": {
     service: "fieldd",
     state: "vault-unclean",
-    vault: { drive: "Studio SSD", present: true, ...NEVER, recovery: "unproven" },
+    vault: {
+      drive: "Studio SSD",
+      folder: "VibeField Vault",
+      present: true,
+      ...NEVER,
+      recovery: "unproven",
+    },
   },
   "Can’t open it": { service: "fieldd", state: "vault-incompatible" },
 };
 const NAMES = Object.keys(CAUSES);
 const STILL_PAGE = { search: "?field=still" } as const;
-const DOORS: ReadonlySet<PauseActKind> = new Set(["retry", "locate", "unshare", "quit", "update"]);
+const DOORS: ReadonlySet<PauseActKind> = new Set(["retry", "unshare", "quit", "update"]);
 const PEOPLE = FIXTURE_OTHERS.map(({ userId, name, face }) => ({ userId, name, face }));
 
 export function AwayPreview(): ReactElement {

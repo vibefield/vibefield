@@ -1,5 +1,5 @@
 import { lstatSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { FielddVaultState } from "@vibefield/contracts";
 import { Authority } from "./authority";
 import { lastVaultSize } from "./last-size";
@@ -110,16 +110,18 @@ export function pauseState(
 }
 
 /** What the desktop is told of a vault it cannot open, read from the signed profile and the place the vault was.
- * For the person's window: the drive's name, whether something is mounted where it was, and the vault's size at
- * Settings' last complete reading of it. For the desktop's main process alone, which matches a drive the system
- * speaks of by them: the volume the vault is on, as the profile names it, and where a named drive is mounted (null
- * for a vault on the computer's own disk and on a system whose mounts carry no name). */
+ * For the person's window: the drive's name and the vault's folder's own name (two names, never the path between
+ * them), whether something is mounted where the drive was, and the vault's size at Settings' last complete reading
+ * of it. For the desktop's main process alone, which matches a drive the system speaks of by them: the volume the
+ * vault is on, as the profile names it, and where a named drive is mounted (null for a vault on the computer's own
+ * disk and on a system whose mounts carry no name). */
 export async function awayFacts(profile: string, probe: DriveProbe = system) {
   const binding = Authority.prepared(profile);
   const { name, standing } = driveOf(binding, probe);
   const last = await lastVaultSize(profile, binding.instanceId);
   return {
     drive: name,
+    folder: basename(binding.root) || null,
     present: standing !== "away",
     bytes: last?.bytes ?? null,
     checkedAt: last?.time ?? null,

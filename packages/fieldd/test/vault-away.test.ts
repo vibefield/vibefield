@@ -270,6 +270,8 @@ it("says the vault's size at Settings' last complete reading, with and without t
   const name = /^\/Volumes\/([^/]+)\//.exec(root)?.[1] ?? null;
   expect(await awayFacts(profile, nothing)).toEqual({
     drive: name,
+    // the vault's folder by its own name, never the path to it
+    folder: "vault",
     present: false,
     ...said,
     // for the desktop's main process alone: the volume as the profile names it, and a named drive's mount
@@ -331,6 +333,7 @@ it("answers the desktop for its own profile only, and takes no confirmation", as
     "bytes",
     "checkedAt",
     "drive",
+    "folder",
     "mount",
     "present",
     "volume",

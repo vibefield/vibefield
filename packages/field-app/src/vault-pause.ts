@@ -35,7 +35,7 @@ export function pausedVault(fieldd: FielddLinkUnavailable | null | undefined): P
 }
 
 /** What a person can do from the pause screen. */
-export type PauseActKind = "retry" | "locate" | "unshare" | "quit" | "update";
+export type PauseActKind = "retry" | "unshare" | "quit" | "update";
 
 export interface PauseAct {
   readonly kind: PauseActKind;
@@ -48,6 +48,8 @@ export interface PauseAct {
 export interface PauseScreen {
   readonly headline: string;
   readonly body: string;
+  /** the way back when the drive was renamed or the vault's folder moved, where that could be the cause */
+  readonly hint: string | null;
   /** the vault's last size, where one was ever measured */
   readonly last: string | null;
   readonly acts: readonly PauseAct[];
@@ -57,7 +59,6 @@ export interface PauseScreen {
 
 const RECONNECT: PauseAct = { kind: "retry", label: "Reconnect", working: "Reconnecting…" };
 const CHECK: PauseAct = { kind: "retry", label: "Check again", working: "Checking…" };
-const LOCATE: PauseAct = { kind: "locate", label: "Locate…", working: "Locating…" };
 const UNSHARE: PauseAct = { kind: "unshare", label: "Stop sharing links…", working: "Stopping…" };
 const QUIT: PauseAct = { kind: "quit", label: "Quit VibeField", working: "Quitting…" };
 const UPDATE: PauseAct = { kind: "update", label: "Check for updates", working: "Checking…" };
@@ -90,6 +91,18 @@ function measured(
   return { size: formatBytes(vault.bytes), when: whenChecked(vault.checkedAt, now) };
 }
 
+/** A drive that was renamed and a folder that was moved read as a vault that is away, and nothing finds a vault at
+ * a new place: the screen says the way back, by the drive's and the folder's own names where it has them, ending on
+ * the screen's own first act. */
+function wayBack(vault: VaultAway | undefined, act: PauseAct): string {
+  const drive = vault?.drive ?? null;
+  if (drive === null)
+    return `If you moved or renamed your vault’s folder, put it back where it was, then choose ${act.label}.`;
+  const folder = vault?.folder ?? null;
+  const named = folder === null ? "the folder" : `the folder ${folder}`;
+  return `If you renamed your vault’s drive or moved its folder, name the drive ${drive} again or put ${named} back where it was, then choose ${act.label}.`;
+}
+
 /** The pause screen for a state, or null for a pause that keeps the splash's one sentence. */
 export function pauseScreen(pause: PausedVault, now: number): PauseScreen | null {
   const vault = pause.vault;
@@ -102,8 +115,9 @@ export function pauseScreen(pause: PausedVault, now: number): PauseScreen | null
         return {
           headline: `${drive} isn’t connected`,
           body: `${IN_YOUR_VAULT}, on ${drive}. Connect it to open them.`,
+          hint: wayBack(vault, RECONNECT),
           last: lastLine,
-          acts: [RECONNECT, LOCATE, UNSHARE],
+          acts: [RECONNECT, UNSHARE],
           others: true,
         };
       }
@@ -111,8 +125,9 @@ export function pauseScreen(pause: PausedVault, now: number): PauseScreen | null
       return {
         headline: "VibeField can’t open your vault",
         body: `${where}. Its folder isn’t there, or it changed.`,
+        hint: wayBack(vault, CHECK),
         last: lastLine,
-        acts: [CHECK, LOCATE, UNSHARE],
+        acts: [CHECK, UNSHARE],
         others: true,
       };
     }
@@ -123,11 +138,12 @@ export function pauseScreen(pause: PausedVault, now: number): PauseScreen | null
           drive === null
             ? "The drive that’s connected isn’t the one your vault is on. VibeField won’t write to it."
             : `A drive named ${drive} is connected, but it isn’t the one your vault is on. VibeField won’t write to it.`,
+        hint: wayBack(vault, CHECK),
         last:
           last === null
             ? null
             : `Your vault: ${drive === null ? "" : `${drive}, `}${last.size}, last checked ${last.when}`,
-        acts: [LOCATE, CHECK],
+        acts: [CHECK],
         others: false,
       };
     case "vault-unclean": {
@@ -136,6 +152,7 @@ export function pauseScreen(pause: PausedVault, now: number): PauseScreen | null
         return {
           headline,
           body: `${STILL_MARKED}, and VibeField can’t tell by itself that nothing is using it, so it won’t open your vault.`,
+          hint: null,
           last: null,
           acts: [],
           others: false,
@@ -147,6 +164,7 @@ export function pauseScreen(pause: PausedVault, now: number): PauseScreen | null
           vault?.recovery === "running"
             ? `${STILL_MARKED}, and part of VibeField was still running when it checked. Restart this Mac, then open VibeField.`
             : `${STILL_MARKED}. Restart this Mac, then open VibeField: it finishes the check by itself.`,
+        hint: null,
         last: null,
         acts: [QUIT],
         others: false,
@@ -156,6 +174,7 @@ export function pauseScreen(pause: PausedVault, now: number): PauseScreen | null
       return {
         headline: "This VibeField can’t open your vault",
         body: "Part of it is missing or doesn’t match the rest, so it won’t open your vault. Update VibeField to carry on.",
+        hint: null,
         last: null,
         acts: [UPDATE],
         others: false,

@@ -108,6 +108,7 @@ export function guardVaultSupervisor(
           : undefined;
       const parsed = VaultAway.strip().safeParse({
         drive: shownName(facts["drive"]),
+        folder: shownName(facts["folder"]),
         present: facts["present"],
         bytes: facts["bytes"],
         checkedAt: facts["checkedAt"],

@@ -46,7 +46,13 @@ describe("starting a pair for a switch", () => {
   });
 
   it("re-targets to the paused person through the quit's latch, with their pause kept for their window", async () => {
-    const away = { drive: "Studio SSD", present: false, bytes: null, checkedAt: null };
+    const away = {
+      drive: "Studio SSD",
+      folder: "VibeField Vault",
+      present: false,
+      bytes: null,
+      checkedAt: null,
+    };
     const handles = new FielddHandleCoordinator({
       upstreamEnsure: vi.fn().mockRejectedValue(new VaultPaused("vault-offline", "paused", away)),
     });

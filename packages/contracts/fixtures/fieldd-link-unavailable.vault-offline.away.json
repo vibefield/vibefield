@@ -3,6 +3,7 @@
   "state": "vault-offline",
   "vault": {
     "drive": "Studio SSD",
+    "folder": "VibeField Vault",
     "present": false,
     "bytes": 78100000000,
     "checkedAt": 1797530640000

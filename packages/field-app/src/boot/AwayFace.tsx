@@ -66,6 +66,9 @@ export function AwayView({
             {screen.headline}
           </h1>
           <p className="vf-away-body text-[13px] text-white/80">{screen.body}</p>
+          {screen.hint !== null && (
+            <p className="vf-away-body text-[13px] text-white/80">{screen.hint}</p>
+          )}
           {screen.last !== null && (
             <p className="vf-away-last text-[12px] text-[var(--vf-field-ink)]">{screen.last}</p>
           )}
@@ -147,7 +150,6 @@ export type AwayDoors = Pick<
 >;
 
 const NOTES = {
-  locate: "VibeField couldn’t check that folder. Try again.",
   unshare: "VibeField couldn’t stop your links. Try again.",
   quit: "Couldn’t quit VibeField. Choose Quit from the VibeField menu.",
   update: "Couldn’t check for updates.",
@@ -208,7 +210,7 @@ export function AwayFace({
 
   const available = useMemo(() => {
     const set = new Set<PauseActKind>(["retry"]);
-    if (vaultMaintenance !== undefined) set.add("locate").add("unshare");
+    if (vaultMaintenance !== undefined) set.add("unshare");
     if (quit !== undefined) set.add("quit");
     if (updates !== undefined) set.add("update");
     return set;
@@ -238,14 +240,11 @@ export function AwayFace({
       case "retry":
         onRetry();
         return;
-      case "locate":
       case "unshare":
         if (vaultMaintenance === undefined) return;
         run(kind, async () => {
           // Main asks and answers in its own box. Only a shell that cannot do it at all is said here.
           const result = await vaultMaintenance({ action: kind });
-          // A vault bound again where it is opens at once.
-          if (result.state === "done" && result.action === "locate") onRetry();
           return result.state === "unavailable" ? NOTES[kind] : null;
         });
         return;

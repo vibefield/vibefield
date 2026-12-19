@@ -75,10 +75,10 @@ describe("the vault's words while it is paused", () => {
     expect(screen).toEqual({
       headline: "Studio SSD isn’t connected",
       body: "Your boards, sparks, History and apps are in your vault, on Studio SSD. Connect it to open them.",
+      hint: "If you renamed your vault’s drive or moved its folder, name the drive Studio SSD again or put the folder VibeField Vault back where it was, then choose Reconnect.",
       last: `78.1 GB when last checked, yesterday at ${clock}`,
       acts: [
         { kind: "retry", label: "Reconnect", working: "Reconnecting…" },
-        { kind: "locate", label: "Locate…", working: "Locating…" },
         { kind: "unshare", label: "Stop sharing links…", working: "Stopping…" },
       ],
       others: true,
@@ -93,6 +93,9 @@ describe("the vault's words while it is paused", () => {
       "Your boards, sparks, History and apps are in your vault, on Studio SSD. Its folder isn’t there, or it changed.",
     );
     expect(here?.acts[0]).toMatchObject({ kind: "retry", label: "Check again" });
+    expect(here?.hint).toBe(
+      "If you renamed your vault’s drive or moved its folder, name the drive Studio SSD again or put the folder VibeField Vault back where it was, then choose Check again.",
+    );
     const unnamed = pauseScreen({ ...away, vault: { ...away.vault!, drive: null } }, NOW);
     expect(unnamed?.body).toBe(
       "Your boards, sparks, History and apps are in your vault. Its folder isn’t there, or it changed.",
@@ -101,6 +104,14 @@ describe("the vault's words while it is paused", () => {
     const bare = pauseScreen(fixture("vault-offline"), NOW);
     expect(bare?.headline).toBe("VibeField can’t open your vault");
     expect(bare?.last).toBeNull();
+    expect(bare?.hint).toBe(
+      "If you moved or renamed your vault’s folder, put it back where it was, then choose Check again.",
+    );
+    // a drive with a name and a folder main could not name: the drive's name alone
+    const nameless = pauseScreen({ ...away, vault: { ...away.vault!, folder: null } }, NOW);
+    expect(nameless?.hint).toBe(
+      "If you renamed your vault’s drive or moved its folder, name the drive Studio SSD again or put the folder back where it was, then choose Reconnect.",
+    );
     for (const screen of [here, unnamed, bare]) expect(screen?.headline).not.toContain("connected");
   });
 
@@ -112,15 +123,21 @@ describe("the vault's words while it is paused", () => {
     );
     expect(wrong?.last).toBe(`Your vault: Studio SSD, 78.1 GB, last checked yesterday at ${clock}`);
     expect(wrong?.others).toBe(false);
-    // the folder may be here under another name; or the right drive may be connected next
-    expect(wrong?.acts.map((a) => a.label)).toEqual(["Locate…", "Check again"]);
-    const never = { drive: null, present: true, bytes: null, checkedAt: null };
+    expect(wrong?.hint).toBe(
+      "If you renamed your vault’s drive or moved its folder, name the drive Studio SSD again or put the folder VibeField Vault back where it was, then choose Check again.",
+    );
+    expect(wrong?.acts.map((a) => a.label)).toEqual(["Check again"]);
+    const never = { drive: null, folder: "17", present: true, bytes: null, checkedAt: null };
     const unnamed = pauseScreen({ ...fixture("vault-wrong-drive"), vault: never }, NOW);
     expect(unnamed?.body).toBe(
       "The drive that’s connected isn’t the one your vault is on. VibeField won’t write to it.",
     );
     expect(unnamed?.last).toBeNull();
-    expect(`${unnamed?.headline} ${unnamed?.body}`).not.toMatch(/\d|null/);
+    // with no drive to name, the folder is not named either: its own name says nothing without the drive's
+    expect(unnamed?.hint).toBe(
+      "If you moved or renamed your vault’s folder, put it back where it was, then choose Check again.",
+    );
+    expect(`${unnamed?.headline} ${unnamed?.body} ${unnamed?.hint}`).not.toMatch(/\d|null/);
   });
 
   it("says a sudden stop by what the check after a restart found", () => {
@@ -143,6 +160,9 @@ describe("the vault's words while it is paused", () => {
       "Your data is safe, but your vault is still marked as in use, and VibeField can’t tell by itself that nothing is using it, so it won’t open your vault.",
     );
     expect(found("unproven")?.acts).toEqual([]);
+    // a restart mends it, not a place: no way back is said
+    for (const screen of [restart, found("running"), found("unproven")])
+      expect(screen?.hint).toBeNull();
     // no reason given: the restart's words, which are true of every such stop
     expect(pauseScreen({ service: "fieldd", state: "vault-unclean" }, NOW)?.body).toBe(
       restart?.body,
@@ -194,7 +214,7 @@ const SCREEN = pauseScreen(at(fixture("vault-offline.away")), NOW)!;
 const view = (over: Partial<AwayViewProps> = {}): ReactElement =>
   createElement(AwayView, {
     screen: SCREEN,
-    doors: new Set(["retry", "locate", "unshare", "quit", "update"] as const),
+    doors: new Set(["retry", "unshare", "quit", "update"] as const),
     working: null,
     note: null,
     others: [],
@@ -218,9 +238,13 @@ describe("the pause screen", () => {
       "Studio SSD isn’t connected",
     );
     expect(text()).toContain("78.1 GB when last checked");
-    expect(buttons().map(says)).toEqual(["Reconnect", "Locate…", "Stop sharing links…"]);
+    expect(buttons().map(says)).toEqual(["Reconnect", "Stop sharing links…"]);
     expect(button("Reconnect").hasAttribute("data-lead")).toBe(true);
-    expect(button("Locate…").hasAttribute("data-lead")).toBe(false);
+    // the way back is said, since no act finds a vault at a new place
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+      "put the folder VibeField Vault back where it was, then choose Reconnect.",
+    );
+    expect(text()).not.toContain("Locate");
     expect(button("Stop sharing links…").hasAttribute("data-lead")).toBe(false);
     await act(async () => button("Reconnect").click());
     expect(onAct).toHaveBeenCalledWith("retry");
@@ -290,49 +314,6 @@ describe("the pause screen's acts", () => {
     await render(face(at(fixture("vault-offline.away")), {}, { onRetry, checking: true }));
     await act(async () => button("Reconnecting…").click());
     expect(onRetry).toHaveBeenCalledTimes(1);
-  });
-
-  it("asks main to locate the vault, and opens it at once when main bound it", async () => {
-    const vaultMaintenance = vi.fn();
-    const onRetry = vi.fn();
-    await render(face(at(fixture("vault-wrong-drive")), { vaultMaintenance }, { onRetry }));
-    // on a different drive Locate… leads
-    expect(buttons().map(says)).toEqual(["Locate…", "Check again"]);
-    expect(button("Locate…").hasAttribute("data-lead")).toBe(true);
-    for (const answer of [
-      { state: "cancelled" },
-      { state: "failed", reason: "operation" },
-      { state: "failed", reason: "pause" },
-    ] as const) {
-      vaultMaintenance.mockResolvedValueOnce(answer);
-      await act(async () => button("Locate…").click());
-      await flush();
-      expect(vaultMaintenance).toHaveBeenLastCalledWith({ action: "locate" });
-      // main said why in its own box: nothing starts, nothing more is said, and the row is the person's again
-      expect(onRetry).not.toHaveBeenCalled();
-      expect(container.querySelector('[role="status"]')).toBeNull();
-      expect(button("Locate…").disabled).toBe(false);
-    }
-    vaultMaintenance.mockResolvedValueOnce({ state: "done", action: "locate" });
-    await act(async () => button("Locate…").click());
-    await flush();
-    expect(onRetry).toHaveBeenCalledTimes(1);
-    // stopping links never starts anything
-    vaultMaintenance.mockResolvedValueOnce({ state: "done", action: "unshare" });
-    await render(face(at(fixture("vault-offline.away")), { vaultMaintenance }, { onRetry }));
-    await act(async () => button("Stop sharing links…").click());
-    await flush();
-    expect(onRetry).toHaveBeenCalledTimes(1);
-    // a shell that cannot do it at all, or a door that failed: one line, none of the door's own words
-    vaultMaintenance.mockResolvedValueOnce({ state: "unavailable" });
-    await act(async () => button("Locate…").click());
-    await flush();
-    expect(text()).toContain("VibeField couldn’t check that folder. Try again.");
-    vaultMaintenance.mockRejectedValueOnce(new Error("Storage needs the focused window"));
-    await act(async () => button("Locate…").click());
-    await flush();
-    expect(text()).toContain("VibeField couldn’t check that folder. Try again.");
-    expect(text()).not.toContain("focused");
   });
 
   it("asks main to stop the links, which asks and answers in its own box", async () => {

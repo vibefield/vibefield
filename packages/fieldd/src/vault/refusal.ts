@@ -40,22 +40,13 @@ export type Cause =
   | "not-empty"
   /** History's record in the importing profile names something of the person's (history-record.ts): History on this
    * computer is already set up for them, and an import would drop it. The vault is not what holds it (2026-12-19). */
-  | "history-set-up"
-  /** Locating a vault at a new place on its drive (locate.ts): it is still where the profile says. */
-  | "unmoved"
-  /** The folder chosen is not this profile's vault. */
-  | "stranger"
-  /** It is the vault, and it opens only where it was (`file`): its History keeps its place by its full path. */
-  | "rooted"
-  /** It is the vault, left marked in use by a sudden stop, which is checked only where it was (`file`). */
-  | "unsettled";
+  | "history-set-up";
 
 export class Refusal extends Error {
   constructor(
     readonly reason: Cause,
     message: string,
-    /** By its name in the profile. The person reads it beside the sentence, as they do what an export left out. For a
-     * vault that opens only where it was, that place, which is the person's own folder. */
+    /** By its name in the profile. The person reads it beside the sentence, as they do what an export left out. */
     readonly file?: string,
   ) {
     super(message);

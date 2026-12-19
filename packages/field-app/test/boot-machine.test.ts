@@ -272,7 +272,13 @@ describe("boot machine (ESR slice 4 — splash-gated boot)", () => {
     h.machine.start();
     await flush();
     expect(h.machine.view().unavailable?.reason).toBe(FAILED_START);
-    const away = { drive: "Studio SSD", present: false, bytes: 78_100_000_000, checkedAt: 5 };
+    const away = {
+      drive: "Studio SSD",
+      folder: "VibeField Vault",
+      present: false,
+      bytes: 78_100_000_000,
+      checkedAt: 5,
+    };
     const fieldd = { service: "fieldd", state: "vault-offline", vault: away } as const;
     publish({ tray, fieldd });
     // the pause is main's own state, whole: the splash draws its screen from it

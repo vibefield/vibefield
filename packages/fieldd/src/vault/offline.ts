@@ -10,7 +10,6 @@ import { exportFolder } from "./export";
 import { importFolder, inspectExport } from "./import";
 import { assertImportsSettled } from "./import-receipt";
 import { legacyInventory } from "./legacy-inventory";
-import { locate, planLocate } from "./locate";
 import { assertOffline, assertStartAllowed } from "./maintenance";
 import { migrateProfile, planMigration } from "./migration";
 import { optionalJson } from "./migration-io";
@@ -38,8 +37,6 @@ const operations = new Map<string, readonly number[]>([
   ["away", [2]],
   ["plan-unshare", [2]],
   ["unshare", [2]],
-  ["plan-locate", [3]],
-  ["locate", [3]],
   ["plan-migration", [3]],
   ["migrate", [3]],
   ["drives", [2, 3]],
@@ -104,12 +101,6 @@ export async function runVault(args: string[], desktop = false) {
   if (desktop && action === "plan-unshare" && args.length === 2) return planUnshare(profile);
   if (desktop && action === "unshare" && args.length === 2 && confirmation)
     return unshare(profile, confirmation);
-  // The vault's folder at a new place on its own drive: the folder is read where it is, so it is asked before
-  // anything attaches where the profile says.
-  if (desktop && action === "plan-locate" && destination && args.length === 3)
-    return planLocate(profile, destination, tools());
-  if (desktop && action === "locate" && destination && args.length === 3 && confirmation)
-    return locate(profile, destination, tools(), confirmation);
   if ((action === "migrate" || action === "plan-migration") && destination) {
     const accounts = args.slice(3);
     const operation = action === "migrate" ? migrateProfile : planMigration;

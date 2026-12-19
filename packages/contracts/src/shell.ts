@@ -309,9 +309,8 @@ export type VaultAction = z.infer<typeof VaultAction>;
 /** What the pause screen asks while the vault cannot be opened (2026-12-19), through the same door and under the same
  * law: a name goes, an outcome comes back. A list of its own, because nothing here pauses or restarts a service and
  * Settings → Storage offers none of it. `unshare` stops every public link of this person's; it writes the profile
- * alone, so it needs no drive. `locate` binds the vault again where its folder is now, on its own drive, when the
- * folder main's picker was shown proves to be the same vault. */
-export const VaultAwayAction = z.enum(["unshare", "locate"]);
+ * alone, so it needs no drive. */
+export const VaultAwayAction = z.enum(["unshare"]);
 export type VaultAwayAction = z.infer<typeof VaultAwayAction>;
 
 const vaultCount = z.number().int().safe().nonnegative();
@@ -1092,9 +1091,10 @@ export const FIELDD_VAULT_EXIT = Object.freeze({
 
 /** What the desktop knows of a paused vault without its drive (2026-12-19), for the person's own window and nothing
  * else: it never goes to fieldd, another device or a log.
- *  · `drive` — the drive's name as the system shows it, the one thing here that comes from a path (its mount point's
- *    last part; the path itself, the volume's identifier and the folder stay in the worker). Null for a vault on the
+ *  · `drive` — the drive's name as the system shows it (its mount point's last part). Null for a vault on the
  *    computer's own disk and where the system gives a drive no name.
+ *  · `folder` — the vault's folder's own name (its last part). These two names are all that comes from a path: the
+ *    path between them and the volume's identifier never reach a window.
  *  · `present` — something is mounted where that drive was (the vault's folder may still not be there).
  *  · `bytes`, `checkedAt` — the vault's size when Settings last measured it, and when (unix ms). Null is "never
  *    measured", never zero.
@@ -1105,6 +1105,7 @@ export const FIELDD_VAULT_EXIT = Object.freeze({
 export const VaultAway = z
   .object({
     drive: z.string().min(1).max(255).nullable(),
+    folder: z.string().min(1).max(255).nullable(),
     present: z.boolean(),
     bytes: z.number().int().nonnegative().safe().nullable(),
     checkedAt: z.number().int().nonnegative().safe().nullable(),

@@ -15,7 +15,7 @@ import {
   VaultStep,
   VaultUnchecked,
 } from "@vibefield/contracts";
-import { locateVault, stopSharing } from "./vault-away-acts";
+import { stopSharing } from "./vault-away-acts";
 import { takeUnplacedAtSettle } from "./vault-compatibility";
 
 export interface VaultDialogs {
@@ -106,24 +106,6 @@ const causes = new Map([
   ["history", "VibeField couldn’t check your History, so it stopped."],
   ["records", "VibeField couldn’t check what your apps saved, so it stopped."],
   ["publications", "VibeField couldn’t check your published apps and pages, so it stopped."],
-  // Locate… on the pause screen (vault-away-acts.ts; fieldd's vault/locate.ts). The two that end "It was here:" are
-  // followed by the place, as a file's name follows a sentence above.
-  [
-    "unmoved",
-    "Your vault is still where VibeField expects it, so there’s nothing to locate. Choose Reconnect.",
-  ],
-  [
-    "stranger",
-    "That folder isn’t your vault. Choose the folder VibeField made for it, on the drive it was on. A copy is a different vault, and VibeField opens only the one this Mac set up.",
-  ],
-  [
-    "rooted",
-    "It’s your vault, but VibeField can’t open it from a new place yet: your History is kept by where the folder is. Put the folder back where it was, or give the drive its old name, then choose Reconnect. It was here:",
-  ],
-  [
-    "unsettled",
-    "It’s your vault, but a sudden stop left it marked as in use, and VibeField checks that only where the vault was. Put the folder back where it was, or give the drive its old name, then restart this Mac and open VibeField. It was here:",
-  ],
 ]);
 const outcomes = ["confirmation", "space", "destination", "verification", "operation"] as const;
 /** What the worker's one word says, or `outcome` alone when it is none of the fixed ones. `file`: the person's own, by
@@ -398,7 +380,7 @@ export class VaultMaintenance {
     }
     if (this.running) return this.running.result;
     // The pause screen's acts keep their own files: no service to pause, no destination, their own words.
-    if (request.action === "unshare" || request.action === "locate") {
+    if (request.action === "unshare") {
       const away = request.action;
       const current = { profile, stop: new AbortController() };
       const said = (value: Phase) => {
@@ -409,7 +391,7 @@ export class VaultMaintenance {
       };
       said("choosing");
       try {
-        return await (away === "locate" ? locateVault : stopSharing)(this.run, scope, said);
+        return await stopSharing(this.run, scope, said);
       } finally {
         this.running = null;
       }

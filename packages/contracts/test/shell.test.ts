@@ -915,13 +915,12 @@ describe("tray shell commands and app preferences", () => {
   });
 
   it("the pause screen's acts ride the vault door by name, and answer with an outcome of their own", () => {
-    expect(VaultAwayAction.options).toEqual(["unshare", "locate"]);
+    expect(VaultAwayAction.options).toEqual(["unshare"]);
     expect(VaultRequest.parse({ action: "unshare" })).toEqual({ action: "unshare" });
-    expect(VaultRequest.parse({ action: "locate" })).toEqual({ action: "locate" });
     // a name and nothing else, as every request through this door: no folder is ever a window's to give
     expect(VaultRequest.safeParse({ action: "unshare", count: 3 }).success).toBe(false);
-    expect(VaultRequest.safeParse({ action: "locate", path: "/Volumes/x" }).success).toBe(false);
-    expect(VaultResult.parse({ state: "done", action: "locate" }).state).toBe("done");
+    expect(VaultRequest.safeParse({ action: "unshare", path: "/Volumes/x" }).success).toBe(false);
+    expect(VaultRequest.safeParse({ action: "locate" }).success).toBe(false);
     expect(VaultRequest.safeParse({ action: "stop-sharing" }).success).toBe(false);
     expect(VaultResult.parse({ state: "done", action: "unshare" })).toEqual({
       state: "done",
@@ -944,14 +943,22 @@ describe("tray shell commands and app preferences", () => {
   it("a paused vault's facts ride the field service typed: a name and numbers, never a guess", () => {
     const paused = (vault: unknown) =>
       FielddLinkUnavailable.safeParse({ service: "fieldd", state: "vault-offline", vault });
-    const known = { drive: "Studio SSD", present: false, bytes: 78_100_000_000, checkedAt: 1 };
+    const known = {
+      drive: "Studio SSD",
+      folder: "VibeField Vault",
+      present: false,
+      bytes: 78_100_000_000,
+      checkedAt: 1,
+    };
     expect(paused(known).data?.vault).toEqual(known);
     // never measured is null, and a vault on the computer's own disk has no drive to name
-    const bare = { drive: null, present: true, bytes: null, checkedAt: null };
+    const bare = { drive: null, folder: null, present: true, bytes: null, checkedAt: null };
     expect(paused(bare).data?.vault).toEqual(bare);
     expect(paused({ ...bare, recovery: "running" }).data?.vault?.recovery).toBe("running");
     expect(paused({ ...known, drive: "" }).success).toBe(false);
     expect(paused({ ...known, drive: "x".repeat(256) }).success).toBe(false);
+    expect(paused({ ...known, folder: "" }).success).toBe(false);
+    expect(paused({ ...known, folder: undefined }).success).toBe(false);
     expect(paused({ ...known, bytes: -1 }).success).toBe(false);
     expect(paused({ ...known, bytes: 1.5 }).success).toBe(false);
     expect(paused({ ...known, present: undefined }).success).toBe(false);

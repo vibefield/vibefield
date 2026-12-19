@@ -171,7 +171,13 @@ describe("BootRoot reveal (the top-edge click contract)", () => {
     const pause = {
       service: "fieldd",
       state: "vault-offline",
-      vault: { drive: "Studio SSD", present: false, bytes: null, checkedAt: null },
+      vault: {
+        drive: "Studio SSD",
+        folder: "VibeField Vault",
+        present: false,
+        bytes: null,
+        checkedAt: null,
+      },
     } as const;
     act(() =>
       set({
@@ -189,6 +195,10 @@ describe("BootRoot reveal (the top-edge click contract)", () => {
     expect(host.querySelectorAll('[role="alert"]')).toHaveLength(1);
     expect(host.querySelector('[role="alert"]')?.textContent).toContain(
       "Studio SSD isn’t connected",
+    );
+    // and the way back for a drive that was renamed or a folder that was moved, since nothing finds a vault elsewhere
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      "name the drive Studio SSD again or put the folder VibeField Vault back where it was, then choose Reconnect.",
     );
     const lead = host.querySelector<HTMLButtonElement>(".vf-away-act[data-lead]");
     expect(lead?.textContent).toBe("Reconnect");

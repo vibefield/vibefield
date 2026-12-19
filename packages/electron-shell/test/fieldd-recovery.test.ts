@@ -79,7 +79,13 @@ describe("fieldd main-process recovery", () => {
     expect(upstream).toHaveBeenCalledTimes(3);
   });
   it("keeps what a vault's refusal carried, and lets a later refusal replace it", async () => {
-    const away = { drive: "Studio SSD", present: false, bytes: 78_100_000_000, checkedAt: 5 };
+    const away = {
+      drive: "Studio SSD",
+      folder: "VibeField Vault",
+      present: false,
+      bytes: 78_100_000_000,
+      checkedAt: 5,
+    };
     const upstream = vi
       .fn<FielddSupervisor["ensure"]>()
       .mockRejectedValueOnce(new VaultPaused("vault-offline", "offline", away))
