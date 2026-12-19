@@ -731,6 +731,15 @@ describe("History after an import, on the glass (VS)", () => {
     expect(label("mac")).toBe("This MacNothing newall 50 already in your vault");
   });
 
+  it("asks as it does for anyone where the vault came with no history", async () => {
+    const empty = fieldd(counted([["claude-code", "claude", 353, 0]], 0), IMPORTED);
+    await mountPane(empty, vi.fn(), "glass");
+    expect(container?.querySelector("h1")?.textContent).toBe("Bring in your past sessions.");
+    expect(container?.textContent).not.toContain("came with your vault");
+    expect(venn()).toBeNull();
+    expect(container?.textContent).toContain("Nothing is uploaded.");
+  });
+
   it("asks as it does for anyone where no vault came, and in Finish setting up's sheet", async () => {
     const rows = counted([["claude-code", "claude", 353, 312]]);
     await mountPane(fieldd(rows, { format: 1, steps: {}, hidden: false }), vi.fn(), "glass");

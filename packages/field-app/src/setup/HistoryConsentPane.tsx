@@ -55,7 +55,7 @@ export function importedWords(census: Extract<HistoryCensus, { kind: "found" }>)
   const rows = rowsToAsk(census.rows);
   const vault = census.vault;
   const voice =
-    vault === null || vault === 0
+    vault === null
       ? HISTORY_WORDS.importedVoiceUncounted
       : rows.length > 0 && rows.every((row) => rowCounts(row)?.added === 0)
         ? HISTORY_WORDS.importedVoiceHeld(vault)
@@ -71,7 +71,7 @@ export function HistoryConsentPane({
   frame,
   now = Date.now(),
   unavailable,
-  imported = false,
+  imported: broughtIn = false,
 }: {
   census: HistoryCensus;
   onDone: (end: HistoryPaneEnd) => void;
@@ -84,6 +84,8 @@ export function HistoryConsentPane({
   imported?: boolean;
 }): ReactElement {
   const client = useFielddClient();
+  // a vault that came with no history has nothing to say of it: the pane asks as it does for anyone
+  const imported = broughtIn && !(census.kind === "found" && census.vault === 0);
   const rows = census.kind === "found" ? rowsToAsk(census.rows) : NO_ROWS;
   const [chosen, setChosen] = useState<ReadonlySet<string>>(
     () => new Set(rows.map((row) => row.kind)),
