@@ -1,19 +1,21 @@
+import { readdir, readlink, stat } from "node:fs/promises";
+import { join } from "node:path";
 import {
   StorageCapacityResult,
   StorageCategory,
   type StorageMeasurement,
   StorageUsageResult,
+  storagePartOf,
 } from "@vibefield/contracts";
-import { measurementScope, storageHistory } from "./storage-history";
+import { measurementScope, type StorageHistory, storageHistory } from "./storage-history";
 import { HISTORY_FOLDERS } from "./vault/adapters";
 import { profileInventory } from "./vault/legacy-inventory";
 import { directory } from "./vault/migration-io";
 import { sampleVolume, type TreeSize } from "./vault/storage";
 
-type Storage = Pick<
-  ReturnType<typeof import("./vault/adapters").storageFor>,
-  "inventory" | "device"
-> & { measurementIdentity?: () => string };
+type Bound = ReturnType<typeof import("./vault/adapters").storageFor>;
+type Storage = Pick<Bound, "inventory" | "device"> &
+  Partial<Pick<Bound, "measurementIdentity" | "root" | "instanceId" | "moves">>;
 type Volume = StorageUsageResult["volumes"][number]["capacity"];
 type Row = StorageMeasurement["categories"][number];
 type Reading = { scope: string; device: string; capacity: Volume; usage: StorageMeasurement };
@@ -33,14 +35,86 @@ function capacity(total: number | null, free: number | null, low = false): Volum
   return { total, free, low: low || free <= Math.min(2 * 2 ** 30, Math.ceil(total * 0.05)) };
 }
 
+/** What a drive's name is read from. A test hands in its own. */
+export type DriveHost = {
+  platform: NodeJS.Platform;
+  /** The device a path is on, or undefined when it cannot be read. */
+  device(path: string): Promise<string | undefined>;
+  /** The names in `/Volumes` that are links, each with where it leads. */
+  links(): Promise<[name: string, target: string][]>;
+};
+const VOLUMES = "/Volumes";
+const HOST: DriveHost = {
+  platform: process.platform,
+  device: (path) =>
+    stat(path, { bigint: true }).then(
+      (found) => String(found.dev),
+      () => undefined,
+    ),
+  links: async () => {
+    const found: [string, string][] = [];
+    for (const name of await readdir(VOLUMES).catch(() => []))
+      await readlink(join(VOLUMES, name)).then(
+        (target) => found.push([name, target]),
+        () => undefined, // a mounted drive is a folder, not a link
+      );
+    return found;
+  },
+};
+const named = (name: string | undefined) =>
+  name !== undefined && name.length >= 1 && name.length <= 255 ? name : null;
+
+/** The name of the drive mounted at `/Volumes/<name>`, read from a path alone: nothing is opened, so a vault's root
+ * says its drive's name while the drive is away. Undefined for a path anywhere else. */
+function mountedName(path: string, host: DriveHost) {
+  const [, volumes, name] = path.split("/");
+  return host.platform === "darwin" && `/${volumes}` === VOLUMES && name ? name : undefined;
+}
+/** The startup disk's name: macOS lists it in `/Volumes` as a link to `/`. */
+async function startupName(host: DriveHost) {
+  if (host.platform !== "darwin") return undefined;
+  return (await host.links()).find(([, target]) => target === "/")?.[0];
+}
+
+/**
+ * A drive's display name, from where a folder is, or null. macOS only: no other platform is read.
+ * Inferred from the mount point, never asked of the system: a drive mounted beside another of its name reads as
+ * `<name> 1` here, and Finder shows it as `<name>`. A folder outside `/Volumes` is named for the startup disk only when
+ * it is on the startup disk's own device or its data volume's.
+ */
+export async function driveName(path: string, host: DriveHost = HOST): Promise<string | null> {
+  const mounted = mountedName(path, host);
+  if (mounted !== undefined) return named(mounted);
+  if (host.platform !== "darwin") return null;
+  const device = await host.device(path);
+  if (device === undefined) return null;
+  for (const root of ["/", "/System/Volumes/Data"])
+    if ((await host.device(root)) === device) return named(await startupName(host));
+  return null;
+}
+
+type Names = { profile: string | null; vault: string | null };
+async function driveNames(root: string, storage: { root?: string } | undefined, host: DriveHost) {
+  const [profile, vault] = await Promise.all([
+    driveName(root, host),
+    storage?.root === undefined ? null : driveName(storage.root, host),
+  ]);
+  return { profile, vault };
+}
+
 type Observation = Pick<Reading, "device" | "capacity"> | null;
-function volumeRows(profile: Observation, vault: Observation, bound: boolean) {
+function volumeRows(profile: Observation, vault: Observation, bound: boolean, names: Names) {
   const volumes: StorageUsageResult["volumes"] = [];
   if (profile && vault && profile.device === vault.device) {
-    volumes.push({ holds: "both", capacity: vault.capacity ?? profile.capacity, name: null });
+    volumes.push({
+      holds: "both",
+      capacity: vault.capacity ?? profile.capacity,
+      name: names.vault ?? names.profile,
+    });
   } else {
-    volumes.push({ holds: "profile", capacity: profile?.capacity ?? null, name: null });
-    if (bound) volumes.push({ holds: "vault", capacity: vault?.capacity ?? null, name: null });
+    volumes.push({ holds: "profile", capacity: profile?.capacity ?? null, name: names.profile });
+    if (bound)
+      volumes.push({ holds: "vault", capacity: vault?.capacity ?? null, name: names.vault });
   }
 
   return volumes;
@@ -48,9 +122,12 @@ function volumeRows(profile: Observation, vault: Observation, bound: boolean) {
 
 // Keep this independent from the inventory promise. Even if a large category
 // scan is in progress the desktop can check space without waiting for it.
+// `history`: the one the report writes to, so the check says what the cache held at the last complete reading.
 export function storageCapacity(
   root: string,
-  storage?: { observeVolume: () => ReturnType<typeof sampleVolume> },
+  storage?: { observeVolume: () => ReturnType<typeof sampleVolume>; root?: string },
+  history: StorageHistory = storageHistory(root),
+  host: DriveHost = HOST,
 ) {
   let running: Promise<StorageCapacityResult> | undefined;
   async function observe(probe: () => ReturnType<typeof sampleVolume>): Promise<Observation> {
@@ -62,14 +139,16 @@ export function storageCapacity(
     }
   }
   async function read() {
-    const [profile, vault] = await Promise.all([
+    const [profile, vault, names, known] = await Promise.all([
       observe(() => sampleVolume(root)),
       storage ? observe(() => storage.observeVolume()) : null,
+      driveNames(root, storage, host),
+      history.last(),
     ]);
     return StorageCapacityResult.parse({
       measuredAt: Date.now(),
-      volumes: volumeRows(profile, vault, !!storage),
-      cache: null,
+      volumes: volumeRows(profile, vault, !!storage, names),
+      cache: known.cache,
     });
   }
   return () => {
@@ -170,30 +249,98 @@ async function vaultReading(storage: Storage): Promise<Reading> {
   };
 }
 
+/** What the cache holds by one reading, or undefined when a part of it was not measured. */
+function cacheOf(
+  profile: StorageMeasurement | null,
+  vault: StorageMeasurement | null,
+  bound: boolean,
+) {
+  if (!profile || (bound && !vault)) return undefined;
+  let bytes = 0;
+  for (const [side, usage] of [
+    ["profile", profile],
+    ["vault", vault],
+  ] as const)
+    for (const row of usage?.categories ?? []) {
+      if (storagePartOf(side, row.kind, bound) !== "cache") continue;
+      if (row.partial) return undefined;
+      bytes += row.bytes;
+    }
+  return bytes;
+}
+
+/** A moved vault's old copy, from the profile's move records: the ones whose copy can still be removed. The record
+ * says what the copy held when the move was verified. Nothing of the old place is opened: its drive's name is read
+ * from its path, and a place outside `/Volumes` is taken to be on the startup disk. */
+async function retainedCopy(
+  profile: string,
+  storage: Storage,
+  host: DriveHost,
+): Promise<NonNullable<StorageUsageResult["retained"]> | null> {
+  try {
+    let bytes = 0;
+    const drives = new Set<string | null>();
+    for (const move of (await storage.moves?.(profile)) ?? []) {
+      if (!("source" in move) || move.originalBytes === undefined) continue;
+      if (!move.actions.includes("plan-retire")) continue;
+      bytes += move.originalBytes;
+      drives.add(named(mountedName(move.source, host) ?? (await startupName(host))));
+    }
+    const [drive] = drives;
+    return drives.size ? { bytes, drive: drives.size === 1 && drive ? drive : null } : null;
+  } catch {
+    return null;
+  }
+}
+
 // The page starts one scan when opened. Parallel windows share one scan.
 // No periodic filesystem crawl. A failed owner never suppresses the other.
-export function storageUsage(root: string, storage?: Storage) {
-  const compare = storageHistory(root);
+export function storageUsage(
+  root: string,
+  storage?: Storage,
+  history: StorageHistory = storageHistory(root),
+  host: DriveHost = HOST,
+) {
   let running: Promise<StorageUsageResult> | undefined;
   async function read(): Promise<StorageUsageResult> {
-    const [profile, vault] = await Promise.all([
+    const [profile, vault, names, retained] = await Promise.all([
       profileReading(root).catch(() => null),
       storage ? vaultReading(storage).catch(() => null) : null,
+      driveNames(root, storage, host),
+      storage ? retainedCopy(root, storage, host) : null,
     ]);
     const measuredAt = Date.now();
-    await compare(
+    // Which vault a kept reading is of. Its incarnation is known while its drive is away.
+    const identity = measurementScope(storage?.instanceId ?? "");
+    const cache = cacheOf(profile?.usage ?? null, vault?.usage ?? null, !!storage);
+    const reading = vault && {
+      measuredAt,
+      bytes: vault.usage.bytes,
+      categories: vault.usage.categories.map((row) => ({ ...row, change: null })),
+    };
+    await history.observe(
       measuredAt,
       measurementScope(profile?.scope ?? "", storage ? "bound" : "legacy"),
       profile?.usage ?? null,
       vault?.scope ?? "",
       vault?.usage ?? null,
+      {
+        ...(reading ? { vault: { identity, reading } } : {}),
+        ...(cache === undefined ? {} : { cache: { bytes: cache, measuredAt } }),
+      },
     );
-    const volumes = volumeRows(profile, vault, !!storage);
+    const kept = storage && !vault ? (await history.last()).vault : null;
     return StorageUsageResult.parse({
       measuredAt,
       profile: profile?.usage ?? null,
-      ...(storage ? { vault: vault?.usage ?? null } : {}),
-      volumes,
+      ...(storage
+        ? {
+            vault: vault?.usage ?? null,
+            vaultLast: kept?.identity === identity ? kept.reading : null,
+            retained,
+          }
+        : {}),
+      volumes: volumeRows(profile, vault, !!storage, names),
     });
   }
   return () => {
@@ -201,5 +348,14 @@ export function storageUsage(root: string, storage?: Storage) {
       running = undefined;
     });
     return running;
+  };
+}
+
+/** The report's doors over one samples store, so the fast check says what the last complete reading found. */
+export function storageReports(root: string, storage?: Bound) {
+  const history = storageHistory(root);
+  return {
+    capacity: storageCapacity(root, storage, history),
+    usage: storageUsage(root, storage, history),
   };
 }

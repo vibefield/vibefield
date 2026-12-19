@@ -500,7 +500,7 @@ import {
 import { ShellLease } from "./shell-lease";
 import { SparkSpine, withSpine } from "./spark-spine";
 import { SparkTranscriptRecorder, SparkTranscripts } from "./spark-transcripts";
-import { storageCapacity, storageUsage } from "./storage-usage";
+import { storageReports } from "./storage-usage";
 import { profileHomes } from "./store-homes";
 import { createSurfaceService } from "./surface-service";
 import { oweSyncQuestion } from "./sync-question";
@@ -8725,19 +8725,18 @@ export async function bootstrap(
         );
       }
     };
-    const readCapacity = storageCapacity(config.dataDir, config.storage);
+    const storageReport = storageReports(config.dataDir, config.storage);
     api.register("storage.capacity", (ctx, params) => {
       requireDesktopCaller(ctx);
       if (!StorageUsageParams.safeParse(params ?? {}).success)
         throw new RpcCallError("PRECONDITION_FAILED", "expected {}", false);
-      return readCapacity();
+      return storageReport.capacity();
     });
-    const readStorage = storageUsage(config.dataDir, config.storage);
     api.register("storage.usage", (ctx, params) => {
       requireDesktopCaller(ctx);
       if (!StorageUsageParams.safeParse(params ?? {}).success)
         throw new RpcCallError("PRECONDITION_FAILED", "expected {}", false);
-      return readStorage();
+      return storageReport.usage();
     });
     // UA-3 — the user's tailscale link (spec §7.1): trusted-desktop posture,
     // identical to the app-preference rows below. Unlink is identity

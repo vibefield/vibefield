@@ -1,20 +1,31 @@
 import { createHash, randomUUID } from "node:crypto";
 import { lstat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { type StorageMeasurement, StorageUsageResult } from "@vibefield/contracts";
+import {
+  StorageCapacityResult,
+  type StorageMeasurement,
+  StorageUsageResult,
+} from "@vibefield/contracts";
 import { durableRename } from "@vibefield/logging";
 import { directory, readSafe } from "./vault/migration-io";
 
 // Local control data. No paths, volume names, account IDs or service keys.
-// Take the first complete observation per UTC day, up to 30 days old.
+// Take the first complete observation per UTC day, up to 30 days old. Beside the samples the file keeps what was last
+// known: the vault's newest complete reading, for while its drive is away, and what the cache held.
 const day = 86_400_000;
 const limit = 31;
 /** Kept in the profile's `fieldd/`. A reading of the profile leaves it out. */
 export const STORAGE_SAMPLES_FILE = "storage-samples.v2.json";
 const maxBytes = 192 * 1024;
 type Sample = { time: number; scope: string; usage: StorageMeasurement };
-type Series = { profile: Sample[]; vault: Sample[] };
-const empty = (): Series => ({ profile: [], vault: [] });
+const scopeHash = /^[a-f0-9]{64}$/;
+export type StorageLast = {
+  /** `identity`: which vault was read, a one-way hash as a sample's scope is. */
+  vault: { identity: string; reading: NonNullable<StorageUsageResult["vaultLast"]> } | null;
+  cache: StorageCapacityResult["cache"];
+};
+type Series = { profile: Sample[]; vault: Sample[]; last: StorageLast };
+const empty = (): Series => ({ profile: [], vault: [], last: { vault: null, cache: null } });
 
 export function measurementScope(...identity: string[]) {
   return createHash("sha256").update(JSON.stringify(identity)).digest("hex");
@@ -29,7 +40,7 @@ function samples(input: unknown): Sample[] {
       !Number.isSafeInteger(item.time) ||
       item.time < 0 ||
       typeof item.scope !== "string" ||
-      !/^[a-f0-9]{64}$/.test(item.scope) ||
+      !scopeHash.test(item.scope) ||
       (rows.length && item.time <= rows[rows.length - 1]!.time)
     )
       return [];
@@ -79,40 +90,55 @@ function observe(
   return recent.slice(-limit);
 }
 
+function last(input: unknown): StorageLast {
+  const kept = (input ?? {}) as {
+    vault?: { identity?: unknown; reading?: unknown };
+    cache?: unknown;
+  };
+  const reading = StorageUsageResult.shape.vaultLast.safeParse(kept.vault?.reading ?? undefined);
+  const identity = kept.vault?.identity;
+  const cache = StorageCapacityResult.shape.cache.safeParse(kept.cache);
+  return {
+    vault:
+      reading.success && reading.data && typeof identity === "string" && scopeHash.test(identity)
+        ? { identity, reading: reading.data }
+        : null,
+    cache: cache.success ? cache.data : null,
+  };
+}
+
 /** No profile creation, sync or log traffic. A failed history read/write
  * can never make a completed capacity or inventory scan unavailable. */
 export function storageHistory(profile: string) {
   const dir = join(profile, "fieldd");
   const path = join(dir, STORAGE_SAMPLES_FILE);
   let saved: Series | undefined;
-  return async (
-    time: number,
-    profileScope: string,
-    local: StorageMeasurement | null,
-    vaultScope: string,
-    vault: StorageMeasurement | null,
-  ) => {
+  const identity = async () => {
+    const st = await directory(dir);
+    return st.dev + "/" + st.ino;
+  };
+  /** The folder's identity when the file can be kept there, after reading what it holds once. */
+  async function load() {
     let parent: string | undefined;
-    const identity = async () => {
-      const st = await directory(dir);
-      return st.dev + "/" + st.ino;
-    };
     try {
       parent = await identity();
       if (!saved) {
         const json = JSON.parse((await readSafe(path, maxBytes, true)).toString("utf8"));
-        saved = { profile: samples(json.profile), vault: samples(json.vault) };
+        saved = {
+          profile: samples(json.profile),
+          vault: samples(json.vault),
+          last: last(json.last),
+        };
       }
     } catch {
       /* No usable local history. */
     }
-    const previous = saved ?? empty();
-    saved = {
-      profile: observe(previous.profile, time, profileScope, local),
-      vault: observe(previous.vault, time, vaultScope, vault),
-    };
+    return parent;
+  }
+  async function keep(parent: string | undefined, previous: Series, next: Series) {
+    saved = next;
     if (!parent) return;
-    const body = JSON.stringify(saved);
+    const body = JSON.stringify(next);
     if (body === JSON.stringify(previous) || Buffer.byteLength(body) > maxBytes) return;
     const temp = path + "." + randomUUID() + ".tmp";
     let created = false;
@@ -131,5 +157,37 @@ export function storageHistory(profile: string) {
       if (created && (await identity().catch(() => null)) === parent)
         await unlink(temp).catch(() => undefined);
     }
+  }
+  return {
+    /** Compares a reading with the oldest comparable one, keeps the day's first, and takes what the reading says
+     * was last known: `known` replaces only what it names. */
+    async observe(
+      time: number,
+      profileScope: string,
+      local: StorageMeasurement | null,
+      vaultScope: string,
+      vault: StorageMeasurement | null,
+      known: Partial<StorageLast> = {},
+    ) {
+      const parent = await load();
+      const previous = saved ?? empty();
+      await keep(parent, previous, {
+        profile: observe(previous.profile, time, profileScope, local),
+        vault: observe(previous.vault, time, vaultScope, vault),
+        last: { ...previous.last, ...known },
+      });
+    },
+    /** What was last known, read from the file once. Never a walk. */
+    async last(): Promise<StorageLast> {
+      await load();
+      return (saved ?? empty()).last;
+    },
+    /** After a clear, what the cache held is no longer known until the next complete reading. */
+    async forgetCache() {
+      const parent = await load();
+      const previous = saved ?? empty();
+      await keep(parent, previous, { ...previous, last: { ...previous.last, cache: null } });
+    },
   };
 }
+export type StorageHistory = ReturnType<typeof storageHistory>;

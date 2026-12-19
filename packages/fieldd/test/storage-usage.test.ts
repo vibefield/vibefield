@@ -27,9 +27,17 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { bootstrap } from "../src/index";
-import { storageCapacity, storageUsage } from "../src/storage-usage";
+import { storageHistory } from "../src/storage-history";
+import {
+  type DriveHost,
+  driveName,
+  storageCapacity,
+  storageReports,
+  storageUsage,
+} from "../src/storage-usage";
 import { MockMgmtServer } from "../src/testing/mock-mgmt";
 import { initializeStorage, storageFor } from "../src/vault/adapters";
+import { moveVerified } from "../src/vault/owners";
 import { Vault } from "../src/vault/storage";
 import { nativeEndpoint } from "./native-harness";
 import { helloAs, WsRpc } from "./ws-rpc";
@@ -331,6 +339,177 @@ it("tracks comparable totals per device and suppresses growth after a lost attac
   expect((await read()).vault?.change).toBeNull();
 });
 
+/** A Mac whose startup disk is Macintosh HD, with a person's folders on its data volume. */
+const mac = (over: Partial<DriveHost> = {}): DriveHost => ({
+  platform: "darwin",
+  device: async (path) =>
+    path === "/"
+      ? "system"
+      : /^\/(Users|System\/Volumes\/Data)(\/|$)/.test(path)
+        ? "data"
+        : undefined,
+  links: async () => [["Macintosh HD", "/"]],
+  ...over,
+});
+
+it("names a drive from where a folder is mounted, and the startup disk by its link", async () => {
+  const unread: DriveHost = {
+    platform: "darwin",
+    device: async () => {
+      throw new Error("a mounted drive's name is read from the path alone");
+    },
+    links: async () => {
+      throw new Error("a mounted drive's name is read from the path alone");
+    },
+  };
+  expect(await driveName("/Volumes/Studio SSD/VibeField/vault", unread)).toBe("Studio SSD");
+  expect(await driveName("/Volumes/Studio SSD", unread)).toBe("Studio SSD");
+  const home = "/Users/someone/Library/Application Support/VibeField";
+  expect(await driveName(home, mac())).toBe("Macintosh HD");
+  expect(await driveName("/", mac())).toBe("Macintosh HD");
+  // another mounted folder is not the startup disk, and a folder that cannot be read has no name
+  const elsewhere = mac({
+    device: async (path) => ({ "/": "system", "/System/Volumes/Data": "data" })[path] ?? "other",
+  });
+  expect(await driveName("/mnt/elsewhere", elsewhere)).toBeNull();
+  expect(await driveName("/Users/gone", mac({ device: async () => undefined }))).toBeNull();
+  expect(await driveName(home, mac({ links: async () => [] }))).toBeNull();
+  expect(await driveName(home, mac({ links: async () => [["x".repeat(256), "/"]] }))).toBeNull();
+  for (const platform of ["linux", "win32"] as const) {
+    expect(await driveName("/Volumes/Studio SSD/vault", mac({ platform }))).toBeNull();
+    expect(await driveName(home, mac({ platform }))).toBeNull();
+  }
+});
+
+it("keeps a vault's drive name and its last reading while the drive is away", async () => {
+  const { profile } = fixture();
+  mkdirSync(join(profile, "fieldd"));
+  const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
+  const none = { logical: 0, allocated: 0 };
+  const areas = { data: none, derived: { ...none, within: {} }, work: { ...none, within: {} } };
+  let away = false;
+  const storage = {
+    root: "/Volumes/Studio SSD/VibeField/vault",
+    instanceId: "first-instance",
+    device: () => "ssd",
+    inventory: async () => {
+      if (away) throw new Error("Vault unavailable");
+      return {
+        space: {
+          total: 1_000_000_000,
+          free: 250_000_000,
+          low: false,
+          available: 1,
+          reserved: 0,
+          recoveryRequired: false,
+        },
+        datasets: [{ kind: "history", id: "one", logical: 4096, allocated: 4096, areas }],
+      };
+    },
+  };
+  const host = mac({ device: async () => "data" });
+  const history = storageHistory(profile);
+  const read = storageUsage(profile, storage, history, host);
+  const there = await read();
+  expect(there.volumes).toMatchObject([
+    { holds: "profile", name: await driveName(profile, host) },
+    { holds: "vault", name: "Studio SSD", capacity: { total: 1_000_000_000 } },
+  ]);
+  expect(there.vault?.bytes).toBe(4096);
+  expect(there.vaultLast).toBeNull();
+  away = true;
+  clock.mockReturnValue(2000);
+  const gone = await read();
+  expect(gone.vault).toBeNull();
+  expect(gone.volumes[1]).toEqual({ holds: "vault", capacity: null, name: "Studio SSD" });
+  expect(gone.vaultLast).toMatchObject({ measuredAt: 1000, bytes: 4096 });
+  expect(gone.vaultLast?.categories).toContainEqual({
+    kind: "history",
+    bytes: 4096,
+    partial: false,
+    change: null,
+  });
+  expect(JSON.stringify(gone)).not.toMatch(/\/Volumes|first-instance/);
+  // a restart reads it from the profile, and another vault bound there has no last reading of its own
+  const restarted = await storageUsage(profile, storage, storageHistory(profile), host)();
+  expect(restarted.vaultLast?.bytes).toBe(4096);
+  const other = { ...storage, instanceId: "second-instance" };
+  expect(
+    (await storageUsage(profile, other, storageHistory(profile), host)()).vaultLast,
+  ).toBeNull();
+  const kept = readFileSync(join(profile, "fieldd", "storage-samples.v2.json"), "utf8");
+  expect(kept).not.toMatch(/Studio SSD|\/Volumes|first-instance/);
+});
+
+it("tells the fast check what the cache held at the last complete reading, never by a walk", async () => {
+  const { profile } = fixture();
+  const put = filler(profile);
+  mkdirSync(join(profile, "fieldd"));
+  const cache =
+    put("browser/profiles/one/Cache/data", 3) +
+    put("artifacts/previews/app/preview.jpg", 2) +
+    put("crash/report.dmp", 1);
+  put("browser/profiles/one/Cookies", 1);
+  put("audit/audit.jsonl", 2);
+  const clock = vi.spyOn(Date, "now").mockReturnValue(5000);
+  const reports = storageReports(profile);
+  expect((await reports.capacity()).cache).toBeNull();
+  await reports.usage();
+  clock.mockReturnValue(6000);
+  expect((await reports.capacity()).cache).toEqual({ bytes: cache, measuredAt: 5000 });
+  // a restart knows it from the profile; a reading that could not measure a part of the cache leaves it as it was
+  expect((await storageCapacity(profile)()).cache).toEqual({ bytes: cache, measuredAt: 5000 });
+  symlinkSync(profile, join(profile, "crash", "loop"), "junction");
+  put("crash/second.dmp", 4);
+  await reports.usage();
+  expect((await reports.capacity()).cache).toEqual({ bytes: cache, measuredAt: 5000 });
+  unlinkSync(join(profile, "crash", "loop"));
+  clock.mockReturnValue(7000);
+  const again = await reports.usage();
+  expect(again.profile?.partial).toBe(false);
+  expect((await reports.capacity()).cache?.measuredAt).toBe(7000);
+  expect((await reports.capacity()).cache?.bytes).toBeGreaterThan(cache);
+  // after a clear the figure is not known until the next complete reading
+  const history = storageHistory(profile);
+  await history.forgetCache();
+  expect((await storageCapacity(profile, undefined, history)()).cache).toBeNull();
+  expect((await storageCapacity(profile)()).cache).toBeNull();
+});
+
+it("reports a moved vault's old copy as a size and a drive's name, from the profile's own records", async () => {
+  const { profile, root } = fixture();
+  const source = join(root, "vault");
+  await initializeStorage(profile, source);
+  const first = Vault.attach(profile)!;
+  try {
+    const storage = storageFor(first);
+    writeFileSync(
+      join(first.dataset("publications", "local").derived, "kept"),
+      Buffer.alloc(8192, 1),
+    );
+    expect((await storageUsage(profile, storage)()).retained).toBeNull();
+    await moveVerified(first, profile, join(root, "moved"), {});
+  } finally {
+    first.close();
+  }
+  const moved = Vault.attach(profile)!;
+  try {
+    const storage = storageFor(moved);
+    const [move] = await storage.moves(profile);
+    expect(move).toMatchObject({ phase: "retained", actions: ["plan-retire"] });
+    const host = mac();
+    const report = await storageUsage(profile, storage, storageHistory(profile), host)();
+    expect(report.retained).toEqual({
+      bytes: (move as { originalBytes: number }).originalBytes,
+      drive: source.startsWith("/Volumes/") ? source.split("/")[2] : "Macintosh HD",
+    });
+    expect(report.retained!.bytes).toBeGreaterThanOrEqual(8192);
+    expect(JSON.stringify(report)).not.toContain(root);
+  } finally {
+    moved.close();
+  }
+}, 120_000);
+
 it("does not turn skipped paths or unreadable roots into measured empty data", async () => {
   const { root, profile } = fixture();
   symlinkSync(root, join(profile, "external"), "junction");
@@ -364,7 +543,10 @@ it("checks physical free space before the write reserve without returning local 
   free = -1;
   expect((await read()).volumes[1]?.capacity).toBeNull();
   const missing = await storageCapacity(join(profile, "missing"))();
-  expect(missing.volumes).toEqual([{ holds: "profile", capacity: null, name: null }]);
+  // a folder that is not there still says which drive it would be on, where the platform names drives by path
+  expect(missing.volumes).toEqual([
+    { holds: "profile", capacity: null, name: await driveName(join(profile, "missing")) },
+  ]);
 });
 
 it("admits only trusted desktop requests for this local measurement", async () => {
@@ -414,6 +596,10 @@ it("admits only trusted desktop requests for this local measurement", async () =
       expect((await window.callErr("storage.usage", { path: dataDir })).data?.kind).toBe(
         "PRECONDITION_FAILED",
       );
+      // the two doors share one store: the fast check now knows what the reading found
+      expect(fast.cache).toBeNull();
+      const next = StorageCapacityResult.parse(await window.call("storage.capacity", {}));
+      expect(next.cache?.measuredAt).toBe(report.measuredAt);
       for (const who of [await client("plugin-worker"), await client("renderer", false)]) {
         expect((await who.callErr("storage.capacity", {})).data?.kind).toBe("FORBIDDEN_SCOPE");
         expect((await who.callErr("storage.usage", {})).data?.kind).toBe("FORBIDDEN_SCOPE");

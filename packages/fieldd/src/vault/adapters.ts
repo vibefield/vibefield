@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { LAYOUT, PUBLISHED_APP_REGISTRY_FILE } from "@vibefield/contracts";
 import { LOCAL_KINDS, makeOwnerFolders, provisionOwners, vaultHomes } from "./homes";
 import { provisioningMarker, withProvisioningLock } from "./maintenance";
+import { listMoves } from "./move-journal";
 import { ranShort, Vault } from "./storage";
 
 function admit(
@@ -87,6 +88,11 @@ export function storageFor(vault: Vault) {
       return String(lstatSync(vault.root, { bigint: true }).dev);
     },
     inventory: () => vault.inventory(),
+    /** Where the vault is bound and which of its incarnations this is. Both are known while its drive is away. */
+    root: vault.root,
+    instanceId: vault.instanceId,
+    /** The moves the profile records for this vault, an old copy that was kept among them. */
+    moves: (profile: string) => listMoves(profile, vault),
     history: {
       dbPath: join(history.data, "rosetta.db"),
       scratchRoot,
