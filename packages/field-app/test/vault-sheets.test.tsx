@@ -385,7 +385,7 @@ describe("Done, where VibeField's services didn't start again", () => {
     expect(line()).toBe("Every file was checked.");
     expect(sheet()?.textContent).not.toContain("using it now");
     expect(alert()).toBe(
-      "VibeField’s services didn’t start again. Couldn’t reconnect. Check the drives and retry the service.",
+      "VibeField’s services didn’t start again. Check the drive, then try again.",
     );
     await press("Try again");
     expect(replaceRenderer).toHaveBeenCalledExactlyOnceWith("field-service");

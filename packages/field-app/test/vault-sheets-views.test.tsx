@@ -281,7 +281,7 @@ describe("Move your vault", () => {
     );
     expect(sheet.textContent).not.toContain("using it now");
     expect(sheet.querySelector('[role="alert"]')?.textContent).toBe(
-      "VibeField’s services didn’t start again. Couldn’t reconnect. Check the drives and retry the service.",
+      "VibeField’s services didn’t start again. Check the drive, then try again.",
     );
     // the old copy's note and acts stay as they are
     expect(sheet.textContent).toContain("The old copy is still on Macintosh HD: 78.1 GB.");
@@ -476,7 +476,7 @@ describe("Export your data", () => {
     );
     expect(sheet.textContent).not.toContain("running again");
     expect(sheet.querySelector('[role="alert"]')?.textContent).toBe(
-      "VibeField’s services didn’t start again. Couldn’t reconnect. Check the drives and retry the service.",
+      "VibeField’s services didn’t start again. Check the drive, then try again.",
     );
     expect(sheet.querySelector(".vf-vault-sheet__folder")?.textContent).toContain(
       "VibeField Vault, 17 Dec",
