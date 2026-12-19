@@ -175,17 +175,19 @@ export function vaultScope(options: {
   userId: string;
   dialogs: VaultDialogs;
   places?: VaultScope["places"];
+  settingUp?: VaultScope["settingUp"];
   current: () => boolean;
   quitting: () => boolean;
   handles: FielddHandleCoordinator;
 }): VaultScope {
-  const { handles, userId, profile, dialogs, current, quitting, places } = options;
+  const { handles, userId, profile, dialogs, current, quitting, places, settingUp } = options;
   let release: (() => void) | null = null;
   let asked = false;
   return {
     profile,
     dialogs,
     ...(places ? { places } : {}),
+    ...(settingUp ? { settingUp } : {}),
     current,
     async pause() {
       release = handles.holdForMaintenance();

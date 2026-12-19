@@ -287,6 +287,8 @@ export async function rekeyRestoredSparks(
   data: string,
   damage: Damage,
   unkeyed: readonly string[],
+  /** The profile the sparks' folders are in, where that is not the one whose keys sign (an import's staging). */
+  home = profile,
 ) {
   const held = await holdings("sparks", data);
   const at = (path: string) => join(data, ...path.split("/"));
@@ -308,7 +310,7 @@ export async function rekeyRestoredSparks(
     for (const name of records)
       await sign(`records/${name}`, signer, (body) => ({
         ...body,
-        folder: join(profile, ...LAYOUT.SPARK_HOMES_DIR, slugOf(body)),
+        folder: join(home, ...LAYOUT.SPARK_HOMES_DIR, slugOf(body)),
       }));
   }
   const files = held

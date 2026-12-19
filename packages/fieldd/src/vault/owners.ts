@@ -146,6 +146,7 @@ export async function verifyOwners(
   const reports: object[] = [];
   const held = new Map<string, Holdings[]>();
   let proof = null as HistoryProof | null;
+  let boardsListed = 0;
   const counts: Counted = {
     boards: 0,
     pictures: 0,
@@ -224,7 +225,8 @@ export async function verifyOwners(
         break;
       }
       case "boards": {
-        const { held: boards, shown, ...report } = await verifyBoards(data);
+        const { held: boards, shown, listed, ...report } = await verifyBoards(data);
+        boardsListed = listed;
         const { held: shelves, ...pictures } = await verifyPictures(join(data, "pictures"));
         counts.boards = shown;
         counts.pictures = pictures.pictures;
@@ -277,6 +279,8 @@ export async function verifyOwners(
     unkeyed: lists.flatMap((each) => each.unkeyed),
     held,
     counts,
+    /** The rows of the boards' list, deleted ones included: an empty vault has none. */
+    boardsListed,
   };
 }
 

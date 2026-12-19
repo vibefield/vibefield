@@ -31,11 +31,14 @@ export async function profileSigner(
   }
 }
 
-/** A key of a restored profile's own. `wx`: a fresh profile has none. */
+/** The key a profile signs with when records are signed again for it: the one it has, else a new one of its own. `wx`:
+ * never over a file that is there, so a key that is there and may not be used stops the signing. */
 export async function newProfileSigner(
   profile: string,
   parts: readonly string[],
 ): Promise<RecordSigner> {
+  const held = await profileSigner(profile, parts);
+  if (held) return held;
   const keyPath = join(profile, ...parts);
   const key = randomBytes(32);
   await writeFile(keyPath, key.toString("hex"), beside);

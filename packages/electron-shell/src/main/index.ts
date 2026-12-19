@@ -2486,6 +2486,10 @@ async function main(
       dialogs: vaultDialogs(owner, dialog, shell),
       // On this computer's own drive: a vault beside the others the machine keeps, an export in the home folder.
       places: { vaults: join(attached.rootReal, "vaults"), exports: app.getPath("home") },
+      // Main's own roster says whether this person has finished setup: no window is asked.
+      settingUp: () =>
+        readUsersFile(attached.rootReal)?.users.find((record) => record.userId === userId)
+          ?.onboarded === false,
       current: () => sameUser() && current(),
       quitting: () => quitLatch.held,
     });

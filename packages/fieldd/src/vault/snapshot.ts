@@ -215,7 +215,7 @@ export function validateContent(m: Content, records: readonly (readonly string[]
 }
 
 /** What an archive marked as damage in one dataset, by its paths there. */
-export function damageIn(m: Snapshot, dataset: string): Damage {
+export function damageIn(m: Pick<Content, "entries">, dataset: string): Damage {
   const data = `vault/datasets/${dataset}/data/`;
   const damage = new Map<string, true | readonly number[]>();
   for (const e of m.entries)

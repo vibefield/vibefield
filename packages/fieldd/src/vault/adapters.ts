@@ -120,7 +120,12 @@ export function storageFor(vault: Vault) {
         checkPublications();
         if (vault.principal(publications.id, login)) return true;
         const registry = join(profile, ...LAYOUT.REGISTRIES_DIR, PUBLISHED_APP_REGISTRY_FILE);
-        if (lstatSync(registry, { throwIfNoEntry: false }) || readdirSync(releases).length)
+        // What an import brought was the person's own before it: its publisher is left open, once (authority.ts).
+        const brought = vault.publisherOpen(publications.id);
+        if (
+          !brought &&
+          (lstatSync(registry, { throwIfNoEntry: false }) || readdirSync(releases).length)
+        )
           return false;
         return vault.principal(publications.id, login, true);
       },

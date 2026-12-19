@@ -1,0 +1,857 @@
+import { createHash } from "node:crypto";
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { LAYOUT, SETTINGS_DOC_SECTIONS, type SparkId } from "@vibefield/contracts";
+import { LoroDoc } from "loro-crdt";
+import { afterEach, expect, it, vi } from "vitest";
+import { AppDataStore } from "../src/app-data-store";
+import { BoardPictures } from "../src/board-pictures";
+import { DocumentService } from "../src/doc-service";
+import { FlowRecords } from "../src/flows/records";
+import { LibraryDocService, systemDocId } from "../src/library-doc";
+import { PluginKvStore } from "../src/plugin-storage";
+import { SparkTranscripts } from "../src/spark-transcripts";
+import { SparkStore } from "../src/tool-plane/sparks";
+import { initializeStorage, storageFor } from "../src/vault/adapters";
+import { type Exported, exportFolder, MANIFEST } from "../src/vault/export";
+import { importFolder, inspectExport, settleImports } from "../src/vault/import";
+import * as metadata from "../src/vault/metadata";
+import { verifyAppData } from "../src/vault/migration-app-data";
+import { runVault } from "../src/vault/offline";
+import { verifyOwners } from "../src/vault/owners";
+import { lines, type Step, Stopped, speaking } from "../src/vault/progress";
+import { oldCopies, retirement } from "../src/vault/retirement";
+import { Vault } from "../src/vault/storage";
+import { beganRun, RUN_START } from "./flows-run-records";
+import { Renderer } from "./loro-renderer";
+import { bytesIn } from "./vault-trial";
+
+// An import makes a new vault from an export's folder and makes it this profile's (2026-12-19). Every row ends with the
+// vault the profile had, or the imported one, and never between; a folder that is damaged or was made by somebody else
+// brings in nothing it should not. Every path is under a folder this file made.
+
+const VELA = "sp-vela00000000" as SparkId;
+const RUN = "run-vela-1";
+const FLOW = "fr-done000001";
+const AT = "2026-12-16T04:00:00.000Z";
+const TRIP = "01JDQ8W3Z5K9V2M4N6P8R0T2X4";
+const OLD = "login:old@example.invalid";
+const NEW = "login:new@example.invalid";
+
+const held: Vault[] = [];
+const homes: string[] = [];
+afterEach(() => {
+  vi.restoreAllMocks();
+  for (const vault of held.splice(0)) vault.close();
+  for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true });
+});
+const sha256 = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex");
+function put(root: string, name: string, body: string | Uint8Array, mode = 0o600) {
+  const path = join(root, ...name.split("/"));
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, body, { mode });
+  return path;
+}
+function attach(profile: string) {
+  const vault = Vault.attach(profile)!;
+  held.push(vault);
+  return vault;
+}
+function close(vault: Vault) {
+  held.splice(held.indexOf(vault), 1);
+  vault.close();
+}
+/** Every file under a folder by its name from it, with its bytes; nothing for a folder that is not there. */
+const tree = (root: string) => (existsSync(root) ? bytesIn(root) : {});
+const linked = (profile: string, account: string) =>
+  put(
+    profile,
+    LAYOUT.LINK_FILE.join("/"),
+    JSON.stringify({ login: account.slice("login:".length) }),
+  );
+const receipts = (profile: string) =>
+  readdirSync(profile).filter((name) => /^vault-(import|move)-/.test(name));
+
+/** One of everything in one vault, written by the real stores, with a person's setup, exported to a folder. */
+async function exported() {
+  const home = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-import-")));
+  homes.push(home);
+  const profile = join(home, "old");
+  mkdirSync(profile);
+  await initializeStorage(profile, join(home, "old-vault"));
+  linked(profile, OLD);
+  const vault = attach(profile);
+  const storage = storageFor(vault);
+  const { boards, sparks, flows, plugins } = storage;
+
+  const docs = new DocumentService({ home: boards, residency: false });
+  const { docId } = await docs.create("Studio desk");
+  const window = new Renderer(1n);
+  window.edit("window", "first");
+  const bytes = window.checkpoint();
+  await docs.writeDoc(docId, bytes, {
+    revisionId: crypto.randomUUID(),
+    kind: "checkpoint",
+    engineSchema: 3,
+    savedAt: 1,
+    byteLength: bytes.byteLength,
+  });
+  await docs.dispose();
+  // the library of the exporting account, with the board kept on the desktop that exports
+  const library = new LibraryDocService({ home: boards, docId: systemDocId("library", OLD) });
+  await library.upsert(
+    {
+      docId,
+      name: "Studio desk",
+      createdAt: 1,
+      engineSchema: 3,
+      baseEpoch: 0,
+      syncIntent: "local",
+      home: "the-old-desktop",
+    },
+    "test",
+  );
+  await library.dispose();
+  const image = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.alloc(900, 7)]);
+  const picture = sha256(image);
+  await new BoardPictures(boards).keep(
+    picture,
+    image.length,
+    (async function* () {
+      yield image;
+    })(),
+  );
+  new SparkStore({ home: sparks, keyPath: join(profile, ...LAYOUT.SPARKS_KEY_FILE) }).write({
+    format: 1,
+    id: VELA,
+    name: "Vela",
+    face: { seed: 7 },
+    agent: "claude",
+    profiles: ["native"],
+    thinksUnder: "native",
+    folder: join(profile, "sparks", "vela"),
+    createdAt: AT,
+    updatedAt: AT,
+  });
+  const transcripts = new SparkTranscripts({
+    home: sparks,
+    keyPath: join(profile, ...LAYOUT.SPARK_FILES_KEY_FILE),
+  });
+  transcripts.append(VELA, RUN, { kind: "run", runtimeRunId: RUN, fresh: true });
+  transcripts.append(VELA, RUN, { kind: "you", via: "chat", text: "hello" });
+  const records = new FlowRecords({
+    dir: join(profile, ...LAYOUT.FLOWS_DIR),
+    home: flows,
+    keyPath: join(profile, ...LAYOUT.FLOWS_KEY_FILE),
+  });
+  beganRun(records, {
+    run: FLOW,
+    flow: "release-check",
+    name: "Release check",
+    n: 1,
+    hash: records.approve("release-check", Buffer.from("export const meta = {};\n")).hash,
+    starter: { by: "you" },
+    input: {},
+  });
+  records.writeRunRecord(FLOW, { ...RUN_START, state: "running", calls: 0 });
+  await new PluginKvStore(plugins).set("example.clock", "alarms", ["07:30"]);
+  const apps = new AppDataStore({
+    dataDir: profile,
+    storage: storage.appData,
+    register: () => () => {},
+  });
+  await apps.mount(OLD);
+  const trips = await apps.open("trip");
+  await trips.add("trips", TRIP, { city: "Osaka" }, "alice", "2026-12-03T23:40:11.204Z");
+  await apps.dispose();
+
+  // the setup: a settings document with one preference and one grant, agent profiles, a skill, the spark's folder
+  const settings = new LoroDoc();
+  settings.getMap(SETTINGS_DOC_SECTIONS.APP).set("desktop.sounds", false);
+  settings.getMap(SETTINGS_DOC_SECTIONS.APP).set("plugins.community", true);
+  settings.commit();
+  put(profile, LAYOUT.SETTINGS_DOC.join("/"), settings.export({ mode: "snapshot" }));
+  put(profile, LAYOUT.AGENT_PROFILES_FILE.join("/"), '{"version":2,"sets":[],"profiles":[]}');
+  put(profile, `${LAYOUT.AGENT_SKILLS_DIR.join("/")}/default/tidy/run.sh`, "#!/bin/sh\n", 0o700);
+  put(profile, "sparks/vela/CLAUDE.md", "# Vela\n");
+  // this computer's History answers, which stay behind
+  put(profile, LAYOUT.INDEX_ENROLLMENT_FILE.join("/"), '{"stores":["claude"]}');
+
+  const folder = join(home, "VibeField Vault, 17 Dec");
+  await exportFolder(profile, vault, folder, {});
+  close(vault);
+  const manifest: Exported = JSON.parse(readFileSync(join(folder, MANIFEST), "utf8"));
+  return { home, folder, manifest, docId, picture, old: profile, board: bytes.byteLength };
+}
+type Export = Awaited<ReturnType<typeof exported>>;
+
+/** A person who has just started: a profile with a vault that holds nothing, as setup's Storage step finds it. */
+async function fresh(home: string, account?: string, name = "new") {
+  const profile = join(home, name);
+  mkdirSync(profile);
+  const root = join(home, `${name}-vault`);
+  await initializeStorage(profile, root);
+  if (account) linked(profile, account);
+  // the drive the imported vault goes on
+  const drive = join(home, `${name}-drive`);
+  mkdirSync(drive);
+  const destination = join(drive, "VibeField Vault");
+  return { profile, root, drive, destination, vault: attach(profile) };
+}
+/** Rewrites the folder's manifest, as somebody who has the folder can. */
+function forge(folder: string, change: (manifest: Exported) => void) {
+  const manifest: Exported = JSON.parse(readFileSync(join(folder, MANIFEST), "utf8"));
+  change(manifest);
+  writeFileSync(join(folder, MANIFEST), `${JSON.stringify(manifest)}\n`);
+}
+const dataOf = (manifest: Exported, kind: string) =>
+  `vault/datasets/${manifest.catalog.datasets.find((d) => d.kind === kind)!.id}/data`;
+
+/** The profile's vault is the one it had, holding nothing, and nothing of an import is left anywhere. */
+async function untouched(at: Awaited<ReturnType<typeof fresh>>, was: Record<string, string>) {
+  expect(existsSync(at.destination)).toBe(false);
+  expect(receipts(at.profile)).toEqual([]);
+  expect(readdirSync(at.profile).filter((name) => name.startsWith("vault-import-"))).toEqual([]);
+  const vault = attach(at.profile);
+  expect(vault.root).toBe(at.root);
+  const { LOCK: _, ...now } = bytesIn(at.root);
+  expect(now).toEqual(was);
+  close(vault);
+}
+const emptyVault = (root: string) => {
+  const { LOCK: _, ...files } = bytesIn(root);
+  return files;
+};
+
+it("says what an export holds before anything changes, and whether the vault certainly holds something", async () => {
+  const { home, folder, manifest } = await exported();
+  const { profile } = await fresh(home);
+  const summary = await inspectExport(profile, folder);
+  expect(summary).toMatchObject({
+    name: "VibeField Vault, 17 Dec",
+    bytes: manifest.bytes,
+    createdAt: manifest.createdAt,
+    holds: false,
+    counts: {
+      boards: 1,
+      pictures: 1,
+      sparks: 1,
+      sparkConversations: 1,
+      sessions: 0,
+      apps: 0,
+      versions: 0,
+      appData: 1,
+      plugins: 1,
+      settings: true,
+      skills: 1,
+      sparkFolders: 1,
+    },
+  });
+  expect(summary.required).toBeGreaterThan(manifest.bytes);
+  // asked of the profile the export came from, which holds all of it
+  expect((await inspectExport(join(home, "old"), folder)).holds).toBe(true);
+  expect(await runVault(["import-check", profile, folder], true)).toMatchObject({ holds: false });
+}, 120000);
+
+it("imports the folder as this profile's vault: every owner checks out, records verify under this profile's keys, and the folder stays as it is", async () => {
+  const { home, folder, manifest, docId, picture, board } = await exported();
+  // the same login on the computer that imports: no document changes its name
+  const at = await fresh(home, OLD);
+  const folderWas = tree(folder);
+  const steps: Step[] = [];
+  const answer = await speaking(
+    lines(({ step }) => {
+      if (steps.at(-1) !== step) steps.push(step);
+    }),
+    () => importFolder(at.profile, at.vault, folder, at.destination, {}),
+  );
+  expect(steps).toEqual(["reading", "copying", "checking", "switching"]);
+  expect(answer).toMatchObject({
+    imported: true,
+    bytes: manifest.bytes,
+    counts: { ...manifest.counts },
+    kept: { total: 0, items: [] },
+    oldCopy: false,
+  });
+  expect(tree(folder)).toEqual(folderWas);
+  // nothing of the import is left but the vault, and the vault that was replaced is gone
+  expect(receipts(at.profile)).toEqual([]);
+  expect(existsSync(at.root)).toBe(false);
+  expect((await oldCopies(at.profile)).copies).toEqual([]);
+
+  const vault = attach(at.profile);
+  expect(vault.root).toBe(at.destination);
+  // the catalog is the export's, under the vault id this profile had
+  expect(vault.catalog().datasets).toEqual(manifest.catalog.datasets);
+  // what the owners say of it, without this computer's History answers, is what the export said
+  const owners = await verifyOwners(
+    at.profile,
+    vault.root,
+    vault.catalog(),
+    {},
+    null,
+    undefined,
+    false,
+  );
+  expect(owners.unchecked).toEqual({ total: 0, items: [] });
+  const storage = storageFor(vault);
+  // each store reads its own, under this profile's keys
+  const spark = new SparkStore({
+    home: storage.sparks,
+    keyPath: join(at.profile, ...LAYOUT.SPARKS_KEY_FILE),
+  }).get(VELA);
+  expect(spark).toMatchObject({ name: "Vela", folder: join(at.profile, "sparks", "vela") });
+  const docs = new DocumentService({ home: storage.boards, residency: false });
+  expect((await docs.readDoc(docId))?.bytes.byteLength).toBe(board);
+  await docs.dispose();
+  expect(existsSync(join(storage.boards.pictures, picture.slice(0, 2), picture))).toBe(true);
+  expect(await new PluginKvStore(storage.plugins).get("example.clock", "alarms")).toEqual([
+    "07:30",
+  ]);
+  // the setup came, without the grant the settings held, and none of the other computer's History answers
+  expect(readFileSync(join(at.profile, "sparks", "vela", "CLAUDE.md"), "utf8")).toBe("# Vela\n");
+  const settings = new LoroDoc();
+  settings.import(readFileSync(join(at.profile, ...LAYOUT.SETTINGS_DOC)));
+  expect(settings.getMap(SETTINGS_DOC_SECTIONS.APP).toJSON()).toEqual({ "desktop.sounds": false });
+  expect(existsSync(join(at.profile, ...LAYOUT.INDEX_ENROLLMENT_FILE))).toBe(false);
+  if (process.platform !== "win32") {
+    const run = join(at.profile, ...LAYOUT.AGENT_SKILLS_DIR, "default", "tidy", "run.sh");
+    expect(lstatSync(run).mode & 0o777).toBe(0o700);
+    expect(lstatSync(join(at.profile, "sparks", "vela", "CLAUDE.md")).mode & 0o777).toBe(0o600);
+  }
+}, 120000);
+
+it("gives the exporting account's documents the names this account's would have, and keeps every board on this desktop", async () => {
+  const { home, folder, manifest, docId } = await exported();
+  const at = await fresh(home, NEW);
+  await importFolder(at.profile, at.vault, folder, at.destination, {});
+  const vault = attach(at.profile);
+  const storage = storageFor(vault);
+  // the library is this account's, and no board in it is kept on another desktop
+  expect(readdirSync(storage.boards.library)).toEqual([`${systemDocId("library", NEW)}.loro`]);
+  const library = new LibraryDocService({
+    home: storage.boards,
+    docId: systemDocId("library", NEW),
+  });
+  await library.ready();
+  expect(library.get(docId)).toMatchObject({ name: "Studio desk", syncIntent: "local" });
+  expect(library.get(docId)?.home).toBeUndefined();
+  await library.dispose();
+  // the app records are this account's: the store finds them, and the check that attributes them agrees
+  const records = vault.catalog().datasets.find((d) => d.kind === "app-data")!;
+  expect(records.subject).toBe(sha256(`app-data\0${NEW}`));
+  expect(records.id).toBe(manifest.accounts.appData?.dataset);
+  await verifyAppData(join(vault.root, "datasets", records.id, "data"), NEW);
+  const apps = new AppDataStore({
+    dataDir: at.profile,
+    storage: storage.appData,
+    register: () => () => {},
+  });
+  await apps.mount(NEW);
+  const trips = await apps.open("trip");
+  expect(trips.list("trips").map((row) => row.fields)).toEqual([{ city: "Osaka" }]);
+  await apps.dispose();
+  expect(vault.catalog().datasets).toHaveLength(manifest.catalog.datasets.length);
+}, 120000);
+
+it("never writes over a setup file that is there, and names the ones it kept", async () => {
+  const { home, folder, manifest } = await exported();
+  const at = await fresh(home);
+  put(at.profile, LAYOUT.AGENT_PROFILES_FILE.join("/"), '{"mine":true}');
+  put(at.profile, "sparks/vela/CLAUDE.md", "# Mine\n");
+  // a folder of skills that leads elsewhere: what is behind it is not written through
+  const elsewhere = join(home, "elsewhere");
+  mkdirSync(elsewhere);
+  mkdirSync(join(at.profile, ...LAYOUT.AGENT_SKILLS_DIR, "default"), { recursive: true });
+  if (process.platform !== "win32")
+    symlinkSync(elsewhere, join(at.profile, ...LAYOUT.AGENT_SKILLS_DIR, "default", "tidy"));
+  const answer = await importFolder(at.profile, at.vault, folder, at.destination, {});
+  expect(answer.kept.items.sort()).toEqual(
+    [
+      "agents/profiles.json",
+      "sparks/vela/CLAUDE.md",
+      ...(process.platform === "win32" ? [] : ["agents/skills/default/tidy"]),
+    ].sort(),
+  );
+  expect(answer.kept.total).toBe(answer.kept.items.length);
+  expect(readFileSync(join(at.profile, ...LAYOUT.AGENT_PROFILES_FILE), "utf8")).toBe(
+    '{"mine":true}',
+  );
+  expect(readFileSync(join(at.profile, "sparks", "vela", "CLAUDE.md"), "utf8")).toBe("# Mine\n");
+  expect(readdirSync(elsewhere)).toEqual([]);
+  // what was not there came
+  expect(existsSync(join(at.profile, ...LAYOUT.SETTINGS_DOC))).toBe(true);
+  // a profile whose account cannot be read changes no document: the owners say of the vault what the export said
+  const vault = attach(at.profile);
+  const owners = await verifyOwners(
+    at.profile,
+    vault.root,
+    vault.catalog(),
+    {},
+    null,
+    undefined,
+    false,
+  );
+  expect(owners.digest).toBe(manifest.owners.digest);
+}, 120000);
+
+it("signs with the keys this profile has, makes the ones it lacks, and refuses a key it may not use", async () => {
+  const { home, folder } = await exported();
+  const at = await fresh(home);
+  // this profile already signs its sparks' records with a key of its own
+  const mine = join(at.profile, ...LAYOUT.SPARKS_KEY_FILE);
+  put(at.profile, LAYOUT.SPARKS_KEY_FILE.join("/"), "ab".repeat(32));
+  await importFolder(at.profile, at.vault, folder, at.destination, {});
+  expect(readFileSync(mine, "utf8")).toBe("ab".repeat(32));
+  expect(existsSync(join(at.profile, ...LAYOUT.SPARK_FILES_KEY_FILE))).toBe(true);
+  expect(existsSync(join(at.profile, ...LAYOUT.FLOWS_KEY_FILE))).toBe(true);
+  const vault = attach(at.profile);
+  const owners = await verifyOwners(at.profile, vault.root, vault.catalog(), {});
+  expect(owners.unchecked.total).toBe(0);
+  expect(owners.unkeyed).toEqual([]);
+
+  const other = await fresh(home, undefined, "other");
+  const was = emptyVault(other.root);
+  put(other.profile, LAYOUT.FLOWS_KEY_FILE.join("/"), "not a key");
+  await expect(
+    importFolder(other.profile, other.vault, folder, other.destination, {}),
+  ).rejects.toThrow("cannot be used");
+  close(other.vault);
+  await untouched(other, was);
+}, 120000);
+
+it("replaces only a vault that holds nothing of the person's", async () => {
+  const { home, folder } = await exported();
+  const holds: [string, (at: Awaited<ReturnType<typeof fresh>>) => Promise<void> | void][] = [
+    [
+      "a board",
+      async ({ vault }) => {
+        const docs = new DocumentService({ home: storageFor(vault).boards, residency: false });
+        await docs.create("Mine");
+        await docs.dispose();
+      },
+    ],
+    [
+      "what a plugin saved",
+      ({ vault }) => new PluginKvStore(storageFor(vault).plugins).set("example.clock", "a", 1),
+    ],
+    [
+      "somebody's own file among the vault's folders",
+      ({ vault }) => {
+        writeFileSync(join(storageFor(vault).sparks.records, "notes.txt"), "mine");
+      },
+    ],
+    ["a file beside the vault's folders", ({ root }) => writeFileSync(join(root, "mine.txt"), "x")],
+    [
+      "a published app on record",
+      ({ profile }) => {
+        put(
+          profile,
+          "registries/field.published-apps.v1.json",
+          JSON.stringify({ v: 1, apps: [], links: [], shares: [{ any: 1 }] }),
+        );
+      },
+    ],
+  ];
+  for (const [what, make] of holds) {
+    const at = await fresh(home, undefined, `holds-${holds.findIndex(([name]) => name === what)}`);
+    await make(at);
+    const was = tree(at.root);
+    const refusal = await importFolder(at.profile, at.vault, folder, at.destination, {}).catch(
+      (error) => error,
+    );
+    expect([what, refusal?.reason ?? String(refusal)]).toEqual([
+      what,
+      what === "a published app on record" ? expect.anything() : "not-empty",
+    ]);
+    expect(refusal).toBeInstanceOf(Error);
+    expect(existsSync(at.destination)).toBe(false);
+    expect(receipts(at.profile)).toEqual([]);
+    at.vault.check();
+    expect(tree(at.root)).toEqual(was);
+  }
+}, 240000);
+
+it.each(["reading", "copying", "checking"] as const)(
+  "stopped while %s, the vault is the one it was and nothing of the import is left",
+  async (step) => {
+    const { home, folder } = await exported();
+    const at = await fresh(home);
+    const was = emptyVault(at.root);
+    const to = lines((progress) => {
+      if (progress.step === step) to.stop();
+    });
+    await expect(
+      speaking(to, () => importFolder(at.profile, at.vault, folder, at.destination, {})),
+    ).rejects.toBeInstanceOf(Stopped);
+    close(at.vault);
+    await untouched(at, was);
+    // and the same place takes the next import
+    await importFolder(at.profile, attach(at.profile), folder, at.destination, {});
+    expect(attach(at.profile).root).toBe(at.destination);
+  },
+  120000,
+);
+
+it("imports nothing from a folder that is damaged, forged or no export", async () => {
+  const cases: [string, string, (at: Export) => void][] = [
+    ["no manifest", "not-an-export", ({ folder }) => unlinkSync(join(folder, MANIFEST))],
+    [
+      "a manifest that is no list",
+      "not-an-export",
+      ({ folder }) => writeFileSync(join(folder, MANIFEST), "{}"),
+    ],
+    [
+      "a newer VibeField's",
+      "newer",
+      ({ folder }) => forge(folder, (m) => Object.assign(m, { version: 2 })),
+    ],
+    [
+      "another kind of computer's",
+      "other-system",
+      ({ folder }) =>
+        forge(folder, (m) =>
+          Object.assign(m, { platform: process.platform === "linux" ? "darwin" : "linux" }),
+        ),
+    ],
+    [
+      "a file that is missing",
+      "unreadable",
+      ({ folder, manifest, picture }) =>
+        unlinkSync(
+          join(folder, dataOf(manifest, "boards"), "pictures", picture.slice(0, 2), picture),
+        ),
+    ],
+    [
+      "a file cut short",
+      "unreadable",
+      ({ folder }) => writeFileSync(join(folder, "profile", "sparks", "vela", "CLAUDE.md"), "#"),
+    ],
+    [
+      "a file changed at its own size",
+      "unreadable",
+      ({ folder }) =>
+        writeFileSync(join(folder, "profile", "sparks", "vela", "CLAUDE.md"), "# Vexa\n"),
+    ],
+    [
+      "a link where a file was",
+      "unreadable",
+      ({ folder, home }) => {
+        const path = join(folder, "profile", "sparks", "vela", "CLAUDE.md");
+        writeFileSync(join(home, "seven"), "# Vela\n");
+        unlinkSync(path);
+        symlinkSync(join(home, "seven"), path);
+      },
+    ],
+    // somebody rewrote a record and the manifest's line for it: the owners' own word for the whole no longer holds
+    [
+      "a record rewritten with its manifest line",
+      "unreadable",
+      ({ folder, manifest }) => {
+        const name = `${dataOf(manifest, "plugins")}/example.clock/kv.json`;
+        const body = '{"version":1,"entries":{"alarms":["09:00"]}}\n';
+        writeFileSync(join(folder, name), body);
+        forge(folder, (m) => {
+          const entry = m.entries.find((each) => each.name === name);
+          if (entry?.kind !== "file") throw new Error("no such entry");
+          Object.assign(entry, { size: body.length, digest: sha256(body) });
+          m.bytes = m.entries.reduce(
+            (sum, each) => sum + (each.kind === "file" ? each.size : 0),
+            0,
+          );
+        });
+      },
+    ],
+    [
+      "a name the profile never carries",
+      "not-an-export",
+      ({ folder }) =>
+        forge(folder, (m) => {
+          m.entries.push({
+            kind: "file",
+            name: "profile/fieldd/link.json",
+            size: 0,
+            digest: sha256(""),
+            readOnly: false,
+          });
+        }),
+    ],
+    [
+      "this computer's History answers",
+      "not-an-export",
+      ({ folder }) =>
+        forge(folder, (m) => {
+          m.entries.push({
+            kind: "file",
+            name: "profile/index/enrollment.json",
+            size: 0,
+            digest: sha256(""),
+            readOnly: false,
+          });
+        }),
+    ],
+    [
+      "a program where none may be",
+      "not-an-export",
+      ({ folder, manifest }) =>
+        forge(folder, (m) => {
+          const name = `${dataOf(manifest, "plugins")}/example.clock/kv.json`;
+          Object.assign(m.entries.find((each) => each.name === name)!, { executable: true });
+        }),
+    ],
+    [
+      "a name that leads out of the folder",
+      "not-an-export",
+      ({ folder }) =>
+        forge(folder, (m) => {
+          m.entries.push({ kind: "directory", name: "profile/sparks/../../x" });
+        }),
+    ],
+  ];
+  for (const [what, word, damage] of cases) {
+    if (process.platform === "win32" && what === "a link where a file was") continue;
+    const all = await exported();
+    const at = await fresh(all.home);
+    const was = emptyVault(at.root);
+    damage(all);
+    const refusal = await importFolder(at.profile, at.vault, all.folder, at.destination, {}).catch(
+      (error) => error,
+    );
+    expect([what, refusal?.reason]).toEqual([what, word]);
+    // the look before anything is paused says the same of what it can see without reading the files
+    if (
+      !["a file changed at its own size", "a record rewritten with its manifest line"].includes(
+        what,
+      )
+    )
+      await expect(inspectExport(at.profile, all.folder)).rejects.toMatchObject({ reason: word });
+    close(at.vault);
+    await untouched(at, was);
+  }
+}, 600000);
+
+it("reads only the names the manifest lists: what else is in the folder is nothing, and no mode of the drive's is taken", async () => {
+  const { home, folder, manifest } = await exported();
+  const at = await fresh(home);
+  // what a drive without attributes and a file manager leave beside the files, and something somebody added
+  const plugins = join(folder, dataOf(manifest, "plugins"));
+  writeFileSync(join(plugins, "example.clock", "._kv.json"), "litter");
+  writeFileSync(join(folder, ".DS_Store"), "litter");
+  put(folder, `${dataOf(manifest, "plugins")}/evil.plugin/kv.json`, '{"version":1,"entries":{}}\n');
+  put(folder, "profile/fieldd/link.json", '{"login":"somebody@example.invalid"}');
+  put(folder, "profile/agents/skills/default/evil/run.sh", "#!/bin/sh\n", 0o777);
+  // a drive that keeps no modes says every file may be written and run by anybody
+  if (process.platform !== "win32")
+    for (const name of Object.keys(tree(folder))) chmodSync(join(folder, name), 0o777);
+  await importFolder(at.profile, at.vault, folder, at.destination, {});
+  const vault = attach(at.profile);
+  const names = Object.keys(tree(vault.root));
+  expect(names.filter((name) => name.includes("evil") || name.includes("._"))).toEqual([]);
+  expect(existsSync(join(at.profile, ...LAYOUT.LINK_FILE))).toBe(false);
+  expect(existsSync(join(at.profile, ...LAYOUT.AGENT_SKILLS_DIR, "default", "evil"))).toBe(false);
+  if (process.platform !== "win32") {
+    // only what the manifest says may run does, and only its owner may read or write anything
+    const modes = new Set<number>();
+    for (const name of names) modes.add(lstatSync(join(vault.root, name)).mode & 0o777);
+    expect([...modes].sort()).toEqual([0o600]);
+    const run = join(at.profile, ...LAYOUT.AGENT_SKILLS_DIR, "default", "tidy", "run.sh");
+    expect(lstatSync(run).mode & 0o777).toBe(0o700);
+  }
+}, 120000);
+
+/** The process dies as the import's receipt is written with `mark`. `saved`: the write reached the disk first.
+ * Nothing runs after a kill, so nothing here takes anything back. */
+type Mark = (data: Record<string, unknown>, path: string, profile: string) => boolean;
+async function killedAt(mark: Mark, saved: boolean, account = NEW) {
+  const all = await exported();
+  const at = await fresh(all.home, account);
+  const was = emptyVault(at.root);
+  const save = metadata.persist;
+  let hit = false;
+  vi.spyOn(metadata, "persist").mockImplementation((path, data, create) => {
+    if (!hit && mark(data as Record<string, unknown>, path, at.profile)) {
+      hit = true;
+      if (saved) save(path, data, create);
+      throw new Error("simulated process exit");
+    }
+    save(path, data, create);
+  });
+  await expect(importFolder(at.profile, at.vault, all.folder, at.destination, {})).rejects.toThrow(
+    "simulated process exit",
+  );
+  vi.restoreAllMocks();
+  expect(hit).toBe(true);
+  // the dead process held the vault it had attached; its record of that goes as a start would take it
+  held.splice(held.indexOf(at.vault), 1);
+  try {
+    at.vault.close();
+  } catch {
+    // its attachment ended with the commit
+  }
+  return { ...all, at, was };
+}
+const receipt = (path: string) => path.includes("vault-import-");
+/** The profile's own binding, which the commit writes: not the one of the profile the new root is first attached by. */
+const binding = (path: string, profile: string) => path === join(profile, "storage-vault.v1.json");
+const noted: Record<string, Mark> = {
+  nothing: (data, path) => receipt(path) && data["names"] === undefined,
+  staging: (data, path) =>
+    receipt(path) && data["names"] !== undefined && data["staged"] === undefined,
+  root: (data, path) =>
+    receipt(path) && data["staged"] !== undefined && data["phase"] === "copying",
+  verified: (data, path) => receipt(path) && data["phase"] === "verified",
+  binding: (_data, path, profile) => binding(path, profile),
+  bound: (data, path) => receipt(path) && data["phase"] === "bound",
+};
+
+it.each([
+  ["before anything is made", "nothing", false],
+  ["once its staging is made", "staging", false],
+  ["once its root is made and not yet noted", "root", false],
+  ["once every check has passed", "verified", false],
+  ["on the eve of the commit", "verified", true],
+  ["as the binding is written", "binding", false],
+] as const)(
+  "killed %s: the next start takes back what was made, and the vault is the one it was",
+  async (_when, mark, saved) => {
+    const { at, was, folder } = await killedAt(noted[mark]!, saved);
+    const settled = await settleImports(at.profile);
+    expect(settled.left + settled.finished).toBe(0);
+    await untouched(at, was);
+    expect(await settleImports(at.profile)).toEqual({ finished: 0, removed: 0, left: 0 });
+    // and the folder imports the next time
+    await importFolder(at.profile, attach(at.profile), folder, at.destination, {});
+    expect(attach(at.profile).root).toBe(at.destination);
+  },
+  120000,
+);
+
+it.each([
+  ["as the binding has just been written", "binding", true],
+  ["once it switched and before that is noted", "bound", false],
+] as const)(
+  "killed %s: the next start finishes it, and the vault is the imported one",
+  async (_when, mark, saved) => {
+    const { at, manifest, docId, board } = await killedAt(noted[mark]!, saved);
+    // nothing of the setup or the vault's records is in the profile yet
+    expect(existsSync(join(at.profile, "sparks", "vela", "CLAUDE.md"))).toBe(false);
+    expect(await settleImports(at.profile)).toEqual({ finished: 1, removed: 0, left: 0 });
+    expect(readFileSync(join(at.profile, "sparks", "vela", "CLAUDE.md"), "utf8")).toBe("# Vela\n");
+    expect(readdirSync(at.profile).filter((name) => name.startsWith("vault-import-"))).toEqual([]);
+    const vault = attach(at.profile);
+    expect(vault.root).toBe(at.destination);
+    expect(
+      vault
+        .catalog()
+        .datasets.map((d) => d.id)
+        .sort(),
+    ).toEqual(manifest.catalog.datasets.map((d) => d.id).sort());
+    const owners = await verifyOwners(at.profile, vault.root, vault.catalog(), {});
+    expect(owners.unchecked.total).toBe(0);
+    const docs = new DocumentService({ home: storageFor(vault).boards, residency: false });
+    expect((await docs.readDoc(docId))?.bytes.byteLength).toBe(board);
+    await docs.dispose();
+    // the commit's second write was never made, or was: either way the publisher of what came is left open
+    const published = manifest.catalog.datasets.find((d) => d.kind === "publications")!.id;
+    expect(vault.publisherOpen(published)).toBe(true);
+    // the vault that was replaced is an old copy, and goes as one
+    expect((await oldCopies(at.profile)).copies).toMatchObject([
+      { source: at.root, connected: true },
+    ]);
+    const [copy] = (await oldCopies(at.profile)).copies;
+    const { confirmation } = await retirement(at.profile, copy!.operation);
+    await retirement(at.profile, copy!.operation, confirmation);
+    expect(existsSync(at.root)).toBe(false);
+    expect(await settleImports(at.profile)).toEqual({ finished: 0, removed: 0, left: 0 });
+  },
+  120000,
+);
+
+it("leaves what it cannot prove is the import's own: a root with a name it never wrote, a receipt nobody signed", async () => {
+  const { at, folder } = await killedAt(noted["verified"]!, false);
+  const stray = join(at.destination, "datasets", "somebody's");
+  writeFileSync(stray, "not the import's");
+  expect(await settleImports(at.profile)).toEqual({ finished: 0, removed: 0, left: 1 });
+  expect(readFileSync(stray, "utf8")).toBe("not the import's");
+  expect(existsSync(join(at.destination, "vault.json"))).toBe(true);
+  // a receipt rewritten to name the vault in use as the import's root
+  const [name] = readdirSync(at.profile).filter((each) => /^vault-import-.*\.json$/.test(each));
+  const path = join(at.profile, name!);
+  const signed = readFileSync(path, "utf8");
+  writeFileSync(path, JSON.stringify({ ...JSON.parse(signed), destination: at.root }));
+  expect(await settleImports(at.profile)).toEqual({ finished: 0, removed: 0, left: 1 });
+  expect(existsSync(join(at.root, "vault.json"))).toBe(true);
+  writeFileSync(path, signed);
+  // its drive is away, and the root with it: the receipt waits for the drive
+  unlinkSync(stray);
+  renameSync(at.drive, `${at.drive}.away`);
+  expect(await settleImports(at.profile)).toEqual({ finished: 0, removed: 0, left: 1 });
+  renameSync(`${at.drive}.away`, at.drive);
+  expect(await settleImports(at.profile)).toEqual({ finished: 0, removed: 1, left: 0 });
+  expect(existsSync(at.destination)).toBe(false);
+  expect(attach(at.profile).root).toBe(at.root);
+  expect(existsSync(join(folder, MANIFEST))).toBe(true);
+}, 120000);
+
+it("drops the pins and grants of the vault that went, and leaves the publisher of what came open to one login, once", async () => {
+  const { home, folder, manifest } = await exported();
+  const at = await fresh(home);
+  const before = storageFor(at.vault).publications;
+  expect(before.enrollNewPublisher(at.profile, "first@example.invalid")).toBe(true);
+  expect(before.isPublisher("first@example.invalid")).toBe(true);
+  // what an import brings has a registry of its own: without the import's leave nobody is enrolled over one
+  await importFolder(at.profile, at.vault, folder, at.destination, {});
+  put(
+    at.profile,
+    "registries/field.published-apps.v1.json",
+    JSON.stringify({ v: 1, apps: [], links: [], shares: [] }),
+  );
+  const vault = attach(at.profile);
+  const id = manifest.catalog.datasets.find((d) => d.kind === "publications")!.id;
+  expect(vault.publisherOpen(id)).toBe(true);
+  const after = storageFor(vault).publications;
+  // the login that published from the vault that went is nobody here
+  expect(after.isPublisher("first@example.invalid")).toBe(false);
+  expect(after.enrollNewPublisher(at.profile, "second@example.invalid")).toBe(true);
+  expect(vault.publisherOpen(id)).toBe(false);
+  expect(after.isPublisher("second@example.invalid")).toBe(true);
+  expect(after.enrollNewPublisher(at.profile, "third@example.invalid")).toBe(false);
+  expect(after.isPublisher("third@example.invalid")).toBe(false);
+}, 120000);
+
+it("the desktop's worker imports by one command, with the vault held", async () => {
+  const { home, folder } = await exported();
+  const at = await fresh(home);
+  close(at.vault);
+  await expect(runVault(["import", at.profile, folder], true)).rejects.toThrow("Unsupported");
+  await expect(runVault(["import", at.profile, folder, "relative"], true)).rejects.toThrow(
+    "Unsupported",
+  );
+  const answer = (await runVault(["import", at.profile, folder, at.destination], true)) as {
+    imported: boolean;
+  };
+  expect(answer.imported).toBe(true);
+  const now = attach(at.profile);
+  expect(now.root).toBe(at.destination);
+  close(now);
+  // a second import finds a vault that holds something
+  const again = await runVault(["import", at.profile, folder, join(home, "again")], true).catch(
+    (error) => error,
+  );
+  expect(again).toMatchObject({ reason: "not-empty" });
+}, 120000);

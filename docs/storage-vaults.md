@@ -110,7 +110,7 @@ Managed Mille objects require checked directory and file identities at lookup, r
 
 ### Authorizing live routes
 
-Managed publishing pins the linked principal to the publication dataset in the signed local authority. The pin survives relocation and excludes a different login. Automatic enrollment requires no saved publication registry or release tree. Existing content without a pin requires an operator to stop this profile, verify its linked login and review the app, link and public-share counts. Use the matching Mille and Rosetta companions.
+Managed publishing pins the linked principal to the publication dataset in the signed local authority. The pin survives relocation and excludes a different login. Automatic enrollment requires no saved publication registry or release tree. *Corrected 2026-12-19: an import is the one exception. Its commit leaves the publisher of the imported publications open, and the first login linked on that profile is enrolled over the imported registry, once. The pins and public grants of the vault the import replaced are dropped in the same signed write.* Existing content without a pin requires an operator to stop this profile, verify its linked login and review the app, link and public-share counts. Use the matching Mille and Rosetta companions.
 
 ```sh
 node vault.cjs plan-publisher "$PROFILE"
@@ -291,6 +291,29 @@ The vault is held while it is copied, and the services of that person are stoppe
 **The drive it goes on** may keep no owner, no permissions, no second name for a file and no difference between capitals. An export sets and reads no mode there, writes a file that has several names once and keeps its other names in the manifest alone, and says in the manifest of each file whether nobody may write it and whether it may run. A name that not every computer can hold, or two names that are one where capitals do not count, in History, the app records or what is published, refuses the export with the word `name`. A file of the profile's that changes while it is copied is taken as it stands, and one that never holds still after four tries is left out and named. Nothing in the profile fails an export. On FAT32 a file of 4 GiB or more fails the write, and the run removes what it wrote.
 
 Not run for this section: an export to a real exFAT or FAT32 drive, a drive pulled during one, History with real sessions (its proof without the enrollment has not been asked of the real `rosettad`), and published apps kept as hard links.
+
+### Import an export
+
+```sh
+node vault.cjs import-check "$PROFILE" "$FOLDER"
+node vault.cjs import "$PROFILE" "$FOLDER" "$NEW_ROOT"
+```
+
+[An import](../packages/fieldd/src/vault/import.ts) makes a new vault at `NEW_ROOT` from an export's folder and makes it the profile's vault. It never binds the folder, and the folder stays as it is. `import-check` reads only: it checks the manifest whole, that every file it lists is there at its size, and answers the folder's name, drive, size, day and counts. It refuses with one word: `not-an-export`, `newer` (a manifest version above this build's), `other-system` (History and what is published open only on the kind of computer that wrote them) or `unreadable` (a listed file is missing or is not what the manifest says).
+
+**Only over a vault that holds nothing.** The import attaches the profile's vault and refuses with `not-empty` unless every owner's check finds nothing of the person's: no board in the list, picture, spark, conversation, flow run, plugin or app data, History session, published app or page, no file of anybody's own among the vault's folders, nothing cleared from History and nothing on the publication registry. It never merges.
+
+**The order.** A signed receipt (`vault-import-<operation>.json`) in the profile. A new private root, built from the folder: each listed file is opened without following a link, hashed against the manifest and written new, and nothing the manifest does not list is ever opened. The setup is staged in `vault-import-<operation>/` inside the profile. The three files that mix what describes with what allows are made again from the folder's bytes, so a folder somebody else made brings no grant. Signed records are signed again with the profile's keys (the ones it has, else new ones of its own; never what the manifest marks as damage, and never under a key the exporting profile lacked). History's receipts are rebound. Every owner's check of the new root must then give the manifest's digest. The documents named from the exporting account get the names the importing account's would have, the boards' library forgets which desktop each board was kept on, and every owner is checked again. The new root is attached once through a profile of its own, as a start would attach it. Then the commit: the same two-phase write of the binding a move makes. Before it the vault is the old one, after it the imported one. In it the pins and grants of the datasets that went are dropped and the publisher of what came is left open to the first login linked on that profile, once. After it the publication registry, what was cleared from History and any key that was made take their places, the staged setup is moved in, the vault is attached and checked as it will be used, and the replaced, empty vault is removed entry by entry as a moved vault's old copy is. If that removal fails it stays an old copy and `old-copies` lists it.
+
+**A setup file that is already there is never written over.** The answer's `kept` names them. A folder in the profile that is a link is not written through.
+
+**Stopped, failed or killed.** A stop or a failure before the commit removes what the run made: the root it created, while it is still that root, and in it only the names the import can write (the list is kept beside the staging and its digest is in the signed receipt). A name there that is not on the list, and the root stays and so does the receipt. A kill is settled by the desktop before the next start: an import that did not switch is taken back by the same rule, and one that switched is finished (its records and setup placed) before anything starts on the vault. If that finishing fails, the start is refused.
+
+**What no key can give.** A folder changed by anyone, with its manifest and the owners' digest in it changed to match, is imported as the person's own and its records are signed as genuine. This is what an unlocked export gives up, and nothing in the import can replace it.
+
+**After an import.** Sign-ins, installed plugins and shared links did not travel: links are off until shared again. History's answers are asked again. A conversation whose folder or agent session is not on this computer is read only. A board that was kept on the old computer alone is on this one now, and the old computer's copy, if it is still used under the same login, is a second copy. When the import is made before any login is linked and one is linked later, that login opens its own app records, and the imported ones stay under the unlinked account.
+
+Not run for this section: an import from a real exFAT drive, a drive pulled during one, a full drive. History with real sessions: the rebind without an enrollment was never asked of the real `rosettad`. Published apps: their hard links are made again by the import's code, and no test holds a published app, because the indexed store needs the mille addon. A start of the real daemon, History's program and the files worker on an imported vault. The kill tests end the run at each receipt write inside one process, never by ending a process.
 
 ### Back up and verify
 

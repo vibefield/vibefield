@@ -4,6 +4,7 @@ import { rootAboveUserRoot } from "@vibefield/users";
 import { setMilleNativePath } from "../workspace/host/native-path";
 import { openPublicationDrive } from "../workspace/host/publication-objects";
 import { Authority, authorityName, bindingName } from "./authority";
+import { settleImports } from "./import";
 import { assertStartAllowed, provisioningMarker } from "./maintenance";
 import { read } from "./metadata";
 import { desktopUser, migrateProfile } from "./migration";
@@ -101,16 +102,19 @@ export async function prepareDesktopVault(profile: string, destination: string, 
   const userId = await desktopUser(profile);
   const binding = await existing(profile);
   if (binding) {
-    // A move that was killed is settled here, before anything starts on this vault (settle.ts).
+    // An import that was killed is settled first: one that switched is finished before anything starts on its vault,
+    // and the profile's binding is read again after it. Then a move that was killed (settle.ts).
+    const imports = await settleImports(profile);
     const moves = await settleMoves(profile);
-    const settled = moves.removed + moves.noted + moves.left > 0;
+    const settled =
+      imports.finished + imports.removed + imports.left + moves.removed + moves.noted + moves.left;
     return {
       prepared: true,
       created: false,
       indexed: binding.indexed,
       files: 0,
       bytes: 0,
-      ...(settled ? { moves } : {}),
+      ...(settled > 0 ? { moves: { ...moves, imports } } : {}),
     };
   }
   const { mille, rosettad } = await checkTools(tools);

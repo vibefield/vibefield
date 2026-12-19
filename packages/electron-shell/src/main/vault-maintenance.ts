@@ -4,7 +4,10 @@ import { basename, isAbsolute, join, relative, sep } from "node:path";
 import {
   type VaultAction,
   VaultCause,
+  VaultCounts,
   type VaultDrive,
+  VaultImportRefusal,
+  type VaultImportSummary,
   VaultLeft,
   type VaultRequest,
   type VaultResult,
@@ -63,6 +66,8 @@ export interface VaultScope {
   /** Where this computer keeps a vault that is put on its own drive, and an export made on it. Absent: neither is
    * offered there. */
   readonly places?: { vaults: string; exports: string };
+  /** Whether this person has not finished setup yet, by the roster main keeps. Absent: they have. */
+  settingUp?(): boolean;
   current(): boolean;
   /** The authorized restart deliberately replaces the renderer frame. */
   attached?(): boolean;
@@ -460,6 +465,10 @@ export class VaultMaintenance {
         return this.move(request.drive, scope, this.run);
       case "export":
         return this.export(request.drive, scope, this.run);
+      case "choose-import":
+        return this.chooseImport(scope, this.run);
+      case "import":
+        return this.import(request.source, request.drive, scope, this.run);
       case "reveal": {
         const folder = this.exports.get(profile);
         if (folder && existsSync(folder)) scope.dialogs.reveal(folder);
@@ -695,6 +704,123 @@ export class VaultMaintenance {
           name,
           drive: row.name,
           bytes: typeof bytes === "number" && Number.isSafeInteger(bytes) && bytes >= 0 ? bytes : 0,
+          left: left(answer["left"]),
+          unchecked: unchecked(answer["unchecked"]),
+        },
+      };
+    });
+  }
+  /** The exports this person chose to import, by the refs they were shown under. */
+  private readonly sources = new Map<
+    string,
+    { profile: string; folder: string; summary: VaultImportSummary; required: number }
+  >();
+  /** Main's own folder picker, then the worker's look at what was chosen: nothing is paused or changed. A folder that
+   * is no export, lacks a file, or cannot be imported here is said why, and so is a vault that certainly holds
+   * something: an import never merges. */
+  private async chooseImport(scope: VaultScope, run: VaultRunner): Promise<VaultResult> {
+    const folder = await scope.dialogs.directory("Choose the folder you exported");
+    if (!folder || !scope.current()) return { state: "cancelled" };
+    let answer: Report;
+    try {
+      answer = await run(["import-check", scope.profile, folder]);
+    } catch (error) {
+      const said = VaultImportRefusal.safeParse(error instanceof VaultRefusal ? error.cause : "");
+      return said.success
+        ? { state: "refused", reason: said.data }
+        : { state: "failed", reason: "verification" };
+    }
+    if (answer["holds"] === true) return { state: "refused", reason: "not-empty" };
+    const counts = VaultCounts.safeParse(answer["counts"]);
+    const name = named(answer["name"]);
+    const { bytes, createdAt, required } = answer;
+    const count = (value: unknown): value is number =>
+      typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+    if (!counts.success || !name || !count(bytes) || !count(createdAt) || createdAt === 0)
+      return { state: "failed", reason: "verification" };
+    for (const [ref, source] of this.sources)
+      if (source.profile === scope.profile) this.sources.delete(ref);
+    const summary: VaultImportSummary = {
+      source: `s${randomBytes(8).toString("hex")}`,
+      name,
+      drive: named(answer["drive"]),
+      bytes,
+      createdAt,
+      counts: counts.data,
+    };
+    this.sources.set(summary.source, {
+      profile: scope.profile,
+      folder,
+      summary,
+      required: count(required) ? required : bytes,
+    });
+    return { state: "chosen", summary };
+  }
+  /** An import: the folder chosen becomes this person's vault on the drive chosen. It replaces only a vault that holds
+   * nothing, which the copy itself finds out and refuses otherwise. Main asks its one native question first, but not
+   * of a person who has not finished setup: their vault is the empty one setup made. A drive that cannot hold a vault,
+   * a name that is taken and too little room are refused before anything is asked or paused. */
+  private async import(
+    sourceRef: string,
+    driveRef: string,
+    scope: VaultScope,
+    run: VaultRunner,
+  ): Promise<VaultResult> {
+    const action = "import";
+    const source = this.sources.get(sourceRef);
+    const place = this.places.get(driveRef);
+    if (!source || !place || source.profile !== scope.profile || place.profile !== scope.profile)
+      return { state: "failed", action, reason: "confirmation" };
+    const { row } = place;
+    if (row.refused) return { state: "failed", action, reason: "destination", cause: "drive" };
+    const own = row.internal && !row.folder;
+    if (own && !scope.places) return { state: "failed", action, reason: "destination" };
+    const destination = own
+      ? join(scope.places?.vaults ?? "", `${basename(scope.profile)}-${this.now().toString(36)}`)
+      : join(place.at, "VibeField Vault");
+    if (existsSync(destination))
+      return { state: "failed", action, reason: "destination", cause: "taken" };
+    if (row.free < source.required) return { state: "failed", action, reason: "space" };
+    return this.operate(action, scope, async ({ phase, pause }) => {
+      if (scope.settingUp?.() !== true) {
+        const yes = await scope.dialogs.confirm(
+          "Import this folder as your vault?",
+          `“${source.summary.name}” is copied to ${row.name} and becomes your vault on this computer. Your vault holds nothing yet, so nothing is replaced. VibeField pauses until it’s copied and checked.`,
+          "Import",
+        );
+        if (!yes || !scope.current()) throw new Declined();
+      }
+      await pause();
+      phase("writing", true);
+      const pace = new Pace();
+      const answer = await run(["import", scope.profile, source.folder, destination], {
+        outcome: "operation",
+        ...this.watched(true, pace),
+      });
+      const counts = VaultCounts.safeParse(answer["counts"]);
+      if (answer["imported"] !== true || !counts.success) throw new VaultRefusal("operation");
+      if (place.volume && pace.copied) this.rates.set(place.volume, pace.copied);
+      this.sources.delete(sourceRef);
+      const kept = (answer["kept"] ?? {}) as { total?: unknown; items?: unknown };
+      const items = Array.isArray(kept.items)
+        ? kept.items.flatMap((item) => (typeof item === "string" ? [shown(item)] : [])).slice(0, 50)
+        : [];
+      const total = kept.total;
+      return {
+        state: "finished",
+        action,
+        restarted: true,
+        imported: {
+          drive: row.name,
+          bytes: source.summary.bytes,
+          counts: counts.data,
+          kept: {
+            total:
+              typeof total === "number" && Number.isSafeInteger(total) && total >= items.length
+                ? total
+                : items.length,
+            items,
+          },
           left: left(answer["left"]),
           unchecked: unchecked(answer["unchecked"]),
         },

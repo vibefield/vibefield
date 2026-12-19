@@ -32,6 +32,8 @@ const current = new AsyncLocalStorage<Said>();
 export const said = (): Said => current.getStore() ?? silent;
 /** `work`, with everything it runs speaking to `to`. */
 export const speaking = <T>(to: Said, work: () => Promise<T>): Promise<T> => current.run(to, work);
+/** `work`, saying nothing and never stopped: what an operation still does once it can no longer be stopped. */
+export const quietly = <T>(work: () => Promise<T>): Promise<T> => current.run(silent, work);
 
 /** A count of a step's bytes as a stream passes: each chunk is said as it goes by. */
 export async function* counted<T extends Uint8Array>(chunks: AsyncIterable<T>): AsyncGenerator<T> {

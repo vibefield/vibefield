@@ -155,5 +155,7 @@ export async function verifyBoards(data: string) {
     digest: sha256(JSON.stringify(digest)),
     held,
     shown,
+    /** The rows of the boards' list, deleted or not. In no digest. */
+    listed: listed.size,
   };
 }

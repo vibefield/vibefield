@@ -32,6 +32,10 @@ type Anchor = {
   creating?: Dataset;
   writerEpoch?: string;
   writerBoot?: WriterBoot;
+  /** An import (2026-12-19): the datasets whose publisher it left open. The next login linked is enrolled, once. */
+  opened?: string[];
+  /** Beside `pending`, while an import's binding is being committed: what the anchor becomes if the binding switched. */
+  replacing?: { open: string[] };
 };
 
 function pin(binding: Binding): Pin {
@@ -294,8 +298,22 @@ export class Authority {
     const pinned = this.anchor.principals?.[dataset];
     if (pinned !== undefined) return pinned === identity;
     if (!enroll) return false;
-    this.write({ ...this.anchor, principals: { ...this.anchor.principals, [dataset]: identity } });
+    const { opened, ...anchor } = this.anchor;
+    const open = opened?.filter((id) => id !== dataset) ?? [];
+    this.write({
+      ...anchor,
+      ...(open.length ? { opened: open } : {}),
+      principals: { ...this.anchor.principals, [dataset]: identity },
+    });
     return true;
+  }
+  /** Whether an import left this dataset's publisher open: nobody is pinned, and the next login linked may be. */
+  publisherOpen(dataset: string) {
+    this.check();
+    return (
+      this.anchor.principals?.[dataset] === undefined &&
+      this.anchor.opened?.includes(dataset) === true
+    );
   }
   grantsFor(dataset: string) {
     this.check();
@@ -339,16 +357,24 @@ export class Authority {
   finish(b: Binding) {
     this.check();
     if (this.anchor.pending) {
-      const { pending: _, ...base } = this.anchor;
+      const switched = matches(this.anchor.pending, pin(b));
+      const { pending: _, replacing, ...base } = this.anchor;
       if (base.creating && b.datasets.some((d) => d.id === base.creating?.id)) delete base.creating;
-      this.write({ ...base, current: pin(b) });
+      this.write(
+        replacing && switched
+          ? replaced({ ...base, current: pin(b) }, replacing.open)
+          : { ...base, current: pin(b) },
+      );
     }
     if (read(this.keyFile).upgrade !== undefined) {
       writeKey(this.keyFile, this.key);
       this.stamps = this.stamp();
     }
   }
-  commit(b: Binding) {
+  /** `replacing`: the binding names other datasets than before (an import). The pins and grants of the datasets that
+   * went are dropped in the same signed write, and `open` names the datasets whose publisher is left open. A kill
+   * between the two writes is finished by `finish`, to the same end. */
+  commit(b: Binding, replacing?: { open: string[] }) {
     this.check();
     if (
       b.bindingRevision !== this.anchor.current.revision + 1 ||
@@ -359,10 +385,11 @@ export class Authority {
     const { creating, ...prior } = this.anchor;
     if (creating && !b.datasets.some((d) => JSON.stringify(d) === JSON.stringify(creating)))
       throw new Error("Unexpected provisioning identity");
+    if (replacing && creating) throw new Error("A dataset is awaiting provisioning");
     const next = { ...prior, current: pin(b) };
-    this.write({ ...this.anchor, pending: next.current });
+    this.write({ ...this.anchor, pending: next.current, ...(replacing ? { replacing } : {}) });
     persist(this.file, b);
-    this.write(next);
+    this.write(replacing ? replaced(next, replacing.open) : next);
   }
   external(epoch: string, active: boolean) {
     this.check();
@@ -377,8 +404,21 @@ export class Authority {
   }
 }
 
+/** An anchor after an import's commit: nothing of the datasets that went, and the publisher of `open` left open. */
+function replaced(anchor: Anchor, open: readonly string[]): Anchor {
+  const { principals: _pins, grants: _grants, opened: _opened, replacing: _, ...kept } = anchor;
+  return { ...kept, ...(open.length ? { opened: [...open] } : {}) };
+}
+
 export function moveSigner(profile: string) {
   const key = keyAt(join(profile, authorityName));
   return (body: string) =>
     createHmac("sha256", key).update("vf/vault/move/2\0").update(body).digest("hex");
+}
+
+/** An import's receipt is signed as a move's is, and is never taken for one. */
+export function importSigner(profile: string) {
+  const key = keyAt(join(profile, authorityName));
+  return (body: string) =>
+    createHmac("sha256", key).update("vf/vault/import/1\0").update(body).digest("hex");
 }

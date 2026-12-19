@@ -998,6 +998,266 @@ describe("vault maintenance", () => {
       }
     });
   });
+  describe("an import, from setup's step or the window's sheet", () => {
+    const rows = [
+      {
+        place: "/root/users/7",
+        name: "Macintosh HD",
+        internal: true,
+        free: 5000,
+        total: 9000,
+        vault: true,
+        volume: "v:hd",
+      },
+      {
+        place: "/Volumes/Studio SSD",
+        name: "Studio SSD",
+        internal: false,
+        free: 9000,
+        total: 9000,
+        vault: false,
+        volume: "v:ssd",
+      },
+      {
+        place: "/Volumes/Archive Disk",
+        name: "Archive Disk",
+        internal: false,
+        free: 9000,
+        total: 9000,
+        vault: false,
+        refused: "format",
+      },
+      {
+        place: "/Volumes/Small",
+        name: "Small",
+        internal: false,
+        free: 10,
+        total: 9000,
+        vault: false,
+      },
+    ];
+    const counts = {
+      boards: 23,
+      pictures: 410,
+      sparks: 6,
+      sparkConversations: 148,
+      sessions: 1240,
+      apps: 37,
+      versions: 61,
+      appData: 12,
+      plugins: 4,
+      settings: true,
+      profiles: 3,
+      skills: 9,
+      sparkFolders: 6,
+    };
+    const looked = {
+      name: "VibeField Vault, 17 Dec",
+      drive: "Archive Disk",
+      bytes: 840,
+      createdAt: 1_797_500_000_000,
+      counts,
+      required: 900,
+      holds: false,
+    };
+    const brought = {
+      imported: true,
+      bytes: 840,
+      counts: { ...counts, sessions: null },
+      kept: { total: 1, items: ["agents/profiles.json"] },
+      left: whole,
+      unchecked: whole,
+      oldCopy: false,
+    };
+    const folder = "/Volumes/Archive Disk/VibeField Vault, 17 Dec";
+    async function chosen(settingUp: boolean) {
+      const { scope, dialogs } = rig();
+      const run = vi.fn<VaultRunner>();
+      const app = new VaultMaintenance(run, () => 1_797_000_000_000);
+      const vaults = join(tmpdir(), "vf-no-such-machine", "vaults");
+      const step = {
+        ...scope,
+        profile: "/root/users/7",
+        places: { vaults, exports: tmpdir() },
+        settingUp: () => settingUp,
+      };
+      dialogs.directory.mockReset().mockResolvedValueOnce(folder);
+      run.mockResolvedValueOnce(looked);
+      const picked = await app.request({ action: "choose-import" }, step);
+      if (picked.state !== "chosen") throw new Error("not chosen");
+      run.mockResolvedValueOnce({ drives: rows });
+      const list = await app.request({ action: "drives" }, step);
+      if (list.state !== "drives") throw new Error("no list");
+      const [hd, ssd, usb, small] = list.drives.map((drive) => drive.ref);
+      const source = picked.summary.source;
+      return {
+        app,
+        run,
+        scope: step,
+        dialogs,
+        picked,
+        source,
+        vaults,
+        hd: hd!,
+        ssd: ssd!,
+        usb: usb!,
+        small: small!,
+      };
+    }
+    it("looks at the folder chosen in main's own picker, and says what it holds under a ref and no path", async () => {
+      const { run, picked } = await chosen(true);
+      expect(run.mock.calls[0]).toEqual([["import-check", "/root/users/7", folder]]);
+      expect(picked).toEqual({
+        state: "chosen",
+        summary: {
+          source: expect.stringMatching(/^s[0-9a-f]{16}$/),
+          name: "VibeField Vault, 17 Dec",
+          drive: "Archive Disk",
+          bytes: 840,
+          createdAt: 1_797_500_000_000,
+          counts,
+        },
+      });
+      expect(JSON.stringify(picked)).not.toContain("/Volumes");
+    });
+    it.each([
+      ["not-an-export", { state: "refused", reason: "not-an-export" }],
+      ["unreadable", { state: "refused", reason: "unreadable" }],
+      ["newer", { state: "refused", reason: "newer" }],
+      ["other-system", { state: "refused", reason: "other-system" }],
+      ["history", { state: "failed", reason: "verification" }],
+    ])(
+      "says why a folder is not taken (%s), and that a vault which holds something takes none",
+      async (word, answer) => {
+        const { app, scope, dialogs } = rig();
+        const run = vi.fn<VaultRunner>();
+        const sheet = new VaultMaintenance(run);
+        dialogs.directory.mockReset().mockResolvedValueOnce(null).mockResolvedValue(folder);
+        expect(await sheet.request({ action: "choose-import" }, scope)).toEqual({
+          state: "cancelled",
+        });
+        run.mockRejectedValueOnce(vaultRefusal(`Vault operation failed [${word}]`, "verification"));
+        expect(await sheet.request({ action: "choose-import" }, scope)).toEqual(answer);
+        run.mockResolvedValueOnce({ ...looked, holds: true });
+        expect(await sheet.request({ action: "choose-import" }, scope)).toEqual({
+          state: "refused",
+          reason: "not-empty",
+        });
+        run.mockResolvedValueOnce({ ...looked, counts: { boards: "many" } });
+        expect(await sheet.request({ action: "choose-import" }, scope)).toMatchObject({
+          state: "failed",
+        });
+        expect(scope.pause).not.toHaveBeenCalled();
+        expect(app.busy).toBe(false);
+      },
+    );
+    it("in setup: no native question, the pause, the copy with Cancel until the switch, and what came kept for the window that is made again", async () => {
+      const { app, run, scope, dialogs, source, ssd } = await chosen(true);
+      run.mockImplementationOnce(async (_args, options) => {
+        options?.said?.({ step: "copying", done: 249, total: 840 });
+        expect(await app.request({ action: "status" }, scope)).toEqual({
+          state: "running",
+          action: "import",
+          phase: "writing",
+          step: "copying",
+          done: 249,
+          total: 840,
+          cancellable: true,
+        });
+        options?.said?.({ step: "switching" });
+        expect(await app.request({ action: "status" }, scope)).toMatchObject({
+          step: "switching",
+          cancellable: false,
+        });
+        return brought;
+      });
+      const done = {
+        state: "finished",
+        action: "import",
+        restarted: true,
+        imported: {
+          drive: "Studio SSD",
+          bytes: 840,
+          counts: { ...counts, sessions: null },
+          kept: { total: 1, items: ["agents/profiles.json"] },
+          left: whole,
+          unchecked: whole,
+        },
+      };
+      expect(await app.request({ action: "import", source, drive: ssd }, scope)).toEqual(done);
+      expect(run.mock.calls.at(-1)).toEqual([
+        ["import", "/root/users/7", folder, join("/Volumes/Studio SSD", "VibeField Vault")],
+        { outcome: "operation", ...watched },
+      ]);
+      expect(dialogs.confirm).not.toHaveBeenCalled();
+      expect(scope.pause).toHaveBeenCalledOnce();
+      expect(scope.resume).toHaveBeenCalledOnce();
+      // the window is made again while the services restart: it reads the end from main, and then says it has
+      expect(await app.request({ action: "status" }, scope)).toEqual(done);
+      expect(await app.request({ action: "dismiss" }, scope)).toEqual({ state: "idle" });
+      // and both refs are void
+      expect(await app.request({ action: "import", source, drive: ssd }, scope)).toMatchObject({
+        reason: "confirmation",
+      });
+    });
+    it("past setup: main asks its one native question first, and a no leaves everything as it was", async () => {
+      const { app, run, scope, dialogs, source, hd, vaults } = await chosen(false);
+      dialogs.confirm.mockResolvedValueOnce(false);
+      expect(await app.request({ action: "import", source, drive: hd }, scope)).toEqual({
+        state: "cancelled",
+        action: "import",
+      });
+      expect(dialogs.confirm.mock.calls).toEqual([
+        [
+          "Import this folder as your vault?",
+          "“VibeField Vault, 17 Dec” is copied to Macintosh HD and becomes your vault on this computer. Your vault holds nothing yet, so nothing is replaced. VibeField pauses until it’s copied and checked.",
+          "Import",
+        ],
+      ]);
+      expect(scope.pause).not.toHaveBeenCalled();
+      expect(run).toHaveBeenCalledTimes(2);
+      expect(await app.request({ action: "status" }, scope)).toEqual({ state: "idle" });
+      // asked again and answered yes: on this computer's own drive the vault goes where the machine keeps them
+      run.mockResolvedValueOnce({ drives: rows });
+      const again = await app.request({ action: "drives" }, scope);
+      if (again.state !== "drives") throw new Error("no list");
+      run.mockResolvedValueOnce(brought);
+      expect(
+        await app.request({ action: "import", source, drive: again.drives[0]!.ref }, scope),
+      ).toMatchObject({ state: "finished", imported: { drive: "Macintosh HD" } });
+      expect(run.mock.calls.at(-1)?.[0]).toEqual([
+        "import",
+        "/root/users/7",
+        folder,
+        join(vaults, `7-${(1_797_000_000_000).toString(36)}`),
+      ]);
+    });
+    it("refuses before any question or pause a drive that cannot hold a vault, too little room and a ref it did not give; and says the copy's own word", async () => {
+      const { app, run, scope, dialogs, source, ssd, usb, small } = await chosen(false);
+      const failed = (more: object) => ({ state: "failed", action: "import", ...more });
+      expect(await app.request({ action: "import", source, drive: usb }, scope)).toEqual(
+        failed({ reason: "destination", cause: "drive" }),
+      );
+      expect(await app.request({ action: "import", source, drive: small }, scope)).toEqual(
+        failed({ reason: "space" }),
+      );
+      expect(
+        await app.request({ action: "import", source: "s0000000000000000", drive: ssd }, scope),
+      ).toEqual(failed({ reason: "confirmation" }));
+      const other = { ...scope, profile: "/root/users/8" };
+      expect(await app.request({ action: "import", source, drive: ssd }, other)).toEqual(
+        failed({ reason: "confirmation" }),
+      );
+      expect(dialogs.confirm).not.toHaveBeenCalled();
+      expect(scope.pause).not.toHaveBeenCalled();
+      // the vault turned out to hold something: the copy refuses, and the services come back
+      run.mockRejectedValueOnce(vaultRefusal("Vault operation failed [not-empty]", "operation"));
+      expect(await app.request({ action: "import", source, drive: ssd }, scope)).toEqual(
+        failed({ reason: "operation", cause: "not-empty" }),
+      );
+      expect(scope.resume).toHaveBeenCalledOnce();
+    });
+  });
   describe("a moved vault's old copy", () => {
     const operation = "0d0e5e0c-1111-4222-8333-444455556666";
     const listed = {

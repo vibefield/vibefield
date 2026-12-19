@@ -14,7 +14,7 @@ import {
 import * as fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { LAYOUT } from "@vibefield/contracts";
+import { LAYOUT, SETTINGS_DOC_SECTIONS } from "@vibefield/contracts";
 import { LoroDoc } from "loro-crdt";
 import { afterEach, expect, it, vi } from "vitest";
 import { attachStorage, initializeStorage } from "../src/vault/adapters";
@@ -103,7 +103,7 @@ async function fixture() {
   // what a move copies and an export never does
   put(vault.dataset("boards", "local").derived, "preview", "made again anywhere");
   const settings = new LoroDoc();
-  settings.getMap("app").set("desktop.sounds", false);
+  settings.getMap(SETTINGS_DOC_SECTIONS.APP).set("desktop.sounds", false);
   settings.commit();
   put(profile, LAYOUT.SETTINGS_DOC.join("/"), settings.export({ mode: "snapshot" }));
   put(

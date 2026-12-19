@@ -437,6 +437,13 @@ export class Vault {
     if (!this.binding.datasets.some((d) => d.id === dataset)) return false;
     return this.authority.principal(dataset, subject, enroll);
   }
+  /** Whether an import left this dataset's publisher open to the next login linked. */
+  publisherOpen(dataset: string) {
+    this.check();
+    return (
+      this.binding.datasets.some((d) => d.id === dataset) && this.authority.publisherOpen(dataset)
+    );
+  }
   /** The owner keeps only hashed authority on the control drive. Restrict
    * new grants to a healthy attachment. A withdrawal or shutdown can still
    * checkpoint while the data drive is missing, until we surrender ownership. */
@@ -1011,11 +1018,70 @@ export class Vault {
     checkCatalog(binding);
     return binding;
   }
-  private commitMove(binding: Binding) {
+  private commitMove(binding: Binding, replacing?: { open: string[] }) {
     this.checkAttachment();
     if (this.busy()) throw new Error("Vault changed during relocation");
     checkCatalog(binding);
-    this.releaseLock(() => this.authority.commit(binding));
+    this.releaseLock(() => this.authority.commit(binding, replacing));
+  }
+  /** Offline only: this profile's vault becomes another root that holds other datasets (an import, 2026-12-19). The
+   * vault keeps its id and the profile its authority; the root, its instance and its catalog are new. `work` builds
+   * that root and commits it by the one two-phase commit a move uses. Nothing is admitted here while it runs, and after
+   * its commit this attachment is over. */
+  async replaceOffline<T>(
+    work: (at: {
+      check: () => void;
+      /** The binding that makes `root` the vault. `existing`: its marker was written by an earlier call. */
+      prepare: (
+        root: string,
+        instance: string,
+        catalog: Pick<Binding, "datasets" | "indexed">,
+        existing: boolean,
+      ) => Binding;
+      commit: (binding: Binding, open: string[]) => void;
+    }) => Promise<T>,
+  ): Promise<T> {
+    this.check();
+    if (this.busy()) throw new Error("A replacement requires an idle vault");
+    for (const handle of this.handles.values()) handle.check();
+    this.moving = true;
+    try {
+      return await work({
+        check: () => {
+          this.checkAttachment();
+          if (this.busy()) throw new Error("Vault changed during replacement");
+        },
+        prepare: (root, instance, catalog, existing) => {
+          this.checkAttachment();
+          if (!uuid.test(instance) || instance === this.instanceId)
+            throw new Error("Invalid destination instance");
+          const datasets = catalog.datasets.map((d) => ({ ...d }));
+          const binding: Binding = {
+            instanceId: instance,
+            profileId: this.binding.profileId,
+            volumeId: nativeVolume(root),
+            bindingRevision: this.bindingRevision + 1,
+            version: 1,
+            root,
+            id: this.binding.id,
+            inode: verifyDirectory(root).ino.toString(),
+            datasets,
+            indexed: catalog.indexed,
+            directories: captureDirectories(root, datasets),
+          };
+          validate(binding);
+          if (!existing) {
+            persist(join(root, marker), header(binding), true);
+            syncParent(root);
+          }
+          checkCatalog(binding);
+          return binding;
+        },
+        commit: (binding, open) => this.commitMove(binding, { open }),
+      });
+    } finally {
+      this.moving = false;
+    }
   }
   close() {
     if (!this.held) return;
