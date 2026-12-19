@@ -1,3 +1,4 @@
+import { SupervisorError } from "@vibefield/fieldd-supervisor";
 import { describe, expect, it, vi } from "vitest";
 import type { DriveSystem, MountedVolume } from "../src/main/drives";
 import { FielddHandleCoordinator } from "../src/main/fieldd-handle-coordinator";
@@ -81,9 +82,12 @@ function rig(options: {
         await spec.pause?.();
         up = false;
       }),
+      // As the house's resume does: its hold goes, then the person's ask is refused while the drive is gone, and the
+      // coordinator is left on the absent drive's state.
       resume: vi.fn(async () => {
         log.push(`resume ${spec.userId}`);
-        up = !gone;
+        if (gone) throw new SupervisorError("vault-offline", "Storage is paused");
+        up = true;
         return true;
       }),
     };
@@ -179,6 +183,31 @@ describe("Eject of the vault's drive", () => {
     expect(r.port.showDrive).toHaveBeenLastCalledWith(null);
     expect(r.eject.busy).toBe(false);
     expect(r.track).toHaveBeenCalledOnce();
+  });
+
+  it("a pause that ends refused on the absent drive is the hand-over to the away screen, never a failure", async () => {
+    const r = rig({
+      pairs: [
+        { userId: "u1", name: "Ana", attached: true, volume: SSD },
+        { userId: "u2", name: "Lee", volume: SSD },
+      ],
+    });
+    await r.eject.refresh();
+    await expect(r.eject.eject()).resolves.toBe("ejected");
+    for (const each of r.pairs) {
+      expect(each.scope.resume).toHaveBeenCalledOnce();
+      await expect(each.scope.resume.mock.results[0]?.value).rejects.toBeInstanceOf(
+        SupervisorError,
+      );
+    }
+    expect(r.log.slice(-3)).toEqual(["resume u1", "resume u2", "reload"]);
+    expect(r.dialogs.notice).not.toHaveBeenCalled();
+    expect(r.port.log.mock.calls).toEqual([
+      ["desktop.vault.eject", "Eject of a vault's drive ended", { outcome: "ejected", people: 2 }],
+    ]);
+    // and the hook is back at rest: nothing of the drive is held, nothing is let go
+    expect(r.held()).toEqual([]);
+    expect(r.eject.busy).toBe(false);
   });
 
   it("changes nothing when the person cancels", async () => {
