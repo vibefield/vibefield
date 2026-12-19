@@ -231,3 +231,94 @@ describe("no shared store, or no vault: each version is a folder of its own", BU
       expect(w.log.said.filter((line) => line.event.includes("collect"))).toEqual([]);
     });
 });
+
+const DAY = 24 * 60 * 60 * 1000;
+
+describe("an app's versions older than 30 days, removed in one step", BUDGET, () => {
+  /** An app with five versions, published on days 0, 5, 20, 50 and 60 of a clock the row moves. */
+  async function aged(shape: "shared-store" | "no-vault") {
+    const d = await desktop(shape);
+    const clock = { day: 0 };
+    const w = d.boot({}, () => 1_800_000_000_000 + clock.day * DAY);
+    const { id } = await w.publish.publish({
+      folder: d.folder({ "index.html": page("v1") }),
+      caller: person,
+    });
+    for (const [n, day] of [
+      [2, 5],
+      [3, 20],
+      [4, 50],
+      [5, 60],
+    ] as const) {
+      clock.day = day;
+      await w.publish.publish({
+        folder: d.folder({ "index.html": page(`v${n}`) }),
+        id,
+        caller: person,
+      });
+    }
+    const kept = () => w.publish.versions(id).versions.map((v) => v.version);
+    return { d, w, id, clock, kept };
+  }
+
+  it.skipIf(addon === null)(
+    "removes the old ones, keeps the one on show and the newer, and frees them with one collection",
+    async () => {
+      const { w, id, kept } = await aged("shared-store");
+      expect(w.stored()).toBe(5);
+      // day 60: versions 1, 2 and 3 are more than 30 days old; 5 is on show and the newest
+      expect(await w.publish.dropOlder(id)).toEqual({ dropped: 3 });
+      expect(kept()).toEqual([5, 4]);
+      expect(readdirSync(join(w.root, id))).toHaveLength(2);
+      expect(w.collections).toMatchObject([{ removed: 3, retained: 2 }]);
+      expect(w.stored()).toBe(2);
+      // nothing is old enough now: nothing changes, and nothing is asked of the store
+      expect(await w.publish.dropOlder(id)).toEqual({ dropped: 0 });
+      expect(w.collections).toHaveLength(1);
+      expect((await w.publish.show(id, 4)).published?.version).toBe(4);
+    },
+  );
+
+  it("never removes the version on show, however old, and never the newest", async () => {
+    const { w, id, clock, kept } = await aged("no-vault");
+    // the oldest back on show: it stays, and the other old ones go
+    await w.publish.show(id, 1);
+    expect(await w.publish.dropOlder(id)).toEqual({ dropped: 2 });
+    expect(kept()).toEqual([5, 4, 1]);
+    expect(readdirSync(join(w.root, id))).toHaveLength(3);
+    // a year on, every version is old: the one on show and the newest are what is left
+    clock.day = 425;
+    expect(await w.publish.dropOlder(id)).toEqual({ dropped: 1 });
+    expect(kept()).toEqual([5, 1]);
+    expect(w.publish.versions(id).current).toBe(1);
+    expect(await w.publish.dropOlder(id)).toEqual({ dropped: 0 });
+    // each version here is its own folder: removing it freed it, and no collection was asked for
+    expect(readdirSync(join(w.root, id))).toHaveLength(2);
+    expect(w.collections).toEqual([]);
+  });
+
+  it("works on a kept page as on an app, and names nothing it does not keep", async () => {
+    const d = await desktop("no-vault");
+    const clock = { day: 0 };
+    const w = d.boot({}, () => 1_800_000_000_000 + clock.day * DAY);
+    const kept = await w.publish.publishPage({
+      folder: d.folder({ "index.html": page("p1") }),
+      caller: person,
+    });
+    for (const day of [1, 2]) {
+      clock.day = day;
+      await w.publish.publishPage({
+        folder: d.folder({ "index.html": page(`p${day + 1}`) }),
+        id: kept.id,
+        caller: person,
+      });
+    }
+    const link = await w.publish.publishPage({ url: "https://example.com/", caller: person });
+    clock.day = 40;
+    expect(await w.publish.dropOlder(kept.id)).toEqual({ dropped: 2 });
+    expect(w.publish.versions(kept.id).versions.map((v) => v.version)).toEqual([3]);
+    // a link page keeps no versions, and an id nothing was published under is no app
+    for (const id of [link.id, "01ARZ3NDEKTSV4RRFFQ69G5FAZ"])
+      await expect(w.publish.dropOlder(id)).rejects.toMatchObject({ kind: "NOT_FOUND" });
+  });
+});

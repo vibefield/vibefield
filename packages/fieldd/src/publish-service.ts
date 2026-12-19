@@ -13,11 +13,11 @@
 // What a removal frees (2026-12-19). Where each version is a folder of its own files (no vault, or a vault without
 // the shared store) removing the folder frees it. In a vault with the shared store a version's folder holds links, and
 // a stored file goes only when no version links it: so after every removal (a version removed, a publish past the
-// newest APP_PUBLISH.VERSIONS_KEPT, an app or page removed) the same queued step asks the files worker to free what
-// is left (`#collect`), naming every version the registry records. The worker checks each one's links first and
-// removes nothing when a check fails. A refusal is logged and costs the space, never the removal; the next
-// collection finds the same files. `collect()` asks for one alone: the daemon calls it when the files worker first
-// answers, which frees what a crash between a removal and its collection left.
+// newest APP_PUBLISH.VERSIONS_KEPT, a batch of old versions, an app or page removed) the same queued step asks the
+// files worker to free what is left (`#collect`), naming every version the registry records. The worker checks each
+// one's links first and removes nothing when a check fails. A refusal is logged and costs the space, never the
+// removal; the next collection finds the same files. `collect()` asks for one alone: the daemon calls it when the
+// files worker first answers, which frees what a crash between a removal and its collection left.
 //
 // Who may change an app: the person, from a window (`artifact.version.*`, `artifact.unpublish`); an agent, only an app an
 // agent published under an Agent Profile it holds (`mayChange`). Nothing here shares: the public door is
@@ -1050,6 +1050,35 @@ export class PublishService {
       this.#removeFolder(artifactId, gone.digest);
       await this.#collect();
       return { dropped: true };
+    });
+  }
+
+  /** Settings → Storage's act (2026-12-19): remove every kept version of one app or page published more than
+   * APP_PUBLISH.OLD_VERSION_DAYS days ago, in one queued step. The version on show and the newest version always
+   * stay. The record loses them in one write, the version on show is checked once, their folders go, and one
+   * collection at the end frees what they left. Answers how many went. */
+  dropOlder(artifactId: string): Promise<{ dropped: number }> {
+    return this.#enqueue(async () => {
+      const app = this.#apps.get(artifactId);
+      if (app === undefined) throw notFound(artifactId);
+      this.#opts.storage?.check();
+      const before = this.#now() - APP_PUBLISH.OLD_VERSION_DAYS * 24 * 60 * 60 * 1000;
+      const newest = Math.max(...app.versions.map((v) => v.version));
+      const gone = app.versions.filter(
+        (v) => v.version !== app.current && v.version !== newest && v.publishedAt < before,
+      );
+      if (gone.length === 0) return { dropped: 0 };
+      const next = PublishedAppRecord.parse({
+        ...app,
+        versions: app.versions.filter((v) => !gone.includes(v)),
+        updatedAt: this.#now(),
+      });
+      const proof = this.#opts.storage ? await this.#verify(next, shownOf(next)) : undefined;
+      this.#put(next);
+      await this.#serve(next, proof);
+      for (const version of gone) this.#removeFolder(artifactId, version.digest);
+      await this.#collect();
+      return { dropped: gone.length };
     });
   }
 

@@ -69,6 +69,7 @@ import {
   type ArtifactRevealResult,
   ArtifactUnpublishParams,
   ArtifactUpdateParams,
+  ArtifactVersionDropOlderParams,
   ArtifactVersionDropParams,
   ArtifactVersionShowParams,
   ArtifactVersionsParams,
@@ -11032,6 +11033,28 @@ export async function bootstrap(
         (result) => ({
           outcome: result.dropped ? "succeeded" : "cancelled",
           ...(!result.dropped ? { reasonCode: "VERSION_NOT_FOUND" } : {}),
+        }),
+      );
+    });
+    // 2026-12-19 — Settings → Storage's act on one app or page: its versions published more than
+    // APP_PUBLISH.OLD_VERSION_DAYS days ago go in one step, never the one on show and never the newest. A desktop
+    // caller's alone (`settings.manage`); audited with how many went, never a path.
+    api.register("artifact.version.dropOlder", async (ctx, params) => {
+      requireDesktopCaller(ctx);
+      const parsed = ArtifactVersionDropOlderParams.safeParse(params ?? {});
+      if (!parsed.success)
+        throw new RpcCallError("PRECONDITION_FAILED", "expected { artifactId }", false);
+      return await audit.required(
+        ctx,
+        {
+          action: "artifact.version.drop_older",
+          target: { kind: "artifact", id: parsed.data.artifactId },
+        },
+        () => publish.dropOlder(parsed.data.artifactId),
+        (result) => ({
+          outcome: result.dropped > 0 ? "succeeded" : "cancelled",
+          ...(result.dropped === 0 ? { reasonCode: "NO_OLD_VERSION" } : {}),
+          attrs: { dropped: result.dropped },
         }),
       );
     });

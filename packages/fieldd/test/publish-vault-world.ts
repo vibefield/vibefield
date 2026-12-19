@@ -103,8 +103,9 @@ export async function desktop(shape: Shape) {
     for (const [name, text] of Object.entries(files)) writeFileSync(join(source, name), text);
     return source;
   }
-  /** The service as one run of fieldd holds it; `files` stands in for the worker when a row needs it to fail. */
-  function boot(files: Partial<PublishFiles> = {}) {
+  /** The service as one run of fieldd holds it; `files` stands in for the worker when a row needs it to fail, and
+   * `now` for the clock when a row needs days to pass. */
+  function boot(files: Partial<PublishFiles> = {}, now?: () => number) {
     const vault = shape === "no-vault" ? undefined : (Vault.attach(dataDir) ?? undefined);
     if (vault) cleanup.push(() => vault.close());
     const storage = vault ? storageFor(vault).publications : undefined;
@@ -124,6 +125,7 @@ export async function desktop(shape: Shape) {
       artifacts: served(),
       linked: () => true,
       logger: log.logger,
+      ...(now ? { now } : {}),
     });
     /** How many files the shared store holds. */
     const stored = (): number => {
