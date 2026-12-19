@@ -1,0 +1,246 @@
+import { UiButton } from "@vibefield/design-kit/primitives";
+import type { ReactElement } from "react";
+import { formatBytes } from "../../format/bytes";
+import {
+  bytesOf,
+  CopyBar,
+  CountList,
+  DriveList,
+  PhaseList,
+  phasesAt,
+  type Said,
+  SaidLine,
+  type SheetDrive,
+  SheetNote,
+  type SheetPlace,
+  StopLines,
+  VaultSheetFrame,
+} from "./VaultSheetFrame";
+import {
+  copyingWords,
+  freeWords,
+  MOVE_CHOOSE_LINE,
+  MOVE_PAUSE_LEAD,
+  MOVE_REVIEW_LINE,
+  MOVE_STEPS,
+  MOVE_TITLE,
+  MOVED_LINE,
+  MOVING_LINE,
+  MOVING_TITLE,
+  minutes,
+  moveCancelLine,
+  movedTitle,
+  movePauseRest,
+  moveReviewTitle,
+  movingPhases,
+  OLD_COPY_REST,
+  oldCopyLead,
+} from "./vault-sheet-words";
+
+// Move your vault, the view (track VS, 2026-12-19; DESIGN.md §8 "The vault's sheets"): Choose, Review, Moving and
+// Done, and a stop, each from the face its controller reads; it holds nothing and asks nothing itself.
+
+export type MoveFace =
+  | {
+      readonly step: "choose";
+      /** null while main lists them */
+      readonly drives: readonly SheetDrive[] | null;
+      readonly picked: string | null;
+      readonly said: Said;
+      readonly onPick: (ref: string) => void;
+      readonly onContinue: () => void;
+      readonly onCancel: () => void;
+      /** main's own folder picker, where main offers one */
+      readonly onChooseFolder?: (() => void) | undefined;
+    }
+  | {
+      readonly step: "review";
+      readonly from: string;
+      readonly to: string;
+      /** what is copied; null where it isn't measured */
+      readonly bytes: number | null;
+      readonly freeAfter: number | null;
+      /** a time main measured; null where there is none */
+      readonly seconds: number | null;
+      readonly starting: boolean;
+      readonly said: Said;
+      readonly onBack: () => void;
+      readonly onStart: () => void;
+    }
+  | {
+      readonly step: "moving";
+      readonly from: string;
+      readonly to: string;
+      /** the operation's step, an index into its five */
+      readonly phase: number;
+      readonly done: number | null;
+      readonly total: number | null;
+      readonly secondsLeft: number | null;
+      /** Cancel, until it switches */
+      readonly onCancel?: (() => void) | undefined;
+      readonly cancelling: boolean;
+    }
+  | {
+      readonly step: "done";
+      readonly from: string;
+      readonly to: string;
+      readonly oldBytes: number | null;
+      readonly removing: boolean;
+      readonly said: Said;
+      readonly onKeep: () => void;
+      /** Remove old copy…, which asks main; absent where main offers no removal */
+      readonly onRemove?: (() => void) | undefined;
+    }
+  | {
+      readonly step: "stopped";
+      /** how far it went: an index into the sheet's steps */
+      readonly at: number;
+      readonly reason: string;
+      readonly still: string | null;
+      readonly onDone: () => void;
+    };
+
+export function MoveSheetView({ face, ...place }: { face: MoveFace } & SheetPlace): ReactElement {
+  const frame = { label: MOVE_TITLE, steps: MOVE_STEPS, ...place };
+  switch (face.step) {
+    case "choose":
+      return (
+        <VaultSheetFrame
+          {...frame}
+          heading={MOVE_TITLE}
+          line={MOVE_CHOOSE_LINE}
+          at={0}
+          onLeave={face.onCancel}
+          footStart={
+            face.onChooseFolder === undefined ? undefined : (
+              <button type="button" className="vf-vault-sheet__link" onClick={face.onChooseFolder}>
+                Choose a folder…
+              </button>
+            )
+          }
+          acts={
+            <>
+              <UiButton onClick={face.onCancel}>Cancel</UiButton>
+              <UiButton variant="primary" disabled={face.picked === null} onClick={face.onContinue}>
+                Continue
+              </UiButton>
+            </>
+          }
+        >
+          {face.drives === null ? null : (
+            <DriveList
+              label="Drives"
+              drives={face.drives}
+              picked={face.picked}
+              onPick={face.onPick}
+            />
+          )}
+          <SaidLine said={face.said} />
+        </VaultSheetFrame>
+      );
+    case "review": {
+      const rows = [
+        { name: "From", value: face.from },
+        { name: "To", value: `${face.to} · VibeField Vault` },
+        ...(face.bytes === null ? [] : [{ name: "To copy", value: formatBytes(face.bytes) }]),
+        ...(face.freeAfter === null
+          ? []
+          : [{ name: `${face.to} after`, value: freeWords(face.freeAfter) }]),
+        ...(face.seconds === null ? [] : [{ name: "About", value: minutes(face.seconds) }]),
+      ];
+      return (
+        <VaultSheetFrame
+          {...frame}
+          heading={
+            face.bytes === null
+              ? `Move your vault to ${face.to}?`
+              : moveReviewTitle(face.bytes, face.to)
+          }
+          line={MOVE_REVIEW_LINE}
+          at={1}
+          onLeave={face.starting ? undefined : face.onBack}
+          acts={
+            <>
+              <UiButton disabled={face.starting} onClick={face.onBack}>
+                Back
+              </UiButton>
+              <UiButton variant="primary" running={face.starting} onClick={face.onStart}>
+                Pause and move
+              </UiButton>
+            </>
+          }
+        >
+          <CountList rows={rows} />
+          <SheetNote lead={MOVE_PAUSE_LEAD}>{movePauseRest(face.from)}</SheetNote>
+          <SaidLine said={face.said} />
+        </VaultSheetFrame>
+      );
+    }
+    case "moving": {
+      const bytes = bytesOf(face.done, face.total);
+      return (
+        <VaultSheetFrame
+          {...frame}
+          heading={MOVING_TITLE}
+          line={MOVING_LINE}
+          at={2}
+          footStart={face.onCancel === undefined ? undefined : moveCancelLine(face.from)}
+          acts={
+            face.onCancel === undefined ? null : (
+              <UiButton running={face.cancelling} onClick={face.onCancel}>
+                Cancel
+              </UiButton>
+            )
+          }
+        >
+          <CopyBar
+            share={bytes === null ? null : bytes.done / bytes.total}
+            words={bytes === null ? null : copyingWords(bytes.done, bytes.total, face.secondsLeft)}
+          />
+          <PhaseList phases={phasesAt(movingPhases(face.to), face.phase)} />
+        </VaultSheetFrame>
+      );
+    }
+    case "done":
+      return (
+        <VaultSheetFrame
+          {...frame}
+          heading={movedTitle(face.to)}
+          line={MOVED_LINE}
+          at={3}
+          onLeave={face.removing ? undefined : face.onKeep}
+          acts={
+            <>
+              <UiButton disabled={face.removing} onClick={face.onKeep}>
+                Keep for now
+              </UiButton>
+              {face.onRemove === undefined ? null : (
+                <UiButton variant="primary" running={face.removing} onClick={face.onRemove}>
+                  Remove old copy…
+                </UiButton>
+              )}
+            </>
+          }
+        >
+          <SheetNote lead={oldCopyLead(face.from, face.oldBytes)}>{OLD_COPY_REST}</SheetNote>
+          <SaidLine said={face.said} />
+        </VaultSheetFrame>
+      );
+    case "stopped":
+      return (
+        <VaultSheetFrame
+          {...frame}
+          heading={MOVE_TITLE}
+          at={face.at}
+          onLeave={face.onDone}
+          acts={
+            <UiButton variant="primary" onClick={face.onDone}>
+              Done
+            </UiButton>
+          }
+        >
+          <StopLines reason={face.reason} still={face.still} />
+        </VaultSheetFrame>
+      );
+  }
+}

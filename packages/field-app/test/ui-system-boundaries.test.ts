@@ -2077,6 +2077,8 @@ describe("UI system ownership boundaries", () => {
       "panels/sparks-settings.css",
       // Settings → Storage and its parts' pages (DESIGN.md §8, 2026-12-19)
       "panels/storage/storage-page.css",
+      // track VS — the vault's sheets: Move your vault, Export your data, Import your data
+      "panels/vault-sheets/vault-sheets.css",
       "panels/terminal/terminal-settings.css",
       "godview/deck-zoom.css",
       "godview/godview-head.css",

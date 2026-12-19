@@ -6080,9 +6080,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     never travel", "Install your plugins: their settings and data came with you", "Share again the links you want: old
     links stay off"; the note "A conversation whose folder or agent session isn't on this Mac is read only, and says
     which is missing. The folder you imported from stays as it is."; **Done**.
-  - **When one stops:** the sheet keeps its heading and steps, and its body says in one line in the attention ink why,
-    in the vault's fixed words (§9), then what is still true ("Your vault is still on ‹drive›." · "Your vault hasn't
-    changed." · "Nothing on this Mac has changed."); its way out is **Done**. A cancelled copy closes its sheet.
+  - **When one stops:** the sheet's first heading ("Move your vault", "Export your data", "Import your data") over its
+    steps as far as it went, and its body says in one line in the attention ink why, in the vault's fixed words (§9),
+    then what is still true where main says it ("Your vault is still on ‹drive›." · "Your vault hasn't changed." ·
+    "Nothing on this Mac has changed."); its way out is **Done**. A cancelled copy closes its sheet.
   - **The old copy** (after a move): Free up space's row, "Remove your vault's old copy" (§8 "Settings → Storage").
     Its press and Done's **Remove old copy…** ask main, and main asks its own native question in the page's words —
     "Remove the old copy?" "Your vault on ‹drive› is the one in use, checked in full. The copy on ‹drive› can't be
