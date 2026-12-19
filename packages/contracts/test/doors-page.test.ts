@@ -82,6 +82,28 @@ describe("the doors page names the published apps' doors as the registry declare
   }
 });
 
+// Settings → Storage's doors (2026-12-19), held to the registry the same way.
+const STORAGE_DOORS = [
+  "storage.capacity",
+  "storage.usage",
+  "storage.detail",
+  "storage.cache.clear",
+] as const;
+
+describe("the doors page names Storage's doors as the registry declares them", () => {
+  for (const method of STORAGE_DOORS) {
+    it(method, () => {
+      const def = METHODS.find((m) => m.method === method);
+      expect(def, `${method} is not in METHODS`).toBeDefined();
+      const row = rowOf(method);
+      expect(row, `api.html has no single catalogue row for ${method}`).toBeDefined();
+      expect(row).toContain(`<code>${def?.scope}</code>`);
+      expect(row).toContain(`<code>${def?.locality}</code>`);
+      expect(row).toContain(def?.idempotent ? "<p>yes</p>" : "<strong>no</strong>");
+    });
+  }
+});
+
 describe("the doors page describes the spine and the streamed reply on the transcript wire", () => {
   const wire = PAGE.slice(PAGE.indexOf('<section id="spark-transcript">'));
   const section = wire.slice(0, wire.indexOf("</section>"));

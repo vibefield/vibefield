@@ -8772,6 +8772,8 @@ export async function bootstrap(
       );
     const clearStorageCache = storageCacheClear(
       {
+        // Previews have no owner here, and the door says `unavailable` for them: a published app's picture is taken
+        // when it is published and at no later opening, so nothing would bring back one that was cleared.
         "captured-pages": async () => madeAppsRef?.clearIdle(sharedPage),
         temporary: temporaryFiles({
           aside: () => sparkHistory.clearAside(),
