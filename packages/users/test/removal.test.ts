@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   assertPersonRoot,
   canonicalRoot,
@@ -35,6 +35,9 @@ import { tempDir } from "./temp-dir";
 
 // Delete all data (2026-12-19) — the user directory's half: the marker, the record's leaving, and the one remover.
 // Every path here is under a temp folder this file made. Nothing here deletes by a path it did not build itself.
+
+// These rows publish users.json and the marker with their fsyncs: on a loaded disk that is seconds, not a bound.
+vi.setConfig({ testTimeout: 30_000 });
 
 const root = () => canonicalRoot(tempDir("vf-removal-"));
 const kindOf = (run: () => unknown): string => {
