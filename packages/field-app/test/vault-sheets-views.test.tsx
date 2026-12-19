@@ -409,7 +409,7 @@ describe("Export your data", () => {
     expect(labels(sheet)).toEqual(["Cancel"]);
   });
 
-  it("Done shows the folder, the way to bring it in, and names what was left out", async () => {
+  it("Done shows the folder, where it can be brought in, and names what was left out", async () => {
     const face: Extract<ExportFace, { step: "done" }> = {
       step: "done",
       folder: "VibeField Vault, 17 Dec",
@@ -434,9 +434,14 @@ describe("Export your data", () => {
     expect(sheet.querySelector(".vf-vault-sheet__folder")?.textContent).toContain(
       "VibeField Vault, 17 DecArchive Disk · 80.2 GB",
     );
-    expect(sheet.textContent).toContain(
-      "On the other computer, open VibeField, choose Import an existing vault, and pick this folder.",
+    // an import is offered by setup alone: where VibeField first starts on the other computer
+    expect(sheet.querySelector(".vf-vault-sheet__note b")?.textContent).toBe(
+      "On the other computer,",
     );
+    expect(sheet.textContent).toContain(
+      "On the other computer, pick this folder with Import an existing vault, which VibeField offers only when it first starts there.",
+    );
+    expect(sheet.textContent).not.toContain("open VibeField, choose");
     expect(sheet.textContent).toContain(
       "Left out: 2 files. run.log in the spark folder “scraper” kept changing while it was copied.",
     );

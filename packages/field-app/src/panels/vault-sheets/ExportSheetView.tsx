@@ -246,8 +246,10 @@ export function ExportSheetView({
               )
             }
           />
+          {/* an import is offered by setup's Storage step alone, as VibeField first starts there */}
           <SheetNote lead={EXPORTED_THERE_LEAD}>
-            open VibeField, choose <b>Import an existing vault</b>, and pick this folder.
+            pick this folder with <b>Import an existing vault</b>, which VibeField offers only when
+            it first starts there.
           </SheetNote>
           {face.notes.map((list) => (
             <ListNote key={list.lead} list={list} />
