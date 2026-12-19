@@ -6522,9 +6522,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   *Added 2026-12-19 (track VS; the earlier notice said "Your vault drive is low on space." with Review storage):* **a
   drive running low** is said here, one notice for each low drive, in every window, while it is low: at or under the
   smaller of 2 GiB and 5% free, read from `storage.capacity` every five minutes while the window shows. It names the
-  drive and what is left, at 600 in the line's own ink up to the colon: "**Macintosh HD is almost full**: 1.8 GB free.
-  Your boards still save; big imports wait until there's room." For the vault's own drive it says so: "**Studio SSD is
-  almost full**: 1.6 GB free. Your vault is on it: your boards still save; big imports wait until there's room." Where
+  drive and what is left: "Macintosh HD is almost full: 1.8 GB free. Your boards still save; big imports wait until
+  there's room." For the vault's own drive it says so: "Studio SSD is almost full: 1.6 GB free. Your vault is on it:
+  your boards still save; big imports wait until there's room." A drive with no name is "This Mac's drive" or "Your
+  vault's drive". Where
   that drive holds the cache, its first act is **Clear cache · ‹size›** (the size only when the last reading knows it,
   else **Clear cache**), which clears it at once, as Settings → Storage's press does, and then says once what the drive
   has free now; its act after that, or its only one, is **Open Storage**, where Free up space lists the rest, the

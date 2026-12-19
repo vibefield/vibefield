@@ -1,18 +1,36 @@
 import { type DesktopShellState, StorageCapacityResult } from "@vibefield/contracts";
 import type { FielddClient } from "@vibefield/fieldd-client";
 import { useEffect, useMemo } from "react";
+import { formatBytes } from "../format/bytes";
+import { peekHost } from "../host";
 import { isHidden, onVisibilityChange } from "../visibility";
 import { sayStatus, withdrawStatus } from "./status-line";
+import { clearCache } from "./storage-clear";
+
+// A DRIVE RUNNING LOW (DESIGN.md §8 "The status line", 2026-12-19): one notice for each low drive, naming it and what
+// is left. Where that drive holds the cache its first act is Clear cache (with what it would free, when the last
+// complete reading knows it), which clears at once as Settings → Storage's press does and then says once what the
+// drive has free now; its act after that, or its only one, is Open Storage. ✕ silences that drive's notice until a
+// healthy reading. `storage.capacity` every five minutes while the window shows; it never walks files.
 
 const interval = 5 * 60_000;
-const id = "storage:low";
-type Drive = StorageCapacityResult["volumes"][number]["holds"];
+type Volume = StorageCapacityResult["volumes"][number];
+type Drive = Volume["holds"];
 const roles = { profile: ["profile"], vault: ["vault"], both: ["profile", "vault"] } as const;
-const words = {
-  profile: "Your profile drive is low on space.",
-  vault: "Your vault drive is low on space.",
-  both: "The drive holding your profile and vault is low on space.",
-};
+const idOf = (drive: Drive): string => `storage:low:${drive}`;
+
+/** A drive's name in the notice: its own, or which drive it is. */
+function driveName(volume: Volume): string {
+  return volume.name ?? (volume.holds === "vault" ? "Your vault’s drive" : "This Mac’s drive");
+}
+
+/** What a low drive's notice says (DESIGN.md §8 "The status line"). */
+export function lowDriveWords(volume: Volume, free: number): string {
+  const said = `${driveName(volume)} is almost full: ${formatBytes(free)} free.`;
+  return volume.holds === "vault"
+    ? `${said} Your vault is on it: your boards still save; big imports wait until there’s room.`
+    : `${said} Your boards still save; big imports wait until there’s room.`;
+}
 
 // Only the product window mounts this hook and receives main's desktop state.
 // Each client belongs to one attachment. A switch reloads this window. A
@@ -27,7 +45,7 @@ export function useStorageNotice(
   const monitor = useMemo(
     () => ({
       read: () => client.request("storage.capacity", {}, { timeoutMs: 10_000 }),
-      dismissed: new Set<Drive>(),
+      dismissed: new Set<"profile" | "vault">(),
     }),
     [client],
   );
@@ -38,50 +56,77 @@ export function useStorageNotice(
     let pending = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let due = 0;
-    let shown: Drive[] = [];
+    // what each drive's notice says now, and the drives a Clear cache was pressed for
+    const shown = new Map<Drive, string>();
+    const cleared = new Set<Drive>();
 
+    function withdraw(drive: Drive) {
+      if (shown.delete(drive)) withdrawStatus(idOf(drive));
+    }
     function clear() {
-      if (shown.length) withdrawStatus(id);
-      shown = [];
+      for (const drive of [...shown.keys()]) withdraw(drive);
     }
 
-    function report({ volumes }: StorageCapacityResult) {
+    function report({ volumes, cache }: StorageCapacityResult) {
+      // A drive the reading no longer names holds nothing of this user's now.
+      for (const drive of [...shown.keys()])
+        if (!volumes.some((volume) => volume.holds === drive)) withdraw(drive);
       // A missing measurement is not evidence of recovery. Only a known
       // healthy reading re-arms the advisory for that drive.
-      const low: Drive[] = [];
-      for (const { holds, capacity } of volumes) {
+      for (const volume of volumes) {
+        const { holds, capacity } = volume;
         if (!capacity) continue;
         if (!capacity.low) {
           for (const role of roles[holds]) monitor.dismissed.delete(role);
-        } else if (roles[holds].some((role) => !monitor.dismissed.has(role))) {
-          low.push(holds);
+          withdraw(holds);
+          if (cleared.delete(holds))
+            sayStatus({
+              id: `storage:room:${holds}`,
+              text: `${driveName(volume)} has ${formatBytes(capacity.free)} free now.`,
+            });
+          continue;
         }
-      }
-      if (low.join() === shown.join()) return;
-      clear();
-      const first = low[0];
-      if (!first) return;
-      shown = low;
-      function dismiss() {
-        if (!active || shown !== low) return;
-        for (const drive of low) {
-          for (const role of roles[drive]) monitor.dismissed.add(role);
+        cleared.delete(holds);
+        if (roles[holds].every((role) => monitor.dismissed.has(role))) {
+          withdraw(holds);
+          continue;
         }
-        clear();
-      }
-      sayStatus({
-        id,
-        text: low.length === 1 ? words[first] : "Your profile and vault drives are low on space.",
-        dismiss,
-        act: {
-          label: "Review storage",
+        const text = lowDriveWords(volume, capacity.free);
+        if (shown.get(holds) === text) continue;
+        withdraw(holds);
+        shown.set(holds, text);
+        const dismiss = () => {
+          if (!active || shown.get(holds) !== text) return;
+          for (const role of roles[holds]) monitor.dismissed.add(role);
+          withdraw(holds);
+        };
+        const openStorage = {
+          label: "Open Storage",
           run: () => {
-            if (!active || shown !== low) return;
+            if (!active || shown.get(holds) !== text) return;
             dismiss();
             openSettings("storage");
           },
-        },
-      });
+        };
+        const holdsCache = holds !== "vault" && (cache === null || cache.bytes > 0);
+        const clearAct = {
+          label: cache === null ? "Clear cache" : `Clear cache · ${formatBytes(cache.bytes)}`,
+          run: () => {
+            if (!active || shown.get(holds) !== text) return;
+            withdraw(holds);
+            cleared.add(holds);
+            void clearCache(client, peekHost()?.browserCache).then(() => {
+              if (active) checkNow();
+            });
+          },
+        };
+        sayStatus({
+          id: idOf(holds),
+          text,
+          dismiss,
+          ...(holdsCache ? { act: clearAct, secondAct: openStorage } : { act: openStorage }),
+        });
+      }
     }
 
     async function check() {
@@ -101,6 +146,10 @@ export function useStorageNotice(
         }
       }
     }
+    function checkNow() {
+      clearTimeout(timer);
+      void check();
+    }
 
     // No hidden timers, no catch-up loop and no new query on every refocus.
     // This asks for free space only. A category scan requires opening Settings.
@@ -119,5 +168,5 @@ export function useStorageNotice(
       stop();
       clear();
     };
-  }, [enabled, monitor, openSettings]);
+  }, [client, enabled, monitor, openSettings]);
 }

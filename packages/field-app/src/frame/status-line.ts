@@ -28,6 +28,9 @@ export interface StatusNotice {
   readonly detail?: string;
   /** The act at its end (a text button in primary ink); a notice with an act holds. */
   readonly act?: StatusAct;
+  /** A second act after the first, in the same ink (DESIGN.md §8, 2026-12-19): a low drive's Open Storage after its
+   * Clear cache. */
+  readonly secondAct?: StatusAct;
   /** An advisory can be dismissed. It yields to any held notice requiring action. */
   readonly dismiss?: () => void;
   /** Stand until withdrawn rather than for the line's 2.4s (implied by `act`). */

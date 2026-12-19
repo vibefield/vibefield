@@ -7,7 +7,8 @@ import "./status-line.css";
 // the desk's notices, centred under the head at y 56 (8 under its 48) — and 8 under the tools in hand,
 // y 112, while an object is held (R12): solid chrome ringed by the strong hairline with the island
 // shadow, corners 10, padded 7 10, 12/500 in secondary ink, rising 4 as it fades in. A notice with an
-// act carries it at its end, a text button in primary ink; one with a detail carries it on a row of
+// act carries it at its end, a text button in primary ink, and a second act after it in the same ink
+// (2026-12-19: a low drive's Open Storage after its Clear cache); one with a detail carries it on a row of
 // its own under the words — 11 mono, faint, verbatim, as the unavailable card carries its detail
 // (the degraded desk's ICE message; DK-17). A one-line notice — an agent's notify (CP-3) — stands on
 // one line, cut with an ellipsis at the line's width and never wrapped. It stands with the frame,
@@ -37,6 +38,11 @@ export function StatusLineView({
       {notice.act === undefined ? null : (
         <button type="button" className="vf-status-line__act" onClick={notice.act.run}>
           {notice.act.label}
+        </button>
+      )}
+      {notice.secondAct === undefined ? null : (
+        <button type="button" className="vf-status-line__act" onClick={notice.secondAct.run}>
+          {notice.secondAct.label}
         </button>
       )}
       {notice.dismiss === undefined ? null : (

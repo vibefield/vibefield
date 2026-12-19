@@ -14,17 +14,19 @@ import {
   withdrawStatus,
 } from "../src/frame/status-line";
 import { useStorageNotice } from "../src/frame/storage-notice";
+import { setHost } from "../src/host";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const interval = 300_000;
 const open = vi.fn();
 const ready = { fieldd: null };
-const low = { total: 100, free: 2, low: true };
-const ok = { total: 100, free: 95, low: false };
+const low = { total: 994_000_000_000, free: 1_800_000_000, low: true };
+const ok = { total: 994_000_000_000, free: 95_000_000_000, low: false };
+const NAMES = { profile: "Macintosh HD", vault: "Studio SSD", both: null } as const;
 const sample = (...volumes: Omit<StorageCapacityResult["volumes"][number], "name">[]) => ({
   measuredAt: 1,
   cache: null,
-  volumes: volumes.map((volume) => ({ ...volume, name: null })),
+  volumes: volumes.map((volume) => ({ ...volume, name: NAMES[volume.holds] })),
 });
 const profile = sample({ holds: "profile", capacity: low });
 const healthy = sample({ holds: "profile", capacity: ok });
@@ -49,6 +51,7 @@ afterEach(async () => {
   container.remove();
   Reflect.deleteProperty(document, "hidden");
   resetStatusLineForTest();
+  setHost(null as never);
   vi.useRealTimers();
 });
 
@@ -114,7 +117,9 @@ it("says it once, snoozes through missing samples, and re-arms after recovery", 
   await render({ client });
   await tick(interval * 2);
   expect(statusLineSaid()).toHaveLength(1);
-  expect(container.querySelector('[role="status"]')?.textContent).toContain("profile drive");
+  expect(container.querySelector('[role="status"]')?.textContent).toContain(
+    "Macintosh HD is almost full: 1.8 GB free. Your boards still save; big imports wait until there’s room.",
+  );
   click("Dismiss");
   expect(open).not.toHaveBeenCalled();
   client.request.mockResolvedValueOnce(sample({ holds: "profile", capacity: null }));
@@ -126,7 +131,7 @@ it("says it once, snoozes through missing samples, and re-arms after recovery", 
   client.request.mockResolvedValueOnce(healthy);
   await tick(interval * 2);
   expect(statusLineSaid()).toHaveLength(2);
-  click("Review storage");
+  click("Open Storage");
   expect(open).toHaveBeenCalledExactlyOnceWith("storage");
   expect(settingsOpening("storage")).toEqual({ page: "storage" });
   await tick(interval);
@@ -145,10 +150,53 @@ it("keeps blocking notices in front and reports newly low drives independently",
     sample({ holds: "profile", capacity: low }, { holds: "vault", capacity: low }),
   );
   await tick(interval);
-  expect(getStatusNotice()?.text).toBe("Your vault drive is low on space.");
+  // one notice per drive: the profile's was silenced, the vault's drive is its own
+  expect(getStatusNotice()?.text).toBe(
+    "Studio SSD is almost full: 1.8 GB free. Your vault is on it: your boards still save; big imports wait until there’s room.",
+  );
+  expect(getStatusNotice()?.act?.label).toBe("Open Storage");
+  expect(getStatusNotice()?.secondAct).toBeUndefined();
   client.request.mockResolvedValue(healthy);
   await tick(interval);
   expect(getStatusNotice()).toBeNull();
+});
+
+it("offers Clear cache with what it frees where the drive holds the cache, clears, and says the room now", async () => {
+  const request = vi.fn(async (method: string): Promise<unknown> => {
+    if (method === "storage.cache.clear") return { cleared: [] };
+    return { ...profile, cache: { bytes: 9_500_000_000, measuredAt: 1 } };
+  });
+  const browserCache = vi.fn(async () => ({ state: "empty" }));
+  setHost({ browserCache } as never);
+  await render({ client: { request } });
+  await tick();
+  expect(getStatusNotice()?.act?.label).toBe("Clear cache · 9.5 GB");
+  expect(getStatusNotice()?.secondAct?.label).toBe("Open Storage");
+  request.mockImplementation(
+    async (method: string): Promise<unknown> =>
+      method === "storage.cache.clear" ? { cleared: [] } : { ...healthy, cache: null },
+  );
+  click("Clear cache · 9.5 GB");
+  await tick();
+  expect(request).toHaveBeenCalledWith(
+    "storage.cache.clear",
+    { kinds: ["previews", "captured-pages", "temporary", "diagnostics"] },
+    { timeoutMs: 120000 },
+  );
+  expect(browserCache).toHaveBeenCalledWith({ action: "preview" });
+  expect(statusLineSaid().at(-1)?.text).toBe("Macintosh HD has 95.0 GB free now.");
+  await tick(3000);
+  expect(getStatusNotice()).toBeNull();
+});
+
+it("a cache the last reading knows is empty offers no Clear cache", async () => {
+  const client = {
+    request: vi.fn().mockResolvedValue({ ...profile, cache: { bytes: 0, measuredAt: 1 } }),
+  };
+  await render({ client });
+  await tick();
+  expect(getStatusNotice()?.act?.label).toBe("Open Storage");
+  expect(getStatusNotice()?.secondAct).toBeUndefined();
 });
 
 it("ignores older daemon errors and bad reports, and drops a previous user's late reply", async () => {
@@ -173,7 +221,7 @@ it("ignores older daemon errors and bad reports, and drops a previous user's lat
   await tick(interval);
   expect(statusLineSaid()).toEqual([]);
   await tick(interval);
-  expect(getStatusNotice()?.text).toContain("profile and vault");
+  expect(getStatusNotice()?.text).toContain("This Mac’s drive is almost full");
   const previousAction = getStatusNotice()?.act;
   await render({ client, switching: true });
   previousAction?.run();

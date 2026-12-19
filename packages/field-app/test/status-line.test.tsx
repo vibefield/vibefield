@@ -85,6 +85,32 @@ describe("the status line", () => {
     act(() => root.unmount());
   });
 
+  it("draws a second act after the first, in the same ink (a low drive's Open Storage after its Clear cache)", () => {
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    act(() => root.render(<StatusLine />));
+    const first = vi.fn();
+    const second = vi.fn();
+    act(() =>
+      sayStatus({
+        id: "storage:low:profile",
+        text: "Macintosh HD is almost full: 1.8 GB free.",
+        act: { label: "Clear cache · 9.5 GB", run: first },
+        secondAct: { label: "Open Storage", run: second },
+      }),
+    );
+    const acts = [...host.querySelectorAll<HTMLButtonElement>(".vf-status-line__act")];
+    expect(acts.map((button) => button.textContent)).toEqual([
+      "Clear cache · 9.5 GB",
+      "Open Storage",
+    ]);
+    act(() => acts[1]?.click());
+    expect(second).toHaveBeenCalledOnce();
+    expect(first).not.toHaveBeenCalled();
+    act(() => withdrawStatus("storage:low:profile"));
+    act(() => root.unmount());
+  });
+
   it("DK-11: says two plain notices said together one after the other, each for its 2.4s — one at a time, neither lost", () => {
     sayStatus({ id: "missing:a", text: "Clock · plugin off" });
     sayStatus({ id: "missing:b", text: "Dial · plugin gone" });
