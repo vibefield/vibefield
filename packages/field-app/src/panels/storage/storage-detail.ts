@@ -11,7 +11,18 @@ export interface DetailRow {
   readonly name: string;
   readonly line: string;
   readonly bytes: number;
+  /** a list the detail could not measure beside one it could: its line alone, in the quiet style, after the rest */
+  readonly quiet?: boolean;
 }
+
+/** One quiet row for a half of a tile the detail did not measure (2026-12-19). */
+const notMeasured = (key: string, what: string): DetailRow => ({
+  key: `${key}-unmeasured`,
+  name: "",
+  line: `${what}: not measured yet.`,
+  bytes: 0,
+  quiet: true,
+});
 
 /** A tile's rows: listed, asked and not yet answered, or not measured. */
 export type TileRows = readonly DetailRow[] | "counting" | "unmeasured";
@@ -144,34 +155,45 @@ export function tileRowsOf(
               })),
             ),
       boards:
-        boards === "unmeasured" || unshown === null || unshown.count === 0
+        boards === "unmeasured"
           ? boards
           : [
               ...boards,
-              {
-                key: "unshown",
-                name: "Pictures no board shows",
-                line: "Taken off their boards, past any undo, and shown on none of your computers.",
-                bytes: unshown.bytes,
-              },
+              ...(unshown === null || unshown.count === 0
+                ? []
+                : [
+                    {
+                      key: "unshown",
+                      name: "Pictures no board shows",
+                      line: "Taken off their boards, past any undo, and shown on none of your computers.",
+                      bytes: unshown.bytes,
+                    },
+                  ]),
+              // the pictures' total not measured: said, so the boards' rows never pass for the whole tile
+              ...(pictures === null ? [notMeasured("pictures", "Pictures")] : []),
             ],
       appdata:
         detail.appData === null && detail.plugins === null
           ? "unmeasured"
-          : largestFirst([
-              ...(detail.appData ?? []).map((row) => ({
-                key: `app:${row.artifactId}`,
-                name: names.apps.get(row.artifactId) ?? "An app",
-                line: "App",
-                bytes: row.bytes,
-              })),
-              ...(detail.plugins ?? []).map((row) => ({
-                key: `plugin:${row.pluginId}`,
-                name: names.plugins.get(row.pluginId) ?? "A plugin",
-                line: "Plugin",
-                bytes: row.bytes,
-              })),
-            ]),
+          : [
+              ...largestFirst([
+                ...(detail.appData ?? []).map((row) => ({
+                  key: `app:${row.artifactId}`,
+                  name: names.apps.get(row.artifactId) ?? "An app",
+                  line: "App",
+                  bytes: row.bytes,
+                })),
+                ...(detail.plugins ?? []).map((row) => ({
+                  key: `plugin:${row.pluginId}`,
+                  name: names.plugins.get(row.pluginId) ?? "A plugin",
+                  line: "Plugin",
+                  bytes: row.bytes,
+                })),
+              ]),
+              // a half not measured says so, so the rows never pass for the whole tile
+              ...(detail.appData === null ? [notMeasured("apps", "Apps")] : []),
+              ...(detail.plugins === null ? [notMeasured("plugin-data", "Plugins")] : []),
+            ],
     };
   }
   return {};

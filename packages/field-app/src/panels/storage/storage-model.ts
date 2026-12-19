@@ -273,6 +273,13 @@ export function figureWords(figure: Figure): string {
   }
 }
 
+/** A size the reading counted, said everywhere it is drawn: "at least ‹size›" where it missed some files, "Couldn't
+ * measure" where it counted none of a part it could not walk (2026-12-19). */
+export function sizeWordsOf(bytes: number, partial: boolean): string {
+  if (!partial) return formatBytes(bytes);
+  return bytes === 0 ? STORAGE_WORDS.unmeasured : `at least ${formatBytes(bytes)}`;
+}
+
 /** A drive's name in a sentence: its own, or the page's way of saying which. */
 export function driveWords(drive: DriveModel | null, side: "profile" | "vault"): string {
   return drive?.name ?? (side === "profile" ? "this Mac's drive" : "your vault's drive");

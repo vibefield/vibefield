@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { formatBytes } from "../../format/bytes";
+import { sizeWordsOf } from "./storage-model";
 
 // THE TOTAL'S ONE BAR (DESIGN.md §8 "Settings → Storage", 2026-12-19): one block per part, in the rows' order, 28 tall,
 // corners 4, 2 of the card between blocks. App preferences grey, the vault in its colour (§2.6), the cache grey and
@@ -14,6 +14,8 @@ export interface BarBlock {
   readonly tone: BarTone;
   readonly name: string;
   readonly bytes: number;
+  /** the reading missed some of it: its size is said "at least" */
+  readonly partial: boolean;
   /** one line of what it is */
   readonly line: string;
   /** where it is ("On Macintosh HD") */
@@ -57,13 +59,14 @@ export function StorageBar({
               data-tone={block.tone}
               data-storage-block={block.key}
               style={{ flexGrow: block.bytes }}
-              aria-label={`${block.name}, ${formatBytes(block.bytes)}, ${share}% of the total${last ? ", as last checked" : ""}. ${block.where}.`}
+              aria-label={`${block.name}, ${sizeWordsOf(block.bytes, block.partial)}, ${share}% of the total${last ? ", as last checked" : ""}. ${block.where}.`}
               onClick={() => onPick(block.key)}
             >
               <span className="vf-storage-bar__tip" aria-hidden="true">
                 <b>{block.name}</b>
                 <span className="vf-storage-bar__tip-size">
-                  {formatBytes(block.bytes)} · {share}% of it{last ? ", as last checked" : ""}
+                  {sizeWordsOf(block.bytes, block.partial)} · {share}% of it
+                  {last ? ", as last checked" : ""}
                 </span>
                 {block.line}
                 <span className="vf-storage-bar__tip-where">{block.where}</span>

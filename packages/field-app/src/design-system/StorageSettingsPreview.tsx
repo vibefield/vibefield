@@ -137,6 +137,7 @@ export function StorageSettingsPreview({
                   vault.part === "vault"
                     ? (vault.apps ?? []).filter((app) => app.oldVersions > 0).length
                     : 0,
+                ready: true,
                 asking: askingOlder,
                 running: false,
                 refused: null,

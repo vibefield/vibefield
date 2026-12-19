@@ -161,7 +161,7 @@ it("keeps blocking notices in front and reports newly low drives independently",
   expect(getStatusNotice()).toBeNull();
 });
 
-it("offers Clear cache with what it frees where the drive holds the cache, clears, and says the room now", async () => {
+it("offers Clear cache where the drive holds the cache, clears, and says the room now", async () => {
   const request = vi.fn(async (method: string): Promise<unknown> => {
     if (method === "storage.cache.clear") return { cleared: [] };
     return { ...profile, cache: { bytes: 9_500_000_000, measuredAt: 1 } };
@@ -170,13 +170,14 @@ it("offers Clear cache with what it frees where the drive holds the cache, clear
   setHost({ browserCache } as never);
   await render({ client: { request } });
   await tick();
-  expect(getStatusNotice()?.act?.label).toBe("Clear cache · 9.5 GB");
+  // the cache's size is both drives': on a drive that holds the profile alone it is not printed
+  expect(getStatusNotice()?.act?.label).toBe("Clear cache");
   expect(getStatusNotice()?.secondAct?.label).toBe("Open Storage");
   request.mockImplementation(
     async (method: string): Promise<unknown> =>
       method === "storage.cache.clear" ? { cleared: [] } : { ...healthy, cache: null },
   );
-  click("Clear cache · 9.5 GB");
+  click("Clear cache");
   await tick();
   expect(request).toHaveBeenCalledWith(
     "storage.cache.clear",
@@ -187,6 +188,18 @@ it("offers Clear cache with what it frees where the drive holds the cache, clear
   expect(statusLineSaid().at(-1)?.text).toBe("Macintosh HD has 95.0 GB free now.");
   await tick(3000);
   expect(getStatusNotice()).toBeNull();
+});
+
+it("prints what Clear cache frees only where one drive holds both the profile and the vault", async () => {
+  const client = {
+    request: vi.fn().mockResolvedValue({
+      ...sample({ holds: "both", capacity: low }),
+      cache: { bytes: 9_500_000_000, measuredAt: 1 },
+    }),
+  };
+  await render({ client });
+  await tick();
+  expect(getStatusNotice()?.act?.label).toBe("Clear cache · 9.5 GB");
 });
 
 it("a cache the last reading knows is empty offers no Clear cache", async () => {

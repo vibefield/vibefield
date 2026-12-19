@@ -96,6 +96,8 @@ export function StorageSettings({
   // A part's own page: the dialog's head names it, and Back to Storage returns
   const [part, setPart] = useState<StoragePart | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
+  // Back to Storage returns the focus to the Manage it came from
+  const [cameFrom, setCameFrom] = useState<StoragePart | null>(null);
   useEffect(() => {
     if (part === null) {
       onSubpage(null);
@@ -105,7 +107,10 @@ export function StorageSettings({
       title: PART_WORDS[part].name,
       description: PART_WORDS[part].line,
       backLabel: STORAGE_WORDS.back,
-      onBack: () => setPart(null),
+      onBack: () => {
+        setCameFrom(part);
+        setPart(null);
+      },
     });
   }, [part, onSubpage]);
   useEffect(() => () => onSubpage(null), [onSubpage]);
@@ -230,6 +235,7 @@ export function StorageSettings({
         rows={tileRowsOf(part, details[part] ?? null, { ...names, profiles: profileNames })}
         clear={part === "cache" ? clear : null}
         looking={looking}
+        focusHead
         onClearCache={part === "cache" ? onClearCache : undefined}
         older={part === "vault" ? older : null}
         slots={
@@ -255,6 +261,7 @@ export function StorageSettings({
       vaultNotice={vaultWizardWords(wizard.result)}
       clear={clear}
       freedNow={freedNow !== null && freedNow.reading === reading ? freedNow.low : []}
+      focusManage={cameFrom}
       onClearCache={() => onClearCache()}
       onLookAgain={refresh}
       onManage={(next) => {

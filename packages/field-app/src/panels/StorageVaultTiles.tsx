@@ -173,15 +173,26 @@ export function useOlderVersions(
     },
     [],
   );
-  const old =
-    detail !== null && detail !== "unmeasured" && detail.part === "vault"
-      ? (detail.apps ?? []).filter((app) => app.oldVersions > 0)
-      : null;
-  // while the detail is read again the row keeps the count it last read
+  // the apps the list names with versions old enough; null: no list stands (being read again, or not measured)
+  const list =
+    detail !== null && detail !== "unmeasured" && detail.part === "vault" ? detail.apps : null;
+  const old = list === null ? null : list.filter((app) => app.oldVersions > 0);
+  // the count last read is kept only while the detail is being read again
   const last = useRef(0);
   if (old !== null) last.current = old.length;
+  else if (detail !== null) last.current = 0;
+  const apps = old?.length ?? last.current;
+  const ready = old !== null;
+  // the question closes when nothing is left for it to remove
+  useEffect(() => {
+    if (!running && (!ready || apps === 0)) setAsking(false);
+  }, [running, ready, apps]);
   const remove = async (): Promise<void> => {
-    if (running || old === null || old.length === 0) return;
+    if (running) return;
+    if (old === null || old.length === 0) {
+      setAsking(false);
+      return;
+    }
     setRunning(true);
     setRefused(null);
     let kept = 0;
@@ -199,7 +210,8 @@ export function useOlderVersions(
     remeasure();
   };
   return {
-    apps: old?.length ?? last.current,
+    apps,
+    ready,
     asking,
     running,
     refused,

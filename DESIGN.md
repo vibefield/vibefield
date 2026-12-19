@@ -5871,7 +5871,12 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
      rows' order: App preferences grey (`--vf-storage-prefs`), the vault in its colour (§2.6), the cache grey and
      hatched (`--vf-storage-cache-hatch`, 1.5 px every 5 px at 135°, on `--vf-storage-cache-ground`), and after a move
      the vault's old copy last, hatched in the vault's colour. The bar prints no words: a hover or a focus names a
-     block (its name, its size, its share and where it is), and a press goes to its row. While the vault's drive is
+     block (its name, its size, its share and where it is), and a press goes to its row. *Amended 2026-12-19:* a size
+     the reading could not count whole says "at least ‹size›" everywhere it is drawn (a block's name and tip, a tile's
+     words, its chip and its panel), and one it could not count at all "Couldn't measure", never "0 bytes"; each
+     part's Manage is named "Manage ‹part›" to a screen reader; opening a part's page puts the focus on its head, and
+     Back to Storage puts it back on that part's Manage. With reduced motion a press on a block moves to its row
+     without the smooth scroll, and a tile's ring comes without its transition. While the vault's drive is
      away its block is as last known, a dashed outline in `--vf-vault-stroke`, and "With your vault as last checked."
      stands under the numeral. While a reading is under way "Measuring…" stands in the numeral's place over a still
      bar. **When a drive is low** one line stands under the numeral, never a banner: a dot in `--vf-orange`, then
@@ -5925,7 +5930,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   cache's hatch the words stand on a chip of its ground. Under the map every tile is a chip, largest first: the map's
   legend, and the keyboard's and a screen reader's way in. The largest is picked when the page opens; a picked tile
   is ringed 2 in the foreground and its chip filled. Under the card, the picked tile's panel: its name and size, its
-  line, what is in it largest first with a quiet bar, and what can be done about it.
+  line, what is in it largest first with a quiet bar, and what can be done about it. *Amended 2026-12-19:* a list the
+  detail could not measure beside one it could says so in one quiet row after the rest ("Apps: not measured yet.",
+  "Plugins: not measured yet.", "Pictures: not measured yet."), so the rows never pass for the whole tile.
   - App preferences' tiles: Agents' own folders, Your setup ("Goes with a backup"), Browser sign-ins and site data,
     VibeField's own files ("What VibeField keeps to run here, and files left over from before your vault or an earlier
     version."). They are shown, not cleared here: the agents' folders are theirs, your setup is changed where it
@@ -5943,7 +5950,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     its newest version, so its link keeps working. A version removed can't be shown again.", its danger pill
     **Remove** ("Removing…" while it runs). Confirmed, the versions go app by app and the page is measured again; the
     row says no size before (nothing counts one honestly), and the re-measure shows what changed. Apps whose versions
-    could not go are counted: "Couldn't remove the old versions of ‹N› apps now." **Boards** lists each board by its
+    could not go are counted: "Couldn't remove the old versions of ‹N› apps now." While the detail is read again the row
+    keeps its count with Remove… off; with no list it draws no count and no row (the refusal alone stands), and its
+    question closes when nothing is left to remove (*added 2026-12-19*). **Boards** lists each board by its
     own document's size, its picture count only where it is known, then one row, "Pictures on your boards", "‹N›
     pictures, each kept once however many boards show it", with their size together, then "Pictures no board shows".
     *Drawn as the design draws them, 2026-12-19:* **History** lists by agent, never by age: each agent's sessions "Run in VibeField" and those "Brought in from before VibeField", each Agent Profile ("Agent
@@ -6574,8 +6583,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   there's room." For the vault's own drive it says so: "Studio SSD is almost full: 1.6 GB free. Your vault is on it:
   your boards still save; big imports wait until there's room." A drive with no name is "This Mac's drive" or "Your
   vault's drive". Where
-  that drive holds the cache, its first act is **Clear cache · ‹size›** (the size only when the last reading knows it,
-  else **Clear cache**), which clears it at once, as Settings → Storage's press does, and then says once what the drive
+  that drive holds the cache, its first act is **Clear cache · ‹size›** (the size only when the last reading knows it
+  and one drive holds both your profile and your vault, so the size is all on that drive, *amended 2026-12-19*; else
+  **Clear cache**), which clears it at once, as Settings → Storage's press does, and then says once what the drive
   has free now; its act after that, or its only one, is **Open Storage**, where Free up space lists the rest, the
   safest first. ✕ silences that drive's notice until it has room again. *Amended 2026-12-19:* **a notice may carry a
   second act**, after its first, in the same ink; the low drive's is the one that does.

@@ -176,6 +176,28 @@ describe("every day", () => {
   });
 });
 
+describe("partial readings and the keyboard", () => {
+  it("a block the reading did not count whole says at least in its name and tip", async () => {
+    const partial = StorageUsageResult.parse({
+      ...EVERYDAY,
+      profile: { ...EVERYDAY.profile!, partial: true },
+    });
+    await render(page(partial, { onManage: noop }));
+    const prefs = container.querySelector('[data-storage-block="prefs"]');
+    expect(prefs?.getAttribute("aria-label")).toMatch(/^App preferences, at least /u);
+    expect(prefs?.querySelector(".vf-storage-bar__tip-size")?.textContent).toMatch(/^at least /u);
+  });
+
+  it("each part's Manage is named for its part", async () => {
+    await render(page(EVERYDAY, { onManage: noop }));
+    expect(
+      [...container.querySelectorAll(".vf-storage-part__act button")].map((node) =>
+        node.getAttribute("aria-label"),
+      ),
+    ).toEqual(["Manage App preferences", "Manage Vault", "Manage Cache"]);
+  });
+});
+
 describe("a clear on the page", () => {
   const cleared = (over: Partial<Extract<CacheClear, { state: "done" }>> = {}) =>
     ({

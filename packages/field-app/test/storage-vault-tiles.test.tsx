@@ -363,6 +363,19 @@ function Published({
   });
 }
 
+/** the same page while its detail comes and goes */
+function Reread({ detail }: { detail: StorageDetailResult | "unmeasured" | null }): ReactElement {
+  const older = useOlderVersions(detail, () => undefined);
+  return createElement(StoragePartPageView, {
+    part: "vault",
+    model: USAGE,
+    picked: "published",
+    onPick: () => undefined,
+    rows: {},
+    older,
+  });
+}
+
 const appsOf = (detail: StorageDetailResult) =>
   detail.part === "vault" ? (detail.apps ?? []) : [];
 
@@ -418,6 +431,24 @@ describe("Published apps and pages: the versions old enough, wired", () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toBe(
       "Couldn’t remove the old versions of 1 app now.",
     );
+  });
+
+  it("keeps its count only while the detail is read again, with Remove… off, and never a count past a failed reading", async () => {
+    const client = fieldd({});
+    const view = (detail: StorageDetailResult | "unmeasured" | null) =>
+      createElement(FielddProvider, { client }, createElement(Reread, { detail }));
+    await render(view(both));
+    await act(async () => button("Remove…").click());
+    expect(container.querySelector('[role="alertdialog"]')).not.toBeNull();
+    // the detail is asked again (another tile's clear): the count stands, Remove… is off, the question closes
+    await render(view(null));
+    expect(row("older")?.textContent).toContain("In 2 apps.");
+    expect(button("Remove…").disabled).toBe(true);
+    expect(container.querySelector('[role="alertdialog"]')).toBeNull();
+    // the reading failed: no count is kept, no row
+    await render(view("unmeasured"));
+    expect(row("older")).toBeNull();
+    expect(client.request).not.toHaveBeenCalled();
   });
 
   it("draws no row when no app keeps a version old enough", async () => {

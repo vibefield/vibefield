@@ -9,7 +9,7 @@ import { clearCache } from "./storage-clear";
 
 // A DRIVE RUNNING LOW (DESIGN.md §8 "The status line", 2026-12-19): one notice for each low drive, naming it and what
 // is left. Where that drive holds the cache its first act is Clear cache (with what it would free, when the last
-// complete reading knows it), which clears at once as Settings → Storage's press does and then says once what the
+// complete reading knows it and one drive holds both sides, so all of it is there), which clears at once as Settings → Storage's press does and then says once what the
 // drive has free now; its act after that, or its only one, is Open Storage. ✕ silences that drive's notice until a
 // healthy reading. `storage.capacity` every five minutes while the window shows; it never walks files.
 
@@ -110,7 +110,11 @@ export function useStorageNotice(
         };
         const holdsCache = holds !== "vault" && (cache === null || cache.bytes > 0);
         const clearAct = {
-          label: cache === null ? "Clear cache" : `Clear cache · ${formatBytes(cache.bytes)}`,
+          // the size is the whole cache's: said only where one drive holds both sides, so all of it is on this drive
+          label:
+            cache === null || holds !== "both"
+              ? "Clear cache"
+              : `Clear cache · ${formatBytes(cache.bytes)}`,
           run: () => {
             if (!active || shown.get(holds) !== text) return;
             withdraw(holds);

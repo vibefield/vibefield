@@ -197,6 +197,7 @@ describe("the three pages", () => {
   it("Published: versions older than 30 days, one row over the list, asked once in the page, no size before", async () => {
     const older = {
       apps: 12,
+      ready: true,
       asking: false,
       running: false,
       refused: null,
@@ -428,6 +429,7 @@ describe("the map", () => {
       name: "Published apps and pages",
       short: "Published",
       bytes: 19.8e9,
+      partial: false,
     };
     expect(mapTileWords(tile, 300, 200, false)).toEqual({
       name: "Published apps and pages",
@@ -436,6 +438,52 @@ describe("the map", () => {
     expect(mapTileWords(tile, 120, 200, false)).toEqual({ name: "Published", size: "19.8 GB" });
     expect(mapTileWords(tile, 120, 30, false)).toEqual({ name: null, size: "19.8 GB" });
     expect(mapTileWords(tile, 40, 200, false)).toEqual({ name: null, size: null });
+    // a size the reading did not count whole says so on the map as everywhere
+    expect(mapTileWords({ ...tile, partial: true }, 300, 200, false).size).toBe("at least 19.8 GB");
+    expect(mapTileWords({ ...tile, bytes: 0, partial: true }, 300, 200, false).size).toBe(
+      "Couldn’t measure",
+    );
+  });
+
+  it("a part read only in part says at least in its chips and its panel, and Couldn't measure where it counted none", async () => {
+    const partial = StorageUsageResult.parse({
+      ...EVERYDAY,
+      profile: {
+        ...EVERYDAY.profile!,
+        partial: true,
+        categories: EVERYDAY.profile!.categories.map((row) =>
+          row.kind === "agents"
+            ? { ...row, partial: true }
+            : row.kind === "setup"
+              ? { ...row, bytes: 0, partial: true }
+              : row,
+        ),
+      },
+    });
+    await render(
+      createElement(StoragePartPageView, {
+        part: "prefs",
+        model: storageModelOf(partial, false),
+        picked: "setup",
+        onPick: () => undefined,
+      }),
+    );
+    expect(chips()).toContain("Agents’ foldersat least 9.4 GB");
+    expect(chips()).toContain("Your setupCouldn’t measure");
+    expect(chips().join(" ")).not.toMatch(/(?<![\d.])0 (?:bytes|KB|MB|GB)\b/u);
+    expect(panel()?.querySelector(".vf-storage-panel__size")?.textContent).toBe("Couldn’t measure");
+  });
+
+  it("a half of a tile the detail did not measure says so in one quiet row after the rest", () => {
+    const half = StorageDetailResult.parse({ ...VAULT, appData: null, pictures: null });
+    const rows = tileRowsOf("vault", half, NO_NAMES);
+    const said = (key: string) => {
+      const list = rows[key];
+      if (list === undefined || list === "counting" || list === "unmeasured") throw new Error(key);
+      return list.map((row) => (row.quiet ? `(${row.line})` : row.name));
+    };
+    expect(said("appdata")).toEqual(["A plugin", "(Apps: not measured yet.)"]);
+    expect(said("boards")).toEqual(["A board", "A board", "(Pictures: not measured yet.)"]);
   });
 });
 
@@ -468,9 +516,12 @@ describe("the controller", () => {
       backLabel: "Back to Storage",
     });
     expect(container.querySelectorAll(".vf-storage-panel__row")).toHaveLength(3);
+    // the focus is on the part's page's head, and Back returns it to that part's Manage
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("App preferences");
     await act(async () => head.onBack());
     expect(onSubpage).toHaveBeenLastCalledWith(null);
     expect(container.querySelector("[data-storage-part]")).not.toBeNull();
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Manage App preferences");
   });
 
   it("a detail door that does not answer leaves its lists not measured, never empty", async () => {

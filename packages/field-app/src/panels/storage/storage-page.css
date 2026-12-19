@@ -493,7 +493,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .vf-storage-part {
+  .vf-storage-part,
+  .vf-storage-map__tile > i {
     transition: none;
   }
 }

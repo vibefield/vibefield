@@ -131,6 +131,7 @@ export function StoragePageView({
   looking,
   clear = null,
   freedNow = [],
+  focusManage = null,
   vaultNotice = null,
   ...acts
 }: StoragePageActs & {
@@ -141,10 +142,16 @@ export function StoragePageView({
   clear?: CacheClear | null;
   /** this reading is the first taken after a clear: the drives that were low when it began */
   freedNow?: readonly ("profile" | "vault")[];
+  /** the part whose Manage takes the focus as the page is drawn: the one Back to Storage came from */
+  focusManage?: StoragePart | null;
   /** what the vault's own wizard is doing, or why it stopped */
   vaultNotice?: { readonly text: string; readonly attention: boolean } | null;
 }): ReactElement {
   const rows = useRef(new Map<string, HTMLElement>());
+  const manage = useRef(new Map<StoragePart, HTMLButtonElement>());
+  useEffect(() => {
+    if (focusManage !== null) manage.current.get(focusManage)?.focus();
+  }, [focusManage]);
   const [marked, setMarked] = useState<string | null>(null);
   useEffect(() => {
     if (marked === null) return;
@@ -153,7 +160,12 @@ export function StoragePageView({
   }, [marked]);
   const pick = (key: string): void => {
     const row = key === "old" && rows.current.has("old") ? "old" : key === "old" ? "vault" : key;
-    rows.current.get(row)?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    // with reduced motion the row is reached without the smooth scroll
+    const still =
+      typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    rows.current
+      .get(row)
+      ?.scrollIntoView?.({ block: "center", behavior: still ? "auto" : "smooth" });
     setMarked(row);
   };
   const keep = (key: string) => (node: HTMLElement | null) => {
@@ -188,17 +200,27 @@ export function StoragePageView({
     key: string,
     tone: BarBlock["tone"],
     name: string,
-    bytes: number | null,
+    figure: Figure,
     line: string,
     at: string,
   ) => {
-    if (bytes !== null && bytes > 0) blocks.push({ key, tone, name, bytes, line, where: at });
+    const bytes = figureBytes(figure);
+    if (bytes !== null && bytes > 0)
+      blocks.push({
+        key,
+        tone,
+        name,
+        bytes,
+        partial: figure.kind === "measured" && figure.partial,
+        line,
+        where: at,
+      });
   };
   block(
     "prefs",
     "prefs",
     PART_WORDS.prefs.name,
-    figureBytes(parts.prefs.figure),
+    parts.prefs.figure,
     PART_WORDS.prefs.line,
     where.prefs,
   );
@@ -206,17 +228,24 @@ export function StoragePageView({
     "vault",
     parts.vault.figure.kind === "last" ? "last" : "vault",
     PART_WORDS.vault.name,
-    vaultBytes,
+    parts.vault.figure,
     PART_WORDS.vault.line,
     where.vault,
   );
-  block("cache", "cache", PART_WORDS.cache.name, cacheBytes, PART_WORDS.cache.line, where.cache);
+  block(
+    "cache",
+    "cache",
+    PART_WORDS.cache.name,
+    parts.cache.figure,
+    PART_WORDS.cache.line,
+    where.cache,
+  );
   if (old !== null)
     block(
       "old",
       "old",
       "Your vault’s old copy",
-      old.bytes,
+      { kind: "measured", bytes: old.bytes, partial: false },
       acts.onRemoveOldCopy === undefined
         ? `Left on ${old.drive ?? profileDrive} when your vault moved.`
         : `Left on ${old.drive ?? profileDrive} when your vault moved. Nothing uses it.`,
@@ -267,6 +296,11 @@ export function StoragePageView({
         {acts.onManage !== undefined && (
           <div className="vf-storage-part__act">
             <UiButton
+              ref={(node: HTMLButtonElement | null) => {
+                if (node === null) manage.current.delete(part);
+                else manage.current.set(part, node);
+              }}
+              aria-label={`${STORAGE_WORDS.manage} ${PART_WORDS[part].name}`}
               disabled={
                 counting ||
                 model.state === "unavailable" ||

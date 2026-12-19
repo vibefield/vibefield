@@ -1,6 +1,6 @@
 import type { StoragePart } from "@vibefield/contracts";
 import { type ReactElement, useLayoutEffect, useRef, useState } from "react";
-import { formatBytes } from "../../format/bytes";
+import { sizeWordsOf } from "./storage-model";
 import { treemapLayout } from "./treemap-layout";
 
 // A PART'S TREEMAP (DESIGN.md §8 "Settings → Storage", a part's page, 2026-12-19): History's layout, squarified,
@@ -13,6 +13,8 @@ export interface MapTile {
   readonly name: string;
   readonly short: string;
   readonly bytes: number;
+  /** the reading missed some of it: "at least", or "Couldn't measure" at 0 */
+  readonly partial: boolean;
 }
 
 /** About how wide a line of 12 px text is: the map's fit test needs no measuring canvas. */
@@ -35,7 +37,7 @@ export function mapTileWords(
       : textWidth(tile.short, 600) <= room
         ? tile.short
         : null;
-  const size = formatBytes(tile.bytes);
+  const size = sizeWordsOf(tile.bytes, tile.partial);
   return { name, size: (tall || height >= 24) && textWidth(size, 400) <= room ? size : null };
 }
 
@@ -91,7 +93,7 @@ export function StorageTreemap({
               data-part={part}
               data-tile={item.key}
               data-picked={item.key === picked ? "" : undefined}
-              title={`${item.name}, ${formatBytes(item.bytes)}`}
+              title={`${item.name}, ${sizeWordsOf(item.bytes, item.partial)}`}
               style={{
                 left: rectangle.x,
                 top: rectangle.y,
@@ -128,7 +130,7 @@ export function StorageTreemap({
           >
             <i />
             <b>{tile.short}</b>
-            <span>{formatBytes(tile.bytes)}</span>
+            <span>{sizeWordsOf(tile.bytes, tile.partial)}</span>
           </button>
         ))}
       </div>

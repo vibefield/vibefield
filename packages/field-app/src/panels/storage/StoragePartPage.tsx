@@ -1,6 +1,6 @@
 import { APP_PUBLISH, type StoragePart } from "@vibefield/contracts";
 import { UiButton } from "@vibefield/design-kit/primitives";
-import type { ReactElement, ReactNode } from "react";
+import { type ReactElement, type ReactNode, useEffect, useRef } from "react";
 import { bytesParts, formatBytes } from "../../format/bytes";
 import { SettingsAsk } from "../SettingsAsk";
 import type { CacheClear } from "./StoragePage";
@@ -14,6 +14,7 @@ import {
   PART_WORDS,
   STORAGE_WORDS,
   type StorageModel,
+  sizeWordsOf,
   tileWords,
 } from "./storage-model";
 
@@ -29,8 +30,11 @@ const NUMBER_WORDS = ["no", "one", "two", "three", "four", "five"];
  * ago, asked once, then removed app by app. No size is said before (nothing counts one honestly); the page measures
  * again after. */
 export interface OlderVersions {
-  /** how many apps and pages keep a version old enough (`oldVersions` above none) */
+  /** how many apps and pages keep a version old enough (`oldVersions` above none); while the detail is read again,
+   * the count it last read; with no list, none */
   readonly apps: number;
+  /** a list stands that the removal can act on: off while the detail is read again */
+  readonly ready: boolean;
   readonly asking: boolean;
   readonly running: boolean;
   /** a removal that did not go, in the page's words */
@@ -46,18 +50,20 @@ const appsWords = (n: number): string => (n === 1 ? "1 app" : `${n.toLocaleStrin
 function OlderVersionsRow({ older }: { older: OlderVersions }): ReactElement {
   return (
     <div className="vf-storage-panel__quick" data-row="older">
-      <div className="vf-storage-panel__quick-row">
-        <div className="vf-storage-panel__row-words">
-          <span className="vf-storage-panel__row-name">{OLDER}</span>
-          <span className="vf-storage-panel__row-line">
-            In {appsWords(older.apps)}. Each keeps the version on show.
-          </span>
+      {older.apps > 0 && (
+        <div className="vf-storage-panel__quick-row">
+          <div className="vf-storage-panel__row-words">
+            <span className="vf-storage-panel__row-name">{OLDER}</span>
+            <span className="vf-storage-panel__row-line">
+              In {appsWords(older.apps)}. Each keeps the version on show.
+            </span>
+          </div>
+          <UiButton disabled={!older.ready || older.asking || older.running} onClick={older.onAsk}>
+            Remove…
+          </UiButton>
         </div>
-        <UiButton disabled={older.asking || older.running} onClick={older.onAsk}>
-          Remove…
-        </UiButton>
-      </div>
-      {(older.asking || older.running) && (
+      )}
+      {older.apps > 0 && (older.asking || older.running) && (
         <SettingsAsk
           label={`Remove ${OLDER.toLowerCase()}`}
           lines={[
@@ -89,18 +95,24 @@ export function StorageRows({ rows }: { rows: TileRows }): ReactElement {
   const largest = Math.max(1, ...rows.map((row) => row.bytes));
   return (
     <ul className="vf-storage-panel__rows">
-      {rows.map((row) => (
-        <li key={row.key} className="vf-storage-panel__row" data-row={row.key}>
-          <div className="vf-storage-panel__row-words">
-            <span className="vf-storage-panel__row-name">{row.name}</span>
-            {row.line !== "" && <span className="vf-storage-panel__row-line">{row.line}</span>}
-            <span className="vf-storage-panel__row-bar" aria-hidden="true">
-              <i style={{ width: `${Math.max(0.6, (row.bytes / largest) * 100).toFixed(2)}%` }} />
-            </span>
-          </div>
-          <span className="vf-storage-panel__row-size">{formatBytes(row.bytes)}</span>
-        </li>
-      ))}
+      {rows.map((row) =>
+        row.quiet ? (
+          <li key={row.key} className="vf-storage-panel__row" data-row={row.key} data-quiet="">
+            <span className="vf-storage-panel__quiet">{row.line}</span>
+          </li>
+        ) : (
+          <li key={row.key} className="vf-storage-panel__row" data-row={row.key}>
+            <div className="vf-storage-panel__row-words">
+              <span className="vf-storage-panel__row-name">{row.name}</span>
+              {row.line !== "" && <span className="vf-storage-panel__row-line">{row.line}</span>}
+              <span className="vf-storage-panel__row-bar" aria-hidden="true">
+                <i style={{ width: `${Math.max(0.6, (row.bytes / largest) * 100).toFixed(2)}%` }} />
+              </span>
+            </div>
+            <span className="vf-storage-panel__row-size">{formatBytes(row.bytes)}</span>
+          </li>
+        ),
+      )}
     </ul>
   );
 }
@@ -114,6 +126,7 @@ export function StoragePartPageView({
   slots = {},
   clear = null,
   looking = false,
+  focusHead = false,
   onClearCache,
   older = null,
 }: {
@@ -129,11 +142,17 @@ export function StoragePartPageView({
   clear?: CacheClear | null;
   /** a reading is under way: a clear waits for it */
   looking?: boolean;
+  /** the focus goes to the page's head as it opens */
+  focusHead?: boolean;
   /** the cache's: all of it, or one tile; absent, nothing on the page clears */
   onClearCache?: ((tile?: string) => void) | undefined;
   /** Published apps and pages' versions older than 30 days; absent or none, no row */
   older?: OlderVersions | null;
 }): ReactElement {
+  const head = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (focusHead) head.current?.focus();
+  }, [focusHead]);
   const { figure, tiles } = model.parts[part];
   const bytes = figureBytes(figure);
   const key = tiles.some((tile) => tile.key === picked) ? picked : (tiles[0]?.key ?? null);
@@ -162,7 +181,12 @@ export function StoragePartPageView({
   const numeral = bytes === null ? null : bytesParts(bytes);
   return (
     <div className="vf-storage" data-storage-part-page={part}>
-      <section className="vf-storage-card vf-storage-whole" aria-label={PART_WORDS[part].name}>
+      <section
+        ref={head}
+        className="vf-storage-card vf-storage-whole"
+        aria-label={PART_WORDS[part].name}
+        tabIndex={-1}
+      >
         <div className="vf-storage-whole__head" data-sub="">
           <div className="vf-storage-whole__total">
             {numeral === null ? (
@@ -215,7 +239,13 @@ export function StoragePartPageView({
             label={`${PART_WORDS[part].name}: its parts`}
             tiles={tiles.map((each) => {
               const named = tileWords(part, each.key);
-              return { key: each.key, name: named.name, short: named.short, bytes: each.bytes };
+              return {
+                key: each.key,
+                name: named.name,
+                short: named.short,
+                bytes: each.bytes,
+                partial: each.partial,
+              };
             })}
             picked={key ?? ""}
             onPick={onPick}
@@ -232,9 +262,7 @@ export function StoragePartPageView({
                 <span className="vf-storage-panel__tag">{words.tag}</span>
               )}
             </h3>
-            <span className="vf-storage-panel__size">
-              {tile.partial ? `at least ${formatBytes(tile.bytes)}` : formatBytes(tile.bytes)}
-            </span>
+            <span className="vf-storage-panel__size">{sizeWordsOf(tile.bytes, tile.partial)}</span>
           </div>
           <p className="vf-storage-panel__line">{words.line}</p>
           {tile.key === "published" &&
