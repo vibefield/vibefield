@@ -14,11 +14,16 @@
 // 6. HR-P3: a `/clear` made while fieldd was down is marked at the next attach and listed. The trip held is fieldd's
 //    attach record through puppeteer's real runtime to the SCRIPTED provider's record and back; the builtin Claude
 //    provider and its adapter's spool are not in this trip (puppeteer's own tests hold that half).
+// 7. The agent's own copy (2026-12-19, rosettad 0.1.16's `/api/session-sources`): a session the agent holds says so
+//    (`agentSessionExists`); with its file gone a resume by its id is refused `missing-session` before anything
+//    starts, the lists then say the same and the session is read as before; put back, the same ask starts the agent.
+// 8. What the daemon cannot say is never said as gone: a kind whose sessions are rows of one database carries no
+//    `agentSessionExists` at all, beside a kind whose sessions are files, each said to be held.
 //
 // No agent id literal: the scripted agent stands in for the catalog row that reads the kind this world writes.
 
-import { readdirSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, renameSync } from "node:fs";
+import { basename, join } from "node:path";
 import {
   type AgentsProfileSetsSetResult,
   type IndexBulk,
@@ -38,10 +43,15 @@ import {
   rowsOf,
   turnsOf,
   untilListed,
+  WRITTEN_KIND,
   waitFor,
 } from "./history-road-world";
 
 afterEach(endRoadWorlds);
+
+/** A kind whose sessions are rows of one database of the agent's own, never a file each: rosetta's adapter cannot
+ * tell from the folder whether the agent still holds one, so the daemon says nothing of it. */
+const DATABASE_KIND = "hermes";
 
 /** The bulks once every one named is measured, and the one asked for. */
 async function bulkOnce(
@@ -228,5 +238,103 @@ describe.skipIf(!ROAD_RUNS)("History's road, taking in — the real rosettad (pr
     expect(mark?.run).toBe(runId);
     // the session the run was in before is still listed, once
     expect(await rowsOf(second.win, native)).toHaveLength(1);
+  }, 300_000);
+
+  it("the agent's own copy: a session it holds says so; its file gone, a resume by its id is refused missing-session before anything starts, the lists say the same and it is read as before; put back, it resumes", async () => {
+    const world = await roadWorld();
+    await readyPid(world.daemon);
+    const { runId, native } = await world.agent.run({ cwd: join(world.work, "app") });
+    world.agent.turn(runId, "What is in this folder?", "Two files and a note.");
+    const row = await untilListed(world.win, native, 90_000);
+    /** the session's row once the list says `held` of the agent's own copy */
+    const said = async (held: boolean, ms: number) =>
+      await waitFor(
+        `the session listed with agentSessionExists ${held}`,
+        async () => {
+          const [now] = await rowsOf(world.win, native);
+          return now?.agentSessionExists === held ? now : undefined;
+        },
+        ms,
+      );
+    await said(true, 30_000);
+    await world.agent.end(runId);
+    const turns = await waitFor(
+      "the run's two turns read",
+      async () => {
+        const read = await turnsOf(world.win, row.sessionId);
+        return read >= 2 ? read : undefined;
+      },
+      30_000,
+    );
+
+    // the agent clears the session: its own file leaves the agent's folder (set aside under the stage, outside it)
+    const file = world.agent.fileOf(runId);
+    const aside = join(world.root, "set-aside", basename(file));
+    mkdirSync(join(world.root, "set-aside"), { recursive: true });
+    renameSync(file, aside);
+    const refused = await world.win.callErr("agent.resume", {
+      provider: AGENT,
+      nativeSessionId: native,
+    });
+    expect(refused.data?.kind).toBe("PRECONDITION_FAILED");
+    expect(refused.data?.details).toMatchObject({
+      reason: "missing-session",
+      nativeSessionId: native,
+    });
+    // nothing was started: the scripted agent writes a session's file at its birth, and there is none
+    expect(existsSync(file)).toBe(false);
+    // the resume's look was a fresh one, so the lists say it at once (a list's own look may be a minute old)
+    const gone = await said(false, 10_000);
+    expect(gone.sessionId).toBe(row.sessionId);
+    const one = (await world.win.call("index.session", { sessionId: row.sessionId })) as {
+      session: { agentSessionExists?: boolean };
+    };
+    expect(one.session.agentSessionExists).toBe(false);
+    // History keeps the session and reads it whole
+    expect(await turnsOf(world.win, row.sessionId)).toBe(turns);
+
+    // the file back where the agent keeps it: the same ask starts the agent, in the session's own file
+    renameSync(aside, file);
+    const again = await world.agent.resumeSession(native);
+    expect(again.native).toBe(native);
+    expect(again.runId).not.toBe(runId);
+    await said(true, 10_000);
+  }, 240_000);
+
+  it("what the daemon cannot say is never said as gone: a kind whose sessions are rows of one database carries no agentSessionExists, beside a kind of files whose every session is said to be held", async () => {
+    const kinds = [WRITTEN_KIND, DATABASE_KIND];
+    const world = await roadWorld({ seedKinds: kinds });
+    await readyPid(world.daemon);
+    await world.win.call("index.enroll", { kinds });
+    const own = async (kind: string) => {
+      const agent = READ_ROWS.find((each) => each.kind === kind)?.agent;
+      return (await listed(world.win)).filter((row) => row.provider === agent);
+    };
+    // the kind of files: each session is a file under its own name, and the daemon says the agent holds it
+    await waitFor(
+      "every session of the kind of files said to be held",
+      async () => {
+        const rows = await own(WRITTEN_KIND);
+        return rows.length > 0 && rows.every((row) => row.agentSessionExists === true)
+          ? rows
+          : undefined;
+      },
+      120_000,
+    );
+    // the kind of one database: listed, and nothing said of the agent's own copy, by the key's absence
+    const rows = await waitFor(
+      "the sessions of the kind of one database listed",
+      async () => {
+        const listedNow = await own(DATABASE_KIND);
+        return listedNow.length > 0 ? listedNow : undefined;
+      },
+      120_000,
+    );
+    for (const each of rows) expect("agentSessionExists" in each, each.sessionId).toBe(false);
+    // asked again, the same: no session at all is said to be gone, and that kind's still say nothing
+    const all = await listed(world.win);
+    expect(all.filter((each) => each.agentSessionExists === false)).toEqual([]);
+    for (const each of await own(DATABASE_KIND))
+      expect("agentSessionExists" in each, each.sessionId).toBe(false);
   }, 300_000);
 });

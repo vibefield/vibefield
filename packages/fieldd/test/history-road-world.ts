@@ -244,6 +244,9 @@ export interface ScriptedAgent {
   end(runId: string): Promise<void>;
   /** A new run of an ended run's session (`agent.resume` by its run): the session's own file is continued. */
   resume(runId: string): Promise<{ runId: string; native: string }>;
+  /** A new run of a session by its own id (`agent.resume`, the native form: History's Resume, which asks the index
+   * first whether the agent still holds the session). */
+  resumeSession(native: string): Promise<{ runId: string; native: string }>;
   /** The run's agent appends a turn to the session it is in. */
   turn(runId: string, prompt: string, reply: string, media?: "png" | "mp4"): void;
   /** `/clear`: a new session in a new file, and `session:started {rebind: true}`; answers the new id. */
@@ -256,6 +259,8 @@ export interface ScriptedAgent {
   clearAway(runId: string): string;
   /** The session each run is in now, by its run. */
   nativeOf(runId: string): string;
+  /** The agent's own file of the session a run is in now: what the agent removes when it clears that session. */
+  fileOf(runId: string): string;
 }
 
 class Scripted implements ScriptedAgent {
@@ -491,6 +496,14 @@ class Scripted implements ScriptedAgent {
     return this.#taken(spawned);
   }
 
+  async resumeSession(native: string): Promise<{ runId: string; native: string }> {
+    const spawned = (await born(this.#window(), "agent.resume", {
+      provider: AGENT,
+      nativeSessionId: native,
+    })) as AgentSpawnResult;
+    return this.#taken(spawned);
+  }
+
   turn(runId: string, prompt: string, reply: string, media?: "png" | "mp4"): void {
     const run = this.#run(runId);
     const transcript = run.transcripts.get(run.native) ?? this.transcriptFor(run, run.native);
@@ -545,6 +558,14 @@ class Scripted implements ScriptedAgent {
 
   nativeOf(runId: string): string {
     return this.#run(runId).native;
+  }
+
+  fileOf(runId: string): string {
+    const run = this.#run(runId);
+    const transcript = run.transcripts.get(run.native);
+    if (transcript === undefined)
+      throw new Error(`the run ${runId}'s agent has written nothing yet`);
+    return transcript.file;
   }
 }
 

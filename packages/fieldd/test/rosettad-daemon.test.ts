@@ -859,6 +859,22 @@ describe("the index doors (AR-1, HR-V2) — against the scripted rosettad", () =
 // the scripted daemon's lines, against rosetta's own daemon (HR-V2, 2026-11-28). On rosetta's line before rost-7
 // the reload answers 503 and a change is taken at the next start (S15.6): the rows restart the daemon to see it.
 const REAL_BIN = process.env["FIELDD_ROSETTAD_BIN"];
+/** rosetta's ground truth for the one kind these rows seed, read from the checkout dedicated to the pin: one
+ * recorded session, a file under its own name */
+const GROUNDTRUTH = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "..",
+  "..",
+  "..",
+  "rosetta-pin",
+  "groundtruth",
+  "claude-code",
+  "fixtures",
+  "2.1.241",
+  "basic-chat",
+  "claude-config",
+);
 /** the daemon ready and staying ready (600 ms without a restart), or a throw at the bound */
 async function steadyReady(daemon: FielddDaemon, ms = 20_000): Promise<void> {
   const deadline = Date.now() + ms;
@@ -1036,6 +1052,82 @@ describe.skipIf(REAL_BIN === undefined || REAL_BIN === "" || !existsSync(REAL_BI
         defect.excuse(error, "the lost-record road");
       }
     }, 120_000);
+
+    // 2026-12-19, rosettad 0.1.16's roll call: `conversations` and `held` on each row, and fieldd's total off the
+    // stores list. The home holds rosetta's one recorded session of one kind and nothing else.
+    it.skipIf(!existsSync(GROUNDTRUTH))(
+      "the roll call counts an agent's conversations and how many History holds: one and none before it is brought in, one and one once its store has read it; a count the daemon cannot make is null for both",
+      async () => {
+        const { dataDir, daemon } = await setup({
+          rosettadBin: REAL_BIN as string,
+          real: true,
+          seedClaudeHome: GROUNDTRUTH,
+        });
+        await until(() => daemon.health().rosettad.phase === "ready", 30_000);
+        await daemon.index.seeded();
+        await until(() => seeded(dataDir), 30_000);
+        await steadyReady(daemon);
+        const { win } = await shellAndWindow(daemon, ["index.read", "index.manage"], "counts");
+        const rollCall = async () =>
+          IndexDiscoveriesResult.parse(await win.call("index.discoveries", {})).discoveries;
+        const seededKind = async () => (await rollCall()).find((row) => row.kind === "claude-code");
+        expect(await seededKind()).toMatchObject({
+          installed: true,
+          consented: false,
+          conversations: 1,
+          held: 0,
+        });
+        // every row: History holds no more than the folder has, and what cannot be counted is null for both
+        for (const row of await rollCall()) {
+          const conversations = row.conversations ?? null;
+          const held = row.held ?? null;
+          expect(held === null, `${row.kind}: held with no count of conversations`).toBe(
+            conversations === null,
+          );
+          if (conversations !== null && held !== null)
+            expect(held, row.kind).toBeLessThanOrEqual(conversations);
+        }
+        await win.call("index.enroll", { kinds: ["claude-code"] });
+        await untilAsync(async () => (await seededKind())?.held === 1, 60_000);
+        expect(await seededKind()).toMatchObject({
+          installed: true,
+          consented: true,
+          conversations: 1,
+          held: 1,
+        });
+      },
+      120_000,
+    );
+
+    it.skipIf(!existsSync(GROUNDTRUTH))(
+      "index.discoveries says what History holds in all, the sum of its stores' sessions: none before an agent is brought in, its one session once the store has read it",
+      async () => {
+        const { dataDir, daemon } = await setup({
+          rosettadBin: REAL_BIN as string,
+          real: true,
+          seedClaudeHome: GROUNDTRUTH,
+        });
+        await until(() => daemon.health().rosettad.phase === "ready", 30_000);
+        await daemon.index.seeded();
+        await until(() => seeded(dataDir), 30_000);
+        await steadyReady(daemon);
+        const { win } = await shellAndWindow(daemon, ["index.read", "index.manage"], "total");
+        const total = async () =>
+          IndexDiscoveriesResult.parse(await win.call("index.discoveries", {})).vault;
+        /** the stores' own count, as the daemon lists them now */
+        const inStores = async () =>
+          (await daemon.index.stores()).stores
+            .filter((store) => store.state !== "deleting")
+            .reduce((sum, store) => sum + store.sessions, 0);
+        expect(await inStores()).toBe(0);
+        expect(await total()).toEqual({ conversations: 0 });
+        await win.call("index.enroll", { kinds: ["claude-code"] });
+        await untilAsync(async () => (await total())?.conversations === 1, 60_000);
+        expect(await inStores()).toBe(1);
+        expect(await total()).toEqual({ conversations: 1 });
+      },
+      120_000,
+    );
   },
 );
 
