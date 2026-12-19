@@ -2,7 +2,6 @@ import {
   VaultCause,
   type VaultDrive,
   VaultFailReason,
-  VaultImportRefusal,
   type VaultLeft,
   type VaultResult,
   type VaultStep,
@@ -12,10 +11,6 @@ import { describe, expect, it } from "vitest";
 import {
   driveWhy,
   failedWords,
-  holdsOf,
-  importedLine,
-  importRefusalWords,
-  keptOf,
   leftOutOf,
   stepIndex,
   stillWords,
@@ -79,26 +74,12 @@ describe("the vault's sheets' readings", () => {
     ).toBe(`${CAUSES.writing} notes/today.md`);
   });
 
-  it("says why a folder is refused, for every refusal of the import's", () => {
-    const words: Record<VaultImportRefusal, string> = {
-      "not-an-export": CAUSES["not-an-export"],
-      unreadable:
-        "Part of this folder is missing or isn’t what the folder says, so it can’t be imported.",
-      newer: CAUSES.newer,
-      "other-system": CAUSES["other-system"],
-      "not-empty": CAUSES["not-empty"],
-    };
-    for (const refusal of VaultImportRefusal.options)
-      expect(importRefusalWords(refusal)).toBe(words[refusal]);
-  });
-
   it("promises what is still true only where nothing changed", () => {
     for (const reason of VaultFailReason.options) {
       const failed = { state: "failed", reason } as const;
       const kept = reason !== "operation" && reason !== "restart";
       expect(stillWords("move", failed)).toBe(kept ? "Your vault hasn’t moved." : null);
       expect(stillWords("export", failed)).toBe(kept ? "Your vault hasn’t changed." : null);
-      expect(stillWords("import", failed)).toBe(kept ? "Nothing on this Mac has changed." : null);
     }
   });
 
@@ -116,11 +97,11 @@ describe("the vault's sheets' readings", () => {
     expect(driveWhy(drive({ vault: true }), "move", need)).toBe(
       "Same drive: moving here doesn’t free any space",
     );
-    expect(driveWhy(drive({ vault: true }), "import", need)).toBeUndefined();
+    expect(driveWhy(drive({ vault: true }), "export", need)).toBeUndefined();
     expect(driveWhy(drive({ refused: "format", format: "exFAT" }), "move", need)).toBe(
       "Can’t hold a vault (exFAT). It can hold an export.",
     );
-    expect(driveWhy(drive({ refused: "format" }), "import", need)).toBe(
+    expect(driveWhy(drive({ refused: "format" }), "move", need)).toBe(
       "Can’t hold a vault. It can hold an export.",
     );
     expect(driveWhy(drive({ refused: "format", format: "exFAT" }), "export", need)).toBeUndefined();
@@ -128,7 +109,7 @@ describe("the vault's sheets' readings", () => {
       "Network drives can’t hold a vault",
     );
     expect(driveWhy(drive({ refused: "network" }), "export", need)).toBeUndefined();
-    for (const purpose of ["move", "export", "import"] as const)
+    for (const purpose of ["move", "export"] as const)
       expect(driveWhy(drive({ refused: "read-only" }), purpose, need)).toBe(
         "Read only: nothing can be saved on it",
       );
@@ -136,7 +117,7 @@ describe("the vault's sheets' readings", () => {
     expect(driveWhy(drive({ free: need - 1 }), "export", null)).toBeUndefined();
   });
 
-  it("names what was left out, went unchecked or was kept, with what main counted past its list", () => {
+  it("names what was left out or went unchecked, with what main counted past its list", () => {
     const why: Record<VaultLeft["items"][number]["why"], string> = {
       link: "is a link",
       special: "isn’t a file",
@@ -183,35 +164,6 @@ describe("the vault's sheets' readings", () => {
       lead: "Carried as they are, because VibeField couldn’t check them: 5 items.",
       lines: ["3 pictures", "and 2 more"],
     });
-    expect(keptOf({ total: 1, items: ["settings.json"] })).toEqual({
-      lead: "Already on this Mac, so kept as it was: 1 file.",
-      lines: ["settings.json"],
-    });
-  });
-
-  it("counts an export in its owner's words, one and many, and leaves out what main couldn't count", () => {
-    const counts = {
-      boards: 1,
-      pictures: 0,
-      sparks: 2,
-      sparkConversations: 1,
-      sessions: null,
-      apps: 1,
-      versions: 1,
-      appData: 1,
-      plugins: 1,
-      settings: false,
-      profiles: 0,
-      skills: 0,
-      sparkFolders: 0,
-    };
-    expect(holdsOf(counts)).toEqual([
-      { name: "Boards", value: "1" },
-      { name: "Sparks", value: "2, with 1 conversation" },
-      { name: "Apps and pages", value: "1, with 1 version" },
-      { name: "App and plugin data", value: "1 app, 1 plugin" },
-    ]);
-    expect(importedLine(counts)).toBe("1 board, 2 sparks, 1 app or page.");
   });
 
   it("places a running operation at its sheet's step", () => {
@@ -231,7 +183,6 @@ describe("the vault's sheets' readings", () => {
     expect(stepIndex("move", at("writing", "switching"))).toBe(3);
     expect(stepIndex("move", at("restarting"))).toBe(4);
     expect(stepIndex("export", at("restarting"))).toBe(3);
-    expect(stepIndex("import", at("writing", "reading"))).toBe(0);
-    expect(stepIndex("import", at("writing", "switching"))).toBe(3);
+    expect(stepIndex("export", at("writing", "reading"))).toBe(1);
   });
 });

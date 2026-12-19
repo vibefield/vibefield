@@ -216,7 +216,7 @@ export function SurfacesSection(): ReactElement {
       </Specimen>
 
       <Specimen
-        title="The vault's sheets — Move your vault, Export your data, Import your data, at each step"
+        title="The vault's sheets — Move your vault and Export your data, at each step"
         source="panels/vault-sheets/VaultSheets.tsx"
         bleed
       >

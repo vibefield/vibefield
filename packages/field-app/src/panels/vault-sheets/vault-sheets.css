@@ -1,6 +1,6 @@
-/* The vault's sheets (track VS, 2026-12-19; DESIGN.md §8 "The vault's sheets"): Move your vault, Export your data
-   and Import your data, one sheet each whose steps change in place, over the window and above Settings, as Finish
-   setting up's sheet stands. Every colour is a token's. */
+/* The vault's sheets (track VS, 2026-12-19; DESIGN.md §8 "The vault's sheets"): Move your vault and Export your data,
+   one sheet each whose steps change in place, over the window and above Settings, as Finish setting up's sheet
+   stands. Every colour is a token's. */
 .vf-vault-sheet {
   position: fixed;
   z-index: 70;
@@ -264,13 +264,6 @@ button.vf-vault-sheet__drive:focus-visible {
   text-align: end;
 }
 
-.vf-vault-sheet__label {
-  margin: 2px 0 -4px;
-  color: var(--vf-text-secondary);
-  font-size: 11.5px;
-  font-weight: 600;
-}
-
 /* the folder */
 .vf-vault-sheet__folder {
   display: grid;
@@ -428,8 +421,7 @@ button.vf-vault-sheet__drive:focus-visible {
   color: var(--vf-text-secondary);
 }
 
-.vf-vault-sheet__phases li[data-phase="now"],
-.vf-vault-sheet__phases li[data-phase="owed"] {
+.vf-vault-sheet__phases li[data-phase="now"] {
   color: var(--vf-text-primary);
   font-weight: 600;
 }

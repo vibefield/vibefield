@@ -5,19 +5,15 @@ import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 import {
-  FIXTURE_CHOSEN,
   FIXTURE_DRIVES,
   FIXTURE_EXPORTED,
   FIXTURE_EXPORTING,
-  FIXTURE_IMPORT_DRIVES,
-  FIXTURE_IMPORTED,
-  FIXTURE_IMPORTING,
   FIXTURE_MOVED,
   FIXTURE_MOVING,
 } from "../src/design-system/vault-sheets-fixtures";
 import {
   closeVaultSheet,
-  openImportSheet,
+  openVaultSheet,
   useVaultSheetProps,
   type VaultDoor,
   type VaultSheetProps,
@@ -288,79 +284,6 @@ describe("a window made again", () => {
   });
 });
 
-describe("Import your data", () => {
-  it("opens main's picker, checks the folder, picks this Mac, imports by refs, and names what did not travel", async () => {
-    const { door, asked, hang } = scripted({
-      "choose-import": FIXTURE_CHOSEN,
-      drives: { state: "drives", drives: [...FIXTURE_IMPORT_DRIVES] },
-      status: [{ state: "idle" }, FIXTURE_IMPORTING, FIXTURE_IMPORTED],
-      import: FIXTURE_IMPORTED,
-      dismiss: { state: "idle" },
-    });
-    await mount(door);
-    await act(async () => openImportSheet());
-    await flush();
-    expect(heading()).toBe("Import your data");
-    expect(sheet()?.textContent).toContain("VibeField Vault, 17 DecArchive Disk · 80.2 GB");
-    await press("Open");
-    expect(heading()).toBe("VibeField Vault, 17 Dec");
-    const rows = [...(sheet()?.querySelectorAll("dt") ?? [])].map(
-      (dt) => `${dt.textContent}=${dt.nextElementSibling?.textContent}`,
-    );
-    expect(rows).toEqual([
-      "Boards=23, with 410 pictures",
-      "Sparks=6, with 148 conversations",
-      "History=1,240 sessions",
-      "Apps and pages=37, with 61 versions",
-      "App and plugin data=12 apps, 4 plugins",
-      "Your setup=Settings, 3 agent profiles, 9 skills, 6 spark folders",
-    ]);
-    expect(sheet()?.querySelector('[data-picked="true"]')?.textContent).toContain(
-      "212.0 GB free · it needs 80.2 GB",
-    );
-    expect(sheet()?.textContent).toContain("External · your data opens only while it’s connected");
-    hang();
-    await press("Import");
-    expect(asked).toContainEqual({ action: "import", source: "s0imp001", drive: "d0mac001" });
-    await tick();
-    expect(heading()).toBe("Importing…");
-    expect(sheet()?.textContent).toContain("Keep Archive Disk connected.");
-    expect(sheet()?.querySelector(".vf-vault-sheet__bytes")?.textContent).toBe("24.9 of 80.2 GB");
-    expect(sheet()?.textContent).toContain("Copying it to Macintosh HD");
-    await tick();
-    expect(heading()).toBe("Your data is here");
-    expect(sheet()?.textContent).toContain(
-      "23 boards, 6 sparks, 1,240 sessions, 37 apps and pages, and your setup.",
-    );
-    await press("Done");
-    expect(asked.at(-1)).toEqual({ action: "dismiss" });
-    strict(asked);
-  });
-
-  it("says why main refused a folder, and lets the person choose again", async () => {
-    const { door } = scripted({
-      "choose-import": [{ state: "refused", reason: "newer" }, FIXTURE_CHOSEN],
-    });
-    await mount(door);
-    await act(async () => openImportSheet());
-    await flush();
-    expect(sheet()?.querySelector('[role="alert"]')?.textContent).toBe(
-      "A newer VibeField made this export. Update VibeField, then try again.",
-    );
-    await press("Choose…");
-    expect(sheet()?.textContent).toContain("VibeField Vault, 17 Dec");
-    expect(sheet()?.querySelector('[role="alert"]')).toBeNull();
-  });
-
-  it("closes when the picker is put back with nothing chosen", async () => {
-    const { door } = scripted({ "choose-import": { state: "cancelled" } });
-    await mount(door);
-    await act(async () => openImportSheet());
-    await flush();
-    expect(sheet()).toBeNull();
-  });
-});
-
 describe("Settings → Storage's props", () => {
   it("removes the old copy by main's ref after main's own question, and the page measures again", async () => {
     const remeasure = vi.fn();
@@ -434,7 +357,7 @@ describe("Settings → Storage's props", () => {
     expect(props.onMove).toBeUndefined();
     expect(props.onExport).toBeUndefined();
     expect(props.onRemoveOldCopy).toBeUndefined();
-    await act(async () => openImportSheet());
+    await act(async () => openVaultSheet({ kind: "move", vaultBytes: null }));
     expect(sheet()).toBeNull();
   });
 });

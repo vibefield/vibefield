@@ -5,11 +5,9 @@ import { formatBytes } from "../../format/bytes";
 
 export const MOVE_STEPS = ["Choose", "Review", "Moving", "Done"] as const;
 export const EXPORT_STEPS = ["Export", "Exporting", "Done"] as const;
-export const IMPORT_STEPS = ["Choose", "Check", "Importing", "Done"] as const;
 
 export const MOVE_TITLE = "Move your vault";
 export const EXPORT_TITLE = "Export your data";
-export const IMPORT_TITLE = "Import your data";
 
 /** A count as the sheets print it: grouped in thousands. */
 export const count = (n: number): string => n.toLocaleString("en-US");
@@ -33,15 +31,14 @@ export function minutes(seconds: number): string {
 }
 
 /** The bytes while a copy runs: "Copying 38.3 of 78.1 GB · about 7 minutes left" (the time only where main gives
- * one). The lead names the step ("Reading", "Copying", "Checking"); Import's says its bytes alone. */
+ * one). The lead names the step ("Reading", "Copying", "Checking"). */
 export function copyingWords(
   done: number,
   total: number,
   secondsLeft: number | null,
-  lead: string | null = "Copying",
+  lead: string,
 ): string {
-  const bytes = partOf(done, total);
-  const words = lead === null ? bytes : `${lead} ${bytes}`;
+  const words = `${lead} ${partOf(done, total)}`;
   return secondsLeft === null ? words : `${words} · about ${minutes(secondsLeft)} left`;
 }
 
@@ -113,28 +110,3 @@ export const EXPORTING_PHASES: readonly string[] = [
 export const EXPORTED_TITLE = "Exported";
 export const EXPORTED_LINE = "Every file was checked. VibeField is running again.";
 export const EXPORTED_THERE_LEAD = "On the other computer,";
-
-// Import your data
-export const IMPORT_CHOOSE_LINE = "Choose the folder you exported on your other computer.";
-export const IMPORT_CHECK_LINE = "Checked. Nothing on this Mac has changed yet.";
-export const IMPORT_KEEP_ON = "Keep it on";
-export const IMPORT_EXTERNAL_LINE = "External · your data opens only while it’s connected";
-export const importNeeds = (free: number, bytes: number): string =>
-  `${formatBytes(free)} free · it needs ${formatBytes(bytes)}`;
-export const IMPORTING_TITLE = "Importing…";
-export const keepConnected = (drive: string | null): string | undefined =>
-  drive === null ? undefined : `Keep ${drive} connected.`;
-export const importingPhases = (to: string | null): readonly string[] => [
-  "Reading the folder",
-  to === null ? "Copying it" : `Copying it to ${to}`,
-  "Checking every file",
-  "Making it your vault",
-];
-export const IMPORTED_TITLE = "Your data is here";
-export const IMPORT_OWED: readonly string[] = [
-  "Sign in to your agents: sign-ins never travel",
-  "Install your plugins: their settings and data came with you",
-  "Share again the links you want: old links stay off",
-];
-export const IMPORT_STALE_NOTE =
-  "A conversation whose folder or agent session isn’t on this Mac is read only, and says which is missing. The folder you imported from stays as it is.";

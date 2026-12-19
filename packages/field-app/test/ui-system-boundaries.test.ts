@@ -1339,17 +1339,17 @@ describe("UI system ownership boundaries", () => {
   });
 
   it("stands the vault's sheets' plates on the shipping views over the shipping readings of main's answers — never their markup or CSS (track VS)", () => {
-    // Track VS (2026-12-19): each step of Move your vault, Export your data and Import your data is its shipping view,
-    // its face read by the shipping readings (`*FaceOf`) from main's answers as the contract parses them; no plate
-    // draws a sheet class of its own, and no catalog sheet styles one
+    // Track VS (2026-12-19): each step of Move your vault and Export your data is its shipping view, its face read by
+    // the shipping readings (`*FaceOf`) from main's answers as the contract parses them; no plate draws a sheet class
+    // of its own, and no catalog sheet styles one
     const preview = source("design-system/VaultSheetsPreview.tsx");
-    for (const view of ["MoveSheetView", "ExportSheetView", "ImportSheetView"]) {
+    for (const view of ["MoveSheetView", "ExportSheetView"]) {
       expect(preview).toMatch(new RegExp(`<${view}\\s`, "u"));
       expect(preview).toContain(`from "../panels/vault-sheets/${view}"`);
     }
     expect(preview).not.toMatch(/vf-vault-sheet/u);
     const fixtures = source("design-system/vault-sheets-fixtures.ts");
-    for (const reading of ["moveFaceOf(", "exportFaceOf(", "importFaceOf(", "VaultResult.parse("])
+    for (const reading of ["moveFaceOf(", "exportFaceOf(", "VaultResult.parse("])
       expect(fixtures).toContain(reading);
     expect(fixtures).not.toMatch(/vf-vault-sheet/u);
     expect(source("design-system/sections/SurfacesSection.tsx")).toMatch(/<VaultSheetsSpecimen\s/u);
@@ -2101,7 +2101,7 @@ describe("UI system ownership boundaries", () => {
       "panels/sparks-settings.css",
       // Settings → Storage and its parts' pages (DESIGN.md §8, 2026-12-19)
       "panels/storage/storage-page.css",
-      // track VS — the vault's sheets: Move your vault, Export your data, Import your data
+      // track VS — the vault's sheets: Move your vault, Export your data
       "panels/vault-sheets/vault-sheets.css",
       "panels/terminal/terminal-settings.css",
       "godview/deck-zoom.css",

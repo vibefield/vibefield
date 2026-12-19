@@ -4,12 +4,11 @@ import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type ExportFace, ExportSheetView } from "../src/panels/vault-sheets/ExportSheetView";
-import { type ImportFace, ImportSheetView } from "../src/panels/vault-sheets/ImportSheetView";
 import { type MoveFace, MoveSheetView } from "../src/panels/vault-sheets/MoveSheetView";
 import type { SheetDrive } from "../src/panels/vault-sheets/VaultSheetFrame";
 import { copyingWords, partOf } from "../src/panels/vault-sheets/vault-sheet-words";
 
-// The vault's sheets' views (track VS, 2026-12-19; DESIGN.md §8 "The vault's sheets"): every step of the three
+// The vault's sheets' views (track VS, 2026-12-19; DESIGN.md §8 "The vault's sheets"): every step of the two
 // sheets as DESIGN.md §8 says it, from faces alone.
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -406,125 +405,6 @@ describe("Export your data", () => {
   });
 });
 
-describe("Import your data", () => {
-  const folder = { name: "VibeField Vault, 17 Dec", drive: "Archive Disk", bytes: 80_200_000_000 };
-
-  it("Choose shows the folder main's picker read, with Change… and Open, and Choose… before one is", async () => {
-    const face: Extract<ImportFace, { step: "choose" }> = {
-      step: "choose",
-      folder,
-      choosing: false,
-      said: null,
-      onChange: vi.fn(),
-      onCancel: vi.fn(),
-      onOpen: vi.fn(),
-    };
-    let sheet = await render(createElement(ImportSheetView, { face }));
-    expect(sheet.querySelector("h2")?.textContent).toBe("Import your data");
-    expect(sheet.textContent).toContain("Choose the folder you exported on your other computer.");
-    expect(sheet.querySelector(".vf-vault-sheet__folder")?.textContent).toContain(
-      "Archive Disk · 80.2 GB",
-    );
-    expect(labels(sheet)).toEqual(["Change…", "Cancel", "Open"]);
-    await press(button(sheet, "Change…"));
-    expect(face.onChange).toHaveBeenCalledOnce();
-    // nothing chosen yet: the primary opens main's picker
-    sheet = await render(createElement(ImportSheetView, { face: { ...face, folder: null } }));
-    expect(labels(sheet)).toEqual(["Cancel", "Choose…"]);
-    await press(button(sheet, "Choose…"));
-    expect(face.onChange).toHaveBeenCalledTimes(2);
-  });
-
-  it("Check says what the folder holds and where it will be kept", async () => {
-    const face: ImportFace = {
-      step: "check",
-      folder,
-      holds: [
-        { name: "Boards", value: "23, with 410 pictures" },
-        { name: "History", value: "1,240 sessions" },
-      ],
-      drives: [
-        {
-          ref: "d0001",
-          name: "Macintosh HD",
-          line: "This Mac",
-          room: "212.0 GB free · it needs 80.2 GB",
-        },
-        {
-          ref: "d0002",
-          name: "Studio SSD",
-          line: "External · your data opens only while it’s connected",
-          room: "412.0 GB free",
-        },
-      ],
-      picked: "d0001",
-      starting: false,
-      said: null,
-      onPick: vi.fn(),
-      onBack: vi.fn(),
-      onImport: vi.fn(),
-    };
-    const sheet = await render(createElement(ImportSheetView, { face }));
-    expect(sheet.querySelector("h2")?.textContent).toBe("VibeField Vault, 17 Dec");
-    expect(sheet.textContent).toContain("Checked. Nothing on this Mac has changed yet.");
-    expect(sheet.textContent).toContain("Boards23, with 410 pictures");
-    expect(sheet.textContent).toContain("Keep it on");
-    expect(sheet.querySelector('[data-picked="true"]')?.textContent).toContain(
-      "212.0 GB free · it needs 80.2 GB",
-    );
-    expect(labels(sheet).slice(-2)).toEqual(["Back", "Import"]);
-  });
-
-  it("Importing says its bytes alone and its four steps, Done names what did not travel", async () => {
-    const importing: ImportFace = {
-      step: "importing",
-      from: "Archive Disk",
-      to: "Macintosh HD",
-      phase: 1,
-      done: 24_900_000_000,
-      total: 80_200_000_000,
-      secondsLeft: null,
-      cancelling: false,
-      onCancel: vi.fn(),
-    };
-    let sheet = await render(createElement(ImportSheetView, { face: importing }));
-    expect(sheet.querySelector("h2")?.textContent).toBe("Importing…");
-    expect(sheet.textContent).toContain("Keep Archive Disk connected.");
-    expect(sheet.querySelector(".vf-vault-sheet__bytes")?.textContent).toBe("24.9 of 80.2 GB");
-    expect(
-      [...sheet.querySelectorAll(".vf-vault-sheet__phases li")].map((li) => li.textContent),
-    ).toEqual([
-      "Reading the folder",
-      "Copying it to Macintosh HD",
-      "Checking every file",
-      "Making it your vault",
-    ]);
-    const done: ImportFace = {
-      step: "done",
-      summary: "23 boards, 6 sparks, 1,240 sessions, 37 apps and pages, and your setup.",
-      notes: [],
-      onDone: vi.fn(),
-    };
-    sheet = await render(createElement(ImportSheetView, { face: done }));
-    expect(sheet.querySelector("h2")?.textContent).toBe("Your data is here");
-    expect(sheet.textContent).toContain(
-      "23 boards, 6 sparks, 1,240 sessions, 37 apps and pages, and your setup.",
-    );
-    expect(
-      [...sheet.querySelectorAll('.vf-vault-sheet__phases li[data-phase="owed"]')].map(
-        (li) => li.textContent,
-      ),
-    ).toEqual([
-      "Sign in to your agents: sign-ins never travel",
-      "Install your plugins: their settings and data came with you",
-      "Share again the links you want: old links stay off",
-    ]);
-    expect(sheet.textContent).toContain(
-      "A conversation whose folder or agent session isn’t on this Mac is read only, and says which is missing. The folder you imported from stays as it is.",
-    );
-  });
-});
-
 describe("the sheet's frame", () => {
   it("keeps Esc and Tab from the window's own listeners while it stands, and gives them back after", async () => {
     const heard = vi.fn();
@@ -591,12 +471,14 @@ describe("the sheets' words", () => {
   it("a part of a whole drops the unit they share, and says the time left only when given", () => {
     expect(partOf(38_300_000_000, 78_100_000_000)).toBe("38.3 of 78.1 GB");
     expect(partOf(999_000_000, 1_200_000_000)).toBe("999 MB of 1.2 GB");
-    expect(copyingWords(1_000_000_000, 2_000_000_000, null)).toBe("Copying 1.0 of 2.0 GB");
-    expect(copyingWords(1_000_000_000, 2_000_000_000, 30)).toBe(
+    expect(copyingWords(1_000_000_000, 2_000_000_000, null, "Copying")).toBe(
+      "Copying 1.0 of 2.0 GB",
+    );
+    expect(copyingWords(1_000_000_000, 2_000_000_000, 30, "Copying")).toBe(
       "Copying 1.0 of 2.0 GB · about 1 minute left",
     );
-    expect(copyingWords(1_000_000_000, 2_000_000_000, 61, null)).toBe(
-      "1.0 of 2.0 GB · about 2 minutes left",
+    expect(copyingWords(1_000_000_000, 2_000_000_000, 61, "Checking")).toBe(
+      "Checking 1.0 of 2.0 GB · about 2 minutes left",
     );
   });
 });

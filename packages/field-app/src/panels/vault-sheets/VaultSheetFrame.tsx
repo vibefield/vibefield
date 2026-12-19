@@ -6,7 +6,7 @@ import "./vault-sheets.css";
 
 // The vault's sheets' frame and parts (track VS, 2026-12-19; DESIGN.md §8 "The vault's sheets"): the sheet over its
 // dim, its heading and line, the step band, the body and the foot; a drive, a count list, the folder, a note, and the
-// bar and steps while a copy runs. The three sheets' views are drawn from these alone.
+// bar and steps while a copy runs. The two sheets' views are drawn from these alone.
 
 const FOCUSABLE =
   'button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
@@ -250,10 +250,9 @@ export function SheetNote({
   );
 }
 
-export type PhaseState = "done" | "now" | "todo" | "owed";
+export type PhaseState = "done" | "now" | "todo";
 
-/** An operation's steps: done ones ticked, the current one strong, the rest after a ring. `owed` is a step left to
- * the person, strong after its ring (Import's Done). */
+/** An operation's steps: done ones ticked, the current one strong, the rest after a ring. */
 export function PhaseList({
   phases,
 }: {

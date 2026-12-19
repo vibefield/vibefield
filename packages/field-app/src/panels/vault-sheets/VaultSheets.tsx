@@ -1,9 +1,4 @@
-import {
-  type VaultDrive,
-  type VaultImportSummary,
-  type VaultRequest,
-  VaultResult,
-} from "@vibefield/contracts";
+import { type VaultDrive, type VaultRequest, VaultResult } from "@vibefield/contracts";
 import {
   type ReactElement,
   useCallback,
@@ -14,15 +9,13 @@ import {
 } from "react";
 import { type FieldHost, peekHost } from "../../host";
 import { ExportSheetView } from "./ExportSheetView";
-import { ImportSheetView } from "./ImportSheetView";
 import { MoveSheetView } from "./MoveSheetView";
 import type { SheetPlace } from "./VaultSheetFrame";
-import { exportFaceOf, importFaceOf, moveFaceOf } from "./vault-sheet-faces";
+import { exportFaceOf, moveFaceOf } from "./vault-sheet-faces";
 import {
   causeWords,
   failedWords,
   firstPick,
-  importRefusalWords,
   sheetOf,
   UNAVAILABLE,
   type VaultSheetKind,
@@ -53,8 +46,7 @@ async function ask(door: VaultDoor, request: VaultRequest): Promise<VaultResult 
  * first mount (`resumed`). */
 export type VaultSheetOpening =
   | { readonly kind: "move"; readonly vaultBytes: number | null }
-  | { readonly kind: "export"; readonly exportBytes: number | null }
-  | { readonly kind: "import" };
+  | { readonly kind: "export"; readonly exportBytes: number | null };
 type Open = VaultSheetOpening & { readonly serial: number; readonly resumed: VaultResult | null };
 
 let open: Open | null = null;
@@ -360,75 +352,6 @@ function ExportSheet({
   return <ExportSheetView face={face} {...place} />;
 }
 
-function ImportSheet({ door, resumed, onClose, ...place }: SheetProps): ReactElement {
-  const op = useOperation(door, "import", resumed);
-  const [summary, setSummary] = useState<VaultImportSummary | null>(null);
-  const [choosing, setChoosing] = useState(false);
-  const [checking, setChecking] = useState(false);
-  const [refusal, setRefusal] = useState<string | null>(null);
-  const [to, setTo] = useState<string | null>(null);
-  const list = useDrives(door, checking, (drives) =>
-    firstPick(drives, "import", summary?.bytes ?? null),
-  );
-  const close = useClose(door, op.main, op.gone, onClose);
-  const held = useRef<VaultImportSummary | null>(null);
-  held.current = summary;
-  const choose = useCallback((): void => {
-    setChoosing(true);
-    setRefusal(null);
-    void ask(door, { action: "choose-import" }).then((answer) => {
-      setChoosing(false);
-      if (answer?.state === "chosen") setSummary(answer.summary);
-      else if (answer?.state === "refused") {
-        setSummary(null);
-        setRefusal(importRefusalWords(answer.reason));
-      } else if (answer?.state === "cancelled") {
-        // the picker put back with nothing chosen: there is nothing to show
-        if (held.current === null) onClose();
-      } else setRefusal(UNAVAILABLE);
-    });
-  }, [door, onClose]);
-  // Opened, the sheet opens main's picker at once: Choose shows the folder it read.
-  const asked = useRef(false);
-  useEffect(() => {
-    if (resumed !== null || asked.current) return;
-    asked.current = true;
-    choose();
-  }, [resumed, choose]);
-  const face = importFaceOf(
-    {
-      summary,
-      choosing,
-      checking,
-      drives: list.drives,
-      picked: list.picked,
-      starting: op.starting,
-      cancelling: op.cancelling,
-      said: refusal ?? op.said ?? list.said,
-      main: op.main,
-      to,
-    },
-    {
-      choose,
-      open: () => setChecking(true),
-      pick: list.setPicked,
-      back: () => {
-        setChecking(false);
-        op.setSaid(null);
-      },
-      start: () => {
-        const picked = list.drives?.find((entry) => entry.ref === list.picked);
-        if (picked === undefined || summary === null) return;
-        setTo(picked.name);
-        op.start({ action: "import", source: summary.source, drive: picked.ref });
-      },
-      cancel: op.cancel,
-      close,
-    },
-  );
-  return <ImportSheetView face={face} {...place} />;
-}
-
 /** Waits out an answer that says the operation runs, asking main again until it has ended. */
 async function settle(door: VaultDoor, answer: VaultResult | null): Promise<VaultResult | null> {
   let last = answer;
@@ -470,11 +393,7 @@ export function VaultSheets({
         return;
       }
       openVaultSheet(
-        kind === "move"
-          ? { kind, vaultBytes: null }
-          : kind === "export"
-            ? { kind, exportBytes: null }
-            : { kind },
+        kind === "move" ? { kind, vaultBytes: null } : { kind, exportBytes: null },
         status,
       );
     });
@@ -489,8 +408,6 @@ export function VaultSheets({
       return <MoveSheet key={current.serial} {...sheet} vaultBytes={current.vaultBytes} />;
     case "export":
       return <ExportSheet key={current.serial} {...sheet} exportBytes={current.exportBytes} />;
-    case "import":
-      return <ImportSheet key={current.serial} {...sheet} />;
   }
 }
 
@@ -577,9 +494,4 @@ export function useVaultSheetProps({
     onRemoveOldCopy,
     oldCopy,
   };
-}
-
-/** Import's sheet, for where an import is offered outside setup. */
-export function openImportSheet(): void {
-  openVaultSheet({ kind: "import" });
 }

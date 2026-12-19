@@ -1,13 +1,9 @@
-import type { VaultDrive, VaultImportSummary, VaultResult } from "@vibefield/contracts";
+import type { VaultDrive, VaultResult } from "@vibefield/contracts";
 import type { ExportFace } from "./ExportSheetView";
-import type { ImportFace } from "./ImportSheetView";
 import type { MoveFace } from "./MoveSheetView";
 import type { SheetList } from "./VaultSheetFrame";
 import {
   failedWords,
-  holdsOf,
-  importedLine,
-  keptOf,
   leftOutOf,
   RUNS_AT,
   secondsFor,
@@ -118,10 +114,7 @@ export function moveFaceOf(model: MoveModel, acts: MoveActs): MoveFace {
   }
   return {
     step: "choose",
-    drives:
-      model.drives === null
-        ? null
-        : sheetDrives(model.drives, "move", model.vaultBytes, model.picked),
+    drives: model.drives === null ? null : sheetDrives(model.drives, "move", model.vaultBytes),
     picked: model.picked,
     said: model.said,
     onPick: acts.pick,
@@ -184,10 +177,7 @@ export function exportFaceOf(model: ExportModel, acts: ExportActs): ExportFace {
   return {
     step: "export",
     bytes: model.exportBytes,
-    drives:
-      model.drives === null
-        ? null
-        : sheetDrives(model.drives, "export", model.exportBytes, model.picked),
+    drives: model.drives === null ? null : sheetDrives(model.drives, "export", model.exportBytes),
     picked: model.picked,
     seconds: secondsFor(model.exportBytes, drive),
     starting: model.starting,
@@ -195,89 +185,5 @@ export function exportFaceOf(model: ExportModel, acts: ExportActs): ExportFace {
     onPick: acts.pick,
     onCancel: acts.close,
     onExport: acts.start,
-  };
-}
-
-export interface ImportModel extends SheetModel {
-  /** the folder main's picker read; null before one is */
-  readonly summary: VaultImportSummary | null;
-  /** main's picker is open */
-  readonly choosing: boolean;
-  /** on Check, past Choose */
-  readonly checking: boolean;
-  /** the drive it goes to, by name as this window chose it; null in a window that didn't */
-  readonly to: string | null;
-}
-
-export interface ImportActs {
-  readonly choose: () => void;
-  readonly open: () => void;
-  readonly pick: (ref: string) => void;
-  readonly back: () => void;
-  readonly start: () => void;
-  readonly cancel: () => void;
-  readonly close: () => void;
-}
-
-export function importFaceOf(model: ImportModel, acts: ImportActs): ImportFace {
-  const { main, summary } = model;
-  if (main?.state === "running")
-    return {
-      step: "importing",
-      from: summary?.drive ?? null,
-      to: model.to,
-      phase: stepIndex("import", main),
-      done: main.done ?? null,
-      total: main.total ?? null,
-      secondsLeft: main.secondsLeft ?? null,
-      onCancel: main.cancellable ? acts.cancel : undefined,
-      cancelling: model.cancelling,
-    };
-  if (main?.state === "finished" && main.imported !== undefined) {
-    const { imported } = main;
-    return {
-      step: "done",
-      summary: importedLine(imported.counts),
-      notes: lists(
-        leftOutOf(imported.left),
-        uncheckedOf(imported.unchecked),
-        keptOf(imported.kept),
-      ),
-      onDone: acts.close,
-    };
-  }
-  if (main?.state === "failed")
-    return {
-      step: "stopped",
-      at: RUNS_AT.import,
-      reason: failedWords(main),
-      still: stillWords("import", main),
-      onDone: acts.close,
-    };
-  if (model.checking && summary !== null)
-    return {
-      step: "check",
-      folder: { name: summary.name, drive: summary.drive, bytes: summary.bytes },
-      holds: holdsOf(summary.counts),
-      drives:
-        model.drives === null
-          ? null
-          : sheetDrives(model.drives, "import", summary.bytes, model.picked),
-      picked: model.picked,
-      starting: model.starting,
-      said: model.said,
-      onPick: acts.pick,
-      onBack: acts.back,
-      onImport: acts.start,
-    };
-  return {
-    step: "choose",
-    folder:
-      summary === null ? null : { name: summary.name, drive: summary.drive, bytes: summary.bytes },
-    choosing: model.choosing,
-    said: model.said,
-    onChange: acts.choose,
-    onCancel: acts.close,
-    onOpen: acts.open,
   };
 }
