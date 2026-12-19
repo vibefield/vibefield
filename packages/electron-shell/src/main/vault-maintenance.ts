@@ -482,6 +482,9 @@ export class VaultMaintenance {
       return { state: "failed", action, reason: "confirmation" };
     const { row } = place;
     if (row.refused) return { state: "failed", action, reason: "destination", cause: "drive" };
+    // The drive the vault is on already, with no folder of it chosen: a move there frees nothing and leaves a second
+    // copy beside the first. It is never run, whatever a window sends (2026-12-19).
+    if (row.vault && !row.folder) return { state: "failed", action, reason: "destination" };
     // On this computer's own drive a vault goes where the machine keeps them, under a name of its own.
     const own = row.internal && !row.folder;
     if (own && !scope.places) return { state: "failed", action, reason: "destination" };

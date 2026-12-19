@@ -336,9 +336,9 @@ describe("vault maintenance", () => {
       uniqueBytes: 781,
       unchecked: { total: 2, items: [{ what: "flow-run", count: 2 }] },
     };
-    async function listed(now: () => number = Date.now) {
+    async function listed(now: () => number = Date.now, drives = rows) {
       const { scope, dialogs } = rig();
-      const run = vi.fn<VaultRunner>().mockResolvedValueOnce({ drives: rows });
+      const run = vi.fn<VaultRunner>().mockResolvedValueOnce({ drives });
       const app = new VaultMaintenance(run, now);
       const sheet = { ...scope, profile: "/root/users/7", places: { vaults, exports: tmpdir() } };
       const answer = await app.request({ action: "drives" }, sheet);
@@ -509,6 +509,13 @@ describe("vault maintenance", () => {
       expect(await app.request({ action: "move", drive: hd.ref }, other)).toMatchObject({
         reason: "confirmation",
       });
+      // the drive the vault is on already, with no folder of it chosen: a move there frees nothing
+      expect(hd.vault).toBe(true);
+      expect(await app.request({ action: "move", drive: hd.ref }, scope)).toEqual({
+        state: "failed",
+        action: "move",
+        reason: "destination",
+      });
       // a folder named as the vault's would be is already in the folder the person chose
       const taken = realpathSync.native(mkdtempSync(join(tmpdir(), "vf-taken-")));
       try {
@@ -531,7 +538,12 @@ describe("vault maintenance", () => {
       expect(await app.request({ action: "status" }, scope)).toEqual({ state: "idle" });
     });
     it("moves home to the folder this computer keeps vaults in, under a name of its own", async () => {
-      const { app, run, scope, hd } = await listed(() => 1_797_000_000_000);
+      // the vault is on the outside drive, and goes back to this computer's own
+      const away = [
+        { ...rows[0]!, vault: false },
+        { ...rows[1]!, vault: true },
+      ];
+      const { app, run, scope, hd } = await listed(() => 1_797_000_000_000, away);
       run.mockResolvedValueOnce(plan).mockResolvedValueOnce({ moved: true, operation });
       await app.request({ action: "move", drive: hd.ref }, scope);
       expect(run.mock.calls.at(-1)?.[0]).toEqual([
