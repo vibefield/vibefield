@@ -8430,8 +8430,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   of its own only while this person has not finished setup and their vault is still empty (main's rule; otherwise it
   refuses and the step says so). The glass holds on one line (§8 "The Setup Assistant's glass", a load): "Moving your
   vault to {drive}…" ("Moving your vault…" in a window made again while it runs, which cannot know where it goes), its
-  sub "{done} of {total}" in the total's unit once the copy counts ("52.9 of 84 GB"). It has
-  no way out: setup asks main for no cancel, though the door offers one while a copy is young.
+  sub "{done} of {total}" in the total's unit while the copy copies ("52.9 of 84 GB"); while it reads, checks or
+  switches, the line alone says what is being done (main counts each step's own bytes, and only the copy's are
+  said). It has no way out: setup asks main for no cancel, though the door offers one while a copy is young.
   **Import an existing vault** (an aside, opened by main's own folder picker; VS-D6 (a), VS-D13 (b): an export is a
   plain folder, with no password and nothing naming a Mac). Someone importing has used VibeField, so this aside alone
   names what is in the folder in VibeField's own words. Title "Import an existing vault." Voice "Nothing on this Mac
@@ -8448,8 +8449,8 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   the copy takes, in the vault's one colour (`--vf-vault-fill`, §2.6, VS-D10 (a); its only place on the step).
   With too little room the copy's share fills what is free, the room line wears the attention ink and Import is off.
   Back ("Back to Storage") returns to the step. Import is the primary; later "The folder you chose stays as it is."
-  Import brings the vault in on this step, under a hold: "Bringing in your vault…" over "{done} of {total}"; no way
-  out. An import never merges: main brings one in only while this person's vault is empty.
+  Import brings the vault in on this step, under a hold: "Bringing in your vault…" over "{done} of {total}" while it
+  copies, the line alone otherwise; no way out. An import never merges: main brings one in only while this person's vault is empty.
   **When it is done.** A move and an import each restart this person's services, and the window is made again, so
   nothing of either is remembered by the window: the setup ledger's Storage row (with its `imported` mark after an
   import) and main's own outcome of the last operation, which main keeps until the window says `dismiss`, are read.
@@ -8480,8 +8481,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   nothing is added twice." — or, when everything on this Mac is in the vault already, "1,388 conversations came with
   your vault. This Mac's own are among them already." The three sentences under the rows stand aside. **The picture:
   two circles**, 560 × 150, `aria-hidden`: your vault in the solid chrome ringed in the strong hairline, the vault's
-  drawing in t2 inside it (§13); this Mac's ticked agents beside it, each circle's area its conversations,
-  set so they overlap by what the vault holds already (apart, overlapping, or one inside the other, found by
+  drawing in t2 inside it (§13); this Mac's ticked agents beside it, each circle's area its conversations
+  (the roll call's `conversations` and `held` for each agent, and the vault's `conversations`: a child session is no
+  conversation of its own, so a row that counts only sessions is not counted), set so they overlap by what the vault holds already (apart, overlapping, or one inside the other, found by
   halving; the larger 62 round, and both drawn smaller together where the pair would not fit between the labels),
   this Mac's new part in ink and its outline dashed (3 3, the strong hairline) where it lies inside. Labels
   in the band's small capitals over a 22 light numeral and a 12 t2 line, the vault's to the left ("YOUR VAULT",

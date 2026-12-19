@@ -367,6 +367,7 @@ describe("Choose the drive, and the move", () => {
         { state: "idle" },
         { state: "running", action: "move", phase: "pausing", cancellable: false },
         FIXTURE_MOVING,
+        { ...FIXTURE_MOVING, step: "checking", done: 0.9e9, total: 1.2e9 },
         FIXTURE_MOVED,
       ],
     });
@@ -375,10 +376,16 @@ describe("Choose the drive, and the move", () => {
     expect(vault.asked).toContain(`move ${FIXTURE_STUDIO_SSD.ref}`);
     // a load: the logo and one line, no way out
     expect(holdLine()).toBe("Moving your vault to Studio SSD…");
+    expect(holdSub()).toBe("");
     expect(at().querySelector(".vf-wizard-hold button")).toBeNull();
+    // the copy's bytes while it copies, and while it checks only what it is doing
     await act(async () => vi.advanceTimersByTime(STORAGE_POLL_MS));
     await settle();
     expect(holdSub()).toBe("0.4 of 1.2 GB");
+    await act(async () => vi.advanceTimersByTime(STORAGE_POLL_MS));
+    await settle();
+    expect(holdLine()).toBe("Moving your vault to Studio SSD…");
+    expect(holdSub()).toBe("");
     expect(onDone).not.toHaveBeenCalled();
     await act(async () => vi.advanceTimersByTime(STORAGE_POLL_MS));
     await settle();

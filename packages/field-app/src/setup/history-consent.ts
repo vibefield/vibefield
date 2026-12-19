@@ -19,14 +19,15 @@ export interface HistoryAgentRow {
   readonly newestModifiedMs: number;
   /** its history is already brought in */
   readonly consented: boolean;
-  /** its conversations on this Mac, one per session the roll call counts; null where it counts none */
-  readonly sessions: number | null;
+  /** its conversations on this Mac as the roll call counts them (a child session is no conversation of its own);
+   * null where it counts none */
+  readonly conversations: number | null;
   /** how many of those the store holds already, by session id (after an import, the vault's); null where unknown */
   readonly held: number | null;
 }
 
-/** A count the roll call may carry beside its sizes (`sessions`, `held`, the vault's `conversations`; VS,
- * 2026-12-19): a whole number, or null where it says none. */
+/** A count the roll call may carry beside its sizes (a row's `conversations` and `held`, the vault's
+ * `conversations`; VS, 2026-12-19): a whole number, or null where it says none. */
 export function rollCallCount(value: unknown): number | null {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
@@ -36,9 +37,9 @@ export function rollCallCount(value: unknown): number | null {
 export function rowCounts(
   row: HistoryAgentRow,
 ): { readonly here: number; readonly held: number; readonly added: number } | null {
-  if (row.sessions === null || row.held === null) return null;
-  const held = Math.min(row.held, row.sessions);
-  return { here: row.sessions, held, added: row.sessions - held };
+  if (row.conversations === null || row.held === null) return null;
+  const held = Math.min(row.held, row.conversations);
+  return { here: row.conversations, held, added: row.conversations - held };
 }
 
 /** The census's rows worth asking about: an agent with history on this Mac,
@@ -59,7 +60,7 @@ export function historyAgentRows(
       bytes: row.bytes,
       newestModifiedMs: row.newestModifiedMs,
       consented: row.consented,
-      sessions: rollCallCount(row.sessions),
+      conversations: rollCallCount(row.conversations),
       held: rollCallCount(row.held),
     }))
     .sort((a, b) => order.indexOf(a.agent ?? "") - order.indexOf(b.agent ?? ""));

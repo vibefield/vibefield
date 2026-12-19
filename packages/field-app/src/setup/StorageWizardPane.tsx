@@ -43,7 +43,8 @@ export const STORAGE_POLL_MS = 900;
  * bounded beat (W6). An answer that lands later is still read. */
 export const STORAGE_READ_MS = 1_200;
 
-/** The work under the hold: what runs, and where a move goes where this window knows it. */
+/** The work under the hold: what runs, where a move goes where this window knows it, and the copy's bytes while it
+ * copies (the door counts each step's own bytes; only the copy's are said). */
 interface StorageWork {
   readonly action: "move" | "import";
   readonly drive: string | null;
@@ -130,8 +131,7 @@ export function StorageWizardPane({
           setWork({
             action: result.action,
             drive: result.action === "move" ? destination.current : null,
-            done: result.done,
-            total: result.total,
+            ...(result.step === "copying" ? { done: result.done, total: result.total } : {}),
           });
           return;
         case "finished":

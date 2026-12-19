@@ -433,7 +433,7 @@ describe("HD-7 — the agents not in History, in the panel", () => {
     bytes: 304_000_000,
     newestModifiedMs: NOW - 86_400_000,
     consented: false,
-    sessions: null,
+    conversations: null,
     held: null,
   };
   const unreadOf = (over: Partial<UnreadAgents> = {}): UnreadAgents => ({

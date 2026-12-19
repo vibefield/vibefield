@@ -428,8 +428,9 @@ function share(part: number, whole: number): string {
   return `${(Math.max(0, Math.min(part, whole)) / whole) * 100}%`;
 }
 
-/** The step's work under the glass's hold (a load, FG-L5): the logo and one line, the copy's bytes under it once it
- * counts them. No way out: setup asks for no cancel. `drive`: the move's destination, where the window knows it. */
+/** The step's work under the glass's hold (a load, FG-L5): the logo and one line, saying what is being done, and the
+ * copy's bytes under it while it copies (`done`, `total`: given for the copying step alone). No way out: setup asks
+ * for no cancel. `drive`: the move's destination, where the window knows it. */
 export function StorageHoldView({
   action,
   drive,

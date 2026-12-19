@@ -62,7 +62,7 @@ const row = (
   bytes: 1_100_000_000,
   newestModifiedMs: NOW,
   consented: false,
-  sessions: null,
+  conversations: null,
   held: null,
   ...extra,
 });

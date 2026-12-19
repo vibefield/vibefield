@@ -97,7 +97,7 @@ const discovery = (
     files: number;
     consented: boolean;
     newestModifiedMs: number;
-    sessions: number;
+    conversations: number;
     held: number;
   }> = {},
 ) => ({
@@ -109,7 +109,7 @@ const discovery = (
   bytes,
   newestModifiedMs: extra.newestModifiedMs ?? NOW,
   consented: extra.consented ?? false,
-  ...(extra.sessions === undefined ? {} : { sessions: extra.sessions }),
+  ...(extra.conversations === undefined ? {} : { conversations: extra.conversations }),
   ...(extra.held === undefined ? {} : { held: extra.held }),
 });
 
@@ -596,8 +596,8 @@ const counted = (
   rows: ReadonlyArray<readonly [string, string, number, number]>,
   vault: number | null = 1388,
 ) => ({
-  discoveries: rows.map(([kind, agent, sessions, held]) =>
-    discovery(kind, agent, 1_000_000_000, { sessions, held }),
+  discoveries: rows.map(([kind, agent, conversations, held]) =>
+    discovery(kind, agent, 1_000_000_000, { conversations, held }),
   ),
   ...(vault === null ? {} : { vault: { conversations: vault } }),
 });
@@ -690,6 +690,21 @@ describe("History after an import, on the glass (VS)", () => {
     expect(venn()?.getAttribute("data-case")).toBe("alone");
     expect(facts()).toEqual(["6.2 GB · last used today · ~/.claude-code"]);
     expect(button("Bring in history")).toBeDefined();
+    await unmount();
+    // sessions are not conversations (a child session is none of its own): a row that counts only sessions is
+    // not counted
+    const sessionsOnly = fieldd(
+      {
+        discoveries: [
+          { ...discovery("claude-code", "claude", 6_200_000_000), sessions: 400, held: 312 },
+        ],
+        vault: { conversations: 1388 },
+      },
+      IMPORTED,
+    );
+    await mountPane(sessionsOnly, vi.fn(), "glass");
+    expect(venn()?.getAttribute("data-case")).toBe("alone");
+    expect(facts()).toEqual(["6.2 GB · last used today · ~/.claude-code"]);
     await unmount();
     // the vault's own count unknown: no picture, the voice's second sentence alone
     const noVault = fieldd(counted([["claude-code", "claude", 353, 312]], null), IMPORTED);

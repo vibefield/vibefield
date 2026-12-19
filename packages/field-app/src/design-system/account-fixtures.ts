@@ -101,7 +101,7 @@ export const FIXTURE_HISTORY_CENSUS = {
         label: row.label,
         root: row.layoutRoot,
         consented: false,
-        sessions: null,
+        conversations: null,
         held: null,
         ...sample,
       },
@@ -118,17 +118,20 @@ export const FIXTURE_HISTORY_CENSUS = {
 export type ImportedHistoryCase = "after migration assistant" | "own history" | "nothing new";
 
 const IMPORTED_COUNTS: Readonly<
-  Record<ImportedHistoryCase, ReadonlyArray<{ readonly sessions: number; readonly held: number }>>
+  Record<
+    ImportedHistoryCase,
+    ReadonlyArray<{ readonly conversations: number; readonly held: number }>
+  >
 > = {
   "after migration assistant": [
-    { sessions: 353, held: 312 },
-    { sessions: 12, held: 0 },
+    { conversations: 353, held: 312 },
+    { conversations: 12, held: 0 },
   ],
   "own history": [
-    { sessions: 230, held: 0 },
-    { sessions: 12, held: 0 },
+    { conversations: 230, held: 0 },
+    { conversations: 12, held: 0 },
   ],
-  "nothing new": [{ sessions: 353, held: 353 }],
+  "nothing new": [{ conversations: 353, held: 353 }],
 };
 
 export function fixtureImportedHistory(
