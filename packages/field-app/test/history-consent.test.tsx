@@ -13,6 +13,7 @@ import { HistoryCard } from "../src/history/HistoryCard";
 import { type FieldHost, setHost } from "../src/host";
 import { enrollmentFor } from "../src/setup/consent-act";
 import { lastUsedWords } from "../src/setup/HistoryConsentView";
+import { HistoryVenn } from "../src/setup/HistoryVenn";
 import { HistoryWizardPane } from "../src/setup/HistoryWizardPane";
 import { firstReadingSentence, historyAgentRows } from "../src/setup/history-consent";
 
@@ -712,6 +713,22 @@ describe("History after an import, on the glass (VS)", () => {
     expect(venn()).toBeNull();
     expect(container?.textContent).toContain("Bring in this Mac's too; nothing is added twice.");
     expect(container?.textContent).not.toContain("came with your vault");
+  });
+
+  it("says the overlap the circles draw: never more than the vault's count, nor this Mac's", async () => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    // the vault's total briefly behind what it holds: 100 in the vault, 300 of this Mac's 400 held
+    await act(async () =>
+      root?.render(createElement(HistoryVenn, { vault: 100, here: 400, held: 300 })),
+    );
+    expect(label("mac")).toBe("This Mac+300100 already in your vault");
+    // what the vault holds briefly ahead of this Mac's own count: 80 held of 50
+    await act(async () =>
+      root?.render(createElement(HistoryVenn, { vault: 1388, here: 50, held: 80 })),
+    );
+    expect(label("mac")).toBe("This MacNothing newall 50 already in your vault");
   });
 
   it("asks as it does for anyone where no vault came, and in Finish setting up's sheet", async () => {

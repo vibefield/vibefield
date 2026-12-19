@@ -6,6 +6,7 @@ import {
   lensArea,
   VENN_RADIUS,
   VENN_WIDTH,
+  vennHeld,
   vennLayout,
 } from "../src/setup/history-venn";
 
@@ -52,6 +53,28 @@ describe("the two circles", () => {
       case: "alone",
       mac: null,
     });
+  });
+
+  it("never draws an overlap larger than the vault's circle, where what it holds runs ahead of its own count", () => {
+    // the store's held count read before its total caught up: 300 held of a vault that says 100
+    const counts = { vault: 100, here: 400, held: 300 };
+    expect(vennHeld(counts)).toBe(100);
+    const layout = vennLayout(counts);
+    expect(layout.held).toBe(100);
+    const d = (layout.mac?.x ?? 0) - layout.vault.x;
+    const shared = lensArea(layout.vault.r, layout.mac?.r ?? 0, d);
+    expect(shared).toBeLessThanOrEqual(Math.PI * layout.vault.r ** 2 + 0.01);
+    expect(shared).toBeCloseTo(Math.PI * layout.vault.r ** 2, 0);
+  });
+
+  it("never draws an overlap larger than this Mac's circle, where what the vault holds runs ahead of this Mac's count", () => {
+    const counts = { vault: 1388, here: 50, held: 80 };
+    expect(vennHeld(counts)).toBe(50);
+    const layout = vennLayout(counts);
+    expect(layout).toMatchObject({ case: "inside", held: 50 });
+    // this Mac's circle stands wholly inside the vault's
+    const d = (layout.mac?.x ?? 0) - layout.vault.x;
+    expect(d + (layout.mac?.r ?? 0)).toBeLessThanOrEqual(layout.vault.r);
   });
 
   it("keeps both labels inside the picture, moving the pair left for a wide right label", () => {

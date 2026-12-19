@@ -58,10 +58,22 @@ export interface VennLayout {
   /** this Mac's circle; null while nothing on this Mac is ticked */
   readonly mac: { readonly x: number; readonly r: number } | null;
   readonly case: VennCase;
+  /** the overlap drawn and said: what the vault holds of this Mac's, never more than either side counts */
+  readonly held: number;
   /** the vault's label ends here, at its right */
   readonly vaultLabelEnd: number;
   /** this Mac's label starts here */
   readonly macLabelStart: number;
+}
+
+/** The overlap of two counts read at different moments: what the vault holds of this Mac's, held to both sides, so a
+ * count that briefly runs ahead of the other never draws an overlap larger than either circle. */
+export function vennHeld(counts: {
+  readonly vault: number;
+  readonly here: number;
+  readonly held: number;
+}): number {
+  return Math.max(0, Math.min(counts.held, counts.here, counts.vault));
 }
 
 /** The two circles for the vault's conversations, this Mac's ticked ones, and how many of those the vault holds. */
@@ -79,11 +91,12 @@ export function vennLayout(counts: {
       vault: { x: VAULT_X, y, r: r1 },
       mac: null,
       case: "alone",
+      held: 0,
       vaultLabelEnd: VAULT_X - r1 - LABEL_GAP,
       macLabelStart: VAULT_X + r1 + LABEL_GAP,
     };
   }
-  const held = Math.min(Math.max(0, counts.held), here, Math.max(counts.vault, 0));
+  const held = vennHeld({ vault: counts.vault, here, held: counts.held });
   const r2 = radius(here, scale);
   const shape: VennCase = held === 0 ? "apart" : held >= here ? "inside" : "overlap";
   const d =
@@ -103,6 +116,7 @@ export function vennLayout(counts: {
     vault: { x, y, r: a },
     mac: { x: x + apart, r: b },
     case: shape,
+    held,
     vaultLabelEnd: x - a - LABEL_GAP,
     macLabelStart: Math.max(x + apart + b, x + a) + LABEL_GAP,
   };

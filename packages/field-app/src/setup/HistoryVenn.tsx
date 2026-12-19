@@ -24,7 +24,8 @@ export function HistoryVenn({
   const clip = `${useId().replace(/[^a-zA-Z0-9_-]/g, "")}-vault`;
   const layout = vennLayout({ vault, here, held });
   const { vault: v, mac } = layout;
-  const shared = Math.min(held, here);
+  // the labels say the overlap the circles draw
+  const shared = layout.held;
   const added = here - shared;
   const at = (x: number): CSSProperties => ({ transform: `translate(${x}px, ${v.y}px)` });
   return (
