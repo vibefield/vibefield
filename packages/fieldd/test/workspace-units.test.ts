@@ -17,6 +17,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { WORKSPACE_ROOT_ID_PATTERN, WorkspaceRootId } from "@vibefield/contracts";
+import { createNoopLogger, type Logger } from "@vibefield/logging";
 import { afterEach, describe, expect, it } from "vitest";
 import { type BrowseFacts, enumerateBrowseExports } from "../src/workspace/browse-exports";
 import {
@@ -474,6 +475,98 @@ describe("a question's budget (the supervisor's `request`)", () => {
     const gone = await (listed.error as FilesHostUnanswered).late;
     expect(gone.ok).toBe(false);
     expect(gone.ok === false && gone.error).toBeInstanceOf(FilesHostUnavailable);
+  });
+});
+
+describe("a collection's ceiling: a worker that never answers one is taken for stuck", () => {
+  /** A worker that says READY and then answers nothing, not even a request to leave: it goes only when killed. */
+  function stuckWorker() {
+    const proc = Object.assign(new EventEmitter(), {
+      pid: 4242,
+      connected: true,
+      stdout: null,
+      stderr: null,
+      send(message: { t?: unknown }) {
+        if (message.t === "init")
+          queueMicrotask(() =>
+            proc.emit("message", {
+              t: "ready",
+              pid: 4242,
+              port: 0,
+              mille: { packageVersion: "0", nativeVersion: "0" },
+            }),
+          );
+        return true;
+      },
+      kill(signal?: string) {
+        if (signal === "SIGKILL") queueMicrotask(() => proc.emit("exit", null, "SIGKILL"));
+        return true;
+      },
+    });
+    return proc;
+  }
+
+  it("ends it and starts the next, and tells whoever still waited on the collection that the worker went", async () => {
+    // long: the order of half an hour, and well past the collection's own budget
+    expect(FILES_HOST_SUPERVISION.COLLECT_STUCK_MS).toBeGreaterThanOrEqual(30 * 60_000);
+    expect(FILES_HOST_SUPERVISION.COLLECT_STUCK_MS).toBeGreaterThan(
+      FILES_HOST_SUPERVISION.COLLECT_TIMEOUT_MS,
+    );
+    const warned: string[] = [];
+    const logger: Logger = {
+      ...createNoopLogger(),
+      child: () => logger,
+      warn: (event) => void warned.push(event),
+    };
+    let spawned = 0;
+    const supervisor = new FilesHostSupervisor({
+      launch: {
+        kind: "launch",
+        launch: { command: "files-worker", args: [], milleNative: "mille.node" },
+      },
+      timings: {
+        COLLECT_TIMEOUT_MS: 60,
+        COLLECT_STUCK_MS: 300,
+        SHUTDOWN_TIMEOUT_MS: 40,
+        KILL_WAIT_MS: 40,
+        RESTART_BASE_MS: 10,
+        RESTART_MAX_MS: 20,
+      },
+      logger,
+      spawnProcess: (() => {
+        spawned += 1;
+        return stuckWorker();
+      }) as unknown as typeof import("node:child_process").spawn,
+    });
+    supervisor.start();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const asked = supervisor
+      .request("collectReleases", {
+        repository: { root: "/v", device: "d" },
+        root: "/v/releases",
+        recorded: [],
+      })
+      .catch((error: unknown) => error);
+    const unanswered = (await asked) as FilesHostUnanswered;
+    expect(unanswered).toBeInstanceOf(FilesHostUnanswered);
+    // past its budget and short of its ceiling the worker is left to it
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(supervisor.health()).toMatchObject({ phase: "ready", generation: 1 });
+    expect(warned).not.toContain("fieldd.workspace.stuck");
+    // at the ceiling: whoever waited is told at once, before the worker has gone
+    const late = await unanswered.late;
+    expect(late.ok).toBe(false);
+    expect(late.ok === false && late.error).toBeInstanceOf(FilesHostUnavailable);
+    expect(late.ok === false && late.error.message).toBe(
+      "the files worker did not answer collectReleases within 300 ms and is taken for stuck",
+    );
+    expect(warned).toContain("fieldd.workspace.stuck");
+    expect(supervisor.health().phase).toBe("restarting");
+    // it ignored the request to leave and the first signal; killed, it is replaced
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(spawned).toBe(2);
+    expect(supervisor.health()).toMatchObject({ phase: "ready", generation: 2 });
+    await supervisor.stop();
   });
 });
 

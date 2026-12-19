@@ -82,6 +82,10 @@ export const FILES_HOST_SUPERVISION = {
    * about every stored file, and on a slow drive that was not read lately this takes minutes, where on an SSD it
    * takes milliseconds. It also waits its turn behind a publish that is still being kept. */
   COLLECT_TIMEOUT_MS: 5 * 60_000,
+  /** a collection not answered this long after it was asked: the worker is taken for stuck, and is ended and
+   * started again as one that does not become ready is. Nothing else is sent to the store while a collection may
+   * hold it, so without this a worker that neither answers nor exits would hold every publish for good. */
+  COLLECT_STUCK_MS: 30 * 60_000,
   /** the worker's I/O thread pool (libuv's default is 4): a folder read that
    * blocks — an iCloud-evicted folder downloading — holds one thread until it
    * answers, and the worker stops reading after two such in a walk or a page
@@ -181,6 +185,8 @@ interface Generation {
   stableTimer: NodeJS.Timeout | null;
   killTimer: NodeJS.Timeout | null;
   exit: Promise<void>;
+  /** end this generation for the reason given, and (unless terminal) start the next: `#spawnGeneration`'s `fail` */
+  fail: (detail: string, terminal: boolean) => void;
   pending: Map<number, Pending>;
   /** R6 — the attachments this generation said were established and has not
    * yet said ended: an exit ends them in fieldd's words */
@@ -310,7 +316,7 @@ export class FilesHostSupervisor extends EventEmitter {
         generation.pending.set(id, {
           resolve: (value) => tell({ ok: true, value }),
           reject: (error) => tell({ ok: false, error }),
-          timer,
+          timer: op === "collectReleases" ? this.#stuckAt(generation, id, budget) : timer,
         });
         reject(new FilesHostUnanswered(op, budget, late));
       }, budget);
@@ -322,6 +328,27 @@ export class FilesHostSupervisor extends EventEmitter {
       });
       this.#send(generation, { t: "req", id, op, args });
     });
+  }
+
+  /** The ceiling of a collection the supervisor has stopped waiting for (`COLLECT_STUCK_MS`, counted from when
+   * it was asked): still unanswered then, the worker is taken for stuck and this generation is failed, which
+   * ends it, tells every waiting question it is gone, and starts the next. An answer before then clears it. */
+  #stuckAt(generation: Generation, id: number, waited: number): NodeJS.Timeout {
+    const ceiling = setTimeout(
+      () => {
+        if (!generation.pending.has(id)) return;
+        const detail = `the files worker did not answer collectReleases within ${this.#t.COLLECT_STUCK_MS} ms and is taken for stuck`;
+        this.#logger.warn(
+          "fieldd.workspace.stuck",
+          "The files worker did not answer a collection; it is ended and started again",
+          { generation: generation.number, waitedMs: this.#t.COLLECT_STUCK_MS },
+        );
+        generation.fail(detail, false);
+      },
+      Math.max(0, this.#t.COLLECT_STUCK_MS - waited),
+    );
+    ceiling.unref?.();
+    return ceiling;
   }
 
   /** Stop for good: a `shutdown` message, then signals; resolves after the
@@ -473,6 +500,7 @@ export class FilesHostSupervisor extends EventEmitter {
       exit: new Promise<void>((resolve) => {
         resolveExit = resolve;
       }),
+      fail: (detail, terminal) => fail(detail, terminal),
       pending: new Map(),
       sessions: new Map(),
     };

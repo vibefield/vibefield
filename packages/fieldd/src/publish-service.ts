@@ -26,7 +26,8 @@
 // store. The step that asked for a collection waits for its answer, under a budget of its own sized for a slow drive
 // (`FILES_HOST_SUPERVISION.COLLECT_TIMEOUT_MS`). If that runs out the step ends, the collection is logged as still
 // running, never as refused, and the queue runs nothing more until the worker has answered it after all, or is gone
-// (`#storeFree`); what it freed is logged then.
+// (`#storeFree`); what it freed is logged then. The hold has a ceiling, the supervisor's: a worker that has not
+// answered a collection by `COLLECT_STUCK_MS` is taken for stuck, ended and started again, and the queue goes on.
 //
 // Who may change an app: the person, from a window (`artifact.version.*`, `artifact.unpublish`); an agent, only an app an
 // agent published under an Agent Profile it holds (`mayChange`). Nothing here shares: the public door is
@@ -108,7 +109,7 @@ import type {
   KeepVersionArgs,
   KeepVersionValue,
 } from "./workspace/protocol";
-import { FilesHostUnanswered } from "./workspace/supervisor";
+import { FilesHostUnanswered, FilesHostUnavailable } from "./workspace/supervisor";
 
 /** Who asks: an agent run, under its Agent Profiles, or the person at a window.
  *  - session: PB-1 (2026-12-04) — the agent's session as History names it, when the tool door could read it; a
@@ -1493,6 +1494,13 @@ export class PublishService {
       );
       this.#storeFree = error.late.then((answer) => {
         if (answer.ok) this.#collected(answer.value as CollectReleasesValue);
+        else if (answer.error instanceof FilesHostUnavailable)
+          // it exited, or was ended as stuck: what it had freed by then is not known
+          this.#logger.warn(
+            "fieldd.publish.collect_cut",
+            "The files worker went before it answered a collection",
+            { error: answer.error.message },
+          );
         else this.#collectRefused(answer.error);
       });
     }
