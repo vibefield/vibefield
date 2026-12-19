@@ -221,6 +221,35 @@ describe("the three pages", () => {
     );
   });
 
+  it("Cache: Clear cache at the head clears all; the picked tile's own press clears it alone", async () => {
+    const onClearCache = vi.fn();
+    await render(
+      createElement(StoragePartPageView, {
+        part: "cache",
+        model,
+        picked: "previews",
+        onPick: () => undefined,
+        onClearCache,
+      }),
+    );
+    expect(panel()?.textContent).toContain("Clear cache, above, clears all five at once.");
+    await act(async () => button("Clear previews").click());
+    expect(onClearCache).toHaveBeenLastCalledWith("previews");
+    await act(async () => button("Clear cache").click());
+    expect(onClearCache).toHaveBeenLastCalledWith();
+    await render(
+      createElement(StoragePartPageView, {
+        part: "cache",
+        model,
+        picked: "previews",
+        onPick: () => undefined,
+        onClearCache,
+        clear: { state: "done", whole: false, freed: 1_900_000_000, said: [] },
+      }),
+    );
+    expect(text()).toContain("Cleared just now: 1.9 GB back.");
+  });
+
   it("with the vault's drive away, the vault's page is as last checked", async () => {
     await render(
       createElement(StoragePartPageView, {

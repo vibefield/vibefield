@@ -27,6 +27,8 @@ export type CacheClear =
   | { readonly state: "running" }
   | {
       readonly state: "done";
+      /** the whole cache was cleared, not one tile of it */
+      readonly whole: boolean;
       /** what left the drives, or null where some of it could not be counted */
       readonly freed: number | null;
       /** what stayed because it is in use, and what could not be cleared now: sentences of their own */
@@ -215,7 +217,7 @@ export function StoragePageView({
   const low = drives.flatMap(({ drive, name }) =>
     drive?.room?.low ? [{ name, free: drive.room.free }] : [],
   );
-  const cleared = clear?.state === "done" ? clear : null;
+  const cleared = clear?.state === "done" && clear.whole ? clear : null;
 
   const partRow = (
     part: StoragePart,

@@ -5915,7 +5915,10 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
   - The Cache's tiles: Browser cache, Previews, Pages from History, Temporary files, Logs and reports. **Clear cache**
     at the card's head clears all of them; the picked tile's own press ("Clear browser cache") clears it alone, and
     the page is measured again after either. Nothing in use goes, and what stayed because it is in use is said. The
-    browser's cache goes for every browser profile; cookies, sign-ins and site data stay.
+    browser's cache goes for every browser profile; cookies, sign-ins and site data stay. After a clear the page says
+    what came back ("Cleared just now: 9.5 GB back."), what stayed in use ("Some of it is in use and stayed: temporary
+    files.") and what could not be cleared now ("Couldn't clear temporary files now."); a figure it could not count it
+    does not say.
   Its greys and the words on a tile, beside the vault's colour (§2.6):
 
 | Token | Day | Night | Where |

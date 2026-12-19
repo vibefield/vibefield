@@ -9,11 +9,12 @@ import {
 } from "@vibefield/contracts";
 import { useFielddClient } from "@vibefield/fieldd-client/react";
 import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CACHE_TILES, type CacheTile, cacheClearWords, clearCache } from "../frame/storage-clear";
 import { peekHost } from "../host";
 import { HistorySettings } from "./HistorySettings";
 import type { SettingsSubpage } from "./SettingsDialog";
 import { SparksSettings } from "./SparksSettings";
-import { StoragePageView } from "./storage/StoragePage";
+import { type CacheClear, StoragePageView } from "./storage/StoragePage";
 import { StoragePartPageView } from "./storage/StoragePartPage";
 import { type DetailNames, NO_NAMES, tileRowsOf } from "./storage/storage-detail";
 import { PART_WORDS, STORAGE_WORDS, storageModelOf } from "./storage/storage-model";
@@ -24,7 +25,9 @@ type Detail = StorageDetailResult | "unmeasured" | null;
 /** Settings → Storage, wired (DESIGN.md §8 "Settings → Storage"): `storage.usage` once on entry and on Look again,
  * never polled; the daemon compares complete readings across restarts. Manage opens a part's own page, which asks
  * `storage.detail` for that part once and the names of what it lists; the vault's History and Sparks tiles hold those
- * pages whole, with their own clears. Move… and Export… open the vault's own wizards through main. */
+ * pages whole, with their own clears. Clear cache clears every part of the cache at once, or one from its tile, through
+ * fieldd's door and main's browser door, and reads again after. Move… and Export… open the vault's own wizards through
+ * main. */
 export function StorageSettings({
   onSubpage,
   profiles = null,
@@ -125,6 +128,37 @@ export function StorageSettings({
     [profiles],
   );
 
+  // Clear cache: one press, nothing asked, and the page measured again after
+  const [clear, setClear] = useState<CacheClear | null>(null);
+  const clearing = useRef(false);
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
+  const onClearCache = useCallback(
+    (tile?: string) => {
+      if (clearing.current) return;
+      clearing.current = true;
+      setClear({ state: "running" });
+      const tiles = tile === undefined ? CACHE_TILES : [tile as CacheTile];
+      void clearCache(client, peekHost()?.browserCache, tiles).then((outcome) => {
+        clearing.current = false;
+        if (!mounted.current) return;
+        setClear({
+          state: "done",
+          whole: tile === undefined,
+          freed: outcome.freed,
+          said: cacheClearWords(outcome),
+        });
+        refresh();
+      });
+    },
+    [client, refresh],
+  );
+
   const host = peekHost()?.vaultMaintenance;
   const wizard = useVaultWizard(host, refresh);
   const wizardOffered = host !== undefined && wizard.result?.state !== "unavailable";
@@ -139,6 +173,8 @@ export function StorageSettings({
         picked={picked}
         onPick={setPicked}
         rows={tileRowsOf(part, details[part] ?? null, { ...names, profiles: profileNames })}
+        clear={part === "cache" ? clear : null}
+        onClearCache={part === "cache" ? onClearCache : undefined}
         slots={
           part === "vault"
             ? {
@@ -155,6 +191,8 @@ export function StorageSettings({
       now={now}
       looking={looking}
       vaultNotice={vaultWizardWords(wizard.result)}
+      clear={clear}
+      onClearCache={() => onClearCache()}
       onLookAgain={refresh}
       onManage={(next) => {
         setPicked(null);
