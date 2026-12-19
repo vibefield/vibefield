@@ -8,12 +8,14 @@
 // bounded search; the worker killed — every question in flight answered
 // `restarting`, the next generation ready with its number moved; a worker that
 // cannot load its engine is TERMINAL, never a spin; the L6 knob and a source
-// run read as their honest states.
+// run read as their honest states; and a vault's shared store over the pipe:
+// two versions kept at once, and a removed one's file freed (2026-12-19).
 
 import {
   copyFileSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -23,6 +25,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WorkspaceEntry } from "@vibefield/contracts";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { setMilleNativePath } from "../src/workspace/host/native-path";
+import { openPublicationDrive } from "../src/workspace/host/publication-objects";
 import {
   FILES_HOST_BUNDLE,
   FILES_HOST_ROLE_ARG,
@@ -367,6 +371,66 @@ describe("the files worker (fieldd's supervisor over the real bundle)", () => {
     expect(live.health().phase).toBe("stopped");
     expect(() => process.kill(pid, 0)).toThrow();
   });
+});
+
+describe("a vault's shared store, asked of the real worker over its pipe", () => {
+  it("keeps two versions asked for at once, and frees a removed version's own file", async () => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "vf-fw-store-")));
+    cleanup.push(() => rmSync(base, { recursive: true, force: true }));
+    const data = join(base, "data");
+    const releases = join(data, "releases");
+    for (const dir of [data, releases, join(data, "placements")]) mkdirSync(dir, { mode: 0o700 });
+    const repository = { root: data, device: "vf-worker-test" };
+    // the store is made here, as the vault's preparation makes it, then left to the worker alone
+    setMilleNativePath(launch.milleNative);
+    await (await openPublicationDrive(join(data, "mille"), repository.device, "create")).dispose();
+    const page = (words: string) => `<!doctype html><p>${words}</p>`;
+    const built = (name: string, words: string): string => {
+      const source = join(base, name);
+      mkdirSync(source);
+      writeFileSync(join(source, "index.html"), page(words));
+      writeFileSync(join(source, "shared.js"), "export const shared = 1;");
+      return source;
+    };
+    const supervisor = await ready();
+    const artifactId = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+    const keep = (source: string) =>
+      supervisor.request("keepVersion", { source, root: releases, artifactId, repository });
+    // the worker answers each in its own time, and the store admits one open at a time: both land
+    const [one, two] = await Promise.all([keep(built("one", "one")), keep(built("two", "two"))]);
+    expect([one.ok, two.ok]).toEqual([true, true]);
+    const stored = (): number =>
+      readdirSync(join(data, "mille", "objects"), { recursive: true, withFileTypes: true }).filter(
+        (entry) => entry.isFile(),
+      ).length;
+    expect(stored()).toBe(3);
+    rmSync(join(releases, artifactId, one.digest ?? ""), { recursive: true });
+    const recorded = [
+      { artifactId, digest: two.digest ?? "", staticIndexSha256: two.staticIndexSha256 ?? "" },
+    ];
+    expect(
+      await supervisor.request("collectReleases", { repository, root: releases, recorded }),
+    ).toEqual({
+      removed: 1,
+      bytes: Buffer.byteLength(page("one")),
+      retained: 2,
+      unfinished: 0,
+      unrecorded: 0,
+      hints: 0,
+    });
+    expect(stored()).toBe(2);
+    // a refusal comes back as one, and removes nothing: the registry names a version that is not there
+    const refused = await refusal(
+      supervisor.request("collectReleases", {
+        repository,
+        root: releases,
+        recorded: [...recorded, { ...recorded[0], digest: one.digest ?? "" }] as typeof recorded,
+      }),
+    );
+    expect(refused).toBeInstanceOf(FilesHostRefusal);
+    expect(refused.message).toContain("Missing registered release");
+    expect(stored()).toBe(2);
+  }, 60_000);
 });
 
 describe("the packaged role (L1): fieldd's own bundle re-run as the files worker", () => {
