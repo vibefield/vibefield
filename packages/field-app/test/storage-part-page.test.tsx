@@ -267,6 +267,22 @@ describe("the three pages", () => {
     expect(panel()?.textContent).toContain(
       "Browser cache6.2 GBPages, scripts and pictures your panes’ browsers keep to open sites faster. Sign-ins stay.",
     );
+    // the two tiles' lines say what each holds now that History's copies count with the pages made from them
+    const line = async (picked: string) => {
+      await render(
+        createElement(StoragePartPageView, {
+          part: "cache",
+          model,
+          picked,
+          onPick: () => undefined,
+        }),
+      );
+      return panel()?.querySelector(".vf-storage-panel__line")?.textContent;
+    };
+    expect(await line("captured")).toBe(
+      "Pages your agents made, and the copies taken from History to show them.",
+    );
+    expect(await line("temporary")).toBe("What History used while bringing sessions in.");
   });
 
   it("Cache: Clear cache at the head clears all; the picked tile's own press clears it alone", async () => {

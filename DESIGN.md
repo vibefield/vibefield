@@ -5945,7 +5945,9 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     browser's cache goes for every browser profile; cookies, sign-ins and site data stay. After a clear the page says
     what came back ("Cleared just now: 9.5 GB back."), what stayed in use ("Some of it is in use and stayed: temporary
     files.") and what could not be cleared now ("Couldn't clear temporary files now."); a figure it could not count it
-    does not say.
+    does not say. *Added 2026-12-19:* a page made from History clears with the copy of History it was made from, so
+    one tile holds both, and their lines say so: Pages from History, "Pages your agents made, and the copies taken from
+    History to show them."; Temporary files, "What History used while bringing sessions in."
   Its greys and the words on a tile, beside the vault's colour (§2.6):
 
 | Token | Day | Night | Where |

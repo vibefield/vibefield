@@ -457,14 +457,14 @@ export const TILE_WORDS: {
       name: "Pages from History",
       short: "From History",
       lower: "pages from History",
-      line: "Copies of the pages your agents made, taken from History so they open at once.",
+      line: "Pages your agents made, and the copies taken from History to show them.",
       note: null,
     },
     temporary: {
       name: "Temporary files",
       short: "Temporary",
       lower: "temporary files",
-      line: "What History used while bringing sessions in and writing exports.",
+      line: "What History used while bringing sessions in.",
       note: null,
     },
     logs: {
