@@ -5,6 +5,7 @@
 #include <sys/mount.h>
 
 #include <cstring>
+#include <map>
 #include <mutex>
 #include <set>
 #include <string>
@@ -14,23 +15,27 @@
 // person's vault is on. While a person's VibeField runs it holds the vault open, so the system would refuse the unmount
 // as "in use" and tell VibeField nothing. This hook hears the unmount first. For a HELD volume (main names them through
 // `hold`: a running person's vault that no Eject has let go yet) it refuses with the system's own busy answer and tells
-// main which volume, and main runs its Eject (vault-eject.ts). For every other volume, and whenever nothing is held, it
-// answers nothing at all: the system decides as if VibeField were not there. The session dies with the process, so a
-// crash never leaves a drive refused.
+// main which volume, and main runs its Eject (vault-eject.ts). The hook exists only for the held volumes: one
+// registration each, matched by the volume's UUID, made when a volume is held and taken back when it is not, and no
+// session at all while nothing is held. Every other unmount on the Mac never reaches VibeField and never waits on it.
+// The session dies with the process, so a crash never leaves a drive refused.
 //
 // `volumes()` lists the mounted local volumes by the id a vault's binding records for its drive ("macos:<32 hex>", the
 // volume UUID as record-acl-native spells it), with the volume's name, mount point, device (its whole disk) and whether
 // the system offers it to be ejected. `watch(heard)` starts hearing, on the main run loop in every mode (a menu being
-// tracked, a box being up), `hold(ids)` names the volumes refused from now on, and `unwatch()` stops hearing and holds
-// nothing.
+// tracked, a box being up), `hold(ids)` names the volumes refused from now on, `unwatch()` stops hearing and holds
+// nothing, and `hooked()` names the volumes the system asks VibeField about now.
 
 namespace {
 
 std::mutex g_mutex;
 std::set<std::string> g_held;
-DASessionRef g_session = nullptr;
 napi_threadsafe_function g_heard = nullptr;
 napi_env g_env = nullptr;
+// Touched on the main thread alone (Electron main's JS runs there, and so does the run loop the session is on).
+DASessionRef g_session = nullptr;
+// Each held volume's registration, by the volume; the value is the registration's context.
+std::map<std::string, std::string*> g_hooked;
 
 void Throw(napi_env env, const char* message) { napi_throw_error(env, nullptr, message); }
 
@@ -99,20 +104,19 @@ void CallHeard(napi_env env, napi_value heard, void* context, void* data) {
   delete volume;
 }
 
-// Answered at once, on the main run loop: the system waits on it. A held volume is refused as busy and told to main;
-// anything else is approved by saying nothing.
+// Answered at once, on the main run loop: the system waits on it. Asked only for a held volume (the registration's
+// match); a volume let go meanwhile is approved by saying nothing.
 DADissenterRef Unmounting(DADiskRef disk, void* context) {
-  (void)context;
-  {
-    std::lock_guard<std::mutex> lock(g_mutex);
-    if (g_held.empty()) return nullptr;
-  }
+  const std::string* held = static_cast<const std::string*>(context);
   CFDictionaryRef description = DADiskCopyDescription(disk);
-  if (description == nullptr) return nullptr;
+  if (held == nullptr || description == nullptr) {
+    if (description != nullptr) CFRelease(description);
+    return nullptr;
+  }
   const std::string volume = VolumeId(description);
   CFRelease(description);
   std::lock_guard<std::mutex> lock(g_mutex);
-  if (volume.empty() || g_held.count(volume) == 0) return nullptr;
+  if (volume != *held || g_held.count(volume) == 0) return nullptr;
   if (g_heard != nullptr) {
     std::string* told = new std::string(volume);
     if (napi_call_threadsafe_function(g_heard, told, napi_tsfn_nonblocking) != napi_ok) delete told;
@@ -121,23 +125,75 @@ DADissenterRef Unmounting(DADiskRef disk, void* context) {
   return DADissenterCreate(kCFAllocatorDefault, kDAReturnBusy, CFSTR("VibeField asks before this drive is ejected."));
 }
 
+/** The match for one volume: its UUID, as a disk's description carries it. Null for an id that is not one. */
+CFDictionaryRef MatchOf(const std::string& volume) {
+  if (!IsVolumeId(volume)) return nullptr;
+  CFUUIDBytes bytes;
+  UInt8* each = reinterpret_cast<UInt8*>(&bytes);
+  for (size_t i = 0; i < sizeof(bytes); ++i) {
+    each[i] = static_cast<UInt8>(std::stoul(volume.substr(6 + 2 * i, 2), nullptr, 16));
+  }
+  CFUUIDRef uuid = CFUUIDCreateFromUUIDBytes(kCFAllocatorDefault, bytes);
+  if (uuid == nullptr) return nullptr;
+  const void* keys[] = {kDADiskDescriptionVolumeUUIDKey};
+  const void* values[] = {uuid};
+  CFDictionaryRef match = CFDictionaryCreate(kCFAllocatorDefault, keys, values, 1, &kCFTypeDictionaryKeyCallBacks,
+                                             &kCFTypeDictionaryValueCallBacks);
+  CFRelease(uuid);
+  return match;
+}
+
+/** The registrations follow the held volumes while main listens: one for each, none otherwise, and the session only
+ * while there is one. Main thread only. */
+void Sync() {
+  std::set<std::string> want;
+  {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (g_heard != nullptr) want = g_held;
+  }
+  for (auto it = g_hooked.begin(); it != g_hooked.end();) {
+    if (want.count(it->first) != 0) {
+      ++it;
+      continue;
+    }
+    DAUnregisterCallback(g_session, reinterpret_cast<void*>(Unmounting), it->second);
+    delete it->second;
+    it = g_hooked.erase(it);
+  }
+  if (want.empty()) {
+    if (g_session != nullptr) {
+      DASessionUnscheduleFromRunLoop(g_session, CFRunLoopGetMain(), kCFRunLoopCommonModes);
+      CFRelease(g_session);
+      g_session = nullptr;
+    }
+    return;
+  }
+  if (g_session == nullptr) {
+    g_session = DASessionCreate(kCFAllocatorDefault);
+    if (g_session == nullptr) return;
+    DASessionScheduleWithRunLoop(g_session, CFRunLoopGetMain(), kCFRunLoopCommonModes);
+  }
+  for (const std::string& volume : want) {
+    if (g_hooked.count(volume) != 0) continue;
+    CFDictionaryRef match = MatchOf(volume);
+    if (match == nullptr) continue;
+    std::string* context = new std::string(volume);
+    DARegisterDiskUnmountApprovalCallback(g_session, match, Unmounting, context);
+    CFRelease(match);
+    g_hooked.emplace(volume, context);
+  }
+}
+
 void Stop() {
-  DASessionRef session = nullptr;
   napi_threadsafe_function heard = nullptr;
   {
     std::lock_guard<std::mutex> lock(g_mutex);
-    session = g_session;
     heard = g_heard;
-    g_session = nullptr;
     g_heard = nullptr;
     g_env = nullptr;
     g_held.clear();
   }
-  if (session != nullptr) {
-    DAUnregisterCallback(session, reinterpret_cast<void*>(Unmounting), nullptr);
-    DASessionUnscheduleFromRunLoop(session, CFRunLoopGetMain(), kCFRunLoopCommonModes);
-    CFRelease(session);
-  }
+  Sync();
   if (heard != nullptr) napi_release_threadsafe_function(heard, napi_tsfn_abort);
 }
 
@@ -159,7 +215,7 @@ napi_value Watch(napi_env env, napi_callback_info info) {
   if (pthread_main_np() == 0) return JsBoolean(env, false);
   {
     std::lock_guard<std::mutex> lock(g_mutex);
-    if (g_session != nullptr) return JsBoolean(env, true);
+    if (g_heard != nullptr) return JsBoolean(env, true);
   }
   napi_value name;
   napi_threadsafe_function heard = nullptr;
@@ -170,20 +226,13 @@ napi_value Watch(napi_env env, napi_callback_info info) {
     return nullptr;
   }
   napi_unref_threadsafe_function(env, heard);
-  DASessionRef session = DASessionCreate(kCFAllocatorDefault);
-  if (session == nullptr) {
-    napi_release_threadsafe_function(heard, napi_tsfn_abort);
-    return JsBoolean(env, false);
-  }
   {
     std::lock_guard<std::mutex> lock(g_mutex);
-    g_session = session;
     g_heard = heard;
     g_env = env;
   }
-  DARegisterDiskUnmountApprovalCallback(session, nullptr, Unmounting, nullptr);
-  DASessionScheduleWithRunLoop(session, CFRunLoopGetMain(), kCFRunLoopCommonModes);
   napi_add_env_cleanup_hook(env, Cleanup, nullptr);
+  Sync();
   return JsBoolean(env, true);
 }
 
@@ -223,8 +272,11 @@ napi_value Hold(napi_env env, napi_callback_info info) {
     }
     held.emplace(buffer, size);
   }
-  std::lock_guard<std::mutex> lock(g_mutex);
-  g_held.swap(held);
+  {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    g_held.swap(held);
+  }
+  if (pthread_main_np() != 0) Sync();
   return JsUndefined(env);
 }
 
@@ -296,12 +348,22 @@ napi_value Volumes(napi_env env, napi_callback_info info) {
   return list;
 }
 
+napi_value Hooked(napi_env env, napi_callback_info info) {
+  (void)info;
+  napi_value list;
+  napi_create_array(env, &list);
+  uint32_t index = 0;
+  for (const auto& entry : g_hooked) napi_set_element(env, list, index++, JsText(env, entry.first));
+  return list;
+}
+
 napi_value Init(napi_env env, napi_value exports) {
   napi_property_descriptor descriptors[] = {
       {"volumes", nullptr, Volumes, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"watch", nullptr, Watch, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"hold", nullptr, Hold, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"unwatch", nullptr, Unwatch, nullptr, nullptr, nullptr, napi_default, nullptr},
+      {"hooked", nullptr, Hooked, nullptr, nullptr, nullptr, napi_default, nullptr},
   };
   napi_define_properties(env, exports, sizeof(descriptors) / sizeof(descriptors[0]), descriptors);
   return exports;

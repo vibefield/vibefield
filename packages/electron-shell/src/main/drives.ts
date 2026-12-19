@@ -28,7 +28,8 @@ export interface DriveSystem {
   /** From now on an unmount of a held volume is refused as busy, and `heard` is told which. False: this process can't
    * hear them (not Electron main's AppKit thread). */
   watch(heard: (volume: string) => void): boolean;
-  /** The volumes refused from now on; it replaces the last set. Empty refuses nothing. */
+  /** The volumes refused from now on; it replaces the last set. The system asks VibeField about these volumes alone,
+   * matched by their UUIDs, and about nothing at all while none is held. */
   hold(volumes: readonly string[]): void;
   /** Nothing is heard or refused from now on. */
   unwatch(): void;
