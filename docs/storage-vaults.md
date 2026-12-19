@@ -131,7 +131,7 @@ A registry row alone cannot grant access. [Public grants](../packages/fieldd/src
 
 An interrupted commit may leave a finished view without a registry entry. `plan-gc` reports these views. [The audit](../packages/fieldd/src/vault/publication-audit.ts) checks every registered index and verifies that its file links still match the checked Mille inodes. `gc` refuses ambiguous views and a missing registry. Only verified single-link objects in the managed repository qualify for collection. Do not manually unlink a view to force collection. There is no automatic disposal of orphan views or placement hints.
 
-> **Errata (2026-12-19):** this said "There is no automatic disposal of orphan views or placement hints." A collection that removes a stored file now also removes the placement hints that named a removed file, and the folders an unfinished publish left. An orphan view is still never disposed of: a finished view without a registry entry keeps its links, and so every stored file it needs.
+> **Errata (2026-12-19):** this said "There is no automatic disposal of orphan views or placement hints." A collection that removes a stored file now also removes the placement hints that named a removed file, and the folders an unfinished publish left. An orphan view is still not disposed of, with one exception: a finished view without a registry entry keeps its links, and so every stored file it needs. The exception is the view a keep finished after fieldd had stopped waiting for it and answered its publish as failed. fieldd removes that view again when the worker's late answer arrives, unless a record names it by then.
 
 ## Build and test the release stack
 

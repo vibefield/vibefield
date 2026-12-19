@@ -29,6 +29,10 @@
 // (`#storeFree`); what it freed is logged then. The hold has a ceiling, the supervisor's: a worker that has not
 // answered a collection by `COLLECT_STUCK_MS` is taken for stuck, ended and started again, and the queue goes on.
 //
+// A keep that outlasts its own budget (2026-12-19). The publish is answered as failed, which stays so, and the worker
+// goes on. If it keeps the version after all, it has made a folder no record names: `#discardLateKeep` removes that
+// folder again, as a step of this queue, unless a record names it by then.
+//
 // Who may change an app: the person, from a window (`artifact.version.*`, `artifact.unpublish`); an agent, only an app an
 // agent published under an Agent Profile it holds (`mayChange`). Nothing here shares: the public door is
 // share-service.ts's, and no agent reaches it (PB-L2).
@@ -53,6 +57,7 @@ import {
   readFileSync,
   realpathSync,
   renameSync,
+  rmdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -109,7 +114,11 @@ import type {
   KeepVersionArgs,
   KeepVersionValue,
 } from "./workspace/protocol";
-import { FilesHostUnanswered, FilesHostUnavailable } from "./workspace/supervisor";
+import {
+  type FilesHostLateAnswer,
+  FilesHostUnanswered,
+  FilesHostUnavailable,
+} from "./workspace/supervisor";
 
 /** Who asks: an agent run, under its Agent Profiles, or the person at a window.
  *  - session: PB-1 (2026-12-04) — the agent's session as History names it, when the tool door could read it; a
@@ -1217,6 +1226,9 @@ export class PublishService {
       });
     } catch (error) {
       if (error instanceof RpcCallError) throw error;
+      // the worker goes on with a keep fieldd stopped waiting for: what it makes after all is removed again
+      if (error instanceof FilesHostUnanswered && args.dryRun !== true)
+        this.#discardLateKeep(args.artifactId, error.late);
       // the files worker's refusal (`FilesHostRefusal.error.code`), or a test's error with its own code
       const shaped = error as { code?: unknown; error?: { code?: unknown } } | null;
       const code = shaped?.error?.code ?? shaped?.code;
@@ -1232,6 +1244,45 @@ export class PublishService {
         "VibeField's files service is not answering; ask again in a moment",
       );
     }
+  }
+
+  /** A keep the worker finished after its publish had been answered as failed (module header). The folder it made
+   * is removed again in the queue, with the app's own folder when nothing else is in it and no record names the
+   * app, and a collection frees its stored files. It stays when a record names it by then: the same bytes published
+   * again since found the folder and recorded it. A keep that found its folder already there made nothing. */
+  #discardLateKeep(artifactId: string, late: Promise<FilesHostLateAnswer>): void {
+    void late.then((answer) => {
+      if (!answer.ok) return;
+      const kept = answer.value as Partial<KeepVersionValue> | null;
+      const digest = kept?.digest;
+      if (
+        kept?.ok !== true ||
+        kept.existed === true ||
+        typeof digest !== "string" ||
+        !/^[0-9a-f]{64}$/.test(digest)
+      )
+        return;
+      void this.#enqueue(async () => {
+        if (this.#apps.get(artifactId)?.versions.some((v) => v.digest === digest)) return;
+        this.#removeFolder(artifactId, digest);
+        const folder = join(this.#root, artifactId);
+        let removed = false;
+        try {
+          removed = lstatSync(join(folder, digest), { throwIfNoEntry: false }) === undefined;
+          if (removed && !this.#apps.has(artifactId)) rmdirSync(folder);
+        } catch {
+          // the app's folder holds something else, or is gone, or cannot be read: left as it is
+        }
+        // still there: `#removeFolder` has said why
+        if (!removed) return;
+        this.#logger.info(
+          "fieldd.publish.late_keep_removed",
+          "A version kept after its publish was answered as failed was removed again",
+          { artifactId },
+        );
+        await this.#collect();
+      });
+    });
   }
 
   async #verify(app: PublishedAppRecord, selected: AppVersion) {
