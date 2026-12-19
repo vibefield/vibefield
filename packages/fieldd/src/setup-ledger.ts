@@ -79,9 +79,7 @@ export class SetupLedgerStore {
    * the mark keeps the one it holds. Returns whether the ledger changed. */
   answer(step: SetupStep, state: SetupStepState, imported = false): boolean {
     const mark =
-      step === "storage" &&
-      state === "answered" &&
-      (imported || setupStorageImported(this.ledger));
+      step === "storage" && state === "answered" && (imported || setupStorageImported(this.ledger));
     if (
       setupStepState(this.ledger, step) === state &&
       (step !== "storage" || setupStorageImported(this.ledger) === mark)
