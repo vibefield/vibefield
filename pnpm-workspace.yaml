@@ -695,9 +695,6 @@ minimumReleaseAgeExclude:
   - '@vibecook/truffle-sidecar-linux-x64@0.8.0'
   - '@vibecook/truffle-sidecar-win32-x64@0.8.0'
   - '@vibecook/strata-ecs@0.13.0'
-  # EL8 2026-12-17: reviewed ICE 0.28.0 (published 2026-12-17T20:41:46Z, inside the release-age window, which ends
-  # 2026-12-18T20:41:46Z; a one-row commit drops this row then).
-  - '@vibecook/ice@0.28.0'
   # Ghosttea 0.16.4 at f552ea4f aligns the Swift Truffle pin with desktop 0.8.0.
   - '@vibecook/ghosttea-client@0.16.4'
   - '@vibecook/ghosttea-protocol@0.16.4'
