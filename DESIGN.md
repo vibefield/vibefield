@@ -6005,14 +6005,14 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     Export all your data) and, for Import, wherever an import is offered outside setup. A sheet's step is main's: the
     window asks main what runs and how the last one ended, so a window made again while VibeField's services restart
     opens the same sheet at the same step by itself, and the result a sheet has shown is told to main as shown (Done,
-    Keep for now) so it is not shown twice. Esc and the dim close a sheet only where Cancel or Done is its way out;
-    while a copy runs neither does, and Cancel says so in words.
+    Keep for now) so it is not shown twice. Esc and the dim take the step's own way out (Cancel, Back, Keep for now,
+    Done); while a copy runs they do nothing, and Cancel is the one way to stop it.
   - **The sheet:** at most 560 wide (24 from the window's sides), padded 22 22 18, corners 22, the solid chrome ringed
     by the strong hairline, with the dialog's shadow (§5), over the backdrop dim. It fades in with its dim in 200 ms on
     plain `ease` (100 ms under reduced motion), as Finish setting up's sheet does; a step changes in place with no
     motion. Its heading at 17/600 in primary ink, −0.01em; its line under it at 12.5 in tertiary ink, 4 below.
   - **The steps:** 14 under the line, one bar for each step, 3 tall, corners 2, 6 apart: the steps reached in the
-    foreground, the rest in the strong hairline. Under it the steps' names at 10.5 in faint ink spread edge to edge,
+    foreground, the rest in the strong hairline. Under it the steps' names at 10.5 in tertiary ink spread edge to edge,
     the current one at 600 in primary ink, 14 above the body. Move: Choose · Review · Moving · Done. Export: Export ·
     Exporting · Done. Import: Choose · Check · Importing · Done.
   - **The foot:** 18 under the body, its acts at its end 8 apart, the kit's quiet button then the kit's primary last;
@@ -6035,7 +6035,7 @@ all (§6). The selection bar clears the stroke (§8 "The selection bar").
     `ease` (at once under reduced motion); under it at 12 in secondary, tabular, what the step does and its bytes,
     "Reading", "Copying" or "Checking ‹done› of ‹total›" (Import says its bytes alone, "‹done› of ‹total›"), and " ·
     about ‹N› minutes left" only when main gives a time from the running rate. Then the operation's steps, 6 apart at
-    12: done ones in secondary after `check` at 14, the current one at 600 in primary, the rest in faint ink, the ones
+    12: done ones in secondary after `check` at 14, the current one at 600 in primary, the rest in tertiary, the ones
     not done after a ring (7 round, a 1.5 ring in its ink). **Cancel** stands while main says a cancel still leaves
     everything as it was.
   - **A size is decimal** (§9): "78.1 GB", "1.2 TB". A time is said only from a rate main measured: before a copy

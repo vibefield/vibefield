@@ -10,7 +10,7 @@ import type { SheetDrive } from "../src/panels/vault-sheets/VaultSheetFrame";
 import { copyingWords, partOf } from "../src/panels/vault-sheets/vault-sheet-words";
 
 // The vault's sheets' views (track VS, 2026-12-19; DESIGN.md §8 "The vault's sheets"): every step of the three
-// sheets as the page draws it, from faces alone.
+// sheets as DESIGN.md §8 says it, from faces alone.
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let container: HTMLDivElement;

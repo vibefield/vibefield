@@ -34,7 +34,7 @@ import {
   keepConnected,
 } from "./vault-sheet-words";
 
-// Import your data, the view (track VS, 2026-12-19; DESIGN.md §8 "The vault's sheets"; VS-D6 (a)): the folder main's
+// Import your data, the view (track VS, 2026-12-19; DESIGN.md §8 "The vault's sheets"): the folder main's
 // picker read, what it holds in its owner's words, the drive it goes to, the copy, and what did not travel.
 
 /** The folder main's picker read: its own name, the drive it is on, and what the copy takes. */
@@ -118,7 +118,7 @@ export function ImportSheetView({
             <>
               <UiButton onClick={face.onCancel}>Cancel</UiButton>
               {face.folder === null ? (
-                <UiButton variant="primary" running={face.choosing} onClick={face.onChange}>
+                <UiButton variant="primary" disabled={face.choosing} onClick={face.onChange}>
                   Choose…
                 </UiButton>
               ) : (
@@ -134,7 +134,7 @@ export function ImportSheetView({
               name={face.folder.name}
               line={folderLine(face.folder.drive, face.folder.bytes)}
               act={
-                <UiButton running={face.choosing} onClick={face.onChange}>
+                <UiButton disabled={face.choosing} onClick={face.onChange}>
                   Change…
                 </UiButton>
               }
@@ -158,8 +158,7 @@ export function ImportSheetView({
               </UiButton>
               <UiButton
                 variant="primary"
-                disabled={face.picked === null}
-                running={face.starting}
+                disabled={face.picked === null || face.starting}
                 onClick={face.onImport}
               >
                 Import
@@ -190,7 +189,7 @@ export function ImportSheetView({
           at={2}
           acts={
             face.onCancel === undefined ? null : (
-              <UiButton running={face.cancelling} onClick={face.onCancel}>
+              <UiButton disabled={face.cancelling} onClick={face.onCancel}>
                 Cancel
               </UiButton>
             )

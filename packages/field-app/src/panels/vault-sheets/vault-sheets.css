@@ -72,7 +72,7 @@
   display: grid;
   flex: 1 1 0;
   gap: 4px;
-  color: var(--vf-text-faint);
+  color: var(--vf-text-tertiary);
   font-size: 10.5px;
 }
 
@@ -420,7 +420,7 @@ button.vf-vault-sheet__drive:focus-visible {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--vf-text-faint);
+  color: var(--vf-text-tertiary);
   font-size: 12px;
 }
 

@@ -42,7 +42,7 @@ export function driveLine(drive: VaultDrive): string {
   return drive.folder === undefined ? base : `${base} · ${drive.folder}`;
 }
 
-/** Why a drive can't take what a sheet would put there, in the page's words; undefined where it can. `need`: the
+/** Why a drive can't take what a sheet would put there, in DESIGN.md's words; undefined where it can. `need`: the
  * bytes it takes, where they are measured. */
 export function driveWhy(
   drive: VaultDrive,

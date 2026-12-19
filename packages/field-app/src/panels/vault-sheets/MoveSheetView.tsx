@@ -181,7 +181,7 @@ export function MoveSheetView({ face, ...place }: { face: MoveFace } & SheetPlac
               <UiButton disabled={face.starting} onClick={face.onBack}>
                 Back
               </UiButton>
-              <UiButton variant="primary" running={face.starting} onClick={face.onStart}>
+              <UiButton variant="primary" disabled={face.starting} onClick={face.onStart}>
                 Pause and move
               </UiButton>
             </>
@@ -204,7 +204,7 @@ export function MoveSheetView({ face, ...place }: { face: MoveFace } & SheetPlac
           footStart={face.onCancel === undefined ? undefined : moveCancelLine(face.from)}
           acts={
             face.onCancel === undefined ? null : (
-              <UiButton running={face.cancelling} onClick={face.onCancel}>
+              <UiButton disabled={face.cancelling} onClick={face.onCancel}>
                 Cancel
               </UiButton>
             )
@@ -241,7 +241,7 @@ export function MoveSheetView({ face, ...place }: { face: MoveFace } & SheetPlac
                   Keep for now
                 </UiButton>
                 {face.onRemove === undefined ? null : (
-                  <UiButton variant="primary" running={face.removing} onClick={face.onRemove}>
+                  <UiButton variant="primary" disabled={face.removing} onClick={face.onRemove}>
                     Remove old copy…
                   </UiButton>
                 )}

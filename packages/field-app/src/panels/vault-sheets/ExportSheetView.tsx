@@ -40,8 +40,8 @@ import {
   exportPauseLead,
 } from "./vault-sheet-words";
 
-// Export your data, the view (track VS, 2026-12-19; DESIGN.md §8 "The vault's sheets"; VS-D11 (a): the pause is said
-// up front, with its length where one is known; VS-D13 (b): the folder is not locked, and the sheet says so).
+// Export your data, the view (track VS, 2026-12-19; DESIGN.md §8 "The vault's sheets"): the pause is said up front,
+// with its length where one is known, and the folder is not locked, which the sheet says.
 
 export type ExportFace =
   | {
@@ -165,8 +165,7 @@ export function ExportSheetView({
               </UiButton>
               <UiButton
                 variant="primary"
-                disabled={face.picked === null}
-                running={face.starting}
+                disabled={face.picked === null || face.starting}
                 onClick={face.onExport}
               >
                 Export
@@ -199,7 +198,7 @@ export function ExportSheetView({
           at={1}
           acts={
             face.onCancel === undefined ? null : (
-              <UiButton running={face.cancelling} onClick={face.onCancel}>
+              <UiButton disabled={face.cancelling} onClick={face.onCancel}>
                 Cancel
               </UiButton>
             )

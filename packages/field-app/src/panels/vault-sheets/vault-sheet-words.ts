@@ -1,8 +1,7 @@
 import { formatBytes } from "../../format/bytes";
 
-// The vault's sheets' words (track VS, 2026-12-19; DESIGN.md §8 "The vault's sheets"), as the page *Where your data
-// lives* says them. A drive and a folder are named by the names main gives; a size is decimal (`formatBytes`); a
-// time is said only where main gives one.
+// The vault's sheets' words (track VS, 2026-12-19; DESIGN.md §8 "The vault's sheets"). A drive and a folder are named
+// by the names main gives; a size is decimal (`formatBytes`); a time is said only where main gives one.
 
 export const MOVE_STEPS = ["Choose", "Review", "Moving", "Done"] as const;
 export const EXPORT_STEPS = ["Export", "Exporting", "Done"] as const;
