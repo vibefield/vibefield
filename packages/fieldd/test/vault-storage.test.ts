@@ -3,6 +3,7 @@ import {
   chmodSync,
   existsSync,
   linkSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -110,6 +111,61 @@ it("counts physical hardlinks once and never traverses a directory link", async 
   else expect(after.allocated).toBeLessThan(before.allocated! + 65536);
   symlinkSync(profile, join(root, "escape"), "junction");
   await expect(measureTree(root)).rejects.toThrow();
+});
+
+it("measures each dataset by area with its data first, and the areas add up to the whole", async () => {
+  const { root, profile } = fixture();
+  await Vault.create(profile, root, datasets, async () => {});
+  const vault = Vault.attach(profile)!;
+  try {
+    const first = vault.dataset("test", "first");
+    const second = vault.dataset("test", "second");
+    writeFileSync(join(first.data, "kept"), Buffer.alloc(8192, 1));
+    mkdirSync(join(first.work, "export"));
+    // a working name for a file the data holds, in each dataset: charged to the data, whichever is walked first
+    linkSync(join(first.data, "kept"), join(first.work, "export", "linked"));
+    linkSync(join(first.data, "kept"), join(second.work, "linked"));
+    writeFileSync(join(first.work, "export", "own"), Buffer.alloc(4096, 2));
+    writeFileSync(join(first.work, "loose"), Buffer.alloc(4096, 3));
+    mkdirSync(join(first.derived, "captured"));
+    writeFileSync(join(first.derived, "captured", "view"), Buffer.alloc(4096, 4));
+    const { datasets: rows } = await vault.inventory();
+    const [a, b] = rows;
+    expect(a!.areas.data.logical).toBe(8192);
+    expect(a!.areas.work.logical).toBe(8192 + 4096 + 4096);
+    expect(Object.keys(a!.areas.work.within).sort()).toEqual(["export", "loose"]);
+    expect(a!.areas.work.within["export"]!.logical).toBe(8192 + 4096);
+    expect(a!.areas.work.within["loose"]!.logical).toBe(4096);
+    expect(a!.areas.derived.within["captured"]!.logical).toBe(4096);
+    expect(b!.areas.work.within["linked"]!.logical).toBe(8192);
+    if (process.platform !== "win32") {
+      const kept = lstatSync(join(first.data, "kept")).blocks * 512;
+      const own = lstatSync(join(first.work, "export", "own")).blocks * 512;
+      expect(a!.areas.data.allocated).toBeGreaterThanOrEqual(kept);
+      // the linked names take no space of their own
+      expect(a!.areas.work.within["export"]!.allocated).toBeLessThan(own + kept);
+      expect(b!.areas.work.within["linked"]!.allocated).toBe(0);
+    }
+    // the whole is what one walk of the dataset's folder finds
+    for (const [row, paths] of [
+      [a!, first],
+      [b!, second],
+    ] as const) {
+      const whole = await measureTree(join(paths.data, ".."));
+      expect(row.logical).toBe(whole.logical);
+    }
+    const all = await measureTree(root);
+    const datasetsOnly = await measureTree(join(root, "datasets"));
+    expect(rows.reduce((sum, row) => sum + (row.allocated ?? 0), 0)).toBeLessThanOrEqual(
+      all.allocated ?? Number.MAX_SAFE_INTEGER,
+    );
+    if (datasetsOnly.allocated !== null)
+      expect(rows.reduce((sum, row) => sum + row.allocated!, 0)).toBeLessThanOrEqual(
+        datasetsOnly.allocated,
+      );
+  } finally {
+    vault.close();
+  }
 });
 
 it("changes the binding only after a verified offline move and preserves hardlinks", async () => {

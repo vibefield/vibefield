@@ -28,6 +28,14 @@ function admit(
   }
 }
 
+/** History's folders outside its `data`: in `work`, the exports its pages are made from and the daemon's scratch; in
+ * `derived`, the pages made from the exports. */
+export const HISTORY_FOLDERS = {
+  exports: "export",
+  scratch: "history",
+  captured: "captured",
+} as const;
+
 /** Local control state stays in the profile. A dataset's subject is never a path. */
 export function storageFor(vault: Vault) {
   const history = vault.dataset("history", "local");
@@ -35,9 +43,9 @@ export function storageFor(vault: Vault) {
   const historySession = vault.session("history", "local");
   const publishSession = vault.session("publications", "local");
   const releases = join(publications.data, "releases");
-  const sourceRoot = join(history.work, "export");
-  const servedRoot = join(history.derived, "captured");
-  const scratchRoot = join(history.work, "history");
+  const sourceRoot = join(history.work, HISTORY_FOLDERS.exports);
+  const servedRoot = join(history.derived, HISTORY_FOLDERS.captured);
+  const scratchRoot = join(history.work, HISTORY_FOLDERS.scratch);
   function requireDir(path: string) {
     if (!lstatSync(path).isDirectory() || realpathSync(path) !== path)
       throw new Error("Missing vault directory");
@@ -143,9 +151,9 @@ export async function initializeStorage(
         const [history, publications] = paths;
         if (!history || !publications) throw new Error("Missing required datasets");
         const dirs = [
-          join(history.work, "export"),
-          join(history.work, "history"),
-          join(history.derived, "captured"),
+          join(history.work, HISTORY_FOLDERS.exports),
+          join(history.work, HISTORY_FOLDERS.scratch),
+          join(history.derived, HISTORY_FOLDERS.captured),
           join(publications.data, "releases"),
         ];
         for (const dir of dirs) mkdirSync(dir, { mode: 0o700 });

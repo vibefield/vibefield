@@ -154,6 +154,54 @@ it("measures a real attached vault and its profile independently and shows share
   }
 });
 
+it("counts a vault's working files and History's pages as cache, and a linked export once, with History", async () => {
+  const { profile, root } = fixture();
+  await initializeStorage(profile, join(root, "vault"));
+  const vault = Vault.attach(profile)!;
+  try {
+    const storage = storageFor(vault);
+    const read = async () => {
+      const report = await storageUsage(profile, storage)();
+      const rows = Object.fromEntries(report.vault!.categories.map((c) => [c.kind, c.bytes]));
+      expect(Object.values(rows).reduce((sum, bytes) => sum + bytes, 0)).toBe(report.vault?.bytes);
+      return rows;
+    };
+    const before = await read();
+    for (const kind of ["captured-pages", "history-exports", "temporary"])
+      expect(before).toHaveProperty(kind);
+    const made: string[] = [];
+    const put = (path: string, blocks: number) => {
+      for (let dir = dirname(path); !existsSync(dir); dir = dirname(dir)) made.push(dir);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, Buffer.alloc(blocks * 4096, 1));
+      return lstatSync(path).blocks * 512;
+    };
+    const folders = () => made.splice(0).reduce((sum, dir) => sum + lstatSync(dir).blocks * 512, 0);
+    const { sourceRoot, servedRoot } = storage.history.roots;
+    // History's own object, and the export's page: a second name for the same file
+    const object = join(dirname(storage.history.dbPath), "objects", "page");
+    const history = put(object, 3) + folders();
+    const page = join(sourceRoot, "app", "digest", "index.html");
+    mkdirSync(dirname(page), { recursive: true });
+    made.push(join(sourceRoot, "app"), dirname(page));
+    linkSync(object, page);
+    const exports = folders();
+    const pages = put(join(servedRoot, "app", "digest", "index.html"), 2) + folders();
+    const scratch = put(join(storage.history.scratchRoot, "import.tmp"), 1) + folders();
+    const board = put(join(storage.boards.docs, "board.loro"), 1) + folders();
+    const arriving = put(join(storage.boards.arriving, "picture.part"), 4) + folders();
+    const after = await read();
+    const grew = (kind: string) => after[kind]! - before[kind]!;
+    expect(grew("history")).toBe(history);
+    expect(grew("history-exports")).toBe(exports);
+    expect(grew("captured-pages")).toBe(pages);
+    expect(grew("temporary")).toBe(scratch + arriving);
+    expect(grew("boards")).toBe(board);
+  } finally {
+    vault.close();
+  }
+});
+
 it("keeps bounded category history across restarts without recording paths or polling scans", async () => {
   const { profile } = fixture();
   mkdirSync(join(profile, "fieldd"));
@@ -237,6 +285,8 @@ it("tracks comparable totals per device and suppresses growth after a lost attac
   let volume = "other-drive";
   let amount = 512;
   let offline = false;
+  const none = { logical: 0, allocated: 0 };
+  const areas = { data: none, derived: { ...none, within: {} }, work: { ...none, within: {} } };
   const read = storageUsage(profile, {
     device: () => volume,
     inventory: async () => {
@@ -251,8 +301,8 @@ it("tracks comparable totals per device and suppresses growth after a lost attac
           recoveryRequired: false,
         },
         datasets: [
-          { kind: "private-kind", id: "private-id", logical: amount, allocated: amount },
-          { kind: "publications", id: "more-private", logical: 64, allocated: 64 },
+          { kind: "private-kind", id: "private-id", logical: amount, allocated: amount, areas },
+          { kind: "publications", id: "more-private", logical: 64, allocated: 64, areas },
         ],
       };
     },

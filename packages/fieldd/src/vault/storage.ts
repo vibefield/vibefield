@@ -832,16 +832,49 @@ export class Vault {
       }
     };
   }
+  /** Each dataset's size, whole and by area. Every dataset's `data` is measured before any other area, so a file
+   * that `data` holds and another area links to is charged to `data`, once. `derived` and `work` also say what each
+   * entry directly inside them holds. */
   async inventory() {
     const release = this.pin();
     try {
       const seen = new Set<string>();
-      const rows = [];
+      const size = async (path: string): Promise<TreeSize> => {
+        const { logical, allocated } = await measureTree(path, seen);
+        return { logical, allocated };
+      };
+      const byEntry = async (path: string) => {
+        const within = new Map<string, TreeSize>();
+        const { logical, allocated } = await measureTree(path, seen, within);
+        return { logical, allocated, within: Object.fromEntries(within) };
+      };
+      const held = [];
       for (const d of this.binding.datasets) {
         const paths = this.paths(d);
-        const { logical, allocated } = await measureTree(dirname(paths.data), seen);
+        held.push({ d, paths, data: await size(paths.data) });
         paths.check();
-        rows.push({ kind: d.kind, id: d.id, logical, allocated });
+      }
+      const rows = [];
+      for (const { d, paths, data } of held) {
+        const areas = {
+          data,
+          derived: await byEntry(paths.derived),
+          work: await byEntry(paths.work),
+        };
+        // What is left is the dataset's own folder and its descriptor.
+        const rest = await size(dirname(paths.data));
+        paths.check();
+        const parts = [areas.data, areas.derived, areas.work, rest];
+        rows.push({
+          kind: d.kind,
+          id: d.id,
+          logical: parts.reduce((sum, part) => sum + part.logical, 0),
+          allocated: parts.reduce<number | null>(
+            (sum, part) => (sum === null || part.allocated === null ? null : sum + part.allocated),
+            0,
+          ),
+          areas,
+        });
       }
       return { space: this.space(), datasets: rows };
     } finally {
@@ -1055,12 +1088,24 @@ function pathsFor(b: Binding, d: Dataset, guard: () => void): DatasetPaths {
   return { id: d.id, data, derived, work, check };
 }
 
-/** Missing or unreadable inventory propagates as an error, never as zero bytes. */
-export async function measureTree(root: string, seen = new Set<string>()) {
+/** A tree's size: the bytes its paths name, and the space its files take with a hard link counted once. */
+export type TreeSize = { logical: number; allocated: number | null };
+const nothing = (): TreeSize => ({
+  logical: 0,
+  allocated: process.platform === "win32" ? null : 0,
+});
+
+/** Missing or unreadable inventory propagates as an error, never as zero bytes. `within`, when given, also receives
+ * the size of each entry directly inside `root`, by its name. */
+export async function measureTree(
+  root: string,
+  seen = new Set<string>(),
+  within?: Map<string, TreeSize>,
+) {
   let unique = 0,
     entries = 0;
-  let logical = 0,
-    allocated: number | null = process.platform === "win32" ? null : 0;
+  const whole = nothing();
+  let part: TreeSize | undefined;
   const device = (await lstat(root, { bigint: true })).dev;
   async function visit(path: string, depth: number) {
     if (depth > 128) throw new Error("Vault path too deep");
@@ -1068,16 +1113,26 @@ export async function measureTree(root: string, seen = new Set<string>()) {
     if (file.dev !== device || (!file.isDirectory() && !file.isFile()))
       throw new Error("Unexpected vault entry");
     entries++;
-    if (file.isFile()) logical += Number(file.size);
+    const sizes = part ? [whole, part] : [whole];
+    if (file.isFile()) for (const size of sizes) size.logical += Number(file.size);
     const key = file.dev + ":" + file.ino;
     if (file.ino !== 0n && seen.has(key)) return;
     if (file.ino !== 0n) seen.add(key);
     if (file.isFile()) unique += Number(file.size);
-    if (file.blocks < 0n) allocated = null;
-    if (allocated !== null) allocated += Number(file.blocks) * 512;
+    for (const size of sizes) {
+      if (file.blocks < 0n) size.allocated = null;
+      if (size.allocated !== null) size.allocated += Number(file.blocks) * 512;
+    }
     if (file.isDirectory())
-      for await (const item of await opendir(path)) await visit(join(path, item.name), depth + 1);
+      for await (const item of await opendir(path)) {
+        if (within && depth === 0) {
+          part = nothing();
+          within.set(item.name, part);
+        }
+        await visit(join(path, item.name), depth + 1);
+        if (depth === 0) part = undefined;
+      }
   }
   await visit(root, 0);
-  return { logical, allocated, unique, entries };
+  return { logical: whole.logical, allocated: whole.allocated, unique, entries };
 }

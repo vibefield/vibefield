@@ -5,9 +5,10 @@ import {
   StorageUsageResult,
 } from "@vibefield/contracts";
 import { measurementScope, storageHistory } from "./storage-history";
+import { HISTORY_FOLDERS } from "./vault/adapters";
 import { profileInventory } from "./vault/legacy-inventory";
 import { directory } from "./vault/migration-io";
-import { sampleVolume } from "./vault/storage";
+import { sampleVolume, type TreeSize } from "./vault/storage";
 
 type Storage = Pick<
   ReturnType<typeof import("./vault/adapters").storageFor>,
@@ -144,13 +145,27 @@ async function vaultReading(storage: Storage): Promise<Reading> {
     process.platform === "win32" || datasets.some((row) => row.allocated === null)
       ? "logical"
       : "allocated";
+  const bytes = (size: TreeSize | undefined) => (size ? (size[basis] ?? size.logical) : 0);
   return {
     scope: measurementScope(device, identity ?? ""),
     device,
     capacity: capacity(space.total, space.free, space.available === 0 || space.low),
     usage: measure(
       basis,
-      datasets.map((row) => ({ kind: row.kind, bytes: row[basis] ?? row.logical })),
+      // A dataset's working files are cache, and so are the pages History makes again from its sessions. An export's
+      // page is a link to what History's data holds already, which the inventory charged to the data.
+      datasets.flatMap((row) => {
+        const { derived, work } = row.areas;
+        const history = row.kind === "history";
+        const pages = history ? bytes(derived.within[HISTORY_FOLDERS.captured]) : 0;
+        const exports = history ? bytes(work.within[HISTORY_FOLDERS.exports]) : 0;
+        return [
+          { kind: row.kind, bytes: bytes(row) - bytes(work) - pages },
+          { kind: "captured-pages", bytes: pages },
+          { kind: "history-exports", bytes: exports },
+          { kind: "temporary", bytes: bytes(work) - exports },
+        ];
+      }),
     ),
   };
 }
