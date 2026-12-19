@@ -14,6 +14,7 @@ import type { SheetPlace } from "./VaultSheetFrame";
 import { exportFaceOf, moveFaceOf } from "./vault-sheet-faces";
 import {
   causeWords,
+  driveWhy,
   failedWords,
   firstPick,
   sheetOf,
@@ -214,7 +215,7 @@ function useDrives(
   drives: readonly VaultDrive[] | null;
   picked: string | null;
   setPicked: (ref: string) => void;
-  add: (drive: VaultDrive) => void;
+  add: (drive: VaultDrive, can: boolean) => void;
   said: string | null;
 } {
   const [drives, setDrives] = useState<readonly VaultDrive[] | null>(null);
@@ -239,9 +240,11 @@ function useDrives(
       live = false;
     };
   }, [door, wanted, drives]);
-  const add = useCallback((drive: VaultDrive): void => {
+  /** A drive main's picker gave (a folder chosen on it) joins the list; it is picked only where it can take what the
+   * sheet would put there. One that can't stands with its reason, and nothing is picked, so Continue waits. */
+  const add = useCallback((drive: VaultDrive, can: boolean): void => {
     setDrives((was) => [...(was ?? []).filter((entry) => entry.ref !== drive.ref), drive]);
-    setPicked(drive.ref);
+    setPicked(can ? drive.ref : null);
   }, []);
   return { drives, picked, setPicked, add, said };
 }
@@ -286,8 +289,9 @@ function MoveSheet({
       pick: list.setPicked,
       chooseFolder: () => {
         void ask(door, { action: "choose-folder" }).then((answer) => {
-          if (answer?.state === "drives" && answer.drives[0] !== undefined)
-            list.add(answer.drives[0]);
+          const chosen = answer?.state === "drives" ? answer.drives[0] : undefined;
+          if (chosen !== undefined)
+            list.add(chosen, driveWhy(chosen, "move", vaultBytes) === undefined);
           else if (answer === null || answer.state === "unavailable") op.setSaid(UNAVAILABLE);
         });
       },

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { VaultRequest, type VaultResult } from "@vibefield/contracts";
+import { VaultRequest, VaultResult } from "@vibefield/contracts";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
@@ -214,6 +214,82 @@ describe("Move your vault", () => {
     );
     // an operation that did not return a verified result promises nothing
     expect(sheet()?.textContent).not.toContain("hasn’t moved");
+  });
+});
+
+describe("Choose a folder…", () => {
+  it("a folder that can't take the vault stands with its reason, isn't picked, and Review isn't offered for it", async () => {
+    const folder = (ref: string, extra: object) => ({
+      ref,
+      internal: false,
+      total: 2_000_000_000_000,
+      vault: false,
+      folder: "Vaults",
+      ...extra,
+    });
+    const { door, asked, hang } = scripted({
+      drives: { state: "drives", drives: [...FIXTURE_DRIVES] },
+      "choose-folder": [
+        VaultResult.parse({
+          state: "drives",
+          drives: [
+            folder("d0fld001", {
+              name: "Archive Disk",
+              free: 1_200_000_000_000,
+              format: "exFAT",
+              refused: "format",
+            }),
+          ],
+        }),
+        VaultResult.parse({
+          state: "drives",
+          drives: [
+            folder("d0fld002", { name: "Pocket SSD", free: 40_000_000_000, format: "APFS" }),
+          ],
+        }),
+        VaultResult.parse({
+          state: "drives",
+          drives: [
+            folder("d0fld003", { name: "Studio SSD", free: 412_000_000_000, format: "APFS" }),
+          ],
+        }),
+      ],
+    });
+    await mount(door);
+    await act(async () => props.onMove?.());
+    await flush();
+    const row = (name: string): Element | undefined =>
+      [...(sheet()?.querySelectorAll(".vf-vault-sheet__drive") ?? [])].find(
+        (entry) => entry.textContent?.includes(name) && entry.textContent.includes("Vaults"),
+      );
+    const continues = (): boolean | undefined =>
+      [...(sheet()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Continue")
+        ?.disabled;
+    // a folder on a drive whose format can't hold a vault
+    await press("Choose a folder…");
+    expect(row("Archive Disk")?.textContent).toContain(
+      "Can’t hold a vault (exFAT). It can hold an export.",
+    );
+    expect(row("Archive Disk")?.getAttribute("data-picked")).toBeNull();
+    expect(sheet()?.querySelector('[data-picked="true"]')).toBeNull();
+    expect(continues()).toBe(true);
+    await press("Continue");
+    expect(heading()).toBe("Move your vault");
+    // a folder on a drive with too little room for it
+    await press("Choose a folder…");
+    expect(row("Pocket SSD")?.textContent).toContain("Not enough room");
+    expect(continues()).toBe(true);
+    // a folder that can take it is picked, and Review names it
+    await press("Choose a folder…");
+    expect(row("Studio SSD")?.getAttribute("data-picked")).toBe("true");
+    await press("Continue");
+    expect(heading()).toBe("Move 78.1 GB to Studio SSD?");
+    expect(sheet()?.textContent).toContain("Studio SSD · Vaults · VibeField Vault");
+    hang();
+    await press("Pause and move");
+    expect(asked).toContainEqual({ action: "move", drive: "d0fld003" });
+    expect(asked).not.toContainEqual({ action: "move", drive: "d0fld001" });
+    strict(asked);
   });
 });
 
