@@ -14,7 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { removeTree, storageCacheClear } from "../src/storage-cache-clear";
+import { removeTree, storageCacheClear, temporaryFiles } from "../src/storage-cache-clear";
 
 // Settings → Storage's Clear cache (2026-12-19), the part every owner shares: a removal that counts what really left
 // the drive, and the door's work over the owners. Each owner's own rule has its row beside that owner's tests.
@@ -150,4 +150,51 @@ it("runs one clear at a time, whoever asks", async () => {
   });
   await Promise.all([clear(["previews"]), clear(["previews"]), clear(["previews"])]);
   expect(most).toBe(1);
+});
+
+it("temporary files: what cannot be shown idle stays where it is and is counted, never removed", async () => {
+  const { root, put } = fixture();
+  // a picture arriving on a board, and History's working files while its daemon may run
+  put("boards/work/arriving/3f2a-picture", 4);
+  put("history/work/history/.rosetta-snapshot-ab12/page", 2);
+  put("history/work/history/sqlite-temp", 1);
+  const inUse = [
+    join(root, "boards/work/arriving"),
+    join(root, "history/work/history"),
+    join(root, "never/made"),
+  ];
+  let checks = 0;
+  const owner = temporaryFiles({
+    aside: async () => ({ freed: 8192, kept: 0 }),
+    check: () => {
+      checks++;
+    },
+    inUse,
+  });
+  expect(await owner()).toEqual({ freed: 8192, kept: 3 });
+  expect(checks).toBe(2);
+  expect(readdirSync(join(root, "boards/work/arriving"))).toEqual(["3f2a-picture"]);
+  expect(readdirSync(join(root, "history/work/history")).sort()).toEqual([
+    ".rosetta-snapshot-ab12",
+    "sqlite-temp",
+  ]);
+  // through the door's work that is `partly`; with nothing in use it is `cleared`
+  expect(await storageCacheClear({ temporary: owner })(["temporary"])).toEqual({
+    cleared: [{ kind: "temporary", state: "partly", freed: 8192 }],
+  });
+  const idle = temporaryFiles({ aside: async () => ({ freed: 0, kept: 0 }) });
+  expect(await storageCacheClear({ temporary: idle })(["temporary"])).toEqual({
+    cleared: [{ kind: "temporary", state: "cleared", freed: 0 }],
+  });
+  // a drive that went away is never read as an empty folder
+  const away = temporaryFiles({
+    aside: async () => ({ freed: 0, kept: 0 }),
+    check: () => {
+      throw new Error("Vault unavailable or attachment expired");
+    },
+    inUse,
+  });
+  expect(await storageCacheClear({ temporary: away })(["temporary"])).toEqual({
+    cleared: [{ kind: "temporary", state: "unavailable", freed: null }],
+  });
 });

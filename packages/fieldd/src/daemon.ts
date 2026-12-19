@@ -504,7 +504,7 @@ import {
 import { ShellLease } from "./shell-lease";
 import { SparkSpine, withSpine } from "./spark-spine";
 import { SparkTranscriptRecorder, SparkTranscripts } from "./spark-transcripts";
-import { addCleared, storageCacheClear } from "./storage-cache-clear";
+import { addCleared, storageCacheClear, temporaryFiles } from "./storage-cache-clear";
 import { storageDetail } from "./storage-detail";
 import { storageReports } from "./storage-usage";
 import { profileHomes } from "./store-homes";
@@ -8767,6 +8767,15 @@ export async function bootstrap(
     // gets room again, so a ledger that cannot take a line never refuses it, and nothing of the person's goes.
     const clearStorageCache = storageCacheClear(
       {
+        temporary: temporaryFiles({
+          aside: () => sparkHistory.clearAside(),
+          ...(config.storage
+            ? {
+                check: config.storage.checkOwners,
+                inUse: [config.storage.boards.arriving, config.storage.history.scratchRoot],
+              }
+            : {}),
+        }),
         // What the shell wrote under `crash/` is the shell's to clear, and stays.
         diagnostics: async () =>
           addCleared(await vitalsIncidents.clear(), await vitalsProfiler.clear()),

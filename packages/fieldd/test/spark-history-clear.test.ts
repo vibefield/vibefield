@@ -1209,6 +1209,29 @@ describe("clearing spark history (S16 item 8)", () => {
     expect(e.files()[e.vela.id]).toEqual(["kept.json", "notes.txt"]);
   });
 
+  it("Storage's clear removes what an earlier clear left aside, and nothing of a clear that is not finished", async () => {
+    const e = env();
+    const aside = join(e.home.cleared, "1764000000000");
+    mkdirSync(aside, { recursive: true });
+    writeFileSync(join(aside, `${e.vela.id}.run-old.jsonl`), Buffer.alloc(4096, 1));
+    const done = await e.clearer.clearAside();
+    expect(done.kept).toBe(0);
+    expect(done.freed).toBeGreaterThan(0);
+    expect(readdirSync(e.home.cleared)).toEqual([]);
+    // every spark's own lines, records and folders are as they were
+    expect(e.files()[e.vela.id]).toContain("kept.json");
+    expect(await e.clearer.clearAside()).toEqual({ freed: 0, kept: 0 });
+
+    // a clear committed and not published: what it moved aside is its own until it is finished
+    const held = env();
+    held.faults.apply = "rolled-back";
+    expect(await refusedWith(held.clearer.clear())).toEqual(CLEARING);
+    const waiting = readdirSync(held.home.cleared);
+    expect(waiting.length).toBeGreaterThan(0);
+    expect(await held.clearer.clearAside()).toEqual({ freed: 0, kept: waiting.length });
+    expect(readdirSync(held.home.cleared)).toEqual(waiting);
+  });
+
   // Changed in the open (HR-V4, 2026-11-27): the clear went on to publish while Vela still held the session its tombs
   // name. A wake then resumed that session, its mark revived the tomb, and I8 had nothing left to finish (the tombs
   // named a store no longer listed). Now the record does not change while a spark may hold such a session: the clear

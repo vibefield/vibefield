@@ -55,6 +55,34 @@ export async function removeTree(path: string): Promise<Cleared> {
   return done;
 }
 
+/** How many things a folder holds; none when it is not there. */
+export async function entriesIn(path: string): Promise<number> {
+  try {
+    return (await readdir(path)).length;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return 0;
+    throw error;
+  }
+}
+
+/** Temporary files: what the sparks' own clear moved aside and never removed goes, by that clear's own word. What
+ * cannot be shown idle from here stays and is counted: a picture arriving on a board is a person's own being placed,
+ * and History's working folder is its daemon's for as long as the daemon may run. `inUse` names those folders, after
+ * `check` has said their drive is the one that was opened. */
+export function temporaryFiles(sources: {
+  aside: () => Promise<Cleared>;
+  check?: () => void;
+  inUse?: readonly string[];
+}): CacheOwner {
+  return async () => {
+    const done = await sources.aside();
+    sources.check?.();
+    for (const folder of sources.inUse ?? []) done.kept += await entriesIn(folder);
+    sources.check?.();
+    return done;
+  };
+}
+
 /** A kind's owner: it clears what it can show is idle, or answers undefined when it cannot be asked now (its drive
  * is away, its service is not running). */
 export type CacheOwner = () => Promise<Cleared | undefined>;

@@ -13,6 +13,7 @@ import { RpcCallError } from "./native-link";
 import { recordOfSetAside } from "./signed-record";
 import { runOfFile } from "./spark-transcript-lines";
 import type { SparkTranscripts } from "./spark-transcripts";
+import { addCleared, type Cleared, nothingCleared, removeTree } from "./storage-cache-clear";
 import type { SparksHome } from "./store-homes";
 import { syncParent } from "./vault/metadata";
 
@@ -468,6 +469,24 @@ export class SparkHistoryClear {
     for (const { name } of entriesOf(home.cleared))
       rmSync(join(home.cleared, name), { recursive: true, force: true });
     home.check();
+  }
+
+  /** Settings → Storage's clear (2026-12-19): what earlier clears moved aside and never removed. While a Sparks clear
+   * is asked, under way or left to be finished, what is aside is that clear's own: it stays and is counted as kept.
+   * The listing and that answer are taken in one turn, and a clear that begins afterwards makes a folder of a name
+   * that is not in the listing, so nothing of a running clear is ever removed here. */
+  async clearAside(): Promise<Cleared> {
+    const { home, bulks } = this.#opts;
+    const done = nothingCleared();
+    home.check();
+    const names = entriesOf(home.cleared).map((entry) => entry.name);
+    if (bulks.clearing("sparks") || bulks.sparksClearUnderWay() !== undefined) {
+      done.kept += names.length;
+      return done;
+    }
+    for (const name of names) addCleared(done, await removeTree(join(home.cleared, name)));
+    home.check();
+    return done;
   }
 
   /** The sparks that have a folder of fieldd's own, a deleted spark's included. */
